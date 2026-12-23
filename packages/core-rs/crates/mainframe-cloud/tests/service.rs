@@ -1,4 +1,5 @@
 //! Runs the real binary, because start-up, logging and shutdown only exist there.
+mod backup;
 mod start;
 mod stop;
 

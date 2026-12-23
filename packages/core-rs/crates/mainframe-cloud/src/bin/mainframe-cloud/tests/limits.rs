@@ -1,4 +1,4 @@
-use super::{Service, advance};
+use super::{Service, advance, data, error};
 use crate::{
     client_address::{Proxies, bucket},
     limit::STARTS,
@@ -52,8 +52,8 @@ fn addresses_the_client_invented_are_ignored() {
 #[test]
 fn an_ipv6_network_counts_as_one_client() {
     let address = |value: &str| bucket(value.parse::<IpAddr>().unwrap());
-    assert_eq!(address("2001:db8:1:2::1"), address("2001:db8:1:2:ffff::9"));
-    assert_ne!(address("2001:db8:1:2::1"), address("2001:db8:1:3::1"));
+    assert_eq!(address("2001:db8:1:200::1"), address("2001:db8:1:2ff::9"));
+    assert_ne!(address("2001:db8:1:200::1"), address("2001:db8:1:300::1"));
 }
 
 #[tokio::test]
@@ -74,4 +74,34 @@ async fn sign_in_is_limited_per_forwarded_client_and_recovers() {
     assert_eq!(start("198.51.100.8").await.status(), 200);
     advance(61).await;
     assert_eq!(start("198.51.100.7").await.status(), 200);
+}
+
+#[tokio::test]
+async fn unfinished_sign_ins_of_one_client_are_capped() {
+    let service = Service::new().await;
+    service.fake.lock().unwrap().lifetime = 900;
+    let start = |client: &str| {
+        let request = service.post("/auth/device");
+        request.header("x-forwarded-for", client)
+    };
+    let mut codes = Vec::new();
+    for _ in 0..STARTS {
+        codes.push(data(start("2001:db8:1:200::1")).await["deviceCode"].clone());
+    }
+    advance(61).await;
+    error(start("2001:db8:1:2ff::9"), 429, "rate_limited").await;
+    data(start("2001:db8:1:300::1")).await;
+    data(service.poll(&codes[0])).await;
+    data(start("2001:db8:1:2ff::9")).await;
+    error(start("2001:db8:1:200::1"), 429, "rate_limited").await;
+}
+
+#[test]
+fn a_provider_wide_ipv6_network_can_be_trusted() {
+    let network = "2001:db8::/29";
+    assert_eq!(
+        client(network, "2001:dbf::1", &["198.51.100.7"]),
+        "198.51.100.7"
+    );
+    assert!(Proxies::parse("2001:db8::/28").is_none());
 }

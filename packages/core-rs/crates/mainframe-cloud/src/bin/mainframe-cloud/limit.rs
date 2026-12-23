@@ -20,6 +20,14 @@ const CLIENTS: usize = 65_536;
 pub(crate) const STARTS: u32 = 60;
 pub(crate) const POLLS: u32 = 1200;
 
+/// The address that all limits of a request count against.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ClientBucket(IpAddr);
+
+pub(crate) fn refused(message: &str) -> ApiError {
+    ApiError::new(StatusCode::TOO_MANY_REQUESTS, "rate_limited", message)
+}
+
 /// Counts requests per client address within one-minute windows.
 #[derive(Clone)]
 pub(crate) struct Limit {
@@ -57,23 +65,21 @@ impl Limit {
 
 pub(crate) async fn per_client(
     State(limit): State<Limit>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Result<Response, ApiError> {
     let peer = request
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .map_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED), |info| info.0.ip());
-    let client = limit.proxies.client(peer, request.headers());
-    if limit.admit(bucket(client))? {
+    let client = bucket(limit.proxies.client(peer, request.headers()));
+    if limit.admit(client)? {
+        request.extensions_mut().insert(ClientBucket(client));
         return Ok(next.run(request).await);
     }
-    let mut response = ApiError::new(
-        StatusCode::TOO_MANY_REQUESTS,
-        "rate_limited",
-        "Too many sign-in requests from this network. Try again in a minute.",
-    )
-    .into_response();
+    let mut response =
+        refused("Too many sign-in requests from this network. Try again in a minute.")
+            .into_response();
     response
         .headers_mut()
         .insert(header::RETRY_AFTER, HeaderValue::from_static("60"));

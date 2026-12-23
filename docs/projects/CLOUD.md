@@ -33,7 +33,7 @@ The image sets these three. Set them yourself when you run the binary without th
 
 `MAINFRAME_CLOUD_QUEUE_PORT` opens a second port for private worker queue checks. It always listens on loopback, so other containers cannot reach it and the Compose file leaves it out. [Queued work](#checking-queued-work) on project workers needs a service outside this setup.
 
-At startup the service checks every value and names each variable that is missing or unsafe. The public URL must use https unless its host is loopback. A listener on other addresses needs a trusted proxy. Only one process can use a database file at a time.
+At startup the service checks every value and names each variable that is missing or unsafe. The public URL must use https unless its host is loopback. An https public URL needs a trusted proxy, also when the service listens on loopback. So does a listener on other addresses. Only one process can use a database file at a time.
 
 Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from the container to `github.com` and `api.github.com`.
 
@@ -42,12 +42,16 @@ Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLO
 Find the network of Traefik with this command. Coolify's network is `coolify`.
 
 ```sh
-docker network inspect coolify --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'
+docker network inspect coolify --format '{{range $i, $net := .IPAM.Config}}{{if $i}},{{end}}{{$net.Subnet}}{{end}}'
 ```
 
-Cloud reads `X-Forwarded-For` only when the connection comes from a trusted address. It starts at the last entry and stops at the first untrusted one, so entries a client invents have no effect. Every container in a trusted network can claim any client address. If you do not trust the other applications there, give Traefik a fixed address and list only that one. If a CDN stands in front of Traefik, configure Traefik to trust it, otherwise all its users share one limit.
+It prints the value for `MAINFRAME_CLOUD_TRUSTED_PROXIES`, with commas between several networks.
 
-One client address may start 60 sign-ins and send 1,200 sign-in polls and refreshes per minute. Above that Cloud answers 429 `rate_limited`. An IPv6 /64 counts as one client.
+Cloud reads `X-Forwarded-For` only when the connection comes from a trusted address. It starts at the last entry and stops at the first untrusted one, so entries a client invents have no effect. Every container in a trusted network can claim any client address. If you do not trust the other applications there, give Traefik a fixed address and list only that one.
+
+If a CDN stands in front of Traefik, two places need its published address ranges: the forwarded header settings of Traefik and `MAINFRAME_CLOUD_TRUSTED_PROXIES`, after the Docker network. Without both, everyone behind one CDN address shares one limit. A range can be as wide as /8 for IPv4 and /29 for IPv6.
+
+One client address may start 60 sign-ins and send 1,200 sign-in polls and refreshes per minute. Above that Cloud answers 429 `rate_limited`. It may also have 60 unfinished sign-ins at a time. They end when the person signs in or the code expires. An IPv6 /56 counts as one client.
 
 The request log has the method, the route pattern, the status and the duration. Paths, query strings, headers, bodies and client addresses are left out. Traefik's own access log can hold full paths. Keep it off or drop those fields.
 
@@ -60,7 +64,16 @@ The request log has the method, the route pattern, the status and the duration. 
 
 ### DNS and first deploy
 
-1. Create an `A` record, and an `AAAA` record if the server has IPv6, from the Cloud host name to the server. Wait until it resolves, because the certificate request needs it. Keep ports 80 and 443 open for Traefik.
+1. Create an `A` record from the Cloud host name to the server. Wait until it resolves, because the certificate request needs it. Keep ports 80 and 443 open for Traefik.
+
+   Add an `AAAA` record only if the server has IPv6 and this prints `true` for the network of Traefik:
+
+   ```sh
+   docker network inspect coolify --format '{{.EnableIPv6}}'
+   ```
+
+   Without IPv6 in that network, Docker passes IPv6 connections on from its own address. All IPv6 users then look like one client and share one limit.
+
 2. Publish an image. In GitHub, open **Actions → Cloud image → Run workflow** and enter a version such as `1.4.0`. The workflow never starts by itself. It pushes `ghcr.io/<owner>/mainframe-cloud` for amd64 and arm64 with the commit SHA and the version as tags. A new package is private. Make it public or run `docker login ghcr.io` on the server with a token that has only `read:packages`.
 3. Copy `compose.yml`, `litestream.yml` and `.env` to one directory on the server. Start the service and wait for the health check.
 
@@ -88,35 +101,63 @@ Cloud updates the schema at startup in one transaction. If that fails, the old s
 
 ```sh
 docker compose exec -T cloud mainframe-cloud backup --keep 14
-docker compose cp cloud:/data/backups ./cloud-backups
+mkdir -p cloud-backups && docker compose cp cloud:/data/backups/. ./cloud-backups
 ```
 
-The first command writes a consistent copy to `/data/backups` while the service keeps working, checks it and deletes all but the newest 14. Run it daily, from cron on the host or as a scheduled task in Coolify. The copy is on the same disk as the database, so the second command or your own tool has to move it to another machine. A backup needs free space for a second copy of the database. Protect the files: they hold all shared project content and hashes of session secrets. Never copy `cloud.db` alone from a running service, because recent writes can still be in `cloud.db-wal`.
+The first command writes a consistent copy to `/data/backups` while the service keeps working, checks it and deletes all but the newest 14. It also deletes partial files that an interrupted backup left more than an hour ago. Run it daily, from cron on the host or as a scheduled task in Coolify. The copy is on the same disk as the database, so the second command or your own tool has to move it to another machine. A backup needs free space for a second copy of the database. Protect the files: they hold all shared project content and hashes of session secrets. Never copy `cloud.db` alone from a running service, because recent writes can still be in `cloud.db-wal`.
 
 **Continuous replication.** Litestream is optional and sends changes to S3-compatible storage every second. Fill in the `LITESTREAM_` variables with a key for one private bucket and start it with `docker compose --profile litestream up -d`. Keep the daily backups as well.
 
 ### Restore
 
+Everyone has to sign in again after a restore. The command ends all sessions, because the copy can hold some that were signed out later. Memberships and invitation links that ended after the copy was made do come back. Remove those people and links again.
+
 Stop the service first. The command refuses to run while the database is in use.
 
 ```sh
 docker compose stop cloud litestream
-docker compose run --rm -v "$PWD/cloud-backups/backups:/restore:ro" cloud restore /restore/cloud-20260101T030000000Z.db
-docker compose up -d --wait
 ```
 
-User 10001 must be able to read the file. The command checks the copy before it changes anything and keeps the previous database as `/data/cloud.db.replaced-<time>`. Delete that file once the restored service works. `mainframe-cloud check FILE` checks a copy without restoring it.
-
-To restore from Litestream, write its copy to `/data/litestream.db` first and pass that path to `restore`:
+**From a copy on the server.** List the copies in the volume and restore one:
 
 ```sh
-docker compose --profile litestream run --rm --no-deps litestream restore -o /data/litestream.db /data/cloud.db
-docker compose run --rm cloud restore /data/litestream.db
+docker compose run --rm --entrypoint ls cloud /data/backups
+docker compose run --rm cloud restore /data/backups/cloud-20260101T030000000Z.db
 ```
 
-Delete `/data/litestream.db` afterwards. Litestream refuses to write over an existing file.
+**From a copy you moved elsewhere.** Put it in `./cloud-backups` next to `compose.yml`. The files are private to their owner and the container runs as user 10001, so give them to that user first:
 
-A restore also brings back sessions, memberships and invitation links that ended after the copy was made. Remove those people and links again.
+```sh
+sudo chown -R 10001:10001 cloud-backups
+docker compose run --rm -v "$PWD/cloud-backups:/restore:ro" cloud restore /restore/cloud-20260101T030000000Z.db
+sudo chown -R "$(id -u):$(id -g)" cloud-backups
+```
+
+The last line lets your own user copy backups there again.
+
+**From Litestream.** Write its copy to `/data/litestream.db`, restore that file and delete it. Litestream refuses to write over an existing file. On a new server the first command creates the volume with the right owner:
+
+```sh
+docker compose create cloud
+docker compose --profile litestream run --rm --no-deps litestream restore -o /data/litestream.db /data/cloud.db
+docker compose run --rm cloud restore /data/litestream.db
+docker compose run --rm --entrypoint rm cloud /data/litestream.db
+```
+
+Then start the service. If you use Litestream, start it again too, because the first command leaves it stopped:
+
+```sh
+docker compose up -d --wait
+docker compose --profile litestream up -d
+```
+
+The restore command checks the copy before it changes anything and keeps the previous database as `/data/cloud.db.replaced-<time>`. Delete that file once the restored service works. `mainframe-cloud check FILE` checks a copy without restoring it.
+
+**On another machine.** Copy `compose.yml`, `litestream.yml`, `.env` and the backup there. Compose expects the network of the proxy to exist, so create it once with the name from `CLOUD_PROXY_NETWORK`. Then follow the steps above. For a rehearsal, leave the `litestream` profile off. A second server must never write to the same bucket path.
+
+```sh
+docker network create coolify
+```
 
 ### Check the load
 

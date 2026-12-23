@@ -36,8 +36,13 @@ jobs:
             exit 1
           fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          if docker buildx imagetools inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
+          if answer="$(docker buildx imagetools inspect "$IMAGE:$TAG" 2>&1)"; then
             echo "::error::$IMAGE:$TAG already exists. Released tags never move."
+            exit 1
+          fi
+          if [[ "$answer" != "ERROR: $IMAGE:$TAG: not found" ]]; then
+            echo "$answer"
+            echo "::error::The registry did not say whether $IMAGE:$TAG exists. Try again."
             exit 1
           fi
 

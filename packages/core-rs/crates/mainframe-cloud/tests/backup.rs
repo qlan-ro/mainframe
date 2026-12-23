@@ -101,6 +101,34 @@ async fn a_restore_keeps_the_replaced_files_and_drops_their_log() {
 }
 
 #[tokio::test]
+async fn a_restore_ends_every_session() {
+    let h = Harness::new();
+    h.store.sign_in(person("James")).await.unwrap();
+    let copy = h.dir.path().join("copy.db");
+    backup::create(&h.db_path(), &copy).unwrap();
+    backup::restore(&copy, &h.db_path(), "now").unwrap();
+    for table in ["sessions", "refresh_tokens"] {
+        assert_eq!(count(&copy, table), 1, "{table}");
+        assert_eq!(count(&h.db_path(), table), 0, "{table}");
+    }
+    assert_eq!(count(&h.db_path(), "users"), 1);
+}
+
+#[tokio::test]
+async fn a_copy_from_before_sessions_restores() {
+    let h = Harness::new();
+    h.client(&person("James")).create_northwind().await.data();
+    let copy = h.dir.path().join("copy.db");
+    backup::create(&h.db_path(), &copy).unwrap();
+    let old = Connection::open(&copy).unwrap();
+    old.execute_batch("DROP TABLE refresh_tokens; DROP TABLE sessions; PRAGMA user_version = 12;")
+        .unwrap();
+    drop(old);
+    backup::restore(&copy, &h.db_path(), "now").unwrap();
+    assert_eq!(count(&h.db_path(), "projects"), 1);
+}
+
+#[tokio::test]
 async fn damaged_foreign_and_newer_files_never_replace_the_database() {
     let h = Harness::new();
     h.client(&person("James")).create_northwind().await.data();
