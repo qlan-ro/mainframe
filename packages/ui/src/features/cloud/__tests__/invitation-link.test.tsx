@@ -7,6 +7,11 @@ import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useCloudAccount } from '../account';
 import { InvitationLinkHost } from '../InvitationLinkHost';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 const visited = vi.hoisted(() => vi.fn());
 vi.mock('../use-visit-shared-project', () => ({ useVisitSharedProject: () => visited }));
 

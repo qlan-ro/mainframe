@@ -68,6 +68,9 @@ function configuredOrigin() {
   }
 }
 
+/** Whether this build has a Cloud address. Without one, nothing that needs an account can work. */
+export const cloudConfigured = () => configuredOrigin() !== undefined;
+
 /** The person signed out: drafts on project workers go too and notes are put away. An expired session keeps both. */
 function leaveCloud() {
   forgetSession(configuredOrigin());

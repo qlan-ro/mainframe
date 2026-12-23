@@ -18,6 +18,11 @@ import { useKnownCloud } from '../known';
 import { People } from '../SharedWork';
 import { bindLocalProject, CloudSync, projectAccess, refreshCloud } from '../workspace';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 const STORED = 'mf:cloud-known';
 const local = { id: 'p1', name: 'Northwind' };
 const outage = new TypeError('Failed to fetch');

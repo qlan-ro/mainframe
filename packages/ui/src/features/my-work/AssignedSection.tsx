@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { CalendarPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
+import { cloudConfigured } from '../cloud/account';
 import { CloudSignIn } from '../cloud/CloudAccess';
 import { refreshCloud } from '../cloud/workspace';
 import {
@@ -49,6 +50,7 @@ interface Props {
 }
 
 export function AssignedSection({ signIn, assignments, failed, onToday, open, add }: Props) {
+  if (signIn && !cloudConfigured()) return null;
   return (
     <OverviewSection title="Assigned to me" testId="assigned">
       {signIn && <SignedOut again={signIn === 'again'} />}

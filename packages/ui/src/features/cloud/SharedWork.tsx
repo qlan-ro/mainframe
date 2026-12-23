@@ -11,6 +11,7 @@ import { keepOwnMemory } from '../projects/PrivateMemory';
 import { OverviewRow } from '../projects/page/OverviewRow';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
+import { cloudConfigured } from './account';
 import { JoinProject } from './JoinProject';
 import { rememberProject, type Ended } from './known';
 import { shareInstructions } from './project-knowledge';
@@ -62,7 +63,7 @@ export function People({ local, instructions = '' }: { local: Pick<Project, 'id'
   const shared =
     view.state === 'live' ? view.known.projects.find((p) => boundProject(view.known, p) === local.id) : null;
   const devices = useWaitingDevices(port, shared?.id);
-  if (view.state === 'signed-out') return <SignInFirst />;
+  if (view.state === 'signed-out') return cloudConfigured() ? <SignInFirst /> : null;
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
   const project = known.projects.find((p) => boundProject(known, p) === local.id) ?? null;
@@ -159,6 +160,7 @@ export function SharedIssues({
 
 function unopenedState(view: CloudView) {
   if (view.state !== 'saved') return 'Not opened on this worker yet';
+  if (!cloudConfigured()) return 'Not available in this build';
   return view.reason === 'expired' ? 'Sign in again to open it' : 'Opens when Mainframe Cloud is reachable';
 }
 
@@ -178,18 +180,22 @@ export function SharedProjects() {
   const shared = known?.projects ?? [];
   const unopened = shared.filter((p) => !local.some(({ id }) => known && id === boundProject(known, p)));
   const account = view.state === 'live' ? view.account : undefined;
+  const configured = cloudConfigured();
+  if (!configured && !shared.length) return null;
   return (
     <OverviewSection
       title="Shared projects"
       testId="shared-projects"
       action={
-        <JoinProject
-          disabled={view.state === 'saved' && view.reason === 'offline'}
-          onJoined={(joiner, project) => {
-            void refreshCloud();
-            void visit(joiner, project);
-          }}
-        />
+        configured && (
+          <JoinProject
+            disabled={view.state === 'saved' && view.reason === 'offline'}
+            onJoined={(joiner, project) => {
+              void refreshCloud();
+              void visit(joiner, project);
+            }}
+          />
+        )
       }
     >
       {unopened.length === 0 && <OverviewNote>{sharedProjectsNote(view, shared.length > 0)}</OverviewNote>}

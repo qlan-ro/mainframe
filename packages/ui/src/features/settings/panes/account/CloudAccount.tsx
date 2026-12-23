@@ -3,7 +3,7 @@ import { Cloud, MonitorX } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { signOutOfCloud, useCloudAccount } from '@/features/cloud/account';
+import { cloudConfigured, signOutOfCloud, useCloudAccount } from '@/features/cloud/account';
 import { CloudSignIn } from '@/features/cloud/CloudAccess';
 import { useKnownCloud } from '@/features/cloud/known';
 import { SignOutEverywhere } from '@/features/cloud/SignOutEverywhere';
@@ -19,6 +19,8 @@ export function CloudAccount() {
   const profile = account?.profile ?? saved;
   const [open, setOpen] = useState<'sign-in' | 'everywhere'>();
   const close = useCallback(() => setOpen(undefined), []);
+  const configured = cloudConfigured();
+  if (!configured && !profile) return null;
   return (
     <section aria-label="Mainframe Cloud" className="pb-5">
       <AccountRow icon={<Cloud />} title="Mainframe Cloud" description={profile?.name ?? WHY}>
@@ -27,7 +29,7 @@ export function CloudAccount() {
             Signed in
           </Badge>
         )}
-        {!account && !restoring && (
+        {configured && !account && !restoring && (
           <Button size="sm" data-testid="cloud-sign-in" onClick={() => setOpen('sign-in')}>
             {saved ? 'Sign in again…' : 'Sign in…'}
           </Button>

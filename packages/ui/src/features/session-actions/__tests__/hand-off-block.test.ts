@@ -10,6 +10,7 @@ const ready: HandOffFacts = {
   waiting: false,
   running: false,
   hasTarget: true,
+  canInvite: true,
 };
 
 it('lets an idle project chat go when there is somewhere to go', () => {
@@ -28,6 +29,7 @@ it.each<[string, Partial<HandOffFacts>, string]>([
   ['a pending question', { waiting: true, running: true }, 'Answer the agent, then hand off'],
   ['a running agent', { running: true }, 'Hand off when the agent is idle'],
   ['nowhere to go', { hasTarget: false }, 'Connect another worker or invite someone to the project first'],
+  ['nowhere to go without Cloud', { hasTarget: false, canInvite: false }, 'Connect another worker first'],
 ])('says why not: %s', (_, facts, reason) => {
   expect(handOffBlock({ ...ready, ...facts })).toBe(reason);
 });
