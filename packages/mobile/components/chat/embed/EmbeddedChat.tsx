@@ -20,6 +20,7 @@ import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
 import { useChatStanding } from '../../../hooks/useChatStanding';
+import { useFollowMove } from '../../../hooks/useFollowMove';
 import { useChatFind } from './useChatFind';
 import { ReadingBar } from '../../voice/ReadingBar';
 
@@ -53,6 +54,7 @@ export function EmbeddedChat({
   const { activate, state, failure, retry, find } = useTranscriptHost();
   const search = useChatFind(chatId, focused, find);
   useTaskResultToasts(chatId, focused);
+  useFollowMove(chatId, chat, focused);
   useFocusEffect(
     useCallback(() => {
       deactivate.current = activate(chatId, hostName);

@@ -143,12 +143,12 @@ it.each([
   [
     'a worker this desktop knows',
     { worker: `worker:${STUDIO}`, commits: 2, files: ['src/cart.ts'], fileCount: 5, branch: 'cart-2' },
-    'Moved from Studio2 commits, src/cart.ts and 4 more files came along. The branch here is cart-2. Later edits to the original stay separate.',
+    'Moved from Studio2 commits, src/cart.ts and 4 more files came along. The branch here is cart-2.',
   ],
   [
     'a worker it never saw, with nothing but the conversation',
     { worker: 'worker:b2', commits: 0, files: [], fileCount: 0 },
-    'Moved from another workerLater edits to the original stay separate.',
+    'Moved from another worker',
   ],
   [
     'another person',
@@ -158,6 +158,6 @@ it.each([
 ])('says that a chat came from %s', async (_from, moved, text) => {
   await workerLink({ identity: async () => ({ id: STUDIO }) }, 'Studio');
   show(switched({ moved }));
-  expect(screen.getByTestId('chat-moved-note-seg_1')).toHaveTextContent(text);
+  expect(screen.getByTestId('chat-moved-note-seg_1').textContent).toBe(text);
   expect(screen.queryByText(/Switched to/)).toBeNull();
 });

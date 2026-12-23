@@ -219,6 +219,7 @@ export const workerRoutes = (review: MoveReview = reviewOf()): Routes => ({
   'POST /api/chats/c1/move/offer-review': { ...review, advert: { objectFormat: 'sha1', tips: ['remote-tip'] } },
   'POST /api/chats/c1/move/review': review,
   'POST /api/chats/c1/move/export-stream': () => new Response(BUNDLE),
+  'POST /api/chats/c1/move/arrived': { ok: true },
   'POST /api/chats/c1/move/commit': (body: { link: unknown }) => body.link,
   'GET /api/projects/dest-north/continuations': { objectFormat: 'sha1', tips: [] },
   'PUT /api/projects/dest-north/continuations/*/bundle': { moveId: 'move-1', fingerprint: FINGERPRINT, bytes: 27 },

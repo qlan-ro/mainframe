@@ -1,6 +1,6 @@
 # Continue on another worker
 
-This is an explicit, one-time move of an idle private coding session. The source stays readable, including links to files and artifact drafts on that worker. The destination gets the reviewed conversation text and a new Git worktree on the same branch name. There is no background file sync. This flow never pushes or changes an existing checkout. It starts a model only when the move carries a next step.
+This is an explicit, one-time move of an idle private coding session. The person keeps one entry for the chat: once it is open on the destination, the original leaves every list. Nothing on the source is deleted. The destination gets the reviewed conversation text and a new Git worktree on the same branch name. There is no background file sync. This flow never pushes or changes an existing checkout. It starts a model only when the move carries a next step.
 
 ## Protocol
 
@@ -10,6 +10,21 @@ The desktop connects to both workers with the caller’s existing access. The de
 2. On confirmation, stream the reviewed Git bundle from the source to the destination, check the selected conversation again and stage on the destination. The destination imports into a fresh worktree, preserving the existing checkout. It holds reviewed text privately for activation. No destination chat can accept messages yet. If preparation fails the original is still writable.
 3. Recheck access and the reviewed source. End a live share of the session. If Cloud does not confirm the end, nothing moves. Commit one permanent link from the source under the same lock as turn admission. A conflicting link fails. This commit is the only switch of ownership. Under the same lock the source then ends the chat’s provider session, where its timers live. Repeating the commit tries again if that session did not stop. A turn the agent still starts by itself on a moved chat is dropped, and its session ended. The original’s session panel shows those timers as stopped. A lost reply requires reading source status before trying activation or cleanup. Never infer failure from a timeout.
 4. Activate the move using the committed link. The destination creates a chat once with the imported text as completed history. The worktree goes on the source’s branch name, or that name with a short number when it is taken. The chat’s `branchName` holds the final name. Repeating activation returns that chat. A destination that goes offline after commit can be opened later from the original session. Losing access never makes the original writable again.
+5. Tell the source which chat the original became, with `POST /api/chats/{chat}/move/arrived` and `{moveId, fingerprint, chatId}`. From then on the source leaves the original out of its lists. See [One entry](#one-entry).
+
+## One entry
+
+A moved chat carries `moved: {to, chatId?}`. `to` is the link of the committed move. `chatId` is the chat on the destination and is set once step 5 has reached the source.
+
+| `moved` | What the lists show |
+| --- | --- |
+| `to` alone | The original, marked **Moving**. The move is not finished, and opening the chat from the original finishes it. |
+| `to` and `chatId` | Only the chat on the destination. The sidebar, Home, search, **Continue**, recent sessions and the phone leave the original out. |
+| `to` is `member:<membership>` | The original, marked **With** and the person’s name. The source refuses step 5 for a hand-off to a person. |
+
+The source decides this, so every device shows the same entry. `GET /api/chats?recent=` skips a finished original. `keep`, `ids` and `GET /api/chats/{chat}` still return it, so that an old link or notification can open it. The app then opens the chat named by `chatId` when it knows that worker and the worker answers. Otherwise the original opens read-only and names the worker the chat is on.
+
+If the report in step 5 is lost, the original stays listed as **Moving**. Opening the chat from it reports again. A chat that moves back becomes a new chat with its own row, and the one it left is replaced the same way. An old link then follows each move in turn. Worker schema 84 stores the arrival.
 
 ## Bot questions
 

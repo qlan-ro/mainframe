@@ -80,7 +80,9 @@ export function useMoveRun(run: MoveRun) {
 
   async function open(link: MoveLink) {
     if (!change) return;
-    await openContinuation(link, localId, change).catch((e) => mfToast.error(describeProblem(e).title));
+    await openContinuation(link, { id: chatId, projectId: localId }, change).catch((e) =>
+      mfToast.error(describeProblem(e).title),
+    );
     onClose();
   }
 

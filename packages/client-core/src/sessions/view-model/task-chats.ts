@@ -9,6 +9,9 @@
  * from the loaded set (deleted or discarded — the list carries archived
  * chats too) stays listed, since it has no card left to open it from.
  *
+ * The original of a chat that moved to another of the person's workers is left
+ * out here too.
+ *
  * Pure: no daemon calls, no React.
  */
 import {
@@ -38,10 +41,15 @@ export function isNestedTaskChat(
   return custom.delegation != null && parent != null && loadedIds.has(parent);
 }
 
-/** `items` minus nested task chats; `loaded` is the full loaded set the parents are looked up in. */
+/** True once the chat this one became on another worker is there. That one is the only entry from then on. */
+export const isReplaced = ({ moved }: Pick<SessionCustom, 'moved'>): boolean => moved?.chatId != null;
+
+/** `items` minus nested task chats and replaced originals; `loaded` is the full loaded set the parents are looked up in. */
 export function withoutTaskChats(items: readonly SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] {
   const loadedIds = loadedChatIds(loaded);
-  return items.filter((it) => !it.custom.hiddenAutomationChat && !isNestedTaskChat(it.custom, loadedIds));
+  return items.filter(
+    (it) => !it.custom.hiddenAutomationChat && !isReplaced(it.custom) && !isNestedTaskChat(it.custom, loadedIds),
+  );
 }
 
 /**

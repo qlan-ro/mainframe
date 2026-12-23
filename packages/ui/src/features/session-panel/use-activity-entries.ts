@@ -82,7 +82,7 @@ export function useActivityEntries() {
   const [loaded, setLoaded] = useState<ActivityTaskSnapshot>();
   const delegated = useMemo(() => (chatId ? delegatedTasksOf(sessionItems, chatId) : []), [chatId, sessionItems]);
   const hasActiveDelegated = delegated.some((row) => !isTerminalTaskStatus(row.status) || row.resumedState != null);
-  const moved = chatId !== undefined && findSession(sessionItems, chatId)?.custom.moved;
+  const moved = chatId !== undefined && findSession(sessionItems, chatId)?.custom.moved !== undefined;
   const now = useNow(true);
 
   useEffect(() => {

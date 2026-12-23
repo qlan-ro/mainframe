@@ -85,10 +85,10 @@ function MoveReviewStep({ move, step }: { move: Move; step: MoveStep & { kind: '
 /** What the step means for the chat, which has to be in view before it is confirmed. */
 function intro({ step, client }: Move, { plan }: Person): string {
   if (plan)
-    return `${plan.member.name} gets the whole conversation, including anything private quoted in it. Once they take over, the original becomes read-only and any sharing stops.`;
+    return `${plan.member.name} gets the whole conversation, including anything private quoted in it. Once they take over, you keep a read-only entry that says who has it, and any sharing stops.`;
   if (step.kind === 'choose')
     return 'Continue this chat on another of your workers, or give it to someone in the project.';
-  return `The chat continues in a fresh worktree on ${client?.label ?? 'the other worker'}. The original becomes read-only and any sharing stops.`;
+  return `The chat continues in a fresh worktree on ${client?.label ?? 'the other worker'}. Your lists show it there from then on, and any sharing stops.`;
 }
 
 export function HandOffDialog({ request, close }: { request: HandOffRequest; close: () => void }) {

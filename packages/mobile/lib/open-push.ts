@@ -1,10 +1,13 @@
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
+import type { MovedTo } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../store/chats';
 import { useServersStore, type Server } from '../store/servers';
 import { ensureAuthReady } from './auth';
 import { switchServer } from './switch-server';
 import { workerHasChat, workerIdentity } from './worker-projects';
+
+const WORKER_LINK = 'worker:';
 
 type Answer = { server: Server; has: boolean | 'unknown' };
 
@@ -66,6 +69,19 @@ async function openOn(server: Server, chatId: string) {
     if (!switched) return refuse(`It is on ${server.label}, which can’t be reached now. Try again from Projects.`);
   }
   show(chatId);
+}
+
+/**
+ * Opens the chat an original became. Nobody asked for it, so nothing happens while its worker isn't known,
+ * connected and answering, or once `open` says the original has left the screen.
+ */
+export async function followMove({ to, chatId }: MovedTo, open: () => boolean): Promise<void> {
+  if (!chatId || !to.startsWith(WORKER_LINK)) return;
+  const tap = latest;
+  const server = await namedWorker(to.slice(WORKER_LINK.length));
+  if (!server || useServersStore.getState().disconnected.includes(server.id)) return;
+  const { has } = await ask(server, chatId);
+  if (has === true && tap === latest && open()) await openOn(server, chatId);
 }
 
 /** Opens the chat a push is about on the worker that sent it, or on the one that has it when the push doesn't say. */

@@ -11,7 +11,7 @@ const PHASE: Record<MovePhase | 'check', string> = {
   check: 'Checking the chat…',
   export: 'Reading the changes…',
   stage: 'Copying to a fresh worktree…',
-  commit: 'Making the original read-only…',
+  commit: 'Moving the chat over…',
   activate: 'Opening the chat…',
 };
 

@@ -91,7 +91,7 @@ it('refreshes the file review if the destination returns to the original checkou
     return fetch(url);
   });
   try {
-    await expect(openContinuation(link, 'p', vi.fn(), 'edited')).rejects.toMatchObject({
+    await expect(openContinuation(link, { id: 'c', projectId: 'p' }, vi.fn(), 'edited')).rejects.toMatchObject({
       changedAgain: true,
       review: { git },
     });

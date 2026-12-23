@@ -10,7 +10,8 @@ export function useOpenChat<T>(openWith: (chat: T, change: Change, reviewed?: st
   const change = useDaemonSwitch();
   const [busy, setBusy] = useState(false);
   const [stopped, setStopped] = useState<{ chat: T; at: ChangedCheckout }>();
-  async function open(chat: T, reviewed?: string) {
+  /** `quiet`: nobody asked for it, so a failure says nothing. */
+  async function open(chat: T, reviewed?: string, quiet = false) {
     if (!change || busy) return;
     setBusy(true);
     try {
@@ -19,7 +20,7 @@ export function useOpenChat<T>(openWith: (chat: T, change: Change, reviewed?: st
     } catch (e) {
       if (e instanceof ChangedCheckout) return setStopped({ chat, at: e });
       setStopped(undefined);
-      mfToast.error(e instanceof Error ? e.message : 'Couldn’t open the chat.');
+      if (!quiet) mfToast.error(e instanceof Error ? e.message : 'Couldn’t open the chat.');
     } finally {
       setBusy(false);
     }

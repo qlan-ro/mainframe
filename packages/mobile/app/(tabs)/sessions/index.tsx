@@ -19,6 +19,7 @@ import { RepairSheet } from '../../../components/daemon/RepairSheet';
 import { confirmRemoveServer } from '../../../components/daemon/RemoveConfirm';
 import { useServersStore, type Server } from '../../../store/servers';
 import { listedMobileSessions, mobileSessionGroups } from '../../../lib/session-list';
+import { useSharedDirectory } from '../../../lib/shared-bots/directory';
 import type { StatusFilter } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
 import type { SortMode } from '@qlan-ro/mainframe-client-core/sessions/view-model/group-sessions';
 import type { SyntheticTag } from '@qlan-ro/mainframe-types';
@@ -127,6 +128,8 @@ export default function SessionsScreen() {
     else close();
   }, []);
 
+  const shared = useSharedDirectory((s) => s.projects);
+  const members = useMemo(() => shared.flatMap((entry) => entry.members), [shared]);
   const groups = useMemo(
     () =>
       mobileSessionGroups(
@@ -140,9 +143,9 @@ export default function SessionsScreen() {
         },
         sort,
         search,
-        unread,
+        { unread, members },
       ),
-    [items, sortedProjects, scope, status, tags, synthetic, sort, search, unread],
+    [items, sortedProjects, scope, status, tags, synthetic, sort, search, unread, members],
   );
 
   const renameSessionChat = useMemo(

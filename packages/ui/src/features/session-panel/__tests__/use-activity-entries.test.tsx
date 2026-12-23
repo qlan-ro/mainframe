@@ -127,7 +127,7 @@ it('ends what the agent scheduled once the chat moved', async () => {
   data.list.mockResolvedValue([]);
   const view = await mount();
   expect(view.result.current.entries).toMatchObject([{ state: 'scheduled' }]);
-  data.items = [{ id: 'local-1', remoteId: 'parent', custom: { moved: true } }];
+  data.items = [{ id: 'local-1', remoteId: 'parent', custom: { moved: { to: 'worker:s' } } }];
   view.rerender();
   expect(view.result.current.entries).toMatchObject([{ state: 'stopped', outcome: 'stopped when the chat moved' }]);
 });

@@ -63,6 +63,7 @@ export function RowBody({ item, title, unread, offline, projectName, renameSlot,
         offline={offline}
         updatedAt={custom.updatedAt}
         moved={custom.moved}
+        projectId={custom.projectId}
         yieldsToActions={actionsSlot != null}
       />
     </>

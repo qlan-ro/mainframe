@@ -175,7 +175,7 @@ it('sends a person an offer and moves nothing yet', async () => {
   expect(await screen.findByText(/Olivia has to accept/)).toBeVisible();
   await review();
   expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-    /Olivia gets the whole conversation.*Once they take over, the original becomes read-only and any sharing stops/,
+    /Olivia gets the whole conversation.*Once they take over, you keep a read-only entry that says who has it/,
   );
   press('Hand off to Olivia');
   await waitFor(() => expect(close).toHaveBeenCalled());

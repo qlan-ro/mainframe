@@ -126,6 +126,9 @@ export function createSessionMovesApi(
     status: (chatId: string) => http.request<MoveLink | null>('GET', origin(chatId)),
     resolve: (chatId: string, receipt: Receipt) =>
       http.request<MoveLink | null>('POST', origin(chatId) + '/resolve', receipt),
+    /** `chatId`: what the chat became on the owner's other worker. The original leaves every list from then on. */
+    arrived: (original: string, receipt: Receipt & { chatId: string }) =>
+      http.request<{ ok: true }>('POST', origin(original) + '/arrived', receipt),
     /** The moves the chat's agent suggested, oldest first. At most one is pending. */
     requests: (chatId: string) => http.request<MoveRequest[]>('GET', origin(chatId) + '/requests'),
     declineRequest: (chatId: string, id: string) => http.request<MoveRequest>('POST', request(chatId, id) + '/decline'),

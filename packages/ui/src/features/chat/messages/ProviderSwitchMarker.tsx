@@ -42,16 +42,19 @@ function cameAlong({ commits, files, fileCount }: MovedFrom): string {
 function MovedNote({ moved, segmentId }: { moved: MovedFrom; segmentId: string }) {
   const worker = useKnownLabel(moved.worker ?? '');
   const brought = cameAlong(moved);
+  const about = [
+    brought && `${brought} came along.`,
+    moved.branch && `The branch here is ${moved.branch}.`,
+    moved.person && 'Later edits to the original stay separate.',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
     <div data-testid={`chat-moved-note-${segmentId}`} className="flex flex-col gap-1">
       <Checkpoint className="mf-tr-divider select-none" iconClassName="size-3" icon={<ArrowRightLeft />}>
         {movedLabel(moved, worker)}
       </Checkpoint>
-      <p className="text-center text-xs text-balance break-words text-muted-foreground">
-        {brought && `${brought} came along. `}
-        {moved.branch && `The branch here is ${moved.branch}. `}
-        Later edits to the original stay separate.
-      </p>
+      {about && <p className="text-center text-xs text-balance break-words text-muted-foreground">{about}</p>}
     </div>
   );
 }

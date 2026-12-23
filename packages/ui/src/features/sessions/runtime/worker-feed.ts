@@ -16,7 +16,7 @@ import { recentIds } from '../../recent-chats/recent-chats';
 import { attentionSession } from '../../projects/consults/consult-chats';
 import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
 import { chatToSessionItem } from '../view-model/chat-to-thread-custom';
-import { withoutTaskChats } from '../view-model/task-chats';
+import { isReplaced, withoutTaskChats } from '../view-model/task-chats';
 import {
   markOffline,
   markWorkerUnread,
@@ -169,7 +169,9 @@ class WorkerFeed {
 
   private patch(chat: Chat): void {
     const next = chatToSessionItem(chat);
-    patchWorkerItem(this.workerId, chat.id, () => (next.status === 'regular' ? next : null));
+    patchWorkerItem(this.workerId, chat.id, () =>
+      next.status === 'regular' && !isReplaced(next.custom) ? next : null,
+    );
   }
 }
 
