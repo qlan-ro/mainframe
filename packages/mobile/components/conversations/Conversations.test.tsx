@@ -181,7 +181,7 @@ it.each([
 it('offers a retry when a directory fails and restores the list on success', async () => {
   world.offline = 'north';
   render(<ProjectsScreen />);
-  const retry = await screen.findByRole('button', { name: /retry/ });
+  const retry = await screen.findByRole('button', { name: 'north is offline. Tap to retry.' });
   expect(await screen.findByText('Garden south')).toBeVisible();
   world.offline = null;
   fireEvent.click(retry);

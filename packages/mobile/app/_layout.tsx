@@ -46,11 +46,11 @@ function ConnectedLayout() {
       const token = await getAuthToken();
       const url = await getDaemonUrl();
       await settingsHydrated;
-      const signedIn = await restoreCloud();
-      if (!token || !url) {
-        // Shared projects and invitations need no paired worker.
-        if (!useInvitationLink.getState().link) router.replace(signedIn ? '/(tabs)/projects' : '/welcome');
-      } else {
+      const usesCloud = await restoreCloud();
+      // Shared projects and invitations need no paired worker.
+      if (useInvitationLink.getState().link) router.replace('/invite');
+      else if (!token || !url) router.replace(usesCloud ? '/(tabs)/projects' : '/welcome');
+      if (token && url) {
         registerForPushNotifications().catch((e) => console.warn('[push] Registration failed:', e));
       }
       setReady(true);

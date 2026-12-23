@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { ProjectGroupList } from '../../../components/projects/ProjectGroupList';
@@ -8,13 +8,21 @@ import { Text } from '../../../components/ui/text';
 import { useSharedDirectoryPolling } from '../../../hooks/useSharedBots';
 import { useWorkerProjects, type Worker } from '../../../hooks/useWorkers';
 import { cloudOrigin, useCloudAccount } from '../../../lib/cloud/account';
+import { useCloudSignIn } from '../../../lib/cloud/sign-in';
 import { projectGroups } from '../../../lib/project-groups';
 import { refreshSharedDirectory } from '../../../lib/shared-bots/directory';
 import { MV_TAB_BAR_CLEARANCE } from '../../../theme/tokens';
 
+function useCloudState() {
+  const { account, ended } = useCloudAccount();
+  const signingIn = useCloudSignIn((s) => s.status === 'waiting');
+  if (account) return account.profile.name;
+  if (signingIn) return 'Signing in…';
+  return ended ? 'Signed out' : 'Sign in';
+}
+
 function Connections({ workers }: { workers: Worker[] }) {
-  const account = useCloudAccount((s) => s.account);
-  const ended = useCloudAccount((s) => s.ended);
+  const cloudState = useCloudState();
   const cloud = cloudOrigin() !== null;
   const connected = workers.filter(({ state }) => state === 'connected').length;
   return (
@@ -30,7 +38,7 @@ function Connections({ workers }: { workers: Worker[] }) {
       {cloud && (
         <GroupRow
           label="Mainframe Cloud"
-          value={account ? account.profile.name : ended ? 'Signed out' : 'Sign in'}
+          value={cloudState}
           chevron
           last
           testID="projects-open-cloud"
@@ -49,6 +57,26 @@ function RetryLine({ children, onPress, testID }: { children: string; onPress: (
   );
 }
 
+function retryCopy(workers: Worker[], incomplete: boolean) {
+  const [offline, ...others] = workers.filter(({ state }) => state === 'offline');
+  if (offline && others.length) return `${others.length + 1} workers are offline. Tap to retry.`;
+  if (offline) return `${offline.server.label} is offline. Tap to retry.`;
+  return incomplete && 'Some conversations couldn’t load. Tap to retry.';
+}
+
+/** The spinner pushes the list down, so only a pull or an empty list shows it. */
+function useRefreshControl(loading: boolean, empty: boolean, refresh: () => void) {
+  const [pulled, setPulled] = useState(false);
+  useEffect(() => {
+    if (!loading) setPulled(false);
+  }, [loading]);
+  const onRefresh = () => {
+    setPulled(true);
+    refresh();
+  };
+  return <RefreshControl refreshing={loading && (pulled || empty)} onRefresh={onRefresh} />;
+}
+
 function emptyCopy(workers: Worker[]) {
   if (!workers.length) return 'Pair a worker to see its projects.';
   return workers.every(({ state }) => state === 'disconnected')
@@ -60,21 +88,22 @@ export default function ProjectsScreen() {
   const { workers, loading, incomplete, refresh } = useWorkerProjects();
   const shared = useSharedDirectoryPolling();
   const groups = useMemo(() => projectGroups(workers, shared.projects), [workers, shared.projects]);
-  const refreshAll = () => {
+  const retry = retryCopy(workers, incomplete);
+  const refreshControl = useRefreshControl(loading, groups.length === 0, () => {
     refresh();
     void refreshSharedDirectory();
-  };
+  });
   return (
     <View className="flex-1 bg-mv-window-bg">
       <NavBar testID="projects-nav-bar" large title="Projects" />
       <ScrollView
         contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={refreshAll} />}
+        refreshControl={refreshControl}
       >
         <Connections workers={workers} />
-        {incomplete && (
+        {retry && (
           <RetryLine testID="projects-retry" onPress={refresh}>
-            Some conversations couldn’t load. Tap to retry.
+            {retry}
           </RetryLine>
         )}
         {shared.account && shared.status === 'failed' && (
@@ -82,7 +111,7 @@ export default function ProjectsScreen() {
             Shared projects couldn’t load. Tap to retry.
           </RetryLine>
         )}
-        {!loading && !incomplete && groups.length === 0 && (
+        {!loading && !retry && groups.length === 0 && (
           <Text testID="projects-empty" className="px-5 pb-4 text-mv-15 text-mv-text-2">
             {emptyCopy(workers)}
           </Text>

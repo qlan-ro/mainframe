@@ -4,6 +4,7 @@ import type { CloudChallenge } from '@qlan-ro/mainframe-client-core/api/cloud-au
 import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { adoptGrant, cloudOrigin, restoreCloudAccount } from './account';
 import { ensureLive, httpsOrigin } from './https';
+import { setInvitationLink, useInvitationLink } from './invitation';
 import { isTransient, pause } from './retry';
 import { anonymousAuth } from './session';
 import { forget, load, save, type SavedChallenge } from './vault';
@@ -42,7 +43,8 @@ async function requestChallenge(origin: string, signal: AbortSignal): Promise<Sa
   const challenge = await anonymousAuth(origin, signal).start();
   ensureLive(signal);
   if (!validChallenge(challenge)) throw new Error('Invalid sign-in link.');
-  const pending = { origin, challenge, deadline: Date.now() + challenge.expiresIn * 1000 };
+  const invitation = useInvitationLink.getState().link ?? undefined;
+  const pending = { origin, challenge, deadline: Date.now() + challenge.expiresIn * 1000, invitation };
   await save('cloud_sign_in', pending);
   return pending;
 }
@@ -80,11 +82,16 @@ export function cancelCloudSignIn() {
   own?.abort();
 }
 
-/** Call once at launch. iOS may have closed the app while the person was entering the code. */
+/**
+ * Call once at launch. iOS may have closed the app while the person was entering the code, so the invitation
+ * they were answering comes back too. True when someone is signed in or signing in.
+ */
 export async function restoreCloud() {
   if (await restoreCloudAccount()) return true;
   const origin = cloudOrigin();
   const pending = origin ? await load('cloud_sign_in', origin) : null;
-  if (pending && !attempt) void run(pending);
-  return false;
+  if (!pending || attempt) return Boolean(attempt);
+  if (pending.invitation && !useInvitationLink.getState().link) setInvitationLink(pending.invitation);
+  void run(pending);
+  return true;
 }

@@ -95,7 +95,7 @@ export function useWorkerProjects() {
   return {
     workers,
     loading: connected.some(({ origin }) => directories[origin]?.refreshing),
-    incomplete: connected.some(({ origin, state }) => state === 'offline' || directories[origin]?.incomplete),
+    incomplete: connected.some(({ origin }) => directories[origin]?.incomplete),
     refresh: () => retry((n) => n + 1),
   };
 }

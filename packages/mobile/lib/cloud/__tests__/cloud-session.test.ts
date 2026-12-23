@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLOUD, fakeAuth } from './fake-auth';
+import { CLOUD, fakeAuth, LINK } from './fake-auth';
 
 const vault = vi.hoisted(() => new Map<string, string>());
 vi.mock('expo-secure-store', () => ({
@@ -18,9 +18,11 @@ async function launch() {
   vi.resetModules();
   const account = await import('../account');
   const signIn = await import('../sign-in');
+  const { useInvitationLink } = await import('../invitation');
   return {
     ...account,
     ...signIn,
+    invitation: useInvitationLink,
     name: () => account.useCloudAccount.getState().account?.profile.name,
     status: () => signIn.useCloudSignIn.getState().status,
   };
@@ -95,15 +97,17 @@ describe('sign-in polling', () => {
     expect(cloud.sent(TOKEN)).toHaveLength(polls);
   });
 
-  it('continues with the same code after iOS closed the app, and stops once cancelled', async () => {
+  it('continues with the same code and invitation after iOS closed the app, and stops once cancelled', async () => {
     cloud.auth.polls = Array(20).fill('pending');
     const before = await launch();
+    before.invitation.setState({ link: LINK });
     void before.startCloudSignIn();
     await seconds(1.5);
     vi.clearAllTimers();
 
     const after = await launch();
-    expect(await after.restoreCloud()).toBe(false);
+    expect(await after.restoreCloud()).toBe(true);
+    expect(after.invitation.getState().link).toBe(LINK);
     expect(after.useCloudSignIn.getState()).toMatchObject({ status: 'waiting', code: 'WXYZ-1234' });
     await seconds(1.5);
     expect(cloud.sent(TOKEN).map(({ body }) => body?.deviceCode)).toEqual(['device-1', 'device-1']);

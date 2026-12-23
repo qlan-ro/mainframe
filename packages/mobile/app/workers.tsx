@@ -70,7 +70,11 @@ export default function WorkersScreen() {
       <ScrollView contentContainerStyle={{ paddingTop: 16, paddingBottom: 44 }}>
         <Group
           testID="workers"
-          footer="Disconnect stops this phone from using a worker. It stays paired and its work keeps running."
+          footer={
+            workers.length
+              ? 'Disconnect stops this phone from using a worker. It stays paired and its work keeps running.'
+              : undefined
+          }
         >
           {workers.map((worker) => (
             <Fragment key={worker.origin}>

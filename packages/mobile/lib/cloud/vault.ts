@@ -3,7 +3,7 @@ import type { CloudProfile } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudChallenge } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
 
 export type SavedSession = { origin: string; refreshToken: string; expiresAt: number; profile?: CloudProfile };
-export type SavedChallenge = { origin: string; challenge: CloudChallenge; deadline: number };
+export type SavedChallenge = { origin: string; challenge: CloudChallenge; deadline: number; invitation?: string };
 
 type Saved = { cloud_session: SavedSession; cloud_sign_in: SavedChallenge };
 
