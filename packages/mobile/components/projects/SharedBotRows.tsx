@@ -1,8 +1,8 @@
 import { Fragment } from 'react';
-import { router } from 'expo-router';
 import { Users } from 'lucide-react-native';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { BotSessionSummary } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { openScreen } from '../../lib/open-screen';
 import { useSharedSessions } from '../../hooks/useSharedBots';
 import { personName, type SharedProject } from '../../lib/shared-bots/directory';
 import { Divider } from '../ui/group';
@@ -10,7 +10,7 @@ import { ListRow } from './ListRow';
 
 function open(entry: SharedProject, bot: SharedBot, sessionId?: string) {
   const { id: projectId, membershipId } = entry.project;
-  router.push({
+  openScreen({
     pathname: '/shared-bot',
     params: { projectId, membershipId, botId: bot.id, ...(sessionId ? { sessionId } : {}) },
   });
