@@ -2,12 +2,13 @@ import { WifiOffIcon } from 'lucide-react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { GuestHeader } from '../chat/thread/GuestHeader';
+import { useSharedBotVoice } from '../voice/SharedBotVoice';
 import { audienceText, personName, useAudience, type Scope } from './audience';
 import { draftKey } from './drafts';
 import { SharedBotThread } from './SharedBotThread';
 import { useBotSession, type SessionState } from './use-bot-session';
 
-function Notice({ state }: { state: SessionState }) {
+function Notice({ state, worker }: { state: SessionState; worker: string }) {
   if (state.status === 'lost')
     return (
       <Alert variant="fail" data-testid="shared-bot-lost">
@@ -26,7 +27,8 @@ function Notice({ state }: { state: SessionState }) {
         <div className="min-w-0 space-y-1">
           <p className="font-medium text-foreground">Waiting for the bot’s worker</p>
           <p className="text-muted-foreground">
-            The conversation is hidden until the worker answers and access is checked again.
+            The conversation is hidden until the worker answers and access is checked again. If this bot has never
+            answered, whoever runs {worker} has to start the bot’s service there.
           </p>
         </div>
       </div>
@@ -53,6 +55,7 @@ interface Props {
 export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) {
   const audience = useAudience(scope, bot.audienceRevision);
   const { state, ...actions } = useBotSession(scope, bot, sessionId);
+  const voice = useSharedBotVoice(scope, localId, bot);
   const session = state.status === 'ready' ? state.session : undefined;
   const reader = scope.project.membershipId;
   const owner = session?.membershipId ?? reader;
@@ -73,13 +76,14 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
               mine: owner === reader,
               starter: personName(audience, owner, reader),
               draft: draftKey(scope.account.profile.id, scope.project.id, reader, bot.id),
+              voice,
               ask: onAsk,
             }}
           />
         </div>
       ) : (
         <div className="mx-auto w-full max-w-xl p-5">
-          <Notice state={state} />
+          <Notice state={state} worker={bot.workerName} />
         </div>
       )}
     </section>

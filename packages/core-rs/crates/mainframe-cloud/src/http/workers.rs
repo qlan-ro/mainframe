@@ -2,7 +2,7 @@ use axum::Router;
 use axum::extract::{Path, State};
 use axum::routing::{get, post, put};
 
-use super::project;
+use super::{adding, project};
 use crate::workers::{self, Edit, Grant, Registration, Worker};
 use crate::{ApiResult, Body, Caller, CloudStore};
 
@@ -40,7 +40,7 @@ async fn register(
     Path(id): Path<String>,
     Body(input): Body<Registration>,
 ) -> ApiResult<Worker> {
-    project(store, caller, id, move |tx, access| {
+    adding(store, caller, id, move |tx, access| {
         workers::register(tx, access, input)
     })
     .await

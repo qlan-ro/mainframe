@@ -1,0 +1,145 @@
+/** Says that an agent changed the open draft, until the person undoes the change or keeps it. */
+import { useEffect, useState } from 'react';
+import { Bot } from 'lucide-react';
+import type { ArtifactDraftAgentChange } from '@qlan-ro/mainframe-types';
+import type { ArtifactDraft, ArtifactDraftSummary } from '@/lib/api/artifacts';
+import { Button } from '@/components/ui/button';
+import { useNow } from '@/lib/use-now';
+import { ActionError } from '../published-artifacts/Fields';
+import { useAction } from '../published-artifacts/requests';
+import { formatCompactTime } from '../sessions/compact-time';
+import { ConfirmDialog } from '../shared/ConfirmDialog';
+import { ArtifactBanner } from './ArtifactBanner';
+import { isStaleRevisionError } from './draft-files';
+import type { DraftSource } from './draft-source';
+
+interface Props {
+  source: DraftSource;
+  draft: ArtifactDraft;
+  /** The worker's revision, when it is newer than the one on screen. */
+  newer?: ArtifactDraftSummary;
+  /** The person has unsaved text in this draft. */
+  dirty: boolean;
+  comparing: boolean;
+  onCompare: () => void;
+  onDecided: (draft: ArtifactDraft) => void;
+  /** The draft moved on before the decision arrived. */
+  onStale: () => void;
+}
+
+function useChatTitle({ chatTitle }: DraftSource, chatId: string) {
+  const [read, setRead] = useState<{ chatId: string; title?: string }>();
+  useEffect(() => {
+    let current = true;
+    chatTitle(chatId).then(
+      (title) => {
+        if (current) setRead({ chatId, title });
+      },
+      (e: unknown) => console.warn('[AgentChangeNotice] Could not read the chat', chatId, e),
+    );
+    return () => {
+      current = false;
+    };
+  }, [chatTitle, chatId]);
+  return read?.chatId === chatId ? read.title : undefined;
+}
+
+function useWho(source: DraftSource, { chatId, changedAt }: ArtifactDraftAgentChange) {
+  const title = useChatTitle(source, chatId);
+  const time = formatCompactTime(Date.parse(changedAt), useNow());
+  return {
+    who: title ? `The agent in “${title}”` : 'An agent',
+    when: time === 'now' ? 'just now' : `${time} ago`,
+  };
+}
+
+function useDecision({ source, draft, onDecided, onStale }: Props) {
+  const action = useAction();
+  const decide = (how: 'undo' | 'keep') =>
+    void action.run(async () => {
+      try {
+        onDecided(await source[how](draft.id, { expectedRevision: draft.revision }));
+      } catch (e) {
+        if (!isStaleRevisionError(e)) throw e;
+        onStale();
+        throw new Error('This draft changed again. Check it before you decide.');
+      }
+    });
+  return { decide, busy: action.busy, error: action.error };
+}
+
+function Decisions({ change, ...props }: Props & { change: ArtifactDraftAgentChange }) {
+  const { decide, busy, error } = useDecision(props);
+  const [asking, setAsking] = useState(false);
+  const { editedSince } = change;
+  return (
+    <>
+      <ActionError error={error} />
+      <Button
+        size="xs"
+        variant="ghost"
+        data-testid="artifact-agent-compare"
+        disabled={props.comparing}
+        onClick={props.onCompare}
+      >
+        Compare
+      </Button>
+      <Button
+        size="xs"
+        variant="ghost"
+        data-testid="artifact-agent-undo"
+        disabled={busy || props.dirty}
+        onClick={() => (editedSince ? setAsking(true) : decide('undo'))}
+      >
+        {editedSince ? 'Undo both…' : 'Undo'}
+      </Button>
+      <Button
+        size="xs"
+        variant="outline"
+        data-testid="artifact-agent-keep"
+        disabled={busy}
+        onClick={() => decide('keep')}
+      >
+        Keep
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        testid="artifact-agent-undo-both"
+        title="Undo the agent’s change and your edit?"
+        body="The draft goes back to how it was before the agent changed it. The edit you saved after that is lost too."
+        confirmLabel="Undo both"
+        destructive
+        onCancel={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          decide('undo');
+        }}
+      />
+    </>
+  );
+}
+
+function Notice({ change, ...props }: Props & { change: ArtifactDraftAgentChange }) {
+  const { who, when } = useWho(props.source, change);
+  if (props.newer)
+    return (
+      <ArtifactBanner icon={Bot} testId="artifact-agent-change">
+        {who} changed this draft {when}, while you were editing. Your unsaved text is kept. Save to compare the two.
+      </ArtifactBanner>
+    );
+  return (
+    <ArtifactBanner
+      icon={Bot}
+      testId="artifact-agent-change"
+      actions={<Decisions key={change.changedAt} {...props} change={change} />}
+    >
+      {who} changed this draft {when}.{change.editedSince && ' You edited it after that, so Undo also drops your edit.'}
+      {props.dirty && ' Save or discard your unsaved text before you undo.'}
+    </ArtifactBanner>
+  );
+}
+
+export function AgentChangeNotice(props: Props) {
+  const change = (props.newer ?? props.draft).agentChange;
+  return change ? <Notice {...props} change={change} /> : null;
+}

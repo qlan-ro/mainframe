@@ -109,7 +109,7 @@ it('sends what every bot of the project knows along with the question', async ()
   localStorage.setItem('mf:local-knowledge:[null,"local","p"]', '["Launch is on 14 March"]');
   await sendRemoteConsult(HOME, FINCH, 'Is the date right?');
   expect(worker.bodies[worker.bodies.length - 1]).toMatchObject({
-    projectRules: { projectKnowledge: ['Launch is on 14 March'] },
+    projectKnowledge: ['Launch is on 14 March'],
   });
 });
 

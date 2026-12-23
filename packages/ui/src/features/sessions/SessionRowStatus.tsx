@@ -1,6 +1,6 @@
 /**
- * The row's one trailing value (L3): what the chat is doing, otherwise whose it
- * is or its time. A status takes the time's place, so the right edge is the only
+ * The row's one trailing value (L3): what the chat is doing, otherwise that it
+ * moved away, whose it is or its time. A status takes the time's place, so the right edge is the only
  * thing to scan. While the hints show, the ⌘N that opens the row takes its place.
  *
  * No count and no Unattended mark: those live in the composer.
@@ -20,6 +20,8 @@ interface ValueProps {
   updatedAt: number;
   /** Whose chat it is, when it is someone else's. */
   person?: string;
+  /** It carries on in a copy on another worker. */
+  moved?: boolean;
 }
 
 interface SessionRowTrailingProps extends ValueProps {
@@ -47,7 +49,7 @@ export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...value }
   );
 }
 
-function Value({ state, offline, updatedAt, person }: ValueProps) {
+function Value({ state, offline, updatedAt, person, moved }: ValueProps) {
   const now = useNow();
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
   if (state === 'running')
@@ -61,6 +63,7 @@ function Value({ state, offline, updatedAt, person }: ValueProps) {
     return <Glyph label="Needs you" icon={<CircleAlertIcon aria-hidden className="text-warning" />} />;
   if (state === 'unread')
     return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;
+  if (moved) return <span data-testid="sessions-row-moved">Moved</span>;
   if (person) return <span className="truncate">{person}</span>;
   return (
     <span data-testid="sessions-row-relative-time" className="tabular-nums">

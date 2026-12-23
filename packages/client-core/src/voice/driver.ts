@@ -21,6 +21,8 @@ export interface VoiceDriver {
   activity(running: boolean): void;
   /** Stops the sound. The agent keeps working. */
   interrupt(): void;
+  /** The person asked for something new, so its reply is read even after an interruption. */
+  resumeReading(): void;
   /** Releases the microphone and the connection. `keepAll` drafts every unsent word, not just pending requests. */
   close(keepAll: boolean): Promise<void>;
 }

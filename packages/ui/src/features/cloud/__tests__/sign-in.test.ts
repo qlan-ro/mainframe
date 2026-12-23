@@ -152,6 +152,24 @@ it('stays signed in when a refresh fails for lack of a connection, and carries o
   await expect(api.projects()).resolves.toEqual([]);
 });
 
+it.each([
+  ['the connection drops', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ['the answer is cut short', () => new Response('{"data":')],
+])('asks once more with the same secret when %s during a refresh', async (_name, lost) => {
+  const { api } = await signIn();
+  const refresh = routes['/v1/auth/refresh']!;
+  await vi.advanceTimersByTimeAsync(900_000);
+  routes['/v1/auth/refresh'] = () => {
+    routes['/v1/auth/refresh'] = refresh;
+    return lost();
+  };
+  await expect(api.projects()).resolves.toEqual([]);
+  expect(calls.filter((call) => call.path === '/v1/auth/refresh').map((call) => call.body)).toEqual([
+    { refreshToken: 'refresh-1' },
+    { refreshToken: 'refresh-1' },
+  ]);
+});
+
 it('signs out and clears saved content when Cloud refuses the refresh', async () => {
   const { api } = await signIn();
   await vi.advanceTimersByTimeAsync(900_000);

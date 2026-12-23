@@ -146,6 +146,7 @@ export function Sheet({
       snapPoints={snapPoints}
       enableDynamicSizing={fixedHeight === undefined}
       maxDynamicContentSize={fixedHeight === undefined ? maxDynamicContentSize : undefined}
+      accessible={false}
       enablePanDownToClose
       onDismiss={handleDismiss}
       backdropComponent={renderBackdrop}

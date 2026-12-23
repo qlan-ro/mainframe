@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { answerWorkerProject, useProjectQuestion, type ProjectQuestion } from './choose-project';
+import { answerWorkerProject, createWorkerProject, runHere, useProjectQuestion, type Pending } from './choose-project';
 import { workerApi, workerLabel } from './worker-client';
 
 type Listing = { projects?: Project[]; error?: string };
@@ -37,17 +37,15 @@ function useWorkerProjects(workerId: string): Listing {
   return listing;
 }
 
-function Choices({
-  question,
-  picked,
-  pick,
-}: {
-  question: ProjectQuestion;
+interface ChoicesProps {
+  question: Pending;
+  listing: Listing;
   picked: string;
   pick: (id: string) => void;
-}) {
+}
+
+function Choices({ question, listing: { projects, error }, picked, pick }: ChoicesProps) {
   const label = workerLabel(question.workerId);
-  const { projects, error } = useWorkerProjects(question.workerId);
   if (error)
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -55,7 +53,12 @@ function Choices({
       </p>
     );
   if (!projects) return <p role="status">Loading projects on {label}…</p>;
-  if (!projects.length) return <p role="status">{label} has no projects yet. Add one there first.</p>;
+  if (!projects.length)
+    return (
+      <p role="status">
+        {label} has no projects yet.{!question.otherwise && ' Add one there first.'}
+      </p>
+    );
   return (
     <RadioGroup value={picked} onValueChange={pick} aria-label={`Projects on ${label}`} className="gap-2">
       {projects.map((p) => (
@@ -81,12 +84,77 @@ export function WorkerProjectDialog() {
   return <Question key={key} question={question} />;
 }
 
-function Question({ question }: { question: ProjectQuestion }) {
+/** The way on when none of the projects there is the right one. */
+function useOtherwise(question: Pending) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const { otherwise } = question;
+  async function create() {
+    setBusy(true);
+    setError('');
+    try {
+      await createWorkerProject(question);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t create the project.');
+      setBusy(false);
+    }
+  }
+  const label =
+    otherwise === 'create'
+      ? `Create it on ${workerLabel(question.workerId)}`
+      : `Run it on ${workerLabel(question.origin.workerId)}`;
+  const run = () => (otherwise === 'create' ? void create() : runHere(question));
+  return { choice: otherwise && { label, run }, busy, error };
+}
+
+function Actions({
+  picked,
+  empty,
+  choice,
+  busy,
+}: { picked: string; empty: boolean } & ReturnType<typeof useOtherwise>) {
+  return (
+    <DialogFooter className="sm:flex-wrap">
+      <Button
+        variant="secondary"
+        disabled={busy}
+        data-testid="placement-project-cancel"
+        onClick={() => answerWorkerProject(undefined)}
+      >
+        Cancel
+      </Button>
+      {choice && (
+        <Button
+          variant={empty ? 'default' : 'outline'}
+          disabled={busy}
+          className="min-w-0"
+          data-testid="placement-project-otherwise"
+          onClick={choice.run}
+        >
+          <span className="truncate">{busy ? 'Creating…' : choice.label}</span>
+        </Button>
+      )}
+      {!(empty && choice) && (
+        <Button
+          data-testid="placement-project-confirm"
+          disabled={!picked || busy}
+          onClick={() => answerWorkerProject(picked)}
+        >
+          Use this project
+        </Button>
+      )}
+    </DialogFooter>
+  );
+}
+
+function Question({ question }: { question: Pending }) {
   const [picked, setPicked] = useState('');
+  const listing = useWorkerProjects(question.workerId);
+  const otherwise = useOtherwise(question);
   const label = workerLabel(question.workerId);
   return (
-    <Dialog open onOpenChange={(open) => !open && answerWorkerProject(undefined)}>
-      <DialogContent data-testid="placement-project-dialog">
+    <Dialog open onOpenChange={(open) => !open && !otherwise.busy && answerWorkerProject(undefined)}>
+      <DialogContent data-testid="placement-project-dialog" showCloseButton={!otherwise.busy}>
         <DialogHeader>
           <DialogTitle>
             Which project on {label} is {question.originName}?
@@ -96,23 +164,13 @@ function Question({ question }: { question: ProjectQuestion }) {
             The bot runs in that project on {label}. Nothing is copied from {workerLabel(question.origin.workerId)}.
           </DialogDescription>
         </DialogHeader>
-        <Choices question={question} picked={picked} pick={setPicked} />
-        <DialogFooter>
-          <Button
-            variant="secondary"
-            data-testid="placement-project-cancel"
-            onClick={() => answerWorkerProject(undefined)}
-          >
-            Cancel
-          </Button>
-          <Button
-            data-testid="placement-project-confirm"
-            disabled={!picked}
-            onClick={() => answerWorkerProject(picked)}
-          >
-            Use this project
-          </Button>
-        </DialogFooter>
+        <Choices question={question} listing={listing} picked={picked} pick={setPicked} />
+        {otherwise.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {otherwise.error}
+          </p>
+        )}
+        <Actions picked={picked} empty={listing.projects?.length === 0} {...otherwise} />
       </DialogContent>
     </Dialog>
   );

@@ -1,11 +1,15 @@
 import { useAui } from '@assistant-ui/react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { mfToast } from '@/lib/toast';
 import { useAutomationsNav } from '../automations/data/use-automations-nav';
 import { selectRunById, useAutomationsStore } from '../automations/data/use-automations-store';
 import { boundProject, useSharedWork } from '../cloud/workspace';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { useOpenArtifact } from '../projects/page/open-artifact';
+import { workerLabel } from '../projects/placement/worker-client';
 import { useProjectSettings } from '../projects/project-settings-store';
-import { sessionRef } from '../sessions/runtime/worker-sessions';
+import { openTakenOver, openTakeOver } from '../session-moves/hand-off-request';
+import { onlineSession, sessionRef } from '../sessions/runtime/worker-sessions';
 import { useOpenWorkerSession } from '../sessions/sidebar/use-open-worker-session';
 import type { NeedsYouItem } from './needs-you';
 import { useOpenNotice } from './use-open-notice';
@@ -18,6 +22,18 @@ function openRun(runId: string) {
   openHost();
 }
 
+/** Opens a chat known by its ID only, on whichever worker has it. */
+function useOpenChatOn() {
+  const aui = useAui();
+  const openElsewhere = useOpenWorkerSession();
+  return (workerId: string, chatId: string) => {
+    if (workerId === getActiveDaemon().id) return void aui.threads.switchToThread(chatId);
+    const session = onlineSession(workerId, chatId);
+    if (session) return openElsewhere(session);
+    mfToast.error('Couldn’t open session', { description: `It isn’t listed on ${workerLabel(workerId)} right now.` });
+  };
+}
+
 /** Takes the person to the place where a waiting item is dealt with. */
 export function useOpenNeed() {
   const aui = useAui();
@@ -25,6 +41,7 @@ export function useOpenNeed() {
   const visit = useVisitSharedProject();
   const openArtifact = useOpenArtifact();
   const openElsewhere = useOpenWorkerSession();
+  const openChatOn = useOpenChatOn();
   const openSettings = useProjectSettings((s) => s.open);
   const openNotice = useOpenNotice();
   const openProposal = useOpenProposal();
@@ -46,6 +63,12 @@ export function useOpenNeed() {
         const { artifactId, version } = item.review;
         return void openArtifact({ shared: item.library.project, initialVersion: { artifactId, version } });
       }
+      case 'offer':
+        return openTakeOver(item.offer);
+      case 'taken':
+        return openTakenOver(item.held);
+      case 'device':
+        return openChatOn(item.workerId, item.chatId);
       case 'conflict':
         return void openArtifact({
           projectId: item.own.projectId,

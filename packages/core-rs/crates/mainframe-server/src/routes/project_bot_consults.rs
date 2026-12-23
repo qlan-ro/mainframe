@@ -3,14 +3,13 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
 use axum::middleware::from_fn;
 use axum::response::Response;
 use axum::routing::{get, post};
 use mainframe_db::{ConsultQuestion, ConsultReservation};
 use mainframe_types::file_reference::FileReference;
 use mainframe_types::project_bots::ProjectBot;
-use mainframe_types::turn_context::{ProjectRules, TurnContext};
+use mainframe_types::turn_context::TurnContext;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -18,7 +17,6 @@ use super::{create_chat, provider, require_bot};
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
-use crate::routes::project_bots::check_text;
 
 const MAX_REQUEST_ID: usize = 200;
 
@@ -31,12 +29,16 @@ struct Home {
 #[path = "project_consult_drafts.rs"]
 mod context;
 use context::{DraftRef, drafts, prompt};
+#[path = "project_consult_checks.rs"]
+mod checks;
 #[path = "project_bot_handoffs.rs"]
 mod handoffs;
 #[path = "project_bot_questions.rs"]
 mod questions;
+pub(super) use checks::check_project;
+use checks::{check_consult, check_message_id};
+pub(super) use questions::ask_once;
 use questions::was_asked;
-pub(super) use questions::{ask_once, check_rules};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -47,17 +49,18 @@ struct ConsultBody {
     message_id: Option<String>,
     draft: Option<DraftRef>,
     file_reference: Option<FileReference>,
-    project_rules: Option<ProjectRules>,
+    project_instructions: Option<String>,
+    project_knowledge: Option<Vec<String>>,
 }
 
 impl ConsultBody {
-    /// What the bot reads with the question besides its own instructions.
-    fn turn_context(&self) -> Option<TurnContext> {
-        let context = TurnContext {
+    fn turn_context(&self) -> TurnContext {
+        TurnContext {
             file_reference: self.file_reference.clone(),
-            ..self.project_rules.clone().unwrap_or_default().into()
-        };
-        (!context.is_empty()).then_some(context)
+            project_instructions: self.project_instructions.clone(),
+            project_knowledge: self.project_knowledge.clone(),
+            ..TurnContext::default()
+        }
     }
 }
 
@@ -94,42 +97,6 @@ async fn list(
         })
         .await?;
     rows.map(ok).ok_or_else(wrong_home)
-}
-
-fn check_message_id(id: Option<&str>) -> Result<(), ApiError> {
-    if id.is_some_and(|id| id.is_empty() || id.len() > MAX_REQUEST_ID) {
-        return Err(ApiError::BadRequest(
-            "A messageId needs 1 to 200 characters".into(),
-        ));
-    }
-    Ok(())
-}
-
-fn check_consult(body: &ConsultBody, bot: &ProjectBot) -> Result<(), ApiError> {
-    let bad = |message: &str| ApiError::new(StatusCode::BAD_REQUEST, message);
-    if bot.coordinator {
-        return Err(bad("Only a specialist can be consulted"));
-    }
-    if bot.shared {
-        return Err(bad("Choose a private bot for a consult."));
-    }
-    let id = body.request_id.as_str();
-    if id.trim().is_empty() || id.len() > MAX_REQUEST_ID {
-        return Err(bad("A consult needs a requestId of 1 to 200 characters"));
-    }
-    check_message_id(body.message_id.as_deref())?;
-    if body.question.trim().is_empty() {
-        return Err(bad("A consult needs a question"));
-    }
-    if let Some(problem) = body
-        .file_reference
-        .as_ref()
-        .and_then(FileReference::problem)
-    {
-        return Err(bad(problem));
-    }
-    check_rules(body.project_rules.as_ref())?;
-    check_text(&body.question, "question")
 }
 
 async fn reserve(

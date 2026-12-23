@@ -1,13 +1,17 @@
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent};
 use mainframe_types::time::now_iso8601;
 
 const MAX_CHATS: usize = 50;
 
+/// Copied on write, so a reader or the snapshot writer never sees a later change.
+pub type SharedHistory = Arc<Vec<ChatMessage>>;
+
 /// Registry-pinned histories stay whole; unpinned histories are bounded by `MAX_CHATS`.
 pub struct MessageCache {
-    cache: HashMap<String, Vec<ChatMessage>>,
+    cache: HashMap<String, SharedHistory>,
     pub(super) generations: HashMap<String, u64>,
     pub(super) next_generation: u64,
     order: Vec<String>,
@@ -19,7 +23,7 @@ pub struct MessageCache {
     /// Activity generations for the idle display release (`release.rs`).
     release: release::ReleaseState,
     prompts: prompts::PromptWatches,
-    now_epoch_ms: std::sync::Arc<dyn Fn() -> u64 + Send + Sync>,
+    now_epoch_ms: Arc<dyn Fn() -> u64 + Send + Sync>,
 }
 
 impl MessageCache {
@@ -28,7 +32,11 @@ impl MessageCache {
     }
 
     pub fn get(&self, chat_id: &str) -> Option<&Vec<ChatMessage>> {
-        self.cache.get(chat_id)
+        self.cache.get(chat_id).map(Arc::as_ref)
+    }
+
+    pub fn shared(&self, chat_id: &str) -> Option<SharedHistory> {
+        self.cache.get(chat_id).cloned()
     }
 
     /// Drop `chat_id`'s cache entry, keeping any pin (`deps_recovery.rs`'s
@@ -80,7 +88,7 @@ impl MessageCache {
             .or_default()
             .merge_history(std::slice::from_mut(&mut message));
         self.track_key(chat_id);
-        let messages = self.cache.entry(chat_id.to_string()).or_default();
+        let messages = Arc::make_mut(self.cache.entry(chat_id.to_string()).or_default());
         messages.push(message);
         let changed = self.tool_timings[chat_id].apply(messages);
         self.record_change(chat_id, mainframe_display::RawChange::Appended);
@@ -108,7 +116,7 @@ impl MessageCache {
 
     /// Remove a message by ID. Returns true if found and removed.
     pub fn remove_by_id(&mut self, chat_id: &str, message_id: &str) -> bool {
-        let Some(msgs) = self.cache.get_mut(chat_id) else {
+        let Some(msgs) = self.cache.get_mut(chat_id).map(Arc::make_mut) else {
             return false;
         };
         let Some(idx) = msgs.iter().position(|m| m.id == message_id) else {
@@ -121,7 +129,7 @@ impl MessageCache {
 
     /// Move a message to the end of the chat's list. Returns true if found and moved.
     pub fn move_to_end(&mut self, chat_id: &str, message_id: &str) -> bool {
-        let Some(msgs) = self.cache.get_mut(chat_id) else {
+        let Some(msgs) = self.cache.get_mut(chat_id).map(Arc::make_mut) else {
             return false;
         };
         let Some(idx) = msgs.iter().position(|m| m.id == message_id) else {
@@ -138,9 +146,9 @@ impl MessageCache {
     /// Replaces the old clone-mutate-`set` round trip
     /// (`SessionSinkImpl::mutate_messages`): it records a `Structural(from)`
     /// journal entry instead of dropping the projection slot wholesale, and it
-    /// never clones the chat's history to do it.
+    /// clones the chat's history only while a reader still shares it.
     pub fn strip_queued_and_move_to_end(&mut self, chat_id: &str, id: &str) -> bool {
-        let Some(msgs) = self.cache.get_mut(chat_id) else {
+        let Some(msgs) = self.cache.get_mut(chat_id).map(Arc::make_mut) else {
             return false;
         };
         let Some(pos) = msgs.iter().position(|m| m.id == id) else {
@@ -165,7 +173,7 @@ impl MessageCache {
         chat_id: &str,
         mut edit: impl FnMut(&mut ChatMessage) -> bool,
     ) -> bool {
-        let Some(msgs) = self.cache.get_mut(chat_id) else {
+        let Some(msgs) = self.cache.get_mut(chat_id).map(Arc::make_mut) else {
             return false;
         };
         let mut first_touched: Option<usize> = None;

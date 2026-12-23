@@ -5,6 +5,7 @@ import { boundProject, useSharedWork } from '../cloud/workspace';
 import { usePendingProposals } from '../projects/consults/use-pending-proposals';
 import { useOwnDrafts } from '../projects/page/drafts';
 import { useSharedLibraries } from '../projects/page/shared-library';
+import { useWaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
@@ -18,6 +19,7 @@ export function useNeedsYou(): NeedsYouItem[] {
   const interactions = useAutomationsStore((s) => s.interactions);
   const work = useSharedWork();
   const { libraries } = useSharedLibraries();
+  const handOffs = useWaitingHandOffs();
   const projects = work?.snapshot?.projects ?? [];
   const proposals = usePendingProposals();
   const notices = useNoticeItems(work?.account, projects, libraries);
@@ -25,15 +27,17 @@ export function useNeedsYou(): NeedsYouItem[] {
   const { drafts } = useOwnDrafts(projects.flatMap((p) => (work && boundProject(work.account, p)) ?? []));
   const sessions = useMemo(() => listedThreadItemsToSessionItems(threads), [threads]);
   const elsewhere = waitingElsewhere(workers, getActiveDaemon().id);
-  const news = { proposals, notices };
+  const issues = work?.snapshot?.issues;
   return needsYou({
-    ...news,
     sessions,
     elsewhere,
     interactions,
     projects,
-    issues: work?.snapshot?.issues,
+    issues,
     libraries,
+    handOffs,
+    proposals,
+    notices,
     drafts,
   });
 }

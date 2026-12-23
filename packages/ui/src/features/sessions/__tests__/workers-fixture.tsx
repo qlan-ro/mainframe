@@ -64,6 +64,7 @@ export class FakeWorker {
   async answer(method: string, path: string, body?: string): Promise<Response> {
     await this.gates.get(path);
     if (!this.online) throw new TypeError('Failed to fetch');
+    if (path === '/health') return Response.json({ status: 'ok' });
     if (path === '/api/chats') this.reads++;
     if (method !== 'GET') this.changes.push([method, path, body].filter(Boolean).join(' '));
     const data = this.route(method, path);
@@ -100,6 +101,8 @@ export const workers = {
   local: new FakeWorker(`http://127.0.0.1:${LOCAL_PORT}`),
   studio: new FakeWorker('https://studio.example'),
   den: new FakeWorker('https://den.example'),
+  /** This person's workspace on a project worker, reached by a Cloud ticket and not paired. */
+  team: new FakeWorker('https://7465616d.workers.example'),
 };
 const workerAt = (url: string) => {
   const { host } = new URL(url);
@@ -212,9 +215,14 @@ function Shell({ port }: { port: number }) {
   );
 }
 
+/** What a test needs from inside the window on screen. */
+export const shown = {} as { switchTo: ReturnType<typeof useActiveDaemon>['switchTo'] };
+
 /** The worker menu, which knows how to reach each worker. */
 function Registry() {
   useDaemonRegistry();
+  const { switchTo } = useActiveDaemon();
+  useEffect(() => void (shown.switchTo = switchTo), [switchTo]);
   return null;
 }
 

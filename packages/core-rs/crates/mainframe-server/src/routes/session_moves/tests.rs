@@ -9,7 +9,7 @@ use tempfile::TempDir;
 
 const MOVE_ID: &str = "move_123456789012345678901";
 
-fn git(dir: &Path, args: &[&str]) {
+pub(super) fn git(dir: &Path, args: &[&str]) {
     let out = std::process::Command::new("git")
         .current_dir(dir)
         .args([
@@ -28,7 +28,7 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(out.status.success(), "{:?}", out.stderr);
 }
 
-fn repos(dir: &TempDir) -> (PathBuf, PathBuf) {
+pub(super) fn repos(dir: &TempDir) -> (PathBuf, PathBuf) {
     let root = dir.path().canonicalize().unwrap();
     git(&root, &["init", "-q", "mac"]);
     let mac = root.join("mac");
@@ -234,6 +234,8 @@ async fn assert_no_chat(dest: &RouteClient) {
     assert_eq!(count, 0);
 }
 
+#[path = "bot_exchanges_tests.rs"]
+pub(super) mod bot_exchanges;
 #[path = "clone_tests.rs"]
 mod clone;
 #[path = "recovery_tests.rs"]

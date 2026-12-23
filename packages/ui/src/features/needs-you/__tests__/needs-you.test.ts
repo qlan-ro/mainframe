@@ -7,6 +7,9 @@ import type { SharedLibrary } from '../../projects/page/shared-library';
 import type { Notice } from '../../cloud/notices';
 import type { Proposal } from '../../projects/consults/use-pending-proposals';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
+import { heldChat } from '../../session-moves/__tests__/person-worker';
+import { offerOf } from '../../session-moves/__tests__/hand-off-fixtures';
+import type { WaitingHandOffs } from '../../session-moves/waiting-hand-offs';
 import { describeNeed } from '../describe';
 import { neededIn, needsYou, sentInvitations, waitingElsewhere, type NeedsYouSources } from '../needs-you';
 import { noticeItems } from '../notices';
@@ -36,6 +39,19 @@ const draft = (version: number) => {
 const mine = { ...sampleIssue, assigneeId: ownerProject.membershipId };
 const shared = { projects: [ownerProject], libraries: [{ ...library(), reviews: [] }] };
 const interaction = { id: 'form', runId: 'run', title: 'Approve the release' } as AutomationInteractionSummary;
+const offered = (status: 'pending' | 'accepted' = 'pending') => ({
+  offer: offerOf({ status }),
+  from: 'Olivia',
+  project: ownerProject,
+});
+const taken = {
+  held: { ...heldChat({ completed: true, projectId: ownerProject.id }), worker: { id: 'studio', label: 'Studio' } },
+  project: ownerProject,
+};
+const device = { offer: offerOf(), to: 'Olivia', project: ownerProject, chatId: 'c1', workerId: 'local' };
+const handOffs = (over: Partial<WaitingHandOffs>) => ({
+  handOffs: { offers: [], taken: [], devices: [], ...over },
+});
 const from = { membershipId: 'mem-olivia', name: 'Olivia' };
 const news = { id: 7, projectId: ownerProject.id, itemId: 'share', from, createdAt: '2026-12-22T00:00:00Z' };
 const arrived = (notice: Partial<Notice>[], known = {}) => ({
@@ -79,6 +95,26 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   ],
   ['no review they already did', { libraries: [library({ ...asked, reviewedAt: '2026-12-20T00:00:00Z' })] }, []],
   ['no review asked of a teammate', { libraries: [library({ ...asked, reviewerId: 'mem-olivia' })] }, []],
+  [
+    'a chat a member offers',
+    handOffs({ offers: [offered()] }),
+    [['Fix the checkout total', 'Olivia handed you this chat', 'Northwind']],
+  ],
+  [
+    'a take-over that was not finished',
+    handOffs({ offers: [offered('accepted')] }),
+    [['Fix the checkout total', 'Finish taking over from Olivia', 'Northwind']],
+  ],
+  [
+    'a chat taken over but never opened',
+    handOffs({ taken: [taken] }),
+    [['Fix the checkout total', 'Yours now, not opened yet', 'Northwind']],
+  ],
+  [
+    'a chat held up by the recipient’s device',
+    handOffs({ devices: [device] }),
+    [['Fix the checkout total', 'Check Olivia’s new device', 'Northwind']],
+  ],
   [
     'a draft whose artifact moved on',
     { ...shared, drafts: [draft(2)] },
@@ -129,15 +165,24 @@ it('puts stopped work first, then what teammates wait for, then the person’s o
     issues: [mine],
     libraries: [library()],
     drafts: [draft(2)],
+    ...handOffs({ offers: [offered()], taken: [taken], devices: [device] }),
   });
-  expect(items.map(({ kind }) => kind)).toEqual(['session', 'automation', 'review', 'conflict', 'assigned']);
+  const forTeammates = ['review', 'offer', 'taken', 'device'];
+  expect(items.map(({ kind }) => kind)).toEqual(['session', 'automation', ...forTeammates, 'conflict', 'assigned']);
   expect(neededIn(items, 'local', ownerProject.id, () => 'elsewhere').map(({ kind }) => kind)).toEqual([
     'session',
-    'review',
+    ...forTeammates,
     'conflict',
     'assigned',
   ]);
   expect(neededIn(items, 'elsewhere', undefined, () => 'elsewhere').map(({ kind }) => kind)).toEqual(['automation']);
+});
+
+it('keeps a chat taken over in a project the person left off every project page', () => {
+  const left = { held: { ...taken.held, projectId: 'left' } };
+  const items = needsYou({ sessions: [], interactions: [], ...handOffs({ taken: [left] }) });
+  expect(items).toHaveLength(1);
+  expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
 });
 
 it('lists sessions that wait on other workers, by their own project, while those workers answer', () => {

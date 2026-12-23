@@ -27,7 +27,7 @@ function explain(fits: boolean, included: boolean) {
     return `They are longer than the ${TEAM_INSTRUCTIONS_LIMIT.toLocaleString('en-US')} characters team instructions can have, so they stay private. You can share a shorter version later in General.`;
   return included
     ? 'Every member can read them, and all bots in this project follow them.'
-    : 'They stay private. Your own bots keep following them until the team has instructions.';
+    : 'They stay private, and bots stop following them. You can share them later in General.';
 }
 
 /** Lets the owner see the instructions that become the team's, and leave them out. */

@@ -16,7 +16,7 @@ fn valid(dir: &tempfile::TempDir) -> Env {
         ("MAINFRAME_WORKER_ID", "worker_1"),
         ("MAINFRAME_WORKSPACE_ID", "workspace_1"),
         ("MAINFRAME_CLOUD_URL", "https://cloud.example/base"),
-        ("MAINFRAME_WORKER_DAEMON_PORT", "4100"),
+        ("MAINFRAME_GATEWAY_SOCKET", "../run/daemon.sock"),
         ("MAINFRAME_GATEWAY_PORT", "4200"),
     ];
     vars.map(|(name, value)| (name, value.to_owned())).into()
@@ -34,7 +34,8 @@ fn reads_a_complete_operator_config() {
         config.check_url.as_str(),
         "https://cloud.example/base/v1/worker-access/check"
     );
-    assert_eq!((config.daemon_port, config.gateway_port), (4100, 4200));
+    assert_eq!(config.daemon_socket.to_str(), Some("../run/daemon.sock"));
+    assert_eq!(config.gateway_port, 4200);
 }
 
 /// The daemon and the shared bot take a loopback Cloud too, for a local test service.
@@ -50,7 +51,7 @@ fn takes_plain_http_only_from_this_machine() {
 }
 
 #[rustfmt::skip]
-const BROKEN: [(&str, Option<&str>); 14] = [
+const BROKEN: [(&str, Option<&str>); 15] = [
     ("MAINFRAME_GATEWAY_KEY_FILE", None),
     ("MAINFRAME_GATEWAY_KEY_FILE", Some("/nonexistent/gateway.key")),
     ("MAINFRAME_WORKER_PROJECT_ID", None),
@@ -61,10 +62,11 @@ const BROKEN: [(&str, Option<&str>); 14] = [
     ("MAINFRAME_CLOUD_URL", Some("https://user:pw@cloud.example")),
     ("MAINFRAME_CLOUD_URL", Some("https://cloud.example/?a=1")),
     ("MAINFRAME_CLOUD_URL", Some("not a url")),
-    ("MAINFRAME_WORKER_DAEMON_PORT", Some("0")),
-    ("MAINFRAME_WORKER_DAEMON_PORT", Some("70000")),
+    ("MAINFRAME_GATEWAY_SOCKET", None),
+    ("MAINFRAME_GATEWAY_SOCKET", Some("")),
     ("MAINFRAME_GATEWAY_PORT", None),
-    ("MAINFRAME_GATEWAY_PORT", Some("4100")),
+    ("MAINFRAME_GATEWAY_PORT", Some("0")),
+    ("MAINFRAME_GATEWAY_PORT", Some("70000")),
 ];
 
 #[test]

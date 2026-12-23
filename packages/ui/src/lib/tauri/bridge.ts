@@ -75,17 +75,6 @@ export async function getDaemonStatus(): Promise<string> {
   return invoke<string>('get_daemon_status');
 }
 
-/**
- * Reads the daemon auth secret from `~/.mainframe/config.json`.
- * Returns null when the daemon has not started yet or runs without auth.
- * Use this to authenticate WebSocket connections (Bearer token).
- * In browser dev mode returns null — localhost is daemon-trusted.
- */
-export async function getAuthToken(): Promise<string | null> {
-  if (!IS_TAURI) return null;
-  return invoke<string | null>('get_auth_token', { dataDir: null });
-}
-
 /** The bearer token of the local daemon's voice routes. Null in browser dev mode, where voice has no access. */
 export async function getLocalVoiceToken(): Promise<string | null> {
   if (!IS_TAURI) return null;

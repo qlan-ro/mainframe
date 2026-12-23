@@ -1,8 +1,6 @@
-/// Auth token commands.
-///
-/// Reads the daemon auth secret from `~/.mainframe/config.json` (the same
-/// location the daemon writes it via `ensureAuthSecret()` in config.ts).
-/// The renderer uses this to authenticate WebSocket connections.
+//! The daemon's auth secret, read from `~/.mainframe/config.json`. The secret
+//! itself never leaves this process; a window only gets a token made from it.
+
 use std::path::PathBuf;
 
 use hmac::{Hmac, KeyInit, Mac};
@@ -10,18 +8,6 @@ use sha2::Sha256;
 
 /// Must equal `PURPOSE` in `mainframe-runtime/src/auth/local_voice.rs`.
 const LOCAL_VOICE_PURPOSE: &[u8] = b"mainframe-local-voice-v1";
-
-/// Returns the daemon auth secret from the data directory config.
-///
-/// Returns `None` when:
-/// - The config file does not exist yet (daemon not started).
-/// - The `authSecret` field is absent (daemon runs without auth).
-/// - The file is unreadable or invalid JSON.
-#[tauri::command]
-pub fn get_auth_token(data_dir: Option<String>) -> Option<String> {
-    let config_path = resolve_config_path(data_dir);
-    read_auth_secret(&config_path)
-}
 
 /// The bearer token this Mac's daemon asks for before it serves voice.
 ///
@@ -42,7 +28,7 @@ fn auth_secret() -> Option<String> {
     std::env::var("AUTH_TOKEN_SECRET")
         .ok()
         .filter(usable)
-        .or_else(|| read_auth_secret(&resolve_config_path(None)).filter(usable))
+        .or_else(|| read_auth_secret(&config_path()).filter(usable))
 }
 
 fn local_voice_token(secret: &str) -> Option<String> {
@@ -51,14 +37,10 @@ fn local_voice_token(secret: &str) -> Option<String> {
     Some(hex::encode(mac.finalize().into_bytes()))
 }
 
-fn resolve_config_path(data_dir: Option<String>) -> PathBuf {
-    let dir = data_dir
+fn config_path() -> PathBuf {
+    let dir = std::env::var("MAINFRAME_DATA_DIR")
+        .ok()
         .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var("MAINFRAME_DATA_DIR")
-                .ok()
-                .map(PathBuf::from)
-        })
         .unwrap_or_else(|| {
             dirs::home_dir()
                 .unwrap_or_else(|| PathBuf::from("/tmp"))

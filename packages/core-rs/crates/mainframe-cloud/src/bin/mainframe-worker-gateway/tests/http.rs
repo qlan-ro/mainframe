@@ -3,6 +3,8 @@ use std::time::Duration;
 use mainframe_runtime::auth::gateway_key::GATEWAY_KEY_HEADER;
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 
 use super::{DAEMON_KEY, Harness, TICKET, harness};
 
@@ -177,21 +179,23 @@ async fn only_a_moved_sessions_files_may_pass_the_ordinary_body_limit() {
     let h = harness().await;
     let files = "/api/projects/p1/continuations/move_1/bundle";
     let megabyte = 1024 * 1024;
-    for (path, megabytes, expected) in [
-        (files, 31, StatusCode::OK),
-        (files, 52, StatusCode::PAYLOAD_TOO_LARGE),
-        (
-            "/api/projects/p1/continuations/stage",
-            31,
-            StatusCode::PAYLOAD_TOO_LARGE,
-        ),
-    ] {
-        let request = Client::new()
-            .put(format!("{}{path}", h.url))
-            .bearer_auth(TICKET)
-            .body(vec![0_u8; megabytes * megabyte]);
-        let response = request.send().await.unwrap();
-        assert_eq!(response.status(), expected, "{path} {megabytes}");
+    let accepted = Client::new()
+        .put(format!("{}{files}", h.url))
+        .bearer_auth(TICKET)
+        .body(vec![0_u8; 31 * megabyte]);
+    assert_eq!(accepted.send().await.unwrap().status(), StatusCode::OK);
+    // Announced only: the refusal comes first and closes the connection under a body still being sent.
+    for (path, megabytes) in [(files, 52), ("/api/projects/p1/continuations/stage", 31)] {
+        let mut stream = TcpStream::connect(h.address).await.unwrap();
+        let head = format!(
+            "PUT {path} HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {TICKET}\r\nContent-Length: {}\r\n\r\n",
+            h.address,
+            megabytes * megabyte
+        );
+        stream.write_all(head.as_bytes()).await.unwrap();
+        let mut status = [0_u8; 12];
+        stream.read_exact(&mut status).await.unwrap();
+        assert_eq!(&status, b"HTTP/1.1 413", "{path} {megabytes}");
     }
     let refused = Client::new().put(format!("{}{files}", h.url)).send().await;
     assert_eq!(refused.unwrap().status(), StatusCode::UNAUTHORIZED);

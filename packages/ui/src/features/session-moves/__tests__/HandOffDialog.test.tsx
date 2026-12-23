@@ -2,11 +2,22 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { HandOffRequest } from '../hand-off-request';
-import { fakeCloud, partial, Refusal, reviewOf, source, tooLarge, withEnv, type Routes } from './hand-off-fixtures';
+import {
+  BUNDLE,
+  conversation,
+  fakeCloud,
+  FINGERPRINT,
+  offerOf,
+  Refusal,
+  reviewOf,
+  SOURCE_ID,
+  tooLarge,
+  withEnv,
+  type Routes,
+} from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 
-const fake = vi.hoisted(() => ({ read: vi.fn(), opened: vi.fn(), change: vi.fn() }));
-vi.mock('../use-source-session', () => ({ useSourceSession: () => fake.read }));
+const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn() }));
 vi.mock('@/lib/session-nav', () => ({ openSessionOn: fake.opened }));
 vi.mock('../../daemon/active-daemon-context', () => ({ useDaemonSwitch: () => fake.change }));
 vi.mock('../../project-workers/use-workspaces', () => ({ useGranted: () => undefined }));
@@ -18,7 +29,7 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
 
 const { HandOffDialog } = await import('../MoveDialog');
 const close = vi.fn();
-const request: HandOffRequest = { chatId: 'c1', localId: 'p1', title: source.title, adapterId: 'claude' };
+const request: HandOffRequest = { chatId: 'c1', localId: 'p1', title: conversation.title, adapterId: 'claude' };
 const suggestion = (kind: 'worker' | 'member', name: string, nextStep: string | null = null) => ({
   ...request,
   suggestion: { requestId: 'req_1', target: { kind, name }, nextStep },
@@ -38,8 +49,14 @@ const review = async () => {
 };
 const reviewRoutes = (r: MoveReview): Routes => ({
   'POST /api/chats/c1/move/review': r,
-  'POST /api/chats/c1/move/offer-review': r,
+  'POST /api/chats/c1/move/offer-review': { ...r, advert: { objectFormat: 'sha1', tips: [] } },
 });
+
+const offerRoutes: Routes = {
+  'POST /api/chats/c1/move/offer': { sourceId: SOURCE_ID, offerId: null },
+  'POST /api/chats/c1/move/offer/sent': (body: { offerId: string }) => ({ sourceId: SOURCE_ID, ...body }),
+  'POST /api/chats/c1/move/offer/release': true,
+};
 
 /** The project isn't bound yet, so an ordinary worker hand-off has to name it. */
 const bound = () =>
@@ -55,7 +72,6 @@ async function openWorker(req: HandOffRequest, routes: Routes = {}) {
 }
 
 beforeEach(() => {
-  fake.read.mockReturnValue(source);
   fake.change.mockResolvedValue(undefined);
 });
 afterEach(() => {
@@ -78,10 +94,17 @@ it('names everything that travels and what stays before it hands off to a worker
     expect(body.getByRole('heading', { name: heading }).parentElement).toHaveTextContent(item);
 });
 
+it('names the scheduled work that stops when the chat moves', async () => {
+  const scheduled = { ...reviewOf(), scheduled: ['Watch the queue'] };
+  await openWorker(suggestion('worker', 'Studio server'), { 'POST /api/chats/c1/move/review': scheduled });
+  const body = within(await review());
+  const heading = body.getByRole('heading', { name: 'Stops when the chat moves: scheduled work · 1' });
+  expect(heading.parentElement).toHaveTextContent('Watch the queue');
+});
+
 it('hands off to a worker with the branch and the agent’s next step, and settles the suggestion', async () => {
-  const decided = vi.fn(() => ({}));
   const worker = await openWorker(suggestion('worker', 'studio SERVER', 'Run the full test suite.'), {
-    'POST /api/chats/c1/move-requests/req_1': decided,
+    'POST /api/chats/c1/move/requests/req_1/accept': {},
   });
   expect(await review()).toHaveTextContent('Run the full test suite.');
   press('Hand off to Studio server');
@@ -90,36 +113,84 @@ it('hands off to a worker with the branch and the agent’s next step, and settl
   expect(staged).toMatchObject({
     branch: 'fix/checkout-total',
     nextStep: 'Run the full test suite.',
-    rows: source.rows,
+    rows: conversation.rows,
   });
-  expect(decided).toHaveBeenCalledWith({ status: 'accepted' });
+  const uploaded = worker.calls.find((call) => call.key.startsWith('PUT'))!;
+  expect(uploaded.body).toBe(BUNDLE);
+  const { moveId } = staged as { moveId: string };
+  expect(uploaded.key).toContain(`/dest-north/continuations/${moveId}/bundle`);
+  expect(worker.calls.find((call) => call.key.endsWith('/accept'))!.body).toEqual({ moveId });
 });
 
-it('clones a missing project on the worker before it reviews', async () => {
-  const worker = await signIn(fakeCloud(), { 'GET /api/projects': [] });
-  show(<HandOffDialog request={suggestion('worker', 'Studio server')} close={close} />);
-  expect(
-    await screen.findByText(/clones the repository there first, with the Git sign-in on Studio server/),
-  ).toBeVisible();
+it('opens the chat when the reply to the commit is lost', async () => {
+  let committed: unknown = null;
+  const worker = await openWorker(suggestion('worker', 'Studio server'), {
+    'POST /api/chats/c1/move/commit': (body: { link: unknown }) => {
+      committed = body.link;
+      return new TypeError('Failed to fetch');
+    },
+    'GET /api/chats/c1/move': () => committed,
+  });
   await review();
-  const keys = worker.calls.map((call) => call.key);
-  expect(keys.indexOf('POST /api/projects/continuation-clone')).toBeGreaterThan(-1);
-  expect(keys.indexOf('POST /api/projects/continuation-clone')).toBeLessThan(
-    keys.indexOf('POST /api/chats/c1/move/review'),
-  );
+  press('Hand off to Studio server');
+  await waitFor(() => expect(fake.opened).toHaveBeenCalledWith(expect.anything(), 'dest-chat'));
+  expect(worker.calls.some((call) => call.key.endsWith('/discard'))).toBe(false);
 });
 
 it('sends a person an offer and moves nothing yet', async () => {
-  const { worker, cloud } = await open(suggestion('member', 'Olivia'));
+  const { worker, cloud } = await open(suggestion('member', 'Olivia'), {
+    ...offerRoutes,
+    'POST /api/chats/c1/move/requests/req_1/accept': {},
+  });
   expect(await screen.findByText(/Olivia has to accept/)).toBeVisible();
   await review();
   expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-    /Olivia gets the whole conversation.*When they accept, the original becomes read-only and any sharing stops/,
+    /Olivia gets the whole conversation.*Once they take over, the original becomes read-only and any sharing stops/,
   );
   press('Hand off to Olivia');
   await waitFor(() => expect(close).toHaveBeenCalled());
-  expect(cloud.state.offers).toMatchObject([{ recipientId: 'm-olivia', title: source.title, status: 'pending' }]);
+  expect(cloud.state.offers).toMatchObject([{ recipientId: 'm-olivia', title: conversation.title, status: 'pending' }]);
   expect(worker.calls.filter((call) => /export|stage|commit/.test(call.key))).toEqual([]);
+  const sent = (path: string) => worker.calls.find((call) => call.key.endsWith(path))?.body;
+  expect(sent('/move/offer')).toEqual({
+    check: { advert: { objectFormat: 'sha1', tips: ['remote-tip'] }, fingerprint: FINGERPRINT, updatedAt: 't1' },
+    projectId: 'cloud-north',
+    ownerId: 'm-ana',
+    recipientId: 'm-olivia',
+  });
+  expect(sent('/offer/sent')).toEqual({ offerId: 'o1' });
+  expect(sent('/accept')).toEqual({ moveId: 'o1' });
+});
+
+it('lets the worker drop the files when Cloud refuses the offer', async () => {
+  const cloud = fakeCloud();
+  const { worker } = await open(suggestion('member', 'Olivia'), offerRoutes, cloud);
+  await review();
+  cloud.state.refuseCreate = true;
+  press('Hand off to Olivia');
+  expect(await screen.findByRole('alert')).toHaveTextContent('This chat is already offered.');
+  expect(worker.calls.find((call) => call.key.endsWith('/offer/release'))!.body).toEqual({ offerId: null });
+  expect(close).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['lets go of', 'declined', [{ offerId: 'o1' }]],
+  ['keeps', 'pending', []],
+] as const)('%s the files of an earlier offer that is %s', async (_, status, released) => {
+  const earlier = { chatId: 'c1', projectId: 'cloud-north', recipientId: 'm-noah', sourceId: SOURCE_ID, offerId: 'o1' };
+  const { worker } = await open(
+    suggestion('member', 'Olivia'),
+    {
+      ...offerRoutes,
+      'GET /api/projects/handoffs': { publicKey: 'k', outgoing: [earlier], incoming: [] },
+    },
+    fakeCloud([offerOf({ recipientId: 'm-noah', status })]),
+  );
+  await review();
+  press('Hand off to Olivia');
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  const releases = worker.calls.filter((call) => call.key.endsWith('/offer/release'));
+  expect(releases.map((call) => call.body)).toEqual(released);
 });
 
 it.each([
@@ -132,13 +203,10 @@ it.each([
   expect(screen.getByRole('button', { name: `Hand off to ${name}` })).toBeDisabled();
 });
 
-it.each([
-  ['an environment file', withEnv, 'api/.env.local would go along'],
-  ['files the worker only counted', partial, 'Not every file is listed'],
-])('warns about %s and still allows it', async (_, reviewed, warning) => {
-  await open(suggestion('member', 'Olivia'), reviewRoutes(reviewed));
+it('warns about a secret and still allows it', async () => {
+  await open(suggestion('member', 'Olivia'), reviewRoutes(withEnv));
   await review();
-  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent(warning);
+  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('api/.env.local would go along');
   expect(screen.getByRole('button', { name: 'Hand off to Olivia' })).toBeEnabled();
 });
 
@@ -158,12 +226,14 @@ it('says when the agent’s suggestion is not available and selects nothing', as
 });
 
 it('keeps the chat when it changes after the review', async () => {
-  const worker = await openWorker(suggestion('worker', 'Studio server'));
+  const changed = new Refusal(409, 'The source changed since review');
+  const worker = await openWorker(suggestion('worker', 'Studio server'), {
+    'POST /api/chats/c1/move/export-stream': changed,
+  });
   await review();
-  fake.read.mockReturnValue({ ...source, rows: [...source.rows, { role: 'user', text: 'Wait', complete: true }] });
   press('Hand off to Studio server');
-  expect(await screen.findByRole('alert')).toHaveTextContent('The chat changed after the review.');
-  expect(worker.calls.some((call) => call.key.endsWith('/commit'))).toBe(false);
+  expect(await screen.findByRole('alert')).toHaveTextContent('The source changed since review');
+  expect(worker.calls.some((call) => /bundle|stage|commit/.test(call.key))).toBe(false);
 });
 
 it('has something to review even with no Git changes', async () => {

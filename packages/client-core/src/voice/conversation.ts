@@ -2,7 +2,7 @@ import type { SendResult, TargetEvent, VoiceAudience, VoiceTarget } from './port
 import { ReplyReader } from './speakable';
 
 /** Why a voice session ended without the person asking. */
-export type VoiceEnd = 'quiet' | 'audience-changed' | 'access-lost' | 'replaced';
+export type VoiceEnd = 'quiet' | 'audience-changed' | 'not-allowed' | 'access-lost' | 'replaced';
 
 export type VoiceNotice =
   | 'send-refused'
@@ -85,9 +85,9 @@ export class Conversation {
       this.host.notice('send-refused');
       this.host.notSent(message.key);
     }
-    if (result.kind === 'audience-changed') {
+    if (result.kind === 'audience-changed' || result.kind === 'not-allowed') {
       this.host.keepDraft(message.text);
-      if (!this.closed) this.host.cut('audience-changed');
+      if (!this.closed) this.host.cut(result.kind);
     }
     this.host.changed();
   }

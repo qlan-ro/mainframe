@@ -6,7 +6,7 @@ use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
 use mainframe_types::content::LeafContent;
 use mainframe_types::file_reference::FileReference;
 use mainframe_types::turn_context::TurnContext;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::Bots;
 
@@ -66,7 +66,7 @@ async fn private_context_reaches_one_provider_turn_and_nothing_else() {
         "{sent}"
     );
 
-    let shown = serde_json::to_string(&manager.get_messages(&home).await).unwrap();
+    let shown = serde_json::to_string(&*manager.get_messages(&home).await).unwrap();
     for private in ["metric", "navy", "Northwind", "American"] {
         assert!(!shown.contains(private), "{private}: {shown}");
     }
@@ -96,12 +96,17 @@ async fn a_consult_reads_the_projects_current_rules_and_never_a_memory() {
     let old = json!({ "revision": 0, "projectInstructions": "Use British English.", "myInstructions": "" });
     bots.client.data(&route, &old).await;
     let (finch, home) = (bots.finch().await, bots.home().await);
-    let ask = |rules| json!({ "homeChatId": home, "requestId": "r1", "question": "Is the grid right?", "projectRules": rules });
+    let ask = |(field, value): (&str, Value)| {
+        let mut body = json!({ "homeChatId": home, "requestId": "r1", "question": "Is the grid right?",
+            "projectInstructions": "Use American English." });
+        body[field] = value;
+        body
+    };
     let route = format!("POST {}/{finch}/consult", bots.base);
     for (refused, reason) in [
-        (json!({ "globalMemory": "Metric" }), "Invalid request body"),
+        (("globalMemory", json!("Metric")), "Invalid request body"),
         (
-            json!({ "projectInstructions": "a".repeat(32 * 1024 + 1) }),
+            ("projectKnowledge", json!(["a".repeat(32 * 1024)])),
             "too long",
         ),
     ] {
@@ -109,8 +114,8 @@ async fn a_consult_reads_the_projects_current_rules_and_never_a_memory() {
         assert!(status.is_client_error(), "{reason}: {error}");
         assert!(error.to_string().contains(reason), "{reason}: {error}");
     }
-    let rules = json!({ "projectInstructions": "Use American English.", "projectKnowledge": ["Use navy."] });
-    let asked = bots.client.data(&route, ask(rules)).await;
+    let known = ("projectKnowledge", json!(["Use navy."]));
+    let asked = bots.client.data(&route, ask(known)).await;
     let chat = asked["chatId"].as_str().unwrap().to_owned();
     let [sent] = bots.sent_to(&chat).try_into().unwrap();
     assert!(
@@ -165,7 +170,7 @@ async fn a_referenced_file_reaches_one_turn_and_never_the_transcript() {
             && sent.ends_with("</mainframe-private-reference>\n\nWhere is the typo?"),
         "{sent}"
     );
-    let shown = serde_json::to_string(&manager.get_messages(&home).await).unwrap();
+    let shown = serde_json::to_string(&*manager.get_messages(&home).await).unwrap();
     assert!(
         !shown.contains("Lauch") && shown.contains("Where is the typo?"),
         "{shown}"
@@ -203,9 +208,47 @@ async fn a_private_consult_sends_only_the_selected_file_with_its_question() {
     );
     assert!(sent.trim_end().ends_with("Review it"), "{sent}");
     let manager = &bots.client.ctx.chat.chat_manager;
-    let shown = serde_json::to_string(&manager.get_messages(&chat).await).unwrap();
+    let shown = serde_json::to_string(&*manager.get_messages(&chat).await).unwrap();
     assert!(!shown.contains("Lauch"), "{shown}");
     let listed = format!("GET {}/consults?homeChatId={home}", bots.base);
     let consults = serde_json::to_string(&bots.client.data(&listed, "").await).unwrap();
     assert!(!consults.contains("Lauch"), "{consults}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn team_instructions_replace_the_local_ones_on_every_turn_of_the_owners_bots() {
+    let bots = Bots::start("bots-team-instructions").await;
+    let route = format!("PUT {}/instructions", bots.base);
+    let local = json!({ "revision": 0, "projectInstructions": "Old local rule.", "myInstructions": "Be brief." });
+    bots.client.data(&route, &local).await;
+    let (finch, home) = (bots.finch().await, bots.home().await);
+    let manager = &bots.client.ctx.chat.chat_manager;
+
+    let ask = format!("POST {}/{finch}/consult", bots.base);
+    for (request, team, reads) in [
+        ("local", None, "Old local rule."),
+        ("team", Some("Team rule."), "Team rule."),
+        ("none", Some(""), "Bot instructions:"),
+    ] {
+        let body = json!({ "homeChatId": home, "requestId": request, "question": "Check it",
+            "projectInstructions": team });
+        let chat = bots.client.data(&ask, body).await["chatId"].take();
+        let sent = bots.sent_to(chat.as_str().unwrap()).pop().unwrap();
+        assert!(sent.contains(reads), "{request}: {sent}");
+        assert_eq!(sent.contains("Old local rule."), team.is_none(), "{sent}");
+        assert!(!sent.contains("Be brief."), "{request}: {sent}");
+    }
+
+    let unsaved = TurnContext {
+        project_instructions: Some(String::new()),
+        ..TurnContext::default()
+    };
+    let turn = submission("Plan the week", Some(unsaved));
+    manager.submit_prompt(&home, turn).await.unwrap();
+    let sent = bots.sent_to(&home).pop().unwrap();
+    assert!(sent.contains("My instructions:\nBe brief."), "{sent}");
+    assert!(!sent.contains("Old local rule."), "{sent}");
+    let long = json!({ "homeChatId": home, "requestId": "long", "question": "Check it",
+        "projectInstructions": "x".repeat(20_001) });
+    assert_eq!(bots.client.send(&ask, long).await.0, 400);
 }

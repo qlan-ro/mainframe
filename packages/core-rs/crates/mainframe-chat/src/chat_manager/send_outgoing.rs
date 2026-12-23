@@ -1,6 +1,6 @@
 use super::*;
 use mainframe_types::sync::LockExt as _;
-use mainframe_types::turn_context::{TurnContext, reads_context, turn_preamble};
+use mainframe_types::turn_context::{TurnContext, needs_context, turn_preamble};
 
 /// Everything the plain-text tail needs from attachment processing, with the
 /// typed text already folded in.
@@ -137,7 +137,7 @@ impl ChatManager {
         if shared && references {
             return Err(SendError::ReferenceNotShared);
         }
-        let private = context.is_some_and(|c| reads_context(bot.as_ref(), c));
+        let private = context.is_some_and(|c| needs_context(bot.as_ref(), c));
         let folders = self.get_active(chat_id).and_then(|cell| {
             let chat = &cell.lock_recover().chat;
             Some((

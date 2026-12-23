@@ -8,7 +8,7 @@ import { useStableList } from '@/lib/use-stable-list';
 import { useSessionListLoadState } from '../runtime/list-load-state';
 import { useThreadItems } from '../runtime/use-thread-items';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
-import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
+import { useListedSessions } from '../../projects/consults/consult-chats';
 
 const SHOWN = 3;
 
@@ -26,14 +26,11 @@ export interface RecentSessions {
 }
 
 export function useRecentSessions(projectId: string | null): RecentSessions {
-  const threadItems = useThreadItems();
+  const listed = useListedSessions(useThreadItems());
   const loading = useAuiState((s) => s.threads.isLoading);
   const { loaded, failed } = useSessionListLoadState();
   const sessions = useStableList(
-    useMemo(
-      () => (projectId == null ? [] : recentSessions(listedThreadItemsToSessionItems(threadItems), projectId)),
-      [threadItems, projectId],
-    ),
+    useMemo(() => (projectId == null ? [] : recentSessions(listed, projectId)), [listed, projectId]),
   );
   if (sessions.length > 0) return { sessions, state: 'ready' };
   return { sessions, state: loading && !loaded ? 'loading' : failed ? 'failed' : 'ready' };

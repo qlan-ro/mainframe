@@ -4,7 +4,7 @@ import { shareInstructions, type ProjectAccess } from '../../cloud/project-knowl
 import { TEAM_INSTRUCTIONS_LIMIT } from '../../cloud/TeamInstructions';
 import { Failure } from './Failure';
 
-/** Instructions from before the project was shared. They apply to this person's bots until the team has some. */
+/** Instructions from before the project was shared. No bot follows them while it is. */
 export function OwnInstructions({ access, text }: { access: ProjectAccess; text: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -23,8 +23,7 @@ export function OwnInstructions({ access, text }: { access: ProjectAccess; text:
     <div className="mt-3 grid gap-2" data-testid="project-instructions-own">
       <p className="text-sm font-medium">Only you</p>
       <p className="text-xs text-muted-foreground">
-        Your instructions from before this project was shared. Your own bots follow them until the team has
-        instructions.
+        Your instructions from before this project was shared. Bots no longer follow them.
       </p>
       <p className="max-h-40 overflow-auto border-l border-border pl-3 text-sm break-words whitespace-pre-wrap text-muted-foreground">
         {text}

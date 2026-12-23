@@ -54,6 +54,11 @@ impl<'a> Person<'a> {
         self.send(reqwest::Client::new().get(&self.item)).await.1
     }
 
+    async fn previous(&self) -> (StatusCode, Value) {
+        let url = format!("{}/previous", self.item);
+        self.send(reqwest::Client::new().get(url)).await
+    }
+
     async fn decide(&self, action: &str, revision: i64) -> (StatusCode, Value) {
         let request = reqwest::Client::new()
             .post(format!("{}/{action}", self.item))
@@ -108,7 +113,7 @@ async fn undo_restores_the_exact_bytes_from_before_any_unreviewed_change() {
 }
 
 #[tokio::test]
-async fn keeping_the_change_or_saving_over_it_ends_the_undo() {
+async fn only_keeping_the_change_ends_the_undo() {
     let server = Server::start().await;
     let caller = caller(&server, true).await;
     let id = draft(&server, &caller.project, None).await;
@@ -124,9 +129,33 @@ async fn keeping_the_change_or_saving_over_it_ends_the_undo() {
     }
     assert_eq!(person.decide("undo", 2).await.1["code"], "no_agent_change");
 
-    person.agent(&caller, write(&id, 2, "newer")).await;
-    assert_eq!(person.edit(3).await.0, StatusCode::OK);
-    assert_eq!(person.decide("undo", 4).await.1["code"], "no_agent_change");
+    assert_eq!(person.previous().await.1["code"], "no_agent_change");
+}
+
+#[tokio::test]
+async fn an_edit_of_your_own_leaves_what_the_agent_replaced_to_compare_and_restore() {
+    let server = Server::start().await;
+    let caller = caller(&server, true).await;
+    let id = draft(&server, &caller.project, None).await;
+    let person = Person::new(&server, &caller.project, &id);
+    let original = person.read().await;
+    person.agent(&caller, write(&id, 1, "new")).await;
+    assert_eq!(person.read().await["agentChange"]["editedSince"], false);
+
+    let (status, edited) = person.edit(2).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(edited["agentChange"]["editedSince"], true);
+    person.agent(&caller, write(&id, 3, "newer")).await;
+    let changed = person.read().await;
+    assert_eq!(changed["agentChange"]["editedSince"], true);
+
+    let (status, previous) = person.previous().await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(previous["revision"], 1);
+    assert_eq!(previous["files"], original["files"]);
+    let (status, restored) = person.decide("undo", 4).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(restored["files"], original["files"]);
 }
 
 #[tokio::test]

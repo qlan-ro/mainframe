@@ -246,7 +246,7 @@
 }
 [data-tr-message]:hover > .mf-tr-footer,
 [data-tr-message]:focus-within > .mf-tr-footer,
-.mf-tr-footer:has([data-state='open'], [data-copied='true']) {
+.mf-tr-footer:has([data-state='open'], [data-copied='true'], [data-reading='true']) {
   opacity: 1;
 }
 @media (hover: hover) {

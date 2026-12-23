@@ -56,11 +56,33 @@ function repliesIn(message: TranscriptMessageLike, at: { sentKey: string; last: 
   });
 }
 
+const textOf = ({ content }: TranscriptMessageLike): string =>
+  typeof content === 'string' ? content : content.map((part) => (part.type === 'text' ? part.text : '')).join('');
+
 /** Whether Mainframe wrote this user message, such as a delegated task's result, and no person did. */
-function isInjected({ content }: TranscriptMessageLike): boolean {
-  const text =
-    typeof content === 'string' ? content : content.map((part) => (part.type === 'text' ? part.text : '')).join('');
-  return parseAgentText(text) !== null;
+const isInjected = (message: TranscriptMessageLike): boolean => parseAgentText(textOf(message)) !== null;
+
+/** A message the chat sends itself. Voice never learns its id, so its words have to tell. */
+interface Expected {
+  readonly key: string;
+  readonly text: string;
+  /** The last message before it: an earlier one with the same words is not this one. */
+  readonly after: string | undefined;
+}
+
+const plain = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/** Adds the expected messages that have arrived to `keys`, and returns the others. */
+function claim(messages: VoiceChatState['messages'], expected: readonly Expected[], keys: Map<string, string>) {
+  return expected.filter(({ key, text, after }) => {
+    const later = messages.slice(messages.findIndex(({ id }) => id === after) + 1);
+    const found = later.find(
+      (message) => message.role === 'user' && !keys.has(message.id ?? '') && plain(textOf(message)) === text,
+    );
+    if (found?.id === undefined) return true;
+    keys.set(found.id, key);
+    return false;
+  });
 }
 
 /** `keys` maps the id of each message voice sent to its key. What came before the first of them is not voice's. */
@@ -92,9 +114,11 @@ async function resultOf(submission: PromptSubmission): Promise<SendResult & { re
 
 export function createChatVoiceTarget(source: VoiceChatSource): VoiceTarget {
   const keys = new Map<string, string>();
+  let expected: readonly Expected[] = [];
   const listeners = new Set<(event: TargetEvent) => void>();
   const report = (listener: (event: TargetEvent) => void) => {
     const state = source.getState();
+    expected = claim(state.messages, expected, keys);
     const { replies, steps } = voiceReplies(state, keys);
     // Prose first: what the agent said before it asked is heard before "it needs you".
     for (const reply of replies) listener({ type: 'reply', reply });
@@ -115,6 +139,9 @@ export function createChatVoiceTarget(source: VoiceChatSource): VoiceTarget {
       } catch (error) {
         return { kind: error instanceof NotSentError ? 'returned' : 'uncertain' };
       }
+    },
+    expectReply(text, key) {
+      expected = [...expected, { key, text: plain(text), after: source.getState().messages.slice(-1)[0]?.id }];
     },
     follow(listener) {
       listeners.add(listener);

@@ -141,6 +141,11 @@ export function VoicePanel({ name }: { name: string }) {
         <VoiceDetail view={view} caption={caption} />
         <VoiceUsage />
       </div>
+      {snapshot.audience && (
+        <p data-testid="voice-audience" className="wrap-anywhere">
+          {snapshot.audience.readers} can read what you send.
+        </p>
+      )}
       <VoiceRemedies view={view} />
       <UnconfirmedWords snapshot={snapshot} />
     </section>

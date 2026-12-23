@@ -48,6 +48,7 @@ rustix = { workspace = true, features = ["fs"] }
 thiserror = { workspace = true }
 toml = { workspace = true }
 chrono = { workspace = true }
+croner = { workspace = true }
 dashmap = { workspace = true }
 nanoid = { workspace = true }
 dirs = { workspace = true }
@@ -98,4 +99,5 @@ brotli = { workspace = true }
 tracing-subscriber = { workspace = true }
 mainframe-runtime = { workspace = true, features = ["test-support"] }
 wiremock = { workspace = true }
+mainframe-cloud = { path = "../mainframe-cloud" }
 rusqlite = { workspace = true }

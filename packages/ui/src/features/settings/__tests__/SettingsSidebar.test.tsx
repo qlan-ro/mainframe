@@ -29,7 +29,7 @@ it('lists the account and Chat after General and opens it without selecting a pr
   seedAdapters([claude]);
   render(<SettingsSidebar />);
   const names = screen.getAllByTestId(/^settings-nav-/).map((item) => item.textContent);
-  expect(names.slice(0, 4)).toEqual(['General', 'Account and workers', 'Chat', 'Providers']);
+  expect(names.slice(0, 5)).toEqual(['General', 'Account and workers', 'Chat', 'Voice', 'Providers']);
   fireEvent.click(screen.getByTestId('settings-nav-chat'));
   expect(useSettingsStore.getState()).toMatchObject({ activeTab: 'chat', selectedProvider: null });
 });

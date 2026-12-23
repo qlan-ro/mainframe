@@ -5,7 +5,7 @@
 import type { ConsultDraft, HomeConsult } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
-import { projectRules } from '../turn-context';
+import { questionContext } from '../turn-context';
 import { boundProject } from './choose-project';
 import {
   addConsultLink,
@@ -119,10 +119,10 @@ export async function dispatchConsult(
   { api, remoteHome }: ConsultHome,
   build?: BuildProvenance,
 ): Promise<RemoteConsult> {
-  const rules = await projectRules(home, bot);
+  const context = await questionContext(home, bot);
   const requestId = requestFor(sendKey(home, bot, question), api.pairing, remoteHome);
   const { chatId } = await api
-    .consult(bot.projectId, bot.botId, { requestId, homeChatId: remoteHome, question, projectRules: rules })
+    .consult(bot.projectId, bot.botId, { requestId, homeChatId: remoteHome, question, ...context })
     .catch((error: unknown) => {
       if (!(error instanceof WorkerUnavailable)) throw error;
       throw new ConsultRefused(`${api.label} didn’t confirm the consult. Send again: it won’t be asked twice.`);

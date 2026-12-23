@@ -5,7 +5,7 @@ use tokio::net::TcpStream;
 
 use super::{DAEMON_KEY, Harness, TICKET, harness};
 
-async fn open(h: &Harness, query: &str) -> (TcpStream, String) {
+pub(super) async fn open(h: &Harness, query: &str) -> (TcpStream, String) {
     let mut stream = TcpStream::connect(h.address).await.unwrap();
     use base64::Engine;
     let key = base64::engine::general_purpose::STANDARD.encode([1_u8; 16]);

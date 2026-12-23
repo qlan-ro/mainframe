@@ -3,6 +3,7 @@ import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainfra
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
+import type { WaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import type { Proposal } from '../projects/consults/use-pending-proposals';
 import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
@@ -23,6 +24,10 @@ export type NeedsYouItem =
   | ({ kind: 'proposal'; id: string } & Proposal)
   | NoticeItem
   | { kind: 'review'; id: string; library: SharedLibrary; artifact: CloudArtifact; review: CloudArtifactReview }
+  /** A chat a member hands to this person, until it is theirs. */
+  | ({ kind: 'offer'; id: string } & WaitingHandOffs['offers'][number])
+  | ({ kind: 'taken'; id: string } & WaitingHandOffs['taken'][number])
+  | ({ kind: 'device'; id: string } & WaitingHandOffs['devices'][number])
   | { kind: 'conflict'; id: string; own: OwnDraft; project: CloudProject; latestVersion: number }
   | { kind: 'assigned'; id: string; project: CloudProject; issue: CloudIssue }
   /** One the owner sent. It waits on somebody else, so only the project's own page lists it. */
@@ -35,6 +40,7 @@ export interface NeedsYouSources {
   projects?: readonly CloudProject[];
   issues?: readonly CloudIssue[];
   libraries?: readonly SharedLibrary[];
+  handOffs?: WaitingHandOffs;
   proposals?: readonly Proposal[];
   notices?: readonly NoticeItem[];
   drafts?: readonly OwnDraft[];
@@ -67,6 +73,14 @@ function requestedReviews(libraries: readonly SharedLibrary[]): NeedsYouItem[] {
   );
 }
 
+function waitingHandOffs({ offers, taken, devices }: WaitingHandOffs): NeedsYouItem[] {
+  return [
+    ...offers.map((row) => ({ kind: 'offer' as const, id: row.offer.id, ...row })),
+    ...taken.map((row) => ({ kind: 'taken' as const, id: row.held.offerId, ...row })),
+    ...devices.map((row) => ({ kind: 'device' as const, id: row.offer.id, ...row })),
+  ];
+}
+
 /** Drafts whose artifact got a newer version since they were taken from it. */
 function outdatedDrafts(libraries: readonly SharedLibrary[], drafts: readonly OwnDraft[]): NeedsYouItem[] {
   return drafts.flatMap((own): NeedsYouItem[] => {
@@ -89,13 +103,14 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { proposals = [], notices = [] } = sources;
+  const { handOffs, proposals = [], notices = [] } = sources;
   return [
     ...waitingSessions(sessions),
     ...elsewhere,
     ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
     ...requestedReviews(libraries),
+    ...(handOffs ? waitingHandOffs(handOffs) : []),
     ...outdatedDrafts(libraries, drafts),
     ...assignedIssues(projects, issues).map((found) => ({ kind: 'assigned' as const, id: found.issue.id, ...found })),
     ...notices,
@@ -123,6 +138,7 @@ export function neededIn(
       return !item.elsewhere && !noProject && projectId === localId;
     }
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
+    if (item.kind === 'taken') return item.held.projectId === sharedId;
     if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;
     if (item.kind === 'ended') return false;
     return (item.kind === 'review' ? item.library.project.id : item.project.id) === sharedId;

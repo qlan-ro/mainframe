@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeft,
   BotMessageSquare,
   CircleUserRound,
   CloudOff,
@@ -8,6 +9,7 @@ import {
   FileText,
   Link,
   MessageCircleMore,
+  MonitorSmartphone,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -30,6 +32,9 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   published: FileText,
   ended: CloudOff,
   review: FileSearch,
+  offer: ArrowRightLeft,
+  taken: ArrowRightLeft,
+  device: MonitorSmartphone,
   conflict: FileClock,
   assigned: CircleUserRound,
   invitation: Link,

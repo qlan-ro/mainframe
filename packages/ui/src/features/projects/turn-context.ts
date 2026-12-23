@@ -1,16 +1,15 @@
 import { isSharedConversation } from './bot-listings';
 import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
-import { TURN_CONTEXT_MAX_BYTES, type Chat, type ProjectRules, type TurnContext } from '@qlan-ro/mainframe-types';
+import { TURN_CONTEXT_MAX_BYTES, type Chat, type ProjectContext, type TurnContext } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { notesOwner, useCloudAccount } from '../cloud/account';
-import { hasLocalBinding, projectAccess } from '../cloud/workspace';
 import { readGlobalMemory } from '../my-work/my-work-storage';
-import { listWorkerBindings } from '../sessions/run-on/worker-bindings';
 import type { Origin } from './placement/placement-store';
 import { memoryKey } from './PrivateMemory';
 import { readLocalKnowledge } from './knowledge-command';
+import { sharedAs } from './shared-copy';
 
 type Target = Pick<Chat, 'id' | 'projectId' | 'noProject' | 'temporary' | 'automationRunId' | 'delegation'>;
 
@@ -37,25 +36,9 @@ function withOwnNotes(context: TurnContext, notes: readonly string[]): TurnConte
   return kept.length ? { ...context, projectKnowledge: [...projectKnowledge, ...kept] } : context;
 }
 
-/** The Cloud project behind these copies, or behind the ones the person runs on them. */
-function sharedAs(places: Origin[]) {
-  const sources = listWorkerBindings().filter(
-    (b) =>
-      !isWorkspace(b.originWorkerId) &&
-      places.some((p) => p.workerId === b.workerId && p.projectId === b.workerProjectId),
-  );
-  const copies = [...places, ...sources.map((b) => ({ workerId: b.originWorkerId, projectId: b.originProjectId }))];
-  for (const { projectId, workerId } of copies) {
-    const access = projectAccess(projectId, workerId);
-    if (access) return access;
-    if (access === undefined && hasLocalBinding(projectId, workerId))
-      throw new NotSentError('Wait for Mainframe Cloud to check project access, then try again.');
-  }
-  return null;
-}
-
-async function currentRules(places: Origin[]): Promise<ProjectRules> {
+async function currentRules(places: Origin[]): Promise<ProjectContext> {
   const access = sharedAs(places);
+  if (access === undefined) throw new NotSentError('Wait for Mainframe Cloud to check project access, then try again.');
   if (!access) return {};
   const { account, project } = access;
   const knowledge = await createCloudKnowledgeApi(account.transport, project.id)
@@ -67,18 +50,17 @@ async function currentRules(places: Origin[]): Promise<ProjectRules> {
   if (now?.account !== account || now.project.membershipId !== project.membershipId || account.signal.aborted)
     throw new NotSentError('Project access changed. Reopen the session before sending.');
   return {
-    ...(knowledge.revision > 0 && { projectInstructions: knowledge.instructions }),
+    projectInstructions: knowledge.instructions,
     ...(knowledge.entries.length && { projectKnowledge: knowledge.entries.map((row) => row.text) }),
   };
 }
 
 /** What a question to a bot takes along, from the project it is asked in or, failing that, the bot's own copy. */
-export async function projectRules(asking: Origin, bot?: Origin): Promise<ProjectRules | undefined> {
+export async function questionContext(asking: Origin, bot?: Origin): Promise<ProjectContext> {
   const workerId = getActiveDaemon().id;
   const current = await currentRules(bot ? [asking, bot] : [asking]);
   if (workerId !== getActiveDaemon().id) throw new NotSentError('The worker changed. Nothing was sent.');
-  const rules = withOwnNotes(current, readLocalKnowledge(asking.projectId));
-  return Object.keys(rules).length ? rules : undefined;
+  return withOwnNotes(current, readLocalKnowledge(asking.projectId));
 }
 
 export async function getTurnContext(chatId: string, chat?: Target | null): Promise<TurnContext | undefined> {

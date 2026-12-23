@@ -7,6 +7,7 @@ import {
   type CloudWorkersApi,
 } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { transientCloudFailure } from '../cloud/transient';
+import { rememberWorkspace, type KnownWorker } from './known-workspaces';
 import { WorkerChanged, workerFailure, type WorkerFailure } from './worker-state';
 import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
@@ -25,6 +26,8 @@ type Lease = {
 let current: Lease | undefined;
 export { isWorkspace } from '@/lib/daemon/workspace';
 export const liveWorkspace = (id: string) => (current?.id === id ? current.worker : undefined);
+/** The worker an open project worker was entered from. */
+export const openedFrom = (id: string) => (current?.id === id ? current.previous : undefined);
 
 export function workspaceOrigin(id: string) {
   if (!/^[a-zA-Z0-9_-]{1,30}$/.test(id)) throw new Error('Invalid project workspace.');
@@ -44,7 +47,7 @@ export function workspaceOrigin(id: string) {
   return 'https://' + label + '.' + domain;
 }
 
-export function release(api: CloudWorkersApi, worker: CloudWorker, access: CloudWorkerAccess) {
+export function release(api: CloudWorkersApi, worker: KnownWorker, access: CloudWorkerAccess) {
   void api.release(worker.id, access.ticket).catch(() => undefined);
 }
 
@@ -64,7 +67,7 @@ export async function confirmWorkspaceGrant(id: string) {
     throw new Error('Your access to this project worker changed.');
 }
 
-export async function obtain(api: CloudWorkersApi, worker: CloudWorker) {
+export async function obtain(api: CloudWorkersApi, worker: KnownWorker) {
   const access = await api.access(worker.id);
   const remaining = Date.parse(access.expiresAt) - Date.now();
   if (access.workspaceId !== worker.workspaceId || !access.ticket || !Number.isFinite(remaining) || remaining < 10000) {
@@ -140,7 +143,8 @@ const OPEN_FAILURE: Record<WorkerFailure, string> = {
   denied: 'You no longer have access to this project worker.',
   changed: 'This project worker changed. Refresh the project and choose it again.',
   rejected: 'Couldn’t open your workspace on this project worker. Try again.',
-  uncertain: 'Couldn’t reach this project worker. Check your connection and try again.',
+  uncertain:
+    'Couldn’t reach this project worker. Check your connection and try again. If you got access recently, ask the project’s owner whether your workspace has been started on the server.',
 };
 
 const openFailed = (error: unknown) => new Error(OPEN_FAILURE[workerFailure(error)]);
@@ -173,6 +177,7 @@ export async function connectWorkspace(worker: CloudWorker, account: Auth, chang
     stop = monitor(current);
     await change({ id, kind: 'remote', baseUrl, label: worker.name, token: access.ticket });
     if (getActiveDaemon().id !== id) throw new Error('Worker changed');
+    rememberWorkspace(worker);
   } catch (error) {
     if (stop) stop();
     else release(api, worker, access);

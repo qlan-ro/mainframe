@@ -25,10 +25,21 @@ type Manifest = {
   worktreeCommit: string;
   fingerprint: string;
 };
+/** Something the chat shows that cannot move. The moved conversation says so at its place. */
+export type MoveLoss = {
+  kind: 'botAnswer';
+  bot: string;
+  question: string;
+  /** The bot was still answering or stopped early, or its own chat can't be read any more. */
+  reason: 'unfinished' | 'unavailable';
+};
 export interface MoveReview {
   updatedAt: string;
   /** The session is shared now. Committing the move ends that share. */
   shared?: boolean;
+  losses?: MoveLoss[];
+  /** Titles of the timers the chat's agent set. They end with the move. An older worker leaves this out. */
+  scheduled?: string[];
   git: {
     manifest: Manifest;
     branch: string | null;

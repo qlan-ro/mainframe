@@ -20,6 +20,15 @@ export function native() {
   return api;
 }
 
+/** The workers this Mac installed over SSH, personal and project ones. None where the app can't use SSH. */
+export async function installedHere() {
+  return (
+    (await getHost()
+      .personalWorkers?.list()
+      .catch(() => [])) ?? []
+  );
+}
+
 function verifiedUrl(baseUrl: string) {
   if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(baseUrl))
     throw new Error('The SSH connection could not be verified.');

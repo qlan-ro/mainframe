@@ -31,8 +31,7 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
         .await
         .unwrap();
     let body = json!({ "requestId": "h1", "homeChatId": assistant, "projectId": bots.project,
-        "mode": "delegate", "text": "Find the brand assets",
-        "projectRules": { "projectInstructions": "Use American English.", "projectKnowledge": ["Use navy."] } });
+        "mode": "delegate", "text": "Find the brand assets" });
     let response = bots.client.data(ROUTE, &body).await;
     let child = response["chatId"].as_str().unwrap();
     assert_eq!(bots.client.data(ROUTE, &body).await, response);
@@ -48,11 +47,7 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
         sent.starts_with("<mainframe-bot-instructions bot=\"Atlas\">"),
         "{sent}"
     );
-    assert!(
-        sent.contains("Use American English.") && sent.contains("- Use navy."),
-        "{sent}"
-    );
-    assert!(!sent.contains("British"), "{sent}");
+    assert!(sent.contains("Use British English."), "{sent}");
     assert!(sent.ends_with("\n\nFind the brand assets"), "{sent}");
     for private in ["Dentist", "Be brief", "Personal assistant"] {
         assert!(!sent.contains(private), "{sent}");
@@ -70,6 +65,19 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
         json!([{ "projectId": bots.project, "projectName": "mf-route-project-handoff-narrow", "botName": "Atlas",
             "chatId": child, "mode": "delegate", "text": "Find the brand assets" }])
     );
+
+    let mut team = body.clone();
+    team["requestId"] = json!("h2");
+    team["projectInstructions"] = json!("Team rule.");
+    team["projectKnowledge"] = json!(["Use navy."]);
+    let shared = bots.client.data(ROUTE, &team).await;
+    let sent = bots.sent_to(shared["chatId"].as_str().unwrap()).pop();
+    let sent = sent.unwrap();
+    assert!(
+        sent.contains("Team rule.") && sent.contains("- Use navy."),
+        "{sent}"
+    );
+    assert!(!sent.contains("British"), "{sent}");
 }
 
 #[tokio::test]

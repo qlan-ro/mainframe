@@ -9,7 +9,7 @@ export function MacBotsLink({ origin, projectName }: { origin: Origin; projectNa
   if (origin.workerId === LOCAL_WORKER) return null;
   return (
     <SettingRow
-      title="Bots on This Mac"
+      label="Bots on This Mac"
       testId="placement-mac-link"
       description={
         linked

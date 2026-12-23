@@ -19,11 +19,12 @@ const BUSY: Duration = Duration::from_secs(25);
 /// Holds more than a whole IPv6 /48 can fill, which is 256 clients.
 const PENDING: usize = 16_384;
 const PENDING_PER_CLIENT: usize = 60;
+/// How long a finished sign-in may ask again for an answer that got lost.
+const REPEAT: Duration = Duration::from_secs(60);
 
 struct Challenge {
     client: ClientBucket,
-    code: String,
-    token: Option<String>,
+    step: Step,
     expires: Instant,
     interval: Duration,
     next: Instant,
@@ -66,8 +67,7 @@ async fn start<P: Provider>(
         handle.clone(),
         Challenge {
             client,
-            code: device.code,
-            token: None,
+            step: Step::Exchange(device.code),
             interval,
             next: now + interval,
             expires: now + Duration::from_secs(device.expires_in),
@@ -89,9 +89,14 @@ fn expired() -> ApiError {
     ApiError::bad_request("expired_token", "The sign-in code expired.")
 }
 
+#[derive(Clone)]
 enum Step {
+    /// Holds the provider's device code.
     Exchange(String),
+    /// Holds the provider's token.
     Profile(String),
+    /// Holds the ID of the session that was created.
+    Repeat(String),
 }
 
 impl<P: Provider> Login<P> {
@@ -107,7 +112,8 @@ impl<P: Provider> Login<P> {
         let now = Instant::now();
         let mut pending = self.lock()?;
         pending.retain(|_, challenge| challenge.expires > now);
-        let own = pending.values().filter(|c| c.client == client).count();
+        let unfinished = |c: &&Challenge| c.client == client && !matches!(c.step, Step::Repeat(_));
+        let own = pending.values().filter(unfinished).count();
         if own >= PENDING_PER_CLIENT {
             return Err(refused(
                 "Too many unfinished sign-ins from this network. Try again in a few minutes.",
@@ -125,6 +131,9 @@ impl<P: Provider> Login<P> {
         let mut pending = self.lock()?;
         pending.retain(|_, challenge| challenge.expires > now);
         let challenge = pending.get_mut(handle).ok_or_else(expired)?;
+        if matches!(challenge.step, Step::Repeat(_)) {
+            return Ok(challenge.step.clone());
+        }
         if challenge.next > now {
             return Err(ApiError::bad_request(
                 "authorization_pending",
@@ -132,10 +141,7 @@ impl<P: Provider> Login<P> {
             ));
         }
         challenge.next = now + BUSY;
-        Ok(match &challenge.token {
-            Some(token) => Step::Profile(token.clone()),
-            None => Step::Exchange(challenge.code.clone()),
-        })
+        Ok(challenge.step.clone())
     }
 
     async fn exchange(self, handle: String, code: String) -> Result<String, ApiError> {
@@ -149,14 +155,15 @@ impl<P: Provider> Login<P> {
         let expires = {
             let mut pending = self.lock()?;
             let challenge = pending.get_mut(&handle).ok_or_else(expired)?;
-            challenge.token = Some(token.clone());
+            challenge.step = Step::Profile(token.clone());
             challenge.expires
         };
         let pending = Arc::clone(&self.pending);
         tokio::spawn(async move {
             tokio::time::sleep_until(expires).await;
             if let Ok(mut pending) = pending.lock() {
-                pending.remove(&handle);
+                let now = Instant::now();
+                pending.retain(|key, challenge| *key != handle || challenge.expires > now);
             }
         });
         Ok(token)
@@ -192,7 +199,20 @@ impl<P: Provider> Login<P> {
     async fn finish(&self, handle: &str, token: &str) -> Result<SessionGrant, ApiError> {
         let member = self.provider.profile(token).await?;
         self.check_unexpired(handle)?;
-        self.store.sign_in(member).await
+        let grant = self.store.sign_in(member).await?;
+        if let Some(challenge) = self.lock()?.get_mut(handle) {
+            challenge.step = Step::Repeat(grant.session().to_owned());
+            challenge.expires = Instant::now() + REPEAT;
+        }
+        Ok(grant)
+    }
+
+    async fn repeat(&self, handle: &str, session: String) -> Result<SessionGrant, ApiError> {
+        let grant = self.store.repeat_sign_in(session).await?;
+        if grant.is_none() {
+            self.lock()?.remove(handle);
+        }
+        grant.ok_or_else(expired)
     }
 }
 
@@ -202,6 +222,7 @@ async fn poll<P: Provider>(
 ) -> ApiResult<SessionGrant> {
     let handle = input.device_code;
     let token = match login.claim(&handle)? {
+        Step::Repeat(session) => return login.repeat(&handle, session).await.map(Data),
         Step::Profile(token) => token,
         // GitHub issues the token once, so a dropped request must not cancel the exchange.
         Step::Exchange(code) => tokio::spawn(login.clone().exchange(handle.clone(), code))
@@ -212,6 +233,5 @@ async fn poll<P: Provider>(
         .finish(&handle, &token)
         .await
         .map_err(|error| login.retry_or_end(&handle, error))?;
-    login.lock()?.remove(&handle);
     Ok(Data(grant))
 }

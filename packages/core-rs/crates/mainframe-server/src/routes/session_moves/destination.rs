@@ -8,7 +8,7 @@ use axum::{
     response::Response,
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use mainframe_db::continuations::{self, Contents, Staging};
+use mainframe_db::continuations::{self, Contents, Offer, Staging};
 use mainframe_git::{
     BundleFile, ContinuationManifest, ContinuationPayload, ContinuationStatus, ContinuationTarget,
     DestinationAdvert, advertise_destination, continuation_status, discard_continuation,
@@ -22,23 +22,27 @@ use mainframe_types::{
 };
 #[path = "staging.rs"]
 mod staging;
-use staging::{Arrival, read, register, target};
+use staging::{Arrival, register};
+pub(super) use staging::{read, target};
 
 const MAX_BRANCH_CHARS: usize = 255;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Stage {
-    move_id: String,
-    adapter_id: String,
-    title: String,
-    rows: Vec<ForkRow>,
-    manifest: ContinuationManifest,
+    pub(super) move_id: String,
+    pub(super) adapter_id: String,
+    pub(super) title: String,
+    pub(super) rows: Vec<ForkRow>,
+    pub(super) manifest: ContinuationManifest,
     /// Base64, from a client that sends the bundle inside this request.
     /// Without it the bundle uploaded for `move_id` is used.
-    bundle: Option<String>,
-    branch: Option<String>,
-    next_step: Option<String>,
+    pub(super) bundle: Option<String>,
+    pub(super) branch: Option<String>,
+    pub(super) next_step: Option<String>,
+    /// Never read from a request: only an arrived hand-off has one.
+    #[serde(skip)]
+    pub(super) offer: Option<Offer>,
 }
 
 #[derive(Serialize)]
@@ -108,7 +112,15 @@ pub(super) async fn stage(
     Path(project): Path<String>,
     body: RequestJson<Stage>,
 ) -> Result<Response, ApiError> {
-    let body = body.0?;
+    Ok(ok(place_copy(ctx, project, body.0?).await?))
+}
+
+/// Prepares the worktree of a move. Repeating it with the same details succeeds.
+pub(super) async fn place_copy(
+    ctx: Arc<AppCtx>,
+    project: String,
+    body: Stage,
+) -> Result<Receipt, ApiError> {
     let receipt = Receipt {
         move_id: body.move_id.clone(),
         fingerprint: body.manifest.fingerprint.clone(),
@@ -123,6 +135,7 @@ pub(super) async fn stage(
     let arrival = Arrival {
         branch: body.branch.clone(),
         next_step: body.next_step.clone(),
+        offer: body.offer,
     };
     let (inline, manifest) = (body.bundle, body.manifest);
     // Its own task, so a client that goes away can't stop an import halfway.
@@ -135,7 +148,7 @@ pub(super) async fn stage(
         };
         place(&destination, &manifest, payload.as_ref()).await?;
         transfer::forget(&ctx, &receipt.move_id).await;
-        Ok(ok(receipt))
+        Ok(receipt)
     });
     staged.await.unwrap_or_else(|error| {
         tracing::error!(%error, "staging a move stopped");
@@ -158,7 +171,7 @@ async fn decode(
 
 /// Imports `payload` at `destination`, or checks the copy an earlier attempt
 /// finished, which needs no payload. One it left unfinished is imported again.
-async fn place(
+pub(super) async fn place(
     destination: &ContinuationTarget,
     manifest: &ContinuationManifest,
     payload: Option<&ContinuationPayload>,
@@ -202,4 +215,4 @@ async fn check_files(
 
 #[path = "activation.rs"]
 mod activation;
-pub(super) use activation::{activate, discard, review};
+pub(super) use activation::{activate, discard, drop_copy, review};

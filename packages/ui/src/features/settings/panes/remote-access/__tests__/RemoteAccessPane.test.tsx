@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { applyPortTunnelEvent, resetPortTunnels } from '@/store/port-tunnels';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { RemoteAccessPane } from '../RemoteAccessPane';
 
 const api = vi.hoisted(() => ({
@@ -36,7 +37,13 @@ const has = (id: string) => screen.queryByTestId(id) !== null;
 const click = (id: string) => act(async () => fireEvent.click(screen.getByTestId(id)));
 /** A fresh mount, which reads the daemon again. */
 async function openPane() {
-  const view = render(<RemoteAccessPane port={31415} />, { wrapper: TooltipProvider });
+  const view = render(
+    <>
+      <RemoteAccessPane port={31415} />
+      <ConfirmDialogHost />
+    </>,
+    { wrapper: TooltipProvider },
+  );
   await act(async () => {});
   return view;
 }
@@ -97,6 +104,11 @@ it.each([
   const view = await openPane();
   expectSaved(true);
   await click('named-tunnel-clear-config');
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleName(`Clear the configuration for ${URL}?`);
+  await click('named-tunnel-clear-confirm-cancel');
+  expect(api.stopTunnel).not.toHaveBeenCalled();
+  await click('named-tunnel-clear-config');
+  await click('named-tunnel-clear-confirm-confirm');
   expect(api.stopTunnel).toHaveBeenCalledWith(31415, { clearConfig: true });
   expect(document.querySelector('.text-fail')?.textContent ?? null).toBe(message);
   expectSaved(kept.hasToken);
@@ -136,14 +148,99 @@ it('starts a quick tunnel and follows it through every state the daemon reports'
   expect(has('tunnel-url-copy-ready')).toBe(true);
 });
 
-it('removes a paired device from the list at once', async () => {
+it('always shows pairing, and says why it is off until the tunnel works', async () => {
+  await openPane();
+  const section = screen.getByTestId('settings-remote-access-pairing-section');
+  const button = screen.getByTestId('pairing-generate-code');
+  const status = (event: object) => act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', url: URL, ...event }));
+  const expectOff = (reason: string) => {
+    expect(section).toHaveTextContent(reason);
+    expect(button).toBeDisabled();
+  };
+  expectOff('Start a tunnel to pair a device.');
+  status({ state: 'starting' });
+  expectOff('You can pair a device when the tunnel is ready.');
+  status({ state: 'dns_verified', dnsVerified: false });
+  expectOff('Pairing is off until the tunnel address can be reached.');
+  status({ state: 'dns_verified', dnsVerified: true });
+  expect(section).toHaveTextContent('Generate a code to pair a mobile device.');
+  expect(button).toBeEnabled();
+});
+
+it('says why a pairing code could not be made, and clears it on the next try', async () => {
+  api.getTunnelStatus.mockResolvedValue({ running: true, url: URL, verified: true });
+  api.generatePairingCode.mockRejectedValueOnce(new Error('disk full'));
+  await openPane();
+  await click('pairing-generate-code');
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not generate a pairing code: disk full');
+  api.generatePairingCode.mockResolvedValueOnce({ pairingCode: 'ABC123' });
+  await click('pairing-generate-code');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('ABC123')).toBeInTheDocument();
+});
+
+it('asks before it removes a paired device, then drops it from the list at once', async () => {
   api.getDevices.mockResolvedValue([{ deviceId: 'd1', deviceName: 'iPhone', createdAt: '2026-01-01', lastSeen: null }]);
   api.removeDevice.mockReturnValue(new Promise(() => {}));
   await openPane();
   expect(screen.getByText('iPhone')).toBeInTheDocument();
   await click('remote-access-device-remove-d1');
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Remove iPhone?');
+  await click('remote-access-device-remove-confirm-cancel');
+  expect(api.removeDevice).not.toHaveBeenCalled();
+  expect(screen.getByText('iPhone')).toBeInTheDocument();
+  await click('remote-access-device-remove-d1');
+  await click('remote-access-device-remove-confirm-confirm');
   expect(api.removeDevice).toHaveBeenCalledWith(31415, 'd1');
   expect(screen.queryByText('iPhone')).toBeNull();
+});
+
+it('puts a device back and says why when removing it fails', async () => {
+  api.getDevices.mockResolvedValue([{ deviceId: 'd1', deviceName: 'iPhone', createdAt: '2026-01-01', lastSeen: null }]);
+  api.removeDevice.mockRejectedValue(new Error('disk full'));
+  await openPane();
+  await click('remote-access-device-remove-d1');
+  await click('remote-access-device-remove-confirm-confirm');
+  expect(screen.getByText('iPhone')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not remove iPhone: disk full');
+});
+
+it('says devices could not be loaded, and lists them after a retry', async () => {
+  let fail!: (error: Error) => void;
+  api.getDevices.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  await openPane();
+  expect(screen.getByText('Loading devices…')).toBeInTheDocument();
+  await act(async () => fail(new Error('offline')));
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load paired devices.');
+  expect(screen.queryByText('No paired devices.')).toBeNull();
+  await click('remote-access-devices-retry');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('No paired devices.')).toBeInTheDocument();
+});
+
+it.each([
+  ['status', api.getTunnelStatus, { running: false, url: null, verified: false }],
+  ['configuration', api.getTunnelConfig, NO_CONFIG],
+])('says the tunnel could not be loaded when its %s fails, and shows it after a retry', async (_name, read, answer) => {
+  let fail!: (error: Error) => void;
+  read.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  await openPane();
+  expect(screen.getByText('Loading the tunnel…')).toBeInTheDocument();
+  await act(async () => fail(new Error('offline')));
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the tunnel.');
+  expect(has('quick-tunnel-toggle')).toBe(false);
+  expect(screen.getByText('No paired devices.')).toBeInTheDocument();
+  read.mockResolvedValue(answer);
+  await click('remote-access-tunnel-retry');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expectSaved(false);
+});
+
+it('takes a tunnel event as the first answer while the status is still loading', async () => {
+  api.getTunnelStatus.mockReturnValue(new Promise(() => {}));
+  await openPane();
+  act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', state: 'starting' }));
+  expect(screen.getByText('Starting tunnel…')).toBeInTheDocument();
 });
 
 it('lists the active port tunnels, and drops one only when the daemon says it stopped', async () => {

@@ -5,6 +5,7 @@ import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { confirmWorkerBinding } from '@/features/sessions/run-on/worker-bindings';
 import { encodeTextToBase64 } from '../draft-files';
+import { previewWorker } from './preview-fixtures';
 
 const local = vi.hoisted(() => ({ list: vi.fn(), get: vi.fn(), edit: vi.fn(), create: vi.fn() }));
 vi.mock('@/lib/api/artifacts', () => ({
@@ -75,7 +76,10 @@ function fakeServer() {
       get: reachable(() => remoteDraft),
       edit: reachable(() => ({ ...remoteDraft, revision: 2 })),
       markPublished: vi.fn(),
+      undo: reachable(() => ({ ...remoteDraft, revision: 3 })),
+      previews: vi.fn(() => previewWorker().api),
     },
+    chat: reachable(() => ({ title: 'Server chat' })),
   };
 }
 
@@ -171,6 +175,33 @@ describe('private drafts on a linked personal worker', () => {
       expectedRevision: 1,
       files: [{ path: 'notes.md', contentBase64: encodeTextToBase64('Kept while offline') }],
     });
+  });
+
+  it('runs a server draft and undoes its agent’s change on the server', async () => {
+    const user = userEvent.setup();
+    const { api: previews, opened } = previewWorker();
+    api.drafts.previews.mockReturnValue(previews);
+    const agentChange = { chatId: 'c1', previousRevision: 1, changedAt: remoteDraft.updatedAt, editedSince: false };
+    const page = { path: 'notes.html', contentBase64: encodeTextToBase64('<button>Go</button>') };
+    api.drafts.get.mockResolvedValue({
+      ...remoteDraft,
+      revision: 2,
+      entrypoint: page.path,
+      files: [page],
+      agentChange,
+    });
+    renderLibrary();
+    await user.click(await screen.findByTestId('artifact-library-draft-remote-1'));
+    expect(await screen.findByText(/The agent in “Server chat” changed this draft/)).toBeVisible();
+
+    await user.click(screen.getByTestId('artifact-interactive'));
+    await screen.findByTestId('html-preview-frame');
+    expect(api.drafts.previews).toHaveBeenCalledWith('srv-proj');
+    expect(opened.map((o) => o.target)).toEqual([{ kind: 'draft', id: 'remote-1', version: 2 }]);
+
+    await user.click(screen.getByTestId('artifact-agent-undo'));
+    await waitFor(() => expect(screen.queryByTestId('artifact-agent-change')).not.toBeInTheDocument());
+    expect(api.drafts.undo).toHaveBeenCalledWith('srv-proj', 'remote-1', { expectedRevision: 2 });
   });
 
   it('keeps an offline worker’s draft in the list by name, before its worker is known and after', async () => {

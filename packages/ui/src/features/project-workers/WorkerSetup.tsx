@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { getHost } from '@/lib/host';
-import { nativeMessage } from '../daemon/personal-worker';
+import { installedHere, nativeMessage } from '../daemon/personal-worker';
 import { AccessRefused, installedAdapters } from './installed-adapters';
 import { obtain, release, workspaceOrigin } from './workspace-access';
 import { workerFailure } from './worker-state';
@@ -16,9 +16,8 @@ const denied = 'Access changed. Refresh the worker list.';
 
 /** After the server restarts nothing runs there, so a worker this Mac installed is started again first. */
 async function wake({ worker }: Props) {
-  const api = getHost().personalWorkers;
-  const installed = (await api?.list().catch(() => []))?.find((w) => w.cloudWorkerId === worker.id);
-  if (api && installed) await api.startWorkspace(installed.workerId);
+  const installed = (await installedHere()).find((w) => w.cloudWorkerId === worker.id);
+  if (installed) await getHost().personalWorkers?.startWorkspace(installed.workerId);
 }
 
 async function setup(props: Props, signal: AbortSignal) {

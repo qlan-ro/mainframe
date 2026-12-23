@@ -10,7 +10,7 @@ import { writeGlobalMemory } from '../../my-work/my-work-storage';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { confirmWorkerBinding } from '../../sessions/run-on/worker-bindings';
 import { memoryKey } from '../PrivateMemory';
-import { getTurnContext, projectRules } from '../turn-context';
+import { getTurnContext, questionContext } from '../turn-context';
 
 const MAC: DaemonTarget = { id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://127.0.0.1:1', token: null };
 const STUDIO: DaemonTarget = { ...MAC, id: 'studio', kind: 'remote', label: 'Studio', token: 't' };
@@ -72,10 +72,18 @@ it('takes a project’s rules and notes along with a question, and never a memor
   share('local');
   start(MAC);
   localStorage.setItem('mf:local-knowledge:' + JSON.stringify([jamesMember.id, 'local', 'p']), '["Mine"]');
-  const rules = await projectRules({ workerId: 'local', projectId: 'p' });
+  const rules = await questionContext({ workerId: 'local', projectId: 'p' });
   expect(rules).toEqual({ ...shared, projectKnowledge: ['Blue', 'Mine'] });
   fake.access.mockReturnValue(null);
-  expect(await projectRules({ workerId: 'local', projectId: 'other' })).toBeUndefined();
+  expect(await questionContext({ workerId: 'local', projectId: 'other' })).toEqual({});
+});
+
+it('sends empty instructions while the team has none, so the worker’s own don’t apply', async () => {
+  share('local');
+  start(MAC);
+  transport.mockResolvedValue({ status: 200, body: { data: { instructions: '', revision: 0, entries: [] } } });
+  expect(await getTurnContext('a', chat)).toEqual({ projectInstructions: '', ...memory });
+  expect(await questionContext({ workerId: 'local', projectId: 'p' })).toEqual({ projectInstructions: '' });
 });
 
 const proposal = { id: 'h1', botId: 'finch', name: 'Finch', question: 'Dates?', status: 'pending', chatId: null };
@@ -106,5 +114,5 @@ it.each([
   expect(sent).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText(button));
   await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
-  expect(sent.mock.lastCall?.slice(-1)[0]).toMatchObject({ projectRules: shared });
+  expect(sent.mock.lastCall?.slice(-1)[0]).toMatchObject(shared);
 });

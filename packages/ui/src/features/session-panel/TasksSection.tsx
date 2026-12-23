@@ -46,6 +46,9 @@ function AttachmentCountChip({ count, onClear }: { count: number; onClear: () =>
   );
 }
 
+/** The row can be the last one in view, with the message below the edge. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
+
 /** The reminder-style first row: type, Enter, task exists, focus stays. */
 function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
   const quick = useQuickAddTodo(port, projectId);
@@ -74,6 +77,16 @@ function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
         />
       </div>
       {quick.pending.length > 0 && <AttachmentCountChip count={quick.pending.length} onClear={quick.clearPending} />}
+      {quick.error && (
+        <p
+          ref={bringIntoView}
+          role="alert"
+          data-testid="session-panel-tasks-error"
+          className="ml-6 text-xs wrap-anywhere text-fail"
+        >
+          {quick.error}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,8 +1,9 @@
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { HISTORY_RELEASE_MINUTE_OPTIONS } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '@/store/settings';
 import { updateGeneralSettings } from '@/lib/api/settings';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { PickerRow } from '../shared/PickerRow';
+import { saveErrorMessage } from '../shared/SaveError';
 
 const NEVER = 'never';
 
@@ -30,8 +31,6 @@ export function HistoryReleaseSettings({ port }: { port: number }) {
   const [pending, setPending] = useState<number | null | undefined>(undefined);
   const saving = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const labelId = useId();
-  const descriptionId = useId();
   const shown = pending === undefined ? idleMinutes : pending;
 
   async function save(next: number | null) {
@@ -43,7 +42,7 @@ export function HistoryReleaseSettings({ port }: { port: number }) {
       await updateGeneralSettings(port, { historyRelease: { idleMinutes: next } });
       useSettingsStore.getState().patchGeneral({ historyRelease: { idleMinutes: next } });
     } catch (error: unknown) {
-      setSaveError(error instanceof Error ? error.message : 'Save failed');
+      setSaveError(saveErrorMessage(error));
     } finally {
       saving.current = false;
       setPending(undefined);
@@ -51,48 +50,17 @@ export function HistoryReleaseSettings({ port }: { port: number }) {
   }
 
   return (
-    <div className="flex flex-col gap-1 px-0.5 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <span id={labelId} className="text-sm text-foreground">
-            Free memory of idle chats
-          </span>
-          <p id={descriptionId} className="mt-0.5 text-xs text-muted-foreground">
-            After this long unopened and unused, a chat&apos;s display data leaves memory. It is rebuilt when you
-            return.
-          </p>
-        </div>
-        <ToggleGroup
-          type="single"
-          aria-labelledby={labelId}
-          aria-describedby={descriptionId}
-          data-testid="history-release-group"
-          variant="outline"
-          size="sm"
-          value={optionId(shown)}
-          disabled={pending !== undefined}
-          onValueChange={(value) => {
-            if (!value || value === optionId(shown)) return;
-            void save(value === NEVER ? null : Number(value));
-          }}
-        >
-          {options(idleMinutes).map((option) => (
-            <ToggleGroupItem
-              key={option.id}
-              value={option.id}
-              data-testid={`history-release-${option.id}`}
-              className="flex-none px-3"
-            >
-              {option.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
-      {saveError !== null && (
-        <p role="alert" className="text-xs text-fail">
-          {saveError}
-        </p>
-      )}
-    </div>
+    <PickerRow
+      label="Free memory of idle chats"
+      description="After this long unopened and unused, a chat's display data leaves memory. It is rebuilt when you return."
+      options={options(idleMinutes)}
+      current={optionId(shown)}
+      prefix="history-release"
+      disabled={pending !== undefined}
+      error={saveError}
+      onSelect={(value) => {
+        if (value !== optionId(shown)) void save(value === NEVER ? null : Number(value));
+      }}
+    />
   );
 }

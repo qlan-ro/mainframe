@@ -50,7 +50,7 @@ impl ChatManager {
         // before the claim: a history read waits out the claim.
         let fork_history = match self.shared.deps.get_pending_fork(chat_id)? {
             Some(_) => self.get_messages(chat_id).await,
-            None => Vec::new(),
+            None => Arc::default(),
         };
         let outcome = {
             let _config = self.config.lock_changes(chat_id).await;

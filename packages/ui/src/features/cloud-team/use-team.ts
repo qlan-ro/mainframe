@@ -73,7 +73,8 @@ export function useTeamAction(api: CloudApi | null, project: CloudProject, chang
     setError('');
     try {
       await run(api, project, action);
-      if (action.kind === 'leave' || action.kind === 'delete') forgetProject(project.membershipId);
+      if (action.kind === 'leave') forgetProject(project.membershipId, 'left');
+      if (action.kind === 'delete') forgetProject(project.membershipId, 'deleted');
       changed();
       if (mounted.current) setAction(null);
     } catch (err) {

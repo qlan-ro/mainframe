@@ -69,25 +69,48 @@ fn an_ordinary_chat_gets_the_project_instructions_in_the_private_block() {
 }
 
 #[test]
-fn a_consult_reads_the_project_and_no_memory() {
+fn team_instructions_win_on_every_turn_of_an_own_bot_even_when_empty() {
+    for consult in [false, true] {
+        for (team, shown) in [(Some("Cloud rule"), true), (Some(""), false)] {
+            let turn = turn_preamble(Some(bot(consult)), Some(&context(team))).unwrap();
+            assert!(!turn.contains("Stored rule"), "{consult} {team:?}: {turn}");
+            assert_eq!(turn.contains("Project instructions:\nCloud rule"), shown);
+            assert!(turn.contains("Bot instructions:\nReview designs."));
+        }
+        let local = turn_preamble(Some(bot(consult)), Some(&context(None))).unwrap();
+        assert!(local.contains("Project instructions:\nStored rule"));
+    }
+}
+
+#[test]
+fn a_shared_bot_takes_nothing_from_the_sender() {
+    let shared = TurnInstructions {
+        shared: true,
+        personal: None,
+        ..bot(false)
+    };
     let sent = context(Some("Cloud rule"));
-    let consult = turn_preamble(Some(bot(true)), Some(&sent)).unwrap();
-    for section in [
-        "Project instructions:\nCloud rule",
-        "Project knowledge:\n- Use navy for launch buttons.",
-    ] {
-        assert!(consult.contains(section), "{section}: {consult}");
-    }
-    for absent in [OPEN, "Stored rule", "Northwind", "metric"] {
-        assert!(!consult.contains(absent), "{absent}: {consult}");
-    }
-    let mut shared = bot(true);
-    shared.shared = true;
-    let shared = turn_preamble(Some(shared), Some(&sent)).unwrap();
-    assert!(
-        shared.contains("Stored rule") && !shared.contains("navy"),
-        "{shared}"
+    assert_eq!(
+        turn_preamble(Some(shared.clone()), Some(&sent)),
+        shared.render()
     );
+    assert!(!needs_context(Some(&shared), &sent));
+}
+
+#[test]
+fn a_consult_reads_the_projects_knowledge_and_no_memory() {
+    let sent = context(None);
+    let consult = turn_preamble(Some(bot(true)), Some(&sent)).unwrap();
+    assert!(consult.contains("Project knowledge:\n- Use navy for launch buttons."));
+    for private in [OPEN, "metric", "Northwind"] {
+        assert!(!consult.contains(private), "{private}: {consult}");
+    }
+    assert!(needs_context(Some(&bot(true)), &sent));
+    let memory = TurnContext {
+        project_knowledge: None,
+        ..sent
+    };
+    assert!(!needs_context(Some(&bot(true)), &memory));
 }
 
 #[test]

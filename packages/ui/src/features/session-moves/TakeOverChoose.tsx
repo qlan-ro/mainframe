@@ -1,0 +1,134 @@
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { DialogFooter } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useActiveWorkerId } from '../projects/placement/worker-client';
+import { repositoryFolder } from './clone-project';
+import type { MoveDestination } from './destinations';
+import { DeclineOffer } from './DeclineOffer';
+import type { OfferFacts } from './TakeOverDialog';
+import { takeOverPlaces } from './take-over-places';
+import { useDestinationOptions, useOwnWorkers } from './use-destinations';
+import { sourceOfflineText, useSourceOnline } from './use-source-online';
+import type { TakeOverStep, useTakeOver } from './use-take-over';
+import { Field, WorkerFields, workerChoice, type Picked } from './WorkerFields';
+
+type TakeOver = ReturnType<typeof useTakeOver>;
+
+interface TakeOverChooseProps {
+  facts: OfferFacts;
+  takeOver: TakeOver;
+  close: () => void;
+}
+
+function WorkerSelect(props: {
+  workers: MoveDestination[];
+  value?: string;
+  disabled: boolean;
+  onChange: (worker: MoveDestination) => void;
+}) {
+  const pick = (id: string) => {
+    const next = props.workers.find((worker) => worker.id === id);
+    if (next) props.onChange(next);
+  };
+  return (
+    <Field id="take-over-worker" label="Run on">
+      <Select value={props.value ?? ''} disabled={props.disabled} onValueChange={pick}>
+        <SelectTrigger id="take-over-worker" data-testid="take-over-worker" className="w-full min-w-0">
+          <SelectValue placeholder="Choose one of your workers" />
+        </SelectTrigger>
+        <SelectContent>
+          {props.workers.map((worker) => (
+            <SelectItem key={worker.id} value={worker.id} data-testid={`take-over-worker-${worker.id}`}>
+              <span className="truncate">{worker.label}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
+  );
+}
+
+function useLanding({ name, localId }: OfferFacts, { client, dest }: TakeOver) {
+  const active = useActiveWorkerId();
+  const { options, failed } = useDestinationOptions(client, localId);
+  const [picked, setPicked] = useState<Picked>({});
+  const { choice, ...shown } = workerChoice(options, picked, {
+    name,
+    folder: repositoryFolder(name),
+    project: dest?.id === active ? localId : undefined,
+    adapter: options?.adapters[0]?.id,
+  });
+  const fields = { name, options, ...shown, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };
+  return { fields, failed, choice, reset: () => setPicked({}) };
+}
+
+/** Returns to the worker an earlier try used, where the chat may be waiting already. */
+function useEarlierPlace(offerId: string, workers: MoveDestination[], { dest, connect }: TakeOver) {
+  const earlier = workers.find(({ id }) => id === takeOverPlaces.of(offerId));
+  const earlierId = earlier?.id;
+  useEffect(() => {
+    if (earlier && !dest) void connect(earlier);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only once that worker is listed
+  }, [earlierId]);
+}
+
+function progressText(step: TakeOverStep, from: string, worker: string): string | undefined {
+  if (step === 'waiting')
+    return `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`;
+  if (step === 'receiving') return `Copying the conversation and files to ${worker}…`;
+  if (step === 'preparing') return `Preparing the files on ${worker}…`;
+  return undefined;
+}
+
+const BUTTON: Partial<Record<TakeOverStep, string>> = { checking: 'Checking…', waiting: 'Waiting…' };
+
+export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) {
+  const { offer, from, account, localId } = facts;
+  const { dest, step, here } = takeOver;
+  const workers = useOwnWorkers(localId);
+  const { fields, failed, choice, reset } = useLanding(facts, takeOver);
+  const offline = useSourceOnline(account, offer) === false && !here;
+  useEarlierPlace(offer.id, workers, takeOver);
+  const progress = step && progressText(step, from, dest?.label ?? 'your worker');
+  const status = progress ?? (offline && !step ? sourceOfflineText(from) : undefined);
+  return (
+    <>
+      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto scroll-fade-y">
+        {status && (
+          <p role="status" className="text-sm text-muted-foreground" data-testid={`take-over-${step ?? 'offline'}`}>
+            {status}
+          </p>
+        )}
+        <WorkerSelect
+          workers={workers}
+          value={dest?.id}
+          disabled={!!step}
+          onChange={(next) => {
+            reset();
+            void takeOver.connect(next);
+          }}
+        />
+        {failed && (
+          <p role="alert" className="text-sm text-fail">
+            {failed}
+          </p>
+        )}
+        {dest && <WorkerFields worker={dest.label} {...fields} cloning={takeOver.cloning} disabled={!!step} />}
+      </div>
+      <DialogFooter>
+        {account && !step && <DeclineOffer offer={offer} account={account} close={close} />}
+        <Button variant="outline" onClick={close} data-testid="take-over-cancel">
+          {step ? 'Close' : 'Cancel'}
+        </Button>
+        <Button
+          disabled={!choice || !!step || offline}
+          onClick={() => choice && void takeOver.copy(choice)}
+          data-testid="take-over-accept"
+        >
+          {step ? (BUTTON[step] ?? 'Copying…') : offer.status === 'accepted' ? 'Continue' : 'Accept and copy'}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}

@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { app, bot, directory, fake } from '../../__tests__/home-harness';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { attentionSession } from '../consult-chats';
 
 it('does not send if a specialist became shared after selection', async () => {
   render(app());
@@ -52,6 +54,7 @@ it('restores every credited answer after reopening Home, oldest first, and lets 
   expect(screen.queryByText(/Internal prompt/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open Finch’s session' }));
   expect(fake.open).toHaveBeenCalledWith('older');
+  expect(attentionSession(getActiveDaemon().id, 'older')).toBe('home');
   expect(fake.consult).not.toHaveBeenCalled();
 });
 
@@ -75,7 +78,7 @@ it('reviews a coordinator handoff inline, approves it once and stops the child f
   expect(fake.consult).not.toHaveBeenCalled();
 });
 
-it('shows a declined handoff as declined and offers only a retry for an approval that never started', async () => {
+it('shows a declined handoff as declined and can still decline an approval that never started', async () => {
   fake.handoffs.mockResolvedValue([{ ...proposal, status: 'pending' }]);
   fake.decideHandoff.mockResolvedValue({ ...proposal, status: 'declined' });
   const { unmount } = render(app());
@@ -88,6 +91,9 @@ it('shows a declined handoff as declined and offers only a retry for an approval
   fake.handoffs.mockResolvedValue([{ ...proposal, id: 'h2', status: 'approved' }]);
   render(app());
   expect(await screen.findByTestId('handoff-approve-h2')).toHaveTextContent('Try again');
-  expect(screen.queryByTestId('handoff-decline-h2')).toBeNull();
+  fake.decideHandoff.mockResolvedValue({ ...proposal, id: 'h2', status: 'declined' });
+  fireEvent.click(screen.getByTestId('handoff-decline-h2'));
+  expect(await screen.findByTestId('handoff-declined')).toBeInTheDocument();
+  expect(fake.decideHandoff).toHaveBeenLastCalledWith(42231, 'p', 'h2', 'decline', { homeChatId: 'home' });
   expect(fake.consult).not.toHaveBeenCalled();
 });

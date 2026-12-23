@@ -7,6 +7,8 @@ use crate::fs::read_owner_only;
 
 pub const GATEWAY_KEY_HEADER: &str = "x-mainframe-gateway-key";
 pub const GATEWAY_KEY_FILE_ENV: &str = "MAINFRAME_GATEWAY_KEY_FILE";
+/// The Unix socket where the daemon answers its gateway.
+pub const GATEWAY_SOCKET_ENV: &str = "MAINFRAME_GATEWAY_SOCKET";
 
 const PURPOSE: &[u8] = b"mainframe-gateway-key-v1";
 const HEX_LEN: usize = 64;

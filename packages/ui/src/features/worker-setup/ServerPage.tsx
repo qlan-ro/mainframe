@@ -98,7 +98,7 @@ function ServerKind({ draft, edit }: Fields) {
         value="ssh"
         testId="worker-setup-via-ssh"
         title="Set up a server over SSH"
-        hint="Mainframe installs the worker. Only you can run work on it."
+        hint="Mainframe installs the worker. Only you can run work on it. To finish, whoever runs your Mainframe Cloud has to route an HTTPS address to this server."
       />
       <RadioOption
         value="prepared"

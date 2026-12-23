@@ -1,0 +1,181 @@
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { DaemonMeta } from '@qlan-ro/mainframe-types';
+import { reloadRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { stopReading } from '@/features/voice/read-aloud';
+import { VOICE_DEFAULTS, useVoicePrefs } from '@/features/voice/voice-prefs';
+import { voiceEngine } from '@/features/voice/voice-session';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { VoicePane } from '../VoicePane';
+
+const STUDIO: DaemonMeta = { id: 'studio', kind: 'remote', label: 'Studio', host: 'studio.example' };
+const LAN: DaemonMeta = { id: 'lan', kind: 'remote', label: 'Lab', host: '192.168.1.5:31500', scheme: 'http' };
+const SSH: DaemonMeta = { id: 'ssh:build', kind: 'remote', label: 'Build server', host: 'me@build' };
+
+const reconnect = vi.hoisted(() => vi.fn());
+const paired = vi.hoisted(() => ({ list: [] as unknown[] }));
+vi.mock('@/lib/host', () => ({
+  getHost: () => ({
+    daemon: { port: async () => 4000 },
+    app: { getLocalVoiceToken: async () => 'local-token' },
+    daemons: { list: async () => paired.list, getToken: async (id: string) => `${id}-token` },
+    personalWorkers: { list: async () => [], reconnect },
+  }),
+}));
+
+type Sent = { method: string; url: string; auth: string; body?: unknown };
+let sent: Sent[];
+let keys: Record<string, boolean>;
+let answer: (request: Sent) => Response | undefined;
+
+beforeEach(async () => {
+  sent = [];
+  keys = {};
+  answer = () => undefined;
+  reconnect.mockReset();
+  useVoicePrefs.setState(VOICE_DEFAULTS);
+  setActiveDaemon({ id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://127.0.0.1:4000', token: null });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const request: Sent = {
+      method: init.method ?? 'GET',
+      url,
+      auth: new Headers(init.headers).get('authorization') ?? '',
+      body: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
+    };
+    sent.push(request);
+    const special = answer(request);
+    if (special) return special;
+    const { origin } = new URL(url);
+    if (request.method === 'GET') return Response.json({ success: true, data: { hasKey: keys[origin] ?? false } });
+    keys[origin] = request.method === 'PUT';
+    return Response.json({ success: true });
+  });
+});
+
+afterEach(() => {
+  act(stopReading);
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+async function show(...workers: DaemonMeta[]) {
+  paired.list = workers;
+  await act(reloadRemoteDaemons);
+  render(<VoicePane />);
+}
+const row = (id: string) => screen.getByTestId(`voice-key-${id}`);
+const writes = () => sent.filter(({ method }) => method !== 'GET');
+
+it('shows whether each worker has a key, and gives one to the worker it was entered for', async () => {
+  keys['http://127.0.0.1:4000'] = true;
+  await show(STUDIO);
+  await waitFor(() => expect(row('local')).toHaveTextContent('Key set'));
+  await waitFor(() => expect(row('studio')).toHaveTextContent('No key'));
+  await userEvent.click(screen.getByTestId('voice-key-studio-add'));
+  const dialog = screen.getByRole('dialog', { name: 'Voice key for Studio' });
+  expect(dialog).toHaveTextContent('Stays in memory on Studio until Mainframe quits there.');
+  await userEvent.type(within(dialog).getByLabelText('OpenAI key'), ' sk-new {Enter}');
+  await waitFor(() => expect(row('studio')).toHaveTextContent('Key set'));
+  expect(writes()).toEqual([
+    {
+      method: 'PUT',
+      url: 'https://studio.example/api/voice/key',
+      auth: 'Bearer studio-token',
+      body: { key: 'sk-new' },
+    },
+  ]);
+  expect(document.body).not.toHaveTextContent('sk-new');
+});
+
+it('removes a key after asking, and ends the conversation that runs on it', async () => {
+  keys['http://127.0.0.1:4000'] = true;
+  const end = vi.spyOn(voiceEngine, 'end');
+  await show();
+  await userEvent.click(await screen.findByTestId('voice-key-local-remove'));
+  expect(writes()).toEqual([]);
+  await userEvent.click(screen.getByTestId('voice-key-remove-dialog-confirm'));
+  await waitFor(() => expect(row('local')).toHaveTextContent('No key'));
+  expect(end).toHaveBeenCalled();
+  expect(writes()).toMatchObject([
+    { method: 'DELETE', url: 'http://127.0.0.1:4000/api/voice/key', auth: 'Bearer local-token' },
+  ]);
+});
+
+it.each<[string, () => Response, string]>([
+  [
+    'is offline',
+    () => {
+      throw new TypeError('offline');
+    },
+    'Studio is offline or unreachable.',
+  ],
+  ['no longer trusts this Mac', () => new Response('', { status: 401 }), 'Pair Studio again to use it.'],
+  ['is too old', () => new Response('', { status: 404 }), 'Update Mainframe on Studio to use voice with it.'],
+])('says why a worker that %s can’t be used, and asks again', async (_name, fail, text) => {
+  answer = ({ url }) => (url.startsWith('https://studio') ? fail() : undefined);
+  await show(STUDIO);
+  await waitFor(() => expect(row('studio')).toHaveTextContent(text));
+  answer = () => undefined;
+  await userEvent.click(screen.getByTestId('voice-key-studio-check'));
+  await waitFor(() => expect(row('studio')).toHaveTextContent('No key'));
+});
+
+it('never sends a key over an unencrypted address', async () => {
+  await show(LAN);
+  await userEvent.click(await screen.findByTestId('voice-key-lan-add'));
+  await userEvent.type(screen.getByLabelText('OpenAI key'), 'sk-new{Enter}');
+  expect(await screen.findByRole('alert')).toHaveTextContent('unencrypted address');
+  expect(writes()).toEqual([]);
+});
+
+it('opens the connection of an idle SSH worker only when asked to', async () => {
+  await show(SSH);
+  await waitFor(() => expect(row('local')).toHaveTextContent('No key'));
+  expect(row('ssh:build')).toHaveTextContent('Not connected');
+  expect(sent.every(({ url }) => url.startsWith('http://127.0.0.1:4000'))).toBe(true);
+  expect(reconnect).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByTestId('voice-key-ssh:build-check'));
+  await waitFor(() => expect(row('ssh:build')).toHaveTextContent(/unreachable|again/));
+});
+
+it('keeps the defaults a conversation starts with', async () => {
+  await show();
+  await userEvent.click(screen.getByTestId('voice-default-exact'));
+  await userEvent.click(screen.getByTestId('voice-shared-mode-live'));
+  expect(useVoicePrefs.getState()).toMatchObject({ mode: 'exact', sharedMode: 'live' });
+});
+
+it('lists the person’s own languages first, and plays the chosen voice at the chosen speed', async () => {
+  const spoken: { voice?: { name: string }; rate: number }[] = [];
+  const voices = [
+    { voiceURI: 'anna', name: 'Anna', lang: 'de-DE' },
+    { voiceURI: 'ava', name: 'Ava', lang: 'en-US' },
+  ];
+  const listeners = new Set<() => void>();
+  let ready = false;
+  const cancel = vi.fn();
+  vi.stubGlobal('SpeechSynthesisUtterance', class {});
+  vi.stubGlobal('speechSynthesis', {
+    getVoices: () => (ready ? voices : []),
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    speak: (one: (typeof spoken)[number]) => spoken.push(one),
+    cancel,
+  });
+  await show();
+  ready = true;
+  act(() => listeners.forEach((listener) => listener()));
+  await userEvent.click(screen.getByTestId('voice-reading-voice'));
+  const names = (await screen.findAllByRole('option')).map((option) => option.textContent);
+  expect(names).toEqual(['System default', 'Ava', 'Anna']);
+  await userEvent.click(screen.getByTestId('voice-reading-voice-anna'));
+  await userEvent.click(screen.getByTestId('voice-reading-rate'));
+  await userEvent.click(await screen.findByTestId('voice-reading-rate-1.5'));
+  await userEvent.click(screen.getByRole('button', { name: 'Listen' }));
+  await waitFor(() => expect(spoken).toMatchObject([{ voice: { name: 'Anna' }, rate: 1.5 }]));
+  await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
+  expect(cancel).toHaveBeenCalled();
+});

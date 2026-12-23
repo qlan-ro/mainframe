@@ -6,7 +6,7 @@ import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
-import { projectRules } from '../turn-context';
+import { questionContext } from '../turn-context';
 import type { ConsultRow } from './ConsultReceipt';
 
 interface Source {
@@ -62,7 +62,7 @@ export function useLocalConsult({ projectId, bots, conversation, coordinator }: 
     if (worker !== getActiveDaemon() || !target || target.coordinator || target.shared || target.name !== bot.name)
       throw new Error('Choose the bot again.');
     if (file) await checkReferenceDestination(worker.id);
-    const rules = await projectRules({ workerId: worker.id, projectId });
+    const context = await questionContext({ workerId: worker.id, projectId });
     const key = JSON.stringify([chatId, botId, question, draft, file]);
     if (pending.current?.key !== key) pending.current = { id: crypto.randomUUID(), key, messageId };
     const { id: requestId, messageId: anchor } = pending.current;
@@ -73,7 +73,7 @@ export function useLocalConsult({ projectId, bots, conversation, coordinator }: 
       question,
       draft,
       fileReference: file,
-      projectRules: rules,
+      ...context,
     };
     const sent = await projectBots.consult(port, projectId, botId, request).catch((error: unknown) => {
       throw explain(error, bot, chatId, fresh);

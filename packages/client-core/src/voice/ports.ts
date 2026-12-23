@@ -39,15 +39,22 @@ export type SendResult =
   | { readonly kind: 'returned'; readonly text?: string }
   /** No answer came. Only the same key may send it again. */
   | { readonly kind: 'uncertain' }
-  | { readonly kind: 'audience-changed' };
+  | { readonly kind: 'audience-changed' }
+  /** The project's owner turned voice with shared bots off. */
+  | { readonly kind: 'not-allowed' };
 
 /** The chat a voice session talks to. It stays the same one wherever the person navigates. */
 export interface VoiceTarget {
   readonly id: string;
-  /** Shared bots only. Read once before the first send; the target refuses sends once it differs. */
+  /**
+   * Shared bots only. Read once before the first send; the target refuses sends once it differs. Rejects with
+   * `VoiceNotAllowed` when the project does not allow voice.
+   */
   audience?(): Promise<VoiceAudience>;
   /** A normal message, queued like any other while the agent works. A key sends at most one message. */
   send(text: string, key: string): Promise<SendResult>;
+  /** The chat is about to send `text` itself, such as with photos: `follow` reports its replies under `key`. */
+  expectReply?(text: string, key: string): void;
   /** Replies to this target's own sends only: earlier messages are never reported. */
   follow(listener: (event: TargetEvent) => void): () => void;
   /** Cancels the agent's turn. */
@@ -59,6 +66,14 @@ export class MicrophoneDenied extends Error {
   constructor() {
     super('Microphone access is off.');
     this.name = 'MicrophoneDenied';
+  }
+}
+
+/** The project's owner has not allowed voice with its shared bots. */
+export class VoiceNotAllowed extends Error {
+  constructor() {
+    super('Voice with shared bots is off in this project.');
+    this.name = 'VoiceNotAllowed';
   }
 }
 

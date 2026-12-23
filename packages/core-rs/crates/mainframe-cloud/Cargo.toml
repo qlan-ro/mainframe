@@ -40,11 +40,11 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 percent-encoding = { workspace = true }
+rustix = { workspace = true }
 
 [dev-dependencies]
 mainframe-runtime = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
 tower = { version = "0.5", features = ["util"] }
-rustix = { workspace = true }
 tokio-tungstenite = "0.29"

@@ -199,7 +199,8 @@ export function WorktreePopover({
 
   const handleAttach = useCallback(
     async (wt: WorktreeEntry) => {
-      const branch = wt.branch ? wt.branch.replace('refs/heads/', '') : 'detached';
+      if (!wt.branch) return;
+      const branch = wt.branch.replace('refs/heads/', '');
       setSubmitting(true);
       setApiError(null);
       try {

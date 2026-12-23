@@ -76,14 +76,6 @@ pub struct BotDirectory {
     pub coordinator_revision: i64,
 }
 
-/// What a member edits on one private specialist.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub struct BotSettings {
-    pub instructions: String,
-    pub delegation: BotDelegation,
-}
-
 /// What a member edits on one bot in one save, checked against the last read values.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]

@@ -8,14 +8,21 @@ import type { Chat, PrivateForkRow } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type {
   MoveCheck,
+  MoveConversation,
   MoveLink,
   MoveReview,
+  MoveTransferApi,
   SessionMovesApi,
 } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { duringMove, type MoveRecord } from './recovery';
 
-export type SourcePort = Pick<SessionMovesApi, 'status' | 'review' | 'export' | 'commit'>;
+export type SourcePort = Pick<SessionMovesApi, 'status' | 'conversation' | 'review' | 'commit'>;
 export type DestinationPort = Pick<SessionMovesApi, 'advertise' | 'stage' | 'activate' | 'discard'>;
+/** Reads the bundle from the source and stores it on the destination. Neither changes who owns the chat. */
+export interface TransferPort {
+  exportBundle: MoveTransferApi['exportBundle'];
+  uploadBundle: MoveTransferApi['uploadBundle'];
+}
 export type RecoveryPort = { save: (record: MoveRecord) => void; drop: (moveId: string) => void };
 
 export interface MoveTarget {
@@ -24,12 +31,12 @@ export interface MoveTarget {
   workerId: string;
   projectId: string;
   adapterId: string;
-  title: string;
   /** What the agent does first on the destination. */
   nextStep?: string;
 }
 
 export interface MovePlan extends MoveTarget {
+  title: string;
   rows: PrivateForkRow[];
   review: MoveReview;
   check: MoveCheck;
@@ -47,9 +54,8 @@ export interface RunMove {
   plan: MovePlan;
   source: SourcePort;
   destination: DestinationPort;
+  transfer: TransferPort;
   recovery: RecoveryPort;
-  /** Rereads the session now; throws when it is no longer eligible. */
-  current: () => PrivateForkRow[];
   cancelled: () => boolean;
   onPhase?: (phase: MovePhase) => void;
 }
@@ -58,7 +64,7 @@ export class MoveRefused extends Error {
   override name = 'MoveRefused';
 }
 
-const CHANGED = 'The chat changed after the review. Review it again.';
+const CHANGED = 'The chat changed while it was read. Review it again.';
 const sameLink = (a: MoveLink | null | undefined, b: MoveLink) =>
   !!a &&
   a.moveId === b.moveId &&
@@ -67,20 +73,29 @@ const sameLink = (a: MoveLink | null | undefined, b: MoveLink) =>
   a.fingerprint === b.fingerprint;
 const receiptOf = (link: MoveLink) => ({ moveId: link.moveId, fingerprint: link.fingerprint });
 
+/** The conversation and a review of the same moment. Reading the conversation first can touch the chat. */
+export async function readTogether<T extends Pick<MoveReview, 'updatedAt'>>(
+  conversation: () => Promise<MoveConversation>,
+  review: () => Promise<T>,
+) {
+  const chat = await conversation();
+  const reviewed = await review();
+  if (chat.updatedAt !== reviewed.updatedAt) throw new MoveRefused(CHANGED);
+  return { chat, reviewed };
+}
+
 export async function planMove(
   target: MoveTarget,
-  rows: PrivateForkRow[],
   source: SourcePort,
   destination: DestinationPort,
 ): Promise<MovePlan> {
   const advert = await destination.advertise(target.projectId);
-  const review = await source.review(target.chatId, advert);
+  const { chat, reviewed: review } = await readTogether(
+    () => source.conversation(target.chatId),
+    () => source.review(target.chatId, advert),
+  );
   const check = { advert, fingerprint: review.git.manifest.fingerprint, updatedAt: review.updatedAt };
-  return { ...target, rows, review, check };
-}
-
-function unchanged(plan: MovePlan, current: () => PrivateForkRow[]) {
-  if (JSON.stringify(current()) !== JSON.stringify(plan.rows)) throw new MoveRefused(CHANGED);
+  return { ...target, title: chat.title, rows: chat.rows, review, check };
 }
 
 function recordOf(plan: MovePlan, link: MoveLink, phase: MoveRecord['phase']): MoveRecord {
@@ -97,29 +112,37 @@ async function abandon(run: RunMove, link: MoveLink) {
   }
 }
 
+async function prepare({ plan, destination, transfer, onPhase }: RunMove, link: MoveLink, bundle: ArrayBuffer) {
+  onPhase?.('stage');
+  const stored = await transfer.uploadBundle(plan.projectId, link.moveId, bundle);
+  if (stored.fingerprint !== link.fingerprint) throw new MoveRefused(CHANGED);
+  const receipt = await destination.stage(plan.projectId, {
+    manifest: plan.review.git.manifest,
+    moveId: link.moveId,
+    adapterId: plan.adapterId,
+    title: plan.title,
+    rows: plan.rows,
+    branch: plan.review.git.branch ?? undefined,
+    nextStep: plan.nextStep,
+  });
+  if (receipt.moveId !== link.moveId || receipt.fingerprint !== link.fingerprint)
+    throw new MoveRefused('The destination answered for a different move. Nothing moved.');
+}
+
+/** Puts the reviewed chat on the destination, where it can't be used yet. False when the person cancelled. */
 async function stage(run: RunMove, link: MoveLink) {
-  const { plan, source, destination } = run;
+  const { plan } = run;
   run.onPhase?.('export');
-  const exported = await source.export(plan.chatId, plan.check);
-  if (exported.manifest.fingerprint !== plan.check.fingerprint) throw new MoveRefused(CHANGED);
-  if (run.cancelled()) return false;
-  run.recovery.save(recordOf(plan, link, 'staging'));
-  run.onPhase?.('stage');
+  let staging = false;
   try {
-    const receipt = await destination.stage(plan.projectId, {
-      ...exported,
-      moveId: link.moveId,
-      adapterId: plan.adapterId,
-      title: plan.title,
-      rows: plan.rows,
-      branch: plan.review.git.branch ?? undefined,
-      nextStep: plan.nextStep,
-    });
-    if (receipt.moveId !== link.moveId || receipt.fingerprint !== link.fingerprint)
-      throw new MoveRefused('The destination answered for a different move. Nothing moved.');
-    unchanged(plan, run.current);
+    const bundle = await run.transfer.exportBundle(plan.chatId, plan.check);
+    if (run.cancelled()) return false;
+    run.recovery.save(recordOf(plan, link, 'staging'));
+    staging = true;
+    await prepare(run, link, bundle);
   } catch (error) {
-    await abandon(run, link);
+    if (staging) await abandon(run, link);
+    if (run.cancelled()) return false;
     throw error;
   }
   if (!run.cancelled()) return true;
@@ -129,7 +152,6 @@ async function stage(run: RunMove, link: MoveLink) {
 
 export async function runMove(run: RunMove): Promise<MoveOutcome> {
   const { plan } = run;
-  unchanged(plan, run.current);
   if (run.cancelled()) return { kind: 'cancelled' };
   const link: MoveLink = {
     moveId: crypto.randomUUID(),

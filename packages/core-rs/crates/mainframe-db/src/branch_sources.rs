@@ -1,5 +1,5 @@
 use crate::{DbError, session_moves};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 #[derive(Clone)]
 pub struct Source {
@@ -8,6 +8,7 @@ pub struct Source {
     pub title: String,
     pub endpoint: String,
     pub ticket: String,
+    /// The history the owner reviewed, in the server's own form.
     pub prefix: String,
     pub count: usize,
 }
@@ -128,10 +129,21 @@ pub fn remove(conn: &Connection, source: &str, ticket: &str) -> Result<(), DbErr
     Ok(())
 }
 
-pub fn end(conn: &Connection, source: &str, ticket: &str) -> Result<(), DbError> {
-    conn.execute(
-        "UPDATE branch_sources SET ended=1 WHERE source_id=?1 AND ticket=?2",
-        params![source, ticket],
-    )?;
-    Ok(())
+/// Marks the share as ended and returns why. A repeated call keeps the first reason.
+pub fn end(
+    conn: &Connection,
+    source: &str,
+    ticket: &str,
+    reason: Option<&str>,
+) -> Result<Option<String>, DbError> {
+    let stored = conn
+        .query_row(
+            "UPDATE branch_sources SET ended=1,
+             end_reason=CASE ended WHEN 0 THEN ?3 ELSE end_reason END
+             WHERE source_id=?1 AND ticket=?2 RETURNING end_reason",
+            params![source, ticket, reason],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(stored.flatten())
 }

@@ -9,6 +9,7 @@ import {
 } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { jamesMember, oliviaMember, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import { ArtifactPage } from '../ArtifactPage';
+import { previewWorker } from '../../artifact-library/__tests__/preview-fixtures';
 import { snapshot } from './fixtures';
 
 const ME = jamesMember.membershipId;
@@ -35,7 +36,9 @@ function cloud(stored: CloudArtifactSnapshot) {
       const comment = { ...stored.version, id: 'comment', body: body.body!, resolvedAt: null, resolvedBy: null };
       stored.comments.push({ ...comment, authorId: ME });
     } else if (path.includes(`${at}/comments/`)) {
-      stored.comments.forEach((comment) => Object.assign(comment, { resolvedAt: comment.createdAt, resolvedBy: ME }));
+      const open = path.endsWith('/reopen');
+      const resolved = (at: string) => ({ resolvedAt: open ? null : at, resolvedBy: open ? null : ME });
+      stored.comments.forEach((comment) => Object.assign(comment, resolved(comment.createdAt)));
     } else {
       stored.issueIds.push(body.issueId!);
     }
@@ -51,6 +54,7 @@ function open(stored: CloudArtifactSnapshot, props: Partial<ComponentProps<typeo
   render(
     <ArtifactPage
       api={api}
+      previews={previewWorker().api}
       artifactId="shared"
       version={stored.version.version}
       issues={[sampleIssue]}
@@ -137,7 +141,11 @@ it('attaches a review request, a comment and an issue to the version on screen',
 
   await user.click(screen.getByRole('button', { name: 'Resolve' }));
   expect(await screen.findByText('Resolved by James')).toBeVisible();
-  expect(writes).toHaveLength(4);
+  expect(screen.getByTestId('artifact-view-comments')).not.toHaveTextContent('1');
+  await user.click(screen.getByRole('button', { name: 'Reopen' }));
+  expect(await screen.findByRole('button', { name: 'Resolve' })).toBeVisible();
+  expect(screen.getByTestId('artifact-view-comments')).toHaveTextContent('1');
+  expect(writes).toHaveLength(5);
   for (const { path } of writes) expect(path).toContain('/artifacts/shared/versions/1/');
   expect(writes[0]!.body).toMatchObject({ reviewerId: OTHER, note: 'Check the title' });
 });
@@ -149,10 +157,14 @@ it('keeps an HTML version still until the reader runs it, and shows its source o
     entrypoint: 'index.html',
     files: [{ path: 'index.html', contentBase64: btoa('<h1>Hi</h1><script>document.title = 1</script>') }],
   };
-  const { user } = open(v1);
+  const worker = previewWorker();
+  const { user } = open(v1, { previews: worker.api });
   expect(await screen.findByTestId('artifact-library-html-iframe')).toHaveAttribute('sandbox', '');
   await user.click(screen.getByRole('button', { name: 'Interactive' }));
-  expect(screen.getByTestId('html-preview-frame').getAttribute('src')).toMatch(/\/workspace\/host$/);
+  expect(await screen.findByTestId('html-preview-frame')).toHaveAttribute('sandbox', 'allow-scripts');
+  expect(screen.getByTestId('artifact-permissions')).toHaveTextContent('only for v1');
+  const target = { kind: 'published', id: 'shared', version: 1 };
+  expect(worker.opened).toEqual([{ target, path: 'index.html', bundled: true }]);
   await user.click(screen.getByRole('button', { name: 'Source' }));
   expect(screen.queryByTestId('html-preview-frame')).not.toBeInTheDocument();
   expect(screen.getByTestId('artifact-library-text-preview')).toHaveTextContent('document.title');

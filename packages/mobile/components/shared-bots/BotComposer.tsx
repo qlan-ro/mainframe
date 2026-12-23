@@ -7,7 +7,7 @@ import { Divider } from '../ui/group';
 import { Text, TextInput } from '../ui/text';
 import { VoiceButton } from '../voice/VoiceButton';
 import { VoiceSlot } from '../voice/VoiceSlot';
-import { useVoiceIsHere, voiceEngine, type VoiceSubject } from '../../lib/voice/voice-session';
+import { sendAloud, useVoiceIsHere, useVoiceSnapshot, type VoiceSubject } from '../../lib/voice/voice-session';
 
 type Props = {
   draft: string;
@@ -40,21 +40,23 @@ function useSubmit(draft: string, blocked: boolean, send: Props['send']) {
 
 export function BotComposer({ draft, botName, audience, busy, send, voice }: Props) {
   const text = useDraft(draft);
-  const speaking = useVoiceIsHere(voice.id);
+  const { audience: spokenAudience } = useVoiceSnapshot();
+  const panelNamesReaders = useVoiceIsHere(voice.id) && spokenAudience !== null;
   const { sending, error, submit } = useSubmit(draft, busy || !text.trim(), send);
   const blocked = sending || busy || !text.trim();
   const press = () => {
-    if (!speaking) return void submit(text);
-    // Through voice, so that the answer is read. What cannot be sent comes back to this box.
-    clearDraft(draft, text);
-    void voiceEngine.sendDraft(text);
+    // Through voice, so that the answer is read. What the bot then refuses comes back to this box.
+    if (sendAloud(voice.id, text)) clearDraft(draft, text);
+    else void submit(text);
   };
   return (
     <>
       <Divider inset={0} />
-      <View className="gap-2 bg-mv-content px-4 pb-6 pt-3">
+      <View className="bg-mv-content">
         <VoiceSlot subject={voice} />
-        {!speaking && (
+      </View>
+      <View className="gap-2 bg-mv-content px-4 pb-6 pt-3">
+        {!panelNamesReaders && (
           <Text testID="shared-bot-audience" className="text-mv-13 text-mv-text-2">
             {audience} can read this conversation.
           </Text>

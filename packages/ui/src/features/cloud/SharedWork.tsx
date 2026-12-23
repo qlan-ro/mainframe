@@ -12,12 +12,20 @@ import { OverviewRow } from '../projects/page/OverviewRow';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { JoinProject } from './JoinProject';
-import { rememberProject } from './known';
+import { rememberProject, type Ended } from './known';
 import { shareInstructions } from './project-knowledge';
 import { SavedNotice } from './SavedNotice';
 import { useVisitSharedProject } from './use-visit-shared-project';
 import { useCloudView, type CloudView } from './view';
-import { dismissIssue, bindLocalProject, boundProject, hasBinding, refreshCloud, useSharedWork } from './workspace';
+import {
+  bindLocalProject,
+  boundProject,
+  endedBy,
+  hasBinding,
+  refreshCloud,
+  showIssue,
+  useSharedWork,
+} from './workspace';
 import { CloudSignIn } from './CloudAccess';
 
 function SyncStatus({ failed }: { failed: boolean }) {
@@ -58,7 +66,7 @@ export function People({ local, instructions = '' }: { local: Pick<Project, 'id'
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
   const project = known.projects.find((p) => boundProject(known, p) === local.id) ?? null;
-  if (!project && hasBinding(known, local.id)) return <AccessEnded />;
+  if (!project && hasBinding(known, local.id)) return <AccessEnded how={endedBy(known, local.id)} />;
   const saved = project ? known.members[project.membershipId] : undefined;
   return (
     <div className="grid grid-cols-1 gap-3">
@@ -93,13 +101,23 @@ export function People({ local, instructions = '' }: { local: Pick<Project, 'id'
   );
 }
 
-function AccessEnded() {
+const COME_BACK = 'To come back, ask the owner for a new invitation link.';
+const ENDED: Record<Ended | 'lost', { title: string; next: string }> = {
+  lost: { title: 'You no longer have access to the shared project', next: COME_BACK },
+  left: { title: 'You left the shared project', next: COME_BACK },
+  deleted: {
+    title: 'You deleted the shared project',
+    next: 'This project can’t be shared again. To share the work, create a new project. It can use the same folders.',
+  },
+};
+
+function AccessEnded({ how = 'lost' }: { how?: Ended | 'lost' }) {
   return (
     <div role="status" className="grid gap-1 py-2 text-sm" data-testid="cloud-access-ended">
-      <p className="font-medium">You no longer have access to the shared project</p>
+      <p className="font-medium">{ENDED[how].title}</p>
       <p className="text-muted-foreground">
         Its issues, artifacts and shared sessions are gone from this app. Your forks move to No project, and your
-        private sessions and local files are still here. To come back, ask the owner for a new invitation link.
+        private sessions and local files are still here. {ENDED[how].next}
       </p>
     </div>
   );
@@ -131,7 +149,7 @@ export function SharedIssues({
       project={project}
       issues={issues}
       openIssueId={work.openIssue}
-      onIssueClose={dismissIssue}
+      onIssueClose={() => showIssue()}
       onChanged={() => void refreshCloud()}
     >
       {(list) => children({ project, issues, ...list })}

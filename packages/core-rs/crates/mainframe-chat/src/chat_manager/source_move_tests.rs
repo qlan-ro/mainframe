@@ -5,6 +5,7 @@ use super::super::maintenance_queue_quiescence::tests::{claude, sent};
 use super::*;
 use crate::test_support::FakeDeps;
 use mainframe_db::session_moves::{SourceMove, commit};
+use std::sync::atomic::Ordering;
 
 fn destination() -> SourceMove {
     SourceMove {
@@ -23,6 +24,20 @@ fn record_move(deps: &FakeDeps) {
 
 fn refused_as_moved<T: std::fmt::Debug>(result: Result<T, SendError>) -> bool {
     result.is_err_and(|error| error.to_string().contains("moved to another worker"))
+}
+
+/// The chat's agent starts a turn nobody asked for, as a timer does.
+fn timer_fires(session: &IdleTestSession) {
+    use mainframe_types::content::LeafContent;
+    let sink = session.sink.lock_recover().clone().unwrap();
+    let text = |text: &str| {
+        vec![MessageContent::Leaf(LeafContent::Text {
+            text: text.into(),
+            parent_tool_use_id: None,
+        })]
+    };
+    sink.on_message_partial("api", text("Woke"));
+    sink.on_message(text("Woke up"), None);
 }
 
 fn live_task() -> mainframe_types::background_task::BackgroundTask {
@@ -173,5 +188,41 @@ async fn idle_compaction_stays_out_of_a_source_being_moved_or_moved() {
         compactor(&manager).evaluate("c").await;
         let compactions = session.requests.lock_recover().len();
         assert_eq!(compactions, usize::from(case == "idle"), "{case}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_committed_move_ends_the_source_session_and_keeps_its_history() {
+    let (manager, deps, session) = fixture(claude()).await;
+    let guard = manager.lock_idle_for_move("c").await.unwrap();
+    record_move(&deps);
+    session.inner.fail_kill.store(true, Ordering::SeqCst);
+    manager.stop_moved_source("c", &guard).await;
+    assert!(manager.session_is_spawned("c"), "a later try can stop it");
+    session.inner.fail_kill.store(false, Ordering::SeqCst);
+    manager.stop_moved_source("c", &guard).await;
+    assert_eq!(session.inner.kill_count.load(Ordering::SeqCst), 2);
+    assert!(!manager.session_is_spawned("c"));
+    let history = manager.get_messages("c").await;
+    assert!(format!("{history:?}").contains("Done"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_the_agent_starts_itself_is_refused_once_the_chat_moved() {
+    for moved in [true, false] {
+        let (manager, deps, session) = fixture(claude()).await;
+        if moved {
+            record_move(&deps);
+        }
+        timer_fires(&session);
+        assert_eq!(manager.is_chat_working("c"), !moved, "moved={moved}");
+        let history = format!("{:?}", manager.get_messages("c").await);
+        assert_eq!(history.contains("Woke up"), !moved, "moved={moved}");
+        let wait = std::time::Duration::from_millis(if moved { 5000 } else { 50 });
+        let tick = std::time::Duration::from_millis(5);
+        let killed = async || session.inner.kill_count.load(Ordering::SeqCst) > 0;
+        let stopped = mainframe_runtime::test_support::poll_until(wait, tick, killed).await;
+        let stopped = stopped.is_ok();
+        assert_eq!(stopped, moved, "moved={moved}");
     }
 }

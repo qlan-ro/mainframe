@@ -16,7 +16,7 @@ pub(crate) async fn end_shares(
         .await?;
     for source in sources {
         let ended = match cloud {
-            Some(cloud) => matches!(cloud.end(&source).await, Ok(()) | Err(Failure::Gone)),
+            Some(cloud) => matches!(cloud.end(&source, None).await, Ok(()) | Err(Failure::Gone)),
             None => false,
         };
         if !ended {
