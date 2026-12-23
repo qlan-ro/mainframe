@@ -37,7 +37,7 @@ swift build -c release --product MeasureSpeed
 MeasureSpeed <data folder> com.apple.TextEdit --press bold --text "" --key x
 ```
 
-It takes the daemon's place, so stop the daemon first. As a guide, on a virtual Mac with four cores: a look 20 ms, a press with its check and the new view 160 to 230 ms, each further press of the same request about 80 ms.
+It takes the daemon's place, so stop the daemon first. As a guide, on a virtual Mac with four cores: a look 20 ms, a press with its check and the new view 160 to 230 ms, each further press of the same request about 80 ms in a page and 190 ms in AppKit, whose own press takes 100 ms of it.
 
 ## Shipping it inside Mainframe
 
