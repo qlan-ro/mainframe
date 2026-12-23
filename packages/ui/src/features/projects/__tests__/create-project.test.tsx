@@ -112,3 +112,20 @@ it('stays open when the same worker only refreshes its token', () => {
   act(() => setActiveDaemon({ ...local, token: 'repaired' }));
   expect(screen.getByRole('dialog', { name: 'Add project' })).toBeInTheDocument();
 });
+
+it.each([
+  ['names an unnamed project after the folder picked first', '', 'website'],
+  ['keeps the name the person typed', 'Northwind', 'Northwind'],
+])('%s', async (_, typed, name) => {
+  const picks = ['/Users/james/Work/website', '/Users/james/Work/print'];
+  useDirectoryPicker.setState({ pickDirectory: async () => picks.shift() ?? null } as never);
+  show([northwind]);
+  fireEvent.click(screen.getByTestId('project-add'));
+  fireEvent.change(screen.getByTestId('project-name'), { target: { value: typed } });
+  fireEvent.click(screen.getByTestId('project-folder-add'));
+  expect(await screen.findByText('/Users/james/Work/website')).toBeInTheDocument();
+  expect(screen.getByTestId('project-name')).toHaveValue(name);
+  fireEvent.click(screen.getByTestId('project-folder-add'));
+  expect(await screen.findByText('/Users/james/Work/print')).toBeInTheDocument();
+  expect(screen.getByTestId('project-name')).toHaveValue(name);
+});
