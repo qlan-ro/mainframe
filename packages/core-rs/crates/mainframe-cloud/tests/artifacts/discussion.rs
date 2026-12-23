@@ -114,6 +114,38 @@ async fn resolution_and_retries_keep_the_original_comment_and_resolver() {
     check_deleted_version(&harness, &t.james, &path).await;
 }
 
+#[tokio::test]
+async fn any_member_can_reopen_a_comment_and_resolve_it_again() {
+    let harness = Harness::new();
+    let t = team(&harness).await;
+    let id = first(&t.james).await;
+    let path = format!("{LIBRARY}/{id}/versions");
+    let comments = format!("{path}/1/comments");
+    let body = json!({"requestId":"comment","body":"Please check."});
+    let comment = t.olivia.post(&comments, body).await;
+    let item = format!("{comments}/{}", comment.str("id"));
+    let (resolve, reopen) = (format!("{item}/resolve"), format!("{item}/reopen"));
+    t.james.post(&resolve, json!({})).await.data();
+    t.james
+        .post(LIBRARY, update(&id, "two", 1, "Yg=="))
+        .await
+        .data();
+    t.olivia
+        .post(&reopen.replace("/1/", "/2/"), json!({}))
+        .await
+        .fails(StatusCode::NOT_FOUND, "comment_not_found");
+    for _retry in 0..2 {
+        let reopened = t.olivia.post(&reopen, json!({})).await;
+        assert_eq!(reopened.data(), comment.data());
+    }
+    assert_eq!(
+        t.james.get(&format!("{path}/1")).await.data()["comments"],
+        json!([comment.data()])
+    );
+    let again = t.olivia.post(&resolve, json!({})).await;
+    assert_eq!(again.data()["resolvedBy"], t.olivia_membership);
+}
+
 async fn check_deleted_version(harness: &Harness, james: &crate::support::Client, path: &str) {
     james.delete(NORTHWIND).await.data();
     james

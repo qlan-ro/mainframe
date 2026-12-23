@@ -76,6 +76,21 @@ pub(crate) fn add_comment(
     Ok(saved)
 }
 
+fn find_comment(
+    tx: &Transaction<'_>,
+    id: &str,
+    n: i64,
+    item: &str,
+) -> Result<ArtifactComment, ApiError> {
+    tx.query_row(
+        &format!("{COMMENTS} WHERE artifact_id = ?1 AND version = ?2 AND id = ?3"),
+        params![id, n, item],
+        comment,
+    )
+    .optional()?
+    .ok_or_else(|| ApiError::not_found("comment_not_found", "This comment is unavailable."))
+}
+
 pub(crate) fn resolve(
     tx: &Transaction<'_>,
     access: &Access,
@@ -89,13 +104,23 @@ pub(crate) fn resolve(
                 WHERE artifact_id = ?1 AND version = ?2 AND id = ?3 AND resolved_at IS NULL",
         params![id, n, item, access.membership_id(), now()],
     )?;
-    tx.query_row(
-        &format!("{COMMENTS} WHERE artifact_id = ?1 AND version = ?2 AND id = ?3"),
+    find_comment(tx, id, n, item)
+}
+
+pub(crate) fn reopen(
+    tx: &Transaction<'_>,
+    access: &Access,
+    id: &str,
+    n: i64,
+    item: &str,
+) -> Result<ArtifactComment, ApiError> {
+    require_version(tx, access, id, n)?;
+    tx.execute(
+        "UPDATE artifact_comments SET resolved_by = NULL, resolved_at = NULL
+                WHERE artifact_id = ?1 AND version = ?2 AND id = ?3",
         params![id, n, item],
-        comment,
-    )
-    .optional()?
-    .ok_or_else(|| ApiError::not_found("comment_not_found", "This comment is unavailable."))
+    )?;
+    find_comment(tx, id, n, item)
 }
 
 pub(crate) fn reviews(
