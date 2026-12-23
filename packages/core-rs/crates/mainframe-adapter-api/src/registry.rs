@@ -4,13 +4,14 @@
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use dashmap::{DashMap, DashSet};
 use mainframe_runtime::sync::SingleFlight;
 use mainframe_types::adapter::{AdapterInfo, CatalogSource};
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::sync::LockExt;
 
 use crate::resolve_executable::{ResolvedExecutable, Runner};
 use crate::{Adapter, BoxFuture};
@@ -37,6 +38,8 @@ pub trait RefreshDeps: Runner {
 pub struct AdapterRegistry {
     adapters: DashMap<String, Arc<dyn Adapter>>,
     snapshots: DashMap<String, AdapterInfo>,
+    /// Adapter ids as registered. The first installed one is the default provider.
+    order: Mutex<Vec<String>>,
     deps: OnceLock<Arc<dyn RefreshDeps>>,
     refresh_allowed: AtomicBool,
     /// When set, only these adapters are refreshed; the rest keep their
@@ -56,7 +59,9 @@ impl AdapterRegistry {
 
     pub fn register(&self, adapter: Arc<dyn Adapter>) {
         let id = adapter.id().to_string();
-        self.adapters.insert(id, adapter);
+        if self.adapters.insert(id.clone(), adapter).is_none() {
+            self.order.lock_recover().push(id);
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<dyn Adapter>> {
@@ -118,7 +123,15 @@ impl AdapterRegistry {
     }
 
     pub fn get_snapshots(&self) -> Vec<AdapterInfo> {
-        self.snapshots.iter().map(|e| e.value().clone()).collect()
+        let order = self.order.lock_recover().clone();
+        let snapshot = |id: &String| self.snapshots.get(id).map(|e| e.value().clone());
+        order.iter().filter_map(snapshot).collect()
+    }
+
+    /// The provider a chat gets when neither it nor the settings name one.
+    pub fn first_installed(&self) -> Option<String> {
+        let mut snapshots = self.get_snapshots().into_iter();
+        snapshots.find(|info| info.installed).map(|info| info.id)
     }
 
     /// The snapshots, after giving a pending refresh up to

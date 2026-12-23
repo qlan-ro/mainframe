@@ -183,7 +183,14 @@ function IssueDetailBody({
         onSave={() => void saveWithRevision(revision)}
       />
       <Separator />
-      <IssueComments api={api} projectId={project.id} issueId={issue.id} members={members} onChanged={onChanged} />
+      <IssueComments
+        api={api}
+        projectId={project.id}
+        issueId={issue.id}
+        revision={revision}
+        members={members}
+        onChanged={onChanged}
+      />
     </div>
   );
 }

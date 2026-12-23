@@ -12,7 +12,7 @@ import { DirtyGuardBanner } from './DraftParts';
 import type { DraftSource } from './draft-source';
 import { dropKeptEdits } from './kept-edits';
 import { LibraryList } from './LibraryList';
-import { startDraft, useLibraryAccess, usePublishBlock } from './library-access';
+import { startDraft, useLibraryAccess, usePublishBlock, useWaitingForCloud } from './library-access';
 import { type DraftEntry, useDrafts } from './use-drafts';
 
 export interface ArtifactLibraryProps {
@@ -106,6 +106,7 @@ function SharedPage({
   projectId: string;
 }) {
   const { access, shelf, drafts, pages } = library;
+  const waiting = useWaitingForCloud(projectId);
   const { artifactId, version } = page;
   const mine = drafts.drafts.find(({ draft }) => draft.base?.artifactId === artifactId);
   const nav = { onBack: () => pages.request(null), onClose: () => pages.request('close') };
@@ -114,7 +115,7 @@ function SharedPage({
       <>
         <ArtifactBar title="Artifact" {...nav} />
         <p role="status" className="p-4 text-sm text-muted-foreground">
-          Project access is required to open this artifact.
+          {waiting ?? 'Project access is required to open this artifact.'}
         </p>
       </>
     );
