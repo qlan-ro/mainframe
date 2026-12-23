@@ -2,4 +2,4 @@
 "@qlan-ro/mainframe-app-tauri": minor
 ---
 
-Projects: a worker says whether one chat is shared and with whom.
+Projects: a worker says whether one chat is shared and with whom. It lists the devices it trusts and can remove one, which ends its live streams at once.

@@ -1,6 +1,7 @@
 mod access;
 mod describe;
 mod join;
+mod removal;
 mod trust;
 use tokio::sync::Notify;
 mod transfers;
