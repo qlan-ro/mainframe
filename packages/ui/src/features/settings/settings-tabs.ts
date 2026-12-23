@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   CircleUserRound,
   SlidersHorizontal,
   Cpu,
@@ -25,6 +26,7 @@ export const SETTINGS_TABS: SettingsTabInfo[] = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'account', label: 'Account and workers', icon: CircleUserRound },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
+  { id: 'voice', label: 'Voice', icon: AudioLines },
   { id: 'providers', label: 'Providers', icon: Cpu, perWorker: true },
   { id: 'keybindings', label: 'Keybindings', icon: Keyboard },
   { id: 'notifications', label: 'Notifications', icon: Bell, perWorker: true },

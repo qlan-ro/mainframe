@@ -136,5 +136,6 @@ export const ENDINGS: Record<Exclude<VoiceEnd, 'replaced'> | 'background', strin
   quiet: 'Voice ended: nobody spoke for a while. The agent keeps working.',
   'access-lost': 'Voice ended: you no longer have access to this chat.',
   'audience-changed': 'Voice ended: the people who can read this chat changed. Your words are in the message box.',
+  'not-allowed': 'Voice is off: the project’s owner has not allowed it with shared bots.',
   background: 'Voice ended while Mainframe was in the background. The agent keeps working.',
 };

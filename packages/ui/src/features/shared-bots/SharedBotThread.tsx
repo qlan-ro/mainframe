@@ -34,7 +34,7 @@ function ReadAlong() {
 }
 
 function SharedBotFooter() {
-  const { bot, session, mine, starter, draft, send, stop, decide, review } = useSharedBotChat();
+  const { bot, session, mine, starter, draft, voice, send, stop, decide, review } = useSharedBotChat();
   const writable = !session || (session.kind === 'direct' && mine);
   return (
     <div className="grid min-h-0 grid-cols-1 gap-2 overflow-y-auto">
@@ -48,6 +48,7 @@ function SharedBotFooter() {
           audience={`Everyone with access to ${bot.workerName}`}
           busy={Boolean(session?.running)}
           send={send}
+          voice={voice}
         />
       ) : (
         <ReadAlong />

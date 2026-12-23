@@ -419,7 +419,7 @@ The template a bot came from doesn't change with it. Provider and skills are fix
 
 GET `/v1/projects/{id}/settings` returns `{sharedBotVoice,revision}` to every member. The project owner sends PUT with the same shape and the revision they read. A stale one returns 409 `stale_revision`.
 
-`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. Cloud schema 21 adds it.
+`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. The desktop and phone apps ask at the start of a session and before each message, so turning it off takes effect at the next message. Cloud schema 21 adds it.
 
 ## Worker drafts and publication
 

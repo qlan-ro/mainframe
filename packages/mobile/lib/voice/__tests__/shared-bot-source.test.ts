@@ -49,6 +49,7 @@ let messages: Record<string, unknown>[];
 const data = (value: unknown) => ({ status: 200, body: { data: value } });
 async function transport({ path }: CloudRequest) {
   if (path.endsWith('/shared-bots')) return data(cloud.bots);
+  if (path.endsWith('/settings')) return data({ sharedBotVoice: true, revision: 1 });
   if (path.endsWith('/release')) return data({ released: ++cloud.released });
   if (cloud.access !== 200) return { status: cloud.access, body: { error: 'No access', code: 'forbidden' } };
   return data({ ticket: `t${++cloud.tickets}`, expiresAt: '2100-01-01T00:00:00Z', botId: 'b1' });

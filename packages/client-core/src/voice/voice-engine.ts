@@ -5,7 +5,7 @@ import type { DriverHost } from './driver';
 import { ExactSession } from './exact-session';
 import { UsageMeter, type VoiceUsage } from './limits';
 import { LiveSession } from './live-session';
-import { MicrophoneDenied, type VoiceEngineDeps, type VoiceTarget } from './ports';
+import { MicrophoneDenied, VoiceNotAllowed, type VoiceEngineDeps, type VoiceTarget } from './ports';
 import { OFF, phaseOf, type VoiceSnapshot } from './snapshot';
 
 export type { VoicePhase, VoiceSnapshot } from './snapshot';
@@ -224,6 +224,7 @@ export class VoiceEngine {
   private fail(run: Run, error: unknown): void {
     if (this.run !== run) return;
     const code = voiceErrorCode(error);
+    if (error instanceof VoiceNotAllowed) return this.finish('not-allowed');
     if (error instanceof MicrophoneDenied) return this.block(run, 'no-permission');
     if (code === 'voice_no_key') return this.block(run, 'no-key');
     run.notice = code ?? 'unreachable';

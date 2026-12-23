@@ -6,6 +6,7 @@ export type SettingsTab =
   | 'general'
   | 'account'
   | 'chat'
+  | 'voice'
   | 'providers'
   | 'keybindings'
   | 'notifications'

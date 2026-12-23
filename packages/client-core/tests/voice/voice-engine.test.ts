@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { VoiceNotAllowed } from '../../src/voice/ports';
 import { createHarness, FakeTarget, settle, startLive } from './fakes';
 
 describe('one session at a time', () => {
@@ -164,6 +165,24 @@ describe('shared bots', () => {
     expect(engine.getSnapshot()).toMatchObject({ phase: 'off', ended: 'audience-changed' });
     expect(media.live.closed).toBe(true);
     expect(drafts.map(({ text }) => text)).toEqual(['tell nobody']);
+  });
+
+  it('opens no microphone in a project that does not allow voice, and says why it ended', async () => {
+    const { engine, target, log } = shared();
+    target.audience = () => Promise.reject(new VoiceNotAllowed());
+    await engine.start('live', target);
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'off', ended: 'not-allowed' });
+    expect(log).toEqual([]);
+  });
+
+  it('stops when the owner turns voice off, and keeps the words', async () => {
+    const { engine, target, drafts } = shared();
+    target.results.push({ kind: 'not-allowed' });
+    await engine.start('exact', target);
+    engine.sendDraft('what broke?');
+    await settle();
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'off', ended: 'not-allowed' });
+    expect(drafts.map(({ text }) => text)).toEqual(['what broke?']);
   });
 });
 

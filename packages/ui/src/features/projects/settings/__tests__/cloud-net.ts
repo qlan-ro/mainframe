@@ -30,11 +30,14 @@ export const cloud = {
   writes: [] as CloudRequest[],
   /** What a member reads of the coordinator right now. */
   coordinator: { name: 'Atlas', revision: 4 },
+  /** The project's settings in Cloud right now. */
+  settings: { sharedBotVoice: false, revision: 1 },
 };
 
 /** Signs in as a member of the shared project that `p` is linked to, and reads the workspace once. */
 export async function signIn(role: 'owner' | 'member') {
   Object.assign(cloud, { offline: false, writes: [], coordinator: { name: 'Atlas', revision: 4 } });
+  cloud.settings = { sharedBotVoice: false, revision: 1 };
   const mine = members.find((m) => m.role === role)!;
   const project: CloudProject = {
     id: 'north',
@@ -52,8 +55,18 @@ export async function signIn(role: 'owner' | 'member') {
     [/\/(shared-)?bots$/, [designer]],
     [/\/coordinator$/, { name: 'Ada', revision: 5 }],
   ];
+  const saveSettings = ({ sharedBotVoice, revision }: typeof cloud.settings) => {
+    if (revision !== cloud.settings.revision)
+      return { status: 409, body: { code: 'stale_revision', error: 'Changed meanwhile.' } };
+    cloud.settings = { sharedBotVoice, revision: revision + 1 };
+    return { status: 200, body: { data: cloud.settings } };
+  };
   const transport: Account['transport'] = async (request) => {
     if (cloud.offline) throw new TypeError('offline');
+    if (request.path.endsWith('/settings'))
+      return request.method === 'PUT'
+        ? saveSettings(request.body as typeof cloud.settings)
+        : { status: 200, body: { data: cloud.settings } };
     if (request.method !== 'GET') cloud.writes.push(request);
     else if (request.path.endsWith('/coordinator')) return { status: 200, body: { data: cloud.coordinator } };
     const data = answers.find(([path]) => path.test(request.path))?.[1] ?? [];
