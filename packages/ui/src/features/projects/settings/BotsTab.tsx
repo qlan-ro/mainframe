@@ -85,6 +85,22 @@ function AddBot({ projectId }: { projectId: string }) {
   );
 }
 
+function OnlyBot({ name }: { name: string }) {
+  return (
+    <p className="text-sm text-muted-foreground" data-testid="project-bots-empty">
+      {name} is the only bot here. Add another for work that needs its own instructions or model.
+    </p>
+  );
+}
+
+function useOpenRow(projectId: string) {
+  const openBot = useOpenBot();
+  return (row: BotRow) => {
+    if (row.shared) openDirectConversation(projectId, row.id);
+    else void openBot(projectId, row.remote ?? row.bot);
+  };
+}
+
 /** Brings the coordinator's settings into view when its pencil or the header asks for them. */
 function useCoordinatorTarget(ready: boolean) {
   const target = useRef<HTMLButtonElement>(null);
@@ -101,7 +117,7 @@ function useCoordinatorTarget(ready: boolean) {
 function Bots(props: Props & { audience?: Audience; list?: BotList }) {
   const { project, directory, access, waiting, audience, list } = props;
   const port = useDaemonPort();
-  const openBot = useOpenBot();
+  const open = useOpenRow(project.id);
   const { rows, origin, reload } = useBotRows(project.id, directory, audience);
   const [asked, ask] = useState<Asked>();
   const [sharing, share] = useState<ProjectBot>();
@@ -110,10 +126,6 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
   const shareable = rows.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
   const settings = useCoordinatorTarget(!!coordinator);
 
-  function open(row: BotRow) {
-    if (row.shared) openDirectConversation(project.id, row.id);
-    else void openBot(project.id, row.remote ?? row.bot);
-  }
   function edit(row: BotRow) {
     if (row.kind === 'coordinator') openCoordinator(project.id);
     else ask({ what: row.shared ? 'about' : 'edit', row });
@@ -134,11 +146,7 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
             <BotMenu row={row} role={waiting ? 'unknown' : access?.project.role} ask={ask} share={share} />
           )}
         />
-        {rows.length === 1 && (
-          <p className="text-sm text-muted-foreground" data-testid="project-bots-empty">
-            {coordinator?.name} is the only bot here. Add another for work that needs its own instructions or model.
-          </p>
-        )}
+        {rows.length === 1 && <OnlyBot name={rows[0]!.name} />}
         {(access || waiting) && <SharedStatus waiting={waiting} list={list} />}
       </div>
       {coordinator && <CoordinatorSettings {...props} coordinator={coordinator} origin={origin} firstRef={settings} />}
