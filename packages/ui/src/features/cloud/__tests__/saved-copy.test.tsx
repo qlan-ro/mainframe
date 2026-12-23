@@ -124,7 +124,9 @@ it('tells a removed member once, hides the members and says their forks stay', a
   vi.mocked(account.api.workspace).mockResolvedValue(workspaceAnswer());
   await act(refreshCloud);
   await act(refreshCloud);
-  expect(screen.getByTestId('cloud-access-ended')).toHaveTextContent(/Your forks move to No project/);
+  expect(screen.getByTestId('cloud-access-ended')).toHaveTextContent(
+    /^You no longer have access.*Your forks move to No project/,
+  );
   expect(screen.queryByTestId('cloud-team-member-mem-james')).toBeNull();
   expect(screen.queryByTestId('cloud-team-invite-open')).toBeNull();
   expect(told).toHaveBeenCalledOnce();
@@ -132,14 +134,22 @@ it('tells a removed member once, hides the members and says their forks stay', a
   expect(localStorage.getItem(STORED)).not.toContain('James');
 });
 
-it('does not report lost access to someone who chose to leave', async () => {
+it.each([
+  ['leave', memberProject, 'cloud-team-leave', /^You left the shared project.*ask the owner for a new invitation/],
+  [
+    'delete',
+    ownerProject,
+    'cloud-team-delete-project',
+    /^You deleted the shared project.*can’t be shared again.*create a new project/,
+  ],
+])('after a person chooses to %s it, says so and what they can do next', async (_, project, button, message) => {
   const told = vi.spyOn(mfToast, 'info').mockImplementation(() => undefined);
   const user = userEvent.setup();
-  const account = await openMembers(memberProject);
+  const account = await openMembers(project);
   vi.mocked(account.api.workspace).mockResolvedValue(workspaceAnswer());
-  await user.click(screen.getByTestId('cloud-team-leave'));
+  await user.click(screen.getByTestId(button));
   await user.click(screen.getByTestId('cloud-team-action-confirm'));
-  expect(await screen.findByTestId('cloud-access-ended')).toBeVisible();
+  expect(await screen.findByTestId('cloud-access-ended')).toHaveTextContent(message);
   await waitFor(() => expect(account.api.workspace).toHaveBeenCalledTimes(2));
   expect(told).not.toHaveBeenCalled();
 });

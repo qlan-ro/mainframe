@@ -111,7 +111,7 @@ function describeAction(action: TeamAction, project: string, pendingLinks: numbe
       return {
         title: `Delete ${project}?`,
         description:
-          'Every member loses access to this shared project and its links. Local files in connected folders stay where they are.',
+          'Every member loses access to this shared project and its links. Local files in connected folders stay where they are. You can’t share this project again. To share the work later, you need a new project.',
         confirm: 'Delete project',
         pending: 'Deleting…',
       };

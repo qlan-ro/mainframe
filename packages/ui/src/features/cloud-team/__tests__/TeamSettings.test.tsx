@@ -86,9 +86,9 @@ describe('inviting', () => {
     const { user } = setup({ local: { id: 'my-local-copy', name: 'Private folder' } });
     await user.click(await screen.findByTestId('cloud-team-invite-open'));
     const dialog = screen.getByTestId('cloud-team-invite-dialog');
-    expect(dialog).toHaveTextContent(`Project name: ${ownerProject.name}`);
+    expect(dialog).toHaveTextContent('Invite to Northwind');
     expect(dialog).not.toHaveTextContent(/my-local-copy|private folder/i);
-    expect(dialog).toHaveTextContent(/automatically.*project-wide workers.*shared bot conversations/i);
+    expect(dialog).toHaveTextContent(/New members can use the workers .* read the shared bot conversations/);
   });
 });
 
@@ -137,6 +137,7 @@ describe('managing people', () => {
     const { api, user } = setup();
     vi.mocked(api.deleteProject).mockRejectedValue(new CloudError(503, 'unavailable', 'Cloud is busy.'));
     await user.click(await screen.findByTestId('cloud-team-delete-project'));
+    expect(screen.getByTestId('cloud-team-action-dialog')).toHaveTextContent('You can’t share this project again.');
     await user.click(screen.getByTestId('cloud-team-action-confirm'));
     expect(await screen.findByTestId('cloud-team-action-error')).toHaveTextContent('Cloud is busy.');
   });

@@ -3,7 +3,6 @@ import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -16,7 +15,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DELEGATION_LABELS, formatProviderSummary } from '../bot-templates/helpers';
-import { audienceText, useAudience, type Scope } from './audience';
+import { listNames } from '../shared-sessions/types';
+import { nameList, readersOf, useAudience, type Scope } from './audience';
 import { useCreateBot } from './use-create-bot';
 
 /** Where the owner goes for what a shared bot needs first. */
@@ -78,24 +78,16 @@ function Review({ template }: { template: CloudBotTemplate }) {
 type Form = ReturnType<typeof useCreateBot>;
 type MissingProps = { title: string; action: string; testId: string; onAction: () => void; children: ReactNode };
 
-function Confirm({ form, audience }: { form: Form; audience: ReturnType<typeof useAudience> }) {
+function Readers({ form, audience }: { form: Form; audience: ReturnType<typeof useAudience> }) {
+  const now = form.worker && nameList(audience, readersOf(audience, { workerId: form.worker.id }) ?? []);
   return (
     <>
       {form.worker && (
         <p className="text-sm text-muted-foreground" data-testid="shared-bot-create-audience">
-          {audienceText(audience, { workerId: form.worker.id })} will read every conversation with this bot, and so will
-          people who get access later.
+          Everyone with access to {form.worker.name} can read every conversation with this bot, including people who get
+          access later.{now && ` Right now that’s ${now}.`}
         </p>
       )}
-      <Label className="flex items-start gap-2 text-sm font-normal">
-        <Checkbox
-          checked={form.confirmed}
-          disabled={!form.template || !form.worker}
-          data-testid="shared-bot-create-confirm"
-          onCheckedChange={(value) => form.setConfirmed(value === true)}
-        />
-        <span>I reviewed this exact template revision and who can read the bot.</span>
-      </Label>
       {form.error && (
         <Alert variant="fail" data-testid="shared-bot-create-error">
           <AlertDescription>{form.error}</AlertDescription>
@@ -108,7 +100,7 @@ function Confirm({ form, audience }: { form: Form; audience: ReturnType<typeof u
 function Missing({ title, action, testId, onAction, children }: MissingProps) {
   return (
     <div className="grid content-start justify-items-start gap-1.5 text-sm" data-testid={testId}>
-      <p className="font-medium">{title}</p>
+      <p className="leading-none font-medium">{title}</p>
       <p className="text-muted-foreground">{children}</p>
       <Button size="sm" variant="outline" data-testid={`${testId}-action`} onClick={onAction}>
         {action}
@@ -134,12 +126,51 @@ function NoTemplate({ prepare }: { prepare: Prepare }) {
   );
 }
 
+/** Says why a worker the owner expects isn't offered. */
+function overSsh(workers: Item[]) {
+  if (!workers.length) return;
+  const it = workers.length > 1 ? 'them' : 'it';
+  return `${listNames(workers.map((w) => w.name))} can’t run shared bots yet, because Mainframe set ${it} up over SSH.`;
+}
+
+function WorkerChoice({ form, prepare }: { form: Form; prepare: Prepare }) {
+  const { status, workers, ownerOnly } = form.options;
+  const reason = overSsh(ownerOnly);
+  if (status === 'ready' && !workers.length)
+    return (
+      <Missing
+        title="Project worker"
+        testId="shared-bot-create-no-worker"
+        action="Open Workers"
+        onAction={prepare.worker}
+      >
+        {reason
+          ? `A shared bot runs on a project worker. ${reason} Add a server that’s already set up.`
+          : 'A shared bot runs on a project worker, and this project has none that can run bots yet.'}
+      </Missing>
+    );
+  return (
+    <div className="grid content-start gap-1.5">
+      <Picker
+        label="Project worker"
+        value={form.choice.workerId}
+        items={workers}
+        onChange={(workerId) => form.choose({ workerId })}
+      />
+      {reason && (
+        <p className="text-meta text-muted-foreground" data-testid="shared-bot-create-over-ssh">
+          {reason}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Starts({ form, prepare }: { form: Form; prepare: Prepare }) {
   const { options, choice } = form;
-  const ready = options.status === 'ready';
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      {ready && !options.templates.length ? (
+      {options.status === 'ready' && !options.templates.length ? (
         <NoTemplate prepare={prepare} />
       ) : (
         <Picker
@@ -149,23 +180,7 @@ function Starts({ form, prepare }: { form: Form; prepare: Prepare }) {
           onChange={(templateId) => form.choose({ templateId })}
         />
       )}
-      {ready && !options.workers.length ? (
-        <Missing
-          title="Project worker"
-          testId="shared-bot-create-no-worker"
-          action="Open Workers"
-          onAction={prepare.worker}
-        >
-          A shared bot runs on a project worker, and this project has none that can run bots yet.
-        </Missing>
-      ) : (
-        <Picker
-          label="Project worker"
-          value={choice.workerId}
-          items={options.workers}
-          onChange={(workerId) => form.choose({ workerId })}
-        />
-      )}
+      <WorkerChoice form={form} prepare={prepare} />
     </div>
   );
 }
@@ -180,7 +195,7 @@ function Fields({ form, prepare }: { form: Form; prepare: Prepare }) {
           <AlertDescription>Couldn’t load templates and workers. Close and try again.</AlertDescription>
         </Alert>
       )}
-      <Starts form={form} prepare={prepare} />
+      {options.status !== 'error' && <Starts form={form} prepare={prepare} />}
       {template && <Review template={template} />}
       <Label className="grid gap-1.5">
         <span>Name</span>
@@ -208,7 +223,7 @@ export function CreateSharedBotDialog({ scope, prepare, onClose, onCreated }: Pr
           </DialogDescription>
         </DialogHeader>
         <Fields form={form} prepare={prepare} />
-        <Confirm form={form} audience={audience} />
+        <Readers form={form} audience={audience} />
         <DialogFooter>
           <Button
             size="sm"

@@ -139,7 +139,7 @@ function changeCopy(change: WorkerChange) {
   }
   return {
     title: `Grant access to ${worker} for ${member}?`,
-    description: `${member} can use their private workspace on this worker. Previously revoked shared links stay closed.`,
+    description: `${member} gets a private workspace on this worker. Whoever runs the server has to start it there before ${member} can use it. Previously revoked shared links stay closed.`,
     label: 'Grant access',
   };
 }

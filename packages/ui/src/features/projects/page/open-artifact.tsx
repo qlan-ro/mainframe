@@ -4,7 +4,9 @@ import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { mfToast } from '@/lib/toast';
 import { useProjectsStore } from '@/store/projects';
 import { ArtifactLibraryDialog, type ArtifactLibraryDialogProps } from '../../artifact-library/ArtifactLibraryDialog';
-import { boundProject, openSharedHome, useSharedWork } from '../../cloud/workspace';
+import { openSharedHome } from '../../cloud/shared-home';
+import { boundProject, useSharedWork } from '../../cloud/workspace';
+import { useSwitchToWorker } from '../../daemon/use-switch-to-worker';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 
 type Opened = Omit<ArtifactLibraryDialogProps, 'close' | 'onChanged'>;
@@ -16,12 +18,13 @@ const useOpened = create<{ target?: Opened }>(() => ({}));
 
 export function useOpenArtifact() {
   const port = useDaemonPort();
+  const switchToWorker = useSwitchToWorker();
   const account = useSharedWork()?.account;
   async function localProject(shared?: CloudProject) {
     if (!account || !shared) return;
     const bound = boundProject(account, shared);
     if (bound && useProjectsStore.getState().projects.some((p) => p.id === bound)) return bound;
-    return openSharedHome(account, shared, port);
+    return openSharedHome(account, shared, { port, switchToWorker });
   }
   /** Answers whether it opened. */
   return async ({ shared, ...target }: ArtifactTarget) => {

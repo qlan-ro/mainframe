@@ -112,15 +112,13 @@ pub(super) async fn review(
         .db
         .call(move |db| mainframe_db::branch_sources::active(db.connection(), &id))
         .await?;
-    Ok(ok(
-        json!({
-            "git": prepared.review,
-            "updatedAt": updated_at,
-            "shared": shared,
-            "losses": losses,
-            "scheduled": scheduled,
-        }),
-    ))
+    Ok(ok(json!({
+        "git": prepared.review,
+        "updatedAt": updated_at,
+        "shared": shared,
+        "losses": losses,
+        "scheduled": scheduled,
+    })))
 }
 
 /// Where another worker could clone this session's project from.

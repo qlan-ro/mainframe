@@ -16,9 +16,11 @@ import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { createNamedProject } from '@/lib/api/projects';
 import { useCreationWorker } from './use-creation-worker';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { reloadProjects } from '@/store/projects';
 import { useOpenBot } from './bot-directory';
 import { folderName } from './folder-name';
+import { preferredWorker, setCoordinatorWorker, usePlacement, type Origin } from './placement/placement-store';
 
 interface FoldersProps {
   folders: string[];
@@ -69,6 +71,12 @@ function FolderLinks({ folders, change, disabled }: FoldersProps) {
   );
 }
 
+/** The coordinator starts where the person made the project. A shared project worker never holds a private one. */
+function startCoordinatorHere(place: Origin) {
+  if (isWorkspace(place.workerId) || preferredWorker(usePlacement.getState(), place) === place.workerId) return;
+  setCoordinatorWorker(place, place.workerId);
+}
+
 function useCreateProject(close: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -80,6 +88,7 @@ function useCreateProject(close: () => void) {
     setBusy(true);
     try {
       const project = await createNamedProject(port, name, folders);
+      startCoordinatorHere({ workerId: daemon, projectId: project.id });
       if (daemon !== getActiveDaemon().id) return;
       await reloadProjects(port);
       if (daemon !== getActiveDaemon().id) return;
