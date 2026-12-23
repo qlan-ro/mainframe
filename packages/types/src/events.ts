@@ -13,6 +13,9 @@ export type DaemonEvent =
   | { type: 'chat.created'; chat: Chat; source?: 'import' }
   | { type: 'chat.updated'; chat: Chat; reason?: 'completed' | 'error' | 'interrupted' }
   | { type: 'chat.bookmarks_changed'; chatId: string }
+  // Read `GET /api/chats/:chatId/computer` again: for this chat, or without a
+  // chatId for every chat (the setting, the helper or its permissions changed).
+  | { type: 'computer.updated'; chatId?: string }
   // The chat left the session lists: archived, deleted, discarded, or its
   // project removed. Reaches every connection, subscribed to the chat or not.
   | { type: 'chat.ended'; chatId: string }

@@ -56,6 +56,16 @@ describe('verb, target and receipt by tool', () => {
       bash('pnpm dev', { result: 'Command running in background with ID: b1. Output is being written to: /tmp/o' }),
       { receipt: 'in the background' },
     ],
+    [
+      'a Mac app',
+      call('mcp__mainframe__computer_act', { actionCount: 1 }, { result: 'Pressed Save in Notes' }),
+      { verb: 'Pressed', target: 'Save in Notes', mono: false, where: undefined },
+    ],
+    [
+      'a Mac app nobody allowed',
+      call('mcp__mainframe__computer_observe', {}, { result: 'computer_unavailable: no', isError: true }),
+      { target: 'computer_observe', where: 'on Mainframe' },
+    ],
     ['web search', call('WebSearch', { query: 'codex' }), { verb: 'Searched the web', target: '"codex"' }],
     ['fetch', call('WebFetch', { url: 'https://example.com/a' }), { verb: 'Fetched', target: 'example.com/a' }],
     ['mcp', call('mcp__github__get_issue', {}), { verb: 'Called', target: 'get_issue', where: 'on Github' }],

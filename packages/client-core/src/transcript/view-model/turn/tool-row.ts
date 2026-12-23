@@ -11,6 +11,7 @@ import {
   agentName,
   argText,
   commandSummary,
+  computerWords,
   createsFile,
   describedWords,
   exitCode,
@@ -188,7 +189,7 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
   const spoken = summary && status !== 'failed' ? summary.kind : kind;
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
-  const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
+  const described = kind === 'shell' ? shellWords(part, status, summary, options) : computerWords(part);
   return {
     kind,
     status,
@@ -198,6 +199,7 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
       verb: described.verb,
       target: described.target,
       mono: false,
+      where: undefined,
     }),
     ...(kind === 'subagent' && { strong: true }),
     receipt: receipt(part, kind, status),

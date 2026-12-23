@@ -72,6 +72,8 @@ export interface HistoryReleaseConfig {
 }
 
 export interface GeneralConfig {
+  /** Whether chats may ask to see and control a Mac app. Each app still needs approval. */
+  computerUse: { enabled: boolean };
   idleCompaction: { enabled: boolean };
   historyRelease: HistoryReleaseConfig;
   worktreeDir: string;
@@ -88,6 +90,7 @@ export const NOTIFICATION_DEFAULTS: NotificationConfig = {
 };
 
 export const GENERAL_DEFAULTS: GeneralConfig = {
+  computerUse: { enabled: false },
   idleCompaction: { enabled: false },
   historyRelease: { idleMinutes: HISTORY_RELEASE_DEFAULT_MINUTES },
   worktreeDir: '.worktrees',
@@ -114,6 +117,7 @@ const notificationPatchSchema = z.object({
   other: z.object({ plugin: z.boolean().optional() }).optional(),
 });
 export const IdleCompactionConfigSchema = z.object({ enabled: z.boolean() });
+export const ComputerUseConfigSchema = z.object({ enabled: z.boolean() });
 export const HistoryReleaseConfigSchema = z
   .object({
     idleMinutes: z.number().int().min(1).max(HISTORY_RELEASE_MAX_MINUTES).nullable(),
@@ -129,6 +133,7 @@ export const GeneralConfigSchema = z
     }),
     updateChannel: z.enum(UPDATE_CHANNELS),
     defaultAdapterId: z.string().nullable(),
+    computerUse: ComputerUseConfigSchema.default({ enabled: false }),
     idleCompaction: IdleCompactionConfigSchema.default({ enabled: false }),
     historyRelease: HistoryReleaseConfigSchema.default({ idleMinutes: HISTORY_RELEASE_DEFAULT_MINUTES }),
   })
@@ -142,6 +147,7 @@ export const GeneralConfigPatchSchema = z.object({
   notifications: notificationPatchSchema.optional(),
   updateChannel: z.enum(UPDATE_CHANNELS).optional(),
   defaultAdapterId: z.string().nullable().optional(),
+  computerUse: ComputerUseConfigSchema.optional(),
   idleCompaction: IdleCompactionConfigSchema.optional(),
   historyRelease: HistoryReleaseConfigSchema.optional(),
 });
