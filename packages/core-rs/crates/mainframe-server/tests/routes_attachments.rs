@@ -192,3 +192,43 @@ async fn returns_400_when_the_chat_id_is_not_a_safe_path_segment() {
         json!({ "success": false, "error": "Invalid chatId path segment: \"bad.id\"" })
     );
 }
+
+#[tokio::test]
+async fn a_session_keeps_its_files_when_it_is_archived_and_restored() {
+    let server = spawn_test_server(None).await;
+    let chat = server
+        .ctx
+        .core
+        .db
+        .call(|db| {
+            let project = db.projects.create("/tmp/archived-files", None)?;
+            db.chats.create(&mainframe_types::chat::NewChat {
+                project_id: project.id,
+                adapter_id: "claude".to_string(),
+                ..Default::default()
+            })
+        })
+        .await
+        .unwrap()
+        .id;
+    let res = post_attachments(&server, &chat, json!({ "attachments": [small_image()] })).await;
+    let body: Value = res.json().await.unwrap();
+    let id = body["data"]["attachments"][0]["id"].as_str().unwrap();
+
+    for action in ["archive", "unarchive"] {
+        let res = reqwest::Client::new()
+            .post(server.http_url(&format!("/api/chats/{chat}/{action}")))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{action}");
+        let file = reqwest::get(server.http_url(&format!("/api/chats/{chat}/attachments/{id}")))
+            .await
+            .unwrap();
+        assert_eq!(file.status(), StatusCode::OK, "after {action}");
+        assert_eq!(
+            file.json::<Value>().await.unwrap()["data"]["data"],
+            SMALL_IMAGE_DATA
+        );
+    }
+}

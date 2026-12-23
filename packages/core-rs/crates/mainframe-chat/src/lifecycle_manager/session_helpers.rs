@@ -122,8 +122,7 @@ impl ChatLifecycleManager {
         Ok(session)
     }
 
-    pub(super) async fn finish_archive(&self, chat_id: &str) {
-        self.shared.deps.attachment_delete_chat(chat_id).await;
+    pub(super) fn finish_archive(&self, chat_id: &str) {
         self.shared.best_effort(
             chat_id,
             self.shared.deps.chats_update(

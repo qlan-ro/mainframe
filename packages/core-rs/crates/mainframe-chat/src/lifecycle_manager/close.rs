@@ -94,12 +94,12 @@ impl ChatLifecycleManager {
             });
         }
 
-        self.finish_archive(chat_id).await;
+        self.finish_archive(chat_id);
         removal
     }
 
     /// `session/delete`'s last step, on a stopped chat already marked deleted:
-    /// frees what an archive frees, but removes no worktree or attachment.
+    /// frees what an archive frees, but removes no worktree.
     pub(crate) async fn finish_delete_chat(&self, chat_id: &str, chat: &Chat) {
         self.shared.orchestration.revoke(chat_id);
         let project_path = self.shared.deps.chat_project_path(chat);
