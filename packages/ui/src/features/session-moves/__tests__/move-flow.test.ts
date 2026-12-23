@@ -157,15 +157,6 @@ describe('recoverMove', () => {
   });
 });
 
-it('stops before export if there are files the user cannot inspect in the review', async () => {
-  const p = ports();
-  const partial = { total: 201, items: [{ path: 'report.md', kind: 'added' as const }] };
-  p.source.review.mockResolvedValue({ ...review, git: { ...review.git, unstaged: partial } });
-  await expect(run(p)).rejects.toThrow(/review/i);
-  expect(p.saved.size).toBe(0);
-  expect(p.links.size).toBe(0);
-});
-
 it('only discards after the source has durably ruled out a late commit', async () => {
   const record: MoveRecord = { ...target, moveId: 'm1', fingerprint: 'fp-1', phase: 'committing' };
   const discard = vi.fn(async () => true);

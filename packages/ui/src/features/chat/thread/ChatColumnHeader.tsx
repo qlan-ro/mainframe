@@ -30,7 +30,7 @@ export function ChatColumnHeader() {
       <div className="flex min-w-0 flex-1">
         <ConversationTitleButton title={title} />
       </div>
-      <div className="flex max-w-1/2 min-w-0 items-center gap-1 empty:hidden @max-[26rem]/trailing:max-w-1/3">
+      <div className="flex shrink-0 items-center gap-1 empty:hidden">
         <SessionActions />
       </div>
       {title.kind === 'project' && title.projectId && <ProjectSettingsButton projectId={title.projectId} />}
