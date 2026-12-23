@@ -80,7 +80,7 @@ it('keeps notes on their lines, and sends those of every file in one message', a
   await addNote('a.ts', 2, 'rename this');
   await addNote('b.ts', 1, 'and this');
   expect(sendMessage).not.toHaveBeenCalled();
-  expect(byId('editor-submit-review')).toHaveTextContent('2 agent notes in 2 files');
+  expect(byId('editor-submit-review')).toHaveTextContent('2 comments in 2 files');
 
   await openLine('a.ts', 2);
   expect(byId('editor-comment-widget-input')).toHaveValue('rename this');
@@ -145,7 +145,7 @@ it('sends once, and keeps what was edited or added while it was going out', asyn
   await openLine('a.ts', 2);
   typeInNote('second, but better');
   await act(async () => arrive());
-  expect(byId('editor-submit-review')).toHaveTextContent('1 agent note');
+  expect(byId('editor-submit-review')).toHaveTextContent('1 comment');
   expect(byId('editor-comment-widget-input')).toHaveValue('second, but better');
 });
 

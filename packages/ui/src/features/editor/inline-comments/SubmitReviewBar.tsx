@@ -1,4 +1,4 @@
-/** The "N agent notes / Submit review" bar of the code editor, the diff editor and Review. */
+/** The "N comments / Submit review" bar of the code editor, the diff editor and Review. */
 import { MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -7,7 +7,7 @@ export interface SubmitReviewBarProps {
   count: number;
   filledCount: number;
   onSubmit: () => void;
-  /** How many files the notes are in, where they can be in several. */
+  /** How many files the comments are in, where they can be in several. */
   fileCount?: number;
   placement?: 'top' | 'bottom';
   sending?: boolean;
@@ -31,7 +31,7 @@ export function SubmitReviewBar({
     >
       <MessageSquare className="size-3 shrink-0 text-accent-ink" aria-hidden />
       <span className="text-xs text-muted-foreground">
-        {count} agent {count === 1 ? 'note' : 'notes'}
+        {count} {count === 1 ? 'comment' : 'comments'}
         {fileCount > 1 && ` in ${fileCount} files`}
       </span>
       <div className="flex-1" />

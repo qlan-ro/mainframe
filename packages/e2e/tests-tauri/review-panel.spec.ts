@@ -59,7 +59,7 @@
  *   editor-comment-widget-*      — the note card, shared with the editor and the Diff tab
  *   editor-submit-review(-btn)   — the bar that sends every note. An open Diff tab can
  *                                  show its own behind the modal, so scope to review-modal
- *   review-notes-hint            — how to add a note, while there is none
+ *   review-notes-hint            — how to add a comment, while there is none
  *   review-notes-apart           — notes whose line changed or is gone, or whose file is
  *                                  not listed
  *   review-commit-input          — commit message textarea
@@ -265,7 +265,7 @@ test.describe('§review-panel — comment to chat', () => {
     await openReview(page);
     await modal.getByTestId('review-file-row-index.ts').click();
     await expect(markers).toHaveCount(2, { timeout: 10_000 });
-    await expect(modal.getByTestId('editor-submit-review')).toContainText('2 agent notes');
+    await expect(modal.getByTestId('editor-submit-review')).toContainText('2 comments');
     await modal.getByTestId('editor-submit-review-btn').click();
     await expect(modal.getByTestId('editor-submit-review')).toHaveCount(0, { timeout: 15_000 });
     await expect(markers).toHaveCount(0);

@@ -50,7 +50,7 @@ export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<
         const outcome = await sendReview(reviews);
         if (outcome === 'no-session') {
           mfToast.warning('Open a session first', {
-            description: 'Review comments need an active session to be sent.',
+            description: 'Comments are sent to the session that is open.',
           });
           return false;
         }

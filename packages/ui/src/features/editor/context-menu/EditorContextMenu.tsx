@@ -4,7 +4,7 @@
  * Items:
  *   Copy              — copies the current selection to clipboard.
  *   Copy reference    — builds `path:line (word)` and writes to clipboard.
- *   Add agent context — adds the selected lines (or the cursor's line) to the
+ *   Add to message    — adds the selected lines (or the cursor's line) to the
  *                       message being written, as a code annotation (C14).
  *   Quote reference   — quotes `path:line (word)` in the message being written.
  *   Go to definition  — ⌘-click equivalent via providers.getDefinition.
@@ -132,9 +132,9 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
     await writeToClipboard(ref);
   }, [filePath]);
 
-  // ── Add agent context ─────────────────────────────────────────────────────
+  // ── Add to message ─────────────────────────────────────────────────────
 
-  const handleAddAgentContext = useCallback(() => {
+  const handleAddToMessage = useCallback(() => {
     const view = viewRef.current;
     const ctx = cursorRef.current;
     if (!view || !ctx) return;
@@ -263,11 +263,11 @@ export function EditorContextMenu({ filePath, viewRef, providers, lspConfig, chi
             {/* The accent-ink items write into the composer, not the editor. */}
             <ContextMenuItem
               data-testid="editor-context-menu-add-context"
-              onSelect={handleAddAgentContext}
+              onSelect={handleAddToMessage}
               className="text-accent-ink"
             >
               <MessageSquare className="text-accent-ink" />
-              Add agent context
+              Add to message
             </ContextMenuItem>
             <ContextMenuItem
               data-testid="editor-context-menu-quote-ref"
