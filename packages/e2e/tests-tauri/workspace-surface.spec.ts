@@ -106,6 +106,7 @@ import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriPro
 import { daemonFetch } from '../fixtures/daemon.js';
 import { WORKSPACE } from '../helpers/tauri/testids.js';
 import { workspace } from '../helpers/tauri/page-objects.js';
+import { dismissOverlayWithEscape } from '../helpers/tauri/session-panel.js';
 
 /** Write a `.mainframe/launch.json` with the three configs this spec exercises. */
 function seedLaunchConfigs(projectPath: string): void {
@@ -175,8 +176,7 @@ async function openSessionPanel(page: Page) {
  * that opened it opens it again (TODO(bug) in session-panel.spec.ts).
  */
 async function closeSessionPanel(page: Page): Promise<void> {
-  await page.getByTestId('session-panel-root').getByRole('heading', { name: 'Session' }).click();
-  await page.keyboard.press('Escape');
+  await dismissOverlayWithEscape(page);
   await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 5_000 });
 }
 
