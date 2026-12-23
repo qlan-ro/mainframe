@@ -140,16 +140,6 @@ describe('first use', () => {
     expect(screen.getByTestId('voice-setup')).toBeTruthy();
     expect(connectLive).not.toHaveBeenCalled();
   });
-
-  it('starts nothing without a key and says that none can be added here', async () => {
-    status(false);
-    const chat = fakeChat();
-    render(<App chat={chat} />);
-    await act(() => askForVoice(chat.subject));
-    expect((await screen.findByTestId('voice-setup-no-key')).textContent).toMatch(/cannot add one yet/);
-    expect(screen.getByTestId('voice-setup-start')).toHaveProperty('disabled', true);
-    expect(connectLive).not.toHaveBeenCalled();
-  });
 });
 
 describe('a Live session', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,6 +12,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { voiceApi } from './voice-client';
+import { VoiceKeyStep } from './VoiceKeyStep';
 import { readVoicePrefs, writeVoicePrefs } from './voice-prefs';
 import { startVoice, useVoiceUi, type VoiceSubject } from './voice-session';
 
@@ -45,15 +46,6 @@ function ModeChoice({ mode, change }: { mode: VoiceMode; change: (mode: VoiceMod
   );
 }
 
-/** The daemon takes a key only with an approval signed in the Mac app, which has no window for it yet. */
-function MissingKey() {
-  return (
-    <p role="alert" data-testid="voice-setup-no-key" className="text-meta text-fail">
-      Voice needs your OpenAI key, and this version of Mainframe cannot add one yet.
-    </p>
-  );
-}
-
 /** Before the first voice session, and whenever a key is missing. Nothing is recorded until it is confirmed. */
 export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; reason: 'first-use' | 'key' }) {
   const first = reason === 'first-use';
@@ -72,6 +64,7 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
     writeVoicePrefs({ agreed: true });
     void startVoice(subject, mode);
   }
+  const saved = useCallback(() => setMissing(false), []);
   const close = () => useVoiceUi.setState({ setup: null });
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
@@ -91,7 +84,7 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
             </DialogDescription>
           </DialogHeader>
           {first && <ModeChoice mode={mode} change={setMode} />}
-          {missing && <MissingKey />}
+          {missing && <VoiceKeyStep onSaved={saved} />}
           {first && (
             <p data-testid="voice-setup-consent" className="text-meta leading-relaxed text-muted-foreground">
               OpenAI receives what you say and, in Live, the agent’s answers. It never receives your files, tool output

@@ -38,6 +38,7 @@ const TEXT: Record<string, (worker: string) => string> = {
     `Another key controls credentials on ${worker}. Settings, Credentials explains how to reset it.`,
   other_worker: () => 'The answer came from another worker, so nothing was opened.',
   not_showable: () => 'This request can’t be shown safely, so it can’t be approved. Decline it.',
+  app_token_required: (worker) => `Changes on ${worker} are approved in Mainframe on that computer.`,
   app_keychain_unavailable: () =>
     'Mainframe couldn’t read its signing key from this Mac’s keychain. Unlock the keychain, then try again.',
   mac_only: () => 'Changes are approved in Mainframe on a Mac.',

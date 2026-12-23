@@ -81,8 +81,14 @@ export async function syncRequests(): Promise<void> {
 export async function askFor(change: CredentialChange): Promise<CredentialRequest> {
   const workerId = getActiveDaemon().id;
   const request = await credentialsApi.ask(change);
-  update(workerId, (items) => [...items, { request, state: 'waiting', known: true, endedAt: null }]);
+  track(workerId, request);
   return request;
+}
+
+/** Lists a request made outside this store, so nobody is told about their own. */
+export function track(workerId: string, request: CredentialRequest) {
+  const asked = { request, state: 'waiting' as const, known: true, endedAt: null };
+  update(workerId, (items) => [...items.filter((item) => item.request.id !== request.id), asked]);
 }
 
 /** A refusal may mean that the request is over; then the list should say so at once. */
