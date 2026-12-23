@@ -29,10 +29,12 @@ it('gives a member the details of a shared bot, and no way to edit it or replace
   await signIn('member');
   showSettings();
   const shared = await screen.findByTestId('bot-row-shared');
-  await waitFor(() => expect(shared).toHaveTextContent(/Designer.*Opus 4\.8.*Build server.*Everyone/));
-  expect(within(shared).queryByRole('button', { name: /Edit|More/ })).toBeNull();
-  fireEvent.click(within(shared).getByRole('button', { name: 'About Designer' }));
+  await waitFor(() => expect(shared).toHaveTextContent('DesignerEveryone · Build server'));
+  await openMenu('shared');
+  expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['About']);
+  await userEvent.click(screen.getByTestId('bot-about-shared'));
   const about = await screen.findByRole('dialog', { name: 'Designer' });
+  expect(about).toHaveTextContent('ProviderClaude · Opus 4.8');
   expect(about).toHaveTextContent('Created byJames');
   expect(within(about).queryByRole('textbox')).toBeNull();
   fireEvent.click(screen.getByTestId('shared-bot-settings-close'));
@@ -76,7 +78,6 @@ it('says that a server’s matched copy follows the shared instructions, not the
 
 it('lets the owner allow voice with shared bots, and only shows a member what holds', async () => {
   await signIn('owner');
-  useProjectSettings.setState({ tab: 'general' });
   const view = showSettings();
   const toggle = await screen.findByRole('switch', { name: 'Voice with shared bots' });
   expect(toggle).not.toBeChecked();
@@ -95,9 +96,18 @@ it('lets the owner allow voice with shared bots, and only shows a member what ho
   await act(() => signIn('member'));
   cloud.settings = { sharedBotVoice: true, revision: 4 };
   showSettings();
-  const shown = await screen.findByRole('switch', { name: 'Voice with shared bots' });
-  expect(shown).toBeDisabled();
-  expect(screen.getByTestId('project-voice')).toHaveTextContent('Only the project owner can change this.');
+  await waitFor(() => expect(screen.getByTestId('project-voice')).toHaveTextContent(/answers\.On$/));
+  expect(screen.queryByRole('switch')).toBeNull();
+});
+
+it('says nothing about voice or templates in a shared project that has no shared bot or template', async () => {
+  await signIn('owner');
+  cloud.bot.removedAt = '2026-12-23T00:00:00Z';
+  showSettings();
+  expect(await screen.findByTestId('bot-row-iris')).toBeVisible();
+  await waitFor(() => expect(screen.queryByText('Loading shared bots…')).toBeNull());
+  expect(screen.queryByTestId('project-voice')).toBeNull();
+  expect(screen.queryByText('Templates')).toBeNull();
 });
 
 it.each([
@@ -145,7 +155,6 @@ it('names a new coordinator in Cloud before replacing it here, and only once whe
 it('starts sharing a private bot as a template from its own menu', async () => {
   await signIn('owner');
   showSettings();
-  await screen.findByTestId('bot-templates-empty');
   await openMenu('iris');
   await userEvent.click(screen.getByTestId('bot-share-iris'));
   expect(await screen.findByTestId('bot-template-review-shared')).toHaveTextContent('Check the palette.');

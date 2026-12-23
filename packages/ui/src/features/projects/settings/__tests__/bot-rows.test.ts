@@ -54,15 +54,21 @@ it('puts the coordinator first and every other bot by name, without removed bots
   expect(list.map((r) => r.name)).toEqual(['Atlas', 'Copy 2', 'copy 10', 'Designer', 'Finch', 'Iris']);
 });
 
-it('shows the model a bot’s conversation uses, then its own, then the provider’s default', () => {
+it('names the model a bot’s conversation uses, then its own, then only the provider', () => {
   const list = rows({
-    directory: listing(atlas, iris, makeBot({ id: 'new', name: 'New', adapterId: null })),
+    directory: listing(
+      atlas,
+      iris,
+      makeBot({ id: 'new', name: 'New', adapterId: null }),
+      makeBot({ id: 'plain', name: 'Plain' }),
+    ),
     chatModel: (chatId) => (chatId === 'home' ? { adapterId: 'codex', model: 'gpt-5.4' } : undefined),
   });
-  expect(list.map((r) => [r.name, r.providerName, r.model])).toEqual([
-    ['Atlas', 'codex', 'gpt-5.4'],
-    ['Iris', 'Claude', 'Opus 4.8'],
-    ['New', 'Default provider', 'Default model'],
+  expect(list.map((r) => [r.name, r.runsWith])).toEqual([
+    ['Atlas', 'codex · gpt-5.4'],
+    ['Iris', 'Claude · Opus 4.8'],
+    ['New', 'Default provider'],
+    ['Plain', 'Claude'],
   ]);
 });
 

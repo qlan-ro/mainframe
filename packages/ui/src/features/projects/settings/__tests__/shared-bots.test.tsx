@@ -22,7 +22,8 @@ async function openEdit(bot: Partial<typeof cloud.bot> = {}) {
   Object.assign(cloud.bot, bot);
   showSettings();
   const row = await screen.findByTestId('bot-row-shared');
-  await userEvent.click(within(row).getByRole('button', { name: 'Edit Designer' }));
+  await userEvent.click(within(row).getByTestId('bot-menu-shared'));
+  await userEvent.click(await screen.findByTestId('bot-edit-open-shared'));
   return screen.findByRole('textbox', { name: 'Instructions' });
 }
 const readers = () => screen.queryByTestId('shared-bot-edit-new-readers');

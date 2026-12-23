@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useAdapters } from '@/store/adapters';
+import { describeModel } from '../projects/settings/bot-rows';
 import { Failure } from '../projects/settings/Failure';
 import { useFocusBack } from '../projects/settings/use-focus-back';
 import { audienceText, type Audience, type Scope } from './audience';
@@ -18,7 +19,6 @@ import { useSharedBotEdit } from './use-shared-bot-edit';
 
 interface Props {
   bot: SharedBot;
-  providerName: string;
   scope: Scope;
   audience: Audience;
   close: () => void;
@@ -55,9 +55,10 @@ function Conflict({ latest, edit, audience }: { latest: SharedBotSettings; edit:
 }
 
 /** The project owner's settings of a shared bot. */
-export function EditSharedBotDialog({ bot, providerName, scope, audience, close, saved }: Props) {
+export function EditSharedBotDialog({ bot, scope, audience, close, saved }: Props) {
   const edit = useSharedBotEdit(scope, bot, saved);
   const { draft, latest, busy, error } = edit;
+  const provider = describeModel(useAdapters(), bot.adapterId);
   const focusBack = useFocusBack();
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
@@ -70,7 +71,7 @@ export function EditSharedBotDialog({ bot, providerName, scope, audience, close,
         <DialogHeader className="pr-8">
           <DialogTitle>Edit {bot.name}</DialogTitle>
           <DialogDescription>
-            Runs on {bot.workerName} with {providerName}. Everyone who can use it can read all its conversations.
+            Runs on {bot.workerName} with {provider}. Everyone who can use it can read all its conversations.
           </DialogDescription>
         </DialogHeader>
         {draft && <SharedBotFields edit={edit} draft={draft} audience={audience} />}

@@ -4,7 +4,6 @@ import type { CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-cor
 import { createCloudTemplatesApi, type CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { mfToast } from '@/lib/toast';
 import { useProjectSettings } from '../projects/project-settings-store';
-import { SettingsSection } from '../settings/panes/shared/SettingsSection';
 import { CopyTemplateDialog } from './CopyTemplateDialog';
 import { formatTemplateError } from './helpers';
 import { PublishTemplateDialog } from './PublishTemplateDialog';
@@ -79,11 +78,7 @@ export function BotTemplates(props: BotTemplatesProps) {
   const isOwner = project.role === 'owner';
   const { templateAsked, templateShown } = useProjectSettings();
   return (
-    <SettingsSection
-      title="Templates"
-      testId="bot-templates-section"
-      description="Bots the owner shares as a starting point. Creating one gives you your own private copy."
-    >
+    <>
       <TemplateList {...state} isOwner={isOwner} onRetry={reload} onCopy={setCopyTarget} onReplace={setReplaceTarget} />
       {isOwner && (
         <PublishTemplateDialog
@@ -113,6 +108,6 @@ export function BotTemplates(props: BotTemplatesProps) {
           mfToast.success(`Created private bot ${created?.name ?? copyTarget?.name ?? ''}`.trim());
         }}
       />
-    </SettingsSection>
+    </>
   );
 }

@@ -65,7 +65,8 @@ describe('BotTemplates', () => {
 
     render(<Shareable transport={transport} />);
 
-    expect(await screen.findByTestId('bot-templates-empty')).toBeVisible();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(screen.queryByText('Templates')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Share Designer' }));
 
     const shared = screen.getByTestId('bot-template-review-shared');
@@ -137,7 +138,7 @@ describe('BotTemplates', () => {
     );
 
     const row = await screen.findByTestId('bot-template-row-tpl-1');
-    expect(row).toHaveTextContent('Version 1');
+    expect(row).toHaveTextContent('Old instructions');
 
     // Simulate a competing edit landing before the owner clicks Replace.
     store.set('tpl-1', { ...initial, revision: 2, instructions: 'Remote v2' });
@@ -147,7 +148,7 @@ describe('BotTemplates', () => {
     await user.click(screen.getByTestId('bot-template-publish-confirm'));
 
     expect(await screen.findByTestId('bot-template-publish-error')).toHaveTextContent(/changed before your update/i);
-    await waitFor(() => expect(screen.getByTestId('bot-template-row-tpl-1')).toHaveTextContent('Version 2'));
+    await waitFor(() => expect(screen.getByTestId('bot-template-row-tpl-1')).toHaveTextContent('Remote v2'));
   });
 
   it('hides owner controls from members and copies a template with an editable name via addSpecialist without opening a chat', async () => {

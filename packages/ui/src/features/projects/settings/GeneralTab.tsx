@@ -11,7 +11,6 @@ import { useFollowsShared } from '../shared-copy';
 import { OwnInstructions } from './OwnInstructions';
 import { ProjectFolders } from './ProjectFolders';
 import { ProjectKnowledge } from './ProjectKnowledge';
-import { SharedBotVoiceSetting } from './SharedBotVoiceSetting';
 import type { Waiting } from './use-waiting';
 
 interface Props {
@@ -86,7 +85,6 @@ export function GeneralTab(props: Props) {
         <>
           <Instructions {...props} />
           <ProjectKnowledge projectId={project.id} access={access} />
-          {access && <SharedBotVoiceSetting access={access} />}
         </>
       )}
       <ProjectFolders project={project} />

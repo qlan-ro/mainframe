@@ -9,13 +9,15 @@ import { useAudience, type Audience, type Scope } from '../../shared-bots/audien
 import { refreshSharedBots, useSharedBotList, type BotList } from '../../shared-bots/bots';
 import { refreshBots, useOpenBot } from '../bot-directory';
 import { NewBotDialog } from '../NewBotDialog';
+import { MacBotsLink } from '../placement/MacBotsLink';
 import { useProjectSettings } from '../project-settings-store';
 import { BotDialogs, type Asked } from './BotDialogs';
-import { BotMenu } from './BotMenu';
+import { BotMenu, CoordinatorMenu } from './BotMenu';
 import type { BotRow } from './bot-rows';
-import { BotTable } from './BotTable';
 import { CoordinatorSettings } from './CoordinatorSettings';
 import { Failure } from './Failure';
+import { OtherBots } from './OtherBots';
+import { SharedBotVoiceSetting } from './SharedBotVoiceSetting';
 import { TabAction } from './tab-action';
 import { useBotRows } from './use-bot-rows';
 import type { Waiting } from './use-waiting';
@@ -32,21 +34,28 @@ interface Props {
   showGeneral: () => void;
 }
 
+const loadingShared = (waiting?: Waiting, list?: BotList) =>
+  waiting ? waiting.state === 'loading' : !list || list.status === 'loading';
+
 function SharedStatus({ waiting, list }: { waiting?: Waiting; list?: BotList }) {
-  if (waiting ? waiting.state === 'loading' : !list || list.status === 'loading')
+  if (loadingShared(waiting, list))
     return (
-      <p role="status" className="text-sm text-muted-foreground">
+      <p role="status" className="px-0.5 py-3 text-sm text-muted-foreground">
         Loading shared bots…
       </p>
     );
   if (waiting)
     return (
-      <p role="status" className="text-sm text-muted-foreground" data-testid="shared-bots-waiting">
+      <p role="status" className="px-0.5 py-3 text-sm text-muted-foreground" data-testid="shared-bots-waiting">
         Shared bots and templates appear when Mainframe Cloud is reachable.
       </p>
     );
   if (list?.status !== 'failed') return null;
-  return <Failure>Couldn’t load shared bots. They’ll appear when the project reconnects.</Failure>;
+  return (
+    <div className="px-0.5 py-3">
+      <Failure>Couldn’t load shared bots. They’ll appear when the project reconnects.</Failure>
+    </div>
+  );
 }
 
 type TemplatesProps = Omit<ComponentProps<typeof Templates>, 'project' | 'transport'> & {
@@ -55,13 +64,7 @@ type TemplatesProps = Omit<ComponentProps<typeof Templates>, 'project' | 'transp
 
 function SharedTemplates({ access, ...props }: TemplatesProps) {
   return (
-    <Suspense
-      fallback={
-        <p role="status" className="py-5 text-sm text-muted-foreground">
-          Loading templates…
-        </p>
-      }
-    >
+    <Suspense fallback={null}>
       <Templates
         key={access.project.membershipId}
         project={access.project}
@@ -85,14 +88,6 @@ function AddBot({ projectId }: { projectId: string }) {
   );
 }
 
-function OnlyBot({ name }: { name: string }) {
-  return (
-    <p className="text-sm text-muted-foreground" data-testid="project-bots-empty">
-      {name} is the only bot here. Add another for work that needs its own instructions or model.
-    </p>
-  );
-}
-
 function useOpenRow(projectId: string) {
   const openBot = useOpenBot();
   return (row: BotRow) => {
@@ -101,7 +96,7 @@ function useOpenRow(projectId: string) {
   };
 }
 
-/** Brings the coordinator's settings into view when its pencil or the header asks for them. */
+/** Brings the coordinator's settings into view when the project's header asks for them. */
 function useCoordinatorTarget(ready: boolean) {
   const target = useRef<HTMLButtonElement>(null);
   const { coordinatorAsked, coordinatorShown } = useProjectSettings();
@@ -130,34 +125,37 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
   const { rows, origin, reload } = useBotRows(project.id, directory, audience);
   const [asked, ask] = useState<Asked>();
   const [sharing, share] = useState<ProjectBot>();
-  const openCoordinator = useProjectSettings((s) => s.openCoordinator);
-  const coordinator = rows.find((row) => row.kind === 'coordinator')?.bot;
-  const shareable = rows.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
+  const coordinator = rows.find((row) => row.kind === 'coordinator');
+  const others = rows.filter((row) => row.kind !== 'coordinator');
+  const shareable = others.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
   const settings = useCoordinatorTarget(!!coordinator);
   const changed = useChanged(project.id, reload);
-  const owner = access?.project.role === 'owner';
-
-  function edit(row: BotRow) {
-    if (row.kind === 'coordinator') openCoordinator(project.id);
-    else ask({ what: row.shared && !owner ? 'about' : 'edit', row });
-  }
+  const menu = { role: waiting ? ('unknown' as const) : access?.project.role, ask };
+  const isShared = !!(access || waiting);
   return (
-    <div data-testid="project-bots">
+    <div className="grid grid-cols-1 gap-5" data-testid="project-bots">
       <AddBot projectId={project.id} />
-      <div className="grid gap-3 pb-5">
-        <BotTable
-          rows={rows}
-          owner={owner}
-          open={open}
-          edit={edit}
-          menu={(row) => (
-            <BotMenu row={row} role={waiting ? 'unknown' : access?.project.role} ask={ask} share={share} />
-          )}
+      {coordinator?.bot && (
+        <CoordinatorSettings
+          {...props}
+          row={coordinator}
+          coordinator={coordinator.bot}
+          origin={origin}
+          handsOut={others.some((row) => row.kind === 'private')}
+          menu={<CoordinatorMenu {...menu} row={coordinator} />}
+          firstRef={settings}
         />
-        {rows.length === 1 && <OnlyBot name={rows[0]!.name} />}
-        {(access || waiting) && <SharedStatus waiting={waiting} list={list} />}
-      </div>
-      {coordinator && <CoordinatorSettings {...props} coordinator={coordinator} origin={origin} firstRef={settings} />}
+      )}
+      <OtherBots
+        rows={others}
+        incomplete={isShared && loadingShared(waiting, list)}
+        open={open}
+        menu={(row) => <BotMenu {...menu} row={row} share={share} />}
+      >
+        <MacBotsLink origin={origin} projectName={project.name} />
+        {isShared && <SharedStatus waiting={waiting} list={list} />}
+      </OtherBots>
+      {access && others.some((row) => row.kind === 'shared') && <SharedBotVoiceSetting access={access} />}
       {access && (
         <SharedTemplates
           access={access}

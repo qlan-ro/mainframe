@@ -55,6 +55,16 @@ function TextField(props: {
   );
 }
 
+/** A setting that can't be changed here. */
+function Fact({ label, testId, children }: { label: string; testId: string; children: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 text-sm" data-testid={testId}>
+      <span className="font-medium">{label}</span>
+      <span className="min-w-0 truncate text-ink-secondary">{children}</span>
+    </div>
+  );
+}
+
 /** Why the bot stays where it is, or nothing while it can still move. */
 function fixedReason(row: BotRow, started: boolean) {
   if (row.everywhere) return `All your projects on ${row.worker} use this bot, so it stays there.`;
@@ -63,17 +73,24 @@ function fixedReason(row: BotRow, started: boolean) {
 }
 
 function RunsOn({ row, edit }: { row: BotRow; edit: Edit }) {
+  const choices = useWorkerChoices();
   const reason = fixedReason(row, !!edit.bot?.chatId);
   return (
     <div className="grid gap-1.5">
-      <WorkerSelect
-        label="Runs on"
-        testId="bot-edit-worker"
-        choices={useWorkerChoices()}
-        value={edit.worker}
-        disabled={edit.busy || !!reason}
-        onChange={(worker) => worker && edit.setWorker(worker)}
-      />
+      {reason ? (
+        <Fact label="Runs on" testId="bot-edit-worker">
+          {row.worker}
+        </Fact>
+      ) : (
+        <WorkerSelect
+          label="Runs on"
+          testId="bot-edit-worker"
+          choices={choices}
+          value={edit.worker}
+          disabled={edit.busy}
+          onChange={(worker) => worker && edit.setWorker(worker)}
+        />
+      )}
       <p className="text-meta text-muted-foreground">
         {reason ?? 'You can change this until your first chat with this bot.'}
       </p>
@@ -108,6 +125,9 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
         disabled={edit.busy}
         change={(memory) => change({ memory })}
       />
+      <Fact label="Provider" testId="bot-edit-provider">
+        {row.runsWith}
+      </Fact>
       <RunsOn row={row} edit={edit} />
     </>
   );
