@@ -1,0 +1,142 @@
+/** What goes along with a chat and what stays behind: the one review for workers, people and taking over. */
+import type { ReactNode } from 'react';
+import { ChevronRight, TriangleAlert } from 'lucide-react';
+import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
+import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { isPartial, secretFiles } from './review-rules';
+
+type Git = MoveReview['git'];
+type Listing<T> = { total: number; items: T[] };
+type Change = Git['staged']['items'][number];
+
+const KINDS: Record<Change['kind'], string> = {
+  added: 'new',
+  modified: 'edited',
+  deleted: 'deleted',
+  typeChanged: 'type changed',
+};
+
+export function Section<T>({
+  title,
+  list,
+  render,
+}: {
+  title: string;
+  list: Listing<T>;
+  render: (item: T) => ReactNode;
+}) {
+  if (!list.total) return null;
+  const more = list.total - list.items.length;
+  return (
+    <section className="flex min-w-0 flex-col gap-1">
+      <h3 className="text-xs font-medium text-muted-foreground">
+        {title} · {list.total}
+      </h3>
+      <ul className="flex min-w-0 flex-col gap-0.5 font-mono text-xs">
+        {list.items.map((item, i) => (
+          <li key={i} className="wrap-anywhere">
+            {render(item)}
+          </li>
+        ))}
+        {more > 0 && <li className="font-sans text-muted-foreground">and {more} more</li>}
+      </ul>
+    </section>
+  );
+}
+
+const path = (change: Change) => change.path;
+const pathAndKind = (change: Change) => (
+  <>
+    {change.path} <span className="font-sans text-muted-foreground">{KINDS[change.kind]}</span>
+  </>
+);
+const listOf = (items: Change[]): Listing<Change> => ({ total: items.length, items });
+
+/** Edits and new files apart, or together when the worker only counted some: their share isn't known then. */
+function Uncommitted({ list }: { list: Git['unstaged'] }) {
+  if (list.items.length < list.total)
+    return <Section title="Uncommitted edits and new files" list={list} render={pathAndKind} />;
+  const edits = list.items.filter((change) => change.kind !== 'added');
+  const added = list.items.filter((change) => change.kind === 'added');
+  return (
+    <>
+      <Section title="Uncommitted edits" list={listOf(edits)} render={pathAndKind} />
+      <Section title="New files" list={listOf(added)} render={path} />
+    </>
+  );
+}
+
+export function GitChanges({ git }: { git: Pick<Git, 'staged' | 'unstaged'> }) {
+  return (
+    <>
+      <Section title="Staged" list={git.staged} render={pathAndKind} />
+      <Uncommitted list={git.unstaged} />
+    </>
+  );
+}
+
+function Conversation({ rows }: { rows: PrivateForkRow[] }) {
+  return (
+    <Collapsible retain={false} className="min-w-0">
+      <CollapsibleTrigger
+        data-testid="hand-off-conversation"
+        className="group/conversation flex items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:focus-line"
+      >
+        Conversation · {rows.length} {rows.length === 1 ? 'message' : 'messages'}
+        <ChevronRight className="size-3 group-data-[state=open]/conversation:rotate-90" aria-hidden />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <ol className="mt-1 max-h-48 overflow-auto rounded-md border border-border p-2 text-xs">
+          {rows.map((row, i) => (
+            <li key={i} className="py-1 whitespace-pre-wrap wrap-anywhere">
+              <span className="font-medium capitalize">{row.role}</span>: {row.text}
+            </li>
+          ))}
+        </ol>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/** `arrived` words it for the recipient, who already has the files. */
+export function SecretWarning({ git, arrived = false }: { git: Git; arrived?: boolean }) {
+  const secrets = secretFiles(git);
+  if (!secrets.length && !isPartial(git)) return null;
+  const names = secrets.join(', ');
+  const advice = arrived
+    ? 'It can hold passwords or keys. Your agent will be able to read it.'
+    : 'Git doesn’t ignore it, and it can hold passwords or keys. Add it to .gitignore to keep it here.';
+  return (
+    <Alert className="border-warning-border bg-warning-surface" data-testid="hand-off-secrets">
+      <TriangleAlert className="text-warning" />
+      <AlertTitle className="line-clamp-none">
+        {secrets.length ? `${names} ${arrived ? 'came along' : 'would go along'}` : 'Not every file is listed'}
+      </AlertTitle>
+      <AlertDescription className="text-foreground">
+        {secrets.length ? advice : 'Check the rest for passwords and keys before you continue.'}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+export function TravelReview({ git, rows }: { git: Git; rows: PrivateForkRow[] }) {
+  return (
+    <>
+      <SecretWarning git={git} />
+      <Conversation rows={rows} />
+      <Section
+        title="Unpushed commits"
+        list={git.commits}
+        render={(commit) => (
+          <>
+            {commit.sha.slice(0, 8)} <span className="font-sans">{commit.subject}</span>
+          </>
+        )}
+      />
+      <GitChanges git={git} />
+      <Section title="Stays here: files Git ignores" list={git.ignored} render={(file) => file} />
+    </>
+  );
+}

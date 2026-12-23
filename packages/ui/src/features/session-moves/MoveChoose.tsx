@@ -1,128 +1,144 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useProjectsStore } from '@/store/projects';
 import type { DestinationClient, MoveDestination } from './destinations';
-import { useDestinationOptions, useMoveDestinations } from './use-destinations';
+import type { HandOffRequest } from './hand-off-request';
+import { useDestinationOptions } from './use-destinations';
+import {
+  allTargets,
+  suggestedTarget,
+  targetId,
+  targetLabel,
+  useHandOffTargets,
+  type Target,
+  type Targets,
+} from './use-hand-off-targets';
 import type { MoveChoice } from './use-move-dialog';
+import { Field, WorkerFields, workerChoice, type Picked } from './WorkerFields';
 
 interface MoveChooseProps {
-  localId: string;
-  sourceAdapterId?: string;
+  request: HandOffRequest;
   client?: DestinationClient;
-  connect: (dest: MoveDestination) => Promise<void>;
-  review: (choice: MoveChoice) => Promise<void>;
+  busy: boolean;
+  connect: (dest: MoveDestination | undefined) => Promise<void>;
+  reviewMove: (choice: MoveChoice) => Promise<void>;
+  reviewPerson: (member: CloudMember) => Promise<void>;
   cancel: () => void;
 }
 
-function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+function TargetGroup({ label, targets }: { label: string; targets: Target[] }) {
+  if (!targets.length) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-    </div>
+    <SelectGroup>
+      <SelectLabel>{label}</SelectLabel>
+      {targets.map((target) => (
+        <SelectItem key={targetId(target)} value={targetId(target)} data-testid={`hand-off-to-${targetId(target)}`}>
+          <span className="truncate">{targetLabel(target)}</span>
+        </SelectItem>
+      ))}
+    </SelectGroup>
   );
 }
 
-function Picker(props: {
-  id: string;
-  value?: string;
-  placeholder: string;
-  disabled?: boolean;
-  items: { value: string; label: string; detail?: string }[];
-  onChange: (value: string) => void;
-}) {
+function TargetSelect(props: { targets: Targets; value?: string; disabled: boolean; onChange: (id: string) => void }) {
+  const all = allTargets(props.targets);
   return (
-    <Select value={props.value ?? ''} onValueChange={props.onChange} disabled={props.disabled}>
-      <SelectTrigger id={props.id} data-testid={props.id} className="w-full min-w-0">
-        <SelectValue placeholder={props.placeholder} />
-      </SelectTrigger>
-      <SelectContent>
-        {props.items.map((item) => (
-          <SelectItem key={item.value} value={item.value} data-testid={`${props.id}-${item.value}`}>
-            <span className="truncate">{item.label}</span>
-            {item.detail && <span className="truncate font-mono text-muted-foreground">{item.detail}</span>}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <Field id="hand-off-to" label="Hand off to">
+      <Select value={props.value ?? ''} onValueChange={props.onChange} disabled={props.disabled || !all.length}>
+        <SelectTrigger id="hand-off-to" data-testid="hand-off-to" className="w-full min-w-0">
+          <SelectValue placeholder={all.length ? 'Choose a worker or a person' : 'No other worker or person yet'} />
+        </SelectTrigger>
+        <SelectContent>
+          <TargetGroup label="Your workers" targets={all.filter((t) => t.kind === 'worker')} />
+          <TargetGroup label="People in this project" targets={all.filter((t) => t.kind === 'member')} />
+        </SelectContent>
+      </Select>
+    </Field>
   );
 }
 
-export function MoveChoose({ localId, sourceAdapterId, client, connect, review, cancel }: MoveChooseProps) {
-  const destinations = useMoveDestinations(localId);
-  const { options, failed } = useDestinationOptions(client, localId);
-  const [workerId, setWorkerId] = useState(client?.id);
-  const [picked, setProject] = useState<string>();
-  const [chosenAdapter, setAdapter] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const projectId = picked ?? (options?.projects.some((p) => p.id === options.bound) ? options.bound : undefined);
-  const fallback = options?.adapters.some((a) => a.id === sourceAdapterId) ? sourceAdapterId : undefined;
-  const adapterId = chosenAdapter ?? fallback;
-  const ready = !!client && client.id === workerId && !!options && !!projectId && !!adapterId;
-  function choose(id: string) {
-    const dest = destinations.find((d) => d.id === id);
-    if (!dest) return;
-    setWorkerId(id);
-    setProject(undefined);
-    setAdapter(undefined);
-    void connect(dest);
-  }
+/** Starts on the agent's suggestion once it resolves; the owner's own choice stands from then on. */
+function useTarget(request: HandOffRequest, targets: Targets, connect: MoveChooseProps['connect'], open?: string) {
+  const [chosen, setChosen] = useState<string | undefined>(open && `worker:${open}`);
+  const all = allTargets(targets);
+  const suggested = suggestedTarget(targets, request.suggestion?.target);
+  const target = all.find((t) => targetId(t) === chosen) ?? (chosen ? undefined : suggested);
+  const worker = target?.kind === 'worker' ? target.worker : undefined;
+  const workerId = worker?.id;
+  useEffect(() => {
+    if (workerId !== open) void connect(worker);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only another worker reconnects
+  }, [workerId]);
+  return { target, choose: setChosen };
+}
+
+/** Who gets the chat, where it lands there, and whether that is enough to review it. */
+function useChoice({ request, client, connect, reviewMove, reviewPerson }: MoveChooseProps) {
+  const targets = useHandOffTargets(request.localId);
+  const { target, choose } = useTarget(request, targets, connect, client?.id);
+  const name = useProjectsStore((s) => s.projects.find((p) => p.id === request.localId)?.name ?? 'the project');
+  const { options, failed } = useDestinationOptions(client, request.localId);
+  const [picked, setPicked] = useState<Picked>({});
+  const [working, setWorking] = useState(false);
+  const { project, adapter, choice } = workerChoice(options, picked, { name, adapter: request.adapterId });
+  const chosen = target?.kind === 'worker' && client?.id === target.worker.id ? choice : undefined;
   async function submit() {
-    if (!ready) return;
-    setBusy(true);
-    await review({ projectId, adapterId });
-    setBusy(false);
+    setWorking(true);
+    if (target?.kind === 'member') await reviewPerson(target.member);
+    else if (chosen) await reviewMove(chosen);
+    setWorking(false);
   }
+  function retarget(id: string) {
+    setPicked({});
+    choose(id);
+  }
+  const fields = { name, options, project, adapter, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };
+  const ready = target?.kind === 'member' || !!chosen;
+  return { targets, target, retarget, fields, failed, working, ready, submit, clones: !!chosen && 'clone' in chosen };
+}
+
+export function MoveChoose(props: MoveChooseProps) {
+  const { targets, target, retarget, fields, failed, working, ready, submit, clones } = useChoice(props);
+  const busy = working || props.busy;
+  const wanted = props.request.suggestion?.target?.name;
   return (
     <>
       <div className="flex min-w-0 flex-col gap-4">
-        <Field id="session-move-worker" label="Destination">
-          <Picker
-            id="session-move-worker"
-            value={workerId}
-            placeholder={destinations.length ? 'Choose a worker' : 'Connect another worker first'}
-            disabled={!destinations.length}
-            items={destinations.map((d) => ({ value: d.id, label: d.label }))}
-            onChange={choose}
-          />
-        </Field>
+        <TargetSelect targets={targets} value={target && targetId(target)} disabled={busy} onChange={retarget} />
+        {wanted && !target && targets.settled && (
+          <p className="text-xs text-muted-foreground" data-testid="hand-off-unknown-target">
+            The agent suggested {wanted}, which isn’t available. Choose where the chat goes.
+          </p>
+        )}
         {failed && (
           <p role="alert" className="text-sm text-fail">
             {failed}
           </p>
         )}
-        <Field id="session-move-project" label="Project there">
-          <Picker
-            id="session-move-project"
-            value={projectId}
-            placeholder={options && !options.projects.length ? 'No projects on this worker' : 'Choose a project'}
-            disabled={!options?.projects.length}
-            items={(options?.projects ?? []).map((p) => ({ value: p.id, label: p.name, detail: p.path }))}
-            onChange={setProject}
-          />
-        </Field>
-        <Field id="session-move-provider" label="Provider">
-          <Picker
-            id="session-move-provider"
-            value={adapterId}
-            placeholder="Choose a provider"
-            disabled={!options?.adapters.length}
-            items={(options?.adapters ?? []).map((a) => ({ value: a.id, label: a.name }))}
-            onChange={setAdapter}
-          />
-        </Field>
-        {client && (
-          <p className="text-xs text-muted-foreground">Replies use the account signed in on {client.label}.</p>
+        {target?.kind === 'worker' && <WorkerFields worker={target.worker.label} {...fields} disabled={busy} />}
+        {target?.kind === 'member' && (
+          <p className="text-sm text-muted-foreground" data-testid="hand-off-person-note">
+            {target.member.name} has to accept. They continue on their own worker and pay for it from then on.
+          </p>
         )}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={cancel} data-testid="session-move-cancel">
+        <Button variant="outline" onClick={props.cancel} data-testid="hand-off-cancel">
           Cancel
         </Button>
-        <Button disabled={!ready || busy} onClick={() => void submit()} data-testid="session-move-review">
-          {busy ? 'Reviewing…' : 'Review'}
+        <Button disabled={!ready || busy} onClick={() => void submit()} data-testid="hand-off-review">
+          {busy ? (clones ? 'Cloning…' : 'Checking…') : 'Review'}
         </Button>
       </DialogFooter>
     </>

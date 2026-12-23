@@ -26,6 +26,10 @@ const base = {
 const state = (over: Record<string, unknown> = {}) => ({ ...base, ...over }) as unknown as ChatThreadState;
 
 describe('moveSource', () => {
+  it('lets a fork or a delegated chat go like any other', () => {
+    expect(moveSource(state({ chatConfig: { ...chat, parentChatId: 'p' } }), 'c1').rows).toHaveLength(2);
+  });
+
   it('copies the whole completed conversation as role, text and complete only', () => {
     expect(moveSource(state(), 'c1')).toEqual({
       chatId: 'c1',
@@ -48,8 +52,7 @@ describe('moveSource', () => {
     ],
     ['a shortened history', state({ historyWindow: { hasMore: true, loading: false } }), 'earlier messages'],
     ['a windowed view', state({ windowMessages: [] }), 'latest reply'],
-    ['a child session', state({ chatConfig: { ...chat, parentChatId: 'p' } }), 'ordinary'],
-    ['a scratch session', state({ chatConfig: { ...chat, temporary: true } }), 'ordinary'],
+    ['a scratch session', state({ chatConfig: { ...chat, temporary: true } }), 'in a project'],
   ])('refuses %s', (_, s, reason) => {
     expect(() => moveSource(s, 'c1')).toThrow(reason);
   });

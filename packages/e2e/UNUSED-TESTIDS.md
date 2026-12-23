@@ -671,12 +671,10 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `session-tab-waiting-${…}`
 - `session-tabs`
 
-## sessions (34)
+## sessions (32)
 
 - `sessions-archive-cancel`
 - `sessions-ctx-fork`
-- `sessions-ctx-move`
-- `sessions-ctx-share`
 - `sessions-ctx-side-chat`
 - `sessions-draft-row-title`
 - `sessions-firstrun-no-project`

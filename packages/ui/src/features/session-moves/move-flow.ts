@@ -25,6 +25,8 @@ export interface MoveTarget {
   projectId: string;
   adapterId: string;
   title: string;
+  /** What the agent does first on the destination. */
+  nextStep?: string;
 }
 
 export interface MovePlan extends MoveTarget {
@@ -56,7 +58,7 @@ export class MoveRefused extends Error {
   override name = 'MoveRefused';
 }
 
-const CHANGED = 'The session changed after review. Review it again.';
+const CHANGED = 'The chat changed after the review. Review it again.';
 const sameLink = (a: MoveLink | null | undefined, b: MoveLink) =>
   !!a &&
   a.moveId === b.moveId &&
@@ -73,11 +75,6 @@ export async function planMove(
 ): Promise<MovePlan> {
   const advert = await destination.advertise(target.projectId);
   const review = await source.review(target.chatId, advert);
-  const { commits, staged, unstaged } = review.git;
-  if ([commits, staged, unstaged].some((list) => list.items.length !== list.total))
-    throw new MoveRefused(
-      'There are too many changes to review. Reduce the number of files or commits before moving this session.',
-    );
   const check = { advert, fingerprint: review.git.manifest.fingerprint, updatedAt: review.updatedAt };
   return { ...target, rows, review, check };
 }
@@ -115,6 +112,8 @@ async function stage(run: RunMove, link: MoveLink) {
       adapterId: plan.adapterId,
       title: plan.title,
       rows: plan.rows,
+      branch: plan.review.git.branch ?? undefined,
+      nextStep: plan.nextStep,
     });
     if (receipt.moveId !== link.moveId || receipt.fingerprint !== link.fingerprint)
       throw new MoveRefused('The destination answered for a different move. Nothing moved.');
@@ -173,7 +172,7 @@ async function settle(run: RunMove, link: MoveLink, failure: unknown): Promise<M
   if (status || refused) {
     await abandon(run, link);
     throw new MoveRefused(
-      status ? 'This session already moved to another worker.' : (failure as Error).message || 'The move was refused.',
+      status ? 'This chat was already handed off.' : (failure as Error).message || 'The move was refused.',
     );
   }
   return { kind: 'unconfirmed', link };

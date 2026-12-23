@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
-import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { mfToast } from '@/lib/toast';
-import { useDaemonSwitch } from '../daemon/active-daemon-context';
-import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
-import { useChatController } from '../sessions/runtime/use-chat-controller';
-import { connectDestination, type DestinationClient, type MoveDestination } from './destinations';
-import { planMove, recoverMove, runMove, type MoveOutcome, type MovePhase, type MovePlan } from './move-flow';
-import { openContinuation } from './open-continuation';
-import { moveRecords } from './recovery';
-import { moveSource } from './rows';
-import { readMoveStatus, rememberMove, sourceMoves } from './status';
+import { confirmWorkerBinding } from '../sessions/run-on/worker-bindings';
+import { projectRemote } from './clone-project';
+import type { DestinationClient } from './destinations';
+import type { HandOffRequest } from './hand-off-request';
+import { planMove, type MoveOutcome, type MovePhase, type MovePlan } from './move-flow';
+import { describeProblem, type Problem } from './review-rules';
+import type { MoveSource } from './rows';
+import { sourceMoves } from './status';
+import { useMoveRun } from './use-move-run';
+import { useWorkerConnection } from './use-worker-connection';
 
 export type MoveStep =
   | { kind: 'choose' }
@@ -18,125 +17,50 @@ export type MoveStep =
   | { kind: 'moving'; plan: MovePlan; phase: MovePhase | 'check' }
   | { kind: 'done'; outcome: Exclude<MoveOutcome, { kind: 'moved' | 'cancelled' }>; plan: MovePlan };
 
-export type MoveChoice = { projectId: string; adapterId: string };
-const message = (e: unknown) => (e instanceof Error && e.message) || 'Something went wrong. Nothing moved.';
+/** `clone` names the project to add on the worker first, in place of one it has. */
+export type MoveChoice = { adapterId: string } & ({ projectId: string } | { clone: string });
 
-function useSourceSession(chatId: string, title?: string) {
-  const ctrl = useChatController(chatId, useDaemonPort());
-  useEffect(() => {
-    const release = ctrl.holdActive();
-    const live = ctrl.subscribeLive();
-    void ctrl.load().catch(() => undefined);
-    return () => {
-      live();
-      release();
-    };
-  }, [ctrl]);
-  return () => moveSource(ctrl.getState(), chatId, title);
+async function destinationProject(client: DestinationClient, choice: MoveChoice, localId: string) {
+  if ('projectId' in choice) return choice.projectId;
+  const url = await projectRemote(localId);
+  if (!url) throw new Error(`${choice.clone} has no Git remote to clone. Push it to one first.`);
+  return (await client.clone({ url, name: choice.clone })).id;
 }
 
-export function useMoveDialog(chatId: string, localId: string, onClose: () => void, title?: string) {
-  const readSession = useSourceSession(chatId, title);
-  const change = useDaemonSwitch();
+export function useMoveDialog(request: HandOffRequest, readSession: () => MoveSource, onClose: () => void) {
+  const { chatId, localId, suggestion } = request;
   const [step, setStep] = useState<MoveStep>({ kind: 'choose' });
-  const [error, setError] = useState<string>();
-  const [client, setClient] = useState<DestinationClient>();
-  const cancelled = useRef(false);
-  const sourceId = useRef(getActiveDaemon().id).current;
-  useEffect(() => () => client?.close(), [client]);
+  const [error, setError] = useState<Problem>();
+  const { client, connect } = useWorkerConnection(setError);
+  const [sourceId] = useState(() => getActiveDaemon().id);
   function read() {
-    if (getActiveDaemon().id !== sourceId) throw new Error('Reopen the original session to continue.');
+    if (getActiveDaemon().id !== sourceId) throw new Error('Reopen the original chat to continue.');
     return readSession();
   }
-
-  async function connect(dest: MoveDestination) {
-    setError(undefined);
-    setClient(undefined);
-    try {
-      setClient(await connectDestination(dest));
-    } catch (e) {
-      setError(message(e));
-    }
-  }
+  const { confirm, open, recheck, stop } = useMoveRun({ request, sourceId, client, read, setStep, setError, onClose });
 
   async function review(choice: MoveChoice) {
     if (!client) return;
     setError(undefined);
     try {
       const source = read();
-      const target = { sourceId, chatId, workerId: client.linkId, title: source.title, ...choice };
-      setStep({ kind: 'review', plan: await planMove(target, source.rows, sourceMoves(), client.moves) });
+      const projectId = await destinationProject(client, choice, localId);
+      const { adapterId } = choice;
+      const nextStep = suggestion?.nextStep ?? undefined;
+      const target = { sourceId, chatId, workerId: client.linkId, title: source.title, projectId, adapterId, nextStep };
+      const plan = await planMove(target, source.rows, sourceMoves(), client.moves);
+      confirmWorkerBinding({ originWorkerId: sourceId, originProjectId: localId, workerId: client.id }, projectId);
+      setStep({ kind: 'review', plan });
     } catch (e) {
-      setError(message(e));
-    }
-  }
-
-  async function confirm(plan: MovePlan) {
-    if (!client || !change) return;
-    cancelled.current = false;
-    setError(undefined);
-    setStep({ kind: 'moving', plan, phase: 'check' });
-    try {
-      const outcome = await runMove({
-        plan,
-        source: sourceMoves(),
-        destination: client.moves,
-        recovery: moveRecords,
-        current: () => read().rows,
-        cancelled: () => cancelled.current,
-        onPhase: (phase) => setStep({ kind: 'moving', plan, phase }),
-      });
-      if (getActiveDaemon().id !== sourceId || outcome.kind === 'cancelled') return onClose();
-      if (outcome.kind !== 'unconfirmed') rememberMove(chatId, outcome.link);
-      if (outcome.kind !== 'moved') return setStep({ kind: 'done', outcome, plan });
-      await open(outcome.link);
-    } catch (e) {
-      setError(message(e));
-      setStep({ kind: 'choose' });
-    }
-  }
-
-  async function open(link: MoveLink) {
-    if (!change) return;
-    try {
-      await openContinuation(link, localId, change);
-      onClose();
-    } catch (e) {
-      mfToast.error(message(e));
-      onClose();
-    }
-  }
-
-  /** After a lost commit reply: only the source's own status decides. */
-  async function recheck(link: MoveLink) {
-    setError(undefined);
-    try {
-      if (getActiveDaemon().id !== sourceId) throw new Error('Return to the original worker to check this move.');
-      const pending = moveRecords.of(sourceId, chatId).find((r) => r.moveId === link.moveId);
-      const status =
-        pending && client && client.linkId === link.workerId
-          ? await recoverMove(pending, sourceMoves(), async () => client.moves, moveRecords)
-          : await readMoveStatus(chatId);
-      if (getActiveDaemon().id !== sourceId) return;
-      if (status) rememberMove(chatId, status);
-      if (status?.moveId === link.moveId) {
-        moveRecords.drop(link.moveId);
-        return await open(status);
-      }
-      if (!status && !moveRecords.of(sourceId, chatId).some((r) => r.moveId === link.moveId)) {
-        setStep({ kind: 'choose' });
-        return setError('The move didn’t go through. You can continue here or start a new move.');
-      }
-      setError(status ? 'This session moved elsewhere.' : 'Not confirmed yet. Check again in a moment.');
-    } catch (e) {
-      setError(message(e));
+      setError(describeProblem(e));
     }
   }
 
   function cancel() {
     if (step.kind !== 'moving') return onClose();
-    if (step.phase !== 'commit' && step.phase !== 'activate') cancelled.current = true;
+    if (step.phase !== 'commit' && step.phase !== 'activate') stop();
   }
 
-  return { step, error, client, connect, review, confirm, cancel, open, recheck };
+  const back = () => setStep({ kind: 'choose' });
+  return { step, error, client, connect, review, confirm, cancel, open, recheck, back };
 }

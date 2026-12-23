@@ -12,7 +12,9 @@ import { daemonTarget } from '../daemon/use-daemon-registry';
 import type { Account } from '../cloud/account';
 import { projectAccess } from '../cloud/workspace';
 import { isWorkspace, obtain, release, workspaceOrigin } from '../project-workers/workspace-access';
+import { createCloneApi } from './clone-project';
 import type { DestinationPort } from './move-flow';
+import { createTakeOverApi } from './person-transfer';
 import { isWorkerLink, resolveWorker, workerLink } from './worker-identity';
 
 export interface MoveDestination {
@@ -28,6 +30,8 @@ export interface DestinationClient {
   linkId: string;
   label: string;
   target: DaemonTarget;
+  clone: ReturnType<typeof createCloneApi>;
+  takeOver: ReturnType<typeof createTakeOverApi>;
   moves: DestinationPort & Pick<ReturnType<typeof createSessionMovesApi>, 'reviewCheckout'>;
   projects(): Promise<Project[]>;
   adapters(): Promise<AdapterInfo[]>;
@@ -91,6 +95,8 @@ export async function connectDestination(dest: MoveDestination): Promise<Destina
     linkId: isWorkspace(dest.id) ? dest.id : await workerLink(moves, dest.label),
     label: dest.label,
     target,
+    clone: createCloneApi(http),
+    takeOver: createTakeOverApi(http),
     moves,
     projects: () => http.request<Project[]>('GET', `${base}/api/projects`),
     adapters: () => http.request<AdapterInfo[]>('GET', `${base}/api/adapters`),
