@@ -1,0 +1,41 @@
+/** This person's workers that can be asked without opening them: the one in use, This Mac and the paired ones. */
+import type { WorkerHandoffs } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { daemonTarget, peekRemoteDaemons } from '../daemon/use-daemon-registry';
+import { accessTo, fetcher } from './destinations';
+import { handoffClient, type HandoffClient } from './person-transfer';
+
+export interface KnownWorker {
+  id: string;
+  label: string;
+}
+
+/** A worker that answered, and what it holds for hand-offs between people. */
+export interface Asked {
+  worker: KnownWorker;
+  client: HandoffClient;
+  held: WorkerHandoffs;
+}
+
+const ASK_MS = 8000;
+const STREAM_MS = 30_000;
+
+export function knownWorkers(): KnownWorker[] {
+  const { id, label } = getActiveDaemon();
+  const others = [{ id: 'local', label: 'This Mac' }, ...peekRemoteDaemons()].filter((worker) => worker.id !== id);
+  return [{ id, label }, ...others.map((worker) => ({ id: worker.id, label: worker.label }))];
+}
+
+/** Undefined while the worker can't be reached, which says nothing about what it holds. */
+export async function askWorker(worker: KnownWorker): Promise<Asked | undefined> {
+  const active = getActiveDaemon();
+  try {
+    const target = active.id === worker.id ? active : await daemonTarget(worker.id);
+    if (!target || (target.kind === 'remote' && !target.token)) return undefined;
+    const access = accessTo(target);
+    const held = await handoffClient(access, fetcher(worker.label, ASK_MS)).arrivals.list();
+    return { worker, client: handoffClient(access, fetcher(worker.label, STREAM_MS)), held };
+  } catch {
+    return undefined;
+  }
+}

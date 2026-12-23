@@ -35,6 +35,46 @@ def form():
     })
 
 
+def request_permission(tool_id, kinds, session="session-one"):
+    tool = {"title": "List files", "toolCallId": tool_id, "rawInput": {"command": "ls"}}
+    send(id=42, method="session/request_permission", params={
+        "sessionId": session, "toolCall": tool, "options": [
+            {"kind": kind, "optionId": option, "name": option} for kind, option in kinds]})
+
+
+def permission(tool_id, kinds, selected):
+    request_permission(tool_id, kinds)
+    answer = read()
+    assert answer["id"] == 42
+    assert answer["result"]["outcome"] == {"outcome": "selected", "optionId": selected}
+    update("tool_call_update", toolCallId=tool_id, status="completed", rawOutput="file")
+
+
+def permission_turn(scenario):
+    assert current_mode == ("plan" if scenario == "plan" else "auto")
+    once, always, no = ("allow_once", "once"), ("allow_always", "always"), ("reject_once", "no")
+    options, selected = {
+        "prefer-once": ([always, once, no], "once"),
+        "always-only": ([always, no], "always"),
+        "reject-only": ([no], "no"),
+        "plan": ([always, once, no], "once"),
+        "after-plan": ([always, once, no], "once"),
+        "back-to-auto": ([always, once, no], "once"),
+        "switch-with-open-card": ([always, once, no], "always"),
+    }[scenario]
+    if scenario == "prefer-once":
+        request_permission("foreign", [once], session="another-session")
+        assert read()["result"]["outcome"] == {"outcome": "cancelled"}
+    permission(scenario, options, selected)
+    if scenario == "switch-with-open-card":
+        permission("next", options, "once")
+    form()
+    answer = read()
+    assert answer["id"] == "q"
+    assert answer["result"] == {"action": "accept", "content": {"size": "s", "debug": False}}
+    return {"stopReason": "end_turn"}
+
+
 def turn(params):
     assert params["sessionId"] == "session-one"
     if params["prompt"][0]["text"] == "stuck":
@@ -48,6 +88,8 @@ def turn(params):
         assert read()["result"] == {"action": "cancel"}
         form()
         assert read()["result"] == {"action": "cancel"}
+        request_permission("late", [("allow_once", "once")])
+        assert read()["result"]["outcome"] == {"outcome": "cancelled"}
         return {"stopReason": "cancelled"}
     if params["prompt"][0]["text"] == "exit":
         sys.exit(7)
@@ -55,6 +97,8 @@ def turn(params):
         return agy_turn()
     if params["prompt"][0]["text"] == "agy-stop":
         return agy_stop()
+    if params["prompt"][0]["text"].startswith("permissions "):
+        return permission_turn(params["prompt"][0]["text"].split()[1])
     assert params["prompt"][1]["mimeType"] == "image/png"
     update("plan", entries=[
         {"content": "Read", "priority": "high", "status": "completed"},
@@ -92,7 +136,11 @@ def settings(model, effort):
     ]
 
 
+current_mode = "default"
+
+
 def handle(method, p):
+    global current_mode
     if method == "initialize":
         assert p["protocolVersion"] == 1 and p["clientCapabilities"]["elicitation"]["form"] == {}
         return {"protocolVersion": 1, "agentCapabilities": {
@@ -130,7 +178,8 @@ def handle(method, p):
         assert p["configId"] == "thought_level" and p["value"] in ("low", "high")
         return {"configOptions": settings("account-hydrogen", p["value"])}
     if method == "session/set_mode":
-        assert p["modeId"] in ("default", "accept-edits", "plan")
+        assert p["modeId"] in ("default", "accept-edits", "plan", "auto")
+        current_mode = p["modeId"]
         return {}
     if method == "session/prompt":
         return turn(p)

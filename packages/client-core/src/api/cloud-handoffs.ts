@@ -1,4 +1,5 @@
 import { cloudRequester, type CloudTransport } from './cloud';
+import type { Grant } from './cloud-relay';
 
 export type HandoffStatus = 'pending' | 'accepted' | 'completed' | 'declined' | 'withdrawn' | 'expired';
 
@@ -41,6 +42,15 @@ export function createCloudHandoffsApi(transport: CloudTransport, projectId: str
     withdraw: (id: string) => decide(id, 'withdraw'),
     /** The recipient confirms the move. Call it before the imported chat becomes usable: a 409 means it was withdrawn. */
     complete: (id: string) => decide(id, 'complete'),
+    /**
+     * Owner: the streams waiting for the worker with `publicKey`, one grant each, empty before the offer is accepted.
+     * Poll it only while that worker answers. Each poll tells the recipient that the source is online.
+     */
+    source: (id: string, publicKey: string) => request<Grant[]>(`${base}/${key(id)}/source`, 'POST', { publicKey }),
+    /** Recipient: opens a stream for the worker with `publicKey`. `source_offline` until the owner's worker polled. */
+    relay: (id: string, publicKey: string) => request<Grant>(`${base}/${key(id)}/relay`, 'POST', { publicKey }),
+    /** Whether the owner's worker polled `source` in the last 20 seconds. */
+    sourceStatus: (id: string) => request<{ online: boolean }>(`${base}/${key(id)}/source`),
   };
 }
 

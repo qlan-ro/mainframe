@@ -28,7 +28,7 @@ export function MemberRows({ members, project, act, devices }: MemberRowsProps) 
         const self = id === project.membershipId;
         return (
           <div key={id}>
-            <SettingRow title={member.name + (self ? ' (you)' : '')} testId={`cloud-team-member-${id}`}>
+            <SettingRow label={member.name + (self ? ' (you)' : '')} testId={`cloud-team-member-${id}`}>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {member.role === 'owner' ? 'Owner' : 'Member'}
               </span>
@@ -77,7 +77,7 @@ export function InvitationRows({ links, act }: { links: readonly CloudInvitation
         return (
           <SettingRow
             key={link.id}
-            title="Invitation link"
+            label="Invitation link"
             description={`Not used yet. Expires ${expires}.`}
             testId={testId}
           >
@@ -103,7 +103,7 @@ export function MembershipRows({ project, act }: { project: CloudProject; act: A
   return (
     <SettingGroup title="Membership">
       <SettingRow
-        title="Leave project"
+        label="Leave project"
         description={
           owner
             ? 'Make another member the owner before you leave.'
@@ -124,7 +124,7 @@ export function MembershipRows({ project, act }: { project: CloudProject; act: A
       </SettingRow>
       {owner && (
         <SettingRow
-          title="Delete project"
+          label="Delete project"
           description="Every member loses the shared work. Local files stay where they are."
           testId="cloud-team-delete-row"
         >

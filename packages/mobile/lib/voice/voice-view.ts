@@ -123,7 +123,7 @@ export function voiceView(snapshot: VoiceSnapshot, phone: PhoneFacts): VoiceView
     label: lost && notice ? 'Voice stopped' : look.label,
     tone: offline || (problem && look.tone === 'muted') ? 'fail' : look.tone,
     detail: offline
-      ? `${phone.workerName} is offline. What you say waits in the message box.`
+      ? `${phone.workerName} is offline.${phase === 'needs-you' ? '' : ' What you say waits in the message box.'}`
       : (problem?.text ?? heldDetail(snapshot, phone.held) ?? look.detail ?? null),
     fix: problem?.fix ?? (phase === 'no-permission' ? 'microphone' : null),
     retry: canRetryRecording ? 'recording' : RESUMABLE.has(phase) ? 'resume' : null,

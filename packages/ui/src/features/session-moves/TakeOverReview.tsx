@@ -1,0 +1,43 @@
+import { Button } from '@/components/ui/button';
+import { DialogFooter } from '@/components/ui/dialog';
+import { GitChanges, SecretWarning } from './TravelReview';
+import type { Arrived } from './use-take-over';
+
+interface TakeOverReviewProps {
+  arrived: Arrived;
+  from: string;
+  /** The chat is this person's already and only has to be opened. */
+  taken: boolean;
+  busy: boolean;
+  finish: () => void;
+  close: () => void;
+}
+
+/** The files as they are on the recipient's worker, before an agent can touch them. */
+export function TakeOverReview({ arrived, from, taken, busy, finish, close }: TakeOverReviewProps) {
+  const { git, path } = arrived.checkout;
+  const clean = !git.staged.total && !git.unstaged.total;
+  return (
+    <>
+      <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto scroll-fade-y" data-testid="take-over-review">
+        <p className="text-sm">
+          {from}’s files are in a fresh worktree. Look through them first: your agent will work with them on your
+          worker.
+        </p>
+        <p className="font-mono text-xs text-muted-foreground">{path}</p>
+        <SecretWarning git={git} arrived />
+        <GitChanges git={git} />
+        {clean && <p className="text-xs text-muted-foreground">No uncommitted changes came along.</p>}
+        <p className="text-xs text-muted-foreground">Your agent starts when you send a message.</p>
+      </div>
+      <DialogFooter>
+        <Button variant="outline" onClick={close} disabled={busy} data-testid="take-over-later">
+          Not now
+        </Button>
+        <Button disabled={busy} onClick={finish} data-testid="take-over-finish">
+          {busy ? 'Opening…' : taken ? 'Open chat' : 'Take over'}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}

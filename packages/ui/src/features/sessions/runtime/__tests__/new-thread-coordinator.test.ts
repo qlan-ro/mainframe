@@ -52,7 +52,15 @@ const KEPT = { project: 'p1', ready: true, returnTo: 'chat-T', pending: false };
 const COMMITTED = { project: undefined, ready: false, returnTo: null, pending: false, inFlight: false };
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  return { promise: new Promise<T>((done) => (resolve = done)), resolve: (value: T) => resolve(value) };
+  let reject!: (reason?: unknown) => void;
+  return {
+    promise: new Promise<T>((done, fail) => {
+      resolve = done;
+      reject = fail;
+    }),
+    resolve: (value: T) => resolve(value),
+    reject: (reason?: unknown) => reject(reason),
+  };
 }
 
 let created: number;
@@ -109,14 +117,19 @@ it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
   expect(draftState()).toEqual(COMMITTED);
 });
 
-it('goes on in the main repository, and says so, when the new worktree cannot be made', async () => {
+it('fails creation and keeps the draft when the new worktree cannot be made, then retries on retry', async () => {
   vi.mocked(enableWorktree).mockRejectedValueOnce(new Error('branch exists'));
   stash(PENDING_WORKTREE);
+  await expect(send()).rejects.toThrow(/branch exists/);
+  expect(applySetupConfig).not.toHaveBeenCalled();
+  expect(mfToast.error).not.toHaveBeenCalled();
+  expect(draftState()).toEqual({ ...KEPT, inFlight: true });
+
   await expect(send()).resolves.toEqual({ remoteId: 'chat-1' });
-  expect(mfToast.error).toHaveBeenCalledExactlyOnceWith(
-    'Couldn\'t create worktree "feat/new"',
-    expect.objectContaining({ chatId: 'chat-1' }),
-  );
+  expect(createAcpSession).toHaveBeenCalledTimes(1);
+  expect(enableWorktree).toHaveBeenCalledTimes(2);
+  expect(applySetupConfig).toHaveBeenCalledTimes(1);
+  expect(draftState()).toEqual(COMMITTED);
 });
 
 it.each<[string, DraftCfg | undefined, RegExp]>([
@@ -225,5 +238,24 @@ describe('an abandoned draft', () => {
     expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-old', false]]);
     expect(discardChat).not.toHaveBeenCalled();
     expect(draftState()).toEqual(COMMITTED);
+  });
+
+  it.each<[string, (d: ReturnType<typeof deferred<void>>) => void]>([
+    ['succeeds', (d) => d.resolve(undefined)],
+    ['fails', (d) => d.reject(new Error('git failed'))],
+  ])('waits for an in-flight worktree creation that %s before archiving, without blocking abandon', async (_what, settle) => {
+    const worktree = deferred<void>();
+    vi.mocked(enableWorktree).mockReturnValueOnce(worktree.promise);
+    stash(PENDING_WORKTREE);
+    const abandoned = send();
+    await vi.waitFor(() => expect(enableWorktree).toHaveBeenCalledTimes(1));
+
+    resetNewThreadDraft(ID);
+    expect(isCreateInFlight(ID)).toBe(false);
+    expect(archiveChat).not.toHaveBeenCalled();
+
+    settle(worktree);
+    await expect(abandoned).rejects.toThrow();
+    expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-1', true]]);
   });
 });

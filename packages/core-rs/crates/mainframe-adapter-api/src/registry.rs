@@ -12,7 +12,7 @@ use mainframe_runtime::sync::SingleFlight;
 use mainframe_types::adapter::{AdapterInfo, CatalogSource};
 use mainframe_types::events::DaemonEvent;
 
-use crate::resolve_executable::Runner;
+use crate::resolve_executable::{ResolvedExecutable, Runner};
 use crate::{Adapter, BoxFuture};
 
 mod refresh;
@@ -25,7 +25,7 @@ const LIST_REFRESH_CAP: Duration = Duration::from_secs(2);
 /// [`AdapterRegistry::configure_refresh`]. Running `--version` goes through
 /// the [`Runner`] supertrait.
 pub trait RefreshDeps: Runner {
-    fn resolve_executable_path(&self, adapter_id: String) -> BoxFuture<'_, Option<String>>;
+    fn resolve_executable(&self, adapter_id: String) -> BoxFuture<'_, ResolvedExecutable>;
     /// Emit a daemon event. The impl is a non-blocking channel send, so it
     /// cannot fail, and the snapshot is already updated before this call.
     fn emit_event(&self, event: DaemonEvent);
@@ -111,6 +111,7 @@ impl AdapterRegistry {
                     catalog_source: Some(CatalogSource::Fallback),
                     capabilities: adapter.capabilities(),
                     fork_unavailable_reason: adapter.fork_unavailable_reason(),
+                    executable_source: None,
                 },
             );
         }
@@ -147,11 +148,11 @@ impl AdapterRegistry {
     }
 
     /// Re-probe one adapter past the once-per-lifetime gate, after its CLI
-    /// was updated in place: forget the cached catalog and the successful
-    /// refresh, then run a fresh `--version` probe, capability recompute and
-    /// live catalog request. A refresh already running may have probed the
-    /// old CLI, so this waits for it and then runs its own. A no-op until
-    /// refresh is allowed at boot.
+    /// was updated in place or its configured path changed: forget the cached
+    /// catalog and the successful refresh, then run a fresh `--version` probe,
+    /// capability recompute and live catalog request. A refresh already running
+    /// may have probed the old CLI, so this waits for it and then runs its own.
+    /// A no-op until refresh is allowed at boot.
     pub async fn force_refresh(&self, adapter_id: &str) -> Result<(), crate::AdapterError> {
         let Some(adapter) = self.get(adapter_id) else {
             return Ok(());

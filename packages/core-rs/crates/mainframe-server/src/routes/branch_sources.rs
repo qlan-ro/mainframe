@@ -28,6 +28,7 @@ mod viewer;
 
 pub(crate) use cloud::Cloud;
 pub(crate) use end::end_shares;
+pub(crate) use relay::{device as relay_device, refusal as relay_refusal};
 pub(crate) use rows::project_rows;
 
 #[derive(Deserialize)]

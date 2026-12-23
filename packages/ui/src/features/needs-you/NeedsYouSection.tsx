@@ -1,4 +1,14 @@
-import { CircleUserRound, FileClock, FileSearch, Link, MessageCircleMore, Zap, type LucideIcon } from 'lucide-react';
+import {
+  ArrowRightLeft,
+  CircleUserRound,
+  FileClock,
+  FileSearch,
+  Link,
+  MessageCircleMore,
+  MonitorSmartphone,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
 import { workerLabel } from '../projects/placement/worker-client';
@@ -12,6 +22,9 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   session: MessageCircleMore,
   automation: Zap,
   review: FileSearch,
+  offer: ArrowRightLeft,
+  taken: ArrowRightLeft,
+  device: MonitorSmartphone,
   conflict: FileClock,
   assigned: CircleUserRound,
   invitation: Link,

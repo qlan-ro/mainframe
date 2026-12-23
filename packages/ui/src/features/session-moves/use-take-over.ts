@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
-import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
+import type { TakeOverReceipt } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
-import { mfToast } from '@/lib/toast';
 import type { Account } from '../cloud/account';
 import { RelayRefused } from '../cloud/relay-device';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
+import { useClone } from './clone-project';
 import type { DestinationClient, MoveDestination } from './destinations';
-import { handoffsApi, refreshOffers } from './offers';
-import { showOn } from './open-continuation';
-import type { TakeOverReceipt } from './person-transfer';
-import { describeProblem, type Problem } from './review-rules';
+import { Stopped, useLifetime } from './follow';
+import { dropHeld } from './held-handoffs';
+import { handoffsApi, isEndedOffer, knownOffer, refreshOffers } from './offers';
+import { activateReviewed, ChangedCheckout, showTakenOver } from './open-continuation';
+import { receiveChat, type Arrival } from './receive-chat';
+import { describeProblem, ExplainedError, type Problem } from './review-rules';
+import { takeOverPlaces } from './take-over-places';
 import type { MoveChoice } from './use-move-dialog';
 import { useWorkerConnection } from './use-worker-connection';
 
@@ -20,88 +23,178 @@ export interface Arrived {
   checkout: CheckoutReview;
 }
 
+/** `waiting` lasts as long as the sender's worker is offline. */
+export type TakeOverStep = 'checking' | 'waiting' | 'receiving' | 'preparing' | 'finishing';
+
+const FILES_CHANGED = {
+  title: 'The files changed since you looked',
+  detail: 'Look through them again before you open the chat.',
+};
+
+const STILL_YOURS = 'The chat is yours already. Try again, or open it later.';
+
 /** One signed-in step at a time, with what went wrong in the last one. */
-function useAttempt(offer: CloudHandoffOffer, account: Account | undefined) {
+function useAttempt(offer: CloudHandoffOffer, account: Account | undefined, signal: () => AbortSignal) {
   const [error, setError] = useState<Problem>();
-  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<TakeOverStep>();
   const [refusal, setRefusal] = useState<RelayRefusal>();
-  async function attempt(work: (signedIn: Account) => Promise<void>) {
+
+  async function failed(e: unknown, signedIn: Account) {
+    if (e instanceof RelayRefused && e.refusal) return setRefusal(e.refusal);
+    setRefusal(undefined);
+    // The offer may have ended, or a step went through whose answer was lost: the fresh offer says which.
+    await refreshOffers(signedIn, offer.projectId).catch(() => undefined);
+    setError(describeProblem(e));
+  }
+
+  async function attempt(first: TakeOverStep, work: (signedIn: Account) => Promise<void>) {
     if (!account) return;
-    setBusy(true);
+    setStep(first);
     setError(undefined);
     try {
       await work(account);
       setRefusal(undefined);
     } catch (e) {
-      if (e instanceof RelayRefused && e.refusal) return setRefusal(e.refusal);
-      setRefusal(undefined);
-      // A conflict means the offer changed: the refreshed offer says how.
-      if (e instanceof CloudError) await refreshOffers(account, offer.projectId).catch(() => undefined);
-      setError(describeProblem(e));
+      if (!(e instanceof Stopped) && !signal().aborted) await failed(e, account);
     } finally {
-      setBusy(false);
+      setStep(undefined);
     }
   }
-  return { busy, error, setError, refusal, attempt };
+  /** Past the point where a device can still be refused. */
+  function reach(next: TakeOverStep) {
+    setRefusal(undefined);
+    setStep(next);
+  }
+  return { step, reach, error, setError, refusal, attempt };
 }
 
-/** Drops the copy of a chat its owner took back before it was completed. */
-function useDiscard(offer: CloudHandoffOffer, arrived: Arrived | undefined, client: DestinationClient | undefined) {
-  const withdrawn = offer.status === 'withdrawn' ? arrived : undefined;
+/** Stops the transfer and drops the copy of a chat whose offer ended before it was completed. */
+function useDiscard(offer: CloudHandoffOffer, client: DestinationClient | undefined, stop: () => void) {
+  const over = isEndedOffer(offer);
   useEffect(() => {
-    if (!withdrawn || !client) return;
-    const { projectId, moveId, fingerprint } = withdrawn.receipt;
-    client.moves.discard(projectId, { moveId, fingerprint }).catch(() => undefined);
-  }, [withdrawn, client]);
+    if (!over || !client || takeOverPlaces.of(offer.id) !== client.id) return;
+    stop();
+    // Without an answer the next background round tries again.
+    client.handoffs.arrivals.discard(offer.id).then(
+      () => dropHeld(offer.id),
+      () => undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ended offer and worker
+  }, [over, client, offer.id]);
 }
 
-/** Accept in Cloud, copy to the chosen worker, let the person look, then complete the offer and make it their chat. */
+/** What the chosen worker already has of the chat: its prepared copy, and the way to look at it. */
+async function preparedOn({ handoffs }: DestinationClient, offerId: string): Promise<TakeOverReceipt | undefined> {
+  const held = (await handoffs.arrivals.list()).incoming.find((chat) => chat.offerId === offerId);
+  return held && { projectId: held.localProjectId, moveId: held.moveId, fingerprint: held.fingerprint };
+}
+
+function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>, life: ReturnType<typeof useLifetime>) {
+  const [arrived, setArrived] = useState<Arrived>();
+  const [here, setHere] = useState(false);
+  const { clone, progress } = useClone();
+  const { attempt, reach } = state;
+
+  async function look({ moves }: DestinationClient, receipt: TakeOverReceipt) {
+    const { projectId, moveId, fingerprint } = receipt;
+    const checkout = await moves.reviewCheckout(projectId, { moveId, fingerprint });
+    life.signal().throwIfAborted();
+    setArrived({ receipt, checkout });
+  }
+
+  async function landing({ moves }: DestinationClient, { remote }: Arrival, choice: MoveChoice) {
+    if ('projectId' in choice) return choice.projectId;
+    if (!remote) throw new Error(`${choice.clone} has no Git remote to clone. Choose a project instead.`);
+    return clone(moves, { url: remote.url, folder: choice.folder, name: choice.clone }, life.signal());
+  }
+
+  /** Picks up what an earlier try left on the worker. */
+  const resume = (client: DestinationClient) =>
+    attempt('checking', async () => {
+      const prepared = await preparedOn(client, offer.id);
+      if (prepared) return look(client, prepared);
+      setHere((await client.handoffs.arrivals.arrival(offer.id))?.state === 'arrived');
+    });
+
+  const copy = (client: DestinationClient, choice: MoveChoice) =>
+    attempt('checking', async (signedIn) => {
+      const prepared = await preparedOn(client, offer.id);
+      if (prepared) return look(client, prepared);
+      const cloud = handoffsApi(signedIn, offer.projectId);
+      takeOverPlaces.save(offer.id, client.id);
+      const accepted = offer.status === 'accepted' ? offer : await cloud.accept(offer.id);
+      await refreshOffers(signedIn, offer.projectId).catch(() => undefined);
+      const { arrivals } = client.handoffs;
+      const arrival = await receiveChat({ offer: accepted, arrivals, cloud, signal: life.signal(), onStep: reach });
+      setHere(true);
+      reach('preparing');
+      const projectId = await landing(client, arrival, choice);
+      life.signal().throwIfAborted();
+      await look(client, await arrivals.takeOver(projectId, offer.id, choice.adapterId));
+    });
+
+  return { arrived, setArrived, here, cloning: progress, resume, copy };
+}
+
+/** Cloud settles who owns the chat. Only then can the copy become one. */
+async function complete(account: Account, { id, projectId }: CloudHandoffOffer) {
+  if (knownOffer(projectId, id)?.status === 'completed') return;
+  try {
+    await handoffsApi(account, projectId).complete(id);
+  } catch (error) {
+    await refreshOffers(account, projectId).catch(() => undefined);
+    if (knownOffer(projectId, id)?.status !== 'completed') throw error;
+  }
+}
+
+/** Accept in Cloud, copy to the chosen worker, let the person look, then complete the offer and open the chat. */
 export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefined, close: () => void) {
   const change = useDaemonSwitch();
   const [dest, setDest] = useState<MoveDestination>();
-  const [arrived, setArrived] = useState<Arrived>();
   const [choice, setChoice] = useState<MoveChoice>();
-  const { busy, error, setError, refusal, attempt } = useAttempt(offer, account);
-  const link = useWorkerConnection(setError);
+  // Ends before the connection below closes, so a running clone can still be cancelled.
+  const life = useLifetime();
+  const state = useAttempt(offer, account, life.signal);
+  const { step, error, refusal, attempt } = state;
+  const { arrived, setArrived, here, cloning, resume, ...copying } = useCopy(offer, state, life);
+  const link = useWorkerConnection(state.setError);
   const { client } = link;
+  useDiscard(offer, client, life.end);
 
   async function connect(next: MoveDestination) {
     setDest(next);
-    await link.connect(next);
+    const opened = await link.connect(next);
+    if (opened && offer.status === 'accepted') await resume(opened);
   }
 
-  const copy = (chosen: MoveChoice) =>
-    attempt(async (signedIn) => {
-      if (!client) return;
-      setChoice(chosen);
-      const api = handoffsApi(signedIn, offer.projectId);
-      const accepted = offer.status === 'accepted' ? offer : await api.accept(offer.id);
-      await refreshOffers(signedIn, offer.projectId).catch(() => undefined);
-      const projectId = 'projectId' in chosen ? chosen.projectId : null;
-      const receipt = await client.takeOver({ offer: accepted, projectId, adapterId: chosen.adapterId });
-      const { moveId, fingerprint } = receipt;
-      setArrived({ receipt, checkout: await client.moves.reviewCheckout(receipt.projectId, { moveId, fingerprint }) });
-    });
+  async function copy(chosen: MoveChoice) {
+    if (!client) return;
+    setChoice(chosen);
+    await copying.copy(client, chosen);
+  }
 
   const finish = ({ receipt, checkout }: Arrived) =>
-    attempt(async (signedIn) => {
+    attempt('finishing', async (signedIn) => {
       if (!client || !dest || !change) return;
-      const { projectId, moveId, fingerprint } = receipt;
-      if (offer.status !== 'completed') await handoffsApi(signedIn, offer.projectId).complete(offer.id);
-      const reviewedFingerprint = checkout.git.manifest.fingerprint;
-      const chat = await client.moves.activate(projectId, { moveId, fingerprint, reviewedFingerprint });
+      await complete(signedIn, offer);
+      try {
+        const chat = await activateReviewed(client, receipt, checkout.git.manifest.fingerprint);
+        await showTakenOver(dest, client.target, { chatId: chat.id, offerId: offer.id, title: offer.title }, change);
+      } catch (e) {
+        await refreshOffers(signedIn, offer.projectId).catch(() => undefined);
+        if (!(e instanceof ChangedCheckout))
+          throw new ExplainedError({ title: describeProblem(e).title, detail: STILL_YOURS });
+        setArrived({ receipt, checkout: e.review });
+        return state.setError(FILES_CHANGED);
+      }
       await refreshOffers(signedIn, offer.projectId).catch(() => undefined);
-      await showOn(dest, client.target, chat.id, change);
-      mfToast.success(`“${offer.title}” is yours now`, { description: 'Your agent starts when you send a message.' });
       close();
     });
 
-  useDiscard(offer, arrived, client);
+  const retry = () => void (choice && copy(choice));
   const trust = async () => {
-    if (!client || !refusal || !choice) return;
-    await client.trust(refusal.peer);
-    void copy(choice);
+    if (client && refusal) await client.trust(refusal.peer).then(retry);
   };
-  const device = refusal && choice && { refusal, trust, retry: () => void copy(choice) };
-  return { dest, client, arrived, error, busy, device, connect, copy, finish };
+  const device = refusal && { refusal, trust, retry };
+  return { dest, client, arrived, here, step, cloning, error, device, connect, copy, finish };
 }

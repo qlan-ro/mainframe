@@ -1,13 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { MAX_MOVE_BYTES } from '@qlan-ro/mainframe-types';
 import { describeProblem, secretFiles, sizeProblem } from '../review-rules';
 import { reviewOf } from './hand-off-fixtures';
-
-const added = (...paths: string[]) => ({
-  total: paths.length,
-  items: paths.map((path) => ({ kind: 'added' as const, path })),
-});
 
 it('refuses changes over 50 MB with their size, and takes exactly 50', () => {
   expect(sizeProblem(reviewOf({ payloadBytes: MAX_MOVE_BYTES }).git)).toBeUndefined();
@@ -18,12 +13,11 @@ it('refuses changes over 50 MB with their size, and takes exactly 50', () => {
   expect(sizeProblem(reviewOf({ payloadBytes: MAX_MOVE_BYTES + 1 }).git)?.title).toBe('The changes are 51 MB');
 });
 
-describe('environment files', () => {
-  it('finds staged, unstaged and nested ones once, but not templates or deleted ones', () => {
-    const staged = { total: 2, items: [...added('.env').items, { kind: 'deleted' as const, path: 'old/.env' }] };
-    const unstaged = added('.env', 'api/.env.production', '.env.example', 'src/environment.ts', '.envrc');
-    expect(secretFiles(reviewOf({ staged, unstaged }).git)).toEqual(['.env', 'api/.env.production', '.envrc']);
-  });
+it('names the secrets the worker found, and counts the ones it left out', () => {
+  expect(secretFiles(reviewOf().git)).toBeUndefined();
+  expect(secretFiles(reviewOf({ secrets: { total: 0, items: [] } }).git)).toBeUndefined();
+  const secrets = { total: 5, items: ['.env', 'deploy.pem'] };
+  expect(secretFiles(reviewOf({ secrets }).git)).toBe('.env, deploy.pem and 3 more');
 });
 
 it.each([

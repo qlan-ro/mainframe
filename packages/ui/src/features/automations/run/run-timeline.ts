@@ -1,31 +1,50 @@
 /**
- * run-timeline — pure helpers shared by RunView/RunStepRow/RunRepeatGroup.
+ * run-timeline — turns a run's records into the tree the run view draws.
  *
- * A `AutomationTimelineEntry` (contract §2's checkpoint `steps` map,
- * flattened) carries no display label, no "kept going" flag, and no
- * iteration tree — those are all derived here from the run's automation
- * definition, never invented on the entry itself:
- * - `entryLabel` cross-references the definition's step (frozen at run
- *   start in the real engine; the UI resolves against the current
- *   definition until Phase 6 exposes the checkpoint's own snapshot) via
- *   `domain/tokens.ts`'s `stepLabel`, falling back to the verb label when
- *   the step can't be found (e.g. deleted since the run).
- * - "Kept going" is `status:'failed'` on an entry whose OWN step definition
- *   has `keepGoing: true` — the wire has no separate flag for it.
- * - Repeat fan-out entries use `stepRef = '<innerStepId>#<iteration>'`
- *   (contract §2); `groupRepeatIterations` buckets them by iteration for
- *   `RunRepeatGroup` to render as nested children under the repeat's own
- *   entry. `if` branches need no such grouping — their entries use their
- *   own plain stepId and render as ordinary flat, top-level rows.
- * - `repeatProgressLabel` gives the repeat's own top-level row the
- *   iteration identity the artboard bakes into its mock title ("Repeat for
- *   each · PR 3 of 3"): the wire has no total-item count mid-run, so it
- *   reports the current ordinal while running and a completed count once
- *   terminal, rather than fabricate an "N of M" the UI can't verify.
+ * The daemon records leaf steps only. A block (`if`/`repeat`/`loop`/`retry`/
+ * `parallel`) never has a record of its own, and a step inside one is recorded
+ * as `<stepId>#<index>`, counted from 0, with one `#<index>` per enclosing
+ * block (`engine/checkpoint.rs`). An `if` adds no index. So blocks, their
+ * passes and their status all come from the automation's own steps.
+ *
+ * The UI has the current definition, not the one the run started with. Records
+ * it cannot place are kept at the end rather than dropped.
  */
-import type { ActionCatalogEntry, AutomationStep, AutomationTimelineEntry, RepeatBlock } from '../contract';
+import type {
+  ActionCatalogEntry,
+  AutomationRunSummary,
+  AutomationStep,
+  AutomationStepStatus,
+  AutomationTimelineEntry,
+} from '../contract';
 import { findStepById, stepLabel } from '../domain/tokens';
 import { VERB_META } from '../editor/verb-meta';
+
+export type BlockStep = Extract<AutomationStep, { kind: 'if' | 'repeat' | 'loop' | 'retry' | 'parallel' }>;
+
+export interface StepNode {
+  type: 'step';
+  ref: string;
+  entry: AutomationTimelineEntry;
+  /** Null when the step was deleted since the run. */
+  step: AutomationStep | null;
+}
+
+export interface NodeGroup {
+  key: string;
+  label: string;
+  nodes: RunNode[];
+}
+
+export interface BlockNode {
+  type: 'block';
+  ref: string;
+  step: BlockStep;
+  status: AutomationStepStatus;
+  groups: NodeGroup[];
+}
+
+export type RunNode = StepNode | BlockNode;
 
 /** `null` while the entry has no closed start/end (still running or waiting). */
 export function formatDuration(startedAt?: number, finishedAt?: number): string | null {
@@ -38,64 +57,149 @@ export function formatDuration(startedAt?: number, finishedAt?: number): string 
   return `${minutes}m ${seconds}s`;
 }
 
-export function isKeptGoing(entry: AutomationTimelineEntry, steps: AutomationStep[]): boolean {
-  if (entry.status !== 'failed') return false;
-  return findStepById(steps, entry.stepId)?.keepGoing === true;
+const nodeStatus = (node: RunNode): AutomationStepStatus => (node.type === 'step' ? node.entry.status : node.status);
+
+export const isKeptGoing = (node: RunNode): boolean => nodeStatus(node) === 'failed' && node.step?.keepGoing === true;
+
+const isFatal = (node: RunNode): boolean => nodeStatus(node) === 'failed' && !isKeptGoing(node);
+
+export function nodeLabel(node: RunNode, catalog: ActionCatalogEntry[]): string {
+  if (node.type === 'block') {
+    const progress = blockProgress(node);
+    return stepLabel(node.step, catalog) + (progress ? ` · ${progress}` : '');
+  }
+  return node.step ? stepLabel(node.step, catalog) : VERB_META[node.entry.kind].label;
 }
 
-export function entryLabel(
-  entry: AutomationTimelineEntry,
+const lastOf = (groups: NodeGroup[]): NodeGroup => groups[groups.length - 1]!;
+
+const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+function blockProgress({ step, status, groups }: BlockNode): string | null {
+  const live = status === 'running' || status === 'waiting';
+  switch (step.kind) {
+    case 'if':
+      return null;
+    case 'parallel':
+      return counted(step.branches.length, 'branch', 'branches');
+    case 'retry':
+      return live ? lastOf(groups).label : counted(groups.length, 'attempt', 'attempts');
+    case 'repeat':
+    case 'loop': {
+      const concurrent = step.kind === 'repeat' && (step.concurrency ?? 1) > 1;
+      return live && !concurrent ? lastOf(groups).label : counted(groups.length, 'pass', 'passes');
+    }
+  }
+}
+
+function childLists(step: AutomationStep): AutomationStep[][] {
+  switch (step.kind) {
+    case 'if':
+      return [step.then, step.otherwise];
+    case 'parallel':
+      return step.branches;
+    case 'repeat':
+    case 'loop':
+    case 'retry':
+      return [step.steps];
+    default:
+      return [];
+  }
+}
+
+const isBlock = (step: AutomationStep): step is BlockStep => VERB_META[step.kind].block === true;
+
+const descendants = (step: AutomationStep): AutomationStep[] =>
+  childLists(step)
+    .flat()
+    .flatMap((child) => [child, ...descendants(child)]);
+
+function blockStatus(step: BlockStep, groups: NodeGroup[], runIsLive: boolean): AutomationStepStatus {
+  const nodes = groups.flatMap((group) => group.nodes);
+  if (nodes.some((node) => nodeStatus(node) === 'waiting')) return 'waiting';
+  if (nodes.some((node) => nodeStatus(node) === 'running')) return 'running';
+  if (step.kind === 'retry') {
+    if (!lastOf(groups).nodes.some(isFatal)) return 'succeeded';
+    return runIsLive && groups.length < step.maxAttempts ? 'running' : 'failed';
+  }
+  if (nodes.some(isFatal)) return 'failed';
+  // The daemon fails a loop that uses up its passes and records that nowhere. A
+  // break also ends a loop unrecorded, so a body that has one proves nothing.
+  const usedUp = step.kind === 'loop' && groups.length === step.maxIterations;
+  if (usedUp && !runIsLive && !descendants(step).some((inner) => inner.kind === 'break')) return 'failed';
+  return 'succeeded';
+}
+
+class TreeBuilder {
+  private readonly entries = new Map<string, AutomationTimelineEntry>();
+  private readonly suffixes = new Map<string, string[]>();
+
+  constructor(
+    timeline: AutomationTimelineEntry[],
+    private readonly runIsLive: boolean,
+  ) {
+    for (const entry of timeline) {
+      this.entries.set(entry.stepRef, entry);
+      const suffix = entry.stepRef.slice(entry.stepId.length);
+      this.suffixes.set(entry.stepId, [...(this.suffixes.get(entry.stepId) ?? []), suffix]);
+    }
+  }
+
+  build(steps: AutomationStep[], suffix = ''): RunNode[] {
+    return steps.flatMap((step): RunNode[] => {
+      const ref = step.id + suffix;
+      if (isBlock(step)) {
+        const groups = this.groups(step, suffix).filter((group) => group.nodes.length > 0);
+        if (groups.length === 0) return [];
+        return [{ type: 'block', ref, step, groups, status: blockStatus(step, groups, this.runIsLive) }];
+      }
+      const entry = this.entries.get(ref);
+      if (!entry) return [];
+      this.entries.delete(ref);
+      return [{ type: 'step', ref, entry, step }];
+    });
+  }
+
+  /** Records no step claimed, oldest first. */
+  unplaced(steps: AutomationStep[]): StepNode[] {
+    return [...this.entries.values()]
+      .sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0))
+      .map((entry) => ({ type: 'step', ref: entry.stepRef, entry, step: findStepById(steps, entry.stepId) }));
+  }
+
+  private groups(step: BlockStep, suffix: string): NodeGroup[] {
+    if (step.kind === 'if') {
+      return [
+        { key: 'then', label: 'Then', nodes: this.build(step.then, suffix) },
+        { key: 'otherwise', label: 'Otherwise', nodes: this.build(step.otherwise, suffix) },
+      ];
+    }
+    const word = step.kind === 'parallel' ? 'Branch' : step.kind === 'retry' ? 'Attempt' : 'Pass';
+    return this.passes(step, suffix).map((index) => ({
+      key: String(index + 1),
+      label: `${word} ${index + 1}`,
+      nodes: this.build(step.kind === 'parallel' ? (step.branches[index] ?? []) : step.steps, `${suffix}#${index}`),
+    }));
+  }
+
+  private passes(step: BlockStep, suffix: string): number[] {
+    const prefix = `${suffix}#`;
+    const found = new Set<number>();
+    for (const inner of descendants(step)) {
+      for (const own of this.suffixes.get(inner.id) ?? []) {
+        if (own.startsWith(prefix)) found.add(Number.parseInt(own.slice(prefix.length), 10));
+      }
+    }
+    return [...found].sort((a, b) => a - b);
+  }
+}
+
+export function buildRunTree(
   steps: AutomationStep[],
-  catalog: ActionCatalogEntry[],
-): string {
-  const step = findStepById(steps, entry.stepId);
-  return step ? stepLabel(step, catalog) : VERB_META[entry.kind].label;
-}
-
-export interface RepeatIterationGroup {
-  iteration: number;
-  entries: AutomationTimelineEntry[];
-}
-
-/** Buckets a Repeat block's fan-out entries by iteration number, in the order they appear in `timeline`. */
-export function groupRepeatIterations(
   timeline: AutomationTimelineEntry[],
-  repeatStep: RepeatBlock,
-): RepeatIterationGroup[] {
-  const innerIds = new Set(repeatStep.steps.map((s) => s.id));
-  const byIteration = new Map<number, AutomationTimelineEntry[]>();
-
-  for (const entry of timeline) {
-    const hashIndex = entry.stepRef.indexOf('#');
-    if (hashIndex === -1) continue;
-    const baseId = entry.stepRef.slice(0, hashIndex);
-    if (!innerIds.has(baseId)) continue;
-    const iteration = Number(entry.stepRef.slice(hashIndex + 1));
-    if (!Number.isFinite(iteration)) continue;
-    const group = byIteration.get(iteration);
-    if (group) group.push(entry);
-    else byIteration.set(iteration, [entry]);
-  }
-
-  return Array.from(byIteration.entries())
-    .sort(([a], [b]) => a - b)
-    .map(([iteration, entries]) => ({ iteration, entries }));
-}
-
-/**
- * Iteration progress for a Repeat block's own top-level entry — `null`
- * before its first iteration lands. `null` return means the caller renders
- * the plain verb label with no suffix.
- */
-export function repeatProgressLabel(
-  entry: AutomationTimelineEntry,
-  timeline: AutomationTimelineEntry[],
-  repeatStep: RepeatBlock,
-): string | null {
-  const groups = groupRepeatIterations(timeline, repeatStep);
-  if (groups.length === 0) return null;
-  if (entry.status === 'running') {
-    return `Iteration ${groups[groups.length - 1]!.iteration}`;
-  }
-  return `${groups.length} iteration${groups.length === 1 ? '' : 's'}`;
+  runStatus: AutomationRunSummary['status'],
+): RunNode[] {
+  const builder = new TreeBuilder(timeline, runStatus === 'running' || runStatus === 'waiting');
+  const placed = builder.build(steps);
+  return [...placed, ...builder.unplaced(steps)];
 }

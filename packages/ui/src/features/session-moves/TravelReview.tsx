@@ -5,7 +5,7 @@ import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { isPartial, secretFiles } from './review-rules';
+import { secretFiles } from './review-rules';
 
 type Git = MoveReview['git'];
 type Listing<T> = { total: number; items: T[] };
@@ -102,20 +102,18 @@ function Conversation({ rows }: { rows: PrivateForkRow[] }) {
 
 /** `arrived` words it for the recipient, who already has the files. */
 export function SecretWarning({ git, arrived = false }: { git: Git; arrived?: boolean }) {
-  const secrets = secretFiles(git);
-  if (!secrets.length && !isPartial(git)) return null;
-  const names = secrets.join(', ');
-  const advice = arrived
-    ? 'It can hold passwords or keys. Your agent will be able to read it.'
-    : 'Git doesn’t ignore it, and it can hold passwords or keys. Add it to .gitignore to keep it here.';
+  const names = secretFiles(git);
+  if (!names) return null;
   return (
     <Alert className="border-warning-border bg-warning-surface" data-testid="hand-off-secrets">
       <TriangleAlert className="text-warning" />
       <AlertTitle className="line-clamp-none">
-        {secrets.length ? `${names} ${arrived ? 'came along' : 'would go along'}` : 'Not every file is listed'}
+        {names} {arrived ? 'came along' : 'would go along'}
       </AlertTitle>
       <AlertDescription className="text-foreground">
-        {secrets.length ? advice : 'Check the rest for passwords and keys before you continue.'}
+        {arrived
+          ? 'It can hold passwords or keys. Your agent will be able to read it.'
+          : 'Git doesn’t ignore it, and it can hold passwords or keys. Add it to .gitignore to keep it here.'}
       </AlertDescription>
     </Alert>
   );

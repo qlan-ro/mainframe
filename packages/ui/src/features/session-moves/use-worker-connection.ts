@@ -14,18 +14,23 @@ export function useWorkerConnection(setError: (problem: Problem | undefined) => 
     [],
   );
 
-  async function connect(dest: MoveDestination | undefined) {
+  /** The connection it opened, or undefined when it failed or another pick overtook it. */
+  async function connect(dest: MoveDestination | undefined): Promise<DestinationClient | undefined> {
     const turn = ++latest.current;
     setError(undefined);
     setClient(undefined);
-    if (!dest) return;
+    if (!dest) return undefined;
     try {
       const next = await connectDestination(dest);
-      if (turn === latest.current) setClient(next);
-      else next.close();
+      if (turn === latest.current) {
+        setClient(next);
+        return next;
+      }
+      next.close();
     } catch (e) {
       if (turn === latest.current) setError(describeProblem(e));
     }
+    return undefined;
   }
   return { client, connect };
 }

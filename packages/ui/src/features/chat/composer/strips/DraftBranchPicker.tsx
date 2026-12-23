@@ -32,11 +32,19 @@ import { BranchPopover } from '@/features/git/BranchPopover';
 import { useBranchActions } from '@/features/git/use-branch-actions';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
+import { abandonCreateForLocal } from '@/features/sessions/runtime/new-thread-coordinator';
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
 import { useProjectsStore } from '@/store/projects';
 import { validateBranchName } from '../config-toolbar/WorktreeNewForm';
 import { ComposerHint } from '../composer-card-context';
-import { draftEnvironment, environmentPatch, suggestBranchName, type DraftEnvironment } from './draft-environment';
+import {
+  DETACHED_WORKTREE_REASON,
+  draftEnvironment,
+  environmentPatch,
+  suggestBranchName,
+  worktreeFolder,
+  type DraftEnvironment,
+} from './draft-environment';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { setProjectBranch, useProjectBranch } from './project-branches';
 
@@ -111,13 +119,13 @@ function TriggerLabel({ env, branch }: { env: DraftEnvironment; branch: string |
 }
 
 /** A detached worktree has no branch: its folder is the only name it has. */
-function worktreeNames({ branch, path }: WorktreeEntry): { name: string; label: string } {
+function worktreeNames({ branch, path }: WorktreeEntry): { name: string | null; label: string; title: string } {
   if (branch) {
     const name = branch.replace('refs/heads/', '');
-    return { name, label: name };
+    return { name, label: name, title: name };
   }
-  const folder = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
-  return { name: 'detached', label: `${folder} (detached)` };
+  const folder = worktreeFolder(path) ?? path;
+  return { name: null, label: `${folder} (detached)`, title: folder };
 }
 
 const ENV_ICON = { local: BranchIcon, temporary: Timer, 'new-worktree': FolderPlus, worktree: FolderGit2 } as const;
@@ -188,7 +196,10 @@ export function DraftBranchPicker({
 
   const set = (next: DraftEnvironment) => {
     const patch = environmentPatch(next);
-    moveDraft(localId, draft, { ...draft, ...patch }, () => patchDraftConfig(localId, patch));
+    moveDraft(localId, draft, { ...draft, ...patch }, () => {
+      abandonCreateForLocal(localId);
+      patchDraftConfig(localId, patch);
+    });
   };
   const local = useMemo(() => data.branches?.local.map((b) => b.name) ?? [], [data.branches]);
   const worktrees = useMemo(
@@ -212,7 +223,10 @@ export function DraftBranchPicker({
   };
   const toggleNewWorktree = () => {
     if (env.kind === 'new-worktree') set({ kind: 'local' });
-    else if (canUseGit) set({ kind: 'new-worktree', base: current ?? 'main', branchName: suggestBranchName(local) });
+    else if (canUseGit) {
+      const paths = worktrees.map((wt) => wt.path);
+      set({ kind: 'new-worktree', base: current ?? 'main', branchName: suggestBranchName(local, paths) });
+    }
   };
   const toggleTemporary = () => {
     set({ kind: env.kind === 'temporary' ? 'local' : 'temporary' });
@@ -314,26 +328,36 @@ export function DraftBranchPicker({
               {worktrees.length > 0 && (
                 <CommandGroup heading="Previous worktrees" className={GROUP}>
                   {worktrees.map((worktree) => {
-                    const { name, label } = worktreeNames(worktree);
+                    const { name, label, title } = worktreeNames(worktree);
+                    const detached = name === null;
                     return (
                       <CommandItem
                         key={worktree.path}
                         className={ITEM}
-                        value={`worktree:${name}:${worktree.path}`}
+                        disabled={detached}
+                        value={`worktree:${label}:${worktree.path}`}
                         data-testid={`composer-branch-worktree-${label}`}
                         data-checked={env.kind === 'worktree' && env.path === worktree.path}
                         onSelect={() => {
+                          if (detached) return;
                           set({ kind: 'worktree', branch: name, path: worktree.path });
                           setOpen(false);
                         }}
                       >
                         <FolderGit2 className="text-muted-foreground" />
-                        <span
-                          className="min-w-0 flex-1 truncate font-mono text-small/[20px] font-normal"
-                          title={worktree.path}
-                        >
-                          {label}
-                        </span>
+                        {detached ? (
+                          <span className="flex min-w-0 flex-1 flex-col" title={worktree.path}>
+                            <span className="truncate font-mono text-small/[20px] font-normal">{title}</span>
+                            <span className={cn(MENU_DETAIL, 'truncate')}>{DETACHED_WORKTREE_REASON}</span>
+                          </span>
+                        ) : (
+                          <span
+                            className="min-w-0 flex-1 truncate font-mono text-small/[20px] font-normal"
+                            title={worktree.path}
+                          >
+                            {title}
+                          </span>
+                        )}
                       </CommandItem>
                     );
                   })}

@@ -26,6 +26,20 @@ export const handoffsApi = (account: Account, projectId: string) =>
 
 export const isOpenOffer = (offer: CloudHandoffOffer) => offer.status === 'pending' || offer.status === 'accepted';
 
+/** It never became the recipient's chat, and never will. */
+export const isEndedOffer = ({ status }: CloudHandoffOffer) =>
+  status === 'declined' || status === 'withdrawn' || status === 'expired';
+
+/** One of this person's projects, and who they are in it. */
+export type WatchedProject = Pick<CloudProject, 'id' | 'membershipId'>;
+
+/** An offer as Cloud last listed it. Undefined says nothing about it. */
+export const knownOffer = (projectId: string, offerId: string) =>
+  useOffersStore.getState().projects[projectId]?.offers.find((offer) => offer.id === offerId);
+
+export const sentOffers = ({ id, membershipId }: WatchedProject) =>
+  (useOffersStore.getState().projects[id]?.offers ?? []).filter((offer) => offer.ownerId === membershipId);
+
 export function clearOffers() {
   useOffersStore.setState(EMPTY, true);
 }

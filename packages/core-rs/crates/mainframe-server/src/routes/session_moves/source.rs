@@ -10,7 +10,8 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use mainframe_db::session_moves::{self, SourceMove};
 use mainframe_git::{
-    ContinuationPayload, DestinationAdvert, prepare_continuation, recheck_source, source_remote,
+    ContinuationPayload, DestinationAdvert, PreparedContinuation, prepare_continuation,
+    recheck_source, source_remote,
 };
 use serde_json::json;
 use std::path::PathBuf;
@@ -22,7 +23,7 @@ const INLINE_BUNDLE_BYTES: u64 = 16 * 1024 * 1024;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Check {
     advert: DestinationAdvert,
-    fingerprint: String,
+    pub(super) fingerprint: String,
     updated_at: String,
 }
 
@@ -97,12 +98,7 @@ pub(super) async fn review(
     body: RequestJson<DestinationAdvert>,
 ) -> Result<Response, ApiError> {
     let advert = body.0?;
-    let _guard = ctx
-        .chat
-        .chat_manager
-        .lock_idle_for_move(&id)
-        .await
-        .map_err(|e| conflict(&e.to_string()))?;
+    let _guard = lock(&ctx, &id).await?;
     let (path, updated_at) = source(&ctx, &id, None).await?;
     let prepared = prepare_continuation(&path, &advert)
         .await
@@ -136,18 +132,28 @@ pub(super) async fn remote(
     Ok(ok(answer))
 }
 
+/// Holds the chat still. Fails while its agent works.
+pub(super) async fn lock(ctx: &AppCtx, id: &str) -> Result<impl Send + use<>, ApiError> {
+    let locked = ctx.chat.chat_manager.lock_idle_for_move(id).await;
+    locked.map_err(|e| conflict(&e.to_string()))
+}
+
 /// Captures the reviewed checkout again, refusing one that changed since.
 pub(super) async fn prepare(
     ctx: &AppCtx,
     id: &str,
     check: &Check,
 ) -> Result<ContinuationPayload, ApiError> {
-    let _guard = ctx
-        .chat
-        .chat_manager
-        .lock_idle_for_move(id)
-        .await
-        .map_err(|e| conflict(&e.to_string()))?;
+    let _guard = lock(ctx, id).await?;
+    Ok(capture(ctx, id, check).await?.payload)
+}
+
+/// [`prepare`] for a caller that holds the lock.
+pub(super) async fn capture(
+    ctx: &AppCtx,
+    id: &str,
+    check: &Check,
+) -> Result<PreparedContinuation, ApiError> {
     let (path, _) = source(ctx, id, Some(&check.updated_at)).await?;
     let prepared = prepare_continuation(&path, &check.advert)
         .await
@@ -155,7 +161,7 @@ pub(super) async fn prepare(
     if prepared.payload.manifest.fingerprint != check.fingerprint {
         return Err(conflict("The checkout changed. Review it again."));
     }
-    Ok(prepared.payload)
+    Ok(prepared)
 }
 
 pub(super) async fn export(
@@ -207,12 +213,8 @@ pub(super) async fn commit(
         }
         return Err(conflict("This conversation moved elsewhere."));
     }
-    let _guard = ctx
-        .chat
-        .chat_manager
-        .lock_idle_for_move(&id)
-        .await
-        .map_err(|e| conflict(&e.to_string()))?;
+    let _guard = lock(&ctx, &id).await?;
+    handoffs::refuse_offered(&ctx, &id).await?;
     let (root, _) = source(&ctx, &id, Some(&check.updated_at)).await?;
     recheck_source(&root, &check.advert, &link.fingerprint)
         .await

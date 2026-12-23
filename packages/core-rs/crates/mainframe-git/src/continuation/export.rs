@@ -18,22 +18,32 @@ use super::{
 
 /// Lists the destination checkout's branch and remote-tracking tips, newest first.
 pub async fn advertise_destination(dest_root: &Path) -> ContinuationResult<DestinationAdvert> {
+    advertise(dest_root, &["refs/heads", "refs/remotes"]).await
+}
+
+/// Lists what the Git remote is known to have, for a destination that cannot be asked yet.
+pub async fn advertise_remote(root: &Path) -> ContinuationResult<DestinationAdvert> {
+    advertise(root, &["refs/remotes"]).await
+}
+
+async fn advertise(root: &Path, refs: &[&str]) -> ContinuationResult<DestinationAdvert> {
     let scratch = Scratch::new()?;
-    let git = MoveGit::new(dest_root, &scratch.hooks());
-    let layout = inspect(&git, dest_root).await?;
+    let git = MoveGit::new(root, &scratch.hooks());
+    let layout = inspect(&git, root).await?;
     let count = format!("--count={MAX_ADVERTISED_TIPS}");
-    let refs = git
-        .text(&[
-            "for-each-ref",
-            "--sort=-committerdate",
-            &count,
-            "--format=%(objectname)",
-            "refs/heads",
-            "refs/remotes",
-        ])
-        .await?;
-    let mut tips: Vec<String> = head_commit(&git).await.ok().into_iter().collect();
-    for tip in refs.lines() {
+    let mut args = vec![
+        "for-each-ref",
+        "--sort=-committerdate",
+        &count,
+        "--format=%(objectname)",
+    ];
+    args.extend(refs);
+    let found = git.text(&args).await?;
+    let mut tips = Vec::new();
+    if refs.contains(&"refs/heads") {
+        tips.extend(head_commit(&git).await.ok());
+    }
+    for tip in found.lines() {
         if tips.len() < MAX_ADVERTISED_TIPS && !tips.iter().any(|known| known == tip) {
             tips.push(tip.to_string());
         }
@@ -42,6 +52,17 @@ pub async fn advertise_destination(dest_root: &Path) -> ContinuationResult<Desti
         object_format: layout.object_format,
         tips,
     })
+}
+
+/// Whether `commit` is in the repository at `root`.
+pub async fn has_commit(root: &Path, commit: &str) -> ContinuationResult<bool> {
+    if commit.len() < 40 || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Ok(false);
+    }
+    let scratch = Scratch::new()?;
+    let git = MoveGit::new(root, &scratch.hooks());
+    let object = format!("{commit}^{{commit}}");
+    Ok(git.run(&["cat-file", "-e", &object], None).await.is_ok())
 }
 
 /// A captured source with its scratch space still alive.
