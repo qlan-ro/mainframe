@@ -47,6 +47,24 @@ pub fn parse_remote_urls(output: &str) -> Vec<RemoteUrl> {
     result
 }
 
+/// `text` with the `user:password@` part removed from every URL in it. A token
+/// can stand in either place, so the user goes too.
+pub(crate) fn without_url_credentials(text: &str) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(scheme_end) = rest.find("://") {
+        let (before, after) = rest.split_at(scheme_end + "://".len());
+        result.push_str(before);
+        let authority_end = after
+            .find(|c: char| matches!(c, '/' | '?' | '#') || c.is_whitespace())
+            .unwrap_or(after.len());
+        let host = after[..authority_end].rfind('@').map_or(0, |at| at + 1);
+        rest = &after[host..];
+    }
+    result.push_str(rest);
+    result
+}
+
 /// An `owner/repo` pair derived from a GitHub remote URL.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GitHubRepoRef {

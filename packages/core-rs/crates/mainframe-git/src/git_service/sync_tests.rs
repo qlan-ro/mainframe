@@ -35,7 +35,7 @@ async fn push_falls_back_to_local_name_without_upstream() {
 async fn push_ignores_an_upstream_that_is_a_local_branch() {
     let (svc, calls) = service(|_i, args| {
         Ok(match args[0].as_str() {
-            "for-each-ref" => "feat\0main\0.\0refs/heads/main\0\n".to_string(),
+            "config" => "branch.feat.remote\n.\0branch.feat.merge\nrefs/heads/main\0".to_string(),
             _ => String::new(),
         })
     });
@@ -56,7 +56,9 @@ async fn push_ignores_an_upstream_that_is_a_local_branch() {
 async fn push_defaults_to_the_upstream_remote() {
     let (svc, calls) = service(|_i, args| {
         Ok(match args[0].as_str() {
-            "for-each-ref" => "feat\0fork/feat\0fork\0refs/heads/feat\0\n".to_string(),
+            "config" => {
+                "branch.feat.remote\nfork\0branch.feat.merge\nrefs/heads/feat\0".to_string()
+            }
             _ => String::new(),
         })
     });
@@ -77,7 +79,9 @@ async fn push_defaults_to_the_upstream_remote() {
 async fn push_to_another_remote_keeps_the_local_name() {
     let (svc, calls) = service(|_i, args| {
         Ok(match args[0].as_str() {
-            "for-each-ref" => "feat\0origin/feature\0origin\0refs/heads/feature\0\n".to_string(),
+            "config" => {
+                "branch.feat.remote\norigin\0branch.feat.merge\nrefs/heads/feature\0".to_string()
+            }
             _ => String::new(),
         })
     });

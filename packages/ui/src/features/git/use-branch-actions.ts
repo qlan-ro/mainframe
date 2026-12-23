@@ -119,10 +119,7 @@ export function useBranchActions({ port, projectId, chatId }: BranchActionsProps
   const handlePush = useCallback(
     async (branch: string) =>
       withBusy(async () => {
-        const info = branches?.local.find((b) => b.name === branch);
-        const slashIdx = info?.tracking?.indexOf('/') ?? -1;
-        const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
-        const result = await gitPush(port, projectId, { branch, remote, chatId });
+        const result = await gitPush(port, projectId, { branch, chatId });
         if (result.status === 'rejected') {
           mfToast.error(`Push rejected: ${result.message}`);
         } else {
@@ -130,7 +127,7 @@ export function useBranchActions({ port, projectId, chatId }: BranchActionsProps
           await loadBranches();
         }
       }),
-    [port, projectId, chatId, branches, loadBranches, withBusy],
+    [port, projectId, chatId, loadBranches, withBusy],
   );
 
   const handleMerge = useCallback(
