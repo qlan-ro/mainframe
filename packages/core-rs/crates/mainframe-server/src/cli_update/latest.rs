@@ -2,10 +2,10 @@
 //! pure; [`fetch_latest`] does the network call and treats every failure as
 //! "unknown" — an offline daemon must stay quiet.
 
-use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use mainframe_adapter_api::version::CliVersion;
+use mainframe_adapter_claude::transcript::claude_config_dir;
 use serde_json::Value;
 
 use super::install::LatestSource;
@@ -63,23 +63,13 @@ pub fn claude_channel(settings_json: Option<&str>) -> &'static str {
     }
 }
 
-fn claude_settings_path() -> Option<PathBuf> {
-    match std::env::var_os("CLAUDE_CONFIG_DIR") {
-        Some(dir) => Some(Path::new(&dir).join("settings.json")),
-        None => dirs::home_dir().map(|home| home.join(".claude").join("settings.json")),
-    }
-}
-
 /// GET the latest version for `source`; `None` on any network, status or
 /// parse failure (logged at debug, never surfaced as an error).
 pub async fn fetch_latest(client: &reqwest::Client, source: &LatestSource) -> Option<String> {
     let channel = match source {
         LatestSource::ClaudeNative => {
-            let settings = match claude_settings_path() {
-                Some(path) => tokio::fs::read_to_string(path).await.ok(),
-                None => None,
-            };
-            claude_channel(settings.as_deref())
+            let settings = claude_config_dir().join("settings.json");
+            claude_channel(tokio::fs::read_to_string(settings).await.ok().as_deref())
         }
         _ => "latest",
     };
