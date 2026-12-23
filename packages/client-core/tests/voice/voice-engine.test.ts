@@ -50,6 +50,76 @@ describe('resuming', () => {
   });
 });
 
+describe('typed text', () => {
+  it.each<[string, (harness: ReturnType<typeof createHarness>) => Promise<unknown>]>([
+    ['voice is off', async () => {}],
+    [
+      'there is no key',
+      ({ api, engine, target }) => {
+        api.hasKey = false;
+        return engine.start('live', target);
+      },
+    ],
+    [
+      'voice is still connecting',
+      async ({ api, engine, target }) => {
+        api.status = () => new Promise(() => {});
+        void engine.start('live', target);
+        await settle();
+      },
+    ],
+    [
+      'the worker could not be asked',
+      ({ api, engine, target }) => {
+        api.status = () => Promise.reject(new Error('unreachable'));
+        return engine.start('live', target);
+      },
+    ],
+    [
+      'the agent waits for the screen',
+      async ({ engine, target }) => {
+        await engine.start('live', target);
+        target.waiting(true);
+      },
+    ],
+  ])('stays with the caller while %s', async (_, arrange) => {
+    const harness = createHarness();
+    await arrange(harness);
+    expect(harness.engine.sendDraft('Run the tests')).toBe(false);
+    await settle();
+    expect(harness.target.sent).toEqual([]);
+    expect(harness.drafts).toEqual([]);
+  });
+
+  it('is read in Live even after the person cut the last answer off', async () => {
+    const { engine, target, media } = await startLive();
+    engine.interrupt();
+    expect(engine.sendDraft('Run the tests')).toBe(true);
+    target.reply('They pass.');
+    expect(media.live.contents('commentary')).toEqual(['They pass.']);
+  });
+
+  it('comes back when the chat refuses it', async () => {
+    const { engine, target, drafts } = await startLive();
+    target.results.push({ kind: 'returned' });
+    expect(engine.sendDraft('Run the tests')).toBe(true);
+    await settle();
+    expect(drafts).toEqual([{ targetId: 'chat-1', text: 'Run the tests' }]);
+  });
+});
+
+it('lets the person dismiss words without an answer, and does not send them again', async () => {
+  const { engine, target } = await startLive();
+  target.results.push({ kind: 'uncertain' });
+  engine.sendDraft('Run the tests');
+  await settle();
+  expect(engine.getSnapshot().unconfirmed).toEqual(['Run the tests']);
+  engine.dismissUnconfirmed();
+  expect(engine.getSnapshot().unconfirmed).toEqual([]);
+  await engine.retryUnconfirmed();
+  expect(target.sent).toHaveLength(1);
+});
+
 describe('shared bots', () => {
   function shared() {
     const harness = createHarness();
@@ -65,7 +135,7 @@ describe('shared bots', () => {
     await engine.finishRecording();
     expect(target.sent).toEqual([]);
     expect(drafts.map(({ text }) => text)).toEqual(['what broke?']);
-    await engine.sendDraft('what broke today?');
+    engine.sendDraft('what broke today?');
     expect(target.sent.map(({ text }) => text)).toEqual(['what broke today?']);
     target.reply('Nothing.');
     await settle();
@@ -80,7 +150,7 @@ describe('shared bots', () => {
       return { kind: 'sent' };
     };
     await engine.start('exact', target);
-    await engine.sendDraft('hello');
+    engine.sendDraft('hello');
     expect(audiences).toEqual([3]);
   });
 
