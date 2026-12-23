@@ -191,7 +191,6 @@ it.each<[string, () => Response, string]>([
     },
     'Studio is offline or unreachable.',
   ],
-  ['no longer trusts this Mac', () => new Response('', { status: 401 }), 'Pair Studio again to use it.'],
   ['is too old', () => new Response('', { status: 404 }), 'Update Mainframe on Studio to use voice with it.'],
 ])('says why a worker that %s can’t be used, and asks again', async (_name, fail, text) => {
   answer = ({ url }) => (url.startsWith('https://studio') ? fail() : undefined);
@@ -200,6 +199,20 @@ it.each<[string, () => Response, string]>([
   answer = () => undefined;
   await userEvent.click(screen.getByTestId('voice-key-studio-check'));
   await waitFor(() => expect(row('studio')).toHaveTextContent('No key'));
+});
+
+it.each<[string, () => Response, string]>([
+  ['no longer trusts this Mac', () => new Response('', { status: 401 }), 'Pair Studio again to use it.'],
+  [
+    'takes voice only from its own app',
+    () => Response.json({ success: false, error: 'No', code: 'voice_access_denied' }, { status: 401 }),
+    'Only Mainframe on Studio itself can use its voice key.',
+  ],
+])('says what to do about a worker that %s, where asking again can’t help', async (_name, refuse, text) => {
+  answer = ({ url }) => (url.startsWith('https://studio') ? refuse() : undefined);
+  await show(STUDIO);
+  await waitFor(() => expect(row('studio')).toHaveTextContent(text));
+  expect(screen.queryByTestId('voice-key-studio-check')).toBeNull();
 });
 
 it('asks for nothing on a worker with an unencrypted address', async () => {
