@@ -18,6 +18,7 @@
     )
 )]
 
+mod bot_access;
 mod calls;
 mod credentials;
 mod delivery;
