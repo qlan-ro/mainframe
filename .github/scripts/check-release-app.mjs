@@ -1,5 +1,5 @@
 // Refuses a Mac release whose Computer Use can't work: the helper is missing, a development build
-// or signed by somebody else, or the daemon isn't signed the way the helper demands.
+// or signed by somebody else, or the daemon accepts any helper or isn't signed the way the helper demands.
 //
 //   node .github/scripts/check-release-app.mjs <path to Mainframe.app>
 import { spawnSync } from 'node:child_process';
@@ -10,10 +10,13 @@ import { pathToFileURL } from 'node:url';
 const HELPER_ID = 'ro.qlan.mainframe.computer-helper';
 // Compiled in only where the helper accepts any daemon (Sources/ComputerHelper/main.swift).
 const DEVELOPMENT_MARK = 'a build that accepts any daemon must have the development bundle ID';
+// The same for a daemon that accepts any helper (crates/mainframe-computer/src/peer.rs).
+const DAEMON_DEVELOPMENT_MARK = 'this build accepts any process as the computer helper';
 // The helper refuses a daemon that has one of these (HelperCore/Server/PeerCheck.swift).
 const OPENS_THE_RUNTIME = [
   'com.apple.security.get-task-allow',
   'com.apple.security.cs.allow-dyld-environment-variables',
+  'com.apple.security.cs.disable-library-validation',
 ];
 
 export function parseSignature(text) {
@@ -61,14 +64,28 @@ function profileProblems({ profile, entitlements }, team, now) {
   return problems;
 }
 
+/** Anything more would weaken the one process that may touch other apps. */
+function entitlementProblems({ entitlements }, team) {
+  const appId = `${team}.${HELPER_ID}`;
+  const allowed = {
+    'com.apple.application-identifier': appId,
+    'com.apple.developer.team-identifier': team,
+    'keychain-access-groups': [appId],
+  };
+  return Object.entries(entitlements)
+    .filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(allowed[key]))
+    .map(([key, value]) => `the helper has the entitlement ${key} = ${JSON.stringify(value)}`);
+}
+
 export function findProblems({ team, helper, daemon }, now = Date.now()) {
   const problems = daemon
     ? signatureProblems('the daemon', 'mainframe-daemon', team, daemon)
     : ['the daemon is missing'];
+  if (daemon?.acceptsAnyHelper) problems.push('the daemon is a development build');
   if (!helper) return [...problems, 'the Computer Use helper is missing'];
   if (helper.acceptsAnyDaemon) problems.push('the helper is a development build');
   problems.push(...signatureProblems('the helper', HELPER_ID, team, helper));
-  return [...problems, ...profileProblems(helper, team, now)];
+  return [...problems, ...entitlementProblems(helper, team), ...profileProblems(helper, team, now)];
 }
 
 const run = (command, args, input) => spawnSync(command, args, { encoding: 'utf8', input });
@@ -107,7 +124,9 @@ function readApp(app) {
   const binary = join(helper, 'Contents/MacOS/ComputerHelper');
   return {
     team: readCode(app).signature.team,
-    daemon: existsSync(daemon) ? readCode(daemon) : undefined,
+    daemon: existsSync(daemon)
+      ? { ...readCode(daemon), acceptsAnyHelper: readFileSync(daemon).includes(DAEMON_DEVELOPMENT_MARK) }
+      : undefined,
     helper: existsSync(binary)
       ? {
           ...readCode(helper),

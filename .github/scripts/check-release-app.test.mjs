@@ -26,7 +26,13 @@ const release = (over = {}) => ({ team: TEAM, daemon: code(signed('mainframe-dae
 
 const APP_ID = `${TEAM}.${HELPER}`;
 const profile = { appId: APP_ID, isDeveloperId: true, expires: '2044-01-01T00:00:00Z' };
-const entitlements = { 'com.apple.application-identifier': APP_ID, 'keychain-access-groups': [APP_ID] };
+const entitlements = {
+  'com.apple.application-identifier': APP_ID,
+  'com.apple.developer.team-identifier': TEAM,
+  'keychain-access-groups': [APP_ID],
+};
+const CAMERA = 'com.apple.security.device.camera';
+const NO_VALIDATION = 'com.apple.security.cs.disable-library-validation';
 
 test('a release passes with and without a profile', () => {
   assert.deepEqual(findProblems(release(), NOW), []);
@@ -53,6 +59,22 @@ const refused = {
   'a daemon a debugger can open': [
     { daemon: code(signed('mainframe-daemon'), { entitlements: { 'com.apple.security.get-task-allow': true } }) },
     /get-task-allow/,
+  ],
+  'a daemon that loads foreign libraries': [
+    { daemon: code(signed('mainframe-daemon'), { entitlements: { [NO_VALIDATION]: true } }) },
+    /the daemon has the entitlement .*library-validation/,
+  ],
+  'a daemon that accepts any helper': [
+    { daemon: code(signed('mainframe-daemon'), { acceptsAnyHelper: true }) },
+    /the daemon is a development build/,
+  ],
+  'a helper with an entitlement of no use to it': [
+    { helper: helper({ profile, entitlements: { ...entitlements, [CAMERA]: true } }) },
+    /the helper has the entitlement .*camera/,
+  ],
+  'a keychain group that others are in': [
+    { helper: helper({ profile, entitlements: { ...entitlements, 'keychain-access-groups': [APP_ID, `${TEAM}.*`] } }) },
+    /the helper has the entitlement keychain-access-groups/,
   ],
   'a profile of another app': [
     { helper: helper({ entitlements, profile: { ...profile, appId: `${TEAM}.com.example` } }) },

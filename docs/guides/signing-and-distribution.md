@@ -88,7 +88,7 @@ Without these env vars, `electron-builder` produces unsigned builds — no error
 
 ### The Computer Use helper
 
-The release job builds `packages/computer-use-helper` and signs it with the same certificate. Tauri then copies it into `Mainframe.app/Contents/Helpers`, signs the outer app and notarizes both together. `.github/scripts/check-release-app.mjs` fails the job, and so keeps the release a draft, when the helper is missing, unsigned, a development build or signed by another team. It also checks that the daemon has the identifier `mainframe-daemon` and the hardened runtime, because the helper refuses any other.
+The release job builds `packages/computer-use-helper` and signs it with the same certificate. Tauri then copies it into `Mainframe.app/Contents/Helpers`, signs the outer app and notarizes both together. `.github/scripts/check-release-app.mjs` fails the job, and so keeps the release a draft, when the helper is missing, unsigned, a development build or signed by another team. It also checks that the daemon has the identifier `mainframe-daemon`, the hardened runtime and library validation, because the helper refuses any other, that the daemon isn't a build that accepts any helper, and that the helper has no entitlements beyond its app ID, its team and its own keychain group.
 
 "Always allow this app" keeps its list in the keychain, and macOS gives the helper that access only with a provisioning profile. Without the secret the build succeeds, prints a warning and leaves that one answer out. To add it, in the [Apple Developer portal](https://developer.apple.com/account/resources):
 

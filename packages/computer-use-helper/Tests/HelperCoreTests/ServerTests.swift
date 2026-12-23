@@ -179,6 +179,12 @@ private final class ShortFolder: Sendable {
         #expect(SameTeamDaemon.code(behind: peer) == nil)
     }
 
+    @Test func aDaemonThatLoadsForeignCodeIsRefused() {
+        #expect(!SameTeamDaemon.isClosed(["com.apple.security.cs.disable-library-validation": true]))
+        #expect(!SameTeamDaemon.isClosed(["com.apple.security.get-task-allow": true]))
+        #expect(SameTeamDaemon.isClosed(["com.apple.security.cs.allow-jit": true, "com.apple.security.get-task-allow": false]))
+    }
+
     @Test func onlyADeveloperIDOfTheSameTeamFitsTheRequirement() {
         #expect(SameTeamDaemon.requirement(team: "ABCDE12345") != nil)
         for team in ["", #"A" or anchor apple"#] { #expect(SameTeamDaemon.requirement(team: team) == nil) }

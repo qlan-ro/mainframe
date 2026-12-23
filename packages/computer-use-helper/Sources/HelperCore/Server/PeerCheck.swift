@@ -13,8 +13,8 @@ func isSameLogin(_ socket: Int32) -> Bool {
 }
 
 /// Accepts Mainframe's daemon only: signed with the Developer ID of the team that signed this
-/// helper, and running with the hardened runtime, so no other code can be loaded into it from
-/// outside.
+/// helper, and running with the hardened runtime and none of its exceptions that let other code
+/// into it.
 public struct SameTeamDaemon: PeerCheck {
     static let daemonIdentifier = "mainframe-daemon"
     private static let appleTeamCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
@@ -62,9 +62,16 @@ public struct SameTeamDaemon: PeerCheck {
     private static func isHardened(_ code: SecCode) -> Bool {
         guard let info = signing(of: code), let flags = info[kSecCodeInfoFlags] as? UInt32 else { return false }
         let entitlements = info[kSecCodeInfoEntitlementsDict] as? [String: Any] ?? [:]
-        let opening = ["com.apple.security.get-task-allow", "com.apple.security.cs.allow-dyld-environment-variables"]
-        return SecCodeSignatureFlags(rawValue: flags).contains(.runtime)
-            && !opening.contains { entitlements[$0] as? Bool == true }
+        return SecCodeSignatureFlags(rawValue: flags).contains(.runtime) && isClosed(entitlements)
+    }
+
+    /// The release check has the same list (`.github/scripts/check-release-app.mjs`).
+    static func isClosed(_ entitlements: [String: Any]) -> Bool {
+        let opening = [
+            "com.apple.security.get-task-allow", "com.apple.security.cs.allow-dyld-environment-variables",
+            "com.apple.security.cs.disable-library-validation",
+        ]
+        return !opening.contains { entitlements[$0] as? Bool == true }
     }
 
     private static func signing(of code: SecCode) -> [CFString: Any]? {
