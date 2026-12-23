@@ -12,6 +12,7 @@ it('fills the defaults of a bare chat and reads its times as milliseconds', () =
       adapterId: 'claude',
       tags: [],
       pinned: false,
+      moved: false,
       status: 'active',
       displayStatus: 'idle',
       hasPending: false,
