@@ -1,4 +1,4 @@
-/** Every sidebar "Add project" opens the one name-first dialog, which never outlives the worker it was opened on. */
+/** Every sidebar "Create project" opens the one name-first dialog, which never outlives the worker it was opened on. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -69,7 +69,7 @@ it('offers the View menu and the "+" without hover, and "Create your first proje
   show([]);
   for (const id of ['sidebar-view', 'project-add']) expect(screen.getByTestId(id)).not.toHaveClass('opacity-0');
   fireEvent.click(screen.getByTestId('project-create-first'));
-  expect(screen.getByRole('dialog', { name: 'Add project' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Create project' })).toBeInTheDocument();
 });
 
 it('creates from the "+" in the name-first dialog, without asking for a folder', async () => {
@@ -115,11 +115,18 @@ it('closes, and opens nothing, when the worker changes while a project is being 
   expect(openHome).not.toHaveBeenCalled();
 });
 
+it('hands over to joining for someone who has a link instead', () => {
+  show([northwind]);
+  fireEvent.click(screen.getByTestId('project-add'));
+  fireEvent.click(screen.getByRole('button', { name: 'Join with a link…' }));
+  expect(screen.getAllByRole('dialog')).toEqual([screen.getByRole('dialog', { name: 'Sign in to Mainframe Cloud' })]);
+});
+
 it('stays open when the same worker only refreshes its token', () => {
   show([northwind]);
   fireEvent.click(screen.getByTestId('project-add'));
   act(() => setActiveDaemon({ ...local, token: 'repaired' }));
-  expect(screen.getByRole('dialog', { name: 'Add project' })).toBeInTheDocument();
+  expect(screen.getByRole('dialog', { name: 'Create project' })).toBeInTheDocument();
 });
 
 it.each([

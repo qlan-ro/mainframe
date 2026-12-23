@@ -1,7 +1,8 @@
 import { daemonClient } from './daemon-client';
 import { refreshChatWindow } from './chat-window';
 import { getProjects, getAdapters, getProviderSettings } from './api';
-import { isDisconnected, useServersStore } from '../store/servers';
+import { activeServer, isDisconnected, useServersStore } from '../store/servers';
+import { workerIdentity } from './worker-projects';
 import { useProjectsStore } from '../store/projects';
 import { useChatsStore, emptyChatsState } from '../store/chats';
 import { useAdaptersStore } from '../store/adapters';
@@ -14,6 +15,13 @@ export function loadInitialData(): void {
     useChatsStore.setState({ chatsLoaded: true });
     return;
   }
+  const server = activeServer();
+  // A push names its worker by the id this keeps.
+  if (server)
+    workerIdentity(server, new AbortController().signal).catch((err) =>
+      console.warn('[loadInitialData] worker identity failed:', err),
+    );
+
   getProjects()
     .then((projects) => {
       useProjectsStore.getState().setProjects(projects);

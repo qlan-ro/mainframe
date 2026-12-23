@@ -120,3 +120,12 @@ it('declines so the link stops working, without joining', async () => {
   });
   expect(onJoined).not.toHaveBeenCalled();
 });
+
+it('leaves the link working when the person only says not now', async () => {
+  const { transport, onJoined, close, user } = setup({});
+  await paste(user);
+  await user.click(await screen.findByRole('button', { name: 'Not now' }));
+  expect(close).toHaveBeenCalled();
+  expect(transport.mock.calls.map(([request]) => request.path)).not.toContain('/v1/invitations/decline');
+  expect(onJoined).not.toHaveBeenCalled();
+});

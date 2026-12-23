@@ -65,7 +65,6 @@ async fn every_voice_route_is_behind_the_gate() {
     let voice = VoiceHarness::with_key().await;
     let routes = [
         (Method::GET, "/status"),
-        (Method::PUT, "/key"),
         (Method::DELETE, "/key"),
         (Method::POST, "/live"),
         (Method::DELETE, "/live/live_1"),
@@ -254,8 +253,4 @@ async fn voice_without_a_key_says_so() {
     let voice = VoiceHarness::new().await;
     let (status, body) = voice.start().await;
     assert_eq!((status, &body["code"]), (409, &json!("voice_no_key")));
-    let (status, _) = voice
-        .call(Method::PUT, "/key", Some(json!({ "key": "short" })))
-        .await;
-    assert_eq!(status, 400);
 }

@@ -34,6 +34,10 @@ pub enum ErrorCode {
     PreviewLimitExceeded,
     StaleDraftRevision,
     ComputerUnavailable,
+    CredentialNotFound,
+    CredentialRefused,
+    CredentialUnavailable,
+    RequestFailed,
     OrchestrationError,
 }
 
@@ -62,6 +66,10 @@ impl ErrorCode {
             Self::PreviewLimitExceeded => "preview_limit_exceeded",
             Self::StaleDraftRevision => "stale_draft_revision",
             Self::ComputerUnavailable => "computer_unavailable",
+            Self::CredentialNotFound => "credential_not_found",
+            Self::CredentialRefused => "credential_refused",
+            Self::CredentialUnavailable => "credential_unavailable",
+            Self::RequestFailed => "request_failed",
             Self::OrchestrationError => "orchestration_error",
         }
     }

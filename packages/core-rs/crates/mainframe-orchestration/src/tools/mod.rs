@@ -24,6 +24,8 @@ mod chat_send;
 mod chat_wait;
 mod computer;
 mod computer_use;
+mod credential_list;
+mod credential_request;
 mod delegate_task;
 mod effort;
 mod handoff_propose;
@@ -42,7 +44,8 @@ struct ToolDef {
 }
 
 impl ToolDef {
-    fn to_json(&self, name: &str) -> Value {
+    fn to_json(&self, tool: Tool) -> Value {
+        let name = tool.name();
         json!({
             "name": name,
             "title": self.title,
@@ -53,7 +56,7 @@ impl ToolDef {
                 "readOnlyHint": self.read_only,
                 "destructiveHint": self.destructive,
                 "idempotentHint": self.idempotent,
-                "openWorldHint": false,
+                "openWorldHint": tool == Tool::CredentialRequest,
             },
         })
     }
@@ -83,10 +86,12 @@ pub(crate) enum Tool {
     ComputerObserve,
     ComputerAct,
     ComputerRelease,
+    CredentialList,
+    CredentialRequest,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Self; 21] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -108,6 +113,8 @@ impl Tool {
         Self::ComputerObserve,
         Self::ComputerAct,
         Self::ComputerRelease,
+        Self::CredentialList,
+        Self::CredentialRequest,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -133,6 +140,8 @@ impl Tool {
             Self::ComputerObserve => "computer_observe",
             Self::ComputerAct => "computer_act",
             Self::ComputerRelease => "computer_release",
+            Self::CredentialList => "credential_list",
+            Self::CredentialRequest => "credential_request",
         }
     }
 
@@ -189,6 +198,8 @@ impl Tool {
             Self::ComputerObserve => computer_use::observe_definition(),
             Self::ComputerAct => computer_use::act_definition(),
             Self::ComputerRelease => computer::release_definition(),
+            Self::CredentialList => credential_list::definition(),
+            Self::CredentialRequest => credential_request::definition(),
         }
     }
 
@@ -220,6 +231,8 @@ impl Tool {
             Self::ComputerObserve => computer_use::run_observe(svc, ctx, args).await,
             Self::ComputerAct => computer_use::run_act(svc, ctx, args).await,
             Self::ComputerRelease => computer::run_release(svc, ctx, args).await,
+            Self::CredentialList => credential_list::run(svc, ctx, args).await,
+            Self::CredentialRequest => credential_request::run(svc, ctx, args).await,
         }
     }
 }
@@ -236,7 +249,7 @@ pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: bool) -> Vec<Valu
         .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
         .filter(|tool| computer || !tool.is_computer())
         .filter(|tool| bot != Some(BotKind::Shared) || tool.open_to_shared_bots())
-        .map(|tool| tool.definition().to_json(tool.name()))
+        .map(|tool| tool.definition().to_json(tool))
         .collect()
 }
 
@@ -294,7 +307,8 @@ mod tests {
         for tool in &tools {
             assert_eq!(tool["inputSchema"]["type"], "object");
             assert_eq!(tool["inputSchema"]["additionalProperties"], false);
-            assert_eq!(tool["annotations"]["openWorldHint"], false);
+            let leaves = tool["name"] == "credential_request";
+            assert_eq!(tool["annotations"]["openWorldHint"], leaves);
             assert!(tool.get("outputSchema").is_none());
             assert!(tool["description"].as_str().is_some_and(|d| !d.is_empty()));
         }
@@ -313,6 +327,7 @@ mod tests {
                     | Tool::ArtifactRead
                     | Tool::ComputerStatus
                     | Tool::ComputerObserve
+                    | Tool::CredentialList
             );
             assert_eq!(tool.definition().read_only, read, "{}", tool.name());
         }

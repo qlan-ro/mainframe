@@ -89,7 +89,7 @@ test.describe('§sessions-draft — FirstRunState (zero projects)', () => {
     await expect(page.getByTestId('welcome-project')).toHaveCount(0);
   });
 
-  test('the "Add project…" CTA opens the name-first create dialog, and the sidebar offers the same', async () => {
+  test('the "Create project…" CTA opens the name-first create dialog, and the sidebar offers the same', async () => {
     const { page } = app;
     await page.getByTestId('sessions-firstrun-add-project').click();
     await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });

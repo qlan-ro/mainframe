@@ -66,7 +66,7 @@ pub(super) async fn read(
     if engine
         .credentials
         .get(&format!("webhook:{hook_id}"))
-        .await
+        .await?
         .is_none()
     {
         return Ok(None);

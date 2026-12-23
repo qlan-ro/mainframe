@@ -130,8 +130,6 @@ const EXEMPT: Record<string, Exemption> = {
   'features/projects/page/OverviewRow.tsx': { count: 1, shownBy: 'the ring its `after` draws around the whole row' },
   'features/projects/settings/BotTable.tsx': { count: 1, shownBy: 'the ring its `after` draws around the whole row' },
   'features/session-panel/TasksSection.tsx': { count: 1, shownBy: 'the row’s line' },
-  'features/tasks/DependencyPicker.tsx': { count: 1, shownBy: 'the search row’s line' },
-  'features/tasks/LabelAutocomplete.tsx': { count: 1, shownBy: 'the field’s `focus-within` line' },
   'features/tasks/sidebar/LabelAutocomplete.tsx': { count: 1, shownBy: 'the field’s `focus-within` line' },
   'features/viewers/CsvViewer.tsx': { count: 1, shownBy: 'the filter chip’s line' },
   'layout/WorkspaceUrlEntry.tsx': { count: 1, shownBy: 'the address field’s line' },
@@ -180,6 +178,5 @@ it('draws the fallback line for bare elements, and `data-noring` drops it only w
     // In the composer card or the edit card, which draw the line.
     'features/chat/composer/lexical/ChipTextEditor.tsx',
     'features/session-panel/TasksSection.tsx',
-    'features/tasks/DependencyPicker.tsx',
   ]);
 });

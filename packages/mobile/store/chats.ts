@@ -35,6 +35,7 @@ interface ChatsState {
 const LIVE_SNAPSHOT_FIELDS = [
   'agentOutbox',
   'delegatedWaiting',
+  'decisionWaiting',
   'effectivePermissionMode',
   'sessionEffort',
   'missingDirectoryPath',

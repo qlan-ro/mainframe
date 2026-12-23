@@ -116,6 +116,11 @@ it('clears saved shared content on sign-out, even without a live session', async
   await waitFor(() => expect(localStorage.getItem(STORED)).toBeNull());
   expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull();
   expect(screen.getByTestId('project-sign-in')).toBeInTheDocument();
+  // It is still shared, so it must not read as private.
+  expect(screen.queryByText(/Only you can see this project/)).toBeNull();
+  cleanup();
+  render(<People local={{ id: 'never-shared', name: 'Notes' }} />);
+  expect(screen.getByText(/^Only you can see this project\./)).toBeVisible();
 });
 
 it('tells a removed member once, hides the members and says their forks stay', async () => {

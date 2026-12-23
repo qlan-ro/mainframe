@@ -1,4 +1,3 @@
-import type { VoiceErrorCode } from '@qlan-ro/mainframe-types';
 import type { VoiceEnd } from '@qlan-ro/mainframe-client-core/voice/conversation';
 import type { VoicePhase, VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 
@@ -26,6 +25,8 @@ const PROBLEMS: Record<NonNullable<VoiceSnapshot['notice']>, Problem> = {
   voice_access_denied: { text: 'Voice works only in the Mainframe app.' },
   voice_no_key: { text: 'Voice needs your OpenAI key.', fix: 'key' },
   voice_key_store: { text: 'Mainframe could not read your OpenAI key.' },
+  voice_key_locked: { text: 'Your keychain is locked. Unlock it and try again.' },
+  voice_key_wrong_host: { text: 'Your OpenAI key is not allowed for OpenAI’s address.' },
   voice_key_rejected: { text: 'OpenAI did not accept your key.', fix: 'key' },
   voice_quota_exceeded: { text: 'Your OpenAI account has no credit left. Add credit first.', fix: 'billing' },
   voice_rate_limited: { text: 'OpenAI is limiting your requests. Wait a minute first.' },
@@ -46,9 +47,6 @@ const PROBLEMS: Record<NonNullable<VoiceSnapshot['notice']>, Problem> = {
   'content-blocked': { text: 'OpenAI’s safety filter ended the voice session. The agent keeps working.' },
   'speech-failed': { text: 'This computer could not read the reply aloud. It is in the chat.' },
 };
-
-export const problemText = (code: VoiceErrorCode | undefined): string =>
-  code ? PROBLEMS[code].text : 'Mainframe could not save the key. Try again.';
 
 type Look = Pick<VoiceView, 'label' | 'tone'> & { readonly detail?: string };
 

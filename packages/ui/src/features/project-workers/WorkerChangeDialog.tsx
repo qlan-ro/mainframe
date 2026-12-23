@@ -16,7 +16,6 @@ interface WorkerChangeDialogProps {
   api: CloudWorkersApi;
   change: WorkerChange;
   onClose: () => void;
-  onRestoreFocus: () => void;
   onSaved: (worker: CloudWorker) => void;
   onInvalidated: (view: WorkerView) => void;
 }
@@ -45,14 +44,14 @@ function useWorkerConfirmation({ api, change, onSaved, onInvalidated }: WorkerCh
 }
 
 export function WorkerChangeDialog(props: WorkerChangeDialogProps) {
-  const { change, onClose, onRestoreFocus, onInvalidated } = props;
+  const { change, onClose, onInvalidated } = props;
   const { busy, error, confirm } = useWorkerConfirmation(props);
   const copy = changeCopy(change);
 
   function close(open: boolean) {
     if (open || busy) return;
     if (error) {
-      onInvalidated({ kind: 'error', changed: true, message: 'Refresh to check whether the worker change was saved.' });
+      onInvalidated({ kind: 'error', message: 'It isn’t clear whether the change was saved. Retry to check.' });
     } else {
       onClose();
     }
@@ -60,14 +59,7 @@ export function WorkerChangeDialog(props: WorkerChangeDialogProps) {
 
   return (
     <AlertDialog open onOpenChange={close}>
-      <AlertDialogContent
-        className="wrap-anywhere"
-        data-testid="project-workers-confirmation"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          onRestoreFocus();
-        }}
-      >
+      <AlertDialogContent className="wrap-anywhere" data-testid="project-workers-confirmation">
         <AlertDialogHeader>
           <AlertDialogTitle>{copy.title}</AlertDialogTitle>
           <AlertDialogDescription>{copy.description}</AlertDialogDescription>
@@ -123,23 +115,23 @@ function changeCopy(change: WorkerChange) {
   const worker = change.worker.name;
   if (change.kind === 'retire') {
     return {
-      title: `Retire ${worker}?`,
+      title: `Remove ${worker} from this project?`,
       description:
-        'Everyone loses access to this worker, including its sessions, drafts, files, and shared links. Running work may finish. Published project material stays available.',
-      label: 'Retire worker',
+        'Everyone loses access to this worker, including its sessions, drafts, files and shared links. Running work may finish. Published project material stays available.',
+      label: 'Remove worker',
     };
   }
   const member = change.member.name;
   if (change.kind === 'revoke') {
     return {
-      title: `Revoke access to ${worker} for ${member}?`,
+      title: `Remove ${member}’s access to ${worker}?`,
       description: `${member} loses access to this worker immediately. Shared links they created on it close, and they lose access through links others shared with them. Running work may finish. Project membership and published material stay available.`,
-      label: 'Revoke access',
+      label: 'Remove access',
     };
   }
   return {
-    title: `Grant access to ${worker} for ${member}?`,
-    description: `${member} gets a private workspace on this worker. Whoever runs the server has to start it there before ${member} can use it. Previously revoked shared links stay closed.`,
-    label: 'Grant access',
+    title: `Allow ${member} to use ${worker}?`,
+    description: `${member} gets a private workspace on this worker. Whoever runs the server has to start it there before ${member} can use it. Shared links closed earlier stay closed.`,
+    label: 'Allow',
   };
 }

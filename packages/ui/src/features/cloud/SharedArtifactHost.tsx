@@ -21,7 +21,7 @@ export function SharedArtifactHost() {
       }
       const localId = boundProject(work.account, project);
       if (!localId) {
-        mfToast.error('Open the shared project in My Work on this worker first.');
+        mfToast.error('Open the shared project from Home on this worker first.');
         return;
       }
       setTarget({ ...parsed, localId, membershipId: project.membershipId });
@@ -29,10 +29,7 @@ export function SharedArtifactHost() {
     window.addEventListener(OPEN_ARTIFACT, open);
     return () => window.removeEventListener(OPEN_ARTIFACT, open);
   }, [work]);
-  if (
-    !target ||
-    !work?.snapshot?.projects.some((p) => p.id === target.projectId && p.membershipId === target.membershipId)
-  )
+  if (!target || !work?.open?.projects.some((p) => p.id === target.projectId && p.membershipId === target.membershipId))
     return null;
   return (
     <ArtifactLibraryDialog

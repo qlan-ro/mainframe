@@ -133,6 +133,9 @@ impl ChatStore for DaemonChatDeps {
         use mainframe_db::session_move_requests::withdraw;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| withdraw(d.connection(), id))
     }
+    fn chats_awaiting_decision(&self) -> Result<std::collections::HashSet<String>, SeamError> {
+        super::store_queue::chats_awaiting_decision(&self.db)
+    }
     fn idle_run_claim(
         &self,
         chat_id: &str,

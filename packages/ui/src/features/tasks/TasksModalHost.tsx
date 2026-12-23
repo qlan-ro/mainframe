@@ -26,6 +26,7 @@ import { useTasksModal } from './use-tasks-modal';
 import { selectProjectTodos, useTodosStore } from './use-todos-store';
 import { useTasksProjects } from './use-tasks-projects';
 import { QuickTaskDialog } from './QuickTaskDialog';
+import { SharedTaskDialog } from './shared/SharedTaskDialog';
 import { TaskEditModal } from './sidebar/TaskEditModal';
 import { extractAllLabels } from './todos-filters';
 import { useStartTodoSession } from './use-start-todo-session';
@@ -96,6 +97,7 @@ export function TasksModalHost({ port }: Props): React.ReactElement {
   return (
     <>
       {edit != null && <TaskEditHost port={port} edit={edit} onClose={closeEdit} />}
+      <SharedTaskDialog />
 
       {/* Quick-add dialog */}
       <QuickTaskDialog

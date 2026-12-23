@@ -12,6 +12,7 @@ import { Plus, Zap } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { useNow } from '@/lib/use-now';
+import { useProjects } from '@/features/sessions/use-projects';
 import { useAutomationsLibrary } from '../data/use-automations-library';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -35,6 +36,7 @@ function NewAutomationRow({ onClick }: { onClick: () => void }) {
 
 export function AutomationsSidebarList() {
   const library = useAutomationsLibrary(null);
+  const { projects } = useProjects();
   const interactions = useAutomationsStore((s) => s.interactions);
   const openHost = useAutomationsNav((s) => s.openHost);
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
@@ -98,6 +100,7 @@ export function AutomationsSidebarList() {
               <AutomationSidebarRow
                 key={row.id}
                 row={row}
+                project={projects.length > 1 ? projects.find((p) => p.id === row.projectId) : undefined}
                 now={now}
                 selected={row.id === activeAutomationId}
                 onOpen={() => {

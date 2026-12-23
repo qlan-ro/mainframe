@@ -35,16 +35,19 @@ impl DaemonGitHubIssuesPort {
     }
 
     async fn token(&self, label: &str) -> Result<String, GitHubPortError> {
-        self.credentials
+        let creds = self
+            .credentials
             .get(label)
             .await
-            .map(|creds| creds.token)
+            .map_err(|err| GitHubPortError::Auth(err.to_string()))?
             .ok_or_else(|| {
                 GitHubPortError::Auth(format!(
                     "No GitHub credential is stored for '{label}'. Link the repository \
                      again to connect one."
                 ))
-            })
+            })?;
+        self.credentials.note_used(label).await;
+        Ok(creds.token)
     }
 }
 

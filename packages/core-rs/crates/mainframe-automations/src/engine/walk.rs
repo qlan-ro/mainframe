@@ -126,9 +126,10 @@ async fn run_leaf(
     // whose side effects cannot be blindly re-run after a crash.
     let non_idempotent = matches!(step, Step::RunAction(_) | Step::AskAgent(_));
     let current = if non_idempotent {
-        commit(ctx, step, step_ref, StepStatus::Running, None, None)
-            .await?
-            .checkpoint
+        let started = commit(ctx, step, step_ref, StepStatus::Running, None, None).await?;
+        // Until a step settles, nothing else says that an answered run works again.
+        emit_run(ctx, &started);
+        started.checkpoint
     } else {
         checkpoint
     };
@@ -154,8 +155,8 @@ async fn run_leaf(
     settle_leaf(outcome, ctx, step, step_ref).await
 }
 
-/// Every leaf-step terminal transition streams to the run view.
-fn emit_settled(ctx: &WalkCtx<'_>, record: &RunRecord) {
+/// Every start of a slow leaf step, and every terminal transition, streams to the run view.
+fn emit_run(ctx: &WalkCtx<'_>, record: &RunRecord) {
     ctx.events.emit(AutomationEvent::RunUpdated {
         run: to_run_summary(record),
     });
@@ -238,7 +239,7 @@ async fn settle_leaf(
                 None,
             )
             .await?;
-            emit_settled(ctx, &record);
+            emit_run(ctx, &record);
             Ok(StepsResult {
                 result: WalkResult::Done,
                 checkpoint: record.checkpoint,
@@ -267,7 +268,7 @@ async fn settle_leaf(
                 Some(error.clone()),
             )
             .await?;
-            emit_settled(ctx, &record);
+            emit_run(ctx, &record);
             Ok(StepsResult {
                 result: WalkResult::Failed { error },
                 checkpoint: record.checkpoint,

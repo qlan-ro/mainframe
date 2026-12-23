@@ -1,24 +1,16 @@
 /**
- * §window-states — toasts, the first-run tutorial tour, and the connection
- * overlay for app-tauri browser mode.
+ * §window-states — the first-run tutorial tour and the connection overlay for app-tauri browser mode.
  *
  * Spec: docs/plans/2026-07-03-tauri-e2e-test-plan.md #31 (Cluster D, P3).
  * UI-only surface — no recording needed (no agent turn is ever sent).
  *
- * Source: packages/ui/src/lib/toast.ts (mfToast) over the v2 sonner Toaster
- * (App.tsx, `position="bottom-right"`); packages/ui/src/features/tour/
+ * Source: packages/ui/src/features/tour/
  * {TutorialOverlay,WsTourLabel,use-first-run-tour} + packages/ui/src/store/tutorial.ts;
  * packages/ui/src/app/ConnectionOverlay.tsx + useConnectionState.ts;
  * packages/ui/src/features/shared/ErrorState.tsx.
  *
  * Testid reference (verified against source):
- *   sessions-firstrun / -register-folder — FirstRunState and its "Open an existing folder"
- *                                         link, the one UI path that registers a folder at
- *                                         once and toasts (features/sessions/use-add-project.ts)
- *   directory-picker / -path-input / -row-<path> / -confirm  — DirectoryPickerModal
  *   project-add                          — Projects header "+", the tour's first anchor
- *   TOAST.* (helpers/tauri/testids.ts)  — sonner's own attribute contract; WsToastCard's
- *                                         toast-root/status-chip/countdown-rail/dismiss are gone
  *   tour-overlay / tour-spotlight / tour-label-card / tour-step-dot-<i> /
  *   tour-back-btn / tour-next-btn / tour-skip-btn                        — TutorialOverlay + WsTourLabel
  *   connection-overlay                  — ConnectionOverlay (default testId, App.tsx local-disconnect usage)
@@ -26,103 +18,12 @@
  * Not asserted (verified absent / not reachable from browser-mode e2e — see report):
  *   - ErrorState (`error-state-root` etc.) — no deliberate crash route exists to trip
  *     MfErrorBoundary from e2e; covered by unit tests. e2e-skip per plan.
- *   - Error-toast auto-dismiss-never behavior — the only client-reachable failure path
- *     for add-project (a non-2xx, non-409 POST /api/projects) requires either an invalid
- *     directory (which the picker's own browse step already rejects before "Select" is
- *     reachable) or a malformed request body (CreateProjectBody only requires a non-empty
- *     string — the daemon never validates the path exists on disk). No UI-reachable
- *     input produces a genuine failed POST without faking server state. e2e-skip.
  */
 
-import { test, expect, type Page } from '@playwright/test';
-import { mkdtempSync, mkdirSync, rmSync, realpathSync } from 'fs';
-import { homedir } from 'os';
-import path from 'path';
+import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { listTauriProjects } from '../helpers/tauri/projects.js';
-import { TOAST } from '../helpers/tauri/testids.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
-
-/** Create a fresh, real directory under `~/tmp` (same convention as helpers/tauri/setup.ts). */
-function makeTempProjectDir(prefix: string): string {
-  const tmpBase = path.join(homedir(), 'tmp');
-  mkdirSync(tmpBase, { recursive: true });
-  return realpathSync(mkdtempSync(path.join(tmpBase, prefix)));
-}
-
-/**
- * Register a folder through the first-run hero's "Open an existing folder": the one
- * UI path that posts `POST /api/projects` straight from the picker and toasts.
- * It only renders while the workspace has no projects.
- */
-async function registerFolderFromFirstRun(page: Page, projectPath: string): Promise<void> {
-  await expect(page.getByTestId('sessions-firstrun')).toBeVisible({ timeout: 15_000 });
-  await page.getByTestId('sessions-firstrun-register-folder').click();
-  await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
-
-  const pathInput = page.getByTestId('directory-picker-path-input');
-  await pathInput.fill(path.dirname(projectPath));
-  await pathInput.press('Enter');
-
-  const row = page.getByTestId(`directory-picker-row-${projectPath}`);
-  await row.waitFor({ timeout: 10_000 });
-  await row.click();
-
-  const confirm = page.getByTestId('directory-picker-confirm');
-  await expect(confirm).toBeEnabled({ timeout: 5_000 });
-  await confirm.click();
-
-  await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 10_000 });
-}
-
-// ─── §window-states Toasts ───────────────────────────────────────────────────
-
-test.describe('§window-states Toasts', () => {
-  let app: TauriAppFixture;
-  const createdDirs: string[] = [];
-
-  test.beforeAll(async () => {
-    app = await launchTauriApp();
-  });
-
-  test.afterAll(async () => {
-    for (const dir of createdDirs) rmSync(dir, { recursive: true, force: true });
-    await closeTauriApp(app);
-  });
-
-  // One registration per describe: the first-run hero, and with it the only
-  // toasting add path, is gone once a project exists.
-  test('registering an existing folder from first run raises a self-dismissing success toast', async () => {
-    const { page } = app;
-    const projectPath = makeTempProjectDir('mf-e2e-toast-success-');
-    createdDirs.push(projectPath);
-
-    await registerFolderFromFirstRun(page, projectPath);
-
-    const toast = page.locator(TOAST.root).filter({ hasText: 'Project added' });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
-    await expect(toast).toHaveAttribute('data-type', 'success');
-    await expect(toast.locator(TOAST.description)).toContainText(projectPath);
-    // `closeButton: persistent` in lib/toast.ts — only error and permission toasts get one.
-    await expect(toast.locator(TOAST.close)).toHaveCount(0);
-    expect((await listTauriProjects()).map((p) => p.path)).toEqual([projectPath]);
-    // mfToast's policy table: non-persistent types carry AUTO_DISMISS_MS (~4.2s).
-    await expect(toast).toHaveCount(0, { timeout: 15_000 });
-  });
-
-  test('error toast does not auto-dismiss', async () => {
-    // The only client-reachable failure for add-project is a non-2xx, non-409
-    // POST /api/projects. CreateProjectBody (packages/core/src/server/routes/schemas.ts)
-    // only requires a non-empty `path` string — the daemon never checks the path exists
-    // on disk — and the picker itself refuses to enable "Select" for a path it can't
-    // browse (a nonexistent directory surfaces `directory-picker-error` before a
-    // directory row ever exists to select). There is no UI-reachable input that
-    // produces a genuine failed POST without faking server state, which the shared
-    // brief disallows. See window-states-report.md.
-    test.skip(true, 'TODO(app-tauri): no UI-reachable path makes POST /api/projects fail non-409; see report');
-  });
-});
 
 // ─── §window-states First-run tour ───────────────────────────────────────────
 
@@ -169,7 +70,7 @@ test.describe('§window-states First-run tour', () => {
   // anyway, and hopped 1 → 4. The label now counts the resolved plan, so a step
   // it cannot point at is never counted (unit-covered in steps.test.ts).
   const STEP_TITLES = [
-    'Add a project',
+    'Create a project',
     'Start a session',
     'Projects and their sessions',
     'Session details',

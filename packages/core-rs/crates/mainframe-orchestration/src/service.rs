@@ -15,10 +15,12 @@ use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
 use crate::ports::{
-    ChatView, DraftCapture, HandoffProposals, MoveRequests, NoHandoffs, NoMoveRequests,
-    OrchestrationPort, PreviewStore, TaskStore,
+    ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests, NoCredentials,
+    NoHandoffs, NoMoveRequests, OrchestrationPort, PreviewStore, TaskStore,
 };
 use crate::state::{ChatState, derive_state};
+
+mod attach;
 
 pub struct OrchestrationService {
     pub(crate) port: Arc<dyn OrchestrationPort>,
@@ -27,6 +29,7 @@ pub struct OrchestrationService {
     pub(crate) drafts: Arc<dyn DraftCapture>,
     pub(crate) handoffs: Arc<dyn HandoffProposals>,
     pub(crate) move_requests: Arc<dyn MoveRequests>,
+    pub(crate) stored_credentials: Arc<dyn CredentialUse>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -79,6 +82,7 @@ impl OrchestrationService {
             drafts,
             handoffs: Arc::new(NoHandoffs),
             move_requests: Arc::new(NoMoveRequests),
+            stored_credentials: Arc::new(NoCredentials),
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,
@@ -95,20 +99,6 @@ impl OrchestrationService {
             // The daemon binds 127.0.0.1 only, so loopback is always right.
             endpoint_url: format!("http://127.0.0.1:{daemon_port}/mcp"),
         }
-    }
-
-    /// Lets a project's Home propose handoffs through `handoffs`.
-    #[must_use]
-    pub fn with_handoffs(mut self, handoffs: Arc<dyn HandoffProposals>) -> Self {
-        self.handoffs = handoffs;
-        self
-    }
-
-    /// Lets agents suggest moving their chat through `requests`.
-    #[must_use]
-    pub fn with_move_requests(mut self, requests: Arc<dyn MoveRequests>) -> Self {
-        self.move_requests = requests;
-        self
     }
 
     #[must_use]

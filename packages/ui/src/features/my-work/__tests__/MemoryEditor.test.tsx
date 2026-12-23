@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { MemoryEditor } from '../MemoryEditor';
 import { readGlobalMemory } from '../my-work-storage';
 
@@ -17,7 +18,7 @@ const memory = (accountId: string | null) => (
 );
 const user = userEvent.setup();
 const press = (name: string) => user.click(screen.getByRole('button', { name }));
-const field = () => screen.getByRole('textbox', { name: 'Global preferences' });
+const field = () => screen.getByRole('textbox', { name: 'Across my projects' });
 
 it('keeps preferences per account and supports cancel and clearing', async () => {
   const view = render(memory('memory-fixture'));
@@ -34,6 +35,9 @@ it('keeps preferences per account and supports cancel and clearing', async () =>
   await press('Memory');
   await user.clear(field());
   await press('Cancel');
+  expect(screen.getByRole('dialog')).toBeVisible();
+  await act(async () => useConfirmBridge.getState().resolve(true));
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(readGlobalMemory('memory-fixture')).toBe('Use short replies');
   await press('Memory');
   await user.clear(field());
@@ -41,8 +45,8 @@ it('keeps preferences per account and supports cancel and clearing', async () =>
   expect(readGlobalMemory('memory-fixture')).toBe('');
 });
 
-it('keeps text it could not save, across accounts, until it is saved', async () => {
-  const view = render(memory('retry-fixture'));
+it('keeps text it could not save in the open dialog until it is saved', async () => {
+  render(memory('retry-fixture'));
   const failure = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
     throw new DOMException('Storage full', 'QuotaExceededError');
   });
@@ -50,11 +54,8 @@ it('keeps text it could not save, across accounts, until it is saved', async () 
   await user.type(field(), 'Keep this preference');
   await press('Save');
   expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Couldn’t save memory');
-  view.rerender(memory(null));
-  view.rerender(memory('retry-fixture'));
-  failure.mockRestore();
-  await press('Memory');
   expect(field()).toHaveValue('Keep this preference');
+  failure.mockRestore();
   await press('Save');
   expect(readGlobalMemory('retry-fixture')).toBe('Keep this preference');
 });

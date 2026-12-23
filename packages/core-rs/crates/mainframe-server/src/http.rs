@@ -180,6 +180,13 @@ fn git_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::git_chat::router())
 }
 
+fn credential_routes() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .merge(routes::automation_admin::router())
+        .merge(routes::automation_credentials_github::router())
+        .merge(routes::credentials::router())
+}
+
 fn http_routes() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/health", get(routes::health::get_health))
@@ -231,8 +238,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         // which middleware/auth.rs exempts by path (HMAC-verified instead).
         .merge(routes::automations::router())
         .merge(routes::cleanup::router())
-        .merge(routes::automation_admin::router())
-        .merge(routes::automation_credentials_github::router())
+        .merge(credential_routes())
         .merge(routes::automation_webhook::router())
         // Standalone notifications for work launched outside a chat/run (e.g.
         // an ask_agent-spawned CLI session). Behind auth like everything

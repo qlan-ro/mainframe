@@ -16,6 +16,7 @@ vi.mock('@/lib/api/todos', () => ({
   updateTodo: vi.fn().mockResolvedValue(undefined),
   deleteTodo: vi.fn().mockResolvedValue(undefined),
   listAttachments: vi.fn().mockResolvedValue([]),
+  uploadAttachment: vi.fn().mockResolvedValue(undefined),
 }));
 
 const PROJECTS: Project[] = [
@@ -145,6 +146,29 @@ describe('TaskEditModal — long description', () => {
   });
 });
 
+describe('TaskEditModal — pasted images', () => {
+  it.each([
+    ['an existing task', TODO, 'task-1'],
+    ['a new task', null, 'new-task'],
+  ])('uploads an image pasted into the description of %s on save', async (_, todo, id) => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderModal({ todo, onClose });
+    if (!todo) await user.type(screen.getByTestId('tasks-edit-title'), 'With a picture');
+    const file = new File(['picture'], 'shot.png', { type: 'image/png' });
+    const clipboardData = { items: [{ type: file.type, getAsFile: () => file }] };
+    fireEvent.paste(screen.getByTestId('tasks-edit-body'), { clipboardData });
+    await screen.findByText('shot.png');
+    await user.click(screen.getByTestId('tasks-edit-save'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(todosApi.uploadAttachment).toHaveBeenCalledExactlyOnceWith(
+      31415,
+      id,
+      expect.objectContaining({ filename: 'shot.png', data: btoa('picture') }),
+    );
+  });
+});
+
 describe('TaskEditModal — leaving', () => {
   it('asks before it deletes the task, by name', async () => {
     const onClose = vi.fn();
@@ -223,6 +247,23 @@ describe('TaskEditModal — labels', () => {
     expect(labels()).toEqual(['UI', 'api', 'db']);
     await userEvent.keyboard('{Backspace}');
     expect(labels()).toEqual(['UI', 'api']);
+  });
+
+  it('saves typed labels that exist, and asks about one that doesn’t', async () => {
+    const onClose = vi.fn();
+    renderModal({ todo: { ...TODO, labels: ['ui'] }, allLabels: ['Backend', 'ui'], onClose });
+    await userEvent.type(field(), 'backend, api');
+    await userEvent.click(screen.getByTestId('tasks-edit-save'));
+    expect(screen.getByRole('alert')).toHaveTextContent('or clear the text.');
+    expect(field()).toHaveFocus();
+    expect(rows()).toContain("Create 'Backend', 'api'");
+    expect(todosApi.updateTodo).not.toHaveBeenCalled();
+
+    await userEvent.type(field(), '{Backspace>5}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(screen.getByTestId('tasks-edit-save'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(vi.mocked(todosApi.updateTodo).mock.calls[0]?.[2]).toMatchObject({ labels: ['ui', 'Backend'] });
   });
 
   it('closes the list with Escape and leaves the form open', async () => {

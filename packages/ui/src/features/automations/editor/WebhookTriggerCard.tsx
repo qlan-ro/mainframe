@@ -28,6 +28,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Copy, Globe, KeyRound } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
+import { useSaveValue } from '@/features/credentials/use-save-value';
 import { mfToast } from '@/lib/toast';
 import { useNow } from '@/lib/use-now';
 import { formatRelativeTime } from '@/features/sessions/view-model/relative-time';
@@ -215,6 +216,8 @@ export function WebhookTriggerCard({ trigger, onChange, automationId, testId }: 
   const saved = useAutomationsStore(selectAutomationById(automationId ?? null));
   const [registering, setRegistering] = useState(false);
   const [secret, setSecret] = useState<string | null>(null);
+  // The first registration saves a signing secret.
+  const { save, explain, consent } = useSaveValue();
   const registration = trigger.registration;
   const persisted = saved?.definition.triggers.some((t) => t.id === trigger.id) ?? false;
 
@@ -222,11 +225,11 @@ export function WebhookTriggerCard({ trigger, onChange, automationId, testId }: 
     if (!automationId || !persisted || registering) return;
     setRegistering(true);
     try {
-      const next = await gateway.registerWebhook(automationId, trigger.id);
+      const next = await save(() => gateway.registerWebhook(automationId, trigger.id));
       setSecret(revealedSecret(next));
       onChange({ ...trigger, registration: withoutSecret(next) });
     } catch (err) {
-      mfToast.error('Could not register the webhook', { description: errorMessage(err) });
+      mfToast.error('Could not register the webhook', { description: explain(err) });
     } finally {
       setRegistering(false);
     }
@@ -234,23 +237,29 @@ export function WebhookTriggerCard({ trigger, onChange, automationId, testId }: 
 
   if (!registration) {
     return (
-      <UnregisteredWebhook
-        testId={testId}
-        persisted={persisted}
-        registering={registering}
-        onRegister={() => void handleRegister()}
-      />
+      <>
+        <UnregisteredWebhook
+          testId={testId}
+          persisted={persisted}
+          registering={registering}
+          onRegister={() => void handleRegister()}
+        />
+        {consent}
+      </>
     );
   }
 
   return (
-    <RegisteredWebhook
-      testId={testId}
-      registration={registration}
-      secret={secret}
-      persisted={persisted}
-      registering={registering}
-      onReveal={() => void handleRegister()}
-    />
+    <>
+      <RegisteredWebhook
+        testId={testId}
+        registration={registration}
+        secret={secret}
+        persisted={persisted}
+        registering={registering}
+        onReveal={() => void handleRegister()}
+      />
+      {consent}
+    </>
   );
 }

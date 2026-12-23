@@ -21,6 +21,8 @@ export function listedMobileSessions(chats: Chat[], listedAutomationIds: Readonl
           ...item,
           custom: {
             ...item.custom,
+            // A proposal or a suggested hand-off waits like a permission request.
+            hasPending: item.custom.hasPending || chat.decisionWaiting === true,
             hiddenAutomationChat: chat.automationRunId != null && !listedAutomationIds.has(chat.id),
           },
         };

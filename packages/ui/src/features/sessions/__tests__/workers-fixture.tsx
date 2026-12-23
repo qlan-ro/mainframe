@@ -26,6 +26,8 @@ import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { setSessionNavigator } from '@/lib/session-nav';
 import { useLastSessionStore } from '@/store/last-session';
 import { useArrivingDraft } from '../new-thread/arriving-draft';
+import { useAwaySession } from '../new-thread/away-session';
+import { AwaySession } from '../new-thread/AwaySession';
 import { useColumnGuest } from '../new-thread/column-guest';
 import { useColumnGuests } from '../new-thread/use-column-guests';
 import { useNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
@@ -200,8 +202,10 @@ function Column() {
   const text = useAuiState((s) => s.composer.text);
   const open = useAuiState((s) => s.threadListItem?.remoteId);
   const guest = useColumnGuest();
+  const away = useAwaySession((s) => s.away);
   return (
     <>
+      {away && <AwaySession away={away} />}
       <output data-testid="on-screen">{guest ? guest.row : `${getActiveDaemon().id}/${open ?? 'draft'}`}</output>
       <input data-testid="message" value={text} onChange={(e) => composer.setText(e.target.value)} />
     </>

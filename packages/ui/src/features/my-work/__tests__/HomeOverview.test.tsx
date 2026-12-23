@@ -28,6 +28,7 @@ it('keeps personal items through edits, completion and the first sign-in, and pu
   await user.click(screen.getByRole('button', { name: 'Edit Check the plan' }));
   await user.clear(screen.getByRole('textbox', { name: 'Item title' }));
   await user.type(screen.getByRole('textbox', { name: 'Item title' }), 'Send the plan{Enter}');
+  expect(screen.getByRole('checkbox', { name: 'Complete Send the plan' })).toHaveFocus();
   await user.click(screen.getByRole('checkbox', { name: 'Complete Send the plan' }));
 
   await share({});
@@ -36,6 +37,7 @@ it('keeps personal items through edits, completion and the first sign-in, and pu
   expect(await screen.findByText('Nothing planned for today.')).toBeVisible();
   await share({});
   await user.click(screen.getByRole('button', { name: 'Remove Send the plan from Today' }));
+  expect(screen.getByRole('textbox', { name: 'New item for today' })).toHaveFocus();
   expect(screen.getByText('Nothing planned for today.')).toBeVisible();
 });
 
@@ -116,15 +118,17 @@ it('lists the newest artifacts of every project by name, and drops those of a pr
   ]);
 });
 
-it('lists a shared project until this worker has a page for it, and always offers to join another', async () => {
+it('shows Shared projects only while this worker has no page for one, with a way to join another', async () => {
+  const user = userEvent.setup();
   renderHome();
+  expect(screen.queryByRole('region', { name: 'Shared projects' })).toBeNull();
   await share({});
-  await userEvent.click(await screen.findByRole('button', { name: 'Northwind' }));
+  await user.click(await screen.findByRole('button', { name: 'Join with a link…' }));
+  expect(await screen.findByRole('dialog', { name: 'Join a shared project' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Cancel' }));
+  await user.click(screen.getByRole('button', { name: 'Northwind' }));
   await waitFor(() => expect(fake.openPage).toHaveBeenCalledWith('made'));
-  expect(screen.queryByRole('list', { name: 'Shared projects' })).toBeNull();
-  expect(screen.getByText('Your shared projects are in the sidebar.')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Join with a link…' }));
-  expect(await screen.findByRole('dialog')).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'Shared projects' })).toBeNull();
 });
 
 it('keeps the day and names unopened projects after the sign-in ends, and asks for a new one', async () => {

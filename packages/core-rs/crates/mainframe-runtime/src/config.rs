@@ -186,6 +186,8 @@ pub fn get_config() -> Result<MainframeConfig, ConfigError> {
 pub struct BootPaths {
     /// The merged `dataDir`: everything the daemon stores lives under it.
     pub data_dir: PathBuf,
+    /// Where `config.json` was read from.
+    pub config_dir: PathBuf,
     /// `<dataDir>/mainframe.db`.
     pub db_path: PathBuf,
     /// `<config dir>/mainframe.db`: where releases that ignored `dataDir` kept
@@ -203,6 +205,7 @@ pub fn boot_paths(config: &MainframeConfig, config_dir: &Path) -> BootPaths {
         db_path: data_dir.join("mainframe.db"),
         legacy_db_path: config_dir.join("mainframe.db"),
         log_dir: data_dir.join("logs"),
+        config_dir: config_dir.to_path_buf(),
         data_dir,
     }
 }

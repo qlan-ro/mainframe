@@ -20,22 +20,22 @@ export function LinkedIssues({ snapshot, api, issues, onChanged }: VersionProps)
     });
   }
   return (
-    <section aria-label="Linked issues">
-      <SectionHeader className="px-0">Linked issues</SectionHeader>
+    <section aria-label="Linked tasks">
+      <SectionHeader className="px-0">Linked tasks</SectionHeader>
       <ul className="divide-y divide-border">
         {issueIds.map((id) => (
           <li className="py-2 wrap-anywhere" key={id}>
-            {issues.find((issue) => issue.id === id)?.title ?? 'Unavailable issue'}
+            {issues.find((issue) => issue.id === id)?.title ?? 'Unavailable task'}
           </li>
         ))}
       </ul>
       {!!options.length && (
         <div className="flex items-center gap-2 pt-1">
           <Choice
-            label="Issue"
+            label="Task"
             testId="published-issue"
             className="flex-1"
-            placeholder="Select an issue"
+            placeholder="Select a task"
             options={options.map((issue) => ({ value: issue.id, label: issue.title }))}
             value={issueId}
             onChange={setSelected}
@@ -47,7 +47,7 @@ export function LinkedIssues({ snapshot, api, issues, onChanged }: VersionProps)
             disabled={action.busy || !issueId}
             onClick={link}
           >
-            Link issue
+            Link task
           </Button>
         </div>
       )}

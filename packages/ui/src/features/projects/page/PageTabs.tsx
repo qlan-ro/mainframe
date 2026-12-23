@@ -19,7 +19,7 @@ export function PageTabs({ pageId }: { pageId: string }) {
         value={covered ? '' : tab}
         onValueChange={(next) => choose(next as ViewTab)}
         activationMode="manual"
-        className="mr-1 ml-1 shrink-0 @max-[25rem]/trailing:hidden"
+        className="mr-1 ml-1 shrink-0 @max-[24rem]/trailing:hidden"
       >
         <TabsList aria-label="View" className="gap-px rounded-md p-0.5 group-data-horizontal/tabs:h-7">
           <TabsTrigger value="overview" data-testid="page-tab-overview" className="flex-none px-2.5">
@@ -36,7 +36,7 @@ export function PageTabs({ pageId }: { pageId: string }) {
           size="icon-sm"
           aria-label={`Show ${other}`}
           data-testid="page-tab-other"
-          className="hidden shrink-0 text-muted-foreground @max-[25rem]/trailing:inline-flex"
+          className="hidden shrink-0 text-muted-foreground @max-[24rem]/trailing:inline-flex"
           onClick={() => choose(other)}
         >
           <Icon />

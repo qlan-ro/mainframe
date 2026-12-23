@@ -1,6 +1,6 @@
 /** Every artifact of a project in one list: shared, private and archived. */
 import { useDeferredValue, useState } from 'react';
-import { FolderPlus, Files, Plus, SearchIcon, XIcon } from 'lucide-react';
+import { FolderPlus, Files, Plus, SearchIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
@@ -8,12 +8,14 @@ import { useNow } from '@/lib/use-now';
 import { ReadState } from '../published-artifacts/Fields';
 import { FolderDialog } from '../published-artifacts/FolderDialog';
 import type { useShelf } from '../published-artifacts/use-shelf';
-import type { LibraryAccess } from './library-access';
+import { type LibraryAccess, useWaitingForCloud } from './library-access';
+import { LibraryHeader } from './LibraryHeader';
 import { PrivateSection } from './PrivateSection';
 import { ArchivedSection, SharedSections } from './SharedSections';
 import type { DraftEntry, useDrafts } from './use-drafts';
 
 interface Props {
+  projectId: string;
   access: LibraryAccess | null;
   shelf: ReturnType<typeof useShelf>;
   drafts: ReturnType<typeof useDrafts>;
@@ -24,11 +26,10 @@ interface Props {
   onClose: () => void;
 }
 
-function ListHeader({ access, search, setSearch, onNewDraft, onChanged, onClose }: Props & SearchProps) {
+function ListHeader({ projectId, access, search, setSearch, onNewDraft, onChanged, onClose }: Props & SearchProps) {
   const [folder, setFolder] = useState(false);
   return (
-    <header className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
-      <h2 className="min-w-0 flex-1 truncate text-title font-semibold">Artifacts</h2>
+    <LibraryHeader projectId={projectId} onClose={onClose}>
       <InputGroup className="h-8 w-64 min-w-32 shrink">
         <InputGroupAddon>
           <SearchIcon className="size-3.5" aria-hidden />
@@ -59,17 +60,8 @@ function ListHeader({ access, search, setSearch, onNewDraft, onChanged, onClose 
         <Plus />
         New draft
       </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="Close artifacts"
-        data-testid="artifact-library-close"
-        onClick={onClose}
-      >
-        <XIcon />
-      </Button>
       {access && folder && <FolderDialog api={access.api} onChanged={onChanged} onClose={() => setFolder(false)} />}
-    </header>
+    </LibraryHeader>
   );
 }
 
@@ -126,6 +118,7 @@ export function LibraryList(props: Props) {
   const [search, setSearch] = useState('');
   const query = useDeferredValue(search.trim().toLowerCase());
   const now = useNow();
+  const waiting = useWaitingForCloud(props.projectId);
   const shared = access &&
     shelf.value && {
       api: access.api,
@@ -140,10 +133,15 @@ export function LibraryList(props: Props) {
   return (
     <>
       <ListHeader {...props} search={search} setSearch={setSearch} />
-      {isEmpty(props) ? (
+      {isEmpty(props) && !waiting ? (
         <EmptyLibrary onNewDraft={props.onNewDraft} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-auto px-2 py-4">
+          {waiting && (
+            <p role="status" className="px-2 text-sm text-muted-foreground">
+              {waiting}
+            </p>
+          )}
           {shared ? (
             <SharedSections {...shared} />
           ) : (

@@ -4,20 +4,27 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { DecodedDraftFile } from './draft-files';
 
-export function DirtyGuardBanner({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
+interface GuardProps {
+  /** What would be lost. */
+  children: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+export function DirtyGuardBanner({ children, onConfirm, onCancel }: GuardProps) {
   return (
     <div
       role="alert"
       data-testid="artifact-library-dirty-guard"
       className="flex flex-wrap items-center justify-between gap-2 border-b border-warning-border bg-warning-surface px-4 py-2 text-xs"
     >
-      <span className="font-medium text-foreground">You have unsaved edits. Discard them and continue?</span>
+      <span className="font-medium text-foreground">{children}</span>
       <div className="flex items-center gap-2">
         <Button size="xs" variant="outline" data-testid="artifact-library-dirty-stay" onClick={onCancel}>
           Keep editing
         </Button>
         <Button size="xs" variant="destructive" data-testid="artifact-library-dirty-discard" onClick={onConfirm}>
-          Discard edits
+          Discard
         </Button>
       </div>
     </div>
@@ -64,7 +71,7 @@ export function EditorPanel({
         <FileIcon className="size-6 text-muted-foreground" aria-hidden />
         <p className="text-sm font-medium text-foreground">Binary file is read-only</p>
         <p className="text-xs text-muted-foreground">
-          {path} cannot be edited as text. Switch to a text file in this bundle to make edits.
+          {path} cannot be edited as text. Switch to a text file to make edits.
         </p>
       </div>
     );

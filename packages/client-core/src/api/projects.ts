@@ -7,6 +7,8 @@ import { describeHttpFailure } from './http-failure';
 import type { createHttpClient } from './http';
 import type { ClientFetch } from './http-port';
 
+type CloudLink = { cloudProjectId: string | null };
+
 export function createProjectsApi(
   http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'authHeaders' | 'request' | 'requestNoContent'>,
   fetchRaw: ClientFetch,
@@ -71,5 +73,24 @@ export function createProjectsApi(
   const setProjectFolders = (port: number, projectId: string, folders: string[]): Promise<string[]> =>
     http.request<string[]>('PUT', foldersUrl(port, projectId), { folders });
 
-  return { getProjects, removeProject, createProject, createNamedProject, getProjectFolders, setProjectFolders };
+  const linkUrl = (port: number, projectId: string) =>
+    `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/cloud-link`;
+
+  /** The shared project this one is a copy of, as a desktop last told the worker. */
+  const getCloudLink = (port: number, projectId: string): Promise<CloudLink> =>
+    http.request<CloudLink>('GET', linkUrl(port, projectId));
+
+  const setCloudLink = (port: number, projectId: string, cloudProjectId: string): Promise<CloudLink> =>
+    http.request<CloudLink>('PUT', linkUrl(port, projectId), { cloudProjectId });
+
+  return {
+    getProjects,
+    removeProject,
+    createProject,
+    createNamedProject,
+    getProjectFolders,
+    setProjectFolders,
+    getCloudLink,
+    setCloudLink,
+  };
 }

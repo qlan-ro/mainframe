@@ -1,5 +1,9 @@
 use super::*;
+use crate::credentials::CredentialService;
+use crate::orchestration_deps::OrchestrationParts;
+use crate::own_files::OwnFiles;
 use mainframe_automations::AutomationsEngine;
+use mainframe_automations::credentials::build_credential_store;
 use mainframe_chat::chat_manager::ChatManager;
 use resources::Resources;
 
@@ -18,9 +22,10 @@ pub(super) async fn assemble(
     let ws_clients = attach_viewers(&chats, &facade);
     chats.recover_stale_working_state();
     chats.sweep_unreferenced_fork_snapshots().await;
-    let orchestration = orchestration(&bound, &resources, &chats);
+    let credentials = credentials(&bound).await;
+    let orchestration = orchestration(&bound, &resources, &chats, &credentials);
     let orchestration_events = orchestration.spawn_event_loop();
-    let automations = automations(&bound, &resources, &chats).await;
+    let automations = automations(&bound, &resources, &chats, &credentials).await;
     let plugins = plugins(&bound, &resources, &automations).await;
     let builder = context_builder(&bound, &resources)
         .ws_clients(ws_clients)
@@ -28,6 +33,7 @@ pub(super) async fn assemble(
         .chat_manager(chats)
         .orchestration(orchestration)
         .automations(automations)
+        .credentials(credentials)
         .plugin_manager(plugins)
         .quota(quota.clone());
     let ctx = Arc::new(builder.build()?);
@@ -48,6 +54,7 @@ fn orchestration(
     bound: &BoundBootstrap,
     r: &Resources,
     chats: &Arc<ChatManager>,
+    credentials: &Arc<CredentialService>,
 ) -> Arc<mainframe_orchestration::OrchestrationService> {
     let input = &bound.input;
     let service = build_orchestration(
@@ -55,8 +62,12 @@ fn orchestration(
         bound.db.clone(),
         r.adapters.clone(),
         r.broadcast.clone(),
-        &input.version,
-        input.config.port,
+        OrchestrationParts {
+            version: &input.version,
+            daemon_port: input.config.port,
+            own_files: own_files(bound),
+            credentials: Some(credentials.clone()),
+        },
     );
     crate::wiring::computer::attach(
         &service,
@@ -134,10 +145,22 @@ fn chats(
     })
 }
 
+async fn credentials(bound: &BoundBootstrap) -> Arc<CredentialService> {
+    let data_dir = &bound.input.paths.data_dir;
+    let store = build_credential_store(data_dir).await;
+    CredentialService::start(bound.db.clone(), store, data_dir).await
+}
+
+fn own_files(bound: &BoundBootstrap) -> OwnFiles {
+    let paths = &bound.input.paths;
+    OwnFiles::new([&paths.data_dir, &paths.config_dir].map(Clone::clone))
+}
+
 async fn automations(
     bound: &BoundBootstrap,
     r: &Resources,
     chats: &Arc<ChatManager>,
+    credentials: &CredentialService,
 ) -> Option<Arc<AutomationsEngine>> {
     let engine = build_automations_engine(
         bound.db.clone(),
@@ -145,7 +168,8 @@ async fn automations(
         r.broadcast.clone(),
         r.services.push.clone(),
         GitFactory,
-        &bound.input.paths.data_dir,
+        credentials.for_automations(),
+        own_files(bound),
     )
     .await;
     if let Some(engine) = &engine
@@ -191,6 +215,7 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
     let input = &bound.input;
     let lsp = LspRegistry::new().with_resolved_path(input.resolved_path.clone());
     AppCtx::builder(bound.db.clone(), input.paths.data_dir.clone())
+        .config_dir(input.paths.config_dir.clone())
         .git(GitFactory)
         .services(r.services.clone())
         .broadcast(r.broadcast.clone())

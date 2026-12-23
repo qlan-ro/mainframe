@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { rememberMembers } from '../cloud/known';
+import { transientCloudFailure } from '../cloud/transient';
 import { formatCloudError } from './cloud-errors';
 import { IssueCreateDialog } from './IssueCreateDialog';
 import { IssueDetailDialog } from './IssueDetailDialog';
@@ -54,8 +55,8 @@ function ProjectIssuesScoped({
         setMembers(list);
         rememberMembers(project.membershipId, list);
       },
-      () => {
-        if (active) setMembers([]);
+      (error) => {
+        if (active && !transientCloudFailure(error)) setMembers([]);
       },
     );
     return () => {
@@ -78,7 +79,7 @@ function ProjectIssuesScoped({
       },
       (err) => {
         if (active)
-          setFetched({ id: selectedId, issue: null, error: formatCloudError(err, 'This issue is unavailable.') });
+          setFetched({ id: selectedId, issue: null, error: formatCloudError(err, 'This task is unavailable.') });
       },
     );
     return () => {
@@ -111,7 +112,7 @@ function ProjectIssuesScoped({
         onOpenChange={(next) => {
           if (!next) {
             onIssueClose?.();
-            setSelection({ openProp: openIssueId, id: null });
+            setSelection({ openProp: onIssueClose ? undefined : openIssueId, id: null });
             setFetched(null);
           }
         }}

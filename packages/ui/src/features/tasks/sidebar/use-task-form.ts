@@ -1,21 +1,22 @@
 /**
  * Form state for the task edit modal.
  *
- * Create and edit differ in one place only: a new todo has nowhere to upload
- * attachments to, so they queue in `pending` and flush right after `create`
- * resolves with an id.
+ * Images pasted into the description queue in `pending` and upload on save, as
+ * does every image of a new todo, which has nowhere to upload to before then.
  */
-import { useState, type ClipboardEvent, type FormEvent } from 'react';
+import { useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { mfToast } from '@/lib/toast';
 import { uploadAttachment, type Todo, type TodoPriority, type TodoStatus, type TodoType } from '@/lib/api/todos';
 import { confirmDeleteTask } from '../confirm-delete-task';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
+import { withTypedLabels } from './label-options';
 import { readBase64, rejectFile, type PendingAttachment } from './use-task-attachments';
 
 interface Options {
   port: number;
   projectId: string;
   todo?: Todo | null;
+  allLabels: readonly string[];
   onClose: () => void;
 }
 
@@ -46,11 +47,11 @@ const fieldsOf = (todo?: Todo | null): TaskFields => ({
   dependencies: todo?.dependencies ?? [],
 });
 
-const toInput = ({ labelList, labelDraft: _, ...fields }: TaskFields) => ({
+const toInput = ({ labelList, labelDraft: _, ...fields }: TaskFields, labels = labelList) => ({
   ...fields,
   title: fields.title.trim(),
   body: fields.body.trim(),
-  labels: labelList,
+  labels,
   assignees: fields.assignees
     .split(',')
     .map((a) => a.trim())
@@ -84,11 +85,13 @@ function usePendingAttachments() {
   return { pending, setPending, attachErr, setAttachErr, attachPasted };
 }
 
-export function useTaskForm({ port, projectId, todo, onClose }: Options) {
+export function useTaskForm({ port, projectId, todo, allLabels, onClose }: Options) {
   const { create, update, remove } = useTodosStore();
   const [initial] = useState(() => fieldsOf(todo));
   const [fields, setFields] = useState(initial);
   const [saving, setSaving] = useState(false);
+  const [unknownLabel, setUnknownLabel] = useState('');
+  const labelInput = useRef<HTMLInputElement>(null);
   const attachments = usePendingAttachments();
   const { pending } = attachments;
 
@@ -99,14 +102,17 @@ export function useTaskForm({ port, projectId, todo, onClose }: Options) {
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!fields.title.trim() || saving) return;
+    const labels = withTypedLabels(fields.labelDraft, allLabels, fields.labelList);
+    if (!labels) {
+      setUnknownLabel(fields.labelDraft);
+      labelInput.current?.focus();
+      return;
+    }
     setSaving(true);
     try {
-      if (todo) {
-        await update(port, todo.id, toInput(fields), projectId);
-      } else {
-        const created = await create(port, toInput(fields), projectId);
-        await Promise.all(pending.map(({ id: _, ...file }) => uploadAttachment(port, created.id, file)));
-      }
+      if (todo) await update(port, todo.id, toInput(fields, labels), projectId);
+      const { id } = todo ?? (await create(port, toInput(fields, labels), projectId));
+      await Promise.all(pending.map(({ id: _, ...file }) => uploadAttachment(port, id, file)));
       onClose();
     } catch (err) {
       console.warn('[tasks] save task failed', err);
@@ -122,5 +128,6 @@ export function useTaskForm({ port, projectId, todo, onClose }: Options) {
   }
 
   const changed = pending.length > 0 || JSON.stringify(fields) !== JSON.stringify(initial);
-  return { ...attachments, fields, set, changed, saving, submit, destroy };
+  const askLabel = unknownLabel !== '' && unknownLabel === fields.labelDraft;
+  return { ...attachments, fields, set, askLabel, labelInput, changed, saving, submit, destroy };
 }

@@ -58,6 +58,7 @@ vi.mock('../../projects/page/shared-library', () => ({
 const shared = vi.hoisted(() => ({ work: null as object | null, refresh: vi.fn() }));
 
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
+import { SharedTaskDialog } from '../shared/SharedTaskDialog';
 import { TasksBoard } from '../TasksBoard';
 import { useTasksModal } from '../use-tasks-modal';
 import { NO_FILTERS, type TodoFilters } from '../todos-filters';
@@ -96,6 +97,7 @@ function renderBoard(projectIds: string[]) {
   return render(
     <TooltipProvider>
       <TasksBoard port={31415} projectIds={projectIds} onStartSession={vi.fn()} />
+      <SharedTaskDialog />
       <ConfirmDialogHost />
     </TooltipProvider>,
   );
@@ -108,6 +110,7 @@ beforeEach(() => {
   mockError = null;
   mockFilters = NO_FILTERS;
   shared.work = null;
+  useTasksModal.setState({ edit: null, shared: null });
 });
 
 describe('TasksBoard — loading', () => {
@@ -264,7 +267,8 @@ describe('TasksBoard — project filter and shared tasks', () => {
     const updateIssue = vi.fn().mockResolvedValue(sampleIssue);
     const signal = new AbortController().signal;
     const account = { api: createMockCloudApi({ updateIssue }), profile: jamesMember, signal, transport: vi.fn() };
-    shared.work = { account, failed: false, snapshot: { projects: [ownerProject], issues: [sampleIssue] } };
+    const snapshot = { projects: [ownerProject], issues: [sampleIssue] };
+    shared.work = { account, failed: false, snapshot, open: snapshot };
     return updateIssue;
   }
 

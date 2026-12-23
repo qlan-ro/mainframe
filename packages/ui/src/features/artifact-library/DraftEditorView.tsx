@@ -12,9 +12,9 @@ import { DraftMenu } from './DraftMenu';
 import { EditorPanel } from './DraftParts';
 import { DraftPreview } from './DraftPreview';
 import type { DraftSource } from './draft-source';
-import type { LibraryAccess } from './library-access';
+import { PROJECT_AWAY, type LibraryAccess } from './library-access';
 import type { PageRun } from './RunningPage';
-import { PublishDraft } from './PublishDraft';
+import { PublishButton, PublishDraft } from './PublishDraft';
 import { StaleConflictBanner } from './StaleConflictBanner';
 import { type DraftEditor, type PendingEdits, useDraftEditor } from './use-draft-editor';
 import { InteractiveToggle, useInteractive } from './use-interactive';
@@ -33,6 +33,8 @@ interface Props {
   /** The worker's revision, when it is newer than `draft`. */
   newer?: ArtifactDraftSummary;
   access: LibraryAccess | null;
+  /** Why this project can't publish, for the greyed button. */
+  publishBlock?: string;
   initialEdits?: PendingEdits;
   initialView: DraftViewName;
   onEditsChange: (edits: PendingEdits | null) => void;
@@ -158,14 +160,17 @@ export function DraftEditorView(props: Props) {
       >
         {view === 'preview' && <InteractiveToggle {...running} />}
         {(view === 'edit' || editor.dirty) && <SaveActions editor={editor} />}
-        {access && available(draft, access) && (
+        {access && available(draft, access) ? (
           <PublishDraft
             access={access}
             source={source}
             draft={draft}
             disabled={editor.dirty}
+            block={props.publishBlock}
             onUpdate={props.onUpdated}
           />
+        ) : (
+          <PublishButton disabled hint={props.publishBlock ?? PROJECT_AWAY} />
         )}
         <DraftMenu source={source} draft={draft} onDiscarded={props.onDiscarded} />
       </ArtifactBar>

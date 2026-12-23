@@ -5,7 +5,7 @@ import { WorkerProviderRow } from '../daemon/WorkerProviderRow';
 import { WorkerSignInPanel } from '../daemon/WorkerSignInPanel';
 import { acceptSignIn, continueWithout, runSetup, type SetupRun } from './run-setup';
 import { setupName, type WorkerSetup } from './setups';
-import { providerNames } from './step-text';
+import { providerNames, setupSummary } from './step-text';
 import { StepList } from './StepList';
 import { workerRef } from './steps';
 
@@ -60,16 +60,17 @@ function SigningIn({ setup, run, close }: Omit<Props, 'edit'>) {
 }
 
 function Failure({ setup, run, close, edit }: Props & { run: Extract<SetupRun, { state: 'failed' }> }) {
-  const { message, without } = run;
+  const { message, without, address } = run;
   return (
     <>
       <StepList
         setup={setup}
         run={run}
         detail={
-          <p role="alert" className="text-sm wrap-anywhere text-fail">
-            {message}
-          </p>
+          <div role="alert" className="grid gap-1 text-sm wrap-anywhere">
+            <p className="text-fail">{message}</p>
+            {address && <p className="font-mono text-xs text-muted-foreground">{address}</p>}
+          </div>
         }
       />
       <DialogFooter>
@@ -107,11 +108,7 @@ export function SetupPage(props: Props) {
     <>
       <DialogHeader>
         <DialogTitle>Setting up {name}</DialogTitle>
-        <DialogDescription>
-          {setup.target
-            ? 'This can take a few minutes. You can close this and finish later.'
-            : `Registering it with ${setup.project?.name}.`}
-        </DialogDescription>
+        <DialogDescription>{setupSummary(setup)}</DialogDescription>
       </DialogHeader>
       {run?.state === 'waiting' ? (
         <SigningIn setup={setup} run={run} close={close} />

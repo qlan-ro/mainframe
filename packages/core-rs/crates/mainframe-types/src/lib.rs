@@ -30,6 +30,7 @@ pub mod compaction;
 pub mod computer;
 pub mod content;
 pub mod context;
+pub mod credential;
 pub mod device;
 pub mod display;
 pub mod events;

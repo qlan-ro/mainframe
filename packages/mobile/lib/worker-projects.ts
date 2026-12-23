@@ -106,10 +106,23 @@ export async function workerHasChat(server: Server, chatId: string, signal: Abor
   }
 }
 
-/** The id a move link names this worker by. */
+/** The id a push or a move link names this worker by, kept so a push finds its worker without asking. */
 export async function workerIdentity(server: Server, signal: AbortSignal): Promise<string> {
   const { http } = await ownWorker(server, signal);
-  return (await createSessionMovesApi(http, 0).identity()).id;
+  const { id } = await createSessionMovesApi(http, 0).identity();
+  if (server.workerId !== id) useServersStore.getState().setWorkerId(server.id, id);
+  return id;
+}
+
+/** The shared project a desktop said this one is a copy of. An older worker can't say. */
+export async function cloudProjectOf(server: Server, projectId: string): Promise<string | null> {
+  const { http, fetchChecked } = await ownWorker(server, new AbortController().signal);
+  try {
+    return (await createProjectsApi(http, fetchChecked).getCloudLink(0, projectId)).cloudProjectId;
+  } catch (error) {
+    if (directoryDenied(error)) return null;
+    throw error;
+  }
 }
 
 export function pairingRejected(error: unknown) {
@@ -159,7 +172,7 @@ async function listSessions(http: WorkerHttp['http']): Promise<Conversation[]> {
   }));
 }
 
-/** A coordinator's proposal waits for an answer in its chat. An older worker has none. */
+/** A coordinator's proposal waits for an answer in its chat. The session list says so for the chats it holds. */
 async function hasOpenProposal(api: BotsApi, projectId: string, { kind, chatId }: Conversation) {
   if (kind !== 'coordinator') return false;
   const proposals = await api.handoffs(0, projectId, chatId).catch(() => []);
@@ -171,9 +184,9 @@ async function listBots(api: BotsApi, projectId: string, sessions: Conversation[
   const conversations = bots.flatMap((bot) => botConversation(projectId, bot));
   return Promise.all(
     conversations.map(async (conversation): Promise<Conversation> => {
-      const waits = await hasOpenProposal(api, projectId, conversation);
-      const status = waits ? 'needs-you' : sessions.find(({ chatId }) => chatId === conversation.chatId)?.status;
-      return { ...conversation, status: status ?? 'idle' } as Conversation;
+      const listed = sessions.find(({ chatId }) => chatId === conversation.chatId)?.status;
+      const waits = !listed && (await hasOpenProposal(api, projectId, conversation));
+      return { ...conversation, status: listed ?? (waits ? 'needs-you' : 'idle') } as Conversation;
     }),
   );
 }

@@ -1,5 +1,5 @@
 /** A project's artifacts: the list, and one of them open over it. */
-import { type Ref, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { ArtifactPage } from '../published-artifacts/ArtifactPage';
@@ -12,7 +12,7 @@ import { DirtyGuardBanner } from './DraftParts';
 import type { DraftSource } from './draft-source';
 import { dropKeptEdits } from './kept-edits';
 import { LibraryList } from './LibraryList';
-import { startDraft, useLibraryAccess } from './library-access';
+import { startDraft, useLibraryAccess, usePublishBlock, useWaitingForCloud } from './library-access';
 import { type DraftEntry, useDrafts } from './use-drafts';
 
 export interface ArtifactLibraryProps {
@@ -42,7 +42,7 @@ function firstPage(props: ArtifactLibraryProps, { sources }: Drafts): Page | nul
   return { kind: 'draft', source, draftId: initialDraftId };
 }
 
-/** Leaving a draft with unsaved edits waits for the person's answer. */
+/** Leaving unsaved edits or an unsent comment waits for the person's answer. */
 function usePages(props: ArtifactLibraryProps, drafts: Drafts) {
   const [page, setPage] = useState(() => firstPage(props, drafts));
   const [dirty, setDirty] = useState(false);
@@ -76,9 +76,10 @@ function usePages(props: ArtifactLibraryProps, drafts: Drafts) {
 function useLibrary(props: ArtifactLibraryProps) {
   const { projectId, onChanged } = props;
   const drafts = useDrafts(projectId);
-  const access = useLibraryAccess(projectId);
-  const shelf = useShelf(access);
+  const { access, open } = useLibraryAccess(projectId);
+  const publishBlock = usePublishBlock(projectId);
   const pages = usePages(props, drafts);
+  const shelf = useShelf(pages.page ? open : access);
   const changed = () => {
     drafts.reload();
     shelf.reload();
@@ -90,7 +91,7 @@ function useLibrary(props: ArtifactLibraryProps) {
   };
   const openDraft = ({ source, draft }: DraftEntry, view?: DraftViewName) =>
     pages.request({ kind: 'draft', source, draftId: draft.id, title: draft.title, view });
-  return { drafts, access, shelf, pages, changed, openNew, openDraft };
+  return { drafts, access, open, publishBlock, shelf, pages, changed, openNew, openDraft };
 }
 
 type Library = ReturnType<typeof useLibrary>;
@@ -104,7 +105,8 @@ function SharedPage({
   page: Page & { kind: 'shared' };
   projectId: string;
 }) {
-  const { access, shelf, drafts, pages } = library;
+  const { open: access, shelf, drafts, pages } = library;
+  const waiting = useWaitingForCloud(projectId);
   const { artifactId, version } = page;
   const mine = drafts.drafts.find(({ draft }) => draft.base?.artifactId === artifactId);
   const nav = { onBack: () => pages.request(null), onClose: () => pages.request('close') };
@@ -113,7 +115,7 @@ function SharedPage({
       <>
         <ArtifactBar title="Artifact" {...nav} />
         <p role="status" className="p-4 text-sm text-muted-foreground">
-          Project access is required to open this artifact.
+          {waiting ?? 'Project access is required to open this artifact.'}
         </p>
       </>
     );
@@ -123,7 +125,7 @@ function SharedPage({
   }
   return (
     <ArtifactPage
-      key={access.project.membershipId + artifactId}
+      key={JSON.stringify([access.project.membershipId, artifactId, version])}
       {...nav}
       api={access.api}
       previews={drafts.sources[0]!.previews}
@@ -134,7 +136,8 @@ function SharedPage({
       members={shelf.members ?? []}
       membershipId={access.project.membershipId}
       hasDraft={!!mine}
-      onVersion={(next) => pages.go({ kind: 'shared', artifactId, version: next })}
+      onVersion={(next) => pages.request({ kind: 'shared', artifactId, version: next })}
+      onDirtyChange={pages.setDirty}
       onEdit={edit}
       onChanged={library.changed}
     />
@@ -142,9 +145,7 @@ function SharedPage({
 }
 
 function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library: Library; page: Page }) {
-  const { access, drafts, pages } = library;
-  const { setDirty } = pages;
-  const dirtyChanged = useCallback((dirty: boolean) => setDirty(dirty), [setDirty]);
+  const { open, drafts, pages } = library;
   if (page.kind === 'shared') return <SharedPage library={library} page={page} projectId={props.projectId} />;
   if (page.kind === 'new')
     return (
@@ -162,12 +163,13 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       draftId={page.draftId}
       title={page.title}
       initialView={page.view}
-      access={access}
+      access={open}
+      publishBlock={library.publishBlock}
       visible={drafts.visible}
       listed={
         drafts.drafts.find((d) => d.source.workerId === page.source.workerId && d.draft.id === page.draftId)?.draft
       }
-      onDirtyChange={dirtyChanged}
+      onDirtyChange={pages.setDirty}
       onChanged={library.changed}
       onDiscarded={() => {
         dropKeptEdits(page.source, page.draftId);
@@ -191,10 +193,17 @@ export function ArtifactLibrary(props: ArtifactLibraryProps) {
       data-testid="artifact-library"
       className="@container/artifact flex h-full min-h-0 min-w-0 flex-col bg-background text-foreground"
     >
-      {pages.asking && <DirtyGuardBanner onConfirm={pages.leave} onCancel={pages.stay} />}
+      {pages.asking && (
+        <DirtyGuardBanner onConfirm={pages.leave} onCancel={pages.stay}>
+          {page?.kind === 'shared'
+            ? 'Your comment isn’t posted yet. Discard it and continue?'
+            : 'You have unsaved edits. Discard them and continue?'}
+        </DirtyGuardBanner>
+      )}
       {/* Kept mounted so going back finds the same search and scroll position. */}
       <div hidden={page !== null} className="flex min-h-0 flex-1 flex-col">
         <LibraryList
+          projectId={props.projectId}
           access={access}
           shelf={shelf}
           drafts={drafts}

@@ -61,7 +61,7 @@ async function publishThenLoseLink(user: ReturnType<typeof userEvent.setup>) {
   markArtifactPublishedMock.mockRejectedValueOnce(new Error('Daemon offline'));
   const view = renderPublish(fixture, first.access);
   await user.click(screen.getByTestId('draft-publish'));
-  await screen.findByLabelText('Destination');
+  await screen.findByLabelText('Folder');
   await user.click(screen.getByTestId('published-submit'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Version 1 is published');
   return { ...first, ...view };
@@ -110,7 +110,7 @@ describe('PublishDraft link recovery', () => {
     });
     expect(posts).toHaveLength(1);
     expect(reloaded.posts).toHaveLength(0);
-    expect(screen.queryByText('Review publication')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Publish' })).toBeNull();
     expect(toast.success).toHaveBeenCalled();
   });
 
@@ -127,7 +127,7 @@ describe('PublishDraft link recovery', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(markArtifactPublishedMock).toHaveBeenCalledTimes(1);
     await user.click(screen.getByTestId('draft-publish'));
-    expect(await screen.findByText('Review publication')).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Publish' })).toBeVisible();
   });
 
   it('keeps the receipt when the worker refuses the link as stale', async () => {
@@ -191,7 +191,7 @@ describe('PublishDraft after an answer that never came', () => {
     shared.lose(where);
     const view = renderPublish(fixture, shared.access());
     await user.click(screen.getByTestId('draft-publish'));
-    await screen.findByLabelText('Destination');
+    await screen.findByLabelText('Folder');
     await user.type(screen.getByTestId('published-note'), 'Ready');
     await user.click(screen.getByTestId('published-submit'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost');
@@ -213,7 +213,7 @@ describe('PublishDraft after an answer that never came', () => {
       <Publish access={shared.access(create)} source={source} draft={draft} disabled={false} onUpdate={onUpdate} />,
     );
     await user.click(screen.getByTestId('draft-publish'));
-    await screen.findByLabelText('Destination');
+    await screen.findByLabelText('Folder');
     return onUpdate;
   }
 
@@ -222,7 +222,7 @@ describe('PublishDraft after an answer that never came', () => {
     await loseAnswer(user, 'on the way back');
     const onUpdate = await review(user, fixture, restarted);
     expect(screen.getByTestId('published-note')).toHaveValue('Ready');
-    await user.click(screen.getByRole('button', { name: 'Retry publication' }));
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(onUpdate).toHaveBeenCalled());
     expect(shared.published()).toEqual([fixture.files]);
   });
