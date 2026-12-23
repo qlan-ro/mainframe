@@ -25,7 +25,7 @@ export function ConversationTitleButton({ title }: { title: ConversationTitle })
     >
       {projectName && (
         <>
-          <FadeLabel className="max-w-1/3 shrink-0 font-normal text-muted-foreground @max-[26rem]/trailing:hidden">
+          <FadeLabel className="max-w-[25cqi] shrink-0 font-normal text-muted-foreground @max-[26rem]/trailing:hidden">
             {projectName}
           </FadeLabel>
           <span aria-hidden className="font-normal text-muted-foreground @max-[26rem]/trailing:hidden">

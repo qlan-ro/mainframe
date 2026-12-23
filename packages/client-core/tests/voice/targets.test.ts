@@ -243,6 +243,24 @@ describe('the shared bot target', () => {
     ]);
   });
 
+  it('leaves the answer to a typed message unread', async () => {
+    const { target, show } = bot([]);
+    await target.audience();
+    await target.send('hi', 'k1');
+    await target.send('status?', 'k2');
+    const events = show([
+      row(0, 'user', 'hi'),
+      row(1, 'assistant', 'Hello.'),
+      row(2, 'user', 'typed'),
+      row(3, 'tool', 'Read'),
+      row(4, 'assistant', 'Typed answer.'),
+    ]);
+    expect(repliesOf(events).map(({ text: said }) => said)).toEqual(['Hello.']);
+    expect(events).toContainEqual({ type: 'activity', running: false, steps: 0 });
+    const later = show([row(0, 'user', 'typed'), row(1, 'user', 'status?'), row(2, 'assistant', 'Fine.')]);
+    expect(repliesOf(later)).toEqual([{ id: '2', sentKey: 'k2', text: 'Fine.', done: true }]);
+  });
+
   it('does not send before the conversation is known', async () => {
     const { target, sent } = bot(null);
     await target.audience();

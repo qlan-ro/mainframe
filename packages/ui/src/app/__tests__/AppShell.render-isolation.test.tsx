@@ -61,6 +61,9 @@ vi.mock('../../features/sessions/new-thread/use-column-guests', () => ({
 vi.mock('../../features/sessions/runtime/use-worker-index', () => ({
   useWorkerIndex: () => useChurn('useWorkerIndex'),
 }));
+vi.mock('../../features/projects/coordinator-sync', () => ({
+  useCoordinatorSync: () => useChurn('useCoordinatorSync'),
+}));
 vi.mock('../../features/sessions/new-thread/arriving-draft', () => ({
   useArrivingDraft: () => useChurn('useArrivingDraft'),
 }));

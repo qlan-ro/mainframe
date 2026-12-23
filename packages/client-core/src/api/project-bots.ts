@@ -2,7 +2,6 @@ import type {
   BotDirectory,
   BotEditUpdate,
   BotSkill,
-  BotSettingsUpdate,
   ConsultDraftChoice,
   ConsultRequest,
   CoordinatorReplacement,
@@ -34,8 +33,6 @@ export function createProjectBotsApi(http: Pick<ReturnType<typeof createHttpClie
       http.request<BotSkill[]>('GET', `${directory(port, project)}/skills?adapterId=${encodeURIComponent(adapterId)}`),
     save: (port: number, project: string, input: ProjectInstructions) =>
       http.request<BotDirectory>('PUT', `${directory(port, project)}/instructions`, input),
-    saveSettings: (port: number, project: string, bot: string, input: BotSettingsUpdate) =>
-      http.request<ProjectBot>('PUT', `${recipient(port, project, bot)}/settings`, input),
     edit: (port: number, project: string, bot: string, input: BotEditUpdate) =>
       http.request<ProjectBot>('PUT', recipient(port, project, bot), input),
     remove: (port: number, project: string, bot: string) =>

@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react';
-import { EyeIcon, Split } from 'lucide-react';
+import { Split } from 'lucide-react';
 import type { CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
 import { Spinner } from '@/components/ui/spinner';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { GuestHeader } from '../chat/thread/GuestHeader';
 import { TRANSCRIPT_WIDTH_VAR } from '../chat/thread/TranscriptWidthHandle';
+import { ActionIcon } from '../session-actions/ActionIcon';
 import { DeviceNotice, FollowNotice } from './FollowNotice';
 import { SharedTranscript } from './SharedTranscript';
 import type { FollowPort, SharedFrame } from './types';
@@ -15,6 +16,8 @@ import { useFollowSession } from './use-follow-session';
 export interface SharedSessionViewProps {
   port: FollowPort;
   share: CloudShare;
+  /** The local copy of the project it is shared in. */
+  projectId: string;
   /** The sharer's name, once the project's members are known. */
   owner?: string;
   /** Opens the private fork this person already made of the session. */
@@ -23,51 +26,47 @@ export interface SharedSessionViewProps {
 
 type Follow = ReturnType<typeof useFollowSession>;
 
-function forkHint({ canFork, forking, writing }: Follow) {
-  if (forking) return '';
-  if (!canFork) return 'You can fork once the first reply is finished';
-  return writing ? 'Copies everything up to the last finished reply' : 'Continue from here in your own session';
+function ForkAction({ follow }: { follow: Follow }) {
+  const { frame, forking, canFork, writing } = follow;
+  let reason: string | undefined;
+  if (forking) reason = 'Forking…';
+  else if (!frame) reason = 'You can fork once the conversation is open';
+  else if (!canFork) reason = 'You can fork once the first reply is finished';
+  return (
+    <ActionIcon
+      label="Fork privately"
+      reason={reason}
+      hint={writing ? 'Fork privately. Copies everything up to the last finished reply' : undefined}
+      testId="shared-session-fork"
+      onClick={() => void follow.fork()}
+    >
+      <Split className="rotate-90" />
+    </ActionIcon>
+  );
 }
 
-function Header({ follow, owner }: { follow: Follow; owner?: string }) {
+function Header({ follow, owner, projectId }: { follow: Follow; owner?: string; projectId: string }) {
   const { frame, absence } = follow;
   const over = absence === 'ended' || absence === 'removed';
+  const access = owner ? `Shared by ${owner} · Read-only` : 'Read-only';
   return (
-    <header className="@container flex min-h-12 shrink-0 items-center gap-3 border-b border-(--pane-line) px-4 py-2">
-      <EyeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <div className="min-w-0 flex-1">
-        <h2 className="truncate text-body font-medium" data-testid="shared-session-title">
-          {frame ? frame.title || 'Untitled session' : 'Shared session'}
-        </h2>
-        <p className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
-          <span className="truncate">
-            {over ? 'No longer available' : owner ? `Shared by ${owner} · Read-only` : 'Read-only'}
-          </span>
-          {frame && (
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-live" data-testid="shared-session-live">
-              <span className="size-1.5 rounded-full bg-live" aria-hidden="true" />
-              Live
-            </span>
-          )}
-        </p>
-      </div>
+    <GuestHeader
+      kind="session"
+      projectId={projectId}
+      name={frame ? frame.title || 'Untitled session' : 'Shared session'}
+      note={over ? 'No longer available' : access}
+    >
       {frame && (
-        <Hint label={forkHint(follow)}>
-          <span className="shrink-0">
-            <Button
-              size="sm"
-              variant="outline"
-              data-testid="shared-session-fork"
-              disabled={!follow.canFork}
-              onClick={() => void follow.fork()}
-            >
-              <Split className="rotate-90" />
-              <span className="@max-md:sr-only">{follow.forking ? 'Forking…' : 'Fork privately'}</span>
-            </Button>
-          </span>
-        </Hint>
+        <span
+          className="inline-flex shrink-0 items-center gap-1.5 px-1 text-meta text-live"
+          data-testid="shared-session-live"
+        >
+          <span className="size-1.5 rounded-full bg-live" aria-hidden="true" />
+          Live
+        </span>
       )}
-    </header>
+      {!over && <ForkAction follow={follow} />}
+    </GuestHeader>
   );
 }
 
@@ -126,7 +125,7 @@ function Conversation({ frame, follow, owner }: { frame: SharedFrame; follow: Fo
   );
 }
 
-export function SharedSessionView({ port, share, owner, onOpenFork }: SharedSessionViewProps) {
+export function SharedSessionView({ port, share, projectId, owner, onOpenFork }: SharedSessionViewProps) {
   const follow = useFollowSession(port, share);
   const { frame, absence, forkError } = follow;
   return (
@@ -135,7 +134,7 @@ export function SharedSessionView({ port, share, owner, onOpenFork }: SharedSess
       data-testid="shared-session"
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
     >
-      <Header follow={follow} owner={owner} />
+      <Header follow={follow} owner={owner} projectId={projectId} />
       {onOpenFork && <ForkNotice onOpen={onOpenFork} />}
       {forkError && (
         <Alert variant="fail" className="m-3 w-auto shrink-0" data-testid="shared-session-fork-error">

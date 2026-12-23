@@ -8,7 +8,9 @@ import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle'
 import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
 import { SessionActions } from '@/features/session-actions/SessionActions';
 import { PageHeaderTools } from '@/features/projects/page/PageHeaderTools';
+import { useColumnGuest } from '@/features/sessions/new-thread/column-guest';
 import { ConversationTitleButton } from './ConversationTitleButton';
+import { GuestHeaderSlot } from './GuestHeader';
 import { useConversationTitle } from './use-conversation-title';
 
 function audience(names: string[]) {
@@ -56,9 +58,28 @@ function ProjectTools({ projectId, chatId }: { projectId: string; chatId?: strin
   );
 }
 
-export function ChatColumnHeader() {
+function SessionHeader() {
   const title = useConversationTitle();
   const details = useHasSessionDetails(title.chatId);
+  return (
+    <>
+      <div className="flex min-w-0 flex-1">
+        <ConversationTitleButton title={title} />
+      </div>
+      <div className="flex shrink-0 items-center gap-1 empty:hidden">
+        <SessionActions />
+      </div>
+      {title.kind === 'project' && title.projectId && (
+        <ProjectTools projectId={title.projectId} chatId={title.chatId} />
+      )}
+      {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
+      <PageHeaderTools />
+    </>
+  );
+}
+
+export function ChatColumnHeader() {
+  const hasGuest = useColumnGuest() != null;
   return (
     <header
       data-testid="chat-header"
@@ -68,17 +89,7 @@ export function ChatColumnHeader() {
       <SidebarToggle />
       {/* Measured without the sidebar's controls, which grow when it is hidden. */}
       <div className="@container/trailing flex min-w-0 flex-1 items-center gap-1">
-        <div className="flex min-w-0 flex-1">
-          <ConversationTitleButton title={title} />
-        </div>
-        <div className="flex shrink-0 items-center gap-1 empty:hidden">
-          <SessionActions />
-        </div>
-        {title.kind === 'project' && title.projectId && (
-          <ProjectTools projectId={title.projectId} chatId={title.chatId} />
-        )}
-        {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
-        <PageHeaderTools />
+        {hasGuest ? <GuestHeaderSlot /> : <SessionHeader />}
       </div>
     </header>
   );

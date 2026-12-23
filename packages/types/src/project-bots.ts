@@ -48,17 +48,6 @@ export interface CoordinatorReplacement {
   cloudRevision?: number;
 }
 
-/** What a member edits on one private specialist. */
-export interface BotSettings {
-  instructions: string;
-  delegation: ProjectBot['delegation'];
-}
-
-/** A save of a specialist's settings over the ones the member last read. */
-export interface BotSettingsUpdate extends BotSettings {
-  previous: BotSettings;
-}
-
 export interface ProjectInstructions {
   revision: number;
   projectInstructions: string;
