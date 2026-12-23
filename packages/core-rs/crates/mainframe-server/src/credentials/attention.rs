@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use mainframe_chat::credential_waits::CredentialWaits;
+use mainframe_types::credential::CredentialGrant;
 use mainframe_types::time::now_ms;
 
 use super::pending::PendingRequest;
@@ -46,6 +47,14 @@ impl CredentialService {
             attention.settled(chat);
         }
     }
+
+    /// Ends the requests a stored grant already answers.
+    pub(super) fn settle_covered(&self, grant: Option<&CredentialGrant>) {
+        let Some(grant) = grant else { return };
+        for chat in self.pending.approve_covered(grant, now_ms()) {
+            self.settled(Some(&chat));
+        }
+    }
 }
 
 impl CredentialWaits for CredentialService {
@@ -53,5 +62,11 @@ impl CredentialWaits for CredentialService {
         let waiting = self.pending.list(now_ms());
         let chats = waiting.iter().filter_map(PendingRequest::chat_id);
         chats.map(str::to_string).collect()
+    }
+
+    fn withdraw_chat(&self, chat_id: &str) {
+        if self.pending.withdraw_chat(chat_id, now_ms()) {
+            self.settled(Some(chat_id));
+        }
     }
 }

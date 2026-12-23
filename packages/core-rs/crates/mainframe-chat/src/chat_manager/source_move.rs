@@ -48,7 +48,7 @@ impl ChatManager {
         chat_id: &str,
         _held: &tokio::sync::OwnedMutexGuard<()>,
     ) {
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         if let Err(error) = self.lifecycle.stop_with_tasks(chat_id).await {
             tracing::warn!(chat_id, %error, "the session of a moved chat did not stop");
         }
