@@ -71,7 +71,7 @@ it('reviews a coordinator handoff inline, approves it once and stops the child f
   fireEvent.click(screen.getByTestId('handoff-approve-h1'));
   fireEvent.click(screen.getByTestId('handoff-approve-h1'));
   expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('Answer in child');
-  expect(fake.decideHandoff.mock.calls).toEqual([[42231, 'p', 'h1', 'approve', 'home']]);
+  expect(fake.decideHandoff.mock.calls).toEqual([[42231, 'p', 'h1', 'approve', 'home', undefined]]);
   expect(screen.queryByLabelText('Proposed handoff to Finch')).toBeNull();
   fireEvent.click(screen.getByTestId('consult-stop-child'));
   expect(fake.cancel).toHaveBeenCalledWith('child');
@@ -94,6 +94,6 @@ it('shows a declined handoff as declined and can still decline an approval that 
   fake.decideHandoff.mockResolvedValue({ ...proposal, id: 'h2', status: 'declined' });
   fireEvent.click(screen.getByTestId('handoff-decline-h2'));
   expect(await screen.findByTestId('handoff-declined')).toBeInTheDocument();
-  expect(fake.decideHandoff).toHaveBeenLastCalledWith(42231, 'p', 'h2', 'decline', 'home');
+  expect(fake.decideHandoff).toHaveBeenLastCalledWith(42231, 'p', 'h2', 'decline', 'home', undefined);
   expect(fake.consult).not.toHaveBeenCalled();
 });

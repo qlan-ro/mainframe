@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useAui } from '@assistant-ui/react';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
@@ -28,8 +29,7 @@ function useProject(conversation: string, threadId?: string): string | null | un
 }
 
 /** The last message the worker has. */
-function lastMessageId(conversation: string): string | undefined {
-  const messages = chatControllerRegistry.get(conversation)?.getState().messages ?? [];
+export function lastMessageId(messages: ChatThreadState['messages'] = []): string | undefined {
   return [...messages].reverse().find((message) => message.id && !messageMeta(message)?.pending)?.id;
 }
 
@@ -59,6 +59,6 @@ export function useAskingSession(conversation: string) {
     projectId: projectId ?? undefined,
     draft: isDraftSessionId(conversation),
     open,
-    lastMessageId: () => lastMessageId(conversation),
+    lastMessageId: () => lastMessageId(chatControllerRegistry.get(conversation)?.getState().messages),
   };
 }

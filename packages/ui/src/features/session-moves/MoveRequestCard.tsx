@@ -1,4 +1,7 @@
-/** The agent asks to hand the chat off. Nothing moves until the owner confirms in the dialog. */
+/**
+ * The agent asks to hand the chat off. Nothing moves until the owner confirms in the dialog.
+ * The phone has no such dialog, so there the card can only be declined.
+ */
 import { useState } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import type { MoveRequest } from '@qlan-ro/mainframe-types';
@@ -13,6 +16,7 @@ import {
   GateCardShell,
   GateHead,
 } from '../chat/gates/shared/GateShell';
+import { isTouchTranscript } from '../chat/transcript-density';
 import { useHandOffAction } from '../session-actions/use-hand-off-action';
 import { declineMoveRequest } from './move-requests';
 
@@ -44,6 +48,7 @@ function HandOffButton({ request, busy }: { request: MoveRequest; busy: boolean 
 export default function MoveRequestCard({ request }: { request: MoveRequest }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const touch = isTouchTranscript();
   async function decline() {
     setBusy(true);
     setFailed(false);
@@ -64,13 +69,18 @@ export default function MoveRequestCard({ request }: { request: MoveRequest }) {
           Next step there: {request.nextStep}
         </p>
       )}
+      {touch && (
+        <p className={`${GATE_BODY_INSET} pr-4 pb-2 text-meta/[1.45] text-muted-foreground`}>
+          To hand it off, open this chat in Mainframe on your computer.
+        </p>
+      )}
       {failed && (
         <p role="alert" className={`${GATE_BODY_INSET} pr-4 pb-2 text-meta/[1.45] text-fail`}>
           Couldn’t save your answer. Try again.
         </p>
       )}
       <GateActions>
-        <HandOffButton request={request} busy={busy} />
+        {!touch && <HandOffButton request={request} busy={busy} />}
         <Button
           variant="outline"
           className={`${GATE_BUTTON} ${GATE_OUTLINE}`}

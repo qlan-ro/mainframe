@@ -3,6 +3,7 @@ import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
 import { ChatFileBases } from './ChatFileBases';
 import { NativeActions } from './NativeActions';
+import { EmbedBotExchanges } from './EmbedBotExchanges';
 import { EmbedFileDialog } from './EmbedFileDialog';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
@@ -51,7 +52,9 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
                   value={(targetChatId, kind) => post({ type: 'open-session', chatId, targetChatId, kind })}
                 >
                   <DelegatedGateSessions.Provider value={{ chatId, items }}>
-                    <TranscriptThread header={<EmbedFind chatId={chatId} />} />
+                    <EmbedBotExchanges controller={controller}>
+                      <TranscriptThread header={<EmbedFind chatId={chatId} />} />
+                    </EmbedBotExchanges>
                     <EmbedFileDialog />
                   </DelegatedGateSessions.Provider>
                   <Toaster position="bottom-center" />
@@ -95,7 +98,7 @@ function boot() {
       setActiveDaemon({
         id: 'embed',
         kind: 'remote',
-        label: 'Paired daemon',
+        label: config.label,
         baseUrl: url.origin,
         token: config.token,
       });

@@ -1,4 +1,4 @@
-/** A private draft the agent saved: opened in the chat's own project on desktop, described in words on the phone. */
+/** A private draft the agent saved: opened in the chat's own project on desktop, read-only on the phone. */
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -8,6 +8,8 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import { TurnFixture, assistant, failed, running, text, tool, user } from './fixtures';
 
 const library = vi.hoisted(() => vi.fn());
+const read = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/artifacts', async (original) => ({ ...(await original<object>()), getArtifactDraft: read }));
 vi.mock('@/features/artifact-library/ArtifactLibraryDialog', () => ({
   ArtifactLibraryDialog: (props: { projectId: string; draftId?: string }) => {
     library(props);
@@ -52,11 +54,30 @@ it('opens the saved draft in the chat’s own project', () => {
   expect(library).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'proj-a', draftId: 'draft-7' }));
 });
 
-it('tells the phone where the draft lives instead of offering to open it', () => {
+it('opens the draft to read on the phone, and says where to edit it', async () => {
   document.documentElement.dataset.transcriptDensity = 'touch';
+  const html = '<h1>Q4</h1><script>run()</script>';
+  read.mockResolvedValueOnce({
+    title: 'Q4 report, renamed',
+    entrypoint: 'index.html',
+    files: [{ path: 'index.html', contentBase64: btoa(html) }],
+  });
   render(row());
-  expect(screen.queryByRole('button', { name: 'Open the draft' })).toBeNull();
-  expect(screen.getByText(/Open it in Mainframe on your computer/)).toBeInTheDocument();
+  expect(screen.getByText(/Edit or publish it in Mainframe on your computer/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Open the draft' }));
+  expect(await screen.findByRole('dialog', { name: 'Q4 report, renamed' })).toBeInTheDocument();
+  expect(read).toHaveBeenCalledWith('proj-a', 'draft-7');
+  expect(screen.getByTitle('Preview of index.html').getAttribute('srcdoc')).toContain('<h1>Q4</h1>');
+  expect(screen.getByTestId('draft-reader-still')).toBeInTheDocument();
+  expect(library).not.toHaveBeenCalled();
+});
+
+it('says so when the phone can’t load the draft', async () => {
+  document.documentElement.dataset.transcriptDensity = 'touch';
+  read.mockRejectedValueOnce(new Error('gone'));
+  render(row());
+  fireEvent.click(screen.getByRole('button', { name: 'Open the draft' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('This draft couldn’t be loaded.');
 });
 
 it.each([

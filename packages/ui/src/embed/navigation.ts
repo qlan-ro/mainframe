@@ -1,3 +1,4 @@
+import { parseArtifactLink } from '@qlan-ro/mainframe-client-core/api/artifact-link';
 import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previews';
 import { httpUrl } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
@@ -10,7 +11,7 @@ export function restrictNavigation(endpoint: URL, openLink: (url: string) => voi
   document.head.append(policy);
 
   const routeLink = (href: string) => {
-    if (/^mailto:/i.test(href)) return openLink(href);
+    if (/^mailto:/i.test(href) || parseArtifactLink(href)) return openLink(href);
     const url = httpUrl(href);
     if (url && url.origin !== endpoint.origin) openLink(url.href);
   };
