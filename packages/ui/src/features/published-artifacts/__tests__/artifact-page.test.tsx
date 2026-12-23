@@ -120,6 +120,16 @@ it('shows no review banner for a request to someone else', async () => {
   expect(screen.queryByTestId('artifact-review-banner')).not.toBeInTheDocument();
 });
 
+it('shows a comment somebody wrote after the page was opened', async () => {
+  const stored = snapshot(1, 1);
+  const { user } = open(stored);
+  await screen.findByTestId('artifact-view-comments');
+  const { id, createdAt } = stored.version;
+  stored.comments.push({ id, createdAt, authorId: OTHER, body: 'Add the address', resolvedAt: null, resolvedBy: null });
+  await user.click(screen.getByTestId('artifact-view-comments'));
+  expect(await screen.findByText('Add the address')).toBeVisible();
+});
+
 it('attaches a review request, a comment and an issue to the version on screen', async () => {
   const { user, writes } = open(snapshot(1, 2));
   await user.click(await screen.findByTestId('artifact-menu-shared'));
