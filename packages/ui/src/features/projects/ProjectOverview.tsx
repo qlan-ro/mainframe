@@ -20,7 +20,6 @@ import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-cha
 import { waitingSessions } from '../needs-you/needs-you';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { formatCompactTime } from '../sessions/compact-time';
-import { ProjectSettings } from './ProjectSettings';
 
 interface Props {
   project: Project;
@@ -104,7 +103,6 @@ function OverviewTitle({ project, access }: { project: Project; access: ReturnTy
         <h2 className="truncate text-base font-semibold">{project.name}</h2>
         <p className="text-meta text-muted-foreground">{subtitle}</p>
       </div>
-      <ProjectSettings projectId={project.id} />
     </div>
   );
 }
