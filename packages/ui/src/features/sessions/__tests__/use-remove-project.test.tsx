@@ -64,13 +64,13 @@ it('removes a project with its sidebar choices and everything waiting in its cha
 });
 
 it.each([
-  ['path', 'Its tasks come back if you add the same folder again.'],
-  ['named', 'Its tasks are lost too.'],
-] as const)('says what happens to the tasks of a %s project', async (kind, tasks) => {
+  ['path', 'Its tasks come back and its automations start again if you add the same folder again.'],
+  ['named', 'Its tasks are lost too, and its automations no longer start on their own.'],
+] as const)('says what happens to the tasks and automations of a %s project', async (kind, note) => {
   requestConfirm.mockResolvedValue(false);
   await remove({ ...PROJECT, kind });
 
-  expect(requestConfirm.mock.lastCall?.[0].body).toContain(tasks);
+  expect(requestConfirm.mock.lastCall?.[0].body).toContain(note);
 });
 
 it.each([

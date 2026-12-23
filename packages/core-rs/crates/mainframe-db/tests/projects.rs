@@ -75,6 +75,29 @@ fn a_removed_folder_gets_its_tasks_back_when_it_is_added_again() {
 }
 
 #[test]
+fn a_folder_added_again_does_not_make_up_its_automations_missed_slots() {
+    let (db, removed) = memory_db();
+    db.connection()
+        .execute(
+            "INSERT INTO automations (id, name, scope, project_id, definition, created_at, updated_at)
+             VALUES ('a1', 'Nightly', 'project', ?, '{}', 1, 1)",
+            [&removed],
+        )
+        .unwrap();
+    db.projects.remove(&removed).unwrap();
+
+    let added_at = mainframe_types::time::now_ms();
+    db.projects.create("/project", None).unwrap();
+    let saved = "SELECT updated_at FROM automations WHERE id = 'a1'";
+    let db = db.connection();
+    let saved: i64 = db.query_row(saved, [], |row| row.get(0)).unwrap();
+    assert!(
+        saved >= added_at,
+        "a slot due before {saved} counts as missed"
+    );
+}
+
+#[test]
 fn the_hidden_scratch_project_is_never_returned() {
     let (db, p) = memory_db();
     let listed: Vec<String> = db

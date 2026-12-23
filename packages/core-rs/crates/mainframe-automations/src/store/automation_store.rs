@@ -53,6 +53,21 @@ impl AutomationStore {
         self.db.call(move |conn| get_by_id(conn, &id)).await
     }
 
+    /// The automation, if its triggers may fire: it is enabled and its project was not removed.
+    pub(crate) async fn armed(&self, id: &str) -> Result<Option<AutomationRecord>, StoreError> {
+        let id = id.to_string();
+        self.db
+            .call(move |conn| {
+                query_opt(
+                    conn,
+                    "SELECT * FROM automations WHERE id = ?1 AND enabled = 1
+                     AND (project_id IS NULL OR project_id IN (SELECT id FROM projects))",
+                    [&id],
+                )
+            })
+            .await
+    }
+
     pub async fn list(&self) -> Result<Vec<AutomationRecord>, StoreError> {
         self.db
             .call(|conn| query_all(conn, "SELECT * FROM automations ORDER BY created_at", []))

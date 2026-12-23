@@ -25,7 +25,9 @@ import { useDaemonPort } from './runtime/daemon-port-context';
 import { projectChatIds } from './view-model/chat-to-thread-custom';
 
 function whatRemains(project: Project): string {
-  return project.kind === 'named' ? 'Its tasks are lost too.' : 'Its tasks come back if you add the same folder again.';
+  return project.kind === 'named'
+    ? 'Its tasks are lost too, and its automations no longer start on their own.'
+    : 'Its tasks come back and its automations start again if you add the same folder again.';
 }
 
 export function useRemoveProject(
