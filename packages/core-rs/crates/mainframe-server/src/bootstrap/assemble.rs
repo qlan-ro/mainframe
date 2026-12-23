@@ -18,14 +18,7 @@ pub(super) async fn assemble(
     let ws_clients = attach_viewers(&chats, &facade);
     chats.recover_stale_working_state();
     chats.sweep_unreferenced_fork_snapshots().await;
-    let orchestration = build_orchestration(
-        chats.clone(),
-        bound.db.clone(),
-        resources.adapters.clone(),
-        resources.broadcast.clone(),
-        &bound.input.version,
-        bound.input.config.port,
-    );
+    let orchestration = orchestration(&bound, &resources, &chats);
     let orchestration_events = orchestration.spawn_event_loop();
     let automations = automations(&bound, &resources, &chats).await;
     let plugins = plugins(&bound, &resources, &automations).await;
@@ -49,6 +42,30 @@ pub(super) async fn assemble(
             keepalive: resources._keepalive_rx,
         },
     })
+}
+
+fn orchestration(
+    bound: &BoundBootstrap,
+    r: &Resources,
+    chats: &Arc<ChatManager>,
+) -> Arc<mainframe_orchestration::OrchestrationService> {
+    let input = &bound.input;
+    let service = build_orchestration(
+        chats.clone(),
+        bound.db.clone(),
+        r.adapters.clone(),
+        r.broadcast.clone(),
+        &input.version,
+        input.config.port,
+    );
+    crate::wiring::computer::attach(
+        &service,
+        &bound.db,
+        &input.paths.data_dir,
+        &input.version,
+        &r.broadcast,
+    );
+    service
 }
 
 /// The idle display release's view of who is looking at a chat: facade

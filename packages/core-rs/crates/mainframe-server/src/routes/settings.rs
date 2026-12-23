@@ -20,7 +20,7 @@ use axum::response::Response;
 use axum::routing::get;
 use mainframe_db::{DbError, SettingsRepository};
 use mainframe_services::notifications::{NotificationConfigPatch, parse_notification_config};
-use mainframe_types::settings::{GeneralConfig, UpdateChannel};
+use mainframe_types::settings::{ComputerUseConfig, GeneralConfig, UpdateChannel};
 use mainframe_types::settings_kv::SettingsKv as _;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -66,6 +66,9 @@ fn general_body(mut raw: HashMap<String, String>) -> Result<Value, serde_json::E
     let config = GeneralConfig {
         worktree_dir: raw.remove("worktreeDir").unwrap_or(defaults.worktree_dir),
         notifications: parse_notification_config(raw.remove("notifications").as_deref()),
+        computer_use: ComputerUseConfig {
+            enabled: raw.remove(mainframe_computer::SETTING_KEY).as_deref() == Some("true"),
+        },
         idle_compaction: mainframe_types::settings::IdleCompactionConfig {
             enabled: raw.remove("idleCompaction.enabled").as_deref() == Some("true"),
         },
@@ -96,6 +99,7 @@ struct GeneralPatch {
         deserialize_with = "idle_settings::deserialize_history_release"
     )]
     history_release: Option<mainframe_types::settings::HistoryReleaseConfig>,
+    computer_use: Option<ComputerUseConfig>,
     worktree_dir: Option<String>,
     notifications: Option<NotificationConfigPatch>,
     update_channel: Option<String>,
@@ -157,7 +161,8 @@ async fn put_general(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
         return fail(StatusCode::BAD_REQUEST, message);
     }
     let manager = ctx.chat.chat_manager.clone();
-    match ctx
+    let switched = patch.computer_use.is_some();
+    let written = ctx
         .core
         .db
         .call(move |db| {
@@ -165,11 +170,14 @@ async fn put_general(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
                 manager.set_notification_config(config);
             })
         })
-        .await
-    {
-        Ok(()) => ok_empty(),
-        Err(err) => internal_error("update general settings", &err),
+        .await;
+    if let Err(err) = written {
+        return internal_error("update general settings", &err);
     }
+    if switched && let Some(computer) = ctx.chat.orchestration.computer() {
+        computer.refresh().await;
+    }
+    ok_empty()
 }
 
 fn write_general_and_refresh(
@@ -193,6 +201,11 @@ fn write_general(settings: &SettingsRepository, patch: GeneralPatch) -> Result<(
             "idleCompaction.enabled",
             if config.enabled { "true" } else { "false" },
         )?;
+    }
+    if let Some(config) = patch.computer_use {
+        let value = config.enabled.to_string();
+        let key = mainframe_computer::SETTING_KEY;
+        set_or_delete(settings, GENERAL, key, &value, !config.enabled)?;
     }
     if let Some(config) = patch.history_release {
         let is_default = config == defaults.history_release;

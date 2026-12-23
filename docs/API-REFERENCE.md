@@ -52,6 +52,7 @@ Path parameters use axum's `{param}` syntax (the old Express docs wrote
   - [Automations v2](#automations-v2)
   - [Plugins](#plugins)
   - [Agent Orchestration (MCP)](#agent-orchestration-mcp)
+  - [Computer Use](#computer-use)
 - [WebSocket Protocol](#websocket-protocol)
   - [ACP Chat Facade (`/acp/{profile}`)](#acp-chat-facade-acpprofile)
 - [What's Not Verified or Not Mounted](#whats-not-verified-or-not-mounted)
@@ -522,7 +523,7 @@ Source: `routes/settings.rs`, `routes/quota.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/settings/general` | General app settings (worktree dir, update channel, default adapter, notification prefs, idle compaction, idle history release) | — | Settings object |
+| `GET /api/settings/general` | General app settings (worktree dir, update channel, default adapter, notification prefs, idle compaction, idle history release, `computerUse.enabled`) | — | Settings object |
 | `PUT /api/settings/general` | Update general settings. `historyRelease.idleMinutes` takes whole minutes from 1 to 1440, or `null` for never ([idle display release](specs/2026-11-28-todo-522-idle-display-release.md)) | Partial patch (`worktreeDir?`, `notifications?`, `historyRelease?`, ...) | `ok_empty` |
 | `GET /api/settings/providers` | Per-adapter provider settings, keyed by adapter id, each with a live-resolved `resolvedExecutable` | — | `{ [adapterId]: {...} }` |
 | `PUT /api/settings/providers/{adapterId}` | Update one provider's settings | Partial patch | `ok_empty` |
@@ -682,7 +683,8 @@ bearer token the daemon puts in the child's `MAINFRAME_MCP_TOKEN` env var.
 
 Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 `chat_launch`, `chat_send`, `chat_interrupt`, `delegate_task`,
-`task_status`, `task_cancel`. Every id is a Mainframe chat id. A tool
+`task_status`, `task_cancel`, and on a Mac with a connected helper the
+five [Computer Use](#computer-use) tools. Every id is a Mainframe chat id. A tool
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
 
@@ -724,6 +726,43 @@ Cancelling a held message (behind the normal auth layer):
 Source: `packages/core-rs/crates/mainframe-server/src/websocket.rs`,
 `ws_schemas.rs`; wire types in `packages/types/src/events.ts`
 (`ClientEvent`, `DaemonEvent`).
+
+### Computer Use
+
+Source: `routes/computer.rs`, `mainframe-orchestration/src/tools/computer.rs` and
+`computer_use.rs`, and the `mainframe-computer` crate. Shapes:
+`packages/types/src/computer.ts`. The signed macOS helper that asks the person and
+touches the screen is described in the
+[Computer Use protocol](guides/computer-use-protocol.md). No build accepts a helper
+yet, so the state is `off` or `helperMissing` everywhere.
+
+| Method & Path | Purpose | Response |
+|---|---|---|
+| `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`), `stopped` or `disconnected`; `404` for an unknown chat |
+| `POST /api/chats/{chatId}/computer/stop` | End the running action, the open question and the approval | `okEmpty`, also when there was nothing to end; `404` for an unknown chat |
+
+No route asks for an app or approves one: an agent with a shell can call every route
+on loopback. Only a chat's own MCP credential can ask, and only the person's answer in
+the helper approves.
+
+| Tool | Does |
+|---|---|
+| `computer_status` | The chat's state, with the permissions the helper has now |
+| `computer_request_app` | Asks the person for one app, by bundle ID or path, `seeOnly` or `seeAndControl`. Waits up to 45 seconds; the same call again waits on |
+| `computer_observe` | The window as an image, and its elements as text marked as untrusted |
+| `computer_act` | 1 to 5 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown` |
+| `computer_release` | Gives the app back |
+
+They are listed only while `computerUse.enabled` is on, this is a person's own Mac and
+a helper is connected, and never for a shared bot, a delegated chat or an external MCP
+client. Asking, looking and acting are refused in the permission mode that skips all
+approvals. In plan mode a chat can only look, with a `seeOnly` approval. The CLIs read
+the tool list when their process starts, so a chat that runs already gets the tools
+with its next process.
+
+`computer_observe` and `computer_act` have no `structuredContent`. A transcript keeps
+one line of them, such as "Pressed Save in Notes", never the image, the screen's text
+or what was typed.
 
 ### Connecting
 
@@ -780,6 +819,7 @@ reaches everyone.
 | `chat.updated` | `chat: Chat`, `reason?` |
 | `chat.ended` (connection-global) | — |
 | `delegated_task.updated` (no `chatId`) | `task: DelegatedTask` |
+| `computer.updated` | `chatId?`: read [`GET /api/chats/{chatId}/computer`](#computer-use) again, for this chat or, without a `chatId`, for every chat |
 | `process.started` | `process: AdapterProcess` |
 | `process.ready` | `processId`, `claudeSessionId` |
 | `process.stopped` | `processId` |

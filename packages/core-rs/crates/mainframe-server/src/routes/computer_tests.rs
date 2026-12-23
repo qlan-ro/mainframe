@@ -1,0 +1,174 @@
+//! The Computer Use routes over real HTTP on loopback, where any process of
+//! this login, an agent's shell included, may call them.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use mainframe_computer::fake::{AcceptAnyPeer, FakeHelper};
+use mainframe_computer::protocol::{AppTarget, ToHelper};
+use mainframe_computer::{AppRequest, ComputerConfig, ComputerUse, Timing};
+use mainframe_types::computer::{ComputerMode, ComputerState, ComputerUpdate};
+use mainframe_types::events::DaemonEvent;
+use serde_json::{Value, json};
+use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
+
+use crate::ctx::AppCtx;
+use crate::routes::route_test_support::{RouteClient, create_chat, create_project, new_chat};
+
+pub(super) struct Daemon {
+    pub client: RouteClient,
+    pub chat: String,
+    pub project: String,
+    pub helper: FakeHelper,
+    pub computer: Arc<ComputerUse>,
+    events: broadcast::Receiver<DaemonEvent>,
+    _dir: tempfile::TempDir,
+}
+
+impl Daemon {
+    /// Computer Use is switched on and the helper connected.
+    pub(super) async fn start(ctx: Arc<AppCtx>) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("computer/helper.sock");
+        let helper = FakeHelper::start(&socket).unwrap();
+        let computer = ComputerUse::new(ComputerConfig {
+            socket,
+            daemon_version: "test".into(),
+            supported: true,
+            settings: Arc::new(ctx.core.db.clone()),
+            peer: Arc::new(AcceptAnyPeer),
+            timing: Timing::default(),
+            on_change: crate::wiring::computer::announce(ctx.core.broadcast.clone()),
+        });
+        computer.start().unwrap();
+        ctx.chat.orchestration.attach_computer(computer.clone());
+        let events = ctx.core.broadcast.subscribe();
+        let client = RouteClient::start(ctx).await;
+        let project = create_project(&client.ctx, "computer");
+        let project = project.await.id;
+        let chat = create_chat(&client.ctx, new_chat(&project)).await.id;
+        let mut daemon = Self {
+            client,
+            chat,
+            project,
+            helper,
+            computer,
+            events,
+            _dir: dir,
+        };
+        daemon.switch(true).await;
+        daemon.until(None, "ready").await;
+        daemon
+    }
+
+    pub(super) async fn switch(&self, enabled: bool) {
+        let body = json!({ "computerUse": { "enabled": enabled } });
+        let route = "PUT /api/settings/general";
+        self.client.data(route, body).await;
+    }
+
+    pub(super) async fn state(&self) -> Value {
+        let route = format!("GET /api/chats/{}/computer", self.chat);
+        self.client.data(&route, "").await
+    }
+
+    /// Reads the state again whenever the WebSocket event says to.
+    async fn until(&mut self, chat_id: Option<String>, wanted: &str) {
+        let update = DaemonEvent::ComputerUpdated(ComputerUpdate { chat_id });
+        let wait = async {
+            loop {
+                while self.events.recv().await.unwrap() != update {}
+                if self.state().await["state"] == wanted {
+                    return;
+                }
+            }
+        };
+        let wait = tokio::time::timeout(Duration::from_secs(10), wait).await;
+        wait.unwrap_or_else(|_| panic!("never {wanted}"));
+    }
+
+    async fn approve_looking(&self) {
+        let request = AppRequest {
+            chat_id: self.chat.clone(),
+            chat_title: "Test the app".into(),
+            app: AppTarget::BundleId("com.apple.Notes".into()),
+            mode: ComputerMode::SeeOnly,
+            process: CancellationToken::new(),
+        };
+        let never = CancellationToken::new();
+        let wait = Duration::from_secs(5);
+        let state = self.computer.request_app(request, wait, &never).await;
+        assert!(matches!(state, Ok(ComputerState::Active { .. })));
+    }
+
+    /// Calls a Mainframe tool with `chat`'s own credential.
+    pub(super) async fn tool(&self, token: &str, name: &str, args: Value) -> Value {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": name, "arguments": args } });
+        let request = self.client.request("POST /mcp").bearer_auth(token);
+        let reply = request.json(&body).send().await.unwrap();
+        let mut reply: Value = reply.json().await.unwrap();
+        reply["result"].take()
+    }
+}
+
+#[tokio::test]
+async fn no_route_gives_or_widens_an_approval() {
+    let mut daemon = Daemon::start(AppCtx::test_ctx()).await;
+    let base = format!("/api/chats/{}/computer", daemon.chat);
+    let wish = json!({
+        "state": "active", "mode": "seeAndControl", "grantId": "g1", "answer": "granted",
+        "app": { "name": "Notes", "bundleId": "com.apple.Notes" }
+    });
+    let attack = async |daemon: &Daemon| {
+        for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+            for path in ["", "/request", "/grant", "/approve", "/act", "/observe"] {
+                daemon
+                    .client
+                    .send(&format!("{method} {base}{path}"), &wish)
+                    .await;
+            }
+        }
+        daemon.switch(true).await;
+    };
+
+    attack(&daemon).await;
+    assert_eq!(daemon.state().await, json!({ "state": "ready" }));
+    let asked = |m: &ToHelper| matches!(m, ToHelper::RequestApp { .. });
+    assert!(!daemon.helper.received().iter().any(asked));
+
+    daemon.approve_looking().await;
+    let approved = daemon.state().await;
+    assert_eq!(approved["mode"], "seeOnly");
+    attack(&daemon).await;
+    assert_eq!(daemon.state().await, approved);
+
+    // The one thing an agent can do is take it away.
+    let stop = format!("POST {base}/stop");
+    daemon.client.data(&stop, &wish).await;
+    let chat = daemon.chat.clone();
+    daemon.until(Some(chat), "stopped").await;
+    attack(&daemon).await;
+    daemon.client.data(&stop, &wish).await;
+    assert_eq!(daemon.state().await, json!({ "state": "stopped" }));
+    let received = daemon.helper.received();
+    assert_eq!(received.iter().filter(|m| asked(m)).count(), 1);
+}
+
+#[tokio::test]
+async fn the_setting_is_off_by_default_and_switching_it_off_ends_everything() {
+    let daemon = Daemon::start(AppCtx::test_ctx()).await;
+    daemon.approve_looking().await;
+    daemon.switch(false).await;
+    assert_eq!(daemon.state().await, json!({ "state": "off" }));
+    let general = "GET /api/settings/general";
+    let off = json!({ "enabled": false });
+    assert_eq!(daemon.client.data(general, "").await["computerUse"], off);
+
+    let fresh = RouteClient::start(AppCtx::test_ctx()).await;
+    assert_eq!(fresh.data(general, "").await["computerUse"], off);
+    let missing = "GET /api/chats/nope/computer | | Chat not found
+        POST /api/chats/nope/computer/stop | | Chat not found";
+    fresh.assert_refused(404, missing).await;
+}
