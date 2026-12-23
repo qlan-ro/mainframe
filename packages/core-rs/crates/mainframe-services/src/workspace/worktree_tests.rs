@@ -124,6 +124,20 @@ async fn finds_reusable_worktrees_and_checks_out_at_the_standard_path() {
     }
 }
 
+/// Otherwise the old path of a project the user moved would look available again.
+#[tokio::test]
+async fn a_missing_project_folder_is_refused_and_not_recreated() {
+    let parent = tempfile::tempdir().unwrap();
+    let moved = parent.path().join("moved");
+    let project = moved.to_str().unwrap();
+
+    let created = create_worktree(project, ".worktrees", "main", "feat/x").await;
+    let checked_out = checkout_worktree(project, ".worktrees", "feat/x").await;
+
+    assert!(created.is_err() && checked_out.is_err());
+    assert!(!moved.exists());
+}
+
 #[path = "worktree_remove_tests.rs"]
 mod remove;
 

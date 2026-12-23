@@ -94,12 +94,18 @@ pub struct WorktreeInfo {
 }
 
 /// `<project>/<dir_name>/<branch with / as ->`, after creating its parent dir
-/// and hiding that dir from git.
+/// and hiding that dir from git. A missing project folder is never recreated.
 async fn prepare_worktree_path(
     project_path: &str,
     dir_name: &str,
     branch_name: &str,
 ) -> Result<String, WorktreeError> {
+    if !is_directory_present_async(project_path).await {
+        let missing = GitExecError::DirectoryNotAccessible {
+            cwd: project_path.to_string(),
+        };
+        return Err(WorktreeError::Git(missing.to_string()));
+    }
     let worktree_dir = Path::new(project_path).join(dir_name);
     tokio::fs::create_dir_all(&worktree_dir).await?;
     hide_worktree_dir(project_path, dir_name).await;
