@@ -101,7 +101,7 @@ it.each([
 it.each([
   ['pending', 'Accept and copy'],
   ['accepted', 'Continue'],
-] as const)('lets the recipient decline a %s chat while the sender is offline', async (status, next) => {
+] as const)('lets the recipient decline an offer that is %s while the sender is offline', async (status, next) => {
   const cloud = fakeCloud([inbound({ status })], 'm-ana', false);
   await signIn(cloud);
   const close = vi.fn();
