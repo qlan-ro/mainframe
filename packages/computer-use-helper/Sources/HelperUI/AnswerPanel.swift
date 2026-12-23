@@ -1,0 +1,131 @@
+import AppKit
+import HelperMac
+import SwiftUI
+
+/// A panel only the person can answer. It handles every mouse and keyboard event itself, drops
+/// those that aren't from hardware, and gives its buttons no action. So there is nothing a posted
+/// event or an accessibility action could set off.
+final class AnswerPanel: NSPanel {
+    /// A panel that comes up under the pointer must not take the click meant for something else.
+    static let settling = 0.6
+
+    private let isHardware: (NSEvent) -> Bool
+    let buttons: [AnswerButton]
+    private var shownAt: TimeInterval?
+    /// Where the button went down.
+    private var tracked: AnswerButton?
+    var onEscape: () -> Void = {}
+
+    init(
+        _ content: some View, options: [AnswerButton] = [], buttons: [AnswerButton],
+        isHardware: @escaping (NSEvent) -> Bool = { Hardware.made($0.cgEvent) }
+    ) {
+        self.isHardware = isHardware
+        self.buttons = options + buttons
+        super.init(
+            contentRect: .zero, styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel], backing: .buffered,
+            defer: false)
+        titlebarAppearsTransparent = true
+        titleVisibility = .hidden
+        isReleasedWhenClosed = false
+        hidesOnDeactivate = false
+        level = .modalPanel
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        let body = Self.stack(NSHostingView(rootView: content), options, buttons)
+        contentView = body
+        setContentSize(body.fittingSize)
+    }
+
+    private static func stack(_ content: NSView, _ options: [AnswerButton], _ buttons: [AnswerButton]) -> NSView {
+        let row = NSStackView(views: buttons)
+        row.distribution = .fillEqually
+        row.spacing = 10
+        let all = NSStackView(views: [content] + options + [row])
+        all.orientation = .vertical
+        all.alignment = .leading
+        all.spacing = 16
+        all.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
+        row.widthAnchor.constraint(equalTo: content.widthAnchor).isActive = true
+        return all
+    }
+
+    override var canBecomeKey: Bool { true }
+
+    /// Not key at first: what the person is typing elsewhere goes on arriving there.
+    func show() {
+        center()
+        orderFrontRegardless()
+        settle()
+    }
+
+    func settle(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) { shownAt = now }
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown, .leftMouseDragged, .leftMouseUp:
+            if isFromPerson(event), !track(event) { super.sendEvent(event) }
+        case .keyDown:
+            if isFromPerson(event) { press(event) }
+        case .keyUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp: break
+        default: super.sendEvent(event)
+        }
+    }
+
+    private func isFromPerson(_ event: NSEvent) -> Bool {
+        guard let shownAt else { return false }
+        return event.timestamp > shownAt + Self.settling && isHardware(event)
+    }
+
+    /// Whether the event was about a button.
+    private func track(_ event: NSEvent) -> Bool {
+        let hit = buttons.first { $0.bounds.contains($0.convert(event.locationInWindow, from: nil)) }
+        if event.type == .leftMouseDown { tracked = hit }
+        guard let tracked else { return false }
+        tracked.highlight(event.type != .leftMouseUp && hit === tracked)
+        if event.type == .leftMouseUp {
+            self.tracked = nil
+            if hit === tracked { tracked.answer() }
+        }
+        return true
+    }
+
+    private func press(_ event: NSEvent) {
+        let focused = buttons.firstIndex { $0 === firstResponder }
+        switch event.keyCode {
+        case 53: onEscape()
+        case 49: focused.map { buttons[$0].answer() }
+        case 48:
+            let step = event.modifierFlags.contains(.shift) ? -1 : 1
+            let next = focused.map { ($0 + step + buttons.count) % buttons.count } ?? 0
+            if buttons.indices.contains(next) { makeFirstResponder(buttons[next]) }
+        default: break
+        }
+    }
+}
+
+/// Looks like a push button or a checkbox. What it does, `AnswerPanel` decides.
+final class AnswerButton: NSButton {
+    private(set) var answer: () -> Void = {}
+
+    static func push(_ title: String, answer: @escaping () -> Void) -> AnswerButton {
+        let button = AnswerButton(title: title, target: nil, action: nil)
+        button.controlSize = .large
+        button.answer = answer
+        return button
+    }
+
+    static func checkbox(_ title: String, changed: @escaping (Bool) -> Void) -> AnswerButton {
+        let button = AnswerButton(checkboxWithTitle: title, target: nil, action: nil)
+        button.answer = { [weak button] in
+            guard let button else { return }
+            button.state = button.state == .on ? .off : .on
+            changed(button.state == .on)
+        }
+        return button
+    }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func accessibilityPerformPress() -> Bool { false }
+    // Would switch a checkbox without its answer.
+    override func performClick(_: Any?) {}
+}

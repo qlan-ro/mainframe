@@ -1,0 +1,152 @@
+import Carbon.HIToolbox
+import CoreGraphics
+import Foundation
+import HelperCore
+import Testing
+
+@testable import HelperMac
+
+struct GeometryTests {
+    private let window = ScreenWindow(id: 1, pid: 7, frame: CGRect(x: 100, y: 50, width: 800, height: 600), title: "Orders")
+
+    @Test func theFrontWindowIsFoundByItsFrameAndTitle() {
+        let twin = ScreenWindow(id: 2, pid: 7, frame: window.frame, title: "Other")
+        let foreign = ScreenWindow(id: 3, pid: 8, frame: window.frame, title: "Orders")
+        #expect(WindowFinder.match(window.frame, "Orders", 7, in: [foreign, twin, window]) == window)
+        #expect(WindowFinder.match(window.frame.offsetBy(dx: 5, dy: 0), "Orders", 7, in: [window]) == nil)
+    }
+
+    @Test func menusSheetsAndPopoversBelongToItAndOtherWindowsDoNot() {
+        let menu = ScreenWindow(id: 2, pid: 7, frame: CGRect(x: 850, y: 100, width: 200, height: 300), layer: 101)
+        let sheet = ScreenWindow(id: 3, pid: 7, frame: CGRect(x: 300, y: 50, width: 400, height: 200))
+        let second = ScreenWindow(id: 4, pid: 7, frame: CGRect(x: 120, y: 80, width: 300, height: 300))
+        let foreign = ScreenWindow(id: 5, pid: 8, frame: sheet.frame, layer: 101)
+        let behind = ScreenWindow(id: 6, pid: 7, frame: menu.frame, layer: 101)
+        let found = WindowFinder.attached(
+            to: window, in: [foreign, menu, second, sheet, window, behind], others: [second.frame],
+            parts: [sheet.frame, second.frame])
+        #expect(found == [sheet, menu])
+    }
+
+    @Test func aPointHitsWhatIsOnTop() {
+        let cover = ScreenWindow(id: 2, pid: 8, frame: CGRect(x: 100, y: 50, width: 50, height: 50))
+        let pointer = ScreenWindow(
+            id: 3, pid: 9, frame: CGRect(x: 0, y: 0, width: 2_000, height: 2_000), layer: Int(CGWindowLevelForKey(.cursorWindow)))
+        #expect(ScreenWindow.top(at: CGPoint(x: 110, y: 60), in: [pointer, cover, window]) == cover)
+        #expect(ScreenWindow.top(at: CGPoint(x: 400, y: 60), in: [pointer, cover, window]) == window)
+        #expect(ScreenWindow.top(at: CGPoint(x: 1_500, y: 60), in: [pointer, cover, window]) == nil)
+    }
+
+    @Test func pixelsOfTheImageAndPointsOfTheScreenMatch() {
+        var place = Place(
+            app: Element.app(getpid()), pid: 7, window: Element.app(getpid()), windows: [window], title: "", area: window.frame)
+        place.scale = 1.5
+        let item = Item(
+            element: place.app, axRole: "AXButton", role: "button", label: String(repeating: "é", count: 300), value: nil,
+            frame: CGRect(x: 880, y: 60.2, width: 100, height: 20), isEnabled: true, isSecure: false)
+        let shown = item.shown(as: "e1", in: place)
+        // The right part of the button is outside the window.
+        #expect(shown.frame == [1_170, 15, 30, 30])
+        #expect(shown.label.unicodeScalars.count == Limits.elementTextCharacters)
+        let middle = place.toScreen(x: 1_185, y: 30)
+        #expect(abs(middle.x - 890) < 1 && abs(middle.y - 70) < 1)
+    }
+
+    @Test func textsGoFirstWhenThereAreTooManyElements() {
+        func item(_ role: String, _ label: String) -> Item {
+            Item(
+                element: Element.app(getpid()), axRole: "", role: role, label: label, value: nil, frame: .zero,
+                isEnabled: true, isSecure: false)
+        }
+        let items = (0..<200).flatMap { [item("staticText", "t\($0)"), item("button", "b\($0)")] }
+        let kept = ElementReader.fit(items)
+        #expect(kept.count == 300)
+        #expect(kept.filter { $0.role == "button" }.count == 200)
+        #expect(kept.prefix(3).map(\.label) == ["t0", "b0", "t1"])
+    }
+
+    @Test func aScrollMovesByPointsAndStopsAtTheEnds() {
+        #expect(Scroll.target(0.5, 100, 1_000) == 0.6)
+        #expect(Scroll.target(0.95, 100, 1_000) == 1)
+        #expect(Scroll.target(0.05, -100, 1_000) == 0)
+    }
+}
+
+struct PictureTests {
+    private func solid(_ grey: CGFloat, _ width: Int, _ height: Int) -> CGImage {
+        let canvas = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        canvas.setFillColor(red: grey, green: grey, blue: grey, alpha: 1)
+        canvas.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return canvas.makeImage()!
+    }
+
+    @Test func windowsLieWhereTheyAreAndTheRestIsGrey() throws {
+        let area = CGRect(x: 50, y: 50, width: 100, height: 100)
+        let parts = [(solid(1, 100, 50), CGRect(x: 50, y: 50, width: 100, height: 50)), (solid(0, 20, 20), CGRect(x: 50, y: 50, width: 20, height: 20))]
+        let picture = try #require(Picture.compose(parts.map { ($0.0, $0.1) }, in: area, scale: 1))
+        let grey = try #require(Grey(picture))
+        #expect(grey.pixels[5 * 100 + 5] < 5)
+        #expect(grey.pixels[5 * 100 + 60] > 250)
+        #expect((100...150).contains(grey.pixels[80 * 100 + 50]))
+    }
+
+    @Test func anImageIsPNGOrAJPEGThatFits() throws {
+        let image = try #require(Picture.encode(solid(1, 100, 50)))
+        #expect(image.mimeType == "image/png" && image.width == 100 && image.height == 50)
+        #expect(Data(base64Encoded: image.data)?.starts(with: [0x89, 0x50, 0x4E, 0x47]) == true)
+
+        var noise = SystemRandomNumberGenerator()
+        let bytes = Data((0..<400 * 400 * 4).map { _ in UInt8.random(in: 0...255, using: &noise) })
+        let busy = CGImage(
+            width: 400, height: 400, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 1_600, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: CGDataProvider(data: bytes as CFData)!,
+            decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        let small = try #require(Picture.encode(busy, limit: 200_000))
+        #expect(small.mimeType == "image/jpeg" && small.data.utf8.count <= 200_000)
+        #expect(Picture.encode(busy, limit: 100) == nil)
+    }
+
+    @Test func aChangeCountsAndNoiseDoesNot() {
+        let before = Grey(width: 4, height: 2, pixels: [0, 0, 0, 0, 100, 100, 100, 100])
+        let after = Grey(width: 4, height: 2, pixels: [10, 0, 0, 200, 100, 100, 100, 100])
+        #expect(before.changes(to: after) == [3])
+        #expect(before.indices(in: CGRect(x: 2, y: 0, width: 9, height: 1)) == [2, 3])
+        #expect(before.changes(to: Grey(width: 1, height: 1, pixels: [0])).count == 8)
+    }
+}
+
+@MainActor struct KeymapTests {
+    private func keymap(_ id: String) throws -> Keymap {
+        let filter = [kTISPropertyInputSourceID: "com.apple.keylayout.\(id)"] as CFDictionary
+        let sources = TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource]
+        return Keymap(try #require(sources?.first))
+    }
+
+    @Test func aCharacterIsFoundWhereTheLayoutHasIt() throws {
+        let us = try keymap("US")
+        #expect(us.stroke(for: "a", []) == Stroke(code: 0, modifiers: []))
+        #expect(us.stroke(for: "A", []) == Stroke(code: 0, modifiers: [.shift]))
+        #expect(us.stroke(for: "a", [.shift]) == Stroke(code: 0, modifiers: [.shift]))
+        #expect(us.stroke(for: "return", [.command]) == Stroke(code: 36, modifiers: [.command]))
+
+        let german = try keymap("German")
+        #expect(german.stroke(for: "z", []) == Stroke(code: 16, modifiers: []))
+        #expect(german.stroke(for: "@", []) == Stroke(code: 37, modifiers: [.option]))
+        #expect(try keymap("French").stroke(for: "1", []) == Stroke(code: 18, modifiers: [.shift]))
+    }
+
+    @Test func aCharacterTheLayoutLacksHasNoKey() throws {
+        #expect(try keymap("Russian").stroke(for: "q", []) == nil)
+        #expect(Keymap(layout: nil).stroke(for: "a", []) == nil)
+    }
+
+    @Test func aMenuShortcutMatchesWithItsModifiers() {
+        #expect(MenuCommand.modifiers(0) == [.command])
+        #expect(MenuCommand.modifiers(8 | 1) == [.shift])
+        #expect(MenuCommand.matches(("B", [.command]), "b", [.command]))
+        #expect(!MenuCommand.matches(("B", [.command]), "b", [.command, .shift]))
+        #expect(MenuCommand.matches(("+", [.command]), "+", [.command, .shift]))
+    }
+}

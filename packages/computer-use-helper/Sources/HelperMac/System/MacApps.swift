@@ -1,0 +1,127 @@
+import AppKit
+import HelperCore
+
+/// The apps on this Mac: which one is meant, opening it, and noticing its end.
+public final class MacApps: Apps {
+    private let workspace = NSWorkspace.shared
+    /// The last one in front comes last.
+    private var frontOrder: [pid_t] = []
+    private var watched: [any DispatchSourceProcess] = []
+    private var observer: (any NSObjectProtocol)?
+
+    public init() {
+        observer = workspace.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard let pid = app?.processIdentifier else { return }
+            MainActor.assumeIsolated {
+                self?.frontOrder.removeAll { $0 == pid }
+                self?.frontOrder.append(pid)
+            }
+        }
+    }
+
+    public func find(_ target: AppTarget) async -> Found {
+        guard let bundle = bundle(for: target) else { return .notFound }
+        if let running = latest(of: matching(target, bundle)) { return await describe(running) }
+        return await Task.detached { Self.describe(bundle, process: nil) }.value
+    }
+
+    public func open(_ app: MacApp) async -> MacApp? {
+        let options = NSWorkspace.OpenConfiguration()
+        options.activates = false
+        let url = URL(filePath: app.path)
+        guard let running = try? await workspace.openApplication(at: url, configuration: options) else { return nil }
+        for _ in 0..<100 where !running.isFinishedLaunching {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard running.isFinishedLaunching, !running.isTerminated, case .app(let opened) = await describe(running) else {
+            return nil
+        }
+        return opened
+    }
+
+    public func change(of app: MacApp) -> TargetChange? {
+        guard let process = app.process, process.pid.startedAt == process.startedAt else { return .quit }
+        return CodeIdentity.hash(of: process.pid) == app.codeHash ? nil : .replaced
+    }
+
+    public func watch(_ app: MacApp, changed: @escaping @MainActor () -> Void) {
+        unwatch()
+        guard let pid = app.process?.pid else { return }
+        let source = DispatchSource.makeProcessSource(identifier: pid, eventMask: [.exit, .exec], queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated(changed) }
+        source.resume()
+        watched = [source]
+    }
+
+    public func unwatch() {
+        for source in watched { source.cancel() }
+        watched = []
+    }
+
+    // MARK: Which app
+
+    private func bundle(for target: AppTarget) -> URL? {
+        switch target {
+        case .bundleId(let id): workspace.urlForApplication(withBundleIdentifier: id)
+            ?? workspace.runningApplications.first { $0.bundleIdentifier?.lowercased() == id.lowercased() }?.bundleURL
+        case .path(let path):
+            path.hasPrefix("/") && Bundle(path: path)?.bundleIdentifier != nil ? URL(filePath: path) : nil
+        case .unknown: nil
+        }
+    }
+
+    private func matching(_ target: AppTarget, _ bundle: URL) -> [NSRunningApplication] {
+        workspace.runningApplications.filter { app in
+            guard !app.isTerminated else { return false }
+            if case .bundleId(let id) = target { return app.bundleIdentifier?.lowercased() == id.lowercased() }
+            return app.bundleURL?.resolvingSymlinksInPath().path == bundle.resolvingSymlinksInPath().path
+        }
+    }
+
+    private func latest(of apps: [NSRunningApplication]) -> NSRunningApplication? {
+        let ranked = apps.map { app in
+            let pid = app.processIdentifier
+            return (app: app, front: frontOrder.firstIndex(of: pid) ?? -1, startedAt: pid.startedAt ?? 0)
+        }
+        return ranked.max { ($0.front, $0.startedAt) < ($1.front, $1.startedAt) }?.app
+    }
+
+    private func describe(_ app: NSRunningApplication) async -> Found {
+        let pid = app.processIdentifier
+        guard let url = app.bundleURL, let startedAt = pid.startedAt else { return .notFound }
+        let process = ProcessName(pid: pid, startedAt: startedAt)
+        return await Task.detached { Self.describe(url, process: process) }.value
+    }
+
+    /// Reads the signature from the disk, so never on the main thread.
+    nonisolated static func describe(_ url: URL, process: ProcessName?) -> Found {
+        let path = url.resolvingSymlinksInPath().path
+        guard let bundle = Bundle(path: path), let bundleId = bundle.bundleIdentifier else { return .notFound }
+        let code = process.map { CodeIdentity(pid: $0.pid) } ?? CodeIdentity(path: path)
+        let claimed = code.bundleIds.union([bundleId]).union(surroundingIds(of: url))
+        if claimed.contains(where: Blocked.contains) { return .blocked }
+        let info = bundle.localizedInfoDictionary ?? [:]
+        let plist = bundle.infoDictionary ?? [:]
+        let name = [info, plist].lazy
+            .flatMap { [$0["CFBundleDisplayName"], $0["CFBundleName"]] }
+            .compactMap { $0 as? String }.first { !$0.isEmpty }
+        return .app(
+            MacApp(
+                name: name ?? url.deletingPathExtension().lastPathComponent, bundleId: bundleId, path: path,
+                signer: code.signer, codeHash: code.codeHash, process: process))
+    }
+
+    /// A helper app inside a blocked one is that app too.
+    nonisolated private static func surroundingIds(of url: URL) -> [String] {
+        var ids: [String] = []
+        var folder = url.resolvingSymlinksInPath().deletingLastPathComponent()
+        while folder.path != "/" {
+            if folder.pathExtension == "app", let id = Bundle(url: folder)?.bundleIdentifier { ids.append(id) }
+            folder.deleteLastPathComponent()
+        }
+        return ids
+    }
+}

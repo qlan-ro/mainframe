@@ -1,0 +1,140 @@
+import Foundation
+
+/// The part that reads one app's window and posts input to it. Its calls come one at a time, on a
+/// thread of their own, and may block. It checks `Work` before each input it posts.
+public protocol Engine: Sendable {
+    /// Whether macOS really lets the helper reach the app: reads something from it.
+    func hasAccess(to app: ProcessName) -> Bool
+    func look(at app: ProcessName, observationId: String, work: Work) throws -> Look
+    /// Whether the action had a visible effect. Throws when it was not done.
+    func perform(_ action: Action, in look: Look, work: Work) throws -> Bool
+}
+
+public struct Look: Sendable {
+    public let observation: Seen
+    /// Whatever the engine needs to find the same window and elements again.
+    public let place: any Sendable
+
+    public init(observation: Seen, place: any Sendable) {
+        self.observation = observation
+        self.place = place
+    }
+}
+
+/// A process, and not another one that got its number later.
+public struct ProcessName: Equatable, Sendable {
+    public let pid: pid_t
+    public let startedAt: UInt64
+
+    public init(pid: pid_t, startedAt: UInt64) {
+        self.pid = pid
+        self.startedAt = startedAt
+    }
+}
+
+/// An app as the panel names it and as the grant is bound to it.
+public struct MacApp: Equatable, Sendable {
+    public let name: String
+    public let bundleId: String
+    public let path: String
+    /// `nil` when nobody macOS knows signed it.
+    public let signer: String?
+    /// Of the code that was signed, so another build is another app.
+    public let codeHash: Data?
+    public let process: ProcessName?
+
+    public init(
+        name: String, bundleId: String, path: String, signer: String?, codeHash: Data?, process: ProcessName?
+    ) {
+        self.name = name
+        self.bundleId = bundleId
+        self.path = path
+        self.signer = signer
+        self.codeHash = codeHash
+        self.process = process
+    }
+}
+
+public enum Found: Equatable, Sendable {
+    case app(MacApp)
+    case blocked
+    case notFound
+}
+
+@MainActor public protocol Apps: AnyObject {
+    func find(_ target: AppTarget) async -> Found
+    /// Opens the app and waits until it runs. `nil` when it doesn't within 10 seconds.
+    func open(_ app: MacApp) async -> MacApp?
+    /// `nil` while the same signed process still runs.
+    func change(of app: MacApp) -> TargetChange?
+    /// Calls back once, when the process ends or runs other code. Until `unwatch`.
+    func watch(_ app: MacApp, changed: @escaping @MainActor () -> Void)
+    func unwatch()
+}
+
+public struct Question: Equatable, Sendable {
+    public let chatTitle: String
+    public let app: MacApp
+    public let mode: Mode
+
+    public init(chatTitle: String, app: MacApp, mode: Mode) {
+        self.chatTitle = chatTitle
+        self.app = app
+        self.mode = mode
+    }
+}
+
+/// Shows one panel at a time, and calls `answered` at most once, only for input that came from the
+/// person's own mouse or keyboard.
+@MainActor public protocol Panels: AnyObject {
+    /// `nil` means no.
+    func ask(_ question: Question, answered: @escaping @MainActor (Mode?) -> Void)
+    func confirm(_ subject: Subject, _ question: Question, answered: @escaping @MainActor (Bool) -> Void)
+    /// Says that macOS now asks about the app too, and lets the person give up.
+    func waitForMacOS(_ question: Question, gaveUp: @escaping @MainActor () -> Void)
+    func takeDown()
+}
+
+/// Always visible while a chat holds an app.
+@MainActor public protocol Sign: AnyObject {
+    func show(_ question: Question, stop: @escaping @MainActor () -> Void)
+    func hide()
+}
+
+@MainActor public protocol Permissions: AnyObject {
+    func missing() -> [Permission]
+}
+
+/// Time, so tests don't have to wait for it.
+@MainActor public protocol Clock: AnyObject {
+    var now: Double { get }
+    func after(_ seconds: Double, _ run: @escaping @MainActor () -> Void) -> Timer
+}
+
+@MainActor public final class Timer {
+    private var run: (@MainActor () -> Void)?
+
+    public init(_ run: @escaping @MainActor () -> Void) { self.run = run }
+
+    public func cancel() { run = nil }
+
+    public func fire() {
+        let run = run
+        self.run = nil
+        run?()
+    }
+}
+
+public final class SystemClock: Clock {
+    public init() {}
+
+    public var now: Double { ProcessInfo.processInfo.systemUptime }
+
+    public func after(_ seconds: Double, _ run: @escaping @MainActor () -> Void) -> Timer {
+        let timer = Timer(run)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            MainActor.assumeIsolated { timer.fire() }
+        }
+        return timer
+    }
+}

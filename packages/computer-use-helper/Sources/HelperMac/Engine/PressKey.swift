@@ -1,0 +1,110 @@
+import ApplicationServices
+import HelperCore
+
+struct PressKey {
+    let place: Place
+    let work: Work
+
+    func run(_ key: String, _ modifiers: Set<Modifier>) throws -> Bool {
+        let keymap = DispatchQueue.main.sync { Keymap.current() }
+        guard let stroke = keymap.stroke(for: key, modifiers) else { throw EngineError.refused(.notAllowed) }
+        try checkFocus()
+        let command = modifiers.contains(.command) ? MenuCommand.find(key, stroke.modifiers, in: place.app) : nil
+        try approve(key, modifiers, command)
+        guard let command else {
+            let evidence = try Evidence(place, about: nil, work: work)
+            try checkFocus()
+            try AppInput(place.pid).press(stroke, work)
+            return try evidence.isThere(work)
+        }
+        try command.checkAllowed()
+        return try FrontSwitch.run(place, work) {
+            guard command.element.bool(kAXEnabledAttribute) == true else { throw EngineError.refused(.notAllowed) }
+            let evidence = try Evidence(place, about: nil, work: work)
+            try checkFocus()
+            try work.willPost()
+            command.element.press()
+            return try evidence.isThere(work)
+        }
+    }
+
+    /// Where the key would go: never into a secure field or a file panel.
+    private func checkFocus() throws {
+        guard let focused = place.app.element(kAXFocusedUIElementAttribute) else { return }
+        if focused.isSecure { throw EngineError.refused(.secureField) }
+        try place.checkOwn(focused)
+    }
+
+    private func approve(_ key: String, _ modifiers: Set<Modifier>, _ command: MenuCommand?) throws {
+        var label = command?.title ?? ""
+        if command == nil, modifiers.contains(.command) {
+            label = "Command-" + key.prefix(1).uppercased() + key.dropFirst()
+        } else if command == nil, modifiers.isEmpty, let button = pressedBy(key) {
+            label = button.label
+        }
+        let isRisky = Risk.isRisky(label) || Risk.isRisky(key: key, modifiers)
+        try work.approve(Subject(label: label.cut, window: place.title), isRisky: isRisky)
+    }
+
+    /// The button a plain key presses: Return the window's default one, Space the focused one.
+    private func pressedBy(_ key: String) -> Item? {
+        let focused = place.app.element(kAXFocusedUIElementAttribute).flatMap(ElementReader.item)
+        switch key {
+        case "space": return focused
+        case "return":
+            if focused?.role == "button" { return focused }
+            return place.window.element(kAXDefaultButtonAttribute).flatMap(ElementReader.item)
+        default: return nil
+        }
+    }
+}
+
+/// An item of the app's menus.
+struct MenuCommand {
+    let element: Element
+
+    init(_ element: Element) { self.element = element }
+
+    var title: String { element.string(kAXTitleAttribute) }
+
+    /// The item with this shortcut in the app's menu bar.
+    static func find(_ key: String, _ modifiers: Set<Modifier>, in app: Element) -> MenuCommand? {
+        guard let bar = app.element(kAXMenuBarAttribute) else { return nil }
+        var next = bar.children
+        while let element = next.popLast() {
+            let item = MenuCommand(element)
+            if let shortcut = item.shortcut, matches(shortcut, key, modifiers) { return item }
+            next += element.children
+        }
+        return nil
+    }
+
+    static func matches(
+        _ shortcut: (key: String, modifiers: Set<Modifier>), _ key: String, _ modifiers: Set<Modifier>
+    ) -> Bool {
+        guard shortcut.key.lowercased() == key.lowercased() else { return false }
+        // Shift may be there only to make the character, as in Command-Plus.
+        let isLetter = key.count == 1 && key.first?.isLetter == true
+        let ignored: Set<Modifier> = isLetter ? [] : [.shift]
+        return shortcut.modifiers.subtracting(ignored) == modifiers.subtracting(ignored)
+    }
+
+    /// An item with a shortcut that is refused as a key is refused as an item too.
+    func checkAllowed() throws {
+        if let shortcut, Shortcuts.isRefused(shortcut.key, shortcut.modifiers) { throw EngineError.refused(.notAllowed) }
+    }
+
+    private var shortcut: (key: String, modifiers: Set<Modifier>)? {
+        let values = element.read([kAXMenuItemCmdCharAttribute, kAXMenuItemCmdModifiersAttribute])
+        guard let key = values[0] as? String, !key.isEmpty else { return nil }
+        return (key == " " ? "space" : key, Self.modifiers(values[1] as? Int ?? 0))
+    }
+
+    static func modifiers(_ bits: Int) -> Set<Modifier> {
+        var modifiers: Set<Modifier> = bits & 8 == 0 ? [.command] : []
+        if bits & 1 != 0 { modifiers.insert(.shift) }
+        if bits & 2 != 0 { modifiers.insert(.option) }
+        if bits & 4 != 0 { modifiers.insert(.control) }
+        return modifiers
+    }
+}

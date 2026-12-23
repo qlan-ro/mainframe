@@ -1,0 +1,75 @@
+import Foundation
+import Testing
+
+@testable import HelperCore
+
+struct MessageTests {
+    private func decode(_ json: String) throws -> Incoming { try JSONDecoder().decode(Incoming.self, from: Data(json.utf8)) }
+
+    @Test func theDocumentsRequestsAreRead() throws {
+        let grant = GrantName(chatId: "chat_1", grantId: "g_81f0")
+        let cases: [(String, Incoming)] = [
+            (#"{ "type": "hello", "protocol": 1, "daemonVersion": "1.2.0" }"#, .hello(protocol: 1)),
+            (#"{ "type": "ping", "chatId": "chat_1" }"#, .ping(chatId: "chat_1")),
+            (#"{ "type": "ping", "chatId": null }"#, .ping(chatId: nil)),
+            (#"{ "type": "status", "id": 1 }"#, .status(id: 1)),
+            (
+                #"{ "type": "requestApp", "id": 2, "chatId": "chat_1", "chatTitle": "Fix", "app": { "path": "/S.app" }, "mode": "seeOnly" }"#,
+                .requestApp(AppRequest(id: 2, chatId: "chat_1", chatTitle: "Fix", app: .path("/S.app"), mode: .seeOnly))
+            ),
+            (#"{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0" }"#, .observe(id: 3, grant: grant)),
+            (#"{ "type": "cancel", "chatId": "chat_1", "requestId": 4 }"#, .cancel(chatId: "chat_1", requestId: 4)),
+            (#"{ "type": "release", "chatId": "chat_1", "grantId": "g_81f0" }"#, .release(grant)),
+        ]
+        for (json, message) in cases { #expect(try decode(json) == message) }
+    }
+
+    @Test func actionsAreReadAndUnknownOnesKeepTheirPlace() throws {
+        let message = try decode(
+            #"""
+            { "type": "act", "id": 4, "chatId": "c", "grantId": "g", "observationId": "o_5", "later": 1, "actions": [
+              { "kind": "setText", "element": "e2", "text": "Hello" }, { "kind": "press", "target": { "point": { "x": 40, "y": 60 } } },
+              { "kind": "key", "key": "b", "modifiers": ["command"] }, { "kind": "scroll", "target": { "element": "e2" }, "dy": 240 },
+              { "kind": "drag" }, { "kind": "press", "target": { "voice": 1 } }, { "kind": "key", "key": "b", "modifiers": ["hyper"] } ] }
+            """#)
+        guard case .act(let request) = message else { throw Unexpected() }
+        #expect(
+            request.actions == [
+                .setText(element: "e2", text: "Hello"), .press(.point(x: 40, y: 60)), .key("b", modifiers: [.command]),
+                .scroll(.element("e2"), dx: 0, dy: 240), .unknown, .unknown, .unknown,
+            ])
+    }
+
+    @Test func newTypesAndValuesAreNoErrorAndMissingFieldsAre() throws {
+        #expect(try decode(#"{ "type": "sing", "id": "x" }"#) == .unknown)
+        guard case .requestApp(let request) = try decode(
+            #"{ "type": "requestApp", "id": 2, "chatId": "c", "chatTitle": "", "app": { "url": "x" }, "mode": "hear" }"#)
+        else { throw Unexpected() }
+        #expect(request.app == .unknown && request.mode == .unknown)
+        #expect(throws: (any Error).self) { try decode(#"{ "type": "observe", "id": 3 }"#) }
+    }
+
+    @Test func aFrameIsBigEndianAndABadOneNamesItsFaultOnly() throws {
+        #expect(try Frame.encode(Outgoing.ping).prefix(4) == Data([0, 0, 0, 15]))
+        func read(_ wire: Data) throws -> Incoming {
+            var rest = wire
+            return try Frame.decode(Incoming.self) { count in
+                guard rest.count >= count else { throw FrameError.closed }
+                defer { rest = rest.dropFirst(count) }
+                return Data(rest.prefix(count))
+            }
+        }
+        #expect(throws: FrameError.tooLarge(65_537)) { try read(Data([0, 1, 0, 1])) }
+        #expect(throws: FrameError.malformed) { try read(Data([0, 0, 0, 6]) + Data("secret".utf8)) }
+        #expect(throws: FrameError.closed) { try read(Data([0, 0, 0, 6, 1])) }
+    }
+
+    @Test func theDaemonBlocksTheSameApps() throws {
+        let source = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../../core-rs/crates/mainframe-computer/src/blocked.rs")
+        let list = try String(contentsOf: source, encoding: .utf8).split(separator: "&[&str] = &[")[1].split(separator: "];")[0]
+        #expect(list.matches(of: /"([^"]+)"/).map { String($0.1) } == Blocked.starts)
+    }
+
+    struct Unexpected: Error {}
+}

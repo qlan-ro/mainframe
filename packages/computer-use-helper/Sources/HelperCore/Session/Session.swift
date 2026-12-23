@@ -1,0 +1,137 @@
+import Foundation
+
+/// One daemon connection's question, grant and running requests. It decides; the daemon only asks.
+@MainActor public final class Session {
+    public struct Parts {
+        public let engine: any Engine
+        public let apps: any Apps
+        public let panels: any Panels
+        public let sign: any Sign
+        public let permissions: any Permissions
+        public let clock: any Clock
+        public var timing = Timing()
+
+        public init(
+            engine: any Engine, apps: any Apps, panels: any Panels, sign: any Sign,
+            permissions: any Permissions, clock: any Clock, timing: Timing = Timing()
+        ) {
+            self.engine = engine
+            self.apps = apps
+            self.panels = panels
+            self.sign = sign
+            self.permissions = permissions
+            self.clock = clock
+            self.timing = timing
+        }
+    }
+
+    struct OpenQuestion {
+        let request: AppRequest
+        var app: MacApp?
+        /// Set once the person said yes, while the app opens and macOS asks its own question.
+        var allowed: Mode?
+        var isWaitingForMacOS = false
+        var expiry: Timer?
+    }
+
+    struct Grant {
+        let name: GrantName
+        let requestId: UInt64
+        let question: Question
+        var look: Look?
+        var consent = Consent()
+    }
+
+    struct Running {
+        let id: UInt64
+        let chatId: String
+        let work: Work
+        let isAct: Bool
+    }
+
+    let parts: Parts
+    var question: OpenQuestion?
+    var grant: Grant?
+    var running: [Running] = []
+    /// While the person uses the approved app, and a little longer.
+    var takeover: Timer?
+    var cooledDownAt = -Double.infinity
+    var isLocked = false
+    private var send: ((Outgoing) -> Void)?
+    private var reported: [Permission]?
+    private var lostAccess: Permission?
+    private var observations = 0
+    private let engineQueue = DispatchQueue(label: "engine", qos: .userInitiated)
+
+    public init(_ parts: Parts) { self.parts = parts }
+
+    /// A verified daemon is there. Nothing carries over from the one before.
+    public func connected(_ send: @escaping (Outgoing) -> Void) {
+        endEverything(.disconnected)
+        self.send = send
+        reported = missing
+    }
+
+    public func disconnected() {
+        send = nil
+        endEverything(.disconnected)
+    }
+
+    public func handle(_ message: Incoming) {
+        switch message {
+        case .hello, .unknown: break
+        case .ping(let chatId): endAll(except: chatId)
+        case .status(let id):
+            reported = missing
+            reply(.status(id: id, missing: missing))
+        case .requestApp(let request): ask(request)
+        case .observe(let id, let grant): observe(id, grant)
+        case .act(let request): act(request)
+        case .cancel(let chatId, let requestId): cancel(chatId, requestId)
+        case .release(let name): if grant?.name == name { endGrant(.interrupted) }
+        }
+    }
+
+    func reply(_ message: Outgoing) { send?(message) }
+
+    // MARK: Permissions
+
+    /// What macOS says is missing, and what turned out to be missing whatever it says.
+    public var missing: [Permission] {
+        let missing = parts.permissions.missing()
+        guard let lostAccess, !missing.contains(lostAccess) else { return missing }
+        return missing + [lostAccess]
+    }
+
+    public func checkPermissions() {
+        guard send != nil, reported != missing else { return }
+        reported = missing
+        reply(.permissionsChanged(missing))
+    }
+
+    func access(_ permission: Permission, isLost: Bool) {
+        if isLost {
+            lostAccess = permission
+        } else if lostAccess == permission {
+            lostAccess = nil
+        }
+        checkPermissions()
+    }
+
+    // MARK: The engine's thread
+
+    func nextObservationId() -> String {
+        observations += 1
+        return "o_\(observations)"
+    }
+
+    /// Runs `body` on the engine's thread and `then` back here, in order.
+    func onEngine<Value: Sendable>(
+        _ body: @escaping @Sendable () -> Value, then: @escaping @MainActor (Value) -> Void
+    ) {
+        engineQueue.async {
+            let value = body()
+            DispatchQueue.main.async { MainActor.assumeIsolated { then(value) } }
+        }
+    }
+}
