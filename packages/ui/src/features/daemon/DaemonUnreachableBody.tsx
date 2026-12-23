@@ -6,7 +6,6 @@
  * the app is retrying and offers the local fallback.
  */
 import { LaptopIcon, ServerIcon } from 'lucide-react';
-import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 
 function WarningSpinner() {
@@ -20,11 +19,11 @@ function WarningSpinner() {
 }
 
 export interface DaemonUnreachableBodyProps {
-  target: Pick<DaemonMeta, 'label'> & Partial<Pick<DaemonMeta, 'host'>>;
+  label: string;
   onSwitchLocal: () => void;
 }
 
-export function DaemonUnreachableBody({ target, onSwitchLocal }: DaemonUnreachableBodyProps) {
+export function DaemonUnreachableBody({ label, onSwitchLocal }: DaemonUnreachableBodyProps) {
   return (
     <div
       data-testid="daemon-unreachable"
@@ -33,11 +32,10 @@ export function DaemonUnreachableBody({ target, onSwitchLocal }: DaemonUnreachab
       <WarningSpinner />
 
       <div className="flex flex-col gap-1">
-        <p className="font-semibold text-foreground">Can’t reach {target.label}</p>
+        <p className="font-semibold text-foreground">{label} is offline</p>
         <p className="max-w-64 text-xs text-muted-foreground">
-          Retrying over the tunnel. This usually means the server is offline or the tunnel restarted.
+          This session stays there and opens again when {label} is back.
         </p>
-        {target.host != null && <p className="mt-0.5 font-mono text-xs text-muted-foreground">{target.host}</p>}
       </div>
 
       <div className="h-1 w-48 overflow-hidden rounded-full bg-warning-surface">

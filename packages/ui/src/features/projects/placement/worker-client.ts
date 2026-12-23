@@ -51,6 +51,13 @@ export class WorkerUnavailable extends Error {
   override name = 'WorkerUnavailable';
 }
 
+/** It may answer again later, unlike a worker that is unpaired or refuses access. */
+export class WorkerOffline extends WorkerUnavailable {
+  constructor(label: string) {
+    super(`${label} is offline or unreachable.`);
+  }
+}
+
 interface Target {
   baseUrl: string;
   token: string | null;
@@ -67,7 +74,7 @@ export function workerLabel(workerId: string): string {
 
 async function projectWorker(workerId: string, label: string) {
   const target = await workspaceTarget(workerId).catch(() => {
-    throw new WorkerUnavailable(`${label} is offline or unreachable.`);
+    throw new WorkerOffline(label);
   });
   if (!target) throw new WorkerUnavailable(`You no longer have access to ${label}.`);
   return target;
@@ -93,7 +100,7 @@ function timedFetch(label: string): ClientFetch {
     try {
       return await fetch(url, { ...(init as RequestInit), signal: controller.signal });
     } catch {
-      throw new WorkerUnavailable(`${label} is offline or unreachable.`);
+      throw new WorkerOffline(label);
     } finally {
       clearTimeout(timer);
     }
