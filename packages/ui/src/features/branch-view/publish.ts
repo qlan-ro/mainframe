@@ -57,8 +57,15 @@ export function shareControls(scope: ShareScope, port: number): ShareControls {
   const api = sharesApi(scope);
   const published = links('shares', scope);
   const reload = () => refreshShares(scope).catch(() => undefined);
-  async function end(id: string) {
-    await api.revoke(id);
+  async function end({ id, sourceId }: CloudShare) {
+    const view = `${apiBase(port)}/api/projects/${encodeURIComponent(localId)}/shared-views/${encodeURIComponent(sourceId)}`;
+    // The worker stops sending at once and repeats this to Cloud itself, so neither call waits for the other.
+    void request<boolean>('DELETE', view).catch(() => undefined);
+    try {
+      await api.revoke(id);
+    } catch (error) {
+      if (!(error instanceof CloudError) || error.code !== 'share_not_found') throw error;
+    }
     published.forget(id);
   }
   return {
@@ -76,7 +83,7 @@ export function shareControls(scope: ShareScope, port: number): ShareControls {
         check();
         await publishLatest(url, ticket, share.sourceId);
       } catch (error) {
-        await end(share.id);
+        await end(share);
         throw new ShareRolledBack(formatShareError(error, 'Couldn’t share this session.'));
       }
       await reload();
@@ -85,13 +92,8 @@ export function shareControls(scope: ShareScope, port: number): ShareControls {
       await api.update(id, { revision, ...audience });
       await reload();
     },
-    async stop({ id }) {
-      try {
-        await end(id);
-      } catch (error) {
-        if (!(error instanceof CloudError) || error.code !== 'share_not_found') throw error;
-        published.forget(id);
-      }
+    async stop(share) {
+      await end(share);
       await reload();
     },
     async latest({ id }) {

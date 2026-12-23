@@ -1,7 +1,7 @@
 import { useAui } from '@assistant-ui/react';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
-import { BranchList } from '../branch-view/BranchList';
+import { BranchList } from '../branch-view';
 import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { SharedIssues } from '../cloud/SharedWork';
 import { InstructionNotice } from '../cloud/TeamInstructions';

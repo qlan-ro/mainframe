@@ -43,7 +43,7 @@ function Home({ name, conversation, children }: Props & { name: string }) {
   );
 }
 
-function ProjectConversation({ projectId, conversation, children }: Props & { projectId: string }) {
+function ProjectConversation({ projectId, conversation, children }: Props & { projectId?: string }) {
   const { data } = useBotDirectory(projectId);
   const { projects } = useProjects();
   const bot = data?.bots.find((b) => b.chatId === conversation);
@@ -54,13 +54,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
         {children}
       </Home>
     );
-  const thread = (
-    <ConsultScope projectId={projectId} conversation={conversation} directory={data}>
-      {children}
-    </ConsultScope>
-  );
-  if (!bot) return thread;
-  if (!data || !project) return children;
+  if (!projectId || !data || !bot || !project) return children;
   return (
     <BotThread name={bot.name} testId="bot-workspace">
       {bot.coordinator ? (
@@ -72,12 +66,12 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
               <ProjectOverview key={projectId} project={project} directory={data} conversation={conversation} />
             }
           >
-            {thread}
+            {children}
           </PageFrame>
           <ProjectSettings project={project} directory={data} />
         </>
       ) : (
-        thread
+        children
       )}
     </BotThread>
   );
@@ -92,13 +86,11 @@ export function BotWorkspace({ conversation, children }: Props) {
   return (
     <>
       <ConsultReturn conversation={conversation} />
-      {projectId ? (
+      <ConsultScope conversation={conversation}>
         <ProjectConversation projectId={projectId} conversation={conversation}>
           {children}
         </ProjectConversation>
-      ) : (
-        children
-      )}
+      </ConsultScope>
     </>
   );
 }

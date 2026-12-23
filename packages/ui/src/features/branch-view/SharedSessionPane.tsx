@@ -5,6 +5,7 @@ import * as http from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
 import { findByChatId } from '../chat/orchestration/use-session-items';
+import { relayDevice } from '../cloud/relay-device';
 import { useSharedWork } from '../cloud/workspace';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { memberName, SharedSessionView, type SharedFrame } from '../shared-sessions';
@@ -41,8 +42,8 @@ function Followed({ scope: initial, share }: FollowedShare & { scope: ShareScope
   if (name && name !== owner) setOwner(name);
   const follow = useMemo(() => {
     const { account, localId, member } = scope;
-    const context = { account, localId, member, api: sharesApi(scope), transport: shareTransport(account) };
-    return viewer(context, forkSaver(scope, share.id, port));
+    const link = { api: sharesApi(scope), transport: shareTransport(account), trust: relayDevice.trust };
+    return viewer({ account, localId, member, ...link }, forkSaver(scope, share.id, port));
   }, [scope, share.id, port]);
   const fork = useAuiState((s) => {
     const chatId = links('forks', scope).get(share.id);

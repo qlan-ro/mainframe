@@ -223,7 +223,7 @@ it('does not restart a build whose request was lost when the checkout changed: i
 });
 
 function Harness({ send }: { send: (s: ReturnType<typeof useMacBuild>['send']) => void }) {
-  const build = useMacBuild(HOME);
+  const build = useMacBuild('thread');
   return (
     <>
       <button onClick={() => send(build.send)}>Send</button>
@@ -235,7 +235,7 @@ function Harness({ send }: { send: (s: ReturnType<typeof useMacBuild>['send']) =
 it('shows the checkout choice inline and builds the Mac’s checkout once the person picks it', async () => {
   mac.checkout = checkout(B);
   let sent: Promise<unknown> | undefined;
-  render(<Harness send={(send) => (sent = send(FINCH, question))} />);
+  render(<Harness send={(send) => (sent = send(HOME, FINCH, question))} />);
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
   const review = await screen.findByRole('group', { name: 'Checkout review' });
@@ -250,7 +250,7 @@ it('shows the checkout choice inline and builds the Mac’s checkout once the pe
 it('lets the person cancel while waiting for This Mac', async () => {
   mac.online = false;
   let sent: Promise<unknown> | undefined;
-  render(<Harness send={(send) => (sent = send(FINCH, question).catch((e: unknown) => e))} />);
+  render(<Harness send={(send) => (sent = send(HOME, FINCH, question).catch((e: unknown) => e))} />);
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
   await screen.findByTestId('mac-build-waiting');

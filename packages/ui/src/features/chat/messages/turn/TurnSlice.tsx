@@ -7,6 +7,7 @@ import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/vie
 import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
 import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
+import { BotExchangesAfter } from '../BotExchanges';
 import { CoordinatorForkMarkers } from '../CoordinatorForks';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
@@ -167,6 +168,7 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
         <>
           <MessageFooter hideTime={running} />
           <CoordinatorForkMarkers />
+          <BotExchangesAfter />
         </>
       )}
     </MessagePrimitive.Root>

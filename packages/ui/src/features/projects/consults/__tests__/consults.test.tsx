@@ -29,7 +29,7 @@ it('retries the same request after a lost response and leaves the overview visib
   expect(screen.getByText('Needs attention')).toBeVisible();
 });
 
-it('restores credited answers after reopening Home and attaches only the selected child', async () => {
+it('restores every credited answer after reopening Home, oldest first, and lets go of the settled sessions', async () => {
   const { rerender } = render(app());
   await screen.findByText('Ask Finch');
   fake.chat = 'specialist';
@@ -42,13 +42,15 @@ it('restores credited answers after reopening Home and attaches only the selecte
   rerender(app());
   expect(await screen.findByLabelText('Reply from Iris')).toHaveTextContent('Answer in newer');
   expect(fake.consults).toHaveBeenLastCalledWith(42231, 'p', 'home');
-  expect([...fake.attached]).toEqual(['newer']);
-  fireEvent.keyDown(screen.getByText('2 consults'), { key: 'Enter' });
-  fireEvent.click(await screen.findByText('Finch · Which date?'));
-  expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('Answer in older');
-  expect([...fake.attached]).toEqual(['older']);
+  expect(screen.getAllByLabelText(/^Reply from/).map((el) => el.getAttribute('aria-label'))).toEqual([
+    'Reply from Finch',
+    'Reply from Iris',
+  ]);
+  expect(screen.getByLabelText('Reply from Finch')).toHaveTextContent('@Finch Which date?');
+  expect(screen.getByLabelText('Reply from Finch')).toHaveTextContent('Answer in older');
+  expect([...fake.attached]).toEqual([]);
   expect(screen.queryByText(/Internal prompt/)).toBeNull();
-  fireEvent.click(screen.getByTestId('project-consult'));
+  fireEvent.click(screen.getByRole('button', { name: 'Open Finch’s session' }));
   expect(fake.open).toHaveBeenCalledWith('older');
   expect(fake.consult).not.toHaveBeenCalled();
 });

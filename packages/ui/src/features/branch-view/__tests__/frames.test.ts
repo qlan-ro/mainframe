@@ -8,9 +8,9 @@ it('reconstructs a UTF-8 snapshot split across worker chunks', () => {
   const bytes = new TextEncoder().encode(
     JSON.stringify({ revision: '1', title: 'Branch', rows: [{ id: 'm', role: 'assistant', text, complete: false }] }),
   );
-  for (let offset = 0; offset < bytes.length; offset += 16383) read(bytes.slice(offset, offset + 16383).buffer);
+  for (let offset = 0; offset < bytes.length; offset += 16383) read(bytes.slice(offset, offset + 16383));
   expect(frames).toEqual([]);
-  read('end');
+  read(Uint8Array.of(10, 10));
   expect(frames).toEqual([text]);
 });
 
@@ -18,8 +18,8 @@ it('refuses private metadata and oversized input before rendering any partial ro
   const read = decoder(() => {
     throw new Error('rendered');
   });
-  expect(() => read(new ArrayBuffer(30000))).toThrow('Invalid shared message');
+  expect(() => read(new Uint8Array(2 * 1024 * 1024 + 1).fill(1))).toThrow('Invalid shared message');
   const frame = { title: 'a', revision: 'b', rows: [], privatePath: 'hidden' };
-  read(new Uint8Array(new TextEncoder().encode(JSON.stringify(frame))).buffer);
-  expect(() => read('end')).toThrow(/privatePath/);
+  read(new TextEncoder().encode(JSON.stringify(frame)));
+  expect(() => read(Uint8Array.of(10))).toThrow(/privatePath/);
 });

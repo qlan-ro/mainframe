@@ -15,11 +15,13 @@ it('sends only hand-off metadata to the project and scopes each decision to its 
   await offers.accept('a');
   await offers.decline('b');
   await offers.withdraw('c');
+  await offers.complete('d');
   expect(calls).toEqual([
     { method: 'POST', path: '/v1/projects/north/handoffs', body },
     { method: 'GET', path: '/v1/projects/north/handoffs' },
     { method: 'POST', path: '/v1/projects/north/handoffs/a/accept' },
     { method: 'POST', path: '/v1/projects/north/handoffs/b/decline' },
     { method: 'POST', path: '/v1/projects/north/handoffs/c/withdraw' },
+    { method: 'POST', path: '/v1/projects/north/handoffs/d/complete' },
   ]);
 });

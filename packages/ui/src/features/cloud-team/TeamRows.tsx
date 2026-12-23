@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { SettingGroup } from '../settings/panes/shared/SettingGroup';
 import type { KnownMember } from '../cloud/known';
+import { MemberDevices, type DeviceTrust } from '../device-trust';
 import { formatDateTime } from './cloud-errors';
 import type { TeamAction } from './TeamActionDialog';
 import { TeamRow, TeamRowMenu } from './TeamRow';
@@ -15,9 +16,10 @@ interface MemberRowsProps {
   members: readonly KnownMember[];
   project: CloudProject;
   act: Act;
+  devices?: DeviceTrust;
 }
 
-export function MemberRows({ members, project, act }: MemberRowsProps) {
+export function MemberRows({ members, project, act, devices }: MemberRowsProps) {
   const manages = project.role === 'owner';
   return (
     <SettingGroup title="Members">
@@ -25,13 +27,20 @@ export function MemberRows({ members, project, act }: MemberRowsProps) {
         const id = member.membershipId;
         const self = id === project.membershipId;
         return (
-          <TeamRow key={id} title={member.name + (self ? ' (you)' : '')} testId={`cloud-team-member-${id}`}>
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {member.role === 'owner' ? 'Owner' : 'Member'}
-            </span>
-            {manages && act && !self && <MemberMenu member={member} act={act} />}
-            {manages && (!act || self) && <span className="w-8 shrink-0" />}
-          </TeamRow>
+          <div key={id}>
+            <TeamRow title={member.name + (self ? ' (you)' : '')} testId={`cloud-team-member-${id}`}>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {member.role === 'owner' ? 'Owner' : 'Member'}
+              </span>
+              {manages && act && !self && <MemberMenu member={member} act={act} />}
+              {manages && (!act || self) && <span className="w-8 shrink-0" />}
+            </TeamRow>
+            {devices && (
+              <div className="grid gap-2 pb-3 empty:hidden">
+                <MemberDevices member={member} devices={devices} />
+              </div>
+            )}
+          </div>
         );
       })}
     </SettingGroup>

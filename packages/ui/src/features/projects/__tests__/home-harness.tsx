@@ -7,6 +7,7 @@ import { useBotMentions } from '@/features/chat/composer/bot-mentions';
 import { TranscriptCover } from '@/features/chat/thread/transcript-cover';
 import { useViewTabs } from '@/store/view-tabs';
 import { PageHeaderTools } from '../page/PageHeaderTools';
+import { BotExchangeSlots } from '@/features/chat/messages/BotExchanges';
 import { resetBotDirectories } from '../bot-directory';
 import { BotWorkspace } from '../BotWorkspace';
 
@@ -49,7 +50,10 @@ vi.mock('../../sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ chatId: fake.chat, projectId: fake.project, noProject: fake.chat.startsWith('scratch') }),
 }));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
+vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => fake.chat }));
+vi.mock('@/features/chat/view-model/message-data', () => ({ useThreadMessages: () => [] }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
+  useChatExtras: () => undefined,
   isRunningFromState: (state: { chatId: string }) => fake.running.has(state.chatId),
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
     select({
@@ -72,6 +76,7 @@ vi.mock('@/features/sessions/runtime/use-chat-controller', () => ({
   useChatController: (id: string) => {
     const state = {
       ...createChatThreadState(id),
+      loadState: { type: 'ready' },
       messages: [
         {
           id: 'q',
@@ -141,7 +146,9 @@ function app() {
       <PageHeaderTools />
       <BotWorkspace conversation={fake.chat}>
         <TranscriptCover />
-        <Child />
+        <BotExchangeSlots>
+          <Child />
+        </BotExchangeSlots>
         <textarea aria-label="Message" />
       </BotWorkspace>
     </DaemonPortProvider>

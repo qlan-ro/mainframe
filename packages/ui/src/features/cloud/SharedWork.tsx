@@ -5,8 +5,10 @@ import type { CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-c
 import { Button } from '@/components/ui/button';
 import { useProjectsStore } from '@/store/projects';
 import { ProjectIssues, TeamSettings } from '../cloud-team';
+import { useWaitingDevices } from '../device-trust';
 import { OverviewRow } from '../projects/page/OverviewRow';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { JoinProject } from './JoinProject';
 import { rememberProject } from './known';
 import { SavedNotice } from './SavedNotice';
@@ -44,7 +46,11 @@ function SignInFirst() {
 /** The Members tab of one local project, in every state of the Cloud connection. */
 export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
   const view = useCloudView();
+  const port = useKnownDaemonPort();
   const account = view.state === 'live' ? view.account : null;
+  const shared =
+    view.state === 'live' ? view.known.projects.find((p) => boundProject(view.known, p) === local.id) : null;
+  const devices = useWaitingDevices(port, shared?.id);
   if (view.state === 'signed-out') return <SignInFirst />;
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
@@ -60,6 +66,7 @@ export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
         saved={saved}
         local={{ id: local.id, name: local.name }}
         project={project}
+        devices={devices}
         onChanged={() => void refreshCloud()}
         onPromoted={(created) => {
           if (!account) return;

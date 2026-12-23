@@ -78,7 +78,8 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     const reject = (message: string) => setFailure({ draft, choice: selected?.choice, message, text });
     if (!draft) {
       const unconfirmed = threadId && recallBot(threadId, readLiveComposerState(composer).text);
-      if (unconfirmed) return reject(`Choose ${unconfirmed.label} again, or delete it to send to the coordinator.`);
+      if (unconfirmed)
+        return reject(`Choose ${unconfirmed.label} again, or delete it to send this as an ordinary message.`);
       if (threadId) forgetBot(threadId);
       return send(mode);
     }
