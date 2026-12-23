@@ -12,15 +12,13 @@ use mainframe_db::continuations::{self, Contents, Staging};
 use mainframe_git::{
     BundleFile, ContinuationManifest, ContinuationPayload, ContinuationStatus, ContinuationTarget,
     DestinationAdvert, advertise_destination, continuation_status, discard_continuation,
-    import_continuation, recheck_source,
+    fetch_destination, import_continuation, is_branch_name, recheck_source,
 };
 use mainframe_types::{
-    chat::NewChat,
     private_fork::{
-        ForkRow, IMPORTED_HISTORY_ADAPTER_ID, MAX_FORK_BODY_BYTES, MAX_FORK_ROWS, NewPrivateFork,
-        completed_turns,
+        ForkRow, IMPORTED_HISTORY_ADAPTER_ID, MAX_FORK_BODY_BYTES, MAX_FORK_ROWS, completed_turns,
     },
-    session_move::MAX_MOVE_NEXT_STEP_CHARS,
+    session_move::{MAX_MOVE_NEXT_STEP_CHARS, MoveFetch},
 };
 #[path = "staging.rs"]
 mod staging;
@@ -36,19 +34,33 @@ pub(super) struct Stage {
     title: String,
     rows: Vec<ForkRow>,
     manifest: ContinuationManifest,
-    bundle: String,
+    /// Base64, from a client that sends the bundle inside this request.
+    /// Without it the bundle uploaded for `move_id` is used.
+    bundle: Option<String>,
     branch: Option<String>,
     next_step: Option<String>,
 }
 
+#[derive(Serialize)]
+struct Advertised {
+    #[serde(flatten)]
+    advert: DestinationAdvert,
+    fetch: MoveFetch,
+}
+
+/// Fetches first, so the source sends only what no remote already has.
 pub(super) async fn advertise(
     State(ctx): State<Arc<AppCtx>>,
+    Extension(services): Extension<Arc<Services>>,
     Path(project): Path<String>,
 ) -> Result<Response, ApiError> {
     let root = ctx.require_project(&project).await?.path;
-    Ok(ok(advertise_destination(std::path::Path::new(&root))
+    let root = std::path::Path::new(&root);
+    let fetch = fetch_destination(root, &services.network)
         .await
-        .map_err(git_error)?))
+        .map_err(git_error)?;
+    let advert = advertise_destination(root).await.map_err(git_error)?;
+    Ok(ok(Advertised { advert, fetch }))
 }
 
 fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
@@ -103,25 +115,26 @@ pub(super) async fn stage(
     };
     receipt.check()?;
     let contents = validate(&ctx, &body)?;
+    if let Some(branch) = &body.branch
+        && !is_branch_name(branch).await.map_err(git_error)?
+    {
+        return Err(invalid("Check the branch name and the next step."));
+    }
     let arrival = Arrival {
         branch: body.branch.clone(),
         next_step: body.next_step.clone(),
     };
-    let bundle = STANDARD
-        .decode(body.bundle)
-        .map_err(|_| invalid("Invalid Git bundle."))?;
-    let bundle = BundleFile::temporary(&bundle[..])
-        .await
-        .map_err(git_error)?;
-    let payload = ContinuationPayload {
-        manifest: body.manifest,
-        bundle,
-    };
+    let (inline, manifest) = (body.bundle, body.manifest);
     // Its own task, so a client that goes away can't stop an import halfway.
     let staged = tokio::spawn(async move {
         let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
         let destination = register(&ctx, project, &receipt, contents, arrival).await?;
-        place(&destination, &payload, &receipt.fingerprint).await?;
+        let payload = match inline {
+            Some(bundle) => Some(decode(&bundle, &manifest).await?),
+            None => transfer::uploaded(&ctx, &receipt.move_id).await?,
+        };
+        place(&destination, &manifest, payload.as_ref()).await?;
+        transfer::forget(&ctx, &receipt.move_id).await;
         Ok(ok(receipt))
     });
     staged.await.unwrap_or_else(|error| {
@@ -130,14 +143,27 @@ pub(super) async fn stage(
     })
 }
 
+async fn decode(
+    bundle: &str,
+    manifest: &ContinuationManifest,
+) -> Result<ContinuationPayload, ApiError> {
+    let bytes = STANDARD
+        .decode(bundle)
+        .map_err(|_| invalid("Invalid Git bundle."))?;
+    Ok(ContinuationPayload {
+        manifest: manifest.clone(),
+        bundle: BundleFile::temporary(&bytes[..]).await.map_err(git_error)?,
+    })
+}
+
 /// Imports `payload` at `destination`, or checks the copy an earlier attempt
-/// finished. One it left unfinished is imported again.
+/// finished, which needs no payload. One it left unfinished is imported again.
 async fn place(
     destination: &ContinuationTarget,
-    payload: &ContinuationPayload,
-    fingerprint: &str,
+    manifest: &ContinuationManifest,
+    payload: Option<&ContinuationPayload>,
 ) -> Result<(), ApiError> {
-    let manifest = &payload.manifest;
+    let fingerprint = &manifest.fingerprint;
     let status = continuation_status(destination, fingerprint)
         .await
         .map_err(git_error)?;
@@ -145,6 +171,9 @@ async fn place(
         let (path, format) = (&imported.worktree_path, &manifest.object_format);
         return check_files(path, &manifest.base, format, fingerprint).await;
     }
+    let payload = payload
+        .filter(|payload| payload.manifest == *manifest)
+        .ok_or_else(|| conflict("The files for this move haven’t arrived. Send them again."))?;
     if let ContinuationStatus::Incomplete { .. } = status {
         discard_continuation(destination, &manifest.base, fingerprint)
             .await
@@ -173,94 +202,4 @@ async fn check_files(
 
 #[path = "activation.rs"]
 mod activation;
-use activation::ready;
-pub(super) use activation::review;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub(super) struct Activate {
-    move_id: String,
-    fingerprint: String,
-    reviewed_fingerprint: Option<String>,
-}
-
-pub(super) async fn activate(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(project): Path<String>,
-    body: RequestJson<Activate>,
-) -> Result<Response, ApiError> {
-    let Activate {
-        move_id,
-        fingerprint,
-        reviewed_fingerprint,
-    } = body.0?;
-    let receipt = Receipt {
-        move_id,
-        fingerprint,
-    };
-    let manager = &ctx.chat.chat_manager;
-    let _guard = manager.lock_project_folders(&project).await;
-    let record = read(&ctx, &project, &receipt)
-        .await?
-        .ok_or_else(|| conflict("This move was not prepared."))?;
-    if let Some(id) = record.chat_id {
-        return Ok(ok(manager
-            .get_chat(&id)
-            .ok_or_else(ApiError::chat_not_found)?));
-    }
-    let data = record
-        .contents
-        .as_ref()
-        .ok_or_else(|| conflict("Missing conversation."))?;
-    require_adapter(&ctx, &data.adapter_id)?;
-    let path = ready(&record, data, reviewed_fingerprint.as_deref()).await?;
-    let new_chat = NewChat {
-        project_id: project,
-        adapter_id: data.adapter_id.clone(),
-        bound_project_path: Some(record.root),
-        ..NewChat::default()
-    };
-    let fork = NewPrivateFork {
-        request_id: format!("move:{}", receipt.move_id),
-        title: data.title.clone(),
-        rows: data.rows.clone(),
-        continuation: Some((receipt.move_id, path)),
-    };
-    let outcome = manager
-        .create_private_fork(new_chat, &fork)
-        .await
-        .map_err(|e| ApiError::from_domain(&e))?;
-    Ok(ok(outcome.chat))
-}
-
-pub(super) async fn discard(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(project): Path<String>,
-    body: RequestJson<Receipt>,
-) -> Result<Response, ApiError> {
-    let receipt = body.0?;
-    let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
-    let Some(record) = read(&ctx, &project, &receipt).await? else {
-        return Ok(ok(false));
-    };
-    let data = record
-        .contents
-        .as_ref()
-        .ok_or_else(|| conflict("An active continuation can’t be discarded."))?;
-    discard_continuation(&target(&record), &data.base, &record.fingerprint)
-        .await
-        .map_err(git_error)?;
-    let removed = ctx
-        .core
-        .db
-        .call(move |db| {
-            continuations::discard(
-                db.connection(),
-                &project,
-                &receipt.move_id,
-                &receipt.fingerprint,
-            )
-        })
-        .await?;
-    Ok(ok(removed))
-}
+pub(super) use activation::{activate, discard, review};

@@ -5,10 +5,10 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 #[derive(Clone)]
-pub(super) struct Cloud {
+pub(crate) struct Cloud {
     client: Client,
-    pub endpoint: String,
-    pub local_service: bool,
+    pub(super) endpoint: String,
+    pub(super) local_service: bool,
 }
 
 pub(super) enum Failure {
@@ -86,12 +86,12 @@ impl Cloud {
         }
     }
 
-    pub async fn pending(&self, s: &Source) -> Result<Vec<Offer>, Failure> {
+    pub(super) async fn pending(&self, s: &Source) -> Result<Vec<Offer>, Failure> {
         let data = self.call(s, json!({"action":"pending"})).await?;
         serde_json::from_value(data).map_err(|_| Failure::Unavailable)
     }
 
-    pub async fn answer(&self, s: &Source, id: &str, sdp: &str) -> Result<(), Failure> {
+    pub(super) async fn answer(&self, s: &Source, id: &str, sdp: &str) -> Result<(), Failure> {
         self.call(
             s,
             json!({"action":"answer","connectionId":id,"description":{"sdp":sdp}}),
@@ -100,7 +100,7 @@ impl Cloud {
         Ok(())
     }
 
-    pub async fn check(&self, s: &Source, offer: &Offer) -> Result<(), Failure> {
+    pub(super) async fn check(&self, s: &Source, offer: &Offer) -> Result<(), Failure> {
         let data = self
             .call(
                 s,
@@ -113,12 +113,12 @@ impl Cloud {
         Ok(())
     }
 
-    pub async fn end(&self, s: &Source) -> Result<(), Failure> {
+    pub(super) async fn end(&self, s: &Source) -> Result<(), Failure> {
         self.call(s, json!({"action":"end"})).await?;
         Ok(())
     }
 
-    pub async fn close(&self, s: &Source, id: &str) {
+    pub(super) async fn close(&self, s: &Source, id: &str) {
         /* expected */
         let _ = self
             .call(s, json!({"action":"close","connectionId":id}))

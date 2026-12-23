@@ -34,6 +34,9 @@ sha2 = { workspace = true }
 axum = { workspace = true }
 tower-http = { workspace = true }
 tokio = { workspace = true }
+tempfile = { workspace = true }
+tokio-util = { workspace = true, features = ["io"] }
+futures-util = "0.3"
 tracing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -80,7 +83,6 @@ mainframe-adapter-api = { workspace = true, features = ["test-support"] }
 mainframe-chat = { workspace = true, features = ["test-support"] }
 mainframe-server = { path = ".", features = ["test-support"] }
 mainframe-automations = { workspace = true, features = ["testkit"] }
-tempfile = { workspace = true }
 hmac = { workspace = true }
 sha2 = { workspace = true }
 hex = { workspace = true }

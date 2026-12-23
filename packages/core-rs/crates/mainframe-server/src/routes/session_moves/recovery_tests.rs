@@ -84,7 +84,7 @@ async fn destination_only_edits_can_exceed_the_transfer_limit() {
 }
 
 #[tokio::test]
-async fn branch_and_next_step_outlive_activation_and_cannot_change_on_retry() {
+async fn branch_and_next_step_cannot_change_on_retry() {
     let mut pair = Pair::start().await;
     let stage = format!("POST {}/stage", pair.target);
     pair.staged["branch"] = json!("feat/review");
@@ -115,7 +115,7 @@ async fn branch_and_next_step_outlive_activation_and_cannot_change_on_retry() {
         .unwrap();
     assert!(stored.contents.is_none());
     assert_eq!(stored.branch.as_deref(), Some("feat/review"));
-    assert_eq!(stored.next_step.as_deref(), Some("Run the tests"));
+    assert_eq!(stored.next_step, None, "claimed when it was sent");
 }
 
 #[tokio::test]
