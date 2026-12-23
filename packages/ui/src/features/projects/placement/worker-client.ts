@@ -6,6 +6,7 @@ import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-cor
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
+import type { GitHubRemote } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
   ArtifactDraft,
@@ -138,6 +139,7 @@ export interface WorkerApi {
   };
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
+  remotes(projectId: string): Promise<GitHubRemote[]>;
 }
 
 export async function workerApi(workerId: string): Promise<WorkerApi> {
@@ -180,6 +182,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       markPublished: (projectId, draftId, input) => call(artifacts.markArtifactPublished(projectId, draftId, input)),
     },
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
+    remotes: (projectId) => call(git.listGitHubRemotes(0, projectId)),
   };
 }
 
