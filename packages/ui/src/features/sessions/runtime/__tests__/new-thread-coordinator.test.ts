@@ -1,11 +1,13 @@
 /** A draft's first send: one daemon chat per draft, kept for a retry, cleaned up when the draft is abandoned. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterInfo, Chat } from '@qlan-ro/mainframe-types';
+import { getEffectiveModel } from '../../../../lib/api/adapters';
 import { archiveChat, discardChat } from '../../../../lib/api/chats';
 import { createAcpSession } from '../../../../lib/daemon/acp-sessions';
 import { applySetupConfig } from '../../../../lib/daemon/acp-session-config';
 import { enableWorktree } from '../../../../lib/api/git';
 import { mfToast } from '../../../../lib/toast';
+import { useAdaptersStore } from '../../../../store/adapters';
 import { resetNewThreadDraft } from '../../new-thread/reset-new-thread-draft';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
 import { getDraftConfig, setDraftConfig, type DraftCfg } from '../draft-config';
@@ -13,6 +15,7 @@ import { clearDiscardedChatId, getDiscardedChatIds } from '../ghost-chat-queue';
 import { createForLocal, isCreateInFlight, isCreatePending, subscribeCreateLifecycle } from '../new-thread-coordinator';
 import { useNewThreadReady } from '../new-thread-ready-store';
 
+vi.mock('../../../../lib/api/adapters');
 vi.mock('../../../../lib/api/chats');
 vi.mock('../../../../lib/daemon/acp-sessions');
 vi.mock('../../../../lib/daemon/acp-session-config');
@@ -71,6 +74,7 @@ beforeEach(() => {
   vi.mocked(archiveChat).mockResolvedValue({ worktree: null });
   vi.mocked(discardChat).mockResolvedValue(undefined);
   useDraftReturnTarget.getState().setReturnTarget('chat-T');
+  useAdaptersStore.setState({ byId: {} });
 });
 afterEach(() => resetNewThreadDraft(ID));
 
@@ -140,6 +144,23 @@ it.each<[string, DraftCfg | undefined, RegExp]>([
   if (cfg) setDraftConfig(ID, cfg);
   await expect(send()).rejects.toThrow(message);
   expect(createAcpSession).not.toHaveBeenCalled();
+});
+
+it.each<[string, Partial<DraftCfg>, string]>([
+  ['a model picked without it', { model: 'older' }, 'medium'],
+  ['the CLI’s own model without it', { model: 'default', cliModel: 'older' }, 'medium'],
+  ['the CLI’s own model, looked up when the draft does not hold it', { model: 'default' }, 'medium'],
+  ['a model that has it', { model: 'newer' }, 'xhigh'],
+])('sends the effort the picker shows for %s', async (_what, picked, effort) => {
+  const models: AdapterInfo['models'] = [
+    { id: 'older', label: 'Older', supportedEfforts: ['low', 'medium', 'high'], defaultEffort: 'medium' },
+    { id: 'newer', label: 'Newer', supportedEfforts: ['low', 'medium', 'high', 'xhigh'] },
+  ];
+  useAdaptersStore.setState({ byId: { claude: { id: 'claude', name: 'Claude', models } as AdapterInfo } });
+  vi.mocked(getEffectiveModel).mockResolvedValue('older');
+  stash({ effort: 'xhigh', ...picked });
+  await send();
+  expect(vi.mocked(applySetupConfig).mock.lastCall?.[3]).toContainEqual(['effort', effort]);
 });
 
 describe('a stage that fails', () => {

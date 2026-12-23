@@ -6,3 +6,5 @@
 ---
 
 Open folder in the worktree menu opens the worktree's folder.
+
+A new session sends its first message even when the chosen model does not have your default effort level. It uses the level the picker shows.
