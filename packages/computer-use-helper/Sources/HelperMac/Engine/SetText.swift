@@ -9,7 +9,7 @@ struct SetText {
         let item = try place.item(id)
         let element = item.element
         try place.checkOwn(element)
-        try checkOpen(element)
+        if element.isSecure { throw EngineError.refused(.secureField) }
         if element.read(kAXValueAttribute).value as? String == text { return true }
         let focus = KeyFocus(place: place, work: work)
         let isFocused = try focus.move(to: element)

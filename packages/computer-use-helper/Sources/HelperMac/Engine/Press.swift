@@ -11,14 +11,32 @@ struct Press {
         try place.checkOwn(item.element)
         if item.element.actions.contains(kAXPressAction) { return try press(item) }
         guard item.element.isSettable(kAXFocusedAttribute) else { throw EngineError.refused(.notAllowed) }
-        return try KeyFocus(place: place, work: work).move(to: item.element)
+        guard ElementReader.pressed.contains(item.role) else {
+            return try KeyFocus(place: place, work: work).move(to: item.element)
+        }
+        return try pressByKey(item)
+    }
+
+    /// Chrome doesn't offer to press what is on a page, and answers with success when asked anyway.
+    private func pressByKey(_ item: Item) throws -> Bool {
+        try approve(item)
+        let focus = KeyFocus(place: place, work: work)
+        guard try focus.move(to: item.element) else { return false }
+        let evidence = try Evidence(place, about: item.element, isPress: true, work: work)
+        guard focus.isOn(item.element) else { throw EngineError.refused(.elementGone) }
+        let (space, enter) = (49, 36)
+        let code = ["link", "menuItem"].contains(item.role) ? enter : space
+        try AppInput(place.pid).press(Stroke(code: CGKeyCode(code), modifiers: []), work)
+        return try evidence.isThere(work)
     }
 
     private func press(_ item: Item) throws -> Bool {
         let command = item.axRole == kAXMenuItemRole ? MenuCommand(item.element) : nil
         try command?.checkAllowed()
         try approve(item)
-        let evidence = try Evidence(place, about: item.element, work: work)
+        // For a text field, getting the focus is the effect.
+        let isPress = ElementReader.pressed.contains(item.role)
+        let evidence = try Evidence(place, about: item.element, isPress: isPress, work: work)
         try work.willPost()
         let error = item.element.press()
         // An app that opens a dialog may answer only when that is closed, so a timeout says nothing.

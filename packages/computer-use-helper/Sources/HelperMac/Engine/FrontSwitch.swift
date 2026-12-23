@@ -18,6 +18,13 @@ enum FrontSwitch {
         return try body()
     }
 
+    /// Safari comes forward by itself when one of its fields gets the focus.
+    static func undoing<Value>(_ place: Place, _ work: Work, _ body: () throws -> Value) rethrows -> Value {
+        let front = frontApp()
+        defer { if let front, front.processIdentifier != place.pid { giveBack(to: front, from: place, work) } }
+        return try body()
+    }
+
     /// Unless the person is in the app now or went somewhere else meanwhile.
     private static func giveBack(to front: NSRunningApplication, from place: Place, _ work: Work) {
         // One request is sometimes ignored for about a second.

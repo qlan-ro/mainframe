@@ -35,7 +35,7 @@ enum ElementReader {
     ]
     /// Dropped first when there are too many.
     private static let passive: Set<String> = ["cell", "heading", "image", "row", "scrollArea", "staticText"]
-    private static let pressed: Set<String> = [
+    static let pressed: Set<String> = [
         "button", "checkBox", "link", "menuButton", "menuItem", "popUpButton", "radioButton", "tab",
     ]
     private static let mostVisited = 6_000

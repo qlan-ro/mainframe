@@ -1,4 +1,5 @@
 import ApplicationServices
+import Foundation
 import HelperCore
 
 /// The app before an action, to see afterwards whether the action did anything. A call that
@@ -8,6 +9,7 @@ struct Evidence {
         let windows: [ScreenWindow]
         let title: String
         let isEdited: Bool?
+        let file: SavedFile?
         let children: Int
         let focused: Element?
         let focusedText: String?
@@ -15,7 +17,7 @@ struct Evidence {
         let item: [String]
 
         static func == (one: Trace, other: Trace) -> Bool {
-            one.windows == other.windows && one.title == other.title && one.isEdited == other.isEdited && one.children == other.children
+            one.windows == other.windows && one.title == other.title && one.isEdited == other.isEdited && one.file == other.file && one.children == other.children
                 && one.focused == other.focused && one.focusedText == other.focusedText && one.item == other.item
                 && one.selection?.location == other.selection?.location && one.selection?.length == other.selection?.length
         }
@@ -23,23 +25,26 @@ struct Evidence {
 
     private let place: Place
     private let element: Element?
+    private let isPress: Bool
     private let before: Trace
     private let picture: Grey?
     /// What moves by itself: animations, and the caret of a focused text.
     private let restless: Set<Int>
 
-    init(_ place: Place, about element: Element?, work: Work) throws {
+    /// After a press, the focus moving to `element` doesn't count: it comes without any effect too.
+    init(_ place: Place, about element: Element? = nil, isPress: Bool = false, work: Work) throws {
         self.place = place
         self.element = element
-        before = Self.trace(place, element)
+        self.isPress = isPress
+        before = Self.trace(place, element, isPress)
         let picture = Self.picture(place)
         self.picture = picture
         try work.pause(0.08)
         var restless = Self.picture(place).map { picture?.changes(to: $0) ?? [] } ?? []
-        if let picture, let frame = before.focused?.frame, before.selection != nil {
+        for frame in Self.uncertain(place, element, before, isPress) {
             let scale = Self.scale(place)
             let inside = frame.offsetBy(dx: -place.area.minX, dy: -place.area.minY)
-            restless.formUnion(picture.indices(in: inside.applying(.init(scaleX: scale, y: scale))))
+            restless.formUnion(picture?.indices(in: inside.applying(.init(scaleX: scale, y: scale))) ?? [])
         }
         self.restless = restless
     }
@@ -52,13 +57,13 @@ struct Evidence {
         while DispatchTime.now() < end {
             try work.pause(0.04)
             looks += 1
-            if Self.trace(place, element) != before || looks % 4 == 0 && hasNewPicture() { return true }
+            if Self.trace(place, element, isPress) != before || looks % 4 == 0 && hasNewPicture() { return true }
         }
         return hasNewPicture()
     }
 
-    /// A window that knows whether it is edited has to say that it no longer is. Any other change may
-    /// be the late effect of the action before. The end comes a little after the first change, because
+    /// The document's file has to be a new one, or else a window that knows whether it is edited has to
+    /// say that it no longer is. Any other change may be the late effect of the action before. The end comes a little after the first change, because
     /// a panel slides in after its window noticed the command.
     private func isSaved(_ work: Work, within patience: Double) throws -> Bool {
         var end = DispatchTime.now() + patience
@@ -67,13 +72,16 @@ struct Evidence {
         while DispatchTime.now() < end {
             try work.pause(0.04)
             if FilePanel.isOpen(in: place) { throw EngineError.refused(.savePanel) }
-            let now = Self.trace(place, element)
+            let now = Self.trace(place, element, isPress)
             if now.isEdited == true { wasEdited = true }
-            guard !isChanged, now.isEdited == nil ? now != before : wasEdited && now.isEdited == false else { continue }
+            let isDone = if let file = before.file { now.file != file } else {
+                now.isEdited == nil ? now != before : wasEdited && now.isEdited == false
+            }
+            guard !isChanged, isDone else { continue }
             isChanged = true
             end = .now() + 0.4
         }
-        return isChanged || before.isEdited == nil && hasNewPicture()
+        return isChanged || before.file == nil && before.isEdited == nil && hasNewPicture()
     }
 
     private func hasNewPicture() -> Bool {
@@ -81,19 +89,25 @@ struct Evidence {
         return picture.changes(to: now).subtracting(restless).count >= 4
     }
 
-    private static func scale(_ place: Place) -> CGFloat { min(0.5, 640 / max(place.area.width, 1)) }
+    private static func scale(_ place: Place) -> CGFloat { min(1, 1_000 / max(place.area.width, place.area.height, 1)) }
 
     private static func picture(_ place: Place) -> Grey? {
         (try? place.camera?.picture(scale: scale(place))).flatMap(Grey.init)
     }
 
-    private static func trace(_ place: Place, _ element: Element?) -> Trace {
-        let focused = place.focused
+    /// Where a change proves nothing: focus rings that come and go, and a text with a caret.
+    private static func uncertain(_ place: Place, _ element: Element?, _ before: Trace, _ isPress: Bool) -> [CGRect] {
+        if isPress { return [place.focused, element].compactMap { $0?.frame?.insetBy(dx: -6, dy: -6) } }
+        return before.selection == nil ? [] : [before.focused?.frame].compactMap(\.self)
+    }
+
+    private static func trace(_ place: Place, _ element: Element?, _ isPress: Bool) -> Trace {
+        let focused = isPress ? nil : place.focused
         let isSecret = focused?.isSecure ?? false
         let item = element.flatMap(ElementReader.item)
         return Trace(
             windows: ScreenWindow.onScreen().filter { $0.pid == place.pid }, title: place.window.string(kAXTitleAttribute),
-            isEdited: place.window.bool("AXIsEdited"),
+            isEdited: place.window.bool("AXIsEdited"), file: SavedFile(of: place.window),
             children: place.window.children.count, focused: focused,
             focusedText: isSecret ? nil : focused?.read(kAXValueAttribute).value as? String,
             selection: isSecret ? nil : focused?.selection,
@@ -112,5 +126,19 @@ extension Element {
     func select(_ range: CFRange) -> Bool {
         var range = range
         return AXValueCreate(.cfRange, &range).map { set(kAXSelectedTextRangeAttribute, $0) } ?? false
+    }
+}
+
+/// The file behind a window, as it is on the disk. Saving changes it or puts another in its place.
+private struct SavedFile: Equatable {
+    let number: ino_t
+    let changed: Double
+
+    init?(of window: Element) {
+        guard let url = URL(string: window.string(kAXDocumentAttribute)), url.isFileURL else { return nil }
+        var status = stat()
+        guard stat(url.path(percentEncoded: false), &status) == 0 else { return nil }
+        number = status.st_ino
+        changed = Double(status.st_mtimespec.tv_sec) + Double(status.st_mtimespec.tv_nsec) / 1e9
     }
 }

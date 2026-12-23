@@ -13,8 +13,11 @@ struct KeyFocus {
         guard try takeMain() else { return false }
         for _ in 0..<3 {
             try work.willPost()
-            element.set(kAXFocusedAttribute, kCFBooleanTrue)
-            guard try wait(0.3, until: { isOn(element) }) else { continue }
+            let isSet = try FrontSwitch.undoing(place, work) {
+                element.set(kAXFocusedAttribute, kCFBooleanTrue)
+                return try wait(0.3) { isOn(element) }
+            }
+            guard isSet else { continue }
             if try !wait(0.2, until: { !isOn(element) }) { return true }
         }
         return false

@@ -121,7 +121,7 @@ The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action plus 2 f
 | `blocked` | A [blocked app](#blocked-apps). |
 | `busy` | Another chat has a question or a grant. |
 | `coolingDown` | Somebody said no less than 30 seconds ago. |
-| `permissionMissing` | macOS permissions are missing. Carries `missingPermissions`. |
+| `permissionMissing` | macOS permissions are missing. Carries `missingPermissions`. Since macOS 27.3 the person adds the helper to System & App Protection Override and lists there each app it may reach. Until the first app is listed, `accessibility` counts as missing. |
 
 Only `approved`, `denied`, `expired` and `notRunning` come after a panel or an [always allowed](#always-allowed-apps) app, and `permissionMissing` when the person said yes but macOS, which asks about each app itself, still didn't let the helper in.
 
@@ -212,18 +212,19 @@ An observation that breaks a limit is thrown away.
 - Actions refer to the latest observation. Refuse any other with `windowChanged`, and an element that is gone or changed with `elementGone`.
 - **When the window moved, was resized or was replaced since the look, refuse with `windowChanged`.** Check right before each action. What an action of the same batch did to the window counts too.
 - **Only elements can be a target.** The helper uses the controls an app describes to macOS. It doesn't click at a position, turn the mouse wheel or drag, because an app in the background ignores all three.
-- **`done` means the helper saw the effect.** macOS reports success for actions that did nothing. An action that was posted without a visible effect ends as `unknown` with `nothingChanged`.
+- **`done` means the helper saw the effect.** macOS reports success for actions that did nothing. An action that was posted without a visible effect ends as `unknown` with `nothingChanged`. The focus moving to a pressed button is no effect, and a save counts once the document's file is a new one.
 
 **Input**
 
-- `setText` replaces the element's text, at most 2000 characters.
+- `setText` replaces the element's text, at most 2000 characters. The field gets the app's focus first: WebKit puts a set text into whichever field has it. Fields that ignore a set text are typed into, which fits about 200 characters into the time limit.
+- `press` on a page in Chrome moves the focus there and sends Space or Return, because Chrome doesn't offer to press. Safari comes to the front when one of its fields gets the focus, and the helper brings back the app that was there.
 - `scroll` moves by about that many pixels of the image, at most 2000 per axis: by the scroll bars, or else by bringing the item into view that is nearest to that distance. A positive `dy` shows what is further down, a positive `dx` what is further right, whatever the person's own scroll direction is.
 - `key` is one printable ASCII character or `return`, `tab`, `space`, `escape`, `delete`, `forwardDelete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown` or `help`. `modifiers` are `command`, `shift`, `option` and `control`.
 - A character means itself, not a place on the keyboard. The helper finds its key in the current layout and adds the Shift or Option the layout needs: `A` is Shift and the A key, and so is `a` with `shift`. A character the layout doesn't have is refused with `notAllowed`.
 - Post keys to the app's process, never to the system. Before a key or a text the focus has to rest for 0.2 seconds, and before every character it has to be where it was.
 - **A shortcut that belongs to a menu item** is tried as a key first. If that has no visible effect and the item was switched off, or it is Select All, Undo or Redo, the item is pressed with the app in front for a moment. Any other command may have worked unseen, so it is not repeated. A risky one is tried once.
 - **Risky actions need their own yes.** When the label of what an action presses says that it may send, delete, publish or buy something, the helper refuses it with `needsApproval`, answers the request, and shows a panel that names the button and the app. The person's yes allows that one button once, within a minute. Until they answer, every `act` is refused with `needsApproval`. After a no that button stays `notAllowed` for as long as the grant lasts, and the 30 seconds without a panel apply. The agent has to look and act again; nothing is pressed by itself. It works by the label, so a button without one isn't caught.
-- **Nothing goes into a secure text field**: neither `setText`, nor a `key` while one has the focus. Refuse with `secureField`.
+- **Nothing goes into a secure text field**: neither `setText`, nor a `key` while one has the focus, except Tab and Escape. Refuse with `secureField`.
 - **No shortcuts out of the app.** Command with C, X, V, O, S, P, Q, Tab or Space is refused with `notAllowed`, whatever other modifiers it has: the clipboard, file and print dialogs, the app's end and the other apps. The same goes for a menu item that has one of these shortcuts. Pressing a button named Save is fine.
 - **Plain Command-S is allowed**, because it saves a document that already has a name, and nobody can tell beforehand whether it has one. When a save panel comes up instead, the action ends as `unknown` with `savePanel`, and the panel stays for the person.
 

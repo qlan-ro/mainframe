@@ -8,41 +8,41 @@ struct PressKey {
     func run(_ key: String, _ modifiers: Set<Modifier>) throws -> Bool {
         let keymap = DispatchQueue.main.sync { Keymap.current() }
         guard let stroke = keymap.stroke(for: key, modifiers) else { throw EngineError.refused(.notAllowed) }
-        try checkFocus()
+        try checkFocus(key)
         try KeyFocus(place: place, work: work).settle()
         let isSave = Shortcuts.isSave(key, modifiers)
         let command = modifiers.contains(.command) ? MenuCommand.find(key, stroke.modifiers, in: place.app) : nil
         let isRisky = try approve(key, modifiers, command)
         try command?.checkAllowed()
-        let evidence = try Evidence(place, about: nil, work: work)
-        try checkFocus()
+        let evidence = try Evidence(place, work: work)
+        try checkFocus(key)
         // Asked before the key, which may switch the item off itself.
         let needsFront = command.map { !$0.isEnabled || MenuCommand.isEditing(key, modifiers) } ?? false
         try AppInput(place.pid).press(stroke, work)
         guard let command, needsFront, !isRisky else { return try evidence.isThere(work, isSave: isSave) }
         if try evidence.isThere(work, within: 0.4, isSave: isSave) { return true }
-        return try chooseInFront(command, isSave: isSave)
+        return try chooseInFront(command, key, isSave: isSave)
     }
 
     /// A background app keeps its standard commands switched off, or leaves them on and does nothing.
     /// Only for those: any other command may have worked unseen, and must not run twice.
-    private func chooseInFront(_ command: MenuCommand, isSave: Bool) throws -> Bool {
+    private func chooseInFront(_ command: MenuCommand, _ key: String, isSave: Bool) throws -> Bool {
         try FrontSwitch.run(place, work) {
             for _ in 0..<40 where !command.isEnabled { try work.pause(0.01) }
             guard command.isEnabled else { return false }
             // Anew: coming to the front changes how a window looks.
-            let evidence = try Evidence(place, about: nil, work: work)
-            try checkFocus()
+            let evidence = try Evidence(place, work: work)
+            try checkFocus(key)
             try work.willPost()
             command.element.press()
             return try evidence.isThere(work, within: 0.6, isSave: isSave)
         }
     }
 
-    /// Where the key would go: never into a secure field or a file panel.
-    private func checkFocus() throws {
+    /// Where the key would go: never into a secure field or a file panel. Tab and Escape only leave one.
+    private func checkFocus(_ key: String) throws {
         guard let focused = try place.focus.look(in: place.app, place.window) else { return }
-        if focused.isSecure { throw EngineError.refused(.secureField) }
+        if focused.isSecure, !["tab", "escape"].contains(key) { throw EngineError.refused(.secureField) }
         try place.checkOwn(focused)
     }
 

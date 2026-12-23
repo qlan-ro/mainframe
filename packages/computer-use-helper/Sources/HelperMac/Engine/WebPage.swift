@@ -11,10 +11,10 @@ enum WebPage {
     /// Returns at once for a window without a page, or with one that is there already.
     static func wait(in place: Place, _ work: Work) throws {
         let isElectron = request(from: place.app)
-        let end = DispatchTime.now() + 3
+        let end = DispatchTime.now() + 2.5
         while DispatchTime.now() < end {
             let page = try find(in: place.window, work)
-            if let page, !page.children.isEmpty { return }
+            if let page, page.children.contains(where: { $0.role != kAXScrollBarRole }) { return }
             if page == nil, !isElectron { return }
             try work.pause(0.05)
         }
