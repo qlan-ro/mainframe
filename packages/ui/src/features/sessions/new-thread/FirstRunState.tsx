@@ -1,21 +1,14 @@
 import { useState } from 'react';
+import { JoinProject } from '@/features/cloud/JoinProject';
 import { CreateProjectDialog } from '@/features/projects/CreateProjectDialog';
 import { Button } from '@/components/ui/button';
 import { FolderGit2, FolderPlus, SquareDashedBottom } from 'lucide-react';
-import { useProjects } from '../use-projects';
-import { useAddProject } from '../use-add-project';
 import { useSelectDraftProject } from './use-select-draft-project';
 
 export function FirstRunState() {
   const [creating, setCreating] = useState(false);
-  const { reloadProjects } = useProjects();
-  const addProject = useAddProject(reloadProjects);
+  const [joining, setJoining] = useState(false);
   const selectProject = useSelectDraftProject();
-  async function openFolder() {
-    const projectId = await addProject();
-    if (projectId) await selectProject(projectId);
-  }
-
   return (
     <div
       data-testid="sessions-firstrun"
@@ -42,7 +35,7 @@ export function FirstRunState() {
           className="inline-flex h-[30px] items-center gap-1.5 rounded-[8px] bg-accent-fill px-3.5 text-xs font-semibold text-primary-foreground transition-opacity hover:brightness-95"
         >
           <FolderPlus size={14} />
-          Add project…
+          Create project…
         </button>
         <button
           type="button"
@@ -54,15 +47,11 @@ export function FirstRunState() {
           Start with no project
         </button>
       </div>
-      <Button
-        variant="link"
-        size="sm"
-        data-testid="sessions-firstrun-register-folder"
-        onClick={() => void openFolder()}
-      >
-        Open an existing folder
+      <Button variant="link" size="sm" data-testid="sessions-firstrun-join" onClick={() => setJoining(true)}>
+        Join with a link…
       </Button>
       {creating && <CreateProjectDialog close={() => setCreating(false)} />}
+      {joining && <JoinProject close={() => setJoining(false)} />}
     </div>
   );
 }

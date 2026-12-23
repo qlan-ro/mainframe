@@ -18,6 +18,7 @@ use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
 
+const FALLBACK_ADAPTER: &str = "claude";
 const MAX_NAME: usize = 64;
 const MAX_TEXT: usize = 20_000;
 
@@ -60,6 +61,27 @@ pub(super) fn require_adapter(ctx: &AppCtx, adapter_id: &str) -> Result<(), ApiE
         Some(_) => Ok(()),
         None => Err(invalid(&format!("Unknown provider: {adapter_id}"))),
     }
+}
+
+/// The provider a new chat runs on: `picked`, then the configured default, then
+/// the first installed one, as the desktop app chooses.
+pub(super) async fn adapter_or_default(
+    ctx: &AppCtx,
+    picked: Option<String>,
+) -> Result<String, ApiError> {
+    let registry = &ctx.core.adapter_registry;
+    let adapter_id = match picked.filter(|id| !id.is_empty()) {
+        Some(id) => id,
+        None => ctx
+            .core
+            .db
+            .call(|db| db.settings.get("general", "defaultAdapterId"))
+            .await?
+            .or_else(|| registry.first_installed())
+            .unwrap_or_else(|| FALLBACK_ADAPTER.to_owned()),
+    };
+    require_adapter(ctx, &adapter_id)?;
+    Ok(adapter_id)
 }
 
 /// The bot, after confirming the project exists and still has it.

@@ -15,6 +15,8 @@ import { AutomationEditor } from '../AutomationEditor';
 import { action, click } from './recipe-harness';
 
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
+const active = vi.hoisted(() => ({ projectId: undefined as string | undefined }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active }));
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
@@ -102,6 +104,13 @@ it('creates a new automation once it has a name and a step, in the only project 
   expect(sent).toMatchObject([
     { name: 'My automation', scope: 'project', projectId: 'beta', definition: { steps: [{ kind: 'notify' }] } },
   ]);
+});
+
+it('starts a new automation in the active project, not the first one', () => {
+  active.projectId = 'beta';
+  open();
+  active.projectId = undefined;
+  expect(screen.getByTestId('automations-editor-project-beta')).toHaveAttribute('aria-checked', 'true');
 });
 
 it('opens an existing automation in its own project and stamps that project on every agent step', async () => {

@@ -48,12 +48,12 @@ function ProjectsLine({
         )}
       </span>
       <ViewMenu projects={projects} tags={tags} />
-      <Hint label="Add project">
+      <Hint label="Create project">
         <Button
           size="icon-xs"
           variant="ghost"
           className="text-muted-foreground"
-          aria-label="Add project"
+          aria-label="Create project"
           data-testid="project-add"
           data-tut="add-project"
           onClick={create}

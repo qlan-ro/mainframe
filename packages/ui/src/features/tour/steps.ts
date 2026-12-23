@@ -21,7 +21,7 @@ const TOUR_STEPS: readonly TourStep[] = [
   {
     target: 'add-project',
     side: 'right',
-    title: 'Add a project',
+    title: 'Create a project',
     body: 'Give a project a name and it lands in this list. Connect folders now or later, or start a session without a project.',
   },
   {

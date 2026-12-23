@@ -9,7 +9,7 @@ import { computeLabelStyle, TutorialOverlay } from '../TutorialOverlay';
 
 /** Every step in the state the tour arms in: its anchor and its title. */
 const STEPS = [
-  ['add-project', 'Add a project'],
+  ['add-project', 'Create a project'],
   ['new-session', 'Start a session'],
   ['sessions-list', 'Projects and their sessions'],
   ['session-rail', 'Session details'],
@@ -70,7 +70,7 @@ it('walks every step of the armed workspace around its own anchor, and completes
 });
 
 it.each([
-  ['opens at the first', 0, 'Step 1 of 2', 'Add a project'],
+  ['opens at the first', 0, 'Step 1 of 2', 'Create a project'],
   ['clamps a persisted step past the end', 8, 'Step 2 of 2', 'Account and workers'],
 ])('counts only the steps it can show, and %s', (_name, step, label, title) => {
   useTutorialStore.setState({ step });
@@ -92,7 +92,7 @@ it('skips a step whose anchor went away mid-tour, in the direction of travel', (
   expect(screen.getByText('Projects and their sessions')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('tour-back-btn'));
   settle();
-  expect(screen.getByText('Add a project')).toBeInTheDocument();
+  expect(screen.getByText('Create a project')).toBeInTheDocument();
 });
 
 // Its click-catcher would otherwise block the whole app behind an invisible layer.

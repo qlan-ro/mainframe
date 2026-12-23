@@ -107,6 +107,11 @@ export function followOtherWindows() {
   return () => window.removeEventListener('storage', changed);
 }
 
+function unreachable(error: unknown): never {
+  if (!(error instanceof TypeError)) throw error;
+  throw new TypeError('Couldn’t reach Mainframe Cloud. Check your connection and try again.');
+}
+
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
   return async ({ method, path, body }) => {
     const releasing = method === 'POST' && path.endsWith('/access/release');
@@ -126,7 +131,7 @@ function transport(origin: string, signal: AbortSignal, token?: string): CloudTr
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    }).catch(unreachable);
     const result: unknown = await response.json().catch(() => null);
     signal.throwIfAborted();
     return { status: response.status, body: result };

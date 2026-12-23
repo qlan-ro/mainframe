@@ -37,6 +37,7 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [included, include] = useState(true);
+  const [copied, setCopied] = useState(false);
   /** Chosen before the project moved, and not shared yet. */
   const pending = useRef('');
   const mounted = useMounted();
@@ -71,14 +72,16 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
   function reset() {
     pending.current = '';
     setLink(null);
+    setCopied(false);
     setError('');
   }
 
-  return { target, link, busy, error, included, include, create, reset };
+  return { target, link, copied, setCopied, busy, error, included, include, create, reset };
 }
 
 interface InviteActionsProps {
   made: boolean;
+  copied: boolean;
   busy: boolean;
   ready: boolean;
   action: string;
@@ -86,11 +89,16 @@ interface InviteActionsProps {
   close: () => void;
 }
 
-function InviteActions({ made, busy, ready, action, create, close }: InviteActionsProps) {
+function InviteActions({ made, copied, busy, ready, action, create, close }: InviteActionsProps) {
   return (
     <DialogFooter>
       {made ? (
-        <Button type="button" onClick={close} data-testid="cloud-team-invite-done">
+        <Button
+          type="button"
+          variant={copied ? 'default' : 'outline'}
+          onClick={close}
+          data-testid="cloud-team-invite-done"
+        >
           Done
         </Button>
       ) : (
@@ -113,9 +121,12 @@ function InviteActions({ made, busy, ready, action, create, close }: InviteActio
   );
 }
 
+const SEND_IT =
+  'Send this link directly to one person. They need Mainframe. If the link doesn’t open it, they can paste it under “Join with a link”.';
+
 export function InviteDialog(props: InviteDialogProps) {
   const { open, onOpenChange, api, local, setup } = props;
-  const { target, link, busy, error, included, include, create, reset } = useCreateLink(props);
+  const { target, link, copied, setCopied, busy, error, included, include, create, reset } = useCreateLink(props);
 
   function change(next: boolean) {
     if (busy) return;
@@ -125,15 +136,18 @@ export function InviteDialog(props: InviteDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={change}>
-      <DialogContent className="sm:max-w-lg" data-testid="cloud-team-invite-dialog">
+      <DialogContent
+        className="sm:max-w-lg"
+        data-testid="cloud-team-invite-dialog"
+        // The link is shown only here, so a stray click must not lose it.
+        onInteractOutside={(event) => link && !copied && event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>Invite to {target?.name ?? local.name}</DialogTitle>
-          <DialogDescription>
-            {link ? 'Send this link directly to one person.' : 'Check what the person can see once they join.'}
-          </DialogDescription>
+          <DialogDescription>{link ? SEND_IT : 'Check what the person can see once they join.'}</DialogDescription>
         </DialogHeader>
         {link ? (
-          <LinkReady link={link} />
+          <LinkReady link={link} copied={copied} setCopied={setCopied} />
         ) : (
           <InviteAccess project={target ?? local} first={!target}>
             {!target && setup && <ExistingSetup setup={setup} included={included} disabled={busy} include={include} />}
@@ -146,6 +160,7 @@ export function InviteDialog(props: InviteDialogProps) {
         )}
         <InviteActions
           made={!!link}
+          copied={copied}
           busy={busy}
           ready={!!api}
           action={target ? 'Create link' : 'Move to Cloud and create link'}
@@ -157,14 +172,21 @@ export function InviteDialog(props: InviteDialogProps) {
   );
 }
 
-function LinkReady({ link }: { link: CreatedInvitation }) {
-  const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle');
+interface LinkReadyProps {
+  link: CreatedInvitation;
+  copied: boolean;
+  setCopied: (copied: boolean) => void;
+}
+
+function LinkReady({ link, copied, setCopied }: LinkReadyProps) {
+  const [failed, setFailed] = useState(false);
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(link.link);
-      setCopy('done');
+      setCopied(true);
+      setFailed(false);
     } catch {
-      setCopy('failed');
+      setFailed(true);
     }
   }
   return (
@@ -176,11 +198,17 @@ function LinkReady({ link }: { link: CreatedInvitation }) {
           value={link.link}
           className="min-w-0 flex-1 font-mono"
           onFocus={(event) => event.target.select()}
+          onCopy={() => setCopied(true)}
           data-testid="cloud-team-invite-link"
         />
-        <Button type="button" variant="outline" onClick={() => void copyLink()} data-testid="cloud-team-invite-copy">
-          {copy === 'done' ? <CheckIcon /> : <CopyIcon />}
-          {copy === 'done' ? 'Copied' : 'Copy'}
+        <Button
+          type="button"
+          variant={copied ? 'outline' : 'default'}
+          onClick={() => void copyLink()}
+          data-testid="cloud-team-invite-copy"
+        >
+          {copied ? <CheckIcon /> : <CopyIcon />}
+          {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">
@@ -188,7 +216,7 @@ function LinkReady({ link }: { link: CreatedInvitation }) {
         this window.
       </p>
       <p role="status" className="text-sm text-muted-foreground empty:hidden">
-        {copy === 'failed' && 'Couldn’t copy. Select the link and copy it yourself.'}
+        {failed && !copied && 'Couldn’t copy. Select the link and copy it yourself.'}
       </p>
     </div>
   );

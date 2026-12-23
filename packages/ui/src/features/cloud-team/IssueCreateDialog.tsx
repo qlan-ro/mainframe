@@ -71,7 +71,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
       onOpenChange(false);
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(formatCloudError(err, 'Couldn’t create the issue. Try again.'));
+      setError(formatCloudError(err, 'Couldn’t create the task. Try again.'));
     } finally {
       if (mountedRef.current) setBusy(false);
     }
@@ -81,7 +81,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent data-testid="cloud-issues-create-dialog">
         <DialogHeader>
-          <DialogTitle>New issue</DialogTitle>
+          <DialogTitle>New task</DialogTitle>
           <DialogDescription>Shared with all members of {project.name}.</DialogDescription>
         </DialogHeader>
         <form
@@ -161,7 +161,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               Cancel
             </Button>
             <Button type="submit" disabled={!title.trim() || busy} data-testid="cloud-issues-create-submit">
-              {busy ? 'Creating…' : 'Create issue'}
+              {busy ? 'Creating…' : 'Create task'}
             </Button>
           </DialogFooter>
         </form>

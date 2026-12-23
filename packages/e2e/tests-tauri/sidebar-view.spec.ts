@@ -218,6 +218,10 @@ test.describe('§sidebar-view View menu', () => {
 
     await expect(page.getByTestId(`project-home-${projectB.projectId}`)).toHaveCount(0);
     expect((await listTauriProjects()).map((p) => p.id)).not.toContain(projectB.projectId);
-    await expect(page.locator(TOAST.root).filter({ hasText: 'Project removed' })).toBeVisible();
+    const toast = page.locator(TOAST.root).filter({ hasText: 'Project removed' });
+    await expect(toast).toHaveAttribute('data-type', 'success');
+    // Only error and permission toasts stay and get a close button (lib/toast.ts).
+    await expect(toast.locator(TOAST.close)).toHaveCount(0);
+    await expect(toast).toHaveCount(0, { timeout: 15_000 });
   });
 });

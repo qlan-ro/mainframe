@@ -167,7 +167,7 @@ async fn create_chat(ctx: &AppCtx, project: &str) -> String {
         .id
 }
 
-struct Refresh;
+pub(crate) struct Refresh;
 impl mainframe_adapter_api::Runner for Refresh {
     fn run(
         &self,

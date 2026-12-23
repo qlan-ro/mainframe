@@ -5,6 +5,7 @@ import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { openWorkerSetup } from '@/features/worker-setup/view';
 import { useHost } from '@/lib/host';
+import { useProviderStates } from './use-provider-states';
 import { useWorkerStates } from './use-worker-states';
 import { WorkerDialogs, type WorkerDialog } from './WorkerDialogs';
 import { WorkerRow } from './WorkerRow';
@@ -15,15 +16,23 @@ export function PersonalWorkers() {
   const { daemons, activeId } = registry;
   const stateOf = useWorkerStates(daemons, activeId);
   const [dialog, setDialog] = useState<WorkerDialog | null>(null);
+  const providers = useProviderStates(
+    daemons.filter((d) => stateOf(d) === 'connected'),
+    dialog !== null,
+  );
 
   return (
     <section aria-labelledby="personal-workers" className="flex flex-col gap-1 border-t border-border py-5">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <h3 id="personal-workers" className="text-sm font-semibold text-foreground">
-          Personal workers
-        </h3>
-        <span className="text-meta text-muted-foreground">Only you can use them, in any project</span>
-        <Button size="sm" className="ml-auto" data-testid="worker-add" onClick={() => openWorkerSetup()}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 id="personal-workers" className="text-sm font-semibold text-foreground">
+            Personal workers
+          </h3>
+          <p className="mt-0.5 text-meta text-muted-foreground">
+            Computers your sessions can run on. Only you can use them.
+          </p>
+        </div>
+        <Button size="sm" data-testid="worker-add" onClick={() => openWorkerSetup()}>
           <Plus />
           Add worker…
         </Button>
@@ -34,6 +43,7 @@ export function PersonalWorkers() {
             key={d.id}
             d={d}
             state={stateOf(d)}
+            providers={providers[d.id]}
             onRename={(target) => setDialog({ kind: 'rename', target })}
             onRemove={(target) => setDialog({ kind: 'remove', target })}
             onRepair={(repair) => setDialog({ kind: isPersonalSsh(repair.id) ? 'ssh' : 'pair', repair })}

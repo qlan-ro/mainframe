@@ -63,7 +63,7 @@ export function ShareSources({ projects }: { projects: readonly SidebarProject[]
   const work = useSharedWork();
   if (!work?.snapshot) return null;
   const { account, snapshot } = work;
-  const copies = linkedCopies(account);
+  const copies = linkedCopies(account, snapshot.projects);
   const active = getActiveDaemon().id;
   return projects.map(({ id, cloud, places = [] }) => {
     const project = snapshot.projects.find((p) => p.id === cloud);

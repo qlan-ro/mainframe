@@ -159,13 +159,17 @@ function OpenArtifact(props: Open) {
   const [view, setView] = useState<View>('preview');
   const file = useFile(snapshot, props.previews);
   const action = useAction();
+  function show(next: View) {
+    setView(next);
+    if (next === 'comments') props.onReload();
+  }
   const edit = (from: number) => void action.run(() => onEdit(artifact, from));
   return (
     <>
       <PageBar
         {...props}
         view={view}
-        setView={setView}
+        setView={show}
         file={file}
         edit={{ busy: action.busy, run: () => edit(artifact.latestVersion) }}
       />

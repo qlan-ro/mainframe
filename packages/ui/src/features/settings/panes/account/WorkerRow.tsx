@@ -6,6 +6,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { DAEMON_STATUS, DaemonGlyph } from '@/features/daemon/daemon-status';
 import { cn } from '@/lib/utils';
 import { AccountRow, RowMenu } from './AccountRow';
+import type { ProviderState } from './use-provider-states';
 import type { WorkerState } from './use-worker-states';
 
 export interface WorkerActions {
@@ -19,9 +20,11 @@ export interface WorkerActions {
 interface WorkerRowProps extends WorkerActions {
   d: DaemonMeta;
   state: WorkerState;
+  /** Absent until they are known. */
+  providers?: ProviderState;
 }
 
-function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state'>) {
+function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state' | 'providers'>) {
   const id = `worker-row-${d.id}`;
   if (d.kind !== 'remote') return null;
   return (
@@ -48,9 +51,15 @@ function WorkerMenu({ d, onRename, onRepair, onRemove, onProviders }: Omit<Worke
   );
 }
 
-function StateBadge({ state }: { state: WorkerState }) {
+const PROVIDERS: Record<ProviderState, { word: string; wordClass: string }> = {
+  ready: { word: 'Ready', wordClass: 'text-success' },
+  'signed-out': { word: 'Needs sign-in', wordClass: 'text-warning' },
+  none: { word: 'No AI provider', wordClass: 'text-warning' },
+};
+
+function StateBadge({ state, providers }: Pick<WorkerRowProps, 'state' | 'providers'>) {
   if (state === 'unknown') return null;
-  const { word, wordClass } = DAEMON_STATUS[state];
+  const { word, wordClass } = state === 'connected' && providers ? PROVIDERS[providers] : DAEMON_STATUS[state];
   return (
     <Badge variant="secondary" className={cn(wordClass)}>
       {word}
@@ -58,21 +67,21 @@ function StateBadge({ state }: { state: WorkerState }) {
   );
 }
 
-export function WorkerRow({ state, ...row }: WorkerRowProps) {
+export function WorkerRow({ state, providers, ...row }: WorkerRowProps) {
   const { d, onRepair } = row;
   return (
     <AccountRow
       data-testid={`worker-row-${d.id}`}
       icon={<DaemonGlyph kind={d.kind} />}
       title={d.label}
-      description={d.host}
+      description={d.host === d.label ? undefined : d.host}
     >
       {state === 'needs-repair' && (
         <Button variant="outline" size="xs" data-testid={`worker-row-${d.id}-pair`} onClick={() => onRepair(d)}>
           Pair again…
         </Button>
       )}
-      <StateBadge state={state} />
+      <StateBadge state={state} providers={providers} />
       <WorkerMenu {...row} />
     </AccountRow>
   );

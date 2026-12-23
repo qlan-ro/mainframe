@@ -111,6 +111,7 @@ export function TaskEditModal({
     body: 'What you wrote in this task is not saved.',
     onClose,
   });
+  const projectName = projects.find((p) => p.id === projectId)?.name ?? 'this project';
   const showProjectField = todo == null && projects.length > 1;
 
   return (
@@ -125,7 +126,7 @@ export function TaskEditModal({
         <DialogHeader>
           <DialogTitle>{todo ? `Edit task #${todo.number}` : 'New task'}</DialogTitle>
           <DialogDescription>
-            {todo ? 'Update this task and save when you are done.' : 'Add a task to this project.'}
+            {todo ? 'Update this task and save when you are done.' : `Goes to ${projectName}. Only you see this task.`}
           </DialogDescription>
         </DialogHeader>
 

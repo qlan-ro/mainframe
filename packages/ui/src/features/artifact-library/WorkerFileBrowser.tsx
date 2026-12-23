@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeftIcon, FileIcon, FolderIcon, PlusIcon, SearchIcon } from 'lucide-react';
+import { ArrowLeftIcon, FileIcon, FolderIcon, SearchIcon } from 'lucide-react';
 import { type FileTreeEntry, getFileTree, searchFiles } from '@/lib/api/files';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
 import { errorMessage } from './draft-files';
@@ -11,202 +10,137 @@ import { errorMessage } from './draft-files';
 interface WorkerFileBrowserProps {
   projectId: string;
   chatId?: string;
-  selectedPaths: string[];
-  onTogglePath: (path: string) => void;
-  onAddManualPath: (path: string) => void;
+  chosen: string[];
+  onToggle: (path: string) => void;
 }
 
+const ROW = 'flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-muted';
+
 function parentDir(dir: string): string {
-  if (!dir || dir === '.') return '.';
   const idx = dir.lastIndexOf('/');
   return idx <= 0 ? '.' : dir.slice(0, idx);
 }
 
-function FileEntriesList({
-  entries,
-  selectedPaths,
-  onOpenDir,
-  onTogglePath,
-}: {
+interface EntriesProps extends Pick<WorkerFileBrowserProps, 'chosen' | 'onToggle'> {
   entries: FileTreeEntry[];
-  selectedPaths: string[];
+  /** Search finds files in any folder, so each says where it is. */
+  searching: boolean;
   onOpenDir: (path: string) => void;
-  onTogglePath: (path: string) => void;
-}) {
+}
+
+function Entries({ entries, searching, chosen, onOpenDir, onToggle }: EntriesProps) {
   return (
-    <ul className="flex flex-col gap-0.5">
-      {entries.map((entry) =>
-        entry.type === 'directory' ? (
-          <li key={entry.path}>
+    <ul>
+      {entries.map(({ type, name, path }) => (
+        <li key={path}>
+          {type === 'directory' ? (
             <button
               type="button"
-              data-testid={`artifact-library-capture-dir-${entry.path}`}
-              onClick={() => onOpenDir(entry.path)}
-              className="flex w-full min-w-0 items-center gap-2 rounded px-2 py-1 text-left text-xs text-foreground hover:bg-muted focus-visible:focus-line-inset"
+              data-testid={`artifact-library-capture-dir-${path}`}
+              onClick={() => onOpenDir(path)}
+              className={`${ROW} focus-visible:focus-line-inset`}
             >
-              <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="truncate">{entry.name}</span>
+              <FolderIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="truncate">{name}</span>
             </button>
-          </li>
-        ) : (
-          <li key={entry.path}>
-            <label className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded px-2 py-1 text-xs hover:bg-muted">
+          ) : (
+            <label className={`${ROW} cursor-pointer`}>
               <Checkbox
-                data-testid={`artifact-library-capture-file-${entry.path}`}
-                checked={selectedPaths.includes(entry.path)}
-                onCheckedChange={() => onTogglePath(entry.path)}
+                data-testid={`artifact-library-capture-file-${path}`}
+                checked={chosen.includes(path)}
+                onCheckedChange={() => onToggle(path)}
               />
               <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1 truncate font-mono text-foreground">{entry.path}</span>
+              <span className="min-w-0 flex-1 truncate">{searching ? path : name}</span>
             </label>
-          </li>
-        ),
-      )}
+          )}
+        </li>
+      ))}
     </ul>
   );
 }
 
-export function WorkerFileBrowser({
-  projectId,
-  chatId,
-  selectedPaths,
-  onTogglePath,
-  onAddManualPath,
-}: WorkerFileBrowserProps) {
-  const [dir, setDir] = useState('.');
-  const [query, setQuery] = useState('');
-  const [manualPath, setManualPath] = useState('');
+function useFiles(projectId: string, chatId: string | undefined, dir: string, query: string) {
   const [entries, setEntries] = useState<FileTreeEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    const trimmed = query.trim();
-    const request = trimmed
-      ? searchFiles(0, projectId, trimmed, chatId, 40).then((results) =>
+    setLoading(true);
+    const request = query
+      ? searchFiles(0, projectId, query, chatId, 40).then((results) =>
           results.map((r): FileTreeEntry => ({ name: r.name, path: r.path, type: 'file' })),
         )
       : getFileTree(0, projectId, dir, chatId);
-
-    request
-      .then((items) => {
-        if (cancelled) return;
-        setEntries(items);
-        setError(null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setError(errorMessage(err, 'Could not list worker files.'));
-        setEntries([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
+    const settle = (items: FileTreeEntry[], message: string | null) => {
+      if (cancelled) return;
+      setEntries(items);
+      setError(message);
+      setLoading(false);
+    };
+    request.then(
+      (items) => settle(items, null),
+      (err: unknown) => settle([], errorMessage(err, 'Couldn’t list the files.')),
+    );
     return () => {
       cancelled = true;
     };
   }, [projectId, chatId, dir, query]);
+  return { entries, loading, error };
+}
 
-  const handleQueryChange = (value: string) => {
-    setLoading(true);
-    setQuery(value);
-  };
-
-  const handleDirChange = (nextDir: string) => {
-    setLoading(true);
-    setDir(nextDir);
-  };
-
-  const submitManualPath = () => {
-    const clean = manualPath.trim().replace(/^\/+/, '');
-    if (!clean) return;
-    onAddManualPath(clean);
-    setManualPath('');
-  };
-
+export function WorkerFileBrowser({ projectId, chatId, chosen, onToggle }: WorkerFileBrowserProps) {
+  const [dir, setDir] = useState('.');
+  const [search, setSearch] = useState('');
+  const query = search.trim();
+  const { entries, loading, error } = useFiles(projectId, chatId, dir, query);
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <InputGroup className="h-8 min-w-44 flex-1">
-          <InputGroupAddon>
-            <SearchIcon className="size-3.5" aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            data-testid="artifact-library-capture-search"
-            aria-label="Search worker files"
-            placeholder="Search worker files…"
-            value={query}
-            onChange={(e) => handleQueryChange(e.target.value)}
-          />
-        </InputGroup>
-        <div className="flex min-w-48 flex-1 items-center gap-1.5">
-          <Input
-            data-testid="artifact-library-capture-manual-path"
-            aria-label="Add relative file path"
-            placeholder="Or enter relative path…"
-            value={manualPath}
-            onChange={(e) => setManualPath(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                submitManualPath();
-              }
-            }}
-            className="h-8 font-mono text-xs"
-          />
+    <div className="flex min-h-48 flex-1 flex-col gap-2">
+      <InputGroup className="h-8 shrink-0">
+        <InputGroupAddon>
+          <SearchIcon className="size-3.5" aria-hidden />
+        </InputGroupAddon>
+        <InputGroupInput
+          type="search"
+          data-testid="artifact-library-capture-search"
+          aria-label="Search files"
+          placeholder="Search files…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+        />
+      </InputGroup>
+      {!query && dir !== '.' && (
+        <div className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
           <Button
-            size="sm"
-            variant="outline"
-            data-testid="artifact-library-capture-add-path"
-            onClick={submitManualPath}
-            disabled={!manualPath.trim()}
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label="Back to the folder above"
+            data-testid="artifact-library-capture-up"
+            onClick={() => setDir(parentDir(dir))}
           >
-            <PlusIcon className="size-3.5" />
-            Add
+            <ArrowLeftIcon />
           </Button>
+          <span className="truncate">{dir}</span>
         </div>
-      </div>
-
-      <div className="flex flex-col rounded-md border border-border bg-card">
-        {!query.trim() && (
-          <div className="flex items-center gap-2 border-b border-border px-2.5 py-1.5 text-xs text-muted-foreground">
-            {dir !== '.' && (
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                aria-label="Parent directory"
-                data-testid="artifact-library-capture-up"
-                onClick={() => handleDirChange(parentDir(dir))}
-              >
-                <ArrowLeftIcon className="size-3" />
-              </Button>
-            )}
-            <span className="truncate font-mono">{dir === '.' ? 'Project root' : dir}</span>
-          </div>
+      )}
+      <div className="-mx-2 min-h-0 flex-1 overflow-auto">
+        {loading ? (
+          <p className="flex items-center gap-2 px-2 py-1 text-sm text-muted-foreground">
+            <Spinner className="size-3.5" />
+            Loading files…
+          </p>
+        ) : error ? (
+          <p role="alert" data-testid="artifact-library-capture-files-error" className="px-2 py-1 text-sm text-fail">
+            {error}
+          </p>
+        ) : entries.length === 0 ? (
+          <p className="px-2 py-1 text-sm text-muted-foreground">No files found.</p>
+        ) : (
+          <Entries entries={entries} searching={!!query} chosen={chosen} onOpenDir={setDir} onToggle={onToggle} />
         )}
-        <div className="max-h-48 overflow-auto p-1.5">
-          {loading ? (
-            <div className="flex items-center justify-center gap-2 py-4 text-xs text-muted-foreground">
-              <Spinner className="size-3.5" />
-              Loading files…
-            </div>
-          ) : error ? (
-            <p data-testid="artifact-library-capture-files-error" className="px-2 py-3 text-xs text-fail">
-              {error}
-            </p>
-          ) : entries.length === 0 ? (
-            <p className="px-2 py-3 text-xs text-muted-foreground">No files found.</p>
-          ) : (
-            <FileEntriesList
-              entries={entries}
-              selectedPaths={selectedPaths}
-              onOpenDir={handleDirChange}
-              onTogglePath={onTogglePath}
-            />
-          )}
-        </div>
       </div>
     </div>
   );

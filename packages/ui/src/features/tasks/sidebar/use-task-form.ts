@@ -1,9 +1,8 @@
 /**
  * Form state for the task edit modal.
  *
- * Create and edit differ in one place only: a new todo has nowhere to upload
- * attachments to, so they queue in `pending` and flush right after `create`
- * resolves with an id.
+ * Images pasted into the description queue in `pending` and upload on save, as
+ * does every image of a new todo, which has nowhere to upload to before then.
  */
 import { useState, type ClipboardEvent, type FormEvent } from 'react';
 import { mfToast } from '@/lib/toast';
@@ -101,12 +100,9 @@ export function useTaskForm({ port, projectId, todo, onClose }: Options) {
     if (!fields.title.trim() || saving) return;
     setSaving(true);
     try {
-      if (todo) {
-        await update(port, todo.id, toInput(fields), projectId);
-      } else {
-        const created = await create(port, toInput(fields), projectId);
-        await Promise.all(pending.map(({ id: _, ...file }) => uploadAttachment(port, created.id, file)));
-      }
+      if (todo) await update(port, todo.id, toInput(fields), projectId);
+      const { id } = todo ?? (await create(port, toInput(fields), projectId));
+      await Promise.all(pending.map(({ id: _, ...file }) => uploadAttachment(port, id, file)));
       onClose();
     } catch (err) {
       console.warn('[tasks] save task failed', err);

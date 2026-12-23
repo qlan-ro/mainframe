@@ -1,15 +1,19 @@
+import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { ProjectIssues } from '../../cloud-team';
+import { IssueCreateDialog } from '../../cloud-team/IssueCreateDialog';
 import type { Account } from '../../cloud/account';
 import { refreshCloud, useSharedWork } from '../../cloud/workspace';
+import { useSharedLibraries } from '../../projects/page/shared-library';
+import { useTasksModal } from '../use-tasks-modal';
 import type { SharedTask } from './use-shared-tasks';
 
-interface Props {
+interface OpenProps {
   account: Account;
   task: SharedTask;
   close: () => void;
 }
 
-export function SharedTaskDialog({ account, task, close }: Props) {
+function OpenSharedTask({ account, task, close }: OpenProps) {
   const issues = useSharedWork()?.snapshot?.issues.filter((i) => i.projectId === task.project.id) ?? [];
   return (
     <ProjectIssues
@@ -20,5 +24,38 @@ export function SharedTaskDialog({ account, task, close }: Props) {
       onIssueClose={close}
       onChanged={() => void refreshCloud()}
     />
+  );
+}
+
+interface NewProps {
+  account: Account;
+  project: CloudProject;
+  close: () => void;
+}
+
+function NewSharedTask({ account, project, close }: NewProps) {
+  const { libraries } = useSharedLibraries();
+  return (
+    <IssueCreateDialog
+      open
+      onOpenChange={(open) => !open && close()}
+      api={account.api}
+      project={project}
+      members={libraries.find((l) => l.project.id === project.id)?.members ?? []}
+      onCreated={() => void refreshCloud()}
+    />
+  );
+}
+
+/** The shared task `useTasksModal` opens, or the form for a new one. */
+export function SharedTaskDialog() {
+  const target = useTasksModal((s) => s.shared);
+  const close = useTasksModal((s) => s.closeShared);
+  const account = useSharedWork()?.account;
+  if (!target || !account) return null;
+  return 'task' in target ? (
+    <OpenSharedTask account={account} task={target.task} close={close} />
+  ) : (
+    <NewSharedTask account={account} project={target.newIn} close={close} />
   );
 }
