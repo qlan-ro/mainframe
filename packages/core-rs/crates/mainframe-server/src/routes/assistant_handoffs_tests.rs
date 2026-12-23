@@ -1,4 +1,4 @@
-//! My Work hands one explicit text to a project coordinator: only that text
+//! Home hands one explicit text to a project coordinator: only that text
 //! and the project's own instructions reach the new project chat, once.
 
 use reqwest::StatusCode;
