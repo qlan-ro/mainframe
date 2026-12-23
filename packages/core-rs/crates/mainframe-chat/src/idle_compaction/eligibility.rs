@@ -24,6 +24,7 @@ impl IdleCompactor {
     )> {
         if self.shared.maintenance.moving(chat_id)
             || !matches!(self.shared.deps.session_move(chat_id), Ok(None))
+            || !matches!(self.shared.deps.removed_bot(chat_id), Ok(None))
         {
             return None;
         }

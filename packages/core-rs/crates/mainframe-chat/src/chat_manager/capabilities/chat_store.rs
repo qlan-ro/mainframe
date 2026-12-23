@@ -38,6 +38,11 @@ pub trait ChatStore: Send + Sync {
         Ok(None)
     }
 
+    /// The name of the removed bot whose chat this is; it accepts no input.
+    fn removed_bot(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
+        Ok(None)
+    }
+
     fn idle_queue_pause(
         &self,
         _chat_id: &str,
