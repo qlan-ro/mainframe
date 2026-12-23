@@ -2,6 +2,7 @@ use mainframe_types::git::{BranchInfo, DeleteBranchResult};
 
 use crate::git_exec::GitTimeout;
 use crate::git_parse::RemoteUrl;
+use crate::git_service::GitServiceError;
 use crate::git_service::test_support::{
     clone_repo, failed, git, init_repo, ran, real_service, service,
 };
@@ -155,15 +156,24 @@ async fn checkout_creates_tracking_branch_for_remote_ref() {
     svc.checkout("origin/feat/bar").await.unwrap();
     assert!(ran(
         &calls,
-        &[
-            "checkout",
-            "--track",
-            "-b",
-            "feat/bar",
-            "--end-of-options",
-            "origin/feat/bar"
-        ],
+        &["checkout", "--track", "-b", "feat/bar", "origin/feat/bar"],
         GitTimeout::Default
+    ));
+}
+
+#[tokio::test]
+async fn create_branch_works_on_older_git_and_refuses_an_option_as_start_point() {
+    let (svc, calls) = service(origin_remote(|_args| Ok(String::new())));
+    svc.create_branch("feat/new", Some("main")).await.unwrap();
+    assert!(ran(
+        &calls,
+        &["checkout", "-b", "feat/new", "main"],
+        GitTimeout::Default
+    ));
+    let refused = svc.create_branch("feat/new", Some("--force")).await;
+    assert!(matches!(
+        refused,
+        Err(GitServiceError::InvalidStartPoint(_))
     ));
 }
 
