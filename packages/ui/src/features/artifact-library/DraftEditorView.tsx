@@ -166,6 +166,7 @@ export function DraftEditorView(props: Props) {
             source={source}
             draft={draft}
             disabled={editor.dirty}
+            block={props.publishBlock}
             onUpdate={props.onUpdated}
           />
         ) : (

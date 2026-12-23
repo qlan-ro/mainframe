@@ -29,10 +29,7 @@ export function SharedArtifactHost() {
     window.addEventListener(OPEN_ARTIFACT, open);
     return () => window.removeEventListener(OPEN_ARTIFACT, open);
   }, [work]);
-  if (
-    !target ||
-    !work?.snapshot?.projects.some((p) => p.id === target.projectId && p.membershipId === target.membershipId)
-  )
+  if (!target || !work?.open?.projects.some((p) => p.id === target.projectId && p.membershipId === target.membershipId))
     return null;
   return (
     <ArtifactLibraryDialog

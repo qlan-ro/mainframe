@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '@/features/artifact-library/draft-files';
+import { transientCloudFailure } from '@/features/cloud/transient';
 
 /** Repeats `refresh` every 15 s and when the window returns, but not while it is hidden. */
 export function pollWhileVisible(refresh: () => void) {
@@ -16,6 +17,7 @@ export function pollWhileVisible(refresh: () => void) {
   };
 }
 
+/** Reads again on `retry`. What was read stays when Cloud can't be reached, and goes when Cloud refuses. */
 export function useRead<T>(load: () => Promise<T>, live = false) {
   const [result, setResult] = useState<{ load: typeof load; value?: T; error?: string }>();
   const [attempt, retry] = useState(0);
@@ -31,7 +33,14 @@ export function useRead<T>(load: () => Promise<T>, live = false) {
             if (current) setResult({ load, value });
           },
           (error: unknown) => {
-            if (current) setResult({ load, error: errorMessage(error, 'Could not load from Cloud.') });
+            if (!current) return;
+            const message = errorMessage(error, 'Could not load from Cloud.');
+            const keep = transientCloudFailure(error);
+            setResult((last) => ({
+              load,
+              value: keep && last?.load === load ? last.value : undefined,
+              error: message,
+            }));
           },
         )
         .finally(() => {
@@ -82,3 +91,17 @@ export function useRequestIds() {
     },
   };
 }
+
+/** A comment being written. It lives above the views, so the page and the comments can be read in turn. */
+export function useCommentDraft(onDirtyChange: (dirty: boolean) => void) {
+  const [body, setBody] = useState('');
+  const ids = useRequestIds();
+  const dirty = body.trim() !== '';
+  useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
+  return { body, setBody, ids };
+}
+
+export type CommentDraft = ReturnType<typeof useCommentDraft>;

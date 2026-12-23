@@ -171,6 +171,15 @@ it.each([
   ]);
 });
 
+it.each([
+  ['a proxy answers for it', () => new Response('<h1>Bad gateway</h1>', { status: 502 })],
+  ['its answer is cut short', () => new Response('{"data":')],
+])('says that Cloud can’t be reached when %s', async (_name, answer) => {
+  const { api } = await signIn();
+  routes['/v1/projects'] = answer;
+  await expect(api.projects()).rejects.toThrow('Couldn’t reach Mainframe Cloud. Check your connection and try again.');
+});
+
 it('signs out and clears saved content when Cloud refuses the refresh', async () => {
   const { api } = await signIn();
   await vi.advanceTimersByTimeAsync(900_000);

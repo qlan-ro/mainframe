@@ -140,9 +140,9 @@ export function SharedIssues({
   children: (shared?: SharedIssueList) => ReactNode;
 }) {
   const work = useSharedWork(localId);
-  if (!work?.project || !work.snapshot) return children();
-  const project = work.project;
-  const issues = work.snapshot.issues.filter((i) => i.projectId === project.id);
+  if (!work?.openProject || !work.open) return children();
+  const project = work.openProject;
+  const issues = work.open.issues.filter((i) => i.projectId === project.id);
   return (
     <ProjectIssues
       api={work.account.api}
@@ -152,7 +152,7 @@ export function SharedIssues({
       onIssueClose={() => showIssue()}
       onChanged={() => void refreshCloud()}
     >
-      {(list) => children({ project, issues, ...list })}
+      {(list) => children(work.project && { project, issues, ...list })}
     </ProjectIssues>
   );
 }

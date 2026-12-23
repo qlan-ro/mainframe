@@ -94,5 +94,18 @@ export function useBotEdit(row: BotRow, origin: Origin, projectName: string, don
       setBusy(false);
     }
   }
-  return { bot, draft, setDraft, worker, setWorker, available, busy, ready, error, reload, save };
+  return {
+    bot,
+    draft,
+    setDraft,
+    worker,
+    setWorker,
+    available,
+    busy,
+    changed: !!draft && changed,
+    ready,
+    error,
+    reload,
+    save,
+  };
 }
