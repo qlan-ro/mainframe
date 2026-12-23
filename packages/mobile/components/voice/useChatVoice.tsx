@@ -15,13 +15,13 @@ export const ELSEWHERE = { panel: <VoiceElsewhere />, button: null, send: () => 
 export function useChatVoice(chat: Chat | undefined) {
   const opened = useContext(OpenedConversation);
   const server = useServersStore((s) => s.servers.find(({ id }) => id === s.activeId));
-  const name = opened?.name ?? chat?.title ?? 'the agent';
+  const bot = opened?.name;
   const reopen = opened?.reopen;
   const subject = useMemo(() => {
     if (!chat || !server) return undefined;
     const open = async () => (reopen ? reopen() : openChat(server, chat.id));
-    return chatSubject(chat, name, server, () => void open().catch(() => undefined));
-  }, [chat, server, name, reopen]);
+    return chatSubject(chat, bot, server, () => void open().catch(() => undefined));
+  }, [chat, server, bot, reopen]);
   if (!subject) return ELSEWHERE;
   return {
     panel: <VoiceSlot subject={subject} />,

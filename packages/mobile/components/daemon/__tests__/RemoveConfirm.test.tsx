@@ -31,7 +31,7 @@ describe('confirmRemoveServer', () => {
 
     expect(Alert.alert).toHaveBeenCalledWith(
       'Remove Studio?',
-      expect.stringContaining('erases its token from the keychain'),
+      expect.stringContaining('The worker keeps running'),
       expect.any(Array),
     );
     expect(removeWorker).toHaveBeenCalledWith('s1');

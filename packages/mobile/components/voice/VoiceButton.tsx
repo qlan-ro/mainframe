@@ -13,7 +13,7 @@ export function VoiceButton({ subject }: { subject: VoiceSubject }) {
     <Pressable
       testID="composer-voice"
       accessibilityRole="button"
-      accessibilityLabel={`Talk to ${subject.name}`}
+      accessibilityLabel={`Talk to ${subject.speaker ?? subject.name}`}
       onPress={() => void askForVoice(subject)}
       className="h-11 w-11 shrink-0 items-center justify-center"
     >

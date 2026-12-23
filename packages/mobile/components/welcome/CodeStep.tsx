@@ -55,7 +55,7 @@ export function CodeStep({ code, onChangeCode, error, loading, onPair, onBack }:
           className="mb-[18px] max-w-[260px] text-center text-mv-15 leading-[21px]"
           style={{ color: MV_LIGHT.text2 }}
         >
-          Enter the pairing code shown on your desktop
+          Enter the pairing code shown on your computer
         </Text>
         <PairCodeInput value={code} onChange={onChangeCode} onComplete={onPair} />
         {error ? (

@@ -90,6 +90,20 @@ describe('AddServerSheet', () => {
     await waitFor(() => expect(getByTestId('add-server-sheet-error')).toBeTruthy());
   });
 
+  it('says what to check when the address leads nowhere, not what the system said', async () => {
+    fetchMock.mockRejectedValueOnce(
+      new Error('fetch failed: A server with the specified hostname could not be found.'),
+    );
+    const { getByTestId } = render(<AddServerSheet visible onClose={vi.fn()} />);
+    fireEvent.change(getByTestId('add-server-sheet-url-input'), { target: { value: 'http:/' } });
+    fireEvent.click(getByTestId('add-server-sheet-verify'));
+    await waitFor(() =>
+      expect(getByTestId('add-server-sheet-error').textContent).toBe(
+        'Couldn’t reach this worker. Check the address, and that remote access is on.',
+      ),
+    );
+  });
+
   it('registers the server and switches to it once pairing succeeds', async () => {
     fetchMock
       .mockResolvedValueOnce({ ok: true })

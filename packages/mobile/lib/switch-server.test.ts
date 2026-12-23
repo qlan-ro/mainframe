@@ -16,6 +16,7 @@ vi.mock('./api', () => ({
   getChats: vi.fn(),
   getAdapters: async () => [],
   getProviderSettings: async () => ({}),
+  getGeneralSettings: async () => ({ defaultAdapterId: null }),
 }));
 vi.mock('./worker-projects', () => ({ workerIdentity: vi.fn(async () => 'w1') }));
 vi.mock('./daemon-client', () => ({

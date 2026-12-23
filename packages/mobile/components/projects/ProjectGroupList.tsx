@@ -20,14 +20,17 @@ const BLOCKED: Partial<Record<WorkerState, string>> = {
   disconnected: 'Disconnected',
 };
 
-const SESSION_STATUS = { 'needs-you': 'Needs you', running: 'Working', idle: '' };
+function warningOf({ worker, conversation }: ProjectRow) {
+  if (worker.state === 'connected' && conversation.status === 'needs-you') return 'Needs you';
+  return BLOCKED[worker.state];
+}
 
 function detailOf({ worker, conversation }: ProjectRow, showWorker: boolean, now: number) {
   const place = showWorker && worker.server.label;
-  const live = worker.state === 'connected' && SESSION_STATUS[conversation.status ?? 'idle'];
+  const working = worker.state === 'connected' && conversation.status === 'running' && 'Working';
   if (conversation.kind !== 'session')
-    return [live, place, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
-  return [live, place, formatRelativeTime(conversation.updatedAt, now)].filter(Boolean).join(' · ');
+    return [working, place, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
+  return [working, place, formatRelativeTime(conversation.updatedAt, now)].filter(Boolean).join(' · ');
 }
 
 function ConversationRow({ row, group, showWorker }: { row: ProjectRow; group: string; showWorker: boolean }) {
@@ -42,7 +45,7 @@ function ConversationRow({ row, group, showWorker }: { row: ProjectRow; group: s
       title={title}
       context={group}
       detail={detailOf(row, showWorker, now)}
-      warning={BLOCKED[worker.state]}
+      warning={warningOf(row)}
       onPress={() => openScreen({ pathname: '/conversation', params })}
     />
   );

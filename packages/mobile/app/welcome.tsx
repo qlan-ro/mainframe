@@ -1,4 +1,3 @@
-import { confirmDevicePairing, fetchDaemonHealth } from '@qlan-ro/mainframe-client-core/api/device-auth';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { router } from 'expo-router';
@@ -6,7 +5,7 @@ import { Uniwind } from 'uniwind';
 import { setAuthToken, setDaemonUrl, setDeviceId } from '../lib/auth';
 import { cloudOrigin } from '../lib/cloud/account';
 import { daemonClient } from '../lib/daemon-client';
-import { getDeviceUuid } from '../lib/device-id';
+import { checkWorker, pairWorker } from '../lib/pairing';
 import { useSettingsStore } from '../store/settings';
 import { UrlStep } from '../components/welcome/UrlStep';
 import { CodeStep } from '../components/welcome/CodeStep';
@@ -41,9 +40,7 @@ export default function WelcomeScreen() {
     setError('');
 
     try {
-      const healthRes = await fetchDaemonHealth(trimmedUrl, fetch);
-      if (!healthRes.ok) throw new Error('Worker not reachable — check the tunnel is running');
-
+      await checkWorker(trimmedUrl);
       await setDaemonUrl(trimmedUrl);
       setStep('code');
     } catch (err) {
@@ -59,7 +56,7 @@ export default function WelcomeScreen() {
     if (submittingRef.current) return;
     const trimmedCode = code.trim().toUpperCase();
     if (trimmedCode.length !== 6) {
-      setError('Enter the 6-character pairing code from your desktop');
+      setError('Enter the 6-character pairing code from your computer');
       return;
     }
 
@@ -69,19 +66,7 @@ export default function WelcomeScreen() {
 
     try {
       const daemonUrl = url.trim().replace(/\/+$/, '');
-      const clientDeviceId = await getDeviceUuid();
-      const { token, deviceId: deviceIdVal } = await confirmDevicePairing(
-        daemonUrl,
-        {
-          pairingCode: trimmedCode,
-          deviceName: `${Platform.OS} device`,
-          clientDeviceId,
-        },
-        fetch,
-      );
-
-      if (!token) throw new Error('No token received');
-
+      const { token, deviceId: deviceIdVal } = await pairWorker(daemonUrl, trimmedCode);
       await setAuthToken(token);
       if (deviceIdVal) await setDeviceId(deviceIdVal);
       await daemonClient.connect();

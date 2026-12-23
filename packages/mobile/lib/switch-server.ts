@@ -1,7 +1,7 @@
 import { daemonClient } from './daemon-client';
 import { refreshChatWindow } from './chat-window';
 import { removePairedServer } from './auth';
-import { getProjects, getAdapters, getProviderSettings } from './api';
+import { getProjects, getAdapters, getGeneralSettings, getProviderSettings } from './api';
 import { activeServer, isDisconnected, useServersStore } from '../store/servers';
 import { workerIdentity } from './worker-projects';
 import { useProjectsStore } from '../store/projects';
@@ -42,6 +42,10 @@ export function loadInitialData(): void {
     .then((adapters) => useAdaptersStore.getState().setAdapters(adapters))
     .catch((err) => console.warn('[loadInitialData] adapters failed:', err));
 
+  getGeneralSettings()
+    .then(({ defaultAdapterId }) => useAdaptersStore.setState({ defaultId: defaultAdapterId }))
+    .catch((err) => console.warn('[loadInitialData] general settings failed:', err));
+
   getProviderSettings()
     .then((settings) => useProviderSettingsStore.getState().setSettings(settings))
     .catch((err) => console.warn('[loadInitialData] provider settings failed:', err));
@@ -54,7 +58,7 @@ function leaveServer() {
   daemonClient.disconnect();
   useChatsStore.setState(emptyChatsState());
   useProjectsStore.setState({ projects: [] });
-  useAdaptersStore.setState({ adapters: [] });
+  useAdaptersStore.setState({ adapters: [], defaultId: null });
   useProviderSettingsStore.setState({ settings: {} });
   resetProviderInfo();
 }

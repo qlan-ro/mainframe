@@ -1,6 +1,6 @@
 import { fetchWorker, ok, status, world } from './__tests__/worker-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import ProjectsScreen from '../../app/(tabs)/projects';
 import ConversationScreen from '../../app/conversation';
 import WorkersScreen from '../../app/workers';
@@ -186,4 +186,19 @@ it('offers a retry when a directory fails and restores the list on success', asy
   world.offline = null;
   fireEvent.click(retry);
   expect(await screen.findByRole('button', { name: /Garden north, Iris/ })).toBeEnabled();
+});
+
+it('finds a worker that is back online while the list stays open', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    world.offline = 'north';
+    render(<ProjectsScreen />);
+    await screen.findByRole('button', { name: 'north is offline. Tap to retry.' });
+    world.offline = null;
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(await screen.findByRole('button', { name: /Garden north, Iris/ })).toBeEnabled();
+    expect(screen.queryByText(/is offline/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
