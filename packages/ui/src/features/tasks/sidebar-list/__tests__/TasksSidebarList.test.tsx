@@ -1,11 +1,13 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { Todo } from '@/lib/api/todos';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { useTasksModal } from '../../use-tasks-modal';
 import { useTodosStore } from '../../use-todos-store';
+import { NO_FILTERS } from '../../todos-filters';
+import { createMockCloudApi, jamesMember, ownerProject, sampleIssue } from '../../../cloud-team/__tests__/fixtures';
 
 vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn(),
@@ -14,6 +16,14 @@ vi.mock('@/lib/api/todos', () => ({
   moveTodo: vi.fn(),
   deleteTodo: vi.fn(),
   uploadAttachment: vi.fn(),
+}));
+
+const shared = vi.hoisted(() => ({ work: null as object | null, bound: null as string | null }));
+vi.mock('../../../cloud/workspace', async (original) => ({
+  ...(await original<typeof import('../../../cloud/workspace')>()),
+  useSharedWork: () => shared.work,
+  boundProject: () => shared.bound,
+  refreshCloud: vi.fn(),
 }));
 
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
@@ -77,8 +87,10 @@ beforeEach(() => {
     { id: 'proj-2', name: 'Sidecar' },
   ];
   vi.mocked(todosApi.listTodos).mockResolvedValue([]);
-  useTasksModal.setState({ quickOpen: false, edit: null });
-  useTodosStore.setState({ entries: {} });
+  useTasksModal.setState({ quickOpen: false, edit: null, shared: null });
+  useTodosStore.setState({ entries: {}, filters: NO_FILTERS });
+  shared.work = null;
+  shared.bound = null;
 });
 
 describe('TasksSidebarList — several projects', () => {
@@ -139,5 +151,60 @@ describe('TasksSidebarList — a sole project', () => {
 
     fireEvent.click(screen.getByTestId('tasks-sidebar-start-1'));
     expect(startTodoSession).toHaveBeenCalledWith('t-1', 'proj-1', 'open');
+  });
+});
+
+describe('TasksSidebarList — with a shared project', () => {
+  const updateIssue = vi.fn();
+  beforeEach(() => {
+    const signal = new AbortController().signal;
+    const account = { api: createMockCloudApi({ updateIssue }), profile: jamesMember, signal, transport: vi.fn() };
+    shared.work = { account, failed: false, snapshot: { projects: [ownerProject], issues: [sampleIssue] } };
+    shared.bound = 'proj-2';
+    vi.mocked(todosApi.listTodos).mockImplementation(async (_port, projectId) =>
+      projectId === 'proj-1' ? [makeTodo({ id: 't-1', number: 1 })] : [],
+    );
+  });
+  const filter = (over: object) => useTodosStore.setState({ filters: { ...NO_FILTERS, ...over } });
+
+  it('lists shared tasks too: one opens for the team, and its dot moves it there', async () => {
+    render_();
+    await screen.findByTestId('tasks-sidebar-row-1');
+    const row = screen.getByTestId('tasks-sidebar-row-shared-iss-1');
+    expect(row).toHaveTextContent(sampleIssue.title);
+    fireEvent.click(row);
+    expect(useTasksModal.getState().shared).toMatchObject({ task: { issue: sampleIssue } });
+
+    fireEvent.click(screen.getByTestId('tasks-sidebar-cycle-shared-iss-1'));
+    expect(updateIssue).toHaveBeenCalledWith(ownerProject.id, 'iss-1', { status: 'in_progress', revision: 2 });
+  });
+
+  it.each([
+    [{ projects: ['proj-1'] }, ['tasks-sidebar-row-1']],
+    [{ projects: ['proj-2'] }, ['tasks-sidebar-row-shared-iss-1']],
+    [{ search: 'launch' }, ['tasks-sidebar-row-shared-iss-1']],
+    [{ types: ['bug'] }, []],
+  ])('follows the board’s filter %o', async (over, ids) => {
+    filter(over);
+    render_();
+    await waitFor(() => expect(useTodosStore.getState().entries).not.toEqual({}));
+    await waitFor(() =>
+      expect(screen.queryAllByTestId(/^tasks-sidebar-row-(\d|shared)/).map((r) => r.dataset.testid)).toEqual(ids),
+    );
+    if (!ids.length) expect(await screen.findByText('No tasks match.')).toBeVisible();
+  });
+
+  it('"New task" starts in the filtered project, with the team’s form when that one is shared', () => {
+    filter({ projects: ['proj-2'] });
+    const { unmount } = render_();
+    fireEvent.click(screen.getByTestId('tasks-sidebar-new'));
+    expect(useTasksModal.getState()).toMatchObject({ edit: null, shared: { newIn: ownerProject } });
+    unmount();
+
+    shared.bound = 'proj-1';
+    useTasksModal.setState({ shared: null });
+    render_();
+    fireEvent.click(screen.getByTestId('tasks-sidebar-new'));
+    expect(useTasksModal.getState()).toMatchObject({ edit: { projectId: 'proj-2', todoId: null }, shared: null });
   });
 });
