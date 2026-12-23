@@ -84,8 +84,8 @@ function AccessEnded() {
     <div role="status" className="grid gap-1 py-2 text-sm" data-testid="cloud-access-ended">
       <p className="font-medium">You no longer have access to the shared project</p>
       <p className="text-muted-foreground">
-        Its issues, artifacts and shared sessions are gone from this app. Your forks, private sessions and local files
-        are still here and still yours. To come back, ask the owner for a new invitation link.
+        Its issues, artifacts and shared sessions are gone from this app. Your forks move to No project, and your
+        private sessions and local files are still here. To come back, ask the owner for a new invitation link.
       </p>
     </div>
   );

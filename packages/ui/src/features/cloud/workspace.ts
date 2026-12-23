@@ -34,7 +34,7 @@ function reportLostAccess(projects: CloudProject[]) {
   for (const { name } of projects)
     mfToast.info('You no longer have access to ' + name, {
       description:
-        'Its shared work is gone from this app. Your forks, private sessions and local files are still yours.',
+        'Its shared work is gone from this app. Your forks move to No project, and your other sessions and files stay.',
     });
 }
 
@@ -228,18 +228,30 @@ export function hasBinding(person: Person, localId: string) {
 const PREFIX = 'mf:project-link:';
 export const copyKey = (workerId: string, localId: string) => JSON.stringify([workerId, localId]);
 
-/** The Cloud project behind each linked local one, on every worker this person used, by `copyKey`. */
-export function linkedCopies(person: Person): Map<string, string> {
-  const out = new Map<string, string>();
+/** One local project that was linked to a shared one, on whichever worker, under the membership it was linked with. */
+export interface LinkedSeat {
+  workerId: string;
+  localId: string;
+  projectId: string;
+  membershipId: string;
+}
+
+export function linkedSeats(person: Person): LinkedSeat[] {
+  const out: LinkedSeat[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const name = localStorage.key(i);
     const localId = name?.startsWith(PREFIX) && localStorage.getItem(name);
     if (!name || !localId) continue;
-    const [workerId, profile, project] = JSON.parse(name.slice(PREFIX.length)) as string[];
-    if (workerId && project && profile === person.profile.id) out.set(copyKey(workerId, localId), project);
+    const [workerId, profile, projectId, membershipId] = JSON.parse(name.slice(PREFIX.length)) as string[];
+    if (workerId && projectId && membershipId && profile === person.profile.id)
+      out.push({ workerId, localId, projectId, membershipId });
   }
   return out;
 }
+
+/** The Cloud project behind each linked local one, on every worker this person used, by `copyKey`. */
+export const linkedCopies = (person: Person) =>
+  new Map(linkedSeats(person).map(({ workerId, localId, projectId }) => [copyKey(workerId, localId), projectId]));
 
 export function useDraftMemberships() {
   const account = useCloudAccount((state) => state.account);

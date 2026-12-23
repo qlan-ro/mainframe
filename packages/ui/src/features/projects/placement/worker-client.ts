@@ -6,6 +6,7 @@ import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-c
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
+import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
@@ -27,6 +28,7 @@ import type {
   NewProjectBot,
   Project,
   ProjectBot,
+  ReleasedForks,
 } from '@qlan-ro/mainframe-types';
 import { useSyncExternalStore } from 'react';
 import { browserQuery } from '@/lib/api/browser-query';
@@ -128,6 +130,8 @@ export interface WorkerApi {
   };
   /** Other people's devices that can open what that worker shares. */
   trustedDevices(): Promise<TrustedPeer[]>;
+  /** Moves this person's private forks out of a project they lost. Safe to repeat. */
+  releaseForks(projectId: string): Promise<ReleasedForks>;
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
 }
@@ -174,6 +178,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     },
     trustedDevices: () =>
       call(createRelayDevice((path) => http.request('GET', `${http.apiBase()}/api/relay/${path}`)).trusted()),
+    releaseForks: (projectId) => call(createPrivateForkApi(http).release(0, projectId)),
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
   };
 }

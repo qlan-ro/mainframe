@@ -124,7 +124,7 @@ it('tells a removed member once, hides the members and says their forks stay', a
   vi.mocked(account.api.workspace).mockResolvedValue(workspaceAnswer());
   await act(refreshCloud);
   await act(refreshCloud);
-  expect(screen.getByTestId('cloud-access-ended')).toHaveTextContent(/Your forks.*still yours/);
+  expect(screen.getByTestId('cloud-access-ended')).toHaveTextContent(/Your forks move to No project/);
   expect(screen.queryByTestId('cloud-team-member-mem-james')).toBeNull();
   expect(screen.queryByTestId('cloud-team-invite-open')).toBeNull();
   expect(told).toHaveBeenCalledOnce();
