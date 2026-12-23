@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::chat::{Chat, ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use crate::content::LeafContent;
 use crate::session_move::MovedFrom;
+use crate::time::to_iso8601;
 
 /// The native-session adapter id whose transcript is an imported snapshot.
 /// No adapter registers it, so it never runs and can never be selected.
@@ -33,6 +34,9 @@ pub struct ForkRow {
     pub role: ForkRole,
     pub text: String,
     pub complete: bool,
+    /// When it was said. Without one it takes the time of the import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -50,6 +54,8 @@ pub struct PrivateForkRequest {
 pub struct ImportedRow {
     pub role: ForkRole,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
 }
 
 /// The worktree a moved chat opens in.
@@ -94,6 +100,7 @@ pub fn completed_turns(rows: &[ForkRow]) -> Vec<ImportedRow> {
         .map(|row| ImportedRow {
             role: row.role,
             text: row.text.clone(),
+            timestamp: row.timestamp.as_deref().and_then(known_time),
         })
         .collect();
     while kept.last().is_some_and(|row| row.role == ForkRole::User) {
@@ -102,13 +109,19 @@ pub fn completed_turns(rows: &[ForkRow]) -> Vec<ImportedRow> {
     kept
 }
 
+/// `None` for text that is no time, which a client could not show.
+fn known_time(text: &str) -> Option<String> {
+    let time = chrono::DateTime::parse_from_rfc3339(text).ok()?;
+    Some(to_iso8601(time.to_utc()))
+}
+
 /// The imported history as messages. A tool row becomes an [`IMPORTED_STEP_TOOL`]
 /// step with its output as text; the request that moved the chat is left out. The
 /// transcript joins one turn's texts as they are, so each ends its own paragraph.
 pub fn imported_messages(
     import_id: &str,
     chat_id: &str,
-    timestamp: &str,
+    imported_at: &str,
     rows: &[ImportedRow],
 ) -> Vec<ChatMessage> {
     rows.iter()
@@ -125,7 +138,7 @@ pub fn imported_messages(
                     ForkRole::Tool => imported_step(&id, &row.text),
                     _ => vec![said(row, rows.get(index + 1))],
                 },
-                timestamp: timestamp.to_string(),
+                timestamp: row.timestamp.as_deref().unwrap_or(imported_at).to_string(),
                 metadata: None,
                 id,
             }

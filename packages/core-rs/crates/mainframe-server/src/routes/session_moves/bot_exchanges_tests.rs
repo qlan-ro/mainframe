@@ -218,3 +218,51 @@ async fn an_answer_that_cannot_move_is_named_in_the_review_and_in_its_place() {
     assert_eq!(rows[6], ("user", "@Finch Is it live?"));
     assert!(rows[7].1.contains("no longer available"));
 }
+
+fn said_at(id: &str, role: &str, timestamp: &str) -> ChatMessage {
+    let message = said(id, role, id);
+    ChatMessage {
+        timestamp: timestamp.into(),
+        ..message
+    }
+}
+
+#[tokio::test]
+async fn copied_messages_keep_the_time_they_were_said() {
+    let pair = Pair::start().await;
+    let source = source(&pair, vec![ask("Is it live?", Some("a1"), "answered")]).await;
+    let (start, end) = ("2026-09-25T08:00:00.000Z", "2026-09-25T08:01:30.000Z");
+    let answered = "2026-09-25T09:00:00.000Z";
+    let talk = vec![
+        said_at("q1", "user", start),
+        said_at("a1", "assistant", end),
+    ];
+    history(&source, "claude", talk);
+    let reply = vec![
+        said_at("1", "user", answered),
+        said_at("2", "assistant", answered),
+    ];
+    history(&source, "answered", reply);
+    let conversation = format!("GET {}/conversation", pair.origin);
+    let mut staged = pair.staged.clone();
+    staged["rows"] = source.data(&conversation, "").await["rows"].clone();
+    pair.send_files().await;
+    let stage = format!("POST {}/stage", pair.target);
+    let receipt = pair.dest.data(&stage, staged).await;
+    let activate = format!("POST {}/activate", pair.target);
+    let chat = pair.dest.data(&activate, receipt).await;
+    let messages = format!("GET /api/chats/{}/messages", chat["id"].as_str().unwrap());
+    let messages = pair.dest.data(&messages, "").await;
+    let times: Vec<&str> = messages["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| m["type"] != "system")
+        .map(|m| m["timestamp"].as_str().unwrap())
+        .collect();
+    let [first, second, asked, reply] = times[..] else {
+        panic!("{messages}")
+    };
+    assert_eq!([first, second, reply], [start, end, answered]);
+    assert!(asked > answered, "a question keeps the time it was asked");
+}

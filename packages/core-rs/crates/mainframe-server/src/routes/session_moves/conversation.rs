@@ -71,14 +71,7 @@ fn completed(messages: &[ChatMessage], exchanges: &[Exchange]) -> Result<Vec<For
     }
     let mut kept = projection.rows;
     kept.retain(|row| !is_move_suggestion(row));
-    let rows: Vec<ForkRow> = weave(kept, messages, exchanges)
-        .into_iter()
-        .map(|(role, text)| ForkRow {
-            role,
-            text,
-            complete: true,
-        })
-        .collect();
+    let rows = weave(kept, messages, exchanges);
     let bytes = serde_json::to_vec(&rows)
         .map_err(|_| conflict("Couldn’t read this conversation."))?
         .len();
