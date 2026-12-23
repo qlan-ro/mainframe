@@ -62,6 +62,7 @@ async fn session_file(
     let Some((full_path, _)) = resolve_readable_path(&scope.path, &file_path).await else {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));
     };
+    ctx.core.own_files.check(&full_path).await?;
     match tokio::fs::read_to_string(&full_path).await {
         Ok(content) => Ok(ok(
             serde_json::json!({ "path": file_path, "content": content }),

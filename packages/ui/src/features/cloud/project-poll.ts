@@ -1,7 +1,7 @@
 /**
  * When a loop over one shared project asks Cloud again. The workspace poll brings a
- * revision per project, so an unchanged one is left alone. A Cloud without revisions
- * is asked on the loop's own interval.
+ * revision per project, so an unchanged one is left alone. Until those are in,
+ * a loop keeps its own interval.
  */
 import { create } from 'zustand';
 
@@ -16,7 +16,7 @@ type State = { revisions: Readonly<Record<string, string>>; onScreen: ReadonlySe
 const usePolls = create<State>(() => ({ revisions: {}, onScreen: new Set() }));
 
 export const projectRevision = (projectId: string): string | undefined => usePolls.getState().revisions[projectId];
-export const setProjectRevisions = (revisions: Record<string, string> = {}) => usePolls.setState({ revisions });
+export const setProjectRevisions = (revisions: Record<string, string>) => usePolls.setState({ revisions });
 export const isOnScreen = (projectId: string) => usePolls.getState().onScreen.has(projectId);
 export const anyOnScreen = () => usePolls.getState().onScreen.size > 0;
 /** Names the shared projects the person is looking at. */

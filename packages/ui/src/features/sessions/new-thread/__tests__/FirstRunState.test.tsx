@@ -31,6 +31,7 @@ async function show() {
 }
 
 beforeEach(() => {
+  vi.stubEnv('VITE_MAINFRAME_CLOUD_URL', 'https://cloud.example.com');
   vi.resetAllMocks();
   resetProjectsStore();
   api.getProjects.mockResolvedValue([]);

@@ -38,7 +38,7 @@ function HandoffChoice({ value, onChange }: { value: HandoffMode; onChange: (mod
   );
 }
 
-/** In My Work: @mention a project's coordinator to hand it only the typed text. */
+/** In Home: @mention a project's coordinator to hand it only the typed text. */
 export function PersonalHandoffs({ conversation, children }: { conversation: string; children: ReactNode }) {
   const { projects } = useProjects();
   const [mode, setMode] = useState<HandoffMode>('ask');

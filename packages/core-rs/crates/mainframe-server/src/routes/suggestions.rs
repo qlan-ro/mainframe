@@ -11,6 +11,7 @@ use mainframe_git::{GitService, parse_status_lines};
 use mainframe_types::suggestion::Suggestion;
 
 use crate::ctx::AppCtx;
+use crate::own_files::OwnFiles;
 use crate::respond::ok;
 use crate::ripgrep::{Pattern, RipgrepOptions, search_with_ripgrep};
 use crate::routes::files::resolve_base;
@@ -69,12 +70,15 @@ async fn gather_churn_inner(base_path: &str) -> Result<ChurnInput, mainframe_git
 }
 
 /// Bounded TODO/FIXME scan, each hit re-contained under the canonical base.
-async fn gather_todo_matches(base_path: &str) -> Vec<String> {
+async fn gather_todo_matches(own: &OwnFiles, base_path: &str) -> Vec<String> {
     let Ok(real_base) = tokio::fs::canonicalize(base_path).await else {
         // expected: base vanished
         return Vec::new();
     };
 
+    if own.check(&real_base).await.is_err() {
+        return Vec::new();
+    }
     let hits = search_with_ripgrep(
         &real_base.to_string_lossy(),
         "TODO|FIXME",
@@ -82,6 +86,7 @@ async fn gather_todo_matches(base_path: &str) -> Vec<String> {
             max_results: Some(TODO_MAX_RESULTS),
             pattern: Pattern::Regex,
             include_ignored: false,
+            own_files: own.clone(),
         },
     )
     .await;
@@ -107,7 +112,7 @@ async fn handle_suggestions(ctx: &AppCtx, id: &str) -> Response {
     // (or git failed) — skip the TODO scan too so a non-project directory never
     // gets ripgrepped for arbitrary matches.
     let todo_matches = match &churn_input.branch {
-        Some(_) => gather_todo_matches(&base_path).await,
+        Some(_) => gather_todo_matches(&ctx.core.own_files, &base_path).await,
         None => Vec::new(),
     };
 

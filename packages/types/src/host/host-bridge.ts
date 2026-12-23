@@ -156,7 +156,26 @@ export interface WorkerWorkspace {
   cloudUrl: string;
 }
 
+/** A request the approval window is done with. `closed`: nobody decided, so it still waits. */
+export interface CredentialRequestEnded {
+  /** `local`, or the id of a paired worker. */
+  workerId: string;
+  requestId: string;
+  outcome: 'approved' | 'declined' | 'expired' | 'failed' | 'closed';
+}
+
 export interface HostBridge {
+  /**
+   * Credential changes are approved in a window of the Mac app that this page cannot reach. It can only
+   * ask for that window. Rejections are `{ code, message }`.
+   */
+  credentialApproval?: {
+    /** Resolves once this Mac's key controls the worker, and gives a worker without a key this one. */
+    check(workerId: string): Promise<void>;
+    /** Resolves once the window shows the request. */
+    open(workerId: string, requestId: string): Promise<void>;
+    onEnded(callback: (ended: CredentialRequestEnded) => void): Promise<Unsubscribe>;
+  };
   /** Workers this computer installs over SSH, one retryable step at a time. */
   personalWorkers?: {
     /** `projectWorker` is the public ID of a project worker: 32 hex characters chosen here. */
@@ -166,7 +185,8 @@ export interface HostBridge {
       projectWorker?: string,
     ): Promise<{ workerId: string; label: string; installed: boolean }>;
     install(workerId: string): Promise<void>;
-    start(workerId: string): Promise<ForwardedWorker & { pairingCode: string }>;
+    /** `cloudUrl` is remembered. A worker that already runs learns it when it starts again. */
+    start(workerId: string, cloudUrl?: string): Promise<ForwardedWorker & { pairingCode: string }>;
     /** Without `workspace`, starts the one saved before, for example after the server restarted. */
     startWorkspace(
       workerId: string,
@@ -178,12 +198,14 @@ export interface HostBridge {
       Array<
         Omit<ForwardedWorker, 'baseUrl' | 'afterReboot'> & {
           target: string;
+          /** The release this Mac installed there last. */
+          version?: string | null;
           baseUrl: string | null;
           cloudWorkerId?: string;
         }
       >
     >;
-    reconnect(workerId: string): Promise<ForwardedWorker>;
+    reconnect(workerId: string, cloudUrl?: string): Promise<ForwardedWorker>;
     disconnect(workerId: string): Promise<void>;
     onDisconnected(callback: (workerId: string) => void): Promise<Unsubscribe>;
     providers(workerId: string): Promise<WorkerProviderStatus[]>;

@@ -103,6 +103,13 @@ describe('checkout comparison', () => {
       ['build-01 is not a Git repository, so revisions can’t be compared.'],
     ],
     [
+      'files that stay behind, whatever the worker has',
+      { ...same, uncommitted: 1 },
+      { ...same, isGitRepo: false, branch: null, commit: null },
+      'uncommitted',
+      ['build-01 is not a Git repository, so revisions can’t be compared.', '1 uncommitted file stays on This Mac.'],
+    ],
+    [
       'unborn repo has no commits yet',
       { ...same, commit: null },
       same,

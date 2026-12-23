@@ -190,7 +190,7 @@ impl SessionSinkImpl {
         api_message_id: &str,
         content: Vec<MessageContent>,
     ) {
-        if self.refuse_turn_after_move() {
+        if self.refuse_turn_when_read_only() {
             return;
         }
         self.promote_working();

@@ -82,6 +82,7 @@ impl ProjectsRepository {
             last_opened_at: now,
             parent_project_id: Some(None),
             available: None,
+            git: None,
         })
     }
 

@@ -1,4 +1,5 @@
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
+import { useShownProjects } from '@/features/sessions/sidebar/use-shown-projects';
 import { useProjects } from '@/features/sessions/use-projects';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
@@ -14,7 +15,7 @@ export interface ConversationTitle {
 
 export function useConversationTitle(): ConversationTitle {
   const { chatId, projectId, noProject } = useActiveIdentity();
-  const { projects } = useProjects();
+  const projects = useShownProjects(useProjects().projects);
   const bot = useDirectBot(chatId);
   const title = useChatTitle(chatId ?? '');
   const projectName = projects.find((project) => project.id === projectId)?.name;

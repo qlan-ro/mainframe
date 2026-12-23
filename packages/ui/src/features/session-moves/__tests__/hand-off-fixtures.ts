@@ -46,6 +46,9 @@ const list = <T>(items: T[], total = items.length) => ({ total, items });
 export function reviewOf(over: Partial<Git> = {}): MoveReview {
   return {
     updatedAt: 't1',
+    shared: false,
+    losses: [],
+    scheduled: [],
     git: {
       manifest: { fingerprint: FINGERPRINT, head: 'a1b2c3d4e5' } as Git['manifest'],
       branch: 'fix/checkout-total',
@@ -56,6 +59,7 @@ export function reviewOf(over: Partial<Git> = {}): MoveReview {
         { kind: 'added' as const, path: 'src/cart/discount.ts' },
       ]),
       ignored: list(['.env', 'dist/']),
+      secrets: list([]),
       payloadBytes: 18_400,
       ...over,
     },
@@ -159,7 +163,8 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
       const expiresAt = new Date(Date.now() + 600_000).toISOString();
       return { ticket: 'pass', workspaceId: entered.workspaceId, expiresAt };
     }
-    if (path.endsWith('/workspace')) return { projects: state.left ? [] : [project], invitations: [], issues: [] };
+    if (path.endsWith('/workspace'))
+      return { projects: state.left ? [] : [project], invitations: [], projectRevisions: {}, issues: [] };
     if (path.endsWith('/handoffs') && method === 'GET') return state.offers;
     if (path.endsWith('/handoffs')) {
       const offer = offerOf({ ...(body as object), id: `o${state.offers.length + 1}` });

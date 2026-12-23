@@ -128,6 +128,9 @@ pub struct ProviderSwitchMarker {
     pub resumed: bool,
     pub previous: SegmentTotals,
     pub handoff: Option<HandoffSummary>,
+    /// The chat was moved here, so the divider says from where instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<Box<crate::session_move::MovedFrom>>,
 }
 
 /// `GET /api/chats/{id}/segments` row.
@@ -165,6 +168,12 @@ impl ProviderSwitchMarker {
     /// The divider's one-line label; also the plain-text fallback that
     /// clients without provider-switch rendering show.
     pub fn label(&self) -> String {
+        if let Some(moved) = &self.moved {
+            return match &moved.person {
+                Some(person) => format!("Handed off by {person}"),
+                None => "Moved from another worker".to_string(),
+            };
+        }
         let to = &self.to_adapter_name;
         if self.kind == SegmentKind::ContextReset {
             return format!("New {to} session · earlier context cleared");

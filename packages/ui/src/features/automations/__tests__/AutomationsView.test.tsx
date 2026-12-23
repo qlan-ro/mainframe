@@ -76,7 +76,7 @@ it('says it is loading until the first answer, then offers Retry in place of the
   expect(screen.getByRole('status')).toHaveTextContent('Loading your automations…');
 
   await act(() => useAutomationsStore.getState().loadLibrary(null));
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load your automations.Daemon is down');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load your automations.Daemon is down');
   expect(screen.queryByTestId('automations-blank')).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

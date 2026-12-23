@@ -41,7 +41,7 @@ export function ActivePortTunnelsSection({ port }: ActivePortTunnelsSectionProps
   return (
     <div data-testid="settings-remote-access-port-tunnels-section" className="flex flex-col gap-3">
       <div>
-        <Label className="text-xs font-medium text-muted-foreground">Active Port Tunnels</Label>
+        <Label className="text-xs font-medium text-muted-foreground">Active port tunnels</Label>
       </div>
 
       <div className="flex flex-col gap-1.5">

@@ -1,0 +1,291 @@
+//! Requests waiting for a person. They live in memory only: a value sent with
+//! one must not touch the disk, and a restart that forgets them also makes
+//! every signature made for them worthless.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use mainframe_automations::credentials::SecretValue;
+use mainframe_types::sync::LockExt as _;
+use serde::Serialize;
+use tokio::time::Instant;
+
+use super::{Change, CheckedFields, CredentialFailure};
+
+mod standing;
+
+pub(crate) use standing::Standing;
+
+const LIFETIME_MS: i64 = 10 * 60 * 1000;
+/// How long a finished request still answers with why it ended.
+const REMEMBERED_MS: i64 = 10 * 60 * 1000;
+/// A timer stands still while the computer sleeps, so an expiry is looked up on
+/// the wall clock this often.
+const CLOCK_CHECK: Duration = Duration::from_secs(5);
+const MAX_WAITING: usize = 50;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingRequest {
+    pub id: String,
+    /// 32 random bytes in lowercase hex.
+    pub nonce: String,
+    /// Epoch milliseconds.
+    pub created_at: i64,
+    pub expires_at: i64,
+    #[serde(flatten)]
+    pub fields: CheckedFields,
+}
+
+struct Entry {
+    request: PendingRequest,
+    change: Change,
+    held: Option<SecretValue>,
+    used: bool,
+    /// The agent that asked knows how it ended.
+    told: bool,
+}
+
+/// A request taken out for its approval, which happens once.
+pub(super) struct Taken {
+    pub(super) change: Change,
+    pub(super) held: Option<SecretValue>,
+}
+
+#[derive(Default)]
+pub(super) struct PendingRequests(Mutex<HashMap<String, Entry>>);
+
+impl PendingRequests {
+    /// The requests at `now_ms`: expired ones without their value, and old
+    /// ones gone.
+    fn current(&self, now_ms: i64) -> MutexGuard<'_, HashMap<String, Entry>> {
+        let mut entries = self.0.lock_recover();
+        entries.retain(|_, entry| now_ms < entry.request.expires_at + REMEMBERED_MS);
+        for entry in entries.values_mut() {
+            if entry.request.expires_at <= now_ms {
+                entry.held = None;
+            }
+        }
+        entries
+    }
+
+    /// Forgets the value of `request` when it expires, even if nobody asks
+    /// about requests any more. A clock set back does not prolong it.
+    pub(super) fn forget_on_expiry(
+        self: &Arc<Self>,
+        request: &PendingRequest,
+        clock: impl Fn() -> i64 + Send + 'static,
+    ) {
+        let requests = Arc::downgrade(self);
+        let expires_at = request.expires_at;
+        let left = expires_at.saturating_sub(request.created_at);
+        let left = Duration::from_millis(u64::try_from(left).unwrap_or_default());
+        tokio::spawn(async move {
+            let latest = Instant::now() + left;
+            while clock() < expires_at && Instant::now() < latest {
+                tokio::time::sleep_until(latest.min(Instant::now() + CLOCK_CHECK)).await;
+            }
+            if let Some(requests) = requests.upgrade() {
+                drop(requests.current(expires_at));
+            }
+        });
+    }
+
+    pub(super) fn add(
+        &self,
+        fields: CheckedFields,
+        change: Change,
+        held: Option<SecretValue>,
+        now_ms: i64,
+    ) -> Result<PendingRequest, CredentialFailure> {
+        let mut entries = self.current(now_ms);
+        if entries.values().filter(|e| e.waits(now_ms)).count() >= MAX_WAITING {
+            return Err(CredentialFailure::TooManyRequests);
+        }
+        let mut nonce = [0u8; 32];
+        rand::Rng::fill_bytes(&mut rand::rng(), &mut nonce);
+        let request = PendingRequest {
+            id: nanoid::nanoid!(),
+            nonce: hex::encode(nonce),
+            created_at: now_ms,
+            expires_at: now_ms + LIFETIME_MS,
+            fields,
+        };
+        let entry = Entry {
+            request: request.clone(),
+            change,
+            held,
+            used: false,
+            told: false,
+        };
+        entries.insert(request.id.clone(), entry);
+        Ok(request)
+    }
+
+    pub(super) fn list(&self, now_ms: i64) -> Vec<PendingRequest> {
+        let entries = self.current(now_ms);
+        let mut waiting: Vec<_> = entries
+            .values()
+            .filter(|entry| entry.waits(now_ms))
+            .map(|entry| entry.request.clone())
+            .collect();
+        waiting.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
+        waiting
+    }
+
+    pub(super) fn find(&self, id: &str, now_ms: i64) -> Result<PendingRequest, CredentialFailure> {
+        let entries = self.current(now_ms);
+        let entry = entries.get(id).ok_or(CredentialFailure::RequestNotFound)?;
+        entry.check(now_ms)?;
+        Ok(entry.request.clone())
+    }
+
+    /// Ends the request; a second call finds it used.
+    pub(super) fn take(&self, id: &str, now_ms: i64) -> Result<Taken, CredentialFailure> {
+        let mut entries = self.current(now_ms);
+        let entry = entries
+            .get_mut(id)
+            .ok_or(CredentialFailure::RequestNotFound)?;
+        entry.check(now_ms)?;
+        entry.used = true;
+        Ok(Taken {
+            change: entry.change.clone(),
+            held: entry.held.take(),
+        })
+    }
+}
+
+impl Entry {
+    fn waits(&self, now_ms: i64) -> bool {
+        self.check(now_ms).is_ok()
+    }
+
+    fn check(&self, now_ms: i64) -> Result<(), CredentialFailure> {
+        if self.used {
+            return Err(CredentialFailure::RequestUsed);
+        }
+        if now_ms >= self.request.expires_at {
+            return Err(CredentialFailure::RequestExpired);
+        }
+        Ok(())
+    }
+}
+
+impl PendingRequest {
+    /// The id the request's credential has, or gets once it is created.
+    pub(super) fn credential_id(&self) -> &str {
+        self.fields.credential.as_ref().map_or("", |c| &c.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    use super::*;
+    use crate::credentials::{Action, ValueSource};
+
+    fn add(requests: &PendingRequests, now_ms: i64) -> Result<PendingRequest, CredentialFailure> {
+        let fields = CheckedFields {
+            worker_id: "worker".into(),
+            action: Action::ReplaceKey,
+            credential: None,
+            value: ValueSource::None,
+            value_from: None,
+            storage: None,
+            grant: None,
+            new_public_key: Some("key".into()),
+        };
+        let change = Change::ReplaceKey {
+            public_key: "key".into(),
+        };
+        let held = Some(SecretValue::new("s3cret".into()));
+        requests.add(fields, change, held, now_ms)
+    }
+
+    #[test]
+    fn a_request_can_be_taken_once_and_not_after_it_expired() {
+        let requests = PendingRequests::default();
+        let first = add(&requests, 0).unwrap();
+        let second = add(&requests, 0).unwrap();
+        assert_ne!(first.nonce, second.nonce);
+        assert_eq!(requests.list(0).len(), 2);
+
+        assert!(requests.take(&first.id, 1).unwrap().held.is_some());
+        let again = requests.take(&first.id, 2).map(|_| ()).unwrap_err();
+        assert_eq!(again.code(), "request_used");
+        let late = requests.take(&second.id, LIFETIME_MS).map(|_| ());
+        assert_eq!(late.unwrap_err().code(), "request_expired");
+        assert!(requests.list(LIFETIME_MS).is_empty());
+        let unknown = requests.take("other", 0).map(|_| ()).unwrap_err();
+        assert_eq!(unknown.code(), "request_not_found");
+    }
+
+    #[test]
+    fn waiting_requests_are_bounded_and_expired_ones_make_room() {
+        let requests = PendingRequests::default();
+        for _ in 0..MAX_WAITING {
+            add(&requests, 0).unwrap();
+        }
+        assert_eq!(add(&requests, 1).unwrap_err().code(), "too_many_requests");
+        add(&requests, LIFETIME_MS).unwrap();
+        assert_eq!(held(&requests), 1, "an expired request forgets its value");
+    }
+
+    fn held(requests: &PendingRequests) -> usize {
+        let entries = requests.0.lock().unwrap();
+        entries.values().filter(|e| e.held.is_some()).count()
+    }
+
+    /// Lets the waiting task run before and after `time` went by.
+    async fn pass(time: Duration) {
+        tokio::task::yield_now().await;
+        tokio::time::advance(time).await;
+        tokio::task::yield_now().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_expired_value_is_forgotten_without_any_read() {
+        let requests = Arc::new(PendingRequests::default());
+        let asked = add(&requests, 0).unwrap();
+        requests.forget_on_expiry(&asked, || 0);
+        let lifetime = Duration::from_millis(LIFETIME_MS as u64);
+        pass(lifetime - Duration::from_secs(1)).await;
+        assert_eq!(held(&requests), 1);
+        pass(Duration::from_secs(1)).await;
+        assert_eq!(held(&requests), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_value_that_expired_while_the_computer_slept_is_forgotten_soon() {
+        let requests = Arc::new(PendingRequests::default());
+        let asked = add(&requests, 0).unwrap();
+        let clock = Arc::new(AtomicI64::new(0));
+        let read = clock.clone();
+        requests.forget_on_expiry(&asked, move || read.load(Ordering::Relaxed));
+        pass(CLOCK_CHECK).await;
+        assert_eq!(held(&requests), 1);
+        clock.store(LIFETIME_MS, Ordering::Relaxed);
+        pass(CLOCK_CHECK).await;
+        assert_eq!(held(&requests), 0);
+    }
+
+    #[test]
+    fn every_read_forgets_expired_values() {
+        type Read = fn(&PendingRequests, &str);
+        let reads: [Read; 3] = [
+            |requests, _| drop(requests.list(LIFETIME_MS)),
+            |requests, id| drop(requests.find(id, LIFETIME_MS)),
+            |requests, id| drop(requests.take(id, LIFETIME_MS)),
+        ];
+        for read in reads {
+            let requests = PendingRequests::default();
+            let asked = add(&requests, 0).unwrap();
+            add(&requests, 0).unwrap();
+            assert_eq!(held(&requests), 2);
+            read(&requests, &asked.id);
+            assert_eq!(held(&requests), 0);
+        }
+    }
+}

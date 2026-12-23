@@ -38,7 +38,7 @@ impl Harness {
     pub async fn setup(&self, target: &str, label: Option<&str>) -> Result<Started, WorkerError> {
         let checked = self.service.check_server(target, label, None).await?;
         self.service.install(&checked.worker_id).await?;
-        self.service.start(&checked.worker_id).await
+        self.service.start(&checked.worker_id, None).await
     }
 
     /// Remote operations in call order, e.g. `prepare`, `upload`, `start`.

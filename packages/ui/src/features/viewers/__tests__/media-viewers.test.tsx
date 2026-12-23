@@ -79,7 +79,7 @@ it('an image opens full size, where it can be copied', async () => {
   render(<ImageViewer src={PNG} path="/a/photo.png" />);
   fireEvent.click(screen.getByTestId('chat-image-zoom-trigger'));
   fireEvent.contextMenu(await screen.findByTestId('chat-image-zoom-image'));
-  expect(screen.getByTestId('image-copy')).toHaveTextContent('Copy Image');
+  expect(screen.getByTestId('image-copy')).toHaveTextContent('Copy image');
   vi.unstubAllGlobals();
 });
 

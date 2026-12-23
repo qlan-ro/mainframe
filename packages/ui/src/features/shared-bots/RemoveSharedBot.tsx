@@ -18,7 +18,7 @@ export function RemoveSharedBot({ localId, bot, scope, removed, close }: Props) 
   async function remove() {
     const api = createCloudBotsApi(scope.account.transport, scope.project.id);
     try {
-      await api.remove(bot.id, current.revision ?? (await api.settings(bot.id)).revision);
+      await api.remove(bot.id, current.revision);
     } catch (error) {
       if (!(error instanceof CloudError) || error.code !== 'stale_revision') throw error;
       await refreshSharedBots(localId);

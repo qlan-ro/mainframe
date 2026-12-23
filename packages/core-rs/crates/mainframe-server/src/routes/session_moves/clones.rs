@@ -6,8 +6,9 @@ use super::*;
 use crate::routes::body::RequestJson;
 use crate::routes::projects_named::refuse_moving_running_chats;
 use axum::extract::Path;
-use mainframe_db::{DatabaseManager, DbError};
+use mainframe_db::DbError;
 use mainframe_git::{CloneOutcome, CloneRequest, RemoteAddress, clone_folder, clone_repository};
+use mainframe_types::chat::ProjectKind;
 use mainframe_types::session_move::{
     CloneFailure, ClonePhase, CloneProgress, CloneState, GitRemoteFailure, ProjectClone,
 };
@@ -68,14 +69,15 @@ pub(super) struct Start {
     url: String,
     folder: String,
     name: Option<String>,
-    /// The named project that gets the clone as its folder if it has none yet.
+    /// The named project whose code this is. Without it the clone becomes a project of its own.
     project_id: Option<String>,
 }
 
-/// Where the finished clone goes.
-struct Place {
-    name: Option<String>,
-    project_id: Option<String>,
+async fn check_project(ctx: &AppCtx, id: &str) -> Result<(), ApiError> {
+    if ctx.require_project(id).await?.kind != ProjectKind::Named {
+        return Err(conflict("Only a named project can link folders"));
+    }
+    Ok(())
 }
 
 fn missing() -> ApiError {
@@ -89,6 +91,12 @@ pub(super) async fn start(
 ) -> Result<Response, ApiError> {
     let body = body.0?;
     check_move_id(&body.clone_id)?;
+    if let Some(project) = &body.project_id {
+        check_project(&ctx, project).await?;
+        if let Err(refusal) = refuse_moving_running_chats(&ctx, project).await {
+            return Ok(refusal);
+        }
+    }
     let bad = |error: ContinuationError| invalid(&error.to_string());
     let request = CloneRequest {
         remote: RemoteAddress::parse(&body.url).map_err(bad)?,
@@ -106,16 +114,6 @@ pub(super) async fn start(
             },
         },
     };
-    if let Some(id) = &body.project_id {
-        ctx.require_project(id).await?;
-        if let Err(refusal) = refuse_moving_running_chats(&ctx, id).await {
-            return Ok(refusal);
-        }
-    }
-    let place = Place {
-        name: body.name,
-        project_id: body.project_id,
-    };
     let cancel = match services.clones.add(clone.clone()) {
         Ok(cancel) => cancel,
         Err(known) if known.url == clone.url && known.folder == clone.folder => {
@@ -124,19 +122,20 @@ pub(super) async fn start(
         Err(_) => return Err(conflict("This clone already exists with other details.")),
     };
     tokio::spawn(async move {
-        let state = run(&ctx, &services, &request, cancel, place).await;
+        let state = match fetch(&services, &request, cancel).await {
+            Ok(()) => register(&ctx, &request, body.name, body.project_id).await,
+            Err(ended) => ended,
+        };
         services.clones.set(&request.id, state);
     });
     Ok(ok(clone))
 }
 
-async fn run(
-    ctx: &AppCtx,
+async fn fetch(
     services: &Services,
     request: &CloneRequest,
     cancel: CancellationToken,
-    place: Place,
-) -> CloneState {
+) -> Result<(), CloneState> {
     let report = |progress| {
         services
             .clones
@@ -144,39 +143,45 @@ async fn run(
     };
     let outcome = clone_repository(&services.network, request, cancel.cancelled(), report);
     match outcome.await {
-        CloneOutcome::Cancelled => CloneState::Cancelled,
-        CloneOutcome::Failed(reason) => failed(reason, explain(reason)),
-        CloneOutcome::Cloned => register(ctx, request, place).await,
+        CloneOutcome::Cancelled => Err(CloneState::Cancelled),
+        CloneOutcome::Failed(reason) => Err(failed(reason, explain(reason))),
+        CloneOutcome::Cloned => Ok(()),
     }
 }
 
-/// Links the clone to `id`, unless that project got a folder meanwhile.
-fn link_folder(db: &DatabaseManager, id: &str, path: &str) -> Result<bool, DbError> {
-    let vacant = db.projects.managed_path(id)?.is_some() && db.projects.folders(id)?.is_empty();
-    if vacant {
-        db.projects.set_folders(id, &[path.to_owned()])?;
-    }
-    Ok(vacant)
-}
-
-async fn register(ctx: &AppCtx, request: &CloneRequest, place: Place) -> CloneState {
-    let path = request.folder.to_string_lossy().into_owned();
-    let _guard = match &place.project_id {
-        Some(id) => Some(ctx.chat.chat_manager.lock_project_folders(id).await),
-        None => None,
-    };
-    let project = ctx.core.db.call(move |db| {
-        if let Some(id) = place.project_id
-            && link_folder(db, &id, &path)?
-        {
-            return Ok(id);
-        }
-        if let Some(existing) = db.projects.get_by_path(&path)? {
-            return Ok(existing.id);
-        }
-        Ok(db.projects.create(&path, place.name.as_deref())?.id)
+/// The clone comes first among the project's folders: new sessions and arriving chats run there.
+async fn link(ctx: &AppCtx, project: String, path: String) -> Result<String, DbError> {
+    let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
+    let linked = ctx.core.db.call(move |db| {
+        let mut folders = db.projects.folders(&project)?;
+        folders.retain(|folder| *folder != path);
+        folders.insert(0, path);
+        db.projects.set_folders(&project, &folders)?;
+        Ok(project)
     });
-    match project.await {
+    linked.await
+}
+
+async fn register(
+    ctx: &AppCtx,
+    request: &CloneRequest,
+    name: Option<String>,
+    project: Option<String>,
+) -> CloneState {
+    let path = request.folder.to_string_lossy().into_owned();
+    let added = match project {
+        Some(project) => link(ctx, project, path).await,
+        None => {
+            let created = ctx.core.db.call(move |db| {
+                if let Some(existing) = db.projects.get_by_path(&path)? {
+                    return Ok(existing.id);
+                }
+                Ok(db.projects.create(&path, name.as_deref())?.id)
+            });
+            created.await
+        }
+    };
+    match added {
         Ok(project_id) => CloneState::Done { project_id },
         Err(error) => {
             tracing::warn!(error = %error, "cloned project not registered");

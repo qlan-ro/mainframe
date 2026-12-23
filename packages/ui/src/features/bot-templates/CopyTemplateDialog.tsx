@@ -21,7 +21,8 @@ import { projectBots } from '@/lib/api/project-bots';
 import { addSpecialist } from '../projects/bot-directory';
 import { BotSkillsField } from '../projects/bot-skills/BotSkillsField';
 import { skillsReady, useAvailableSkills } from '../projects/bot-skills/use-bot-skills';
-import { DELEGATION_LABELS, formatTemplateError } from './helpers';
+import { DELEGATION_LABELS } from './helpers';
+import { formatCloudError } from '../cloud-team/cloud-errors';
 
 interface CopyTemplateDialogProps {
   template: CloudBotTemplate | null;
@@ -93,7 +94,7 @@ function CopyTemplateForm({
       onCreated(created);
       onClose();
     } catch (err) {
-      setError(formatTemplateError(err, 'Couldn’t create bot from template.'));
+      setError(formatCloudError(err, 'Couldn’t create bot from template.'));
       if (skills.length) available.reload();
       setBusy(false);
     }

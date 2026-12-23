@@ -17,6 +17,7 @@ import { renameAcpSession } from '@/lib/daemon/acp-sessions';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionById } from '@/lib/session-nav';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { refreshChats } from '@/features/sessions/ws/refresh-chats';
 import { recordCoordinatorFork } from './coordinator-fork-index';
 
 type ForkSource = {
@@ -50,7 +51,7 @@ function useNamedFork({ workerId, chatId, replyId, fromMessageId }: ForkSource) 
       }
     } finally {
       busy.current = false;
-      if (child.current && getActiveDaemon().id === workerId) void threads.reload();
+      if (child.current && getActiveDaemon().id === workerId) void refreshChats(threads, [child.current.id]);
     }
   }
 

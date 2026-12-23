@@ -21,7 +21,7 @@ function automation(id: string, name: string): AutomationSummary {
 
 type NavState = ReturnType<typeof useAutomationsNav.getState>;
 
-async function renderList(nav: Partial<NavState> = {}) {
+function mountList(nav: Partial<NavState> = {}) {
   useAutomationsNav.setState({
     editorTarget: null,
     describeOpen: false,
@@ -36,6 +36,10 @@ async function renderList(nav: Partial<NavState> = {}) {
       </SidebarProvider>
     </DaemonPortProvider>,
   );
+}
+
+async function renderList(nav?: Partial<NavState>) {
+  mountList(nav);
   return screen.findAllByTestId(/^automations-sidebar-row-a/);
 }
 
@@ -77,6 +81,20 @@ it('shows each name with its last run, and a row click opens its details', async
   expect(rows.map((row) => row.textContent)).toEqual(['Daily standup5m', 'Nightly backup—']);
   await userEvent.click(rows[1]!);
   expect(useAutomationsNav.getState().detailsAutomationId).toBe('a2');
+});
+
+it('says a failed load failed, never that there are none, and Retry reads the list again', async () => {
+  const listAutomations = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('Daemon is down'))
+    .mockResolvedValue([automation('a1', 'Daily standup')]);
+  useAutomationsStore.setState({ gateway: createFakeGateway({ listAutomations }) });
+  mountList();
+  expect(screen.getByTestId('automations-sidebar-loading')).toBeInTheDocument();
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load automations.Daemon is down');
+  expect(screen.queryByTestId('automations-sidebar-empty')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('automations-sidebar-retry'));
+  expect(await screen.findByTestId('automations-sidebar-row-a1')).toBeInTheDocument();
 });
 
 it.each<[string, Partial<NavState>, string[]]>([

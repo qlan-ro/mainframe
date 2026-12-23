@@ -236,9 +236,18 @@ async fn committing_a_move_ends_the_source_session_also_on_a_later_try() {
     let commit = format!("POST {}/commit", pair.origin);
     let body = json!({"check":check,"link":pair.link()});
 
+    let says_moved = async || {
+        let one = format!("GET /api/chats/{}", pair.id);
+        let one = pair.source.data(&one, "").await["moved"].clone();
+        let all = pair.source.data("GET /api/chats", "").await[0]["moved"].clone();
+        [one, all]
+    };
+    assert_eq!(says_moved().await, [Value::Null, Value::Null]);
+
     live.refuse_kill.store(true, Ordering::SeqCst);
     assert_eq!(pair.source.data(&commit, &body).await, pair.link());
     assert_eq!(adapter.kills.load(Ordering::SeqCst), 1);
+    assert_eq!(says_moved().await, [json!(true), json!(true)]);
     live.refuse_kill.store(false, Ordering::SeqCst);
     assert_eq!(pair.source.data(&commit, &body).await, pair.link());
     assert_eq!(adapter.kills.load(Ordering::SeqCst), 2);

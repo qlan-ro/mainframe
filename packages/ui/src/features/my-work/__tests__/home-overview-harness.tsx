@@ -17,6 +17,11 @@ import {
 } from '../../cloud-team/__tests__/fixtures';
 import { HomeOverview } from '../HomeOverview';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 const fake = vi.hoisted(() => ({
   drafts: vi.fn(),
   threads: [] as unknown[],

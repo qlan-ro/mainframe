@@ -68,6 +68,7 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   'html-preview': AppWindow,
   'artifact-draft': Lock,
   'move-request': ArrowRightLeft,
+  imported: Wrench,
   mcp: Plug,
   unknown: Wrench,
 };

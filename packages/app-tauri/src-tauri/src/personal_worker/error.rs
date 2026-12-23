@@ -25,6 +25,10 @@ pub enum WorkerError {
     RootLogin,
     #[error("The server must run Linux on x86_64 or arm64.")]
     UnsupportedHost,
+    #[error(
+        "This server’s Linux is too old for Mainframe, or it lacks a library Mainframe needs."
+    )]
+    CannotRun,
     #[error("An unfinished Mainframe {0} release folder exists on the server. Remove it from the worker’s releases folder and retry.")]
     IncompleteRelease(String),
     #[error("The server could not finish this step ({0}).")]
@@ -78,6 +82,7 @@ impl WorkerError {
             Self::SshFailed => "ssh-failed",
             Self::RootLogin => "root-login",
             Self::UnsupportedHost => "unsupported-host",
+            Self::CannotRun => "cannot-run",
             Self::IncompleteRelease(_) => "incomplete-release",
             Self::Remote(_) => "remote-failed",
             Self::ReleaseNotFound(_) => "release-not-found",

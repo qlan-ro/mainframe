@@ -5,7 +5,13 @@ import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-art
 import { listArtifactDrafts } from '@/lib/api/artifacts';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { CloudSync, bindLocalProject, refreshCloud } from '../../cloud/workspace';
-import { createMockCloudApi, jamesMember, oliviaMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
+import {
+  createMockCloudApi,
+  jamesMember,
+  oliviaMember,
+  ownerProject,
+  workspaceAnswer,
+} from '../../cloud-team/__tests__/fixtures';
 import { draft, snapshot } from '../../published-artifacts/__tests__/fixtures';
 import { useProjectsStore } from '@/store/projects';
 import { ArtifactLibrary } from '../ArtifactLibrary';
@@ -30,8 +36,10 @@ const artifact = (id: string, title: string, more: Partial<CloudArtifact> = {}):
 
 let artifacts: CloudArtifact[];
 let reviews: object[];
+let reachable: boolean;
 
 const transport: Account['transport'] = async ({ method, path, body }) => {
+  if (!reachable) throw new TypeError('Couldn’t reach Mainframe Cloud.');
   const [, id] = /\/artifacts\/([^/?]+)$/.exec(path) ?? [];
   if (method === 'PATCH') {
     artifacts = artifacts.map((a) => (a.id === id ? { ...a, ...JSON.parse(JSON.stringify(body)) } : a));
@@ -44,7 +52,7 @@ const transport: Account['transport'] = async ({ method, path, body }) => {
 };
 
 function open() {
-  const snapshotOf = { projects: [ownerProject], issues: [], invitations: [] };
+  const snapshotOf = { projects: [ownerProject], projectRevisions: {}, issues: [], invitations: [] };
   const api = createMockCloudApi({
     workspace: vi.fn().mockResolvedValue(snapshotOf),
     members: vi.fn().mockResolvedValue([jamesMember, oliviaMember]),
@@ -52,18 +60,20 @@ function open() {
   const account: Account = { api, profile: jamesMember, signal: new AbortController().signal, transport };
   useCloudAccount.setState({ account });
   bindLocalProject(account, ownerProject, 'local');
+  const close = vi.fn();
   render(
     <>
       <CloudSync />
-      <ArtifactLibrary projectId="local" onClose={vi.fn()} onChanged={vi.fn()} />
+      <ArtifactLibrary projectId="local" onClose={close} onChanged={vi.fn()} />
     </>,
   );
-  return { user: userEvent.setup(), api };
+  return { user: userEvent.setup(), api, close };
 }
 
 beforeEach(() => {
   artifacts = [artifact('faq', 'Support FAQ'), artifact('brief', 'Launch brief', { folderId: 'launch' })];
   reviews = [];
+  reachable = true;
   vi.mocked(listArtifactDrafts).mockResolvedValue([{ ...draft, projectId: 'local', title: 'Interview notes' }]);
 });
 
@@ -157,8 +167,42 @@ it('says that published artifacts wait for Cloud while it can’t be reached', a
 
   await outage(false);
   await user.click(await screen.findByRole('button', { name: /^Support FAQ/ }));
-  await screen.findByTestId('artifact-view-comments');
+  await user.click(await screen.findByTestId('artifact-view-comments'));
+  await user.type(screen.getByLabelText('Comment'), 'Mention the opening hours');
+  reachable = false;
   await outage(true);
-  expect(screen.getAllByText(notice).pop()).toBeVisible();
-  expect(screen.queryByText(/Project access is required/)).toBeNull();
+  await outage(true);
+  expect(screen.getByTestId('artifact-cloud-away')).toHaveTextContent('Couldn’t reach Mainframe Cloud.');
+  await user.click(screen.getByTestId('artifact-view-preview'));
+  await user.click(screen.getByTestId('artifact-view-comments'));
+  expect(screen.getByLabelText('Comment')).toHaveValue('Mention the opening hours');
+  await user.click(screen.getByRole('button', { name: 'Comment' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reach');
+
+  reachable = true;
+  await outage(false);
+  expect(screen.queryByTestId('artifact-cloud-away')).toBeNull();
+  expect(screen.getByLabelText('Comment')).toHaveValue('Mention the opening hours');
+  vi.mocked(api.workspace).mockResolvedValueOnce(workspaceAnswer());
+  await act(refreshCloud);
+  expect(screen.queryByLabelText('Comment')).toBeNull();
+  expect(screen.queryByTestId('artifact-library-dirty-guard')).toBeNull();
+});
+
+it('asks before an unsent comment is lost, and not for one that was cleared', async () => {
+  const { user, close } = open();
+  await user.click(await screen.findByRole('button', { name: /^Support FAQ/ }));
+  await user.click(await screen.findByTestId('artifact-view-comments'));
+  await user.type(screen.getByLabelText('Comment'), 'Too long');
+  const guard = () => screen.queryByTestId('artifact-library-dirty-guard');
+  for (const leave of ['artifact-back', 'artifact-library-close']) {
+    await user.click(screen.getAllByTestId(leave).pop()!);
+    expect(guard()).toHaveTextContent('Your comment isn’t posted yet.');
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Comment')).toHaveValue('Too long');
+  }
+  await user.clear(screen.getByLabelText('Comment'));
+  await user.click(screen.getAllByTestId('artifact-library-close').pop()!);
+  expect(guard()).toBeNull();
+  expect(close).toHaveBeenCalledOnce();
 });

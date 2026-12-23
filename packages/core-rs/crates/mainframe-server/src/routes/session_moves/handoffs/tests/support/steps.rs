@@ -183,6 +183,11 @@ impl World {
         list["incoming"].clone()
     }
 
+    /// The owner's worker as it starts when nobody gave it a Cloud address.
+    pub async fn restart_owner_without_cloud(&mut self) {
+        self.owner = daemon(&self.mac, "", true).await;
+    }
+
     pub async fn restart_recipient(&mut self) {
         self.recipient = daemon(&self.server, &self.endpoint, true).await;
     }

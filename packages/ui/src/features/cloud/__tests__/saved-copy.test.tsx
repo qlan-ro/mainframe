@@ -18,13 +18,18 @@ import { useKnownCloud } from '../known';
 import { People } from '../SharedWork';
 import { bindLocalProject, CloudSync, projectAccess, refreshCloud } from '../workspace';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 const STORED = 'mf:cloud-known';
 const local = { id: 'p1', name: 'Northwind' };
 const outage = new TypeError('Failed to fetch');
 
 function connect(project = ownerProject) {
   const api = createMockCloudApi({
-    workspace: vi.fn().mockResolvedValue({ projects: [project], issues: [] }),
+    workspace: vi.fn().mockResolvedValue({ projects: [project], projectRevisions: {}, issues: [] }),
   });
   const profile = project === ownerProject ? jamesMember : oliviaMember;
   const transport = vi.fn().mockResolvedValue({ status: 200, body: { data: [] } });

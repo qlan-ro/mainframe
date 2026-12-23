@@ -2,6 +2,7 @@ import { ArrowRightLeft, ArrowUp, UsersRound } from 'lucide-react';
 import { useChatHeaderParentLink } from '../chat/thread/use-chat-header-parent-link';
 import { useDirectBot } from '../projects/bot-directory';
 import { SideChatToggle } from '../side-chat/SideChatToggle';
+import { cloudConfigured } from '../cloud/account';
 import { useShareAction } from '../branch-view/use-share-action';
 import { ActionIcon } from './ActionIcon';
 import { useHandOffAction, useOpenChatId } from './use-hand-off-action';
@@ -34,6 +35,7 @@ function HandOff({ chatId }: { chatId: string }) {
 
 function Share({ chatId }: { chatId: string }) {
   const { label, state, run } = useShareAction(chatId);
+  if (state.kind === 'unavailable' && !state.shared && !cloudConfigured()) return null;
   return (
     <ActionIcon
       label={label}

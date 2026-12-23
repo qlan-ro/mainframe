@@ -4,8 +4,7 @@
 use std::rc::Rc;
 
 use mainframe_types::project_bots::{
-    BotDelegation, BotDirectory, COORDINATOR_INSTRUCTIONS, COORDINATOR_NAME, NewProjectBot,
-    ProjectBot, TurnInstructions,
+    BotDelegation, BotDirectory, NewProjectBot, ProjectBot, TurnInstructions,
 };
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -81,25 +80,7 @@ impl ProjectBotsRepository {
     /// The project's directory. A project without a coordinator gets Atlas;
     /// nothing else is created.
     pub fn directory(&self, project_id: &str) -> Result<BotDirectory, DbError> {
-        let (name, instructions) = if project_id == mainframe_types::chat::NO_PROJECT_ID {
-            (
-                "Personal assistant",
-                "Help the user organize their day. Ask which project they mean before handing off work. Only share the question they chose to send.",
-            )
-        } else {
-            (COORDINATOR_NAME, COORDINATOR_INSTRUCTIONS)
-        };
-        self.db.execute(
-            "INSERT OR IGNORE INTO project_bots (id, project_id, name, coordinator, instructions, \
-             created_at) VALUES (?, ?, ?, 1, ?, ?)",
-            params![
-                nanoid::nanoid!(),
-                project_id,
-                name,
-                instructions,
-                now_iso8601()
-            ],
-        )?;
+        self.ensure_coordinator(project_id)?;
         if project_id != mainframe_types::chat::NO_PROJECT_ID {
             self.list_personal(project_id)?;
         }

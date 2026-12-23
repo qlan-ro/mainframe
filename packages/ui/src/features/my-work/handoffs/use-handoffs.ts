@@ -15,7 +15,7 @@ function cloudRefusal(projectId: string) {
   return access ? null : 'You no longer have access to this project. Nothing was sent.';
 }
 
-/** My Work's handoffs to project coordinators on the active worker. */
+/** Home's handoffs to project coordinators on the active worker. */
 export function useHandoffs(conversation: string) {
   const port = useDaemonPort();
   const worker = getActiveDaemon();

@@ -134,6 +134,7 @@ fn test_project() -> Project {
         last_opened_at: String::new(),
         parent_project_id: None,
         available: None,
+        git: None,
     }
 }
 

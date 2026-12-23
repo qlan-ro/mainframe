@@ -4,6 +4,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mainframe_server::Db;
+use mainframe_server::credentials::CredentialService;
+use mainframe_server::ctx::{AppCtx, AppCtxBuilder};
+use mainframe_server::voice::VoiceService;
 use mainframe_types::events::DaemonEvent;
 
 use super::tunnel_stub;
@@ -18,6 +22,20 @@ pub enum TunnelStub {
     Silent,
 }
 
+/// The voice service and the store its key is in; the defaults without one.
+#[derive(Default)]
+pub struct VoiceServices(pub Option<(Arc<VoiceService>, Arc<CredentialService>)>);
+
+impl VoiceServices {
+    pub(super) fn test_builder(self, db: Db, data_dir: &Path) -> AppCtxBuilder {
+        let builder = AppCtx::test_builder(db, data_dir.to_path_buf());
+        match self.0 {
+            Some((voice, credentials)) => builder.voice(voice).credentials(credentials),
+            None => builder,
+        }
+    }
+}
+
 pub struct TestServerOptions {
     pub auth_secret: Option<String>,
     /// `Some` wires a `PortTunnelRegistry` over a `TunnelManager` driving the stub.
@@ -29,7 +47,7 @@ pub struct TestServerOptions {
     /// cadence; facade heartbeat tests shrink this so they observe multiple
     /// ticks inside a bounded timeout.
     pub facade_heartbeat_interval_ms: u64,
-    pub voice: Arc<mainframe_server::voice::VoiceService>,
+    pub voice: VoiceServices,
     /// `false` makes it a project worker.
     pub personal_worker: bool,
 }
@@ -41,7 +59,7 @@ impl Default for TestServerOptions {
             tunnel: None,
             port: 0,
             facade_heartbeat_interval_ms: mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS,
-            voice: Arc::default(),
+            voice: VoiceServices::default(),
             personal_worker: true,
         }
     }

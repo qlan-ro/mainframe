@@ -150,7 +150,7 @@ async fn reconnect_refuses_a_worker_that_no_longer_requires_authentication() {
     h.ports.world().strict_auth = false;
 
     assert_eq!(
-        h.service.reconnect(&id).await.unwrap_err(),
+        h.service.reconnect(&id, None).await.unwrap_err(),
         WorkerError::InsecureWorker
     );
     assert_eq!(h.service.list().unwrap()[0].base_url, None);
@@ -170,7 +170,7 @@ async fn busy_ports_move_to_fresh_ones_and_are_remembered() {
         world.busy_remote_ports.insert(old_remote);
         world.busy_local_ports.insert(old_local);
     }
-    let again = h.service.reconnect(&id).await.unwrap();
+    let again = h.service.reconnect(&id, None).await.unwrap();
 
     let new_local = {
         let world = h.ports.world();
@@ -181,7 +181,7 @@ async fn busy_ports_move_to_fresh_ones_and_are_remembered() {
     assert_ne!(new_local, old_local);
     assert_eq!(again.base_url, format!("http://127.0.0.1:{new_local}"));
     h.service.disconnect(&id).await.unwrap();
-    h.service.reconnect(&id).await.unwrap();
+    h.service.reconnect(&id, None).await.unwrap();
     assert_eq!(*h.ports.world().forwards.last().unwrap(), new_local);
 }
 
@@ -196,7 +196,7 @@ async fn a_dropped_forward_is_reported_and_a_disconnect_is_not() {
     assert_eq!(*h.dropped.lock().unwrap(), vec![id.clone()]);
     assert_eq!(h.service.list().unwrap()[0].base_url, None);
 
-    let again = h.service.reconnect(&id).await.unwrap();
+    let again = h.service.reconnect(&id, None).await.unwrap();
     assert_eq!(again.worker_id, id);
     assert_eq!(h.service.list().unwrap()[0].base_url, Some(again.base_url));
     h.service.disconnect(&id).await.unwrap();
@@ -210,7 +210,7 @@ async fn a_dropped_forward_is_reported_and_a_disconnect_is_not() {
 async fn unknown_workers_are_refused() {
     let h = Harness::new();
     assert_eq!(
-        h.service.reconnect("nope").await.unwrap_err(),
+        h.service.reconnect("nope", None).await.unwrap_err(),
         WorkerError::UnknownWorker
     );
     assert_eq!(
@@ -218,4 +218,29 @@ async fn unknown_workers_are_refused() {
         WorkerError::UnknownWorker
     );
     assert!(h.remote_ops().is_empty());
+}
+
+#[tokio::test]
+async fn a_worker_is_always_started_with_the_last_cloud_address_it_can_reach() {
+    let h = Harness::new();
+    let checked = h.service.check_server("box", None, None).await.unwrap();
+    let id = checked.worker_id;
+    h.service.install(&id).await.unwrap();
+    let cloud = "https://cloud.example.com";
+    h.service.start(&id, None).await.unwrap();
+    h.service.start(&id, Some(cloud)).await.unwrap();
+    for address in [None, Some("http://127.0.0.1:8787"), Some("https://a;id")] {
+        h.service.reconnect(&id, address).await.unwrap();
+    }
+    let world = h.ports.world();
+    let given: Vec<_> = world
+        .ssh_calls
+        .iter()
+        .filter_map(|args| args.iter().position(|a| a == "start").map(|at| &args[at..]))
+        .map(|start| start.get(3).map(String::as_str))
+        .collect();
+    assert_eq!(
+        given,
+        [None, Some(cloud), Some(cloud), Some(cloud), Some(cloud)]
+    );
 }

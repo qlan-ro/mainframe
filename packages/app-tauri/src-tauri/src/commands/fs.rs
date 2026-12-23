@@ -11,6 +11,43 @@ fn validate_under_home(path: &str) -> Result<std::path::PathBuf, String> {
     Ok(canonical)
 }
 
+/// Files in the daemon's data directory that hold secrets: the auth secret, which
+/// lets its holder register a signing key, and credential values on a computer
+/// without a keychain.
+const DAEMON_SECRETS: [&str; 2] = ["config.json", "automation-credentials.json"];
+
+/// Whether `path` is one of [`DAEMON_SECRETS`] under any spelling or link.
+fn is_daemon_secret(path: &Path, data_dir: &Path) -> bool {
+    DAEMON_SECRETS
+        .iter()
+        .any(|name| is_same_file(path, &data_dir.join(name)))
+}
+
+#[cfg(unix)]
+fn is_same_file(one: &Path, other: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let file = |path: &Path| std::fs::metadata(path).map(|meta| (meta.dev(), meta.ino()));
+    matches!((file(one), file(other)), (Ok(one), Ok(other)) if one == other)
+}
+
+#[cfg(not(unix))]
+fn is_same_file(one: &Path, other: &Path) -> bool {
+    matches!(
+        (std::fs::canonicalize(one), std::fs::canonicalize(other)),
+        (Ok(one), Ok(other)) if one == other
+    )
+}
+
+/// The path a file viewer may read.
+fn readable(path: &str) -> Option<std::path::PathBuf> {
+    let canonical = validate_under_home(path).ok()?;
+    if is_daemon_secret(&canonical, &super::auth::data_dir()) {
+        tracing::warn!("refused to read a secret file of the daemon");
+        return None;
+    }
+    Some(canonical)
+}
+
 /// Reveal `path` in the system file manager:
 ///   macOS  → `open -R <path>`
 ///   Windows → `explorer /select,<path>`
@@ -99,14 +136,14 @@ fn ensure_openable_file(path: &Path) -> Result<(), String> {
 }
 
 /// Read a text file from disk. Path must canonicalize under the home directory.
-/// Returns `None` if the file doesn't exist or is outside home.
+/// Returns `None` if the file doesn't exist, is outside home or holds a secret
+/// of the daemon.
 // `async` so Tauri runs these on the async runtime instead of the main/UI
 // thread — a multi-MB read won't stall the webview.
 #[tauri::command]
 pub async fn read_file(path: String) -> Result<Option<String>, String> {
-    let canonical = match validate_under_home(&path) {
-        Ok(p) => p,
-        Err(_) => return Ok(None), // doesn't exist or outside home → safe None
+    let Some(canonical) = readable(&path) else {
+        return Ok(None);
     };
     match std::fs::read_to_string(&canonical) {
         Ok(content) => Ok(Some(content)),
@@ -117,13 +154,13 @@ pub async fn read_file(path: String) -> Result<Option<String>, String> {
 
 /// Read a binary file from disk and return its contents as a base64-encoded
 /// string. Path must canonicalize under the home directory.
-/// Returns `None` if the file doesn't exist or is outside home.
+/// Returns `None` if the file doesn't exist, is outside home or holds a secret
+/// of the daemon.
 /// Used by the image and PDF viewers which cannot use the text `read_file`.
 #[tauri::command]
 pub async fn read_file_base64(path: String) -> Result<Option<String>, String> {
-    let canonical = match validate_under_home(&path) {
-        Ok(p) => p,
-        Err(_) => return Ok(None),
+    let Some(canonical) = readable(&path) else {
+        return Ok(None);
     };
     match std::fs::read(&canonical) {
         Ok(bytes) => Ok(Some(base64_encode(&bytes))),
@@ -157,7 +194,28 @@ pub fn get_platform() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::ensure_openable_file;
+    use super::{ensure_openable_file, is_daemon_secret};
+
+    #[cfg(unix)]
+    #[test]
+    fn the_daemons_secrets_are_not_readable_under_any_name() {
+        let dir = scratch_dir("secrets");
+        for name in ["config.json", "automation-credentials.json", "notes.json"] {
+            std::fs::write(dir.join(name), "{}").unwrap();
+        }
+        std::fs::hard_link(dir.join("config.json"), dir.join("copy.json")).unwrap();
+        std::os::unix::fs::symlink(dir.join("config.json"), dir.join("link.json")).unwrap();
+        for (name, secret) in [
+            ("config.json", true),
+            ("automation-credentials.json", true),
+            ("copy.json", true),
+            ("link.json", true),
+            ("notes.json", false),
+            ("missing.json", false),
+        ] {
+            assert_eq!(is_daemon_secret(&dir.join(name), &dir), secret, "{name}");
+        }
+    }
 
     fn scratch_dir(name: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("mf-open-path-{name}-{}", std::process::id()));

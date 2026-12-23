@@ -34,7 +34,12 @@ export function ReviewCheckout({ change, busy, close, confirm }: Props) {
             Review the current worktree before opening the continuation. Your edits will stay in place.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-0 flex-col gap-3 overflow-auto">
+        <div
+          role="region"
+          aria-label="Files"
+          tabIndex={0}
+          className="-mx-2 flex min-h-0 flex-col gap-3 px-2 py-1 overflow-auto focus-visible:focus-line-inset"
+        >
           {change.changedAgain && (
             <p role="alert" className="text-sm text-warning">
               The files changed again. Check their contents on {change.label} before continuing.

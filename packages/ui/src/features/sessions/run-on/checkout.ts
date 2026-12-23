@@ -13,6 +13,8 @@ export type CheckoutSummaryStatus = 'match' | CheckoutDiffKind;
 export interface CheckoutDifference {
   kind: CheckoutDiffKind;
   message: string;
+  /** Files or commits of the origin that the worker doesn't have. */
+  staysBehind?: true;
 }
 
 export interface CheckoutComparison {
@@ -67,9 +69,23 @@ function displayCommits(
 
 function summarizeStatus(differences: CheckoutDifference[]): CheckoutSummaryStatus {
   if (differences.length === 0) return 'match';
-  if (differences.some((d) => d.kind === 'unavailable')) return 'unavailable';
   if (differences.some((d) => d.kind === 'mismatch')) return 'mismatch';
-  return 'uncommitted';
+  if (differences.some((d) => d.kind === 'uncommitted')) return 'uncommitted';
+  return 'unavailable';
+}
+
+/** What only the origin has, whatever the worker's folder is. */
+function leftOn(name: string, { ahead, uncommitted }: CheckoutInfo): CheckoutDifference[] {
+  const stays = uncommitted === 1 ? 'stays' : 'stay';
+  const out: CheckoutDifference[] = [
+    { kind: 'mismatch', message: `${name} has ${plural(ahead, 'commit')} not pushed.`, staysBehind: true },
+    {
+      kind: 'uncommitted',
+      message: `${plural(uncommitted, 'uncommitted file')} ${stays} on ${name}.`,
+      staysBehind: true,
+    },
+  ];
+  return out.filter(({ kind }) => (kind === 'mismatch' ? ahead : uncommitted) > 0);
 }
 
 function compareGitRepos(
@@ -83,6 +99,7 @@ function compareGitRepos(
     out.push({
       kind: 'mismatch',
       message: `${names.origin} is on ${origin.branch ?? 'detached HEAD'}; ${names.worker} is on ${worker.branch ?? 'detached HEAD'}.`,
+      staysBehind: true,
     });
   }
   if (origin.commit == null && worker.commit == null) {
@@ -98,21 +115,15 @@ function compareGitRepos(
     out.push({
       kind: 'mismatch',
       message: `${names.origin} is at ${commits[0]}; ${names.worker} is at ${commits[1]}.`,
+      staysBehind: true,
     });
   }
-  if (origin.ahead > 0)
-    out.push({ kind: 'mismatch', message: `${names.origin} has ${plural(origin.ahead, 'commit')} not pushed.` });
   if (worker.behind > 0)
     out.push({
       kind: 'mismatch',
       message: `${names.worker} is ${plural(worker.behind, 'commit')} behind its upstream.`,
     });
-  if (origin.uncommitted > 0) {
-    out.push({
-      kind: 'uncommitted',
-      message: `${plural(origin.uncommitted, 'uncommitted file')} ${origin.uncommitted === 1 ? 'stays' : 'stay'} on ${names.origin}.`,
-    });
-  }
+  out.push(...leftOn(names.origin, origin));
   if (worker.uncommitted > 0) {
     out.push({
       kind: 'uncommitted',
@@ -154,6 +165,7 @@ export function compareCheckouts(
         ? `Neither ${names.origin} nor ${names.worker} is a Git repository, so revisions can’t be compared.`
         : `${!origin.isGitRepo ? names.origin : names.worker} is not a Git repository, so revisions can’t be compared.`;
     differences.push({ kind: 'unavailable', message });
+    if (origin.isGitRepo) differences.push(...leftOn(names.origin, origin));
   } else {
     differences.push(...compareGitRepos(origin, worker, names, [originCommit, workerCommit]));
   }

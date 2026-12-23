@@ -48,8 +48,9 @@ wiremock = "0.6"
 # The platform credential-store backends are opt-in in keyring 3.x — without
 # an explicit backend feature the crate silently falls back to an in-memory
 # mock store. Same feature set already proven in
-# packages/app-tauri/src-tauri/Cargo.toml.
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+# packages/app-tauri/src-tauri/Cargo.toml. `vendored` builds libdbus into the
+# binary, so a server without it can still run the daemon.
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "vendored"] }
 # Test-only: decode the daemon's gzip/brotli responses in the compression
 # integration tests (use as dev-dependencies). Versions must match what
 # async-compression already pulls in, so no second copy compiles.
@@ -58,12 +59,15 @@ brotli = "9"
 # The ACP facade's compressed replay batches: zlib-deflated
 # JSON carried as base64 text frames, so no WebSocket extension is needed.
 base64 = "0.23"
+# Wipes secrets from memory on drop; already in the tree through the TLS stack.
+zeroize = "1"
+# Ed25519 signatures of credential approvals; the same library TLS already links.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
+# Unicode normalization of names; already in the tree through `url`.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 cssparser = "0.38"
 html5ever = "0.40"
 percent-encoding = "2"
-# Wipes the voice key from memory; already in the tree through rustls, and safe code
-# cannot stop the compiler from dropping a plain overwrite.
-zeroize = "1"
 # Frames only: ends a voice session over a connection `reqwest` opened. Axum's version.
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 # Exact pins match the ripgrep 16.0.0 lockfile to preserve regex and gitignore parity with rg.

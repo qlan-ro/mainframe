@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { mfToast } from '@/lib/toast';
-import { JoinProjectDialog } from '../cloud-team';
+import { JoinProjectOnOpen } from '../cloud-team/JoinProjectOnOpen';
 import { useCloudAccount } from './account';
 import { CloudSignIn } from './CloudAccess';
 import { useVisitSharedProject } from './use-visit-shared-project';
@@ -22,7 +22,7 @@ export function JoinProject({ link, close }: JoinProjectProps) {
   }, [close]);
   if (!account) return <CloudSignIn close={closeSignIn} />;
   return (
-    <JoinProjectDialog
+    <JoinProjectOnOpen
       key={`${link ?? ''} ${account.profile.id}`}
       api={account.api}
       link={link}

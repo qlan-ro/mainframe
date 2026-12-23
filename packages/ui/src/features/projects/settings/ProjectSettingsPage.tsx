@@ -3,7 +3,7 @@ import { ArrowLeftIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useNotesOwner } from '../../cloud/account';
+import { cloudConfigured, useNotesOwner } from '../../cloud/account';
 import { useProjectKnowledge } from '../../cloud/project-knowledge';
 import { People } from '../../cloud/SharedWork';
 import { useSharedWork } from '../../cloud/workspace';
@@ -24,11 +24,26 @@ const TABS: [SettingsTab, string][] = [
   ['bots', 'Bots'],
 ];
 
-function TabLine({ shared, slot }: { shared: boolean; slot: (element: HTMLElement | null) => void }) {
+interface TabLineProps {
+  tabs: [SettingsTab, string][];
+  slot: (element: HTMLElement | null) => void;
+}
+
+/** The tabs this project has, and the one to show for `asked`. */
+function useTabs(projectId: string, asked: SettingsTab) {
+  const shared = !!useSharedWork(projectId)?.project;
+  const waiting = useWaiting(projectId);
+  const members = cloudConfigured() || !!waiting;
+  const tabs = TABS.filter(([tab]) => (tab === 'workers' ? shared : tab !== 'members' || members));
+  if (tabs.some(([tab]) => tab === asked)) return { tabs, tab: asked };
+  return { tabs, tab: asked === 'workers' && members ? ('members' as const) : ('general' as const) };
+}
+
+function TabLine({ tabs, slot }: TabLineProps) {
   return (
     <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
       <TabsList>
-        {TABS.filter(([tab]) => shared || tab !== 'workers').map(([tab, label]) => (
+        {tabs.map(([tab, label]) => (
           <TabsTrigger key={tab} value={tab} className="flex-none px-3" data-testid={`project-settings-${tab}`}>
             {label}
           </TabsTrigger>
@@ -56,7 +71,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
   const { data: directory, error, reload } = useBotDirectory(project.id);
   const waiting = useWaiting(project.id);
   const memory = memoryKey(useNotesOwner(), project.id);
-  const scope = JSON.stringify([memory, access?.project.membershipId]);
+  const scope = JSON.stringify([memory, work?.openProject?.membershipId]);
   if (!directory) return null;
   const shared = { project, directory, access, waiting, reload };
   return (
@@ -108,8 +123,8 @@ function usePageFocus() {
 
 /** Project settings, shown over the project's Home while its conversation stays mounted. */
 export function ProjectSettingsPage({ project }: { project: Project }) {
-  const { tab, open, close } = useProjectSettings();
-  const shared = !!useSharedWork(project.id)?.project;
+  const { tab: asked, open, close } = useProjectSettings();
+  const { tabs, tab } = useTabs(project.id, asked);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const { page, back } = usePageFocus();
   return (
@@ -132,12 +147,8 @@ export function ProjectSettingsPage({ project }: { project: Project }) {
           <span className="truncate">{project.name}</span>
         </Button>
         <h1 className="mt-1 mb-4 text-lg font-semibold text-foreground">Project settings</h1>
-        <Tabs
-          className="gap-0"
-          value={tab === 'workers' && !shared ? 'members' : tab}
-          onValueChange={(next) => open(project.id, next as SettingsTab)}
-        >
-          <TabLine shared={shared} slot={setSlot} />
+        <Tabs className="gap-0" value={tab} onValueChange={(next) => open(project.id, next as SettingsTab)}>
+          <TabLine tabs={tabs} slot={setSlot} />
           <TabActionSlot value={slot}>
             <Panels project={project} showGeneral={() => open(project.id, 'general')} />
           </TabActionSlot>

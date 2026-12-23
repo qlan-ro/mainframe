@@ -3,7 +3,9 @@ import type { CloudApi, CloudComment, CloudMember } from '@qlan-ro/mainframe-cli
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { createRequestId, formatCloudError, formatShortDate, memberNameByMembership } from './cloud-errors';
+import { transientCloudFailure } from '../cloud/transient';
+import { formatCloudError, formatShortDate, memberNameByMembership } from './cloud-errors';
+import { useReportUnsent, type Unsent } from './unsent';
 
 interface IssueCommentsProps {
   api: CloudApi;
@@ -12,17 +14,27 @@ interface IssueCommentsProps {
   revision: number;
   members: readonly CloudMember[];
   onChanged: () => void;
+  reportUnsent: (unsent: Unsent) => void;
 }
 
-export function IssueComments({ api, projectId, issueId, revision, members, onChanged }: IssueCommentsProps) {
+export function IssueComments({
+  api,
+  projectId,
+  issueId,
+  revision,
+  members,
+  onChanged,
+  reportUnsent,
+}: IssueCommentsProps) {
   const [comments, setComments] = useState<CloudComment[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const requestIdRef = useRef(createRequestId());
+  const requestIdRef = useRef(crypto.randomUUID());
   const mountedRef = useRef(true);
+  useReportUnsent({ changed: draft.trim() !== '', saving: submitting }, reportUnsent);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -36,7 +48,7 @@ export function IssueComments({ api, projectId, issueId, revision, members, onCh
       (err) => {
         if (!active) return;
         setLoadError(formatCloudError(err, 'Couldn’t load comments.'));
-        setStatus('error');
+        setStatus((now) => (now === 'ready' && transientCloudFailure(err) ? now : 'error'));
       },
     );
     return () => {
@@ -55,7 +67,7 @@ export function IssueComments({ api, projectId, issueId, revision, members, onCh
       if (!mountedRef.current) return;
       setComments((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
       setDraft('');
-      requestIdRef.current = createRequestId();
+      requestIdRef.current = crypto.randomUUID();
       onChanged();
     } catch (err) {
       if (!mountedRef.current) return;
@@ -75,7 +87,7 @@ export function IssueComments({ api, projectId, issueId, revision, members, onCh
         submitError={submitError}
         onDraftChange={(value) => {
           setDraft(value);
-          requestIdRef.current = createRequestId();
+          requestIdRef.current = crypto.randomUUID();
         }}
         onSubmit={() => void addComment()}
       />
@@ -143,11 +155,14 @@ function CommentForm({
   onDraftChange: (value: string) => void;
   onSubmit: () => void;
 }) {
+  const field = useRef<HTMLTextAreaElement>(null);
   return (
     <form
       className="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
+        // The button is disabled while it posts, which would drop the focus.
+        field.current?.focus();
         onSubmit();
       }}
     >
@@ -155,9 +170,10 @@ function CommentForm({
         Add a comment
       </Label>
       <Textarea
+        ref={field}
         id="cloud-issues-comment-input"
         value={draft}
-        disabled={submitting}
+        readOnly={submitting}
         placeholder="Add a comment…"
         data-testid="cloud-issues-comment-input"
         onChange={(event) => onDraftChange(event.target.value)}

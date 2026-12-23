@@ -12,6 +12,7 @@ import { OverviewRow } from '../projects/page/OverviewRow';
 import { OverviewError, OverviewList, OverviewSection, SectionLink } from '../projects/page/OverviewSection';
 import { TabAction } from '../projects/settings/tab-action';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
+import { cloudConfigured } from './account';
 import { JoinProject } from './JoinProject';
 import { rememberProject, type Ended } from './known';
 import { shareInstructions } from './project-knowledge';
@@ -72,7 +73,7 @@ export function People({ local, instructions = '' }: { local: Pick<Project, 'id'
   const shared =
     view.state === 'live' ? view.known.projects.find((p) => boundProject(view.known, p) === local.id) : null;
   const devices = useWaitingDevices(port, shared?.id);
-  if (view.state === 'signed-out') return <SignInFirst localId={local.id} />;
+  if (view.state === 'signed-out') return cloudConfigured() ? <SignInFirst localId={local.id} /> : null;
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
   const project = known.projects.find((p) => boundProject(known, p) === local.id) ?? null;
@@ -150,9 +151,9 @@ export function SharedIssues({
   children: (shared?: SharedIssueList) => ReactNode;
 }) {
   const work = useSharedWork(localId);
-  if (!work?.project || !work.snapshot) return children();
-  const project = work.project;
-  const issues = work.snapshot.issues.filter((i) => i.projectId === project.id);
+  if (!work?.openProject || !work.open) return children();
+  const project = work.openProject;
+  const issues = work.open.issues.filter((i) => i.projectId === project.id);
   return (
     <ProjectIssues
       api={work.account.api}
@@ -162,13 +163,14 @@ export function SharedIssues({
       onIssueClose={() => showIssue()}
       onChanged={() => void refreshCloud()}
     >
-      {(list) => children({ project, issues, ...list })}
+      {(list) => children(work.project && { project, issues, ...list })}
     </ProjectIssues>
   );
 }
 
 function unopenedState(view: CloudView) {
   if (view.state !== 'saved') return 'Not set up here';
+  if (!cloudConfigured()) return 'Not available in this build';
   return view.reason === 'expired' ? 'Sign in again to open it' : 'Opens when Mainframe Cloud is reachable';
 }
 
@@ -191,13 +193,15 @@ export function SharedProjects() {
           title="Shared projects"
           testId="shared-projects"
           action={
-            <SectionLink
-              disabled={view.state === 'saved' && view.reason === 'offline'}
-              testId="cloud-join-open"
-              onClick={() => setJoining(true)}
-            >
-              Join with a link…
-            </SectionLink>
+            cloudConfigured() && (
+              <SectionLink
+                disabled={view.state === 'saved' && view.reason === 'offline'}
+                testId="cloud-join-open"
+                onClick={() => setJoining(true)}
+              >
+                Join with a link…
+              </SectionLink>
+            )
           }
         >
           {failed && (

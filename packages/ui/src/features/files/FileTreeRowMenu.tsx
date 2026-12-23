@@ -1,7 +1,7 @@
 /**
  * FileTreeRowMenu — the right-click context menu shared by file-tree rows
  * (files, folders, and the project root header). Parity with the desktop
- * FilesTab menu: Find in file/folder · Reveal in Finder · Copy Path · Copy
+ * FilesTab menu: Find in file/folder · Reveal in Finder · Copy path · Copy
  * Relative Path. `fullPath` is the absolute on-disk path (worktree/project base
  * + relative); the Copy/Reveal actions need it, Find scopes by the relative path.
  *
@@ -30,7 +30,7 @@ import { useActiveBasesStore } from '@/store/active-bases-store';
 
 interface FileTreeRowMenuProps {
   entry: FileTreeEntry;
-  /** Absolute on-disk path for Reveal/Copy Path; falls back to the relative path when no base is known. */
+  /** Absolute on-disk path for Reveal/Copy path; falls back to the relative path when no base is known. */
   fullPath: string;
   children: ReactNode;
   onCollapseAll?: () => void;
@@ -94,10 +94,10 @@ export function FileTreeRowMenu({ entry, fullPath, children, onCollapseAll }: Fi
           Reveal in Finder
         </ContextMenuItem>
         <ContextMenuItem data-testid="file-tree-copy-path" onSelect={() => void writeToClipboard(fullPath)}>
-          Copy Path
+          Copy path
         </ContextMenuItem>
         <ContextMenuItem data-testid="file-tree-copy-relative-path" onSelect={() => void writeToClipboard(entry.path)}>
-          Copy Relative Path
+          Copy relative path
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>

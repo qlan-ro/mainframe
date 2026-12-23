@@ -6,7 +6,6 @@ import { createCloudWorkersApi, type CloudWorker } from '@qlan-ro/mainframe-clie
 import { installedHere } from '../daemon/personal-worker';
 import type { Scope } from './audience';
 import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
-import { createRequestId } from './request-id';
 
 type Options = {
   status: 'loading' | 'ready' | 'error';
@@ -61,7 +60,7 @@ export function useCreateBot(scope: Scope, onCreated: (bot: SharedBot) => void) 
 
   async function create() {
     if (!template || !worker || busy) return;
-    if (request.current.reviewed !== reviewed) request.current = { reviewed, id: createRequestId() };
+    if (request.current.reviewed !== reviewed) request.current = { reviewed, id: crypto.randomUUID() };
     setBusy(true);
     setError('');
     try {

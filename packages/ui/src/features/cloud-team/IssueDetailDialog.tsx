@@ -1,16 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
-import {
-  formatCloudError,
-  isRevisionConflict,
-  memberNameByMembership,
-  UNASSIGNED,
-  type IssueStatus,
-} from './cloud-errors';
+import { CloudAway } from '../cloud/CloudAway';
+import { useDiscardGuard } from '../shared/use-discard-guard';
+import { memberNameByMembership } from './cloud-errors';
 import { IssueComments } from './IssueComments';
 import { ConflictBanner, IssueFieldsForm } from './IssueFieldsForm';
+import { NOTHING_UNSENT, useReportUnsent, type Unsent } from './unsent';
+import { useIssueEdit } from './use-issue-edit';
 
 interface IssueDetailDialogProps {
   open: boolean;
@@ -37,15 +35,33 @@ export function IssueDetailDialog({
   onUpdated,
   onChanged,
 }: IssueDetailDialogProps) {
+  const [fields, reportFields] = useState(NOTHING_UNSENT);
+  const [comment, reportComment] = useState(NOTHING_UNSENT);
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: fields.changed || comment.changed,
+    saving: fields.saving || comment.saving,
+    body: [
+      comment.changed && 'Your comment is not posted.',
+      fields.changed && 'Your changes to this task are not saved.',
+    ]
+      .filter(Boolean)
+      .join(' '),
+    onClose: () => onOpenChange(false),
+  });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg" data-testid="cloud-issues-detail-dialog">
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
+      <DialogContent
+        className="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+        data-testid="cloud-issues-detail-dialog"
+        onInteractOutside={keepOpen}
+      >
         <DialogHeader className="pr-8">
           <DialogTitle className="wrap-anywhere">{issue ? issue.title : 'Task'}</DialogTitle>
           <DialogDescription>
             {issue ? `Created by ${memberNameByMembership(members, issue.authorId)}` : 'Shared task'}
           </DialogDescription>
         </DialogHeader>
+        <CloudAway />
         {loadingIssue && (
           <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-issues-detail-loading">
             Loading task…
@@ -65,6 +81,8 @@ export function IssueDetailDialog({
             members={members}
             onUpdated={onUpdated}
             onChanged={onChanged}
+            reportFields={reportFields}
+            reportComment={reportComment}
           />
         )}
       </DialogContent>
@@ -73,90 +91,19 @@ export function IssueDetailDialog({
 }
 
 function IssueDetailBody({
-  api,
-  project,
-  issue,
   members,
-  onUpdated,
-  onChanged,
-}: {
-  api: CloudApi;
-  project: CloudProject;
+  reportFields,
+  reportComment,
+  ...props
+}: Pick<IssueDetailDialogProps, 'api' | 'project' | 'members' | 'onUpdated' | 'onChanged'> & {
   issue: CloudIssue;
-  members: readonly CloudMember[];
-  onUpdated: (issue: CloudIssue) => void;
-  onChanged: () => void;
+  reportFields: (unsent: Unsent) => void;
+  reportComment: (unsent: Unsent) => void;
 }) {
-  const [title, setTitle] = useState(issue.title);
-  const [description, setDescription] = useState(issue.description);
-  const [status, setStatus] = useState<IssueStatus>(issue.status);
-  const [assigneeId, setAssigneeId] = useState<string>(issue.assigneeId ?? UNASSIGNED);
-  const [revision, setRevision] = useState(issue.revision);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState('');
-  const [conflict, setConflict] = useState<CloudIssue | null>(null);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  function applyServerIssue(next: CloudIssue) {
-    setTitle(next.title);
-    setDescription(next.description);
-    setStatus(next.status);
-    setAssigneeId(next.assigneeId ?? UNASSIGNED);
-    setRevision(next.revision);
-    setConflict(null);
-    setSaveError('');
-    onUpdated(next);
-  }
-
-  async function handleConflict(err: unknown) {
-    try {
-      const latest = await api.issue(project.id, issue.id);
-      if (!mountedRef.current) return;
-      setConflict(latest);
-      onUpdated(latest);
-      onChanged();
-    } catch {
-      if (mountedRef.current) {
-        setSaveError(formatCloudError(err, 'This task changed. Reload it and try again.'));
-      }
-    }
-  }
-
-  async function saveWithRevision(targetRevision: number) {
-    const trimmed = title.trim();
-    if (!trimmed || saving) return;
-    setSaving(true);
-    setSaveError('');
-    try {
-      const updated = await api.updateIssue(project.id, issue.id, {
-        title: trimmed,
-        description,
-        status,
-        assigneeId: assigneeId === UNASSIGNED ? null : assigneeId,
-        revision: targetRevision,
-      });
-      if (!mountedRef.current) return;
-      applyServerIssue(updated);
-      onChanged();
-    } catch (err) {
-      if (!mountedRef.current) return;
-      if (isRevisionConflict(err)) {
-        await handleConflict(err);
-      } else {
-        setSaveError(formatCloudError(err, 'Couldn’t save changes. Try again.'));
-      }
-    } finally {
-      if (mountedRef.current) setSaving(false);
-    }
-  }
-
+  const { api, project, issue, onChanged } = props;
+  const edit = useIssueEdit(props);
+  const { fields, change, conflict, saving, revision } = edit;
+  useReportUnsent(edit, reportFields);
   return (
     <div className="grid gap-4">
       {conflict && (
@@ -164,23 +111,20 @@ function IssueDetailBody({
           latest={conflict}
           members={members}
           busy={saving}
-          onReload={() => applyServerIssue(conflict)}
-          onOverwrite={() => void saveWithRevision(conflict.revision)}
+          onReload={() => edit.apply(conflict)}
+          onOverwrite={() => void edit.save(conflict.revision)}
         />
       )}
       <IssueFieldsForm
-        title={title}
-        description={description}
-        status={status}
-        assigneeId={assigneeId}
+        {...fields}
         members={members}
         saving={saving}
-        saveError={saveError}
-        onTitleChange={setTitle}
-        onDescriptionChange={setDescription}
-        onStatusChange={setStatus}
-        onAssigneeChange={setAssigneeId}
-        onSave={() => void saveWithRevision(revision)}
+        saveError={edit.error}
+        onTitleChange={(title) => change({ title })}
+        onDescriptionChange={(description) => change({ description })}
+        onStatusChange={(status) => change({ status })}
+        onAssigneeChange={(assigneeId) => change({ assigneeId })}
+        onSave={() => void edit.save()}
       />
       <Separator />
       <IssueComments
@@ -190,6 +134,7 @@ function IssueDetailBody({
         revision={revision}
         members={members}
         onChanged={onChanged}
+        reportUnsent={reportComment}
       />
     </div>
   );

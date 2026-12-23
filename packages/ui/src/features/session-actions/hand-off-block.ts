@@ -13,6 +13,8 @@ export interface HandOffFacts {
   running: boolean;
   /** Another worker or person exists, or isn't ruled out yet. */
   hasTarget: boolean;
+  /** Whether this build can invite people to a project. */
+  canInvite: boolean;
 }
 
 export function handOffBlock(facts: HandOffFacts): string | undefined {
@@ -28,6 +30,9 @@ export function handOffBlock(facts: HandOffFacts): string | undefined {
       : `Waiting for ${facts.offered.to} to take over`;
   if (facts.waiting) return 'Answer the agent, then hand off';
   if (facts.running) return 'Hand off when the agent is idle';
-  if (!facts.hasTarget) return 'Connect another worker or invite someone to the project first';
+  if (!facts.hasTarget)
+    return facts.canInvite
+      ? 'Connect another worker or invite someone to the project first'
+      : 'Connect another worker first';
   return undefined;
 }

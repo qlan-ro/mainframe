@@ -4,6 +4,7 @@
 //! object.
 
 pub(crate) mod ado;
+mod file_paths;
 pub(crate) mod files;
 pub(crate) mod github;
 pub(crate) mod http;
@@ -16,7 +17,7 @@ mod shell;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use mainframe_types::BoxFuture;
 use serde::de::DeserializeOwned;
@@ -26,6 +27,7 @@ pub use manifest::{ActionAuth, ActionGroup, ActionManifest, ActionOutput, Action
 pub use registry::{ActionCatalogEntry, ActionRegistry};
 
 use crate::credentials::Credentials;
+use crate::ports::FileGuard;
 use crate::tokens::TokenValue;
 
 /// What an action sees at execution time. Cancellation is structural — the
@@ -45,6 +47,8 @@ pub struct ActionCtx {
     /// Set when the run targets a worktree; run_command's `worktree` cwd
     /// mode reads this directly (daemon-computed, no containment needed).
     pub worktree_path: Option<String>,
+    /// What the `files.*` actions leave alone.
+    pub files: Arc<dyn FileGuard>,
 }
 
 /// A step action's failure. The text is the step error the run shows, and no

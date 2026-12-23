@@ -309,7 +309,7 @@ An account keeps its 100 newest sessions. A further sign-in ends the oldest one.
 
 ## Desktop refresh
 
-GET `/v1/workspace` reads the verified member’s projects and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. When Cloud can't be reached, the last known project and member names stay readable, marked as offline, and nothing can change. That saved copy never grants access, and sign-out deletes it.
+GET `/v1/workspace` reads the verified member’s projects and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. When Cloud answers that access ended (signed out, removed or project deleted), or refuses the refresh, shared content disappears at once. When Cloud can't be reached (no connection, a 5xx or a timeout), an open task or published artifact stays on screen with its unsent text and says so. Anything that needs Cloud fails with that reason until it answers. Lists show a notice instead, and the last known project and member names stay readable, marked as offline. That saved copy never grants access, and sign-out deletes it.
 
 The desktop keeps its session in the system keychain, so a restart stays signed in, with or without a connection. A refresh replaces both tokens, so the desktop stores both and its windows share them. A Web Lock serializes refreshes across windows and a file lock across running copies of the app, and a window that waited uses the session the other one stored. If the keychain can’t be read, the desktop reports that and keeps what is saved. Only a 401 from the refresh ends a session. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
 
@@ -336,7 +336,7 @@ Cloud schema 19 stores notices for 30 days. Schema 23 adds the project revisions
 
 Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. The instructions hold up to 8,000 bytes and the knowledge entries 16,000 bytes together, in UTF-8. With 4,000 each for project memory and Home memory that fits in the 32,768 bytes one prompt may carry. Longer texts from before still load. The desktop then sends what fits and says once which text is cut short. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions by itself. The desktop shows them when the owner first shares the project and saves them as revision 1 unless the owner leaves them out. Notes and memory from before stay on the device and still go to that person's own bots.
 
-**Which instructions a bot follows.** In a shared project the team instructions win, also while they are empty. The instructions stored on a worker apply only to a project that isn't shared. This covers every turn of a person's own bots: Home, a specialist's conversation, a consult, an approved proposal and a hand-off from My Work. The worker holds no Cloud account and can't tell whether a project is shared, so the client says so. For a shared project it sends `projectInstructions` with every turn and consult, as an empty string when the team has saved none. A project matched to a shared one through Run on counts as shared, and its settings say so instead of showing the instructions stored there. Without that field the worker uses its stored instructions. They stay stored, unread, and apply again once access to the shared project has ended.
+**Which instructions a bot follows.** In a shared project the team instructions win, also while they are empty. The instructions stored on a worker apply only to a project that isn't shared. This covers every turn of a person's own bots: Home, a specialist's conversation, a consult, an approved proposal and a hand-off from Home. The worker holds no Cloud account and can't tell whether a project is shared, so the client says so. For a shared project it sends `projectInstructions` with every turn and consult, as an empty string when the team has saved none. A project matched to a shared one through Run on counts as shared, and its settings say so instead of showing the instructions stored there. Without that field the worker uses its stored instructions. They stay stored, unread, and apply again once access to the shared project has ended.
 
 My instructions, memory and private notes are separate. They reach only the person's own bots, never a shared bot. A consult reads the private notes, but not My instructions or memory. A shared bot gets the team instructions from Cloud.
 
@@ -344,7 +344,7 @@ My instructions, memory and private notes are separate. They reach only the pers
 
 Which local project is a copy of which shared one is known only to the desktop that linked them. The desktop tells its worker at PUT `/api/projects/{localProject}/cloud-link` with `{cloudProjectId}`, and the phone reads it with GET. The ID gives no access. The phone uses it only while its own account is a member of that project. Until a current desktop has connected to a worker, the phone recognizes only the project that was shared first, which has the same ID in Cloud.
 
-A member can add a single line of up to 500 characters at `POST /v1/projects/{id}/knowledge/entries`. The author or owner may delete it. Author identity and retry IDs belong to one membership. Rejoining creates a fresh membership and does not restore author privileges. The owner can still remove older entries. Keep private prompts, memory and draft contents out of this API.
+A member can add a single line of up to 500 characters at `POST /v1/projects/{id}/knowledge/entries`. In the message box, “Save to project knowledge:” followed by one line does the same, and saves on this Mac when the project isn't shared. The author or owner may delete it. Author identity and retry IDs belong to one membership. Rejoining creates a fresh membership and does not restore author privileges. The owner can still remove older entries. Keep private prompts, memory and draft contents out of this API.
 
 ## Worker access
 
@@ -375,7 +375,7 @@ Streams stay in memory with the tickets, so a Cloud restart ends them. Cloud for
 
 Each viewer opens a separate encrypted stream through Cloud. Configure the reverse proxy to pass WebSocket upgrades and the Authorization header on `/v1/relay` over HTTPS on port 443. Both devices connect outbound. A firewall that blocks WebSocket upgrades can still prevent sharing. No peer addresses, direct connections or inbound worker ports are required. The devices check Cloud's certificate with the operating system's trust settings, so a company root certificate installed there works. HTTP and SOCKS proxies are not supported for this connection.
 
-The owner can close the publishing desktop while the source worker remains online. A viewer can import completed turns as a private session on their own worker. Ending the share clears the live view. A saved fork or anything already seen remains with the viewer.
+The owner can close the publishing desktop while the source worker remains online. A viewer can import completed turns as a private session on their own worker. They arrive as text, so nothing in an imported tool output runs. A reply that was still streaming stays out, with everything after it. Ending the share clears the live view. A saved fork or anything already seen remains with the viewer.
 
 ### What Cloud can see and do
 
@@ -502,6 +502,10 @@ GET `/v1/projects/{id}/settings` returns `{sharedBotVoice,revision}` to every me
 Worker schema 67 records the origin of each draft. Capturing local files sets `locallyCreated`. Importing a published bundle clears it. Later edits and publication leave the origin intact. For a draft that predates the migration, an existing base means the worker cannot prove local authorship.
 
 The desktop matches the account, worker, project and original membership before opening a draft with a published base. A transient sync failure preserves the last verified membership IDs for that account in memory. Confirmed removal hides imports. A locally created original stays private and can still be edited on that worker. Publishing always requires current access.
+
+A shared project is linked to a local one by account, worker, project and membership ID, never by name. The desktop keeps the link on that device. Rejoining starts with a new link.
+
+An artifact link opens the latest version unless it names one. It needs current membership and a linked project on the active worker. A link never creates a project or starts a provider.
 
 After publication, the desktop keeps a receipt scoped to the account, worker, project, membership and draft. It contains the published version IDs and the reviewed draft revision. If saving the link fails, a retry reads the current draft and attaches the confirmed version without publishing again. A later local edit needs another review.
 

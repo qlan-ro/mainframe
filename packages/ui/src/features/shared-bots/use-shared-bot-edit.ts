@@ -17,8 +17,9 @@ export interface SharedBotDraft {
   membershipIds: string[];
 }
 
-function draftOf({ name, instructions, model, audience = 'project', membershipIds = [] }: SharedBotSettings) {
-  return { name, instructions, model, audience, membershipIds } satisfies SharedBotDraft;
+function draftOf(bot: SharedBotSettings): SharedBotDraft {
+  const { name, instructions, model, audience } = bot;
+  return { name, instructions, model, audience, membershipIds: bot.audience === 'selected' ? bot.membershipIds : [] };
 }
 
 const same = (a: SharedBotDraft, b: SharedBotDraft) => {

@@ -26,6 +26,12 @@ pub fn fail(status: StatusCode, error: impl Into<String>) -> Response {
     ApiError::from_status(status, error.into()).into_response()
 }
 
+/// A refusal the client branches on by `code`; the text may change.
+pub fn fail_code(status: StatusCode, code: &str, error: impl std::fmt::Display) -> Response {
+    let body = json!({ "success": false, "code": code, "error": error.to_string() });
+    (status, Json(body)).into_response()
+}
+
 pub fn fail_internal(
     context: impl Into<String>,
     source: impl std::fmt::Display,
@@ -37,6 +43,17 @@ pub fn fail_internal(
         public_message: Some(message.into()),
     }
     .into_response()
+}
+
+/// [`fail_internal`] with a `code`, for routes whose clients branch on one.
+pub fn fail_internal_code(
+    context: &str,
+    source: impl std::fmt::Display,
+    code: &str,
+    message: &str,
+) -> Response {
+    tracing::error!(context, error = %source, "request failed");
+    fail_code(StatusCode::INTERNAL_SERVER_ERROR, code, message)
 }
 
 pub fn fail_domain(

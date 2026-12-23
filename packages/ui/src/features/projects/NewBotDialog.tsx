@@ -19,6 +19,7 @@ import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter'
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { projectBots } from '@/lib/api/project-bots';
 import { addSpecialist, useBotDirectory } from './bot-directory';
+import { useDiscardGuard } from '../shared/use-discard-guard';
 import { BotSkillsField } from './bot-skills/BotSkillsField';
 import { skillsReady, useAvailableSkills } from './bot-skills/use-bot-skills';
 import { createOnWorker, workerProject } from './placement/open-placed';
@@ -136,15 +137,16 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
       setBusy(false);
     }
   }
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: name.trim() !== '' || instructions.trim() !== '',
+    saving: busy,
+    body: 'This bot is not created yet.',
+    onClose: close,
+  });
   if (visibility.review) return visibility.review;
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close();
-      }}
-    >
-      <DialogContent showCloseButton={!busy} className="max-h-[90vh] overflow-y-auto">
+    <Dialog open onOpenChange={(open) => !open && leave()}>
+      <DialogContent showCloseButton={!busy} className="max-h-[90vh] overflow-y-auto" onInteractOutside={keepOpen}>
         <DialogHeader>
           <DialogTitle>New bot</DialogTitle>
           <DialogDescription>Only you can see this bot and its conversations.</DialogDescription>
@@ -213,7 +215,7 @@ export function NewBotDialog({ id, close }: { id: string; close: () => void }) {
                 Create shared bot…
               </Button>
             )}
-            <Button data-testid="bot-cancel" type="button" variant="outline" onClick={close} disabled={busy}>
+            <Button data-testid="bot-cancel" type="button" variant="outline" onClick={() => leave()} disabled={busy}>
               Cancel
             </Button>
             <Button data-testid="bot-create" type="submit" disabled={!valid || busy}>

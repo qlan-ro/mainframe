@@ -18,6 +18,8 @@ interface Props {
   draft: ArtifactDraft;
   /** The draft has unsaved edits, which publishing would leave out. */
   disabled: boolean;
+  /** Why nobody can publish now. A publish already open stays open. */
+  block?: string;
   onUpdate: (draft: ArtifactDraft) => void;
 }
 
@@ -94,12 +96,12 @@ export function PublishButton({ disabled, hint, onClick }: ButtonProps) {
 
 export function PublishDraft(props: Props) {
   const { scope, linking, review, setReview, open, check, published } = usePublisher(props);
-  const { disabled, draft, access } = props;
+  const { disabled, block, draft, access } = props;
   return (
     <>
       <PublishButton
-        disabled={disabled || linking}
-        hint={disabled ? 'Save your edits before publishing' : undefined}
+        disabled={disabled || linking || !!block}
+        hint={block ?? (disabled ? 'Save your edits before publishing' : undefined)}
         onClick={() => void open()}
       />
       {review && (

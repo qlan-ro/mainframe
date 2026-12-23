@@ -15,7 +15,7 @@ function follow(read = vi.fn(async () => true)) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  setProjectRevisions();
+  setProjectRevisions({});
   setOnScreen(['p']);
 });
 afterEach(() => {
@@ -52,7 +52,7 @@ it('lets a changed project wait up to a minute while nobody looks at it', async 
   expect(read).toHaveBeenCalledTimes(3);
 });
 
-it('keeps the old pace with a Cloud that sends no revisions, one request at a time', async () => {
+it('keeps its own pace until Cloud’s revisions are in, one request at a time', async () => {
   let finish!: (worked: boolean) => void;
   const read = follow(vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve))));
   await pass(35_000);

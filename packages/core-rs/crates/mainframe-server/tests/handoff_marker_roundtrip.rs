@@ -82,6 +82,7 @@ fn layout() -> SegmentLayout {
         ..Default::default()
     };
     SegmentLayout {
+        moved: None,
         segments: vec![
             segment("seg_a", 0, "ns_a", None),
             segment("seg_b", 1, "ns_b", Some("seg_b")),

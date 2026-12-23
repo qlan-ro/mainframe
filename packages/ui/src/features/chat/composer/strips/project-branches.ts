@@ -1,6 +1,6 @@
 /**
  * The branch each project folder's checkout is on, shared by the branch picker
- * above a new session's composer and the empty state's "Local checkout on …"
+ * above a new session's composer and the empty state's "This Mac on …"
  * (K7, K11), so a checkout from one shows in the other.
  */
 import { useCallback, useEffect } from 'react';

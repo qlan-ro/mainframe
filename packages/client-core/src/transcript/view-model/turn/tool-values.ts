@@ -54,6 +54,11 @@ export function toolTarget(part: ToolPart): ToolTarget {
   const args = record(part.args) ?? {};
   const mono = (target: string, where?: string): ToolTarget => ({ target, mono: true, where });
   const prose = (target: string, where?: string): ToolTarget => ({ target, mono: false, where });
+  const called = (name: string): ToolTarget => {
+    if (toolKind(name) !== 'mcp') return mono(name || 'tool');
+    const { server, tool } = mcpName(name);
+    return mono(tool, `on ${server}`);
+  };
   switch (toolKind(part.toolName)) {
     case 'read':
     case 'edit':
@@ -87,12 +92,10 @@ export function toolTarget(part: ToolPart): ToolTarget {
       const name = displayText(record(args.to)?.name);
       return prose(name && `to ${name}`);
     }
-    case 'mcp': {
-      const { server, tool } = mcpName(part.toolName);
-      return mono(tool, `on ${server}`);
-    }
+    case 'imported':
+      return called(displayText(args.tool));
     default:
-      return mono(displayText(part.toolName) || 'tool');
+      return called(displayText(part.toolName));
   }
 }
 

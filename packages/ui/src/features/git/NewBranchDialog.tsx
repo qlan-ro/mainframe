@@ -94,7 +94,7 @@ export function NewBranchDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-testid="git-new-branch-dialog" className="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>New Branch</DialogTitle>
+          <DialogTitle>New branch</DialogTitle>
           <DialogDescription className="sr-only">Create a new branch from an existing start point.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

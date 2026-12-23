@@ -25,6 +25,7 @@ use tokio::sync::broadcast;
 
 use crate::acp_ws::{FacadeHub, PromptDesk};
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 use crate::websocket::WsClients;
 
 /// Stateless per-project `GitService` factory (the contract's `git` handle).
@@ -67,6 +68,7 @@ pub struct CoreCtx {
     pub background_tasks: Arc<BackgroundTaskTracker>,
     pub claude_workflows: Arc<ClaudeWorkflowStore>,
     pub data_dir: PathBuf,
+    pub own_files: OwnFiles,
     pub version: String,
     pub port: u16,
     pub auth_secret: Option<String>,
@@ -129,6 +131,8 @@ pub struct ServicesCtx {
     pub push: Arc<PushService>,
     pub watcher: Arc<FileWatcherService>,
     pub automations: Option<Arc<AutomationsEngine>>,
+    /// Always there in a daemon; a test sets it when it needs credentials.
+    pub credentials: Option<Arc<crate::credentials::CredentialService>>,
     pub quota: Arc<dyn QuotaService>,
     pub cli_updates: Arc<crate::cli_update::CliUpdateManager>,
     pub voice: Arc<crate::voice::VoiceService>,

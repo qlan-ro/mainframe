@@ -20,6 +20,9 @@ pub struct WorkerRecord {
     pub version: Option<String>,
     pub remote_port: u16,
     pub local_port: Option<u16>,
+    /// The Cloud address a personal worker is started with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_url: Option<String>,
     /// Present on a project worker; absent on the person's own worker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectWorker>,
@@ -150,6 +153,7 @@ mod tests {
             version: None,
             remote_port: 40000,
             local_port: None,
+            cloud_url: None,
             project: None,
         }
     }

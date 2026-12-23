@@ -1,5 +1,6 @@
 import { useAuiState } from '@assistant-ui/react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
+import { cloudConfigured } from '../cloud/account';
 import { findSession, useSessionItems } from '../chat/orchestration/use-session-items';
 import { useDirectBot } from '../projects/bot-directory';
 import { openHandOff, type Suggestion } from '../session-moves/hand-off-request';
@@ -50,6 +51,7 @@ export function useHandOffAction(chatId: string): HandOffAction | null {
     waiting: custom.hasPending,
     running: custom.isRunning === true || custom.displayStatus === 'working',
     hasTarget: workers.length + people.length > 0 || !settled,
+    canInvite: cloudConfigured(),
   });
   return {
     reason,

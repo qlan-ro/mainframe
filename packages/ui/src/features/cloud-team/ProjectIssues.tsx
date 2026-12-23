@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { rememberMembers } from '../cloud/known';
+import { transientCloudFailure } from '../cloud/transient';
 import { formatCloudError } from './cloud-errors';
 import { IssueCreateDialog } from './IssueCreateDialog';
 import { IssueDetailDialog } from './IssueDetailDialog';
@@ -54,8 +55,8 @@ function ProjectIssuesScoped({
         setMembers(list);
         rememberMembers(project.membershipId, list);
       },
-      () => {
-        if (active) setMembers([]);
+      (error) => {
+        if (active && !transientCloudFailure(error)) setMembers([]);
       },
     );
     return () => {

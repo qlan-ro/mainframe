@@ -7,6 +7,7 @@ export * from './html-preview.js';
 export * from './cli-update.js';
 export * from './content.js';
 export * from './tags.js';
+export * from './credential.js';
 export * from './device.js';
 export * from './chat.js';
 export * from './private-fork.js';

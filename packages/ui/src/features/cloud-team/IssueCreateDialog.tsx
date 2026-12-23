@@ -13,7 +13,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { createRequestId, formatCloudError, UNASSIGNED } from './cloud-errors';
+import { CloudAway } from '../cloud/CloudAway';
+import { useDiscardGuard } from '../shared/use-discard-guard';
+import { formatCloudError, UNASSIGNED } from './cloud-errors';
 
 interface IssueCreateDialogProps {
   open: boolean;
@@ -30,7 +32,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
   const [assigneeId, setAssigneeId] = useState<string>(UNASSIGNED);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const requestIdRef = useRef(createRequestId());
+  const requestIdRef = useRef(crypto.randomUUID());
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -44,14 +46,18 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
     setDescription('');
     setAssigneeId(UNASSIGNED);
     setError('');
-    requestIdRef.current = createRequestId();
+    requestIdRef.current = crypto.randomUUID();
   }
 
-  function handleOpenChange(next: boolean) {
-    if (busy) return;
-    if (!next) resetDraft();
-    onOpenChange(next);
-  }
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: title.trim() !== '' || description.trim() !== '' || assigneeId !== UNASSIGNED,
+    saving: busy,
+    body: 'This task is not created yet.',
+    onClose: () => {
+      resetDraft();
+      onOpenChange(false);
+    },
+  });
 
   async function submit() {
     const trimmed = title.trim();
@@ -78,12 +84,13 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent data-testid="cloud-issues-create-dialog">
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave())}>
+      <DialogContent data-testid="cloud-issues-create-dialog" onInteractOutside={keepOpen}>
         <DialogHeader>
           <DialogTitle>New task</DialogTitle>
           <DialogDescription>Shared with all members of {project.name}.</DialogDescription>
         </DialogHeader>
+        <CloudAway />
         <form
           className="grid gap-3"
           onSubmit={(event) => {
@@ -100,7 +107,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               data-testid="cloud-issues-create-title"
               onChange={(event) => {
                 setTitle(event.target.value);
-                requestIdRef.current = createRequestId();
+                requestIdRef.current = crypto.randomUUID();
               }}
             />
           </Label>
@@ -113,7 +120,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               data-testid="cloud-issues-create-description"
               onChange={(event) => {
                 setDescription(event.target.value);
-                requestIdRef.current = createRequestId();
+                requestIdRef.current = crypto.randomUUID();
               }}
             />
           </Label>
@@ -124,7 +131,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               disabled={busy}
               onValueChange={(value) => {
                 setAssigneeId(value);
-                requestIdRef.current = createRequestId();
+                requestIdRef.current = crypto.randomUUID();
               }}
             >
               <SelectTrigger
@@ -155,7 +162,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() => handleOpenChange(false)}
+              onClick={() => leave()}
               data-testid="cloud-issues-create-cancel"
             >
               Cancel

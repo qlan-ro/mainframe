@@ -4,9 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use super::ContinuationResult;
-use super::capture::list;
 use super::exec::MoveGit;
 use super::repo::RepoLayout;
+use crate::git_parse::parse_worktree_list;
 
 /// Pathspecs that exclude every linked worktree below `layout`'s root.
 pub(super) async fn excluded(
@@ -18,11 +18,10 @@ pub(super) async fn excluded(
         return Ok(Vec::new());
     };
     let mut specs = Vec::new();
-    for line in list(git, &["worktree", "list", "--porcelain", "-z"]).await? {
-        let Some(path) = line.strip_prefix("worktree ") else {
-            continue;
-        };
-        let Ok(path) = tokio::fs::canonicalize(path).await else {
+    // `-z` needs Git 2.36.
+    let listed = git.text(&["worktree", "list", "--porcelain"]).await?;
+    for entry in parse_worktree_list(&listed) {
+        let Ok(path) = tokio::fs::canonicalize(entry.path).await else {
             continue;
         };
         let Some(below) = below(&path, &layout.root) else {

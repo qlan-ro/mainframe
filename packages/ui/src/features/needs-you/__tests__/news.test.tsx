@@ -65,7 +65,11 @@ it('says that access to a project ended, and leaves the row until it is dismisse
   await share({});
   await update({ projects: [] });
   expect(await needs().findByText('You no longer have access')).toBeVisible();
-  await user.click(needs().getByRole('button', { name: 'Dismiss Northwind' }));
+  const dismiss = needs().getByRole('button', { name: 'Dismiss Northwind' });
+  // Nothing else in the row takes the focus, so a hidden button would be out of the keyboard's reach.
+  expect(dismiss.closest('.hidden')).toBeNull();
+  dismiss.focus();
+  await user.keyboard('{Enter}');
   expect(screen.queryByText('You no longer have access')).toBeNull();
 });
 
@@ -98,7 +102,7 @@ it('keeps projects and tasks on screen when Cloud answers that nothing changed',
   await share({ issues: [mine()] });
   await screen.findByRole('list', { name: 'Needs you' });
   const cloud = asked();
-  cloud.mockResolvedValueOnce({ unchanged: true, revision: 'r1', noticesCursor: 0 });
+  cloud.mockResolvedValueOnce({ unchanged: true, revision: 'r1', noticesCursor: 0, projectRevisions: {} });
   await update({});
   expect(cloud).toHaveBeenLastCalledWith({ revision: 'r1', since: 0 });
   expect(needs().getByText('Finalize launch brief')).toBeVisible();

@@ -16,8 +16,18 @@ use super::{sideband, wire};
 const MAX_REPLY_BYTES: usize = 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The only place the voice key is sent.
+const PROVIDER: &str = "https://api.openai.com";
+
+/// Where a request goes, and what the voice key has to be allowed for.
+pub(super) fn provider_address(path: &str) -> String {
+    format!("{PROVIDER}{path}")
+}
+
 pub struct VoiceConfig {
-    pub base_url: String,
+    /// A local server that plays the provider.
+    #[cfg(any(test, feature = "test-support"))]
+    pub stand_in: Option<String>,
     pub live_timeout: Duration,
     pub transcribe_timeout: Duration,
     pub end_timeout: Duration,
@@ -30,13 +40,24 @@ pub struct VoiceConfig {
 impl Default for VoiceConfig {
     fn default() -> Self {
         Self {
-            base_url: "https://api.openai.com".into(),
+            #[cfg(any(test, feature = "test-support"))]
+            stand_in: None,
             live_timeout: Duration::from_secs(20),
             transcribe_timeout: Duration::from_secs(90),
             end_timeout: Duration::from_secs(10),
             end_retry: Duration::from_secs(1),
             live_limit: Duration::from_secs(30 * 60),
         }
+    }
+}
+
+impl VoiceConfig {
+    fn address(&self, path: &str) -> String {
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(stand_in) = &self.stand_in {
+            return format!("{stand_in}{path}");
+        }
+        provider_address(path)
     }
 }
 
@@ -165,7 +186,7 @@ impl Provider {
         let mut header = HeaderValue::from_str(&bearer).map_err(|_| VoiceError::KeyRejected)?;
         header.set_sensitive(true);
         Ok(http
-            .request(method, format!("{}{path}", self.config.base_url))
+            .request(method, self.config.address(path))
             .timeout(timeout)
             .header(AUTHORIZATION, header))
     }

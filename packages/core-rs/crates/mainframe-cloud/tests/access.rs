@@ -12,7 +12,7 @@ use crate::support::{Client, Harness, ISSUES, NORTHWIND, Team, person, team};
 type Route = (&'static str, &'static str, &'static str);
 
 #[rustfmt::skip]
-const MEMBERS: [Route; 56] = [
+const MEMBERS: [Route; 54] = [
     ("GET", "", ""),
     ("GET", "/members", ""),
     ("GET", "/members/$member/keys", ""),
@@ -32,7 +32,6 @@ const MEMBERS: [Route; 56] = [
     ("GET", "/artifacts", ""),
     ("POST", "/artifacts", r#"{"expectedVersion":0,"requestId":"r","bundle":{"title":"T","entrypoint":"a","files":[]}}"#),
     ("GET", "/artifacts/reviews", ""),
-    ("GET", "/artifacts/linked/$issue", ""),
     ("GET", "/artifacts/$artifact", ""),
     ("PATCH", "/artifacts/$artifact", r#"{"title":"T"}"#),
     ("GET", "/artifacts/$artifact/versions", ""),
@@ -44,7 +43,6 @@ const MEMBERS: [Route; 56] = [
     ("POST", "/artifacts/$artifact/versions/1/reviews", r#"{"reviewerId":"$member","requestId":"r"}"#),
     ("POST", "/artifacts/$artifact/versions/1/reviews/r/complete", ""),
     ("GET", "/bot-templates", ""),
-    ("GET", "/bot-templates/$template", ""),
     ("GET", "/workers", ""),
     ("GET", "/workers/$worker", ""),
     ("POST", "/workers/$worker/access", "{}"),

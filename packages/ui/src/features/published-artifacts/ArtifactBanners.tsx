@@ -1,7 +1,8 @@
-import { Archive, Eye, History } from 'lucide-react';
+import { Archive, CloudOff, Eye, History } from 'lucide-react';
 import type { CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { Button } from '@/components/ui/button';
 import { ArtifactBanner } from '../artifact-library/ArtifactBanner';
+import { CLOUD_AWAY, useCloudAway } from '../cloud/CloudAway';
 import { ActionError } from './Fields';
 import type { ArtifactActions } from './ArtifactMenu';
 import { memberName } from './members';
@@ -74,8 +75,14 @@ function OldVersionBanner({ snapshot, busy, onLatest, onRestore }: Props) {
 }
 
 export function ArtifactBanners(props: Props) {
+  const away = useCloudAway();
   return (
     <>
+      {away && (
+        <ArtifactBanner icon={CloudOff} testId="artifact-cloud-away">
+          {CLOUD_AWAY}
+        </ArtifactBanner>
+      )}
       {props.snapshot.artifact.archived && (
         <ArtifactBanner icon={Archive} testId="artifact-archived">
           Archived. Its links still work.

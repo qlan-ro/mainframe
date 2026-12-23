@@ -41,6 +41,7 @@ function sameTurn(a: Turn, b: Turn): boolean {
     same(a.failedKinds, b.failedKinds) &&
     same(a.retried, b.retried) &&
     same(a.workKeys, b.workKeys) &&
+    JSON.stringify(a.drafts) === JSON.stringify(b.drafts) &&
     a.settledSteps.length === b.settledSteps.length &&
     a.settledSteps.every(
       ({ id, succeeded, failed }, i) =>

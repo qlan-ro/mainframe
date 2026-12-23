@@ -96,7 +96,7 @@ it('opens on the sessions with the open one last, then the projects, and closes 
 });
 
 it.each([
-  ['> sett ', 'Commands', 'Run a command…', ['Open Settings…⌘,'], { type: 'open-settings' }],
+  ['> sett ', 'Commands', 'Run a command…', ['Open settings…⌘,'], { type: 'open-settings' }],
   [
     '@ Foo',
     'Symbols',

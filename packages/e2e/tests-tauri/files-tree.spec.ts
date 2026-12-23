@@ -19,7 +19,7 @@
  *   surface-rail-workspace   — toolbar surface toggle (lights the workspace;
  *                              the strip's Files button only exists while lit —
  *                              the old toolbar Files toggle is deleted, and the
- *                              palette's "Toggle Files" covers the hidden case)
+ *                              palette's "Toggle files" covers the hidden case)
  *   workspace-files-panel    — the docked sidebar's content (present only while OPEN)
  *   workspace-files-open     — the strip's Files button (primary pane +
  *                              empty-state header)
@@ -149,7 +149,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
     // Boot: workspace unlit → no strip, no panel. Light the surface first —
     // the strip's Files button is the sidebar's one docked trigger now (the
-    // toolbar toggle is gone; the palette's "Toggle Files" covers the
+    // toolbar toggle is gone; the palette's "Toggle files" covers the
     // workspace-hidden case via the toggle-workspace-files intent).
     await expect(pane).toHaveCount(0);
     await page.getByTestId('surface-rail-workspace').click();
