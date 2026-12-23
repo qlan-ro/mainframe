@@ -150,3 +150,118 @@ describe('PublishDraft link recovery', () => {
     expect(reloaded.posts).toHaveLength(0);
   });
 });
+
+/** Cloud as it treats request IDs: the same request again gets the version it made, other content under it is refused. */
+function answeringCloud() {
+  const made = new Map<string, { body: string; version: number }>();
+  let lost: 'on the way there' | 'on the way back' | undefined;
+  const answer = async (request: CloudRequest) => {
+    if (request.path.endsWith('artifact-folders')) return { status: 200, body: { data: [] } };
+    if (request.method === 'GET') return { status: 200, body: { data: snapshot(4) } };
+    if (lost === 'on the way there') throw new Error('Connection lost');
+    const { requestId } = request.body as { requestId: string };
+    const body = JSON.stringify(request.body);
+    const earlier = made.get(requestId);
+    if (earlier && earlier.body !== body)
+      return { status: 409, body: { code: 'request_id_reused', error: 'That request ID was already used.' } };
+    if (!earlier) made.set(requestId, { body, version: made.size + 1 });
+    if (lost) throw new Error('Connection lost');
+    return { status: 201, body: { data: snapshot(1).version } };
+  };
+  const account = { profile: { id: 'person' }, signal: new AbortController().signal };
+  return {
+    access: (create = createCloudArtifactsApi) =>
+      ({ account, project, issues: [], api: create(answer, project.id) }) as never,
+    published: () => [...made.values()].map(({ body }) => (JSON.parse(body) as { bundle: ArtifactDraft }).bundle.files),
+    lose: (where: typeof lost) => void (lost = where),
+  };
+}
+
+describe('PublishDraft after an answer that never came', () => {
+  const EARLIER = /An earlier publish of this draft may have gone through/;
+  let shared: ReturnType<typeof answeringCloud>;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    shared = answeringCloud();
+  });
+
+  async function loseAnswer(user: ReturnType<typeof userEvent.setup>, where: 'on the way there' | 'on the way back') {
+    getArtifactDraftMock.mockResolvedValue(fixture);
+    shared.lose(where);
+    const view = renderPublish(fixture, shared.access());
+    await user.click(screen.getByTestId('draft-publish'));
+    await screen.findByLabelText('Destination');
+    await user.type(screen.getByTestId('published-note'), 'Ready');
+    await user.click(screen.getByTestId('published-submit'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost');
+    shared.lose(undefined);
+    view.unmount();
+  }
+  /** Opens the review of `draft`, in the app as it is or in one that was started again. */
+  async function review(user: ReturnType<typeof userEvent.setup>, draft: ArtifactDraft, restarted: boolean) {
+    let [Publish, create] = [PublishDraft, createCloudArtifactsApi];
+    if (restarted) {
+      vi.resetModules();
+      Publish = (await import('../PublishDraft')).PublishDraft;
+      create = (await import('@qlan-ro/mainframe-client-core/api/cloud-artifacts')).createCloudArtifactsApi;
+    }
+    getArtifactDraftMock.mockResolvedValue(draft);
+    markArtifactPublishedMock.mockResolvedValue({ ...draft, base: landed });
+    const onUpdate = vi.fn();
+    render(
+      <Publish access={shared.access(create)} source={source} draft={draft} disabled={false} onUpdate={onUpdate} />,
+    );
+    await user.click(screen.getByTestId('draft-publish'));
+    await screen.findByLabelText('Destination');
+    return onUpdate;
+  }
+
+  it.each([false, true])('repeats the same publish instead of adding one (restarted: %s)', async (restarted) => {
+    const user = userEvent.setup();
+    await loseAnswer(user, 'on the way back');
+    const onUpdate = await review(user, fixture, restarted);
+    expect(screen.getByTestId('published-note')).toHaveValue('Ready');
+    await user.click(screen.getByRole('button', { name: 'Retry publication' }));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    expect(shared.published()).toEqual([fixture.files]);
+  });
+
+  it('links a draft edited since to the version that did go through', async () => {
+    const user = userEvent.setup();
+    await loseAnswer(user, 'on the way back');
+    const onUpdate = await review(user, edited, false);
+    expect(screen.getByText(EARLIER)).toBeVisible();
+    await user.click(screen.getByTestId('published-submit'));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ ...edited, base: landed }));
+    expect(shared.published()).toEqual([fixture.files]);
+    expect(toast.success).toHaveBeenCalledWith(
+      expect.stringContaining('v1'),
+      expect.objectContaining({ description: expect.stringContaining('Your newer edits stay in the draft') }),
+    );
+  });
+
+  it('says an edited draft is already published when it can no longer tell which version that was', async () => {
+    const user = userEvent.setup();
+    await loseAnswer(user, 'on the way back');
+    await review(user, edited, true);
+    expect(screen.getByText(EARLIER)).toBeVisible();
+    await user.click(screen.getByTestId('published-submit'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('An earlier version of this draft is already published');
+    expect(shared.published()).toEqual([fixture.files]);
+    await user.click(screen.getByTestId('published-submit'));
+    await waitFor(() => expect(shared.published()).toEqual([fixture.files, edited.files]));
+  });
+
+  it.each([false, true])(
+    'publishes an edited draft once when the first never arrived (restarted: %s)',
+    async (again) => {
+      const user = userEvent.setup();
+      await loseAnswer(user, 'on the way there');
+      const onUpdate = await review(user, edited, again);
+      await user.click(screen.getByTestId('published-submit'));
+      await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+      expect(shared.published()).toEqual([edited.files]);
+    },
+  );
+});

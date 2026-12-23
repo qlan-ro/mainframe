@@ -52,8 +52,8 @@ function usePublisher({ access, source, draft, onUpdate }: Props) {
     });
     return true;
   }
-  async function published({ artifactId, version }: CloudArtifactVersion) {
-    const receipt = { base: publishedBase(project, artifactId, version), revision: draft.revision };
+  async function published({ artifactId, version }: CloudArtifactVersion, revision: number) {
+    const receipt = { base: publishedBase(project, artifactId, version), revision };
     saveReceipt(scope, receipt);
     if (!source.reachesWorker()) throw new Error('Published. Return to the original worker to update your draft.');
     if (await link(receipt)) setReview(false);
@@ -70,11 +70,11 @@ function usePublisher({ access, source, draft, onUpdate }: Props) {
       setLinking(false);
     }
   }
-  return { linking, review, setReview, open, check, published };
+  return { scope, linking, review, setReview, open, check, published };
 }
 
 export function PublishDraft(props: Props) {
-  const { linking, review, setReview, open, check, published } = usePublisher(props);
+  const { scope, linking, review, setReview, open, check, published } = usePublisher(props);
   const { disabled, draft, access } = props;
   return (
     <>
@@ -89,6 +89,7 @@ export function PublishDraft(props: Props) {
         <PublishDialog
           draft={draft}
           base={draft.base}
+          scope={scope}
           api={access.api}
           beforePublish={check}
           onPublished={published}
