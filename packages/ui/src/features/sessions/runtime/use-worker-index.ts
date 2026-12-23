@@ -3,10 +3,12 @@ import { useEffect, useMemo } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useStableList } from '@/lib/use-stable-list';
 import { useProjectsStore } from '@/store/projects';
 import { useUnreadStore } from '@/store/unread-store';
+import { useCloudAccount } from '../../cloud/account';
 import { remoteDaemonsLoaded, useRemoteDaemons } from '../../daemon/use-daemon-registry';
 import { useDirectoryEntries } from '../../projects/bot-directory';
 import { LOCAL_WORKER } from '../../projects/placement/placement-store';
@@ -76,17 +78,28 @@ function useSettleOpening(workerId: string): void {
   }, [session, workerId, open]);
 }
 
+/** The others that can be asked: a project worker only once Cloud can give out a ticket for it. */
+function useFollowedIds(active: string, workers: string[]): string[] {
+  const signedIn = useCloudAccount((s) => s.account != null);
+  return useStableList(
+    useMemo(() => workers.filter((id) => id !== active && (signedIn || !isWorkspace(id))), [workers, active, signedIn]),
+  );
+}
+
 export function useWorkerIndex(): void {
   const active = getActiveDaemon().id;
   const workers = useSessionWorkerIds();
+  const followed = useFollowedIds(active, workers);
   const painted = useAfterFirstPaint();
   useCarryUnread(active);
   useRecordActive(active);
   useSettleOpening(active);
   useEffect(() => {
+    if (painted && remoteDaemonsLoaded()) keepWorkers(new Set(workers));
+  }, [workers, painted]);
+  useEffect(() => {
     if (!painted) return;
-    if (remoteDaemonsLoaded()) keepWorkers(new Set(workers));
-    const stops = workers.filter((id) => id !== active).map(followWorker);
+    const stops = followed.map(followWorker);
     return () => stops.forEach((stop) => stop());
-  }, [workers, active, painted]);
+  }, [followed, painted]);
 }

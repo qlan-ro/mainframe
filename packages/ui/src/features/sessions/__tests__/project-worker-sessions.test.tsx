@@ -8,7 +8,7 @@ import { resetHostForTesting } from '@/lib/host';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { clearKnownCloud, rememberProjects } from '../../cloud/known';
-import { reloadKnownWorkspaces } from '../../project-workers/known-workspaces';
+import { reloadKnownWorkspaces, rememberWorkspace } from '../../project-workers/known-workspaces';
 import { connectWorkspace } from '../../project-workers/workspace-access';
 import { useRecentChats } from '../../recent-chats/recent-chats';
 import { endTurn } from '../navigation-turn';
@@ -99,6 +99,17 @@ it('keeps a project worker’s session under its project after leaving it, and o
 
   fireEvent.click(await teamRow());
   await waitFor(() => expect(onScreen()).toBe(`${TEAM}/t1`));
+});
+
+it('reads the worker as soon as Cloud is signed in, not at its next retry', async () => {
+  rememberWorkspace({ id: server.id, projectId: server.projectId, workspaceId: 'team', name: server.name });
+  useCloudAccount.setState({ account: null });
+  show();
+  await waitFor(() => expect(onScreen()).toBe('local/own'));
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  act(() => useCloudAccount.setState({ account }));
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(within(await teamRow()).getByTestId('sessions-row-status').dataset.status).toBe('idle');
 });
 
 it('drops the sessions once this person can no longer use the worker', async () => {
