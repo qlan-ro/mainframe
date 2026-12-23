@@ -31,6 +31,6 @@ export function useRecipient(): Recipient | undefined {
   return {
     name,
     ask: `Ask ${name} about ${project}`,
-    about: `${name} coordinates ${project}. This conversation is private to you.`,
+    about: `${name} coordinates ${project}.`,
   };
 }

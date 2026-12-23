@@ -9,7 +9,7 @@ export function BotEmptyState() {
   return (
     <div data-testid="bot-chat-empty" className="flex min-h-full flex-col justify-end gap-1 px-3 pb-4">
       <p className="text-headline font-semibold text-foreground">{recipient.name}</p>
-      <p className="text-body text-muted-foreground">{recipient.about ?? 'This conversation is private to you.'}</p>
+      {recipient.about && <p className="text-body text-muted-foreground">{recipient.about}</p>}
     </div>
   );
 }
