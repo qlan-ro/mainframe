@@ -46,7 +46,11 @@ async fn remove_unlisted(ctx: &AppCtx, dir: &std::path::Path) -> Result<(), ApiE
     while let Some(entry) = entries.next_entry().await.map_err(io)? {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if !name.starts_with("arriving-") && !listed.contains(name.as_ref()) {
+        let unwanted = match name.starts_with("arriving-") {
+            true => transfer::is_unused(&entry).await,
+            false => !listed.contains(name.as_ref()),
+        };
+        if unwanted {
             forget_file(&entry.path()).await;
         }
     }

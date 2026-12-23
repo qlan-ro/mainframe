@@ -116,9 +116,13 @@ pub(super) async fn remove_unused(inbox: &std::path::Path) {
         return;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
-        let age = entry.metadata().await.and_then(|meta| meta.modified());
-        if age.is_ok_and(|time| time.elapsed().is_ok_and(|age| age > UNUSED_FOR)) {
+        if is_unused(&entry).await {
             remove(&entry.path()).await;
         }
     }
+}
+
+pub(super) async fn is_unused(entry: &tokio::fs::DirEntry) -> bool {
+    let changed = entry.metadata().await.and_then(|meta| meta.modified());
+    changed.is_ok_and(|time| time.elapsed().is_ok_and(|age| age > UNUSED_FOR))
 }
