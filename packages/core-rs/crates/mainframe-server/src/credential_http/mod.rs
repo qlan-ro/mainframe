@@ -12,7 +12,9 @@ use reqwest::header::{CONTENT_ENCODING, HeaderMap};
 use reqwest::{Response, Url, redirect};
 
 mod address;
+mod needle;
 mod outgoing;
+mod readings;
 mod redact;
 
 pub(crate) use outgoing::Outgoing;
@@ -57,12 +59,7 @@ fn failed(message: impl Into<String>) -> PortError {
 /// Never the error's own text: it names the full address, and what a server
 /// made of it.
 fn failure(err: &reqwest::Error) -> PortError {
-    if err.is_timeout() {
-        failed(format!(
-            "The server did not answer within {} seconds.",
-            CREDENTIAL_REQUEST_TIMEOUT.as_secs()
-        ))
-    } else if err.is_connect() {
+    if err.is_connect() {
         failed("No secure connection to the server could be made.")
     } else {
         failed("The request failed before the whole answer arrived.")
@@ -78,13 +75,29 @@ fn client(to: &Destination) -> Result<reqwest::Client, PortError> {
         .no_proxy()
         .resolve_to_addrs(host, &to.addresses)
         .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(CREDENTIAL_REQUEST_TIMEOUT)
         .build()
         .map_err(|err| PortError::Internal(format!("credential request client: {err}")))
 }
 
 impl Outbound {
+    /// The limit covers looking up the host too: an agent that gave up waiting
+    /// must not find out later that the request went out after all.
     pub(crate) async fn send(
+        &self,
+        request: Outgoing,
+        value: SecretValue,
+    ) -> Result<CredentialAnswer, PortError> {
+        let sent = self.send_now(request, value);
+        let sent = tokio::time::timeout(CREDENTIAL_REQUEST_TIMEOUT, sent).await;
+        sent.unwrap_or_else(|_| {
+            Err(failed(format!(
+                "The server did not answer within {} seconds.",
+                CREDENTIAL_REQUEST_TIMEOUT.as_secs()
+            )))
+        })
+    }
+
+    async fn send_now(
         &self,
         request: Outgoing,
         value: SecretValue,

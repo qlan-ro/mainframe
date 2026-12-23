@@ -257,3 +257,14 @@ async fn a_failed_request_names_neither_the_address_nor_the_value() {
         "No secure connection to the server could be made."
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_host_that_is_never_found_ends_the_request_in_time() {
+    let outbound = Outbound {
+        locate: Box::new(|_| Box::pin(std::future::pending())),
+    };
+    let request = Outgoing::new(call("POST", URL)).unwrap();
+    let sent = outbound.send(request, SecretValue::new(VALUE.into()));
+    let sent = tokio::time::timeout(CREDENTIAL_REQUEST_TIMEOUT * 2, sent).await;
+    assert!(message(sent.expect("no limit")).contains("within 30 seconds"));
+}

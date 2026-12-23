@@ -84,10 +84,15 @@ fn is_public_v4(ip: Ipv4Addr) -> bool {
 }
 
 /// Only global unicast, without the ranges that carry an IPv4 address or a
-/// tunnel inside.
+/// tunnel inside. A network without IPv4 reaches those hosts under
+/// `64:ff9b::/96`, so there the address inside counts.
 fn is_public_v6(ip: Ipv6Addr) -> bool {
     if let Some(ip) = ip.to_ipv4_mapped() {
         return is_public_v4(ip);
+    }
+    if let [0x64, 0xff9b, 0, 0, 0, 0, ..] = ip.segments() {
+        let [.., a, b, c, d] = ip.octets();
+        return is_public_v4(Ipv4Addr::new(a, b, c, d));
     }
     let [first, second, ..] = ip.segments();
     let global = first & 0xe000 == 0x2000;
@@ -124,7 +129,10 @@ mod tests {
             ("::ffff:127.0.0.1", false),
             ("::ffff:93.184.215.14", true),
             ("::127.0.0.1", false),
+            ("64:ff9b::5db8:d70e", true),
             ("64:ff9b::7f00:1", false),
+            ("64:ff9b::a01:203", false),
+            ("64:ff9b:1::5db8:d70e", false),
             ("2002:7f00:1::", false),
             ("2001:0:1::", false),
             ("2001:db8::1", false),

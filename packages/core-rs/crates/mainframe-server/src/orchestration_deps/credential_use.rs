@@ -50,7 +50,8 @@ fn refused(refusal: Refusal) -> PortError {
     let (code, message) = match refusal {
         Refusal::Missing => (
             ErrorCode::CredentialNotFound,
-            "There is no such credential. credential_list names those there are.",
+            "There is no such credential, or its value is gone from where it was kept. \
+             If credential_list names it, ask the user to replace its value in Settings.",
         ),
         Refusal::NoGrant => (
             ErrorCode::CredentialRefused,

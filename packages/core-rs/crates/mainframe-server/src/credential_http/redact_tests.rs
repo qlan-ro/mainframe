@@ -9,32 +9,76 @@ fn percent(text: &str) -> String {
     utf8_percent_encode(text, NON_ALPHANUMERIC).to_string()
 }
 
+/// Every character outside ASCII as `\u` and four digits.
+fn ascii_json(json: &str) -> String {
+    let mut ascii = String::new();
+    for c in json.chars() {
+        if c.is_ascii() {
+            ascii.push(c);
+        } else {
+            for unit in c.encode_utf16(&mut [0; 2]) {
+                ascii.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    ascii
+}
+
 #[test]
 fn a_value_is_removed_in_every_usual_encoding() {
-    let json = serde_json::to_string(VALUE).unwrap();
-    let json = json.trim_matches('"').to_string();
-    let html = VALUE.replace('&', "&amp;").replace('"', "&quot;");
-    for (name, shown) in [
-        ("as it is", VALUE.to_string()),
-        ("in capitals", VALUE.to_ascii_uppercase()),
-        ("percent", percent(VALUE)),
-        ("percent, small", percent(VALUE).replace("%2F", "%2f")),
-        ("percent twice", percent(&percent(VALUE))),
-        ("a form", percent(VALUE).replace("%20", "+")),
-        ("JSON", json.clone()),
-        ("JSON with escaped slashes", json.replace('/', "\\/")),
-        ("JSON in ASCII", json.replace('é', "\\u00e9")),
-        ("HTML", html.clone()),
-        (
-            "HTML with numbers",
-            html.replace("&amp;", "&#38;").replace('=', "&#x3D;"),
-        ),
-        ("two lines", VALUE.replacen("va", "v\r\na", 1)),
-        ("hex", hex::encode(VALUE)),
-        ("hex in capitals", hex::encode_upper(VALUE)),
+    for value in [
+        VALUE,
+        "pa\\\\ss-9fK2x",
+        "pa%25ss-9fK2x",
+        "a&amp;b-9fK2x",
+        "a\u{1f511}b-9fK2x",
     ] {
-        let clean = Redactor::new([VALUE]).clean(&format!("<{shown}> stays"));
-        assert_eq!(clean, "<[credential removed]> stays", "{name}");
+        let json = serde_json::to_string(value).unwrap();
+        let json = json[1..json.len() - 1].to_string();
+        let html = value.replace('&', "&amp;").replace('"', "&quot;");
+        let mut lines = value.to_string();
+        lines.insert_str(1, "\r\n");
+        for (name, shown) in [
+            ("as it is", value.to_string()),
+            ("in capitals", value.to_ascii_uppercase()),
+            ("percent", percent(value)),
+            ("percent, small", percent(value).replace("%2F", "%2f")),
+            ("percent twice", percent(&percent(value))),
+            ("a form", percent(value).replace("%20", "+")),
+            ("JSON", json.clone()),
+            ("JSON with escaped slashes", json.replace('/', "\\/")),
+            ("JSON in ASCII", ascii_json(&json)),
+            ("HTML", html.clone()),
+            (
+                "HTML with numbers",
+                html.replace("&amp;", "&#38;").replace('=', "&#x3D;"),
+            ),
+            ("two lines", lines),
+            ("hex", hex::encode(value)),
+            ("hex in capitals", hex::encode_upper(value)),
+        ] {
+            let clean = Redactor::new([value]).clean(&format!("<{shown}> stays"));
+            assert_eq!(clean, "<[credential removed]> stays", "{value} {name}");
+        }
+    }
+}
+
+/// The server knows the value, so it can write what has the most readings.
+#[test]
+fn an_answer_made_to_be_slow_is_cleaned_in_time() {
+    for (value, filler) in [
+        (format!("{}-9fK2x", "%25".repeat(2_000)), "%25"),
+        (format!("{}-9fK2x", "\\".repeat(6_000)), "\\"),
+        (format!("{}-9fK2x", "a".repeat(6_000)), "a"),
+        (format!("a{}b", "\n".repeat(6_000)), "a\n"),
+    ] {
+        let body = format!("{}{value} stays", filler.repeat(60_000 / filler.len()));
+        let started = std::time::Instant::now();
+        let clean = Redactor::new([value.as_str()]).clean(&body);
+        assert!(clean.ends_with("[credential removed] stays"));
+        assert!(!clean.contains("9fK2x"));
+        let took = started.elapsed();
+        assert!(took < std::time::Duration::from_secs(20), "{took:?}");
     }
 }
 
