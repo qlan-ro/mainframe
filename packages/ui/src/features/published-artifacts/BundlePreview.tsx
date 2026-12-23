@@ -17,18 +17,15 @@ export function BundlePreview({ bundle }: { bundle: CloudArtifactBundle }) {
       <label className="flex flex-wrap items-center gap-2 text-sm">
         File
         <Choice
-          aria-label="File"
-          data-testid="published-file"
+          label="File"
+          testId="published-file"
+          options={bundle.files.map(({ path }) => ({
+            value: path,
+            label: path === bundle.entrypoint ? `${path} (entry point)` : path,
+          }))}
           value={file?.path ?? ''}
-          onChange={(event) => setPath(event.target.value)}
-        >
-          {bundle.files.map((item) => (
-            <option key={item.path} value={item.path}>
-              {item.path}
-              {item.path === bundle.entrypoint ? ' (entry point)' : ''}
-            </option>
-          ))}
-        </Choice>
+          onChange={setPath}
+        />
       </label>
       {file ? (
         <div className="flex h-72 min-h-0 flex-col overflow-hidden rounded-md border border-border">

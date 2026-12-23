@@ -98,7 +98,7 @@ function Failed({ reason, onRetry }: { reason: string; onRetry: () => void }) {
       <p>This page couldn’t run.</p>
       <p className="text-muted-foreground">{reason}</p>
       <Button size="xs" variant="outline" data-testid="artifact-run-retry" onClick={onRetry}>
-        Try again
+        Retry
       </Button>
     </div>
   );

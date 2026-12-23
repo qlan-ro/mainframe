@@ -51,7 +51,7 @@ export function PersonalItemForm({ item, projects, save, cancel }: Props) {
         <span className="flex min-w-0 items-center gap-2">
           <ProjectSelect projects={projects} projectId={projectId} changeProject={setProjectId} testId={testId} />
           {cancel && (
-            <Button size="sm" variant="ghost" onClick={cancel} data-testid={`${testId}-cancel`}>
+            <Button size="sm" variant="outline" onClick={cancel} data-testid={`${testId}-cancel`}>
               Cancel
             </Button>
           )}

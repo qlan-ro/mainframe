@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Failure } from './settings/Failure';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { createNamedProject } from '@/lib/api/projects';
@@ -131,13 +132,9 @@ function ProjectForm({ create, busy, error, close }: ReturnType<typeof useCreate
         <Brain className="size-4" />
         Atlas will coordinate this project.
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <Failure>{error}</Failure>
       <DialogFooter>
-        <Button type="button" data-testid="project-cancel" variant="secondary" disabled={busy} onClick={close}>
+        <Button type="button" data-testid="project-cancel" variant="outline" disabled={busy} onClick={close}>
           Cancel
         </Button>
         <Button data-testid="project-create" type="submit" disabled={!name.trim() || busy}>

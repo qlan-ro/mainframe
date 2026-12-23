@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { Input } from '@/components/ui/input';
 import type { ArtifactActions } from './ArtifactMenu';
-import { Choice, FolderOptions } from './Fields';
+import { Choice, folderOptions } from './Fields';
 import { FormDialog } from './FormDialog';
 import { useAction } from './requests';
 
@@ -37,9 +37,14 @@ export function RenameDialog({ api, artifact, folders, onChanged, onClose }: Pro
       </label>
       <label className="flex flex-col gap-1.5">
         Folder
-        <Choice data-testid="artifact-rename-folder" value={folder} onChange={(event) => setFolder(event.target.value)}>
-          <FolderOptions folders={folders} />
-        </Choice>
+        <Choice
+          label="Folder"
+          testId="artifact-rename-folder"
+          options={folderOptions(folders)}
+          value={folder}
+          onChange={setFolder}
+          className="w-full"
+        />
       </label>
     </FormDialog>
   );
