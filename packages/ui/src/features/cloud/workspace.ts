@@ -8,6 +8,7 @@ import type { CloudWorkspaceUpdate } from '@qlan-ro/mainframe-client-core/api/cl
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { followOtherWindows, restoreCloudSession, useCloudAccount, type Account } from './account';
+import { followEndedTrust } from './ended-trust';
 import { howItEnded, rememberProjects } from './known';
 import { followNotices, noteLostAccess, noticesCursor, receiveNotices } from './notices';
 
@@ -98,7 +99,7 @@ export function CloudSync() {
   const account = useCloudAccount((s) => s.account);
   useEffect(() => {
     void restoreCloudSession();
-    const stops = [followOtherWindows(), followNotices()];
+    const stops = [followOtherWindows(), followNotices(), followEndedTrust()];
     return () => stops.forEach((stop) => stop());
   }, []);
   useEffect(() => {

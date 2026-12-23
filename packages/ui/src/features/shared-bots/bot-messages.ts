@@ -40,7 +40,7 @@ function turnsOf(session: string, rows: readonly Row[]): TurnItemMeta[] {
 
 /** Whether the last run was stopped before it used a tool. The transcript marks a stop on the steps, and here are none. */
 export function stoppedWithoutSteps({ running, rows }: BotSession): boolean {
-  const asked = rows.findLastIndex(({ role }) => role === 'user');
+  const asked = rows.map(({ role }) => role).lastIndexOf('user');
   return !running && rows[asked]?.stopped === true && !rows.slice(asked).some(({ role }) => role === 'tool');
 }
 
