@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { UsersIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { SendButton } from '../chat/composer/send/SendButton';
+import { SharedBotVoiceButton, SharedBotVoicePanel, useSendAloud, type SharedBotVoice } from '../voice/SharedBotVoice';
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from '@/components/ui/input-group';
 import { attemptId, clearDraft, setDraft, useDraft } from './drafts';
 import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
@@ -12,6 +13,7 @@ type Props = {
   audience: string;
   busy: boolean;
   send: (question: string, requestId: string) => Promise<void>;
+  voice: SharedBotVoice;
 };
 
 function useSubmit(draft: string, blocked: boolean, send: Props['send']) {
@@ -34,23 +36,35 @@ function useSubmit(draft: string, blocked: boolean, send: Props['send']) {
   return { sending, error, submit };
 }
 
-export function BotComposer({ draft, botName, audience, busy, send }: Props) {
+export function BotComposer({ draft, botName, audience, busy, send, voice }: Props) {
   const text = useDraft(draft);
   const { sending, error, submit } = useSubmit(draft, busy || !text.trim(), send);
   const blocked = sending || busy || !text.trim();
+  const sendAloud = useSendAloud(voice);
+  const press = () => {
+    if (!sendAloud) return void submit(text);
+    if (blocked) return;
+    clearDraft(draft, text);
+    sendAloud(text);
+  };
   return (
     <form
       className="grid gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        void submit(text);
+        press();
       }}
     >
-      <p className="flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="shared-bot-audience">
-        <UsersIcon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0">{audience} can read this conversation.</span>
-      </p>
+      {!sendAloud && (
+        <p className="flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="shared-bot-audience">
+          <UsersIcon className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{audience} can read this conversation.</span>
+        </p>
+      )}
       <InputGroup className="items-stretch rounded-[16px] border-0 bg-card px-2.5 pt-2.5 pb-2 shadow-card dark:bg-card">
+        <InputGroupAddon align="block-start" className="block p-0 font-normal empty:hidden">
+          <SharedBotVoicePanel voice={voice} />
+        </InputGroupAddon>
         <InputGroupTextarea
           autoFocus
           value={text}
@@ -62,12 +76,15 @@ export function BotComposer({ draft, botName, audience, busy, send }: Props) {
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            void submit(text);
+            press();
           }}
         />
         <InputGroupAddon align="block-end" className="justify-between p-0 text-meta font-normal">
           <span role="status">{busy ? `${botName} is replying…` : sending ? 'Sending…' : ''}</span>
-          <SendButton ready={!blocked} testId="shared-bot-send" />
+          <span className="flex items-center gap-0.5">
+            <SharedBotVoiceButton voice={voice} />
+            <SendButton ready={!blocked} testId="shared-bot-send" />
+          </span>
         </InputGroupAddon>
       </InputGroup>
       {error && (
