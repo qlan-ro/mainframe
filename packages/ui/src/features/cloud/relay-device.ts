@@ -1,4 +1,4 @@
-import type { Device } from '@qlan-ro/mainframe-client-core/api/cloud-relay';
+import { createRelayDevice } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { getHost } from '@/lib/host';
 
 export class KeyChanged extends Error {
@@ -7,7 +7,7 @@ export class KeyChanged extends Error {
   }
 }
 
-export async function localRelay(path: 'device' | 'inviter' | 'view', input?: unknown, signal?: AbortSignal) {
+export async function localRelay(path: string, input?: unknown, signal?: AbortSignal) {
   const port = await getHost().daemon.port();
   if (!Number.isInteger(port) || !port) throw new Error('The local worker is unavailable.');
   const response = await fetch(`http://127.0.0.1:${port}/api/relay/${path}`, {
@@ -23,13 +23,7 @@ export async function localRelay(path: 'device' | 'inviter' | 'view', input?: un
   return response;
 }
 
-export const relayDevice: Device = {
-  async identity() {
-    const response = await localRelay('device');
-    const { data } = (await response.json()) as { data: { publicKey: string; fingerprint: string } };
-    return data;
-  },
-  async verify(inviter, fingerprint) {
-    await localRelay('inviter', { inviter, fingerprint });
-  },
-};
+export const relayDevice = createRelayDevice(async (path, input) => {
+  const response = await localRelay(path, input);
+  return ((await response.json()) as { data: unknown }).data;
+});

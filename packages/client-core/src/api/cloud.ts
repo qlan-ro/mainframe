@@ -100,8 +100,6 @@ export function createCloudApi(transport: CloudTransport, device?: Device) {
       request<CloudProject>(`${project(id)}/transfer`, 'POST', { membershipId }),
     remove: (id: string, member: string) => request<null>(`${project(id)}/members/${key(member)}`, 'DELETE'),
     pending: (id: string) => request<CloudInvitation[]>(`${project(id)}/invitations`),
-    revoke: (id: string, invitation: string) =>
-      request<null>(`${project(id)}/invitations/${key(invitation)}`, 'DELETE'),
     issues: (id: string) => request<CloudIssue[]>(`${project(id)}/issues`),
     issue: (id: string, item: string) => request<CloudIssue>(issue(id, item)),
     createIssue: (id: string, body: NewIssue) => request<CloudIssue>(`${project(id)}/issues`, 'POST', body),

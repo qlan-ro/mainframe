@@ -1,43 +1,89 @@
 import { expect, it } from 'vitest';
 import { createCloudApi, type CloudRequest } from '../src/api/cloud';
 import { viewGrant } from '../src/api/cloud-relay';
+import { createRelayDevice, relayRefusal, waitingRetryDelay } from '../src/api/cloud-relay-device';
 import type { CloudShareDetail } from '../src/api/cloud-shares';
 
 const bare = 'mainframe://invite#' + 'a'.repeat(43);
-const fingerprint = 'b'.repeat(43);
+const secret = 'b'.repeat(43);
 const inviter = { membershipId: 'owner', userId: 'user', publicKey: 'public' };
-const device = {
-  async identity() {
-    return { publicKey: inviter.publicKey, fingerprint };
-  },
-  async verify(peer: typeof inviter, expected: string) {
-    if (peer.publicKey !== inviter.publicKey || expected !== fingerprint) throw new Error('Key changed');
-  },
-};
+const invitee = { membershipId: 'reserved', userId: 'guest' };
 
-it('keeps the fingerprint local and never accepts a substituted inviter key', async () => {
+function daemon() {
+  const calls: { path: string; body: unknown }[] = [];
+  const device = createRelayDevice(async (path, body) => {
+    calls.push({ path, body });
+    if (path === 'invitations') return { publicKey: 'public', secret, proof: 'inviter-proof' };
+    if (path !== 'inviter') return null;
+    if (JSON.stringify((body as { inviter: unknown }).inviter) !== JSON.stringify(inviter)) throw new Error('Refused');
+    return { publicKey: 'guest-key', proof: 'guest-proof' };
+  });
+  return { calls, device };
+}
+
+function cloud(peer = inviter) {
   const requests: CloudRequest[] = [];
-  let key = inviter.publicKey;
-  const api = createCloudApi(async (request) => {
+  const transport = async (request: CloudRequest) => {
     requests.push(request);
-    return { status: 200, body: { data: { link: bare, inviter: { ...inviter, publicKey: key } } } };
-  }, device);
+    const invitation = { id: 'i', projectId: 'north', link: bare, inviter: peer, invitee, proof: 'inviter-proof' };
+    const listing = request.method === 'GET' && request.path.endsWith('/invitations');
+    const data = request.path === '/v1/me' ? { id: 'user' } : { ...invitation, membershipId: 'owner' };
+    return { status: 200, body: { data: listing ? [invitation] : data } };
+  };
+  return { requests, transport };
+}
+
+it('proves both sides of an invitation without sending the link secret to Cloud', async () => {
+  const { calls, device } = daemon();
+  const { requests, transport } = cloud();
+  const api = createCloudApi(transport, device);
   const { link } = await api.invite('north');
-  expect(link).toBe(bare + '.' + fingerprint);
-  await api.previewInvitation(link);
-  key = 'replacement';
-  await expect(api.accept(link)).rejects.toThrow('Key changed');
+  expect(link).toBe(bare + '.' + secret);
+  await api.accept(link);
+  expect(requests.map((r) => [r.method, r.path, r.body])).toEqual([
+    ['GET', '/v1/me', undefined],
+    ['GET', '/v1/projects/north', undefined],
+    ['POST', '/v1/projects/north/invitations', { publicKey: 'public', proof: 'inviter-proof' }],
+    ['POST', '/v1/invitations/preview', { link: bare }],
+    ['POST', '/v1/invitations/accept', { link: bare, publicKey: 'guest-key', proof: 'guest-proof' }],
+  ]);
+  expect(JSON.stringify(requests)).not.toContain(secret);
+  expect(calls).toEqual([
+    { path: 'invitations', body: { projectId: 'north', inviter: { userId: 'user', membershipId: 'owner' } } },
+    { path: 'inviter', body: { projectId: 'north', secret, proof: 'inviter-proof', inviter, invitee } },
+  ]);
+});
+
+it.each(['userId', 'membershipId', 'publicKey'] as const)('never joins or invites with another %s', async (field) => {
+  const { calls, device } = daemon();
+  const { requests, transport } = cloud({ ...inviter, [field]: 'substituted' });
+  const api = createCloudApi(transport, device);
+  await expect(api.accept(`${bare}.${secret}`)).rejects.toThrow('Refused');
   await expect(api.accept(bare)).rejects.toThrow('complete');
   expect(requests.some((r) => r.path.endsWith('/accept'))).toBe(false);
-  key = inviter.publicKey;
-  await api.accept(link);
-  await api.decline(link);
-  expect(requests[0]?.body).toEqual({ publicKey: 'public' });
-  expect(requests.slice(1).map((r) => r.path)).toEqual(
-    ['preview', 'preview', 'preview', 'accept', 'decline'].map((action) => '/v1/invitations/' + action),
-  );
-  for (const r of requests.slice(1)) expect(r.body).toEqual({ link: bare });
-  expect(JSON.stringify(requests)).not.toContain(fingerprint);
+  await expect(api.invite('north')).rejects.toThrow('different inviter');
+  expect(calls.at(-1)).toEqual({ path: 'invitations/forget', body: { proof: 'inviter-proof' } });
+});
+
+it('drops the local secret before it withdraws an invitation', async () => {
+  const { calls, device } = daemon();
+  const { requests, transport } = cloud();
+  await createCloudApi(transport, device).revoke('north', 'i');
+  expect(calls).toEqual([{ path: 'invitations/forget', body: { proof: 'inviter-proof' } }]);
+  expect(requests.at(-1)).toEqual({ method: 'DELETE', path: '/v1/projects/north/invitations/i' });
+});
+
+it('reads only known refusals and waits longer after each one', () => {
+  const peer = { userId: 'u', membershipId: 'm', publicKey: 'k' };
+  for (const reason of ['unverified', 'waiting-for-owner'])
+    expect(relayRefusal({ success: false, error: 'text', reason, code: '1', peer })).toEqual({
+      reason,
+      code: '1',
+      peer,
+    });
+  for (const body of [null, { error: 'text' }, { reason: 'other', code: '1', peer }])
+    expect(relayRefusal(body)).toBeNull();
+  expect([0, 1, 2, 3, 4, 50].map(waitingRetryDelay)).toEqual([5000, 10000, 20000, 40000, 60000, 60000]);
 });
 
 it('requests a grant with only the device key and rejects another revision', async () => {
