@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { EditorView, runScopeHandlers } from '@codemirror/view';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
@@ -130,6 +130,8 @@ beforeEach(() => {
   unsubscribe = subscribeToFileIntents();
 });
 afterEach(() => {
+  // A mounted Toaster would remove its toasts on a timer that outlives the test file.
+  cleanup();
   toast.dismiss();
   unsubscribe();
   vi.unstubAllGlobals();

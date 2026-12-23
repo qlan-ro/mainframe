@@ -16,6 +16,7 @@ use axum::extract::{Path as AxPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use serde::Serialize;
 
 use crate::ctx::AppCtx;
 use crate::fs_utils::{is_ignored_dir, path_resolve, relative};
@@ -24,6 +25,15 @@ use crate::path_utils::{missing_project_file, resolve_readable_path};
 use crate::respond::{fail, ok};
 use crate::ripgrep::{ListFilesOptions, list_files_with_ripgrep};
 use mainframe_runtime::fs::resolve_and_validate_path;
+
+/// A tree / browse directory entry (`{ name, type, path }`).
+#[derive(Serialize)]
+struct FsEntry {
+    name: String,
+    #[serde(rename = "type")]
+    entry_type: &'static str,
+    path: String,
+}
 
 pub(crate) async fn resolve_base(
     ctx: &AppCtx,
@@ -40,26 +50,24 @@ fn qget<'a>(q: &'a HashMap<String, String>, key: &str) -> Option<&'a str> {
     q.get(key).map(String::as_str)
 }
 
-// ── GET /api/projects/:id/tree ───────────────────────────────────────────────
-
-async fn tree(
-    State(ctx): State<Arc<AppCtx>>,
-    AxPath(id): AxPath<String>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let base = match resolve_base(&ctx, &id, qget(&q, "chatId")).await {
-        Ok(b) => b,
-        Err(resp) => return resp.into_response(),
+/// Classify a dirent as `"file"`/`"directory"`, resolving symlinks via a
+/// following `metadata` call; `None` when the (symlinked) target is unreachable.
+async fn entry_dir_or_file(entry: &tokio::fs::DirEntry, entry_path: &Path) -> Option<&'static str> {
+    let ft = entry.file_type().await.ok()?;
+    let is_dir = if ft.is_symlink() {
+        tokio::fs::metadata(entry_path).await.ok()?.is_dir()
+    } else {
+        ft.is_dir()
     };
-    let dir_path = qget(&q, "path").filter(|p| !p.is_empty()).unwrap_or(".");
+    Some(if is_dir { "directory" } else { "file" })
+}
 
-    let Some(full) = resolve_and_validate_path(&base, dir_path).await else {
-        return fail(StatusCode::FORBIDDEN, "Path outside project");
-    };
-    match read_dir_entries(&full, &base).await {
-        Some(entries) => ok(entries),
-        None => fail(StatusCode::NOT_FOUND, "Directory not found"),
-    }
+fn sort_entries(entries: &mut [FsEntry]) {
+    entries.sort_by(|a, b| match (a.entry_type, b.entry_type) {
+        ("directory", "file") => std::cmp::Ordering::Less,
+        ("file", "directory") => std::cmp::Ordering::Greater,
+        _ => a.name.cmp(&b.name),
+    });
 }
 
 // ── GET /api/projects/:id/search/files ───────────────────────────────────────
@@ -363,11 +371,12 @@ pub fn router() -> Router<Arc<AppCtx>> {
 }
 
 mod browse;
-mod entries;
-use entries::read_dir_entries;
 mod external;
 use external::{Source, read_file};
 pub(crate) use external::{document_error, is_blocked_external, is_html};
+
+mod tree;
+use tree::tree;
 
 mod search;
 use search::{FileHit, file_hit};
