@@ -27,7 +27,7 @@
       "y": 1820
     },
     "Chat-ThreadAgentPrompts.dc.html": {
-      "h": 666,
+      "h": 672,
       "page": "transcript",
       "title": "Prompts from other sessions",
       "w": 900,
@@ -43,7 +43,7 @@
       "y": 1550
     },
     "Chat-Thread-Checkpoints.dc.html": {
-      "h": 464,
+      "h": 544,
       "page": "transcript",
       "title": "Transcript dividers",
       "w": 900,
@@ -415,7 +415,7 @@
       "y": 10716
     },
     "Tasks-Types.dc.html": {
-      "h": 245,
+      "h": 229,
       "page": "tasks",
       "title": "Tasks · Types",
       "w": 2192,
@@ -786,7 +786,11 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
+  "noteOrder": [
+    "proposalsHowTo",
+    "sessionPanelTitle",
+    "sessionPanelGuide"
+  ],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",
