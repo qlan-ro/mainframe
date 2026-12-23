@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRecentDirectories } from '@/store/recent-directories';
 import { DirectoryPickerModal } from '../DirectoryPickerModal';
@@ -213,6 +214,19 @@ it('accepts a pasted absolute folder after a successful browse even when empty',
   expect(get('empty')).toBeVisible();
   expect(get('confirm')).toBeEnabled();
   await click(get('confirm'));
+  await expect(picked).resolves.toBe('/srv/artwork');
+});
+
+it('never picks the open folder instead of a path typed without Enter', async () => {
+  const user = userEvent.setup();
+  const { picked } = await open([]);
+  await user.click(get('path-input'));
+  typePath('/srv/artwork');
+  let listed!: (entries: object[]) => void;
+  browse.mockReturnValueOnce(new Promise((resolve) => (listed = resolve)));
+  await user.click(get('confirm'));
+  await act(async () => listed([]));
+  await user.click(get('confirm'));
   await expect(picked).resolves.toBe('/srv/artwork');
 });
 
