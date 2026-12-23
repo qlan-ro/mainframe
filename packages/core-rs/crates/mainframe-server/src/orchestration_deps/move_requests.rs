@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use mainframe_chat::chat_manager::ChatManager;
+use mainframe_db::orchestration::chats_awaiting_decision;
 use mainframe_db::{DbError, session_move_requests};
 use mainframe_orchestration::errors::{PortError, ToolError};
 use mainframe_orchestration::ports::{BotKind, BoxFuture, MoveRequests};
@@ -56,12 +57,23 @@ impl MoveRequests for DbMoveRequests {
                 return Err(refuse(reason));
             }
             let key = id.clone();
-            let recorded = self
+            let (recorded, is_new) = self
                 .db
-                .call(move |db| session_move_requests::propose(db.connection(), &key, &request))
+                .call(move |db| {
+                    let conn = db.connection();
+                    let waited = chats_awaiting_decision(conn)?.contains(&key);
+                    Ok((
+                        session_move_requests::propose(conn, &key, &request)?,
+                        !waited,
+                    ))
+                })
                 .await
                 .map_err(internal)?;
-            self.chats.emit_chat_updated(&id);
+            if is_new {
+                let ask = "The agent suggests continuing this session elsewhere".to_owned();
+                self.chats
+                    .announce_decision(&id, "chat_move_propose", "Hand-off suggested", ask);
+            }
             Ok(recorded.id)
         })
     }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { AGENT_ERROR, createChatVoiceTarget } from '@qlan-ro/mainframe-client-core/voice/chat-target';
 import type { TargetEvent } from '@qlan-ro/mainframe-client-core/voice/ports';
 import { ReplyReader } from '@qlan-ro/mainframe-client-core/voice/speakable';
@@ -10,6 +11,9 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => 'id' }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
 }));
+
+const context = vi.hoisted(() => ({ read: vi.fn(async (): Promise<object | undefined> => undefined) }));
+vi.mock('../../project-rules', () => ({ turnContext: context.read }));
 
 const { ChatFollower } = await import('../chat-follower');
 
@@ -47,6 +51,18 @@ async function listen() {
   await pass();
   return { said, online, target, hangUp, now: () => now };
 }
+
+it('says what is spoken with the project’s shared rules, and gives the words back without them', async () => {
+  const { target } = await listen();
+  context.read.mockRejectedValueOnce(new NotSentError('Couldn’t load the project instructions.'));
+  expect(await target.send('Go on', 'k1')).toEqual({ kind: 'returned' });
+  expect(worker.prompts).toEqual([]);
+  const turnContext = { projectInstructions: 'Use titles' };
+  context.read.mockResolvedValueOnce(turnContext);
+  await target.send('Go on', 'k2');
+  expect(context.read).toHaveBeenLastCalledWith(server, chat);
+  expect(worker.prompts).toMatchObject([{ _meta: { '_mainframe.dev': { turnContext } } }]);
+});
 
 describe('replies', () => {
   it('reads each paragraph once when a reply streams in and then arrives whole', async () => {

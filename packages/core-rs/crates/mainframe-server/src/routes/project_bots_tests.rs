@@ -24,7 +24,11 @@ impl Bots {
     }
 
     async fn with_adapter(name: &str, adapter: Arc<StubAdapter>) -> Self {
-        let client = RouteClient::start(AppCtx::test_ctx()).await;
+        Self::on(AppCtx::test_ctx(), name, adapter).await
+    }
+
+    async fn on(ctx: Arc<AppCtx>, name: &str, adapter: Arc<StubAdapter>) -> Self {
+        let client = RouteClient::start(ctx).await;
         let live = adapter.live.clone().unwrap();
         client.ctx.core.adapter_registry.register(adapter);
         let project = create_project(&client.ctx, name).await;

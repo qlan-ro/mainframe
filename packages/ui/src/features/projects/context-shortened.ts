@@ -1,13 +1,8 @@
 import type { ContextPart } from '@qlan-ro/mainframe-client-core';
+import { shortenedNote } from '@qlan-ro/mainframe-client-core/projects/turn-context';
 import { mfToast } from '@/lib/toast';
 
 const KEY = 'mf:context-shortened:';
-const NAMES: Record<ContextPart, string> = {
-  projectInstructions: 'project instructions',
-  projectKnowledge: 'project knowledge',
-  projectMemory: 'project memory',
-  globalMemory: 'Home memory',
-};
 /** For when nothing can be stored. */
 const told = new Map<string, string>();
 
@@ -35,9 +30,7 @@ export function tellShortened(key: string, shortened: readonly ContextPart[]) {
   if (parts === toldBefore(key)) return;
   remember(key, parts);
   if (!parts) return;
-  const names = shortened.map((part) => NAMES[part]);
-  const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
   mfToast.warning('Some of what your bots know is too long', {
-    description: `Your messages carry only part of the ${list}. Shorten the text to send all of it.`,
+    description: shortenedNote(shortened),
   });
 }

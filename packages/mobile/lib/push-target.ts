@@ -9,3 +9,9 @@ export function pushTargetChatId(data: Record<string, unknown> | null | undefine
   const chat = data?.chatId;
   return typeof chat === 'string' && chat.length > 0 ? chat : null;
 }
+
+/** The worker that sent the push. An older one doesn't say. */
+export function pushWorkerId(data: Record<string, unknown> | null | undefined): string | undefined {
+  const worker = data?.workerId;
+  return typeof worker === 'string' && worker.length > 0 ? worker : undefined;
+}

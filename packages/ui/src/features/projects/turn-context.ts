@@ -1,7 +1,7 @@
 import { directBot, isSharedConversation, useDirectory } from './bot-listings';
 import { fitTurnContext, NotSentError, turnContextBytes, utf8Bytes } from '@qlan-ro/mainframe-client-core';
-import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
-import { TURN_CONTEXT_MAX_BYTES, type Chat, type ProjectContext, type TurnContext } from '@qlan-ro/mainframe-types';
+import { carriesContext, readSharedRules, type TurnTarget } from '@qlan-ro/mainframe-client-core/projects/turn-context';
+import { TURN_CONTEXT_MAX_BYTES, type ProjectContext, type TurnContext } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { notesOwner, useCloudAccount } from '../cloud/account';
@@ -11,8 +11,6 @@ import { memoryKey } from './PrivateMemory';
 import { tellShortened } from './context-shortened';
 import { readLocalKnowledge } from './knowledge-command';
 import { sharedAs } from './shared-copy';
-
-type Target = Pick<Chat, 'id' | 'projectId' | 'noProject' | 'temporary' | 'automationRunId' | 'delegation'>;
 
 function personal(accountId: string | null, project?: string) {
   const globalMemory = readGlobalMemory(accountId);
@@ -40,23 +38,12 @@ function fitted(known: TurnContext, place: (string | null)[]): TurnContext {
   return context;
 }
 
-async function currentRules(places: Origin[]): Promise<ProjectContext> {
-  const access = sharedAs(places);
-  if (access === undefined) throw new NotSentError('Wait for Mainframe Cloud to check project access, then try again.');
-  if (!access) return {};
-  const { account, project } = access;
-  const knowledge = await createCloudKnowledgeApi(account.transport, project.id)
-    .get()
-    .catch(() => {
-      throw new NotSentError('Couldn’t load the project instructions. Reconnect and try again.');
-    });
-  const now = sharedAs(places);
-  if (now?.account !== account || now.project.membershipId !== project.membershipId || account.signal.aborted)
-    throw new NotSentError('Project access changed. Reopen the session before sending.');
-  return {
-    projectInstructions: knowledge.instructions,
-    ...(knowledge.entries.length && { projectKnowledge: knowledge.entries.map((row) => row.text) }),
-  };
+type RulesSource = (places: Origin[]) => Promise<ProjectContext>;
+let currentRules: RulesSource = (places) => readSharedRules(() => sharedAs(places));
+
+/** The phone's transcript page isn't signed in: the app around it reads the rules. */
+export function setRulesSource(source: RulesSource) {
+  currentRules = source;
 }
 
 /** What a question to a bot takes along, from the project it is asked in or, failing that, the bot's own copy. */
@@ -79,8 +66,8 @@ async function botsElsewhere(chatId: string, origin: Origin): Promise<string[]> 
   return [`Private bots on other workers, which only the user can ask, here with @: ${places}.`];
 }
 
-export async function getTurnContext(chatId: string, chat?: Target | null): Promise<TurnContext | undefined> {
-  if (!chat || chat.id !== chatId || chat.automationRunId || chat.delegation || chat.temporary) return;
+export async function getTurnContext(chatId: string, chat?: TurnTarget | null): Promise<TurnContext | undefined> {
+  if (!chat || chat.id !== chatId || !carriesContext(chat)) return;
   const workerId = getActiveDaemon().id;
   const account = useCloudAccount.getState().account;
   if (isSharedConversation(chatId)) return;

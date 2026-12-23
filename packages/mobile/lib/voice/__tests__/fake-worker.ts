@@ -97,7 +97,11 @@ export class FakeWorker {
   read(line: FakeSocket, { id, method, params }: Frame): void {
     if (!method) return void this.answers.push(params);
     if (method === 'initialize') {
-      const capabilities = { _meta: { [NAMESPACE]: { revisionCursors: true, heartbeatIntervalMs: 60_000 } } };
+      const prompt = { delivery: [], attachmentIds: true, turnContext: true, fileReference: true };
+      const capabilities = {
+        _meta: { [NAMESPACE]: { revisionCursors: true, heartbeatIntervalMs: 60_000 } },
+        session: { prompt: { _meta: { [NAMESPACE]: prompt } } },
+      };
       line.receive({ id, result: { protocolVersion: 2, info: { name: 'worker', version: '1' }, capabilities } });
     }
     if (method === 'session/resume') this.resume(line, id!, params?.replayFrom as Cursor | undefined);

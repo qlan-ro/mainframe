@@ -1,4 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import type { Chat } from '@qlan-ro/mainframe-types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), canDismiss: () => true, dismissAll: vi.fn() }));
 const chatsOn = vi.hoisted(() => ({ current: {} as Record<string, string[] | 'offline'> }));
@@ -9,7 +10,16 @@ vi.mock('expo-router', () => ({ router: nav }));
 vi.mock('react-native', () => ({ Alert: { alert } }));
 vi.mock('../auth', () => ({ ensureAuthReady: async () => {} }));
 vi.mock('../switch-server', () => ({ switchServer: switched }));
+const identities = vi.hoisted(() => ({ current: {} as Record<string, string> }));
 vi.mock('../worker-projects', () => ({
+  workerIdentity: async ({ id }: { id: string }) => {
+    asked.push(`${id}?`);
+    const workerId = identities.current[id];
+    if (!workerId) throw new Error('offline');
+    const { servers } = useServersStore.getState();
+    useServersStore.setState({ servers: servers.map((s) => (s.id === id ? { ...s, workerId } : s)) });
+    return workerId;
+  },
   workerHasChat: async ({ id }: { id: string }, chatId: string) => {
     asked.push(id);
     const chats = chatsOn.current[id];
@@ -29,6 +39,7 @@ import { openPushedChat } from '../open-push';
 beforeEach(() => {
   vi.clearAllMocks();
   asked.length = 0;
+  identities.current = {};
   chatsOn.current = { north: ['a'], south: ['b'] };
   useChatsStore.setState({ chats: [] });
   const servers = ['north', 'south'].map((id) => ({ id, label: id, host: id, pairedAt: 1 }));
@@ -66,4 +77,48 @@ it('leaves a worker the person disconnected alone', async () => {
 it('follows only the last of two taps', async () => {
   await Promise.all([openPushedChat('b'), openPushedChat('a')]);
   expect(nav.push.mock.calls).toEqual([['/chat/a']]);
+});
+
+describe('a push that names its worker', () => {
+  const know = (ids: Record<string, string>) =>
+    useServersStore.setState(({ servers }) => ({ servers: servers.map((s) => ({ ...s, workerId: ids[s.id] })) }));
+  beforeEach(() => {
+    chatsOn.current = { north: ['a'], south: ['a'] };
+    useChatsStore.setState({ chats: [{ id: 'a' } as Chat] });
+  });
+
+  it('opens that worker’s copy at once, although the worker in use has the same chat', async () => {
+    know({ north: 'w-north', south: 'w-south' });
+    await openPushedChat('a', 'w-south');
+    expect(asked).toEqual([]);
+    expect(switched).toHaveBeenCalledWith('south');
+    expect(nav.push).toHaveBeenCalledWith('/chat/a');
+  });
+
+  it('asks the workers who they are when it knows none by that name', async () => {
+    know({ north: 'w-north' });
+    identities.current = { north: 'w-north', south: 'w-south' };
+    await openPushedChat('a', 'w-south');
+    expect(asked).toEqual(['north?', 'south?']);
+    expect(switched).toHaveBeenCalledWith('south');
+  });
+
+  it('never opens another worker’s copy instead', async () => {
+    know({ north: 'w-north' });
+    chatsOn.current.south = 'offline';
+    await openPushedChat('a', 'w-south');
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith('Couldn’t open this chat', expect.stringContaining('It may be on south'));
+  });
+
+  it.each([
+    ['disconnected', () => useServersStore.setState({ disconnected: ['south'] }), 'is disconnected from this phone'],
+    ['offline', () => switched.mockRejectedValueOnce(new Error('offline')), 'can’t be reached now'],
+  ])('says so when it is %s', async (_, arrange, reason) => {
+    know({ north: 'w-north', south: 'w-south' });
+    arrange();
+    await openPushedChat('a', 'w-south');
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith('Couldn’t open this chat', expect.stringContaining(`on south, which ${reason}`));
+  });
 });

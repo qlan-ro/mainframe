@@ -4,6 +4,7 @@ import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 import { chatState, image, renderTranscriptPage } from './transcript-page.test-utils';
 
+vi.mock('./rules-answer', () => ({ answerRules: vi.fn() }));
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));

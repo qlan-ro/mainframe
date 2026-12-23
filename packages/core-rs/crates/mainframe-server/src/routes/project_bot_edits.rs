@@ -7,6 +7,7 @@ use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::{post, put};
+use mainframe_db::orchestration::chats_awaiting_decision;
 use mainframe_db::{BotRemoval, BotSettingsSave, CoordinatorReplace};
 use mainframe_types::project_bots::{
     BotEditUpdate, CoordinatorReplacement, DelegationUpdate, ProjectBot,
@@ -109,11 +110,20 @@ async fn remove(
 ) -> Result<Response, ApiError> {
     let id = ctx.require_project(&project_id).await?.id;
     let _opening = lock_conversation(&ctx, &bot_id).await;
-    let removal = ctx
+    let (removal, settled) = ctx
         .core
         .db
-        .call(move |db| db.project_bots.remove_bot(&id, &bot_id))
+        .call(move |db| {
+            let mut waited = chats_awaiting_decision(db.connection())?;
+            let removal = db.project_bots.remove_bot(&id, &bot_id)?;
+            let waiting = chats_awaiting_decision(db.connection())?;
+            waited.retain(|chat| !waiting.contains(chat));
+            Ok((removal, waited))
+        })
         .await?;
+    for chat in settled {
+        ctx.chat.chat_manager.emit_chat_updated(&chat);
+    }
     match removal {
         BotRemoval::Removed(bot) => Ok(ok(*bot)),
         BotRemoval::Coordinator => Err(ApiError::BadRequest(

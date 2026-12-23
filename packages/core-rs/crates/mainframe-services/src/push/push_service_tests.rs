@@ -52,6 +52,18 @@ async fn sends_one_message_per_distinct_registered_token() {
     assert_eq!(default[0].sound, None);
 }
 
+#[tokio::test]
+async fn every_push_names_its_worker_beside_its_own_data() {
+    let service = PushService::new().with_worker_id(Some("w1".into()));
+    service.register_device("device-1", "ExponentPushToken[aaa]");
+    let chat = PushMessage {
+        data: json!({ "chatId": "c1" }),
+        ..msg(PushPriority::High)
+    };
+    let sent = service.collect_push_messages(&chat);
+    assert_eq!(sent[0].data, json!({ "chatId": "c1", "workerId": "w1" }));
+}
+
 /// Desktop activity suppresses pushes until it reports idle or goes stale; a
 /// repeated report restarts the staleness timer.
 #[tokio::test(start_paused = true)]

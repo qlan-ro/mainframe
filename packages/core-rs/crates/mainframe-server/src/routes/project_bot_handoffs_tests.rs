@@ -8,6 +8,8 @@ use super::*;
 
 #[path = "project_bot_agent_access_tests.rs"]
 mod agent_access;
+#[path = "project_bot_waiting_tests.rs"]
+mod waiting;
 
 impl Bots {
     async fn delegate(&self, previous: &str, next: &str) -> (StatusCode, Value) {
@@ -179,8 +181,7 @@ async fn declined_refused_and_misaddressed_proposals_run_nothing() {
     let (_, direct_token) = bots.working(&finch).await;
 
     let unknown = bots.propose(&token, "Wren", "Q").await;
-    refused(&unknown, "Choose one of: Finch.");
-    refused(&unknown, "they can ask it here with @");
+    refused(&unknown, "Choose one of: Finch. A proposal can't reach");
     let outsider = bots.propose(&direct_token, "Finch", "Q").await;
     refused(&outsider, "Only the coordinator");
 

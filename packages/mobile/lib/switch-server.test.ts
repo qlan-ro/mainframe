@@ -17,6 +17,7 @@ vi.mock('./api', () => ({
   getAdapters: async () => [],
   getProviderSettings: async () => ({}),
 }));
+vi.mock('./worker-projects', () => ({ workerIdentity: vi.fn(async () => 'w1') }));
 vi.mock('./daemon-client', () => ({
   daemonClient: { disconnect: vi.fn(), connectTo: vi.fn() },
 }));
