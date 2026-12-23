@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { createCloudKnowledgeApi, type CloudKnowledge } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
-import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { CloudError, type CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { useSharedWork } from './workspace';
 import type { Account } from './account';
 
@@ -17,6 +17,16 @@ export function rememberKnowledge(access: ProjectAccess, value: CloudKnowledge |
   useKnowledgeStore.setState(({ byMember }) => ({
     byMember: new Map(byMember).set(key, { access, value, failed: !value }),
   }));
+}
+
+/** The first instructions of a shared project. When it has some by now, those stay. */
+export async function shareInstructions(access: ProjectAccess, instructions: string) {
+  const api = createCloudKnowledgeApi(access.account.transport, access.project.id);
+  const value = await api.save({ revision: 0, instructions }).catch((error: unknown) => {
+    if (error instanceof CloudError && error.status === 409) return api.get();
+    throw error;
+  });
+  rememberKnowledge(access, value);
 }
 
 export function forgetKnowledge(account: Account, projects: CloudProject[]) {

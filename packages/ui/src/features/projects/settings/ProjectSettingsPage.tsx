@@ -65,7 +65,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
         <GeneralTab {...shared} />
       </TabsContent>
       <TabsContent value="members">
-        <People key={memory} local={project} />
+        <People key={memory} local={project} instructions={directory.projectInstructions} />
       </TabsContent>
       {access && (
         <TabsContent key={`${scope}workers`} value="workers">

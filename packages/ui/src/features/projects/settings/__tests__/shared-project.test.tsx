@@ -131,3 +131,24 @@ it.each<[string, () => Promise<void>, string]>([
   await openMenu('atlas');
   expect(screen.getByRole('menuitem', { name: /Replace/ })).toHaveAttribute('aria-disabled', 'true');
 });
+
+it('keeps what the owner wrote before sharing in view, and shares the instructions only when asked', async () => {
+  await signIn('owner');
+  cloud.knowledge = { instructions: '', revision: 0, authorId: '', updatedAt: null, entries: [] };
+  localStorage.setItem('mf:local-knowledge:' + JSON.stringify(['u1', 'local', 'p']), '["The launch is in March"]');
+  useProjectSettings.setState({ tab: 'general' });
+  showSettings();
+  const own = await screen.findByTestId('project-instructions-own');
+  expect(own).toHaveTextContent('Write in British English.');
+  const notes = await screen.findByRole('list', { name: 'Your own notes' });
+  expect(notes).toHaveTextContent('The launch is in March');
+  expect(cloud.writes).toEqual([]);
+  await userEvent.click(within(own).getByRole('button', { name: 'Share with everyone' }));
+  expect(await screen.findByDisplayValue('Write in British English.')).toBeVisible();
+  expect(cloud.writes[0]?.body).toEqual({ revision: 0, instructions: 'Write in British English.' });
+  expect(screen.queryByTestId('project-instructions-own')).toBeNull();
+  await userEvent.click(within(notes).getByRole('button', { name: /^Remove note/ }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  await waitFor(() => expect(screen.queryByTestId('project-knowledge-own')).toBeNull());
+  expect(cloud.writes).toHaveLength(1);
+});

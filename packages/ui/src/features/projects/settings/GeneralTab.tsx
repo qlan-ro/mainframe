@@ -7,6 +7,7 @@ import { SavedNotice } from '../../cloud/SavedNotice';
 import { refreshCloud } from '../../cloud/workspace';
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { LocalInstructions } from '../LocalInstructions';
+import { OwnInstructions } from './OwnInstructions';
 import { ProjectFolders } from './ProjectFolders';
 import { ProjectKnowledge } from './ProjectKnowledge';
 import type { Waiting } from './use-waiting';
@@ -31,7 +32,12 @@ function Instructions({ project, directory, access, reload }: Props) {
       {!access ? (
         <LocalInstructions projectId={project.id} directory={directory} labelledBy={titleId} reload={reload} />
       ) : access.value ? (
-        <TeamInstructions access={{ ...access, value: access.value }} labelledBy={titleId} />
+        <>
+          <TeamInstructions access={{ ...access, value: access.value }} labelledBy={titleId} />
+          {access.value.revision === 0 && directory.projectInstructions.trim() && (
+            <OwnInstructions access={access} text={directory.projectInstructions.trim()} />
+          )}
+        </>
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
           {access.failed

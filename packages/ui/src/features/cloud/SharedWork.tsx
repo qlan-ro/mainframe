@@ -6,11 +6,14 @@ import { Button } from '@/components/ui/button';
 import { useProjectsStore } from '@/store/projects';
 import { ProjectIssues, TeamSettings } from '../cloud-team';
 import { useWaitingDevices } from '../device-trust';
+import { keepOwnNotes, ownNotes } from '../projects/knowledge-command';
+import { keepOwnMemory } from '../projects/PrivateMemory';
 import { OverviewRow } from '../projects/page/OverviewRow';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { JoinProject } from './JoinProject';
 import { rememberProject } from './known';
+import { shareInstructions } from './project-knowledge';
 import { SavedNotice } from './SavedNotice';
 import { useVisitSharedProject } from './use-visit-shared-project';
 import { useCloudView, type CloudView } from './view';
@@ -44,7 +47,7 @@ function SignInFirst() {
 }
 
 /** The Members tab of one local project, in every state of the Cloud connection. */
-export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
+export function People({ local, instructions = '' }: { local: Pick<Project, 'id' | 'name'>; instructions?: string }) {
   const view = useCloudView();
   const port = useKnownDaemonPort();
   const account = view.state === 'live' ? view.account : null;
@@ -67,9 +70,20 @@ export function People({ local }: { local: Pick<Project, 'id' | 'name'> }) {
         local={{ id: local.id, name: local.name }}
         project={project}
         devices={devices}
+        setup={
+          account
+            ? {
+                instructions: instructions.trim(),
+                notes: ownNotes(local.id).length,
+                share: (created, text) => shareInstructions({ account, project: created }, text),
+              }
+            : undefined
+        }
         onChanged={() => void refreshCloud()}
         onPromoted={(created) => {
           if (!account) return;
+          keepOwnNotes(local.id);
+          keepOwnMemory(account.profile.id, local.id);
           bindLocalProject(account, created, local.id);
           rememberProject(created);
           void refreshCloud();

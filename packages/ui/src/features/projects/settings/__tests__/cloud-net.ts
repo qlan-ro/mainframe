@@ -25,13 +25,20 @@ const designer = {
   createdBy: 'mem-james',
   createdAt: '2026-12-01T00:00:00Z',
 };
-const knowledge = { instructions: 'Use titles.', revision: 2, authorId: 'mem-james', updatedAt: null, entries: [] };
+const knowledge = {
+  instructions: 'Use titles.',
+  revision: 2,
+  authorId: 'mem-james',
+  updatedAt: null,
+  entries: [] as unknown[],
+};
 
 export const cloud = {
   offline: false,
   writes: [] as CloudRequest[],
   /** What a member reads of the coordinator right now. */
   coordinator: { name: 'Atlas', revision: 4 },
+  knowledge,
   /** The shared bot as Cloud has it now. */
   bot: { ...designer, revision: 1, instructions: 'Follow the brand guide.' } as SharedBotSettings,
 };
@@ -48,7 +55,7 @@ function sharedBot({ method, path, body }: CloudRequest) {
 
 /** Signs in as a member of the shared project that `p` is linked to, and reads the workspace once. */
 export async function signIn(role: 'owner' | 'member') {
-  Object.assign(cloud, { offline: false, writes: [], coordinator: { name: 'Atlas', revision: 4 } });
+  Object.assign(cloud, { offline: false, writes: [], coordinator: { name: 'Atlas', revision: 4 }, knowledge });
   cloud.bot = { ...designer, revision: 1, instructions: 'Follow the brand guide.' };
   const mine = members.find((m) => m.role === role)!;
   const project: CloudProject = {
@@ -61,7 +68,6 @@ export async function signIn(role: 'owner' | 'member') {
   };
   const answers: [RegExp, unknown][] = [
     [/\/workspace$/, { projects: [project], issues: [], invitations: [] }],
-    [/\/knowledge$/, knowledge],
     [/\/members$/, members],
     [/\/workers$/, workers],
     [/\/coordinator$/, { name: 'Ada', revision: 5 }],
@@ -69,6 +75,12 @@ export async function signIn(role: 'owner' | 'member') {
   const transport: Account['transport'] = async (request) => {
     if (cloud.offline) throw new TypeError('offline');
     if (request.method !== 'GET') cloud.writes.push(request);
+    if (request.path.endsWith('/instructions')) {
+      const { instructions } = request.body as { instructions: string };
+      cloud.knowledge = { ...cloud.knowledge, instructions, revision: cloud.knowledge.revision + 1 };
+    }
+    if (/\/(knowledge|instructions)$/.test(request.path))
+      return { status: 200, body: { data: structuredClone(cloud.knowledge) } };
     if (request.path.includes('/shared-bots/')) return sharedBot(request);
     if (request.path.endsWith('/shared-bots'))
       return { status: 200, body: { data: cloud.bot.removedAt ? [] : [structuredClone(cloud.bot)] } };
