@@ -5,6 +5,7 @@ import { problemText } from '@/features/credentials/problems';
 import { Warning } from '@/features/credentials/Warning';
 import { credentialsApi } from '@/lib/api/credentials';
 import { mfToast } from '@/lib/toast';
+import { workerInSentence } from '@/lib/daemon/local-target';
 
 interface Props {
   status: CredentialStatus;
@@ -16,7 +17,7 @@ interface Props {
 
 /** Where values go on this worker, when that needs saying. */
 export function StorageNotice({ status, worker, overSsh, onChanged }: Props) {
-  const where = worker === 'This Mac' ? 'this Mac' : worker;
+  const where = workerInSentence(worker);
   switch (status.storage) {
     case 'keychain':
       return null;

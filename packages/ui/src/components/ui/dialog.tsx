@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
-import { FocusReturnScope, useFocusReturn, useFocusTrigger } from '@/components/ui/dialog-focus';
+import { FocusReturnScope, useFocusReturn, useFocusTrigger, useHeldFocus } from '@/components/ui/dialog-focus';
 import { Button } from '@/components/ui/button';
 import { useDialogResize } from '@/components/ui/dialog-resize';
 import { XIcon } from 'lucide-react';
@@ -42,6 +42,7 @@ function DialogContent({
   overlayClassName,
   resizeKey,
   onCloseAutoFocus,
+  ref,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -53,10 +54,12 @@ function DialogContent({
 }) {
   const { style, dragging, grabber } = useDialogResize(resizeKey);
   const returnFocus = useFocusReturn(onCloseAutoFocus);
+  const held = useHeldFocus(ref);
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
+        ref={held}
         data-slot="dialog-content"
         style={style}
         className={cn(

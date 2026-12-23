@@ -3,6 +3,7 @@ import { CornerUpLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
 import { mfToast } from '@/lib/toast';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useOpenSession, type SessionRef } from '../../sessions/open-session';
 import { useThreadItems } from '../../sessions/runtime/use-thread-items';
 import { askingHome, useConsultLinks } from '../placement/consult-links';
@@ -40,7 +41,7 @@ export function ConsultReturn({ conversation }: { conversation: string }) {
     );
   return (
     <div className="flex items-center gap-2 px-4 py-1.5 text-meta text-muted-foreground">
-      <span className="min-w-0 truncate">Private question from {asked.from}</span>
+      <FadeLabel>Private question from {asked.from}</FadeLabel>
       <Button
         data-testid="consult-return"
         variant="link"

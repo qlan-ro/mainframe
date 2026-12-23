@@ -29,7 +29,7 @@ const TasksSidebarList = lazy(() =>
 function SidebarViewBody({ view }: { view: SidebarView }) {
   if (view === 'chats') return <SessionSidebar />;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<div className="flex-1" />}>
       {view === 'tasks' && <TasksSidebarList />}
       {view === 'automations' && <AutomationsSidebarList />}
       {view === 'advisor' && <AdvisorSidebarList />}

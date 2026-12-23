@@ -113,6 +113,8 @@ it('keeps the list beside an open flyout, and moves the flyout to the branch cli
 
 it.each([
   ['Merge / rebase conflicts', undefined, ['src/a.ts', 'src/b.ts']],
+  ['Merge conflicts', 'merge', ['src/a.ts']],
+  ['Rebase conflicts', 'rebase', ['src/a.ts']],
   ['Merge in progress', 'merge', []],
   ['Rebase in progress', 'rebase', []],
 ] as const)('swaps the menu for "%s", and closes it after an abort', async (header, activeOperation, files) => {

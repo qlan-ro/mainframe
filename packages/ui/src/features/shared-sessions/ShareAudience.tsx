@@ -4,6 +4,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { cn } from '@/lib/utils';
+import { FadeLabel } from '@/components/ui/fade-label';
 
 export type AudienceMode = '' | 'project' | 'selected';
 
@@ -41,7 +42,7 @@ function MemberPicker({ members, selectedIds, disabled, empty, onToggle }: Membe
             data-testid={`share-member-${member.membershipId}`}
             onCheckedChange={() => onToggle(member.membershipId)}
           />
-          <span className="min-w-0 truncate">{member.name}</span>
+          <FadeLabel>{member.name}</FadeLabel>
         </Label>
       ))}
     </div>

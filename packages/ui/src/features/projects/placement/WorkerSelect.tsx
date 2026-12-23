@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { LOCAL_WORKER } from './placement-store';
 
 export interface WorkerChoice {
@@ -68,7 +69,7 @@ export function WorkerSelect(props: Props) {
   return (
     <Label className="flex items-center justify-between gap-3">
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate">{props.label}</span>
+        <FadeLabel>{props.label}</FadeLabel>
         {props.note && <span className="text-meta leading-normal font-normal text-muted-foreground">{props.note}</span>}
       </span>
       <WorkerPicker {...props} />

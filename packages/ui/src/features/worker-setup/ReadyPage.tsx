@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CircleCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useActiveDaemon } from '../daemon/active-daemon-context';
 import { setupName, type WorkerSetup } from './setups';
 import { providerNames } from './step-text';
@@ -35,7 +36,7 @@ export function ReadyPage({ setup, close }: { setup: WorkerSetup; close: () => v
       <DialogHeader>
         <DialogTitle className="flex min-w-0 items-center gap-2">
           <CircleCheck aria-hidden className="size-5 shrink-0 text-success" />
-          <span className="min-w-0 truncate">{setupName(setup)} is ready</span>
+          <FadeLabel>{setupName(setup)} is ready</FadeLabel>
         </DialogTitle>
         <DialogDescription>
           {audience(setup)}

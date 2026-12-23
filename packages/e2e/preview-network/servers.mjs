@@ -47,7 +47,7 @@ export async function serve({ policy, html }) {
     response.setHeader('content-type', 'text/html; charset=utf-8');
     if (url === '/') return response.end(EMBEDDER);
     if (url !== '/page') return response.writeHead(404).end();
-    response.setHeader('content-security-policy', policy);
+    if (policy) response.setHeader('content-security-policy', policy);
     response.end(html);
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');

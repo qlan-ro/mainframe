@@ -39,7 +39,7 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
           value={field.label ?? ''}
           onChange={(e) => onPatch({ label: e.target.value })}
           placeholder="Label"
-          className="h-[26px] min-w-[60px] flex-1 px-2 py-0 text-xs"
+          className="h-7 min-w-[60px] flex-1 px-2"
         />
         <Select
           value={field.type}
@@ -51,7 +51,11 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
             });
           }}
         >
-          <SelectTrigger data-testid={`${testId}-type`} className="h-[26px] w-[104px] font-mono text-xs">
+          <SelectTrigger
+            size="sm"
+            data-testid={`${testId}-type`}
+            className="data-[size=sm]:h-7 w-[104px] font-mono text-xs"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -100,7 +104,11 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
             value={field.showWhen.key}
             onValueChange={(key) => onPatch({ showWhen: { key, equals: field.showWhen?.equals ?? '' } })}
           >
-            <SelectTrigger data-testid={`${testId}-showwhen-key`} className="h-[26px] w-[120px] font-mono text-xs">
+            <SelectTrigger
+              size="sm"
+              data-testid={`${testId}-showwhen-key`}
+              className="data-[size=sm]:h-7 w-[120px] font-mono text-xs"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -124,7 +132,7 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
             value={field.showWhen.equals}
             onChange={(e) => onPatch({ showWhen: { key: field.showWhen?.key ?? '', equals: e.target.value } })}
             placeholder="value"
-            className="h-[26px] w-[120px] px-2 py-0 text-xs"
+            className="h-7 w-[120px] px-2"
           />
           <button
             type="button"

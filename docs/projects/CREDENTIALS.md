@@ -396,11 +396,7 @@ These are the exact shapes for the Mac app and the credentials page. The TypeScr
 
 An answer is `{"success": true, "data": …}`, without `data` where the table says none. A refusal is `{"success": false, "code": "…", "error": "…"}`. Branch on `code`; the text may change.
 
-Every request on `/api/credentials` follows three rules:
-
-- An `Origin` header, if there is one, has to be the app's: `tauri://localhost`, `http(s)://tauri.localhost`, or `http(s)://localhost` and `http(s)://127.0.0.1` with any port. A native client sends none. Registering a key and approving refuse any `Origin`. Otherwise: `origin_not_allowed`.
-- From this computer, address the daemon as `localhost`, `127.0.0.1` or `[::1]`. Otherwise: `host_not_allowed`. A request with a device token may use another name.
-- `POST` and `PUT` need `Content-Type: application/json`. Otherwise: `json_required`.
+Besides [the checks every route has](../API-REFERENCE.md#authentication), which answer without a `code`, `/api/credentials` has one of its own. An `Origin` header, if there is one, has to be the app's: `tauri://localhost`, `http(s)://tauri.localhost`, or `http(s)://localhost` and `http(s)://127.0.0.1` with any port. A native client sends none. Registering a key and approving refuse any `Origin`. Otherwise: `origin_not_allowed`.
 
 | Route | Body | `data` |
 |---|---|---|
@@ -498,11 +494,10 @@ interface CredentialGrant {
 | Code | Status |
 |---|---|
 | `invalid_body`, `invalid_name`, `invalid_hosts`, `invalid_value`, `invalid_grant`, `invalid_key`, `value_missing`, `value_unexpected` | 400 |
-| `app_token_required`, `device_token_required`, `voice_not_offered`, `origin_not_allowed`, `host_not_allowed`, `insecure_transport`, `signature_missing`, `signature_invalid`, `signing_key_unknown` | 403 |
+| `app_token_required`, `device_token_required`, `voice_not_offered`, `origin_not_allowed`, `insecure_transport`, `signature_missing`, `signature_invalid`, `signing_key_unknown` | 403 |
 | `credential_not_found`, `grant_not_found`, `request_not_found` | 404 |
 | `signing_key_missing`, `signing_key_registered`, `plaintext_not_accepted`, `plaintext_unsupported`, `keychain_present`, `name_taken`, `voice_key_exists`, `automation_managed`, `request_used`, `request_stale` | 409 |
 | `request_expired` | 410 |
-| `json_required` | 415 |
 | `too_many_requests` | 429 |
 | `storage_failed` | 500 |
 | `keychain_locked`, `keychain_unavailable`, `keychain_delete_failed`, `credentials_unavailable` | 503 |

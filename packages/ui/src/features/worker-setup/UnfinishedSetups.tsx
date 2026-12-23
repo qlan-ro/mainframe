@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { resumeSetup, useSetupRun } from './run-setup';
 import { discardSetup, nextStep, setupName, useUnfinishedSetups, type WorkerSetup } from './setups';
 import { stepLabel } from './step-text';
@@ -12,12 +13,12 @@ function Row({ setup }: { setup: WorkerSetup }) {
   return (
     <li className="flex min-w-0 items-center gap-2 py-2" data-testid={`worker-setup-unfinished-${setup.id}`}>
       <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="truncate font-medium">{name}</span>
+        <FadeLabel className="font-medium">{name}</FadeLabel>
         {step && (
-          <span className="truncate text-meta text-muted-foreground">
+          <FadeLabel className="text-meta text-muted-foreground">
             {running ? 'Working on: ' : 'Next: '}
             {stepLabel(step, setup)}
-          </span>
+          </FadeLabel>
         )}
       </span>
       <Button

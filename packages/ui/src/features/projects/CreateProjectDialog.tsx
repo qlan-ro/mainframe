@@ -21,6 +21,7 @@ import { useCreationWorker } from './use-creation-worker';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { reloadProjects } from '@/store/projects';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useOpenBot } from './bot-directory';
 import { folderName } from './folder-name';
 import { preferredWorker, setCoordinatorWorker, usePlacement, type Origin } from './placement/placement-store';
@@ -55,9 +56,9 @@ function FolderLinks({ folders, change, disabled }: FoldersProps) {
       </div>
       {folders.map((path, index) => (
         <div className="flex items-center gap-2" key={path}>
-          <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground" title={path}>
+          <FadeLabel className="flex-1 text-sm text-muted-foreground" title={path}>
             {path}
-          </span>
+          </FadeLabel>
           <Button
             type="button"
             variant="ghost"

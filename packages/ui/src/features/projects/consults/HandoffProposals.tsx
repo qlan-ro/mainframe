@@ -5,6 +5,7 @@ import type { HandoffElsewhere, HandoffProposal } from '@qlan-ro/mainframe-types
 import { Button } from '@/components/ui/button';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ConsultRow } from './ConsultReceipt';
 import { useWorkerSessions } from '../../sessions/runtime/worker-sessions';
 import type { HomeRef } from '../placement/consult-links';
@@ -47,9 +48,9 @@ function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
     >
       <p className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
         <ArrowRightLeft className="size-3 shrink-0" />
-        <span className="truncate">
+        <FadeLabel>
           {coordinator} proposes asking {row.name}
-        </span>
+        </FadeLabel>
         <Lock className="size-3 shrink-0" />
         <span className="shrink-0">Private · {elsewhere?.workerName ?? workerName()}</span>
       </p>
@@ -117,8 +118,10 @@ export function HandoffProposals({ port, home, coordinator, started, lastMessage
         <Proposal key={row.id} row={row} coordinator={coordinator} busy={busy !== undefined} decide={choose} />
       ))}
       {declined && (
-        <p data-testid="handoff-declined" className="truncate py-1.5 text-meta text-muted-foreground">
-          You declined asking {declined.name}: {declined.question}
+        <p data-testid="handoff-declined" className="flex py-1.5 text-meta text-muted-foreground">
+          <FadeLabel>
+            You declined asking {declined.name}: {declined.question}
+          </FadeLabel>
         </p>
       )}
     </>

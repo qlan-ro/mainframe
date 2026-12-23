@@ -1,4 +1,5 @@
 import { SelectItem } from '@/components/ui/select';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useWorkerOffline } from '../sessions/runtime/worker-sessions';
 import type { MoveDestination } from './destinations';
 
@@ -7,7 +8,7 @@ export function WorkerOption({ worker, value, testId }: { worker: MoveDestinatio
   const offline = useWorkerOffline(worker.id);
   return (
     <SelectItem value={value} disabled={offline} data-testid={testId}>
-      <span className="min-w-0 truncate">{worker.label}</span>
+      <FadeLabel>{worker.label}</FadeLabel>
       {offline && <span className="shrink-0 text-xs text-muted-foreground">Offline</span>}
     </SelectItem>
   );

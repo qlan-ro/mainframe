@@ -5,7 +5,7 @@ import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { ignoringKeeps, secretFiles } from './review-rules';
+import { ignoringKeeps, secretFiles, sizeText } from './review-rules';
 
 type Git = MoveReview['git'];
 type Listing<T> = { total: number; items: T[] };
@@ -22,13 +22,15 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <h3 id={id} className="text-sm font-medium">
+      <h3 id={id} className="text-sm font-semibold">
         {title}
       </h3>
       {children}
     </section>
   );
 }
+
+const ITEM = 'text-xs font-medium text-muted-foreground';
 
 export function Section<T>({
   title,
@@ -43,7 +45,7 @@ export function Section<T>({
   const more = list.total - list.items.length;
   return (
     <section className="flex min-w-0 flex-col gap-1">
-      <h4 className="text-xs font-medium text-muted-foreground">
+      <h4 className={ITEM}>
         {title} · {list.total}
       </h4>
       <ul className="flex min-w-0 flex-col gap-0.5 font-mono text-xs">
@@ -148,11 +150,27 @@ export function Commits({ title, git }: { title: string; git: Git }) {
   );
 }
 
-interface TravelReviewProps extends Pick<MoveReview, 'git' | 'scheduled' | 'losses'> {
-  rows: PrivateForkRow[];
+function branchText(git: Git) {
+  const branch = git.branch ? `Branch ${git.branch}` : 'No branch checked out';
+  const changed = git.commits.total + git.staged.total + git.unstaged.total > 0;
+  return `${branch} · ${changed ? `${sizeText(git.payloadBytes)} of changes` : 'no Git changes to copy'}`;
 }
 
-export function TravelReview({ git, rows, scheduled, losses }: TravelReviewProps) {
+function NextStep({ text }: { text: string }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-1" data-testid="hand-off-next-step">
+      <h4 className={ITEM}>The agent carries on there with</h4>
+      <p className="text-xs wrap-anywhere">{text}</p>
+    </section>
+  );
+}
+
+interface TravelReviewProps extends Pick<MoveReview, 'git' | 'scheduled' | 'losses'> {
+  rows: PrivateForkRow[];
+  nextStep?: string;
+}
+
+export function TravelReview({ git, rows, scheduled, losses, nextStep }: TravelReviewProps) {
   return (
     <>
       <SecretWarning git={git} />
@@ -176,6 +194,8 @@ export function TravelReview({ git, rows, scheduled, losses }: TravelReviewProps
       </Group>
       <Group title="Goes along">
         <Conversation rows={rows} />
+        {nextStep && <NextStep text={nextStep} />}
+        <p className={ITEM}>{branchText(git)}</p>
         <Commits title="Unpushed commits" git={git} />
         <GitChanges git={git} />
       </Group>

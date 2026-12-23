@@ -8,6 +8,13 @@ interface Props {
 }
 
 export function ChangedFilePicker({ changes, path, onPath }: Props) {
+  const [only, ...others] = changes;
+  if (only && others.length === 0)
+    return (
+      <p className="break-all">
+        {only.label} · {only.path}
+      </p>
+    );
   return (
     <label className="flex flex-wrap items-center gap-2">
       Changed files

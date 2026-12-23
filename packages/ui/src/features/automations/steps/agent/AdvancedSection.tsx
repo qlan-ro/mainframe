@@ -75,7 +75,7 @@ export function AdvancedSection({ step, onChange, testId }: AdvancedSectionProps
             onChange({ timeoutMinutes: raw === '' ? undefined : Number(raw) });
           }}
           placeholder="minutes"
-          className="h-7 w-[110px] text-xs"
+          className="h-7 w-[110px]"
         />
       </FieldRow>
 

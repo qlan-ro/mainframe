@@ -82,15 +82,28 @@ whatever routes a loaded plugin nests under its own id (dynamic; see
 
 ## Authentication
 
-Source: `packages/core-rs/crates/mainframe-server/src/middleware/auth.rs`,
-`src/websocket.rs`.
+Source: `packages/core-rs/crates/mainframe-server/src/middleware/source.rs`,
+`auth.rs` and `json_body.rs`, and `src/websocket.rs`.
 
 At startup, `mainframe-daemon` loads the signing secret from the environment
 or configuration. If neither supplies one, `ensure_auth_secret()` generates
 and saves one. Startup fails if the daemon cannot resolve the secret.
 
+- **Origin and Host come first.** An HTTP route or a WebSocket upgrade (`/`,
+  `/lsp/…`, `/acp/…`) answers `403` when the request carries an `Origin` other
+  than a local one, a packaged-app one or the address the request was sent to.
+  The phone app's sockets send that last one. A request with no `Origin` passes,
+  as native clients send none. The files of a saved artifact also accept the
+  origin `null`, which their sandboxed page sends. A request that counts as
+  loopback must name `localhost`, `127.0.0.1` or `[::1]` in `Host`, or it gets
+  `403`. So a proxy on the same machine must add `X-Forwarded-For`, and one that
+  rewrites `Host` must send the original in `X-Forwarded-Host`. The routes under
+  `/shared-bot/` take any `Host`, because Cloud checks a ticket on every call.
+- **A request body must be JSON.** A body without `Content-Type:
+  application/json` gets `415`. A request with no body needs no content type.
+  The one exception is the bundle of a moved session, which is raw bytes.
 - For ordinary HTTP routes, a caller from a loopback
-  address (`127.0.0.1`, `::1`) is still never rejected, but a valid `Bearer
+  address (`127.0.0.1`, `::1`) needs no token, but a valid `Bearer
   <device token>` on the request attaches a `TokenPayload` the route handlers
   can read. A caller from a non-loopback address must present a valid device
   token or gets `401 {"success":false,"error":"Unauthorized"}`; a rejection is
@@ -103,18 +116,18 @@ and saves one. Startup fails if the daemon cannot resolve the secret.
   already-trusted device.
 - **Webhook ingress is exempt by path**: any `POST
   /api/automation-webhooks/<hookId>` (exactly one non-empty path segment)
-  skips the bearer check — external senders (GitHub, etc.) can't hold a device
+  skips the bearer, `Origin`, `Host` and content type checks — external senders (GitHub, etc.) can't hold a device
   token, so the route HMAC-verifies the payload itself instead.
 - **The auth layer covers 404s too**: the router's fallback 404 handler sits
   *behind* the auth middleware, so an unmatched path from a non-loopback
   caller without a token gets `401`, not `404` (mirrors Express's
   `app.use(authMiddleware)` running before the router's own 404).
-- **WebSocket auth is separate from the HTTP layer.** The `/` and
-  `/lsp/{project_id}/{language}` upgrade routes authenticate themselves via a
+- **WebSocket auth is separate from the HTTP layer.** The `/`,
+  `/lsp/{project_id}/{language}` and `/acp/{profile}` upgrade routes authenticate themselves via a
   `?token=<device token>` query parameter — never the `Authorization` header,
   since a browser/webview `WebSocket` constructor can't set custom headers on
   the upgrade request. Auth is required only when a secret is configured *and*
-  the caller isn't loopback (`is_ws_auth_required`); an unauthenticated
+  the caller isn't loopback; an unauthenticated
   non-loopback upgrade gets a bare `401 Unauthorized` (no JSON body — the
   upgrade never reaches the envelope layer).
 
@@ -170,7 +183,7 @@ that assumes the standard shape.
 | `GET /api/providers/{id}/quota` and `POST /api/providers/{id}/quota/refresh` | `ok_empty()` (`200 {"success":true}`, no `data`) means "no quota observation exists yet for this provider" — it is not an error. `refresh` answers `503` only when the quota service itself isn't wired into the daemon. |
 | `POST /api/automations/{id}/runs` | `202 Accepted` on a manually started run (async work in flight), not `200`. |
 | `POST /api/projects/{id}/git/*` (git_write.rs) | On a git failure, the raw git/CLI error message is put straight into the `500` envelope's `error` field — the one deliberate exception to the "never leak the real error" rule, because the git error text is itself the useful diagnostic. |
-| WebSocket upgrade rejection | Plain `401 Unauthorized` with a bare text body, not JSON — the upgrade never reaches the HTTP envelope layer. |
+| WebSocket upgrade rejection | `403` with the JSON envelope for a refused `Origin` or `Host`. A missing or invalid token gets a plain `401 Unauthorized` with a bare text body. |
 
 ## REST API
 
@@ -233,7 +246,7 @@ guard with a sensitive-path blocklist and a realpath check.
 | `POST /api/workspace-html/{document_id}` | Redeem a ticket as the original caller | `{ticket}` | Static HTML or, for interactive reports, JSON with `html` and maps of referenced `scripts`, `styles` and `images`. The response limit is 32 MiB. |
 | `GET /api/html-preview-document/workspace/host` | Load the empty sandbox host | Optional `tunnels` (lowercase SHA-256 hex of space-separated, sorted, unique HTTPS origins) | HTML. Only an exact match to the daemon’s live, DNS-verified development tunnels enables those origins in `connect-src`. Missing or stale values keep connections blocked. Browser CORS still applies. A private message port supplies the report after loading. The host renders it in a second sandbox without file or daemon APIs. |
 | `GET /api/filesystem/browse` | Browse an arbitrary directory (project picker) | `?path=` (default `$HOME`, `~` expanded), `?includeFiles=`, `?includeHidden=` | Directory entries |
-| `GET /api/files/external` | Read a file by absolute path, outside any registered project | `?path=` (required), `?encoding=base64` (optional) | File content |
+| `GET /api/files/external` | Read a file by absolute path, outside any registered project. The folders with the daemon's data and `config.json` get `403`, except the files of chats: `scratch`, `attachments` and `codex-home/generated_images` in the data folder | `?path=` (required), `?encoding=base64` (optional) | File content |
 | `GET /api/projects/{id}/paths/resolve` | Resolve a relative path against the project (or its worktree) root | `?path=` (required), `?chatId=` | Resolved absolute path |
 | `GET /api/projects/{id}/tree` | Directory tree listing | `?path=` (default `.`), `?chatId=` | `FsEntry[]` |
 | `GET /api/projects/{id}/search/files` | Search file names within the project | `?q=`, `?limit=` (default 50, cap 200), `?chatId=` | `FileHit[]` |

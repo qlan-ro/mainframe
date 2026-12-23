@@ -21,6 +21,7 @@ import { chordHint } from '@/features/shortcuts/chord-hint';
 import { useRef, useState, type Ref } from 'react';
 import { ChevronRight, Eye, FileText, GitCompare, Globe, Terminal } from 'lucide-react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
@@ -66,7 +67,7 @@ function PickerRow({ testid, icon, label, hint, hintClassName, shortcut, chevron
       className="h-8 w-full justify-start gap-2.5 rounded-lg border-0 px-2 text-body font-normal text-ink-secondary hover:bg-sidebar-accent [&>svg]:size-4"
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      <FadeLabel className="flex-1 text-left">{label}</FadeLabel>
       {hint && (
         <span className={cn('shrink-0 font-mono text-caption/[1.45] text-muted-foreground', hintClassName)}>
           {hint}

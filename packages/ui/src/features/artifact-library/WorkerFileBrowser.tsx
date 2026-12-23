@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { errorMessage } from './draft-files';
 
 interface WorkerFileBrowserProps {
@@ -41,7 +42,7 @@ function Entries({ entries, searching, chosen, onOpenDir, onToggle }: EntriesPro
               className={`${ROW} focus-visible:focus-line-inset`}
             >
               <FolderIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="truncate">{name}</span>
+              <FadeLabel>{name}</FadeLabel>
             </button>
           ) : (
             <label className={`${ROW} cursor-pointer`}>
@@ -51,7 +52,7 @@ function Entries({ entries, searching, chosen, onOpenDir, onToggle }: EntriesPro
                 onCheckedChange={() => onToggle(path)}
               />
               <FileIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{searching ? path : name}</span>
+              <FadeLabel className="flex-1">{searching ? path : name}</FadeLabel>
             </label>
           )}
         </li>
@@ -123,7 +124,7 @@ export function WorkerFileBrowser({ projectId, chatId, chosen, onToggle }: Worke
           >
             <ArrowLeftIcon />
           </Button>
-          <span className="truncate">{dir}</span>
+          <FadeLabel>{dir}</FadeLabel>
         </div>
       )}
       <div className="-mx-2 min-h-0 flex-1 overflow-auto">

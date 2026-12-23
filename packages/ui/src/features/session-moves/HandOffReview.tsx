@@ -1,11 +1,13 @@
 import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { UnseenContent } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { TriangleAlert } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
 import type { MovePhase } from './move-flow';
 import { ProblemAlert } from './ProblemAlert';
-import { sizeProblem, sizeText } from './review-rules';
+import { sizeProblem } from './review-rules';
 import { TravelReview } from './TravelReview';
 import { Unseen } from './Unseen';
 
@@ -37,10 +39,14 @@ export interface HandOffReviewProps {
   cancel: () => void;
 }
 
-function branchLine(git: MoveReview['git']) {
-  const branch = git.branch ? `Branch ${git.branch}` : 'No branch checked out';
-  const changed = git.commits.total + git.staged.total + git.unstaged.total > 0;
-  return changed ? `${branch}, ${sizeText(git.payloadBytes)} of changes` : `${branch}, no Git changes to copy`;
+function UnsentMessage() {
+  return (
+    <Alert className="border-warning-border bg-warning-surface" data-testid="hand-off-unsent">
+      <TriangleAlert className="text-warning" />
+      <AlertTitle className="line-clamp-none">Your unsent message doesn’t go along</AlertTitle>
+      <AlertDescription className="text-foreground">Send or copy it first if you still need it.</AlertDescription>
+    </Alert>
+  );
 }
 
 function ReviewFooter(props: HandOffReviewProps) {
@@ -71,33 +77,22 @@ function ReviewFooter(props: HandOffReviewProps) {
 
 export function HandOffReview(props: HandOffReviewProps) {
   const { to, review, phase } = props;
-  const { git } = review;
-  const tooLarge = sizeProblem(git);
+  const tooLarge = sizeProblem(review.git);
   return (
     <>
       <div
-        className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto scroll-fade-y"
+        className="flex min-h-0 min-w-0 flex-col gap-5 overflow-auto scroll-fade-y"
         data-testid="hand-off-review-body"
       >
         <ProblemAlert problem={tooLarge} />
         {props.unseen && <Unseen unseen={props.unseen} />}
         {props.withdraws && (
-          <p className="text-sm font-medium" data-testid="hand-off-withdraws">
+          <p className="text-sm" data-testid="hand-off-withdraws">
             This withdraws your offer to {props.withdraws}.
           </p>
         )}
-        {props.unsent && (
-          <p className="text-sm font-medium" data-testid="hand-off-unsent">
-            Your unsent message doesn’t go along. Send or copy it first if you still need it.
-          </p>
-        )}
-        <p className="text-sm">{branchLine(git)}</p>
-        {props.nextStep && to.kind === 'worker' && (
-          <p className="text-sm" data-testid="hand-off-next-step">
-            The agent carries on there with: {props.nextStep}
-          </p>
-        )}
-        <TravelReview {...review} rows={props.rows} />
+        {props.unsent && <UnsentMessage />}
+        <TravelReview {...review} rows={props.rows} nextStep={to.kind === 'worker' ? props.nextStep : undefined} />
       </div>
       {phase && (
         <p role="status" className="text-sm text-muted-foreground">

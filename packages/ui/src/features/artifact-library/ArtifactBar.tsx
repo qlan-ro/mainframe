@@ -12,6 +12,7 @@ import {
 import { Hint } from '@/components/ui/hint';
 import { InputGroup, InputGroupAddon, InputGroupButton } from '@/components/ui/input-group';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FadeLabel } from '@/components/ui/fade-label';
 
 export interface ArtifactView<V extends string> {
   value: V;
@@ -42,7 +43,7 @@ interface Props<V extends string> extends Partial<FilesProps> {
 }
 
 function FilePicker({ files, path, changed = [], onPath }: FilesProps) {
-  if (files.length < 2) return <span className="truncate">{path}</span>;
+  if (files.length < 2) return <FadeLabel>{path}</FadeLabel>;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -51,7 +52,7 @@ function FilePicker({ files, path, changed = [], onPath }: FilesProps) {
           aria-label={`File: ${path}`}
           className="-ml-1.5 min-w-0 text-meta"
         >
-          <span className="truncate">{path}</span>
+          <FadeLabel>{path}</FadeLabel>
           {changed.length > 0 && <span className="size-1.5 shrink-0 rounded-full bg-warning-dot" aria-hidden />}
           <ChevronDown aria-hidden />
         </InputGroupButton>
@@ -60,7 +61,7 @@ function FilePicker({ files, path, changed = [], onPath }: FilesProps) {
         <DropdownMenuRadioGroup value={path} onValueChange={onPath}>
           {files.map((file) => (
             <DropdownMenuRadioItem key={file} value={file} data-testid={`artifact-file-${file}`}>
-              <span className="min-w-0 truncate">{file}</span>
+              <FadeLabel>{file}</FadeLabel>
               {changed.includes(file) && <span className="text-meta text-warning">Unsaved</span>}
             </DropdownMenuRadioItem>
           ))}
@@ -94,9 +95,7 @@ function Location<V extends string>({ title, isPrivate, files, path, changed, on
       </InputGroupAddon>
       <div className="flex min-w-0 flex-1 items-center gap-1.5 px-2 text-meta text-ink-secondary">
         {isPrivate && <Lock className="size-3 shrink-0" aria-label="Private" />}
-        <span data-testid="artifact-title" className="truncate">
-          {title}
-        </span>
+        <FadeLabel data-testid="artifact-title">{title}</FadeLabel>
         {path && onPath && files && (
           <>
             <span aria-hidden>/</span>

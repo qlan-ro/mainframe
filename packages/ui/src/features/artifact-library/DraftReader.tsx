@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PreviewLoading } from '@/features/url-tab/PreviewLoading';
 import { getArtifactDraft, type ArtifactDraft } from '@/lib/api/artifacts';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { decodeDraftFile } from './draft-files';
 import { DraftPreview } from './DraftPreview';
 
@@ -58,7 +59,7 @@ export function DraftReader({ projectId, draftId, title, close }: DraftReaderPro
         className="top-0 left-0 flex h-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 ring-0 sm:max-w-none"
       >
         <DialogTitle className="flex h-12 shrink-0 items-center border-b pr-14 pl-4 text-sm">
-          <span className="truncate">{draft?.title ?? title}</span>
+          <FadeLabel>{draft?.title ?? title}</FadeLabel>
         </DialogTitle>
         <DialogDescription className="sr-only">Private draft</DialogDescription>
         <div className="flex min-h-0 flex-1 flex-col">

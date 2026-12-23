@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { missingSkills, type AvailableSkills } from './use-bot-skills';
 
 interface BotSkillsFieldProps {
@@ -54,7 +55,7 @@ function SelectedSkill(props: { name: string; missing: boolean; disabled?: boole
       variant={missing ? 'destructive' : 'secondary'}
       className="max-w-full pr-1"
     >
-      <span className="min-w-0 truncate">{name}</span>
+      <FadeLabel>{name}</FadeLabel>
       {missing && <span className="font-normal">· Not available</span>}
       <button
         type="button"
@@ -120,9 +121,9 @@ function SkillPicker(props: {
                 }}
               >
                 <span className="grid min-w-0">
-                  <span className="truncate">{skill.name}</span>
+                  <FadeLabel>{skill.name}</FadeLabel>
                   {skill.description && (
-                    <span className="truncate text-meta text-muted-foreground">{skill.description}</span>
+                    <FadeLabel className="text-meta text-muted-foreground">{skill.description}</FadeLabel>
                   )}
                 </span>
               </CommandItem>

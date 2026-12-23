@@ -12,6 +12,7 @@ vi.mock('../../daemon/active-daemon-context', () => ({ useDaemonSwitch: () => vi
 vi.mock('../../project-workers/use-workspaces', () => ({ useGranted: () => undefined }));
 vi.mock('../../daemon/use-daemon-registry', () => ({
   useRemoteDaemons: () => [],
+  remoteDaemonsLoaded: () => true,
   peekRemoteDaemons: () => [],
   daemonTarget: async () => undefined,
 }));

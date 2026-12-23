@@ -56,7 +56,7 @@ export function TaskBoardView({
   }
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-3 gap-px overflow-hidden bg-border">
+    <div className="grid min-h-0 flex-1 grid-cols-[repeat(3,minmax(14rem,1fr))] gap-px overflow-auto bg-border">
       {COLUMNS.map((status) => (
         <TaskColumn
           key={status}

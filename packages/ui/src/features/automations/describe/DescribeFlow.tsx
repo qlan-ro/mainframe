@@ -11,7 +11,7 @@
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { useState } from 'react';
-import { ChevronLeft, Lightbulb, Sparkles, Wand2 } from 'lucide-react';
+import { ChevronLeft, Lightbulb, MessageSquareText } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
 import type { AutomationCreateInput } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
@@ -41,7 +41,7 @@ export function DescribeFlow() {
             <ChevronLeft size={15} aria-hidden />
           </button>
         </Hint>
-        <Wand2 size={16} className="text-accent-ink" aria-hidden />
+        <MessageSquareText size={16} className="text-accent-ink" aria-hidden />
         <span className="text-base font-semibold tracking-tight text-foreground">Describe your automation</span>
       </div>
 
@@ -53,7 +53,6 @@ export function DescribeFlow() {
           className="min-h-[54px] flex-1 resize-none"
         />
         <Button data-testid="automations-describe-draft" onClick={() => setDraft(CANNED_DRAFT)} className="self-end">
-          <Wand2 aria-hidden />
           Draft it
         </Button>
       </div>
@@ -62,7 +61,6 @@ export function DescribeFlow() {
         {draft ? (
           <div className="flex flex-col gap-3.5">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Sparkles size={12} className="text-accent-ink" aria-hidden />
               Here's a draft. Open it to tweak anything.
             </div>
             <DraftPreview draft={draft} catalog={catalog} />

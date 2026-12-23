@@ -63,7 +63,7 @@ pub use chat_seams::{
 };
 pub use ctx::{AppCtx, GitFactory, Services};
 pub use db::Db;
-pub use http::{BODY_LIMIT_BYTES, build_app};
+pub use http::{BODY_LIMIT_BYTES, build_app, build_app_with};
 pub use orchestration_deps::build_orchestration;
 pub use websocket::{WsClients, spawn_broadcast_pump};
 
