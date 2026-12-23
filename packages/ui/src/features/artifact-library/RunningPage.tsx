@@ -1,5 +1,5 @@
 /** Runs an HTML page's scripts on its worker's isolated preview, with only what the person allowed. */
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type {
   ArtifactPreviewPermissions,
   ArtifactPreviewTarget,
@@ -89,8 +89,54 @@ function Starting() {
   );
 }
 
-function Frame({ page, path, frame }: { page: OpenedPage; path: string; frame: React.Ref<HTMLIFrameElement> }) {
-  const [loaded, setLoaded] = useState(false);
+function Failed({ reason, onRetry }: { reason: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="absolute inset-0 grid place-content-center justify-items-center gap-2 bg-background p-4 text-center text-sm"
+    >
+      <p>This page couldn’t run.</p>
+      <p className="text-muted-foreground">{reason}</p>
+      <Button size="xs" variant="outline" data-testid="artifact-run-retry" onClick={onRetry}>
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+const SLOW_MS = 15_000;
+const NOT_SHOWN = {
+  blocked: 'This version of Mainframe can’t show pages from this worker. Update Mainframe, then try again.',
+  slow: 'The page didn’t load. Check that the worker is still connected, then try again.',
+};
+
+/** Whether the frame shows its page. Browsers also report `load` for a frame they blocked. */
+function useFrameState(src: string) {
+  const [state, setState] = useState<'starting' | 'loaded' | 'slow' | 'blocked'>('starting');
+  useLayoutEffect(() => {
+    const timer = setTimeout(() => setState((now) => (now === 'starting' ? 'slow' : now)), SLOW_MS);
+    function refused({ effectiveDirective, blockedURI }: SecurityPolicyViolationEvent) {
+      if (effectiveDirective === 'frame-src' && blockedURI && src.startsWith(blockedURI)) setState('blocked');
+    }
+    document.addEventListener('securitypolicyviolation', refused);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('securitypolicyviolation', refused);
+    };
+  }, [src]);
+  const loaded = useCallback(() => setState((now) => (now === 'blocked' ? now : 'loaded')), []);
+  return { state, loaded };
+}
+
+interface FrameProps {
+  page: OpenedPage;
+  path: string;
+  frame: React.Ref<HTMLIFrameElement>;
+  onRetry: () => void;
+}
+
+function Frame({ page, path, frame, onRetry }: FrameProps) {
+  const { state, loaded } = useFrameState(page.src);
   return (
     <>
       <iframe
@@ -100,10 +146,11 @@ function Frame({ page, path, frame }: { page: OpenedPage; path: string; frame: R
         sandbox={page.sandbox}
         referrerPolicy="no-referrer"
         src={page.src}
-        onLoad={() => setLoaded(true)}
+        onLoad={loaded}
         className="block size-full border-0 scheme-light [background-color:Canvas]"
       />
-      {!loaded && <Starting />}
+      {state === 'starting' && <Starting />}
+      {(state === 'slow' || state === 'blocked') && <Failed reason={NOT_SHOWN[state]} onRetry={onRetry} />}
     </>
   );
 }
@@ -115,15 +162,9 @@ export function RunningPage({ run, path }: { run: PageRun; path: string }) {
     <div className="flex size-full flex-col">
       <div className="relative min-h-0 flex-1">
         {failure ? (
-          <div role="alert" className="grid size-full place-content-center justify-items-center gap-2 p-4 text-sm">
-            <p>This page couldn’t run.</p>
-            <p className="text-muted-foreground">{failure}</p>
-            <Button size="xs" variant="outline" data-testid="artifact-run-retry" onClick={restart}>
-              Try again
-            </Button>
-          </div>
+          <Failed reason={failure} onRetry={restart} />
         ) : page ? (
-          <Frame key={page.src} page={page} path={path} frame={frame} />
+          <Frame key={page.src} page={page} path={path} frame={frame} onRetry={restart} />
         ) : (
           <Starting />
         )}
