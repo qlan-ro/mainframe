@@ -60,6 +60,9 @@ impl AppCtxBuilder {
                 })),
             }
         });
+        let credentials = self.credentials.take();
+        let voice = self.voice.take();
+        let voice = voice.unwrap_or_else(|| assemble::voice_over(credentials.as_ref()));
         let tx = core.broadcast.clone();
         let manager = Arc::new(QuotaManager::new(QuotaManagerDeps {
             settings: Arc::new(core.db.clone()),
@@ -76,8 +79,8 @@ impl AppCtxBuilder {
                 quota: self.quota.take().unwrap_or_else(|| manager.clone()),
                 cli_updates: crate::cli_update::CliUpdateManager::for_daemon(core),
                 automations: self.automations.take().flatten(),
-                credentials: self.credentials.take(),
-                voice: self.voice.take().unwrap_or_default(),
+                credentials,
+                voice,
             },
             manager,
         )

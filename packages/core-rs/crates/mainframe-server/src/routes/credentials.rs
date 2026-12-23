@@ -13,6 +13,7 @@ use axum::{Extension, Router};
 use mainframe_automations::credentials::SecretValue;
 use mainframe_runtime::auth::TokenPayload;
 use mainframe_runtime::auth::local_credentials::verify_local_credential_token;
+use mainframe_types::credential::CredentialPurpose;
 use serde::Deserialize;
 
 use crate::credentials::{
@@ -117,6 +118,9 @@ async fn ask(
     parsed: RequestJson<Ask>,
 ) -> Answer {
     let Ask { change, value } = body(parsed)?;
+    if change.adds_voice_key() && !ctx.core.personal_worker {
+        return Err(CredentialFailure::VoiceNotOffered);
+    }
     let sent = match value {
         Some(value) => {
             check_transport(peer, &headers)?;
@@ -150,7 +154,9 @@ async fn decline(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Answ
 }
 
 async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Answer {
-    service(&ctx)?.delete(&id).await?;
+    if service(&ctx)?.delete(&id).await? == CredentialPurpose::Voice {
+        ctx.services.voice.end_sessions().await;
+    }
     Ok(ok_empty())
 }
 

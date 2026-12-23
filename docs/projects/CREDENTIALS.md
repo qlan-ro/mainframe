@@ -291,7 +291,36 @@ Rules for callers:
 - A `once` grant is used up when the value is handed out, even if the request then fails.
 - Remove the value from response bodies and errors before an agent sees them.
 
-`voice_key(url)` returns the voice key under the same address rule. `list_for_agents()` lists only what agents may know about.
+`voice_key(url)` returns the voice key under the same address rule. A Live session keeps the key it was started with in memory until it ends, because ending it needs that key. `list_for_agents()` lists only what agents may know about.
+
+## Voice key
+
+The OpenAI key for voice is the one credential with the purpose `voice`. There is no way to set it without a signature. `/api/voice` only says whether there is one and deletes it, and takes the voice app token or a remote device's token as before:
+
+| Route | Answer |
+|---|---|
+| `GET /api/voice/status` | `hasKey` is true while the credential exists, also while the keychain is locked. |
+| `DELETE /api/voice/key` | Deletes the credential and ends the running session. Without a key it succeeds too. While the keychain is locked the session ends, the key stays and the answer is `voice_key_locked`. |
+
+`DELETE /api/credentials/{id}` on the voice credential also ends the session.
+
+To set it, send this change to `POST /api/credentials/requests`:
+
+```json
+{
+  "action": "create",
+  "name": "OpenAI voice",
+  "purpose": "voice",
+  "hosts": ["api.openai.com"],
+  "access": "read_write"
+}
+```
+
+- From the Mac, send no `value`. The request says `with_approval`, and the native window asks for the key.
+- From a paired phone, send the key as `value` with the device token over HTTPS. The request says `held`, and the Mac approves it without seeing the key.
+- If there already is one, `create` is refused with `voice_key_exists`. Find it in `GET /api/credentials` by its purpose and send `replace_value` with its id.
+
+A voice key has 20 to 512 printable ASCII characters. Anything else is `invalid_value`. With another host than `api.openai.com`, voice answers `voice_key_wrong_host`. A project worker offers no voice and refuses to create the credential with `voice_not_offered`.
 
 ## Routes
 
@@ -401,7 +430,7 @@ interface CredentialGrant {
 | Code | Status |
 |---|---|
 | `invalid_body`, `invalid_name`, `invalid_hosts`, `invalid_value`, `invalid_grant`, `invalid_key`, `value_missing`, `value_unexpected` | 400 |
-| `app_token_required`, `device_token_required`, `origin_not_allowed`, `host_not_allowed`, `insecure_transport`, `signature_missing`, `signature_invalid`, `signing_key_unknown` | 403 |
+| `app_token_required`, `device_token_required`, `voice_not_offered`, `origin_not_allowed`, `host_not_allowed`, `insecure_transport`, `signature_missing`, `signature_invalid`, `signing_key_unknown` | 403 |
 | `credential_not_found`, `grant_not_found`, `request_not_found` | 404 |
 | `signing_key_missing`, `signing_key_registered`, `plaintext_not_accepted`, `plaintext_unsupported`, `keychain_present`, `name_taken`, `voice_key_exists`, `automation_managed`, `request_used`, `request_stale` | 409 |
 | `request_expired` | 410 |

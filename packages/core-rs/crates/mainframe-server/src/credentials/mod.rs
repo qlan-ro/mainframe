@@ -28,6 +28,7 @@ mod rules;
 mod storage;
 mod text;
 mod transport;
+mod voice;
 
 pub use canonical::approval_bytes;
 pub use change::Change;
@@ -164,7 +165,7 @@ impl CredentialService {
 
     /// Removes the value first: while the keychain is locked the credential
     /// stays listed, instead of leaving a secret nobody can see behind.
-    pub async fn delete(&self, id: &str) -> Result<(), CredentialFailure> {
+    pub async fn delete(&self, id: &str) -> Result<CredentialPurpose, CredentialFailure> {
         let _turn = self.changes.lock().await;
         let key = id.to_string();
         let found = self
@@ -175,7 +176,7 @@ impl CredentialService {
         self.store.delete(&found.label).await?;
         self.query(move |db| {
             records::delete(db.connection(), &found.id)?;
-            Ok(())
+            Ok(found.purpose)
         })
         .await
     }

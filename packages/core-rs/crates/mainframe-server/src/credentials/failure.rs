@@ -30,6 +30,8 @@ pub enum CredentialFailure {
     ValueMissing,
     #[error("Another credential already has this name.")]
     NameTaken,
+    #[error("Voice is not available on a project worker.")]
+    VoiceNotOffered,
     #[error("There is already a voice key. Replace its value instead.")]
     VoiceExists,
     #[error("Credential not found")]
@@ -99,6 +101,7 @@ impl CredentialFailure {
             Self::ValueUnexpected => (BAD, "value_unexpected"),
             Self::ValueMissing => (BAD, "value_missing"),
             Self::NameTaken => (StatusCode::CONFLICT, "name_taken"),
+            Self::VoiceNotOffered => (DENIED, "voice_not_offered"),
             Self::VoiceExists => (StatusCode::CONFLICT, "voice_key_exists"),
             Self::NotFound => (StatusCode::NOT_FOUND, "credential_not_found"),
             Self::GrantNotFound => (StatusCode::NOT_FOUND, "grant_not_found"),

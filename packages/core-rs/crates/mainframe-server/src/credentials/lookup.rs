@@ -92,46 +92,10 @@ impl CredentialService {
         .await??;
         Ok(value)
     }
-
-    /// The voice key, for a request to `url`.
-    pub async fn voice_key(&self, url: &Url) -> Result<SecretValue, Refusal> {
-        let asked = url.clone();
-        let found = self
-            .query(move |db| Ok(authorize_voice(db, &asked)?))
-            .await??;
-        let value = self.store.get_value(&found.label).await?;
-        let value = value.ok_or(Refusal::Missing)?;
-        let asked = url.clone();
-        self.query(move |db| {
-            let now = authorize_voice(db, &asked)?;
-            Ok(match now {
-                Ok(now) if now.id == found.id => {
-                    records::note_used(db.connection(), &now.id)?;
-                    Ok(())
-                }
-                Ok(_) => Err(Refusal::Missing),
-                Err(refusal) => Err(refusal),
-            })
-        })
-        .await??;
-        Ok(value)
-    }
 }
 
-fn is_allowed_address(credential: &CredentialRecord, url: &Url) -> bool {
+pub(super) fn is_allowed_address(credential: &CredentialRecord, url: &Url) -> bool {
     rules::address(url).is_some_and(|address| credential.hosts.contains(&address))
-}
-
-fn authorize_voice(
-    db: &DatabaseManager,
-    url: &Url,
-) -> Result<Result<CredentialRecord, Refusal>, DbError> {
-    let found = records::find_voice(db.connection())?;
-    Ok(match found {
-        None => Err(Refusal::Missing),
-        Some(found) if !is_allowed_address(&found, url) => Err(Refusal::WrongHost),
-        Some(found) => Ok(found),
-    })
 }
 
 type Allowed = (CredentialRecord, CredentialGrant);

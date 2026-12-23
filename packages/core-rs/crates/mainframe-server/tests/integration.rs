@@ -201,6 +201,8 @@ mod routes_tunnel_ports;
 mod routes_voice;
 #[path = "routes_voice_ending.rs"]
 mod routes_voice_ending;
+#[path = "routes_voice_key.rs"]
+mod routes_voice_key;
 #[path = "routes_voice_recordings.rs"]
 mod routes_voice_recordings;
 mod routes_workspace_html;

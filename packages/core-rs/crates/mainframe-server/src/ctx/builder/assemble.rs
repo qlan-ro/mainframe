@@ -1,4 +1,6 @@
 use super::*;
+use crate::credentials::CredentialService;
+use crate::voice::{VoiceConfig, VoiceService};
 use crate::worker_role::personal_worker_from_env as from_env;
 
 #[derive(Debug, thiserror::Error)]
@@ -9,6 +11,13 @@ macro_rules! required {
     ($builder:ident, $field:ident) => {
         $builder.$field.ok_or(BuildError(stringify!($field)))?
     };
+}
+
+pub(super) fn voice_over(credentials: Option<&Arc<CredentialService>>) -> Arc<VoiceService> {
+    Arc::new(VoiceService::new(
+        VoiceConfig::default(),
+        credentials.cloned(),
+    ))
 }
 
 impl AppCtxBuilder {
@@ -33,6 +42,8 @@ impl AppCtxBuilder {
             strict_auth: self.strict_auth,
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
+        let credentials = required!(self, credentials);
+        let voice = self.voice.unwrap_or_else(|| voice_over(Some(&credentials)));
         Ok(AppCtx {
             services: ServicesCtx {
                 attachments: services.attachments,
@@ -41,8 +52,8 @@ impl AppCtxBuilder {
                 quota: required!(self, quota),
                 cli_updates: crate::cli_update::CliUpdateManager::for_daemon(&core),
                 automations: required!(self, automations),
-                credentials: Some(required!(self, credentials)),
-                voice: self.voice.unwrap_or_default(),
+                credentials: Some(credentials),
+                voice,
             },
             core,
             infra: InfraCtx {

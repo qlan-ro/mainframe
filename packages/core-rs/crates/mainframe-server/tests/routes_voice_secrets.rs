@@ -84,8 +84,8 @@ async fn exercise(voice: &VoiceHarness) {
     voice.mock("POST", TRANSCRIPTIONS, ok.clone()).await;
     voice.call(Method::POST, "/transcriptions", body()).await;
 
-    let malformed = json!({ "key": KEY, "extra": KEY });
-    let (status, reply) = voice.call(Method::PUT, "/key", Some(malformed)).await;
+    let malformed = json!({ "change": KEY, "value": { "extra": KEY } });
+    let (status, reply) = voice.credentials_call("/requests", &malformed).await;
     assert_eq!(status, 400);
     assert_absent("an error", reply.to_string().as_bytes());
 
@@ -107,7 +107,7 @@ async fn exercise(voice: &VoiceHarness) {
 }
 
 #[tokio::test]
-async fn neither_the_key_nor_a_recording_leaves_memory() {
+async fn the_key_is_only_in_the_keychain_and_a_recording_only_in_memory() {
     tracing_subscriber::fmt()
         .with_ansi(false)
         .with_writer(|| Capture)
@@ -122,7 +122,8 @@ async fn neither_the_key_nor_a_recording_leaves_memory() {
     // An agent inherits the daemon's environment, so a child sees what it would.
     let child = std::process::Command::new("env").output().unwrap();
     assert_absent("a child's environment", &child.stdout);
-    for file in files_under(voice.data_dir()) {
+    let credentials = files_under(voice.credentials.dir());
+    for file in files_under(voice.data_dir()).into_iter().chain(credentials) {
         assert_absent(&file.display().to_string(), &std::fs::read(&file).unwrap());
     }
     // The test's own HTTP client logs its request bodies; only daemon lines count.

@@ -52,6 +52,16 @@ pub enum Change {
 }
 
 impl Change {
+    pub(crate) fn adds_voice_key(&self) -> bool {
+        matches!(
+            self,
+            Self::Create {
+                purpose: CredentialPurpose::Voice,
+                ..
+            }
+        )
+    }
+
     pub(super) fn takes_value(&self) -> bool {
         matches!(self, Self::Create { .. } | Self::ReplaceValue { .. })
     }
