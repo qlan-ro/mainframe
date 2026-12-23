@@ -4,9 +4,13 @@ A user adds a named credential. An agent can later make requests with it and nev
 
 ## What this protects, and what it does not
 
-The value stays in the system keychain. No API answer, log line, error or database row holds it. The daemon puts it into a request itself, only for the hosts, methods, chats and bots a person approved.
+**Anything that can run commands as this user can act as this user.** That includes an agent with a shell. It can read and change the user's files, including the daemon's database, and call the local API as the app does. It may also read the keychain with the user's rights. The store keeps values out of an agent's way. It does not hold back a program that is set on getting them.
 
-An agent with full shell access runs as the same user on the same computer. It does not see the value, but it may still find a way to use it: it can read and change what that user can, including the daemon's database, and it can call the local API as the app does. The signature guards the API, not the files. What follows from that:
+For **agent and voice credentials**, no API answer, log line, error or database row holds the value. The daemon puts it into a request itself: an agent credential only for the hosts, methods, chats and bots a person approved, the voice key only for OpenAI.
+
+**Automation credentials** promise less. They have no host limit: a step sends the value to whatever address the automation names, and what the step gets back is saved with the run. The signing secret of a webhook is in the answer that arms it, because the user has to copy it into the other service.
+
+The signature guards the API, not the files. What follows from that:
 
 - A decision that widens access needs a signature from the Mac app. The daemon cannot tell the app and an agent apart in any other way.
 - Metadata is visible to every local caller. `GET /api/credentials` lists names, hosts and purposes, including the voice key's.
@@ -21,9 +25,9 @@ An agent with full shell access runs as the same user on the same computer. It d
 
 | Field | Meaning |
 |---|---|
-| `id`, `name` | The name is unique among agent credentials, in any letter case. |
+| `id`, `name` | The name is unique among agent credentials. See [Names](#names). |
 | `purpose` | `agent`, `automation` or `voice`. It never changes. |
-| `hosts` | Exact HTTPS host names. No scheme, path or wildcard. A name alone means port 443. Another port is written out, as in `api.example.com:8443`, and does not include 443. Empty for automations. |
+| `hosts` | Exact HTTPS host names. No scheme, path or wildcard. A name alone means port 443. Another port is written out, as in `api.example.com:8443`, and does not include 443. Empty for automations, which have no host limit. |
 | `access` | `read` allows GET and HEAD. `read_write` allows every method. |
 | `storedIn` | `keychain` or `plaintext`. |
 | `createdAt`, `updatedAt`, `lastUsedAt` | ISO 8601. |
@@ -31,6 +35,12 @@ An agent with full shell access runs as the same user on the same computer. It d
 A purpose is a wall. A voice credential does not exist for agents or automations, and there is one at most. Automations see only their own labels. Webhook signing secrets stay internal and are not listed.
 
 Automation credentials keep `/api/automation-credentials`, without signatures. `/api/credentials` lists and deletes them and refuses every other change with `automation_managed`.
+
+### Names
+
+Two names count as the same if they are equal after Unicode normalization (NFKC) and lowercasing. So `Büro` cannot stand next to `BÜRO`, to a `Büro` typed with a combining mark, or to one in full-width letters. The second one is refused with `name_taken`. An agent finds the credential under any of these spellings.
+
+A name with two spaces in a row, with any space but the ordinary one (U+0020), or with invisible or direction-changing characters is refused with `invalid_name`. Letters of different alphabets can still look alike, such as a Latin and a Cyrillic `a`, so read the hosts too before you approve.
 
 ## Storage
 
@@ -47,7 +57,7 @@ A Mac always has a keychain. One that seems to be missing there was switched off
 
 Elsewhere, `PUT /api/credentials/plaintext` with `{"accepted": true}` records the choice. It is refused with `keychain_present` while there is a keychain, locked or not, and with `plaintext_unsupported` on a Mac. The choice ends as soon as the daemon finds a working keychain. If that one disappears again, the user has to accept again. The route needs no signature. A request that stores a value therefore names `storage` among its signed fields, and an approval signed for `keychain` is refused with `request_stale` when the value would go to the file. Values already in the file keep working without it, and `plaintextEntries` counts them. The daemon moves them into the keychain at the next start with a working one.
 
-The rule also covers `/api/automation-credentials`. Without a keychain it refuses a new value until the file is accepted. A token GitHub rotated is written back where the old one was. If that is the file, a locked keychain does not prevent it. On a Mac the file is never written, so without a working keychain the token is not rotated at all. A token deleted or replaced while it was being rotated stays that way.
+The rule also covers `/api/automation-credentials` and the arming of a webhook. Without a keychain they refuse a new value until the file is accepted. A token GitHub rotated is written back where the old one was. If that is the file, a locked keychain does not prevent it. On a Mac the file is never written, so without a working keychain the token is not rotated at all. A token deleted or replaced while it was being rotated stays that way.
 
 GitHub hands a token out once. When `POST /api/automation-credentials/github/device/poll` answers with a storage code, the daemon keeps the token in memory for 15 minutes. After the user accepted the file or unlocked the keychain, poll once more with the same `deviceCode` to save it.
 
@@ -94,9 +104,9 @@ The checked fields are `workerId`, `action`, `credential: {id, name, previousNam
 - `valueFrom` is the paired device that sent a `held` value, otherwise null. Show its name.
 - `grant.delegated` is true when the chat works on a task that another chat delegated to it. Say so.
 
-A credential name with invisible or direction-changing characters, or with any space but the ordinary one (U+0020), is refused with `invalid_name`. The names of bots, projects and devices are chosen elsewhere, so the daemon removes such characters from them here and shows other spaces as ordinary ones. If nothing is left, the name is the id.
+The names of bots, projects and devices are chosen elsewhere. The daemon removes invisible and direction-changing characters from them here and shows other spaces as ordinary ones. If nothing is left, the name is the id.
 
- `value` says where the secret comes from:
+`value` says where the secret comes from:
 
 - `none`: the change has no value.
 - `with_approval`: the app's window asks for it and sends it with the approval.
