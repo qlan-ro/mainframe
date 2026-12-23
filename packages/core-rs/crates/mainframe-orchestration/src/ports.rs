@@ -19,7 +19,10 @@ mod handoffs;
 mod previews;
 
 pub use catalog::{AdapterView, LaunchDefaults};
-pub use drafts::{CapturedDraft, DraftCapture, DraftCaptureRequest};
+pub use drafts::{
+    CapturedDraft, DraftCapture, DraftCaptureRequest, DraftFileView, DraftRevisionRequest,
+    DraftView,
+};
 pub(crate) use handoffs::NoHandoffs;
 pub use handoffs::{HandoffProposals, HandoffRequest, ProposedHandoff};
 pub use mainframe_types::BoxFuture;

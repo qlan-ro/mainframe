@@ -3,15 +3,13 @@ use std::path::Path;
 
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use mainframe_db::artifact_drafts::{Base, DraftFile, MAX_BYTES};
+use mainframe_db::artifact_drafts::{Base, DraftFile, MAX_BYTES, MAX_FILES};
 use mainframe_runtime::fs::resolve_and_validate_path;
 use serde::{Deserialize, Serialize};
 
 use crate::bounded_read::{self, ReadError};
 use crate::respond::ApiError;
 use crate::routes::files::document_error;
-
-const MAX_FILES: usize = 128;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -24,7 +22,7 @@ pub(crate) struct Capture {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-pub(super) struct File {
+pub(crate) struct File {
     pub path: String,
     pub content_base64: String,
 }
@@ -32,8 +30,23 @@ pub(super) struct File {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Edit {
+    title: Option<String>,
+    expected_revision: Option<i64>,
+    files: Option<Vec<File>>,
+}
+
+pub(super) enum Change {
+    Rename(String),
+    Files {
+        expected: i64,
+        files: Vec<DraftFile>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Decide {
     pub expected_revision: i64,
-    files: Vec<File>,
 }
 
 #[derive(Deserialize)]
@@ -56,7 +69,9 @@ pub(super) fn too_large() -> ApiError {
     ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, "Draft exceeds 10 MiB")
 }
 
-fn validate_paths<'a>(paths: impl ExactSizeIterator<Item = &'a str>) -> Result<(), ApiError> {
+pub(super) fn validate_paths<'a>(
+    paths: impl ExactSizeIterator<Item = &'a str>,
+) -> Result<(), ApiError> {
     if !(1..=MAX_FILES).contains(&paths.len()) {
         return Err(ApiError::BadRequest(
             "Choose between 1 and 128 files".into(),
@@ -107,7 +122,7 @@ pub(super) fn validate_base(base: &Base) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn decode(files: Vec<File>) -> Result<Vec<DraftFile>, ApiError> {
+pub(crate) fn decode(files: Vec<File>) -> Result<Vec<DraftFile>, ApiError> {
     validate_paths(files.iter().map(|file| file.path.as_str()))?;
     let mut remaining = MAX_BYTES;
     let mut decoded = Vec::with_capacity(files.len());
@@ -171,11 +186,18 @@ pub(super) async fn capture(base: &str, paths: Vec<String>) -> Result<Vec<DraftF
 }
 
 impl Edit {
-    pub fn replacements(self) -> Result<Vec<DraftFile>, ApiError> {
-        if self.expected_revision < 1 {
-            return Err(ApiError::BadRequest("Invalid draft revision".into()));
+    pub fn change(self) -> Result<Change, ApiError> {
+        match (self.title, self.expected_revision, self.files) {
+            (Some(title), None, None) => validate_title(&title).map(Change::Rename),
+            (None, Some(expected), Some(files)) if expected >= 1 => Ok(Change::Files {
+                expected,
+                files: decode(files)?,
+            }),
+            (None, Some(_), Some(_)) => Err(ApiError::BadRequest("Invalid draft revision".into())),
+            _ => Err(ApiError::BadRequest(
+                "Send a title, or files with the revision you edited".into(),
+            )),
         }
-        decode(self.files)
     }
 }
 

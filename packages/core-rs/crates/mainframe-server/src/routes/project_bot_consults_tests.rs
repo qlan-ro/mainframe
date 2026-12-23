@@ -131,7 +131,8 @@ async fn only_the_selected_draft_and_question_reach_the_child_once() {
     bots.edit_draft(&id).await;
     assert_eq!(bots.client.data(&route, &body).await, response);
     let [sent] = bots.sent_to(child).try_into().unwrap();
-    for included in ["Launch in April", "Thursday", "Which day?"] {
+    let named = format!("artifactId {id}, revision 1");
+    for included in ["Launch in April", "Thursday", "Which day?", &named] {
         assert!(sent.contains(included), "{sent}");
     }
     for excluded in ["Other Home history", "Not selected", "private/source"] {
