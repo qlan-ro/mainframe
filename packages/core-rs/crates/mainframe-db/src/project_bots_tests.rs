@@ -52,6 +52,13 @@ fn chat_count(db: &DatabaseManager) -> i64 {
 fn a_directory_read_adds_one_coordinator_and_no_chat() {
     let (_dir, db, project) = open();
     let first = db.project_bots.directory(&project).unwrap();
+    // A trigger sees an attempt that `OR IGNORE` would hide.
+    db.connection()
+        .execute_batch(
+            "CREATE TEMP TRIGGER no_insert BEFORE INSERT ON project_bots \
+             BEGIN SELECT RAISE(FAIL, 'a read wrote'); END",
+        )
+        .unwrap();
     let again = db.project_bots.directory(&project).unwrap();
     assert_eq!(first, again);
     assert_eq!(first.revision, 0);
