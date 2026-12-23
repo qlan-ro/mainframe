@@ -34,21 +34,30 @@ export interface BotMentionProviderProps {
   loadDrafts?: () => Promise<ConsultDraftChoice[]>;
   /** Shown under a single private mention, before Send. */
   choice?: ReactNode;
+  /** Said under a mention, before Send: what the bot and this session's agent each see. */
+  note?: string;
+  /** The session a chosen draft is for: another one never sends it. */
+  threadId?: string;
+  /** No bots to mention here, so the composer stays as it is. */
+  off?: boolean;
   sending?: string;
   cancelReview?: () => void;
   children: ReactNode;
 }
 
 type Selection = { key: string; choice: ConsultDraftChoice };
-type BotMentions = Omit<BotMentionProviderProps, 'children'> & {
+type Chosen = { threadId?: string; selection?: Selection };
+type BotMentions = Omit<BotMentionProviderProps, 'children' | 'off' | 'threadId'> & {
   selection?: Selection;
   select: (selection?: Selection) => void;
 };
 const BotMentionContext = createContext<BotMentions | null>(null);
 
-export function BotMentionProvider({ children, ...props }: BotMentionProviderProps) {
-  const [selection, select] = useState<Selection>();
-  return <BotMentionContext value={{ ...props, selection, select }}>{children}</BotMentionContext>;
+export function BotMentionProvider({ children, off, threadId, ...props }: BotMentionProviderProps) {
+  const [chosen, choose] = useState<Chosen>({});
+  const selection = chosen.threadId === threadId ? chosen.selection : undefined;
+  const select = (next?: Selection) => choose({ threadId, selection: next });
+  return <BotMentionContext value={off ? null : { ...props, selection, select }}>{children}</BotMentionContext>;
 }
 
 export function useBotMentions() {

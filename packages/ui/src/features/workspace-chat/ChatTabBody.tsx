@@ -21,6 +21,7 @@ import { resumed } from '@/features/chat/orchestration/task-standing';
 import { findByChatId } from '@/features/chat/orchestration/use-session-items';
 import { TaskChatSteps } from '@/features/chat/orchestration/TaskChatSteps';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
+import { ConsultScope } from '@/features/projects/consults/ConsultScope';
 import { useSessionListLoadState } from '@/features/sessions/runtime/list-load-state';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -208,7 +209,9 @@ function Conversation({ tab, chatId, itemId, active }: ChatTabBodyProps & { item
       <ThreadHeader controller={controller} tab={tab} chatId={chatId} itemId={itemId} />
       <OwnFiles chatId={chatId}>
         <div className="min-h-0 flex-1">
-          <ChatThread />
+          <ConsultScope conversation={chatId}>
+            <ChatThread />
+          </ConsultScope>
         </div>
       </OwnFiles>
     </AuiProvider>

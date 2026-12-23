@@ -1,31 +1,18 @@
-import { useEffect } from 'react';
-import { mfToast } from '@/lib/toast';
-import { closeSharedBot, useOpenBot, type OpenBot } from './api';
-import { useSharedBotList } from './bots';
-import { SharedBotDialog } from './SharedBotDialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { closeSharedBot, useOpenBot } from './api';
+import { OpenedBot } from './OpenedBot';
 
-function Opened({ open }: { open: OpenBot }) {
-  const { scope, list } = useSharedBotList(open.localId);
-  const bot = list?.bots.find((b) => b.id === open.botId);
-  const gone = !scope || (list !== undefined && list.status !== 'loading' && !bot);
-  useEffect(() => {
-    if (!gone) return;
-    closeSharedBot();
-    mfToast.warning('You no longer have access to this shared bot.');
-  }, [gone]);
-  if (!scope || !bot) return null;
-  return (
-    <SharedBotDialog
-      key={`${scope.project.membershipId}:${bot.id}:${open.sessionId ?? 'direct'}`}
-      scope={scope}
-      bot={bot}
-      sessionId={open.sessionId}
-      onClose={closeSharedBot}
-    />
-  );
-}
-
+/** Shows the open shared bot over the app, until the main column mounts `SharedBotMain` in its place. */
 export function SharedBotHost() {
   const open = useOpenBot((s) => s.open);
-  return open ? <Opened open={open} /> : null;
+  if (!open) return null;
+  return (
+    <Dialog open onOpenChange={(next) => !next && closeSharedBot()}>
+      <DialogContent showCloseButton={false} className="flex h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <DialogTitle className="sr-only">Shared bot</DialogTitle>
+        <DialogDescription className="sr-only">A conversation with a bot this project shares.</DialogDescription>
+        <OpenedBot open={open} />
+      </DialogContent>
+    </Dialog>
+  );
 }

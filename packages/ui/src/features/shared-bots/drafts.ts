@@ -22,6 +22,12 @@ export function setDraft(key: string, text: string) {
   useDrafts.setState((all) => ({ ...all, [key]: { ...all[key], text } }));
 }
 
+export function quoteInDraft(key: string, text: string) {
+  const quoted = text.trim().replace(/^/gm, '> ');
+  const typed = useDrafts.getState()[key]?.text ?? '';
+  setDraft(key, `${typed.trim() ? `${typed.trimEnd()}\n\n` : ''}${quoted}\n\n`);
+}
+
 export function attemptId(key: string) {
   const draft = useDrafts.getState()[key] ?? { text: '' };
   if (draft.attempt?.text === draft.text) return draft.attempt.requestId;

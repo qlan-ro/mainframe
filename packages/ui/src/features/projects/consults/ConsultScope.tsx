@@ -1,107 +1,154 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import type { BotDirectory, ConsultDraft, FileReference, ProjectBot } from '@qlan-ro/mainframe-types';
+import { useMemo, type ReactNode } from 'react';
+import type { ConsultDraft, FileReference } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { BotMentionProvider, ConsultRefused } from '@/features/chat/composer/bot-mentions';
+import { emitUserSent } from '@/features/chat/controller/user-sent';
+import { BotExchangesProvider } from '@/features/chat/messages/BotExchanges';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
+import { useBotDirectory } from '../bot-directory';
+import { homeKey, type HomeRef } from '../placement/consult-links';
 import { isMacBuild } from '../placement/mac-build';
 import { sendRemoteConsult } from '../placement/remote-consult';
 import { useMacBuild } from '../placement/use-mac-build';
-import { ConsultReceipt, consultKey, type ConsultRow } from './ConsultReceipt';
+import { BotExchange } from './BotExchange';
+import { consultKey, type ConsultRow } from './ConsultReceipt';
+import { inOrder, recordAnchor, useExchangeAnchors } from './exchange-anchors';
 import { HandoffProposals } from './HandoffProposals';
+import { useAskingSession } from './use-asking-session';
 import { remoteMentionId, useConsults, useRemoteSpecialists } from './use-home-consults';
 import { useLocalConsult } from './use-local-consult';
 import { useSharedConsults } from './use-shared-consults';
 
-interface ScopeProps {
-  children: ReactNode;
-  conversation: string;
-  projectId: string;
+const NOTE = 'Only your question goes to the bot. This session’s agent sees neither it nor the answer.';
+
+function Unavailable({ failed, workers, retry }: { failed: boolean; workers: string[]; retry: () => void }) {
+  return (
+    <>
+      {failed && (
+        <Button data-testid="consult-reload" variant="ghost" size="sm" onClick={retry}>
+          Couldn’t load bot answers. Try again
+        </Button>
+      )}
+      {workers.length > 0 && (
+        <Button data-testid="remote-consult-reload" variant="ghost" size="sm" onClick={retry}>
+          Answers on {workers.join(', ')} are unavailable. Try again
+        </Button>
+      )}
+    </>
+  );
 }
 
-type Coord = ScopeProps & { bots: ProjectBot[]; coordinator: string };
+function useBots({ projectId, chatId }: HomeRef) {
+  const { data } = useBotDirectory(projectId || undefined);
+  return useMemo(() => {
+    const all = data?.bots ?? [];
+    const coordinator = all.find((b) => b.coordinator);
+    const own = all.filter((b) => !b.coordinator && !b.removedAt && b.chatId !== chatId);
+    return { all, own, coordinator, isHome: !!coordinator && coordinator.chatId === chatId };
+  }, [data, chatId]);
+}
 
-function Coordinator({ children, ...props }: Coord) {
+/** The session's exchanges with bots, as its transcript takes them. */
+function useExchanges(home: HomeRef, newestFirst: ConsultRow[], tail: ReactNode) {
+  const anchors = useExchangeAnchors((s) => s.bySession[homeKey(home)]);
+  const exchanges = inOrder(newestFirst, anchors, consultKey).map((row) => ({
+    id: consultKey(row),
+    messageId: row.messageId,
+    node: <BotExchange consult={row} />,
+  }));
+  return { exchanges, tail };
+}
+
+type Session = ReturnType<typeof useAskingSession>;
+
+/** Sends a question from the session, which a draft becomes first, and puts the exchange in its transcript. */
+function useAsk(home: HomeRef, session: Session, add: (row: ConsultRow, asking: HomeRef) => void) {
+  function show(exchange: string, asking: HomeRef, messageId?: string) {
+    recordAnchor(asking, exchange, messageId);
+    emitUserSent([session.threadId ?? asking.chatId, asking.chatId]);
+  }
+  function showRow(row: ConsultRow, asking: HomeRef, messageId: string | undefined) {
+    const placed = { ...row, messageId: row.messageId ?? messageId };
+    show(consultKey(placed), asking, placed.messageId);
+    add(placed, asking);
+  }
+  async function ask<T>(question: string, send: (from: HomeRef, messageId?: string) => Promise<T>) {
+    const messageId = session.lastMessageId();
+    const asking = { ...home, chatId: await session.open(question) };
+    return { asking, messageId, sent: await send(asking, messageId) };
+  }
+  return { ask, show, showRow, started: (row: ConsultRow) => showRow(row, home, session.lastMessageId()) };
+}
+
+/** Lets a session ask the project's bots, and shows what it asked in its transcript. */
+export function ConsultScope({ conversation, children }: { conversation: string; children: ReactNode }) {
   const worker = getActiveDaemon();
   const port = useDaemonPort();
-  const home = { workerId: worker.id, projectId: props.projectId, chatId: props.conversation };
-  const { history: privateHistory, add, failed, unavailable, retry } = useConsults(port, home);
+  const session = useAskingSession(conversation);
+  const { threadId, projectId = '', draft } = session;
+  const home = { workerId: worker.id, projectId, chatId: conversation };
+  const { all, own, coordinator, isHome } = useBots(home);
   const remote = useRemoteSpecialists(home);
-  const [selected, setSelected] = useState<string>();
-  const shared = useSharedConsults(home, setSelected);
-  const history = [...privateHistory, ...shared.history];
-  const current = history.find((c) => consultKey(c) === selected) ?? history[0];
-  const sent = (row: ConsultRow) => {
-    add(row);
-    setSelected(consultKey(row));
-  };
-  const local = useLocalConsult(props, sent);
+  const shared = useSharedConsults(home);
   const mentions = useMemo(
-    () => [...props.bots, ...remote.mentions, ...shared.mentions],
-    [props.bots, remote.mentions, shared.mentions],
+    () => [...own, ...remote.mentions, ...shared.mentions],
+    [own, remote.mentions, shared.mentions],
   );
-  const build = useMacBuild(home);
-  async function consult(botId: string, question: string, draft?: ConsultDraft, file?: FileReference) {
+  const off = !projectId || (!isHome && mentions.length === 0);
+  const consults = useConsults(port, home, { off: off || draft, isHome });
+  const { ask, show, showRow, started } = useAsk(home, session, consults.add);
+  const local = useLocalConsult({ projectId, bots: all, conversation, coordinator: coordinator?.name });
+  const build = useMacBuild(threadId);
+
+  async function consult(botId: string, question: string, attached?: ConsultDraft, file?: FileReference) {
     const placed = remote.bots.find((b) => remoteMentionId(b) === botId);
-    if (!placed) return local.consult(botId, question, draft, file);
-    if (file) throw new ConsultRefused('A file reference goes only to a bot on this worker.');
-    const row =
-      !draft && isMacBuild(home, placed, question)
-        ? await build.send(placed, question)
-        : await sendRemoteConsult(home, placed, question, draft);
-    if (worker === getActiveDaemon()) sent(row);
+    if (placed && file) throw new ConsultRefused('A file reference goes only to a bot on this worker.');
+    const { asking, messageId, sent } = await ask<ConsultRow | undefined>(question, (from, messageId) => {
+      if (!placed) return local.consult(botId, { chatId: from.chatId, question, messageId, draft: attached, file });
+      return !attached && isMacBuild(from, placed, question)
+        ? build.send(from, placed, question)
+        : sendRemoteConsult(from, placed, question, attached);
+    });
+    if (sent && worker === getActiveDaemon()) showRow(sent, asking, messageId);
   }
+  async function consultShared(botId: string, question: string) {
+    const { asking, messageId, sent } = await ask(question, (from) => shared.send(from, botId, question));
+    if (sent) show(sent, asking, messageId);
+  }
+  const proposals = isHome && (
+    <HandoffProposals
+      key={homeKey(home)}
+      port={port}
+      home={home}
+      coordinator={coordinator?.name ?? ''}
+      started={started}
+    />
+  );
+  const transcript = useExchanges(
+    home,
+    [...consults.history, ...shared.history],
+    <>
+      {proposals}
+      <Unavailable failed={consults.failed} workers={consults.unavailable} retry={consults.retry} />
+    </>,
+  );
   return (
     <BotMentionProvider
       bots={mentions}
-      scope={{ workerId: worker.id, projectId: props.projectId }}
+      scope={{ workerId: worker.id, projectId }}
+      off={off}
+      threadId={threadId}
+      note={NOTE}
       onConsult={consult}
-      onSharedConsult={shared.send}
+      onSharedConsult={consultShared}
       fileReferences
-      loadDrafts={local.loadDrafts}
+      loadDrafts={draft ? undefined : local.loadDrafts}
       choice={build.panel}
       cancelReview={build.cancel}
       sending={build.sending}
     >
-      <div className="max-h-[40%] shrink-0 overflow-y-auto">
-        {failed && (
-          <Button data-testid="consult-reload" variant="ghost" onClick={retry}>
-            Couldn’t load consults. Try again
-          </Button>
-        )}
-        {unavailable.length > 0 && (
-          <Button data-testid="remote-consult-reload" variant="ghost" onClick={retry}>
-            Consults on {unavailable.join(', ')} are unavailable. Try again
-          </Button>
-        )}
-        <HandoffProposals port={port} home={home} coordinator={props.coordinator} started={sent} />
-        {current && (
-          <ConsultReceipt key={consultKey(current)} consult={current} history={history} select={setSelected} />
-        )}
-      </div>
-      {children}
+      <BotExchangesProvider value={transcript}>{children}</BotExchangesProvider>
     </BotMentionProvider>
-  );
-}
-
-/** Lets a project conversation ask bots. Today only the coordinator's can. */
-export function ConsultScope({
-  conversation,
-  projectId,
-  directory,
-  children,
-}: ScopeProps & { directory?: BotDirectory }) {
-  const coordinator = directory?.bots.find((b) => b.coordinator && b.chatId === conversation);
-  if (!directory || !coordinator) return children;
-  return (
-    <Coordinator
-      key={JSON.stringify([getActiveDaemon().id, projectId, conversation])}
-      conversation={conversation}
-      projectId={projectId}
-      coordinator={coordinator.name}
-      bots={directory.bots.filter((b) => !b.coordinator)}
-    >
-      {children}
-    </Coordinator>
   );
 }
