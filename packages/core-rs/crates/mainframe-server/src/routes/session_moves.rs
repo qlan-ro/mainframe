@@ -12,6 +12,7 @@ use mainframe_git::{ContinuationError, GitNetwork, UnsupportedKind};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod bot_exchanges;
 mod clones;
 mod conversation;
 mod destination;

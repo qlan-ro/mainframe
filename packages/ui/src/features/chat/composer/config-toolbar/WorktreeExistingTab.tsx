@@ -92,9 +92,7 @@ export function WorktreeExistingTab({ worktrees, disabled, onAttach, error }: Ex
             className={cn(MENU_ITEM, 'min-w-0 flex-col gap-0')}
             title={wt.path}
           >
-            <span className="max-w-full truncate font-mono text-small/[20px] font-normal text-foreground">
-              {title}
-            </span>
+            <span className="max-w-full truncate font-mono text-small/[20px] font-normal text-foreground">{title}</span>
             <span className={cn(MENU_DETAIL, 'max-w-full truncate')}>
               {detached ? DETACHED_WORKTREE_REASON : wt.path}
             </span>

@@ -56,6 +56,32 @@ it('lets only the owner edit the instructions everyone reads', async () => {
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Use titles.');
 });
 
+it('lets the owner allow voice with shared bots, and only shows a member what holds', async () => {
+  await signIn('owner');
+  useProjectSettings.setState({ tab: 'general' });
+  const view = showSettings();
+  const toggle = await screen.findByRole('switch', { name: 'Voice with shared bots' });
+  expect(toggle).not.toBeChecked();
+  await userEvent.click(toggle);
+  await waitFor(() => expect(cloud.settings).toEqual({ sharedBotVoice: true, revision: 2 }));
+  expect(toggle).toBeChecked();
+
+  // Somebody turned it off on another computer, which this page has not read.
+  cloud.settings = { sharedBotVoice: false, revision: 3 };
+  await userEvent.click(toggle);
+  expect(await screen.findByRole('alert')).toHaveTextContent('changed somewhere else');
+  expect(toggle).not.toBeChecked();
+  expect(cloud.settings.revision).toBe(3);
+  view.unmount();
+
+  await act(() => signIn('member'));
+  cloud.settings = { sharedBotVoice: true, revision: 4 };
+  showSettings();
+  const shown = await screen.findByRole('switch', { name: 'Voice with shared bots' });
+  expect(shown).toBeDisabled();
+  expect(screen.getByTestId('project-voice')).toHaveTextContent('Only the project owner can change this.');
+});
+
 it.each([
   ['owner', ['Invite with a link…', 'Add project worker', 'New bot…']],
   ['member', [undefined, undefined, 'New bot…']],
@@ -130,4 +156,25 @@ it.each<[string, () => Promise<void>, string]>([
   expect(screen.getByTestId('shared-bots-waiting')).toBeVisible();
   await openMenu('atlas');
   expect(screen.getByRole('menuitem', { name: /Replace/ })).toHaveAttribute('aria-disabled', 'true');
+});
+
+it('keeps what the owner wrote before sharing in view, and shares the instructions only when asked', async () => {
+  await signIn('owner');
+  cloud.knowledge = { instructions: '', revision: 0, authorId: '', updatedAt: null, entries: [] };
+  localStorage.setItem('mf:local-knowledge:' + JSON.stringify(['u1', 'local', 'p']), '["The launch is in March"]');
+  useProjectSettings.setState({ tab: 'general' });
+  showSettings();
+  const own = await screen.findByTestId('project-instructions-own');
+  expect(own).toHaveTextContent('Write in British English.');
+  const notes = await screen.findByRole('list', { name: 'Your own notes' });
+  expect(notes).toHaveTextContent('The launch is in March');
+  expect(cloud.writes).toEqual([]);
+  await userEvent.click(within(own).getByRole('button', { name: 'Share with everyone' }));
+  expect(await screen.findByDisplayValue('Write in British English.')).toBeVisible();
+  expect(cloud.writes[0]?.body).toEqual({ revision: 0, instructions: 'Write in British English.' });
+  expect(screen.queryByTestId('project-instructions-own')).toBeNull();
+  await userEvent.click(within(notes).getByRole('button', { name: /^Remove note/ }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  await waitFor(() => expect(screen.queryByTestId('project-knowledge-own')).toBeNull());
+  expect(cloud.writes).toHaveLength(1);
 });

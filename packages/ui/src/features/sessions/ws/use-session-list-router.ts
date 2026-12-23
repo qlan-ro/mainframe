@@ -34,6 +34,8 @@ import { daemonWs } from '../../../lib/daemon/ws-client';
 import { getHost } from '../../../lib/host';
 import { useUnreadStore } from '../../../store/unread-store';
 import { useMountedConversations } from '../../workspace-chat/mounted-conversations';
+import { getActiveDaemon } from '../../../lib/daemon/active-daemon';
+import { attentionSession } from '../../projects/consults/consult-chats';
 import { useIsConnected } from '../../../app/ConnectionStatusContext';
 import { useSidebarPrefs } from '../../../store/sidebar-prefs';
 import { useLayoutStore } from '../../../store/layout';
@@ -150,7 +152,8 @@ export function useSessionListRouter(): void {
         // the active-thread effect already clears unread on focus, so marking
         // it here would leave a stale dot until the next thread switch.
         if (activeChatIdsRef.current.has(id)) return;
-        useUnreadStore.getState().markUnread(id);
+        const session = attentionSession(getActiveDaemon().id, id);
+        if (session && !activeChatIdsRef.current.has(session)) useUnreadStore.getState().markUnread(session);
       },
       // Deliberately outside the active-thread guard onMarkUnread uses: Claude
       // asked for the user's attention, and the user may be looking at another

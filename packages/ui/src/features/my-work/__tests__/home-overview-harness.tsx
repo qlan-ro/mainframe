@@ -1,13 +1,19 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
-import type { CloudIssue, CloudProject, CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useProjectsStore } from '@/store/projects';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { useKnownCloud } from '../../cloud/known';
 import { CloudSync, refreshCloud } from '../../cloud/workspace';
-import { createMockCloudApi, jamesMember, ownerProject, sampleIssue } from '../../cloud-team/__tests__/fixtures';
+import {
+  createMockCloudApi,
+  jamesMember,
+  ownerProject,
+  sampleIssue,
+  workspaceAnswer,
+} from '../../cloud-team/__tests__/fixtures';
 import { HomeOverview } from '../HomeOverview';
 
 const fake = vi.hoisted(() => ({
@@ -49,11 +55,11 @@ const published = (project: CloudProject, id: string, title: string, day: number
   archived: false,
 });
 
-let workspace: CloudWorkspace;
+let workspace: ReturnType<typeof workspaceAnswer>;
 
 /** Signs in to a Cloud that serves `next`, or signs out without one. */
-async function share(next?: Partial<CloudWorkspace>, artifacts: Record<string, unknown[]> = {}) {
-  workspace = { projects: [ownerProject], issues: [], ...next };
+async function share(next?: Parameters<typeof workspaceAnswer>[0], artifacts: Record<string, unknown[]> = {}) {
+  workspace = workspaceAnswer({ projects: [ownerProject], ...next });
   const account: Account = {
     api: createMockCloudApi({ workspace: async () => workspace }),
     profile: jamesMember,
@@ -69,7 +75,7 @@ async function share(next?: Partial<CloudWorkspace>, artifacts: Record<string, u
   });
 }
 
-async function update(next: Partial<CloudWorkspace>) {
+async function update(next: Parameters<typeof workspaceAnswer>[0]) {
   workspace = { ...workspace, ...next };
   await act(refreshCloud);
 }

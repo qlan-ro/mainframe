@@ -8,9 +8,11 @@ import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useStableList } from '@/lib/use-stable-list';
 import { useProjectsStore } from '@/store/projects';
 import { useUnreadStore } from '@/store/unread-store';
+import { useCloudAccount } from '../../cloud/account';
 import { remoteDaemonsLoaded, useRemoteDaemons } from '../../daemon/use-daemon-registry';
 import { useDirectoryEntries } from '../../projects/bot-directory';
 import { LOCAL_WORKER } from '../../projects/placement/placement-store';
+import { useKnownWorkspaceIds } from '../../project-workers/known-workspaces';
 import { endOpening, useOpening } from '../navigation-turn';
 import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
 import { useSessionListLoadState } from './list-load-state';
@@ -22,6 +24,13 @@ import { keepWorkers, recordWorker, useWorkerSessions, type WorkerBot } from './
 export function useWorkerIds(): string[] {
   const remotes = useRemoteDaemons();
   return useStableList(useMemo(() => [LOCAL_WORKER, ...remotes.map(({ id }) => id)], [remotes]));
+}
+
+/** Every worker with sessions of this person's: the paired ones, then the project workers opened on this device. */
+export function useSessionWorkerIds(): string[] {
+  const paired = useWorkerIds();
+  const projects = useKnownWorkspaceIds();
+  return useStableList(useMemo(() => [...paired, ...projects], [paired, projects]));
 }
 
 /** The active worker's own lists are in: until then its last known ones stand in. */
@@ -48,7 +57,7 @@ function useRecordActive(workerId: string): void {
   const ready = useOwnListReady();
   const connected = useIsConnected();
   useEffect(() => {
-    if (!ready || !connected || isWorkspace(workerId)) return;
+    if (!ready || !connected) return;
     const items = listedThreadItemsToSessionItems(threads).flatMap(({ remoteId, ...item }) =>
       remoteId ? [{ ...item, id: remoteId, remoteId }] : [],
     );
@@ -69,17 +78,28 @@ function useSettleOpening(workerId: string): void {
   }, [session, workerId, open]);
 }
 
+/** The others that can be asked: a project worker only once Cloud can give out a ticket for it. */
+function useFollowedIds(active: string, workers: string[]): string[] {
+  const signedIn = useCloudAccount((s) => s.account != null);
+  return useStableList(
+    useMemo(() => workers.filter((id) => id !== active && (signedIn || !isWorkspace(id))), [workers, active, signedIn]),
+  );
+}
+
 export function useWorkerIndex(): void {
   const active = getActiveDaemon().id;
-  const workers = useWorkerIds();
+  const workers = useSessionWorkerIds();
+  const followed = useFollowedIds(active, workers);
   const painted = useAfterFirstPaint();
   useCarryUnread(active);
   useRecordActive(active);
   useSettleOpening(active);
   useEffect(() => {
+    if (painted && remoteDaemonsLoaded()) keepWorkers(new Set(workers));
+  }, [workers, painted]);
+  useEffect(() => {
     if (!painted) return;
-    if (remoteDaemonsLoaded()) keepWorkers(new Set(workers));
-    const stops = workers.filter((id) => id !== active).map(followWorker);
+    const stops = followed.map(followWorker);
     return () => stops.forEach((stop) => stop());
-  }, [workers, active, painted]);
+  }, [followed, painted]);
 }

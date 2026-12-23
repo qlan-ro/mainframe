@@ -179,7 +179,7 @@ impl ChatManager {
                         .remove(&message.id)
                         .unwrap_or_else(|| vec![message.clone()])
                 })
-                .collect();
+                .collect::<Vec<_>>();
             cache.set(&chat.id, updated);
         }
     }

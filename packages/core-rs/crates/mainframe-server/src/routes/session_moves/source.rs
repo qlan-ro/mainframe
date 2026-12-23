@@ -103,13 +103,14 @@ pub(super) async fn review(
     let prepared = prepare_continuation(&path, &advert)
         .await
         .map_err(git_error)?;
+    let losses = bot_exchanges::losses(&bot_exchanges::read(&ctx, &id).await?);
     let shared = ctx
         .core
         .db
         .call(move |db| mainframe_db::branch_sources::active(db.connection(), &id))
         .await?;
     Ok(ok(
-        json!({"git":prepared.review,"updatedAt":updated_at,"shared":shared}),
+        json!({"git":prepared.review,"updatedAt":updated_at,"shared":shared,"losses":losses}),
     ))
 }
 

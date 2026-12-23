@@ -7,6 +7,7 @@ use crate::access::{
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::model::{Member, Profile, Project};
+use crate::storage::StorageLimits;
 use crate::store::{ensure_user, new_id, now};
 use crate::validate::{NAME_MAX, client_id, required_text};
 
@@ -40,6 +41,7 @@ pub(crate) fn list(
 pub(crate) fn create(
     tx: &Transaction<'_>,
     member: &VerifiedMember,
+    limits: &StorageLimits,
     id: &str,
     name: &str,
 ) -> Result<Project, ApiError> {
@@ -70,6 +72,7 @@ pub(crate) fn create(
             )),
         };
     }
+    limits.check_project(tx, &user_id)?;
     let created = now();
     tx.execute(
         "INSERT INTO projects (id, name, created_at) VALUES (?1, ?2, ?3)",
@@ -167,6 +170,7 @@ pub(crate) fn remove_member(
 pub(crate) fn transfer(
     tx: &Transaction<'_>,
     member: &VerifiedMember,
+    limits: &StorageLimits,
     project_id: &str,
     membership_id: &str,
 ) -> Result<Project, ApiError> {
@@ -184,6 +188,7 @@ pub(crate) fn transfer(
             "This member is not in the project.",
         ));
     }
+    limits.check_transfer(tx, project_id, membership_id)?;
     tx.execute(
         "UPDATE memberships SET role = 'member' WHERE id = ?1",
         [access.membership_id()],

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { CloudRequest } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { TargetEvent } from '@qlan-ro/mainframe-client-core/voice/ports';
-import { SharedBotVoiceTarget } from '@qlan-ro/mainframe-client-core/voice/shared-bot-target';
 import type { Account } from '../../cloud/account';
 import type { SharedProject } from '../../shared-bots/directory';
 
@@ -10,9 +9,14 @@ const edge = vi.hoisted(() => ({ fetch: (async () => new Response()) as typeof f
 vi.mock('expo/fetch', () => ({ fetch: (...args: Parameters<typeof fetch>) => edge.fetch(...args) }));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'id' }));
+vi.mock('expo-router', () => ({ router: {} }));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: async () => null, setItem: async () => {} },
+}));
 
 vi.stubEnv('EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN', 'workers.example');
-const { sharedBotSource } = await import('../shared-bot-source');
+const { sharedBotSubject } = await import('../shared-bot-subject');
+const { useVoiceUi } = await import('../voice-session');
 
 const bot = { id: 'b1', projectId: 'p1', workerId: 'w1', name: 'Iris', audienceRevision: 1 } as SharedBot;
 const person = (membershipId: string, name: string) => ({ membershipId, name, id: name, role: 'member' as const });
@@ -45,6 +49,7 @@ let messages: Record<string, unknown>[];
 const data = (value: unknown) => ({ status: 200, body: { data: value } });
 async function transport({ path }: CloudRequest) {
   if (path.endsWith('/shared-bots')) return data(cloud.bots);
+  if (path.endsWith('/settings')) return data({ sharedBotVoice: true, revision: 1 });
   if (path.endsWith('/release')) return data({ released: ++cloud.released });
   if (cloud.access !== 200) return { status: cloud.access, body: { error: 'No access', code: 'forbidden' } };
   return data({ ticket: `t${++cloud.tickets}`, expiresAt: '2100-01-01T00:00:00Z', botId: 'b1' });
@@ -84,8 +89,8 @@ const replies = (events: TargetEvent[]) => [
 
 async function talk() {
   const events: TargetEvent[] = [];
-  const target = new SharedBotVoiceTarget(sharedBotSource({ transport } as unknown as Account, entry, bot));
-  const audience = await target.audience();
+  const target = await sharedBotSubject({ transport } as unknown as Account, entry, bot, 'draft').target();
+  const audience = await target.audience!();
   const leave = target.follow((event) => events.push(event));
   await pass();
   return { events, target, audience, leave };
@@ -107,6 +112,18 @@ it('follows only the person’s own conversation while others write to the same 
   sessions.consult!.rows.push(said('user', 'Water the figs'), said('assistant', 'For a consult.'));
   await pass(20_000);
   expect(replies(events)).toEqual(['For James.']);
+});
+
+it('says that the worker is offline until it answers again', async () => {
+  const online = () => useVoiceUi.getState().workerOnline;
+  await talk();
+  expect(online()).toBe(true);
+  edge.fetch = () => Promise.reject(new Error('unreachable'));
+  await pass(6_000);
+  expect(online()).toBe(false);
+  edge.fetch = atWorker as typeof fetch;
+  await pass(6_000);
+  expect(online()).toBe(true);
 });
 
 it('ends voice once when access ends, and stops asking', async () => {

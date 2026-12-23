@@ -123,7 +123,12 @@ function remoteRow({ reads, adapters, workerName }: BotSources, remote: RemoteBo
   };
 }
 
-function sharedAudience(worker?: CloudWorker) {
+function sharedAudience(bot: SharedBot, worker?: CloudWorker) {
+  if (bot.audience === 'selected') {
+    // The owner always belongs too.
+    const chosen = (bot.membershipIds?.length ?? 0) + 1;
+    return `${chosen} ${chosen === 1 ? 'member' : 'members'}`;
+  }
   if (worker?.projectWide) return 'Everyone';
   const count = worker?.grantedMembershipIds?.length;
   return count ? `${count} ${count === 1 ? 'member' : 'members'}` : 'Members with access';
@@ -140,7 +145,7 @@ function sharedRow({ adapters, cloudWorkers }: BotSources, bot: SharedBot): BotR
     ...describeModel(adapters, bot.adapterId, bot.model),
     worker: bot.workerName,
     state: worker?.retiredAt ? 'retired' : 'ready',
-    audience: sharedAudience(worker),
+    audience: sharedAudience(bot, worker),
     everywhere: false,
     shared: bot,
   };

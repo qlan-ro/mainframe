@@ -17,12 +17,13 @@ import { useSettingsStore } from '@/store/settings';
 import { resolveDefaultAdapterId } from '../sessions/new-thread/default-adapter';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { projectBots } from '@/lib/api/project-bots';
-import { addSpecialist } from './bot-directory';
+import { addSpecialist, useBotDirectory } from './bot-directory';
 import { BotSkillsField } from './bot-skills/BotSkillsField';
 import { skillsReady, useAvailableSkills } from './bot-skills/use-bot-skills';
 import { createOnWorker, workerProject } from './placement/open-placed';
 import { defaultWorkerOf, usePlacement } from './placement/placement-store';
 import { choiceLabel, useWorkerChoices, WorkerSelect } from './placement/WorkerSelect';
+import { useProjectSettings } from './project-settings-store';
 import { useCreationWorker } from './use-creation-worker';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useSharedWork } from '../cloud/workspace';
@@ -47,10 +48,22 @@ function useVisibility(id: string, close: () => void) {
   const key = scope && listKey(scope.account, scope.project);
   const [shared, setShared] = useState<string>();
   const choose = key ? () => setShared(key) : undefined;
+  const privateBot = useBotDirectory(id).data?.bots.some((b) => !b.coordinator && !b.shared && !b.removedAt);
+  const leave = (open: () => void) => () => {
+    close();
+    open();
+  };
+  const settings = useProjectSettings.getState();
+  const prepare = {
+    template: privateBot ? leave(() => settings.shareTemplate(id)) : undefined,
+    privateBot: () => setShared(undefined),
+    worker: leave(() => settings.open(id, 'workers')),
+  };
   const review =
     scope && key === shared ? (
       <CreateSharedBotDialog
         scope={scope}
+        prepare={prepare}
         onClose={() => setShared(undefined)}
         onCreated={() => {
           void refreshSharedBots(id);

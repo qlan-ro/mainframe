@@ -118,6 +118,9 @@ export function UnconfirmedWords({ unconfirmed }: Pick<VoiceSnapshot, 'unconfirm
       <Btn small testID="voice-send-again" onPress={() => void voiceEngine.retryUnconfirmed()}>
         Send again
       </Btn>
+      <Btn small testID="voice-dismiss-unconfirmed" onPress={() => voiceEngine.dismissUnconfirmed()}>
+        Dismiss
+      </Btn>
     </View>
   );
 }

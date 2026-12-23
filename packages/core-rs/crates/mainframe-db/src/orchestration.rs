@@ -25,26 +25,24 @@ impl ChatsRepository {
     }
 }
 
-/// Reads the orchestration columns `CHAT_SELECT_FIELDS` selects.
-/// `delegated_waiting` and `agent_outbox` need live state, so the chat
-/// manager fills them in.
-pub(crate) fn map_orchestration(row: &rusqlite::Row<'_>) -> Result<ChatOrchestration, DbError> {
-    let delegation = row
-        .get::<_, Option<String>>("delegation")?
-        .as_deref()
-        .and_then(parse_delegation);
-    let active_child_ids = row
-        .get::<_, Option<String>>("activeDelegatedChildIds")?
-        .map(|ids| ids.split(' ').map(str::to_string).collect())
-        .unwrap_or_default();
-    Ok(ChatOrchestration {
-        created_by_chat_id: row.get("createdByChatId")?,
-        delegation,
+/// The orchestration fields a stored row holds. `delegated_waiting` and
+/// `agent_outbox` need live state, so the chat manager fills them in.
+pub(crate) fn stored_orchestration(
+    created_by_chat_id: Option<String>,
+    delegation: Option<String>,
+    active_child_ids: Option<String>,
+    has_running_delegated_task: bool,
+) -> ChatOrchestration {
+    ChatOrchestration {
+        created_by_chat_id,
+        delegation: delegation.as_deref().and_then(parse_delegation),
         delegated_waiting: None,
         agent_outbox: None,
-        active_child_ids,
-        has_running_delegated_task: row.get("hasRunningDelegatedTask")?,
-    })
+        active_child_ids: active_child_ids
+            .map(|ids| ids.split(' ').map(str::to_string).collect())
+            .unwrap_or_default(),
+        has_running_delegated_task,
+    }
 }
 
 /// `"<task id> <role> <status>"`, packed by one subquery. Every part is an

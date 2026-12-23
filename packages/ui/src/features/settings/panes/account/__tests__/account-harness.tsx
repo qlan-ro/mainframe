@@ -71,13 +71,12 @@ beforeEach(async () => {
     clearAuthFailure(remote.id);
   }
   setActiveDaemon(LOCAL);
-  network
-    .mockReset()
-    .mockImplementation(async (url) =>
-      Response.json(
-        url.endsWith('/health') ? { version: '1.2.3' } : { success: true, data: { token: NEW_TOKEN, deviceId: 'd1' } },
-      ),
+  network.mockReset().mockImplementation(async (url) => {
+    if (url.endsWith('/api/relay/trusted')) return Response.json({ success: true, data: [] });
+    return Response.json(
+      url.endsWith('/health') ? { version: '1.2.3' } : { success: true, data: { token: NEW_TOKEN, deviceId: 'd1' } },
     );
+  });
 });
 
 /** As App.tsx: the port follows the active daemon and a switch remounts the shell. */

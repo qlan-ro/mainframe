@@ -10,7 +10,7 @@
 
 use super::*;
 
-pub(crate) type HistoryRead = Result<Vec<ChatMessage>, String>;
+pub(crate) type HistoryRead = Result<crate::message_cache::SharedHistory, String>;
 pub(crate) type HistoryResult = std::sync::OnceLock<HistoryRead>;
 
 impl ChatLifecycleManager {

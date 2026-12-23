@@ -4,16 +4,23 @@ import { ConfirmDialog } from '@/features/shared/ConfirmDialog';
 import { credentialsApi } from '@/lib/api/credentials';
 import { problemCode, problemText } from './problems';
 
+interface Target {
+  /** The name the app knows the worker by. */
+  label: string;
+  accept: () => Promise<unknown>;
+}
+
 /**
- * Saves a secret on the active worker. One without a keychain refuses until the person accepts a file
+ * Saves a secret on the active worker, or on `target`. One without a keychain refuses until the person accepts a file
  * without encryption, so this asks and then saves again. Render `consent` next to the control.
  */
-export function useSaveValue(): {
+export function useSaveValue(target?: Target): {
   save: <T>(action: () => Promise<T>) => Promise<T>;
   explain: (error: unknown) => string;
   consent: ReactNode;
 } {
-  const worker = workerLabel(useActiveWorkerId());
+  const active = workerLabel(useActiveWorkerId());
+  const { label: worker, accept } = target ?? { label: active, accept: () => credentialsApi.acceptPlaintext(true) };
   const [asking, setAsking] = useState(false);
   const answer = useRef<(accepted: boolean) => void>(undefined);
 
@@ -28,7 +35,7 @@ export function useSaveValue(): {
       });
       setAsking(false);
       if (!accepted) throw error;
-      await credentialsApi.acceptPlaintext(true);
+      await accept();
       return action();
     }
   }

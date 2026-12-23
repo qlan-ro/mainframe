@@ -79,3 +79,53 @@ async fn a_reloaded_chat_shares_only_what_was_typed_and_keeps_its_live_share() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_restart_that_lost_a_tool_call_and_joined_two_texts_keeps_the_live_share() {
+    let call = json!([{"type":"tool_use","id":"t","name":"Bash","input":{}}]);
+    let call = serde_json::from_value(json!({"id":"t","chatId":"c","type":"assistant",
+        "content":call,"timestamp":"now"}));
+    let live = Worker::start(vec![
+        said("q", "user", TYPED),
+        said("a", "assistant", "Hi"),
+        call.unwrap(),
+        said("b", "assistant", "there"),
+    ])
+    .await;
+    let anchor = live.anchor_of(4).await;
+    let reloaded = vec![
+        said("1", "user", TYPED),
+        said("2", "assistant", "Hi\n\nthere"),
+    ];
+    let w = Worker::start(reloaded).await;
+    let source = w.share("https://cloud.example", Some(&anchor)).await;
+    let health = inspect(&w.ctx, &source, &mut None, true).await;
+    assert!(matches!(health, Health::Live(Some(_))));
+}
+
+#[tokio::test]
+async fn viewers_learn_that_the_history_changed_even_after_an_outage_and_a_restart() {
+    let live = Worker::start(reviewed()).await.anchor().await;
+    let rewound = vec![
+        said("q", "user", "Bonjour"),
+        said("a", "assistant", "Salut"),
+    ];
+    let w = Worker::start(rewound).await;
+    let source = w.share("https://cloud.example", Some(&live)).await;
+    let ended = inspect(&w.ctx, &source, &mut None, true).await;
+    assert!(matches!(ended, Health::End(Ending::HistoryChanged)));
+
+    let stub = Arc::new(Stub {
+        outages: AtomicUsize::new(1),
+        ..Default::default()
+    });
+    let cloud = cloud(Arc::clone(&stub)).await;
+    let source = Arc::new(Source {
+        endpoint: cloud.endpoint.clone(),
+        ..source
+    });
+    let ctx = Arc::downgrade(&w.ctx);
+    assert!(!finish(&ctx, &cloud, &source, Ending::HistoryChanged).await);
+    serve(ctx, cloud, source, true).await;
+    assert_eq!(stub.actions(), ["end history_changed"; 2]);
+}

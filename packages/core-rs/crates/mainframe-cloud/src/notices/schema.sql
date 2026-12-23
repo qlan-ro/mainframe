@@ -1,13 +1,17 @@
+-- Counts one person's notices only, so a number says nothing about other people's.
+ALTER TABLE users ADD COLUMN notices_seq INTEGER NOT NULL DEFAULT 0;
+
 CREATE TABLE notices (
-  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  seq INTEGER NOT NULL,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
   recipient_id TEXT NOT NULL REFERENCES memberships(id),
   actor_id TEXT NOT NULL REFERENCES memberships(id),
   kind TEXT NOT NULL CHECK (kind IN ('session', 'artifact', 'chat')),
   item_id TEXT NOT NULL,
-  created_at TEXT NOT NULL
-);
-CREATE INDEX notices_for_recipient ON notices(recipient_id, seq);
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, seq)
+) WITHOUT ROWID;
 CREATE INDEX notices_by_age ON notices(created_at);
 
 CREATE VIEW share_viewers AS

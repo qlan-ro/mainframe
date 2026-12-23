@@ -66,6 +66,7 @@ it.each<[FollowStatus, string, string | null]>([
   ['offline', 'James’s worker is offline', NOT_YET],
   ['disconnected', 'Can’t reach Mainframe Cloud', NOT_YET],
   ['ended', 'James no longer shares this session with you.', null],
+  ['changed', 'James’s session no longer holds the conversation that was shared with you', null],
   ['removed', 'You no longer have access', null],
 ])('hides the title and the conversation when %s, and says why', (status, text, fork) => {
   const { send } = open();

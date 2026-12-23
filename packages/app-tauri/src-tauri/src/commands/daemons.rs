@@ -29,7 +29,7 @@ pub struct DaemonMeta {
 
 /// Resolves the registry file path.
 ///
-/// Precedence (mirrors `auth.rs::resolve_config_path`):
+/// Precedence (mirrors `auth.rs::data_dir`):
 ///   1. `data_dir` argument
 ///   2. `MAINFRAME_DATA_DIR` env var
 ///   3. `~/.mainframe` (with `/tmp` fallback when `$HOME` is absent)

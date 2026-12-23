@@ -16,9 +16,11 @@ import { fieldText, findField, pressKey, typeInto } from '@/features/chat/compos
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { ApiRequestError } from '@/lib/api/http';
 import { projectBots } from '@/lib/api/project-bots';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { resetBotDirectories } from '../../bot-directory';
 import { BotWorkspace } from '../../BotWorkspace';
+import { attentionSession } from '../consult-chats';
 import { useExchangeAnchors } from '../exchange-anchors';
 
 vi.mock('@/lib/api/project-bots', () => ({
@@ -87,6 +89,7 @@ it('asks from an ordinary session, sending only the question, and shows it in th
   expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('@Finch Which date is right?');
   expect(fieldText(field)).toBe('');
   expect(screen.queryByTestId('consult-reload')).toBeNull();
+  expect(attentionSession(getActiveDaemon().id, 'answer-1')).toBe('ordinary');
 });
 
 it('starts the session first when the question comes from a draft, then asks from its new chat', async () => {

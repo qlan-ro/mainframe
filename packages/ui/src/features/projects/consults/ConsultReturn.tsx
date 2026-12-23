@@ -18,7 +18,7 @@ export function ConsultReturn({ conversation }: { conversation: string }) {
       mfToast.error('Couldn’t return to Home', { description: error instanceof Error ? error.message : undefined }),
     );
   return (
-    <div className="flex items-center gap-2 border-b border-border px-4 py-1.5 text-meta text-muted-foreground">
+    <div className="flex items-center gap-2 px-4 py-1.5 text-meta text-muted-foreground">
       <span className="min-w-0 truncate">Private consult asked from Home on {workerLabel(home.workerId)}</span>
       <Button data-testid="consult-return" variant="link" size="xs" className="h-auto p-0" onClick={() => void back()}>
         <CornerUpLeft />

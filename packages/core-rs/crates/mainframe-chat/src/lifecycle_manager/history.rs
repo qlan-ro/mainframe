@@ -1,12 +1,12 @@
+use crate::message_cache::SharedHistory;
 use mainframe_adapter_api::AdapterSession;
-use mainframe_types::chat::ChatMessage;
 use mainframe_types::sync::LockExt as _;
 
 pub(super) async fn load_session_history(
     chat_id: &str,
     session: &dyn AdapterSession,
     shared: &crate::chat_manager::ChatShared,
-) -> Option<(Vec<ChatMessage>, usize)> {
+) -> Option<(SharedHistory, usize)> {
     if let Some(history) = current_history_in_memory(chat_id, session, shared).await {
         tracing::debug!(chat_id, "reused the validated history in memory");
         return Some((history, 0));
@@ -30,7 +30,7 @@ async fn current_history_in_memory(
     chat_id: &str,
     session: &dyn AdapterSession,
     shared: &crate::chat_manager::ChatShared,
-) -> Option<Vec<ChatMessage>> {
+) -> Option<SharedHistory> {
     let validation = shared.history_cache.validation(chat_id)?;
     let cached = {
         let messages = shared.messages.lock_recover();
@@ -38,7 +38,7 @@ async fn current_history_in_memory(
         {
             return None;
         }
-        messages.get(chat_id)?.clone()
+        messages.shared(chat_id)?
     };
     let context = shared.history_context(chat_id);
     if !crate::history_cache::HistorySnapshotCache::validate(
@@ -59,14 +59,15 @@ async fn current_history_in_memory(
 pub(super) fn restore_history(
     cache: &mut crate::message_cache::MessageCache,
     chat_id: &str,
-    incoming: Vec<ChatMessage>,
-) -> (Vec<ChatMessage>, bool) {
-    if cache.get(chat_id) == Some(&incoming) {
+    incoming: impl Into<SharedHistory>,
+) -> (SharedHistory, bool) {
+    let incoming = incoming.into();
+    if cache.get(chat_id) == Some(incoming.as_ref()) {
         return (incoming, false);
     }
-    let previous = cache.get(chat_id).cloned();
+    let previous = cache.shared(chat_id);
     cache.set(chat_id, incoming);
-    let restored = cache.get(chat_id).cloned().unwrap_or_default();
+    let restored = cache.shared(chat_id).unwrap_or_default();
     let changed = previous.as_ref() != Some(&restored);
     (restored, changed)
 }

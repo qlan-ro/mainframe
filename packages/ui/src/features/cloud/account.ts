@@ -8,6 +8,7 @@ import {
 } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
 import { clearKnownCloud, forgetOtherAccounts, KNOWN_KEY, reloadKnownCloud } from './known';
+import { forgetNotices } from './notices';
 import { relayDevice } from './relay-device';
 import { createSession, fromGrant } from './session';
 import { loadSession, replaceSession, type StoredSession } from './session-store';
@@ -39,8 +40,10 @@ function endSession() {
 }
 
 function forgetSession(origin: string | undefined) {
+  const profileId = useCloudAccount.getState().account?.profile.id;
   endSession();
   clearKnownCloud();
+  if (profileId) forgetNotices(profileId);
   if (origin) void replaceSession(origin, null);
 }
 

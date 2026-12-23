@@ -6,10 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => ({
   projectId: 'proj-1' as string | undefined,
   api: { listTodos: vi.fn(), createTodo: vi.fn(), uploadAttachment: vi.fn() },
-  toastError: vi.fn(),
 }));
 vi.mock('@/lib/api/todos', () => fake.api);
-vi.mock('@/lib/toast', () => ({ mfToast: { error: fake.toastError } }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: fake.projectId }),
 }));
@@ -103,10 +101,20 @@ describe('TasksSection — adding a task', () => {
     });
   });
 
+  it('says under the row why it failed, keeps the title, and forgets the failure on the next edit', async () => {
+    mount();
+    fake.api.createTodo.mockRejectedValue(new Error('Not found'));
+    enter('Ship the panel');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t create the task: Not found');
+    expect(input()).toHaveValue('Ship the panel');
+    fireEvent.change(input(), { target: { value: 'Ship the panels' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('uploads the images pasted into it, which can be discarded before', async () => {
     mount();
     paste('notes.pdf', 'application/pdf');
-    await waitFor(() => expect(fake.toastError).toHaveBeenCalledWith('Attachment not added', expect.anything()));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Attachment not added\. Only image files/);
     expect(chip()).toBeNull();
     paste('gone.png');
     await waitFor(() => expect(chip()).toHaveTextContent(/^1 attachment$/));

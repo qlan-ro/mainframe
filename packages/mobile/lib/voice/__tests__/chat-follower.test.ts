@@ -140,6 +140,17 @@ describe('a lost line', () => {
     worker.emit(agent('a3', 'Three.'));
     expect(said).toEqual(['One.', 'Two, complete.', 'Three.']);
   });
+
+  it('takes the chat again when a resync comes while it is reconnecting', async () => {
+    const { said, target } = await listen();
+    await target.send('Go on', 'k1');
+    worker.emit(agent('a1', 'One.'));
+    worker.beforeReply = () => worker.resync();
+    worker.hangUp();
+    await pass(2_000);
+    worker.emit(agent('a2', 'Two.'), state('idle'));
+    expect(said).toEqual(['One.', 'Two.']);
+  });
 });
 
 it('reports an approval while it is open and leaves the answer to the screen', async () => {
@@ -193,6 +204,24 @@ describe('leaving', () => {
     expect(await sent).toEqual({ kind: 'sent' });
     expect(worker.prompts).toMatchObject([{ idempotencyKey: 'k1' }]);
     expect(worker.lines).toEqual([]);
+  });
+
+  it.each<[string, () => void, string]>([
+    ['is taken', () => worker.release(), 'sent'],
+    ['loses its worker', () => worker.hangUp(), 'uncertain'],
+  ])('stays on the line for a queued message until it %s, then hangs up', async (_, settleIt, kind) => {
+    const { target, hangUp } = await listen();
+    worker.busy = true;
+    const sent = target.send('And then deploy', 'k1');
+    await pass();
+    hangUp();
+    await pass(10_000);
+    expect(worker.lines).toHaveLength(1);
+    settleIt();
+    expect(await sent).toEqual({ kind });
+    await pass(10_000);
+    expect(worker.lines).toEqual([]);
+    expect(worker.dialled).toHaveLength(1);
   });
 
   it('stops the agent only when asked', async () => {

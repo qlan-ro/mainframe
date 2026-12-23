@@ -3,7 +3,7 @@
  * setLastDaemonId on every switch). No-op when the last daemon is local, already
  * active, or not (yet) in the registry. The switch reuses the normal path
  * (registry.switchTo → keyed remount + reconnect); an unreachable remote surfaces
- * the usual unreachable overlay + switch-to-local.
+ * the usual offline state over the open session + switch-to-local.
  */
 import { mfToast } from '@/lib/toast';
 import { useEffect } from 'react';

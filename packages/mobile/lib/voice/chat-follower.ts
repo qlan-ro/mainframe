@@ -55,6 +55,10 @@ export class ChatFollower implements VoiceChatSource {
   private live = false;
   /** Frames of a resume under way: only its reply says whether they are news or the whole history. */
   private resuming: SessionUpdate[] | null = null;
+  /** The daemon asked for another resume. One that is under way may have been answered before that. */
+  private stale = false;
+  /** Sends without an answer. The line stays open for them after voice has left. */
+  private unanswered = 0;
   private running = false;
   private waiting = false;
   private readonly listeners = new Set<() => void>();
@@ -94,20 +98,39 @@ export class ChatFollower implements VoiceChatSource {
     this.reattach();
     return () => {
       this.listeners.delete(listener);
-      if (this.listeners.size === 0) this.disconnect();
+      this.leaveWhenDone();
     };
   }
 
   async submit(text: string, key: string): Promise<PromptSubmission> {
+    this.unanswered++;
+    try {
+      const submission = await this.write(text, key);
+      void submission.outcome.then(() => this.answered());
+      return submission;
+    } catch (error) {
+      this.answered();
+      throw error;
+    }
+  }
+
+  private async write(text: string, key: string): Promise<PromptSubmission> {
     const client = await this.attach().catch(() => {
       throw new NotSentError('The worker could not be reached.');
     });
-    const submission = this.submissions.submit({
+    return this.submissions.submit({
       ...promptRequest(this.chatId, text, {}, client.prompts.extensions, key),
       idempotencyKey: key,
     });
-    void submission.outcome.then(() => this.listeners.size === 0 && this.disconnect());
-    return submission;
+  }
+
+  private answered(): void {
+    this.unanswered--;
+    this.leaveWhenDone();
+  }
+
+  private leaveWhenDone(): void {
+    if (this.listeners.size === 0 && this.unanswered === 0) this.disconnect();
   }
 
   async stop(): Promise<void> {
@@ -177,7 +200,7 @@ export class ChatFollower implements VoiceChatSource {
     // The daemon's view changed under this line, which may stay silent until it is resumed.
     client.onResync((sessionId) => {
       if (!mine(sessionId)) return;
-      this.cursor.clearDurableCursor();
+      this.stale = true;
       if (!this.resuming) this.resume(client).catch(() => this.renew(client));
     });
     client.onGap(() => this.renew(client));
@@ -190,8 +213,16 @@ export class ChatFollower implements VoiceChatSource {
     if (this.listeners.size > 0) this.reattach();
   }
 
-  /** Only a resume that asks for history is given a cursor, so the first one asks for the least there is. */
   private async resume(client: AcpFacadeClient): Promise<void> {
+    do {
+      if (this.stale) this.cursor.clearDurableCursor();
+      this.stale = false;
+      await this.resumeOnce(client);
+    } while (this.stale);
+  }
+
+  /** Only a resume that asks for history is given a cursor, so the first one asks for the least there is. */
+  private async resumeOnce(client: AcpFacadeClient): Promise<void> {
     const durable = this.cursor.getDurableCursor();
     const replayFrom: ReplayCursor = durable ? { type: REVISION_REPLAY_CURSOR, ...durable } : { type: 'start' };
     this.resuming = [];

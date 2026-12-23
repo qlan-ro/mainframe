@@ -9,6 +9,7 @@ const { chromium } = createRequire(path.join(REPO, 'packages/e2e/package.json'))
 const person = PEOPLE.find(({ key }) => key === process.argv[2]);
 /** The newest headless Chromium Playwright has on this Mac, so a run needs no download after a Playwright update. */
 function installedChromium() {
+  if (process.env.MF_LIVE_CHROMIUM) return process.env.MF_LIVE_CHROMIUM;
   const cache = path.join(homedir(), 'Library/Caches/ms-playwright');
   const newest = readdirSync(cache)
     .filter((name) => name.startsWith('chromium_headless_shell-'))

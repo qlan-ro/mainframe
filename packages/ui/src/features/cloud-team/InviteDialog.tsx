@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import type { CloudApi, CloudInvitation, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { formatCloudError, formatDateTime } from './cloud-errors';
+import { ExistingSetup, shareable, type ProjectSetup } from './ExistingSetup';
 import { InviteAccess } from './InviteAccess';
 import { useMounted } from './use-team';
 
@@ -24,15 +25,20 @@ interface InviteDialogProps {
   api: CloudApi | null;
   local: { id: string; name: string };
   project: CloudProject | null;
+  /** What the project has from before it is shared. */
+  setup?: ProjectSetup;
   onPromoted: (project: CloudProject) => void;
   onCreated: () => void;
 }
 
-function useCreateLink({ api, local, project, onPromoted, onCreated }: InviteDialogProps) {
+function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: InviteDialogProps) {
   const [promoted, setPromoted] = useState<CloudProject | null>(null);
   const [link, setLink] = useState<CreatedInvitation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [included, include] = useState(true);
+  /** Chosen before the project moved, and not shared yet. */
+  const pending = useRef('');
   const mounted = useMounted();
   const target = project ?? promoted;
 
@@ -43,11 +49,14 @@ function useCreateLink({ api, local, project, onPromoted, onCreated }: InviteDia
     try {
       let shared = target;
       if (!shared) {
+        pending.current = setup && included && shareable(setup) ? setup.instructions : '';
         shared = await api.promote({ id: local.id, name: local.name });
         if (!mounted.current) return;
         setPromoted(shared);
         onPromoted(shared);
       }
+      if (pending.current) await setup?.share(shared, pending.current);
+      pending.current = '';
       const created = await api.invite(shared.id);
       if (!mounted.current) return;
       setLink(created);
@@ -60,16 +69,53 @@ function useCreateLink({ api, local, project, onPromoted, onCreated }: InviteDia
   }
 
   function reset() {
+    pending.current = '';
     setLink(null);
     setError('');
   }
 
-  return { target, link, busy, error, create, reset };
+  return { target, link, busy, error, included, include, create, reset };
+}
+
+interface InviteActionsProps {
+  made: boolean;
+  busy: boolean;
+  ready: boolean;
+  action: string;
+  create: () => void;
+  close: () => void;
+}
+
+function InviteActions({ made, busy, ready, action, create, close }: InviteActionsProps) {
+  return (
+    <DialogFooter>
+      {made ? (
+        <Button type="button" onClick={close} data-testid="cloud-team-invite-done">
+          Done
+        </Button>
+      ) : (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={close}
+            data-testid="cloud-team-invite-cancel"
+          >
+            Cancel
+          </Button>
+          <Button type="button" disabled={busy || !ready} onClick={create} data-testid="cloud-team-invite-create">
+            {busy ? 'Creating…' : action}
+          </Button>
+        </>
+      )}
+    </DialogFooter>
+  );
 }
 
 export function InviteDialog(props: InviteDialogProps) {
-  const { open, onOpenChange, api, local } = props;
-  const { target, link, busy, error, create, reset } = useCreateLink(props);
+  const { open, onOpenChange, api, local, setup } = props;
+  const { target, link, busy, error, included, include, create, reset } = useCreateLink(props);
 
   function change(next: boolean) {
     if (busy) return;
@@ -86,39 +132,26 @@ export function InviteDialog(props: InviteDialogProps) {
             {link ? 'Send this link directly to one person.' : 'Check what the person can see once they join.'}
           </DialogDescription>
         </DialogHeader>
-        {link ? <LinkReady link={link} /> : <InviteAccess project={target ?? local} first={!target} />}
+        {link ? (
+          <LinkReady link={link} />
+        ) : (
+          <InviteAccess project={target ?? local} first={!target}>
+            {!target && setup && <ExistingSetup setup={setup} included={included} disabled={busy} include={include} />}
+          </InviteAccess>
+        )}
         {error && (
           <p role="alert" className="text-sm text-fail" data-testid="cloud-team-invite-error">
             {error}
           </p>
         )}
-        <DialogFooter>
-          {link ? (
-            <Button type="button" onClick={() => change(false)} data-testid="cloud-team-invite-done">
-              Done
-            </Button>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => change(false)}
-                data-testid="cloud-team-invite-cancel"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={busy || !api}
-                onClick={() => void create()}
-                data-testid="cloud-team-invite-create"
-              >
-                {busy ? 'Creating…' : target ? 'Create link' : 'Move to Cloud and create link'}
-              </Button>
-            </>
-          )}
-        </DialogFooter>
+        <InviteActions
+          made={!!link}
+          busy={busy}
+          ready={!!api}
+          action={target ? 'Create link' : 'Move to Cloud and create link'}
+          create={() => void create()}
+          close={() => change(false)}
+        />
       </DialogContent>
     </Dialog>
   );

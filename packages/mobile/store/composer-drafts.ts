@@ -57,6 +57,17 @@ export function clearSentDraft(key: string, sent: ComposerDraft) {
   }));
 }
 
+/** A new session got its chat: what is still unsent goes along. A draft whose own send is out stays with that send. */
+export function carryDraft(from: string, to: string) {
+  const rest = useComposerDrafts.getState().drafts[from];
+  if (!rest || isDraftSending(from)) return;
+  updateDraft(from, () => EMPTY);
+  updateDraft(to, ({ text, images }) => ({
+    text: [text, rest.text].filter(Boolean).join('\n\n'),
+    images: [...images, ...rest.images],
+  }));
+}
+
 export const useDraftSending = (key: string) => useComposerDrafts((s) => s.sending[key] === true);
 export const isDraftSending = (key: string) => useComposerDrafts.getState().sending[key] === true;
 

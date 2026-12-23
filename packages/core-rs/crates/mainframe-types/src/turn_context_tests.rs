@@ -69,10 +69,45 @@ fn an_ordinary_chat_gets_the_project_instructions_in_the_private_block() {
 }
 
 #[test]
+fn team_instructions_win_on_every_turn_of_an_own_bot_even_when_empty() {
+    for consult in [false, true] {
+        for (team, shown) in [(Some("Cloud rule"), true), (Some(""), false)] {
+            let turn = turn_preamble(Some(bot(consult)), Some(&context(team))).unwrap();
+            assert!(!turn.contains("Stored rule"), "{consult} {team:?}: {turn}");
+            assert_eq!(turn.contains("Project instructions:\nCloud rule"), shown);
+            assert!(turn.contains("Bot instructions:\nReview designs."));
+        }
+        let local = turn_preamble(Some(bot(consult)), Some(&context(None))).unwrap();
+        assert!(local.contains("Project instructions:\nStored rule"));
+    }
+}
+
+#[test]
+fn a_shared_bot_takes_nothing_from_the_sender() {
+    let shared = TurnInstructions {
+        shared: true,
+        personal: None,
+        ..bot(false)
+    };
+    let sent = context(Some("Cloud rule"));
+    assert_eq!(
+        turn_preamble(Some(shared.clone()), Some(&sent)),
+        shared.render()
+    );
+    assert!(!needs_context(Some(&shared), &sent));
+}
+
+#[test]
 fn a_consult_and_an_empty_context_add_no_private_block() {
     let consult = turn_preamble(Some(bot(true)), Some(&context(Some("Cloud rule")))).unwrap();
-    assert!(!consult.contains(OPEN));
-    assert!(consult.contains("Stored rule"));
+    for private in [OPEN, "metric", "Northwind", "navy"] {
+        assert!(!consult.contains(private), "{private}: {consult}");
+    }
+    assert!(needs_context(
+        Some(&bot(true)),
+        &context(Some("Cloud rule"))
+    ));
+    assert!(!needs_context(Some(&bot(true)), &context(None)));
     assert_eq!(turn_preamble(None, Some(&TurnContext::default())), None);
     assert_eq!(turn_preamble(None, None), None);
 }

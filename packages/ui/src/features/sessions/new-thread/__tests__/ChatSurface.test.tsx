@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { Project } from '@qlan-ro/mainframe-types';
 import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
 
 const fake = vi.hoisted(() => ({
@@ -74,8 +75,11 @@ import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { heldConversation } from '@/lib/conversation-focus';
 import { onSurfaceIntent } from '@/store/surface-intents';
+import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
+import { recordWorker, useWorkerSessions } from '../../runtime/worker-sessions';
 import { useNewThreadReady, type DraftInitialization } from '../../runtime/new-thread-ready-store';
 import { leaveColumnGuest } from '../column-guest';
 import { ChatSurface } from '../ChatSurface';
@@ -104,6 +108,7 @@ beforeEach(() => {
   fake.listed = true;
   fake.chatId = null;
   fake.observed = [];
+  useWorkerSessions.setState({ workers: {} });
   unseeded();
   initialization({ status: 'ready' });
   setDraftConfig(DRAFT, { projectId: 'proj-a', adapterId: 'claude' });
@@ -118,6 +123,15 @@ it.each<[string, string[], () => void]>([
   ['a draft still initializing', INITIALIZING, () => initialization({ status: 'initializing' })],
   ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
   ['no projects', ['first-run'], () => (fake.projects = [])],
+  [
+    'no projects here, but one on another worker',
+    NEW_SESSION,
+    () => {
+      fake.projects = [];
+      const projects = [{ id: 'p2', name: 'Docs', path: '/docs' } as Project];
+      recordWorker('studio', { items: [], projects, bots: {}, unread: [] });
+    },
+  ],
   [
     'no projects, and a draft set to "No project"',
     NEW_SESSION,
@@ -233,4 +247,24 @@ it.each([
   expect(screen.queryByTestId(id)).toBeNull();
   expect(thread.closest('[inert]')).toBeNull();
   expect(useFindInChatStore.getState()).toMatchObject({ isOpen: true, query: 'needle' });
+});
+
+it('says the open session’s worker is offline inside the session alone, not over what has the column', () => {
+  const local = getActiveDaemon();
+  setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
+  sentChat();
+  render(
+    <ConnectionStatusProvider value={{ state: 'disconnected', daemonStatus: 'unknown' }}>
+      {surface()}
+    </ConnectionStatusProvider>,
+  );
+  expect(column()).toContainElement(screen.getByTestId('daemon-unreachable'));
+  expect(screen.getByTestId('thread').closest('[inert]')).not.toBeNull();
+  expect(screen.getByTestId('panel').closest('[inert]')).toBeNull();
+
+  act(() => followShare({ localId: 'proj-a', share: makeShare() }));
+  expect(screen.getByTestId('shared')).toBeVisible();
+  expect(screen.getByTestId('daemon-unreachable').closest('[inert]')).not.toBeNull();
+  act(leaveColumnGuest);
+  setActiveDaemon(local);
 });

@@ -30,7 +30,9 @@ impl Stub {
 
     fn reply(&self, body: &Value) -> (StatusCode, Json<Value>) {
         let action = body["action"].as_str().unwrap_or_default().to_owned();
-        self.actions.lock().unwrap().push(action.clone());
+        let reason = body["reason"].as_str().map(|reason| format!(" {reason}"));
+        let recorded = action.clone() + reason.as_deref().unwrap_or_default();
+        self.actions.lock().unwrap().push(recorded);
         if action == "end" {
             let outage = self
                 .outages
@@ -123,11 +125,15 @@ impl Worker {
     }
 
     async fn anchor(&self) -> String {
+        self.anchor_of(1).await
+    }
+
+    async fn anchor_of(&self, rows: usize) -> String {
         let manager = &self.ctx.chat.chat_manager;
         let chat = manager.try_get_chat(&self.chat).unwrap().unwrap();
         let messages = manager.try_get_messages(&self.chat, false).await.unwrap();
         let reviewed = frame::assemble(&chat, &messages, false, None).unwrap();
-        reviewed.anchor(1).unwrap()
+        reviewed.anchor(rows).unwrap()
     }
 
     async fn share(&self, endpoint: &str, prefix: Option<&str>) -> Source {
@@ -269,7 +275,13 @@ async fn a_share_ends_before_any_poll_once_its_session_cannot_be_shared() {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(stub.actions(), ["end"], "{case}");
+        let changed = case == "rewritten history";
+        let end = if changed {
+            "end history_changed"
+        } else {
+            "end"
+        };
+        assert_eq!(stub.actions(), [end], "{case}");
         assert_eq!(w.rows().await, (0, 0), "{case}");
     }
 }

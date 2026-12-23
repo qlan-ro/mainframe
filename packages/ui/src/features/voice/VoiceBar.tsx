@@ -1,6 +1,4 @@
 import { Button } from '@/components/ui/button';
-import { openSessionById } from '@/lib/session-nav';
-import { useUiPrefs } from '@/store/ui-prefs';
 import { MuteButton } from './VoiceControls';
 import { UnconfirmedWords } from './UnconfirmedWords';
 import { endVoice, useVoiceSnapshot, useVoiceUi } from './voice-session';
@@ -17,9 +15,7 @@ export function VoiceBar() {
   if (shown || !subject || (!on && snapshot.unconfirmed.length === 0)) return null;
   const open = () => {
     useVoiceUi.setState({ focus: 'panel' });
-    // Opening the session that is current already changes nothing, so the view comes back here.
-    useUiPrefs.getState().setSidebarView('chats');
-    openSessionById(subject.controller.getDaemonId());
+    subject.open();
   };
   return (
     <section

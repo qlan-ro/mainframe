@@ -75,7 +75,6 @@ export async function getDaemonStatus(): Promise<string> {
   return invoke<string>('get_daemon_status');
 }
 
-/**
 /** The bearer token of the local daemon's voice routes. Null in browser dev mode, where voice has no access. */
 export async function getLocalVoiceToken(): Promise<string | null> {
   if (!IS_TAURI) return null;

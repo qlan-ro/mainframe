@@ -19,6 +19,7 @@ Copy the Cloud entries from [`.env.example`](../../.env.example) to `.env` next 
 | `MAINFRAME_CLOUD_ORIGINS` | Exact desktop webview origins allowed by CORS, separated by commas. Released builds use `tauri://localhost` on macOS and Linux and `http://tauri.localhost` on Windows. |
 | `MAINFRAME_CLOUD_GITHUB_CLIENT_ID` | Client ID from the OAuth app below |
 | `MAINFRAME_CLOUD_TRUSTED_PROXIES` | Addresses or networks of Traefik, separated by commas |
+| `MAINFRAME_CLOUD_STORAGE_GIB` | Optional: how large the database may grow, in whole GiB. The default is 20. Keep it [well below the size of the volume](#storage-limits). |
 | `MAINFRAME_CLOUD_LOG_LEVEL` | Optional: `error`, `warn` or `info`. Debug output is refused because the HTTP libraries could write tokens. |
 | `CLOUD_PROXY_NETWORK` | Docker network that Traefik uses. The default is `coolify`. |
 | `CLOUD_PROXY_ENTRYPOINT`, `CLOUD_CERT_RESOLVER` | Names from the Traefik configuration. The defaults are `https` and `letsencrypt`, as in Coolify. |
@@ -35,7 +36,7 @@ The image sets these three. Set them yourself when you run the binary without th
 
 At startup the service checks every value and names each variable that is missing or unsafe. The public URL must use https unless its host is loopback. An https public URL needs a trusted proxy, also when the service listens on loopback. So does a listener on other addresses. Only one process can use a database file at a time.
 
-Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from the container to `github.com` and `api.github.com`.
+Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Set `VITE_MAINFRAME_WORKER_DOMAIN` in the environment of the whole desktop build. The Tauri shell also reads it, to allow page previews from project workspaces, and it does not read Vite’s `.env` files. Allow outbound HTTPS from the container to `github.com` and `api.github.com`.
 
 ### Trusted proxy and request limits
 
@@ -180,7 +181,7 @@ CPU is the limit, not memory. An open share costs about one access check per sec
 Use `createCloudAuthApi` from client-core. Use a transport without a bearer token for device authorization, polling and refresh. See [GitHub's device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow).
 
 1. POST `/v1/auth/device`. Show `userCode` and open `verificationUri` in the system browser. Keep the opaque Cloud `deviceCode` private.
-2. Wait `interval` seconds, then POST `/v1/auth/token` with `{deviceCode}`. Repeat after `authorization_pending`. Add five seconds to the interval on `slow_down`. Stop on cancellation, `access_denied`, `expired_token` or after `expiresIn` seconds. Provider failures return 503 and leave existing Cloud sessions intact. After a 503 or a dropped connection, keep polling with the same `deviceCode` until it expires. A poll sent while another one is running returns `authorization_pending`. After a dropped connection this can last 25 seconds.
+2. Wait `interval` seconds, then POST `/v1/auth/token` with `{deviceCode}`. Repeat after `authorization_pending`. Add five seconds to the interval on `slow_down`. Stop on cancellation, `access_denied`, `expired_token` or after `expiresIn` seconds. Provider failures return 503 and leave existing Cloud sessions intact. After a 503 or a dropped connection, keep polling with the same `deviceCode` until it expires. A poll sent while another one is running returns `authorization_pending`. After a dropped connection this can last 25 seconds. If the final answer got lost, the same `deviceCode` returns new tokens for the same session for 60 seconds, as long as nobody used the first ones. After that it returns `expired_token`.
 3. Success returns `{accessToken,refreshToken,expiresIn,refreshExpiresIn}`. Lifetimes are in seconds. Send the access token as a bearer token for member requests. Keep it in memory. Store the refresh token in the system keychain or mobile secure storage.
 4. Before access expires, POST `/v1/auth/refresh` with `{refreshToken}`. Serialize refreshes per device and replace both credentials together. Access lasts up to 15 minutes. Rotation preserves the original 90-day deadline. Replaying a spent refresh token revokes that device's session, including its newest credentials, except as described under [Lost refresh answers](#lost-refresh-answers).
 5. With a valid access token, POST `/v1/auth/sign-out` for this device or `/v1/auth/sign-out-everywhere` for the whole account. Clear local credentials and abort that account's requests. Personal worker pairings stay independent.
@@ -243,7 +244,7 @@ The proof works on the daemon that created the invitation. A share served by ano
 
 GET `/v1/projects/{id}/invitations` lists pending invitations without links. DELETE `/v1/projects/{id}/invitations/{invitationId}` withdraws one. The service limits preview, accept and decline to 20 attempts per account per minute.
 
-Only the accepting membership can repeat acceptance. Leaving and rejoining never restores access through a used link. When the owner removes someone, every pending link in the project is revoked. When someone leaves, only the links they created are revoked. A link created before the caller’s last membership in that project ended returns 410 `membership_ended`. The owner can create a new link to invite them back.
+Only the accepting membership can repeat acceptance. While that membership is live, preview also answers that person again, so a retry after a lost answer finishes the join. Leaving and rejoining never restores access through a used link. When the owner removes someone, every pending link in the project is revoked. When someone leaves, only the links they created are revoked. A link created before the caller’s last membership in that project ended returns 410 `membership_ended`. The owner can create a new link to invite them back.
 
 Cloud schema 12 removed email invitations, 13 added sessions and 14 added hand-off expiry. Schema 15 adds device keys. Schema 16 adds the proofs and revokes pending links. Send those invitations again.
 
@@ -273,6 +274,25 @@ Both workers must be online. The signed-in devices talk to Cloud and pass each o
 - A share stream may carry 8 MiB at once and then 2 MiB per second. Cloud slows it down above that. A hand-off stream closes after 51,000,000 bytes in both directions together.
 - Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. Each ticket pool separately allows 64 per account, 512 per project and 16,384 across the service. A full pool returns 429.
 
+### Storage limits
+
+These keep one account from filling the disk that everyone shares. Cloud schema 22 keeps the totals.
+
+| What | Limit | Code |
+| --- | --- | --- |
+| Projects one account owns | 50 | 409 `project_limit` |
+| Artifact versions in one project | 2 GiB | 413 `project_storage_full` |
+| Artifact versions in all projects one account owns | 5 GiB | 413 `owner_storage_full` |
+| Tasks, comments, instructions, templates, bots, shares, hand-offs, invitations and similar records in one project | 100 MiB | 413 `project_records_full` |
+| The whole database | `MAINFRAME_CLOUD_STORAGE_GIB`, 20 GiB by default | 413 `service_storage_full` |
+
+- **What counts.** The size as stored, so an artifact takes about a third more than its files, plus 512 bytes per row. Archived artifacts and ended shares count too. Artifacts count for the project’s owner, whoever published them.
+- **Making room.** Deleting a project frees everything in it at once. Single artifacts and tasks can’t be deleted. A transfer is refused when it would take the next owner over a limit.
+- **When something is full.** Reading, signing in, finishing tasks, ending shares and removing members still work. A retry of a request that already succeeded does too.
+- **The volume.** It also holds the write-ahead log and, by default, the backups. Each backup can be as large as the database, so `--keep 14` needs room for 15 more copies. Move backups elsewhere and keep fewer if the volume is small. The database file doesn’t shrink after a deletion, but Cloud reuses the space.
+
+An account keeps its 100 newest sessions. A further sign-in ends the oldest one.
+
 ## Desktop refresh
 
 GET `/v1/workspace` reads the verified member’s projects and shared issues in one transaction. The desktop refreshes after a change, on focus, on reconnect and every 15 seconds while visible. A failed refresh hides shared content until access can be checked again. When Cloud can't be reached, the last known project and member names stay readable, marked as offline, and nothing can change. That saved copy never grants access, and sign-out deletes it.
@@ -290,7 +310,7 @@ type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, it
 ```
 
 - **Polling.** Send the `revision` of the snapshot you hold. While nothing in it changed and you have read every notice, the answer is `unchanged` and Cloud reads no issues.
-- **Notices.** Send the last `noticesCursor` as `since` and store the new one for that account on the device. Without `since` there are no notices, so a new device starts with the current cursor and no backlog. Up to 100 arrive at once, oldest first. The next request continues from the returned cursor.
+- **Notices.** Send the last `noticesCursor` as `since` and store the new one for that account on the device. Without `since` there are no notices, so a new device starts with the current cursor and no backlog. Up to 100 arrive at once, oldest first. The next request continues from the returned cursor. Numbers count only this person's notices, so they say nothing about projects the person can't see.
 - **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
 - **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. Getting access to a project worker creates no notice for sessions shared there earlier.
 
@@ -298,7 +318,11 @@ Cloud schema 19 stores notices for 30 days.
 
 ## Instructions and knowledge
 
-Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions.
+Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions by itself. The desktop shows them when the owner first shares the project and saves them as revision 1 unless the owner leaves them out. Notes and memory from before stay on the device and still go to that person's own bots.
+
+**Which instructions a bot follows.** In a shared project the team instructions win, also while they are empty. The instructions stored on a worker apply only to a project that isn't shared. This covers every turn of a person's own bots: Home, a specialist's conversation, a consult, an approved proposal and a hand-off from My Work. The worker holds no Cloud account and can't tell whether a project is shared, so the client says so. For a shared project it sends `projectInstructions` with every turn and consult, as an empty string when the team has saved none. Without that field the worker uses its stored instructions. They stay stored, unread, and apply again once access to the shared project has ended.
+
+My instructions, memory and private notes are separate. They reach only the person's own bots, and never a consult or a shared bot. A shared bot gets the team instructions from Cloud.
 
 A member can add a single line of up to 500 characters at `POST /v1/projects/{id}/knowledge/entries`. The author or owner may delete it. Author identity and retry IDs belong to one membership. Rejoining creates a fresh membership and does not restore author privileges. The owner can still remove older entries. Keep private prompts, memory and draft contents out of this API.
 
@@ -368,7 +392,21 @@ Set `MAINFRAME_BRANCH_CLOUD_URL` on a worker to the same trusted Cloud service u
 
 The owner reviews the worker's projection and chooses the audience. After creating the grant the desktop requests a credential from `POST /v1/projects/{id}/shares/{share}/source` and passes it to the worker with the reviewed revision. Cloud keeps only a digest. The worker verifies the grant and the revision before recording the binding. While the grant is active the worker refuses to move the session.
 
-After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
+After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream [a different one](#when-the-history-reads-differently) under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
+
+### When the history reads differently
+
+After a restart the worker reads a session from the provider's own records. They can hold the same conversation in another form. These differences keep the share:
+
+- Other message IDs, spacing, or one text where there were two.
+- A steered prompt at another place in its turn.
+- A tool call, or a reply that was stopped or failed, that the provider didn't keep.
+- An attached file or command as tags, or an image whose file is gone. Viewers never see the tags.
+- A missing slash command that the provider ran itself.
+
+The worker stores hashes of the reviewed prompts and finished replies. The session must still open with the same prompts in the same order, and every finished reply must still be there in order. A rewind, an edited prompt or a reply from another branch ends the share.
+
+When the share ends for this reason the worker sends `{action:"end",reason:"history_changed"}`. People in its audience then get 410 `share_history_changed` from GET `/v1/projects/{id}/shares/{share_id}`, and the app says that the conversation changed. Everyone else gets 404. Worker schema 79 keeps the reason through a restart.
 
 ### Forks after access ends
 
@@ -410,6 +448,7 @@ The routes are under `/v1/projects/{id}/shared-bots`. Only the current project o
 
 - **Revision.** A bot starts at `revision` 1. An edit or removal based on an older one returns 409 `stale_revision` and saves nothing. Editing a removed bot returns 409 `bot_removed`.
 - **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience.
+- **Earlier conversations.** Whoever joins the audience can read every conversation with the bot, including those from before they joined, so the client says so before the owner saves and in the bot's message box.
 - **Next turn.** The worker reads name, instructions, model and audience from Cloud with every message, so an edit applies to the next turn of open conversations too. A running turn keeps what it started with. `model: null` means the worker's default for that provider.
 - **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish, and its author can stop it or answer its requests. Keep the bot's environment while people need its conversations.
 
@@ -419,7 +458,7 @@ The template a bot came from doesn't change with it. Provider and skills are fix
 
 GET `/v1/projects/{id}/settings` returns `{sharedBotVoice,revision}` to every member. The project owner sends PUT with the same shape and the revision they read. A stale one returns 409 `stale_revision`.
 
-`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. Cloud schema 21 adds it.
+`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. The desktop and phone apps ask at the start of a session and before each message, so turning it off takes effect at the next message. Cloud schema 21 adds it.
 
 ## Worker drafts and publication
 

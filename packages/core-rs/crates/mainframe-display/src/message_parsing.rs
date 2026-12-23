@@ -158,6 +158,12 @@ pub(crate) fn strip_mainframe_command_tags(text: &str) -> String {
 
 const COMMAND_TAG: &str = "<mainframe-command";
 
+/// The name in the envelope a Mainframe command goes out in.
+pub(crate) fn mainframe_command_name(text: &str) -> Option<String> {
+    let attrs = text.strip_prefix(COMMAND_TAG)?.strip_prefix(" name=\"")?;
+    attrs.split_once('"').map(|(name, _)| decode_xml_attr(name))
+}
+
 fn capture_mainframe_response(text: &str) -> Option<&str> {
     const TAG: &str = "<mainframe-command-response";
     const CLOSE: &str = "</mainframe-command-response>";

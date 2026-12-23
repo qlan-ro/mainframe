@@ -82,11 +82,7 @@ function EditorBody({ editor, issues }: { editor: Editor; issues: ValidationIssu
       <EditorHeading draft={draft} updateDraft={updateDraft} />
 
       <div className="mb-[24px]">
-        <AutomationProjectPicker
-          projects={editor.projects}
-          value={editor.projectId}
-          onChange={editor.setProjectId}
-        />
+        <AutomationProjectPicker projects={editor.projects} value={editor.projectId} onChange={editor.setProjectId} />
       </div>
 
       <EditorSection index={1} label="When" hint={triggers.length === 0 ? 'What kicks it off' : undefined}>

@@ -1,9 +1,21 @@
 import type { Speech } from '@qlan-ro/mainframe-client-core/voice/ports';
+import { useVoicePrefs } from '../voice-prefs';
 
 /** Without an installed voice the browser reports nothing at all, neither a start nor an error. */
 const START_WAIT_MS = 5_000;
 
-/** The computer's own voice, in the language of the system. */
+function utteranceOf(text: string): SpeechSynthesisUtterance {
+  const { voice, rate } = useVoicePrefs.getState();
+  const utterance = new SpeechSynthesisUtterance(text);
+  const chosen = voice ? speechSynthesis.getVoices().find(({ voiceURI }) => voiceURI === voice) : undefined;
+  // Without a voice of its own, or when the chosen one was removed, the system picks one for its language.
+  if (chosen) utterance.voice = chosen;
+  utterance.lang = chosen?.lang ?? navigator.language;
+  utterance.rate = rate;
+  return utterance;
+}
+
+/** The computer's own voice, as the person set it up. */
 export class SystemSpeech implements Speech {
   /** Also keeps the utterance alive: a browser may collect one that only it refers to, and never end it. */
   private current: { readonly utterance: SpeechSynthesisUtterance; readonly done: () => void } | null = null;
@@ -12,8 +24,7 @@ export class SystemSpeech implements Speech {
     this.stop();
     return new Promise((resolve, reject) => {
       if (typeof speechSynthesis === 'undefined') return reject(new Error('This computer has no system voice.'));
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = navigator.language;
+      const utterance = utteranceOf(text);
       const settle = (finish: () => void) => {
         clearTimeout(timer);
         if (this.current?.utterance === utterance) this.current = null;

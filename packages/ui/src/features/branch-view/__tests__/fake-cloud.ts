@@ -52,6 +52,16 @@ export function fakeCloud(existing: Stored[] = []) {
     return ok(null);
   };
 
+  function sharing() {
+    const sourceId = worker.published[worker.published.length - 1];
+    if (!sourceId) return { state: 'none', checked: true };
+    const share = shares.find((s) => s.sourceId === sourceId && !s.revoked);
+    const { id: shareId, audience, membershipIds, revision } = share ?? {};
+    return share
+      ? { state: 'live', sourceId, share: { shareId, audience, membershipIds, revision }, checked: !down }
+      : { state: 'stopped', sourceId, checked: true };
+  }
+
   async function fetchWorker(url: string, init?: RequestInit) {
     if (url.endsWith('/api/relay/unverified')) return Response.json({ success: true, data: worker.waiting });
     if (url.endsWith('/api/relay/trust')) {
@@ -65,6 +75,7 @@ export function fakeCloud(existing: Stored[] = []) {
       return Response.json({ success: true, data: true });
     }
     if (!url.includes('/branch-sources/')) return Response.json({ success: true, data: null });
+    if (url.endsWith('/status')) return Response.json({ success: true, data: sharing() });
     if (init?.method !== 'POST')
       return Response.json({ success: true, data: makeFrame({ revision: `rev-${++worker.reading}` }) });
     const status = worker.refusals.shift();

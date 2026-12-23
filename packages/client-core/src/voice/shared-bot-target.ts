@@ -2,7 +2,14 @@ import { CloudError } from '../api/cloud';
 import type { BotLink } from '../api/shared-bot-link';
 import type { SessionState } from '../api/shared-bot-poller';
 import type { BotRow, BotSession } from '../api/shared-bot-types';
-import type { SendResult, TargetEvent, VoiceAudience, VoiceReply, VoiceTarget } from './ports';
+import {
+  VoiceNotAllowed,
+  type SendResult,
+  type TargetEvent,
+  type VoiceAudience,
+  type VoiceReply,
+  type VoiceTarget,
+} from './ports';
 
 /** A client's own access to its conversation with one shared bot. */
 export interface VoiceSharedBotSource {
@@ -16,6 +23,8 @@ export interface VoiceSharedBotSource {
   refresh(): void;
   /** The bot's audience as Cloud has it now, not as last shown. */
   audience(): Promise<VoiceAudience>;
+  /** Whether the project allows voice with its shared bots, as Cloud has it now. */
+  allowed(): Promise<boolean>;
 }
 
 interface Asked {
@@ -48,7 +57,6 @@ function repliesAfter({ rows, running }: BotSession, questions: readonly Asked[]
 
 function failure(error: unknown): SendResult {
   if (!(error instanceof CloudError)) return { kind: 'uncertain' };
-  if (error.status === 409) return { kind: 'audience-changed' };
   return { kind: error.status >= 400 && error.status < 500 ? 'returned' : 'uncertain' };
 }
 
@@ -65,26 +73,28 @@ export class SharedBotVoiceTarget implements VoiceTarget {
   }
 
   async audience(): Promise<VoiceAudience> {
+    if (!(await this.source.allowed())) throw new VoiceNotAllowed();
     this.reported = await this.source.audience();
     return this.reported;
   }
 
   async send(text: string, key: string): Promise<SendResult> {
-    this.read();
+    const offline = this.read() === 'offline';
     const { reported, source } = this;
     if (!this.known || !reported) return { kind: 'returned' };
-    try {
-      if ((await source.audience()).revision !== reported.revision) return { kind: 'audience-changed' };
-    } catch {
-      return { kind: 'returned' };
-    }
+    // A message that went out before may have arrived, so only its own attempt can tell.
+    if (offline && !this.wasAsked(key)) return { kind: 'returned' };
+    const refusal = await this.refusal(reported);
+    if (refusal) return refusal;
     this.expect(text, key);
     try {
       await source.link.send({ kind: 'direct', audienceRevision: reported.revision, requestId: key, question: text });
       source.refresh();
       return { kind: 'sent' };
     } catch (error) {
-      return failure(error);
+      // The worker also answers 409 while the bot is busy, and then the audience is still the same.
+      const conflict = error instanceof CloudError && error.status === 409;
+      return (conflict && (await this.refusal(reported))) || failure(error);
     }
   }
 
@@ -98,8 +108,23 @@ export class SharedBotVoiceTarget implements VoiceTarget {
     this.source.refresh();
   }
 
+  private wasAsked(key: string): boolean {
+    return this.asked.some((question) => question.key === key);
+  }
+
+  /** Why nothing may be sent under the audience the person was told of. */
+  private async refusal(reported: VoiceAudience): Promise<SendResult | null> {
+    try {
+      const [allowed, audience] = await Promise.all([this.source.allowed(), this.source.audience()]);
+      if (!allowed) return { kind: 'not-allowed' };
+      return audience.revision === reported.revision ? null : { kind: 'audience-changed' };
+    } catch {
+      return { kind: 'returned' };
+    }
+  }
+
   private expect(text: string, key: string): void {
-    if (this.asked.some((question) => question.key === key)) return;
+    if (this.wasAsked(key)) return;
     this.asked.push({ key, text: text.trim(), from: this.session?.rows.length ?? 0 });
   }
 

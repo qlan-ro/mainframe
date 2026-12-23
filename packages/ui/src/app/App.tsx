@@ -50,7 +50,7 @@ const ToastDetailsHost = lazy(() =>
  *
  * Post-boot disconnect overlay lives here (not in App) so useActiveDaemon() is
  * in scope. It is suppressed when the active daemon is REMOTE — the remote case
- * is owned by WorkerHost's overlay.
+ * is shown by OfflineWorker, over the open session alone.
  */
 function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   const { target } = useActiveDaemon();
@@ -62,7 +62,7 @@ function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   const activePort = urlPort > 0 ? urlPort : fallbackPort;
 
   // Only show the generic reconnect overlay for LOCAL daemon disconnects.
-  // REMOTE disconnects are handled by WorkerHost.
+  // REMOTE disconnects are handled by OfflineWorker.
   const showReconnectOverlay = target.kind === 'local' && state !== 'connected';
 
   // Daemon switch / first port: reset baseline + reseed.

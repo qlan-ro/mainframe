@@ -23,6 +23,8 @@ struct Decision {
     home_chat_id: String,
     /// The message the approved consult's answer belongs under.
     message_id: Option<String>,
+    /// The team instructions the approved consult follows in a shared project.
+    project_instructions: Option<String>,
 }
 
 /// Only the project's current coordinator conversation decides on handoffs.
@@ -87,6 +89,7 @@ async fn approve(
     let Decision {
         home_chat_id: home,
         message_id,
+        project_instructions,
     } = body.0?;
     check_message_id(message_id.as_deref())?;
     let _deciding = ctx.chat.bot_locks.acquire(&format!("handoff:{id}")).await;
@@ -119,6 +122,7 @@ async fn approve(
         message_id,
         draft: None,
         file_reference: None,
+        project_instructions,
     };
     start_consult(&ctx, &project, &found.bot_id, &consult).await?;
     Ok(ok(proposal(&ctx, &project, &id, &home).await?))

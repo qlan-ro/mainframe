@@ -15,6 +15,9 @@ import { SharedBotChatProvider, useSharedBotChat, type SharedBotChat } from './s
 /** Instead of the message box, in a chat the reader can't write in. */
 function ReadAlong() {
   const { bot, mine, starter, ask } = useSharedBotChat();
+  const asked = mine
+    ? `You asked ${bot.name} this from a session.`
+    : `${starter}’s chat with ${bot.name}. You can read along.`;
   return (
     <div
       data-testid="shared-bot-readonly"
@@ -22,20 +25,20 @@ function ReadAlong() {
     >
       <EyeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       <p className="min-w-40 flex-1 wrap-anywhere">
-        {mine
-          ? `You asked ${bot.name} this from a session.`
-          : `${starter}’s chat with ${bot.name}. You can read along.`}
+        {bot.removedAt ? `The project owner removed ${bot.name}. You can still read this conversation.` : asked}
       </p>
-      <Button size="sm" data-testid="shared-bot-ask" className="max-w-full" onClick={ask}>
-        <span className="truncate">Ask {bot.name}</span>
-      </Button>
+      {!bot.removedAt && (
+        <Button size="sm" data-testid="shared-bot-ask" className="max-w-full" onClick={ask}>
+          <span className="truncate">Ask {bot.name}</span>
+        </Button>
+      )}
     </div>
   );
 }
 
 function SharedBotFooter() {
-  const { bot, session, mine, starter, draft, send, stop, decide, review } = useSharedBotChat();
-  const writable = !session || (session.kind === 'direct' && mine);
+  const { bot, session, mine, starter, draft, voice, send, stop, decide, review } = useSharedBotChat();
+  const writable = !bot.removedAt && (!session || (session.kind === 'direct' && mine));
   return (
     <div className="grid min-h-0 grid-cols-1 gap-2 overflow-y-auto">
       {session && (
@@ -45,9 +48,14 @@ function SharedBotFooter() {
         <BotComposer
           draft={draft}
           botName={bot.name}
-          audience={`Everyone with access to ${bot.workerName}`}
+          audience={
+            bot.audience === 'selected'
+              ? `Only the people the owner chose for ${bot.name}`
+              : `Everyone with access to ${bot.workerName}`
+          }
           busy={Boolean(session?.running)}
           send={send}
+          voice={voice}
         />
       ) : (
         <ReadAlong />

@@ -31,6 +31,8 @@ check_restart() {
 
 unit_of() { say "$UNIT_PREFIX-$1.service"; }
 
+# By default systemd stops the whole service when the kernel kills one process for memory,
+# such as an agent's build.
 write_unit() {
   mkdir -p "$UNIT_DIR" || return 1
   cat > "$UNIT_DIR/$(unit_of "$1")" <<UNIT
@@ -44,6 +46,7 @@ StartLimitBurst=10
 ExecStart=/bin/sh $ROOT/run/$1.launch
 Restart=on-failure
 RestartSec=5
+OOMPolicy=continue
 TimeoutStopSec=30
 
 [Install]
@@ -53,6 +56,12 @@ UNIT
 
 enable_unit() {
   write_unit "$1" && user_systemctl daemon-reload && user_systemctl enable "$(unit_of "$1")" >/dev/null
+}
+
+# launched_release <name> <binary>: the release its start file names, which ran last.
+launched_release() {
+  [ -f "$ROOT/run/$1.launch" ] || return 0
+  sed -n "s|^exec .*/releases/\([0-9A-Za-z.+-]*\)/bin/$2' .*|\1|p" "$ROOT/run/$1.launch"
 }
 
 # drop_unit <name> [stop]: otherwise a running process is left alone.

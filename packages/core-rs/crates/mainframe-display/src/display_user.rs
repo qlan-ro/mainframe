@@ -6,6 +6,24 @@ use mainframe_types::display::DisplayContent;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
+/// A prompt in the words the transcript shows, or `None` when it shows none. A
+/// provider's history also holds the tags the message went out with: attached
+/// file paths and the envelope of a command.
+#[must_use]
+pub fn shown_prompt(text: &str) -> Option<String> {
+    let clean = parse_attached_file_path_tags(text).clean_text;
+    if let Some(name) = super::message_parsing::mainframe_command_name(&clean) {
+        return Some(format!("/{name}"));
+    }
+    let mut shown = Vec::new();
+    let decoders = crate::decoders::MainframeDecoders;
+    convert_user_text(text, &None, &mut shown, &mut HashMap::new(), &decoders);
+    shown.into_iter().find_map(|content| match content {
+        DisplayContent::Leaf(LeafContent::Text { text, .. }) => Some(text),
+        _ => None,
+    })
+}
+
 pub(crate) fn convert_user_content(
     content: &[MessageContent],
     decoders: &dyn crate::ToolResultDecoders,

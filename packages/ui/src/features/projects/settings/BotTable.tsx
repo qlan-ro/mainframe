@@ -50,10 +50,15 @@ const WORKER_STATE: Partial<Record<BotRow['state'], ReactNode>> = {
   retired: 'Worker removed',
 };
 
-function RowActions({ row, edit, menu }: { row: BotRow; edit: (row: BotRow) => void; menu?: ReactNode }) {
-  const shared = row.kind === 'shared';
+function RowActions({
+  row,
+  owner,
+  edit,
+  menu,
+}: Pick<BotTableProps, 'owner' | 'edit'> & { row: BotRow; menu?: ReactNode }) {
+  const readOnly = row.kind === 'shared' && !owner;
   const reason = row.state === 'missing' ? `${row.name} is no longer on ${row.worker}.` : row.blocked;
-  const label = shared ? `About ${row.name}` : `Edit ${row.name}`;
+  const label = readOnly ? `About ${row.name}` : `Edit ${row.name}`;
   return (
     <div role="cell" className="relative col-start-2 row-start-1 -mr-2 flex justify-end @2xl/bots:col-start-5">
       {menu}
@@ -67,7 +72,7 @@ function RowActions({ row, edit, menu }: { row: BotRow; edit: (row: BotRow) => v
           className="-my-1.5 text-muted-foreground aria-disabled:opacity-50"
           onClick={() => !reason && edit(row)}
         >
-          {shared ? <InfoIcon /> : <PencilIcon />}
+          {readOnly ? <InfoIcon /> : <PencilIcon />}
         </Button>
       </Hint>
     </div>
@@ -76,12 +81,14 @@ function RowActions({ row, edit, menu }: { row: BotRow; edit: (row: BotRow) => v
 
 interface BotTableProps {
   rows: BotRow[];
+  /** This person owns the shared project, so they edit its shared bots too. */
+  owner: boolean;
   open: (row: BotRow) => void;
   edit: (row: BotRow) => void;
   menu: (row: BotRow) => ReactNode;
 }
 
-function Row({ row, open, edit, menu }: Omit<BotTableProps, 'rows'> & { row: BotRow }) {
+function Row({ row, owner, open, edit, menu }: Omit<BotTableProps, 'rows'> & { row: BotRow }) {
   const Icon = ICONS[row.kind];
   return (
     <div
@@ -111,13 +118,13 @@ function Row({ row, open, edit, menu }: Omit<BotTableProps, 'rows'> & { row: Bot
         <Cell label="Runs on" first={row.worker} second={WORKER_STATE[row.state]} />
         <Cell label="Who can use it" first={row.audience} second={row.everywhere ? 'In all projects' : undefined} />
       </div>
-      <RowActions row={row} edit={edit} menu={menu(row)} />
+      <RowActions row={row} owner={owner} edit={edit} menu={menu(row)} />
     </div>
   );
 }
 
 /** Every bot in the project with its model, worker and audience. A row opens the bot's chat. */
-export function BotTable({ rows, open, edit, menu }: BotTableProps) {
+export function BotTable({ rows, ...actions }: BotTableProps) {
   return (
     <div className="@container/bots">
       <div role="table" aria-label="Bots">
@@ -138,7 +145,7 @@ export function BotTable({ rows, open, edit, menu }: BotTableProps) {
           </span>
         </div>
         {rows.map((row) => (
-          <Row key={row.key} row={row} open={open} edit={edit} menu={menu} />
+          <Row key={row.key} row={row} {...actions} />
         ))}
       </div>
     </div>

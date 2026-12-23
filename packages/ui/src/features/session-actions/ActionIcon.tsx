@@ -17,11 +17,12 @@ interface ActionIconProps {
 /** One title bar action. */
 export function ActionIcon({ label, reason, hint, lit = false, testId, onClick, children }: ActionIconProps) {
   const more = reason ?? hint;
+  const full = more ? `${label.replace(/…$/, '')}. ${more}` : label;
   return (
     <TitleBarButton
       testId={testId}
-      label={more ? `${label.replace(/…$/, '')}. ${more}` : label}
-      hint={more ?? label}
+      label={full}
+      hint={lit ? full : (more ?? label)}
       aria-disabled={reason ? true : undefined}
       data-lit={lit || undefined}
       data-no-drag

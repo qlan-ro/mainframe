@@ -20,6 +20,7 @@ mod cloud;
 mod end;
 mod frame;
 mod health;
+mod history;
 mod relay;
 mod rows;
 mod sender;
@@ -29,7 +30,7 @@ mod viewer;
 pub(crate) use cloud::Cloud;
 pub(crate) use end::end_shares;
 pub(crate) use relay::{device as relay_device, refusal as relay_refusal};
-pub(crate) use rows::project_rows;
+pub(crate) use rows::{Projection, Row, project_rows};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -88,7 +89,7 @@ async fn stop(
             {
                 return Ok(false);
             }
-            branch_sources::end(conn, &source_id, &source.ticket)?;
+            branch_sources::end(conn, &source_id, &source.ticket, None)?;
             Ok(true)
         })
         .await?;

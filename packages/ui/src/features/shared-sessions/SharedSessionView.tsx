@@ -47,7 +47,7 @@ function ForkAction({ follow }: { follow: Follow }) {
 
 function Header({ follow, owner, projectId }: { follow: Follow; owner?: string; projectId: string }) {
   const { frame, absence } = follow;
-  const over = absence === 'ended' || absence === 'removed';
+  const over = absence === 'ended' || absence === 'changed' || absence === 'removed';
   const access = owner ? `Shared by ${owner} · Read-only` : 'Read-only';
   return (
     <GuestHeader

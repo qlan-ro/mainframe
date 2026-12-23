@@ -9,6 +9,7 @@ import { RemoteAccessPane } from './panes/remote-access/RemoteAccessPane';
 import { KeybindingsPane } from './panes/keybindings/KeybindingsPane';
 import { CredentialsPane } from './panes/credentials/CredentialsPane';
 import { ExternalClientsPane } from './panes/external-clients/ExternalClientsPane';
+import { VoicePane } from './panes/voice/VoicePane';
 
 export function SettingsContent({ port }: { port: number }) {
   const activeTab = useSettingsStore((s) => s.activeTab);
@@ -19,6 +20,8 @@ export function SettingsContent({ port }: { port: number }) {
       return <AccountPane />;
     case 'chat':
       return <ChatPane />;
+    case 'voice':
+      return <VoicePane />;
     case 'providers':
       return <ProvidersPane port={port} />;
     case 'keybindings':

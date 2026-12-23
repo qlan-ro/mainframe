@@ -169,7 +169,7 @@ async fn concurrent_opens_share_one_conversation_whose_turns_read_the_instructio
         sent.ends_with("</mainframe-bot-instructions>\n\nHello Finch"),
         "{sent}"
     );
-    let shown = serde_json::to_string(&manager.get_messages(&chat).await).unwrap();
+    let shown = serde_json::to_string(&*manager.get_messages(&chat).await).unwrap();
     assert!(
         shown.contains("Hello Finch") && !shown.contains("British"),
         "{shown}"
@@ -288,8 +288,6 @@ mod lifecycle;
 mod personal;
 #[path = "project_bot_handoffs_tests.rs"]
 mod proposals;
-#[path = "project_bot_settings_tests.rs"]
-mod settings;
 #[path = "project_bot_skills_tests.rs"]
 mod skills;
 #[path = "project_bots_turn_context_tests.rs"]

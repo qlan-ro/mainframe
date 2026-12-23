@@ -29,7 +29,7 @@ import { arrangeSessions } from './view-model/group-sessions';
 import { ShareSources } from './sidebar/ShareSources';
 import { useSidebarProjects } from './sidebar/use-sidebar-projects';
 import { WorkerSources } from './sidebar/WorkerSources';
-import { listedThreadItemsToSessionItems } from './view-model/task-chats';
+import { useListedSessions } from '../projects/consults/consult-chats';
 
 /** Projects are chosen in the project tree, so no session is filtered by project here. */
 const EVERY_PROJECT: ReadonlySet<string> = new Set();
@@ -46,12 +46,10 @@ export function SessionSidebar() {
   useLoadEverySession();
 
   // Project outside the selector — a fresh array inside it would loop useAuiState's Object.is.
-  // Task chats have no row: each lives in its parent's `delegate_task` card.
+  // Task chats have no row: each lives in its parent's `delegate_task` card, as a bot's answer lives where it was asked.
   // A reload hands back the same SessionItems for unchanged chats, so the list
   // keeps its identity — and every memo below — when nothing visible moved.
-  const allItems = useStableList(
-    useMemo<SessionItem[]>(() => listedThreadItemsToSessionItems(threadItems), [threadItems]),
-  );
+  const allItems = useStableList(useListedSessions(threadItems));
   const { statusFilter, selectedTags, selectedSynthetic, sortMode } = useSessionFilters();
   const { projects } = useProjects();
   const items = useMemo(

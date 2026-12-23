@@ -18,7 +18,7 @@ function Session({ subject, snapshot, view }: SessionProps) {
       <Pressable
         testID="voice-bar-open"
         accessibilityRole="button"
-        accessibilityLabel={`${view.label}. Open ${subject.name}`}
+        accessibilityLabel={`${view.brief}. Open ${subject.name}`}
         onPress={subject.open}
         className="min-h-11 min-w-0 flex-1 flex-row items-center gap-2"
       >
@@ -27,7 +27,7 @@ function Session({ subject, snapshot, view }: SessionProps) {
           {subject.name}
         </Text>
         <Text numberOfLines={1} className="shrink-0 text-mv-14 text-mv-text-2">
-          {view.label}
+          {view.brief}
         </Text>
       </Pressable>
       <MuteButton snapshot={snapshot} testID="voice-bar-mute" />

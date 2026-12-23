@@ -2,11 +2,14 @@
  * Requests to one of this person's workers without switching to it, through
  * the pairing it already has. Nothing here pairs, signs in or falls back.
  */
+import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
 import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/artifact-previews';
+import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
+import type { GitHubRemote } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
   ArtifactDraft,
@@ -24,15 +27,20 @@ import type {
   CoordinatorReplacement,
   DelegationUpdate,
   GitCheckoutStatus,
+  HandoffProposal,
   HomeConsult,
   NewProjectBot,
   Project,
   ProjectBot,
+  ReleasedForks,
 } from '@qlan-ro/mainframe-types';
 import { useSyncExternalStore } from 'react';
 import { browserQuery } from '@/lib/api/browser-query';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { knownWorkspace } from '@/features/project-workers/known-workspaces';
+import { dropTicket, workspaceTarget } from '@/features/project-workers/workspace-target';
 import { LOCAL_WORKER } from './placement-store';
 import { workerSessionsApi, type WorkerSessionsApi } from './worker-sessions-api';
 
@@ -52,13 +60,23 @@ export function workerLabel(workerId: string): string {
   if (workerId === LOCAL_WORKER) return 'This Mac';
   const active = getActiveDaemon();
   if (active.id === workerId) return active.label;
+  if (isWorkspace(workerId)) return knownWorkspace(workerId)?.name ?? 'Project worker';
   return peekRemoteDaemons().find((m) => m.id === workerId)?.label ?? 'Unpaired worker';
+}
+
+async function projectWorker(workerId: string, label: string) {
+  const target = await workspaceTarget(workerId).catch(() => {
+    throw new WorkerUnavailable(`${label} is offline or unreachable.`);
+  });
+  if (!target) throw new WorkerUnavailable(`You no longer have access to ${label}.`);
+  return target;
 }
 
 async function targetOf(workerId: string): Promise<Target> {
   const active = getActiveDaemon();
   const label = workerLabel(workerId);
-  const target = active.id === workerId ? active : await daemonTarget(workerId);
+  const elsewhere = () => (isWorkspace(workerId) ? projectWorker(workerId, label) : daemonTarget(workerId));
+  const target = active.id === workerId ? active : await elsewhere();
   if (target == null) {
     if (workerId === LOCAL_WORKER) throw new WorkerUnavailable('This Mac isn’t reachable from here.');
     throw new WorkerUnavailable('That worker is no longer paired with this Mac.');
@@ -81,10 +99,11 @@ function timedFetch(label: string): ClientFetch {
   };
 }
 
-function explain(label: string, error: unknown): never {
-  if (error instanceof ApiRequestError && error.status === 401)
-    throw new WorkerUnavailable(`Pair ${label} again to use it.`);
-  throw error;
+function explain(workerId: string, label: string, error: unknown): never {
+  if (!(error instanceof ApiRequestError) || error.status !== 401) throw error;
+  if (!isWorkspace(workerId)) throw new WorkerUnavailable(`Pair ${label} again to use it.`);
+  dropTicket(workerId);
+  throw new WorkerUnavailable(`${label} refused access. Try again.`);
 }
 
 /** A worker without the route answers 404 or 405 with no sentence of its own. */
@@ -119,6 +138,8 @@ export interface WorkerApi {
   sessions: WorkerSessionsApi;
   consult(projectId: string, botId: string, input: ConsultRequest): Promise<{ chatId: string }>;
   consults(projectId: string, homeChatId: string): Promise<HomeConsult[]>;
+  /** What the coordinator in that conversation proposed. */
+  handoffs(projectId: string, homeChatId: string): Promise<HandoffProposal[]>;
   drafts: {
     list(projectId: string): Promise<ArtifactDraftSummary[]>;
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
@@ -130,8 +151,13 @@ export interface WorkerApi {
     keep(projectId: string, draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
     previews(projectId: string): ReturnType<typeof createArtifactPreviewsApi>;
   };
+  /** Other people's devices that can open what that worker shares. */
+  trustedDevices(): Promise<TrustedPeer[]>;
+  /** Moves this person's private forks out of a project they lost. Safe to repeat. */
+  releaseForks(projectId: string): Promise<ReleasedForks>;
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
+  remotes(projectId: string): Promise<GitHubRemote[]>;
 }
 
 export async function workerApi(workerId: string): Promise<WorkerApi> {
@@ -143,7 +169,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
   const bots = createProjectBotsApi(http);
   const artifacts = createArtifactsApi(http);
   const git = createGitApi(http, browserQuery);
-  const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(target.label, e));
+  const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(workerId, target.label, e));
   const change = <T>(request: Promise<T>) => call(request.catch((e: unknown) => explainMissing(target.label, e)));
   const chatUrl = (chatId: string) => `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`;
   return {
@@ -167,6 +193,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     sessions: workerSessionsApi(http, target, call),
     consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
     consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
+    handoffs: (projectId, homeChatId) => call(bots.handoffs(0, projectId, homeChatId)),
     drafts: {
       list: (projectId) => call(artifacts.listArtifactDrafts(projectId)),
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),
@@ -178,7 +205,11 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       keep: (projectId, draftId, input) => call(artifacts.keepAgentChange(projectId, draftId, input)),
       previews: (projectId) => createArtifactPreviewsApi(http, projectId),
     },
+    trustedDevices: () =>
+      call(createRelayDevice((path) => http.request('GET', `${http.apiBase()}/api/relay/${path}`)).trusted()),
+    releaseForks: (projectId) => call(createPrivateForkApi(http).release(0, projectId)),
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
+    remotes: (projectId) => call(git.listGitHubRemotes(0, projectId)),
   };
 }
 

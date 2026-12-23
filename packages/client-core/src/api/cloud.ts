@@ -1,5 +1,6 @@
 import type { Device, Peer } from './cloud-relay';
 import { invitations } from './cloud-invitations';
+import { createCloudWorkspaceApi } from './cloud-workspace';
 export interface CloudRequest {
   path: string;
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -85,7 +86,7 @@ export function createCloudApi(transport: CloudTransport, device?: Device) {
   const request = cloudRequester(transport);
   return {
     ...invitations(request, device),
-    workspace: () => request<CloudWorkspace>('/v1/workspace'),
+    workspace: createCloudWorkspaceApi(transport).update,
     me: () => request<CloudProfile>('/v1/me'),
     projects: () => request<CloudProject[]>('/v1/projects'),
     promote: ({ id, name }: { id: string; name: string }) =>

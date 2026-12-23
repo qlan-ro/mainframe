@@ -116,6 +116,10 @@ export const ENDINGS: Record<
 > = {
   quiet: { title: 'Voice ended', description: 'Nobody spoke for a while. The agent keeps working.' },
   'access-lost': { title: 'Voice ended', description: 'You no longer have access to this chat.' },
+  'not-allowed': {
+    title: 'Voice is off for shared bots',
+    description: 'The project’s owner has not allowed it.',
+  },
   'audience-changed': {
     title: 'Voice ended',
     description: 'The people who can read this chat changed. Your words are in the message box.',

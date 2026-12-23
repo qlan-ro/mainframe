@@ -1,5 +1,7 @@
 import { useContext, type RefCallback } from 'react';
+import { ReadingBar } from '@/features/voice/ReadingBar';
 import { ChatGateMount } from '../gates/ChatGateMount';
+import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { ThreadComposerContext } from './thread-composer-context';
 import type { ChatThreadVariant } from './TranscriptThread';
 
@@ -16,6 +18,7 @@ export function ThreadFooter({
   sticky?: boolean;
 }) {
   const ThreadComposer = useContext(ThreadComposerContext);
+  const threadId = useActiveThreadId();
   // A plain div, not `ThreadPrimitive.ViewportFooter`: from 0.15.38 aui counts a
   // registered footer's height as "at bottom", which hid the scroll-to-bottom
   // button until the reader was a whole composer-height up.
@@ -31,6 +34,7 @@ export function ThreadFooter({
         data-chat-footer
         className={`mx-auto flex w-[calc(100%-0.5rem)] min-h-0 max-w-(--mf-transcript-width) flex-col px-5 ${ThreadComposer ? 'pb-4' : 'has-[*]:pb-4'}`}
       >
+        {threadId && <ReadingBar place={threadId} />}
         <ChatGateMount />
         {ThreadComposer && <ThreadComposer variant={variant} readOnly={readOnly} />}
       </div>

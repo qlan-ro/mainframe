@@ -11,8 +11,8 @@ use axum::response::Response;
 use axum::routing::{get, put};
 use serde::Deserialize;
 
-use mainframe_db::{BotCreate, BotSettingsSave, InstructionsSave, NameHolder};
-use mainframe_types::project_bots::{BotDelegation, BotSettings, NewProjectBot, ProjectBot};
+use mainframe_db::{BotCreate, InstructionsSave, NameHolder};
+use mainframe_types::project_bots::{BotDelegation, NewProjectBot, ProjectBot};
 
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
@@ -42,14 +42,6 @@ struct InstructionsBody {
     revision: i64,
     project_instructions: String,
     my_instructions: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct SettingsBody {
-    previous: BotSettings,
-    instructions: String,
-    delegation: BotDelegation,
 }
 
 fn invalid(message: &str) -> ApiError {
@@ -195,36 +187,6 @@ async fn save_instructions(
     }
 }
 
-async fn save_settings(
-    State(ctx): State<Arc<AppCtx>>,
-    Path((project_id, bot_id)): Path<(String, String)>,
-    body: RequestJson<SettingsBody>,
-) -> Result<Response, ApiError> {
-    let body = body.0?;
-    check_text(&body.instructions, "instructions")?;
-    let id = ctx.require_project(&project_id).await?.id;
-    let next = BotSettings {
-        instructions: body.instructions,
-        delegation: body.delegation,
-    };
-    let saved = ctx
-        .core
-        .db
-        .call(move |db| {
-            db.project_bots
-                .save_bot_settings(&id, &bot_id, &body.previous, &next)
-        })
-        .await?;
-    match saved {
-        BotSettingsSave::Saved(bot) => Ok(ok(bot)),
-        BotSettingsSave::Stale(bot) => Err(ApiError::Conflict(format!(
-            "{}'s settings changed since you opened them. Reopen them to see the current ones.",
-            bot.name
-        ))),
-        BotSettingsSave::Missing => Err(ApiError::NotFound("Specialist not found".into())),
-    }
-}
-
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route(
@@ -234,10 +196,6 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route(
             "/api/projects/{project_id}/bots/instructions",
             put(save_instructions),
-        )
-        .route(
-            "/api/projects/{project_id}/bots/{bot_id}/settings",
-            put(save_settings),
         )
         .merge(super::project_bot_edits::router())
         .merge(super::project_bot_chats::router())

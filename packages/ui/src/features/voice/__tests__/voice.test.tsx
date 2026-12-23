@@ -3,12 +3,8 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
-import {
-  createChatThreadState,
-  type ChatThreadState,
-} from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { LiveConnectionEvents } from '@qlan-ro/mainframe-client-core/voice/ports';
-import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { setSessionNavigator } from '@/lib/session-nav';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -17,7 +13,9 @@ import { startRecording } from '../platform/recorder';
 import { voiceApi } from '../voice-client';
 import { VoiceHost } from '../VoiceHost';
 import { VoicePanel } from '../VoicePanel';
-import { askForVoice, startVoice, useVoiceIsHere, useVoiceUi, voiceEngine, type VoiceSubject } from '../voice-session';
+import { askForVoice, startVoice, useVoiceIsHere, useVoiceUi, voiceEngine } from '../voice-session';
+import { VOICE_DEFAULTS, useVoicePrefs } from '../voice-prefs';
+import { fakeChat } from './fake-chat';
 
 vi.mock('../platform/live-connection');
 vi.mock('../platform/recorder');
@@ -27,41 +25,12 @@ vi.mock('../platform/system-speech', () => ({
     stop = () => {};
   },
 }));
-vi.mock('../voice-client');
+vi.mock('../voice-client', async (original) => ({
+  ...(await original<typeof import('../voice-client')>()),
+  voiceApi: { status: vi.fn(), startLive: vi.fn(), endLive: vi.fn(), transcribe: vi.fn() },
+}));
 
 const device = vi.hoisted(() => ({ log: [] as string[] }));
-
-function fakeChat() {
-  let state = createChatThreadState('chat-1');
-  const listeners = new Set<() => void>();
-  const inserted = (messageId: string) => ({
-    key: messageId,
-    outcome: Promise.resolve({ kind: 'inserted', messageId }),
-  });
-  const controller = {
-    getThreadId: () => 'chat-1',
-    getDaemonId: () => 'chat-1',
-    hasRemoteId: () => true,
-    getState: () => state,
-    subscribeState: (listener: () => void) => (listeners.add(listener), () => listeners.delete(listener)),
-    subscribeLive: () => () => {},
-    holdActive: () => () => {},
-    sendKeyed: vi.fn(async (_text: string, _key: string) => inserted('message:0:top:m1')),
-    replyToPermission: vi.fn(),
-    cancel: vi.fn(async () => {}),
-  };
-  const change = (next: Partial<ChatThreadState>) =>
-    act(() => {
-      state = { ...state, ...next };
-      listeners.forEach((listener) => listener());
-    });
-  const subject = {
-    controller: controller as unknown as AcpChatController,
-    name: 'Release bot',
-    create: vi.fn(),
-  } satisfies VoiceSubject;
-  return { controller, subject, change };
-}
 
 let live: LiveConnectionEvents;
 const connection = { send: vi.fn(), setMicrophone: vi.fn(), stopPlayback: vi.fn(), close: vi.fn() };
@@ -69,7 +38,7 @@ const asked = { permissions: { p1: {} } } as unknown as ChatThreadState['interac
 
 /** The app with the voice chat's message box on screen or not. */
 function App({ chat, open = true, title }: { chat: ReturnType<typeof fakeChat>; open?: boolean; title?: string }) {
-  const here = useVoiceIsHere(chat.subject.controller);
+  const here = useVoiceIsHere(chat.subject.key);
   return (
     <TooltipProvider>
       {open && here && <VoicePanel name={title ?? chat.subject.name} />}
@@ -90,7 +59,7 @@ const status = (hasKey: boolean) =>
 beforeEach(() => {
   device.log.length = 0;
   vi.clearAllMocks();
-  localStorage.clear();
+  useVoicePrefs.setState(VOICE_DEFAULTS);
   status(true);
   vi.mocked(voiceApi.endLive).mockResolvedValue();
   vi.mocked(voiceApi.transcribe).mockResolvedValue({ text: 'Run the tests' });
@@ -201,6 +170,20 @@ describe('a Live session', () => {
     app.rerender(<App chat={chat} />);
     expect(screen.queryByTestId('voice-bar')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('voice-panel')));
+  });
+});
+
+describe('what OpenAI reports during a Live session', () => {
+  it.each([
+    [{ type: 'session.closed', reason: 'content' }, 'Ended by OpenAI', /safety filter ended.*keeps working/],
+    [{ type: 'error', error: { message: 'raw text' } }, 'Listening', /OpenAI reported a problem.*start again/],
+  ])('puts %o into words of its own', async (message, label, text) => {
+    const chat = fakeChat();
+    render(<App chat={chat} />);
+    await act(() => startVoice(chat.subject, 'live'));
+    says(message);
+    expect(state()).toBe(label);
+    expect(screen.getByTestId('voice-detail').textContent).toMatch(text);
   });
 });
 

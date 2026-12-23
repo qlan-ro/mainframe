@@ -165,6 +165,18 @@ it.each([
 });
 
 it.each([
+  ['the project has all the workers it may have', 429, 'worker_limit'],
+  ['the project is out of storage', 413, 'project_records_full'],
+])('passes on what Cloud says to do when %s', async (_name, status, code) => {
+  fakeServer();
+  const cloud = await begin();
+  const error = 'Retire a worker before adding another.';
+  cloud.state.answer[WORKERS] = () => ({ status, body: { code, error } });
+  await registerPrepared(renderWizard({ projectId: 'studio' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(error);
+});
+
+it.each([
   ['the role changes', [{ ...STUDIO, role: 'member' as const }]],
   ['the membership is replaced', [{ ...STUDIO, membershipId: 'm-new' }]],
   ['the project is gone', []],

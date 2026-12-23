@@ -17,7 +17,7 @@ function read(key: string): Record<string, string> {
   }
 }
 
-/** Neither Cloud nor the worker reports which chat a share or a fork belongs to, so this device keeps it. */
+/** Which chat a listed share or fork belongs to. Cloud never learns it, so this device keeps it. */
 export function links(kind: Kind, scope: ShareScope) {
   const key = keyOf(kind, scope);
   return {
