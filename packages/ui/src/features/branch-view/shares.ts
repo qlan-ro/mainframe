@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudSharesApi, type CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
+import type { ChatShareStatus } from '@qlan-ro/mainframe-types';
 import type { Account } from '../cloud/account';
 import { transientCloudFailure } from '../cloud/transient';
 import { formatShareError } from '../shared-sessions';
@@ -101,8 +102,15 @@ export function useProjectShareLists(account: Account | undefined) {
   };
 }
 
-/** The live share one of this worker's chats is published under. */
-export function shareOfChat(shares: readonly CloudShare[], scope: ShareScope, chatId: string): CloudShare | undefined {
+/** The live share one of this worker's chats is published under. Until the worker has answered, as this device knows it. */
+export function shareOfChat(
+  shares: readonly CloudShare[],
+  scope: ShareScope,
+  chatId: string,
+  status: ChatShareStatus | undefined,
+): CloudShare | undefined {
+  if (status?.state === 'stopped') return undefined;
+  const source = status?.state === 'live' ? status.sourceId : undefined;
   const id = links('shares', scope).get(chatId);
-  return shares.find((share) => share.id === id && share.ownerId === scope.member);
+  return shares.find((share) => share.ownerId === scope.member && (share.sourceId === source || share.id === id));
 }

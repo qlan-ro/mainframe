@@ -205,6 +205,12 @@ export function projectAccess(localId: string) {
   return project ? { account, project } : null;
 }
 
+/** Cloud last said that this person still has this seat in a shared project. */
+export function holdsSeat(account: Account, membershipId: string) {
+  const { account: current, snapshot } = useShared.getState();
+  return current === account && !!snapshot?.projects.some((p) => p.membershipId === membershipId);
+}
+
 export function hasLocalBinding(localId: string) {
   const account = useCloudAccount.getState().account;
   return account ? hasBinding(account, localId) : false;
