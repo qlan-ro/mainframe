@@ -7,7 +7,6 @@ import { isWorkspace } from '@/lib/daemon/workspace';
 import { notesOwner, useCloudAccount } from '../cloud/account';
 import { readGlobalMemory } from '../my-work/my-work-storage';
 import { originKey, usePlacement, type Origin } from './placement/placement-store';
-import { workerLabel } from './placement/worker-client';
 import { memoryKey } from './PrivateMemory';
 import { tellShortened } from './context-shortened';
 import { readLocalKnowledge } from './knowledge-command';
@@ -70,10 +69,12 @@ export async function questionContext(asking: Origin, bot?: Origin): Promise<Pro
 }
 
 /** For the coordinator alone: its worker doesn't know the bots its person placed on another one. */
-function botsElsewhere(chatId: string, origin: Origin): string[] {
+async function botsElsewhere(chatId: string, origin: Origin): Promise<string[]> {
   if (isWorkspace(origin.workerId) || !directBot(useDirectory.getState().entries, chatId)?.coordinator) return [];
   const bots = usePlacement.getState().remoteBots[originKey(origin)] ?? [];
   if (!bots.length) return [];
+  // Loaded here because it brings in the app's worker switcher, which needs a window.
+  const { workerLabel } = await import('./placement/worker-client');
   const places = bots.map(({ name, workerId }) => `${name} on ${workerLabel(workerId)}`).join(', ');
   return [`Private bots on other workers, which only the user can ask, here with @: ${places}.`];
 }
@@ -85,12 +86,11 @@ export async function getTurnContext(chatId: string, chat?: Target | null): Prom
   if (isSharedConversation(chatId)) return;
   const project = chat.noProject ? undefined : chat.projectId;
   const rules = project ? await currentRules([{ workerId, projectId: project }]) : {};
+  const elsewhere = project ? await botsElsewhere(chatId, { workerId, projectId: project }) : [];
   if (workerId !== getActiveDaemon().id || account !== useCloudAccount.getState().account)
     throw new NotSentError('The account or worker changed. Reopen the session before sending.');
   const known = isWorkspace(workerId) ? rules : { ...rules, ...personal(notesOwner(), project) };
-  const notes = project
-    ? [...readLocalKnowledge(project), ...botsElsewhere(chatId, { workerId, projectId: project })]
-    : [];
+  const notes = project ? [...readLocalKnowledge(project), ...elsewhere] : [];
   const context = withOwnNotes(fitted(known, [project ?? null]), notes);
   return Object.keys(context).length ? context : undefined;
 }
