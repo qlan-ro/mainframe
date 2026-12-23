@@ -1,4 +1,5 @@
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { UnverifiedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { CloudShare, CloudShareDetail } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { SharedFrame } from '../types';
 
@@ -28,6 +29,22 @@ export function makeShare(overrides: Partial<CloudShare> = {}): CloudShare {
 
 export function makeDetail(overrides: Partial<CloudShareDetail> = {}): CloudShareDetail {
   return { ...makeShare(overrides), viewerMembershipId: OLIVIA.membershipId, ...overrides };
+}
+
+/** Olivia's new laptop, asking to read the share `makeShare` describes. */
+export function makeWaiting(overrides: Partial<UnverifiedPeer> = {}): UnverifiedPeer {
+  return {
+    userId: OLIVIA.id,
+    membershipId: OLIVIA.membershipId,
+    publicKey: 'olivia-laptop',
+    role: 'viewer',
+    projectId: 'proj-northwind',
+    sourceId: 'branch_123456789012345678901',
+    trusted: false,
+    code: '10000 21111 32222 43333 54444 65555 76666 87777 98888 10999 22110 33221',
+    firstSeenAt: '2026-12-23T08:00:00.000Z',
+    ...overrides,
+  };
 }
 
 export function makeFrame(overrides: Partial<SharedFrame> = {}): SharedFrame {

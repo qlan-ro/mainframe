@@ -1,7 +1,7 @@
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { SharedBotHost } from '@/features/shared-bots';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
-import { BranchHost } from '@/features/branch-view/ShareBranch';
+import { BranchHost } from '@/features/branch-view';
 import { MoveHost } from '@/features/session-moves/MoveDialog';
 import { CloudSync } from '@/features/cloud/workspace';
 import { lazy, Suspense, useEffect } from 'react';

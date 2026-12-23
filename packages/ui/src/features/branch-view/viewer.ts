@@ -1,11 +1,21 @@
 import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { Peer } from '@qlan-ro/mainframe-client-core/api/cloud-relay';
+import { waitingRetryDelay } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { CloudShare, CloudShareDetail, CloudSharesApi } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { Account } from '../cloud/account';
 import { projectAccess } from '../cloud/workspace';
-import type { FollowPort, SharedFrame, SharedStreamEvent } from '../shared-sessions';
+import { isFrame, type FollowPort, type SharedFrame, type SharedStreamEvent } from '../shared-sessions/types';
 import type { CloseReason, ShareTransport } from './transport';
 
-type Context = { account: Account; api: CloudSharesApi; localId: string; member: string; transport: ShareTransport };
+type Context = {
+  account: Account;
+  api: CloudSharesApi;
+  localId: string;
+  member: string;
+  transport: ShareTransport;
+  /** Trusts a sharer's device on this one. */
+  trust: (peer: Peer) => Promise<void>;
+};
 type Receive = (event: SharedStreamEvent) => void;
 
 const RETRY_MS = 2000;
@@ -39,6 +49,7 @@ function isGrant(result: CloudShareDetail | SharedStreamEvent): result is CloudS
 function watch(ctx: Context, share: CloudShare, receive: Receive) {
   let stopped = false;
   let live = false;
+  let waits = 0;
   let release: (() => void) | undefined;
   let retry: ReturnType<typeof setTimeout>;
 
@@ -50,8 +61,8 @@ function watch(ctx: Context, share: CloudShare, receive: Receive) {
     if (result === 'disconnected') again();
     return undefined;
   }
-  function again() {
-    retry = setTimeout(() => void connect(), RETRY_MS);
+  function again(ms = RETRY_MS) {
+    retry = setTimeout(() => void connect(), ms);
   }
   async function connect() {
     const grant = await check();
@@ -60,6 +71,7 @@ function watch(ctx: Context, share: CloudShare, receive: Receive) {
       frame(frame) {
         if (stopped) return;
         live = true;
+        waits = 0;
         receive(frame);
       },
       closed: (reason) => void closed(reason),
@@ -67,7 +79,13 @@ function watch(ctx: Context, share: CloudShare, receive: Receive) {
   }
   async function closed(reason: CloseReason) {
     if (stopped) return;
-    if (reason === 'key-changed') return receive('key-changed');
+    if (reason !== 'lost') {
+      live = false;
+      receive(reason);
+      // Only the viewer can end 'unverified', by trusting the device. The owner answers on their own time.
+      if (reason.reason === 'waiting-for-owner') again(waitingRetryDelay(waits++));
+      return;
+    }
     if (live) receive('connecting');
     live = false;
     if (!(await check())) return;
@@ -86,9 +104,10 @@ function watch(ctx: Context, share: CloudShare, receive: Receive) {
 export function viewer(ctx: Context, save: (frame: SharedFrame, requestId: string) => Promise<void>): FollowPort {
   const sessions = new Map<string, SharedFrame>();
   return {
+    trust: ctx.trust,
     subscribe(share, receive) {
       const detach = watch(ctx, share, (event) => {
-        if (typeof event === 'string') sessions.delete(share.id);
+        if (!isFrame(event)) sessions.delete(share.id);
         else if (sessions.get(share.id)?.revision !== event.revision) sessions.set(share.id, event);
         receive(event);
       });

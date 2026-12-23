@@ -3,6 +3,7 @@ import { LinkIcon } from 'lucide-react';
 import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
 import type { SavedMembers } from '../cloud/known';
+import type { DeviceTrust } from '../device-trust';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
 import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
@@ -14,11 +15,13 @@ export interface TeamSettingsProps {
   saved?: SavedMembers;
   local: { id: string; name: string };
   project: CloudProject | null;
+  /** Members' devices that this worker doesn't trust yet. */
+  devices?: DeviceTrust;
   onChanged: () => void;
   onPromoted: (project: CloudProject) => void;
 }
 
-export function TeamSettings({ api, saved, local, project, onChanged, onPromoted }: TeamSettingsProps) {
+export function TeamSettings({ api, saved, local, project, devices, onChanged, onPromoted }: TeamSettingsProps) {
   const [inviting, setInviting] = useState(false);
   const [created, setCreated] = useState(0);
   const invite = (
@@ -38,7 +41,7 @@ export function TeamSettings({ api, saved, local, project, onChanged, onPromoted
       {project ? (
         <Team
           key={`${project.id}:${project.membershipId}:${project.role}`}
-          {...{ api, saved, project, onChanged, invite, created }}
+          {...{ api, saved, project, devices, onChanged, invite, created }}
         />
       ) : (
         <TeamIntro action={invite}>
@@ -72,14 +75,14 @@ function TeamIntro({ children, action }: { children: ReactNode; action?: ReactNo
   );
 }
 
-type TeamProps = Pick<TeamSettingsProps, 'api' | 'saved' | 'onChanged'> & {
+type TeamProps = Pick<TeamSettingsProps, 'api' | 'saved' | 'devices' | 'onChanged'> & {
   project: CloudProject;
   invite: ReactNode;
   /** Grows with each new link, to read the pending ones again. */
   created: number;
 };
 
-function Team({ api, saved, project, onChanged, invite, created }: TeamProps) {
+function Team({ api, saved, project, devices, onChanged, invite, created }: TeamProps) {
   const { roster, reload } = useRoster(api, project, created);
   const { action, busy, error, ask, confirm } = useTeamAction(api, project, () => {
     onChanged();
@@ -99,7 +102,9 @@ function Team({ api, saved, project, onChanged, invite, created }: TeamProps) {
       {!api && !saved && (
         <p className="text-sm text-muted-foreground">The member list hasn’t been opened on this device yet.</p>
       )}
-      {members.length > 0 && <MemberRows members={members} project={project} act={act} />}
+      {members.length > 0 && (
+        <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />
+      )}
       <InvitationRows links={roster.links} act={act} />
       <MembershipRows project={project} act={act} />
       <TeamActionDialog
