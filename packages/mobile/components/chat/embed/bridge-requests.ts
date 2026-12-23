@@ -23,7 +23,7 @@ export type BridgeCommand =
   | { type: 'project-rules'; id: string; rules?: ProjectContext; error?: string }
   | ({ type: 'preferences' } & ReturnType<typeof embedPreferences.parse>);
 
-type Pending = Map<string, (outcome: CommandOutcome) => void>;
+type Pending = Map<string, { command: BridgeCommand; settle: (outcome: CommandOutcome) => void }>;
 
 const ACK_TIMEOUT = 35000;
 const OVERTAKING = new Set<BridgeCommand['type']>(['stop', 'preferences', 'project-rules']);
@@ -50,16 +50,16 @@ export function useBridgeRequests(document: string, generation: string) {
       lane.current = null;
       const reset = [...pending.current.values()];
       pending.current.clear();
-      for (const resolve of reset) resolve('page-reset');
+      for (const { settle } of reset) settle('page-reset');
     },
     [generation],
   );
 
+  /** Settles the command `id` was written for and returns it, or nothing when it is settled already. */
   const acknowledge = useCallback((id: string, outcome: CommandOutcome) => {
-    const resolve = pending.current.get(id);
-    if (!resolve) return;
-    pending.current.delete(id);
-    resolve(outcome);
+    const answered = pending.current.get(id);
+    answered?.settle(outcome);
+    return answered?.command;
   }, []);
 
   const request = useCallback(
@@ -126,7 +126,7 @@ function deliver({ web, document, command, open, current, id, pending }: Deliver
     };
     const retry = command.type === 'send' ? setInterval(inject, ACK_TIMEOUT) : undefined;
     const timeout = command.type === 'send' ? undefined : setTimeout(() => settle('timeout'), ACK_TIMEOUT);
-    pending.current.set(id, settle);
+    pending.current.set(id, { command, settle });
     try {
       inject();
     } catch {

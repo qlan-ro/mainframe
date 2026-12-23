@@ -73,6 +73,8 @@ A held row stores the key its prompt went out under, so sending it again after a
 
 Mobile's draft path keeps one `DraftSubmission` per message, holding its key and, once uploaded, its attachment ids. A lost reply there, or an embedded send whose page reloaded before the answer, shows a "Not confirmed" alert and keeps the message in the composer. The bridge does not write that send again.
 
+A failed bubble in the embedded transcript lives in the page's memory. `useFailedSends` keeps the phone's copy while `chat-state.pendingSends` lists the message, and puts it back in the draft when the page is replaced. After an app restart only its text comes back.
+
 ## Slash commands
 
 Each `AcpFacadeClient` keeps the commands of its active sessions in `commands` (`SessionCommandStore` in `client-core/sessions/session-commands.ts`). The `session/new` and `session/resume` replies fill a session's list, and each `available_commands_update` replaces it. The list follows the same lifecycle as the [session settings](#session-settings). Both clients send a command as typed text and never set `_meta["_mainframe.dev"].command`.
