@@ -6,6 +6,10 @@ version.workspace = true
 publish.workspace = true
 autotests = false
 
+[features]
+# Test only: a loopback stand-in for GitHub. A release build with it does not compile.
+stub-sign-in = []
+
 [[test]]
 name = "integration"
 path = "tests/integration.rs"
@@ -15,6 +19,7 @@ workspace = true
 
 [dependencies]
 mainframe-branch-channel.workspace = true
+mainframe-runtime.workspace = true
 sha2 = { workspace = true }
 rand = { workspace = true }
 reqwest = { workspace = true }
@@ -37,6 +42,7 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 percent-encoding = { workspace = true }
 
 [dev-dependencies]
+mainframe-runtime = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
 tower = { version = "0.5", features = ["util"] }

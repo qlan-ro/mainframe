@@ -185,6 +185,7 @@ pub(crate) fn create(
             "This chat already has an open hand-off.",
         ));
     }
+    crate::notices::chat(tx, access, &id, &body.recipient_id)?;
     get(tx, access, &id)
 }
 

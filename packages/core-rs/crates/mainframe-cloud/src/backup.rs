@@ -4,9 +4,13 @@ use std::{
     ffi::OsString,
     fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
+    time::{Duration, SystemTime},
 };
 
 use crate::store::SCHEMA_VERSION;
+
+/// A running backup writes to its partial file far more often than this.
+const ABANDONED: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackupError {
@@ -106,18 +110,40 @@ fn settle(path: &Path) -> Result<(), BackupError> {
     Ok(())
 }
 
+/// Sessions that were signed out after the copy was made must not work again.
+fn end_sessions(path: &Path) -> Result<(), BackupError> {
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    if conn.table_exists(None, "sessions")? {
+        conn.execute_batch("PRAGMA foreign_keys = ON; DELETE FROM sessions;")?;
+    }
+    Ok(())
+}
+
+/// Copies `source` to `partial` and leaves it checked, without sessions and on disk.
+fn prepare(source: &Path, partial: &Path) -> Result<(), BackupError> {
+    std::io::copy(&mut File::open(source)?, &mut private(partial)?)?;
+    settle(partial)?;
+    verify(partial)?;
+    end_sessions(partial)?;
+    Ok(File::open(partial)?.sync_all()?)
+}
+
 /// Puts a checked copy of `source` in place of `target` and returns where the old files went.
 /// The caller must hold the instance lock.
 pub fn restore(source: &Path, target: &Path, stamp: &str) -> Result<Option<PathBuf>, BackupError> {
     let partial = beside(target, ".partial");
-    if partial.exists() {
+    // SQLite would replay a journal that a crashed restore left behind into the new copy.
+    for suffix in ["", "-journal", "-wal", "-shm"] {
+        let left = beside(&partial, suffix);
+        if left.exists() {
+            fs::remove_file(left)?;
+        }
+    }
+    let prepared = prepare(source, &partial);
+    if prepared.is_err() && partial.exists() {
         fs::remove_file(&partial)?;
     }
-    std::io::copy(&mut File::open(source)?, &mut private(&partial)?)?;
-    if let Err(error) = settle(&partial).and_then(|()| verify(&partial)) {
-        fs::remove_file(&partial)?;
-        return Err(error);
-    }
+    prepared?;
     let old = beside(target, &format!(".replaced-{stamp}"));
     if old.exists() {
         return Err(BackupError::Exists(old));
@@ -133,6 +159,27 @@ pub fn restore(source: &Path, target: &Path, stamp: &str) -> Result<Option<PathB
     }
     persist(&partial, target)?;
     Ok(replaced)
+}
+
+/// Deletes `cloud-*.db.partial` files that a crashed backup left behind.
+pub fn prune_partials(directory: &Path) -> Result<usize, BackupError> {
+    let now = SystemTime::now();
+    let mut removed = 0;
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let partial = name
+            .to_str()
+            .is_some_and(|name| name.starts_with("cloud-") && name.ends_with(".db.partial"));
+        // Another backup may rename its file at any moment.
+        let modified = entry.metadata().and_then(|file| file.modified());
+        let age = modified.ok().and_then(|time| now.duration_since(time).ok());
+        if partial && age.is_some_and(|age| age > ABANDONED) {
+            fs::remove_file(entry.path())?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
 }
 
 /// Deletes all but the newest `keep` copies named `cloud-*.db`, whose names sort by time.

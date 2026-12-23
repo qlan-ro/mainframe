@@ -19,6 +19,7 @@ pub(crate) fn ticket_limit<'a>(
     person >= 64 || project >= 512 || total >= 16384
 }
 
+/// How often one account may try invitation links.
 pub(crate) fn invitation_attempts(
     tx: &Transaction<'_>,
     member: &VerifiedMember,

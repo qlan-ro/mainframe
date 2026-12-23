@@ -10,12 +10,10 @@
 <body>
 <script>
   const preview = "__PREVIEW__";
+  /*__GUARD__*/
   const LOCAL = 'https://bundle.invalid/';
 
-  function guard(network, saved) {
-    // Peer connections ignore connect-src, so they go when the network does.
-    if (!network) for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) delete window[name];
-    if (!saved) return;
+  function storage(saved) {
     const items = new Map(Object.entries(saved));
     let queued = false;
     const save = () => {
@@ -26,7 +24,7 @@
         parent.postMessage({ type: 'mainframe-preview-data', data: Object.fromEntries(items) }, '*');
       });
     };
-    const storage = {
+    const localStorage = {
       get length() { return items.size; },
       key: (index) => [...items.keys()][index] ?? null,
       getItem: (key) => items.get(String(key)) ?? null,
@@ -34,7 +32,7 @@
       removeItem: (key) => { if (items.delete(String(key))) save(); },
       clear: () => { items.clear(); save(); },
     };
-    Object.defineProperty(window, 'localStorage', { value: storage });
+    Object.defineProperty(window, 'localStorage', { value: localStorage });
   }
 
   function local(url) {
@@ -50,17 +48,24 @@
 
   function embed() {
     const doc = new DOMParser().parseFromString(preview.html, 'text/html');
-    for (const [selector, name] of [['[src]', 'src'], ['link[rel~="stylesheet" i][href]', 'href']]) {
-      for (const element of doc.querySelectorAll(selector)) {
-        const url = local(element.getAttribute(name));
-        if (url) element.setAttribute(name, url);
-      }
+    for (const element of doc.querySelectorAll('[src]')) {
+      const url = local(element.getAttribute('src'));
+      if (url) element.setAttribute('src', url);
     }
-    const script = doc.createElement('script');
-    const saved = JSON.stringify(preview.saved).replaceAll('<', '\\u003c');
-    script.textContent = `(${guard})(${preview.network}, ${saved}); document.currentScript.remove();`;
-    doc.head.prepend(script);
-    return '<!doctype html>' + doc.documentElement.outerHTML;
+    for (const link of doc.querySelectorAll('link[rel~="stylesheet" i][href]')) {
+      const url = local(link.getAttribute('href'));
+      if (!url) continue;
+      if (preview.network) link.setAttribute('href', url);
+      else inlineStylesheet(link, url);
+    }
+    if (preview.saved) {
+      const script = doc.createElement('script');
+      const saved = JSON.stringify(preview.saved).replaceAll('<', '\\u003c');
+      script.textContent = `(${storage})(${saved}); document.currentScript.remove();`;
+      doc.head.prepend(script);
+    }
+    const html = doc.documentElement.outerHTML;
+    return preview.network ? '<!doctype html>' + html : closedPage(html);
   }
 
   const frame = document.createElement('iframe');

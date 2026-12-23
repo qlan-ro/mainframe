@@ -39,6 +39,7 @@ struct Fake {
     device: String,
     token: String,
     polls: usize,
+    lifetime: u64,
     issued: bool,
     reached: Arc<Notify>,
     release: Arc<Notify>,
@@ -58,7 +59,7 @@ async fn device(
     let mut fake = state.lock().unwrap();
     fake.issued = false;
     Json(
-        json!({"device_code":fake.device,"user_code":"ABCD-EFGH","verification_uri":"https://github.com/login/device","interval":1,"expires_in":60}),
+        json!({"device_code":fake.device,"user_code":"ABCD-EFGH","verification_uri":"https://github.com/login/device","interval":1,"expires_in":fake.lifetime}),
     )
 }
 
@@ -145,6 +146,7 @@ impl Service {
             device: nanoid::nanoid!(),
             token: nanoid::nanoid!(),
             polls: 0,
+            lifetime: 60,
             issued: false,
             reached: Arc::default(),
             release: Arc::default(),
@@ -157,7 +159,7 @@ impl Service {
         let (origin, github) = fixture(router).await;
         let exchanged = Arc::new(Notify::new());
         let provider = Observed {
-            github: github::Github::loopback(&origin, Duration::from_secs(1)),
+            github: github::Github::loopback(&origin, Duration::from_secs(1)).unwrap(),
             exchanged: exchanged.clone(),
         };
         let store = CloudStore::open(Path::new(":memory:")).unwrap();

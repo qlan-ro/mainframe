@@ -7,9 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { InputGroupButton } from '@/components/ui/input-group';
 import { Toggle } from '@/components/ui/toggle';
+import type { ArtifactPreviewsApi } from '@/lib/api/artifact-previews';
 import { ArtifactBar } from '../artifact-library/ArtifactBar';
 import { DraftPreview } from '../artifact-library/DraftPreview';
 import { decodeDraftFile } from '../artifact-library/draft-files';
+import type { PageRun } from '../artifact-library/RunningPage';
 import { InteractiveToggle, useInteractive } from '../artifact-library/use-interactive';
 import { ArtifactBanners } from './ArtifactBanners';
 import { ArtifactHistory } from './ArtifactHistory';
@@ -22,6 +24,7 @@ import { VersionComments } from './VersionComments';
 type View = 'preview' | 'history' | 'comments';
 
 interface Props extends ArtifactActions {
+  previews: ArtifactPreviewsApi;
   artifactId: string;
   /** The latest version when absent. */
   version?: number;
@@ -37,13 +40,30 @@ interface Props extends ArtifactActions {
 
 type Open = Props & { snapshot: CloudArtifactSnapshot; onReload: () => void };
 
-function useFile({ bundle, version }: CloudArtifactSnapshot) {
+function useFile({ bundle, version }: CloudArtifactSnapshot, previews: ArtifactPreviewsApi) {
   const [path, setPath] = useState(bundle.entrypoint);
   const file = bundle.files.find((f) => f.path === path) ?? bundle.files[0] ?? null;
   const decoded = useMemo(() => (file ? decodeDraftFile(file.path, file.contentBase64) : null), [file]);
   const [source, setSource] = useState(false);
   const running = useInteractive(`${version.artifactId}@${version.version}`, decoded);
-  return { file, decoded, setPath, source, setSource, running, isHtml: decoded?.previewKind === 'html' };
+  const run = useMemo<PageRun>(
+    () => ({
+      previews,
+      target: { kind: 'published', id: version.artifactId, version: version.version },
+      bundle: { entrypoint: bundle.entrypoint, files: bundle.files },
+    }),
+    [previews, version, bundle],
+  );
+  return {
+    file,
+    decoded,
+    setPath,
+    source,
+    setSource,
+    running,
+    run: running.interactive ? run : undefined,
+    isHtml: decoded?.previewKind === 'html',
+  };
 }
 
 function SourceToggle({ source, setSource }: Pick<ReturnType<typeof useFile>, 'source' | 'setSource'>) {
@@ -137,7 +157,7 @@ function OpenArtifact(props: Open) {
   const { snapshot, onEdit, onVersion } = props;
   const { artifact, version } = snapshot;
   const [view, setView] = useState<View>('preview');
-  const file = useFile(snapshot);
+  const file = useFile(snapshot, props.previews);
   const action = useAction();
   const edit = (from: number) => void action.run(() => onEdit(artifact, from));
   return (
@@ -167,7 +187,7 @@ function OpenArtifact(props: Open) {
             bundle={snapshot.bundle}
             file={file.file}
             decoded={file.decoded}
-            interactive={file.running.interactive}
+            run={file.run}
             source={file.source}
           />
         ) : (

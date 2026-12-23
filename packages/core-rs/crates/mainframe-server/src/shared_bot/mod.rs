@@ -17,6 +17,7 @@ use crate::respond::fail;
 mod access;
 mod control;
 mod messages;
+mod model;
 mod sessions;
 
 pub use access::{ConfigError, SharedBotConfig};

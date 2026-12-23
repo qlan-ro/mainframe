@@ -194,10 +194,13 @@ fn proxies(lookup: &impl Lookup) -> Result<Proxies, Problem> {
     };
     match optional(lookup, PROXIES) {
         Some(value) => Proxies::parse(&value).ok_or_else(|| {
-            problem("must list proxy addresses or networks such as 10.0.1.0/24, no wider than /8 (IPv6: /32)")
+            problem("must list proxy addresses or networks such as 10.0.1.0/24, no wider than /8 (IPv6: /29)")
         }),
         None if listen(lookup).is_ok_and(|address| !address.ip().is_loopback()) => Err(problem(
             "is not set, and MAINFRAME_CLOUD_BIND accepts connections from other hosts",
+        )),
+        None if public_url(lookup).is_ok_and(|url| url.starts_with("https:")) => Err(problem(
+            "is not set, and an https MAINFRAME_CLOUD_PUBLIC_URL means a proxy forwards the requests",
         )),
         None => Ok(Proxies::default()),
     }

@@ -1,6 +1,7 @@
 use crate::{
     Device, Error, Grant, Kind, Refusal, Side,
     device::{decode, noise},
+    removal::Watch,
     trust,
 };
 use futures_util::{SinkExt, StreamExt};
@@ -119,6 +120,7 @@ async fn write(ws: &mut Socket, mut buf: Vec<u8>, n: usize) -> Result<(), Error>
 
 pub struct Channel {
     ws: Socket,
+    trust: Watch,
     state: snow::TransportState,
     pub(crate) kind: Kind,
     pub(crate) side: Side,
@@ -174,6 +176,7 @@ impl Device {
     }
 
     async fn open(&self, endpoint: &str, grant: &Grant, side: Side) -> Result<Channel, Error> {
+        let mut trusted = self.watch(grant.binding.ends(side).1)?;
         if let Err(error) = self.authorize(grant, side).await {
             if matches!(error, Error::Unverified(_)) {
                 tokio::spawn(decline(endpoint.into(), grant.ticket.clone()));
@@ -194,7 +197,7 @@ impl Device {
             Side::Owner => builder.build_responder()?,
         };
         let mut ws = dial(endpoint, &grant.ticket).await?;
-        let state = match handshake(&mut ws, exchange).await {
+        let state = match trusted.guard(handshake(&mut ws, exchange)).await {
             Err(Error::Refused) => return Err(self.refused(grant, side).await?),
             state => state?,
         };
@@ -202,6 +205,7 @@ impl Device {
         self.stored(move |dir| trust::settle(dir, &peer)).await?;
         Ok(Channel {
             ws,
+            trust: trusted,
             state,
             kind: binding.kind,
             side,
@@ -228,14 +232,20 @@ impl Channel {
     pub(crate) async fn send(&mut self, bytes: &[u8]) -> Result<(), Error> {
         let mut buf = vec![0; bytes.len() + 16];
         let n = self.state.write_message(bytes, &mut buf)?;
-        timeout(TIMEOUT, write(&mut self.ws, buf, n))
-            .await
-            .map_err(|_| Error::Closed)?
+        let write = async {
+            timeout(TIMEOUT, write(&mut self.ws, buf, n))
+                .await
+                .map_err(|_| Error::Closed)?
+        };
+        self.trust.guard(write).await
     }
     pub(crate) async fn recv(&mut self) -> Result<Vec<u8>, Error> {
-        let bytes = timeout(TIMEOUT, read(&mut self.ws))
-            .await
-            .map_err(|_| Error::Closed)??;
+        let read = async {
+            timeout(TIMEOUT, read(&mut self.ws))
+                .await
+                .map_err(|_| Error::Closed)?
+        };
+        let bytes = self.trust.guard(read).await?;
         let mut buf = vec![0; bytes.len()];
         let n = self.state.read_message(&bytes, &mut buf)?;
         buf.truncate(n);

@@ -11,6 +11,10 @@ export function FirstRunState() {
   const { reloadProjects } = useProjects();
   const addProject = useAddProject(reloadProjects);
   const selectProject = useSelectDraftProject();
+  async function openFolder() {
+    const projectId = await addProject();
+    if (projectId) await selectProject(projectId);
+  }
 
   return (
     <div
@@ -54,7 +58,7 @@ export function FirstRunState() {
         variant="link"
         size="sm"
         data-testid="sessions-firstrun-register-folder"
-        onClick={() => void addProject()}
+        onClick={() => void openFolder()}
       >
         Open an existing folder
       </Button>

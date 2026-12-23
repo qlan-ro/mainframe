@@ -1,11 +1,10 @@
-//! What an agent's write to a draft replaced, kept until a person undoes it, keeps it
-//! or saves an edit of their own.
+//! What an agent's write to a draft replaced, kept until a person undoes it or keeps it.
 
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, Row, params};
 use serde::Serialize;
 
-use super::{Draft, DraftFile, MAX_BYTES, MAX_FILES, Save, load, lookup};
+use super::{Draft, DraftFile, MAX_BYTES, MAX_FILES, Save, files, load, lookup};
 use crate::{DatabaseManager, DbError};
 
 /// An agent's write that a person has not decided on yet.
@@ -16,6 +15,8 @@ pub struct AgentChange {
     /// The last revision before the agent wrote, which undo restores.
     pub previous_revision: i64,
     pub changed_at: String,
+    /// The person saved an edit after the agent first wrote. Undo drops it too.
+    pub edited_since: bool,
 }
 
 pub struct AgentWrite<'a> {
@@ -40,7 +41,16 @@ pub(super) fn from_row(row: &Row<'_>, start: usize) -> rusqlite::Result<Option<A
         previous_revision,
         chat_id: row.get(start + 1)?,
         changed_at: row.get(start + 2)?,
+        edited_since: row.get(start + 3)?,
     }))
+}
+
+pub(super) fn note_edit(db: &Connection, draft: &str) -> Result<(), DbError> {
+    db.execute(
+        "UPDATE artifact_draft_previous SET edited_since = 1 WHERE draft_id = ?",
+        [draft],
+    )?;
+    Ok(())
 }
 
 pub(super) fn discard(db: &Connection, draft: &str) -> Result<(), DbError> {
@@ -139,6 +149,21 @@ pub fn write_as_agent(
     let draft = load(&tx, project, id)?;
     tx.commit()?;
     Ok(Save::Saved(Box::new(draft)))
+}
+
+/// The draft as it was before the agent's change. `None` when no change waits for a decision.
+pub fn previous_files(
+    db: &DatabaseManager,
+    project: &str,
+    id: &str,
+) -> Result<Option<(AgentChange, Vec<DraftFile>)>, DbError> {
+    let tx = db.connection().unchecked_transaction()?;
+    let Some(change) = lookup(&tx, project, id)?.agent_change else {
+        return Ok(None);
+    };
+    let files = files(&tx, "artifact_draft_previous_files", id)?;
+    tx.commit()?;
+    Ok(Some((change, files)))
 }
 
 /// Restores what the agent replaced, as a new revision so older copies stay stale.

@@ -95,11 +95,36 @@ async fn fork(
     Ok(ok(chat))
 }
 
+/// For a person who lost access to the shared project behind this local one. The project's own
+/// sessions stay where they are.
+async fn release(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(project_id): Path<String>,
+) -> Result<Response, ApiError> {
+    if !ctx.core.personal_worker {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "Forks move to “No project” only on a personal worker.",
+        ));
+    }
+    let project = ctx.require_project(&project_id).await?;
+    let released = ctx.chat.chat_manager.release_private_forks(&project.id);
+    let released = released
+        .await
+        .map_err(|error| ApiError::internal("release private forks", error))?;
+    Ok(ok(serde_json::json!({ "releasedChatIds": released })))
+}
+
 pub(crate) fn router() -> Router<Arc<AppCtx>> {
-    Router::new().route(
-        "/api/projects/{project_id}/private-forks",
-        post(fork).layer(DefaultBodyLimit::max(MAX_FORK_BODY_BYTES)),
-    )
+    Router::new()
+        .route(
+            "/api/projects/{project_id}/private-forks",
+            post(fork).layer(DefaultBodyLimit::max(MAX_FORK_BODY_BYTES)),
+        )
+        .route(
+            "/api/projects/{project_id}/private-forks/release",
+            post(release),
+        )
 }
 
 #[cfg(test)]

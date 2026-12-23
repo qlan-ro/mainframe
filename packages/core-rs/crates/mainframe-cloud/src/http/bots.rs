@@ -1,4 +1,7 @@
-use axum::extract::{DefaultBodyLimit, Path, State, rejection::JsonRejection};
+use axum::extract::{
+    DefaultBodyLimit, Path, Query, State,
+    rejection::{JsonRejection, QueryRejection},
+};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -6,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::project;
+use crate::bots::edit::{self, BotEdit, Settings};
 use crate::bots::tickets::{Check, Issued, Status};
 use crate::bots::{self, NewBot, SharedBot};
 use crate::{ApiError, ApiResult, Body, Caller, CloudStore, Data};
@@ -18,6 +22,10 @@ pub(super) fn routes() -> Router<CloudStore> {
     Router::new()
         .merge(access)
         .route("/shared-bots", get(list).post(create))
+        .route(
+            "/shared-bots/{bot}",
+            get(settings).put(replace).delete(remove),
+        )
 }
 
 pub(super) fn callback() -> Router<CloudStore> {
@@ -32,6 +40,26 @@ struct Release {
     ticket: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Listing {
+    #[serde(default)]
+    removed: bool,
+}
+
+/// The revision the owner looked at before removing the bot.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reviewed {
+    revision: i64,
+}
+
+fn parameters<T>(query: Result<Query<T>, QueryRejection>) -> Result<T, ApiError> {
+    query
+        .map(|Query(value)| value)
+        .map_err(|error| ApiError::bad_request("invalid_request", error.body_text()))
+}
+
 fn invalid_body(error: JsonRejection) -> ApiError {
     ApiError::new(
         error.status(),
@@ -44,8 +72,50 @@ async fn list(
     State(store): State<CloudStore>,
     caller: Caller,
     Path(id): Path<String>,
+    query: Result<Query<Listing>, QueryRejection>,
 ) -> ApiResult<Vec<SharedBot>> {
-    project(store, caller, id, bots::list).await
+    let removed = parameters(query)?.removed;
+    project(store, caller, id, move |tx, access| {
+        bots::list(tx, access, removed)
+    })
+    .await
+}
+
+async fn settings(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Path((id, bot)): Path<(String, String)>,
+) -> ApiResult<Settings> {
+    project(store, caller, id, move |tx, access| {
+        edit::settings(tx, access, &bot)
+    })
+    .await
+}
+
+async fn replace(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Path((id, bot)): Path<(String, String)>,
+    Body(input): Body<BotEdit>,
+) -> ApiResult<Settings> {
+    let tickets = store.bot_tickets.clone();
+    project(store, caller, id, move |tx, access| {
+        edit::edit(tx, access, &tickets, &bot, input)
+    })
+    .await
+}
+
+async fn remove(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Path((id, bot)): Path<(String, String)>,
+    query: Result<Query<Reviewed>, QueryRejection>,
+) -> ApiResult<SharedBot> {
+    let revision = parameters(query)?.revision;
+    project(store, caller, id, move |tx, access| {
+        edit::remove(tx, access, &bot, revision)
+    })
+    .await
 }
 
 async fn create(

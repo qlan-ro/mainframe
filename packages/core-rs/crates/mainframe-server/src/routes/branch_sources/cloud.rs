@@ -104,6 +104,15 @@ impl Cloud {
         Ok(())
     }
 
+    /// The share as Cloud holds it now.
+    pub(super) async fn describe<T: serde::de::DeserializeOwned>(
+        &self,
+        s: &Source,
+    ) -> Result<T, Failure> {
+        let data = self.call(s, json!({"action":"describe"})).await?;
+        serde_json::from_value(data).map_err(|_| Failure::Unavailable)
+    }
+
     pub(super) async fn end(&self, s: &Source) -> Result<(), Failure> {
         self.call(s, json!({"action":"end"})).await?;
         Ok(())

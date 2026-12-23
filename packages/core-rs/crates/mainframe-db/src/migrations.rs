@@ -216,6 +216,8 @@ const MIGRATIONS: &[Migration] = &[
     // The move that carried out an accepted request, so a retried accept is recognised.
     column!(75, "session_move_requests", "move_id", "TEXT"),
     Migration::new(76, v76_artifact_routes::up),
+    // What Cloud last said about the share: its id and audience, as JSON.
+    column!(77, "branch_sources", "described", "TEXT"),
     Migration::new(78, v78_person_handoffs::up),
 ];
 pub fn migrations() -> &'static [Migration] {

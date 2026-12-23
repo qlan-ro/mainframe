@@ -9,10 +9,12 @@ use axum::response::{IntoResponse, Response};
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
+use mainframe_runtime::auth::gateway_key::GATEWAY_KEY_HEADER;
 use serde_json::json;
 use tokio::net::TcpStream;
 
 use crate::access::Guard;
+use crate::config::Config;
 
 pub(crate) type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -56,21 +58,26 @@ pub(crate) fn copy(from: &HeaderMap, to: &mut HeaderMap, names: &[HeaderName]) {
     }
 }
 
-pub(crate) fn host(port: u16) -> HeaderValue {
+fn host(port: u16) -> HeaderValue {
     HeaderValue::from_str(&format!("127.0.0.1:{port}"))
         .unwrap_or_else(|_| HeaderValue::from_static("127.0.0.1"))
 }
 
 /// Sends one request to the private daemon over a fresh loopback connection.
 pub(crate) async fn send<B>(
-    port: u16,
-    request: hyper::Request<B>,
+    config: &Config,
+    mut request: hyper::Request<B>,
 ) -> Result<Response<Incoming>, BoxError>
 where
     B: hyper::body::Body + Send + 'static,
     B::Data: Send,
     B::Error: Into<BoxError>,
 {
+    let port = config.daemon_port;
+    let mut key = HeaderValue::from_str(config.daemon_key.expose())?;
+    key.set_sensitive(true);
+    request.headers_mut().insert(GATEWAY_KEY_HEADER, key);
+    request.headers_mut().insert(header::HOST, host(port));
     let stream = tokio::time::timeout(
         CONNECT_TIMEOUT,
         TcpStream::connect((Ipv4Addr::LOCALHOST, port)),
@@ -102,7 +109,12 @@ fn guarded(body: Incoming, guard: Guard) -> Body {
 }
 
 /// Forwards one ordinary HTTP request, dropping its credentials and identity.
-pub(crate) async fn forward(request: Request, port: u16, target: String, guard: Guard) -> Response {
+pub(crate) async fn forward(
+    request: Request,
+    config: &Config,
+    target: String,
+    guard: Guard,
+) -> Response {
     let (parts, body) = request.into_parts();
     let Ok(mut upstream) = hyper::Request::builder()
         .method(parts.method)
@@ -113,12 +125,11 @@ pub(crate) async fn forward(request: Request, port: u16, target: String, guard: 
     };
     let headers = upstream.headers_mut();
     copy(&parts.headers, headers, &REQUEST_HEADERS);
-    headers.insert(header::HOST, host(port));
     headers.insert(
         header::ACCEPT_ENCODING,
         HeaderValue::from_static("identity"),
     );
-    match send(port, upstream).await {
+    match send(config, upstream).await {
         Ok(response) => {
             let (parts, body) = response.into_parts();
             let mut out = Response::new(guarded(body, guard));

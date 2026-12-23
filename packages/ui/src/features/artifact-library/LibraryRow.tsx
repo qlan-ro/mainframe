@@ -2,6 +2,10 @@ import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+/** Row menus stay out of the way until the row is hovered, focused or open. */
+export const ON_HOVER =
+  'opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100';
+
 interface Props {
   icon: LucideIcon;
   /** Says what the icon means, where it carries information. */

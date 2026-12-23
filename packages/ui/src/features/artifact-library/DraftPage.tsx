@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ArtifactDraft } from '@/lib/api/artifacts';
+import type { ArtifactDraft, ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { Spinner } from '@/components/ui/spinner';
 import { workerLabel } from '@/features/projects/placement/worker-client';
 import { ArtifactBar } from './ArtifactBar';
@@ -19,8 +19,11 @@ interface Props {
   initialView?: DraftViewName;
   access: LibraryAccess | null;
   visible: DraftVisibility;
+  /** The draft as the library last listed it. */
+  listed?: ArtifactDraftSummary;
   onDirtyChange: (dirty: boolean) => void;
   onChanged: () => void;
+  onDiscarded: () => void;
   onBack: () => void;
   onClose: () => void;
 }
@@ -39,19 +42,24 @@ function useKeptEdits(draft: ArtifactDraft | undefined, dirtyChanged: (dirty: bo
   return { kept, keep, discard: () => setKept(null) };
 }
 
-export function DraftPage({ source, draftId, initialView = 'preview', access, visible, ...props }: Props) {
+export function DraftPage({ source, draftId, initialView = 'preview', access, visible, listed, ...props }: Props) {
   const { onDirtyChange, onChanged, onBack, onClose } = props;
   const opened = useDraft(source, draftId);
-  const { draft, error, unavailable, reload } = opened;
+  const { draft, error, unavailable, reload, refresh } = opened;
   const blocked = !!draft && !visible(draft, source.projectId);
   const dirtyChanged = useCallback((dirty: boolean) => onDirtyChange(dirty && !blocked), [onDirtyChange, blocked]);
   const { kept, keep, discard } = useKeptEdits(draft, dirtyChanged);
+  const newer = draft && listed && listed.revision > draft.revision ? listed : undefined;
+  useEffect(() => {
+    if (newer && !kept) refresh();
+  }, [newer, kept, refresh]);
 
   if (draft && !blocked)
     return (
       <DraftEditorView
         source={opened.source}
         draft={draft}
+        newer={newer}
         access={access}
         initialEdits={kept?.edits}
         initialView={kept ? 'edit' : initialView}
@@ -61,6 +69,8 @@ export function DraftPage({ source, draftId, initialView = 'preview', access, vi
           onChanged();
         }}
         onReload={reload}
+        onRefresh={refresh}
+        onDiscarded={props.onDiscarded}
         onBack={onBack}
         onClose={onClose}
       />

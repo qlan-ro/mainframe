@@ -65,6 +65,10 @@ pub(crate) fn backup(args: &[&str]) -> Result<(), Failure> {
         [] => {
             let directory = database.with_file_name("backups");
             private_directory(&directory)?;
+            if keep.is_some() {
+                let removed = backup::prune_partials(&directory)?;
+                tracing::info!(removed, "abandoned partial backups removed");
+            }
             directory.join(format!("cloud-{}.db", stamp()))
         }
         [file] if keep.is_none() => PathBuf::from(file),
