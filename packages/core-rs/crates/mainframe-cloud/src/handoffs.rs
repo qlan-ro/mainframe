@@ -188,10 +188,52 @@ pub(crate) fn create(
     get(tx, access, &id)
 }
 
+/// Ties an accepted offer to the first source worker that asks. A repeated poll writes nothing,
+/// because each write rechecks every live stream.
+pub(crate) fn bind(
+    tx: &Transaction<'_>,
+    access: &Access,
+    id: &str,
+    key: &str,
+) -> Result<(), ApiError> {
+    let bound: Option<String> = tx
+        .query_row(
+            "SELECT public_key FROM handoff_offers
+             WHERE id=?1 AND project_id=?2 AND owner_id=?3 AND status='accepted'",
+            params![id, access.project.id, access.membership_id()],
+            |r| r.get(0),
+        )
+        .optional()?
+        .ok_or_else(missing)?;
+    match bound {
+        Some(bound) if bound == key => Ok(()),
+        Some(_) => Err(missing()),
+        None => {
+            tx.execute(
+                "UPDATE handoff_offers SET public_key=?2 WHERE id=?1",
+                [id, key],
+            )?;
+            Ok(())
+        }
+    }
+}
+
 pub(crate) enum Decision {
     Accept,
     Decline,
     Withdraw,
+    Complete,
+}
+
+impl Decision {
+    /// Whether an offer in `status` can still take this decision.
+    fn follows(&self, status: HandoffStatus) -> bool {
+        match self {
+            Self::Accept | Self::Decline => status == HandoffStatus::Pending,
+            Self::Withdraw => matches!(status, HandoffStatus::Pending | HandoffStatus::Accepted),
+            Self::Complete => status == HandoffStatus::Accepted,
+        }
+    }
 }
 
 pub(crate) fn decide(
@@ -207,6 +249,7 @@ pub(crate) fn decide(
         Decision::Accept => (&offer.recipient_id, HandoffStatus::Accepted, "accepted"),
         Decision::Decline => (&offer.recipient_id, HandoffStatus::Declined, "declined"),
         Decision::Withdraw => (&offer.owner_id, HandoffStatus::Withdrawn, "withdrawn"),
+        Decision::Complete => (&offer.recipient_id, HandoffStatus::Completed, "completed"),
     };
     if actor != access.membership_id() {
         return Err(missing());
@@ -217,10 +260,10 @@ pub(crate) fn decide(
     if offer.status == HandoffStatus::Expired {
         return Err(ApiError::gone("handoff_expired", "This hand-off expired."));
     }
-    if offer.status != HandoffStatus::Pending {
+    if !action.follows(offer.status) {
         return Err(ApiError::conflict(
             "handoff_decided",
-            "Someone already answered or withdrew this hand-off.",
+            "This hand-off has moved on. Refresh to see its current state.",
         ));
     }
     if !is_live_membership(tx, project, &offer.owner_id)?

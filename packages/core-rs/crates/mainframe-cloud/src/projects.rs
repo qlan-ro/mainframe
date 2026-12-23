@@ -75,22 +75,22 @@ pub(crate) fn create(
         "INSERT INTO projects (id, name, created_at) VALUES (?1, ?2, ?3)",
         params![id, name, created],
     )?;
-    insert_membership(tx, &id, &user_id, "owner")?;
+    insert_membership(tx, &new_id(), &id, &user_id, "owner")?;
     project_view(tx, &user_id, &id)?.ok_or_else(project_not_found)
 }
 
 pub(crate) fn insert_membership(
     tx: &Transaction<'_>,
+    id: &str,
     project_id: &str,
     user_id: &str,
     role: &str,
-) -> Result<String, ApiError> {
-    let id = new_id();
+) -> Result<(), ApiError> {
     tx.execute(
         "INSERT INTO memberships (id, project_id, user_id, role, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![id, project_id, user_id, role, now()],
     )?;
-    Ok(id)
+    Ok(())
 }
 
 pub(crate) fn members(tx: &Transaction<'_>, access: &Access) -> Result<Vec<Member>, ApiError> {

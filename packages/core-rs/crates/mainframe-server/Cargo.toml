@@ -74,6 +74,7 @@ grep-regex = { workspace = true }
 grep-matcher = { workspace = true }
 
 [dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 tokio = { workspace = true, features = ["test-util"] }
 
 base64 = { workspace = true }

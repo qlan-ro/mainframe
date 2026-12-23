@@ -128,24 +128,21 @@ async fn offers_are_private_while_workers_are_offline_and_retries_cannot_change_
 }
 
 #[tokio::test]
-async fn accept_decline_and_withdraw_have_exactly_one_winner() {
+async fn accept_and_decline_have_exactly_one_winner() {
     let h = Harness::new();
     let t = team(&h).await;
     let body = input(&t.olivia_membership, "source", "request");
     let id = t.james.post(OFFERS, body).await.str("id");
     let accept = format!("{OFFERS}/{id}/accept");
     let decline = format!("{OFFERS}/{id}/decline");
-    let withdraw = format!("{OFFERS}/{id}/withdraw");
-    let (a, b, c) = tokio::join!(
+    let (a, b) = tokio::join!(
         t.olivia.post(&accept, json!({})),
-        t.olivia.post(&decline, json!({})),
-        t.james.post(&withdraw, json!({}))
+        t.olivia.post(&decline, json!({}))
     );
     let mut wins = 0;
     for (reply, status, actor, path) in [
         (a, "accepted", &t.olivia, accept),
         (b, "declined", &t.olivia, decline),
-        (c, "withdrawn", &t.james, withdraw),
     ] {
         if reply.status.is_success() {
             wins += 1;
@@ -260,4 +257,40 @@ async fn decline_and_take_back_both_release_the_source() {
         assert_eq!(actor.post(&path, json!({})).await.str("status"), status);
         assert_eq!(t.james.post(OFFERS, body).await.str("status"), status);
     }
+}
+
+#[tokio::test]
+async fn an_accepted_offer_ends_once_by_completion_or_withdrawal_and_frees_the_chat() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    for (first, late, status) in [
+        ("complete", "withdraw", "completed"),
+        ("withdraw", "complete", "withdrawn"),
+    ] {
+        let body = input(&t.olivia_membership, "chat", first);
+        let path = format!("{OFFERS}/{}", t.james.post(OFFERS, body).await.str("id"));
+        let post = async |action: &str| {
+            let (actor, other) = match action {
+                "withdraw" => (&t.james, &t.olivia),
+                _ => (&t.olivia, &t.james),
+            };
+            let url = format!("{path}/{action}");
+            other
+                .post(&url, json!({}))
+                .await
+                .fails(StatusCode::NOT_FOUND, "handoff_not_found");
+            actor.post(&url, json!({})).await
+        };
+        post("complete")
+            .await
+            .fails(StatusCode::CONFLICT, "handoff_decided");
+        post("accept").await.data();
+        assert_eq!(post(first).await.str("status"), status);
+        assert_eq!(post(first).await.str("status"), status);
+        post(late)
+            .await
+            .fails(StatusCode::CONFLICT, "handoff_decided");
+    }
+    let next = input(&t.olivia_membership, "chat", "next");
+    assert_eq!(t.james.post(OFFERS, next).await.str("status"), "pending");
 }

@@ -121,31 +121,45 @@ impl Channel {
         last.apply(update)
     }
 
+    /// Reads one step of the next update. `None` means the stream is alive: either nothing changed
+    /// or a part of a large update arrived. Call again for the rest.
     pub async fn next_frame(&mut self, last: &mut Snapshot) -> Result<Option<Vec<u8>>, Error> {
         if self.kind != Kind::Share || self.side != Side::Viewer {
             return Err(Error::Protocol);
         }
-        self.send(&encode(&last.cursor())?).await?;
-        let size = u32::from_be_bytes(self.recv().await?.try_into().map_err(|_| Error::Protocol)?)
-            as usize;
-        if size == 0 {
-            return Ok(None);
-        }
-        if size > LIMIT + 128 {
+        let (size, mut bytes) = match self.incoming.take() {
+            Some(partial) => partial,
+            None => {
+                let size = self.ask(last).await?;
+                if size == 0 {
+                    return Ok(None);
+                }
+                (size, Vec::with_capacity(size))
+            }
+        };
+        let packet = self.recv().await?;
+        if packet.len() != CHUNK.min(size - bytes.len()) {
             return Err(Error::Size);
         }
-        let mut bytes = Vec::with_capacity(size);
-        while bytes.len() < size {
-            let packet = self.recv().await?;
-            if packet.len() != CHUNK.min(size - bytes.len()) {
-                return Err(Error::Size);
-            }
-            bytes.extend(packet);
+        bytes.extend(packet);
+        if bytes.len() < size {
+            self.incoming = Some((size, bytes));
+            return Ok(None);
         }
         let update: Update = serde_json::from_slice(&bytes).map_err(|_| Error::Protocol)?;
         let changed = last.revision != update.revision;
         last.apply(update)?;
         changed.then(|| encode(last)).transpose()
+    }
+
+    async fn ask(&mut self, last: &Snapshot) -> Result<usize, Error> {
+        self.send(&encode(&last.cursor())?).await?;
+        let size = self.recv().await?.try_into().map_err(|_| Error::Protocol)?;
+        let size = u32::from_be_bytes(size) as usize;
+        if size > LIMIT + 128 {
+            return Err(Error::Size);
+        }
+        Ok(size)
     }
 }
 

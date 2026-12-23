@@ -101,3 +101,23 @@ pub(super) fn verify(tx: &Transaction<'_>, binding: &Binding) -> Result<(), ApiE
     }
     Ok(())
 }
+
+/// What the invitee left for the inviter. Only the inviter's device can tell whether it is genuine.
+pub(super) fn introduction(
+    tx: &Transaction<'_>,
+    inviter: &Peer,
+    invitee: &Peer,
+) -> Result<Option<String>, ApiError> {
+    Ok(tx
+        .query_row(
+            "SELECT invitee_proof FROM invitations WHERE invited_by=?1 AND membership_id=?2
+             AND invitee_key=?3 AND status='accepted' AND invitee_proof IS NOT NULL",
+            params![
+                inviter.membership_id,
+                invitee.membership_id,
+                invitee.public_key
+            ],
+            |r| r.get(0),
+        )
+        .optional()?)
+}

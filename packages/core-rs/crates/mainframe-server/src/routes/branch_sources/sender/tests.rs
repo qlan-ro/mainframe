@@ -296,3 +296,4 @@ async fn an_unreadable_history_neither_ends_nor_offers_the_share() {
 }
 
 mod stop;
+mod stranger;
