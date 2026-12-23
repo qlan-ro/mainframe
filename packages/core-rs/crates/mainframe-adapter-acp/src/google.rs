@@ -36,10 +36,7 @@ fn mode(mode: ExecutionMode, plan: bool) -> Result<&'static str> {
     match mode {
         ExecutionMode::Default => Ok("default"),
         ExecutionMode::AcceptEdits => Ok("accept-edits"),
-        ExecutionMode::Auto => Ok("auto"),
-        ExecutionMode::Yolo => Err(AdapterError::Unsupported(
-            "use Unattended mode with Antigravity. Choose Interactive, Auto-Edits or Auto",
-        )),
+        ExecutionMode::Auto | ExecutionMode::Yolo => Ok("auto"),
     }
 }
 

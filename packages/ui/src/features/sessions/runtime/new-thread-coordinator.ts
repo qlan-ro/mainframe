@@ -15,6 +15,7 @@ interface CreateWorkflow {
   cfg: InitializedDraft;
   port: number;
   chatId?: string;
+  applyingWorktree: boolean;
   worktreeApplied: boolean;
   abandoned: boolean;
   archiveRequested: boolean;
@@ -40,7 +41,7 @@ export function isCreatePending(localId: string): boolean {
 }
 
 function archiveAbandonedWorkflow(workflow: CreateWorkflow): void {
-  if (!workflow.chatId || workflow.archiveRequested) return;
+  if (!workflow.chatId || workflow.applyingWorktree || workflow.archiveRequested) return;
   workflow.archiveRequested = true;
   const chatId = workflow.chatId;
   const createdWorktree = workflow.cfg.pendingWorktree != null && workflow.cfg.worktreePath === undefined;
@@ -80,8 +81,14 @@ async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{
   if (!workflow.chatId) workflow.chatId = (await createDraftChat(port, cfg)).id;
   requireOwnedWorkflow(localId, workflow);
   if (!workflow.worktreeApplied) {
-    await applyPendingWorktree(port, workflow.chatId, cfg);
-    workflow.worktreeApplied = true;
+    workflow.applyingWorktree = true;
+    try {
+      await applyPendingWorktree(port, workflow.chatId, cfg);
+      workflow.worktreeApplied = true;
+    } finally {
+      workflow.applyingWorktree = false;
+      if (workflow.abandoned) archiveAbandonedWorkflow(workflow);
+    }
   }
   requireOwnedWorkflow(localId, workflow);
   await applyDraftTuning(port, workflow.chatId, cfg);
@@ -100,6 +107,7 @@ function newWorkflow(localId: string, port: number): CreateWorkflow {
   return {
     cfg: { ...cfg, ...(cfg.pendingWorktree ? { pendingWorktree: { ...cfg.pendingWorktree } } : {}) },
     port,
+    applyingWorktree: false,
     worktreeApplied: false,
     abandoned: false,
     archiveRequested: false,

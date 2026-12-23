@@ -124,6 +124,7 @@ pub(super) async fn put_provider(
     if !patch.is_valid() {
         return fail(StatusCode::BAD_REQUEST, "Invalid provider setting");
     }
+    let new_path = patch.executable_path.is_some().then(|| adapter_id.clone());
     let result = ctx
         .core
         .db
@@ -142,7 +143,27 @@ pub(super) async fn put_provider(
         })
         .await;
     match result {
-        Ok(()) => ok_empty(),
+        Ok(()) => {
+            if let Some(adapter_id) = new_path {
+                recheck_adapter(&ctx, adapter_id);
+            }
+            ok_empty()
+        }
         Err(err) => internal_error("update provider settings", &err),
     }
 }
+
+/// Checks the CLI at its new path in the background: the probe can take seconds,
+/// and clients hear the verdict through `adapter.models.updated`.
+fn recheck_adapter(ctx: &AppCtx, adapter_id: String) {
+    let registry = Arc::clone(&ctx.core.adapter_registry);
+    tokio::spawn(async move {
+        if let Err(error) = registry.force_refresh(&adapter_id).await {
+            tracing::warn!(error = %error, adapter_id, "adapter check after a path change failed");
+        }
+    });
+}
+
+#[cfg(test)]
+#[path = "providers_tests.rs"]
+mod tests;

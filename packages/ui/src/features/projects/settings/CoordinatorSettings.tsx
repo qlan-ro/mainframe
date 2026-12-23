@@ -51,7 +51,7 @@ function MyInstructions({ project, directory, coordinator, reload, firstRef }: P
     }
   }
   return (
-    <SettingRow title="My instructions" description={preview(myInstructions, 'None yet')}>
+    <SettingRow label="My instructions" description={preview(myInstructions, 'None yet')}>
       <Button ref={firstRef} variant="outline" size="xs" data-testid="my-instructions-edit" onClick={() => edit(true)}>
         Edit
       </Button>
@@ -73,7 +73,7 @@ function Memory({ memoryKey, coordinator }: Props) {
   const [editing, edit] = useState(false);
   const [memory, setMemory] = useState(() => readMemory(memoryKey));
   return (
-    <SettingRow title="Memory" description={preview(memory, 'Nothing yet')}>
+    <SettingRow label="Memory" description={preview(memory, 'Nothing yet')}>
       <Button variant="outline" size="xs" data-testid="project-memory-edit" onClick={() => edit(true)}>
         Edit
       </Button>
@@ -104,7 +104,7 @@ function RunsOn({ origin, coordinator }: Props) {
     ? `Your chat started on ${choiceLabel(choices, pinned.workerId)} and stays there.`
     : 'You can change this until your first message.';
   return (
-    <SettingRow title="Runs on" description={description} testId="placement-coordinator-row">
+    <SettingRow label="Runs on" description={description} testId="placement-coordinator-row">
       <WorkerPicker
         label="Runs on"
         testId="placement-coordinator"
@@ -148,7 +148,7 @@ function HandingWork(props: Props) {
   const { mode, saving, error, choose } = useDelegation(props);
   return (
     <SettingRow
-      title="Handing work to other bots"
+      label="Handing work to other bots"
       testId="delegation"
       description={
         <>

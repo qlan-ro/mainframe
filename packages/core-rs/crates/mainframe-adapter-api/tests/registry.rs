@@ -11,6 +11,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::adapter::ContextFiles;
+use mainframe_adapter_api::resolve_executable::{
+    ExecutableSource, ResolvedExecutable, not_on_path,
+};
 use mainframe_adapter_api::{
     Adapter, AdapterError, AdapterRegistry, AdapterSession, BoxFuture, ControlResponse,
     RefreshDeps, RunResult, Runner, SessionSink,
@@ -258,14 +261,16 @@ impl Runner for FakeDeps {
         _args: Vec<String>,
         _timeout: std::time::Duration,
     ) -> BoxFuture<'_, RunResult> {
-        let r = self.run_result.clone();
-        Box::pin(async move { r })
+        Box::pin(std::future::ready(self.run_result.clone()))
     }
 }
 impl RefreshDeps for FakeDeps {
-    fn resolve_executable_path(&self, _adapter_id: String) -> BoxFuture<'_, Option<String>> {
-        let p = self.resolve_path.clone();
-        Box::pin(async move { p })
+    fn resolve_executable(&self, adapter_id: String) -> BoxFuture<'_, ResolvedExecutable> {
+        let mut found = not_on_path(&adapter_id);
+        if let Some(path) = self.resolve_path.clone() {
+            (found.path, found.source, found.valid) = (path, ExecutableSource::Detected, true);
+        }
+        Box::pin(async move { found })
     }
     fn emit_event(&self, event: DaemonEvent) {
         self.events.lock().unwrap().push(event);
@@ -345,13 +350,10 @@ async fn bumps_revision_flips_catalog_source_and_emits_after_allow_refresh() {
                 adapter_id: "claude".into(),
                 models: probed.clone(),
                 models_revision: 2,
-                // The client's only correction when the boot snapshot said false.
                 installed: Some(true),
-                // FakeAdapter's capabilities/reason never depend on version in
-                // this test, but the event still carries the current values
-                // whenever it fires, same as `installed` above.
                 capabilities: Some(a.capabilities()),
                 fork_unavailable_reason: a.fork_unavailable_reason(),
+                executable_source: Some(ExecutableSource::Detected),
             })
     );
     assert_eq!(a.probe_args(), vec![Some("/abs/claude".to_string())]);
@@ -417,10 +419,8 @@ async fn skips_live_discovery_for_an_uninstalled_adapter() {
     );
 }
 
-// Regression pin for #287 mode 3 (`adapter_has_no_title_model`): FakeAdapter
-// never overrides `generate_title`, so this exercises the trait's own default
-// body directly rather than a concrete adapter that may grow its own title
-// model later (Codex did, in #275/#541, after this pin first targeted it).
+// Regression pin for #287 mode 3 (`adapter_has_no_title_model`), on the trait's
+// own default body: a concrete adapter may grow a title model, as Codex did.
 #[tokio::test]
 async fn default_generate_title_returns_no_title_for_an_adapter_without_a_title_model() {
     let adapter = FakeAdapter::new();

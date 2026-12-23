@@ -135,12 +135,17 @@ export function useChatExtrasState(state: ChatThreadState): ChatThreadState {
 
 /**
  * Whether the turn runs, as the daemon's `state_update` says. A turn that waits on the user
- * (`requires_action`) reads as not running while its gate shows. A gate of background work
- * leaves the turn running, and Stop still ends it.
+ * (`requires_action`) reads as not running while its gate shows; `isTurnOpen` counts it. A gate
+ * of background work leaves the turn running.
  */
 export function isRunningFromState({ runState }: ChatThreadState): boolean {
   if (runState.type === 'running') return runState.waiting !== true;
   return runState.type === 'cancelling';
+}
+
+/** Whether there is a turn for Stop to end: running, waiting on the user, or winding down. */
+export function isTurnOpen({ runState }: ChatThreadState): boolean {
+  return runState.type === 'running' || runState.type === 'cancelling';
 }
 
 // ---------------------------------------------------------------------------

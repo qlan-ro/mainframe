@@ -335,6 +335,12 @@ export interface AdapterInfo {
    * the adapter has no version-gated fork story.
    */
   forkUnavailableReason?: string;
+  /**
+   * Where the last check looked for the CLI. `config` is the path the user set:
+   * with `installed: false`, that path does not work, whatever PATH holds.
+   * Absent before the first check and from older daemons.
+   */
+  executableSource?: import('./settings.js').ResolvedExecutable['source'];
 }
 
 /**

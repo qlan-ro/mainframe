@@ -51,7 +51,8 @@ vi.mock('../send/use-enter-mode', async () => {
   };
   return { useCanSteer: () => steering.can, useEnterMode };
 });
-vi.mock('../../runtime/chat-extras', () => ({
+vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
+  isTurnOpen: (await importOriginal<typeof import('../../runtime/chat-extras')>()).isTurnOpen,
   useChatExtrasSelector: () => undefined,
   useChatExtras: () => ({
     port: 31415,

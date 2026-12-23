@@ -4,10 +4,11 @@
  * Owns the flat tree, the current browse root, the selection, and the loading /
  * error flags, and exposes `navigate` (re-seed the tree at any absolute path —
  * this is what unlocks paste + roots outside `~`), `toggle` (lazy child expand),
- * and `select`. A new root can contain the same folder, so guard child listings too.
+ * and `select`. In directory mode an opened root is the selection until a row is
+ * picked. A new root can contain the same folder, so guard child listings too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { browseFilesystem } from '@/lib/api/files';
+import { browseFilesystem, openFolder } from '@/lib/api/files';
 import type { PickRequest } from '@/features/files/use-directory-picker';
 import { type FlatNode, type FlatTree, EMPTY_TREE, buildTree } from './picker-tree-model';
 
@@ -50,10 +51,15 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
       setSelectedType(null);
       setLoading(true);
       setRootError(null);
-      browseFilesystem(port, trimmed, { includeFiles })
-        .then((entries) => {
+      openFolder(port, trimmed, { includeFiles })
+        .then(({ path, entries }) => {
           if (seq !== seqRef.current) return;
           setLoading(false);
+          if (!includeFiles) {
+            // The daemon's path, not the typed one: a project stored as `~/code` cannot be opened.
+            setSelectedPath(path);
+            setSelectedType('directory');
+          }
           setTree(buildTree(entries, 0));
         })
         .catch((err) => {

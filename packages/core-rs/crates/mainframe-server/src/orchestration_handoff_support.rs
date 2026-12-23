@@ -7,6 +7,9 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use mainframe_adapter_api::resolve_executable::{
+    ExecutableSource, ResolvedExecutable, not_on_path,
+};
 use mainframe_adapter_codex::CodexAdapter;
 use mainframe_runtime::test_support::poll_until;
 use mainframe_types::events::DaemonEvent;
@@ -49,11 +52,22 @@ impl mainframe_adapter_api::Runner for Installed {
     }
 }
 impl mainframe_adapter_api::RefreshDeps for Installed {
-    fn resolve_executable_path(
+    fn resolve_executable(
         &self,
         adapter_id: String,
-    ) -> mainframe_adapter_api::BoxFuture<'_, Option<String>> {
-        Box::pin(async move { self.0.clone().filter(|_| adapter_id == "codex") })
+    ) -> mainframe_adapter_api::BoxFuture<'_, ResolvedExecutable> {
+        let configured = self.0.clone().filter(|_| adapter_id == "codex");
+        Box::pin(async move {
+            match configured {
+                Some(path) => ResolvedExecutable {
+                    path,
+                    source: ExecutableSource::Config,
+                    valid: true,
+                    version: None,
+                },
+                None => not_on_path(&adapter_id),
+            }
+        })
     }
     fn emit_event(&self, _: mainframe_types::events::DaemonEvent) {}
 }

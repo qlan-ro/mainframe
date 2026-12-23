@@ -73,7 +73,7 @@ describe('ui adapters store', () => {
   });
 
   // The seed can miss the probe's 2s cap, so the WS event is the only correction for these fields.
-  it('applies installed, capabilities and forkUnavailableReason even when the revision guard rejects the models', () => {
+  it('applies installed, its source, capabilities and forkUnavailableReason even when the revision guard rejects the models', () => {
     seedAdapters([info('codex', 5, [{ id: 'a', label: 'A' }], false)]);
     const unsub = installAdapterModelsSubscriber();
     const reason = 'Forking Codex chats needs Codex CLI 0.143.0 or newer (installed: 0.140.0)';
@@ -86,6 +86,7 @@ describe('ui adapters store', () => {
         installed: true,
         capabilities: { planMode: true, autoMode: false, fork: false },
         forkUnavailableReason: reason,
+        executableSource: 'config',
       }),
     );
     const codex = useAdaptersStore.getState().byId.codex!;
@@ -93,6 +94,7 @@ describe('ui adapters store', () => {
     expect(codex.installed).toBe(true);
     expect(codex.capabilities).toEqual({ planMode: true, autoMode: false, fork: false });
     expect(codex.forkUnavailableReason).toBe(reason);
+    expect(codex.executableSource).toBe('config');
     unsub();
   });
 
