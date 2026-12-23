@@ -25,7 +25,8 @@ public final class MacApps: Apps {
     public func find(_ target: AppTarget) async -> Found {
         guard let bundle = bundle(for: target) else { return .notFound }
         if let running = latest(of: matching(target, bundle)) { return await describe(running) }
-        return await Task.detached { Self.describe(bundle, process: nil) }.value
+        let webApps = webApps
+        return await Task.detached { Self.describe(bundle, process: nil, webApps: webApps) }.value
     }
 
     public func open(_ app: MacApp) async -> MacApp? {
@@ -93,16 +94,22 @@ public final class MacApps: Apps {
         let pid = app.processIdentifier
         guard let url = app.bundleURL, let startedAt = pid.startedAt else { return .notFound }
         let process = ProcessName(pid: pid, startedAt: startedAt)
-        return await Task.detached { Self.describe(url, process: process) }.value
+        let webApps = webApps
+        return await Task.detached { Self.describe(url, process: process, webApps: webApps) }.value
+    }
+
+    private var webApps: Set<String> {
+        let links = ["http://example.com", "https://example.com"].compactMap(URL.init)
+        return Set(links.flatMap(workspace.urlsForApplications).map { $0.resolvingSymlinksInPath().path })
     }
 
     /// Reads the signature from the disk, so never on the main thread.
-    nonisolated static func describe(_ url: URL, process: ProcessName?) -> Found {
+    nonisolated static func describe(_ url: URL, process: ProcessName?, webApps: Set<String>) -> Found {
         let path = url.resolvingSymlinksInPath().path
         guard let bundle = Bundle(path: path), let bundleId = bundle.bundleIdentifier else { return .notFound }
         let code = process.map { CodeIdentity(pid: $0.pid) } ?? CodeIdentity(path: path)
         let claimed = code.bundleIds.union([bundleId]).union(surroundingIds(of: url))
-        if claimed.contains(where: Blocked.contains) { return .blocked }
+        if claimed.contains(where: Blocked.contains) || AppKind(bundle, webApps: webApps).isBlocked { return .blocked }
         let info = bundle.localizedInfoDictionary ?? [:]
         let plist = bundle.infoDictionary ?? [:]
         let name = [info, plist].lazy

@@ -19,6 +19,12 @@ The helper must refuse whatever its own grant doesn't cover, whatever the daemon
 
 Some apps would give an agent the whole Mac, its secrets or Mainframe's own approvals. Nobody is ever asked for these: Mainframe itself, the helper, terminals, code editors, System Settings, password managers and Keychain Access, Finder, and browsers. The list is `src/blocked.rs`: starts of bundle IDs, compared without case. The helper carries the same list and checks it against the bundle ID in the running app's own signature. The daemon refuses early, by bundle ID, and gives back a grant for a blocked app that was named by its path.
 
+A list misses new apps, so the helper also refuses an app that declares itself as one of these:
+
+- **A browser:** it handles `http` or `https`, by its Info.plist or because macOS lists it for them.
+- **A terminal:** it opens shell scripts or executables as a shell, or handles `ssh`, `telnet` or `x-man-page`.
+- **A password manager:** it handles `otpauth`, or brings an extension that fills in passwords.
+
 Any other app may be asked for, with the person's approval each time.
 
 ## Lifecycle of the helper
@@ -33,7 +39,7 @@ Any other app may be asked for, with the person's approval each time.
 
 - **The helper listens** on `<data folder>/computer/helper.sock`, normally `~/.mainframe/computer/helper.sock`. The daemon connects, and tries again every 3 seconds while Computer Use is switched on. macOS limits the path to 103 bytes.
 - **The folder** belongs to the login and has mode `0700`. Whoever comes first creates it. Both refuse a symlink, another owner or any group or other access.
-- **Peer checks.** Each side checks that the other runs as the same login, then its code signature, before it sends anything. The daemon's hook is `peer::PeerCheck`; the helper needs the same for the daemon. Both have to identify the peer by its audit token (`LOCAL_PEERTOKEN`), not its process ID, which can be reused. **Until that check is written the daemon uses `RefuseUnverified`, which accepts nobody**, so no build can use Computer Use yet.
+- **Peer checks.** Each side checks that the other runs as the same login, then its code signature, before it sends anything. The daemon accepts the bundle ID `ro.qlan.mainframe.computer-helper` signed with our Developer ID (`src/signature.rs`). The helper accepts `mainframe-daemon` with the hardened runtime, signed with the Developer ID of the team that signed the helper itself (`PeerCheck.swift`). Both identify the peer by its audit token (`LOCAL_PEERTOKEN`), not its process ID, which can be reused. Only a build can switch the check off, for tests with unsigned parts: the Cargo feature `development-accepts-any-helper` and `build-app.sh --development`. No setting, argument or environment variable does at run time.
 - **One connection.** The helper serves one daemon at a time and closes any further one. A peer takes that place only once its signature is checked. One that isn't verified within 5 seconds is closed, and never keeps the daemon out.
 
 ### Frames
@@ -194,6 +200,7 @@ An observation that breaks a limit is thrown away.
 - **Risky actions need their own yes.** When the label of what an action presses says that it may send, delete, publish or buy something, the helper refuses it with `needsApproval`, answers the request, and shows a panel that names the button and the app. The person's yes allows that one button once, within a minute. Until they answer, every `act` is refused with `needsApproval`. After a no that button stays `notAllowed` for as long as the grant lasts, and the 30 seconds without a panel apply. The agent has to look and act again; nothing is pressed by itself. It works by the label, so a button without one isn't caught.
 - **Nothing goes into a secure text field**: neither `setText`, nor a `key` while one has the focus. Refuse with `secureField`.
 - **No shortcuts out of the app.** Command with C, X, V, O, S, P, Q, Tab or Space is refused with `notAllowed`, whatever other modifiers it has: the clipboard, file and print dialogs, the app's end and the other apps. The same goes for a menu item that has one of these shortcuts. Pressing a button named Save is fine.
+- **Plain Command-S is allowed**, because it saves a document that already has a name, and nobody can tell beforehand whether it has one. When a save panel comes up instead, the action ends as `unknown` with `savePanel`, and the panel stays for the person.
 
 | Status | Meaning |
 |---|---|
@@ -202,7 +209,7 @@ An observation that breaks a limit is thrown away.
 | `cancelled` | It didn't happen, because something before it ended the batch. |
 | `unknown` | It may or may not have happened. |
 
-`reason` is one of `elementGone`, `windowChanged`, `outsideWindow`, `secureField`, `notAllowed`, `needsApproval`, `noGrant`, `noWindow`, `personTookOver`, `interrupted`, `timedOut`, `disconnected` or `other`. It is a code so that no text from the screen can travel as an error. An action stopped halfway is `unknown`, never `cancelled`.
+`reason` is one of `elementGone`, `windowChanged`, `outsideWindow`, `secureField`, `notAllowed`, `needsApproval`, `savePanel`, `noGrant`, `noWindow`, `personTookOver`, `interrupted`, `timedOut`, `disconnected` or `other`. It is a code so that no text from the screen can travel as an error. An action stopped halfway is `unknown`, never `cancelled`.
 
 **An `unknown` action is never retried by either side.** Once the daemon has sent `act`, it reports every action it gets no outcome for as `unknown`: when no reply comes in time, when the connection ends, when the app goes away, and when the call is cancelled or stopped meanwhile. It sends nothing again. Only the agent decides what to do, after it has looked again.
 
@@ -222,7 +229,7 @@ The daemon sends `cancel` alone when one tool call is cancelled or times out, an
 
 **The daemon sends both before it gives the place to anyone else.** Messages arrive in order, so the helper has always heard the end of one grant before the next `requestApp`.
 
-After a person's Stop the daemon refuses new requests from that chat until the person writes to it again. A message from another agent or an automation doesn't count. An agent with a shell could still send one over loopback as if it were the person, which leads to a panel and no further.
+After a person's Stop the daemon refuses new requests from that chat until the person writes to it again. A message from another agent or an automation doesn't count. An agent with a shell could still send one over loopback as if it were the person, which leads to a panel and no further. The helper doesn't keep the Stop itself, because no grant comes without a new panel.
 
 ## Events
 

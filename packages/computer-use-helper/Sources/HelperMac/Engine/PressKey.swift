@@ -9,13 +9,14 @@ struct PressKey {
         let keymap = DispatchQueue.main.sync { Keymap.current() }
         guard let stroke = keymap.stroke(for: key, modifiers) else { throw EngineError.refused(.notAllowed) }
         try checkFocus()
+        let isSave = Shortcuts.isSave(key, modifiers)
         let command = modifiers.contains(.command) ? MenuCommand.find(key, stroke.modifiers, in: place.app) : nil
         try approve(key, modifiers, command)
         guard let command else {
             let evidence = try Evidence(place, about: nil, work: work)
             try checkFocus()
             try AppInput(place.pid).press(stroke, work)
-            return try evidence.isThere(work)
+            return try isSave ? evidence.isSaved(work) : evidence.isThere(work)
         }
         try command.checkAllowed()
         return try FrontSwitch.run(place, work) {
@@ -24,7 +25,7 @@ struct PressKey {
             try checkFocus()
             try work.willPost()
             command.element.press()
-            return try evidence.isThere(work)
+            return try isSave ? evidence.isSaved(work) : evidence.isThere(work)
         }
     }
 
@@ -94,10 +95,13 @@ struct MenuCommand {
         if let shortcut, Shortcuts.isRefused(shortcut.key, shortcut.modifiers) { throw EngineError.refused(.notAllowed) }
     }
 
+    var isSave: Bool { shortcut.map { Shortcuts.isSave($0.key, $0.modifiers) } ?? false }
+
     private var shortcut: (key: String, modifiers: Set<Modifier>)? {
         let values = element.read([kAXMenuItemCmdCharAttribute, kAXMenuItemCmdModifiersAttribute])
         guard let key = values[0] as? String, !key.isEmpty else { return nil }
-        return (key == " " ? "space" : key, Self.modifiers(values[1] as? Int ?? 0))
+        // The menu shows letters as capitals, whatever Shift does.
+        return (key == " " ? "space" : key.lowercased(), Self.modifiers(values[1] as? Int ?? 0))
     }
 
     static func modifiers(_ bits: Int) -> Set<Modifier> {

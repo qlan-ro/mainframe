@@ -79,7 +79,7 @@ async fn actions_must_fit_the_latest_observation() {
     }
     assert_eq!(rig.acts_received(), 0);
 
-    let batch = vec![press("e1"), text("hunter2".into()), key("b"), point(1, 1)];
+    let batch = vec![press("e1"), text("hunter2".into()), key("s"), point(1, 1)];
     let acted = act(&rig, &look, batch).await.unwrap();
     assert_eq!(statuses(&acted), [OutcomeStatus::Done; 4]);
     assert_eq!(

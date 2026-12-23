@@ -7,6 +7,7 @@ struct Evidence {
     private struct Trace: Equatable {
         let windows: [ScreenWindow]
         let title: String
+        let isEdited: Bool?
         let children: Int
         let focused: Element?
         let focusedText: String?
@@ -14,7 +15,7 @@ struct Evidence {
         let item: [String]
 
         static func == (one: Trace, other: Trace) -> Bool {
-            one.windows == other.windows && one.title == other.title && one.children == other.children
+            one.windows == other.windows && one.title == other.title && one.isEdited == other.isEdited && one.children == other.children
                 && one.focused == other.focused && one.focusedText == other.focusedText && one.item == other.item
                 && one.selection?.location == other.selection?.location && one.selection?.length == other.selection?.length
         }
@@ -57,6 +58,22 @@ struct Evidence {
         return hasNewPicture()
     }
 
+    /// Like `isThere`, for a command that saves. It waits a little longer than the first change,
+    /// because a panel slides in after its window noticed the command.
+    func isSaved(_ work: Work) throws -> Bool {
+        var end = DispatchTime.now() + Self.patience
+        var isChanged = false
+        while DispatchTime.now() < end {
+            try work.pause(0.04)
+            if FilePanel.isOpen(in: place) { throw EngineError.refused(.savePanel) }
+            if !isChanged, Self.trace(place, element) != before {
+                isChanged = true
+                end = .now() + 0.4
+            }
+        }
+        return isChanged || hasNewPicture()
+    }
+
     private func hasNewPicture() -> Bool {
         guard let picture, let now = Self.picture(place) else { return false }
         return picture.changes(to: now).subtracting(restless).count >= 4
@@ -74,6 +91,7 @@ struct Evidence {
         let item = element.flatMap(ElementReader.item)
         return Trace(
             windows: ScreenWindow.onScreen().filter { $0.pid == place.pid }, title: place.window.string(kAXTitleAttribute),
+            isEdited: place.window.bool("AXIsEdited"),
             children: place.window.children.count, focused: focused,
             focusedText: isSecret ? nil : focused?.read(kAXValueAttribute).value as? String,
             selection: isSecret ? nil : focused?.selection,

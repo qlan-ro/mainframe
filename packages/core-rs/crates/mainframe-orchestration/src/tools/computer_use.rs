@@ -76,7 +76,7 @@ fn actions_schema() -> Value {
         "type": "string",
         "description": "One character, or return, tab, space, escape, delete, forwardDelete, up, \
             down, left, right, home, end, pageUp or pageDown. No shortcuts for copy, paste, \
-            opening, saving, printing or quitting."
+            opening, printing or quitting. Command-S works for a document that has a name."
     });
     json!({
         "type": "array",
@@ -107,7 +107,8 @@ pub(super) fn act_definition() -> ToolDef {
             to the latest computer_observe and run in order; the first that doesn't end as done \
             stops the rest. Each ends as done, refused, cancelled or unknown. After anything but \
             done you have to look again. needsApproval means the person is being asked about that \
-            one button: wait for them, then look and press it again. Never enter passwords or other secrets.",
+            one button: wait for them, then look and press it again. savePanel means only the \
+            person can choose where to save. Never enter passwords or other secrets.",
         input_schema: object_schema(
             json!({
                 "observationId": { "type": "string", "description": "From computer_observe." },

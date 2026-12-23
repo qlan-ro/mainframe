@@ -26,14 +26,15 @@ struct Press {
     }
 
     private func press(_ item: Item) throws -> Bool {
-        if item.axRole == kAXMenuItemRole { try MenuCommand(item.element).checkAllowed() }
+        let command = item.axRole == kAXMenuItemRole ? MenuCommand(item.element) : nil
+        try command?.checkAllowed()
         try approve(item)
         let evidence = try Evidence(place, about: item.element, work: work)
         try work.willPost()
         let error = item.element.press()
         // An app that opens a dialog may answer only when that is closed, so a timeout says nothing.
         if error == .actionUnsupported || error == .invalidUIElement { throw EngineError.refused(.elementGone) }
-        return try evidence.isThere(work)
+        return try command?.isSave == true ? evidence.isSaved(work) : evidence.isThere(work)
     }
 
     private func focus(_ item: Item) throws -> Bool {

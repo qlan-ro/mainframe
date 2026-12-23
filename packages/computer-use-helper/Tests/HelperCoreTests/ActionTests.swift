@@ -10,6 +10,7 @@ import Testing
     @Test func theFirstActionThatIsNotDoneStopsTheRest() async throws {
         let cases: [(FakeEngine.Step, Outcome)] = [
             (.refuse(.elementGone), .init(.refused, .elementGone)),
+            (.postAndFail(.savePanel), .init(.unknown, .savePanel)),
             (.post(seen: false), .init(.unknown, .other)),
         ]
         let grant = try await rig.grant()
@@ -19,7 +20,7 @@ import Testing
             let outcomes = try await rig.outcomes(rig.act(grant, on: look, .save, .save, .save))
             #expect(outcomes == [.init(.done), outcome, .init(.cancelled)])
         }
-        #expect(rig.engine.posted.count == 3)
+        #expect(rig.engine.posted.count == 5)
     }
 
     @Test func whatTheProtocolForbidsIsNeverPosted() async throws {
@@ -28,6 +29,9 @@ import Testing
         let forbidden: [(Action, Reason)] = [
             (.key("c", modifiers: [.command]), .notAllowed),
             (.key("Q", modifiers: [.command, .control]), .notAllowed),
+            (.key("S", modifiers: [.command]), .notAllowed),
+            (.key("s", modifiers: [.command, .option]), .notAllowed),
+            (.key("p", modifiers: [.command]), .notAllowed),
             (.key("tab", modifiers: [.command, .shift]), .notAllowed),
             (.key("ab", modifiers: []), .notAllowed),
             (.key("é", modifiers: []), .notAllowed),
@@ -41,7 +45,9 @@ import Testing
             #expect(try await rig.outcomes(rig.act(grant, on: look, action)) == [.init(.refused, reason)], "\(action)")
         }
         #expect(rig.engine.posted.isEmpty)
-        #expect(try await rig.outcomes(rig.act(grant, on: look, .key("b", modifiers: [.command]))) == [.init(.done)])
+        for key in ["b", "s"] {
+            #expect(try await rig.outcomes(rig.act(grant, on: look, .key(key, modifiers: [.command]))) == [.init(.done)])
+        }
     }
 
     @Test func aBatchNeedsTheLatestLookControlAndOneToFiveActions() async throws {

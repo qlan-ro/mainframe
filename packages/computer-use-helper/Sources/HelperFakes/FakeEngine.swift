@@ -7,6 +7,7 @@ public final class FakeEngine: Engine, @unchecked Sendable {
         /// Posts, and says whether it saw an effect.
         case post(seen: Bool)
         case refuse(Reason)
+        case postAndFail(Reason)
         case loseAccess(Permission)
         /// Runs until it is stopped, before or after posting.
         case hang(posted: Bool)
@@ -67,6 +68,9 @@ public final class FakeEngine: Engine, @unchecked Sendable {
             try post()
             return seen
         case .refuse(let reason): throw EngineError.refused(reason)
+        case .postAndFail(let reason):
+            try post()
+            throw EngineError.refused(reason)
         case .loseAccess(let permission): throw EngineError.noAccess(permission)
         case .hang(let posted):
             if posted { try post() }

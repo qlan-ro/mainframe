@@ -77,6 +77,6 @@ public struct Outcome: Equatable, Sendable, Encodable {
 
 /// Codes instead of sentences, so no text from the screen can travel as one.
 public enum Reason: String, Encodable, Sendable {
-    case elementGone, windowChanged, outsideWindow, secureField, notAllowed, needsApproval, noGrant
+    case elementGone, windowChanged, outsideWindow, secureField, notAllowed, needsApproval, savePanel, noGrant
     case noWindow, personTookOver, interrupted, timedOut, disconnected, other
 }

@@ -121,6 +121,8 @@ pub enum Reason {
     NotAllowed,
     /// The helper is asking the person about this one action.
     NeedsApproval,
+    /// Command-S brought up a save panel, which only the person can use.
+    SavePanel,
     NoGrant,
     NoWindow,
     PersonTookOver,

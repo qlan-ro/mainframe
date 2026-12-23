@@ -129,8 +129,13 @@ fn is_key(key: &str) -> bool {
 }
 
 /// Command with these reaches past the app: the clipboard, a file dialog, the
-/// other apps, or the app's end. The helper refuses them too.
+/// other apps, or the app's end. The helper refuses them too. Plain Command-S
+/// passes, because it saves a document that has a name; the helper reports it
+/// when a save panel comes up instead.
 fn is_refused_shortcut(key: &str, modifiers: &[Modifier]) -> bool {
+    if key == "s" && modifiers == [Modifier::Command] {
+        return false;
+    }
     let key = key.to_ascii_lowercase();
     modifiers.contains(&Modifier::Command)
         && ["c", "x", "v", "o", "s", "p", "q", "tab", "space"].contains(&key.as_str())

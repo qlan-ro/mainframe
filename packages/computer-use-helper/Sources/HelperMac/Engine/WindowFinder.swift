@@ -86,6 +86,11 @@ enum WindowFinder {
 /// Open and save panels belong to macOS. They show files of the whole Mac, so nothing in them is
 /// shown or operated.
 enum FilePanel {
+    static func isOpen(in place: Place) -> Bool {
+        let sheets = place.window.children.filter { $0.role == kAXSheetRole }
+        return (sheets + place.app.elements(kAXWindowsAttribute)).contains(where: owns)
+    }
+
     static func owns(_ element: Element) -> Bool {
         let isNamed = ["open-panel", "save-panel"].contains(element.string(kAXIdentifierAttribute))
         return isNamed || element.pid.executable?.lowercased().contains("openandsavepanelservice") == true

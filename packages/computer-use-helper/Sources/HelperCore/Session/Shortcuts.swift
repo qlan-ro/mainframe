@@ -14,8 +14,14 @@ public enum Shortcuts {
     }
 
     /// Command with these reaches past the app, whatever other modifiers it has: the clipboard, a
-    /// file or print dialog, the app's end, or the other apps.
+    /// file or print dialog, the app's end, or the other apps. Plain Command-S passes: it saves a
+    /// document that has a name, and the engine reports it when a save panel comes up instead.
     public static func isRefused(_ key: String, _ modifiers: Set<Modifier>) -> Bool {
-        modifiers.contains(.command) && refused.contains(key.lowercased())
+        if isSave(key, modifiers) { return false }
+        return modifiers.contains(.command) && refused.contains(key.lowercased())
+    }
+
+    public static func isSave(_ key: String, _ modifiers: Set<Modifier>) -> Bool {
+        key == "s" && modifiers == [.command]
     }
 }

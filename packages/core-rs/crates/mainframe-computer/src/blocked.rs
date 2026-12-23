@@ -1,5 +1,6 @@
 //! Apps nobody may be asked for: they would give an agent this Mac, its
-//! secrets or Mainframe's own approvals. The helper refuses the same ones.
+//! secrets or Mainframe's own approvals. The helper refuses the same ones, and
+//! more that it recognizes by what the app itself declares.
 
 /// Starts of bundle IDs, in lower case.
 const BLOCKED: &[&str] = &[
