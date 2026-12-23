@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCloudAccount } from '../../../cloud/account';
 import { refreshCloud } from '../../../cloud/workspace';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { confirmWorkerBinding } from '../../../sessions/run-on/worker-bindings';
 import { useProjectSettings } from '../../project-settings-store';
 import { cloud, signIn, signOut } from './cloud-net';
 import { net, refuse, resetNet, showSettings, writes } from './worker-net';
@@ -54,6 +56,22 @@ it('lets only the owner edit the instructions everyone reads', async () => {
   await act(() => signIn('owner'));
   showSettings();
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Use titles.');
+});
+
+it('says that a server’s matched copy follows the shared instructions, not the ones stored there', async () => {
+  await signIn('owner');
+  useProjectSettings.setState({ projectId: 'p', tab: 'general' });
+  setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
+  showSettings();
+  expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Write in British English.');
+
+  act(() => confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'p'));
+  expect(await screen.findByText('Bots here follow the shared project’s instructions.')).toBeVisible();
+  expect(screen.queryByRole('textbox', { name: 'Project instructions' })).toBeNull();
+  expect(screen.getByTestId('project-knowledge')).toHaveTextContent('Bots here read the shared project’s notes.');
+  expect(screen.getByTestId('project-knowledge')).not.toHaveTextContent('Kept on this Mac');
+  act(signOut);
+  expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Write in British English.');
 });
 
 it('lets the owner allow voice with shared bots, and only shows a member what holds', async () => {

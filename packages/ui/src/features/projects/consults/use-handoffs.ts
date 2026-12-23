@@ -5,6 +5,7 @@ import { useChatController } from '../../sessions/runtime/use-chat-controller';
 import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
 import { isRunningFromState } from '../../chat/runtime/chat-extras';
 import type { HomeRef } from '../placement/consult-links';
+import { questionContext } from '../turn-context';
 import { putDecision, putHandoffs, useHandoffRows } from './pending-handoffs';
 
 /** Home's handoff proposals, reread whenever the coordinator's turn ends. */
@@ -32,7 +33,9 @@ export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeR
     deciding.current = true;
     setBusy(id);
     try {
-      const row = await projectBots.decideHandoff(port, projectId, id, decision, chatId);
+      const context = decision === 'approve' ? await questionContext({ workerId, projectId }) : {};
+      const input = { homeChatId: chatId, ...context };
+      const row = await projectBots.decideHandoff(port, projectId, id, decision, input);
       if (getActiveDaemon().id !== workerId) return;
       putDecision({ workerId, projectId, chatId }, row);
       return row;

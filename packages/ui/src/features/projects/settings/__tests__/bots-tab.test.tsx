@@ -8,6 +8,8 @@ import {
   addRemoteBot,
   coordinatorSlot,
   pinConversation,
+  recordOpened,
+  setCoordinatorWorker,
   setDefaultWorker,
   usePlacement,
 } from '../../placement/placement-store';
@@ -216,6 +218,55 @@ it('lets the person place a coordinator with no conversation, and locks it once 
   expect(await row('atlas')).toHaveTextContent('This Mac');
 });
 
+const STUDIO = {
+  id: 'studio',
+  kind: 'remote',
+  label: 'Studio',
+  baseUrl: 'https://studio.example',
+  token: 't',
+} as const;
+
+it.each<[string, () => void]>([
+  [
+    'stays on',
+    () => pinConversation(coordinatorSlot(origin), { workerId: 'studio', projectId: 'sp', chatId: 'there' }),
+  ],
+  ['would start on', () => setCoordinatorWorker(origin, 'studio')],
+])('leads to the worker a coordinator %s instead of saving settings it never reads', async (_, place) => {
+  place();
+  showSettings();
+  expect(await screen.findByTestId('coordinator-elsewhere')).toHaveTextContent(
+    'Atlas runs on Studio and reads these there. Switch to Studio to change them.',
+  );
+  expect(screen.queryByTestId('my-instructions-edit')).toBeNull();
+  expect(screen.queryByTestId('delegation')).toBeNull();
+  fireEvent.click(screen.getByTestId('project-memory-edit'));
+  expect(await screen.findByRole('dialog')).toHaveTextContent('this project’s chats on This Mac');
+  fireEvent.click(screen.getByTestId('project-memory-cancel'));
+});
+
+it('takes the settings of a coordinator that a project elsewhere placed on this worker', async () => {
+  recordOpened(coordinatorSlot({ workerId: 'local', projectId: 'mac' }), {
+    workerId: 'studio',
+    projectId: 'p',
+    chatId: 'home',
+  });
+  net.bots.studio = listing(atlas);
+  act(() => setActiveDaemon(STUDIO));
+  showSettings();
+  expect(await screen.findByTestId('my-instructions-edit')).toBeVisible();
+  fireEvent.click(screen.getByRole('radio', { name: 'Manual' }));
+  await waitFor(() => expect(writes()).toMatchObject([{ worker: 'studio', path: '/api/projects/p/bots/delegation' }]));
+});
+
+it('offers no memory on a project worker, which never gets it', async () => {
+  net.bots.studio = listing(atlas);
+  act(() => setActiveDaemon({ ...STUDIO, id: 'workspace:w1' }));
+  showSettings();
+  expect(await screen.findByTestId('project-memory-off')).toHaveTextContent('Never sent to a project worker.');
+  expect(screen.queryByTestId('project-memory-edit')).toBeNull();
+});
+
 it('replaces the coordinator and opens a new conversation with it', async () => {
   pinConversation(coordinatorSlot(origin), { ...origin, chatId: 'home' });
   net.answer = ({ path }) => {
@@ -249,9 +300,7 @@ it('brings the coordinator’s settings into focus from its pencil and from outs
 
 it('on a Home elsewhere, asks which This Mac project to link before listing its bots', async () => {
   net.bots.studio = listing(atlas, finch);
-  act(() =>
-    setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' }),
-  );
+  act(() => setActiveDaemon(STUDIO));
   showSettings();
   fireEvent.click(await screen.findByRole('button', { name: 'Link a project…' }));
   expect(useProjectQuestion.getState().pending).toMatchObject({

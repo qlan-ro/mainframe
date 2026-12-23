@@ -7,6 +7,7 @@ import { SavedNotice } from '../../cloud/SavedNotice';
 import { refreshCloud } from '../../cloud/workspace';
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { LocalInstructions } from '../LocalInstructions';
+import { useFollowsShared } from '../shared-copy';
 import { OwnInstructions } from './OwnInstructions';
 import { ProjectFolders } from './ProjectFolders';
 import { ProjectKnowledge } from './ProjectKnowledge';
@@ -23,6 +24,7 @@ interface Props {
 
 function Instructions({ project, directory, access, reload }: Props) {
   const titleId = useId();
+  const follows = useFollowsShared(project.id);
   return (
     <SettingsSection
       title="Project instructions"
@@ -30,7 +32,11 @@ function Instructions({ project, directory, access, reload }: Props) {
       testId="project-instructions"
       description="How every bot in this project works, the coordinator included."
     >
-      {!access ? (
+      {!access && follows ? (
+        <p data-testid="project-instructions-followed" className="text-sm text-muted-foreground">
+          Bots here follow the shared project’s instructions.
+        </p>
+      ) : !access ? (
         <LocalInstructions projectId={project.id} directory={directory} labelledBy={titleId} reload={reload} />
       ) : access.value ? (
         <>

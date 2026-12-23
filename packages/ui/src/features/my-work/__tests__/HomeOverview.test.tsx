@@ -13,7 +13,7 @@ const writeItem = async (user: ReturnType<typeof userEvent.setup>, title: string
   await user.click(screen.getByRole('button', { name: 'Add' }));
 };
 
-it('keeps personal items per account, with their project, through edits and completion', async () => {
+it('keeps personal items through edits, completion and the first sign-in, and puts them away on sign-out', async () => {
   const user = userEvent.setup();
   renderHome();
   expect(screen.getByText('Nothing planned for today.')).toBeVisible();
@@ -31,9 +31,10 @@ it('keeps personal items per account, with their project, through edits and comp
   await user.click(screen.getByRole('checkbox', { name: 'Complete Send the plan' }));
 
   await share({});
-  expect(await screen.findByText('Nothing planned for today.')).toBeVisible();
-  await share();
   expect(await screen.findByRole('checkbox', { name: 'Complete Send the plan' })).toBeChecked();
+  await share();
+  expect(await screen.findByText('Nothing planned for today.')).toBeVisible();
+  await share({});
   await user.click(screen.getByRole('button', { name: 'Remove Send the plan from Today' }));
   expect(screen.getByText('Nothing planned for today.')).toBeVisible();
 });

@@ -163,3 +163,14 @@ export function preferredWorker(p: Placement, origin?: Origin): string {
 }
 
 export const coordinatorSlot = (origin: Origin) => `coordinator:${originKey(origin)}`;
+
+/** The worker whose settings `origin`'s coordinator follows: where it stays, or where it would start. */
+export function coordinatorWorker(p: Placement, origin: Origin): string {
+  const pin = p.pins[coordinatorSlot(origin)];
+  if (pin) return pin.workerId;
+  // A project elsewhere already runs its coordinator in this one.
+  const placedHere = [...Object.values(p.pins), ...Object.values(p.opened)].some(
+    (placed) => placed.workerId === origin.workerId && placed.projectId === origin.projectId,
+  );
+  return placedHere ? origin.workerId : preferredWorker(p, origin);
+}

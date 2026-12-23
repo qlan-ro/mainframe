@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DaemonTarget, DisplayMessage } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -8,7 +8,7 @@ import { openSession } from '@/features/sessions/open-session';
 import { confirmWorkerBinding } from '@/features/sessions/run-on/worker-bindings';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
 import { askingHome, useConsultLinks } from '../consult-links';
-import { consultAnswer } from '../remote-answer';
+import { consultAnswer, useRemoteAnswer } from '../remote-answer';
 import { loadRemoteConsults, sendRemoteConsult } from '../remote-consult';
 
 const pairing = { token: 'studio-token' };
@@ -36,7 +36,15 @@ const bots = [
   { id: 'atlas', name: 'Atlas', coordinator: true, shared: false },
   { id: 'finch', name: 'Finch', coordinator: false, shared: false },
 ];
-const worker = { online: true, dropConsult: false, calls: [] as string[], bodies: [] as unknown[], localCalls: 0 };
+const worker = {
+  online: true,
+  dropConsult: false,
+  running: false,
+  calls: [] as string[],
+  bodies: [] as unknown[],
+  messages: [] as DisplayMessage[],
+  localCalls: 0,
+};
 
 function reply(data: unknown, status = 200) {
   return new Response(JSON.stringify(status === 200 ? { success: true, data } : { error: 'Not found' }), { status });
@@ -52,7 +60,8 @@ function route(method: string, path: string): Response {
       { botId: 'finch', name: 'Finch', chatId: 'consult-1', question: 'Is the date right?' },
       { botId: 'finch', name: 'Finch', chatId: 'asked-on-studio', question: 'Not from this Home' },
     ]);
-  if (path === '/api/chats/consult-1') return reply({ id: 'consult-1', projectId: 'sp' });
+  if (path === '/api/chats/consult-1/messages') return reply({ messages: worker.messages });
+  if (path === '/api/chats/consult-1') return reply({ id: 'consult-1', projectId: 'sp', isRunning: worker.running });
   return reply(null, 404);
 }
 
@@ -60,7 +69,15 @@ beforeEach(async () => {
   localStorage.clear();
   useConsultLinks.setState({ byHome: {} });
   pairing.token = 'studio-token';
-  Object.assign(worker, { online: true, dropConsult: false, calls: [], bodies: [], localCalls: 0 });
+  Object.assign(worker, {
+    online: true,
+    dropConsult: false,
+    running: false,
+    calls: [],
+    bodies: [],
+    messages: [],
+    localCalls: 0,
+  });
   setActiveDaemon(LOCAL);
   confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'sp');
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -87,6 +104,14 @@ afterEach(() => {
 });
 
 const consults = () => worker.calls.filter((c) => c.endsWith('/consult'));
+
+it('sends what every bot of the project knows along with the question', async () => {
+  localStorage.setItem('mf:local-knowledge:[null,"local","p"]', '["Launch is on 14 March"]');
+  await sendRemoteConsult(HOME, FINCH, 'Is the date right?');
+  expect(worker.bodies[worker.bodies.length - 1]).toMatchObject({
+    projectKnowledge: ['Launch is on 14 March'],
+  });
+});
 
 it('ensures the Home on the worker, sends only the question there and keeps only ids here', async () => {
   const row = await sendRemoteConsult(HOME, FINCH, 'Is the date right?');
@@ -160,14 +185,38 @@ it('opens the consult on its worker and leads back to the Home that asked', asyn
   ).rejects.toThrow(/didn’t confirm/);
 });
 
+const message = (type: DisplayMessage['type'], text: string, extra = {}): DisplayMessage => ({
+  id: text,
+  chatId: 'c',
+  type,
+  timestamp: '',
+  content: [{ type: 'text', text, ...extra }],
+});
+
+it('keeps what the bot already said while its worker is away, and carries on when it is back', async () => {
+  vi.useFakeTimers();
+  try {
+    const link = { workerId: 'studio', projectId: 'sp', homeChatId: 'home-there', botId: 'finch', chatId: 'consult-1' };
+    const settle = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    Object.assign(worker, { running: true, messages: [message('user', 'q'), message('assistant', 'So far.')] });
+    const { result } = renderHook(() => useRemoteAnswer(link));
+    await settle(0);
+    expect(result.current).toMatchObject({ answer: 'So far.', status: 'Working…' });
+
+    worker.online = false;
+    await settle(5000);
+    expect(result.current).toMatchObject({ answer: 'So far.', status: 'Studio is offline. The answer stays there.' });
+
+    const done = [...worker.messages, message('assistant', 'The date is right.')];
+    Object.assign(worker, { online: true, running: false, messages: done });
+    await settle(5000);
+    expect(result.current).toEqual({ answer: 'So far.\n\nThe date is right.', settled: true });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('credits the first answer of the consult and nothing after it', () => {
-  const message = (type: DisplayMessage['type'], text: string, extra = {}): DisplayMessage => ({
-    id: text,
-    chatId: 'c',
-    type,
-    timestamp: '',
-    content: [{ type: 'text', text, ...extra }],
-  });
   expect(
     consultAnswer([
       message('user', 'question'),

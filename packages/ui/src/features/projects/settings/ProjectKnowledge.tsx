@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { rememberKnowledge, type useProjectKnowledge } from '../../cloud/project-knowledge';
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
+import { useFollowsShared } from '../shared-copy';
 import { KNOWLEDGE_LIMIT, readLocalKnowledge, removeLocalKnowledge, saveKnowledge } from '../knowledge-command';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Failure } from './Failure';
@@ -142,6 +143,7 @@ export function ProjectKnowledge(props: Props) {
   const { access } = props;
   const { notes, own, add, remove } = useNotes(props);
   const [removing, ask] = useState<Note>();
+  const follows = useFollowsShared(props.projectId);
   const elsewhere = !access && getActiveDaemon().kind !== 'local';
   return (
     <SettingsSection
@@ -149,14 +151,17 @@ export function ProjectKnowledge(props: Props) {
       testId="project-knowledge"
       description={
         <>
-          Short facts every bot in this project knows. {access ? 'Everyone here can read them' : 'Kept on this Mac'}.
-          You can also start a chat message with “Save to project knowledge:”.
+          Short facts every bot in this project knows.
+          {(access || !follows) &&
+            ` ${access ? 'Everyone here can read them' : 'Kept on this Mac'}. You can also start a chat message with “Save to project knowledge:”.`}
         </>
       }
     >
       {elsewhere ? (
         <p className="text-sm text-muted-foreground">
-          A private project keeps its notes on This Mac. Switch to This Mac to read or change them.
+          {follows
+            ? 'Bots here read the shared project’s notes.'
+            : 'A private project keeps its notes on This Mac. Switch to This Mac to read or change them.'}
         </p>
       ) : notes ? (
         <>

@@ -50,7 +50,7 @@ it('shows the instructions that become the team’s, and shares them before anyo
 it('leaves them out when the owner says so', async () => {
   const { user, steps } = open();
   await user.click(screen.getByTestId('cloud-team-share-instructions'));
-  expect(screen.getByTestId('cloud-team-setup')).toHaveTextContent('They stay private.');
+  expect(screen.getByTestId('cloud-team-setup')).toHaveTextContent('They stay private, and bots stop following them.');
   await user.click(create());
   await screen.findByTestId('cloud-team-invite-link');
   expect(steps).toEqual(['promote', 'invite']);

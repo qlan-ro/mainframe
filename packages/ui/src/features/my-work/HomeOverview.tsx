@@ -1,6 +1,6 @@
 import { SharedProjects } from '../cloud/SharedWork';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
-import { useKnownCloud } from '../cloud/known';
+import { useNotesOwner } from '../cloud/account';
 import { useCloudView, type CloudView } from '../cloud/view';
 import { useSharedWork } from '../cloud/workspace';
 import { assignedIssues } from '../needs-you/needs-you';
@@ -84,10 +84,7 @@ function RecentArtifacts() {
 
 /** Home: what waits for this person, their day, and the latest artifacts of every project. */
 export function HomeOverview({ conversation }: { conversation: string }) {
-  const work = useSharedWork();
-  // Offline or with an ended sign-in, the person still sees their own day.
-  const saved = useKnownCloud((s) => s.known?.profile.id);
-  const accountId = work?.account.profile.id ?? saved ?? null;
+  const accountId = useNotesOwner();
   const needs = useNeedsYou().filter(
     (item) => item.kind !== 'session' || (item.session.remoteId ?? item.session.id) !== conversation,
   );

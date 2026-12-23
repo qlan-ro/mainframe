@@ -3,6 +3,7 @@ import { ArrowLeftIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useNotesOwner } from '../../cloud/account';
 import { useProjectKnowledge } from '../../cloud/project-knowledge';
 import { People } from '../../cloud/SharedWork';
 import { useSharedWork } from '../../cloud/workspace';
@@ -54,7 +55,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
   const access = useProjectKnowledge(work);
   const { data: directory, error, reload } = useBotDirectory(project.id);
   const waiting = useWaiting(project.id);
-  const memory = memoryKey(work?.account.profile.id ?? null, project.id);
+  const memory = memoryKey(useNotesOwner(), project.id);
   const scope = JSON.stringify([memory, access?.project.membershipId]);
   if (!directory) return null;
   const shared = { project, directory, access, waiting, reload };
@@ -65,7 +66,11 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
         <GeneralTab {...shared} />
       </TabsContent>
       <TabsContent value="members">
-        <People key={memory} local={project} instructions={directory.projectInstructions} />
+        <People
+          key={`${work?.account.profile.id}:${project.id}`}
+          local={project}
+          instructions={directory.projectInstructions}
+        />
       </TabsContent>
       {access && (
         <TabsContent key={`${scope}workers`} value="workers">

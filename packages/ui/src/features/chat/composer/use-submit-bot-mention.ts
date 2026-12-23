@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { ConsultDraftChoice, FileReference } from '@qlan-ro/mainframe-types';
+import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { mainframeUserInlineFormatter } from '../messages/user-directives';
@@ -34,7 +35,7 @@ function hasReferences(draft: BotMentionDraft) {
 }
 
 function failureMessage(error: unknown) {
-  if (error instanceof ConsultRefused) return error.message;
+  if (error instanceof ConsultRefused || error instanceof NotSentError) return error.message;
   return error instanceof ApiRequestError && [400, 404, 409, 413].includes(error.status)
     ? error.message
     : 'Could not send the bot consult. Try again.';
