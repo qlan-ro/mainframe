@@ -19,7 +19,7 @@ function OfflineStrip({ label, onSwitchLocal }: { label: string; onSwitchLocal: 
     >
       <span className="text-muted-foreground">{label} is offline. New messages won’t send until it’s back.</span>
       <Button variant="ghost" size="sm" data-testid="daemon-unreachable-switchlocal" onClick={onSwitchLocal}>
-        Switch to This Mac
+        Switch to this Mac
       </Button>
     </div>
   );
@@ -34,7 +34,7 @@ export function OfflineWorker({ children }: { children: ReactNode }) {
   const offline = lost && kind === 'remote';
   const switchLocal = () =>
     void switchToWorker(LOCAL_WORKER, undefined, { carry: 'written' }).catch((error: unknown) =>
-      mfToast.error('Couldn’t switch to This Mac', { description: error instanceof Error ? error.message : undefined }),
+      mfToast.error('Couldn’t switch to this Mac', { description: error instanceof Error ? error.message : undefined }),
     );
   return (
     <div className="relative isolate flex min-h-0 flex-1 flex-col">

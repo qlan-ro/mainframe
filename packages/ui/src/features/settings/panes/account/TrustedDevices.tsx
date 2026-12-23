@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState } from 'react';
 import { MonitorSmartphoneIcon, Trash2Icon } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
@@ -39,7 +40,11 @@ function DeviceRow({ device, remove }: { device: Device; remove: () => void }) {
   const { worker, peers, owner } = device;
   const peer = peers[0]!;
   const id = `trusted-device-${worker.id}-${peer.publicKey}`;
-  const details = [owner.projects.join(', '), `Trusted ${day.format(new Date(peer.trustedAt))}`, `On ${worker.label}`];
+  const details = [
+    owner.projects.join(', '),
+    `Trusted ${day.format(new Date(peer.trustedAt))}`,
+    `On ${workerInSentence(worker.label)}`,
+  ];
   return (
     <AccountRow
       data-testid={id}
@@ -56,7 +61,9 @@ function DeviceRow({ device, remove }: { device: Device; remove: () => void }) {
         ) : (
           <DropdownMenuItem disabled className="flex-col items-start gap-0.5 data-disabled:opacity-100">
             <span className="opacity-50">Remove…</span>
-            <span className="text-xs text-muted-foreground">Only possible in Mainframe on {worker.label}.</span>
+            <span className="text-xs text-muted-foreground">
+              Only possible in Mainframe on {workerInSentence(worker.label)}.
+            </span>
           </DropdownMenuItem>
         )}
       </RowMenu>
@@ -78,8 +85,8 @@ function RemoveDevice({ device, removed, close }: { device: Device; removed: () 
       }}
       close={close}
     >
-      Everything it has open from {worker.label} closes at once. To open something again, {name} has to compare codes
-      with you again. Their other devices stay trusted.
+      Everything it has open from {workerInSentence(worker.label)} closes at once. To open something again, {name} has
+      to compare codes with you again. Their other devices stay trusted.
     </ConfirmDialog>
   );
 }
@@ -92,7 +99,7 @@ function Status({ loading, failed, retry }: { loading: boolean; failed: readonly
       </p>
     );
   if (!failed.length) return null;
-  const names = failed.map(({ label }) => label).join(', ');
+  const names = failed.map(({ label }) => workerInSentence(label)).join(', ');
   return (
     <p role="status" className="py-2 text-meta text-muted-foreground" data-testid="trusted-devices-failed">
       Couldn’t read the devices on {names}.{' '}

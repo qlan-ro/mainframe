@@ -9,12 +9,12 @@ export function MacBotsLink({ origin, projectName }: { origin: Origin; projectNa
   if (origin.workerId === LOCAL_WORKER) return null;
   return (
     <SettingRow
-      label="Bots on This Mac"
+      label="Bots on this Mac"
       testId="placement-mac-link"
       description={
         linked
-          ? 'Your private bots in a project on This Mac are listed above.'
-          : 'Link a project on This Mac to use its private bots from here.'
+          ? 'Your private bots in a project on this Mac are listed above.'
+          : 'Link a project on this Mac to use its private bots from here.'
       }
     >
       <Button

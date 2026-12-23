@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { mfToast } from '@/lib/toast';
 import type { ProjectAccess } from '../../cloud/project-knowledge';
@@ -44,8 +45,8 @@ function RemoveBot({ row, origin, removed, close }: RemoveProps) {
       }}
       close={close}
     >
-      {row.everywhere ? `This removes it from all your projects on ${row.worker}. ` : ''}Your past chats with it stay
-      readable.
+      {row.everywhere ? `This removes it from all your projects on ${workerInSentence(row.worker)}. ` : ''}Your past
+      chats with it stay readable.
     </ConfirmDialog>
   );
 }

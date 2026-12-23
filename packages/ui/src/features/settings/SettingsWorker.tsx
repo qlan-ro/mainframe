@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState } from 'react';
 import { useSwitchToWorker } from '@/features/daemon/use-switch-to-worker';
 import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
@@ -23,7 +24,7 @@ export function SettingsWorker() {
       await switchTo(id, undefined, { carry: 'written' });
       setSelectedProvider(selectedProvider);
     } catch (error) {
-      mfToast.error(`Couldn’t connect to ${workerLabel(id)}`, {
+      mfToast.error(`Couldn’t connect to ${workerInSentence(workerLabel(id))}`, {
         description: error instanceof Error ? error.message : undefined,
       });
     }

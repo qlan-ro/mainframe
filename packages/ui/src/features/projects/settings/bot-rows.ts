@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { AdapterInfo, BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
@@ -73,7 +74,7 @@ export function describeModel(adapters: AdapterInfo[], adapterId?: string | null
 function fixedElsewhere({ origin, coordinatorPinned, coordinatorWorker, workerName }: BotSources, bot: ProjectBot) {
   if (!coordinatorPinned || coordinatorWorker === origin.workerId) return undefined;
   const worker = workerName(coordinatorWorker);
-  return `Your chat with ${bot.name} is on ${worker}. Switch to ${worker} to replace it.`;
+  return `Your chat with ${bot.name} is on ${workerInSentence(worker)}. Switch to ${workerInSentence(worker)} to replace it.`;
 }
 
 export const firstLine = (text: string) => text.trim().split('\n', 1)[0] || 'No instructions yet';

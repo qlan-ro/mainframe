@@ -86,7 +86,7 @@ it('makes the project on a worker without any for a new bot, and creates the bot
   const input = { name: 'Finch', instructions: '', adapterId: 'claude' };
   const created = createOnWorker('local', origin, 'Northwind', input);
   expect(await screen.findByText('This Mac has no projects yet.')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Create it on This Mac' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Create it on this Mac' }));
   await created;
   expect(mac.created).toEqual(['Northwind']);
   expect(usePlacement.getState().remoteBots[originKey(origin)]).toEqual([
@@ -110,7 +110,7 @@ it('from a shared project worker, makes the project on the person’s own worker
   mac.refuse = true;
   const { openHere, opened } = open();
   expect(screen.queryByRole('button', { name: /Run it on/ })).toBeNull();
-  const create = await screen.findByRole('button', { name: 'Create it on This Mac' });
+  const create = await screen.findByRole('button', { name: 'Create it on this Mac' });
   await userEvent.click(create);
   expect(await screen.findByText('Disk is full.')).toBeVisible();
   mac.refuse = false;

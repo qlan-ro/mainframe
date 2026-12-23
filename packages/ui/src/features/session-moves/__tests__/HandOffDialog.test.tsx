@@ -152,7 +152,7 @@ it('says it couldn’t connect when the original worker is gone too', async () =
   });
   await review();
   press('Hand off to Studio server');
-  const dropped = await screen.findByText(/The connection to This Mac dropped.*Check again when This Mac is back/);
+  const dropped = await screen.findByText(/The connection to this Mac dropped.*Check again when this Mac is back/);
   expect(dropped).toHaveTextContent('it isn’t clear yet whether the chat moved. Nothing is lost.');
   press('Check again');
   expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn’t connect.*this chat’s worker is running/);

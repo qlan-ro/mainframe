@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState } from 'react';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { projectBots } from '@/lib/api/project-bots';
@@ -54,7 +55,7 @@ function useWorkerSkills({ projectId, projectName, worker, here, adapter, first 
     async () => {
       if (worker === here) return projectBots.skills(port, projectId, adapter);
       const remote = await workerProject(worker, { workerId: here, projectId }, projectName);
-      if (!remote) throw new Error(`Choose a project on ${workerLabel(worker)} to list its skills.`);
+      if (!remote) throw new Error(`Choose a project on ${workerInSentence(workerLabel(worker))} to list its skills.`);
       return (await workerApi(worker)).skills(remote, adapter);
     },
     selected.length > 0,

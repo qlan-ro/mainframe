@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
@@ -105,8 +106,8 @@ function progressText(
   held?: string,
 ): string | undefined {
   if (step === 'waiting') return waitingText(from, source, held);
-  if (step === 'receiving') return `Copying the conversation and files to ${worker}…`;
-  if (step === 'preparing') return `Preparing the files on ${worker}…`;
+  if (step === 'receiving') return `Copying the conversation and files to ${workerInSentence(worker)}…`;
+  if (step === 'preparing') return `Preparing the files on ${workerInSentence(worker)}…`;
   return undefined;
 }
 

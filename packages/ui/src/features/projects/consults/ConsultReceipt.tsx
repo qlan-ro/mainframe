@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useContext } from 'react';
 import type { HomeConsult } from '@qlan-ro/mainframe-types';
 import {
@@ -26,7 +27,8 @@ export type ConsultRow = HomeConsult & { link?: ConsultLink; shared?: SharedTarg
 
 export const consultKey = ({ chatId, link, shared, botId }: ConsultRow) =>
   shared ? sharedKey(botId, chatId) : link ? JSON.stringify([link.workerId, chatId]) : chatId;
-export const creditOf = ({ name, link }: ConsultRow) => (link ? `${name} on ${workerLabel(link.workerId)}` : name);
+export const creditOf = ({ name, link }: ConsultRow) =>
+  link ? `${name} on ${workerInSentence(workerLabel(link.workerId))}` : name;
 
 interface ReceiptProps {
   consult: ConsultRow;

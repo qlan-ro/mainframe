@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { RefreshCwIcon, ServerOffIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -21,7 +22,8 @@ export function WorkerUnavailablePanel({ label, message, kept, onRetry, onDiscar
           <p>{message}</p>
           {kept && (
             <p data-testid="worker-library-kept">
-              Your unsaved edits to {kept.title} stay in this window until you save them on {label} or discard them.
+              Your unsaved edits to {kept.title} stay in this window until you save them on {workerInSentence(label)} or
+              discard them.
             </p>
           )}
           <div className="flex gap-2">

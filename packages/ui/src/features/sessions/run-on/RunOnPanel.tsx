@@ -3,6 +3,7 @@
  * confirm before it can, and a way back to where it came from with the
  * prompt intact (J27, J38).
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -49,7 +50,7 @@ function Body({ view, threadId, back }: BodyProps) {
     case 'no-project':
       return <Waiting back={back}>Runs without a project. Nothing was copied.</Waiting>;
     case 'loading':
-      return <Waiting back={back}>Loading projects on {workerLabel}…</Waiting>;
+      return <Waiting back={back}>Loading projects on {workerInSentence(workerLabel)}…</Waiting>;
     case 'choose':
       return <ChooseRunOnProject view={view} state={state} back={back} />;
     case 'checking':
@@ -91,13 +92,13 @@ function Body({ view, threadId, back }: BodyProps) {
 function heading({ state, workerLabel, handoff }: RunOnArrivalView): string {
   const name = handoff.origin.project?.name;
   if (state.kind === 'choose') {
-    if (state.empty) return `${name} has no code on ${workerLabel} yet`;
+    if (state.empty) return `${name} has no code on ${workerInSentence(workerLabel)} yet`;
     return state.projects.length === 0
-      ? `${name} isn’t on ${workerLabel} yet`
-      : `Which project on ${workerLabel} is ${name}?`;
+      ? `${name} isn’t on ${workerInSentence(workerLabel)} yet`
+      : `Which project on ${workerInSentence(workerLabel)} is ${name}?`;
   }
   if (state.kind === 'confirm-checkout') return `${workerLabel} may not have what ${handoff.origin.worker.label} has`;
-  return `Runs on ${workerLabel}`;
+  return `Runs on ${workerInSentence(workerLabel)}`;
 }
 
 export function RunOnPanel({ threadId }: { threadId: string | null }) {

@@ -177,8 +177,8 @@ it('puts the code into the project a member joined with, instead of beside it', 
     'POST /api/projects/clones': { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'p1' },
   });
   await chooseThisMac();
-  expect(await screen.findByText(/^North has no code on This Mac yet\./)).toBeVisible();
-  expect(screen.getByRole('combobox', { name: 'Project on This Mac' })).toHaveTextContent('North');
+  expect(await screen.findByText(/^North has no code on this Mac yet\./)).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Project on this Mac' })).toHaveTextContent('North');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
   press('Accept and copy');
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
@@ -228,7 +228,7 @@ it('opens nothing here when another of the person’s workers took the chat firs
 it('drops the copy when the sender takes the chat back during the transfer', async () => {
   const mine = recipientWorker({ arrives: { state: 'receiving' } as never });
   const { cloud, steps } = await copy(mine);
-  expect(await screen.findByText(/Copying the conversation and files to This Mac/)).toBeVisible();
+  expect(await screen.findByText(/Copying the conversation and files to this Mac/)).toBeVisible();
   cloud.state.offers = [inbound({ status: 'withdrawn' })];
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
   expect(await screen.findByText('Olivia withdrew this offer.')).toBeVisible();

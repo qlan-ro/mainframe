@@ -2,6 +2,7 @@
  * The agent asks to hand the chat off. Nothing moves until the owner confirms in the dialog.
  * The phone has no such dialog, so there the card can only be declined.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import type { MoveRequest } from '@qlan-ro/mainframe-types';
@@ -22,7 +23,9 @@ import { declineMoveRequest } from './move-requests';
 
 function question({ target }: MoveRequest): string {
   if (!target) return 'Continue this chat somewhere else?';
-  return target.kind === 'member' ? `Hand this chat to ${target.name}?` : `Continue this chat on ${target.name}?`;
+  return target.kind === 'member'
+    ? `Hand this chat to ${target.name}?`
+    : `Continue this chat on ${workerInSentence(target.name)}?`;
 }
 
 function HandOffButton({ request, busy }: { request: MoveRequest; busy: boolean }) {

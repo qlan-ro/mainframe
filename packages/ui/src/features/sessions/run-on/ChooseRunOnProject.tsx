@@ -1,4 +1,5 @@
 /** Which project on this worker stands for the one the draft came from, or how to add it when none does. */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState, type ReactNode } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -44,9 +45,10 @@ function useAddFolder(view: RunOnArrivalView, empty: Project | undefined) {
 
 function explain({ view, state }: Props): string {
   const { origin } = view.handoff;
-  if (state.missing) return `The project chosen before is no longer available on ${view.workerLabel}.`;
+  if (state.missing)
+    return `The project chosen before is no longer available on ${workerInSentence(view.workerLabel)}.`;
   if (state.empty || state.projects.length === 0) return 'Clone its repository, or add a folder that has it.';
-  return `Nothing is copied from ${origin.worker.label}.`;
+  return `Nothing is copied from ${workerInSentence(origin.worker.label)}.`;
 }
 
 export function ChooseRunOnProject(props: Props) {
@@ -61,7 +63,11 @@ export function ChooseRunOnProject(props: Props) {
     <>
       <p className="text-muted-foreground">{explain(props)}</p>
       {projects.length > 0 && (
-        <RadioGroup value={picked} onValueChange={setPicked} aria-label={`Projects on ${view.workerLabel}`}>
+        <RadioGroup
+          value={picked}
+          onValueChange={setPicked}
+          aria-label={`Projects on ${workerInSentence(view.workerLabel)}`}
+        >
           {projects.map((p) => (
             <label key={p.id} className="flex min-w-0 items-center gap-2" data-testid={`run-on-project-${p.id}`}>
               <RadioGroupItem value={p.id} />

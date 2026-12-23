@@ -2,6 +2,7 @@
  * Opens the destination chat of a committed move. Activation is repeatable and
  * returns the same chat, so this is also how an interrupted move is finished.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import type { ActivatedChat, MoveLink, CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -80,7 +81,7 @@ async function switchTo(dest: MoveDestination, target: DaemonTarget, change: Swi
   if (getActiveDaemon().id === dest.id) return;
   if (dest.grant) await connectWorkspace(dest.grant.worker, dest.grant.account, change);
   else await change(target);
-  if (getActiveDaemon().id !== dest.id) throw new Error(`Couldn’t switch to ${dest.label}.`);
+  if (getActiveDaemon().id !== dest.id) throw new Error(`Couldn’t switch to ${workerInSentence(dest.label)}.`);
 }
 
 interface TakenOver {

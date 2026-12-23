@@ -169,7 +169,7 @@ export function ProjectKnowledge(props: Props) {
         <p className="text-sm text-muted-foreground">
           {follows
             ? 'Bots here read the shared project’s notes.'
-            : 'A private project keeps its notes on This Mac. Switch to This Mac to read or change them.'}
+            : 'A private project keeps its notes on this Mac. Switch to this Mac to read or change them.'}
         </p>
       ) : notes ? (
         <>

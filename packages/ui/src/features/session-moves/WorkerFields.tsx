@@ -1,4 +1,5 @@
 /** Which project and provider a chat continues with on a worker. The hand-off and take-over dialogs share it. */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import type { CloneProgress } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -86,7 +87,7 @@ const CLONING: Record<CloneProgress['phase'], string> = {
 function CloneFolder(props: WorkerFieldsProps & { folder: string }) {
   const { worker, folder, empty, disabled, onPick, cloning } = props;
   return (
-    <Field id="hand-off-folder" label={`Folder on ${worker}`}>
+    <Field id="hand-off-folder" label={`Folder on ${workerInSentence(worker)}`}>
       <Input
         id="hand-off-folder"
         data-testid="hand-off-folder"
@@ -101,7 +102,7 @@ function CloneFolder(props: WorkerFieldsProps & { folder: string }) {
       <p id="hand-off-folder-note" role="status" className="text-xs text-muted-foreground tabular-nums">
         {cloning
           ? `${CLONING[cloning.phase]}${cloning.percent === null ? '' : ` ${Math.round(cloning.percent)}%`}`
-          : `${empty ? `${empty} has no code on ${worker} yet. ` : ''}Mainframe clones the repository there first, with the Git sign-in on ${worker}.`}
+          : `${empty ? `${empty} has no code on ${workerInSentence(worker)} yet. ` : ''}Mainframe clones the repository there first, with the Git sign-in on ${workerInSentence(worker)}.`}
       </p>
     </Field>
   );
@@ -139,10 +140,10 @@ interface WorkerFieldsProps {
 export function WorkerFields(props: WorkerFieldsProps) {
   const { worker, name, options, project, adapter, folder, empty, disabled, onPick } = props;
   const none = options?.adapters.length === 0;
-  const loading = `Connecting to ${worker}…`;
+  const loading = `Connecting to ${workerInSentence(worker)}…`;
   return (
     <>
-      <Field id="hand-off-project" label={`Project on ${worker}`}>
+      <Field id="hand-off-project" label={`Project on ${workerInSentence(worker)}`}>
         <Picker
           id="hand-off-project"
           value={project}
@@ -187,8 +188,8 @@ export function WorkerFields(props: WorkerFieldsProps) {
         </Picker>
         <p className="text-xs text-muted-foreground">
           {none
-            ? `Install Claude Code or Codex on ${worker} first.`
-            : `Replies use the account signed in on ${worker}.`}
+            ? `Install Claude Code or Codex on ${workerInSentence(worker)} first.`
+            : `Replies use the account signed in on ${workerInSentence(worker)}.`}
         </p>
       </Field>
     </>

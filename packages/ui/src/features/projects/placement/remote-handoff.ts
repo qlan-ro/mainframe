@@ -4,6 +4,7 @@
  * the coordinator's worker, asks the bot on its own, and reports the chat back.
  * One request ID per proposal, so any number of tries is one question there.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { HandoffElsewhere, HandoffProposal } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { ConsultRefused } from '@/features/chat/composer/bot-mentions';
@@ -53,7 +54,7 @@ export async function approveRemoteHandoff(home: HomeRef, row: RemoteProposal, m
   const bot = botOf(row);
   if (!isKnownHere(home, row))
     throw new ConsultRefused(
-      `This device isn’t set up to ask ${name} on ${elsewhere.workerName}. Approve it on the one you wrote from.`,
+      `This device isn’t set up to ask ${name} on ${workerInSentence(elsewhere.workerName)}. Approve it on the one you wrote from.`,
     );
   const { api, remoteHome } = await reachConsultHome(home, bot);
   const context = await questionContext(home, bot);

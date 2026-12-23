@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,7 +39,7 @@ function Done({ step, move }: { step: MoveStep & { kind: 'done' }; move: Move })
       <DialogDescription data-testid="hand-off-done">
         {committed
           ? 'The chat was handed off, but it didn’t open yet. You can open it from the original at any time.'
-          : `The connection to ${here} dropped, so it isn’t clear yet whether the chat moved. Nothing is lost. Check again when ${here} is back.`}
+          : `The connection to ${workerInSentence(here)} dropped, so it isn’t clear yet whether the chat moved. Nothing is lost. Check again when ${workerInSentence(here)} is back.`}
       </DialogDescription>
       <DialogFooter>
         <Button variant="outline" onClick={move.cancel} data-testid="hand-off-close">
@@ -111,7 +112,7 @@ function intro({ step, client }: Move, { plan }: Person): string {
     return `${plan.member.name} gets the whole conversation, including anything private quoted in it. What you do here until they accept goes along too. Once they take over, you keep a read-only entry that says who has it, and any sharing stops.`;
   if (step.kind === 'choose')
     return 'Continue this chat on another of your workers, or give it to someone in the project.';
-  return `The chat continues in a fresh worktree on ${client?.label ?? 'the other worker'}. Your lists show it there from then on, and any sharing stops.`;
+  return `The chat continues in a fresh worktree on ${workerInSentence(client?.label ?? 'the other worker')}. Your lists show it there from then on, and any sharing stops.`;
 }
 
 export function HandOffDialog({ request, close }: { request: HandOffRequest; close: () => void }) {

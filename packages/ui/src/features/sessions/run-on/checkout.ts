@@ -3,6 +3,7 @@
  * comparison between origin and destination revisions. Full commit hashes are
  * used for equality; same commit never assumes identical working-tree files.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { GitCheckoutStatus } from '@qlan-ro/mainframe-types';
 import { getGitCheckoutStatus } from '@/lib/api/git';
 
@@ -88,7 +89,7 @@ function leftOn(name: string, { ahead, uncommitted }: CheckoutInfo): CheckoutDif
     { kind: 'mismatch', message: `${name} has ${plural(ahead, 'commit')} not pushed.`, staysBehind: true },
     {
       kind: 'uncommitted',
-      message: `${plural(uncommitted, 'uncommitted file')} ${stays} on ${name}.`,
+      message: `${plural(uncommitted, 'uncommitted file')} ${stays} on ${workerInSentence(name)}.`,
       staysBehind: true,
     },
   ];
@@ -149,9 +150,15 @@ export function compareCheckouts(
   const [originCommit, workerCommit] = displayCommits(origin, worker);
   const differences: CheckoutDifference[] = [];
   if (worker == null) {
-    differences.push({ kind: 'unavailable', message: `Couldn’t read the checkout on ${names.worker}.` });
+    differences.push({
+      kind: 'unavailable',
+      message: `Couldn’t read the checkout on ${workerInSentence(names.worker)}.`,
+    });
   } else if (origin == null) {
-    differences.push({ kind: 'unavailable', message: `Couldn’t read the checkout on ${names.origin} to compare.` });
+    differences.push({
+      kind: 'unavailable',
+      message: `Couldn’t read the checkout on ${workerInSentence(names.origin)} to compare.`,
+    });
     if (!worker.isGitRepo)
       differences.push({ kind: 'unavailable', message: `${names.worker} is not a Git repository.` });
     else {

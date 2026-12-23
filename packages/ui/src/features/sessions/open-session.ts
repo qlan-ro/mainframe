@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useCallback } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
@@ -20,7 +21,8 @@ export async function openSession(
   if (!isCurrent()) return;
   if (getActiveDaemon().id !== workerId) await switchToWorker(workerId, isCurrent);
   if (!isCurrent()) return;
-  if (getActiveDaemon().id !== workerId) throw new WorkerUnavailable(`Couldn’t switch to ${workerLabel(workerId)}.`);
+  if (getActiveDaemon().id !== workerId)
+    throw new WorkerUnavailable(`Couldn’t switch to ${workerInSentence(workerLabel(workerId))}.`);
   openSessionOn(workerId, chatId);
 }
 

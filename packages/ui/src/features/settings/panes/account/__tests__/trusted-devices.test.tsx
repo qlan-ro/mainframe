@@ -48,7 +48,7 @@ it('names whose device it is, and removes it once that is confirmed', async () =
   render(app());
   const row = await screen.findByTestId('trusted-device-local-key-laptop');
   await waitFor(() => expect(row).toHaveTextContent('Olivia’s device'));
-  expect(row).toHaveTextContent('Northwind · Trusted Dec 20, 2026 · On This Mac');
+  expect(row).toHaveTextContent('Northwind · Trusted Dec 20, 2026 · On this Mac');
   await openMenu('trusted-device-local-key-laptop');
   await click('trusted-device-local-key-laptop-remove');
   expect(screen.getByTestId('trusted-device-remove')).toHaveTextContent('Olivia has to compare codes with you again');
@@ -96,7 +96,7 @@ it('says which worker didn’t answer and asks it again', async () => {
   local.trusted.mockRejectedValueOnce(new Error('down'));
   render(app());
   expect(await screen.findByTestId('trusted-devices-failed')).toHaveTextContent(
-    'Couldn’t read the devices on This Mac.',
+    'Couldn’t read the devices on this Mac.',
   );
   await click('trusted-devices-retry');
   expect(await screen.findByTestId('trusted-device-local-key-laptop')).toBeVisible();

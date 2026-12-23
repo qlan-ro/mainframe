@@ -3,6 +3,7 @@
  * conversation stays on its worker; an empty one follows the person's choice.
  * Nothing falls back to another worker, and nothing is copied.
  */
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Chat, NewProjectBot, ProjectBot } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
@@ -57,14 +58,15 @@ export async function openOnWorker(
   const api = await workerApi(dest.workerId);
   const { bots } = await api.directory(dest.projectId);
   const bot = bots.find((b) => (dest.botId ? b.id === dest.botId : b.coordinator));
-  if (!bot) throw new Error(`This bot is no longer on ${api.label}.`);
+  if (!bot) throw new Error(`This bot is no longer on ${workerInSentence(api.label)}.`);
   superseded();
   const opened = await api.open(dest.projectId, bot.id, bot.adapterId ?? dest.adapterId);
   superseded();
   useOpening.setState({ session: { workerId: dest.workerId, projectId: dest.projectId, chatId: opened.id } });
   if (getActiveDaemon().id !== dest.workerId) await switchToWorker(dest.workerId, isCurrent);
   superseded();
-  if (getActiveDaemon().id !== dest.workerId) throw new WorkerUnavailable(`Couldn’t switch to ${api.label}.`);
+  if (getActiveDaemon().id !== dest.workerId)
+    throw new WorkerUnavailable(`Couldn’t switch to ${workerInSentence(api.label)}.`);
   const chat = await (await workerApi(dest.workerId)).chat(opened.id);
   if (chat.id !== opened.id || !inProject(chat, dest.projectId))
     throw new Error(`${api.label} didn’t confirm this conversation. Nothing was opened.`);
