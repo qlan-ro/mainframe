@@ -36,6 +36,20 @@ pub(super) async fn run_worktree_git(
         })
 }
 
+/// Runs `git worktree remove` to its end: a deadline or a dropped caller would
+/// stop it with part of the worktree's files already gone.
+pub(super) async fn run_worktree_remove(args: &[&str], cwd: &str) -> Result<(), WorktreeError> {
+    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+    let cwd = cwd.to_string();
+    tokio::spawn(async move {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        run_worktree_git(&args, &cwd, GitTimeout::Unbounded).await
+    })
+    .await
+    .map_err(std::io::Error::other)??;
+    Ok(())
+}
+
 /// True when `worktree_path` is a usable git worktree: the directory carries a
 /// `.git` entry. Guards against orphaned stub dirs.
 pub fn is_worktree_present(worktree_path: &str) -> bool {
@@ -239,7 +253,7 @@ pub async fn remove_worktree(
             remove.push("--force");
         }
         remove.extend(["--", worktree_path]);
-        run_worktree_git(&remove, project_path, GitTimeout::Default).await?;
+        run_worktree_remove(&remove, project_path).await?;
     } else {
         run_worktree_git(&["worktree", "prune"], project_path, GitTimeout::Default).await?;
     }

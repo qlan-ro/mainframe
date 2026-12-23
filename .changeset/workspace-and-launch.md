@@ -15,3 +15,5 @@ Mainframe's checks for changed files no longer lock the repository, so an agent'
 In the editor, clicking a result in Find all references goes to its line, also when the file is already open. Back and Forward stay within the current project or worktree instead of opening files from another one.
 
 Saved copies of chat history are limited to about 1 GB in total, so very long chats no longer fill the disk.
+
+Removing a large worktree is no longer stopped halfway. Creating a worktree for a project whose folder was moved no longer brings back an empty folder at the old place.

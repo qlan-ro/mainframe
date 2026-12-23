@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::branch_delete::{BranchAt, branch_tip, delete_branch_at};
 use super::removal_hazards::OWN_REFS;
-use super::worktree::{branch_exists, run_worktree_git};
+use super::worktree::{branch_exists, run_worktree_git, run_worktree_remove};
 
 /// What a removal that keeps unsaved work did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -85,7 +85,7 @@ pub async fn remove_worktree_keeping_work(
             return kept.kept_as();
         }
         let remove = ["worktree", "remove", "--", worktree_path];
-        if let Err(error) = run_worktree_git(&remove, project_path, GitTimeout::Default).await {
+        if let Err(error) = run_worktree_remove(&remove, project_path).await {
             tracing::warn!(%error, path = %worktree_path, "git refused to remove the worktree; leaving it in place");
             return WorktreeRemoval::Refused;
         }

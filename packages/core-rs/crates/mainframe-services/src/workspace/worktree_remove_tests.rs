@@ -1,5 +1,6 @@
 use super::*;
 use crate::workspace::{BranchAt, branch_tip};
+use std::time::Duration;
 
 async fn tip(repo: &str, branch: &str) -> String {
     branch_tip(repo, branch).await.unwrap()
@@ -30,6 +31,45 @@ async fn removes_linked_worktrees_and_keeps_unverifiable_ones() {
     assert!(refused.is_err());
     assert!(pruned.join(".git").is_file());
     assert!(branch_exists(repo, "feat/y").await);
+}
+
+/// The paused clock runs out any deadline while git still works.
+#[tokio::test]
+async fn a_slow_removal_is_never_cut_off_by_a_deadline() {
+    let dir = repo_with_commit().await;
+    let repo = dir.path().to_str().unwrap();
+    let wt = dir.path().join("wt");
+    add_linked(repo, &wt, "feat/x").await;
+    tokio::time::pause();
+
+    let removed = remove_worktree(repo, wt.to_str().unwrap(), None, false).await;
+
+    assert_eq!(removed.unwrap(), WorktreeRemoval::Removed);
+    assert!(!wt.exists());
+}
+
+/// A client that disconnects drops the request that runs the removal.
+#[tokio::test]
+async fn a_removal_finishes_after_its_caller_is_dropped() {
+    let dir = repo_with_commit().await;
+    let repo = dir.path().to_str().unwrap();
+    let wt = dir.path().join("wt");
+    add_linked(repo, &wt, "feat/x").await;
+    let remove = ["worktree", "remove", "--", wt.to_str().unwrap()];
+
+    let caller = tokio::time::timeout(Duration::ZERO, run_worktree_remove(&remove, repo)).await;
+    assert!(
+        caller.is_err(),
+        "the caller was dropped before git finished"
+    );
+
+    let gone = async {
+        while wt.exists() {
+            tokio::task::yield_now().await;
+        }
+    };
+    let finished = tokio::time::timeout(Duration::from_secs(10), gone).await;
+    assert!(finished.is_ok(), "the worktree is still there");
 }
 
 /// A locked worktree survives a single force and reports it; unlocking removes it.
