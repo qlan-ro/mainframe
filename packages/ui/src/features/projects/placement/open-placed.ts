@@ -81,7 +81,7 @@ export async function workerProject(workerId: string, origin: Origin, originName
     if (projects.some((p) => p.id === bound && p.available !== false)) return bound;
     forgetBoundProject(workerId, origin);
   }
-  const otherwise = isWorkspace(origin.workerId) ? 'create' : coordinator ? 'run-here' : undefined;
+  const otherwise = coordinator && !isWorkspace(origin.workerId) ? 'run-here' : 'create';
   return askWorkerProject({ workerId, origin, originName, missing: bound != null, otherwise });
 }
 
