@@ -33,7 +33,7 @@ export function SettingsWorker() {
   return (
     <WorkerSelect
       label="Worker"
-      note="These settings are kept on this worker. Choosing another switches Mainframe to it."
+      note="Choosing another switches Mainframe to it."
       testId="settings-worker"
       choices={choices}
       value={next ?? active}

@@ -26,7 +26,7 @@ export function TeamSettings({ api, saved, local, project, devices, onChanged, o
   const [inviting, setInviting] = useState(false);
   const [created, setCreated] = useState(0);
   return (
-    <div className="grid grid-cols-1 gap-5 pt-2" data-testid="cloud-team-settings">
+    <div className="grid grid-cols-1 gap-5" data-testid="cloud-team-settings">
       {(!project || project.role === 'owner') && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
       {project ? (
         <Team

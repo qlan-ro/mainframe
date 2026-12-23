@@ -63,7 +63,7 @@ export function ProjectWorkers(props: ProjectWorkersProps) {
   const refreshButton = useRef<HTMLButtonElement>(null);
   const owner = project.role === 'owner';
   return (
-    <section className="grid gap-3 pt-2" aria-label="Project workers" data-testid="project-workers-section">
+    <section className="grid gap-3" aria-label="Project workers" data-testid="project-workers-section">
       <WorkerHeader
         refreshButton={refreshButton}
         loading={!view}

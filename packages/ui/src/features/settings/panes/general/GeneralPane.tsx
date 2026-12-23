@@ -33,7 +33,7 @@ export function GeneralPane({ port }: { port: number }) {
 
       <LinkSettings />
 
-      <div className="border-t border-border pt-5 pb-1 empty:hidden">
+      <div className="border-t border-border py-5 empty:hidden">
         <SettingsWorker />
       </div>
       <WorktreeDirectorySettings port={port} />
