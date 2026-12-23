@@ -146,7 +146,7 @@ impl MessageCache {
     /// Replaces the old clone-mutate-`set` round trip
     /// (`SessionSinkImpl::mutate_messages`): it records a `Structural(from)`
     /// journal entry instead of dropping the projection slot wholesale, and it
-    /// never clones the chat's history to do it.
+    /// clones the chat's history only while a reader still shares it.
     pub fn strip_queued_and_move_to_end(&mut self, chat_id: &str, id: &str) -> bool {
         let Some(msgs) = self.cache.get_mut(chat_id).map(Arc::make_mut) else {
             return false;

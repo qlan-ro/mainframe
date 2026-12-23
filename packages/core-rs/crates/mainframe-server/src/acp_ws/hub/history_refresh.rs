@@ -223,6 +223,9 @@ impl HistoryRefresher {
                 took: Duration::ZERO,
             });
         let refreshed = manager.refresh_history_cache_as(chat_id, background).await;
+        if let Some(mut last) = self.last.get_mut(chat_id) {
+            last.took = started.elapsed();
+        }
         if refreshed.is_none() && manager.is_chat_working(chat_id) {
             // A new turn started; its own end schedules the next refresh.
             return;
@@ -240,9 +243,6 @@ impl HistoryRefresher {
             if let Some(window) = window {
                 write_tail(&manager, store, chat_id, window, refreshed).await;
             }
-        }
-        if let Some(mut last) = self.last.get_mut(chat_id) {
-            last.took = started.elapsed();
         }
         self.stale
             .remove_if(chat_id, |_, current| *current == ticket);
