@@ -14,7 +14,7 @@ function useVoiceChat() {
   const botName = useContext(BotThreadName);
   const title = useAuiState((s) => s.threadListItem?.title);
   const controller = threadId ? chatControllerRegistry.get(threadId) : undefined;
-  return { controller, name: botName ?? title ?? 'the agent', here: useVoiceIsHere(controller) };
+  return { controller, botName, name: botName ?? title ?? 'the agent', here: useVoiceIsHere(controller) };
 }
 
 /** Unsent words go after whatever the composer already holds. */
@@ -45,12 +45,12 @@ export function ComposerVoicePanel() {
 /** Beside Send: starts voice in this chat. The panel replaces it. */
 export function ComposerVoiceButton() {
   const aui = useAui();
-  const { controller, name, here } = useVoiceChat();
+  const { controller, name, botName, here } = useVoiceChat();
   if (!controller || here) return null;
   const create = () => aui.threadListItem.initialize();
   return (
     <VoiceButton
-      name={name}
+      name={botName ?? 'the agent'}
       testId="chat-composer-voice"
       start={() => void askForVoice(chatSubject(controller, name, create))}
     />
