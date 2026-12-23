@@ -12,6 +12,7 @@ use ignore::WalkBuilder;
 use mainframe_types::search::SearchContentResult;
 
 use crate::fs_utils::{has_binary_extension, is_ignored_dir, relative};
+use crate::own_files::OwnFiles;
 use sink::ContentSink;
 
 mod sink;
@@ -25,6 +26,8 @@ pub struct RipgrepOptions {
     pub max_results: Option<usize>,
     pub pattern: Pattern,
     pub include_ignored: bool,
+    /// Folders the walk leaves out.
+    pub own_files: OwnFiles,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -79,6 +82,9 @@ fn search_blocking(
     if opts.include_ignored {
         disable_ignore_rules(&mut builder);
     }
+
+    let is_own = opts.own_files.root_test();
+    builder.filter_entry(move |entry| !is_own(entry.path()));
 
     let mut searcher = SearcherBuilder::new()
         .line_number(true)

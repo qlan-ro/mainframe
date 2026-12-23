@@ -24,6 +24,7 @@ use tokio::sync::broadcast;
 
 use crate::acp_ws::{FacadeHub, PromptDesk};
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 use crate::websocket::WsClients;
 
 /// Stateless per-project `GitService` factory (the contract's `git` handle).
@@ -66,6 +67,7 @@ pub struct CoreCtx {
     pub background_tasks: Arc<BackgroundTaskTracker>,
     pub claude_workflows: Arc<ClaudeWorkflowStore>,
     pub data_dir: PathBuf,
+    pub own_files: OwnFiles,
     pub version: String,
     pub port: u16,
     pub auth_secret: Option<String>,

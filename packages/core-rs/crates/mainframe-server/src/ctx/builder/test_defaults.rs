@@ -19,6 +19,7 @@ impl AppCtxBuilder {
     fn core_defaults(&mut self) -> CoreCtx {
         CoreCtx {
             db: self.db.clone(),
+            own_files: self.own_files(),
             data_dir: self.data_dir.clone(),
             broadcast: self
                 .broadcast
@@ -176,6 +177,7 @@ impl AppCtxBuilder {
                 core.broadcast.clone(),
                 &core.version,
                 core.port,
+                core.own_files.clone(),
             )
         });
         let heartbeat_interval_ms = self

@@ -14,6 +14,7 @@ use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch};
 use tokio::sync::broadcast;
 
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 
 mod chat_port;
 mod draft_capture;
@@ -63,10 +64,11 @@ pub fn build_orchestration(
     broadcast: broadcast::Sender<DaemonEvent>,
     version: &str,
     daemon_port: u16,
+    own_files: OwnFiles,
 ) -> Arc<OrchestrationService> {
     let tasks = Arc::new(DbTaskStore::new(db.clone()));
     let previews = Arc::new(DbPreviewStore::new(db.clone()));
-    let drafts = Arc::new(DbDraftCapture::new(db.clone()));
+    let drafts = Arc::new(DbDraftCapture::new(db.clone(), own_files));
     let handoffs = Arc::new(DbHandoffs::new(db.clone()));
     let moves = Arc::new(DbMoveRequests::new(Arc::clone(&chats), db.clone()));
     let port = Arc::new(DaemonOrchestrationPort::new(

@@ -28,8 +28,10 @@ impl AppCtxBuilder {
         if self.test_defaults {
             return Ok(self.assemble_test());
         }
+        let own_files = self.own_files();
         let services = required!(self, services);
         let core = CoreCtx {
+            own_files,
             db: self.db,
             data_dir: self.data_dir,
             git: required!(self, git),

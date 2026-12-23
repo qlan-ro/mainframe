@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use crate::ctx::{AppCtx, resolve_scope};
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 use crate::respond::{ApiError, fail_code, ok, ok_empty};
 
 mod agent;
@@ -81,6 +82,7 @@ async fn read(
 /// Snapshots files from the chat's directory, or the project root, into a new draft.
 pub(crate) async fn capture(
     db: &Db,
+    own: &OwnFiles,
     project: String,
     mut request: Capture,
 ) -> Result<Draft, ApiError> {
@@ -88,7 +90,7 @@ pub(crate) async fn capture(
     let base = resolve_scope(db, &project, request.chat_id.as_deref())
         .await?
         .path;
-    let files = input::capture(&base, paths).await?;
+    let files = input::capture(own, &base, paths).await?;
     Ok(db
         .call(move |db| {
             drafts::create(
@@ -172,7 +174,7 @@ async fn create(
     body: Result<Json<Capture>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(request) = body.map_err(invalid)?;
-    document(capture(&ctx.core.db, project, request).await?).await
+    document(capture(&ctx.core.db, &ctx.core.own_files, project, request).await?).await
 }
 
 async fn edit(

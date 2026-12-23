@@ -24,7 +24,7 @@
   "mainframe-display/src/tool_grouping.rs": 390,
   "mainframe-plugins/src/manager.rs": 300,
   "mainframe-server/src/acp_ws/hub/fanout.rs": 172,
-  "mainframe-server/src/routes/files.rs": 465,
+  "mainframe-server/src/routes/files.rs": 428,
   "mainframe-server/src/routes/git_write.rs": 393,
   "mainframe-server/src/websocket.rs": 371,
   "mainframe-server/tests/chat_fork.rs": 332,

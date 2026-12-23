@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::Request;
 use crate::bounded_read::{self, ReadError};
+use crate::own_files::{OwnFiles, refused};
 use crate::respond::ApiError;
 use crate::routes::files::{document_error, is_blocked_external, is_html};
 
@@ -22,6 +23,7 @@ pub(super) enum Access {
 
 #[derive(PartialEq, Eq)]
 pub(super) struct Target {
+    own: OwnFiles,
     scope: Option<ScopePath>,
     root: Option<PathBuf>,
     pub path: PathBuf,
@@ -29,13 +31,6 @@ pub(super) struct Target {
     identity: (u64, u64),
     length: u64,
     modified: std::time::SystemTime,
-}
-
-fn denied() -> ApiError {
-    ApiError::new(
-        axum::http::StatusCode::FORBIDDEN,
-        "Access to this path is not allowed",
-    )
 }
 
 fn allowed(path: &Path) -> bool {
@@ -89,13 +84,17 @@ fn classify(path: &Path, scope: Option<&ScopePath>, root: Option<&Path>) -> Acce
 }
 
 impl Target {
-    pub fn open(request: &Request, scope: Option<ScopePath>) -> Result<(Self, File), ApiError> {
+    pub fn open(
+        own: &OwnFiles,
+        request: &Request,
+        scope: Option<ScopePath>,
+    ) -> Result<(Self, File), ApiError> {
         let path = Path::new(&request.path);
         let root = scope
             .as_ref()
             .map(|s| Path::new(&s.path).canonicalize())
             .transpose()
-            .map_err(|_| denied())?;
+            .map_err(|_| refused())?;
         let access = classify(path, scope.as_ref(), root.as_deref());
         let external = access == Access::External;
         let requested = match &root {
@@ -103,25 +102,27 @@ impl Target {
             None => path.to_owned(),
         };
         if !requested.is_absolute() || (external && !allowed(&requested)) {
-            return Err(denied());
+            return Err(refused());
         }
         let error = |e| document_error(e, LIMIT, external);
         let path = requested
             .canonicalize()
             .map_err(|e| error(ReadError::Io(e)))?;
-        if !is_html(&path)
+        if own.holds(&path)
+            || !is_html(&path)
             || path.to_str().is_none()
             || (external && !allowed(&path))
             || !permits_chain(&requested, &path, root.as_deref(), external)
             || (!external && !root.as_ref().is_some_and(|base| path.starts_with(base)))
         {
-            return Err(denied());
+            return Err(refused());
         }
         let file = open_canonical(&path).map_err(|e| error(ReadError::Io(e)))?;
         let metadata = bounded_read::check(&file, LIMIT).map_err(error)?;
         let identity = identity(&metadata);
         Ok((
             Self {
+                own: own.clone(),
                 scope,
                 root,
                 path,
@@ -177,7 +178,8 @@ impl Target {
             return None;
         }
         let resolved = path.canonicalize().ok()?;
-        (self.permits(&resolved)
+        (!self.own.holds(&resolved)
+            && self.permits(&resolved)
             && permits_chain(
                 &path,
                 &resolved,
