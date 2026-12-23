@@ -167,21 +167,78 @@ it('says so when the configurations could not be read, and reads them again', as
   expect(await screen.findByRole('button', { name: 'Start api' })).toBeInTheDocument();
 });
 
+const secondList = () => {
+  let answer!: { configs: (configs: LaunchConfiguration[]) => void; refuse: (error: Error) => void };
+  fake.api.fetchLaunchConfigs.mockImplementationOnce(
+    () => new Promise((configs, refuse) => (answer = { configs, refuse })),
+  );
+  return () => answer;
+};
+const rowNames = () => screen.queryAllByTestId(/launch-row/).map((el) => el.getAttribute('aria-label'));
+const LOADING = 'session-panel-launch-loading';
+
 it.each([
-  ['project', { projectId: 'proj-2', chatId: 'chat-2' }],
-  ['chat of the project, which may be in another worktree', { projectId: 'proj-1', chatId: 'chat-2' }],
-])('shows nothing of the last session after a switch to another %s', async (_name, next) => {
+  ['project', { port: 31415, projectId: 'proj-2', chatId: 'chat-2' }],
+  ['worker', { port: 31416, projectId: 'proj-1', chatId: 'chat-2' }],
+])('shows nothing of the last session after a switch to another %s', async (_name, { port, ...next }) => {
   const view = render(<LaunchSection port={31415} />, { wrapper: TooltipProvider });
   await screen.findByRole('button', { name: 'Start api' });
-  let refuse!: (error: Error) => void;
-  fake.api.fetchLaunchConfigs.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+  const answer = secondList();
   fake.identity = { ...next, noProject: false };
-  view.rerender(<LaunchSection port={31415} />);
-  expect(screen.queryAllByTestId(/launch-row/)).toEqual([]);
-  expect(screen.getByTestId('session-panel-launch-loading')).toBeInTheDocument();
-  await act(async () => refuse(new Error('two previews')));
+  view.rerender(<LaunchSection port={port} />);
+  expect(rowNames()).toEqual([]);
+  expect(screen.getByTestId(LOADING)).toBeInTheDocument();
+  await act(async () => answer().refuse(new Error('two previews')));
   expect(screen.getByText('Couldn’t load launch configurations.')).toBeInTheDocument();
-  expect(screen.queryAllByTestId(/launch-row/)).toEqual([]);
+  expect(rowNames()).toEqual([]);
+});
+
+async function switchChat() {
+  const view = render(<LaunchSection port={31415} />, { wrapper: TooltipProvider });
+  await screen.findByRole('button', { name: 'Start api' });
+  const answer = secondList();
+  fake.identity = { projectId: 'proj-1', chatId: 'chat-2', noProject: false };
+  view.rerender(<LaunchSection port={31415} />);
+  return answer();
+}
+
+it('keeps the list over a switch to another chat of the project, and starts nothing from it', async () => {
+  useSandboxStore.setState({ processStatuses: { [SCOPE]: { worker: 'running' } } });
+  const answer = await switchChat();
+  expect(rowNames()).toHaveLength(4);
+  expect(screen.queryByTestId(LOADING)).toBeNull();
+  fireEvent.click(row('api'));
+  fireEvent.click(row('worker'));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop worker' }));
+  expect(start).not.toHaveBeenCalled();
+  expect(stop).not.toHaveBeenCalled();
+  expect(tabs()).toEqual([]);
+
+  fake.api.fetchLaunchConfigs.mockResolvedValue([config('docs')]);
+  await act(async () => answer.configs([config('docs')]));
+  expect(rowNames()).toEqual(['Start docs']);
+  fireEvent.click(row('docs'));
+  await waitFor(() => expect(start).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'docs', 'chat-2'));
+});
+
+it('drops the kept list when the other chat’s could not be read', async () => {
+  const answer = await switchChat();
+  await act(async () => answer.refuse(new Error('two previews')));
+  expect(screen.getByText('Couldn’t load launch configurations.')).toBeInTheDocument();
+  expect(rowNames()).toEqual([]);
+});
+
+it('says that it loads once the other chat’s list takes long', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  try {
+    await switchChat();
+    expect(screen.queryByTestId(LOADING)).toBeNull();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByTestId(LOADING)).toBeInTheDocument();
+    expect(rowNames()).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('keeps the list when reading it again fails', async () => {
