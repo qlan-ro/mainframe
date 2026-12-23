@@ -1,5 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 import { useRequestToastPreferences as preferences } from '@/features/request-toasts/request-toast-preferences';
 import { useSettingsStore } from '@/store/settings';
@@ -8,6 +8,10 @@ import { NotificationsPane } from '../NotificationsPane';
 const update = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/settings', () => ({ updateGeneralSettings: update, getGeneralSettings: vi.fn() }));
 
+beforeAll(() => {
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.scrollIntoView = () => undefined;
+});
 beforeEach(() => useSettingsStore.getState().loadGeneral(structuredClone(GENERAL_DEFAULTS)));
 
 it('saves only the notification that changed, whatever else was toggled just before', () => {
@@ -32,6 +36,35 @@ it('saves only the notification that changed, whatever else was toggled just bef
     other: { plugin: false },
   });
 });
+
+const request = (name: string) => within(screen.getByRole('group', { name }));
+const inMainframe = (name: string) => request(name).getByRole('combobox', { name: 'In Mainframe' });
+const pushToPhone = (name: string) => request(name).getByRole('switch', { name: 'Push to phone' });
+
+it.each([
+  ['Tool request', 'tool', 'toolRequest'],
+  ['User question', 'question', 'userQuestion'],
+  ['Plan approval', 'plan', 'planApproval'],
+])(
+  'lists %s once, with a choice for the app and one for the phone that leave each other alone',
+  async (name, kind, key) => {
+    await reloadPreferences(null);
+    update.mockClear();
+    render(<NotificationsPane port={43101} />);
+    expect(screen.getAllByText(name)).toHaveLength(1);
+
+    fireEvent.click(pushToPhone(name));
+    expect(update.mock.calls).toEqual([[43101, { notifications: { permission: { [key]: false } } }]]);
+    expect(inMainframe(name)).toHaveTextContent('In the session only');
+
+    fireEvent.keyDown(inMainframe(name), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Also as a toast' }));
+    expect(inMainframe(name)).toHaveTextContent('Also as a toast');
+    expect(preferences.getState().enabled).toEqual({ [kind]: true });
+    expect(pushToPhone(name)).not.toBeChecked();
+    expect(update).toHaveBeenCalledOnce();
+  },
+);
 
 function reloadPreferences(saved: string | null) {
   preferences.setState(preferences.getInitialState());
@@ -74,6 +107,6 @@ it.each([
   render(<NotificationsPane port={43101} />);
   expect(worktrees()).toHaveAttribute('aria-checked', String(offers));
   expect(delegated()).toHaveAttribute('aria-checked', String(results));
-  expect(screen.getByRole('combobox', { name: 'Tool request' })).toHaveValue('toast');
-  expect(screen.getByRole('combobox', { name: 'Plan approval' })).toHaveValue('session');
+  expect(inMainframe('Tool request')).toHaveTextContent('Also as a toast');
+  expect(inMainframe('Plan approval')).toHaveTextContent('In the session only');
 });

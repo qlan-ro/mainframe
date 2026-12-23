@@ -1,12 +1,40 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { attempt, clear, type MessageDraft } from '@qlan-ro/mainframe-client-core/sessions/message-attempt';
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { useCloudAccount } from '../cloud/account';
 import { createRequestId } from './request-id';
 
-const useDrafts = create<Record<string, MessageDraft>>(() => ({}));
+type Drafts = Record<string, MessageDraft>;
 
+/** The attempt is kept with its text, so a retry after a restart can't be answered twice. */
+const useDrafts = create<Drafts>()(
+  persist((): Drafts => ({}), {
+    name: 'shared-bot-drafts',
+    storage: createJSONStorage(() => AsyncStorage),
+    partialize: (all): Drafts => Object.fromEntries(Object.entries(all).filter(([, { text }]) => text)),
+    merge: (persisted, current) => ({ ...(persisted as Drafts | undefined), ...current }),
+  }),
+);
+
+function drop(isGone: (key: string) => boolean) {
+  const run = () => {
+    const all = useDrafts.getState();
+    const left = Object.entries(all).filter(([key]) => !isGone(key));
+    if (left.length < Object.keys(all).length) useDrafts.setState(Object.fromEntries(left), true);
+  };
+  run();
+  if (useDrafts.persist.hasHydrated()) return;
+  // The saved drafts are still being read, and would bring back what was just dropped.
+  const stop = useDrafts.persist.onFinishHydration(() => {
+    stop();
+    run();
+  });
+}
+
+// Being restored has no account yet either, and must keep what the last run saved.
 useCloudAccount.subscribe((next, prior) => {
-  if (next.account !== prior.account) useDrafts.setState({}, true);
+  if (!next.account && !next.restoring && (prior.account || prior.restoring)) drop(() => true);
 });
 
 export function draftKey(profileId: string, projectId: string, membershipId: string, botId: string) {
@@ -42,17 +70,9 @@ export function clearDraft(key: string, sent: string) {
 }
 
 export function forgetDraft(key: string) {
-  useDrafts.setState((all) => {
-    if (!(key in all)) return all;
-    const next = { ...all };
-    delete next[key];
-    return next;
-  }, true);
+  drop((other) => other === key);
 }
 
 export function keepDrafts(allowed: (scope: string[]) => boolean) {
-  useDrafts.setState((all) => {
-    const next = Object.fromEntries(Object.entries(all).filter(([key]) => allowed(JSON.parse(key) as string[])));
-    return Object.keys(next).length === Object.keys(all).length ? all : next;
-  }, true);
+  drop((key) => !allowed(JSON.parse(key) as string[]));
 }

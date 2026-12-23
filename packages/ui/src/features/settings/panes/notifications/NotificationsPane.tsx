@@ -1,5 +1,5 @@
 import { useRequestToastPreferences } from '@/features/request-toasts/request-toast-preferences';
-import { RequestToastSettings } from './RequestToastSettings';
+import { RequestSettings } from './RequestSettings';
 import type { NotificationConfig } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '../../../../store/settings';
 import { updateGeneralSettings, getGeneralSettings } from '../../../../lib/api/settings';
@@ -35,39 +35,31 @@ async function applyPatch(port: number, patch: NotificationPatch): Promise<void>
   }
 }
 
-function ChatNotifications({ port }: { port: number }) {
-  const { delegatedChatResults, setDelegatedChatResults } = useRequestToastPreferences();
+function PushNotifications({ port }: { port: number }) {
   const chat = useSettingsStore((s) => s.general.notifications.chat);
   function patchChat(key: keyof NotificationConfig['chat'], value: boolean) {
     void applyPatch(port, { chat: { [key]: value } });
   }
 
   return (
-    <SettingGroup title="Chat">
+    <SettingGroup title="Push to phone">
       <ToggleRow
         label="Task complete"
-        description="Notify when a task finishes"
+        description="A task finished."
         checked={chat.taskComplete}
         onChange={(v) => patchChat('taskComplete', v)}
         testId="settings-notify-task-complete-toggle"
       />
       <ToggleRow
-        label="Delegated chat results"
-        description="Show a toast when a delegated chat finishes, fails or stops. Delivery problems still appear."
-        checked={delegatedChatResults}
-        onChange={setDelegatedChatResults}
-        testId="settings-notify-delegated-chat-results-toggle"
-      />
-      <ToggleRow
         label="Session error"
-        description="Notify when a session encounters an error"
+        description="A session stopped on an error."
         checked={chat.sessionError}
         onChange={(v) => patchChat('sessionError', v)}
         testId="settings-notify-session-error-toggle"
       />
       <ToggleRow
         label="When Claude asks for your attention"
-        description="Notify when Claude interrupts to reach you"
+        description="Also shows a notification on this computer."
         checked={chat.attentionRequest}
         onChange={(v) => patchChat('attentionRequest', v)}
         testId="settings-notify-attention-request-toggle"
@@ -76,55 +68,43 @@ function ChatNotifications({ port }: { port: number }) {
   );
 }
 
-function PermissionNotifications({ port }: { port: number }) {
-  const permission = useSettingsStore((s) => s.general.notifications.permission);
-  function patchPermission(key: keyof NotificationConfig['permission'], value: boolean) {
-    void applyPatch(port, { permission: { [key]: value } });
-  }
-
+function AppOnlyNotifications({ port }: { port: number }) {
+  const { delegatedChatResults, setDelegatedChatResults, worktreeOffers, setWorktreeOffers } =
+    useRequestToastPreferences();
+  const plugin = useSettingsStore((s) => s.general.notifications.other.plugin);
   return (
-    <SettingGroup title="Permissions">
-      <RequestToastSettings />
+    <SettingGroup title="Only in Mainframe">
       <ToggleRow
-        label="Tool request"
-        description="Notify when the agent requests a tool permission"
-        checked={permission.toolRequest}
-        onChange={(v) => patchPermission('toolRequest', v)}
-        testId="settings-notify-tool-request-toggle"
+        label="Delegated chat results"
+        description="Show a toast when a delegated chat finishes, fails or stops. Delivery problems still appear."
+        checked={delegatedChatResults}
+        onChange={setDelegatedChatResults}
+        testId="settings-notify-delegated-chat-results-toggle"
       />
       <ToggleRow
-        label="User question"
-        description="Notify when the agent asks a question"
-        checked={permission.userQuestion}
-        onChange={(v) => patchPermission('userQuestion', v)}
-        testId="settings-notify-user-question-toggle"
+        label="Worktree offers"
+        description="Show a toast when you can switch a session to a new worktree."
+        checked={worktreeOffers}
+        onChange={setWorktreeOffers}
+        testId="settings-notify-worktree-offers-toggle"
       />
       <ToggleRow
-        label="Plan approval"
-        description="Notify when a plan requires approval"
-        checked={permission.planApproval}
-        onChange={(v) => patchPermission('planApproval', v)}
-        testId="settings-notify-plan-approval-toggle"
+        label="Plugin"
+        description="Notify for plugin events."
+        checked={plugin}
+        onChange={(value) => void applyPatch(port, { other: { plugin: value } })}
+        testId="settings-notify-plugin-toggle"
       />
     </SettingGroup>
   );
 }
 
 export function NotificationsPane({ port }: { port: number }) {
-  const plugin = useSettingsStore((s) => s.general.notifications.other.plugin);
   return (
     <div data-testid="settings-pane-notifications" className="flex flex-col gap-6">
-      <ChatNotifications port={port} />
-      <PermissionNotifications port={port} />
-      <SettingGroup title="Other">
-        <ToggleRow
-          label="Plugin"
-          description="Notify for plugin events"
-          checked={plugin}
-          onChange={(value) => void applyPatch(port, { other: { plugin: value } })}
-          testId="settings-notify-plugin-toggle"
-        />
-      </SettingGroup>
+      <RequestSettings onPushChange={(key, value) => void applyPatch(port, { permission: { [key]: value } })} />
+      <PushNotifications port={port} />
+      <AppOnlyNotifications port={port} />
     </div>
   );
 }

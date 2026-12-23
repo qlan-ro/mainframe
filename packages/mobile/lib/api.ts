@@ -1,4 +1,4 @@
-import type { SwitchProviderBody } from '@qlan-ro/mainframe-types';
+import type { GeneralConfigPatch, SwitchProviderBody } from '@qlan-ro/mainframe-types';
 import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
@@ -79,6 +79,11 @@ export const getCliDefaults = (adapterId: string, projectId?: string, chatId?: s
   withDaemon((http) => createAdaptersApi(http, createQuery).getCliDefaults(0, adapterId, projectId, chatId));
 
 export const getProviderSettings = () => withDaemon((http) => createSettingsApi(http).getProviderSettings(0));
+
+export const getGeneralSettings = () => withDaemon((http) => createSettingsApi(http).getGeneralSettings(0));
+
+export const updateGeneralSettings = (patch: GeneralConfigPatch) =>
+  withDaemon((http) => createSettingsApi(http).updateGeneralSettings(0, patch));
 
 export const getCommands = () => withDaemon((http) => createCommandsApi(http).getCommands(0));
 
