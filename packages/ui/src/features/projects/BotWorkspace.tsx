@@ -12,6 +12,7 @@ import { useBotDirectory } from './bot-directory';
 import { ConsultReturn } from './consults/ConsultReturn';
 import { ConsultScope } from './consults/ConsultScope';
 import { ProjectOverview } from './ProjectOverview';
+import { WithProjectSettings } from './settings/WithProjectSettings';
 
 interface Props {
   children: ReactNode;
@@ -61,7 +62,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
     );
   if (!data || !project) return children;
   return (
-    <div data-testid="bot-workspace" className="flex min-h-0 min-w-0 flex-1">
+    <WithProjectSettings project={project} home={bot.coordinator}>
       {bot.coordinator && <ProjectOverview key={projectId} project={project} directory={data} />}
       <section
         aria-label={`Conversation with ${bot.name}`}
@@ -75,7 +76,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
           </ConsultScope>
         </BotThreadName>
       </section>
-    </div>
+    </WithProjectSettings>
   );
 }
 

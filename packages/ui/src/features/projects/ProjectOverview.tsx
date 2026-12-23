@@ -91,7 +91,7 @@ function Activity({ sessions }: { sessions: SessionItem[] }) {
   ));
 }
 
-function OverviewTitle({ project, directory, access }: Props & { access: ReturnType<typeof useProjectKnowledge> }) {
+function OverviewTitle({ project, access }: { project: Project; access: ReturnType<typeof useProjectKnowledge> }) {
   const subtitle = access
     ? 'Shared project · ' + (access.project.role === 'owner' ? 'Owner' : 'Member')
     : 'Private workspace';
@@ -104,7 +104,7 @@ function OverviewTitle({ project, directory, access }: Props & { access: ReturnT
         <h2 className="truncate text-base font-semibold">{project.name}</h2>
         <p className="text-meta text-muted-foreground">{subtitle}</p>
       </div>
-      <ProjectSettings project={project} directory={directory} access={access} />
+      <ProjectSettings projectId={project.id} />
     </div>
   );
 }
@@ -129,7 +129,7 @@ export function ProjectOverview({ project, directory }: Props) {
       data-testid="project-overview"
       className="flex w-2/5 min-w-0 max-w-md shrink-0 flex-col gap-3 overflow-y-auto border-r border-border p-4"
     >
-      <OverviewTitle project={project} directory={directory} access={access} />
+      <OverviewTitle project={project} access={access} />
       {access?.value && (
         <InstructionNotice key={access.project.membershipId} access={{ ...access, value: access.value }} />
       )}

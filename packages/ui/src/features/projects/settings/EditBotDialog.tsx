@@ -1,0 +1,151 @@
+import type { BotEdit } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { BotSkillsField } from '../bot-skills/BotSkillsField';
+import type { Origin } from '../placement/placement-store';
+import { useWorkerChoices, WorkerSelect } from '../placement/WorkerSelect';
+import type { BotRow } from './bot-rows';
+import { useBotEdit } from './use-bot-edit';
+import { Failure } from './Failure';
+
+interface Props {
+  row: BotRow;
+  origin: Origin;
+  projectName: string;
+  close: () => void;
+  saved: () => void;
+}
+
+type Edit = ReturnType<typeof useBotEdit>;
+
+function TextField(props: {
+  label: string;
+  note: string;
+  testId: string;
+  value: string;
+  disabled: boolean;
+  change: (text: string) => void;
+}) {
+  const { label, note, testId, value, disabled, change } = props;
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={testId}>{label}</Label>
+      <Textarea
+        id={testId}
+        data-testid={testId}
+        className="max-h-48 min-h-20"
+        disabled={disabled}
+        value={value}
+        onChange={(event) => change(event.target.value)}
+      />
+      <p className="text-meta text-muted-foreground">{note}</p>
+    </div>
+  );
+}
+
+/** Why the bot stays where it is, or nothing while it can still move. */
+function fixedReason(row: BotRow, started: boolean) {
+  if (row.everywhere) return `All your projects on ${row.worker} use this bot, so it stays there.`;
+  if (started) return `Your chat with this bot is on ${row.worker}, so it stays there.`;
+  return undefined;
+}
+
+function RunsOn({ row, edit }: { row: BotRow; edit: Edit }) {
+  const reason = fixedReason(row, !!edit.bot?.chatId);
+  return (
+    <div className="grid gap-1.5">
+      <WorkerSelect
+        label="Runs on"
+        testId="bot-edit-worker"
+        choices={useWorkerChoices()}
+        value={edit.worker}
+        disabled={edit.busy || !!reason}
+        onChange={(worker) => worker && edit.setWorker(worker)}
+      />
+      <p className="text-meta text-muted-foreground">
+        {reason ?? 'You can change this until your first chat with this bot.'}
+      </p>
+    </div>
+  );
+}
+
+function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit }) {
+  const change = (part: Partial<BotEdit>) => edit.setDraft({ ...draft, ...part });
+  return (
+    <>
+      <TextField
+        label="Instructions"
+        testId="bot-edit-instructions"
+        note="Changes apply from its next turn."
+        value={draft.instructions}
+        disabled={edit.busy}
+        change={(instructions) => change({ instructions })}
+      />
+      <BotSkillsField
+        selected={draft.skills}
+        onChange={(skills) => change({ skills })}
+        available={edit.available}
+        disabled={edit.busy}
+      />
+      <TextField
+        label="Memory"
+        testId="bot-edit-memory"
+        note="What this bot remembers between turns. No other bot reads it."
+        value={draft.memory}
+        disabled={edit.busy}
+        change={(memory) => change({ memory })}
+      />
+      <RunsOn row={row} edit={edit} />
+    </>
+  );
+}
+
+export function EditBotDialog({ row, origin, projectName, close, saved }: Props) {
+  const edit = useBotEdit(row, origin, projectName, saved);
+  const { draft, busy, error } = edit;
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
+        showCloseButton={!busy}
+        data-testid={`bot-edit-${row.id}`}
+      >
+        <DialogHeader className="pr-8">
+          <DialogTitle>Edit {row.name}</DialogTitle>
+          <DialogDescription>
+            {row.everywhere ? `Changes apply in all your projects on ${row.worker}.` : 'Only you can use this bot.'}
+          </DialogDescription>
+        </DialogHeader>
+        {draft && <Fields row={row} edit={edit} draft={draft} />}
+        {!draft && !error && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading {row.name}…
+          </p>
+        )}
+        <Failure>{error}</Failure>
+        <DialogFooter>
+          {error && (
+            <Button variant="ghost" className="sm:mr-auto" data-testid="bot-edit-reload" onClick={edit.reload}>
+              Reload settings
+            </Button>
+          )}
+          <Button variant="outline" disabled={busy} data-testid="bot-edit-cancel" onClick={close}>
+            Cancel
+          </Button>
+          <Button disabled={!edit.ready || busy} data-testid="bot-edit-save" onClick={() => void edit.save()}>
+            {busy ? 'Saving…' : 'Save'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

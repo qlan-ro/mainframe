@@ -1,4 +1,3 @@
-import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudBotDelegation } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 
@@ -27,8 +26,4 @@ export function createRequestId(): string {
 export function formatProviderSummary(adapterId: string | null, model: string | null): string {
   if (!adapterId) return 'Member’s default provider';
   return model ? `${adapterId} · ${model}` : adapterId;
-}
-
-export function shareableBots(directory: BotDirectory): ProjectBot[] {
-  return directory.bots.filter((bot) => !bot.shared && !bot.coordinator);
 }

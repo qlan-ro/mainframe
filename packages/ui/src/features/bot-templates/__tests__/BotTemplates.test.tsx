@@ -1,7 +1,8 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ownerProject, memberProject, designerBot, directory, createTemplateTransport } from './fixtures';
+import { ownerProject, memberProject, designerBot, createTemplateTransport } from './fixtures';
 import type { CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { projectBots } from '@/lib/api/project-bots';
@@ -21,8 +22,8 @@ vi.mock('@/lib/api/project-bots', () => ({
 vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/store/adapters', () => ({
   useAdapters: () => [
-    { id: 'claude', name: 'Claude Code', installed: true },
-    { id: 'codex', name: 'Codex', installed: true },
+    { id: 'claude', name: 'Claude Code', installed: true, models: [] },
+    { id: 'codex', name: 'Codex', installed: true, models: [] },
   ],
 }));
 vi.mock('@/store/settings', () => ({
@@ -30,29 +31,42 @@ vi.mock('@/store/settings', () => ({
     selector({ general: { defaultAdapterId: 'claude' } }),
 }));
 
+const noop = () => undefined;
+
 afterEach(() => {
   cleanup();
   resetBotDirectories();
   vi.clearAllMocks();
 });
 
+/** The Bots table's side of sharing: a bot's menu names the bot until the dialog closes. */
+function Shareable({ transport }: { transport: CloudTransport }) {
+  const [sharing, share] = useState<typeof designerBot>();
+  return (
+    <>
+      <button onClick={() => share(designerBot)}>Share Designer</button>
+      <BotTemplates
+        transport={transport}
+        project={ownerProject}
+        bots={[designerBot]}
+        sharing={sharing}
+        onShareClosed={() => share(undefined)}
+        localId="local-northwind"
+        port={42000}
+      />
+    </>
+  );
+}
+
 describe('BotTemplates', () => {
   it('lets the owner review exact shared fields, cancel without publishing, and explicitly publish only allowed fields', async () => {
     const user = userEvent.setup();
     const { transport, requests } = createTemplateTransport();
 
-    render(
-      <BotTemplates
-        transport={transport}
-        project={ownerProject}
-        directory={directory}
-        localId="local-northwind"
-        port={42000}
-      />,
-    );
+    render(<Shareable transport={transport} />);
 
     expect(await screen.findByTestId('bot-templates-empty')).toBeVisible();
-    await user.click(screen.getByTestId('bot-template-publish-open'));
+    await user.click(screen.getByRole('button', { name: 'Share Designer' }));
 
     const shared = screen.getByTestId('bot-template-review-shared');
     expect(shared).toHaveTextContent('Designer');
@@ -71,7 +85,7 @@ describe('BotTemplates', () => {
     await user.click(screen.getByTestId('bot-template-publish-cancel'));
     expect(requests.filter((r) => r.method === 'POST')).toHaveLength(0);
 
-    await user.click(screen.getByTestId('bot-template-publish-open'));
+    await user.click(screen.getByRole('button', { name: 'Share Designer' }));
     await user.click(screen.getByTestId('bot-template-publish-confirm'));
 
     expect(await screen.findByTestId('bot-template-row-tpl-1')).toBeVisible();
@@ -115,23 +129,25 @@ describe('BotTemplates', () => {
       <BotTemplates
         transport={transport}
         project={ownerProject}
-        directory={directory}
+        bots={[designerBot]}
+        onShareClosed={noop}
         localId="local-northwind"
         port={42000}
       />,
     );
 
     const row = await screen.findByTestId('bot-template-row-tpl-1');
-    expect(row).toHaveTextContent('v1');
+    expect(row).toHaveTextContent('Version 1');
 
     // Simulate a competing edit landing before the owner clicks Replace.
     store.set('tpl-1', { ...initial, revision: 2, instructions: 'Remote v2' });
 
+    await user.click(screen.getByRole('button', { name: 'More for Designer' }));
     await user.click(screen.getByTestId('bot-template-replace-tpl-1'));
     await user.click(screen.getByTestId('bot-template-publish-confirm'));
 
     expect(await screen.findByTestId('bot-template-publish-error')).toHaveTextContent(/changed before your update/i);
-    await waitFor(() => expect(screen.getByTestId('bot-template-row-tpl-1')).toHaveTextContent('v2'));
+    await waitFor(() => expect(screen.getByTestId('bot-template-row-tpl-1')).toHaveTextContent('Version 2'));
   });
 
   it('hides owner controls from members and copies a template with an editable name via addSpecialist without opening a chat', async () => {
@@ -165,15 +181,15 @@ describe('BotTemplates', () => {
       <BotTemplates
         transport={transport}
         project={memberProject}
-        directory={directory}
+        bots={[designerBot]}
+        onShareClosed={noop}
         localId="local-olivia-northwind"
         port={43000}
       />,
     );
 
     expect(await screen.findByTestId('bot-template-row-tpl-1')).toBeVisible();
-    expect(screen.queryByTestId('bot-template-publish-open')).toBeNull();
-    expect(screen.queryByTestId('bot-template-replace-tpl-1')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More for Designer' })).toBeNull();
 
     await user.click(screen.getByTestId('bot-template-copy-tpl-1'));
     const dialog = screen.getByTestId('bot-template-copy-dialog');
@@ -236,7 +252,8 @@ describe('BotTemplates', () => {
       <BotTemplates
         transport={transport}
         project={ownerProject}
-        directory={directory}
+        bots={[designerBot]}
+        onShareClosed={noop}
         localId="local-northwind"
         port={42000}
       />,
@@ -246,7 +263,8 @@ describe('BotTemplates', () => {
       <BotTemplates
         transport={transport}
         project={studioProject}
-        directory={directory}
+        bots={[designerBot]}
+        onShareClosed={noop}
         localId="local-studio"
         port={42000}
       />,

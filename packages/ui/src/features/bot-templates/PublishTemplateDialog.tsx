@@ -108,7 +108,7 @@ function PublishTemplateForm({
         </DialogHeader>
         {bots.length === 0 ? (
           <p className="text-sm text-muted-foreground" data-testid="bot-template-no-bots">
-            Create a private specialist bot first to share its template.
+            Create a private bot first, then share it as a template.
           </p>
         ) : (
           <div className="grid gap-4">

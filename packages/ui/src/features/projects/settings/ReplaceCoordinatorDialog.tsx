@@ -1,0 +1,139 @@
+import { useRef, useState } from 'react';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAdapters } from '@/store/adapters';
+import { useSettingsStore } from '@/store/settings';
+import type { ProjectAccess } from '../../cloud/project-knowledge';
+import { refreshCloud } from '../../cloud/workspace';
+import { resolveDefaultAdapterId } from '../../sessions/new-thread/default-adapter';
+import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
+import { renameCoordinator } from '../bot-changes';
+import { refreshBots, useOpenBot } from '../bot-directory';
+import { coordinatorSlot, unpinConversation, type Origin } from '../placement/placement-store';
+import { workerApi } from '../placement/worker-client';
+import { Failure } from './Failure';
+
+interface Props {
+  coordinator: ProjectBot;
+  origin: Origin;
+  access: ProjectAccess | null;
+  close: () => void;
+}
+
+function useReplacement({ coordinator, origin, access, close }: Props) {
+  const port = useDaemonPort();
+  const openBot = useOpenBot();
+  const adapters = useAdapters().filter((a) => a.installed);
+  const preferred = useSettingsStore((s) => s.general.defaultAdapterId);
+  const [previousId] = useState(coordinator.id);
+  const [name, setName] = useState('');
+  const [adapterId, setAdapterId] = useState(
+    () => coordinator.adapterId ?? resolveDefaultAdapterId(preferred, adapters),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const renamed = useRef<string>(undefined);
+  async function replace() {
+    const next = name.trim();
+    if (!next || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (access && renamed.current !== next) {
+        await renameCoordinator(access, next);
+        renamed.current = next;
+        void refreshCloud();
+      }
+      const { changes } = await workerApi(origin.workerId);
+      await changes.replaceCoordinator(origin.projectId, { previousId, name: next, adapterId });
+      unpinConversation(coordinatorSlot(origin));
+      await refreshBots(port, origin.projectId);
+      close();
+      await openBot(origin.projectId);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : `Couldn’t replace ${coordinator.name}.`);
+      setBusy(false);
+    }
+  }
+  return { adapters, name, setName, adapterId, setAdapterId, busy, error, replace };
+}
+
+function ProviderSelect({ form }: { form: ReturnType<typeof useReplacement> }) {
+  return (
+    <Label className="flex items-center justify-between gap-3">
+      Provider
+      <Select value={form.adapterId} onValueChange={form.setAdapterId} disabled={form.busy}>
+        <SelectTrigger className="w-56" aria-label="Provider" data-testid="coordinator-provider">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {form.adapters.map((a) => (
+            <SelectItem key={a.id} value={a.id} data-testid={`coordinator-provider-${a.id}`}>
+              {a.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Label>
+  );
+}
+
+export function ReplaceCoordinatorDialog(props: Props) {
+  const { coordinator, access, close } = props;
+  const form = useReplacement(props);
+  return (
+    <Dialog open onOpenChange={(open) => !open && !form.busy && close()}>
+      <DialogContent showCloseButton={!form.busy} data-testid="coordinator-replace">
+        <DialogHeader className="pr-8">
+          <DialogTitle>Replace {coordinator.name}</DialogTitle>
+          <DialogDescription>
+            {access
+              ? 'Everyone in this project gets a new coordinator and a new, empty chat with it.'
+              : 'You start a new, empty chat.'}{' '}
+            Chats with {coordinator.name} move to the archive, where you can still read them. The project instructions
+            stay.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void form.replace();
+          }}
+        >
+          <Label className="grid gap-2">
+            Name
+            <Input
+              autoFocus
+              data-testid="coordinator-name"
+              disabled={form.busy}
+              value={form.name}
+              onChange={(event) => form.setName(event.target.value)}
+            />
+          </Label>
+          <ProviderSelect form={form} />
+          <Failure>{form.error}</Failure>
+          <DialogFooter>
+            <Button variant="outline" disabled={form.busy} data-testid="coordinator-replace-cancel" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!form.name.trim() || form.busy} data-testid="coordinator-replace-confirm">
+              {form.busy ? 'Replacing…' : `Replace ${coordinator.name}`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,0 +1,69 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Failure } from './Failure';
+
+interface TextDialogProps {
+  title: string;
+  description: string;
+  value: string;
+  maxLength?: number;
+  testId: string;
+  /** The dialog keeps the text and shows the reason when this fails. */
+  save: (text: string) => void | Promise<void>;
+  close: () => void;
+}
+
+/** Edits one text the person keeps for themselves. */
+export function TextDialog({ title, description, value, maxLength, testId, save, close }: TextDialogProps) {
+  const [text, setText] = useState(value);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function submit() {
+    setBusy(true);
+    setError('');
+    try {
+      await save(text);
+      close();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t save this.');
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
+      <DialogContent className="sm:max-w-lg" showCloseButton={!busy}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <Textarea
+          aria-label={title}
+          data-testid={`${testId}-input`}
+          className="max-h-[50vh] min-h-32"
+          maxLength={maxLength}
+          disabled={busy}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        <Failure>{error}</Failure>
+        <DialogFooter>
+          <Button variant="outline" disabled={busy} data-testid={`${testId}-cancel`} onClick={close}>
+            Cancel
+          </Button>
+          <Button disabled={busy || text === value} data-testid={`${testId}-save`} onClick={() => void submit()}>
+            Save
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

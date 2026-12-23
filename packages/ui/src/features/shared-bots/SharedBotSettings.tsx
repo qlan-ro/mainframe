@@ -1,115 +1,65 @@
-import { useState } from 'react';
-import { PlusIcon, UsersIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { mfToast } from '@/lib/toast';
-import { openDirectConversation } from './api';
-import { audienceText, personName, useAudience, type Audience, type Scope } from './audience';
-import { refreshSharedBots, useSharedBotList, type BotList } from './bots';
-import { CreateSharedBotDialog } from './CreateSharedBotDialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { audienceText, personName, type Audience } from './audience';
 
-function BotItem({
-  localId,
-  bot,
-  audience,
-  mine,
-}: {
-  localId: string;
+interface Props {
   bot: SharedBot;
+  model: string;
   audience: Audience;
+  /** The reader's membership. */
   mine: string;
-}) {
+  close: () => void;
+  open: () => void;
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <li
-      className="flex min-w-0 items-start gap-2 rounded-md border border-border p-3"
-      data-testid={`shared-bot-settings-${bot.id}`}
-    >
-      <UsersIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <div className="min-w-0 flex-1 space-y-0.5">
-        <p className="truncate text-sm font-medium">{bot.name}</p>
-        <p className="text-meta text-muted-foreground">
-          Template revision {bot.templateRevision} · created by {personName(audience, bot.createdBy, mine)}
-        </p>
-        <p className="text-meta text-muted-foreground">
-          {audienceText(audience, bot.workerId)} can read every conversation.
-        </p>
-      </div>
-      <Button
-        size="sm"
-        variant="outline"
-        data-testid={`shared-bot-settings-open-${bot.id}`}
-        onClick={() => openDirectConversation(localId, bot.id)}
-      >
-        Open
-      </Button>
-    </li>
+    <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-2">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="break-words">{children}</dd>
+    </div>
   );
 }
 
-function BotItems({ localId, scope, list }: { localId: string; scope: Scope; list: BotList | undefined }) {
-  const audience = useAudience(scope);
-  if (!list || list.status === 'loading')
-    return (
-      <p role="status" className="text-sm text-muted-foreground">
-        Loading shared bots…
-      </p>
-    );
-  if (list.status === 'failed' && list.bots.length === 0)
-    return (
-      <Alert variant="fail" data-testid="shared-bot-settings-error">
-        <AlertDescription>Couldn’t load shared bots. They’ll appear when the project reconnects.</AlertDescription>
-      </Alert>
-    );
-  if (list.bots.length === 0)
-    return (
-      <p className="text-sm text-muted-foreground" data-testid="shared-bot-settings-empty">
-        No shared bots yet.
-      </p>
-    );
+/** A shared bot's settings. They were fixed when the owner created it, so nobody edits them here. */
+export function SharedBotSettings({ bot, model, audience, mine, close, open }: Props) {
   return (
-    <ul className="grid gap-2" aria-label="Shared bots">
-      {list.bots.map((bot) => (
-        <BotItem key={bot.id} localId={localId} bot={bot} audience={audience} mine={scope.project.membershipId} />
-      ))}
-    </ul>
-  );
-}
-
-export function SharedBotSettings({ localId }: { localId: string }) {
-  const { scope, list } = useSharedBotList(localId);
-  const [creating, setCreating] = useState(false);
-  if (!scope) return null;
-  const owner = scope.project.role === 'owner';
-  return (
-    <section className="grid gap-3 pt-2" data-testid="shared-bot-settings">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-sm font-medium">Shared bots</h3>
-          <p className="text-xs text-muted-foreground">
-            Bots on a project worker. Each member gets one direct conversation, and everyone with worker access can read
-            them all.
-          </p>
-        </div>
-        {owner && (
-          <Button size="sm" data-testid="shared-bot-create-open" onClick={() => setCreating(true)}>
-            <PlusIcon />
-            Create shared bot…
+    <Dialog open onOpenChange={(next) => !next && close()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto" data-testid={`shared-bot-settings-${bot.id}`}>
+        <DialogHeader className="pr-8">
+          <DialogTitle>{bot.name}</DialogTitle>
+          <DialogDescription>
+            A shared bot keeps the settings it was created with. To change them, the project owner creates a new one
+            from an updated template.
+          </DialogDescription>
+        </DialogHeader>
+        <dl className="divide-y divide-border border-y border-border text-sm">
+          <Fact label="Model">{model}</Fact>
+          <Fact label="Runs on">{bot.workerName}</Fact>
+          <Fact label="Created by">{personName(audience, bot.createdBy, mine)}</Fact>
+          <Fact label="Template">Version {bot.templateRevision}</Fact>
+          <Fact label="Who can use it">
+            {audienceText(audience, bot.workerId)}. They can all read every conversation with it.
+          </Fact>
+        </dl>
+        <DialogFooter>
+          <Button variant="outline" data-testid="shared-bot-settings-close" onClick={close}>
+            Close
           </Button>
-        )}
-      </div>
-      <BotItems localId={localId} scope={scope} list={list} />
-      {creating && (
-        <CreateSharedBotDialog
-          scope={scope}
-          onClose={() => setCreating(false)}
-          onCreated={(bot) => {
-            setCreating(false);
-            void refreshSharedBots(localId);
-            mfToast.success(`${bot.name} is ready under Bots.`);
-          }}
-        />
-      )}
-    </section>
+          <Button data-testid={`shared-bot-settings-open-${bot.id}`} onClick={open}>
+            Open chat
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

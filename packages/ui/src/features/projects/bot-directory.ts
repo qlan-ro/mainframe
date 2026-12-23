@@ -15,6 +15,7 @@ import { daemonTarget } from '../daemon/use-daemon-registry';
 import { openHome, openRemoteBot } from './placement/open-placed';
 import type { RemoteBot } from './placement/placement-store';
 import { WorkerUnavailable } from './placement/worker-client';
+import { useProjectSettings } from './project-settings-store';
 
 const pending = new Map<string, Promise<BotDirectory>>();
 let generation = 0;
@@ -92,12 +93,19 @@ export async function addSpecialist(port: number, id: string, input: NewProjectB
   if (version !== generation) return;
   const data = useDirectory.getState().entries.get(id)?.data;
   if (data) commitDirectory(id, { ...data, bots: [...data.bots.filter((b) => b.id !== result.id), result] });
-  const projects = result.personal ? new Set([id, ...useDirectory.getState().entries.keys()]) : [id];
-  for (const project of projects) {
-    pending.delete(project);
-    void directory(port, project, true).catch(() => undefined);
-  }
+  void refreshBots(port, id, result.personal);
   return result;
+}
+
+/** Reads the project's bots again after a change, and every open project's after a change to a personal bot. */
+export function refreshBots(port: number, id: string, personal?: boolean) {
+  const projects = personal ? [...new Set([id, ...useDirectory.getState().entries.keys()])] : [id];
+  return Promise.all(
+    projects.map((project) => {
+      pending.delete(project);
+      return directory(port, project, true).catch(() => undefined);
+    }),
+  );
 }
 
 async function openHere(port: number, id: string, bot: ProjectBot, adapterId: string, turn: number) {
@@ -129,6 +137,7 @@ export function useOpenBot() {
   const switchToWorker = useSwitchToWorker();
   return async (id: string, selected?: ProjectBot | RemoteBot) => {
     const turn = ++navigation;
+    useProjectSettings.getState().close();
     const from = getActiveDaemon().id;
     const adapterId = resolveDefaultAdapterId(defaultId, adapters);
     try {
