@@ -176,6 +176,54 @@ it('asks before it removes a paired device, then drops it from the list at once'
   expect(screen.queryByText('iPhone')).toBeNull();
 });
 
+it('puts a device back and says why when removing it fails', async () => {
+  api.getDevices.mockResolvedValue([{ deviceId: 'd1', deviceName: 'iPhone', createdAt: '2026-01-01', lastSeen: null }]);
+  api.removeDevice.mockRejectedValue(new Error('disk full'));
+  await openPane();
+  await click('remote-access-device-remove-d1');
+  await click('remote-access-device-remove-confirm-confirm');
+  expect(screen.getByText('iPhone')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not remove iPhone: disk full');
+});
+
+it('says devices could not be loaded, and lists them after a retry', async () => {
+  let fail!: (error: Error) => void;
+  api.getDevices.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  await openPane();
+  expect(screen.getByText('Loading devices…')).toBeInTheDocument();
+  await act(async () => fail(new Error('offline')));
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load paired devices.');
+  expect(screen.queryByText('No paired devices.')).toBeNull();
+  await click('remote-access-devices-retry');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('No paired devices.')).toBeInTheDocument();
+});
+
+it.each([
+  ['status', api.getTunnelStatus, { running: false, url: null, verified: false }],
+  ['configuration', api.getTunnelConfig, NO_CONFIG],
+])('says the tunnel could not be loaded when its %s fails, and shows it after a retry', async (_name, read, answer) => {
+  let fail!: (error: Error) => void;
+  read.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  await openPane();
+  expect(screen.getByText('Loading the tunnel…')).toBeInTheDocument();
+  await act(async () => fail(new Error('offline')));
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not load the tunnel.');
+  expect(has('quick-tunnel-toggle')).toBe(false);
+  expect(screen.getByText('No paired devices.')).toBeInTheDocument();
+  read.mockResolvedValue(answer);
+  await click('remote-access-tunnel-retry');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expectSaved(false);
+});
+
+it('takes a tunnel event as the first answer while the status is still loading', async () => {
+  api.getTunnelStatus.mockReturnValue(new Promise(() => {}));
+  await openPane();
+  act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', state: 'starting' }));
+  expect(screen.getByText('Starting tunnel…')).toBeInTheDocument();
+});
+
 it('lists the active port tunnels, and drops one only when the daemon says it stopped', async () => {
   await openPane();
   const emit = (event: object) => act(() => applyPortTunnelEvent({ type: 'tunnel:status', ...event } as DaemonEvent));

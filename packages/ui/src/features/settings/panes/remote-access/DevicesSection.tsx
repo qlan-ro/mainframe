@@ -1,8 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { RotateCw, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { Label } from '@/components/ui/label';
+import { LoadError, LoadingLine } from '../shared/LoadState';
+import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { getDevices, removeDevice } from '../../../../lib/api/remote-access';
 import type { Device } from '@qlan-ro/mainframe-types';
@@ -12,26 +14,50 @@ interface DevicesSectionProps {
 }
 
 export function DevicesSection({ port }: DevicesSectionProps): React.ReactElement {
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { devices, loadFailed, removeError, load, remove } = useDevices(port);
 
-  const refresh = useCallback(async () => {
-    try {
-      const data = await getDevices(port);
-      setDevices(data);
-    } catch (err) {
-      console.warn('[settings/DevicesSection] failed to load devices', err);
-    } finally {
-      setLoading(false);
-    }
+  return (
+    <div data-testid="settings-remote-access-devices-section" className="flex flex-col gap-3">
+      <Label className="text-xs font-medium text-muted-foreground">Paired Devices</Label>
+      {loadFailed ? (
+        <LoadError message="Could not load paired devices." onRetry={load} testId="remote-access-devices-retry" />
+      ) : devices === null ? (
+        <LoadingLine label="Loading devices…" />
+      ) : devices.length === 0 ? (
+        <p className="text-xs text-muted-foreground">No paired devices.</p>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          {devices.map((device) => (
+            <DeviceRow key={device.deviceId} device={device} onRemove={(target) => void remove(target)} />
+          ))}
+        </div>
+      )}
+      <SaveError message={removeError} />
+    </div>
+  );
+}
+
+function useDevices(port: number) {
+  /** null until the daemon first answers. */
+  const [devices, setDevices] = useState<Device[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setLoadFailed(false);
+    getDevices(port)
+      .then(setDevices)
+      .catch((err: unknown) => {
+        console.warn('[settings/DevicesSection] failed to load devices', err);
+        setLoadFailed(true);
+      });
   }, [port]);
 
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  useEffect(load, [load]);
 
-  const handleRemove = useCallback(
+  const remove = useCallback(
     async ({ deviceId, deviceName }: Device) => {
+      setRemoveError(null);
       const confirmed = await requestConfirm({
         title: `Remove ${deviceName}?`,
         body: 'It loses access to Mainframe until you pair it again.',
@@ -40,41 +66,19 @@ export function DevicesSection({ port }: DevicesSectionProps): React.ReactElemen
         testid: 'remote-access-device-remove-confirm',
       });
       if (!confirmed) return;
-      // Optimistic filter: remove immediately from local state.
-      setDevices((prev) => prev.filter((d) => d.deviceId !== deviceId));
+      setDevices((prev) => prev && prev.filter((d) => d.deviceId !== deviceId));
       try {
         await removeDevice(port, deviceId);
       } catch (err) {
         console.warn('[settings/DevicesSection] failed to remove device', err);
-        // Re-fetch to restore state if the delete failed.
-        void refresh();
+        setRemoveError(`Could not remove ${deviceName}: ${saveErrorMessage(err)}`);
+        load();
       }
     },
-    [port, refresh],
+    [port, load],
   );
 
-  return (
-    <div data-testid="settings-remote-access-devices-section" className="flex flex-col gap-3">
-      <div>
-        <Label className="text-xs font-medium text-muted-foreground">Paired Devices</Label>
-      </div>
-
-      {loading ? (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <RotateCw size={14} className="animate-spin" />
-          Loading...
-        </div>
-      ) : devices.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No paired devices.</p>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          {devices.map((device) => (
-            <DeviceRow key={device.deviceId} device={device} onRemove={handleRemove} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
+  return { devices, loadFailed, removeError, load, remove };
 }
 
 function DeviceRow({ device, onRemove }: { device: Device; onRemove: (device: Device) => void }): React.ReactElement {

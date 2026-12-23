@@ -1,6 +1,8 @@
-import { RotateCw } from 'lucide-react';
-import { useTunnelStatus } from './use-tunnel-status';
+import { ActivePortTunnelsSection } from './ActivePortTunnelsSection';
+import { DevicesSection } from './DevicesSection';
+import { PairingSection } from './PairingSection';
 import { TunnelControl } from './TunnelControl';
+import { useTunnelStatus } from './use-tunnel-status';
 
 interface RemoteAccessPaneProps {
   port: number;
@@ -9,20 +11,12 @@ interface RemoteAccessPaneProps {
 export function RemoteAccessPane({ port }: RemoteAccessPaneProps): React.ReactElement {
   const tunnel = useTunnelStatus(port);
 
-  if (tunnel.loading) {
-    return (
-      <div data-testid="settings-pane-remote-access" className="flex flex-col gap-6">
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <RotateCw size={14} className="animate-spin" />
-          Loading...
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div data-testid="settings-pane-remote-access" className="flex flex-col gap-6">
       <TunnelControl tunnel={tunnel} port={port} />
+      {tunnel.verified && <PairingSection port={port} />}
+      <DevicesSection port={port} />
+      <ActivePortTunnelsSection port={port} />
     </div>
   );
 }
