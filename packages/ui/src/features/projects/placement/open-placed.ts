@@ -81,12 +81,12 @@ export async function workerProject(workerId: string, origin: Origin, originName
     if (projects.some((p) => p.id === bound && p.available !== false)) return bound;
     forgetBoundProject(workerId, origin);
   }
-  const otherwise = isWorkspace(origin.workerId) ? 'create' : coordinator ? 'run-here' : undefined;
+  const otherwise = coordinator && !isWorkspace(origin.workerId) ? 'run-here' : 'create';
   return askWorkerProject({ workerId, origin, originName, missing: bound != null, otherwise });
 }
 
 export interface HomeArgs {
-  /** A project on the active worker, or My Work. */
+  /** A project on the active worker, or Home. */
   projectId: string;
   originName: string;
   /** The active worker's own conversation with this coordinator, if any. */
@@ -140,7 +140,7 @@ async function startedHere(slot: string, origin: Origin, args: HomeArgs): Promis
   return true;
 }
 
-/** The coordinator of a project, or the personal assistant for My Work. */
+/** The coordinator of a project, or the personal assistant for Home. */
 export async function openHome(args: HomeArgs): Promise<void> {
   const origin = { workerId: getActiveDaemon().id, projectId: args.projectId };
   const myWork = args.projectId === MY_WORK;

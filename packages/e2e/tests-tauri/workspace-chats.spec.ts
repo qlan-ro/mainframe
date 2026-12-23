@@ -44,7 +44,7 @@ test.describe('§workspace-chats', () => {
     project = await createTauriProject(app.page);
     chatA = await createTauriChat(app.page, project.projectId, 'default');
     chatB = await createTauriChat(app.page, project.projectId, 'default');
-    await sessionsSidebar(app.page).row(chatA).click();
+    await sessionsSidebar(app.page).open(chatA);
   });
 
   test.afterEach(async () => {
@@ -72,9 +72,9 @@ test.describe('§workspace-chats', () => {
     await toggle.click();
     await expect(field).toHaveValue('a thought for later');
 
-    await sessionsSidebar(page).row(chatB).click();
+    await sessionsSidebar(page).open(chatB);
     await expect(page.locator(CHAT_TABS)).toHaveCount(0);
-    await sessionsSidebar(page).row(chatA).click();
+    await sessionsSidebar(page).open(chatA);
     await expect(field).toHaveValue('a thought for later');
 
     await page.getByTestId('surface-rail-workspace').click();
@@ -125,12 +125,12 @@ test.describe('§workspace-chats', () => {
     // Still the same conversation.
     await expect(sessionsSidebar(page).row(chatA)).toHaveAttribute('data-active', 'true');
 
-    await sessionsSidebar(page).row(chatB).click();
+    await sessionsSidebar(page).open(chatB);
     const column = conversation(page).getByTestId('chat-composer-input');
     await expect(column).toHaveValue('written beside');
     await column.fill('written beside, then here');
 
-    await sessionsSidebar(page).row(chatA).click();
+    await sessionsSidebar(page).open(chatA);
     await expect(field).toHaveValue('written beside, then here');
   });
 
@@ -151,7 +151,7 @@ test.describe('§workspace-chats', () => {
     const { page } = app;
     await page.getByTestId(`side-chat-toggle-${chatA}`).click();
     await expect(page.locator(CHAT_TABS)).toHaveCount(1);
-    await sessionsSidebar(page).row(chatB).click();
+    await sessionsSidebar(page).open(chatB);
     await page.getByTestId(`side-chat-toggle-${chatB}`).click();
     await expect(page.locator(CHAT_TABS)).toHaveCount(1);
 
@@ -165,9 +165,9 @@ test.describe('§workspace-chats', () => {
     await page.reload();
     await waitConnected(page);
 
-    await sessionsSidebar(page).row(chatA).click();
+    await sessionsSidebar(page).open(chatA);
     await expect(page.locator(BODIES)).toHaveCount(1);
-    await sessionsSidebar(page).row(chatB).click();
+    await sessionsSidebar(page).open(chatB);
     const toggle = page.getByTestId(`side-chat-toggle-${chatB}`);
     await expect(toggle).toHaveAttribute('data-side-chat-status', 'idle');
     await expect(page.locator(CHAT_TABS)).toHaveCount(0);

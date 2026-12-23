@@ -4,9 +4,9 @@
  * Three columns mirroring the prototype ReviewModal (07-review.jsx): the
  * changed-file list (ReviewFileTree), the per-file diff with its toolbar
  * (ReviewDiffPane), and, in the Uncommitted scope, the commit composer
- * (ReviewCommitRail): a commit takes every uncommitted file. The diff body
- * keeps the side-by-side CmDiffEditor and its inline comment-to-agent form
- * (posted via the aui client's main-thread append) alongside the commit flow.
+ * (ReviewCommitRail): a commit takes every uncommitted file. Comments stay on
+ * their lines as notes, as in the Diff tab, until the bar along the bottom
+ * (ReviewNotesBar) sends them all in one message.
  *
  * The header's scope switcher (Session · Uncommitted · Branch) is the modal's
  * only data-source control: it drives `useWorkingChanges`, which owns all three
@@ -14,21 +14,23 @@
  * own diff pane; the workspace-diff route is the pane's "Open in workspace".
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAui } from '@assistant-ui/react';
 // Fixed-width columns as in v1 — resizable panels land with the review
 // surface port.
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useOverlaysStore } from '@/store/overlays';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { gitCommit } from '@/lib/api/git';
-import { mfToast } from '@/lib/toast';
+import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { ReviewFileTree } from './ReviewFileTree';
 import { ReviewDiffPane } from './ReviewDiffPane';
 import { ReviewCommitRail } from './ReviewCommitRail';
+import { ReviewNotesBar } from './ReviewNotesBar';
 import { ReviewPanelHeader } from './ReviewPanelHeader';
+import { reviewSessionKey } from './review-notes-store';
 import { DEFAULT_SCOPE } from './review-scope-view';
+import { useReviewNotes } from './use-review-notes';
 import { useWorkingChanges, type ChangeScope } from './use-working-changes';
 import type { DiffSource } from './ReviewDiffView';
 
@@ -47,7 +49,7 @@ export function ReviewPanel() {
 
   const port = useDaemonPort();
   const { projectId, chatId, noProject } = useActiveIdentity();
-  const aui = useAui();
+  const notesSession = reviewSessionKey(useActiveThreadId(), projectId);
 
   const [scope, setScope] = useState<ChangeScope>(DEFAULT_SCOPE);
   const {
@@ -61,6 +63,8 @@ export function ReviewPanel() {
     error: loadError,
     refetch,
   } = useWorkingChanges({ port, projectId, chatId, scope, enabled: reviewOpen, noProject });
+
+  const notes = useReviewNotes({ session: notesSession, port, projectId, chatId, files, open: reviewOpen });
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [viewed, setViewed] = useState<Set<string>>(new Set());
@@ -104,16 +108,6 @@ export function ReviewPanel() {
     setSelectedFile(null);
   }
 
-  // Reached through the root `threads` scope, not the bare `thread` one: the
-  // panel is mounted at the app root, where no thread scope is bound.
-  const handleAppend = useCallback(
-    (text: string) => {
-      aui.threads.thread('main').append({ role: 'user', content: [{ type: 'text', text }] });
-      mfToast.success('Sent to the agent');
-    },
-    [aui],
-  );
-
   const toggleViewed = useCallback((path: string) => {
     setViewed((prev) => {
       const next = new Set(prev);
@@ -150,6 +144,10 @@ export function ReviewPanel() {
         data-testid="review-modal"
         showCloseButton={false}
         resizeKey="review"
+        // Escape in a note closes the note, not the review.
+        onEscapeKeyDown={(e) => {
+          if (e.target instanceof Element && e.target.closest('[data-note-editor]')) e.preventDefault();
+        }}
         className="@container/review flex h-[86vh] max-h-[880px] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[1180px]"
       >
         <ReviewPanelHeader
@@ -190,7 +188,7 @@ export function ReviewPanel() {
               viewed={selectedFile ? viewed.has(selectedFile) : false}
               onToggleViewed={() => selectedFile && toggleViewed(selectedFile)}
               onOpenInWorkspace={openInWorkspace}
-              onAppend={handleAppend}
+              notesSession={notesSession}
             />
           </div>
 
@@ -209,6 +207,8 @@ export function ReviewPanel() {
             />
           )}
         </div>
+
+        <ReviewNotesBar session={notesSession} files={fileCount === null ? null : files} {...notes} />
       </DialogContent>
     </Dialog>
   );

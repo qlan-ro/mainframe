@@ -1,6 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, vi } from 'vitest';
 import type { CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useProjectsStore } from '@/store/projects';
@@ -16,6 +17,11 @@ import {
   workspaceAnswer,
 } from '../../cloud-team/__tests__/fixtures';
 import { HomeOverview } from '../HomeOverview';
+
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
 
 const fake = vi.hoisted(() => ({
   drafts: vi.fn(),
@@ -57,6 +63,8 @@ const published = (project: CloudProject, id: string, title: string, day: number
 });
 
 let workspace: ReturnType<typeof workspaceAnswer>;
+/** What teammates share in any project. */
+const shares: Pick<CloudShare, 'id' | 'title'>[] = [];
 
 /** Signs in to a Cloud that serves `next`, or signs out without one. */
 async function share(next?: Parameters<typeof workspaceAnswer>[0], artifacts: Record<string, unknown[]> = {}) {
@@ -66,6 +74,7 @@ async function share(next?: Parameters<typeof workspaceAnswer>[0], artifacts: Re
     profile: jamesMember,
     signal: new AbortController().signal,
     transport: async ({ path }) => {
+      if (path.endsWith('/shares')) return { status: 200, body: { data: shares } };
       const id = Object.keys(artifacts).find((project) => path.includes(project));
       return { status: 200, body: { data: path.endsWith('/artifacts') && id ? artifacts[id] : [] } };
     },
@@ -104,6 +113,7 @@ function renderHome() {
 }
 
 beforeEach(() => {
+  shares.splice(0, shares.length, { id: 'share-1', title: 'Pricing copy' });
   fake.drafts.mockResolvedValue([]);
   fake.threads = [];
   fake.projects = [{ id: 'desk', name: 'Fieldnotes' }];
@@ -117,4 +127,4 @@ afterEach(() => {
   localStorage.clear();
 });
 
-export { fake, mine, published, renderHome, share, stored, update };
+export { fake, mine, published, renderHome, share, shares, stored, update };

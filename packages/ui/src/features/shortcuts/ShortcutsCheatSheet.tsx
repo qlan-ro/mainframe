@@ -81,7 +81,7 @@ export function ShortcutsCheatSheet({ entries = SHORTCUTS, dev = import.meta.env
         <DialogHeader className="shrink-0 border-b px-4 py-3.5 pr-12">
           <DialogTitle className="flex items-center gap-1.5">
             <KeyboardIcon size={14} className="shrink-0 text-accent-ink" aria-hidden />
-            Keyboard Shortcuts
+            Keyboard shortcuts
           </DialogTitle>
         </DialogHeader>
 

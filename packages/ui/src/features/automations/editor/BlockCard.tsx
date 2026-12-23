@@ -6,7 +6,7 @@
  * editable title, matching `StepCard`'s ask_me-only exception the other
  * direction (blocks get none at all).
  */
-import { GripVertical, Trash2, TriangleAlert } from 'lucide-react';
+import { GripVertical, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type {
   ActionCatalogEntry,
@@ -20,6 +20,8 @@ import type {
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
 import { IfBody } from './IfBody';
+import { ISSUE_CARD, stepKey, useIssueFocus } from './issue-focus';
+import { hasError, IssueStrip } from './IssueStrip';
 import { LoopBody } from './LoopBody';
 import { ParallelBody } from './ParallelBody';
 import { RepeatBody } from './RepeatBody';
@@ -41,7 +43,8 @@ export function BlockCard({ step, onChange, tokens, catalog, issues, depth, onDr
   const meta = VERB_META[step.kind];
   const Icon = meta.icon;
   const myIssues = issues.filter((i) => i.stepId === step.id);
-  const bad = myIssues.length > 0;
+  const bad = hasError(myIssues);
+  const ref = useIssueFocus(stepKey(step.id));
 
   function patch(
     p: Partial<IfBlock> | Partial<RepeatBlock> | Partial<LoopBlock> | Partial<RetryBlock> | Partial<ParallelBlock>,
@@ -51,9 +54,11 @@ export function BlockCard({ step, onChange, tokens, catalog, issues, depth, onDr
 
   return (
     <div
+      ref={ref}
+      {...ISSUE_CARD}
       data-testid={`automations-step-${step.id}`}
       className={cn(
-        'overflow-hidden rounded-lg border-[0.5px]',
+        'overflow-hidden rounded-lg border-[0.5px] focus-visible:focus-line-inset',
         bad ? 'border-fail/55' : meta.borderClass,
         meta.cardTintClass ?? meta.tintClass,
       )}
@@ -84,17 +89,8 @@ export function BlockCard({ step, onChange, tokens, catalog, issues, depth, onDr
           <Trash2 size={12} aria-hidden />
         </button>
       </div>
-      {bad && (
-        <div className="flex flex-col gap-[4px] border-t-[0.5px] border-fail/20 bg-fail/6 px-[12px] pt-[7px] pb-[8px]">
-          {myIssues.map((issue, i) => (
-            <span key={i} className="flex items-start gap-1.5 text-xs font-semibold text-fail">
-              <TriangleAlert size={12} className="mt-0.5 shrink-0" aria-hidden />
-              {issue.msg}
-            </span>
-          ))}
-        </div>
-      )}
-      <div className="pr-[10px] pb-[11px] pl-[12px]">
+      <IssueStrip issues={myIssues} testId={`automations-step-issues-${step.id}`} />
+      <div className={cn('pr-[10px] pb-[11px] pl-[12px]', myIssues.length > 0 && 'pt-[10px]')}>
         <div className={cn('flex flex-col gap-[11px] border-l-2 pl-[12px]', meta.borderClass)}>
           {step.kind === 'if' && (
             <IfBody step={step} onChange={patch} tokens={tokens} catalog={catalog} issues={issues} depth={depth} />

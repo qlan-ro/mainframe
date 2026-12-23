@@ -164,7 +164,7 @@ it('says when the voice talks, and silences only the sentence that was skipped',
   expect(volumes).toEqual([0.01]);
 
   native.level = 0;
-  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(1_800);
   native.level = 0.2;
   await vi.advanceTimersByTimeAsync(300);
   expect(volumes).toEqual([0.01, 1]);

@@ -1,5 +1,6 @@
 import { useAuiState } from '@assistant-ui/react';
 import { useIsConnected } from '@/app/ConnectionStatusContext';
+import { cloudConfigured } from '../cloud/account';
 import { findSession, useSessionItems } from '../chat/orchestration/use-session-items';
 import { useDirectBot } from '../projects/bot-directory';
 import { openHandOff, type Suggestion } from '../session-moves/hand-off-request';
@@ -34,7 +35,6 @@ export function useHandOffAction(chatId: string): HandOffAction | null {
   const sent = useChatOffer(chatId, localId || undefined);
   const handedTo = useHandedTo(chatId, sent);
   const { workers, people, settled } = useHandOffTargets(localId);
-  const status = sent?.offer.status;
   if (!custom || item.status !== 'regular') return null;
   const reason = handOffBlock({
     connected,
@@ -43,13 +43,11 @@ export function useHandOffAction(chatId: string): HandOffAction | null {
     temporary: custom.temporary,
     projectless: custom.noProject || !localId,
     automation: !!custom.hiddenAutomationChat,
-    offered:
-      sent && (status === 'pending' || status === 'accepted')
-        ? { to: sent.to, accepted: status === 'accepted' }
-        : undefined,
+    takingOver: sent?.offer.status === 'accepted' ? sent.to : undefined,
     waiting: custom.hasPending,
     running: custom.isRunning === true || custom.displayStatus === 'working',
     hasTarget: workers.length + people.length > 0 || !settled,
+    canInvite: cloudConfigured(),
   });
   return {
     reason,

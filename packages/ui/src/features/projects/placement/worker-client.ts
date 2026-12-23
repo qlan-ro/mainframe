@@ -30,6 +30,7 @@ import type {
   CoordinatorReplacement,
   DelegationUpdate,
   GitCheckoutStatus,
+  HandoffDecision,
   HandoffProposal,
   HomeConsult,
   NewProjectBot,
@@ -117,7 +118,7 @@ function explain(workerId: string, label: string, error: unknown): never {
 }
 
 /** A worker without the route answers 404 or 405 with no sentence of its own. */
-function explainMissing(label: string, error: unknown): never {
+export function explainMissing(label: string, error: unknown): never {
   const missing = error instanceof ApiRequestError && (error.status === 404 || error.status === 405);
   if (missing && error.message.includes(`(HTTP ${error.status})`))
     throw new Error(`Update Mainframe on ${label} to make this change.`);
@@ -153,6 +154,17 @@ export interface WorkerApi {
   consults(projectId: string, homeChatId: string): Promise<HomeConsult[]>;
   /** What the coordinator in that conversation proposed. */
   handoffs(projectId: string, homeChatId: string): Promise<HandoffProposal[]>;
+  decideHandoff(
+    projectId: string,
+    id: string,
+    decision: 'approve' | 'decline',
+    input: HandoffDecision,
+  ): Promise<HandoffProposal>;
+  handoffStarted(
+    projectId: string,
+    id: string,
+    input: { homeChatId: string; chatId: string },
+  ): Promise<HandoffProposal>;
   drafts: {
     list(projectId: string): Promise<ArtifactDraftSummary[]>;
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
@@ -192,7 +204,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     endpoint: { baseUrl: target.baseUrl, token: target.token },
     adapters: () => call(createAdaptersApi(http, browserQuery).getAdapters(0)),
     projects: () => call(projects.getProjects(0)),
-    createProject: (name) => call(projects.createNamedProject(0, name, [])),
+    createProject: (name) => change(projects.createNamedProject(0, name, [])),
     directory: (projectId) => call(bots.list(0, projectId)),
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),
@@ -209,6 +221,8 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
     consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
     handoffs: (projectId, homeChatId) => call(bots.handoffs(0, projectId, homeChatId)),
+    decideHandoff: (projectId, id, decision, input) => call(bots.decideHandoff(0, projectId, id, decision, input)),
+    handoffStarted: (projectId, id, input) => call(bots.handoffStarted(0, projectId, id, input)),
     drafts: {
       list: (projectId) => call(artifacts.listArtifactDrafts(projectId)),
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),

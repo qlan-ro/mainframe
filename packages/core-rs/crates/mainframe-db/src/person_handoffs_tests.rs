@@ -22,6 +22,8 @@ fn offered(chat: &str, recipient: &str) -> Outgoing {
         owner_id: "ana".into(),
         recipient_id: recipient.into(),
         fingerprint: "f".into(),
+        agreed: Some("first".into()),
+        prepared: false,
         offer_id: None,
         chat_deleted: false,
     }
@@ -61,6 +63,29 @@ fn an_open_offer_keeps_its_recipient_until_it_is_released() {
 }
 
 #[test]
+fn only_the_open_offer_is_prepared_and_releasing_it_frees_the_chat() {
+    let (db, _, chat) = open();
+    let conn = db.connection();
+    let ready = || is_prepared(conn, &chat).unwrap();
+    keep(conn, &offered(&chat, "bo")).unwrap();
+    assert!(!prepare(conn, &chat, "one", "g", "later").unwrap());
+    sent(conn, &chat, "one").unwrap();
+    assert!(!prepare(conn, &chat, "two", "g", "later").unwrap());
+    assert!(!ready());
+    assert!(prepare(conn, &chat, "one", "g", "later").unwrap());
+    assert!(ready());
+    let row = of_chat(conn, &chat).unwrap().unwrap();
+    assert_eq!(
+        (row.fingerprint, row.agreed),
+        ("g".into(), Some("later".into()))
+    );
+    release(conn, &chat, Some("one")).unwrap();
+    assert!(!ready());
+    keep(conn, &offered(&chat, "cy")).unwrap();
+    assert!(!ready(), "a new offer starts over");
+}
+
+#[test]
 fn a_received_copy_is_listed_until_it_becomes_a_chat() {
     let (db, project, chat) = open();
     let conn = db.connection();
@@ -73,6 +98,7 @@ fn a_received_copy_is_listed_until_it_becomes_a_chat() {
         branch: None,
         next_step: None,
         contents: Some(Contents {
+            source: None,
             base: "b".into(),
             format: "sha1".into(),
             title: "Fix sign-in".into(),

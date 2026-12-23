@@ -3,6 +3,7 @@ import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectAccess } from '../cloud/workspace';
+import { hasUnsentMessage } from '../sessions/new-thread/draft-carry';
 import type { HandOffRequest } from './hand-off-request';
 import { readTogether } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
@@ -10,12 +11,14 @@ import { refreshOffers } from './offers';
 import { rememberHolder } from './outgoing-offers';
 import { activeHandoffs } from './person-transfer';
 import { describeProblem, type Problem } from './review-rules';
-import { createOffer, keepFiles, OfferRefused, type NewOffer } from './send-offer';
+import { createOffer, noteAgreed, OfferRefused, type NewOffer } from './send-offer';
 import { requireWorker, sourceMoves } from './status';
 
 export interface PersonPlan extends NewOffer {
   member: CloudMember;
   rows: PrivateForkRow[];
+  /** The composer held a message that was not sent. */
+  unsent: boolean;
 }
 
 function accessTo(localId: string) {
@@ -24,7 +27,7 @@ function accessTo(localId: string) {
   return access;
 }
 
-/** Cloud's name for the files kept for a plan, so a retry after a lost answer doesn't take them again. */
+/** Cloud's name for the chat once a plan is noted, so a retry after a lost answer doesn't note it again. */
 function useKept() {
   const kept = useRef(new Map<string, string>());
   return {
@@ -65,13 +68,16 @@ export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest
       );
       const { title, rows } = chat;
       const recipientId = member.membershipId;
-      setPlan({ chatId, title, rows, member, recipientId, review: reviewed, requestId: crypto.randomUUID() });
+      const unsent = hasUnsentMessage(chatId);
+      setPlan({ chatId, title, rows, unsent, member, recipientId, review: reviewed, requestId: crypto.randomUUID() });
     });
 
-  const send = (offered: PersonPlan) =>
+  /** `replaces` is the open offer the owner was told this ends. */
+  const send = (plan: PersonPlan, replaces?: string) =>
     attempt(async () => {
+      const offered = { ...plan, replaces };
       const { account, project } = accessTo(localId);
-      const sourceId = await kept.of(offered, () => keepFiles(account, project, offered));
+      const sourceId = await kept.of(offered, () => noteAgreed(account, project, offered));
       const offer = await createOffer(account, project, offered, sourceId).catch((e: unknown) => {
         if (e instanceof OfferRefused) kept.forget(offered);
         throw e;

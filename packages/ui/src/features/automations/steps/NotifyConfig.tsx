@@ -30,6 +30,7 @@ export function NotifyConfig({ step, onChange, tokens, testId }: NotifyConfigPro
         scope={tokens}
         placeholder="What should the notification say?"
         minHeight={48}
+        required
         testId={`${testId}-message`}
       />
       <span className="text-xs text-muted-foreground">

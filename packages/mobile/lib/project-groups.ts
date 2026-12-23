@@ -1,11 +1,19 @@
 import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Worker } from '../hooks/useWorkers';
 import type { SharedProject } from './shared-bots/directory';
-import type { Conversation } from './worker-projects';
+import type { Conversation, WorkerListing } from './worker-projects';
 
 export type ProjectRow = { worker: Worker; conversation: Conversation };
-export type ProjectGroup = { key: string; name: string; rows: ProjectRow[]; shared: SharedProject[] };
+export type ProjectGroup = {
+  key: string;
+  name: string;
+  rows: ProjectRow[];
+  shared: SharedProject[];
+  /** A worker of this project may have older sessions than the rows show. */
+  hasOlder: boolean;
+};
 
+const NOTHING: WorkerListing = { projects: [], bots: {}, sessions: [], hasOlder: false };
 const PERSONAL = 'personal';
 const OTHER = 'other';
 const KINDS: Conversation['kind'][] = ['assistant', 'coordinator', 'bot', 'session'];
@@ -13,8 +21,8 @@ const KINDS: Conversation['kind'][] = ['assistant', 'coordinator', 'bot', 'sessi
 const fold = (name: string) => name.trim().toLocaleLowerCase();
 
 /**
- * Two workers give the same project different ids. The same id always joins them, and so
- * does the same name unless one worker uses it twice. Joining only affects the list: a row always opens on its own worker.
+ * Two workers give the same project different ids. The same id, or the shared project both are copies of, always joins
+ * them, and so does the same name unless one worker uses it twice. Joining only affects the list: a row always opens on its own worker.
  */
 function groupKeys(workers: Worker[]) {
   const repeated = new Set<string>();
@@ -41,20 +49,22 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   const keyOf = groupKeys(workers);
   const groups = new Map<string, ProjectGroup>();
   const group = (key: string, name: string) => {
-    const found = groups.get(key) ?? { key, name, rows: [], shared: [] };
+    const found = groups.get(key) ?? { key, name, rows: [], shared: [], hasOlder: false };
     groups.set(key, found);
     return found;
   };
   const keyById = new Map<string, string>();
   for (const worker of workers) {
-    const { projects, bots, sessions } = worker.listing ?? { projects: [], bots: {}, sessions: [] };
+    const { projects, bots, sessions, hasOlder } = worker.listing ?? NOTHING;
     const own = new Map(
-      projects.map((project) => {
-        const key = keyById.get(project.id) ?? keyOf(project);
-        keyById.set(project.id, key);
-        return [project.id, group(key, project.name)];
+      projects.map(({ id, name, cloudProjectId }) => {
+        const identity = cloudProjectId ?? id;
+        const key = keyById.get(identity) ?? keyOf({ id: identity, name });
+        keyById.set(identity, key);
+        return [id, group(key, name)];
       }),
     );
+    if (hasOlder) own.forEach((project) => (project.hasOlder = true));
     const conversations = Object.values(bots).flat();
     const listed = new Set(conversations.map(({ chatId }) => chatId));
     for (const conversation of [...conversations, ...sessions.filter(({ chatId }) => !listed.has(chatId))]) {

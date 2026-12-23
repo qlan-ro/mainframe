@@ -20,6 +20,7 @@ vi.mock('@/features/sessions/runtime/new-thread-coordinator', () => ({
   abandonCreateForLocal: (...a: unknown[]) => abandon(...a),
   isCreatePending: () => false,
 }));
+vi.mock('../../thread-composer', () => ({ useThreadComposer: () => vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), error: vi.fn() } }));
 vi.mock('@/features/git/use-branch-actions', () => ({
   useBranchActions: (args: unknown) => {
@@ -28,9 +29,11 @@ vi.mock('@/features/git/use-branch-actions', () => ({
   },
 }));
 vi.mock('@/features/git/BranchPopover', () => ({
-  BranchPopover: ({ open, folder }: { open: boolean; folder?: string }) => {
+  BranchPopover: ({ open, folder, agentComposer }: { open: boolean; folder?: string; agentComposer?: object }) => {
     popoverFolder(folder);
-    return open ? <div data-testid="git-branch-popover" data-folder={folder ?? ''} /> : null;
+    return open ? (
+      <div data-testid="git-branch-popover" data-folder={folder ?? ''} data-agent={agentComposer != null} />
+    ) : null;
   },
 }));
 
@@ -85,9 +88,10 @@ it('lists branches and the project’s other worktrees, and shares the current b
   git.getGitBranches.mockResolvedValue(branches('feat/x', 'main', 'feat/x'));
   await openPicker();
   expect(rows('[cmdk-item], [cmdk-group-heading]')).toEqual([
-    'composer-branch-option-main',
-    'composer-branch-option-feat/x',
     'composer-branch-new-worktree',
+    'Switch your folder to a local branch',
+    'composer-branch-option-feat/x',
+    'composer-branch-option-main',
     'composer-temporary-toggle',
     'Previous worktrees',
     'composer-branch-worktree-feat/old',
@@ -113,7 +117,7 @@ it('still leaves out the project checkout if the worktree list ever includes it'
 it.each<[string, Partial<DraftCfg>, string[]]>([
   ['main', {}, ['branch-option-main']],
   ['Temporary', { temporary: true }, ['temporary-toggle']],
-  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-option-main', 'branch-new-worktree']],
+  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-new-worktree', 'branch-option-main']],
   ['feat/old worktree', ATTACHED, ['branch-worktree-feat/old']],
   ['detached worktree', { worktreePath: '/repo/.worktrees/loose' }, ['branch-worktree-loose (detached)']],
 ])('says where the session runs, %s, and checks it in the menu', async (text, draft, checked) => {
@@ -138,6 +142,17 @@ it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
   expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, ...next });
   expect(draftItemsOf('local-1')).toHaveLength(notes);
   expect(checkout).not.toHaveBeenCalled();
+});
+
+it.each<[string, Partial<DraftCfg>, boolean]>([
+  ['this checkout', {}, true],
+  ['this checkout, for a while', { temporary: true }, true],
+  ['a new worktree', PENDING, false],
+  ['another worktree', ATTACHED, false],
+])('lets the branch menu hand conflicts to a session that will run in %s: %j', async (_where, draft, offered) => {
+  await openPicker(draft);
+  pick('branch-manage');
+  expect(screen.getByTestId('git-branch-popover').dataset.agent).toBe(String(offered));
 });
 
 it('disables detached-HEAD worktrees and says why in the row', async () => {

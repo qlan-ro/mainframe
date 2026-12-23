@@ -1,4 +1,4 @@
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, MovedTo } from '@qlan-ro/mainframe-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), canDismiss: () => true, dismissAll: vi.fn() }));
@@ -34,7 +34,7 @@ vi.mock('../../store/servers', async () => {
 
 import { useChatsStore } from '../../store/chats';
 import { useServersStore } from '../../store/servers';
-import { openPushedChat } from '../open-push';
+import { followMove, openPushedChat } from '../open-push';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -95,6 +95,25 @@ describe('a push that names its worker', () => {
     expect(nav.push).toHaveBeenCalledWith('/chat/a');
   });
 
+  it.each<[string, string, Partial<ReturnType<typeof useServersStore.getState>>]>([
+    ['the one in use', 'south', { activeId: 'south' }],
+    ['one that isn’t disconnected', 'south', { activeId: null, disconnected: ['newer'] }],
+    ['the one paired last', 'newer', { activeId: null }],
+  ])('opens %s of several addresses of that worker', async (_, id, state) => {
+    know({ north: 'w', south: 'w' });
+    useServersStore.setState(({ servers: [north, south] }) => ({
+      servers: [
+        { ...north!, pairedAt: 1 },
+        { ...south!, pairedAt: 2 },
+        { ...south!, id: 'newer', label: 'newer', pairedAt: 3 },
+      ],
+      ...state,
+    }));
+    await openPushedChat('a', 'w');
+    expect(alert).not.toHaveBeenCalled();
+    expect(switched.mock.calls).toEqual(state.activeId === id ? [] : [[id]]);
+  });
+
   it('asks the workers who they are when it knows none by that name', async () => {
     know({ north: 'w-north' });
     identities.current = { north: 'w-north', south: 'w-south' };
@@ -120,5 +139,37 @@ describe('a push that names its worker', () => {
     await openPushedChat('a', 'w-south');
     expect(nav.push).not.toHaveBeenCalled();
     expect(alert).toHaveBeenCalledWith('Couldn’t open this chat', expect.stringContaining(`on south, which ${reason}`));
+  });
+});
+
+describe('an original whose chat went on elsewhere', () => {
+  const moved = { to: 'worker:w-south', chatId: 'b' };
+  beforeEach(() => {
+    identities.current = { north: 'w-north', south: 'w-south' };
+  });
+
+  it('opens the chat that stands for it, on its worker', async () => {
+    await followMove(moved, () => true);
+    expect(switched).toHaveBeenCalledWith('south');
+    expect(nav.push.mock.calls).toEqual([['/chat/b']]);
+  });
+
+  it.each<[string, MovedTo, () => void]>([
+    ['the move isn’t finished', { to: moved.to }, () => undefined],
+    ['a project worker has it', { to: 'workspace:w', chatId: 'b' }, () => undefined],
+    ['no paired worker goes by that name', { to: 'worker:x', chatId: 'b' }, () => undefined],
+    ['its worker is offline', moved, () => (chatsOn.current.south = 'offline')],
+    ['its worker is disconnected', moved, () => useServersStore.setState({ disconnected: ['south'] })],
+    ['the new chat is gone', moved, () => (chatsOn.current.south = [])],
+  ])('stays on it without a word when %s', async (_, to, arrange) => {
+    arrange();
+    await followMove(to, () => true);
+    expect([switched.mock.calls, nav.push.mock.calls, alert.mock.calls]).toEqual([[], [], []]);
+  });
+
+  it('leaves the person alone once they went elsewhere', async () => {
+    await followMove(moved, () => false);
+    await Promise.all([followMove(moved, () => true), openPushedChat('a')]);
+    expect(nav.push.mock.calls).toEqual([['/chat/a']]);
   });
 });

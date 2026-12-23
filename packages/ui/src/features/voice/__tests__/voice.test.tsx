@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { LiveConnectionEvents } from '@qlan-ro/mainframe-client-core/voice/ports';
@@ -11,11 +11,13 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
 import { voiceApi } from '../voice-client';
-import { VoiceHost } from '../VoiceHost';
+import { VoiceHost, VoiceSetupDialog } from '../VoiceHost';
 import { VoicePanel } from '../VoicePanel';
 import { askForVoice, startVoice, useVoiceIsHere, useVoiceUi, voiceEngine } from '../voice-session';
 import { VOICE_DEFAULTS, useVoicePrefs } from '../voice-prefs';
 import { fakeChat } from './fake-chat';
+
+beforeAll(async () => void (await VoiceSetupDialog.load()));
 
 vi.mock('../platform/live-connection');
 vi.mock('../platform/recorder');
@@ -24,6 +26,10 @@ vi.mock('../platform/system-speech', () => ({
     read = (text: string) => (device.log.push(`read ${text}`), Promise.resolve());
     stop = () => {};
   },
+}));
+// Its approval window is tested in voice-key.test.tsx.
+vi.mock('../VoiceKeyStep', () => ({
+  VoiceKeyStep: ({ onSaved }: { onSaved: () => void }) => <button data-testid="voice-key-enter" onClick={onSaved} />,
 }));
 vi.mock('../voice-client', async (original) => ({
   ...(await original<typeof import('../voice-client')>()),
@@ -203,6 +209,43 @@ describe('an Exact session', () => {
       ],
     });
     await waitFor(() => expect(device.log).toEqual(['microphone on', 'microphone off', 'read All 12 tests pass.']));
+  });
+});
+
+describe('a key that is rejected after an Exact recording', () => {
+  const rejected = async () => {
+    vi.mocked(voiceApi.transcribe).mockRejectedValueOnce(new ApiRequestError('no', [], 502, 'voice_key_rejected'));
+    const chat = fakeChat();
+    render(<App chat={chat} />);
+    await act(() => startVoice(chat.subject, 'exact'));
+    await userEvent.click(screen.getByRole('button', { name: 'Talk' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Enter key' }));
+    await userEvent.click(screen.getByTestId('voice-key-enter'));
+    return chat;
+  };
+
+  it('sends the kept recording once the key is corrected', async () => {
+    const chat = await rejected();
+    await userEvent.click(screen.getByRole('button', { name: 'Send the recording' }));
+    await waitFor(() => expect(chat.controller.sendKeyed).toHaveBeenCalledWith('Run the tests', expect.any(String)));
+    expect(screen.queryByTestId('voice-setup')).toBeNull();
+    expect(startRecording).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('voice-panel')));
+  });
+
+  it('starts anew when the session ended meanwhile', async () => {
+    await rejected();
+    await act(() => voiceEngine.end());
+    await userEvent.click(screen.getByRole('button', { name: 'Start talking' }));
+    await waitFor(() => expect(state()).toBe('Ready'));
+  });
+
+  it('starts in another chat that asks for the key, whatever this one has kept', async () => {
+    await rejected();
+    const other = fakeChat();
+    act(() => useVoiceUi.setState({ setup: { subject: { ...other.subject, key: 'other' }, reason: 'key' } }));
+    expect(screen.queryByRole('button', { name: 'Send the recording' })).toBeNull();
   });
 });
 

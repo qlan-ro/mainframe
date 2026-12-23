@@ -1,7 +1,7 @@
 mod access;
 pub(crate) mod keys;
 mod meter;
-mod presence;
+pub(crate) mod presence;
 pub(crate) mod socket;
 
 use crate::{ApiError, access::Access, secret, store::new_id};

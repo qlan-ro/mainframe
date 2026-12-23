@@ -7,6 +7,7 @@ use mainframe_types::private_fork::{
     IMPORTED_HISTORY_ADAPTER_ID, ImportedRow, NewPrivateFork, PrivateForkOutcome,
 };
 use mainframe_types::segment::SegmentKind;
+use mainframe_types::session_move::MovedFrom;
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -19,6 +20,36 @@ use crate::chat_segments::insert_segment;
 pub struct ImportedHistory {
     pub created_at: String,
     pub rows: Vec<ImportedRow>,
+}
+
+/// What `chat_imports.rows` holds: where a moved chat came from, first, then its rows.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    Row(ImportedRow),
+    Moved { moved: MovedFrom },
+}
+
+fn stored_rows(fork: &NewPrivateFork) -> Result<String, DbError> {
+    let moved = fork.continuation.iter().map(|to| Stored::Moved {
+        moved: to.from.clone(),
+    });
+    let rows = fork.rows.iter().cloned().map(Stored::Row);
+    Ok(serde_json::to_string(
+        &moved.chain(rows).collect::<Vec<_>>(),
+    )?)
+}
+
+pub(crate) fn moved_from(db: &Connection, import_id: &str) -> Result<Option<MovedFrom>, DbError> {
+    let stored: Option<Option<String>> = db
+        .query_row(
+            "SELECT json_extract(rows, '$[0].moved') FROM chat_imports WHERE id = ?",
+            [import_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let moved = stored.flatten().map(|raw| serde_json::from_str(&raw));
+    Ok(moved.transpose()?)
 }
 
 impl ChatsRepository {
@@ -60,7 +91,7 @@ impl ChatsRepository {
                 id,
                 new_chat.project_id,
                 fork.request_id,
-                serde_json::to_string(&fork.rows)?,
+                stored_rows(fork)?,
                 now
             ],
         )?;
@@ -86,9 +117,14 @@ impl ChatsRepository {
             .optional()?;
         stored
             .map(|(rows, created_at)| {
+                let stored: Vec<Stored> = serde_json::from_str(&rows)?;
+                let rows = stored.into_iter().filter_map(|stored| match stored {
+                    Stored::Row(row) => Some(row),
+                    Stored::Moved { .. } => None,
+                });
                 Ok(ImportedHistory {
                     created_at,
-                    rows: serde_json::from_str(&rows)?,
+                    rows: rows.collect(),
                 })
             })
             .transpose()

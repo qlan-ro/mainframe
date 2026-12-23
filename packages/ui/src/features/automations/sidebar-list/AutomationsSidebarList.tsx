@@ -16,6 +16,7 @@ import { useProjects } from '@/features/sessions/use-projects';
 import { useAutomationsLibrary } from '../data/use-automations-library';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
+import { LoadState } from '../parts/LoadState';
 import { AutomationSidebarRow } from './AutomationSidebarRow';
 import { deriveAutomationRows } from './automation-row-view';
 
@@ -36,6 +37,7 @@ function NewAutomationRow({ onClick }: { onClick: () => void }) {
 
 export function AutomationsSidebarList() {
   const library = useAutomationsLibrary(null);
+  const loadLibrary = useAutomationsStore((s) => s.loadLibrary);
   const { projects } = useProjects();
   const interactions = useAutomationsStore((s) => s.interactions);
   const openHost = useAutomationsNav((s) => s.openHost);
@@ -77,16 +79,14 @@ export function AutomationsSidebarList() {
       </SidebarHeader>
       <SidebarScrollRegion>
         <div className="flex flex-col gap-0.5 px-2">
-          {library.loading && rows.length === 0 ? (
-            <div
-              data-testid="automations-sidebar-loading"
-              className="px-2 py-6 text-center text-xs text-muted-foreground"
-            >
-              Loading automations…
-            </div>
-          ) : library.error && rows.length === 0 ? (
-            <div data-testid="automations-sidebar-error" className="px-2 py-6 text-center text-xs text-fail">
-              {library.error}
+          {rows.length === 0 && (library.error != null || library.loadedAt == null) ? (
+            <div className="px-2 py-3">
+              <LoadState
+                what="automations"
+                error={library.error}
+                onRetry={() => void loadLibrary(null)}
+                testId="automations-sidebar"
+              />
             </div>
           ) : rows.length === 0 ? (
             <div

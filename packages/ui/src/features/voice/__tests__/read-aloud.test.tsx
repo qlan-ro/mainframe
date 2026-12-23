@@ -3,9 +3,11 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LiveConnectionEvents } from '@qlan-ro/mainframe-client-core/voice/ports';
+import { startLive } from '@qlan-ro/mainframe-client-core/test/voice-fakes';
 import { mfToast } from '@/lib/toast';
 import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
+import { keepOneVoice } from '../one-voice';
 import { readAloud, stopReading, useReadAloud } from '../read-aloud';
 import { ReadingBar } from '../ReadingBar';
 import { voiceApi } from '../voice-client';
@@ -162,4 +164,14 @@ it('drops a running recording before it reads, and stops reading when one begins
   expect(sounding?.text).toBe('Two.');
   await act(() => startVoice(fakeChat().subject, 'exact'));
   expect(sounding).toBeNull();
+});
+
+it('lets the session speak the awaited answer once an older reply was read', async () => {
+  const { engine, target, media } = await startLive();
+  keepOneVoice(engine);
+  engine.sendDraft('Run the tests');
+  await act(async () => void readAloud(reply, 'One.'));
+  await finishParagraph();
+  target.reply('They pass.');
+  expect(media.live.contents('commentary')).toEqual(['They pass.']);
 });

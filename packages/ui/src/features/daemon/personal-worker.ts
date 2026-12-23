@@ -1,6 +1,7 @@
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { getHost, type HostBridge } from '@/lib/host';
 import { clearAuthFailure } from '@/lib/daemon/auth-failure-store';
+import { configuredOrigin } from '../cloud/account';
 import { confirmPairing } from './pair-daemon';
 
 /** Fixed native messages pass through; anything else could carry raw output, so it gets `fallback`. */
@@ -40,7 +41,7 @@ async function openForward(id: string) {
   const api = native();
   const summary = (await api.list()).find((w) => w.workerId === id);
   if (!summary) throw new Error('Set up this worker again.');
-  const connection = summary.baseUrl ? summary : await api.reconnect(id);
+  const connection = summary.baseUrl ? summary : await api.reconnect(id, configuredOrigin());
   if (connection.workerId !== id || !connection.baseUrl) throw new Error('The worker changed. Set it up again.');
   return verifiedUrl(connection.baseUrl);
 }
@@ -57,6 +58,9 @@ export function disconnectPersonalWorker(id: string) {
 }
 
 type StartedWorker = Awaited<ReturnType<NonNullable<HostBridge['personalWorkers']>['start']>>;
+
+/** Starts a personal worker with this app's Cloud address, which it needs to hand chats over. */
+export const startPersonal = (workerId: string) => native().start(workerId, configuredOrigin());
 
 /** Trades the pairing code of a started worker for this Mac's access to it, and saves both. */
 export async function pairWorker(started: StartedWorker, target: string) {
@@ -77,7 +81,7 @@ export async function repairWorker(worker: DaemonMeta, label: string) {
   const { workerId } = await api.checkServer(target, label || undefined);
   if (personalId(workerId) !== worker.id) throw new Error('The worker changed. Add it as a new worker.');
   await api.install(workerId);
-  const started = await api.start(workerId);
+  const started = await startPersonal(workerId);
   try {
     return await pairWorker(started, target);
   } catch {

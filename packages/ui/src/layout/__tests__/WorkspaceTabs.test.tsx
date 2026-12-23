@@ -1,5 +1,5 @@
 /** The workspace's tabs, driven through the title bar segment that shows the first pane's. */
-import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -11,8 +11,9 @@ import { onSurfaceIntent } from '@/store/surface-intents';
 
 const launch = vi.hoisted(() => ({
   configs: [] as LaunchConfiguration[],
+  configsState: 'ready',
   scopeStatuses: {} as Record<string, LaunchProcessStatus>,
-  handleLaunch: vi.fn(),
+  handleActivate: vi.fn(),
   handleStop: vi.fn(),
 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
@@ -20,6 +21,11 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => launch }));
+const setUp = vi.hoisted(() => vi.fn());
+vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
+  ...(await original<object>()),
+  useSetUpLaunchConfigs: () => setUp,
+}));
 
 import { TitleBarWorkspace } from '../TitleBarWorkspace';
 
@@ -38,7 +44,7 @@ const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(launch, { configs: [], scopeStatuses: {} });
+  Object.assign(launch, { configs: [], configsState: 'ready', scopeStatuses: {} });
   useLayoutStore.setState({
     layout: { top: ['chat', 'workspace'], topFlex: {} },
     run: null,
@@ -99,13 +105,15 @@ it('opens a launch config, a terminal or a typed URL from the +, in its own pane
   const receive = vi.fn();
   const unsubscribe = onSurfaceIntent(receive);
   launch.configs = [config('Web', true), config('Sleeper')];
+  launch.scopeStatuses = { Sleeper: 'running' };
   openTabs(SHELL);
   render();
 
   openMenu();
-  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toBeInTheDocument();
+  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toHaveTextContent('Webpreview');
+  expect(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1')).toHaveTextContent('Sleeperrunning');
   fireEvent.click(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1'));
-  expect(launch.handleLaunch).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
+  expect(launch.handleActivate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-new-terminal-pane-1'));
@@ -122,12 +130,13 @@ it('opens a launch config, a terminal or a typed URL from the +, in its own pane
   unsubscribe();
 });
 
-it('offers the + alone with nothing open, and says so when the project has no launch configs', () => {
+it('offers the + alone with nothing open, and to set up launch configs when the project has none', async () => {
   render();
   expect(screen.queryByRole('tablist')).toBeNull();
   openMenu();
   expect(screen.getByTestId('workspace-add-menu-empty')).toHaveAccessibleName('New tab');
-  expect(screen.getByTestId('workspace-add-menu-empty')).toHaveTextContent('No launch configs found.');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Set up launch configurations' }));
+  await waitFor(() => expect(setUp).toHaveBeenCalledOnce());
 });
 
 it('takes keyboard focus off the tab that had it, in either pane’s strip, when another is pressed', () => {

@@ -30,16 +30,19 @@ export function RenameSheet({ visible, server, onClose }: RenameSheetProps) {
 
   return (
     <Sheet visible={visible} onClose={onClose} testID="rename-sheet">
-      <SheetTitle title="Rename server" onClose={onClose} testID="rename-sheet-title" />
+      <SheetTitle title="Rename worker" onClose={onClose} testID="rename-sheet-title" />
       {server ? (
         <View className="flex-1 px-5">
           <View className="mb-4 flex-row items-center gap-3">
             <ServerChip d={server} size={40} testID="rename-sheet-chip" />
-            <Text className="font-mono text-mv-12 text-mv-text-3">{server.host}</Text>
+            <Text numberOfLines={2} className="min-w-0 flex-1 font-mono text-mv-12 text-mv-text-3">
+              {server.host}
+            </Text>
           </View>
           <View className="rounded-r11 border-2 border-mv-accent bg-mv-content px-4 py-[13px]">
             <BottomSheetTextInput
               testID="rename-sheet-input"
+              accessibilityLabel="Worker name"
               className="text-mv-17 text-mv-text"
               value={label}
               onChangeText={setLabel}

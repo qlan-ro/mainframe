@@ -9,7 +9,8 @@ import { findByChatId } from '@/features/chat/orchestration/use-session-items';
 import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
 import type { SessionRef } from '@/features/sessions/navigation-turn';
 import { onlineSession } from '@/features/sessions/runtime/worker-sessions';
-import type { ThreadListEntry } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { activeSessionCustom, type ThreadListEntry } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { isReplaced } from '@/features/sessions/view-model/task-chats';
 
 export interface RecentChat {
   workerId: string;
@@ -45,10 +46,12 @@ export const recentIds = (workerId = getActiveDaemon().id) =>
 
 /**
  * The thread to switch to for a chat, or null when there is nothing to go back to: it was archived or
- * deleted, or it is a new session nothing was chosen for. A draft is not always in the thread list.
+ * deleted, it moved to another worker, or it is a new session nothing was chosen for. A draft is not always in the thread list.
  */
 function threadToOpen(items: readonly ThreadListEntry[], id: string): string | null {
   const item = findByChatId(items, id);
+  const custom = activeSessionCustom(item, items);
+  if (custom && isReplaced(custom)) return null;
   if (item?.status === 'regular') return item.id;
   const isDraft = item == null || item.status === 'new';
   return isDraft && getDraftConfig(id) !== undefined ? id : null;

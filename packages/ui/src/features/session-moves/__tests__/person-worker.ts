@@ -1,6 +1,7 @@
 /** One worker's half of a hand-off to a person, kept as the real one keeps it. */
 import type {
   HandoffArrival,
+  HandoffPrepared,
   IncomingHandoff,
   OutgoingHandoff,
 } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
@@ -102,10 +103,18 @@ export function senderWorker(origin: string, offer: CloudHandoffOffer | null, ov
     recipientId: 'm-olivia',
     sourceId: SOURCE_ID,
     offerId: offer?.id ?? null,
+    prepared: false,
     chatDeleted: false,
     ...over,
   };
-  const state = { outgoing: offer ? [kept] : [], busy: false, offline: false, key: `key of ${origin}` };
+  const state = {
+    outgoing: offer ? [kept] : [],
+    /** What it says when it has to make the chat ready. */
+    prepared: { state: 'ready' } as HandoffPrepared,
+    busy: false,
+    offline: false,
+    key: `key of ${origin}`,
+  };
   const done = <T>(answer: T) => {
     state.outgoing = [];
     return answer;
@@ -121,6 +130,7 @@ export function senderWorker(origin: string, offer: CloudHandoffOffer | null, ov
       state.outgoing = [{ ...kept, offerId }];
       return { sourceId: SOURCE_ID, offerId };
     },
+    [at('POST', '/api/chats/c1/move/offer/prepare')]: () => state.prepared,
     [at('POST', '/api/chats/c1/move/offer/serve')]: null,
     [at('POST', '/api/chats/c1/move/offer/release')]: () => done(true),
     [at('POST', '/api/chats/c1/move/offer/complete')]: () =>

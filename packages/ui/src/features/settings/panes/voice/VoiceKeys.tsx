@@ -102,8 +102,8 @@ export function VoiceKeys() {
           close={close}
         >
           {opened.worker.id === LOCAL_WORKER
-            ? 'Voice conversations on this Mac need a key again. A running one ends. Reading aloud keeps working.'
-            : `A phone connected to ${opened.worker.label} needs a key again before it can talk.`}
+            ? 'Voice conversations on this Mac need a key again. A running one ends. Reading aloud keeps working. A phone that used this key then uses the key of another paired worker, if there is one.'
+            : `A phone connected to ${opened.worker.label} then uses the key of another paired worker, if there is one.`}
         </ConfirmDialog>
       )}
     </div>

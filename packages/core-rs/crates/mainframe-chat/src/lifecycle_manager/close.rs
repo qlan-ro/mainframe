@@ -75,7 +75,7 @@ impl ChatLifecycleManager {
             .and_then(|c| self.shared.deps.chat_project_path(c));
         let effective_path = worktree_path.or_else(|| project_path.clone());
 
-        self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
+        self.release_launch_scope(chat_id, &chat, &project_path, &effective_path)
             .await;
 
         let mut removal = None;
@@ -105,7 +105,7 @@ impl ChatLifecycleManager {
         let project_path = self.shared.deps.chat_project_path(chat);
         let effective_path = chat.worktree_path.clone().or_else(|| project_path.clone());
         let chat = Some(chat.clone());
-        self.release_archived_scope(chat_id, &chat, &project_path, &effective_path)
+        self.release_launch_scope(chat_id, &chat, &project_path, &effective_path)
             .await;
         info!(chat_id, "chat deleted");
         self.shared.emit(DaemonEvent::ChatEnded {
@@ -179,7 +179,21 @@ impl ChatLifecycleManager {
         });
     }
 
-    async fn release_archived_scope(
+    /// Stops the launch processes and tunnels in the directory of a chat that moved away.
+    pub(crate) async fn release_moved_scope(&self, chat_id: &str) {
+        let chat = self.chat_or_db(chat_id);
+        let project_path = chat
+            .as_ref()
+            .and_then(|c| self.shared.deps.chat_project_path(c));
+        let effective_path = chat
+            .as_ref()
+            .and_then(|c| c.worktree_path.clone())
+            .or_else(|| project_path.clone());
+        self.release_launch_scope(chat_id, &chat, &project_path, &effective_path)
+            .await;
+    }
+
+    async fn release_launch_scope(
         &self,
         chat_id: &str,
         chat: &Option<Chat>,

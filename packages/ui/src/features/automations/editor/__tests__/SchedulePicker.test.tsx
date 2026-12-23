@@ -124,11 +124,11 @@ it.each([
   expect(onChange).toHaveBeenLastCalledWith(trigger(UNLISTED));
 });
 
-it('an emptied one-off date is an error, not the date before it', async () => {
+it('an emptied one-off date is invalid, not the date before it', async () => {
   const onChange = setup(ONCE);
   fireEvent.change(field('once-at'), { target: { value: '' } });
   expect(onChange).toHaveBeenLastCalledWith(trigger({ type: 'once', at: '' }));
-  expect(field('once-at')).toHaveAccessibleDescription('Pick a date and time.');
+  expect(field('once-at')).toBeInvalid();
   expect(screen.queryByTestId('sched-summary')).not.toBeInTheDocument();
 });
 

@@ -21,7 +21,7 @@ struct State {
     /// Runs at the ask of this number.
     on_ask: Option<(usize, OnAsk)>,
     approved: bool,
-    ended: bool,
+    end: Option<Approval>,
     asked: usize,
     sent: Vec<(String, CredentialCall)>,
 }
@@ -60,14 +60,8 @@ impl CredentialUse for FakeStore {
         if let Some((_, run)) = state.on_ask.take_if(|(at, _)| *at == asked + 1) {
             run(&mut state);
         }
-        let ended = state.ended;
-        Box::pin(async move {
-            Ok(if ended {
-                Approval::Ended
-            } else {
-                Approval::Waiting
-            })
-        })
+        let approval = state.end.unwrap_or(Approval::Waiting);
+        Box::pin(async move { Ok(approval) })
     }
 }
 
@@ -154,7 +148,7 @@ async fn a_call_is_sent_once_the_user_approved_it() {
     let start = Instant::now();
     let approve: OnAsk = Box::new(|state| {
         assert!(state.sent.is_empty());
-        (state.approved, state.ended) = (true, true);
+        (state.approved, state.end) = (true, Some(Approval::Approved));
     });
     store.0.lock_recover().on_ask = Some((6, approve));
     let out = run(&svc, &ctx, get(600_000)).await.unwrap();
@@ -182,9 +176,10 @@ async fn an_unanswered_call_returns_early_and_says_how_to_go_on() {
 #[tokio::test(start_paused = true)]
 async fn a_declined_call_and_a_stopped_turn_send_nothing() {
     let (svc, ctx, _port, store) = setup();
-    store.0.lock_recover().ended = true;
+    store.0.lock_recover().end = Some(Approval::Declined);
     let err = run(&svc, &ctx, get(60_000)).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::CredentialRefused);
+    assert!(err.message.contains("declined"), "{}", err.message);
 
     let turn = ctx.abandoned.clone();
     let stop: OnAsk = Box::new(move |state| {
@@ -193,10 +188,20 @@ async fn a_declined_call_and_a_stopped_turn_send_nothing() {
     });
     {
         let mut state = store.0.lock_recover();
-        (state.ended, state.on_ask) = (false, Some((3, stop)));
+        (state.end, state.on_ask) = (None, Some((3, stop)));
     }
     let err = run(&svc, &ctx, get(60_000)).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::CallerNotActive);
+    assert!(store.0.lock_recover().sent.is_empty());
+}
+
+#[tokio::test]
+async fn a_request_nobody_answered_is_not_told_as_a_refusal() {
+    let (svc, ctx, _port, store) = setup();
+    store.0.lock_recover().end = Some(Approval::Expired);
+    let err = run(&svc, &ctx, get(60_000)).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::ApprovalExpired);
+    assert!(err.message.contains("did not decline"), "{}", err.message);
     assert!(store.0.lock_recover().sent.is_empty());
 }
 

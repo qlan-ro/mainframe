@@ -85,13 +85,23 @@ describe('verb, target and receipt by tool', () => {
     ],
     ['workflow', call('Workflow', { name: 'review' }), { verb: 'Started workflow', target: 'review' }],
     [
+      'a step copied with a moved chat',
+      call('imported_step', { tool: 'Edit' }, { result: '1 line changed' }),
+      { verb: 'Called', target: 'Edit' },
+    ],
+    [
+      'a copied step of another server',
+      call('imported_step', { tool: 'mcp__linear__get_issue' }, { result: 'ok' }),
+      { verb: 'Called', target: 'get_issue', where: 'on Linear' },
+    ],
+    [
       'private draft',
       call(
         'mcp__mainframe__artifact_create',
         { title: 'Report', entrypoint: 'index.html' },
         { result: '{"artifactId":"d1","title":"Report","revision":2}' },
       ),
-      { verb: 'Saved draft', target: 'Report', mono: false, receipt: 'private · revision 2' },
+      { verb: 'Saved draft', target: 'Report', mono: false, receipt: 'private' },
     ],
   ])('%s', (_name, part, expected) => expect(row(part)).toMatchObject(expected));
 

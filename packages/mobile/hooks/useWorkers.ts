@@ -18,6 +18,7 @@ type Directory = {
 export type Worker = { server: Server; origin: string; state: WorkerState; listing?: WorkerListing };
 
 const useDirectories = create<Record<string, Directory>>(() => ({}));
+const RETRY_MS = 15_000;
 const directoryLanes = Array.from({ length: 3 }, () => Promise.resolve());
 
 function pairedServers(servers: Server[], revisions: Record<string, number>) {
@@ -73,7 +74,7 @@ function refreshDirectories(signal: AbortSignal) {
   });
 }
 
-/** Every worker's projects, read again when the screen or the app comes back to the front. */
+/** Every worker's projects, read again when the screen or the app comes back to the front, or while a part is missing. */
 export function useWorkerProjects() {
   const workers = useWorkers();
   const reachable = JSON.stringify(workers.map(({ origin, state }) => [origin, state === 'disconnected']));
@@ -92,10 +93,18 @@ export function useWorkerProjects() {
 
   const directories = useDirectories();
   const connected = workers.filter(({ state }) => state !== 'disconnected');
+  const loading = connected.some(({ origin }) => directories[origin]?.refreshing);
+  const incomplete = connected.some(({ origin }) => directories[origin]?.incomplete);
+  const missing = !loading && (incomplete || workers.some(({ state }) => state === 'offline'));
+  useEffect(() => {
+    if (!focused || !missing) return;
+    const timer = setInterval(() => AppState.currentState === 'active' && retry((n) => n + 1), RETRY_MS);
+    return () => clearInterval(timer);
+  }, [focused, missing]);
   return {
     workers,
-    loading: connected.some(({ origin }) => directories[origin]?.refreshing),
-    incomplete: connected.some(({ origin }) => directories[origin]?.incomplete),
+    loading,
+    incomplete,
     refresh: () => retry((n) => n + 1),
   };
 }

@@ -105,15 +105,12 @@ impl Outgoing {
         &self,
         value: &SecretValue,
     ) -> Result<(HeaderName, HeaderValue), PortError> {
+        let token = self.basic_token(value);
+        let token = token.as_ref().map_or("", SecretValue::expose);
         let value = value.expose().trim();
         let text = SecretValue::new(match &self.auth {
             CredentialAuth::Bearer => format!("Bearer {value}"),
-            CredentialAuth::Basic { username: None } => {
-                format!("Basic {}", STANDARD.encode(value))
-            }
-            CredentialAuth::Basic {
-                username: Some(name),
-            } => format!("Basic {}", STANDARD.encode(format!("{name}:{value}"))),
+            CredentialAuth::Basic { .. } => format!("Basic {token}"),
             CredentialAuth::Header { prefix, .. } => {
                 format!("{}{value}", prefix.as_deref().unwrap_or_default())
             }
@@ -125,15 +122,27 @@ impl Outgoing {
         Ok((self.carrier.clone(), header))
     }
 
-    /// What must not come back: the value, and the password in one that holds
-    /// a user name too.
-    pub(super) fn secrets<'a>(&self, value: &'a str) -> Vec<&'a str> {
-        let value = value.trim();
+    fn basic_token(&self, value: &SecretValue) -> Option<SecretValue> {
+        let CredentialAuth::Basic { username } = &self.auth else {
+            return None;
+        };
+        let value = value.expose().trim();
+        let name = username.as_ref().map(|name| format!("{name}:"));
+        let pair = SecretValue::new(format!("{}{value}", name.unwrap_or_default()));
+        Some(SecretValue::new(STANDARD.encode(pair.expose())))
+    }
+
+    /// What must not come back: the value, the password in one that holds a
+    /// user name too, and the token of a Basic header.
+    pub(super) fn secrets(&self, value: &SecretValue) -> (Vec<SecretValue>, Option<SecretValue>) {
+        let whole = value.expose().trim();
         let password = match &self.auth {
-            CredentialAuth::Basic { username: None } => value.split_once(':'),
+            CredentialAuth::Basic { username: None } => whole.split_once(':'),
             _ => None,
         };
         let password = password.map(|(_, password)| password);
-        std::iter::once(value).chain(password).collect()
+        let secrets = std::iter::once(whole).chain(password);
+        let secrets = secrets.map(|secret| SecretValue::new(secret.to_string()));
+        (secrets.collect(), self.basic_token(value))
     }
 }

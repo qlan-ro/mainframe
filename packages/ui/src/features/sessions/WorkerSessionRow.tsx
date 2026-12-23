@@ -18,7 +18,6 @@ import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import type { LinkedTreeRow } from '../projects/project-tree';
 import { workerLabel } from '../projects/placement/worker-client';
-import { useHasMoved } from '../session-moves/moved-sessions';
 import { sameSession, useIsSelectionElsewhere, useOpening } from './navigation-turn';
 import { useColumnGuest, workerRowKey } from './new-thread/column-guest';
 import { sessionRef } from './runtime/worker-sessions';
@@ -131,7 +130,6 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
   const [hovered, setHovered] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const picked = useIsPicked(session);
-  const moved = useHasMoved(workerId, sessionRef(workerId, item).chatId);
   const actions = actionsOf(session);
   const where = `on ${workerLabel(workerId)}${row.offline ? ', offline' : ''}${item.custom.pinned ? ', pinned' : ''}`;
   return (
@@ -188,7 +186,8 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
             state={row.state}
             offline={row.offline}
             updatedAt={row.updatedAt}
-            moved={moved}
+            moved={item.custom.moved}
+            projectId={item.custom.projectId}
             yieldsToActions={hovered && !row.offline}
           />
         </SidebarMenuButton>

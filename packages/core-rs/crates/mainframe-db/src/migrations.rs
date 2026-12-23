@@ -41,6 +41,7 @@ mod v76_artifact_routes;
 mod v78_person_handoffs;
 mod v80_handoffs_outlive_chats;
 mod v82_credentials;
+mod v83_remote_handoff_proposals;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -227,6 +228,13 @@ const MIGRATIONS: &[Migration] = &[
     // The Mainframe Cloud project the owner's desktop follows for this one.
     column!(81, "projects", "cloud_project_id", "TEXT"),
     Migration::new(82, v82_credentials::up),
+    Migration::new(83, v83_remote_handoff_proposals::up),
+    // The chat a finished move became on the owner's other worker.
+    column!(84, "session_moves", "arrived_chat_id", "TEXT"),
+    // What the owner of an offered chat agreed to send, as JSON.
+    column!(85, "outgoing_handoffs", "agreed", "TEXT"),
+    // Since when the chat rests, because its accepted copy is on its way.
+    column!(86, "outgoing_handoffs", "prepared_at", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

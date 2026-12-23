@@ -38,7 +38,7 @@ it.each([
   [
     'a regular row',
     false,
-    ['Pin', 'Rename', 'Tags', 'Open in Workspace', 'Fork', 'Open Side Chat', 'Archive'],
+    ['Pin', 'Rename', 'Tags', 'Open in Workspace', 'Fork', 'Open side chat', 'Archive'],
     ['Pin', 'Tags', 'Archive'],
   ],
   ['a temporary row', true, ['Rename', 'Open in Workspace', 'Fork', 'Discard'], ['Discard']],
@@ -56,7 +56,7 @@ it.each([
   );
 });
 
-it('runs Fork and Open Side Chat, and no Fork while it is unavailable', () => {
+it('runs Fork and Open side chat, and no Fork while it is unavailable', () => {
   openMenu();
   fireEvent.click(screen.getByTestId('sessions-ctx-side-chat'));
   expect(on.onOpenSideChat).toHaveBeenCalledOnce();

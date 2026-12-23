@@ -44,12 +44,19 @@ impl World {
         adapter
     }
 
-    /// What the owner's device gets when it polls Cloud for its worker.
+    /// What the owner's device gets when it tells Cloud that its worker is ready.
     pub async fn grants(&self, offer: &Offer) -> Value {
         let list = self.owner.data("GET /api/projects/handoffs", "").await;
-        let body = json!({"publicKey":list["publicKey"]});
+        let body = json!({"publicKey":list["publicKey"],"state":"ready"});
         let path = self.handoff(offer, "source");
-        self.cloud("james", "POST", &path, body).await.1
+        let (_, mut answer) = self.cloud("james", "POST", &path, body).await;
+        answer["grants"].take()
+    }
+
+    /// Asks the owner's worker for the chat as it is now.
+    pub async fn prepare(&self, offer: &Offer) -> Value {
+        let body = json!({"offerId":offer.id()});
+        self.owner.data(&self.at("prepare"), body).await
     }
 
     pub async fn decided_at(&self, offer: &Offer) -> Value {
@@ -106,6 +113,7 @@ impl World {
     }
 
     pub async fn transfer(&self, offer: &Offer) -> Value {
+        assert_eq!(self.prepare(offer).await, json!({"state":"ready"}));
         let (sent, received) = self.open(offer).await;
         assert_eq!(sent.0, StatusCode::OK, "{}", sent.1);
         assert_eq!(received.0, StatusCode::OK, "{}", received.1);
@@ -181,6 +189,15 @@ impl World {
     pub async fn incoming(&self) -> Value {
         let list = self.recipient.data("GET /api/projects/handoffs", "").await;
         list["incoming"].clone()
+    }
+
+    /// The owner's worker as it starts when nobody gave it a Cloud address.
+    pub async fn restart_owner_without_cloud(&mut self) {
+        self.owner = daemon(&self.mac, "", true).await;
+    }
+
+    pub async fn restart_owner(&mut self) {
+        self.owner = daemon(&self.mac, &self.endpoint, true).await;
     }
 
     pub async fn restart_recipient(&mut self) {

@@ -1,7 +1,7 @@
 import { CloudError, cloudRequester, type CloudRequest } from './cloud';
 import { isUnchanged, parseSent, parseSession, parseSessions } from './shared-bot-snapshots';
 import { closedError, heldTickets, type SharedBotTickets } from './shared-bot-tickets';
-import type { BotDecision, BotMessage, BotSession } from './shared-bot-types';
+import type { BotDecision, BotMessage, BotSession, ToolInput } from './shared-bot-types';
 
 export type SharedBotCall = { method: CloudRequest['method']; ticket: string; body?: unknown };
 
@@ -68,7 +68,7 @@ export function connectSharedBot(api: SharedBotTickets, botId: string, origin: s
     review: async (id: string, permissionId: string) => {
       const input = await request<unknown>(at(id) + '/permission/' + encodeURIComponent(permissionId));
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid tool request.');
-      return JSON.stringify(input, null, 2);
+      return input as ToolInput;
     },
     stop: async (id: string) => void (await request(`${at(id)}/stop`, 'POST')),
     decide: async (id: string, permissionId: string, decision: BotDecision) =>

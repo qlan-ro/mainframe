@@ -1,10 +1,12 @@
 import { SharedProjects } from '../cloud/SharedWork';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
-import { useNotesOwner } from '../cloud/account';
+import { cloudConfigured, useNotesOwner } from '../cloud/account';
 import { useCloudView, type CloudView } from '../cloud/view';
 import { useSharedWork } from '../cloud/workspace';
 import { assignedIssues } from '../needs-you/needs-you';
+import { useTranscriptCovered } from '../chat/thread/transcript-cover';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
+import { useNeedsYouOnScreen } from '../needs-you/on-screen';
 import { useNeedsYou } from '../needs-you/use-needs-you';
 import { artifactEntries } from '../projects/page/artifact-entries';
 import { ArtifactsSection } from '../projects/page/ArtifactsSection';
@@ -22,7 +24,7 @@ function missingTask(view: CloudView) {
   if (view.state === 'loading') return 'Loading…';
   if (view.state === 'live') return 'Task unavailable';
   const signedOut = view.state === 'signed-out' || (view.state === 'saved' && view.reason === 'expired');
-  return signedOut ? 'Sign in to see this task' : 'Couldn’t load this task';
+  return signedOut && cloudConfigured() ? 'Sign in to see this task' : 'Couldn’t load this task';
 }
 
 function Plan({ accountId }: { accountId: string | null }) {
@@ -85,6 +87,7 @@ function RecentArtifacts() {
 /** Home: what waits for this person, their day, and the latest artifacts of every project. */
 export function HomeOverview({ conversation }: { conversation: string }) {
   const accountId = useNotesOwner();
+  useNeedsYouOnScreen(useTranscriptCovered());
   const needs = useNeedsYou().filter(
     (item) => item.kind !== 'session' || (item.session.remoteId ?? item.session.id) !== conversation,
   );

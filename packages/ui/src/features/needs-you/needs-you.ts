@@ -1,8 +1,10 @@
 import type { AutomationInteractionSummary, CredentialRequest } from '@qlan-ro/mainframe-types';
+import { shownProjectName } from '@/store/project-names';
 import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
+import type { WaitingBotChat } from '../shared-bots/listed-chats';
 import type { WaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import type { Proposal } from '../projects/consults/use-pending-proposals';
 import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
@@ -20,6 +22,8 @@ interface WaitingSession {
 
 export type NeedsYouItem =
   | WaitingSession
+  /** The person's own conversation with a shared bot. */
+  | ({ kind: 'bot'; id: string } & WaitingBotChat)
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
   | ({ kind: 'proposal'; id: string } & Proposal)
   /** A change to a stored credential, or the use of one, that this person has to approve. */
@@ -30,6 +34,7 @@ export type NeedsYouItem =
   | ({ kind: 'offer'; id: string } & WaitingHandOffs['offers'][number])
   | ({ kind: 'taken'; id: string } & WaitingHandOffs['taken'][number])
   | ({ kind: 'device'; id: string } & WaitingHandOffs['devices'][number])
+  | ({ kind: 'held'; id: string } & WaitingHandOffs['held'][number])
   | { kind: 'conflict'; id: string; own: OwnDraft; project: CloudProject; latestVersion: number }
   | { kind: 'assigned'; id: string; project: CloudProject; issue: CloudIssue }
   /** One the owner sent. It waits on somebody else, so only the project's own page lists it. */
@@ -38,6 +43,7 @@ export type NeedsYouItem =
 export interface NeedsYouSources {
   sessions: readonly SessionItem[];
   elsewhere?: readonly WaitingSession[];
+  botChats?: readonly WaitingBotChat[];
   interactions: readonly AutomationInteractionSummary[];
   projects?: readonly CloudProject[];
   issues?: readonly CloudIssue[];
@@ -60,7 +66,8 @@ export function waitingElsewhere(workers: Readonly<Record<string, WorkerEntry>>,
     workerId === active || !online
       ? []
       : waitingSessions(items).map((item) => {
-          const project = projects.find((p) => p.id === item.session.custom.projectId)?.name;
+          const found = projects.find((p) => p.id === item.session.custom.projectId);
+          const project = found && shownProjectName(workerId, found);
           return { ...item, id: `${workerId}:${item.id}`, elsewhere: { workerId, project } };
         }),
   );
@@ -76,11 +83,12 @@ function requestedReviews(libraries: readonly SharedLibrary[]): NeedsYouItem[] {
   );
 }
 
-function waitingHandOffs({ offers, taken, devices }: WaitingHandOffs): NeedsYouItem[] {
+function waitingHandOffs({ offers, taken, devices, held }: WaitingHandOffs): NeedsYouItem[] {
   return [
     ...offers.map((row) => ({ kind: 'offer' as const, id: row.offer.id, ...row })),
     ...taken.map((row) => ({ kind: 'taken' as const, id: row.held.offerId, ...row })),
     ...devices.map((row) => ({ kind: 'device' as const, id: row.offer.id, ...row })),
+    ...held.map((row) => ({ kind: 'held' as const, id: row.offer.id, ...row })),
   ];
 }
 
@@ -103,13 +111,21 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
   );
 }
 
+/** Whether a listed credential request is all this session waits for, so one decision has one row. */
+function waitsOnlyFor(requests: readonly CredentialRequest[], { id, remoteId, custom }: SessionItem): boolean {
+  const asks = (chatId?: string | null) => !!chatId && requests.some(({ grant }) => grant?.chatId === chatId);
+  if (custom.delegatedWaiting) return false;
+  return (!custom.hasPending || asks(remoteId ?? id)) && (!custom.sideChatWaiting || asks(custom.sideChatId));
+}
+
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { handOffs, proposals = [], credentials = [], notices = [] } = sources;
+  const { handOffs, botChats = [], proposals = [], credentials = [], notices = [] } = sources;
   return [
-    ...waitingSessions(sessions),
+    ...waitingSessions(sessions).filter(({ session }) => !waitsOnlyFor(credentials, session)),
     ...elsewhere,
+    ...botChats.map((chat) => ({ kind: 'bot' as const, id: chat.entry.id, ...chat })),
     ...credentials.map((request) => ({ kind: 'credential' as const, id: request.id, request })),
     ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
@@ -141,6 +157,7 @@ export function neededIn(
       const { noProject, projectId } = item.session.custom;
       return !item.elsewhere && !noProject && projectId === localId;
     }
+    if (item.kind === 'bot') return item.localId === localId;
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
     if (item.kind === 'taken') return item.held.projectId === sharedId;
     if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;

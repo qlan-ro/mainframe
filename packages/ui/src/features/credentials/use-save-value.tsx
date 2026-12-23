@@ -45,7 +45,7 @@ export function useSaveValue(target?: Target): {
       open={asking}
       testid="plaintext-consent"
       title="Save without encryption?"
-      body={`${worker} has no keychain, so the value would go into a file that isn’t encrypted. Only your user account can open it, but every program that runs as you can read it, agents included. This then applies to every credential you save there.`}
+      body={`Mainframe has no keychain on ${worker}, so the value would go into a file that isn’t encrypted. Only your user account can open it, but every program that runs as you can read it, agents included. This then applies to every credential you save there.`}
       confirmLabel="Save in the file"
       onConfirm={() => answer.current?.(true)}
       onCancel={() => answer.current?.(false)}

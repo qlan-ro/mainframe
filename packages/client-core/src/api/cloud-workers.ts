@@ -1,5 +1,6 @@
 import { cloudRequester, type CloudTransport } from './cloud';
 import type { CloudShare, NewCloudShare } from './cloud-shares';
+import { cloudId } from './cloud-path';
 
 export type CloudWorker = {
   id: string;
@@ -23,16 +24,11 @@ function validWorkerId(id: string) {
   return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
 }
 
-function key(id: string) {
-  if (!id || id === '.' || id === '..') throw new Error('Missing or invalid Cloud ID.');
-  return encodeURIComponent(id);
-}
-
 export function createCloudWorkersApi(transport: CloudTransport, projectId: string) {
   const request = cloudRequester(transport);
-  const project = `/v1/projects/${key(projectId)}`;
+  const project = `/v1/projects/${cloudId(projectId)}`;
   const base = `${project}/workers`;
-  const worker = (id: string) => `${base}/${key(id)}`;
+  const worker = (id: string) => `${base}/${cloudId(id)}`;
   return {
     list: () => request<CloudWorker[]>(base),
     get: (id: string) => request<CloudWorker>(worker(id)),
@@ -49,10 +45,10 @@ export function createCloudWorkersApi(transport: CloudTransport, projectId: stri
       return request<CloudWorker>(base, 'POST', { name, publicId, projectWide, requestId });
     },
     setGrant: (id: string, { membershipId, granted, revision, requestId }: GrantEdit) =>
-      request<CloudWorker>(`${worker(id)}/grants/${key(membershipId)}`, 'PUT', { granted, revision, requestId }),
+      request<CloudWorker>(`${worker(id)}/grants/${cloudId(membershipId)}`, 'PUT', { granted, revision, requestId }),
     retire: (id: string, { revision, requestId }: WorkerEdit) =>
       request<CloudWorker>(`${worker(id)}/retire`, 'POST', { revision, requestId }),
-    createShare: (workerId: string, { sourceId, requestId, audience, membershipIds }: NewCloudShare) => {
+    createShare: (workerId: string, { sourceId, requestId, audience, membershipIds, title }: NewCloudShare) => {
       if (!/^branch_[A-Za-z0-9_-]{21,64}$/.test(sourceId)) throw new Error('Use a branch ID from the worker.');
       if (!validWorkerId(workerId)) throw new Error('Choose a project worker.');
       return request<CloudWorkerShare>(`${project}/shares`, 'POST', {
@@ -61,6 +57,7 @@ export function createCloudWorkersApi(transport: CloudTransport, projectId: stri
         requestId,
         audience,
         membershipIds,
+        title,
       });
     },
   };

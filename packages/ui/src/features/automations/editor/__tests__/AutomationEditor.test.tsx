@@ -33,7 +33,7 @@ const inBranches = (then: AutomationStep[], otherwise: AutomationStep[] = []): A
   id: 'if1',
   kind: 'if',
   match: 'all',
-  conditions: [],
+  conditions: [{ token: { stepId: 'builtin', output: 'today' }, comparator: 'is', value: '2026-12-24' }],
   then,
   otherwise,
 });
@@ -98,6 +98,8 @@ it('creates a new automation once it has a name and a step, in the only project 
   await userEvent.type(screen.getByTestId('automations-editor-name'), 'My automation');
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
+  await userEvent.click(screen.getByRole('button', { name: 'Notify me: Write the message to send.' }));
+  await userEvent.keyboard('Ready');
   expect(screen.getByText('Looks good · ready to create')).toBeInTheDocument();
 
   await saveAndClose();
@@ -180,7 +182,7 @@ it('renaming a value rewrites the later steps that use it, but not a longer look
 
   await click('automations-step-setup-n1');
   expect(screen.getByTestId('automations-step-config-n1-message')).toHaveValue('Ship $title, not $headliner');
-  expect(issues().textContent).toBe('This step uses $headliner, but no earlier step defines it.');
+  expect(issues().textContent).toBe('Notify me: This step uses $headliner, but no earlier step defines it.');
 });
 
 // The editor shows `$name` text, but a saved ref addresses its step: as a bare name it would rebind when a producer moves.
@@ -238,6 +240,8 @@ it('a one-off is ready with the date it starts with, and cannot be created with 
   await userEvent.type(screen.getByTestId('automations-editor-name'), 'Once');
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
+  await userEvent.click(screen.getByRole('button', { name: 'Notify me: Write the message to send.' }));
+  await userEvent.keyboard('Ready');
   await click('automations-when-add');
   await click('automations-when-add-schedule');
   await userEvent.click(screen.getByRole('radio', { name: 'One-off' }));

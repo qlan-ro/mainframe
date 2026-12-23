@@ -5,12 +5,11 @@
  * the chats starts with a row that leads back to them.
  */
 import { lazy, Suspense } from 'react';
-import { ArrowLeft } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { Sidebar, SidebarRail, useSidebar } from '@/components/ui/sidebar';
 import { SessionSidebar } from '@/features/sessions/SessionSidebar';
 import { useUiPrefs, type SidebarView } from '@/store/ui-prefs';
 import { AppSidebarFooter } from './AppSidebarFooter';
+import { BackRow } from './BackRow';
 
 const AutomationsSidebarList = lazy(() =>
   import('@/features/automations/sidebar-list/AutomationsSidebarList').then((m) => ({
@@ -39,29 +38,14 @@ function SidebarViewBody({ view }: { view: SidebarView }) {
   );
 }
 
-function BackRow() {
-  const setView = useUiPrefs((s) => s.setSidebarView);
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      data-testid="sidebar-back"
-      className="mx-2 mt-1 shrink-0 justify-start gap-2 px-1.5 text-muted-foreground"
-      onClick={() => setView('chats')}
-    >
-      <ArrowLeft />
-      All projects
-    </Button>
-  );
-}
-
 export function AppSidebar() {
   const { open } = useSidebar();
   const view = useUiPrefs((s) => s.sidebarView);
+  const setView = useUiPrefs((s) => s.setSidebarView);
   return (
     <Sidebar collapsible="offcanvas" data-view={view}>
       <div className="flex min-h-0 flex-1 flex-col" inert={!open}>
-        {view !== 'chats' && <BackRow />}
+        {view !== 'chats' && <BackRow onClick={() => setView('chats')} />}
         <SidebarViewBody view={view} />
         <AppSidebarFooter />
       </div>

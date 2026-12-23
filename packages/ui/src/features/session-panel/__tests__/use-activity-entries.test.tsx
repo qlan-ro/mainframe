@@ -12,6 +12,7 @@ const data = vi.hoisted(() => ({
   state: undefined as ChatThreadState | undefined,
   permissions: {} as Record<string, { request: { toolUseId: string } }>,
   messages: [] as ThreadMessage[],
+  items: [] as unknown[],
   list: vi.fn(),
 }));
 vi.mock('@assistant-ui/react', () => ({ useAuiState: () => data.messages }));
@@ -19,10 +20,12 @@ vi.mock('@/features/chat/runtime/chat-extras', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/chat/runtime/chat-extras')>()),
   useChatExtras: () => ({ state: data.state, permissions: data.permissions }),
 }));
-vi.mock('@/features/chat/orchestration/use-session-items', () => ({ useSessionItems: () => [] }));
+vi.mock('@/features/chat/orchestration/use-session-items', async (original) => ({
+  ...(await original<object>()),
+  useSessionItems: () => data.items,
+}));
 vi.mock('@/lib/api/background-tasks', () => ({ listBackgroundTasks: data.list }));
 const { useActivityEntries } = await import('../use-activity-entries');
-const { keepMoved, movedKey } = await import('@/features/session-moves/moved-sessions');
 
 const agent = (id: string, toolUseId: string) =>
   ({ id, kind: 'agent', toolUseId, description: id, startedAt: 1, status: 'running' }) as BackgroundTask;
@@ -46,6 +49,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   data.state = { ...createChatThreadState('parent'), chatConfig: { adapterId: 'codex' } } as ChatThreadState;
   data.permissions = {};
+  data.items = [];
   data.messages = [message('m-1', [call('task-1', call('bash-1')), call('task-2', call('bash-2'))])];
   data.list.mockReset().mockResolvedValue([agent('a-1', 'task-1'), agent('a-2', 'task-2')]);
 });
@@ -99,16 +103,6 @@ it('keeps a live command visible and retries when a refresh fails', async () => 
   expect(data.list).toHaveBeenCalledTimes(3);
 });
 
-it('stops listing the timers of a session that moved, since they ended with it', async () => {
-  data.list.mockResolvedValue([]);
-  const cron = { toolName: 'CronCreate', toolCallId: 'cron-1', args: { cron: '0 9 * * *', prompt: 'Check CI' } };
-  data.messages = [message('m-1', [{ type: 'tool-call', ...cron, result: 'Scheduled job 1.' }])];
-  const view = await mount();
-  expect(view.result.current.entries).toMatchObject([{ title: 'Check CI', state: 'scheduled' }]);
-  act(() => keepMoved([movedKey('local', 'parent')]));
-  expect(view.result.current.entries).toEqual([]);
-});
-
 it('knows nothing until the first read answers, and reads again when asked after a failure', async () => {
   data.list.mockRejectedValueOnce(new Error('offline'));
   const view = renderHook(useActivityEntries);
@@ -120,4 +114,20 @@ it('knows nothing until the first read answers, and reads again when asked after
   await act(async () => {});
   expect(view.result.current).toMatchObject({ known: true, loadError: null });
   expect(data.list).toHaveBeenCalledTimes(2);
+});
+
+it('ends what the agent scheduled once the chat moved', async () => {
+  const cron = {
+    ...call('cron-1'),
+    toolName: 'CronCreate',
+    args: { prompt: 'Check CI', cron: '0 9 * * *' },
+    result: '{}',
+  };
+  data.messages = [message('m-1', [cron])];
+  data.list.mockResolvedValue([]);
+  const view = await mount();
+  expect(view.result.current.entries).toMatchObject([{ state: 'scheduled' }]);
+  data.items = [{ id: 'local-1', remoteId: 'parent', custom: { moved: { to: 'worker:s' } } }];
+  view.rerender();
+  expect(view.result.current.entries).toMatchObject([{ state: 'stopped', outcome: 'stopped when the chat moved' }]);
 });

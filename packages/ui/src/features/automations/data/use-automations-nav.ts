@@ -63,6 +63,15 @@ interface AutomationsNavState {
   openEditor: (target: AutomationsEditorTarget) => void;
   /** Closes without asking: the draft was saved. */
   closeEditor: () => void;
+  /**
+   * Webhook triggers saved a moment ago that still have to connect. The page
+   * that shows them does it, so a signing secret never leaves that page.
+   */
+  webhooksToConnect: string[];
+  /** Closes the saved editor on the automation's own page, which connects these webhook triggers. */
+  closeEditorToConnect: (automationId: string, triggerIds: string[]) => void;
+  /** Whether this trigger was waiting to connect. It no longer is after the call. */
+  takeWebhookToConnect: (triggerId: string) => boolean;
   /** Closes on the person's request, asking first when there is something to lose. */
   cancelEditor: () => void;
   openDescribe: () => void;
@@ -104,6 +113,23 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     },
     openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
     closeEditor: () => set({ editorTarget: null, editorDirty: false, parkedEditor: null }),
+    webhooksToConnect: [],
+    closeEditorToConnect: (detailsAutomationId, webhooksToConnect) =>
+      set({
+        editorTarget: null,
+        editorDirty: false,
+        parkedEditor: null,
+        describeOpen: false,
+        detailsAutomationId,
+        selectedRunId: null,
+        webhooksToConnect,
+      }),
+    takeWebhookToConnect: (triggerId) => {
+      const waiting = get().webhooksToConnect;
+      if (!waiting.includes(triggerId)) return false;
+      set({ webhooksToConnect: waiting.filter((id) => id !== triggerId) });
+      return true;
+    },
     cancelEditor: () => leaveEditor({ editorTarget: null }),
     openDescribe: () => leaveEditor({ describeOpen: true, editorTarget: null }),
     closeDescribe: () => set({ describeOpen: false }),

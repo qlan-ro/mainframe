@@ -7,33 +7,20 @@
  * is the review card; beside anything else they follow the text as Markdown.
  */
 import type { CompleteAttachment } from '@assistant-ui/react';
-import { formatReview } from '@/lib/editor/format-line-comment';
+import { formatReviews, type LineCommentInput } from '@/lib/editor/format-line-comment';
 import { formatCaptures } from '@/features/run/format-captures';
 import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import type { DraftCapture, DraftCodeNote, DraftItem } from './draft-content-store';
 
-const CODE_NOTES_HEADING = '**Code annotations**';
-
-function reviewsByFile(notes: readonly DraftCodeNote[]): string[] {
-  const byFile = new Map<string, DraftCodeNote[]>();
-  for (const note of notes) byFile.set(note.filePath, [...(byFile.get(note.filePath) ?? []), note]);
-  return [...byFile].map(([filePath, ofFile]) =>
-    formatReview(
-      filePath,
-      [...ofFile]
-        .sort((a, b) => a.startLine - b.startLine || a.endLine - b.endLine)
-        .map(({ startLine, endLine, lineContent, note }) => ({ startLine, endLine, lineContent, comment: note })),
-    ).trim(),
-  );
-}
-
 function withCodeNotes(body: string, notes: readonly DraftCodeNote[]): string {
-  if (notes.length === 0) return body;
-  const reviews = reviewsByFile(notes);
-  // The card parser reads the whole message as one file's review, so anything
-  // else (the user's text, a second file) must not start with its header.
-  if (body === '' && reviews.length === 1) return reviews[0]!;
-  return [body, CODE_NOTES_HEADING, ...reviews].filter(Boolean).join('\n\n');
+  const byFile = new Map<string, LineCommentInput[]>();
+  for (const { filePath, startLine, endLine, lineContent, note } of notes) {
+    byFile.set(filePath, [...(byFile.get(filePath) ?? []), { startLine, endLine, lineContent, comment: note }]);
+  }
+  return formatReviews(
+    [...byFile].map(([filePath, items]) => ({ filePath, items })),
+    body,
+  );
 }
 
 function withCaptures(body: string, markdown: string): string {

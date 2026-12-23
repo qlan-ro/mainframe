@@ -123,9 +123,8 @@ const reviews = [
     'comment',
     async (p) => {
       await p.getByTestId('review-file-row-index.ts').click();
-      await p.locator(commentLine).click();
-      await p.getByTestId('review-comment-selected-line').getByText('Line 2', { exact: true }).waitFor();
-      await p.getByTestId('review-comment-input').fill('Should we use a template literal here?');
+      await p.getByTestId('review-modal').locator('.cm-comment-gutter-add').nth(1).click();
+      await p.getByTestId('editor-comment-widget-input').fill('Should we use a template literal here?');
     },
     files,
   ),

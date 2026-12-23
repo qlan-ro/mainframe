@@ -181,7 +181,11 @@ export function SheetTitle({ title, action, onClose, testID = 'sheet-title' }: S
 
   return (
     <View className="flex-row items-center justify-between px-5 pb-2.5 pt-0.5">
-      <Text className="min-w-0 shrink text-mv-20 font-semibold text-mv-text" style={{ letterSpacing: -0.3 }}>
+      <Text
+        accessibilityRole="header"
+        className="min-w-0 shrink text-mv-20 font-semibold text-mv-text"
+        style={{ letterSpacing: -0.3 }}
+      >
         {title}
       </Text>
       {action ?? (

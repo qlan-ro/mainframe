@@ -39,6 +39,21 @@ impl SecureCredentialStore {
         self.plaintext_allowed && self.file.contains(label).await
     }
 
+    /// The keychain could not delete `label`: at least the readable copy goes.
+    pub(super) async fn drop_file_copy(
+        &self,
+        label: &str,
+        keychain: CredentialError,
+    ) -> CredentialError {
+        if !self.file.contains(label).await {
+            return keychain;
+        }
+        match self.file.delete(label).await {
+            Ok(()) => CredentialError::OlderValueRemains(Box::new(keychain)),
+            Err(err) => err,
+        }
+    }
+
     pub(super) async fn may_renew_in_file(&self, label: &str) -> bool {
         self.plaintext_accepted() || self.is_in_usable_file(label).await
     }

@@ -5,6 +5,8 @@ use super::*;
 use crate::personal_worker::release::sha256_hex;
 use crate::personal_worker::store::random_hex;
 
+const FIRST: &str = "#!/bin/sh\n# first\n";
+
 struct ScratchHome(PathBuf);
 
 impl ScratchHome {
@@ -39,11 +41,11 @@ impl ScratchHome {
     }
 
     /// Places an archive shaped like build-standalone.sh output in the upload folder.
-    fn upload(&self, marker: &str) -> (String, String) {
+    fn upload(&self, daemon: &str) -> (String, String) {
         let build = self.0.join(format!("build-{}", random_hex(4)));
         let bin = build.join("mainframe-daemon-linux-x64/bin");
         std::fs::create_dir_all(&bin).unwrap();
-        std::fs::write(bin.join("mainframe-daemon"), marker).unwrap();
+        std::fs::write(bin.join("mainframe-daemon"), daemon).unwrap();
         let nonce = random_hex(32);
         let archive = self.root().join(format!("incoming/{nonce}.tar.gz"));
         let status = Command::new("tar")
@@ -81,24 +83,24 @@ fn the_script_is_valid_posix_shell() {
 #[test]
 fn install_verifies_the_digest_on_the_server_and_never_overwrites_a_release() {
     let home = ScratchHome::new();
-    let (nonce, sha) = home.upload("first");
+    let (nonce, sha) = home.upload(FIRST);
     assert_eq!(
         home.run(&["install", "2.4.0", &sha, &nonce]).trim(),
         "ok installed"
     );
-    assert_eq!(daemon_bytes(&home.root(), "2.4.0"), "first");
+    assert_eq!(daemon_bytes(&home.root(), "2.4.0"), FIRST);
     assert!(!home
         .root()
         .join(format!("incoming/{nonce}.tar.gz"))
         .exists());
 
-    let (retry_nonce, retry_sha) = home.upload("second");
+    let (retry_nonce, retry_sha) = home.upload("#!/bin/sh\n# second\n");
     assert_eq!(
         home.run(&["install", "2.4.0", &retry_sha, &retry_nonce])
             .trim(),
         "ok installed"
     );
-    assert_eq!(daemon_bytes(&home.root(), "2.4.0"), "first");
+    assert_eq!(daemon_bytes(&home.root(), "2.4.0"), FIRST);
     assert!(!home
         .root()
         .join(format!("incoming/{retry_nonce}.tar.gz"))
@@ -126,12 +128,34 @@ fn install_refuses_a_mismatched_upload_or_an_unfinished_release_folder() {
 }
 
 #[test]
+fn install_keeps_no_release_the_server_cannot_run() {
+    let home = ScratchHome::new();
+    let missing_glibc = "#!/lib64/ld-mainframe-test-missing.so\n";
+    let refuses_version = "#!/bin/sh\n[ \"$1\" = --version ] && exit 1\nexit 0\n";
+    for daemon in [missing_glibc, refuses_version] {
+        let (nonce, sha) = home.upload(daemon);
+        let reply = home.run(&["install", "2.4.0", &sha, &nonce]);
+        assert_eq!(failure_reason(&reply), Some("cannot-run"), "{daemon}");
+        assert_eq!(
+            parse_installed(&reply, "2.4.0"),
+            Err(WorkerError::CannotRun)
+        );
+        let left = std::fs::read_dir(home.root().join("releases")).unwrap();
+        assert_eq!(left.count(), 0, "{daemon}");
+    }
+    let (nonce, sha) = home.upload(FIRST);
+    let reply = home.run(&["install", "2.4.0", &sha, &nonce]);
+    assert_eq!(reply.trim(), "ok installed");
+}
+
+#[test]
 fn the_script_rejects_unexpected_arguments() {
     let home = ScratchHome::new();
     for args in [
         vec!["install", "2.4.0;id", &"a".repeat(64), &"b".repeat(64)],
         vec!["install", "2.4.0", "../../etc", &"b".repeat(64)],
         vec!["start", "2.4.0", "80"],
+        vec!["start", "2.4.0", "40001", "http://cloud.example.com"],
         vec!["pair"],
         vec!["pair", "42;id"],
         vec!["uninstall"],

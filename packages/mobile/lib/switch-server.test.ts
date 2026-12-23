@@ -16,11 +16,13 @@ vi.mock('./api', () => ({
   getChats: vi.fn(),
   getAdapters: async () => [],
   getProviderSettings: async () => ({}),
+  getGeneralSettings: async () => ({ defaultAdapterId: null }),
 }));
 vi.mock('./worker-projects', () => ({ workerIdentity: vi.fn(async () => 'w1') }));
 vi.mock('./daemon-client', () => ({
   daemonClient: { disconnect: vi.fn(), connectTo: vi.fn() },
 }));
+vi.mock('./auth', () => ({ removePairedServer: vi.fn() }));
 vi.mock('./provider-info', () => ({ loadProviderInfo: vi.fn(), resetProviderInfo: vi.fn() }));
 vi.mock('./daemon-support', () => ({ prefetchDaemonSupport: vi.fn() }));
 
@@ -38,6 +40,10 @@ it('finishes loading when the projects request fails', async () => {
   vi.mocked(getProjects).mockRejectedValueOnce(new Error('offline'));
   loadInitialData();
   await vi.waitFor(() => expect(useChatsStore.getState().chatsLoaded).toBe(true));
+  expect(useChatsStore.getState().chatsFailed).toBe(true);
+
+  useChatsStore.getState().setChats([]);
+  expect(useChatsStore.getState().chatsFailed).toBe(false);
 });
 
 it('resets loading on switch and clears it when connection setup throws', async () => {

@@ -1,5 +1,10 @@
 /** Which row, marker or card a tool call is drawn as (T1a, T1g). */
-import { ARTIFACT_CREATE_TOOL, CHAT_MOVE_PROPOSE_TOOL, HTML_RENDER_TOOL } from '@qlan-ro/mainframe-types';
+import {
+  ARTIFACT_CREATE_TOOL,
+  CHAT_MOVE_PROPOSE_TOOL,
+  HTML_RENDER_TOOL,
+  IMPORTED_STEP_TOOL,
+} from '@qlan-ro/mainframe-types';
 import { COMPUTER_TOOLS } from './computer-row';
 
 export type ToolKind =
@@ -20,6 +25,7 @@ export type ToolKind =
   | 'artifact-draft'
   | 'move-request'
   | 'computer'
+  | 'imported'
   | 'mcp'
   | 'unknown';
 
@@ -43,6 +49,7 @@ const kinds = new Map<string, ToolKind>([
   [ARTIFACT_CREATE_TOOL, 'artifact-draft'],
   [CHAT_MOVE_PROPOSE_TOOL, 'move-request'],
   ...COMPUTER_TOOLS.map((name) => [name, 'computer'] as const),
+  [IMPORTED_STEP_TOOL, 'imported'],
 ]);
 
 /** Event tools: pills on the spine, outside the folded work. */

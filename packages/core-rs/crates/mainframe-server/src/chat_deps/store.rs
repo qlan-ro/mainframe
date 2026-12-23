@@ -2,13 +2,17 @@ use super::*;
 use mainframe_chat::config_transcripts::OwnedNativeSession;
 use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
 use mainframe_db::chats::{ResultTotals, TurnResult};
-use mainframe_db::idle_compaction_queue::{QueuePause, QueuedInput};
+use mainframe_db::idle_compaction::{begin, commands, markers, provenance, record};
+use mainframe_db::idle_compaction_queue::{QueuePause, QueuedInput, pause};
+use mainframe_db::session_moves::{SourceMove, get as moved_to};
+use mainframe_db::{person_handoffs::is_prepared, session_move_requests::withdraw};
 use mainframe_types::{
     adapter::DetectedPr,
     chat::TodoItem,
     chat_patch::ChatPatch,
+    compaction::NativeCompactionRequest,
     context::{SessionMention, SkillFileEntry},
-    project_bots::TurnInstructions,
+    project_bots::{RemoteSpecialist, TurnInstructions},
 };
 
 impl ChatStore for DaemonChatDeps {
@@ -21,21 +25,26 @@ impl ChatStore for DaemonChatDeps {
         })
     }
 
+    fn keep_remote_specialists(
+        &self,
+        chat_id: &str,
+        specialists: &[RemoteSpecialist],
+    ) -> Result<(), SeamError> {
+        let specialists = specialists.to_vec();
+        super::store_queue::on_chat(&self.db, chat_id, move |d, id| {
+            d.project_bots.set_remote_specialists(id, &specialists)
+        })
+    }
+
     fn idle_markers(&self, chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
-        use mainframe_db::idle_compaction::markers;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| markers(d.connection(), id))
     }
 
-    fn idle_commands(
-        &self,
-        chat_id: &str,
-    ) -> Result<Vec<mainframe_types::compaction::NativeCompactionRequest>, SeamError> {
-        use mainframe_db::idle_compaction::commands;
+    fn idle_commands(&self, chat_id: &str) -> Result<Vec<NativeCompactionRequest>, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| commands(d.connection(), id))
     }
 
     fn idle_queue_pause(&self, chat_id: &str) -> Result<Option<QueuePause>, SeamError> {
-        use mainframe_db::idle_compaction_queue::pause;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| pause(d.connection(), id))
     }
     fn idle_queue_admit_results(&self, chat_id: &str) -> Result<(), SeamError> {
@@ -93,7 +102,6 @@ impl ChatStore for DaemonChatDeps {
     }
 
     fn idle_run_begin(&self, chat_id: &str, generation: &str) -> Result<(), SeamError> {
-        use mainframe_db::idle_compaction::begin;
         let generation = generation.to_owned();
         super::store_queue::on_chat(&self.db, chat_id, move |d, id| {
             begin(d.connection(), id, &generation)
@@ -119,18 +127,16 @@ impl ChatStore for DaemonChatDeps {
         use mainframe_db::idle_compaction::get;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| get(d.connection(), id))
     }
-    fn session_move(
-        &self,
-        chat_id: &str,
-    ) -> Result<Option<mainframe_db::session_moves::SourceMove>, SeamError> {
-        use mainframe_db::session_moves::get;
-        super::store_queue::on_chat(&self.db, chat_id, |d, id| get(d.connection(), id))
+    fn session_move(&self, chat_id: &str) -> Result<Option<SourceMove>, SeamError> {
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| moved_to(d.connection(), id))
+    }
+    fn handing_over(&self, chat_id: &str) -> Result<bool, SeamError> {
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| is_prepared(d.connection(), id))
     }
     fn removed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| d.project_bots.removed_bot(id))
     }
     fn withdraw_move_request(&self, chat_id: &str) -> Result<bool, SeamError> {
-        use mainframe_db::session_move_requests::withdraw;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| withdraw(d.connection(), id))
     }
     fn chats_awaiting_decision(&self) -> Result<std::collections::HashSet<String>, SeamError> {
@@ -160,7 +166,6 @@ impl ChatStore for DaemonChatDeps {
         chat_id: &str,
         metadata: &mainframe_types::compaction::CompactionMetadata,
     ) -> Result<bool, SeamError> {
-        use mainframe_db::idle_compaction::record;
         let metadata = metadata.clone();
         super::store_queue::on_chat(&self.db, chat_id, move |d, id| {
             record(d.connection(), id, &metadata)
@@ -170,7 +175,6 @@ impl ChatStore for DaemonChatDeps {
         &self,
         chat_id: &str,
     ) -> Result<Vec<mainframe_types::compaction::CompactionMetadata>, SeamError> {
-        use mainframe_db::idle_compaction::provenance;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| provenance(d.connection(), id))
     }
 
@@ -263,12 +267,8 @@ impl ChatStore for DaemonChatDeps {
     fn get_dismissed_worktrees(&self, _chat_id: &str) -> Result<Vec<String>, SeamError> {
         self.db.get_dismissed_worktrees(_chat_id)
     }
-    fn add_dismissed_worktree(
-        &self,
-        _chat_id: &str,
-        _worktree_path: &str,
-    ) -> Result<bool, SeamError> {
-        self.db.add_dismissed_worktree(_chat_id, _worktree_path)
+    fn add_dismissed_worktree(&self, chat_id: &str, path: &str) -> Result<bool, SeamError> {
+        self.db.add_dismissed_worktree(chat_id, path)
     }
     fn chats_clear_session(&self, chat_id: &str) -> Result<(), SeamError> {
         self.db.chats_clear_session(chat_id)

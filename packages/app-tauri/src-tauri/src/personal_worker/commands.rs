@@ -5,12 +5,13 @@
 //!   → `{ workerId, label, installed }`; `projectWorker` is the public ID of a
 //!   project worker, 32 hex characters chosen by the client
 //! - `personal_worker_install({ workerId })` → `null`
-//! - `personal_worker_start({ workerId })` → `{ workerId, label, baseUrl, afterReboot, pairingCode }`;
-//!   `afterReboot` is `automatic`, `needs-linger` or `unsupported`
+//! - `personal_worker_start({ workerId, cloudUrl? })` → `{ workerId, label, baseUrl, afterReboot, pairingCode }`;
+//!   `afterReboot` is `automatic`, `needs-linger` or `unsupported`; `cloudUrl` is remembered
+//!   and used whenever the worker is started, but one that already runs keeps its own
 //! - `personal_worker_start_workspace({ workerId, workspace? })` → `{ gatewayPort, afterReboot }`;
 //!   `workspace` is `{ projectId, workerId, workspaceId, cloudUrl }` from Cloud and
 //!   is remembered, so a later start needs only `workerId`
-//! - `personal_worker_reconnect({ workerId })` → `{ workerId, label, baseUrl, afterReboot }`
+//! - `personal_worker_reconnect({ workerId, cloudUrl? })` → `{ workerId, label, baseUrl, afterReboot }`
 //! - `personal_worker_disconnect({ workerId })` → `null`
 //! - `personal_worker_stop({ workerId })` → `null`; ends either kind of worker on
 //!   its server and removes its restart units and keys, but not its data
@@ -88,8 +89,9 @@ pub async fn personal_worker_install(
 pub async fn personal_worker_start(
     workers: State<'_, PersonalWorkers>,
     worker_id: String,
+    cloud_url: Option<String>,
 ) -> Result<Started, WorkerError> {
-    workers.start(&worker_id).await
+    workers.start(&worker_id, cloud_url.as_deref()).await
 }
 
 #[tauri::command]
@@ -105,8 +107,9 @@ pub async fn personal_worker_start_workspace(
 pub async fn personal_worker_reconnect(
     workers: State<'_, PersonalWorkers>,
     worker_id: String,
+    cloud_url: Option<String>,
 ) -> Result<Connection, WorkerError> {
-    workers.reconnect(&worker_id).await
+    workers.reconnect(&worker_id, cloud_url.as_deref()).await
 }
 
 #[tauri::command]

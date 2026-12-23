@@ -66,7 +66,8 @@ describe('RepairSheet', () => {
 
   it('renders the locked host row for the target server', () => {
     const { getByTestId } = render(<RepairSheet visible server={SERVER} onClose={vi.fn()} />);
-    expect(getByTestId('repair-sheet-title').textContent).toBe('Re-pair Studio');
+    expect(getByTestId('repair-sheet-title').textContent).toBe('Pair Studio again');
+    expect(getByTestId('repair-sheet-submit').textContent).toBe('Pair again');
   });
 
   it('re-pairs against the target host, stores the new token, and reconnects the active server', async () => {

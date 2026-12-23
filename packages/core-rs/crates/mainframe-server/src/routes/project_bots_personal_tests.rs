@@ -117,13 +117,13 @@ async fn a_personal_specialist_never_shares_a_name_with_another_bot() {
             &studio,
             "WREN",
             false,
-            "WREN is already one of your personal specialists. Choose another name.",
+            "You already have a bot named WREN in all your projects. Choose another name.",
         ),
         (
             &studio,
             "Wren",
             true,
-            "Wren is already one of your personal specialists. Choose another name.",
+            "You already have a bot named Wren in all your projects. Choose another name.",
         ),
         (
             &studio,
@@ -179,7 +179,7 @@ async fn project_workspace_and_shared_bot_daemons_refuse_personal_specialists() 
     client
         .assert_refused(
             400,
-            &format!("POST {base} | {body} | Personal specialists run only on a personal worker. Create a project bot here."),
+            &format!("POST {base} | {body} | Bots for all your projects run only on a personal worker. Create one for this project here."),
         )
         .await;
     let body = json!({ "name": "Finch", "instructions": "", "adapterId": "claude" });

@@ -4,7 +4,7 @@ export type BotSessionSummary = {
   id: string;
   membershipId: string;
   kind: BotSessionKind;
-  /** The conversation's own title. An older worker sends none. */
+  /** The conversation's own title, once it has one. */
   title?: string;
   /** Absent when the worker's list doesn't report the state. */
   running?: boolean;
@@ -12,9 +12,19 @@ export type BotSessionSummary = {
   updatedAt: string;
 };
 
-export type BotRow = { id: string; role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean };
+export type BotRow = {
+  id: string;
+  role: 'user' | 'assistant' | 'tool';
+  text: string;
+  complete: boolean;
+  /** On a question: somebody stopped the run that answered it. An older worker never says. */
+  stopped?: boolean;
+};
 
 export type BotPermission = { id: string; toolName: string };
+
+/** What the tool would run with. */
+export type ToolInput = Record<string, unknown>;
 
 export type BotDecision = 'allow' | 'deny';
 
@@ -22,8 +32,8 @@ export type BotSession = BotSessionSummary & {
   running: boolean;
   waiting: boolean;
   permission?: BotPermission;
-  /** Names this state to the worker. An older one sends none. */
-  revision?: string;
+  /** Names this state to the worker. */
+  revision: string;
   rows: BotRow[];
 };
 

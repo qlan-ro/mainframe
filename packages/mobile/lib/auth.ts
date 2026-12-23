@@ -4,21 +4,11 @@ import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { useServersStore } from '../store/servers';
 import { getToken, setToken, clearToken } from './token-store';
 
-const DEVICE_ID_KEY = 'device_id';
 const LEGACY_TOKEN_KEY = 'daemon_auth_token';
 const LEGACY_URL_KEY = 'daemon_url';
 
 // ── Per-server tokens (re-exported for existing consumers) ─────────────────────
 export { getToken, setToken, clearToken };
-
-// ── Global device id (device-scoped, shared across servers) ───────────────────
-export function getDeviceId(): Promise<string | null> {
-  return SecureStore.getItemAsync(DEVICE_ID_KEY);
-}
-
-export function setDeviceId(id: string): Promise<void> {
-  return SecureStore.setItemAsync(DEVICE_ID_KEY, id);
-}
 
 // ── URL helpers ───────────────────────────────────────────────────────────────
 function hostLabel(url: string): string {
@@ -96,7 +86,7 @@ export async function getActiveDaemonTarget() {
   return { serverId, label: server.label, baseUrl: normalizeUrl(server.host), token: await getToken(server.id) };
 }
 
-// ── Compat shims: welcome.tsx / _layout.tsx / settings still call these ────────
+// ── Compat shims: welcome.tsx / _layout.tsx still call these ────────
 export const getAuthToken = getActiveToken;
 export const getDaemonUrl = getActiveBaseUrl;
 
@@ -144,15 +134,6 @@ export async function removePairedServer(serverId: string): Promise<void> {
     .catch(() => {
       /* expected: an offline daemon keeps the token until the desktop removes this device */
     });
-}
-
-/** "Change URL" / disconnect: drop the active server and wipe its token. Device id stays global. */
-export async function clearAuth(): Promise<void> {
-  await ensureAuthReady();
-  const { activeId } = useServersStore.getState();
-  if (activeId) await removePairedServer(activeId);
-  await SecureStore.deleteItemAsync(LEGACY_URL_KEY);
-  await SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY);
 }
 
 // ── Unauthorized event hook (still exported for _layout subscription) ──────────

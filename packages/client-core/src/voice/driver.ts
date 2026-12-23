@@ -1,4 +1,5 @@
 import type { Conversation } from './conversation';
+import type { VoicePause } from './hush';
 import type { UsageMeter } from './limits';
 import type { VoiceEngineDeps } from './ports';
 import type { VoiceEnd, VoiceNotice } from './conversation';
@@ -21,6 +22,10 @@ export interface VoiceDriver {
   activity(running: boolean): void;
   /** Stops the sound. The agent keeps working. */
   interrupt(): void;
+  /** Stops the sound for a reason of the device's own. What is said once it has passed is read again. */
+  pause(reason: VoicePause): void;
+  /** Lifts one pause, or all of them. */
+  unpause(reason?: VoicePause): void;
   /** The person asked for something new, so its reply is read even after an interruption. */
   resumeReading(): void;
   /** Releases the microphone and the connection. `keepAll` drafts every unsent word, not just pending requests. */

@@ -33,6 +33,7 @@ pub struct HomeConsult {
     question: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     message_id: Option<String>,
+    request_id: String,
 }
 
 /// A question a chat asked a bot, whether or not its answer is still here.
@@ -43,6 +44,7 @@ pub struct AskedConsult {
     pub message_id: Option<String>,
     /// The chat that holds the answer, or `None` once it was deleted.
     pub chat_id: Option<String>,
+    pub asked_at: String,
 }
 
 impl ProjectBotsRepository {
@@ -92,7 +94,8 @@ impl ProjectBotsRepository {
     /// What was asked from `home`, which may have been archived since.
     pub fn consults(&self, project: &str, home: &str) -> Result<Vec<HomeConsult>, DbError> {
         let mut stmt = self.connection().prepare(
-            "SELECT r.bot_id, r.bot_name, r.chat_id, r.question, r.message_id FROM project_bot_consults r
+            "SELECT r.bot_id, r.bot_name, r.chat_id, r.question, r.message_id,
+             r.request_id FROM project_bot_consults r
              JOIN project_bots b ON b.id = r.bot_id JOIN chats c ON c.id = r.chat_id
              WHERE b.project_id = ?1 AND c.project_id = ?1 AND r.home_chat_id = ?2
              AND r.accepted_at IS NOT NULL AND c.deleted_at IS NULL AND c.status <> 'archived'
@@ -106,6 +109,7 @@ impl ProjectBotsRepository {
                     chat_id: row.get(2)?,
                     question: row.get(3)?,
                     message_id: row.get(4)?,
+                    request_id: row.get(5)?,
                 })
             })?
             .collect::<Result<_, _>>()?)
@@ -114,7 +118,7 @@ impl ProjectBotsRepository {
     /// Everything `chat` asked this worker's bots, oldest first.
     pub fn asked_from(&self, chat: &str) -> Result<Vec<AskedConsult>, DbError> {
         let mut stmt = self.connection().prepare(
-            "SELECT COALESCE(r.bot_name, b.name), r.question, r.message_id, c.id
+            "SELECT COALESCE(r.bot_name, b.name), r.question, r.message_id, c.id, r.created_at
              FROM project_bot_consults r JOIN project_bots b ON b.id = r.bot_id
              LEFT JOIN chats c ON c.id = r.chat_id AND c.deleted_at IS NULL
              WHERE r.home_chat_id = ?1 AND r.accepted_at IS NOT NULL
@@ -126,6 +130,7 @@ impl ProjectBotsRepository {
                 question: row.get(1)?,
                 message_id: row.get(2)?,
                 chat_id: row.get(3)?,
+                asked_at: row.get(4)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)

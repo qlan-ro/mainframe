@@ -7,7 +7,7 @@
  * sidebar lists it and its tab can move it into the chat column. With no
  * conversation to stand beside (a draft), it opens in the column instead.
  *
- * `threads.reload()` runs at once so the list picks the fork up promptly; until
+ * The fork is read at once so the list picks it up promptly; until
  * it does, the tab says it is opening.
  *
  * On failure the daemon's own message is shown verbatim (spec: "an error
@@ -23,6 +23,7 @@ import { forkChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import { isDraftThread } from '@/features/workspace-chat/open-session';
 import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
+import { refreshChats } from './ws/refresh-chats';
 import { useDaemonPort } from './runtime/daemon-port-context';
 
 /** Fork immediately before one sent user message. */
@@ -51,7 +52,7 @@ export function useForkChat(): ForkChatFn {
         const beside = mainThreadId != null && !isDraftThread(threadItems, mainThreadId);
         if (beside) openChatTab({ chatId: chat.id, role: 'fork', title: chat.title ?? 'Fork' });
         else aui.threads.switchToThread(chat.id);
-        void aui.threads.reload();
+        void refreshChats(aui.threads, [chat.id]);
       } catch (err) {
         mfToast.error(err instanceof Error ? err.message : 'Fork failed');
       }

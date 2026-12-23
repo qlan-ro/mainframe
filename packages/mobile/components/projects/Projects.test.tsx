@@ -1,4 +1,4 @@
-import { fetchWorker, session, status, world } from '../conversations/worker-fixture';
+import { fetchWorker, session, status, world } from '../conversations/__tests__/worker-fixture';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import ProjectsScreen from '../../app/(tabs)/projects';
@@ -96,4 +96,16 @@ it('lists a session that waits before newer ones', async () => {
   ];
   render(<ProjectsScreen />);
   expect(await screen.findByRole('button', { name: /Asks first, Needs you/ })).toBeVisible();
+});
+
+it.each([
+  { listed: 3, text: 'No conversations yet.' },
+  { listed: 100, text: 'No recent conversations. Any older ones are in Sessions.' },
+])('says “$text” of an empty project when its worker listed $listed sessions', async ({ listed, text }) => {
+  world.offline = 'south';
+  world.empty = 'Attic';
+  world.sessions = Array.from({ length: listed }, (_, n) => session(`s${n}`, `Bed ${n}`, 0));
+  render(<ProjectsScreen />);
+  expect(await screen.findByText('Attic')).toBeVisible();
+  expect(await screen.findByText(text)).toBeVisible();
 });

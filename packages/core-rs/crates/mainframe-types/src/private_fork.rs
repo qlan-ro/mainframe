@@ -5,13 +5,18 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::chat::{Chat, ChatMessage, ChatMessageType, MessageContent};
+use crate::chat::{Chat, ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 use crate::content::LeafContent;
+use crate::session_move::MovedFrom;
+use crate::time::to_iso8601;
 
 /// The native-session adapter id whose transcript is an imported snapshot.
 /// No adapter registers it, so it never runs and can never be selected.
 pub const IMPORTED_HISTORY_ADAPTER_ID: &str = "imported-history";
 pub const IMPORTED_HISTORY_NAME: &str = "Shared conversation";
+/// The tool every copied step is shown as. No provider or client acts on it, so
+/// a copied step can't pass for a call that ran here.
+pub const IMPORTED_STEP_TOOL: &str = "imported_step";
 pub const MAX_FORK_ROWS: usize = 5000;
 pub const MAX_FORK_BODY_BYTES: usize = 2 * 1024 * 1024;
 
@@ -29,6 +34,9 @@ pub struct ForkRow {
     pub role: ForkRole,
     pub text: String,
     pub complete: bool,
+    /// When it was said. Without one it takes the time of the import.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -46,6 +54,8 @@ pub struct PrivateForkRequest {
 pub struct ImportedRow {
     pub role: ForkRole,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timestamp: Option<String>,
 }
 
 /// The worktree a moved chat opens in.
@@ -54,6 +64,7 @@ pub struct MovedCheckout {
     pub move_id: String,
     pub worktree_path: String,
     pub branch: Option<String>,
+    pub from: MovedFrom,
 }
 
 /// What the store needs to create the fork; `rows` are already completed turns.
@@ -89,6 +100,7 @@ pub fn completed_turns(rows: &[ForkRow]) -> Vec<ImportedRow> {
         .map(|row| ImportedRow {
             role: row.role,
             text: row.text.clone(),
+            timestamp: row.timestamp.as_deref().and_then(known_time),
         })
         .collect();
     while kept.last().is_some_and(|row| row.role == ForkRole::User) {
@@ -97,40 +109,76 @@ pub fn completed_turns(rows: &[ForkRow]) -> Vec<ImportedRow> {
     kept
 }
 
-/// The imported history as plain text messages. Tool rows stay text on the
-/// assistant side: nothing in an import is ever a tool call or a result. The
+/// `None` for text that is no time, which a client could not show.
+fn known_time(text: &str) -> Option<String> {
+    let time = chrono::DateTime::parse_from_rfc3339(text).ok()?;
+    Some(to_iso8601(time.to_utc()))
+}
+
+/// The imported history as messages. A tool row becomes an [`IMPORTED_STEP_TOOL`]
+/// step with its output as text; the request that moved the chat is left out. The
 /// transcript joins one turn's texts as they are, so each ends its own paragraph.
 pub fn imported_messages(
     import_id: &str,
     chat_id: &str,
-    timestamp: &str,
+    imported_at: &str,
     rows: &[ImportedRow],
 ) -> Vec<ChatMessage> {
     rows.iter()
         .enumerate()
-        .map(|(index, row)| ChatMessage {
-            id: format!("{import_id}-{index}"),
-            chat_id: chat_id.to_string(),
-            r#type: match row.role {
-                ForkRole::User => ChatMessageType::User,
-                ForkRole::Assistant | ForkRole::Tool => ChatMessageType::Assistant,
-            },
-            content: vec![MessageContent::Leaf(LeafContent::Text {
-                text: if rows
-                    .get(index + 1)
-                    .is_some_and(|next| replies(row) && replies(next))
-                {
-                    format!("{}\n\n", row.text)
-                } else {
-                    row.text.clone()
+        .map(|(index, row)| {
+            let id = format!("{import_id}-{index}");
+            ChatMessage {
+                chat_id: chat_id.to_string(),
+                r#type: match row.role {
+                    ForkRole::User => ChatMessageType::User,
+                    ForkRole::Assistant | ForkRole::Tool => ChatMessageType::Assistant,
                 },
-                parent_tool_use_id: None,
-            })],
-            timestamp: timestamp.to_string(),
-            metadata: (row.role == ForkRole::Tool)
-                .then(|| HashMap::from([("importedRole".to_string(), serde_json::json!("tool"))])),
+                content: match row.role {
+                    ForkRole::Tool => imported_step(&id, &row.text),
+                    _ => vec![said(row, rows.get(index + 1))],
+                },
+                timestamp: row.timestamp.as_deref().unwrap_or(imported_at).to_string(),
+                metadata: None,
+                id,
+            }
         })
         .collect()
+}
+
+fn said(row: &ImportedRow, next: Option<&ImportedRow>) -> MessageContent {
+    let joined = replies(row) && next.is_some_and(replies);
+    MessageContent::Leaf(LeafContent::Text {
+        text: format!("{}{}", row.text, if joined { "\n\n" } else { "" }),
+        parent_tool_use_id: None,
+    })
+}
+
+/// A tool row holds the tool's name, then its output from the second line on.
+fn imported_step(id: &str, text: &str) -> Vec<MessageContent> {
+    let (name, output) = text.split_once('\n').unwrap_or((text, ""));
+    vec![
+        MessageContent::Node(MessageContentNode::ToolUse {
+            timing: None,
+            command_execution: None,
+            id: id.to_string(),
+            name: IMPORTED_STEP_TOOL.to_string(),
+            input: HashMap::from([("tool".to_string(), serde_json::json!(name))]),
+            parent_tool_use_id: None,
+        }),
+        MessageContent::Node(MessageContentNode::ToolResult {
+            tool_use_id: id.to_string(),
+            content: output.to_string(),
+            is_error: false,
+            denied: false,
+            interrupted: false,
+            structured_patch: None,
+            original_file: None,
+            modified_file: None,
+            images: Vec::new(),
+            parent_tool_use_id: None,
+        }),
+    ]
 }
 
 fn replies(row: &ImportedRow) -> bool {

@@ -8,10 +8,11 @@ use mainframe_automations::credentials::SecretValue;
 use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
 use mainframe_orchestration::policy::CREDENTIAL_REQUEST_TIMEOUT;
 use mainframe_orchestration::ports::{BoxFuture, CredentialAnswer};
-use reqwest::header::{CONTENT_ENCODING, HeaderMap};
+use reqwest::header::{CONTENT_ENCODING, HeaderMap, HeaderValue};
 use reqwest::{Response, Url, redirect};
 
 mod address;
+mod layers;
 mod needle;
 mod outgoing;
 mod readings;
@@ -25,6 +26,8 @@ const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 /// Room for the body in a tool result, counted as JSON writes it.
 const BODY_BUDGET: usize = 14_000;
 const HEADERS_BUDGET: usize = 3_000;
+/// Stands for a header or body the value cannot be cut out of.
+const WITHHELD: &str = "[left out: the credential may be in here, encoded more than once]";
 
 /// Where a request connects to.
 struct Destination {
@@ -104,7 +107,11 @@ impl Outbound {
     ) -> Result<CredentialAnswer, PortError> {
         let to = (self.locate)(request.url.clone()).await?;
         let (carrier, sent) = request.credential_header(&value)?;
-        let redactor = Redactor::new(request.secrets(value.expose()));
+        let (secrets, token) = request.secrets(&value);
+        let redactor = Redactor::new(
+            secrets.iter().map(SecretValue::expose),
+            token.as_ref().map(SecretValue::expose),
+        );
         let mut builder = client(&to)?
             .request(request.method, to.url)
             .headers(request.headers)
@@ -113,17 +120,23 @@ impl Outbound {
             builder = builder.body(body);
         }
         let response = builder.send().await.map_err(|err| failure(&err))?;
-        let (http_status, headers) = (
-            response.status().as_u16(),
-            shown_headers(response.headers(), &redactor),
-        );
-        let (body, body_truncated) = read_body(response, &redactor).await?;
-        Ok(CredentialAnswer {
-            http_status,
-            headers,
-            body,
-            body_truncated,
+        let http_status = response.status().as_u16();
+        let headers = response.headers().clone();
+        let text = read_body(response, BODY_BUDGET + redactor.longest()).await?;
+        // A long value makes this slow, so it keeps off the threads that
+        // serve everything else.
+        tokio::task::spawn_blocking(move || {
+            let shown = text.map(|(text, cut)| shown_body(&text, cut, &redactor));
+            let (body, body_truncated) = shown.unzip();
+            CredentialAnswer {
+                http_status,
+                headers: shown_headers(&headers, &redactor),
+                body,
+                body_truncated: body_truncated.unwrap_or_default(),
+            }
         })
+        .await
+        .map_err(|err| PortError::Internal(format!("credential answer: {err}")))
     }
 }
 
@@ -135,12 +148,16 @@ fn shown_headers(headers: &HeaderMap, redactor: &Redactor) -> BTreeMap<String, S
         if ["set-cookie", "set-cookie2"].contains(&name.as_str()) {
             continue;
         }
-        let values: Vec<_> = headers
-            .get_all(name)
-            .iter()
-            .map(|value| redactor.clean(&String::from_utf8_lossy(value.as_bytes())))
-            .collect();
-        let (name, value) = (redactor.clean(name.as_str()), values.join(", "));
+        let values = || headers.get_all(name).iter();
+        let length: usize = values().map(HeaderValue::len).sum();
+        if length > left + redactor.longest() {
+            continue;
+        }
+        let Some(name) = redactor.shown(name.as_str()) else {
+            continue;
+        };
+        let values: Vec<_> = values().map(|value| shown_value(value, redactor)).collect();
+        let value = values.join(", ");
         if let Some(rest) = left.checked_sub(name.len() + value.len()) {
             left = rest;
             shown.insert(name, value);
@@ -149,20 +166,27 @@ fn shown_headers(headers: &HeaderMap, redactor: &Redactor) -> BTreeMap<String, S
     shown
 }
 
-/// The start of the body, or `None` when it is no plain text: the value could
-/// hide in a compressed or binary one.
+/// One that is no UTF-8 can be the value in another character set.
+fn shown_value(value: &HeaderValue, redactor: &Redactor) -> String {
+    let text = std::str::from_utf8(value.as_bytes()).ok();
+    text.and_then(|text| redactor.shown(text))
+        .unwrap_or_else(|| WITHHELD.to_string())
+}
+
+/// The first `enough` bytes of the body and whether there are more, or `None`
+/// when it is no plain text: the value could hide in a compressed or binary
+/// one.
 async fn read_body(
     mut response: Response,
-    redactor: &Redactor,
-) -> Result<(Option<String>, bool), PortError> {
+    enough: usize,
+) -> Result<Option<(String, bool)>, PortError> {
     let encoded = response
         .headers()
         .get(CONTENT_ENCODING)
         .is_some_and(|encoding| encoding != "identity");
     if encoded {
-        return Ok((None, false));
+        return Ok(None);
     }
-    let enough = BODY_BUDGET + redactor.longest();
     let (mut bytes, mut cut) = (Vec::new(), false);
     while let Some(chunk) = response.chunk().await.map_err(|err| failure(&err))? {
         bytes.extend_from_slice(&chunk);
@@ -172,17 +196,23 @@ async fn read_body(
             break;
         }
     }
-    let text = match std::str::from_utf8(&bytes) {
-        Ok(text) => text,
-        Err(err) if cut && err.error_len().is_none() => {
-            std::str::from_utf8(&bytes[..err.valid_up_to()]).unwrap_or_default()
-        }
-        Err(_) => return Ok((None, false)),
-    };
-    if text.contains('\0') {
-        return Ok((None, false));
+    if let Err(err) = std::str::from_utf8(&bytes)
+        && cut
+        && err.error_len().is_none()
+    {
+        bytes.truncate(err.valid_up_to());
     }
-    let mut clean = redactor.clean(text);
+    let text = String::from_utf8(bytes).ok();
+    Ok(text
+        .filter(|text| !text.contains('\0'))
+        .map(|text| (text, cut)))
+}
+
+/// What an agent gets of `text`, and whether that is not all of it.
+fn shown_body(text: &str, cut: bool, redactor: &Redactor) -> (String, bool) {
+    let Some(mut clean) = redactor.shown(text) else {
+        return (WITHHELD.to_string(), cut);
+    };
     if cut {
         // The end may hold the first part of a value that was cut off.
         let keep = clean.len().saturating_sub(redactor.longest());
@@ -191,7 +221,7 @@ async fn read_body(
     let whole = clean.len();
     clean.truncate(within_budget(&clean));
     let truncated = cut || clean.len() < whole;
-    Ok((Some(clean), truncated))
+    (clean, truncated)
 }
 
 /// Where `text` has to end to fit [`BODY_BUDGET`] inside a JSON string.
@@ -210,6 +240,8 @@ fn within_budget(text: &str) -> usize {
     text.len()
 }
 
+#[cfg(test)]
+mod echo_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 #[cfg(test)]

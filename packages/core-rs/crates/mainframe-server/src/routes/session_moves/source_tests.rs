@@ -236,14 +236,38 @@ async fn committing_a_move_ends_the_source_session_also_on_a_later_try() {
     let commit = format!("POST {}/commit", pair.origin);
     let body = json!({"check":check,"link":pair.link()});
 
+    let says_moved = async || {
+        let one = format!("GET /api/chats/{}", pair.id);
+        let one = pair.source.data(&one, "").await["moved"].clone();
+        let all = pair.source.data("GET /api/chats", "").await[0]["moved"].clone();
+        [one, all]
+    };
+    assert_eq!(says_moved().await, [Value::Null, Value::Null]);
+
     live.refuse_kill.store(true, Ordering::SeqCst);
     assert_eq!(pair.source.data(&commit, &body).await, pair.link());
     assert_eq!(adapter.kills.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        says_moved().await,
+        [json!({"to":"server"}), json!({"to":"server"})]
+    );
     live.refuse_kill.store(false, Ordering::SeqCst);
     assert_eq!(pair.source.data(&commit, &body).await, pair.link());
     assert_eq!(adapter.kills.load(Ordering::SeqCst), 2);
     pair.source.data(&commit, &body).await;
     assert_eq!(adapter.kills.load(Ordering::SeqCst), 2, "nothing is left");
+
+    let arrived = format!("POST {}/arrived", pair.origin);
+    let mut said = json!({"moveId":MOVE_ID,"fingerprint":check["fingerprint"],"chatId":"new"});
+    pair.source.data(&arrived, &said).await;
+    let there = json!({"to":"server","chatId":"new"});
+    assert_eq!(says_moved().await, [there.clone(), there]);
+    let recent = "GET /api/chats?recent=10";
+    assert_eq!(pair.source.data(recent, "").await, json!([]));
+    let open = format!("{recent}&keep={}", pair.id);
+    assert_eq!(pair.source.data(&open, "").await[0]["id"], pair.id);
+    said["chatId"] = json!("other");
+    assert_eq!(pair.source.send(&arrived, &said).await.0, 409);
 }
 
 #[tokio::test]

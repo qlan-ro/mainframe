@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -41,9 +41,14 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('../../../lib/switch-server', () => ({ switchServer: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../lib/auth', () => ({ setToken: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../lib/device-id', () => ({ getDeviceUuid: vi.fn().mockResolvedValue('device-1') }));
+type SheetProps = { visible: boolean; onClose: () => void; children?: React.ReactNode; testID?: string };
+/** `close` is what a swipe calls. */
+const sheet = vi.hoisted(() => ({ close: () => {} }));
 vi.mock('../../ui/sheet', () => ({
-  Sheet: ({ visible, children, testID }: { visible: boolean; children?: React.ReactNode; testID?: string }) =>
-    visible ? React.createElement('div', { 'data-testid': testID }, children) : null,
+  Sheet: ({ visible, onClose, children, testID }: SheetProps) => {
+    sheet.close = onClose;
+    return visible ? React.createElement('div', { 'data-testid': testID }, children) : null;
+  },
   SheetTitle: ({ title, testID }: { title: string; testID?: string }) =>
     React.createElement('div', { 'data-testid': testID }, title),
 }));
@@ -85,6 +90,20 @@ describe('AddServerSheet', () => {
     await waitFor(() => expect(getByTestId('add-server-sheet-error')).toBeTruthy());
   });
 
+  it('says what to check when the address leads nowhere, not what the system said', async () => {
+    fetchMock.mockRejectedValueOnce(
+      new Error('fetch failed: A server with the specified hostname could not be found.'),
+    );
+    const { getByTestId } = render(<AddServerSheet visible onClose={vi.fn()} />);
+    fireEvent.change(getByTestId('add-server-sheet-url-input'), { target: { value: 'http:/' } });
+    fireEvent.click(getByTestId('add-server-sheet-verify'));
+    await waitFor(() =>
+      expect(getByTestId('add-server-sheet-error').textContent).toBe(
+        'Couldn’t reach this worker. Check the address, and that remote access is on.',
+      ),
+    );
+  });
+
   it('registers the server and switches to it once pairing succeeds', async () => {
     fetchMock
       .mockResolvedValueOnce({ ok: true })
@@ -106,5 +125,21 @@ describe('AddServerSheet', () => {
     expect(useServersStore.getState().servers).toHaveLength(1);
     expect(useServersStore.getState().servers[0].host).toBe('https://studio.mainframe.dev');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('keeps the address, and nothing of the code step, when the sheet closes by a swipe', async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true });
+    const { getByTestId } = render(<AddServerSheet visible onClose={vi.fn()} />);
+    const url = 'https://studio.mainframe.dev';
+    fireEvent.change(getByTestId('add-server-sheet-url-input'), { target: { value: url } });
+    fireEvent.click(getByTestId('add-server-sheet-verify'));
+    await waitFor(() => expect(getByTestId('add-server-sheet-pair')).toBeTruthy());
+    fireEvent.change(getByTestId('pair-code-input-hidden'), { target: { value: 'ABC' } });
+
+    act(() => sheet.close());
+    expect((getByTestId('add-server-sheet-url-input') as HTMLInputElement).value).toBe(url);
+    fetchMock.mockResolvedValueOnce({ ok: true });
+    fireEvent.click(getByTestId('add-server-sheet-verify'));
+    await waitFor(() => expect((getByTestId('pair-code-input-hidden') as HTMLInputElement).value).toBe(''));
   });
 });

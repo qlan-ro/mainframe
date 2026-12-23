@@ -13,15 +13,8 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { renameChat } from '../helpers/tauri/chats.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
-import {
-  chooseInRowMenu,
-  expectShown,
-  localRow,
-  mirrorWorker,
-  openWorkers,
-  pairWorker,
-  workerRow,
-} from '../helpers/tauri/workers.js';
+import { openChats } from '../helpers/tauri/navigation.js';
+import { mirrorWorker, pairWorker } from '../helpers/tauri/workers.js';
 
 const HOST = '127.0.0.1:58204';
 
@@ -36,20 +29,11 @@ test.describe('§hand-off', () => {
       stdio: 'pipe',
     });
 
-  async function expectSessionOpen(page: Page): Promise<void> {
-    await expect(page.locator('[data-slot="sidebar"][data-view="chats"]')).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('chat-header-title')).toContainText('Sums');
-  }
-
   async function pairAndReturn(page: Page): Promise<void> {
     await mirrorWorker(page, `http://${HOST}`);
     await pairWorker(page, `http://${HOST}`);
-    // Each switch brings the worker's last session up, which leaves Settings.
-    await expectSessionOpen(page);
-    await openWorkers(page);
-    await expectShown(workerRow(page, HOST));
-    await chooseInRowMenu(page, localRow(page), 'show');
-    await expectSessionOpen(page);
+    await openChats(page);
+    await expect(page.getByTestId('chat-header-title')).toContainText('Sums');
   }
 
   /** Opens the dialog and picks the other worker, its project of the same name and the mock provider. */
@@ -78,11 +62,11 @@ test.describe('§hand-off', () => {
     cleanupTauriProject(project);
   });
 
-  test('without another worker or person, the action says what is missing', async () => {
+  test('without another worker, the action says what is missing', async () => {
     const { page } = app;
     const action = page.getByTestId('session-action-hand-off');
     await expect(action).toHaveAttribute('aria-disabled', 'true');
-    await expect(action).toHaveAccessibleName(/Connect another worker or invite someone to the project first/);
+    await expect(action).toHaveAccessibleName(/Connect another worker first/);
   });
 
   test('the review lists what goes along, warns about secrets and names what stays', async () => {
@@ -97,7 +81,7 @@ test.describe('§hand-off', () => {
     await expect(review).toContainText('Branch main');
     await expect(review).toContainText('index.ts edited');
     await expect(page.getByTestId('hand-off-secrets')).toContainText('.env would go along');
-    await expect(review).toContainText('Sign-ins and private memory stay here too.');
+    await expect(review).toContainText('Your sign-ins and private memory are not copied.');
     await page.getByTestId('hand-off-conversation').click();
     await expect(review).toContainText('What is 2 + 2?');
     await expect(page.getByTestId('hand-off-confirm')).toBeEnabled();
@@ -114,8 +98,7 @@ test.describe('§hand-off', () => {
     symlinkSync('index.ts', inProject('shortcut.ts'));
     await chooseWorker(page);
     await page.getByTestId('hand-off-review').click();
-    await expect(page.getByTestId('hand-off-problem')).toContainText('symbolic links are not moved');
-    await expect(page.getByTestId('hand-off-problem')).toContainText('shortcut.ts');
+    await expect(page.getByTestId('hand-off-problem')).toContainText('A symbolic link changed: shortcut.ts');
     await expect(page.getByTestId('hand-off-review-body')).toHaveCount(0);
     await page.getByTestId('hand-off-cancel').click();
   });

@@ -1,4 +1,7 @@
-use crate::identity::{Device, Provider, unavailable};
+use crate::{
+    github_failure::Call,
+    identity::{Device, Provider},
+};
 use mainframe_cloud::{ApiError, VerifiedMember};
 use reqwest::{Client, RequestBuilder, StatusCode, header};
 use serde::Deserialize;
@@ -101,7 +104,7 @@ fn oauth_error(error: &str) -> ApiError {
             ApiError::bad_request("expired_token", "The sign-in code expired.")
         }
         "access_denied" => ApiError::bad_request("access_denied", "Sign-in declined."),
-        _ => unavailable(),
+        _ => Call::AccessToken.unexpected(),
     }
 }
 
@@ -112,14 +115,14 @@ impl Provider for Github {
             .form(&[("client_id", &self.client_id)])
             .send()
             .await
-            .map_err(|_| unavailable())?;
+            .map_err(|error| Call::DeviceCode.failed(&error))?;
         if !response.status().is_success() {
-            return Err(unavailable());
+            return Err(Call::DeviceCode.status(response.status()));
         }
         let c = response
             .json::<Challenge>()
             .await
-            .map_err(|_| unavailable())?;
+            .map_err(|error| Call::DeviceCode.failed(&error))?;
         let interval = c.interval.unwrap_or(5);
         if c.verification_uri != "https://github.com/login/device"
             || c.device_code.is_empty()
@@ -128,7 +131,7 @@ impl Provider for Github {
             || interval == 0
             || interval >= c.expires_in
         {
-            return Err(unavailable());
+            return Err(Call::DeviceCode.unexpected());
         }
         Ok(Device {
             code: c.device_code,
@@ -149,26 +152,31 @@ impl Provider for Github {
             ])
             .send()
             .await
-            .map_err(|_| unavailable())?;
+            .map_err(|error| Call::AccessToken.failed(&error))?;
         let status = response.status();
         if !status.is_success() && status != StatusCode::BAD_REQUEST {
-            return Err(unavailable());
+            return Err(Call::AccessToken.status(status));
         }
-        let grant = response.json::<Token>().await.map_err(|_| unavailable())?;
+        let grant = response
+            .json::<Token>()
+            .await
+            .map_err(|error| Call::AccessToken.failed(&error))?;
         if let Some(error) = grant.error {
             return Err(oauth_error(&error));
         }
-        if !status.is_success()
-            || !grant
-                .token_type
-                .is_some_and(|s| s.eq_ignore_ascii_case("bearer"))
+        if !status.is_success() {
+            return Err(Call::AccessToken.status(status));
+        }
+        if !grant
+            .token_type
+            .is_some_and(|s| s.eq_ignore_ascii_case("bearer"))
         {
-            return Err(unavailable());
+            return Err(Call::AccessToken.unexpected());
         }
         grant
             .access_token
             .filter(|s| !s.is_empty())
-            .ok_or_else(unavailable)
+            .ok_or_else(|| Call::AccessToken.unexpected())
     }
 
     async fn profile(&self, token: &str) -> Result<VerifiedMember, ApiError> {
@@ -179,13 +187,16 @@ impl Provider for Github {
             .header(header::ACCEPT, "application/vnd.github+json")
             .send()
             .await
-            .map_err(|_| unavailable())?;
+            .map_err(|error| Call::Profile.failed(&error))?;
         if !res.status().is_success() {
-            return Err(unavailable());
+            return Err(Call::Profile.status(res.status()));
         }
-        let user = res.json::<Profile>().await.map_err(|_| unavailable())?;
+        let user = res
+            .json::<Profile>()
+            .await
+            .map_err(|error| Call::Profile.failed(&error))?;
         if user.id == 0 || user.login.trim().is_empty() {
-            return Err(unavailable());
+            return Err(Call::Profile.unexpected());
         }
         Ok(VerifiedMember {
             subject: format!("github:{}", user.id),

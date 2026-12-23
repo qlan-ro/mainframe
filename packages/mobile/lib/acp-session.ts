@@ -30,7 +30,7 @@ export function facadeClient(url: string, onClose?: () => void): AcpFacadeClient
         const timer = setTimeout(callback, delay);
         return () => clearTimeout(timer);
       },
-      socketErrorMessage: () => 'Could not connect to the paired server',
+      socketErrorMessage: () => 'Could not connect to the paired worker',
       decodeBase64: (data) => Uint8Array.from(atob(data), (character) => character.charCodeAt(0)),
       warn: (message) => console.warn(message),
       reportListenerFailure: (message) => console.warn(message),

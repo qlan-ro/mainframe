@@ -6,6 +6,7 @@ interface Item {
   id: string;
   remoteId?: string;
   status: string;
+  custom?: object;
 }
 const app = await vi.hoisted(async () => {
   const { useSyncExternalStore } = await import('react');
@@ -74,6 +75,15 @@ it.each([
     return onScreen();
   });
   expect(seen).toEqual(['b', 'a', 'c']);
+});
+
+it('steps over the original of a chat that moved', () => {
+  const moved = { to: 'worker:s', chatId: 'copy' };
+  app.set({ threadItems: [chat('a'), { ...chat('b'), custom: { moved } }, chat('c')] });
+  render(<App />);
+  visit('b', 'c');
+  closeKey();
+  expect(onScreen()).toBe('a');
 });
 
 it('⌃⇧⇥ undoes a step back', () => {

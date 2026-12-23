@@ -16,25 +16,27 @@
  * archived) — the caller then leaves the new-thread picker up.
  *
  * A task chat is never the most-recent pick (it has no sidebar row and lives
- * in its parent's card); restoring one the user had open is fine.
+ * in its parent's card); restoring one the user had open is fine. The original
+ * of a chat that moved is neither: opening it would lead to the other worker.
  *
  * Pure. Pinned state intentionally does NOT influence the default selection
  * (matching desktop) — pinning affects list ordering/grouping, not auto-open.
  */
 import type { SessionItem } from './chat-to-thread-custom';
-import { isNestedTaskChat, loadedChatIds } from './task-chats';
+import { isNestedTaskChat, isReplaced, loadedChatIds } from './task-chats';
 
 export function pickInitialSession(items: readonly SessionItem[], preferredRemoteId?: string | null): string | null {
+  const here = items.filter((item) => !isReplaced(item.custom));
   if (preferredRemoteId != null) {
-    const restored = items.find(
+    const restored = here.find(
       (item) => item.status !== 'archived' && !item.custom.hiddenAutomationChat && item.remoteId === preferredRemoteId,
     );
     if (restored != null) return restored.id;
   }
 
-  const loadedIds = loadedChatIds(items);
+  const loadedIds = loadedChatIds(here);
   let best: SessionItem | null = null;
-  for (const item of items) {
+  for (const item of here) {
     if (item.status === 'archived' || item.custom.hiddenAutomationChat || isNestedTaskChat(item.custom, loadedIds))
       continue;
     if (best === null || item.custom.updatedAt > best.custom.updatedAt) {

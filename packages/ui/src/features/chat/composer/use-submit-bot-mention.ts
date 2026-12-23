@@ -38,7 +38,7 @@ function failureMessage(error: unknown) {
   if (error instanceof ConsultRefused || error instanceof NotSentError) return error.message;
   return error instanceof ApiRequestError && [400, 404, 409, 413].includes(error.status)
     ? error.message
-    : 'Could not send the bot consult. Try again.';
+    : 'Couldn’t send your question. Try again.';
 }
 
 type Failure = { draft: BotMentionDraft | null; choice?: ConsultDraftChoice; message: string; text?: string };
@@ -93,12 +93,12 @@ export function useSubmitBotMention(bridge: LexicalComposerBridge | null, send: 
     const state = readLiveComposerState(composer);
     if (state.text !== draft.text) return;
     if (!threadId || state.attachments.length || hasExtraContent(threadId) || hasReferences(draft)) {
-      return reject('Remove attachments, quotes, and references before sending a bot consult.');
+      return reject('Remove attachments, quotes and references before you ask a bot.');
     }
     if (!draft.question) return reject('Add a question for the bot.');
 
     const sharedSend = bot.shared ? mentions.onSharedConsult : undefined;
-    if (bot.shared && !sharedSend) return reject('Choose a private bot for a consult.');
+    if (bot.shared && !sharedSend) return reject('Choose one of your own bots to ask here.');
     const choice = selected?.key === target.key ? selected.choice : undefined;
     if (bot.shared && choice) return reject('Remove private drafts before asking a shared bot.');
     if (choice?.cloud) return reject('Cloud drafts cannot be sent to a private bot.');

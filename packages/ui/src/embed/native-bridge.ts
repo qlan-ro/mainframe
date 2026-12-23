@@ -13,7 +13,12 @@ import { inTranscript, shownHeld } from '@/features/chat/composer/queue/held-bat
 import { withSteer } from '@/features/chat/controller/steer';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import type { z } from 'zod';
-import type { embedConfig, embedPreferences } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type {
+  embedBotChat,
+  embedBotDisplay,
+  embedConfig,
+  embedPreferences,
+} from '@qlan-ro/mainframe-client-core/embed/bridge';
 import type { RulesAnswer } from './host-rules';
 import { sessionCommandsFeed, sessionConfigFeed } from './session-list-feeds';
 
@@ -187,6 +192,7 @@ type Session = {
   start: (config: z.output<typeof embedConfig>) => void;
   open: (chatId: string) => void;
   rules?: (answer: RulesAnswer) => void;
+  showBot?: (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => void;
 };
 
 export function installBridge({
@@ -195,12 +201,14 @@ export function installBridge({
   openChat,
   find,
   rules,
+  showBot,
 }: {
   initialConfig?: z.output<typeof embedConfig>;
   init: (config: z.output<typeof embedConfig>) => Controller;
   openChat: (chatId: string) => Controller;
   find?: FindHandler;
   rules?: Session['rules'];
+  showBot?: Session['showBot'];
 }) {
   let controller: Controller | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -217,6 +225,7 @@ export function installBridge({
     },
     open: (chatId) => attach(openChat(chatId)),
     rules,
+    showBot,
   };
   let lastSend: { id: string; result: Promise<Result> } | undefined;
   window.mainframeTranscriptReceive = async (input) => {
@@ -259,6 +268,11 @@ async function execute(session: Session, command: z.output<typeof embedCommand> 
         ok = true;
       } else if (command.type === 'project-rules') {
         session.rules?.(command);
+        ok = true;
+      } else if (command.type === 'show-bot-chat') {
+        if (controller || !session.showBot) return { ok: false };
+        applyPreferences({ ...command.display, showMentionedFiles: false });
+        session.showBot(command.chat, command.display);
         ok = true;
       } else if (command.type === 'init' && !controller) {
         session.start(command.config);

@@ -83,10 +83,11 @@
  *                                    command's output, from its row menu
  *   session-panel-workflow-phase-<index> / -agent-<id> / -stop — an unfolded workflow
  *   session-panel-card-launch     — Launch section; ALWAYS rendered once the panel is open
- *   session-panel-launch-row-<name>   — a launch config row (whole row acts)
- *   session-panel-launch-start-<name> / -stop-<name> — the row's action glyph (a span
- *                                    INSIDE the row button; both are clickable)
- *   session-panel-launch-empty    — "No Launch Configurations"
+ *   session-panel-launch-row-<name>   — a launch config row: starts it, or opens a live one's console
+ *   session-panel-launch-start-<name> — a stopped row's glyph, inside the row button
+ *   session-panel-launch-stop-<name>  — a live row's own Stop button, shown on hover and focus
+ *   session-panel-launch-set-up   — "Set up launch configurations", when the project has none
+ *   session-panel-launch-empty    — why launch is off for a chat with no project
  *   session-panel-card-tasks      — Tasks section; ALWAYS rendered once the panel is open
  *   session-panel-tasks-new / -tasks-empty / -tasks-no-project / -task-row-<number>
  *                                  — the Tasks section (its content is tasks.spec.ts's)
@@ -196,7 +197,7 @@ async function addAttachments(chatId: string, attachments: SeedAttachment[]): Pr
 
 /** Re-select a chat row after a reload, which does not preserve the active thread. */
 async function selectChat(page: Page, chatId: string): Promise<void> {
-  await sessionsSidebar(page).row(chatId).click();
+  await sessionsSidebar(page).open(chatId);
   await composer(page).input().waitFor({ timeout: 12_000 });
 }
 
@@ -478,7 +479,7 @@ test.describe('§session-panel — sections', () => {
     await expect(page.getByTestId('session-panel-launch-stop-sleep-long')).toHaveCount(0);
     await expect(page.getByTestId('session-panel-launch-row-echo-once')).toBeVisible();
     await expect(page.getByTestId('session-panel-launch-start-echo-once')).toBeVisible();
-    await expect(page.getByTestId('session-panel-launch-empty')).toHaveCount(0);
+    await expect(page.getByTestId('session-panel-launch-set-up')).toHaveCount(0);
     // Launch lifecycle (start/stop, status, console) belongs to workspace-surface.spec.ts.
   });
 });

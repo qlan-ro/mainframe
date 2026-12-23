@@ -9,7 +9,7 @@ export function VoicePane() {
       <SettingsSection
         title="OpenAI key"
         testId="voice-keys"
-        description="Voice conversations run on your own OpenAI account, and OpenAI bills you. This Mac’s key is used when you talk here, whichever worker the chat runs on. Your phone uses the key of the worker it is connected to."
+        description="Voice conversations run on your own OpenAI account, and OpenAI bills you. This Mac’s key is used when you talk here, whichever worker the chat runs on. Your phone uses the key of the worker its chat runs on, or of another paired worker if that one has none."
       >
         <VoiceKeys />
       </SettingsSection>

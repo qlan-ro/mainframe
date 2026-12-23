@@ -1,7 +1,7 @@
 /** The app root with the real shell mounted: what gates it, what it asks the daemon for, and the cards that cover it. */
 import type { ReactNode } from 'react';
 import { act, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 const { h, seed } = vi.hoisted(() => {
   const h = {
@@ -58,6 +58,10 @@ vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: 
 vi.mock('../../features/review/LazyReviewPanel', () => ({ LazyReviewPanel: () => null }));
 vi.mock('@/features/sessions/TagPopoverHost', () => ({ TagPopoverHost: () => null }));
 
+import type { UpdateStatus } from '@qlan-ro/mainframe-types';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { App, STARTUP_CARD_DELAY_MS, STARTUP_CARD_MIN_VISIBLE_MS } from '../App';
 
 const ROUND = ['adapters 31415', 'quota 31415', 'cli 31415', 'tunnels 31415'];
@@ -147,4 +151,24 @@ it.each<[string, boolean[], number]>([
   setSocket(false);
   setSocket(true);
   expect(h.seeds).toHaveLength(rounds * ROUND.length);
+});
+
+it('offers an app update the shell announced once, whether or not the sidebar shows', async () => {
+  const host = new FakeHostBridge();
+  let announce = (_status: UpdateStatus) => {};
+  host.updates.onStatus = async (push) => ((announce = push), () => {});
+  setHostForTesting(host);
+  onTestFinished(() => {
+    resetHostForTesting();
+    useUiPrefs.setState({ sidebarVisible: true });
+  });
+  const showSidebar = (sidebarVisible: boolean) => act(async () => useUiPrefs.setState({ sidebarVisible }));
+  const offer = () => screen.getByRole('button', { name: /finish installing version 9\.0\.0/ });
+
+  await showSidebar(false);
+  await connect({});
+  act(() => announce({ state: 'downloaded', version: '9.0.0' }));
+  expect(offer()).toBeInTheDocument();
+  await showSidebar(true);
+  expect(offer()).toBeInTheDocument();
 });

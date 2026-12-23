@@ -68,6 +68,15 @@ export function memberName(members: readonly CloudMember[] | undefined, id: stri
   return members?.find((member) => member.membershipId === id)?.name ?? 'A former member';
 }
 
+/** Who handed this chat over, while the project still lists them. */
+export function senderOf(offerId: string): string | undefined {
+  for (const { offers, members } of Object.values(useOffersStore.getState().projects)) {
+    const offer = offers.find(({ id }) => id === offerId);
+    if (offer) return members.find(({ membershipId }) => membershipId === offer.ownerId)?.name;
+  }
+  return undefined;
+}
+
 export interface IncomingOffer {
   offer: CloudHandoffOffer;
   from: string;

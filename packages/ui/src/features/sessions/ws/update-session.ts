@@ -2,7 +2,7 @@ import type { useAui } from '@assistant-ui/react';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { threadIndex } from '@qlan-ro/mainframe-client-core/sessions/view-model/thread-index';
 import { listChats } from '@/lib/api/chats';
-import { sessionListEpoch } from '../runtime/list-load-state';
+import { sessionListEpoch, type ListOutcome } from '../runtime/list-load-state';
 import { sessionRows, type SessionRow } from '../runtime/session-rows';
 import { chatToThreadCustom, type SessionCustom } from '../view-model/chat-to-thread-custom';
 import { isSideChat, recordSideChatsFromList } from '../../side-chat/side-chat-ids';
@@ -16,11 +16,16 @@ type Entry = ReturnType<Threads['getState']>['threadItems'][number];
 function withKept(chat: Chat, entry: Entry | undefined): Chat {
   const row = entry?.custom as unknown as SessionCustom | undefined;
   if (!row) return chat;
+  const incoming = chat.detectedPrs ?? [];
+  const created = new Map(incoming.filter((pr) => pr.source === 'created').map((pr) => [pr.url, pr]));
   const known = new Set(row.detectedPrs.map((pr) => pr.url));
   return {
     ...chat,
     delegation: chat.delegation ?? row.delegation,
-    detectedPrs: [...row.detectedPrs, ...(chat.detectedPrs ?? []).filter((pr) => !known.has(pr.url))],
+    detectedPrs: [
+      ...row.detectedPrs.map((pr) => created.get(pr.url) ?? pr),
+      ...incoming.filter((pr) => !known.has(pr.url)),
+    ],
   };
 }
 
@@ -92,7 +97,7 @@ function placeRows(threads: Threads, rows: readonly SessionRow[]): void {
   void threads.reload();
 }
 
-function readNamed(threads: Threads, port: number, reload: () => void) {
+function readNamed(threads: Threads, port: number, reload: () => Promise<ListOutcome>) {
   return namedChats<{ chats: Chat[]; epoch: number }>({
     ready: () => !threads.getState().isLoading,
     read: async (ids) => {
@@ -106,14 +111,14 @@ function readNamed(threads: Threads, port: number, reload: () => void) {
   });
 }
 
-export function sessionUpdates(threads: Threads, port: number, reload: () => void) {
+export function sessionUpdates(threads: Threads, port: number, reload: () => Promise<ListOutcome>) {
   const pending = new Map<string, Chat>();
   let refresh = false;
 
   const names = readNamed(threads, port, reload);
   const update = (chat: Chat, buffered = false): SessionRow | undefined => {
     const { place: row, read } = updated(threads, chat, buffered);
-    if (read) names.request(read);
+    if (read) void names.request(read);
     return row;
   };
 
@@ -131,7 +136,7 @@ export function sessionUpdates(threads: Threads, port: number, reload: () => voi
     },
     reconnect() {
       if (threads.getState().isLoading) refresh = true;
-      else reload();
+      else void reload();
     },
     flush() {
       if (threads.getState().isLoading) return;
@@ -140,7 +145,7 @@ export function sessionUpdates(threads: Threads, port: number, reload: () => voi
       const rows = chats.flatMap((chat) => update(chat, true) ?? []);
       if (refresh) {
         refresh = false;
-        reload();
+        void reload();
       } else if (rows.length > 0) placeRows(threads, rows);
       names.resume();
     },

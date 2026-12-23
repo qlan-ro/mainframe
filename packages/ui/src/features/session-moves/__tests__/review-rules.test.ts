@@ -8,7 +8,7 @@ it('refuses changes over 50 MB with their size, and takes exactly 50', () => {
   expect(sizeProblem(reviewOf({ payloadBytes: MAX_MOVE_BYTES }).git)).toBeUndefined();
   expect(sizeProblem(reviewOf({ payloadBytes: 73 * 1024 * 1024 }).git)).toEqual({
     title: 'The changes are 73 MB',
-    detail: 'The limit is 50 MB. Commit and push the branch, then hand off again.',
+    detail: 'The limit is 50 MB. Commit and push the branch, then try again.',
   });
   expect(sizeProblem(reviewOf({ payloadBytes: MAX_MOVE_BYTES + 1 }).git)?.title).toBe('The changes are 51 MB');
 });
@@ -27,6 +27,19 @@ it.each([
   ['move_too_large', /too large/],
 ])('explains the worker’s %s refusal', (code, title) => {
   expect(describeProblem(new ApiRequestError('raw text', [], 409, code)).title).toMatch(title);
+});
+
+it.each([
+  ['move_symlink', 'docs/a: b.md', 'symbolic links are not moved', 'A symbolic link changed: docs/a: b.md'],
+  [
+    'move_submodule',
+    'vendor/lib',
+    'submodules and nested repositories are not moved',
+    'A submodule changed: vendor/lib',
+  ],
+])('names the entry behind a %s refusal', (code, path, why, title) => {
+  const error = new ApiRequestError(`Unsupported entry ${path}: ${why}`, [], 409, code);
+  expect(describeProblem(error)).toEqual({ title, detail: expect.stringContaining('Commit and push the branch') });
 });
 
 it('shows the worker’s own words for any other refusal', () => {

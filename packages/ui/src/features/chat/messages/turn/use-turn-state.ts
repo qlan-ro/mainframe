@@ -3,8 +3,9 @@
  * and commands it started may still run) and nothing holds it open: a selection or focus inside it,
  * a row the viewer opened, or (on the plain list) a reader who is reading above
  * the tail: a turn that folds under them takes away what they read and moves
- * them (#521), so it folds when they come back to the tail. The viewer's own
- * choice wins over all of that.
+ * them (#521), so it folds when they come back to the tail. The turn the chat
+ * ends on also stays open when its last failure was never made good
+ * (`useFailedEnd`). The viewer's own choice wins over all of that.
  */
 import { useTraceTurnState } from './use-trace-turn-state';
 import {
@@ -19,11 +20,13 @@ import {
   type RefObject,
 } from 'react';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { useAwayFromTail } from '../../runtime/use-away-from-tail';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import type { Turn, TurnModel } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { disclosureStore } from './disclosure-store';
 import { turnState, turnUnclear, type LiveChildren } from './live-children';
 import { turnDisclosureStore } from './turn-disclosure-store';
+import { lastFailure } from './use-failed-open';
 
 /** Turns the viewer is inside of: a row they opened, a selection, or focus. */
 function heldTurns(root: HTMLDivElement | null, turns: ReadonlyMap<string, Turn>): ReadonlySet<string> {
@@ -70,6 +73,18 @@ function useReaderAway(): boolean {
   return useSyncExternalStore(pinned?.subscribe ?? noSubscription, () => (pinned ? !pinned.get() : false));
 }
 
+/**
+ * The turn the chat ends on, when its last failure was never made good. Plain list only. A window around a jump
+ * target ends on some older turn, which is not the chat's last.
+ */
+function useFailedEnd({ turns }: TurnModel, live: LiveChildren): string | undefined {
+  const owned = useTranscriptScroll()?.owned === true;
+  const away = useAwayFromTail();
+  if (!owned || away) return undefined;
+  const last = [...turns.values()].pop();
+  return last && lastFailure(last, live) !== undefined ? last.key : undefined;
+}
+
 /** A turn folds once its model stopped, whatever it started still runs; not while it waits on the viewer. */
 function canFold(turn: Turn, live: LiveChildren, running: boolean): boolean {
   if (running) return false;
@@ -98,10 +113,16 @@ function freshFolds(
   folded: ReadonlySet<string>,
   live: LiveChildren,
   keepOpen: boolean,
+  failedEnd: string | undefined,
 ): ReadonlySet<string> {
   const fresh = new Set<string>();
   for (const [key, turn] of turns)
-    if (!known.has(key) && !folded.has(key) && foldsAtOnce(key, turn, live, keepOpen, key === runningKey))
+    if (
+      key !== failedEnd &&
+      !known.has(key) &&
+      !folded.has(key) &&
+      foldsAtOnce(key, turn, live, keepOpen, key === runningKey)
+    )
       fresh.add(key);
   return fresh;
 }
@@ -140,6 +161,7 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
   const keepOpen = useUiPrefs((state) => state.finishedWork === 'open');
   const holds = useHoldRevision(root, model.turns);
   const readerAway = useReaderAway();
+  const failedEnd = useFailedEnd(model, live);
   const showRunningSteps = useUiPrefs((state) => state.showRunningSteps);
   const expandRunningSteps = useTranscriptScroll()?.owned === true && showRunningSteps;
   const [{ known, folded }, setCommitted] = useState(() => ({
@@ -148,9 +170,9 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
   }));
   // `revision` and `holds` mark changes of the disclosure stores that `freshFolds` reads.
   const fresh = useMemo(
-    () => freshFolds(model, known, folded, live, keepOpen),
+    () => freshFolds(model, known, folded, live, keepOpen, failedEnd),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [model, known, folded, live, keepOpen, revision, holds],
+    [model, known, folded, live, keepOpen, failedEnd, revision, holds],
   );
   const { anchors, ...actions } = useTurnDisclosure(folded, fresh);
   useTraceTurnState(model, actions.open);
@@ -161,9 +183,10 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
     for (const [key, turn] of model.turns) {
       const shut = next.has(key);
       const running = key === model.runningKey;
-      const fold = !keepOpen && canFold(turn, live, running) && (shut || (!held.has(key) && !readerAway));
+      const stays = readerAway || key === failedEnd;
+      const fold = !keepOpen && canFold(turn, live, running) && (shut || (!held.has(key) && !stays));
       const automatic = turnDisclosureStore.get(key) === undefined;
-      const deferred = !keepOpen && automatic && !shut && !fold && readerAway && known.get(key) === true;
+      const deferred = !keepOpen && automatic && !shut && !fold && stays && known.get(key) === true;
       nextKnown.set(key, expandRunningSteps && (running || deferred));
       if (!automatic || fold === shut) continue;
       anchors.current.get(key)?.(true);
@@ -174,7 +197,21 @@ export function useTurnState(model: TurnModel, live: LiveChildren, root: RefObje
       nextKnown.size !== known.size || [...nextKnown].some(([key, value]) => known.get(key) !== value);
     const foldChanged = next.size !== folded.size || [...next].some((key) => !folded.has(key));
     if (expansionChanged || foldChanged) setCommitted({ known: nextKnown, folded: next });
-  }, [model, live, revision, holds, folded, fresh, known, keepOpen, root, readerAway, expandRunningSteps, anchors]);
+  }, [
+    model,
+    live,
+    revision,
+    holds,
+    folded,
+    fresh,
+    known,
+    keepOpen,
+    root,
+    readerAway,
+    failedEnd,
+    expandRunningSteps,
+    anchors,
+  ]);
 
   return {
     ...actions,

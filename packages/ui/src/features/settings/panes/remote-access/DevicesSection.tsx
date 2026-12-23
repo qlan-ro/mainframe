@@ -18,7 +18,7 @@ export function DevicesSection({ port }: DevicesSectionProps): React.ReactElemen
 
   return (
     <div data-testid="settings-remote-access-devices-section" className="flex flex-col gap-3">
-      <Label className="text-xs font-medium text-muted-foreground">Paired Devices</Label>
+      <Label className="text-xs font-medium text-muted-foreground">Paired devices</Label>
       {loadFailed ? (
         <LoadError message="Could not load paired devices." onRetry={load} testId="remote-access-devices-retry" />
       ) : devices === null ? (

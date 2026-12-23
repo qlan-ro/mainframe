@@ -21,8 +21,8 @@ export function Warnings({ view }: { view: ApprovalView }) {
       )}
       {storage === 'plaintext' && (
         <Warning testId="approval-warning-plaintext" title="This worker saves the value without encryption">
-          It has no keychain, so the value goes into a file. Every program that runs as you on that computer can read
-          it.
+          Mainframe has no keychain there, so the value goes into a file. Every program that runs as you on that
+          computer can read it.
         </Warning>
       )}
       {grant?.delegated && (

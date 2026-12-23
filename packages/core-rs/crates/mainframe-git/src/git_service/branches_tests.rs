@@ -2,6 +2,7 @@ use mainframe_types::git::{BranchInfo, DeleteBranchResult};
 
 use crate::git_exec::GitTimeout;
 use crate::git_parse::RemoteUrl;
+use crate::git_service::GitServiceError;
 use crate::git_service::test_support::{
     clone_repo, failed, git, init_repo, ran, real_service, service,
 };
@@ -28,6 +29,7 @@ async fn branches_splits_local_and_remote_and_skips_head_pointers() {
                 behind: Some(2),
                 worktree: None,
                 worktree_path: None,
+                last_commit_at: None,
             },
             BranchInfo {
                 name: "feat/foo".to_string(),
@@ -37,6 +39,7 @@ async fn branches_splits_local_and_remote_and_skips_head_pointers() {
                 behind: None,
                 worktree: None,
                 worktree_path: None,
+                last_commit_at: None,
             },
         ]
     );
@@ -83,7 +86,7 @@ async fn branches_tags_branches_with_worktree_dir_name() {
 }
 
 #[tokio::test]
-async fn branches_reports_real_upstream_divergence() {
+async fn branches_reports_real_upstream_divergence_and_commit_times() {
     let tmp = tempfile::tempdir().unwrap();
     let origin = tmp.path().join("origin");
     tokio::fs::create_dir(&origin).await.unwrap();
@@ -101,6 +104,8 @@ async fn branches_reports_real_upstream_divergence() {
     assert_eq!((main.ahead, main.behind), (Some(2), Some(1)));
     let untracked = result.local.iter().find(|b| b.name == "untracked").unwrap();
     assert_eq!(untracked.tracking, None);
+    let committed = git(&clone, &["log", "-1", "--format=%ct", "untracked"]).await;
+    assert_eq!(untracked.last_commit_at, committed.trim().parse().ok());
     assert_eq!(result.remote, vec!["origin/main"]);
 }
 
@@ -144,7 +149,7 @@ async fn checkout_local_branch() {
     svc.checkout("main").await.unwrap();
     assert!(ran(
         &calls,
-        &["checkout", "--end-of-options", "main"],
+        &["checkout", "main", "--"],
         GitTimeout::Default
     ));
 }
@@ -155,16 +160,22 @@ async fn checkout_creates_tracking_branch_for_remote_ref() {
     svc.checkout("origin/feat/bar").await.unwrap();
     assert!(ran(
         &calls,
-        &[
-            "checkout",
-            "--track",
-            "-b",
-            "feat/bar",
-            "--end-of-options",
-            "origin/feat/bar"
-        ],
+        &["checkout", "--track", "-b", "feat/bar", "origin/feat/bar"],
         GitTimeout::Default
     ));
+}
+
+#[tokio::test]
+async fn create_branch_works_on_older_git_and_refuses_an_option_as_start_point() {
+    let (svc, calls) = service(origin_remote(|_args| Ok(String::new())));
+    svc.create_branch("feat/new", Some("main")).await.unwrap();
+    assert!(ran(
+        &calls,
+        &["checkout", "-b", "feat/new", "main"],
+        GitTimeout::Default
+    ));
+    let refused = svc.create_branch("feat/new", Some("--force")).await;
+    assert!(matches!(refused, Err(GitServiceError::InvalidRef(_))));
 }
 
 #[tokio::test]
@@ -173,7 +184,7 @@ async fn checkout_no_tracking_for_non_remote_slash_branch() {
     svc.checkout("feat/foo").await.unwrap();
     assert!(ran(
         &calls,
-        &["checkout", "--end-of-options", "feat/foo"],
+        &["checkout", "feat/foo", "--"],
         GitTimeout::Default
     ));
 }
@@ -190,7 +201,7 @@ async fn checkout_falls_back_to_plain_checkout_when_local_exists() {
     svc.checkout("origin/feat/bar").await.unwrap();
     assert!(ran(
         &calls,
-        &["checkout", "--end-of-options", "feat/bar"],
+        &["checkout", "feat/bar", "--"],
         GitTimeout::Default
     ));
 }
@@ -212,14 +223,14 @@ async fn checkout_returns_other_errors_for_remote_ref() {
 }
 
 #[tokio::test]
-async fn checkout_treats_an_option_shaped_branch_as_a_ref() {
+async fn checkout_refuses_an_option_shaped_branch() {
     let tmp = tempfile::tempdir().unwrap();
     init_repo(tmp.path()).await;
     let svc = real_service(tmp.path());
 
     let err = svc.checkout("--orphan=injected").await.unwrap_err();
 
-    assert!(err.to_string().contains("did not match"), "{err}");
+    assert!(matches!(err, GitServiceError::InvalidRef(_)), "{err}");
     assert_eq!(git(tmp.path(), &["branch", "--show-current"]).await, "main");
 }
 

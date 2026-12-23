@@ -10,11 +10,13 @@ interface BotSkillsFieldProps {
   selected: string[];
   onChange: (next: string[]) => void;
   available: AvailableSkills;
+  /** Said after what the skill names do. */
+  note?: string;
   disabled?: boolean;
 }
 
 /** Skills a specialist names in its turns, picked from what its provider lists for this project. */
-export function BotSkillsField({ selected, onChange, available, disabled }: BotSkillsFieldProps) {
+export function BotSkillsField({ selected, onChange, available, note, disabled }: BotSkillsFieldProps) {
   const missing = missingSkills(selected, available.skills);
   return (
     <div className="grid gap-2" data-testid="bot-skills">
@@ -38,7 +40,7 @@ export function BotSkillsField({ selected, onChange, available, disabled }: BotS
         available={available}
         disabled={disabled}
       />
-      <SkillsStatus selected={selected} missing={missing} available={available} />
+      <SkillsStatus selected={selected} missing={missing} available={available} note={note} />
     </div>
   );
 }
@@ -68,6 +70,8 @@ function SelectedSkill(props: { name: string; missing: boolean; disabled?: boole
   );
 }
 
+const NO_SKILLS = 'This provider has no skills in this project.';
+
 function SkillPicker(props: {
   selected: string[];
   onAdd: (name: string) => void;
@@ -77,7 +81,8 @@ function SkillPicker(props: {
   const { selected, onAdd, available, disabled } = props;
   const [open, setOpen] = useState(false);
   const options = (available.skills ?? []).filter((skill) => !selected.includes(skill.name));
-  const empty = available.loading ? 'Loading skills…' : (available.error ?? 'No more skills to add');
+  const none = available.skills?.length ? 'No more skills to add.' : NO_SKILLS;
+  const empty = available.loading ? 'Loading skills…' : (available.error ?? none);
   return (
     <Popover
       open={open}
@@ -129,8 +134,10 @@ function SkillPicker(props: {
   );
 }
 
-function SkillsStatus(props: { selected: string[]; missing: string[]; available: AvailableSkills }) {
-  const { selected, missing, available } = props;
+const NAMES_ONLY = 'The bot is told these skill names. They grant no permissions.';
+
+function SkillsStatus(props: Pick<BotSkillsFieldProps, 'selected' | 'available' | 'note'> & { missing: string[] }) {
+  const { selected, missing, available, note } = props;
   if (available.error)
     return (
       <p role="alert" className="flex items-center gap-2 text-sm text-fail">
@@ -153,6 +160,8 @@ function SkillsStatus(props: { selected: string[]; missing: string[]; available:
       </p>
     );
   return (
-    <p className="text-meta text-muted-foreground">The bot is told these skill names. They grant no permissions.</p>
+    <p className="text-meta text-muted-foreground">
+      {available.skills?.length === 0 ? NO_SKILLS : [NAMES_ONLY, note].filter(Boolean).join(' ')}
+    </p>
   );
 }

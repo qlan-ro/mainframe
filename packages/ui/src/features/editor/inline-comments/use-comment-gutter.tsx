@@ -44,6 +44,8 @@ export interface UseCommentGutterOptions {
    * own NotesSubmitBar once for the whole file tab.
    */
   model?: UseFileNotesResult;
+  /** Offer Send on each note. Off where the notes only go together. Default true. */
+  canSendOne?: boolean;
 }
 
 export interface UseCommentGutterResult {
@@ -65,6 +67,7 @@ export function useCommentGutter({
   onViewReady,
   filePath,
   model: injectedModel,
+  canSendOne = true,
 }: UseCommentGutterOptions): UseCommentGutterResult {
   const { viewRef, view, handleViewReady } = useGutterView(onViewReady);
   const tabModel = useContext(SourceTabNotes);
@@ -100,7 +103,13 @@ export function useCommentGutter({
     <SubmitReviewBar count={comments.length} filledCount={filledCount} onSubmit={handleSubmitReview} />
   ) : null;
 
-  const portals = commentPortals(model, portalEntries, closePortal, removeComment, handleSendOne);
+  const portals = commentPortals(
+    model,
+    portalEntries,
+    closePortal,
+    removeComment,
+    canSendOne ? handleSendOne : undefined,
+  );
   return { commentExtensions, handleViewReady, submitBar, portals };
 }
 
@@ -125,7 +134,7 @@ function commentPortals(
   entries: ReturnType<typeof useCommentPortals>['portalEntries'],
   close: (id: string) => void,
   remove: (id: string) => void,
-  send: (id: string) => Promise<void>,
+  send: ((id: string) => Promise<void>) | undefined,
 ) {
   return entries.map(({ commentId: id, hostElement }) => {
     const comment = model.notes.find((c) => c.id === id);
@@ -136,14 +145,15 @@ function commentPortals(
         lineNumber={comment?.startLine}
         endLine={comment?.endLine}
         lineContent={comment?.lineContent}
+        notice={comment?.notice}
         onTextChange={(t) => model.setDraft(id, t)}
         onSave={() => {
           model.editNote(id, text);
           close(id);
         }}
-        onClose={() => close(id)}
+        onClose={() => (text.trim() ? close(id) : remove(id))}
         onDelete={() => remove(id)}
-        onSend={() => send(id)}
+        onSend={send && (() => send(id))}
       />,
       hostElement,
       id,

@@ -25,6 +25,7 @@ function bot(rows: BotRow[] | null) {
       updatedAt: '',
       running: false,
       waiting: false,
+      revision: '',
       rows: list,
       ...extra,
     },

@@ -1,11 +1,11 @@
-/** Offers a reviewed chat to a person: this worker keeps the files, Cloud carries the offer. */
+/** Offers a reviewed chat to a person: this worker notes what was agreed, Cloud carries the offer. */
 import { CloudError, type CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import type { PersonReview } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { Account } from '../cloud/account';
 import { transientCloudFailure } from '../cloud/transient';
-import { outcomeOf } from './offer-outcome';
-import { handoffsApi, isEndedOffer, isOpenOffer, refreshOffers } from './offers';
+import { makeWay } from './make-way';
+import { handoffsApi } from './offers';
 import { activeHandoffs } from './person-transfer';
 
 export interface NewOffer {
@@ -13,28 +13,16 @@ export interface NewOffer {
   title: string;
   recipientId: string;
   review: PersonReview;
+  /** The open offer this one replaces, as its owner was told. */
+  replaces?: string;
   /** Sent again on a retry, so one review makes one offer. */
   requestId: string;
 }
 
-/** Lets go of the files an earlier offer of this chat left behind. A live offer keeps its own. */
-async function releaseEarlier(account: Account, projectId: string, chatId: string) {
-  const { source, arrivals } = activeHandoffs();
-  const kept = (await arrivals.list()).outgoing.find((held) => held.chatId === chatId);
-  if (!kept) return;
-  const offers = (await refreshOffers(account, projectId))?.offers ?? [];
-  const { offerId, sourceId, projectId: earlier } = kept;
-  const live = offers.some((offer) => offer.sourceId === sourceId && isOpenOffer(offer));
-  const known = offerId
-    ? (offers.find(({ id }) => id === offerId) ?? (await outcomeOf(account, { projectId: earlier, offerId })))
-    : undefined;
-  const over = offerId ? known === 'gone' || (!!known && isEndedOffer(known)) : !live;
-  if (over) await source.release(chatId, offerId);
-}
-
-/** The files this worker keeps for the offer, taken once per review. */
-export async function keepFiles(account: Account, project: CloudProject, { chatId, recipientId, review }: NewOffer) {
-  await releaseEarlier(account, project.id, chatId);
+/** What the owner agrees to send, noted by the worker once per review. */
+export async function noteAgreed(account: Account, project: CloudProject, offer: NewOffer) {
+  const { chatId, recipientId, review, replaces } = offer;
+  await makeWay(account, project, chatId, replaces);
   const { advert, updatedAt, git } = review;
   const check = { advert, fingerprint: git.manifest.fingerprint, updatedAt };
   const input = { check, projectId: project.id, ownerId: project.membershipId, recipientId };

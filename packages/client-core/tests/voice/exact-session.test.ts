@@ -17,6 +17,16 @@ describe('exact mode', () => {
     expect(reads(log)).toEqual(['Use this:', 'Code block.', 'See the guide.']);
   });
 
+  it('asks to say it again after a recording too short to hold a word', async () => {
+    const { engine, target, media, api } = await startExact();
+    media.recording = { ...media.recording, durationMs: 120 };
+    api.transcripts.push(new ApiRequestError('no', [], 400, 'voice_provider_refused'));
+    await engine.record();
+    await engine.finishRecording();
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'ready', notice: 'nothing-heard' });
+    expect(target.sent).toEqual([]);
+  });
+
   it('releases the microphone before it reads', async () => {
     const { engine, target, log, say } = await startExact();
     await say('first');
@@ -51,6 +61,24 @@ describe('exact mode', () => {
     target.reply('Four.', { id: 'part-2' });
     await settle();
     expect(reads(log)).toEqual(['One.', 'Four.']);
+  });
+
+  it('reads on after a pause of the device, unless the person had cut the answer off', async () => {
+    const { engine, target, log, say } = await startExact();
+    await say('first');
+    engine.pause('call');
+    target.reply('One.\n\nTw', { done: false });
+    engine.unpause('call');
+    target.reply('One.\n\nTwo.');
+    await settle();
+    expect(reads(log)).toEqual(['Two.']);
+
+    engine.interrupt();
+    engine.pause('call');
+    engine.unpause();
+    target.reply('Three.', { id: 'part-2' });
+    await settle();
+    expect(reads(log)).toEqual(['Two.']);
   });
 
   it('drops the rest of an answer the person talks over', async () => {

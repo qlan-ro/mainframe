@@ -1,4 +1,4 @@
-//! The reviewed copies that wait for their recipients, one file per chat.
+//! The prepared copies that wait for their recipients, one file per chat.
 
 use super::parcel::{Parcel, io};
 use super::*;
@@ -41,7 +41,7 @@ fn kept_dir(ctx: &AppCtx) -> PathBuf {
     ctx.core.data_dir.join("move-offers")
 }
 
-/// Where the reviewed copy of the chat named `source` waits for its recipient.
+/// Where the prepared copy of the chat named `source` waits for its recipient.
 pub(super) fn kept(ctx: &AppCtx, source: &str) -> PathBuf {
     kept_dir(ctx).join(source)
 }

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { StatusFilter } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
 import { listedMobileSessions, mobileSessionGroups } from '../session-list';
 
 const now = new Date(2026, 11, 7, 12).getTime();
@@ -50,8 +51,7 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
     },
     'recent',
     '',
-    new Set([parent.id]),
-    now,
+    { unread: new Set([parent.id]), now },
   );
   expect(groups.map(({ label, rows }) => [label, rows.map(({ id }) => id)])).toEqual([
     ['Pinned', [parent.id, 'Draft planting map']],
@@ -69,15 +69,53 @@ it('marks a chat with a proposal or a suggested hand-off like one that asks for 
     selectedSynthetic: new Set<never>(),
   };
   const rows = (statusFilter: StatusFilter) =>
-    mobileSessionGroups(
-      listedMobileSessions(chats),
-      [],
-      { ...all, statusFilter },
-      'recent',
-      '',
-      undefined,
-      now,
-    ).flatMap((group) => group.rows.map(({ id, attention }) => [id, attention]));
+    mobileSessionGroups(listedMobileSessions(chats), [], { ...all, statusFilter }, 'recent', '', { now }).flatMap(
+      (group) => group.rows.map(({ id, attention }) => [id, attention]),
+    );
   expect(Object.fromEntries(rows('all'))).toEqual({ Home: true, Asks: true, Quiet: false });
   expect(Object.fromEntries(rows('needs-you'))).toEqual({ Home: true, Asks: true });
+});
+
+it('leaves out the original of a finished move, and says where an unfinished or handed over chat is', () => {
+  const chats = [
+    chat('Moved', { moved: { to: 'worker:s', chatId: 'copy' } }),
+    chat('Half way', { moved: { to: 'worker:s' } }),
+    chat('Handed over', { moved: { to: 'member:m1' } }),
+    chat('Gone from the project', { moved: { to: 'member:m2' } }),
+  ];
+  const everything = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const members = [{ membershipId: 'm1', name: 'Olivia' }] as CloudMember[];
+  const groups = mobileSessionGroups(listedMobileSessions(chats), [], everything, 'recent', '', { members, now });
+  expect(Object.fromEntries(groups.flatMap(({ rows }) => rows.map(({ id, time }) => [id, time])))).toEqual({
+    'Half way': 'Moving',
+    'Handed over': 'With Olivia',
+    'Gone from the project': 'Handed off',
+  });
+});
+
+it('names the project of a session whose title is used in another project too', () => {
+  const chats = [
+    chat('one', { title: 'Atlas' }),
+    chat('two', { title: 'Atlas', projectId: 'nursery' }),
+    chat('three', { title: 'Plan' }),
+    chat('four', { title: 'Plan' }),
+  ];
+  const projects = [
+    { id: 'orchard', name: 'Orchard' },
+    { id: 'nursery', name: 'Nursery' },
+  ] as Project[];
+  const all = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const groups = mobileSessionGroups(listedMobileSessions(chats), projects, all, 'recent', '', { now });
+  const named = groups.flatMap(({ rows }) => rows.map(({ id, project }) => [id, project]));
+  expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: undefined, four: undefined });
 });

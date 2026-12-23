@@ -120,15 +120,21 @@ async fn directory(
     Ok(ok(directory))
 }
 
-fn new_bot(body: CreateBotBody) -> Result<NewProjectBot, ApiError> {
-    let name = body.name.trim();
+/// The name as it is stored.
+pub(super) fn check_name(name: &str) -> Result<String, ApiError> {
+    let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         return Err(invalid("A bot needs a name of 1 to 64 characters"));
     }
+    Ok(name.to_owned())
+}
+
+fn new_bot(body: CreateBotBody) -> Result<NewProjectBot, ApiError> {
+    let name = check_name(&body.name)?;
     check_text(&body.instructions, "instructions")?;
     let model = body.model.filter(|model| !model.trim().is_empty());
     Ok(NewProjectBot {
-        name: name.to_owned(),
+        name,
         instructions: body.instructions,
         adapter_id: body.adapter_id,
         model,
@@ -138,13 +144,15 @@ fn new_bot(body: CreateBotBody) -> Result<NewProjectBot, ApiError> {
     })
 }
 
-fn name_taken(name: &str, holder: NameHolder) -> ApiError {
+pub(super) fn name_taken(name: &str, holder: NameHolder) -> ApiError {
     ApiError::Conflict(match holder {
         NameHolder::Project(project) => {
             format!("{project} already has a bot named {name}. Choose another name.")
         }
         NameHolder::Personal => {
-            format!("{name} is already one of your personal specialists. Choose another name.")
+            format!(
+                "You already have a bot named {name} in all your projects. Choose another name."
+            )
         }
         NameHolder::Coordinator => {
             format!("{name} is every project's coordinator. Choose another name.")
@@ -160,7 +168,7 @@ async fn create(
     let bot = new_bot(body.0?)?;
     if bot.personal && !ctx.core.personal_worker {
         return Err(invalid(
-            "Personal specialists run only on a personal worker. Create a project bot here.",
+            "Bots for all your projects run only on a personal worker. Create one for this project here.",
         ));
     }
     let project = ctx.require_project(&project_id).await?;

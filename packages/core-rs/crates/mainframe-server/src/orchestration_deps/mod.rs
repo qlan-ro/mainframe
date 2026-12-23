@@ -93,6 +93,7 @@ pub fn build_orchestration(
             .with_handoffs(handoffs)
             .with_move_requests(moves);
     if let Some(credentials) = parts.credentials {
+        credential_use::show_waiting(&chats, &credentials);
         service = service.with_stored_credentials(Arc::new(DaemonCredentialUse::new(credentials)));
     }
     let service = Arc::new(service);

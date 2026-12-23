@@ -1,8 +1,8 @@
 import { Fragment, useState } from 'react';
 import { Pressable } from 'react-native';
-import { router } from 'expo-router';
 import { Bot, MessageSquare } from 'lucide-react-native';
 import { formatRelativeTime } from '@qlan-ro/mainframe-client-core/sessions/view-model/relative-time';
+import { openScreen } from '../../lib/open-screen';
 import { useNow } from '../../hooks/useNow';
 import type { WorkerState } from '../../hooks/useWorkers';
 import type { ProjectGroup, ProjectRow } from '../../lib/project-groups';
@@ -20,14 +20,17 @@ const BLOCKED: Partial<Record<WorkerState, string>> = {
   disconnected: 'Disconnected',
 };
 
-const SESSION_STATUS = { 'needs-you': 'Needs you', running: 'Working', idle: '' };
+function warningOf({ worker, conversation }: ProjectRow) {
+  if (worker.state === 'connected' && conversation.status === 'needs-you') return 'Needs you';
+  return BLOCKED[worker.state];
+}
 
 function detailOf({ worker, conversation }: ProjectRow, showWorker: boolean, now: number) {
   const place = showWorker && worker.server.label;
-  const live = worker.state === 'connected' && SESSION_STATUS[conversation.status ?? 'idle'];
+  const working = worker.state === 'connected' && conversation.status === 'running' && 'Working';
   if (conversation.kind !== 'session')
-    return [live, place, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
-  return [live, place, formatRelativeTime(conversation.updatedAt, now)].filter(Boolean).join(' · ');
+    return [working, place, conversation.shared && 'Shared'].filter(Boolean).join(' · ');
+  return [working, place, formatRelativeTime(conversation.updatedAt, now)].filter(Boolean).join(' · ');
 }
 
 function ConversationRow({ row, group, showWorker }: { row: ProjectRow; group: string; showWorker: boolean }) {
@@ -42,8 +45,8 @@ function ConversationRow({ row, group, showWorker }: { row: ProjectRow; group: s
       title={title}
       context={group}
       detail={detailOf(row, showWorker, now)}
-      warning={BLOCKED[worker.state]}
-      onPress={() => router.push({ pathname: '/conversation', params })}
+      warning={warningOf(row)}
+      onPress={() => openScreen({ pathname: '/conversation', params })}
     />
   );
 }
@@ -66,6 +69,11 @@ function groupItems({ name, shared }: ProjectGroup, rows: ProjectRow[], showWork
   ];
 }
 
+function emptyText({ shared, hasOlder }: ProjectGroup) {
+  if (hasOlder) return 'No recent conversations. Any older ones are in Sessions.';
+  return shared.length ? 'No shared bots in this project yet.' : 'No conversations yet.';
+}
+
 /** One project's bots, shared bots and latest sessions, from whichever workers have them. */
 export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; showWorker: boolean }) {
   const [expanded, setExpanded] = useState(false);
@@ -77,11 +85,7 @@ export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; s
   const items = groupItems(group, [...bots, ...visible], showWorker);
   return (
     <Group header={shared.length ? `${name} · Shared` : name} testID={`project-group-${key}`}>
-      {items.length === 0 && (
-        <Text className="min-h-11 px-4 py-3 text-mv-15 text-mv-text-2">
-          {shared.length ? 'No shared bots in this project yet.' : 'No conversations yet.'}
-        </Text>
-      )}
+      {items.length === 0 && <Text className="min-h-11 px-4 py-3 text-mv-15 text-mv-text-2">{emptyText(group)}</Text>}
       {items.map(({ id, node }, index) => (
         <Fragment key={id}>
           {index > 0 && <Divider />}

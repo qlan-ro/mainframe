@@ -1,0 +1,18 @@
+# Plain Compose adds this file to compose.yml by itself. Coolify makes its own labels and network,
+# so it gets compose.yml only.
+services:
+  cloud:
+    networks: [proxy]
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: ${CLOUD_PROXY_NETWORK:-coolify}
+      traefik.http.routers.mainframe-cloud.rule: Host(`${CLOUD_DOMAIN}`)
+      traefik.http.routers.mainframe-cloud.entrypoints: ${CLOUD_PROXY_ENTRYPOINT:-https}
+      traefik.http.routers.mainframe-cloud.tls: 'true'
+      traefik.http.routers.mainframe-cloud.tls.certresolver: ${CLOUD_CERT_RESOLVER:-letsencrypt}
+      traefik.http.services.mainframe-cloud.loadbalancer.server.port: '8080'
+
+networks:
+  proxy:
+    external: true
+    name: ${CLOUD_PROXY_NETWORK:-coolify}

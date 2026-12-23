@@ -1,7 +1,9 @@
 use axum::http::StatusCode;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
-use super::{ArtifactComment, RequestReview, Review, reused, versions::require_version};
+use super::{
+    ArtifactComment, CommentCount, RequestReview, Review, reused, versions::require_version,
+};
 use crate::access::{Access, is_live_membership};
 use crate::store::{new_id, now};
 use crate::validate::{TEXT_MAX, bounded_text, client_id, required_text};
@@ -48,6 +50,27 @@ pub(super) fn comments(
     ))?;
     Ok(stmt
         .query_map(params![id, n], comment)?
+        .collect::<Result<_, _>>()?)
+}
+
+/// The versions before `n` that have comments, newest first.
+pub(super) fn earlier(
+    tx: &Transaction<'_>,
+    id: &str,
+    n: i64,
+) -> Result<Vec<CommentCount>, ApiError> {
+    let mut stmt = tx.prepare(
+        "SELECT version, COUNT(*) FROM artifact_comments
+          WHERE artifact_id = ?1 AND version < ?2 GROUP BY version ORDER BY version DESC",
+    )?;
+    let count = |row: &Row<'_>| {
+        Ok(CommentCount {
+            version: row.get(0)?,
+            count: row.get(1)?,
+        })
+    };
+    Ok(stmt
+        .query_map(params![id, n], count)?
         .collect::<Result<_, _>>()?)
 }
 

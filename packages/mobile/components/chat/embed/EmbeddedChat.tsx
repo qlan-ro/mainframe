@@ -3,10 +3,9 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
-import { Text } from '../../ui/text';
 import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ComputerStrip } from '../ComputerStrip';
@@ -15,36 +14,29 @@ import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
 import { KeyboardDock } from '../KeyboardDock';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
+import { OfferNote, TakeBack } from './OfferNote';
 import { ReadOnlyChat } from './ReadOnlyChat';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
+import { TranscriptFailure } from './TranscriptFailure';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
 import { useChatComputer } from '../../../hooks/useChatComputer';
 import { useChatStanding } from '../../../hooks/useChatStanding';
+import { useFollowMove } from '../../../hooks/useFollowMove';
 import { useChatFind } from './useChatFind';
 import { ReadingBar } from '../../voice/ReadingBar';
-
-const failureMessages = {
-  assets: 'The bundled transcript could not be prepared.',
-  document: 'The transcript page could not load.',
-  'startup-timeout': 'The transcript page took too long to start.',
-  'connection-settings': 'Check your paired server in Settings.',
-  'archive-outdated': 'Rebuild the transcript archive with pnpm prepare:embed, then rebuild the app.',
-  'init-rejected': 'The transcript page rejected the startup request.',
-  'init-timeout': 'The transcript page took too long to answer the startup request.',
-  'init-unavailable': 'The app could not send the startup request.',
-  'open-chat': 'The transcript could not switch chats.',
-};
 
 export function EmbeddedChat({
   chatId,
   readOnly,
   openedTask,
+  fromChat,
 }: {
   chatId: string;
   readOnly: boolean;
   openedTask?: boolean;
+  fromChat?: boolean;
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const { theme } = useUniwind();
@@ -55,6 +47,7 @@ export function EmbeddedChat({
   const { activate, state, failure, retry, find } = useTranscriptHost();
   const search = useChatFind(chatId, focused, find);
   useTaskResultToasts(chatId, focused);
+  useFollowMove(chatId, chat, focused);
   useFocusEffect(
     useCallback(() => {
       deactivate.current = activate(chatId, hostName);
@@ -67,6 +60,7 @@ export function EmbeddedChat({
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
       <ChatHeader
         openedTask={openedTask}
+        fromChat={fromChat}
         chat={chat}
         isWorking={state.chatId === chatId && state.running}
         onSearch={search.available && !search.searching ? search.open : undefined}
@@ -91,7 +85,7 @@ function ChatDock({
   search: ReturnType<typeof useChatFind>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 }) {
-  const { readOnly: stopped, ...standing } = useChatStanding(readOnly ? undefined : chat);
+  const { readOnly: stopped, offer, ...standing } = useChatStanding(readOnly ? undefined : chat);
   const computer = useChatComputer(chatId);
   return (
     <KeyboardDock>
@@ -113,9 +107,14 @@ function ChatDock({
         {readOnly ? (
           <ReadOnlyFooter />
         ) : stopped ? (
-          <ReadOnlyChat chatId={chatId} note={stopped} />
+          <ReadOnlyChat chatId={chatId} note={stopped}>
+            <TakeBack takeBack={offer?.takeBack} />
+          </ReadOnlyChat>
         ) : (
-          <EmbeddedComposer chatId={chatId} chat={chat} {...standing} onWrote={computer.dismiss} />
+          <>
+            {offer && <OfferNote {...offer} />}
+            <EmbeddedComposer chatId={chatId} chat={chat} {...standing} onWrote={computer.dismiss} />
+          </>
         )}
       </View>
     </KeyboardDock>
@@ -136,17 +135,7 @@ function TranscriptRouteSlot({
   return (
     <View className="flex-1 overflow-hidden bg-mv-content" pointerEvents={focused ? 'auto' : 'none'}>
       <PortalHost name={hostName} style={styles.transcript} />
-      {failure && (
-        <View className="flex-1 items-center justify-center gap-2 px-6">
-          <Text accessibilityRole="alert" className="text-center text-mv-text">
-            Transcript unavailable
-          </Text>
-          <Text className="text-center text-mv-text">{failureMessages[failure]}</Text>
-          <Pressable accessibilityRole="button" onPress={retry} className="min-h-11 justify-center px-4">
-            <Text className="font-semibold text-mv-text">Retry</Text>
-          </Pressable>
-        </View>
-      )}
+      {failure && <TranscriptFailure failure={failure} retry={retry} />}
     </View>
   );
 }

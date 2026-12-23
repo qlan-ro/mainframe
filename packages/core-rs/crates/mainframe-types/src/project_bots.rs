@@ -80,6 +80,7 @@ pub struct BotDirectory {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct BotEdit {
+    pub name: String,
     pub instructions: String,
     pub skills: Vec<String>,
     pub memory: String,
@@ -121,6 +122,34 @@ pub struct NewProjectBot {
     pub skills: Vec<String>,
     pub delegation: BotDelegation,
     pub personal: bool,
+}
+
+/// A private specialist on another of the person's workers. Only their app
+/// knows that worker, and names it by the app's own ID.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteSpecialist {
+    pub worker_id: String,
+    pub worker_name: String,
+    pub project_id: String,
+    pub bot_id: String,
+    pub name: String,
+}
+
+impl RemoteSpecialist {
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        let fields = [
+            &self.worker_id,
+            &self.worker_name,
+            &self.project_id,
+            &self.bot_id,
+            &self.name,
+        ];
+        fields
+            .iter()
+            .all(|text| !text.trim().is_empty() && text.len() <= 200 && !text.contains('\n'))
+    }
 }
 
 /// What one turn of a bot chat is told before the user's text.

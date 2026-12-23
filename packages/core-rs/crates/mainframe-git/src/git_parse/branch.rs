@@ -1,5 +1,7 @@
 //! `git branch` and `git for-each-ref refs/heads` parsers.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +150,21 @@ pub(crate) fn parse_branch_tracking(output: &str) -> Vec<BranchTracking> {
                 ahead,
                 behind,
             })
+        })
+        .collect()
+}
+
+/// The `git for-each-ref` format [`parse_commit_times`] reads.
+pub(crate) const COMMIT_TIME_FORMAT: &str = "--format=%(refname:lstrip=2)%00%(committerdate:unix)";
+
+/// Parses `git for-each-ref refs/heads` output in [`COMMIT_TIME_FORMAT`] into
+/// each branch's last commit time, in Unix seconds.
+pub(crate) fn parse_commit_times(output: &str) -> HashMap<String, i64> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let (branch, time) = line.split_once('\0')?;
+            Some((branch.to_string(), time.parse().ok()?))
         })
         .collect()
 }

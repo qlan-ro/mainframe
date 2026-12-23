@@ -5,6 +5,7 @@ use crate::sql_types::{FromRow, JsonCol, SqlEnum};
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{Chat, ChatStatus, NO_PROJECT_ID, ProcessState, SessionTuning};
 use mainframe_types::orchestration::ChatOrchestration;
+use mainframe_types::session_move::MovedTo;
 use mainframe_types::settings::ExecutionMode;
 use serde::de::DeserializeOwned;
 
@@ -100,6 +101,9 @@ chat_row! {
     ),
     has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
+    moved_to: Option<String> = "(SELECT m.worker_id FROM session_moves m WHERE m.chat_id = chats.id)",
+    arrived_chat_id: Option<String> = "(SELECT m.arrived_chat_id FROM session_moves m \
+        WHERE m.chat_id = chats.id)",
 }
 
 impl ChatRow {
@@ -122,7 +126,14 @@ impl ChatRow {
         }
     }
 
+    fn take_moved(&mut self) -> Option<MovedTo> {
+        let to = self.moved_to.take()?;
+        let chat_id = self.arrived_chat_id.take();
+        Some(MovedTo { to, chat_id })
+    }
+
     pub(super) fn into_chat(mut self) -> Chat {
+        let moved = self.take_moved();
         let orchestration = self.take_orchestration();
         let tuning = self.take_tuning();
         let no_project = self.project_id == NO_PROJECT_ID;
@@ -168,6 +179,7 @@ impl ChatRow {
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
             side_chat_id: self.side_chat_id,
+            moved,
             orchestration,
             ..Chat::default()
         }

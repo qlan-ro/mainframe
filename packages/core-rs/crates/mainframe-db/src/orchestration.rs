@@ -33,9 +33,12 @@ impl ChatsRepository {
 /// Chats with an open handoff proposal or a suggested move the user hasn't decided on.
 pub fn chats_awaiting_decision(db: &Connection) -> Result<HashSet<String>, DbError> {
     let mut stmt = db.prepare_cached(&format!(
-        "SELECT chat_id FROM session_move_requests WHERE status = 'pending'
+        "SELECT chat_id FROM session_move_requests r WHERE status = 'pending'
+           AND NOT EXISTS (SELECT 1 FROM session_moves m WHERE m.chat_id = r.chat_id)
          UNION SELECT home_chat_id FROM project_handoff_proposals
-         WHERE status = 'pending' OR ({UNSTARTED})"
+         WHERE status = 'pending' OR ({UNSTARTED})
+         UNION SELECT home_chat_id FROM remote_handoff_proposals
+         WHERE status = 'pending' OR (status = 'approved' AND chat_id IS NULL)"
     ))?;
     Ok(stmt
         .query_map([], |row| row.get(0))?

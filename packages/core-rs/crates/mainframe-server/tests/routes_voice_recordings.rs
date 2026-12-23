@@ -59,3 +59,40 @@ async fn recordings_are_limited_in_size_length_and_format() {
     }
     assert!(voice.sent().await.is_empty());
 }
+
+#[tokio::test]
+async fn a_recording_openai_cannot_read_is_named_as_such() {
+    let cases = [
+        (
+            400,
+            json!({ "code": "invalid_value", "param": "file" }),
+            "voice_unsupported_audio",
+        ),
+        (
+            400,
+            json!({ "code": "unsupported_format", "param": "messages" }),
+            "voice_unsupported_audio",
+        ),
+        (
+            404,
+            json!({ "code": "model_not_found", "param": null }),
+            "voice_model_unavailable",
+        ),
+        (
+            400,
+            json!({ "code": "invalid_value", "param": "language" }),
+            "voice_provider_refused",
+        ),
+    ];
+    let audio = STANDARD.encode(b"x");
+    for (status, mut error, code) in cases {
+        let voice = VoiceHarness::with_key().await;
+        error["type"] = json!("invalid_request_error");
+        let reply = ResponseTemplate::new(status).set_body_json(json!({ "error": error }));
+        voice.mock("POST", TRANSCRIPTIONS, reply).await;
+        let (_, body) = voice
+            .call(Method::POST, "/transcriptions", Some(recording(&audio)))
+            .await;
+        assert_eq!(body["code"], code, "{error}");
+    }
+}

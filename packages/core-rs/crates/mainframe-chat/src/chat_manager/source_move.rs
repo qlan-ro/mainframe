@@ -1,14 +1,8 @@
-//! Chats that stay readable and take no more input: the source of a session
-//! that moved to another worker, and a removed bot's conversations.
+//! Chats that stay readable and take no input: the source of a session that
+//! moved to another worker, a chat on its way to another member, and a removed
+//! bot's conversations.
 use super::*;
 use mainframe_types::sync::LockExt as _;
-
-/// Why a chat takes no more input.
-enum ReadOnly {
-    Moved,
-    /// The removed bot's name.
-    Removed(String),
-}
 
 impl ChatManager {
     /// Holds `chat_id`'s input lock while it is idle. Every send, queued input
@@ -37,21 +31,54 @@ impl ChatManager {
     }
 
     /// Ends the provider session of a chat that moved: its agent's timers live
-    /// there and would start turns on the original. `_held` is the chat's
-    /// input lock. A session that will not stop keeps its handle, so a later
+    /// there and would start turns on the original. Its launch processes and
+    /// tunnels end too, unless another chat runs in that directory. `held` is
+    /// the chat's input lock. A session that will not stop keeps its handle, so a later
     /// call tries again.
-    pub async fn stop_moved_source(&self, chat_id: &str, _held: &tokio::sync::OwnedMutexGuard<()>) {
+    pub async fn stop_moved_source(&self, chat_id: &str, held: &tokio::sync::OwnedMutexGuard<()>) {
+        self.reread_move(chat_id);
+        self.stop_resting_source(chat_id, held).await;
+        self.lifecycle.release_moved_scope(chat_id).await;
+    }
+
+    /// [`Self::stop_moved_source`] for a chat that may still come back: its copy
+    /// is on its way to another member.
+    pub async fn stop_resting_source(
+        &self,
+        chat_id: &str,
+        _held: &tokio::sync::OwnedMutexGuard<()>,
+    ) {
         self.lifecycle.orchestration().stopping(chat_id).await;
         if let Err(error) = self.lifecycle.stop_with_tasks(chat_id).await {
-            tracing::warn!(chat_id, %error, "a moved session did not stop");
+            tracing::warn!(chat_id, %error, "the session of a moved chat did not stop");
+        }
+    }
+
+    /// Tells every client where the chat went, after that was recorded.
+    pub fn announce_move(&self, chat_id: &str) {
+        self.reread_move(chat_id);
+        self.emit_chat_updated(chat_id);
+    }
+
+    fn reread_move(&self, chat_id: &str) {
+        let Some(cell) = self.get_active(chat_id) else {
+            return;
+        };
+        match self.shared.deps.chats_get(chat_id) {
+            Ok(stored) => cell.lock_recover().chat.moved = stored.and_then(|chat| chat.moved),
+            Err(error) => tracing::warn!(chat_id, %error, "couldn't read where a chat moved"),
         }
     }
 
     pub(super) fn refuse_if_read_only(&self, chat_id: &str) -> Result<(), SendError> {
-        let message = match self.read_only(chat_id)? {
+        let message = match self.shared.deps.read_only(chat_id)? {
             None => return Ok(()),
             Some(ReadOnly::Moved) => {
                 "This session moved to another worker. Continue it there.".to_owned()
+            }
+            Some(ReadOnly::HandingOver) => {
+                "This chat is on its way to a teammate, who has its latest state. Take it back to continue here."
+                    .to_owned()
             }
             Some(ReadOnly::Removed(bot)) => {
                 format!("{bot} was removed. You can still read this conversation.")
@@ -63,9 +90,10 @@ impl ChatManager {
     /// Pauses the queue of a chat that takes no more input, so what waits in
     /// it can still be copied or removed. True when it did.
     pub(super) fn pause_if_read_only(&self, chat_id: &str) -> Result<bool, SendError> {
-        let reason = match self.read_only(chat_id)? {
+        let reason = match self.shared.deps.read_only(chat_id)? {
             None => return Ok(false),
             Some(ReadOnly::Moved) => "This session moved".to_owned(),
+            Some(ReadOnly::HandingOver) => "This chat is on its way to a teammate".to_owned(),
             Some(ReadOnly::Removed(bot)) => format!("{bot} was removed"),
         };
         // A result let past an earlier pause would otherwise be tried forever.
@@ -76,15 +104,8 @@ impl ChatManager {
         Ok(true)
     }
 
-    fn read_only(&self, chat_id: &str) -> Result<Option<ReadOnly>, SendError> {
-        let deps = &self.shared.deps;
-        if deps.session_move(chat_id)?.is_some() {
-            return Ok(Some(ReadOnly::Moved));
-        }
-        Ok(deps.removed_bot(chat_id)?.map(ReadOnly::Removed))
-    }
-
-    fn move_blocker(&self, chat_id: &str) -> Result<Option<&'static str>, SendError> {
+    /// What keeps the chat from resting, or `None` when it is idle.
+    pub fn move_blocker(&self, chat_id: &str) -> Result<Option<&'static str>, SendError> {
         if let Some(flight) = self.lifecycle.move_flight(chat_id) {
             return Ok(Some(flight));
         }

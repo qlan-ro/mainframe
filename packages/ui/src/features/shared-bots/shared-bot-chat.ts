@@ -1,19 +1,23 @@
 import { createContext, useContext } from 'react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
-import type { BotSession } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import type { BotDecision, BotSession, ToolInput } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import type { SharedBotVoice } from '../voice/SharedBotVoice';
-import type { RunActions } from './RunControls';
 
 /** What the message box under a shared bot's transcript works on. */
-export interface SharedBotChat extends RunActions {
+export interface SharedBotChat {
   bot: SharedBot;
   session?: BotSession;
   /** Whether the reader started the session. */
   mine: boolean;
   starter: string;
+  /** Who else can read what is written here. */
+  readers: string;
   draft: string;
   voice: SharedBotVoice;
   send: (question: string, requestId: string) => Promise<void>;
+  review: (permissionId: string) => Promise<ToolInput>;
+  decide: (permissionId: string, decision: BotDecision) => Promise<void>;
+  stop: () => Promise<void>;
   /** Opens the reader's own chat with the bot. */
   ask: () => void;
 }

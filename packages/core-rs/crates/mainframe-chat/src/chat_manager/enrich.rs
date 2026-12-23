@@ -10,6 +10,7 @@ pub(crate) struct EnrichCache {
     project_paths: HashMap<String, Option<String>>,
     queued_chats: Option<HashSet<String>>,
     undecided_chats: Option<HashSet<String>>,
+    credential_chats: Option<HashSet<String>>,
 }
 
 impl ChatShared {
@@ -17,16 +18,12 @@ impl ChatShared {
         self.permissions.lock_recover().has_pending(chat_id)
     }
 
-    /// A gate in the chat, or a panel on the Mac's screen.
-    fn waits_for_person(&self, chat_id: &str) -> bool {
-        self.has_pending(chat_id) || self.orchestration.computer_waiting(chat_id)
-    }
-
     pub(crate) fn enrich_cache(&self) -> EnrichCache {
         EnrichCache {
             project_paths: HashMap::new(),
             queued_chats: self.deps.idle_queue_chat_ids().ok().flatten(),
             undecided_chats: None,
+            credential_chats: None,
         }
     }
 
@@ -37,6 +34,11 @@ impl ChatShared {
                 |error| tracing::warn!(%error, "could not read which chats wait for a decision"),
             )
             .unwrap_or_default()
+    }
+
+    fn credential_chats(&self) -> HashSet<String> {
+        let waits = self.credential_waits.get();
+        waits.map(|waits| waits.waiting_chats()).unwrap_or_default()
     }
 
     /// Sets every derived field: display status, background activity, the
@@ -54,12 +56,16 @@ impl ChatShared {
             .as_ref()
             .and_then(|session| session.effective_permission_mode());
         chat.session_effort = session.and_then(|session| session.effort().next);
-        let has_pending = self.has_pending(&chat.id);
+        // A credential request waits for the user like a permission prompt.
+        let credential_chats = cache
+            .credential_chats
+            .get_or_insert_with(|| self.credential_chats());
+        let gated = |id: &str| self.has_pending(id) || credential_chats.contains(id);
+        // Another chat's panel on the Mac's screen counts too.
+        let waits = |id: &str| gated(id) || self.orchestration.computer_waiting(id);
+        let has_pending = gated(&chat.id);
         // The side chat's gate shows on its parent.
-        let side_chat_waiting = chat
-            .side_chat_id
-            .as_deref()
-            .map(|id| self.waits_for_person(id));
+        let side_chat_waiting = chat.side_chat_id.as_deref().map(&waits);
         // Apart from `display_status`: no client can answer that panel.
         chat.computer_waiting = self
             .orchestration
@@ -86,21 +92,17 @@ impl ChatShared {
             .undecided_chats
             .get_or_insert_with(|| self.undecided_chats());
         chat.orchestration.decision_waiting = undecided.contains(&chat.id).then_some(true);
-        self.enrich_orchestration(chat, queued);
+        self.enrich_orchestration(chat, queued, waits);
     }
 
     /// `delegated_waiting` follows live gates, as `side_chat_waiting` does,
     /// so a permission prompt anywhere in the chat's open task subtree shows
     /// on it the moment it opens. `None` when the chat has no unfinished
     /// delegated tasks.
-    fn enrich_orchestration(&self, chat: &mut Chat, queued: bool) {
+    fn enrich_orchestration(&self, chat: &mut Chat, queued: bool, waits: impl Fn(&str) -> bool) {
         let lineage = &mut chat.orchestration;
-        lineage.delegated_waiting = (!lineage.active_child_ids.is_empty()).then(|| {
-            lineage
-                .active_child_ids
-                .iter()
-                .any(|id| self.waits_for_person(id))
-        });
+        lineage.delegated_waiting = (!lineage.active_child_ids.is_empty())
+            .then(|| lineage.active_child_ids.iter().any(|id| waits(id)));
         let mut outbox = self.orchestration.agent_outbox(&chat.id);
         if queued && let Ok(queue) = self.deps.idle_queue_list(&chat.id) {
             let stored = self.stored_pause(&chat.id, &queue);

@@ -54,7 +54,7 @@ it('folds a command in progress into its run though the running work lists it', 
   });
   await act(async () => {});
   const run = screen.getByTestId('chat-step-group-build-toggle');
-  expect(run).toHaveAccessibleName('Running: Wait for the check');
+  expect(run).toHaveAccessibleName(/^Running: Wait for the check\s*\d+h \d+m$/);
   expect(run).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByTestId('chat-row-cmd')).toBeNull();
 });

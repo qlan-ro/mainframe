@@ -5,11 +5,14 @@ import { ChevronRight } from 'lucide-react';
 import { GroupedVirtuoso, type TopItemListProps } from 'react-virtuoso';
 import type { TagColor } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useScrollRegion } from '../shared/SidebarScrollRegion';
 import type { SessionGroupResult, SortMode } from '../sessions/view-model/group-sessions';
 import { useOpenNewThreadDraft } from '../sessions/new-thread/use-open-new-thread-draft';
 import { useStartProjectSession } from '../sessions/new-thread/use-start-new-session';
 import { useRowShortcuts } from '../sessions/sidebar/row-order';
+import { DraftSessionRow } from '../sessions/DraftSessionRow';
+import type { DraftRowState } from '../sessions/sidebar/use-draft-row';
 import { useNudgeViewport } from '../sessions/use-nudge-viewport';
 import { useProjectRemoval } from '../sessions/use-remove-project';
 import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
@@ -29,6 +32,7 @@ interface Props {
   filtered: boolean;
   colorOf: (name: string) => TagColor;
   showBots: (projectId: string) => void;
+  draft?: DraftRowState;
 }
 
 function ParkedHead({ style, children }: TopItemListProps) {
@@ -39,12 +43,23 @@ function Head({ style, ...props }: ComponentPropsWithoutRef<'div'>) {
 }
 const COMPONENTS = { TopItemList: ParkedHead, Group: Head };
 
-type Line = { group: ProjectGroup; row?: ChatRow; last: boolean };
+type Line = { group: ProjectGroup; key: string; row?: ChatRow; draft?: boolean; blank?: boolean };
 
 /** An open project without chats still takes one line, for its link. */
 function linesOf(group: ProjectGroup): Line[] {
-  if (group.rows.length > 0) return group.rows.map((row, i) => ({ group, row, last: i === group.rows.length - 1 }));
-  return group.folded ? [] : [{ group, last: true }];
+  const lines: Line[] = group.draft ? [{ group, key: 'draft', draft: true }] : [];
+  if (group.rows.length > 0) lines.push(...group.rows.map((row) => ({ group, key: row.key, row })));
+  else if (!group.folded) lines.push({ group, key: 'empty:' + group.id });
+  return lines;
+}
+
+/** With only names in it, the list would draw them all anew for its first row, and the keyboard would lose its place. */
+function linesOfAll(tree: readonly ProjectGroup[]): Line[][] {
+  const lines = tree.map(linesOf);
+  const last = tree[tree.length - 1];
+  if (last && lines.every((l) => l.length === 0))
+    lines[lines.length - 1] = [{ group: last, key: 'blank', blank: true }];
+  return lines;
 }
 
 function useTreeActions(showBots: Props['showBots']) {
@@ -76,16 +91,15 @@ function useTreeActions(showBots: Props['showBots']) {
   };
 }
 
-export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBots }: Props) {
+export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBots, draft }: Props) {
   const parent = useScrollRegion();
-  const tree = useProjectTree(projects, groups, sort, filtered);
+  const tree = useProjectTree(projects, groups, sort, filtered, draft?.model ?? undefined);
   const actions = useTreeActions(showBots);
   const rows = useMemo(() => chatRows(tree), [tree]);
-  const lines = useMemo(() => tree.map(linesOf), [tree]);
+  const lines = useMemo(() => linesOfAll(tree), [tree]);
   const flat = useMemo(() => lines.flat(), [lines]);
   const keys = useMemo(
-    () =>
-      tree.flatMap((group, i) => ['project:' + group.id, ...lines[i]!.map((l) => l.row?.key ?? 'empty:' + group.id)]),
+    () => tree.flatMap((group, i) => ['project:' + group.id, ...lines[i]!.map(({ key }) => key)]),
     [tree, lines],
   );
   useNudgeViewport(parent);
@@ -96,7 +110,7 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
   return (
     <GroupedVirtuoso
       // Shrunk to the panel by its flex column, it would let a parked name go after one screen.
-      className="shrink-0"
+      className={cn('shrink-0', flat[0]?.blank && '-mb-7')}
       customScrollParent={parent}
       components={COMPONENTS}
       groupCounts={lines.map((l) => l.length)}
@@ -106,9 +120,12 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
       itemContent={(index) => {
         const line = flat[index];
         if (!line) return null;
+        if (line.blank) return <div className="h-7" />;
         return (
-          <div className={line.last ? 'px-2 pb-1' : 'px-2'}>
-            {line.row ? (
+          <div className={flat[index + 1]?.group === line.group ? 'px-2' : 'px-2 pb-1'}>
+            {line.draft && draft ? (
+              <DraftSessionRow projectName={line.group.project?.name} {...draft} />
+            ) : line.row ? (
               <ChatTreeRow row={line.row} projectName={line.group.project?.name} colorOf={colorOf} />
             ) : (
               <EmptyProject group={line.group} showBots={showBots} />

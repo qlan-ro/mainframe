@@ -16,6 +16,9 @@ pub struct BranchInfo {
     /// The checked-out worktree's path as git lists it; names the worktree when two share a directory name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_path: Option<String>,
+    /// When the branch's last commit was made, in Unix seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_commit_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -128,7 +131,13 @@ pub enum RebaseResult {
 #[serde(tag = "status")]
 pub enum PushResult {
     #[serde(rename = "success")]
-    Success { branch: String, remote: String },
+    Success {
+        branch: String,
+        remote: String,
+        /// The branch on `remote` that received the commits.
+        #[serde(rename = "remoteBranch")]
+        remote_branch: String,
+    },
     #[serde(rename = "rejected")]
     Rejected { message: String },
 }

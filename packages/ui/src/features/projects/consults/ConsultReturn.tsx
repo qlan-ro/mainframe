@@ -40,7 +40,7 @@ export function ConsultReturn({ conversation }: { conversation: string }) {
     );
   return (
     <div className="flex items-center gap-2 px-4 py-1.5 text-meta text-muted-foreground">
-      <span className="min-w-0 truncate">Private consult asked from {asked.from}</span>
+      <span className="min-w-0 truncate">Private question from {asked.from}</span>
       <Button
         data-testid="consult-return"
         variant="link"

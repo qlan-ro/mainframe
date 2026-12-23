@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use mainframe_git::{GitExecError, GitTimeout, exec_git};
+use mainframe_git::{GitExecError, GitService, GitTimeout, exec_git};
 use mainframe_git::{WorktreeEntry, parse_worktree_list};
 use mainframe_types::chat::Project;
 
 use super::branch_delete::{BranchAt, delete_branch_at};
+use super::git_exclude::exclude_worktree_dir;
 use super::safe_remove::WorktreeRemoval;
 
 #[derive(Debug, thiserror::Error)]
@@ -78,7 +79,8 @@ pub struct WorktreeInfo {
     pub branch_name: String,
 }
 
-/// `<project>/<dir_name>/<branch with / as ->`, after creating its parent dir.
+/// `<project>/<dir_name>/<branch with / as ->`, after creating its parent dir
+/// and hiding that dir from git.
 async fn prepare_worktree_path(
     project_path: &str,
     dir_name: &str,
@@ -86,6 +88,10 @@ async fn prepare_worktree_path(
 ) -> Result<String, WorktreeError> {
     let worktree_dir = Path::new(project_path).join(dir_name);
     tokio::fs::create_dir_all(&worktree_dir).await?;
+    // best-effort: commits leave linked worktrees out either way
+    if let Err(error) = exclude_worktree_dir(project_path, dir_name).await {
+        tracing::warn!(%error, path = %project_path, "failed to exclude the worktree directory from git");
+    }
     Ok(worktree_dir
         .join(branch_name.replace('/', "-"))
         .to_string_lossy()
@@ -99,21 +105,16 @@ pub async fn create_worktree(
     branch_name: &str,
 ) -> Result<WorktreeInfo, WorktreeError> {
     let worktree_path_str = prepare_worktree_path(project_path, dir_name, branch_name).await?;
+    let mut add = vec!["worktree", "add", "-b", branch_name];
+    if GitService::for_project(project_path)
+        .is_other_remote_branch(branch_name, base_branch)
+        .await
+    {
+        add.push("--no-track");
+    }
+    add.extend(["--", &worktree_path_str, base_branch]);
     // No timeout: `worktree add` can clone/checkout a large tree and run hooks.
-    run_worktree_git(
-        &[
-            "worktree",
-            "add",
-            "-b",
-            branch_name,
-            "--",
-            &worktree_path_str,
-            base_branch,
-        ],
-        project_path,
-        GitTimeout::Unbounded,
-    )
-    .await?;
+    run_worktree_git(&add, project_path, GitTimeout::Unbounded).await?;
     Ok(WorktreeInfo {
         worktree_path: worktree_path_str,
         branch_name: branch_name.to_string(),

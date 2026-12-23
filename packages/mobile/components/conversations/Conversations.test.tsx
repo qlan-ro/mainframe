@@ -1,10 +1,11 @@
-import { fetchWorker, ok, status, world } from './worker-fixture';
+import { fetchWorker, ok, status, world } from './__tests__/worker-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import ProjectsScreen from '../../app/(tabs)/projects';
 import ConversationScreen from '../../app/conversation';
 import WorkersScreen from '../../app/workers';
 import { useChatsStore } from '../../store/chats';
+import { daemonClient } from '../../lib/daemon-client';
 import { useTokenRevisions } from '../../lib/token-store';
 import { useServersStore } from '../../store/servers';
 
@@ -34,15 +35,19 @@ it('lists every worker without switching and opens only the selected one', async
   expect(await screen.findByText(/conversation is unavailable on south/)).toBeVisible();
 });
 
-it('resumes the same specialist after disconnect and drops the directory after new pairing', async () => {
+it('keeps an open chat through a lost connection, and drops it after new pairing', async () => {
   const view = render(<ProjectsScreen />);
   fireEvent.click(await screen.findByRole('button', { name: /Garden north, Iris, north/ }));
   view.rerender(<ConversationScreen />);
-  expect(await screen.findByText('Transcript ideas')).toBeVisible();
+  const transcript = await screen.findByText('Transcript ideas');
   await status('north', 'unreachable');
-  expect(screen.queryByText('Transcript ideas')).toBeNull();
+  expect(screen.getByText('north is offline. Iris opens when it reconnects.')).toBeVisible();
+  fireEvent.click(screen.getByText('Retry'));
+  expect(daemonClient.reconnect).toHaveBeenCalledOnce();
+  await status('north', 'connecting');
+  expect(screen.queryByText('Retry')).toBeNull();
   await status('north', 'connected');
-  expect(await screen.findByText('Transcript ideas')).toBeVisible();
+  expect(screen.getByText('Transcript ideas')).toBe(transcript);
   await act(async () => useTokenRevisions.setState({ north: 1 }));
   expect(screen.queryByText('Transcript ideas')).toBeNull();
 });
@@ -186,4 +191,19 @@ it('offers a retry when a directory fails and restores the list on success', asy
   world.offline = null;
   fireEvent.click(retry);
   expect(await screen.findByRole('button', { name: /Garden north, Iris/ })).toBeEnabled();
+});
+
+it('finds a worker that is back online while the list stays open', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    world.offline = 'north';
+    render(<ProjectsScreen />);
+    await screen.findByRole('button', { name: 'north is offline. Tap to retry.' });
+    world.offline = null;
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(await screen.findByRole('button', { name: /Garden north, Iris/ })).toBeEnabled();
+    expect(screen.queryByText(/is offline/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

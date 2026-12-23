@@ -3,8 +3,14 @@ import { openViewMenu } from './projects.js';
 import { T, WORKSPACE } from './testids.js';
 
 export function sessionsSidebar(page: Page) {
+  const row = (chatId: string) => page.locator(`[data-testid="${T.sessionRow}"][data-chat-id="${chatId}"]`);
   return {
-    row: (chatId: string) => page.locator(`[data-testid="${T.sessionRow}"][data-chat-id="${chatId}"]`),
+    row,
+    /** Picks a session and waits until the chat column shows it. Until then the previous session's composer is there and takes text. */
+    async open(chatId: string) {
+      await row(chatId).click();
+      await page.locator(`[data-chat-column][data-conversation="${chatId}"]`).waitFor({ timeout: 12_000 });
+    },
     newButton: () => page.getByTestId(T.sessionsNewButton),
     async openImport() {
       await openViewMenu(page);

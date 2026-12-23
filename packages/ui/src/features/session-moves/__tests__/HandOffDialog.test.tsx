@@ -2,10 +2,10 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { HandOffRequest } from '../hand-off-request';
+import { fakeCloud } from './fake-cloud';
 import {
   BUNDLE,
   conversation,
-  fakeCloud,
   FINGERPRINT,
   offerOf,
   Refusal,
@@ -86,17 +86,21 @@ it('names everything that travels and what stays before it hands off to a worker
     ['Staged · 1', 'src/cart/total.ts'],
     ['Uncommitted edits · 1', 'src/cart/total.test.ts'],
     ['New files · 1', 'src/cart/discount.ts'],
-    ['Stays here: files Git ignores · 2', '.env'],
+    ['Files Git ignores · 2', '.env'],
   ];
   for (const [heading, item] of lists)
     expect(body.getByRole('heading', { name: heading }).parentElement).toHaveTextContent(item);
+  expect(body.getAllByRole('region').map((group) => group.firstChild!.textContent)).toEqual([
+    'Stays here or stops',
+    'Goes along',
+  ]);
 });
 
 it('names the scheduled work that stops when the chat moves', async () => {
   const scheduled = { ...reviewOf(), scheduled: ['Watch the queue'] };
   await openWorker(suggestion('worker', 'Studio server'), { 'POST /api/chats/c1/move/review': scheduled });
   const body = within(await review());
-  const heading = body.getByRole('heading', { name: 'Stops when the chat moves: scheduled work · 1' });
+  const heading = body.getByRole('heading', { name: 'Scheduled work, which stops · 1' });
   expect(heading.parentElement).toHaveTextContent('Watch the queue');
 });
 
@@ -148,7 +152,9 @@ it('says it couldn’t connect when the original worker is gone too', async () =
   });
   await review();
   press('Hand off to Studio server');
-  fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+  const dropped = await screen.findByText(/The connection to This Mac dropped.*Check again when This Mac is back/);
+  expect(dropped).toHaveTextContent('it isn’t clear yet whether the chat moved. Nothing is lost.');
+  press('Check again');
   expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn’t connect.*this chat’s worker is running/);
 });
 
@@ -175,7 +181,7 @@ it('sends a person an offer and moves nothing yet', async () => {
   expect(await screen.findByText(/Olivia has to accept/)).toBeVisible();
   await review();
   expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-    /Olivia gets the whole conversation.*Once they take over, the original becomes read-only and any sharing stops/,
+    /Olivia gets the whole conversation.*Once they take over, you keep a read-only entry that says who has it/,
   );
   press('Hand off to Olivia');
   await waitFor(() => expect(close).toHaveBeenCalled());
@@ -203,10 +209,7 @@ it('lets the worker drop the files when Cloud refuses the offer', async () => {
   expect(close).not.toHaveBeenCalled();
 });
 
-it.each([
-  ['lets go of', 'declined', [{ offerId: 'o1' }]],
-  ['keeps', 'pending', []],
-] as const)('%s the files of an earlier offer that is %s', async (_, status, released) => {
+it('lets go of an earlier offer that was declined', async () => {
   const earlier = { chatId: 'c1', projectId: 'cloud-north', recipientId: 'm-noah', sourceId: SOURCE_ID, offerId: 'o1' };
   const { worker } = await open(
     suggestion('member', 'Olivia'),
@@ -214,13 +217,13 @@ it.each([
       ...offerRoutes,
       'GET /api/projects/handoffs': { publicKey: 'k', outgoing: [earlier], incoming: [] },
     },
-    fakeCloud([offerOf({ recipientId: 'm-noah', status })]),
+    fakeCloud([offerOf({ recipientId: 'm-noah', status: 'declined' })]),
   );
   await review();
   press('Hand off to Olivia');
   await waitFor(() => expect(close).toHaveBeenCalled());
   const releases = worker.calls.filter((call) => call.key.endsWith('/offer/release'));
-  expect(releases.map((call) => call.body)).toEqual(released);
+  expect(releases.map((call) => call.body)).toEqual([{ offerId: 'o1' }]);
 });
 
 it('offers a chat again after the project of its earlier offer was lost', async () => {
@@ -272,12 +275,6 @@ it('explains a refusal from the worker and keeps the choice', async () => {
   press('Review');
   expect(await screen.findByRole('alert')).toHaveTextContent('This project uses Git LFS');
   expect(screen.getByRole('combobox', { name: 'Hand off to' })).toHaveTextContent('Studio server');
-});
-
-it('says when the agent’s suggestion is not available and selects nothing', async () => {
-  await open(suggestion('worker', 'Old laptop'));
-  expect(await screen.findByText(/The agent suggested Old laptop, which isn’t available/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Review' })).toBeDisabled();
 });
 
 it('keeps the chat when it changes after the review', async () => {

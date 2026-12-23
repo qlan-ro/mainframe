@@ -5,6 +5,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 pub struct Source {
     pub chat_id: String,
     pub source_id: String,
+    /// The title Cloud was last sent. Empty until then.
     pub title: String,
     pub endpoint: String,
     pub ticket: String,
@@ -109,6 +110,19 @@ pub fn describe(conn: &Connection, source: &Source, described: &str) -> Result<(
     conn.execute(
         "UPDATE branch_sources SET described=?3 WHERE source_id=?1 AND ticket=?2",
         params![source.source_id, source.ticket, described],
+    )?;
+    Ok(())
+}
+
+pub fn set_title(
+    conn: &Connection,
+    source: &str,
+    ticket: &str,
+    title: &str,
+) -> Result<(), DbError> {
+    conn.execute(
+        "UPDATE branch_sources SET title=?3 WHERE source_id=?1 AND ticket=?2",
+        params![source, ticket, title],
     )?;
     Ok(())
 }

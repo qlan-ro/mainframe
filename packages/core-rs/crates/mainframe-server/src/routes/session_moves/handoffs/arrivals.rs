@@ -95,12 +95,12 @@ fn stage(
     files: ContinuationPayload,
 ) -> Stage {
     Stage {
+        source: None,
         move_id: offer_id.clone(),
         adapter_id,
         title: parcel.title,
         rows: parcel.rows,
         manifest: files.manifest,
-        bundle: None,
         branch: parcel.branch,
         // The recipient decides when their agent starts.
         next_step: None,

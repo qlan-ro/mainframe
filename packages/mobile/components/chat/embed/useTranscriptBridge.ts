@@ -3,19 +3,17 @@ import { setComposerQuote } from '../../../store/composer-quote';
 import { receiveSessionLists } from './session-lists';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Linking } from 'react-native';
 import { getActiveDaemonTarget } from '../../../lib/auth';
 import {
   decodeEmbedEvent,
-  embedExternalLink,
   emptyTranscriptState,
   type BridgeEvent,
   type BridgeFailure,
   type CommandOutcome,
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
-import { parseArtifactLink } from '@qlan-ro/mainframe-client-core/api/artifact-link';
 import { useBridgeRequests } from './bridge-requests';
+import { openEmbedLink } from './open-embed-link';
 import { answerRules, type RulesRequest } from './rules-answer';
 import { usePreferenceDelivery, type Preferences } from './usePreferenceDelivery';
 
@@ -86,7 +84,7 @@ function usePageState(generation: string) {
   return { ready, state, failure, setReadyGeneration, setState, setFailure };
 }
 
-function useStartupTimeout(waiting: boolean, generation: string, setFailure: (failure: BridgeFailure) => void) {
+export function useStartupTimeout(waiting: boolean, generation: string, setFailure: (failure: BridgeFailure) => void) {
   useEffect(() => {
     if (!waiting) return;
     const timeout = setTimeout(() => setFailure('startup-timeout'), 15000);
@@ -149,11 +147,8 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
   }
   if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
-  if (event.type === 'open-link' && current && chatId && endpoint.current) {
-    if (parseArtifactLink(event.url)) router.push({ pathname: '/artifact', params: { link: event.url } });
-    const url = embedExternalLink(event.url, document, endpoint.current);
-    if (url) void Linking.openURL(url).catch(() => undefined);
-  }
+  if (event.type === 'open-link' && current && chatId && endpoint.current)
+    openEmbedLink(event.url, document, endpoint.current);
   return event;
 }
 

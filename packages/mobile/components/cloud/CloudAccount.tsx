@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { router } from 'expo-router';
+import { openScreen } from '../../lib/open-screen';
 import { signOutEverywhere, signOutOfCloud, useCloudAccount, type Account } from '../../lib/cloud/account';
 import { startCloudSignIn, useCloudSignIn } from '../../lib/cloud/sign-in';
 import { showToast } from '../../store/toast';
@@ -44,7 +44,7 @@ function SignedIn({ account }: { account: Account }) {
           label="Open an invitation"
           chevron
           last
-          onPress={() => router.push('/invite')}
+          onPress={() => openScreen('/invite')}
           testID="cloud-open-invitation"
         />
       </Group>

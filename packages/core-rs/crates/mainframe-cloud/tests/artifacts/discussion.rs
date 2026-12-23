@@ -27,7 +27,10 @@ async fn publishing_during_review_leaves_request_and_issue_on_the_selected_versi
     let harness = Harness::new();
     let t = team(&harness).await;
     let id = first(&t.james).await;
-    let second = t.olivia.post(LIBRARY, update(&id, "two", 1, "YQ==")).await;
+    t.olivia
+        .post(LIBRARY, update(&id, "two", 1, "YQ=="))
+        .await
+        .data();
     let path = format!("{LIBRARY}/{id}");
     let v2 = format!("{path}/versions/2");
     let issue = link_issue(&t.james, &v2).await;
@@ -55,10 +58,6 @@ async fn publishing_during_review_leaves_request_and_issue_on_the_selected_versi
         json!([done.data()])
     );
     assert_eq!(t.james.get(&v2).await.data()["issueIds"], json!([issue]));
-    assert_eq!(
-        json!(t.james.list(&format!("{LIBRARY}/linked/{issue}")).await),
-        json!([second.data()])
-    );
     assert_eq!(
         json!(t.olivia.list(&format!("{LIBRARY}/reviews")).await),
         json!([done.data()])
@@ -239,4 +238,29 @@ async fn a_fresh_membership_cannot_complete_an_old_review_request() {
         .post(&reviews, input)
         .await
         .fails(StatusCode::BAD_REQUEST, "invalid_reviewer");
+}
+
+#[tokio::test]
+async fn a_version_counts_the_comments_on_the_versions_before_it() {
+    let harness = Harness::new();
+    let t = team(&harness).await;
+    let id = first(&t.james).await;
+    let path = format!("{LIBRARY}/{id}");
+    for (n, request) in [(1, "two"), (2, "three")] {
+        t.james
+            .post(LIBRARY, update(&id, request, n, "YQ=="))
+            .await
+            .data();
+    }
+    for (version, request) in [(1, "a"), (1, "b"), (2, "c"), (3, "d")] {
+        let comments = format!("{path}/versions/{version}/comments");
+        let body = json!({"requestId": request, "body": "Please check."});
+        t.olivia.post(&comments, body).await.data();
+    }
+    let earlier = async |path: String| t.olivia.get(&path).await.data()["earlierComments"].clone();
+    assert_eq!(
+        earlier(path.clone()).await,
+        json!([{"version": 2, "count": 1}, {"version": 1, "count": 2}])
+    );
+    assert_eq!(earlier(format!("{path}/versions/1")).await, json!([]));
 }

@@ -159,6 +159,7 @@ function applySandboxEvent(event: DaemonEvent): void {
 
     case 'launch.tunnel.failed':
       console.warn('[event-router] launch.tunnel.failed:', event.projectId, event.name, event.error);
+      useSandboxStore.getState().setTunnelError(event.projectId, event.name, event.error);
       break;
 
     case 'launch.port.timeout':

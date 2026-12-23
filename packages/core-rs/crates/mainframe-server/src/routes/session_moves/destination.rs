@@ -7,10 +7,9 @@ use axum::{
     extract::{Path, State},
     response::Response,
 };
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use mainframe_db::continuations::{self, Contents, Offer, Staging};
 use mainframe_git::{
-    BundleFile, ContinuationManifest, ContinuationPayload, ContinuationStatus, ContinuationTarget,
+    ContinuationManifest, ContinuationPayload, ContinuationStatus, ContinuationTarget,
     DestinationAdvert, advertise_destination, continuation_status, discard_continuation,
     fetch_destination, import_continuation, is_branch_name, recheck_source,
 };
@@ -26,6 +25,7 @@ use staging::{Arrival, register};
 pub(super) use staging::{read, target};
 
 const MAX_BRANCH_CHARS: usize = 255;
+const MAX_NAME_CHARS: usize = 200;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -35,11 +35,10 @@ pub(super) struct Stage {
     pub(super) title: String,
     pub(super) rows: Vec<ForkRow>,
     pub(super) manifest: ContinuationManifest,
-    /// Base64, from a client that sends the bundle inside this request.
-    /// Without it the bundle uploaded for `move_id` is used.
-    pub(super) bundle: Option<String>,
     pub(super) branch: Option<String>,
     pub(super) next_step: Option<String>,
+    /// The link of the owner's own worker the chat leaves.
+    pub(super) source: Option<String>,
     /// Never read from a request: only an arrived hand-off has one.
     #[serde(skip)]
     pub(super) offer: Option<Offer>,
@@ -94,6 +93,9 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
     {
         return Err(invalid("Check the branch name and the next step."));
     }
+    if too_long(&body.source, MAX_NAME_CHARS) {
+        return Err(invalid("Check the worker this chat comes from."));
+    }
     let rows = completed_turns(&body.rows);
     if rows.is_empty() || rows.len() != body.rows.len() {
         return Err(invalid("Move a conversation with completed turns only."));
@@ -104,6 +106,7 @@ fn validate(ctx: &AppCtx, body: &Stage) -> Result<Contents, ApiError> {
         title: title.to_owned(),
         adapter_id: body.adapter_id.clone(),
         rows,
+        source: body.source.clone(),
     })
 }
 
@@ -137,15 +140,12 @@ pub(super) async fn place_copy(
         next_step: body.next_step.clone(),
         offer: body.offer,
     };
-    let (inline, manifest) = (body.bundle, body.manifest);
+    let manifest = body.manifest;
     // Its own task, so a client that goes away can't stop an import halfway.
     let staged = tokio::spawn(async move {
         let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
         let destination = register(&ctx, project, &receipt, contents, arrival).await?;
-        let payload = match inline {
-            Some(bundle) => Some(decode(&bundle, &manifest).await?),
-            None => transfer::uploaded(&ctx, &receipt.move_id).await?,
-        };
+        let payload = transfer::uploaded(&ctx, &receipt.move_id).await?;
         place(&destination, &manifest, payload.as_ref()).await?;
         transfer::forget(&ctx, &receipt.move_id).await;
         Ok(receipt)
@@ -153,19 +153,6 @@ pub(super) async fn place_copy(
     staged.await.unwrap_or_else(|error| {
         tracing::error!(%error, "staging a move stopped");
         Err(conflict("Couldn’t prepare this checkout."))
-    })
-}
-
-async fn decode(
-    bundle: &str,
-    manifest: &ContinuationManifest,
-) -> Result<ContinuationPayload, ApiError> {
-    let bytes = STANDARD
-        .decode(bundle)
-        .map_err(|_| invalid("Invalid Git bundle."))?;
-    Ok(ContinuationPayload {
-        manifest: manifest.clone(),
-        bundle: BundleFile::temporary(&bytes[..]).await.map_err(git_error)?,
     })
 }
 

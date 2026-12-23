@@ -105,10 +105,6 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
   });
 
   test('its tab says that the task completed, and offers no Stop', async () => {
-    test.fail(
-      true,
-      'TODO(bug): the session list leaves tasks out, and the tab reads their status from it (ChatTabBody.tsx).',
-    );
     const header = app.page.locator('[data-testid^="workspace-chat-header-"]');
     await expect(header.locator('[data-testid^="workspace-chat-status-"]')).toHaveAttribute('data-status', 'completed');
     await expect(header.locator('[data-testid^="workspace-chat-stop-"]')).toHaveCount(0);

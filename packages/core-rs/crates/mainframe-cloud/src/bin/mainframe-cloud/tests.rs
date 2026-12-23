@@ -1,4 +1,5 @@
 mod configuration;
+mod github_failures;
 mod limits;
 mod polling;
 mod sessions;

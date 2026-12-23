@@ -19,6 +19,7 @@ fn frame(messages: &[ChatMessage], running: bool) -> Frame {
         title: "Launch".into(),
         rows: project_rows(messages, running).rows,
         revision: "sample".into(),
+        listed: None,
     }
 }
 

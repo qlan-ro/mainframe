@@ -10,6 +10,9 @@ use mainframe_types::BoxFuture;
 pub struct HandoffRequest {
     pub home_chat_id: String,
     pub specialist: String,
+    /// The worker it lives on, by the name the user's app gives it. Unset
+    /// means this worker first, then the only match elsewhere.
+    pub worker: Option<String>,
     pub question: String,
 }
 
@@ -18,6 +21,8 @@ pub struct HandoffRequest {
 pub struct ProposedHandoff {
     pub id: String,
     pub specialist: String,
+    /// The name of the other worker it lives on.
+    pub worker: Option<String>,
 }
 
 /// A refused proposal is [`PortError::Public`], so the model can tell the member.

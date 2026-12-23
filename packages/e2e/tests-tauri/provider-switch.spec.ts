@@ -83,7 +83,7 @@ test.describe('§provider-switch (two mock adapters)', () => {
     const { page } = app;
     await page.reload();
     await waitConnected(page, 15_000);
-    await sessionsSidebar(page).row(chatId).click();
+    await sessionsSidebar(page).open(chatId);
     await expect(dividers(page).first()).toContainText('Switched to Mock CLI B', { timeout: 15_000 });
     await expect(dividers(page).first()).toContainText('context handed off');
     await expect(page.locator('[data-testid="chat-user-message"]').filter({ hasText: HANDOFF_TAG })).toHaveCount(0);

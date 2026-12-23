@@ -93,6 +93,8 @@ pub struct SegmentLayout {
     pub natives: Vec<NativeSessionRecord>,
     /// Non-superseded handoffs (at most one per segment).
     pub handoffs: Vec<HandoffRecord>,
+    /// Set for a chat whose first segment came from another worker or person.
+    pub moved: Option<crate::session_move::MovedFrom>,
 }
 
 impl SegmentLayout {

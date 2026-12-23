@@ -38,6 +38,7 @@ pub mod chat_viewers;
 pub mod config_manager;
 pub mod config_transcripts;
 pub mod context_tracker;
+pub mod credential_waits;
 pub mod degraded_recovery;
 pub mod event_handler;
 pub mod external_session_service;

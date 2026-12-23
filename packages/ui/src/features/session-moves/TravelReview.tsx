@@ -1,5 +1,5 @@
 /** What goes along with a chat and what stays behind: the one review for workers, people and taking over. */
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { ChevronRight, TriangleAlert } from 'lucide-react';
 import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
@@ -18,6 +18,18 @@ const KINDS: Record<Change['kind'], string> = {
   typeChanged: 'type changed',
 };
 
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
+      <h3 id={id} className="text-sm font-medium">
+        {title}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
 export function Section<T>({
   title,
   list,
@@ -31,9 +43,9 @@ export function Section<T>({
   const more = list.total - list.items.length;
   return (
     <section className="flex min-w-0 flex-col gap-1">
-      <h3 className="text-xs font-medium text-muted-foreground">
+      <h4 className="text-xs font-medium text-muted-foreground">
         {title} · {list.total}
-      </h3>
+      </h4>
       <ul className="flex min-w-0 flex-col gap-0.5 font-mono text-xs">
         {list.items.map((item, i) => (
           <li key={i} className="wrap-anywhere">
@@ -122,35 +134,51 @@ export function SecretWarning({ git, arrived = false }: { git: Git; arrived?: bo
   );
 }
 
-export function TravelReview({
-  git,
-  rows,
-  scheduled = [],
-}: {
-  git: Git;
+export function Commits({ title, git }: { title: string; git: Git }) {
+  return (
+    <Section
+      title={title}
+      list={git.commits}
+      render={(commit) => (
+        <>
+          {commit.sha.slice(0, 8)} <span className="font-sans">{commit.subject}</span>
+        </>
+      )}
+    />
+  );
+}
+
+interface TravelReviewProps extends Pick<MoveReview, 'git' | 'scheduled' | 'losses'> {
   rows: PrivateForkRow[];
-  scheduled?: string[];
-}) {
+}
+
+export function TravelReview({ git, rows, scheduled, losses }: TravelReviewProps) {
   return (
     <>
       <SecretWarning git={git} />
-      <Conversation rows={rows} />
-      <Section
-        title="Unpushed commits"
-        list={git.commits}
-        render={(commit) => (
-          <>
-            {commit.sha.slice(0, 8)} <span className="font-sans">{commit.subject}</span>
-          </>
-        )}
-      />
-      <GitChanges git={git} />
-      <Section
-        title="Stops when the chat moves: scheduled work"
-        list={{ total: scheduled.length, items: scheduled }}
-        render={(title) => <span className="font-sans">{title}</span>}
-      />
-      <Section title="Stays here: files Git ignores" list={git.ignored} render={(file) => file} />
+      <Group title="Stays here or stops">
+        <Section
+          title="Scheduled work, which stops"
+          list={{ total: scheduled.length, items: scheduled }}
+          render={(title) => <span className="font-sans">{title}</span>}
+        />
+        <Section
+          title="Answers from bots"
+          list={{ total: losses.length, items: losses }}
+          render={({ bot, question }) => (
+            <span className="font-sans">
+              {bot}: {question}
+            </span>
+          )}
+        />
+        <Section title="Files Git ignores" list={git.ignored} render={(file) => file} />
+        <p className="text-xs text-muted-foreground">Your sign-ins and private memory are not copied.</p>
+      </Group>
+      <Group title="Goes along">
+        <Conversation rows={rows} />
+        <Commits title="Unpushed commits" git={git} />
+        <GitChanges git={git} />
+      </Group>
     </>
   );
 }

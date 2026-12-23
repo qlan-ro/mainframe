@@ -23,6 +23,7 @@ use mainframe_types::BoxFuture;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+pub(crate) use manifest::ActionField;
 pub use manifest::{ActionAuth, ActionGroup, ActionManifest, ActionOutput, ActionOutputType};
 pub use registry::{ActionCatalogEntry, ActionRegistry};
 

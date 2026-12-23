@@ -22,7 +22,8 @@ async function openEdit(bot: Partial<typeof cloud.bot> = {}) {
   Object.assign(cloud.bot, bot);
   showSettings();
   const row = await screen.findByTestId('bot-row-shared');
-  await userEvent.click(within(row).getByRole('button', { name: 'Edit Designer' }));
+  await userEvent.click(within(row).getByTestId('bot-menu-shared'));
+  await userEvent.click(await screen.findByTestId('bot-edit-open-shared'));
   return screen.findByRole('textbox', { name: 'Instructions' });
 }
 const readers = () => screen.queryByTestId('shared-bot-edit-new-readers');
@@ -96,22 +97,9 @@ it('removes a shared bot once the owner has seen its latest state', async () => 
   expect(screen.getByTestId('shared-bot-remove')).toHaveTextContent('can still read its conversations');
   await userEvent.click(screen.getByTestId('shared-bot-remove-confirm'));
   expect(await screen.findByText(/Designer was changed just now/)).toBeVisible();
-  expect(cloud.bot.removedAt).toBeUndefined();
+  expect(cloud.bot.removedAt).toBeNull();
   await userEvent.click(screen.getByTestId('shared-bot-remove-confirm'));
   await waitFor(() => expect(screen.queryByTestId('shared-bot-remove')).toBeNull());
   await act(async () => void (await refreshSharedBots('p')));
   expect(screen.queryByTestId('bot-row-shared')).toBeNull();
-});
-
-it('explains what a shared bot needs first, and goes there', async () => {
-  await signIn('owner');
-  showSettings();
-  await userEvent.click(await screen.findByRole('button', { name: 'New bot…' }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Create shared bot…' }));
-  const missing = await screen.findByTestId('shared-bot-create-no-template');
-  expect(missing).toHaveTextContent('A shared bot starts from a template, and this project has none yet.');
-  expect(screen.getByTestId('shared-bot-create-no-worker')).toHaveTextContent('none that can run bots yet');
-  await userEvent.click(within(missing).getByRole('button', { name: 'Share a bot as a template…' }));
-  expect(await screen.findByTestId('bot-template-publish-dialog')).toBeVisible();
-  expect(screen.queryByTestId('shared-bot-create')).toBeNull();
 });

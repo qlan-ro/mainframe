@@ -53,9 +53,14 @@ describe('CmEditorWithComments', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
     });
-    expect(mockSendReview).toHaveBeenCalledExactlyOnceWith('src/foo.ts', [
-      { startLine: 1, endLine: 1, lineContent: 'line one', comment: 'draft one' },
-      { startLine: 3, endLine: 3, lineContent: 'line three', comment: 'note three' },
+    expect(mockSendReview).toHaveBeenCalledExactlyOnceWith([
+      {
+        filePath: 'src/foo.ts',
+        items: [
+          { startLine: 1, endLine: 1, lineContent: 'line one', comment: 'draft one' },
+          { startLine: 3, endLine: 3, lineContent: 'line three', comment: 'note three' },
+        ],
+      },
     ]);
   });
 
@@ -66,10 +71,21 @@ describe('CmEditorWithComments', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('editor-comment-widget-send'));
     });
-    expect(mockSendReview).toHaveBeenCalledExactlyOnceWith('src/foo.ts', [
-      { startLine: 3, endLine: 3, lineContent: 'line three', comment: 'send me' },
+    expect(mockSendReview).toHaveBeenCalledExactlyOnceWith([
+      { filePath: 'src/foo.ts', items: [{ startLine: 3, endLine: 3, lineContent: 'line three', comment: 'send me' }] },
     ]);
     expect(document.querySelectorAll('.cm-comment-gutter-marker')).toHaveLength(1);
+  });
+
+  it('Remove takes a note off its line, and closing a blank one leaves nothing behind', () => {
+    renderEditor();
+    typeNote(1, 'wrong', true);
+    openNote(1);
+    fireEvent.click(screen.getByTestId('editor-comment-widget-remove'));
+    openNote(2);
+    fireEvent.click(screen.getByTestId('editor-comment-widget-cancel'));
+    expect(document.querySelectorAll('.cm-comment-gutter-marker')).toHaveLength(0);
+    expect(screen.queryByTestId('editor-submit-review')).toBeNull();
   });
 
   it('a gutter add over a multi-line selection anchors the note at both its first and last line', () => {

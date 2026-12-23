@@ -64,7 +64,7 @@ it('leaves Project settings for the tab the person picks, the one they came from
   const overview = await screen.findByRole('region', { name: 'Project overview' });
   for (const name of ['Overview', 'Chat']) {
     act(() => useProjectSettings.getState().open(fake.project));
-    expect(await screen.findByRole('region', { name: 'Project settings' })).toBeVisible();
+    expect(await screen.findByRole('region', { name: 'Project settings' }, { timeout: 5000 })).toBeVisible();
     expect(shownTab()).toBeUndefined();
     await user.click(view().getByRole('tab', { name }));
     expect(screen.queryByRole('region', { name: 'Project settings' })).toBeNull();

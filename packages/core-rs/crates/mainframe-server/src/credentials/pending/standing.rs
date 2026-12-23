@@ -1,13 +1,15 @@
 //! What became of a request an agent waits for.
 
-use super::PendingRequests;
+use super::{Decision, Entry, PendingRequests};
 use crate::credentials::Change;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Standing {
     Waiting,
-    /// Decided or expired.
-    Ended,
+    Approved,
+    Declined,
+    /// Nobody decided in time.
+    Expired,
 }
 
 impl PendingRequests {
@@ -26,10 +28,22 @@ impl PendingRequests {
         if same.iter().any(|entry| entry.waits(now_ms)) {
             return Some(Standing::Waiting);
         }
-        let news = same.iter().any(|entry| !entry.told);
+        let news = same.iter().filter(|entry| !entry.told);
+        let news = news.max_by_key(|entry| entry.request.created_at);
+        let end = news.map(|entry| entry.end());
         for entry in &mut same {
             entry.told = true;
         }
-        news.then_some(Standing::Ended)
+        end
+    }
+}
+
+impl Entry {
+    fn end(&self) -> Standing {
+        match self.decided {
+            Some(Decision::Approved) => Standing::Approved,
+            Some(Decision::Declined) => Standing::Declined,
+            None => Standing::Expired,
+        }
     }
 }

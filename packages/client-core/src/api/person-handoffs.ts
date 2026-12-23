@@ -1,16 +1,35 @@
 /** The worker half of handing a chat to another member. Cloud carries the offer, the workers carry the chat. */
-import type { CloudHandoffOffer } from './cloud-handoffs';
+import type { CloudHandoffOffer, HandoffHoldUp } from './cloud-handoffs';
 import type { Grant } from './cloud-relay';
 import type { createHttpClient } from './http';
 import type { DestinationAdvert, MoveCheck, MoveLink, MoveRemote, MoveReview } from './session-moves';
 
-/** Compared with what the Git remote has. Send `advert` back in `HandoffOfferInput.check`. */
-export type PersonReview = MoveReview & { advert: DestinationAdvert };
-/** `sourceId` names the chat to Cloud and never changes. `offerId` is the open offer this worker holds files for. */
-export type HandoffSource = { sourceId: string; offerId: string | null };
+/** What would go along or be lost now although the owner never agreed to it. */
+export type UnseenContent = {
+  /** New files that look like secrets. */
+  secrets: { total: number; items: string[] };
+  /** Files that Git ignored, and that therefore stayed behind, when the owner agreed. */
+  excluded: { total: number; items: string[] };
+  /** Kinds the review didn't have: bot answers, scheduled work or ignored files that stay behind. */
+  losses: ('botAnswer' | 'scheduled' | 'ignored')[];
+};
+/**
+ * Compared with what the Git remote has. Send `advert` back in a `MoveCheck`. `unseen` compares it with the open offer
+ * and is empty without one.
+ */
+export type PersonReview = MoveReview & { advert: DestinationAdvert; unseen: UnseenContent };
+/**
+ * `sourceId` names the chat to Cloud and never changes. `offerId` is the open offer. Once `prepared`, the recipient's
+ * copy is final and the chat takes no input until the offer ends.
+ */
+export type HandoffSource = { sourceId: string; offerId: string | null; prepared: boolean };
+/** `code` and `message` say why, as a refused review would. For `busy`, `message` names what the chat is busy with. */
+export type HandoffPrepared =
+  | { state: 'ready' }
+  | { state: 'blocked'; by: HandoffHoldUp; code: string | null; message: string; unseen?: UnseenContent };
 /** `projectId`, `ownerId` and `recipientId` are Cloud's project and membership IDs. */
 export type HandoffOfferInput = { check: MoveCheck; projectId: string; ownerId: string; recipientId: string };
-/** Files this worker keeps for a chat its owner offered. `offerId` is null until `offerSent`. */
+/** A chat its owner offered. `offerId` is null until `offerSent`. */
 export type OutgoingHandoff = HandoffSource & {
   chatId: string;
   projectId: string;
@@ -57,14 +76,21 @@ export function createHandoffSourceApi(http: Http, port: number) {
   return {
     source: (chatId: string) => http.request<HandoffSource>('GET', url(chatId, 'source')),
     review: (chatId: string) => http.request<PersonReview>('POST', url(chatId, 'offer-review')),
-    /** Keeps the reviewed files and conversation for the recipient. 409 while another offer is open or after a change. */
+    /** Notes what the owner reviewed and agreed to. 409 while another offer is open or after a change. */
     offer: (chatId: string, input: HandoffOfferInput) =>
       http.request<HandoffSource>('POST', url(chatId, 'offer'), input),
-    /** Ties the kept files to the offer Cloud created from them. */
+    /** Ties what was agreed to the offer Cloud created from it. */
     offerSent: (chatId: string, offerId: string) =>
       http.request<HandoffSource>('POST', url(chatId, 'offer/sent'), { offerId }),
     /**
-     * Sends the files over one stream, after `offerSent`. Answers once the stream is open and sends in the background.
+     * After the recipient accepted: makes the chat ready to send as it is now, and lets it rest. It answers `blocked`,
+     * and changes nothing, while something can't travel or the owner hasn't seen it. `check` is what they looked
+     * through and confirmed since. Repeats safely.
+     */
+    prepare: (chatId: string, offerId: string, check?: MoveCheck) =>
+      http.request<HandoffPrepared>('POST', url(chatId, 'offer/prepare'), { offerId, check }),
+    /**
+     * Sends the prepared chat over one stream, after `prepare`. Answers once the stream is open and sends in the background.
      * 409 with a `RelayRefusal` body while the recipient's device has to be confirmed here.
      */
     serve: (chatId: string, offer: Pick<CloudHandoffOffer, 'id' | 'decidedAt'>, grant: Grant) =>
@@ -76,7 +102,7 @@ export function createHandoffSourceApi(http: Http, port: number) {
     /** After Cloud lists the offer as completed: the original becomes read-only. Repeats safely. */
     completed: (chatId: string, offerId: string) =>
       http.request<MoveLink>('POST', url(chatId, 'offer/complete'), { offerId }),
-    /** Drops the kept files of an offer that ended, or with null of one Cloud never created. */
+    /** Forgets an offer that ended, or with null one Cloud never created. A resting chat goes on. */
     release: (chatId: string, offerId: string | null) =>
       http.request<boolean>('POST', url(chatId, 'offer/release'), { offerId }),
   };

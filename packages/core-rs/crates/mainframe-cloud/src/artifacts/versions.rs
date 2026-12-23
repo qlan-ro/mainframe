@@ -198,6 +198,7 @@ pub(crate) fn snapshot(
         bundle: serde_json::from_str(&encoded).map_err(|_| ApiError::internal())?,
         issue_ids,
         comments: discussion::comments(tx, id, n)?,
+        earlier_comments: discussion::earlier(tx, id, n)?,
         reviews: discussion::reviews(tx, access, Some((id, n)))?,
     })
 }
@@ -217,17 +218,4 @@ pub(crate) fn link(
         params![id, n, input.issue_id],
     )?;
     Ok(input)
-}
-
-pub(crate) fn linked(
-    tx: &Transaction<'_>,
-    access: &Access,
-    issue: &str,
-) -> Result<Vec<Version>, ApiError> {
-    issues::get(tx, access, issue)?;
-    let mut stmt = tx.prepare(&format!(
-        "{SELECT} FROM artifact_versions JOIN artifact_issue_links USING(artifact_id, version)
-         WHERE issue_id = ?1 ORDER BY created_at DESC"
-    ))?;
-    Ok(stmt.query_map([issue], read)?.collect::<Result<_, _>>()?)
 }

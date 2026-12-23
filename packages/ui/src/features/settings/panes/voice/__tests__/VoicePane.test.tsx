@@ -145,7 +145,7 @@ it('asks before a worker without a keychain saves a key in a file', async () => 
   studio.refuse['POST /api/credentials/requests'] = 'plaintext_not_accepted';
   await show(STUDIO);
   await askForKey('studio');
-  expect(await screen.findByTestId('plaintext-consent')).toHaveTextContent('Studio has no keychain');
+  expect(await screen.findByTestId('plaintext-consent')).toHaveTextContent('Mainframe has no keychain on Studio');
   studio.refuse = {};
   await userEvent.click(screen.getByRole('button', { name: 'Save in the file' }));
   await screen.findByTestId('voice-key-show-window');
@@ -165,6 +165,22 @@ it('removes a key after asking, and ends the conversation that runs on it', asyn
   expect(writes()).toMatchObject([
     { method: 'DELETE', url: 'http://127.0.0.1:4000/api/voice/key', auth: 'Bearer local-token' },
   ]);
+});
+
+it('says whose key the phone uses, and what it does once a key is gone', async () => {
+  keys = { 'http://127.0.0.1:4000': true, 'https://studio.example': true };
+  await show(STUDIO);
+  expect(screen.getByTestId('voice-keys')).toHaveTextContent(
+    'Your phone uses the key of the worker its chat runs on, or of another paired worker if that one has none.',
+  );
+  for (const [id, text] of [
+    ['studio', 'A phone connected to Studio then uses the key of another paired worker, if there is one.'],
+    ['local', 'A phone that used this key then uses the key of another paired worker, if there is one.'],
+  ]) {
+    await userEvent.click(await screen.findByTestId(`voice-key-${id}-remove`));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(text!);
+    await userEvent.keyboard('{Escape}');
+  }
 });
 
 it.each<[string, () => Response, string]>([

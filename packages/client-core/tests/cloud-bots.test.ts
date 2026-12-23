@@ -2,39 +2,31 @@ import { expect, it } from 'vitest';
 import { CloudError, type CloudRequest } from '../src/api/cloud';
 import { createCloudBotsApi, type NewSharedBot } from '../src/api/cloud-bots';
 
-const review: NewSharedBot = {
+const wanted: NewSharedBot = {
   workerId: 'studio',
-  templateId: 't/1',
-  templateRevision: 2,
   name: ' Shared Designer ',
+  instructions: 'Review contrast.',
+  skills: ['accessibility'],
+  adapterId: 'claude',
+  model: null,
   requestId: 'create',
-  confirmed: true,
 };
 
-it('creates from a reviewed template revision and sends only bot metadata', async () => {
+it('creates a bot from its definition and sends nothing else', async () => {
   const calls: CloudRequest[] = [];
   const api = createCloudBotsApi(async (request) => {
     calls.push(request);
-    return { status: 409, body: { error: 'Review again', code: 'stale_revision' } };
+    return { status: 404, body: { error: 'Choose another worker.', code: 'worker_not_found' } };
   }, 'north/wind');
-  const unreviewed = { ...review, confirmed: false } as unknown as NewSharedBot;
-  expect(() => api.create(unreviewed)).toThrow('Review the template');
-  expect(() => api.create({ ...review, workerId: '/private' })).toThrow('Choose a project worker.');
-  expect(() => api.create({ ...review, templateRevision: 0 })).toThrow('Invalid template revision.');
-  expect(() => api.create({ ...review, name: '/Users/james' })).toThrow('display name');
-  const extra = { ...review, transcript: 'private', instructions: 'private' } as NewSharedBot;
-  await expect(api.create(extra)).rejects.toEqual(new CloudError(409, 'stale_revision', 'Review again'));
+  expect(() => api.create({ ...wanted, workerId: '/private' })).toThrow('Choose a project worker.');
+  expect(() => api.create({ ...wanted, name: '/Users/james' })).toThrow('display name');
+  const extra = { ...wanted, transcript: 'private' } as NewSharedBot;
+  await expect(api.create(extra)).rejects.toEqual(new CloudError(404, 'worker_not_found', 'Choose another worker.'));
   expect(calls).toEqual([
     {
       path: '/v1/projects/north%2Fwind/shared-bots',
       method: 'POST',
-      body: {
-        workerId: 'studio',
-        templateId: 't/1',
-        templateRevision: 2,
-        name: 'Shared Designer',
-        requestId: 'create',
-      },
+      body: { ...wanted, name: 'Shared Designer' },
     },
   ]);
 });

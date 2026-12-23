@@ -49,13 +49,13 @@ pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiErro
     })
 }
 
-/// Every row, or why the conversation cannot move as it is. Never a part of it.
 /// The move answers it, so its "Nothing has moved" is no longer true.
 fn is_move_suggestion(row: &Row) -> bool {
     let tool = row.text.split_whitespace().next();
     row.role == ForkRole::Tool && tool.is_some_and(|name| name.ends_with(MOVE_SUGGESTION))
 }
 
+/// Every row, or why the conversation cannot move as it is. Never a part of it.
 fn completed(messages: &[ChatMessage], exchanges: &[Exchange]) -> Result<Vec<ForkRow>, ApiError> {
     let projection = project_rows(messages, false);
     let last = projection.rows.last();
@@ -71,14 +71,7 @@ fn completed(messages: &[ChatMessage], exchanges: &[Exchange]) -> Result<Vec<For
     }
     let mut kept = projection.rows;
     kept.retain(|row| !is_move_suggestion(row));
-    let rows: Vec<ForkRow> = weave(kept, messages, exchanges)
-        .into_iter()
-        .map(|(role, text)| ForkRow {
-            role,
-            text,
-            complete: true,
-        })
-        .collect();
+    let rows = weave(kept, messages, exchanges);
     let bytes = serde_json::to_vec(&rows)
         .map_err(|_| conflict("Couldn’t read this conversation."))?
         .len();

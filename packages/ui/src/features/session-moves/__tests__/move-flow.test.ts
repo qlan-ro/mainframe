@@ -13,7 +13,19 @@ const manifest = { fingerprint: 'fp-1' } as MoveReview['git']['manifest'];
 const empty = { total: 0, items: [] };
 const review: MoveReview = {
   updatedAt: 't1',
-  git: { manifest, commits: empty, staged: empty, unstaged: empty, ignored: empty, branch: 'main', payloadBytes: 1024 },
+  shared: false,
+  losses: [],
+  scheduled: [],
+  git: {
+    manifest,
+    commits: empty,
+    staged: empty,
+    unstaged: empty,
+    ignored: empty,
+    secrets: empty,
+    branch: 'main',
+    payloadBytes: 1024,
+  },
 };
 const advert = { objectFormat: 'sha1', tips: [] };
 const conversation = { title: 'T', adapterId: 'claude', updatedAt: 't1', rows };

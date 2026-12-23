@@ -40,7 +40,7 @@ _Spec: `session-panel.spec.ts` — the sizing and what each section shows._
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
 | SP1 | Two display modes | P0 | chat active | session-panel-toggle, session-panel-root, session-panel, session-panel-overlay | beside the transcript where it fits, else floating over it; Escape or a press outside dismisses the floating one |
-| SP6 | Launch section | P1 | ≥1 launch config | session-panel-launch-row-${…}, session-panel-launch-spinner-${…} | lists every config with a start glyph, no live rows when nothing is running |
+| SP6 | Launch section | P1 | ≥1 launch config | session-panel-launch-row-${…}, session-panel-launch-spinner-${…} | lists every config with a start glyph, no live rows when nothing is running; a live row opens its console and has its own Stop |
 | SP8 | Plan section collapse | P1 | todos exist on the session | session-panel-plan, session-panel-plan-toggle, session-panel-plan-step-${…} | section is hidden until todos exist; expanding reveals steps with the in-progress one showing its `activeForm`; collapsing hides steps but keeps the header and progress bar |
 | SP10 | Attachment tiles | P1 | ≥1 attachment | session-panel-attachment-${…}, session-panel-attachment-grid | image tiles open the lightbox; non-image tiles do not |
 
@@ -139,7 +139,7 @@ _Specs: `chat.spec.ts`, `title-bar.spec.ts`, `transcript.spec.ts`, `transcript-w
 | CH8 | Scroll to bottom | P1 | scrolled up in a long thread | chat-scroll-to-bottom | appears on scroll-up, returns to the tail on click |
 | CH9 | Compaction pill | P2 | a compaction event occurred | chat-compaction-pill | system message renders the pill after compaction |
 | CH10 | Degraded chat | P1 | chat's worktree/project root is gone | chat-degraded-card, chat-degraded-continue, chat-degraded-recreate-worktree, chat-degraded-delete | recovery card replaces the composer; distinct actions for continuing without the worktree, recreating it, or deleting the chat |
-| CH11 | Finished work folds | P0 | a turn with tool calls | chat-work-toggle-${…}, chat-step-group-${…}, chat-step-repeat-${…} | a finished turn folds into "Worked for Ns"; calls in a row fold into one row, repeats of one MCP tool into another; a run opens on the failure its work ended on |
+| CH11 | Finished work folds | P0 | a turn with tool calls | chat-work-toggle-${…}, chat-step-group-${…}, chat-step-repeat-${…} | a finished turn folds into "Worked for Ns"; calls in a row fold into one row, repeats of one MCP tool into another; a run opens on the failure its work ended on, and the last turn of the chat stays open on it |
 | CH12 | Bash row | P0 | Bash tool call | `[data-tool="Bash"]`, chat-bash-output | closed by default, titled by the call's description; opening it shows coloured output |
 | CH13 | Edit row | P0 | Edit tool call | `[data-tool="Edit"]` | shows how many lines changed; the diff opens in the workspace |
 | CH14 | Sub-agent row | P0 | `Task`/`Agent` tool | `[data-tool="Task"]` | closed by default; its own calls are rows inside it |
@@ -178,10 +178,11 @@ _Specs: `editor.spec.ts`, `editor-diff.spec.ts`, `editor-comments-review.spec.ts
 | ED2 | Reveal in tree | P1 | diff tab ready | diff-reveal | `DiffHeader` always receives a `filePath`, so the button mounts as soon as the tab is ready, not after an async resolve |
 | ED3 | Disk-change banner | P0 | dirty editor file, `file:changed` event | editor-tab-disk-conflict, editor-tab-reload, editor-tab-keep-mine | reload discards local edits; keep-mine preserves them; a non-dirty file reloads silently with no banner |
 | ED4 | Save-error banner | P1 | save fails | editor-tab-save-error | persists until the next successful save or the tab closes |
-| ED5 | Inline comment lifecycle | P0 | editor with `onLineComment`, gutter line clicked | editor-comment-widget, editor-comment-widget-save | Cancel and Escape both close without saving, but the typed text is **not** discarded — there is no separate draft buffer, so reopening the same anchor shows the same unsaved text |
+| ED5 | Inline comment lifecycle | P0 | editor with `onLineComment`, gutter line clicked | editor-comment-widget, editor-comment-widget-save | Cancel and Escape both close without saving, but the typed text is **not** discarded — there is no separate draft buffer, so reopening the same anchor shows the same unsaved text. Closing a blank note removes it |
 | ED6 | Submit review (batch) | P1 | ≥1 comment with text | editor-submit-review-btn | shows the total comment count; disabled while every comment is empty; submitting clears the gutter and posts a `ReviewCommentCard` to the chat |
-| ED7 | Right-click on a gutter line | P1 | editor with an LSP language mapping | editor-context-menu-copy, editor-context-menu-copy-ref, editor-context-menu-add-context, editor-context-menu-quote-ref | Copy Reference writes `path:line (word)`; Add Agent Context adds the selected lines (or the cursor's) to the message as a code annotation, with a note; Quote Reference quotes `path:line (word)` in it; Go to Definition / Find All References are disabled for file types with no LSP mapping |
+| ED7 | Right-click on a gutter line | P1 | editor with an LSP language mapping | editor-context-menu-copy, editor-context-menu-copy-ref, editor-context-menu-add-context, editor-context-menu-quote-ref | Copy reference writes `path:line (word)`; Add agent context adds the selected lines (or the cursor's) to the message as a code annotation, with a note; Quote reference quotes `path:line (word)` in it; Go to definition / Find all references are disabled for file types with no LSP mapping |
 | ED8 | Review modal — scope switch | P0 | review modal open | review-scope-${…} | Uncommitted / Branch / Session scopes swap the comparison line and file set independently; Session scope under the mock CLI lists no files and reports no totals |
+| ED11 | Review modal — notes | P0 | review modal open, file selected | editor-comment-widget-save, editor-submit-review-btn, review-notes-apart | notes stay on their lines when the modal closes; one message carries them all; a failed send keeps them; a note whose line changed or is gone is listed above the bar |
 | ED9 | Review modal — commit | P0 | review modal open, Uncommitted scope | review-commit-input, review-commit-submit, review-commit-suggestion-${…}, review-commit-unviewed-warning | submit disabled until a message is entered; a suggestion chip prefixes the message; unviewed files are flagged before commit; committing stages and commits every changed file |
 | ED10 | Review modal — viewed toggle | P1 | file selected | review-viewed-toggle, review-viewed-counter | marks the file viewed and advances the header progress counter |
 
@@ -197,7 +198,7 @@ now `git-*`._
 | GB3 | New branch (quick action) | P0 | popover open | git-new-branch-dialog, git-new-branch-name, git-new-branch-create | creates, checks out, and refreshes the toolbar chip in one flow |
 | GB4 | Branch row flyout — checkout | P0 | row flyout open | git-submenu | switches the worktree's current branch |
 | GB5 | Branch row flyout — merge / rebase | P1 | row flyout open | git-submenu | merge fast-forwards a clean ancestor branch; a conflicting merge routes to the conflict dialog instead |
-| GB6 | Conflict view | P1 | merge/rebase/pull produced a conflict | git-conflict-view, git-conflict-abort | abort recovers from the conflict dialog |
+| GB6 | Conflict view | P1 | merge/rebase/pull produced a conflict | git-conflict-view, git-conflict-ask-agent, git-conflict-abort | Ask agent to resolve fills the composer and closes the dialog; abort recovers from it |
 | GB7 | Rename | P1 | row flyout → Rename… | git-rename-view, git-rename-input, git-rename-submit | "Rename…" hands off from the flyout to a dedicated dialog rather than inline-editing the row |
 | GB8 | Delete (not-yet-merged) | P1 | row flyout → Delete | — | two-step confirm before a force-delete |
 | GB9 | Pull / push / fetch / update-all | P1 | popover open | git-fetch, git-push-current, git-update-all | pull fast-forwards from the bare remote; push sends a local-only commit; quick actions (fetch/update-all/push-current) complete without error against the bare remote fixture |
@@ -236,7 +237,7 @@ describe flows are **gaps**._
 | AU2 | Library list | P0 | Automations open | automations-library, automations-sidebar-row-${…}, automations-sidebar-new | loading, error with retry, and the list are told apart by the child test id |
 | AU3 | Turn on or off, run, edit | P1 | ≥1 automation | automations-details-toggle, automations-details-run, automations-details-edit | turning one on or off does not open the editor |
 | AU4 | Describe (build-from-prompt) | P1 | library empty, "Build" clicked from the blank state | automations-describe-input, automations-describe-open-editor, automations-describe-retry | reachable only from the empty-library `BlankState`; "Open editor" hands the drafted definition to the step editor |
-| AU5 | Step editor | P0 | editor target set | automations-editor-name, automations-editor-save, automations-step-${…}, automations-step-config-${…} | steps are reorderable (`automations-step-grip-${…}`); `automations-editor-issues` surfaces validation problems inline rather than blocking save silently |
+| AU5 | Step editor | P0 | editor target set | automations-editor-name, automations-editor-save, automations-step-${…}, automations-step-config-${…} | steps are reorderable (`automations-step-grip-${…}`); `automations-editor-issues` lists what is missing, and `automations-editor-issue-${…}` opens that card and focuses its empty part |
 | AU6 | Trigger / condition builder | P1 | editor open | automations-trigger-${…}, automations-if-add-condition-${…}, automations-if-match-all, automations-if-match-any | match-all vs. match-any is a per-branch toggle, not global to the automation |
 | AU7 | Run view | P0 | a run id is active | automations-run-timeline, automations-run-again, automations-run-cancel | timeline renders step-by-step; "Run again" re-invokes with the same inputs; cancel is only available while the run is in-flight |
 | AU8 | Run — interactive step forms | P1 | a step needs input mid-run | automations-run-step-${…}-form | the ⋯ menu says how many wait |
@@ -269,8 +270,9 @@ other workers are stubbed or mirror it at another address._
 |---|------|-----|---------------|--------------|---------------|
 | D1 | Workers list | P0 | app running | sidebar-account, settings-nav-account, worker-row-${…} | this computer is always listed, with its connection |
 | D2 | Add a worker — address to pairing | P0 | workers open | worker-add, daemon-add-url, daemon-add-verify, daemon-add-device | back returns without pairing; an address that does not answer says so and can be retried |
-| D3 | Complete pairing | P0 | address verified | daemon-pair-code | the new worker is listed and shown |
-| D4 | Worker drops | P0 | shown worker unreachable | daemon-unreachable, daemon-unreachable-switchlocal | switching to this computer recovers |
+| D3 | Complete pairing | P0 | address verified | daemon-pair-code | the new worker is listed; the app stays on the worker it was on |
+| D6 | Switch worker | P0 | ≥1 added worker | settings-worker | on every settings page about one worker; Settings stays open |
+| D4 | Worker drops | P0 | worker in use unreachable | daemon-unreachable, daemon-unreachable-switchlocal | covers its session alone; switching to this computer recovers |
 | D5 | Rename or remove | P1 | ≥1 added worker | worker-row-${…}-menu, worker-row-${…}-rename, worker-row-${…}-remove, daemon-dialog-confirm | removing asks first |
 
 ## Settings, skills & tour
@@ -289,7 +291,7 @@ are browsed in the session panel's Skills section._
 | SE7 | Remote Access — named tunnel | P0 | Remote Access tab, no config | named-tunnel-token-input, named-tunnel-url-input, named-tunnel-save | Save disabled until both fields are filled |
 | SE8 | Remote Access — quick tunnel | P1 | no named config | quick-tunnel-toggle | present and enabled; starting it is out of scope for a mocked-CLI spec |
 | SE9 | Remote Access — pairing | P1 | tunnel ready | pairing-generate-code, pairing-code-copy | 5-minute countdown, gated on tunnel verification |
-| SE10 | Hide the sidebar | P1 | app running | sidebar-collapse, show-sidebar-button | ⌘B toggles from anywhere, as does the palette's Toggle Sidebar |
+| SE10 | Hide the sidebar | P1 | app running | sidebar-collapse, show-sidebar-button | ⌘B toggles from anywhere, as does the palette's Toggle sidebar |
 | SE11 | Tasks, Automations, Setup Advisor | P0 | app running | sidebar-action-tasks, title-bar-more, title-bar-more-automations, title-bar-more-advisor | each takes over the sidebar until Back |
 | SK1 | Skills in Context | P1 | session panel open | session-panel-skill-${…}, session-panel-skills-manage | the only place that lists a session's skills |
 | TR1 | Tour steps | P1 | first launch, a project and no sessions | tour-overlay, tour-spotlight, tour-next-btn, tour-back-btn, tour-skip-btn, tour-step-dot-${…} | driven by its buttons only; nine steps, each around a `[data-tut]` element, and a step whose element is not on screen is not counted |

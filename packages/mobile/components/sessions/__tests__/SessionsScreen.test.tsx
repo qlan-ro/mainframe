@@ -8,6 +8,7 @@ const { getProjects, getChats } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../lib/api', () => ({ getProjects, getChats }));
+vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => [] }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/archive-session', () => ({ archiveSessionWithConfirm: vi.fn() }));
 vi.mock('../../../store/servers', () => ({

@@ -35,6 +35,8 @@ export function RetryBody({ step, onChange, tokens, catalog, issues, depth }: Re
         <span className="text-xs font-medium text-muted-foreground">Try up to</span>
         <Input
           data-testid={`automations-retry-attempts-${step.id}`}
+          aria-label="Attempts"
+          aria-required
           type="number"
           min={1}
           max={500}
@@ -66,6 +68,7 @@ export function RetryBody({ step, onChange, tokens, catalog, issues, depth }: Re
         catalog={catalog}
         issues={issues}
         depth={depth + 1}
+        needsStep
         testId={`automations-retry-recipe-${step.id}`}
       />
     </div>

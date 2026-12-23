@@ -12,7 +12,7 @@ type Git = MoveReview['git'];
 
 const MB = 1024 * 1024;
 const LIMIT = `The limit is ${MAX_MOVE_BYTES / MB} MB.`;
-const PUSH = 'Commit and push the branch, then hand off again.';
+const PUSH = 'Commit and push the branch, then try again.';
 
 export function sizeText(bytes: number): string {
   if (bytes < MB) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -36,6 +36,8 @@ const REFUSALS: Record<string, Problem> = {
   },
 };
 
+const NAMES_ITS_ENTRY = new Set(['move_symlink', 'move_submodule']);
+
 /** fetch reports a lost connection as a TypeError in the browser's words. */
 const UNREACHED: Problem = {
   title: 'Couldn’t connect',
@@ -48,10 +50,19 @@ export class ExplainedError extends Error {
   }
 }
 
+/** Adds the path in the worker's words, "Unsupported entry <path>: …", so the person can find it. */
+export function refusalProblem(code: string | null | undefined, message: string): Problem {
+  const known = code ? REFUSALS[code] : undefined;
+  if (!code || !known) return { title: message, detail: '' };
+  const path = NAMES_ITS_ENTRY.has(code) && /^Unsupported entry (.+): /.exec(message)?.[1];
+  return path ? { ...known, title: `${known.title}: ${path}` } : known;
+}
+
 export function describeProblem(error: unknown): Problem {
   if (error instanceof ExplainedError) return error.problem;
-  const known = error instanceof ApiRequestError && error.code ? REFUSALS[error.code] : undefined;
-  if (known) return known;
+  if (error instanceof ApiRequestError && error.code && REFUSALS[error.code]) {
+    return refusalProblem(error.code, error.message);
+  }
   if (error instanceof TypeError) return UNREACHED;
   const message = error instanceof Error ? error.message : '';
   return { title: message || 'Something went wrong. Try again.', detail: '' };
@@ -64,7 +75,7 @@ export function sizeProblem(git: Git): Problem | undefined {
 
 /** The files the worker found that would travel and look like secrets, or undefined without any. */
 export function secretFiles({ secrets }: Git): string | undefined {
-  if (!secrets?.total) return undefined;
+  if (!secrets.total) return undefined;
   const more = secrets.total - secrets.items.length;
   return secrets.items.join(', ') + (more > 0 ? ` and ${more} more` : '');
 }
@@ -72,5 +83,5 @@ export function secretFiles({ secrets }: Git): string | undefined {
 /** Ignoring keeps a file here only while it is new and nowhere in the index or the commits. */
 export function ignoringKeeps({ secrets, unstaged }: Git): boolean {
   const added = new Set(unstaged.items.filter(({ kind }) => kind === 'added').map(({ path }) => path));
-  return !!secrets && secrets.items.length === secrets.total && secrets.items.every((path) => added.has(path));
+  return secrets.items.length === secrets.total && secrets.items.every((path) => added.has(path));
 }

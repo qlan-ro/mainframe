@@ -1,7 +1,6 @@
 use super::*;
 use crate::chat_test_support::LiveStub;
 use rand::Rng as _;
-use reqwest::StatusCode;
 use std::sync::Arc;
 
 /// Replaces the destination's provider with one whose messages a test can read.
@@ -12,30 +11,8 @@ fn listen(dest: &RouteClient) -> Arc<LiveStub> {
     live
 }
 
-async fn download(pair: &Pair) -> Vec<u8> {
-    let route = format!("POST {}/export-stream", pair.origin);
-    let request = pair.source.request(&route).body(pair.check.to_string());
-    let response = request
-        .header("accept-encoding", "gzip, br")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert!(response.headers().get("content-encoding").is_none());
-    let length = response.content_length().unwrap();
-    let bytes = response.bytes().await.unwrap().to_vec();
-    assert_eq!(bytes.len() as u64, length);
-    bytes
-}
-
-async fn upload(pair: &Pair, bytes: Vec<u8>) -> (StatusCode, Value) {
-    let route = format!("PUT {}/{MOVE_ID}/bundle", pair.target);
-    crate::routes::route_test_support::answer(pair.dest.request(&route).body(bytes)).await
-}
-
 fn metadata(pair: &Pair) -> Value {
     let mut staged = pair.staged.clone();
-    staged.as_object_mut().unwrap().remove("bundle");
     staged["branch"] = json!("feat/review");
     staged["nextStep"] = json!("Run the tests");
     staged
@@ -89,6 +66,51 @@ async fn a_large_move_streams_and_every_step_can_be_retried() {
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert!(sent[0].1.contains("Run the tests"));
     assert!(std::fs::read(pair.moved().join("large.dat")).unwrap() == large);
+}
+
+#[tokio::test]
+async fn a_moved_chat_says_where_it_came_from_and_shows_its_steps() {
+    let worker = json!({"worker":"worker:abc","branch":"feat/review-2"});
+    let person = json!({"person":"Olivia"});
+    for (from, staged_with, opened_with) in [
+        (&worker, json!({"source":"worker:abc"}), json!({})),
+        (&person, json!({}), json!({"person":"Olivia"})),
+    ] {
+        let pair = Pair::start().await;
+        if from["branch"].is_string() {
+            git(&pair.server, &["branch", "feat/review"]);
+        }
+        listen(&pair.dest);
+        upload(&pair, download(&pair).await).await;
+        let mut staged = merged(metadata(&pair), staged_with);
+        staged["rows"] = json!([
+            {"role":"user","text":"Review the update","complete":true},
+            {"role":"tool","text":"Edit\n1 line changed","complete":true},
+            {"role":"assistant","text":"All clear","complete":true}
+        ]);
+        let stage = format!("POST {}/stage", pair.target);
+        let receipt = merged(pair.dest.data(&stage, &staged).await, opened_with);
+        let activate = format!("POST {}/activate", pair.target);
+        let chat = pair.dest.data(&activate, &receipt).await;
+        let read = format!("GET /api/chats/{}/messages", chat["id"].as_str().unwrap());
+        let history = pair.dest.data(&read, "").await.to_string();
+        let moved = merged(
+            json!({"commits":1,"files":["file.txt"],"fileCount":1}),
+            from.clone(),
+        );
+        assert!(history.contains(&format!("\"moved\":{moved}")), "{history}");
+        assert!(
+            history.contains(r#""input":{"tool":"Edit"},"name":"imported_step""#),
+            "{history}"
+        );
+        assert!(history.contains("1 line changed"), "{history}");
+    }
+}
+
+fn merged(mut into: Value, more: Value) -> Value {
+    let more = more.as_object().unwrap().clone();
+    into.as_object_mut().unwrap().extend(more);
+    into
 }
 
 #[tokio::test]

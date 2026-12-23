@@ -1,20 +1,19 @@
-import { useMemo } from 'react';
 import { EyeIcon } from 'lucide-react';
-import { AssistantRuntimeProvider, useExternalStoreRuntime } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
-import { BotThreadName } from '../chat/messages/bot-thread-context';
 import { TranscriptQuoteContext } from '../chat/messages/use-quote-message';
-import { TranscriptThread } from '../chat/thread/TranscriptThread';
-import { toAuiMessages, type StoreMessage } from '../chat/view-model/aui-bridge';
+import { StopButton, StopShortcut } from '../chat/composer/send/StopButton';
 import { BotComposer } from './BotComposer';
-import { botMessages } from './bot-messages';
+import { BotRequest } from './BotRequest';
+import { BotRows } from './BotRows';
+import { BotStopped } from './BotStopped';
 import { quoteInDraft } from './drafts';
-import { RunControls } from './RunControls';
+import { useBotStop } from './use-bot-stop';
 import { SharedBotChatProvider, useSharedBotChat, type SharedBotChat } from './shared-bot-chat';
 
 /** Instead of the message box, in a chat the reader can't write in. */
 function ReadAlong() {
-  const { bot, mine, starter, ask } = useSharedBotChat();
+  const { bot, session, mine, starter, stop, ask } = useSharedBotChat();
+  const run = useBotStop(mine && Boolean(session?.running), stop);
   const asked = mine
     ? `You asked ${bot.name} this from a session.`
     : `${starter}’s chat with ${bot.name}. You can read along.`;
@@ -32,51 +31,61 @@ function ReadAlong() {
           <span className="truncate">Ask {bot.name}</span>
         </Button>
       )}
+      {run.running && (
+        <>
+          <StopShortcut stop={run} />
+          <StopButton stop={run} testId="shared-bot-stop" />
+        </>
+      )}
     </div>
+  );
+}
+
+/** What the run waits for, above the message box. */
+function Waiting() {
+  const { session, mine, starter, review, decide } = useSharedBotChat();
+  if (!session?.waiting && !session?.permission) return null;
+  if (mine && session.permission)
+    return <BotRequest key={session.permission.id} ask={session.permission} review={review} decide={decide} />;
+  return (
+    <p role="status" className="mb-2 text-meta text-muted-foreground" data-testid="shared-bot-waiting">
+      {mine
+        ? 'The bot is waiting for an answer that can’t be given here. You can stop the run.'
+        : `Waiting for ${starter} to answer a request from the bot.`}
+    </p>
   );
 }
 
 function SharedBotFooter() {
-  const { bot, session, mine, starter, draft, voice, send, stop, decide, review } = useSharedBotChat();
+  const { bot, session, mine, readers, draft, voice, send, stop } = useSharedBotChat();
   const writable = !bot.removedAt && (!session || (session.kind === 'direct' && mine));
   return (
-    <div className="grid min-h-0 grid-cols-1 gap-2 overflow-y-auto">
-      {session && (
-        <RunControls session={session} initiator={mine} starter={starter} stop={stop} decide={decide} review={review} />
-      )}
-      {writable ? (
-        <BotComposer
-          draft={draft}
-          botName={bot.name}
-          audience={
-            bot.audience === 'selected'
-              ? `Only the people the owner chose for ${bot.name}`
-              : `Everyone with access to ${bot.workerName}`
-          }
-          busy={Boolean(session?.running)}
-          send={send}
-          voice={voice}
-        />
-      ) : (
-        <ReadAlong />
-      )}
-    </div>
+    <>
+      <BotStopped session={session} />
+      <Waiting />
+      <div className="min-h-0 overflow-y-auto">
+        {writable ? (
+          <BotComposer
+            draft={draft}
+            botName={bot.name}
+            readers={readers}
+            busy={Boolean(session?.running)}
+            send={send}
+            stop={stop}
+            voice={voice}
+          />
+        ) : (
+          <ReadAlong />
+        )}
+      </div>
+    </>
   );
 }
-
-const ignoreNew = async () => undefined;
 
 /** A shared bot's conversation in the app's own transcript, over the rows its worker sends. */
 export function SharedBotThread({ chat }: { chat: SharedBotChat }) {
   const { bot, session, draft, ask } = chat;
-  const messages = useMemo(() => (session ? toAuiMessages(botMessages(session)) : []), [session]);
   const threadId = session?.id ?? `shared-bot:${bot.id}`;
-  const runtime = useExternalStoreRuntime<StoreMessage>({
-    messages,
-    isRunning: Boolean(session?.running),
-    onNew: ignoreNew,
-    adapters: { threadList: { threadId } },
-  });
   // A quote goes to the reader's own message box, which another member's chat doesn't show.
   const quote = (text: string) => {
     quoteInDraft(draft, text);
@@ -84,20 +93,9 @@ export function SharedBotThread({ chat }: { chat: SharedBotChat }) {
   };
   return (
     <SharedBotChatProvider value={chat}>
-      <AssistantRuntimeProvider runtime={runtime}>
-        <BotThreadName value={bot.name}>
-          <TranscriptQuoteContext.Provider value={quote}>
-            <TranscriptThread
-              composer={SharedBotFooter}
-              emptyState={
-                <p className="py-6 text-center text-body text-muted-foreground" data-testid="shared-bot-empty">
-                  This is your own chat with {bot.name}. Others with access can read it.
-                </p>
-              }
-            />
-          </TranscriptQuoteContext.Provider>
-        </BotThreadName>
-      </AssistantRuntimeProvider>
+      <TranscriptQuoteContext.Provider value={quote}>
+        <BotRows name={bot.name} threadId={threadId} session={session} footer={SharedBotFooter} />
+      </TranscriptQuoteContext.Provider>
     </SharedBotChatProvider>
   );
 }

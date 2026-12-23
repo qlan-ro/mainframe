@@ -12,6 +12,7 @@ import {
   MessageCircleMore,
   MonitorSmartphone,
   Zap,
+  UsersIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
@@ -27,6 +28,7 @@ import { useRunProject } from './use-run-project';
 
 const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   session: MessageCircleMore,
+  bot: UsersIcon,
   automation: Zap,
   proposal: BotMessageSquare,
   credential: KeyRound,
@@ -37,6 +39,7 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   offer: ArrowRightLeft,
   taken: ArrowRightLeft,
   device: MonitorSmartphone,
+  held: ArrowRightLeft,
   conflict: FileClock,
   assigned: CircleUserRound,
   invitation: Link,

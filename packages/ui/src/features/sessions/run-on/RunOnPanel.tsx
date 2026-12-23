@@ -59,9 +59,9 @@ function Body({ view, threadId, back }: BodyProps) {
         <>
           <Location project={state.project} path={state.path} checkout={state.checkout} />
           <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
-          <ul data-testid="run-on-differences" className="list-disc pl-5 text-warning">
+          <ul data-testid="run-on-differences" className="list-disc pl-5 text-muted-foreground">
             {state.comparison.differences.map((d) => (
-              <li key={d.message} data-diff-kind={d.kind}>
+              <li key={d.message} data-diff-kind={d.kind} className={d.staysBehind ? 'text-warning' : undefined}>
                 {d.message}
               </li>
             ))}
@@ -78,7 +78,9 @@ function Body({ view, threadId, back }: BodyProps) {
       return (
         <>
           <Location project={state.project} path={state.path} checkout={state.checkout} />
-          <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
+          {!view.handoff.origin.project?.folderless && (
+            <RevisionSummary view={view} workerCheckout={state.checkout} comparison={state.comparison} />
+          )}
           {threadId != null && <RunOnInputs view={view} threadId={threadId} />}
           {back && <Actions>{back}</Actions>}
         </>
@@ -88,7 +90,12 @@ function Body({ view, threadId, back }: BodyProps) {
 
 function heading({ state, workerLabel, handoff }: RunOnArrivalView): string {
   const name = handoff.origin.project?.name;
-  if (state.kind === 'choose') return `Which project on ${workerLabel} is ${name}?`;
+  if (state.kind === 'choose') {
+    if (state.empty) return `${name} has no code on ${workerLabel} yet`;
+    return state.projects.length === 0
+      ? `${name} isn’t on ${workerLabel} yet`
+      : `Which project on ${workerLabel} is ${name}?`;
+  }
   if (state.kind === 'confirm-checkout') return `${workerLabel} may not have what ${handoff.origin.worker.label} has`;
   return `Runs on ${workerLabel}`;
 }

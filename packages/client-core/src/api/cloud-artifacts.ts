@@ -1,4 +1,5 @@
 import { cloudRequester, type CloudTransport } from './cloud';
+import { cloudId } from './cloud-path';
 
 export type CloudArtifactFolder = { id: string; projectId: string; name: string };
 export type CloudArtifactBundle = {
@@ -37,6 +38,8 @@ export type CloudArtifactSnapshot = {
   bundle: CloudArtifactBundle;
   issueIds: string[];
   comments: CloudArtifactComment[];
+  /** Versions before this one that have comments, newest first. An older Cloud leaves it out. */
+  earlierComments?: { version: number; count: number }[];
   reviews: CloudArtifactReview[];
 };
 
@@ -54,10 +57,8 @@ type Search = { q?: string; folderId?: string; archived?: boolean };
 type Edit = Partial<Pick<CloudArtifact, 'title' | 'folderId' | 'archived'>>;
 type ReviewRequest = { reviewerId: string; requestId: string; note?: string };
 
-function key(id: string) {
-  if (!id || id === '.' || id === '..') throw new Error('Missing or invalid Cloud ID.');
-  return encodeURIComponent(id);
-}
+/** A bundle can be 16 MB. */
+const BUNDLE_WAIT_MS = 60_000;
 
 function search({ q, folderId, archived }: Search) {
   const params = [];
@@ -84,14 +85,15 @@ function publication(input: CloudPublication) {
 
 export function createCloudArtifactsApi(transport: CloudTransport, projectId: string) {
   const request = cloudRequester(transport);
-  const project = `/v1/projects/${key(projectId)}`;
+  const project = `/v1/projects/${cloudId(projectId)}`;
   const library = `${project}/artifacts`;
   const folders = `${project}/artifact-folders`;
-  const artifact = (id: string) => `${library}/${key(id)}`;
+  const artifact = (id: string) => `${library}/${cloudId(id)}`;
   const fixed = ({ artifactId, version }: VersionRef) => {
     if (!Number.isSafeInteger(version) || version < 1) throw new Error('Invalid artifact version.');
     return `${artifact(artifactId)}/versions/${version}`;
   };
+  const bundle = (path: string) => request<CloudArtifactSnapshot>(path, 'GET', undefined, BUNDLE_WAIT_MS);
   return {
     folders: () => request<CloudArtifactFolder[]>(folders),
     createFolder: (name: string) => request<CloudArtifactFolder>(folders, 'POST', { name }),
@@ -99,23 +101,22 @@ export function createCloudArtifactsApi(transport: CloudTransport, projectId: st
     publish: (input: CloudPublication) => request<CloudArtifactVersion>(library, 'POST', publication(input)),
     update: (id: string, { title, folderId, archived }: Edit) =>
       request<CloudArtifact>(artifact(id), 'PATCH', { title, folderId, archived }),
-    latest: (id: string) => request<CloudArtifactSnapshot>(artifact(id)),
+    latest: (id: string) => bundle(artifact(id)),
     history: (id: string) => request<CloudArtifactVersion[]>(`${artifact(id)}/versions`),
-    version: (ref: VersionRef) => request<CloudArtifactSnapshot>(fixed(ref)),
-    linked: (issueId: string) => request<CloudArtifactVersion[]>(`${library}/linked/${key(issueId)}`),
+    version: (ref: VersionRef) => bundle(fixed(ref)),
     link: (ref: VersionRef, issueId: string) =>
       request<{ issueId: string }>(`${fixed(ref)}/issues`, 'POST', { issueId }),
     comment: (ref: VersionRef, body: string, requestId: string) =>
       request<CloudArtifactComment>(`${fixed(ref)}/comments`, 'POST', { body, requestId }),
     resolve: (ref: VersionRef, id: string) =>
-      request<CloudArtifactComment>(`${fixed(ref)}/comments/${key(id)}/resolve`, 'POST'),
+      request<CloudArtifactComment>(`${fixed(ref)}/comments/${cloudId(id)}/resolve`, 'POST'),
     reopen: (ref: VersionRef, id: string) =>
-      request<CloudArtifactComment>(`${fixed(ref)}/comments/${key(id)}/reopen`, 'POST'),
+      request<CloudArtifactComment>(`${fixed(ref)}/comments/${cloudId(id)}/reopen`, 'POST'),
     reviews: () => request<CloudArtifactReview[]>(`${library}/reviews`),
     requestReview: (ref: VersionRef, { reviewerId, requestId, note }: ReviewRequest) =>
       request<CloudArtifactReview>(`${fixed(ref)}/reviews`, 'POST', { reviewerId, requestId, note }),
     markReviewed: (ref: VersionRef, id: string) =>
-      request<CloudArtifactReview>(`${fixed(ref)}/reviews/${key(id)}/complete`, 'POST'),
+      request<CloudArtifactReview>(`${fixed(ref)}/reviews/${cloudId(id)}/complete`, 'POST'),
   };
 }
 

@@ -152,11 +152,12 @@ describe('DaemonOverlays', () => {
     expect(connectWorker).toHaveBeenCalledWith('s1');
   });
 
-  it('shows the needs-repair panel and opens RepairSheet on Re-pair', () => {
+  it('shows the needs-repair panel and opens RepairSheet on Pair again', () => {
     useServersStore.setState({ status: { s1: 'needs-repair', s2: 'unreachable' } });
     const { getByTestId, queryByTestId } = render(<DaemonOverlays />);
     expect(getByTestId('daemon-overlays-needs-repair')).toBeTruthy();
     expect(queryByTestId('repair-sheet')).toBeNull();
+    expect(getByTestId('daemon-overlays-repair').textContent).toBe('Pair again');
     fireEvent.click(getByTestId('daemon-overlays-repair'));
     expect(getByTestId('repair-sheet')).toBeTruthy();
   });
@@ -173,7 +174,7 @@ describe('DaemonOverlays', () => {
     dismiss.mockRestore();
   });
 
-  it('opens the DaemonSheet switcher from Switch Worker', () => {
+  it('opens the DaemonSheet switcher from Switch worker', () => {
     useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
     const { getByTestId, queryByTestId } = render(<DaemonOverlays />);
     expect(queryByTestId('daemon-sheet')).toBeNull();

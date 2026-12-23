@@ -58,7 +58,7 @@ export function ConsultScope({ conversation, children }: { conversation: string;
   const off = !projectId || (!isHome && mentions.length === 0);
   const consults = useConsults(port, home, { off: off || draft, isHome });
   const { ask, show, showRow, started } = useAsk(home, session, consults.add);
-  const local = useLocalConsult({ projectId, bots: all, conversation, coordinator: coordinator?.name });
+  const local = useLocalConsult({ projectId, bots: all, conversation });
   const build = useMacBuild(threadId);
 
   async function consult(botId: string, question: string, attached?: ConsultDraft, file?: FileReference) {

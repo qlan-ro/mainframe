@@ -1,8 +1,9 @@
 //! `GitService`: the git operations the daemon exposes, built on `exec_git`
 //! and the `git_parse` parsers. Mutating operations hold the per-project lock.
 //!
-//! Every user-supplied ref or name follows `--end-of-options`, so a value such
-//! as `--upload-pack=<cmd>` reaches git as a ref, never as an option.
+//! Every user-supplied ref or name follows `--end-of-options` or, for `checkout`,
+//! is refused when it starts with `-`. A value such as `--upload-pack=<cmd>` never
+//! reaches git as an option.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -22,8 +23,11 @@ macro_rules! argv {
 
 mod branches;
 mod commit;
+mod commit_all;
 mod operation;
+mod push;
 mod revs;
+mod submodule;
 mod sync;
 mod update;
 
@@ -58,8 +62,20 @@ pub enum GitServiceError {
     Exec(#[from] GitExecError),
     #[error("Nothing to commit")]
     NothingToCommit,
+    #[error(
+        "Nothing to commit. Uncommitted changes inside a submodule must be committed there first: {}",
+        .0.join(", ")
+    )]
+    OnlySubmoduleChanges(Vec<String>),
+    #[error(
+        "Cannot commit while files have unresolved conflicts: {}. Resolve them and mark each one with `git add`, then commit.",
+        .0.join(", ")
+    )]
+    UnresolvedConflicts(Vec<String>),
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
+    #[error("Not a branch or commit: {0}")]
+    InvalidRef(String),
     /// A push named no branch while HEAD is detached (including during a
     /// rebase or bisect), so there is no branch to push.
     #[error("HEAD is not on a branch")]

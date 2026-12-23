@@ -130,6 +130,16 @@ it('says a project’s coordinator waits, and lists another bot by name only whi
   expect(site!.summary).toMatchObject({ state: 'needs-you', first: { title: 'Coordinator' } });
 });
 
+it.each([
+  ['a folded project', { projectId: 'app' }, {}, 'app'],
+  ['a hidden project', { projectId: 'app' }, { hiddenProjects: ['app'] }, 'app'],
+  ['no project', { projectId: null }, {}, NO_PROJECT],
+])('lists a new session being written under %s', (_, draft, prefs, id) => {
+  const groups = tree(prefs, { draft }, []);
+  expect(groups.filter((group) => group.draft).map((group) => group.id)).toEqual([id]);
+  expect(tree(prefs, {}, []).some((group) => group.draft)).toBe(false);
+});
+
 it('places a teammate’s chat by time, never between a chat and its forks', () => {
   const shared = new Map([['site', [linked('early', 4), linked('late', 70, 'needs-you')]]]);
   expect(lines(tree(open, { linked: shared }))[0]).toEqual([

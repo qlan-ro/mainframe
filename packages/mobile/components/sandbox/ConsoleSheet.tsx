@@ -1,13 +1,13 @@
-import { useMemo, useCallback, useRef, useEffect, useState } from 'react';
+import { useMemo, useRef, useEffect, useState } from 'react';
 import { View, Pressable } from 'react-native';
 import { Text } from '../ui/text';
 import { BottomSheetFlatList, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import type { BottomSheetFlatListMethods } from '@gorhom/bottom-sheet';
 import { useUniwind } from 'uniwind';
 import { useSandboxStore, filterByProject } from '../../store/sandbox';
-import { MV_DARK, MV_LIGHT, MV_MONO } from '../../theme/tokens';
+import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
-import { logLineColor } from './ConsolePage';
+import { renderLogLine } from './ConsolePage';
 
 interface LogEntry {
   timestamp: number;
@@ -61,27 +61,14 @@ export function ConsoleSheet({ projectId, configNames }: ConsoleSheetProps) {
     if (visible && logs.length > 0) {
       listRef.current?.scrollToEnd({ animated: true });
     }
-  }, [visible, logs.length]);
-
-  const renderItem = useCallback(
-    ({ item }: { item: LogEntry }) => (
-      <Text
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={{ color: logLineColor(t, item), fontFamily: MV_MONO, fontSize: 11.5, lineHeight: 17 }}
-      >
-        {item.text}
-      </Text>
-    ),
-    [t],
-  );
+  }, [visible, logs]);
 
   return (
     <Sheet visible={visible} onClose={toggleConsole} fixedHeight={360} testID="console-sheet">
       <SheetTitle title="Console" onClose={toggleConsole} testID="console-sheet-title" />
 
       {runningConfigs.length > 1 && (
-        <View style={{ height: 36, marginBottom: 8 }}>
+        <View style={{ height: 44, marginBottom: 4 }}>
           <BottomSheetScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -95,6 +82,9 @@ export function ConsoleSheet({ projectId, configNames }: ConsoleSheetProps) {
                 <Pressable
                   key={name}
                   testID={`console-sheet-config-${name}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  hitSlop={{ top: 7, bottom: 7 }}
                   onPress={() => setSelectedConfig(name)}
                   style={{
                     paddingVertical: 6,
@@ -138,7 +128,7 @@ export function ConsoleSheet({ projectId, configNames }: ConsoleSheetProps) {
           ref={listRef}
           data={logs}
           keyExtractor={(_, i: number) => String(i)}
-          renderItem={renderItem}
+          renderItem={renderLogLine}
           contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14 }}
         />
       </View>

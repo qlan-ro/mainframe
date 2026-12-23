@@ -34,6 +34,8 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
         <GripVertical size={13} className="shrink-0 text-muted-foreground" aria-hidden />
         <Input
           data-testid={`${testId}-label`}
+          aria-label="Label"
+          aria-required
           value={field.label ?? ''}
           onChange={(e) => onPatch({ label: e.target.value })}
           placeholder="Label"
@@ -117,6 +119,8 @@ export function FormFieldRow({ field, fields, onPatch, onRemove, testId }: FormF
           <span className="font-mono text-xs text-muted-foreground">=</span>
           <Input
             data-testid={`${testId}-showwhen-equals`}
+            aria-label="Show when it equals"
+            aria-required
             value={field.showWhen.equals}
             onChange={(e) => onPatch({ showWhen: { key: field.showWhen?.key ?? '', equals: e.target.value } })}
             placeholder="value"

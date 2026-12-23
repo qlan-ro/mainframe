@@ -34,13 +34,19 @@ export function TabBar({ items, testID = 'tab-bar' }: TabBarProps) {
           <Pressable
             key={item.key}
             testID={`${testID}-${item.key}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: item.focused }}
             onPress={item.onPress}
             className={`h-11 flex-row items-center gap-[7px] rounded-[22px] px-4 ${
               item.focused ? 'bg-mv-accent/[0.13]' : ''
             }`}
           >
             <Icon size={19} color={item.focused ? t.accent : t.text3} />
-            <Text className={`text-mv-14 font-semibold ${item.focused ? 'text-mv-accent' : 'text-mv-text-3'}`}>
+            {/* Fixed like the system's tab bar: larger labels run past the screen edge. */}
+            <Text
+              maxFontSizeMultiplier={1}
+              className={`text-mv-14 font-semibold ${item.focused ? 'text-mv-accent' : 'text-mv-text-3'}`}
+            >
               {item.label}
             </Text>
           </Pressable>

@@ -1,5 +1,7 @@
 import { sessionsBenchEnabled } from '../gallery/sessions-probe';
 import { TranscriptContainer } from '../components/chat/embed/TranscriptHost';
+// Loaded at launch, so that a sign-out from any screen drops what is saved.
+import '../lib/shared-bots/drafts';
 import '../global.css';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -10,7 +12,7 @@ import { getAuthToken, getDaemonUrl, subscribeUnauthorized } from '../lib/auth';
 import { router } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
-import { registerForPushNotifications, setupNotificationHandlers } from '../lib/notifications';
+import { setupNotificationHandlers } from '../lib/notifications';
 import { useAppInit } from '../hooks/useAppInit';
 import { ConnectionOverlay } from '../components/ConnectionOverlay';
 import { ThemedStatusBar } from '../components/ThemedStatusBar';
@@ -51,9 +53,6 @@ function ConnectedLayout() {
       // Shared projects and invitations need no paired worker.
       if (useInvitationLink.getState().link) router.replace('/invite');
       else if (!token || !url) router.replace(usesCloud ? '/(tabs)/projects' : '/welcome');
-      if (token && url) {
-        registerForPushNotifications().catch((e) => console.warn('[push] Registration failed:', e));
-      }
       setReady(true);
     })();
   }, []);
@@ -82,8 +81,9 @@ function ConnectedLayout() {
         </TranscriptContainer>
         <VoiceHost />
         <ConnectionOverlay />
-        <ToastHost />
       </BottomSheetModalProvider>
+      {/* After the sheets, so that what a sheet reports isn't said behind it. */}
+      <ToastHost />
     </GestureHandlerRootView>
   );
 }

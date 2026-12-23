@@ -1,6 +1,6 @@
 import { answerAuth, authState, CLOUD } from '../../lib/cloud/__tests__/fake-auth';
 
-type Row = { role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean };
+type Row = { role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean; stopped?: boolean };
 type Session = {
   id: string;
   membershipId: string;
@@ -30,8 +30,6 @@ const BOT = {
   workerName: 'Studio Server',
   audienceRevision: 3,
   name: 'Atlas',
-  templateId: 't',
-  templateRevision: 1,
 };
 const STATIC: Record<string, unknown> = {
   [`${BASE}/members`]: [
@@ -48,6 +46,8 @@ function initial() {
     auth: authState(),
     member: true,
     botAccess: true,
+    /** The bot's worker doesn't answer. */
+    botOffline: false,
     bot: {} as object,
     removed: false,
     offers: [] as { id: string; status: string }[],
@@ -98,6 +98,7 @@ function send(state: State, body: Body, url: string) {
 }
 
 async function gateway(state: State, path: string, url: string, auth: string | undefined, body?: Body) {
+  if (state.botOffline) throw new Error('Network request failed');
   if (!state.botAccess || auth !== `Bearer ticket-${state.tickets}`) return denied(url);
   if (path === '/shared-bot/sessions')
     return ok(
@@ -108,7 +109,7 @@ async function gateway(state: State, path: string, url: string, auth: string | u
   const [, , , id, action, ask] = path.split('/');
   const session = state.sessions.find((s) => s.id === decodeURIComponent(id!));
   if (!session) return missing(url);
-  if (!action) return ok(session, url);
+  if (!action) return ok({ ...session, revision: JSON.stringify(session) }, url);
   if (action === 'permission' && ask) {
     await state.hold;
     return ok({ command: 'rm -rf build' }, url);

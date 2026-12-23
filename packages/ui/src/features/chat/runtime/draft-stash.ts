@@ -11,7 +11,7 @@
  */
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createShelf } from '@/lib/unsent-shelf';
-import { isEmptyRest, joinProse, type DraftRest } from '../composer/draft-content/draft-rest';
+import { isEmptyRest, joinProse, proseOnly, type DraftRest } from '../composer/draft-content/draft-rest';
 
 export interface DraftStash {
   readonly text: string;
@@ -77,6 +77,11 @@ export function stashedChats(): string[] {
   return stash.ids(workerId());
 }
 
+export function hasStash(chatId: string): boolean {
+  const stashed = stash.peek(workerId(), chatId);
+  return stashed != null && !isEmptyDraft(stashed);
+}
+
 /**
  * Pass a draft from the composer that stops showing a chat to the one that
  * starts: the chat column's to a workspace tab's when the chat opens there, and
@@ -87,10 +92,27 @@ export function handoffDraft(chatId: string, draft: DraftStash): void {
   keep(chatId, draft);
 }
 
+function park(worker: string, chatId: string, draft: DraftStash): void {
+  const earlier = stash.take(worker, chatId);
+  stash.keep(worker, chatId, earlier ? joinDrafts(earlier, draft) : draft);
+}
+
 /** Keeps a draft for the next time its chat is opened on this worker. Silent: the composers still mounted are on their way out. */
 export function parkDraft(chatId: string, draft: DraftStash): void {
-  const earlier = takeStash(chatId);
-  stash.keep(workerId(), chatId, earlier ? joinDrafts(earlier, draft) : draft);
+  park(workerId(), chatId, draft);
+}
+
+export interface ParkedAt {
+  workerId: string;
+  chatId: string;
+}
+
+/** Gives the chat that stands for another one now what waits for it. What was bound to the old checkout is dropped. */
+export function moveParkedDraft(from: ParkedAt, to: ParkedAt): void {
+  const parked = stash.take(from.workerId, from.chatId);
+  if (!parked) return;
+  const draft = { ...parked, rest: proseOnly(parked.rest?.composition) };
+  if (!isEmptyDraft(draft)) park(to.workerId, to.chatId, draft);
 }
 
 /**

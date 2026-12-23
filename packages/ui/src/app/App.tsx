@@ -17,6 +17,7 @@ import { seedAdaptersFor } from '@/store/adapters-seed';
 import { installProviderQuotaSubscriber } from '@/store/quota';
 import { installArtifactPublishSubscriber } from '@/features/artifacts/artifact-publish-subscriber';
 import { seedQuota } from '@/store/quota-seed';
+import { installAppUpdateSubscriber } from '@/store/app-update';
 import { installProviderCliStatusSubscriber } from '@/store/cli-update';
 import { seedProviderCliStatusesFor } from '@/store/cli-update-seed';
 import { installPortTunnelSubscriber } from '@/store/port-tunnels';
@@ -137,6 +138,8 @@ export function App() {
   // Always-on provider-CLI-update subscriber (provider.cli.updated). Mounted once so an
   // update's progress lines are never missed by a late-mounting Settings pane.
   useEffect(() => installProviderCliStatusSubscriber(), []);
+
+  useEffect(() => installAppUpdateSubscriber(), []);
 
   // Always-on port-tunnel subscriber (tunnel:status, `port:*` labels). Chips
   // mount and unmount with the messages that hold them, so the store — not a

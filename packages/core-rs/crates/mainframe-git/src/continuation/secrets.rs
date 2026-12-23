@@ -102,6 +102,16 @@ async fn private_keys(git: &MoveGit, blobs: BTreeSet<&str>) -> ContinuationResul
     .await
 }
 
+/// Every file some commit in `base..tip` brings in, also one deleted since.
+pub(super) async fn travelling(
+    git: &MoveGit,
+    base: &str,
+    tip: &str,
+) -> ContinuationResult<BTreeSet<String>> {
+    let files = introduced(git, base, tip).await?;
+    Ok(files.into_iter().map(|file| file.path).collect())
+}
+
 /// The files in `base..tip` that look like secrets, by name or content.
 pub(super) async fn find(git: &MoveGit, base: &str, tip: &str) -> ContinuationResult<Vec<String>> {
     let files = introduced(git, base, tip).await?;

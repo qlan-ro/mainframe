@@ -69,7 +69,7 @@ function SwitchServerButton({ onSwitch }: { onSwitch: () => void }) {
     <Btn testID="daemon-overlays-switch" kind="secondary" onPress={onSwitch}>
       <View className="flex-row items-center gap-1.5">
         <Server size={16} color={t.text} />
-        <Text className="text-mv-17 font-semibold text-mv-text">Switch Worker</Text>
+        <Text className="text-mv-17 font-semibold text-mv-text">Switch worker</Text>
       </View>
     </Btn>
   );
@@ -104,7 +104,7 @@ export function UnreachablePanel({
           <Btn testID="daemon-overlays-retry" kind="primary" onPress={onRetry}>
             <View className="flex-row items-center gap-1.5">
               <RefreshCw size={16} color={MV_LIGHT.onAccent} />
-              <Text className="text-mv-17 font-semibold text-mv-on-accent">Retry Now</Text>
+              <Text className="text-mv-17 font-semibold text-mv-on-accent">Retry now</Text>
             </View>
           </Btn>
           <SwitchServerButton onSwitch={onSwitch} />
@@ -177,15 +177,15 @@ export function NeedsRepairPanel({
           <Lock size={26} color={t.amber} />
         </View>
       }
-      title={`${server.label} needs re-pairing`}
-      body="The worker rejected your access token — it was revoked or expired. Re-pair to get a fresh one."
+      title={`Pair ${server.label} again`}
+      body="The worker rejected your access token — it was revoked or expired. Pair again to get a fresh one."
       host={<HostCapsule host={server.host} badge={badge} />}
       actions={
         <>
           <Btn testID="daemon-overlays-repair" kind="primary" onPress={onRepair}>
             <View className="flex-row items-center gap-1.5">
               <Lock size={16} color={MV_LIGHT.onAccent} />
-              <Text className="text-mv-17 font-semibold text-mv-on-accent">Re-pair</Text>
+              <Text className="text-mv-17 font-semibold text-mv-on-accent">Pair again</Text>
             </View>
           </Btn>
           <SwitchServerButton onSwitch={onSwitch} />

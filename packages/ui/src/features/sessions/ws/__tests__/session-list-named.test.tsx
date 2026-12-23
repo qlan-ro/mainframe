@@ -32,6 +32,7 @@ import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { makeChatsRemoteAdapter } from '../../runtime/chats-remote-adapter';
 import { resetSessionListLoadState } from '../../runtime/list-load-state';
 import { listedThreadItemsToSessionItems } from '../../view-model/task-chats';
+import { refreshChats } from '../refresh-chats';
 import { useSessionListRouter } from '../use-session-list-router';
 
 const chat = (id: string, extra: Partial<Chat> = {}) =>
@@ -147,13 +148,21 @@ it('keeps a delegated child inside its parent and leaves side chats and automati
   expect(fullLists()).toBe(1);
 });
 
-it('shows a new pull request, and an update from a session that does not know it keeps it', async () => {
-  const pr = { url: 'https://example.test/pull/1', number: 1 } as DetectedPr;
+it('shows a new pull request, keeps it through an update that does not know it, and says once it was created here', async () => {
+  const pr = { url: 'https://example.test/pull/1', number: 1, source: 'mentioned' } as DetectedPr;
   stored.set('c4', chat('c4', { detectedPrs: [pr] }));
   await emit({ type: 'chat.prDetected', chatId: 'c4', pr });
   await waitFor(() => expect(row('c4')?.custom?.detectedPrs).toEqual([pr]));
   await emit({ type: 'chat.updated', chat: chat('c4', { displayStatus: 'working', detectedPrs: [] }) });
   expect(row('c4')?.custom).toMatchObject({ displayStatus: 'working', detectedPrs: [pr] });
+  await settle();
+
+  const created: DetectedPr = { ...pr, source: 'created' };
+  stored.set('c4', chat('c4', { detectedPrs: [created] }));
+  await emit({ type: 'chat.prDetected', chatId: 'c4', pr: created });
+  await waitFor(() => expect(row('c4')?.custom?.detectedPrs).toEqual([created]));
+  await emit({ type: 'chat.updated', chat: chat('c4', { detectedPrs: [pr] }) });
+  expect(row('c4')?.custom?.detectedPrs).toEqual([created]);
 });
 
 it('does not let an older answer undo an update that came after it was asked', async () => {
@@ -166,4 +175,33 @@ it('does not let an older answer undo an update that came after it was asked', a
   expect(row('c5')?.custom?.displayStatus).toBe('waiting');
   await settle();
   expect(row('c5')?.custom?.displayStatus).toBe('waiting');
+});
+
+const refresh = (...ids: string[]) => {
+  const outcome = refreshChats(held.client!.threads, ids);
+  return act(() => outcome);
+};
+
+it('reads only the chat this window pinned, tagged or forked', async () => {
+  const other = row('c8')?.custom;
+  stored.set('c6', chat('c6', { pinned: true, tags: ['later'] }));
+  expect(await refresh('c6')).toBe('refreshed');
+  expect(row('c6')?.custom).toMatchObject({ pinned: true, tags: ['later'] });
+  stored.set('fork', chat('fork'));
+  expect(await refresh('fork')).toBe('refreshed');
+  await waitFor(() => expect(row('fork')?.title).toBe('fork'));
+  expect(row('c8')?.custom).toBe(other);
+  expect(fullLists()).toBe(1);
+});
+
+it('says the refresh failed only when the full list that stands in for it fails too', async () => {
+  listChats.mockRejectedValueOnce(new Error('offline'));
+  stored.set('c6', chat('c6', { pinned: true }));
+  expect(await refresh('c6')).toBe('refreshed');
+  expect(row('c6')?.custom?.pinned).toBe(true);
+  await settle();
+  listChats.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+  expect(await refresh('c6')).toBe('failed');
+  await settle();
+  expect(await refresh('c6')).toBe('refreshed');
 });

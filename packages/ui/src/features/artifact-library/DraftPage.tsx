@@ -9,6 +9,7 @@ import { DraftLoadError } from './DraftParts';
 import type { DraftSource } from './draft-source';
 import { useKeptEdits } from './kept-edits';
 import type { LibraryAccess } from './library-access';
+import type { PublishedVersion } from './PublishDraft';
 import { useDraft } from './use-draft';
 import { WorkerUnavailablePanel } from './WorkerUnavailablePanel';
 
@@ -25,6 +26,7 @@ interface Props {
   listed?: ArtifactDraftSummary;
   onDirtyChange: (dirty: boolean) => void;
   onChanged: () => void;
+  onPublished: (version: PublishedVersion) => void;
   onDiscarded: () => void;
   onBack: () => void;
   onClose: () => void;
@@ -59,6 +61,7 @@ export function DraftPage({ source, draftId, initialView = 'preview', access, vi
         }}
         onReload={reload}
         onRefresh={refresh}
+        onPublished={props.onPublished}
         onDiscarded={props.onDiscarded}
         onBack={onBack}
         onClose={onClose}

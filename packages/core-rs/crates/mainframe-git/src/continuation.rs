@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git_exec::GitExecError;
 
+mod agreed;
 mod arrived;
 mod branch;
 mod bundle;
@@ -39,6 +40,9 @@ mod worktrees;
 #[path = "continuation_files_tests.rs"]
 mod files_tests;
 #[cfg(test)]
+#[path = "continuation_old_git_tests.rs"]
+mod old_git_tests;
+#[cfg(test)]
 #[path = "continuation_reject_tests.rs"]
 mod reject_tests;
 #[cfg(test)]
@@ -50,6 +54,7 @@ mod tests;
 #[path = "continuation_transfer_tests.rs"]
 mod transfer_tests;
 
+pub use agreed::{AgreedContent, PreparedOffer, UnseenContent, prepare_offer};
 pub use branch::{check_out_branch, is_branch_name};
 pub use clone::{CloneOutcome, CloneRequest, clone_folder, clone_repository};
 pub use export::{
@@ -193,7 +198,7 @@ pub enum ContinuationStatus {
 /// Why a continuation step refused or failed. Nothing is left behind on error.
 #[derive(Debug, thiserror::Error)]
 pub enum ContinuationError {
-    #[error("Not the top level of a Git working tree: {0}")]
+    #[error("Handing off a chat needs the top folder of a Git repository, and {0} isn’t one.")]
     NotRepositoryRoot(PathBuf),
     #[error("Unsupported repository: {0}")]
     UnsupportedRepository(&'static str),

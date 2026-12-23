@@ -1,8 +1,8 @@
-//! The push for a delegated child's permission prompt. The user answers it
-//! from the `delegate_task` card in the parent's transcript, and a task chat
-//! has no sidebar row of its own, so the push names both chats and opens the
-//! top-level chat that lists the task (spec: "Permission prompts in
-//! children").
+//! The push for a delegated child's permission prompt or credential request.
+//! The user answers a prompt from the `delegate_task` card in the parent's
+//! transcript, and a task chat has no sidebar row of its own, so the push
+//! names both chats and opens the top-level chat that lists the task (spec:
+//! "Permission prompts in children").
 
 use mainframe_types::chat::Chat;
 
@@ -15,10 +15,10 @@ const UNTITLED: &str = "Untitled session";
 /// lineage cycle.
 pub(crate) const MAX_ANCESTORS: usize = 16;
 
-/// What a delegated child's permission push says and where it leads.
+/// What a delegated child's push says and where it leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DelegatedPush {
-    /// `"<child>" (task of "<parent>") needs permission`.
+    /// `"<child>" (task of "<parent>") <needs>`.
     pub body: String,
     /// The nearest ancestor that is not itself a task chat: the chat the
     /// push opens, whose card holds the gate.
@@ -27,7 +27,11 @@ pub(crate) struct DelegatedPush {
 
 /// `Some` when `chat_id` is a delegated child; `None` for any other chat,
 /// which keeps its usual body and opens itself.
-pub(crate) async fn delegated_permission_push(db: &Db, chat_id: &str) -> Option<DelegatedPush> {
+pub(crate) async fn delegated_permission_push(
+    db: &Db,
+    chat_id: &str,
+    needs: &'static str,
+) -> Option<DelegatedPush> {
     let id = chat_id.to_string();
     let read = db
         .call(move |d| {
@@ -49,7 +53,7 @@ pub(crate) async fn delegated_permission_push(db: &Db, chat_id: &str) -> Option<
                 open_chat_id = next;
             }
             Ok(Some(DelegatedPush {
-                body: body(child.title.as_deref(), parent_title.as_deref()),
+                body: body(child.title.as_deref(), parent_title.as_deref(), needs),
                 open_chat_id,
             }))
         })
@@ -69,7 +73,7 @@ pub(crate) fn task_parent(chat: &Chat) -> Option<String> {
     chat.parent_chat_id.clone().flatten()
 }
 
-fn body(child: Option<&str>, parent: Option<&str>) -> String {
+fn body(child: Option<&str>, parent: Option<&str>, needs: &str) -> String {
     let name = |title: Option<&str>| {
         title
             .map(str::trim)
@@ -77,11 +81,7 @@ fn body(child: Option<&str>, parent: Option<&str>) -> String {
             .unwrap_or(UNTITLED)
             .to_string()
     };
-    format!(
-        "\"{}\" (task of \"{}\") needs permission",
-        name(child),
-        name(parent)
-    )
+    format!("\"{}\" (task of \"{}\") {needs}", name(child), name(parent))
 }
 
 #[cfg(test)]
@@ -91,11 +91,11 @@ mod tests {
     #[test]
     fn body_names_both_chats_and_falls_back_for_blank_titles() {
         assert_eq!(
-            body(Some("Review the diff"), Some("Ship v2")),
+            body(Some("Review the diff"), Some("Ship v2"), "needs permission"),
             "\"Review the diff\" (task of \"Ship v2\") needs permission"
         );
         assert_eq!(
-            body(None, Some("  ")),
+            body(None, Some("  "), "needs permission"),
             "\"Untitled session\" (task of \"Untitled session\") needs permission"
         );
     }

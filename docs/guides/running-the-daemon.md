@@ -9,13 +9,9 @@ A server daemon set up this way can be driven by any client: the mobile app, you
 ## System requirements
 
 - **64-bit Linux or macOS.**
-- **A modern glibc (Linux).** The bundled Node runtime requires **glibc ≥ 2.28** — Ubuntu 20.04+, Debian 10+, RHEL 8+. Ubuntu 18.04 (glibc 2.27) and older will fail with `GLIBC_2.28 not found`; upgrade the OS or run the daemon in a container with a modern base image.
-- **`libatomic`** must be present. Minimal server images often omit it; the daemon's Node binary won't start without it (`libatomic.so.1: cannot open shared object file`).
-  - Debian/Ubuntu: `apt-get install -y libatomic1`
-  - RHEL/Fedora: `yum install -y libatomic`
-  - Alpine: `apk add libatomic libstdc++`
+- **glibc 2.31 or newer (Linux).** That means Ubuntu 20.04+, Debian 11+ or RHEL 9+. On an older system the daemon stops at once with a message such as `GLIBC_2.31' not found`. Alpine uses musl instead of glibc and can't run it. Upgrade the OS, or run the daemon in a container with a newer base image.
 
-The daemon ships its own Node runtime, so you do **not** need to install Node to run it. Node is only relevant if you install the agent CLIs via npm (below).
+The daemon is one native binary and needs no Node.js. Node is only relevant if you install the agent CLIs via npm (below).
 
 ## 1. Install the agent CLIs
 
@@ -47,7 +43,7 @@ Sign each CLI into its account once (`claude`, `codex`) before the daemon drives
 curl -fsSL https://raw.githubusercontent.com/qlan-ro/mainframe/main/scripts/install.sh | bash
 ```
 
-This downloads a self-contained release tarball to `~/.mainframe/bin` — a bundled Node runtime, `cloudflared`, and the daemon. The launcher is `~/.mainframe/bin/bin/mainframe`. Add it to your `PATH`:
+This downloads a self-contained release tarball to `~/.mainframe/bin` with the daemon, `cloudflared` and, on Linux, the gateway for project workers. The launcher is `~/.mainframe/bin/bin/mainframe`. Add it to your `PATH`:
 
 ```bash
 export PATH="$HOME/.mainframe/bin/bin:$PATH"   # add to ~/.bashrc or ~/.zshrc
@@ -76,6 +72,9 @@ Configuration is read from `~/.mainframe/config.json` and these environment vari
 | `DAEMON_PORT` | HTTP + WebSocket port | `31415` |
 | `MAINFRAME_DATA_DIR` | Data directory (SQLite DB, attachments, logs) | `~/.mainframe` |
 | `LOG_LEVEL` | Logging verbosity | `info` |
+| `MAINFRAME_STRICT_AUTH` | `1` asks programs on this computer for a device token too | off |
+
+Set `MAINFRAME_STRICT_AUTH=1` on a server whose [credentials](../projects/CREDENTIALS.md) a Mac should control. Without it, only the Mainframe app on the same computer can approve credentials, and a server has none. Pair the Mac as usual: `mainframe pair` keeps working, and devices that are already paired stay paired. Your own scripts on that server then need `Authorization: Bearer <device token>`, like callers from outside. Under systemd, add `Environment=MAINFRAME_STRICT_AUTH=1` to the unit below.
 
 ## 4. Run as a service (systemd)
 
@@ -142,8 +141,7 @@ Re-running the [install script](#2-install-the-daemon) does the same thing and i
 
 ## Troubleshooting
 
-- **`GLIBC_2.28 not found` / `libatomic.so.1: cannot open shared object file`** — see [System requirements](#system-requirements). Old OS or missing `libatomic`.
-- **`Cannot find module 'better-sqlite3'`** — releases now bundle a full `node_modules` next to the daemon, so a fresh install shouldn't hit this. If you're on an **older tarball** that predates the fix, either re-run the [install](#2-install-the-daemon) to pull a current release, or install the module beside the bundle as a stopgap: `cd ~/.mainframe/bin/lib && npm init -y && npm install better-sqlite3@^12`.
+- **`GLIBC_2.31' not found`** — the server's Linux is too old. See [System requirements](#system-requirements).
 - **`claude`/`codex` not found (only under systemd)** — the unit's `PATH` is missing the CLI directory. Add `~/.local/bin`, then `systemctl show mainframe -p Environment` to confirm.
 - **`--dangerously-skip-permissions cannot be used with root/sudo`** — you're running the daemon as root. Run as a non-root user (recommended), or set `IS_SANDBOX=1` only inside a genuinely contained environment.
 - **Pairing works locally but not remotely** — you need a tunnel; see [step 5](#5-remote-access).

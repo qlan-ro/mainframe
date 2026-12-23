@@ -34,6 +34,7 @@ vi.mock('../../../store/chats', () => ({
   useChatsStore: () => undefined,
 }));
 vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => <p>Open tasks</p> }));
+vi.mock('../../../hooks/useFollowMove', () => ({ useFollowMove: () => undefined }));
 vi.mock('../../../hooks/useChatStanding', () => ({ useChatStanding: () => ({}) }));
 vi.mock('../../../hooks/useChatComputer', () => ({ useChatComputer: () => ({ notice: null }) }));
 vi.mock('./ReadOnlyChat', () => ({ ReadOnlyChat: () => null }));

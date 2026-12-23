@@ -113,6 +113,13 @@ impl Cloud {
         serde_json::from_value(data).map_err(|_| Failure::Unavailable)
     }
 
+    /// What the share's audience reads in its lists.
+    pub(super) async fn title(&self, s: &Source, title: &str) -> Result<(), Failure> {
+        self.call(s, json!({"action":"title","title":title}))
+            .await?;
+        Ok(())
+    }
+
     /// `reason` is for the viewers, when the owner didn't end the share.
     pub(super) async fn end(&self, s: &Source, reason: Option<&str>) -> Result<(), Failure> {
         let mut body = json!({"action":"end"});

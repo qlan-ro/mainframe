@@ -310,18 +310,18 @@ test.describe('§20 layout — per-session layout persistence', () => {
     const sidebar = sessionsSidebar(page);
 
     // Arrange: open chat A, toggle the workspace on.
-    await sidebar.row(chatA).click();
+    await sidebar.open(chatA);
     await composer(page).input().waitFor({ timeout: 10_000 });
     await page.getByTestId('surface-rail-workspace').click();
     await expect(page.getByTestId('workspace-surface')).toBeVisible({ timeout: 5_000 });
 
     // Switch to session B — should show the DEFAULT layout (Chat only).
-    await sidebar.row(chatB).click();
+    await sidebar.open(chatB);
     await composer(page).input().waitFor({ timeout: 10_000 });
     await expect(page.getByTestId('workspace-surface')).toHaveCount(0);
 
     // Switch back to A — the arranged layout should be restored.
-    await sidebar.row(chatA).click();
+    await sidebar.open(chatA);
     await composer(page).input().waitFor({ timeout: 10_000 });
     await expect(page.getByTestId('workspace-surface')).toBeVisible({ timeout: 5_000 });
   });

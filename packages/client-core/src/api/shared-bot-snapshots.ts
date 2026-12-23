@@ -39,7 +39,13 @@ function row(value: unknown, index: number): BotRow {
   const item = record(value);
   const role = text(item.role);
   if (!ROLES.has(role) || typeof item.complete !== 'boolean') invalid();
-  return { id: String(index), role: role as BotRow['role'], text: text(item.text), complete: item.complete };
+  return {
+    id: String(index),
+    role: role as BotRow['role'],
+    text: text(item.text),
+    complete: item.complete,
+    ...(flag(item.stopped) && { stopped: true }),
+  };
 }
 
 function permission(value: unknown): BotPermission | undefined {
@@ -68,7 +74,7 @@ export function parseSession(value: unknown): BotSession {
     running: item.running,
     waiting: item.waiting === true,
     permission: permission(item.permission),
-    ...(item.revision === undefined ? {} : { revision: text(item.revision) }),
+    revision: text(item.revision),
     rows: item.rows.map(row),
   };
 }

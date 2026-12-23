@@ -11,6 +11,7 @@ interface AttachmentSheetProps {
   onClose: () => void;
   onPickPhoto: () => void;
   onOpenCamera: () => void;
+  /** Left out where files can't be attached: the tile is not shown. */
   onPickFiles?: () => void;
 }
 
@@ -30,6 +31,7 @@ function AttachTile({
   return (
     <Pressable
       testID={testID}
+      accessibilityRole="button"
       onPress={onPress}
       className="flex-1 items-center justify-center"
       style={{
@@ -49,8 +51,8 @@ function AttachTile({
 }
 
 export function AttachmentSheet({ visible, onClose, onPickPhoto, onOpenCamera, onPickFiles }: AttachmentSheetProps) {
-  const handle = (fn?: () => void) => () => {
-    fn?.();
+  const handle = (fn: () => void) => () => {
+    fn();
     onClose();
   };
 
@@ -59,7 +61,9 @@ export function AttachmentSheet({ visible, onClose, onPickPhoto, onOpenCamera, o
       <View className="flex-row" style={{ gap: 14, paddingHorizontal: 24, paddingTop: 6 }}>
         <AttachTile testID="attachment-sheet-library" icon={ImageIcon} label="Photos" onPress={handle(onPickPhoto)} />
         <AttachTile testID="attachment-sheet-camera" icon={Camera} label="Camera" onPress={handle(onOpenCamera)} />
-        <AttachTile testID="attachment-sheet-files" icon={FileText} label="Files" onPress={handle(onPickFiles)} />
+        {onPickFiles ? (
+          <AttachTile testID="attachment-sheet-files" icon={FileText} label="Files" onPress={handle(onPickFiles)} />
+        ) : null}
       </View>
     </Sheet>
   );

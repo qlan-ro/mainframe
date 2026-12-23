@@ -126,3 +126,30 @@ async fn finds_reusable_worktrees_and_checks_out_at_the_standard_path() {
 
 #[path = "worktree_remove_tests.rs"]
 mod remove;
+
+/// Otherwise the worktree's pulls and pushes would go to `origin/main`.
+#[tokio::test]
+async fn a_worktree_branch_does_not_track_the_remote_branch_it_starts_from() {
+    let origin = repo_with_commit().await;
+    let parent = tempfile::tempdir().unwrap();
+    let origin_path = origin.path().to_str().unwrap();
+    run_git(
+        parent.path().to_str().unwrap(),
+        &["clone", "-q", origin_path, "clone"],
+    )
+    .await;
+    let clone = parent.path().join("clone");
+    let clone = clone.to_str().unwrap();
+
+    create_worktree(clone, ".worktrees", "origin/main", "feat/x")
+        .await
+        .unwrap();
+
+    let upstream = exec_git(
+        &["rev-parse", "--verify", "feat/x@{upstream}"],
+        clone,
+        GitTimeout::Default,
+    )
+    .await;
+    assert!(upstream.is_err(), "{upstream:?}");
+}

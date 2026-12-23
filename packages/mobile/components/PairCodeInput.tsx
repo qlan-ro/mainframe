@@ -20,6 +20,8 @@ interface Props {
 }
 
 const DEFAULT_LENGTH = 6;
+/** Clear text over the boxes. iOS hides a view without opacity from VoiceOver. */
+const INVISIBLE = { position: 'absolute', inset: 0, color: 'transparent' } as const;
 
 export function PairCodeInput({
   value,
@@ -58,10 +60,12 @@ export function PairCodeInput({
   const focus = Math.min(value.length, length - 1);
 
   return (
-    <Pressable onPress={() => ref.current?.focus()} className="w-full">
+    // Not one element to a screen reader: the field inside is what takes the code.
+    <Pressable accessible={false} onPress={() => ref.current?.focus()} className="w-full">
       <CodeBoxes testID="pair-code-input-box" chars={chars} focus={focus} />
       <InputComponent
         testID="pair-code-input-hidden"
+        accessibilityLabel="Pairing code"
         ref={setRef}
         value={value}
         onChangeText={handleChange}
@@ -70,7 +74,9 @@ export function PairCodeInput({
         autoCorrect={false}
         keyboardType="default"
         textContentType="oneTimeCode"
-        style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }}
+        caretHidden
+        selectionColor="transparent"
+        style={INVISIBLE}
       />
     </Pressable>
   );

@@ -24,7 +24,7 @@ it.each([
   render(
     <SidebarProvider>
       <SidebarMenu>
-        <DraftSessionRow projectId="p1" projectName="P" selected={false} onSelect={() => {}} onDiscard={() => {}} />
+        <DraftSessionRow projectName="P" selected={false} onSelect={() => {}} onDiscard={() => {}} />
       </SidebarMenu>
       <NewSessionRow />
       <NoProjectLabel data-testid="np" />

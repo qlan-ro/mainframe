@@ -2,8 +2,10 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import { boundProject } from '../../cloud/workspace';
 import { refreshOffers } from '../offers';
-import { devicePeer, fakeCloud, offerOf, reviewOf, type Routes } from './hand-off-fixtures';
+import { fakeCloud } from './fake-cloud';
+import { devicePeer, offerOf, Refusal, reviewOf, type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 import { heldChat, recipientWorker } from './person-worker';
 
@@ -31,9 +33,12 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 async function chooseThisMac() {
   fireEvent.keyDown(screen.getByRole('combobox', { name: 'Run on' }), { key: 'Enter' });
@@ -62,6 +67,7 @@ it('shows the files first, and completes the offer in Cloud before the chat beco
   const { cloud, network, close, steps } = await copy();
   const files = await screen.findByRole('region', { name: 'Files' });
   expect(files).toHaveTextContent('src/cart/discount.ts');
+  expect(files).toHaveTextContent('Apply the discount before tax');
   files.focus();
   expect(files).toHaveFocus();
   expect(cloud.state.offers[0]!.status).toBe('accepted');
@@ -92,17 +98,23 @@ it('carries on when the answer to completing the offer is lost', async () => {
 });
 
 it('waits for the sender’s worker, and copies once it is back', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const { cloud } = await open(recipientWorker(), inbound());
   await chooseThisMac();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
   cloud.state.online = false;
   press('Accept and copy');
-  expect(await screen.findByText(/Waiting for Olivia’s worker, which is offline/)).toBeVisible();
+  expect(await screen.findByText('Connecting to Olivia’s worker…')).toBeVisible();
+  await pass(29_000);
+  expect(screen.queryByText(/offline/)).toBeNull();
+  await pass(2000);
+  expect(screen.getByText(/Waiting for Olivia’s worker, which is offline/)).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Close' })[0]).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
   cloud.state.online = true;
-  expect(await screen.findByTestId('take-over-review', {}, { timeout: 7000 })).toBeVisible();
-}, 10_000);
+  await pass(5000);
+  expect(await screen.findByTestId('take-over-review')).toBeVisible();
+});
 
 it('doesn’t call a sender offline who only has yet to send', async () => {
   const { cloud } = await open();
@@ -125,34 +137,36 @@ it('says when the files didn’t arrive, and tries again with a new grant', asyn
   expect(new Set(mine.state.tickets).size).toBe(2);
 });
 
-it('clones the project the sender named when this worker lacks it', async () => {
-  const { network } = await open(recipientWorker(), inbound(), {
+it('clones the project the sender named when this worker lacks it, and shares it there too', async () => {
+  const { cloud, network } = await open(recipientWorker(), inbound(), {
     'GET /api/projects': [],
+    'POST /api/projects/clones': { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'cloned' },
+    'POST /api/projects/cloned/continuations/take-over': new Refusal(409, 'Couldn’t prepare this checkout.'),
+  });
+  await chooseThisMac();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
+  press('Accept and copy');
+  await screen.findByRole('alert');
+  const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
+  expect(cloned).toMatchObject({ url: 'https://example.com/north.git', folder: '~/North' });
+  expect(boundProject(cloud.account, cloud.project, 'local')).toBe('cloned');
+});
+
+it('puts the code into the project a member joined with, instead of beside it', async () => {
+  const joined = { id: 'p1', name: 'North', path: '/home/ana/Mainframe/Projects/north-p1', kind: 'named', git: false };
+  const other = { id: 'p2', name: 'Notes', path: '/home/ana/projects/notes', kind: 'path', git: true };
+  const { network } = await open(recipientWorker(), inbound(), {
+    'GET /api/projects': [joined, other],
     'POST /api/projects/clones': { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'p1' },
   });
   await chooseThisMac();
+  expect(await screen.findByText(/^North has no code on This Mac yet\./)).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Project on This Mac' })).toHaveTextContent('North');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
   press('Accept and copy');
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
   const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
-  expect(cloned).toMatchObject({ url: 'https://example.com/north.git', folder: '~/North' });
-});
-
-it('gives the shared project its first folder when it has none here', async () => {
-  const clone = { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'p1' };
-  const other = { id: 'p2', name: 'Notes', path: '/home/ana/projects/notes', kind: 'path' };
-  const { network } = await open(recipientWorker(), inbound(), {
-    'GET /api/projects': [{ id: 'p1', name: 'North', path: '/data/projects/north', kind: 'named' }, other],
-    'GET /api/projects/p1/folders': [],
-    'POST /api/projects/clones': clone,
-  });
-  await chooseThisMac();
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
-  expect(screen.getByRole('combobox', { name: 'Project on This Mac' })).toHaveTextContent('Clone North there');
-  press('Accept and copy');
-  expect(await screen.findByTestId('take-over-review')).toBeVisible();
-  const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
-  expect(cloned).toMatchObject({ folder: '/home/ana/projects/North', projectId: 'p1' });
+  expect(cloned).toMatchObject({ folder: '/home/ana/Mainframe/Projects/North', projectId: 'p1' });
 });
 
 it('continues where it stopped: files that arrived are not sent for again', async () => {
@@ -200,7 +214,7 @@ it('drops the copy when the sender takes the chat back during the transfer', asy
   expect(await screen.findByText(/Copying the conversation and files to This Mac/)).toBeVisible();
   cloud.state.offers = [inbound({ status: 'withdrawn' })];
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
-  expect(await screen.findByText('Olivia took this chat back.')).toBeVisible();
+  expect(await screen.findByText('Olivia withdrew this offer.')).toBeVisible();
   await waitFor(() => expect(steps('worker discard')).toHaveLength(1));
   expect(steps('worker take-over', 'cloud complete', 'worker activate')).toEqual([]);
 });
@@ -210,7 +224,7 @@ it('drops the copy and activates nothing when the sender takes the chat back dur
   await screen.findByTestId('take-over-review');
   cloud.state.offers = [inbound({ status: 'withdrawn' })];
   press('Take over');
-  expect(await screen.findByText('Olivia took this chat back.')).toBeVisible();
+  expect(await screen.findByText('Olivia withdrew this offer.')).toBeVisible();
   expect(screen.queryByTestId('take-over-review')).toBeNull();
   await waitFor(() => expect(steps('worker discard')).toHaveLength(1));
   expect(steps('worker activate')).toEqual([]);

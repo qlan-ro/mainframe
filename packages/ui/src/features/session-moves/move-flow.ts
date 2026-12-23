@@ -27,6 +27,8 @@ export type RecoveryPort = { save: (record: MoveRecord) => void; drop: (moveId: 
 
 export interface MoveTarget {
   sourceId: string;
+  /** The source worker's own link, for the note that opens the moved chat. */
+  source?: string;
   chatId: string;
   workerId: string;
   projectId: string;
@@ -57,6 +59,8 @@ export interface RunMove {
   transfer: TransferPort;
   recovery: RecoveryPort;
   cancelled: () => boolean;
+  /** Ends the chat's open offer to a person. It may refuse, and then nothing moves. */
+  makeWay?: () => Promise<void>;
   onPhase?: (phase: MovePhase) => void;
 }
 
@@ -124,6 +128,7 @@ async function prepare({ plan, destination, transfer, onPhase }: RunMove, link: 
     rows: plan.rows,
     branch: plan.review.git.branch ?? undefined,
     nextStep: plan.nextStep,
+    source: plan.source,
   });
   if (receipt.moveId !== link.moveId || receipt.fingerprint !== link.fingerprint)
     throw new MoveRefused('The destination answered for a different move. Nothing moved.');
@@ -165,8 +170,14 @@ export async function runMove(run: RunMove): Promise<MoveOutcome> {
 async function transfer(run: RunMove, link: MoveLink): Promise<MoveOutcome> {
   const { plan } = run;
   if (!(await stage(run, link))) return { kind: 'cancelled' };
-  run.recovery.save(recordOf(plan, link, 'committing'));
   run.onPhase?.('commit');
+  try {
+    await run.makeWay?.();
+  } catch (error) {
+    await abandon(run, link);
+    throw error;
+  }
+  run.recovery.save(recordOf(plan, link, 'committing'));
   let reply: MoveLink | undefined;
   let failure: unknown;
   try {

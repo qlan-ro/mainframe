@@ -64,41 +64,32 @@ function PresetSchedule({ pattern, onChange, testId }: ScheduleFieldProps) {
   );
 }
 
-function OnceSchedule({ pattern, onChange, testId }: ScheduleFieldProps) {
+function OnceSchedule({ pattern, onChange, errorId, testId }: ScheduleFieldProps & { errorId?: string }) {
   const at = pattern.type === 'once' ? pattern.at : '';
   return (
-    <>
-      <Input
-        type="datetime-local"
-        aria-label="Date and time"
-        aria-invalid={!at}
-        aria-describedby={at ? undefined : `${testId}-once-error`}
-        data-testid={`${testId}-once-at`}
-        value={at}
-        onChange={(e) => onChange({ type: 'once', at: e.target.value })}
-        className="h-[28px] w-[200px] px-2.5 py-0 text-xs"
-      />
-      {!at && (
-        <span
-          id={`${testId}-once-error`}
-          role="alert"
-          data-testid={`${testId}-once-error`}
-          className="text-xs text-fail"
-        >
-          Pick a date and time.
-        </span>
-      )}
-    </>
+    <Input
+      type="datetime-local"
+      aria-label="Date and time"
+      aria-required
+      aria-invalid={!at}
+      aria-describedby={at ? undefined : errorId}
+      data-testid={`${testId}-once-at`}
+      value={at}
+      onChange={(e) => onChange({ type: 'once', at: e.target.value })}
+      className="h-[28px] w-[200px] px-2.5 py-0 text-xs"
+    />
   );
 }
 
 export interface SchedulePickerProps {
+  /** The element that says what is wrong with this trigger. */
+  errorId?: string;
   trigger: ScheduleTrigger;
   onChange: (next: ScheduleTrigger) => void;
   testId: string;
 }
 
-export function SchedulePicker({ trigger, onChange, testId }: SchedulePickerProps) {
+export function SchedulePicker({ trigger, onChange, errorId, testId }: SchedulePickerProps) {
   const pattern = trigger.schedule;
   const [mode, setMode] = useState<ScheduleMode>(() => deriveMode(pattern));
   // Looking at One-off must not cost the person the recurring schedule they had.
@@ -135,7 +126,7 @@ export function SchedulePicker({ trigger, onChange, testId }: SchedulePickerProp
 
       {mode === 'preset' && <PresetSchedule {...field} />}
       {mode === 'custom' && <CustomSchedule {...field} pattern={toCustom(pattern)} />}
-      {mode === 'once' && <OnceSchedule {...field} />}
+      {mode === 'once' && <OnceSchedule {...field} errorId={errorId} />}
 
       {showsSummary && (
         <span data-testid={`${testId}-summary`} className="text-xs text-muted-foreground">

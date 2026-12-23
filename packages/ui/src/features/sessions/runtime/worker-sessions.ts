@@ -51,6 +51,10 @@ function readSaved(): Entries {
 
 export const useWorkerSessions = create<{ workers: Entries }>(() => ({ workers: readSaved() }));
 
+/** The worker didn't answer the last time it was asked. One that was never asked isn't offline. */
+export const useWorkerOffline = (workerId: string): boolean =>
+  useWorkerSessions((s) => s.workers[workerId]?.online === false);
+
 function lean(item: SessionItem): SessionItem {
   const { agentOutbox: _held, ...custom } = item.custom;
   return { ...item, custom };
@@ -78,13 +82,14 @@ function saveSoon(): void {
   }, SAVE_MS);
 }
 
-/** Keeps every item that did not change, so its row doesn't render again. */
-function settled(items: readonly SessionItem[], before: readonly SessionItem[] = []): SessionItem[] {
+/** Keeps every item that did not change, and the list itself when none did, so its rows don't render again. */
+function settled(items: SessionItem[], before: SessionItem[] = []): SessionItem[] {
   const known = new Map(before.map((item) => [item.id, item]));
-  return items.map((item) => {
+  const next = items.map((item) => {
     const prior = known.get(item.id);
     return prior && sameData(prior, item) ? prior : item;
   });
+  return next.length === before.length && next.every((item, i) => item === before[i]) ? before : next;
 }
 
 function put(workerId: string, change: (entry: WorkerEntry | undefined) => WorkerEntry | undefined): void {
@@ -100,13 +105,18 @@ function put(workerId: string, change: (entry: WorkerEntry | undefined) => Worke
 const same = <T>(next: T, before: T | undefined): T => (before !== undefined && sameData(next, before) ? before : next);
 
 export function recordWorker(workerId: string, list: WorkerList): void {
-  put(workerId, (before) => ({
-    items: settled(list.items, before?.items),
-    projects: same(list.projects, before?.projects),
-    bots: same(list.bots, before?.bots),
-    unread: same(list.unread, before?.unread),
-    online: true,
-  }));
+  put(workerId, (before) => {
+    const next: WorkerEntry = {
+      items: settled(list.items, before?.items),
+      projects: same(list.projects, before?.projects),
+      bots: same(list.bots, before?.bots),
+      unread: same(list.unread, before?.unread),
+      online: true,
+    };
+    const unchanged =
+      before?.online && (['items', 'projects', 'bots', 'unread'] as const).every((key) => next[key] === before[key]);
+    return unchanged ? before : next;
+  });
 }
 
 export const markOffline = (workerId: string) =>

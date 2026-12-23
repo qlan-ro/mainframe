@@ -12,20 +12,18 @@ use crate::chat_test_support::{LiveStub, StubAdapter};
 use crate::ctx::AppCtx;
 use crate::routes::route_test_support::{RouteClient, answer, create_project};
 
-#[path = "tests_sessions.rs"]
-mod sessions;
-
-#[path = "tests_revisions.rs"]
-mod revisions;
-
-#[path = "tests_edits.rs"]
-mod edits;
-
 #[path = "tests_control.rs"]
 mod control;
-
+#[path = "tests_edits.rs"]
+mod edits;
 #[path = "tests_limits.rs"]
 mod limits;
+#[path = "tests_revisions.rs"]
+mod revisions;
+#[path = "tests_rows.rs"]
+mod rows;
+#[path = "tests_sessions.rs"]
+mod sessions;
 
 const CHECK: &str = "/v1/bot-access/check";
 

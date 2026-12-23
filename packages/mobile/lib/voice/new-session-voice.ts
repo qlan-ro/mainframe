@@ -27,7 +27,7 @@ export function newSessionVoice({ draftKey, projectId, server, show }: NewSessio
       }
       const { chat } = await openFirstSession(draftKey);
       const open = () => void openChat(server, chat.id).catch(() => undefined);
-      made = { chat, subject: chatSubject(chat, chat.title ?? 'the agent', server, open) };
+      made = { chat, subject: chatSubject(chat, undefined, server, open) };
       return made.subject.target();
     },
     begun() {

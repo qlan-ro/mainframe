@@ -6,7 +6,8 @@
  * confirmed which project there stands for the one here.
  */
 import { create } from 'zustand';
-import type { DaemonTarget } from '@qlan-ro/mainframe-types';
+import type { DaemonTarget, Project } from '@qlan-ro/mainframe-types';
+import { getProjectFolders } from '@/lib/api/projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useProjectsStore } from '@/store/projects';
@@ -22,7 +23,7 @@ export interface RunOnOrigin {
   /** Memory only: a remote origin's target carries its token. */
   worker: DaemonTarget;
   setup?: DraftCfg;
-  project?: { id: string; name: string; path: string; checkout?: CheckoutInfo };
+  project?: { id: string; name: string; path: string; checkout?: CheckoutInfo; folderless?: boolean };
   /** What of the draft belongs there. */
   local?: LocalRest;
 }
@@ -51,20 +52,27 @@ export function bindingKeyOf({ origin, workerId }: RunOnHandoff): BindingKey | u
   return origin.project && { originWorkerId: origin.worker.id, originProjectId: origin.project.id, workerId };
 }
 
+/** A project that links no folder has no checkout to compare. One that can't be read counts as having one. */
+async function isFolderless(port: number, setup: DraftCfg, project?: Project): Promise<boolean> {
+  if (project?.kind !== 'named' || setup.boundProjectPath || setup.worktreePath) return false;
+  return getProjectFolders(port, project.id).then(
+    (folders) => folders.length === 0,
+    () => false,
+  );
+}
+
 async function snapshotOrigin(port: number, setup: DraftCfg | undefined): Promise<RunOnOrigin['project']> {
   const projectId = setup?.projectId;
-  if (projectId == null) return undefined;
+  if (setup == null || projectId == null) return undefined;
   const project = useProjectsStore.getState().projects.find((p) => p.id === projectId);
-  const checkout = await readCheckout(port, projectId, {
-    folder: setup?.boundProjectPath,
-    worktreePath: setup?.worktreePath,
-  });
-  return {
+  const origin = {
     id: projectId,
     name: project?.name ?? projectId,
-    path: setup?.boundProjectPath ?? project?.path ?? '',
-    checkout,
+    path: setup.boundProjectPath ?? project?.path ?? '',
   };
+  if (await isFolderless(port, setup, project)) return { ...origin, folderless: true };
+  const { boundProjectPath: folder, worktreePath } = setup;
+  return { ...origin, checkout: await readCheckout(port, projectId, { folder, worktreePath }) };
 }
 
 export interface StartRunOnArgs {

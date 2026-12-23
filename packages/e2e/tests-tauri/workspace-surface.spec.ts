@@ -65,9 +65,10 @@
  *                                               more per-card close (`session-panel-card-close-*`
  *                                               is gone — the whole panel opens/closes together)
  *   session-panel-launch-row-<name>           — a Launch-section config row
- *   session-panel-launch-start-<name> / -stop-<name> — the row's action glyph. A `span`
- *                                               INSIDE the row `button`, so a click on either
- *                                               acts; presence is the status readout
+ *   session-panel-launch-start-<name>         — a stopped row's glyph, inside the row button
+ *   session-panel-launch-stop-<name>          — a live row's Stop, a button beside the row's own.
+ *                                               It takes clicks once the row is hovered or has
+ *                                               keyboard focus; presence is the status readout
  *   file-picker-dialog / file-picker-input / file-picker-row-<path>
  *   drop-zone-right / surface-drag-layer      — in-workspace tab→pane-edge drag
  *   surface-rail-<chat|workspace>             — the surface toggles in the window header
@@ -272,7 +273,7 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
 
     // Status confirmation: the tab pill carries no status glyph, so we read it
     // from the session panel's Launch section, which shares the same
-    // useLaunchActions/scopeStatuses source — the row's stop glyph only renders
+    // useLaunchActions/scopeStatuses source — the row's Stop only renders
     // once status is 'running' or 'starting'. Unlike the popover it replaced, the
     // row is a permanent readout while the panel is open.
     const panel = await openSessionPanel(page);
@@ -405,8 +406,8 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
     await waitForMenusClosed(page);
     const panel = await openSessionPanel(page);
 
-    // The glyph is a span inside the row button; the whole row is the affordance,
-    // so this click acts and the panel stays open — the row flips in place.
+    // The panel stays open — the row flips in place.
+    await panel.getByTestId('session-panel-launch-row-sleep-long').hover();
     await panel.getByTestId('session-panel-launch-stop-sleep-long').click();
     await expect(panel.getByTestId('session-panel-launch-start-sleep-long')).toBeVisible({ timeout: 10_000 });
     await expect(panel.getByTestId('session-panel-launch-stop-sleep-long')).toHaveCount(0);
@@ -422,7 +423,7 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
   // details"), so the run/stop pair is driven from the section's row — the only
   // place that acts now — and the row's live state is asserted against the
   // daemon's own status rather than any button's self-report.
-  test('the section row runs and stops a config, and mirrors the live state', async () => {
+  test('the section row runs a config, opens its console while live, and has its own Stop', async () => {
     const { page } = app;
     const panel = await openSessionPanel(page);
     const row = panel.getByTestId('session-panel-launch-row-sleep-long');
@@ -436,6 +437,12 @@ test.describe('§21 workspace-surface — tab strip, add-menu, launch lifecycle,
     await expect.poll(() => launchStatus(project.projectId, 'sleep-long'), { timeout: 15_000 }).toBe('running');
     await expect(row).toHaveAttribute('data-live', 'true', { timeout: 10_000 });
 
+    // A click on the live row shows its console and leaves the process alone.
+    await row.click();
+    await expect(workspace(page).tab('sleep-long')).toHaveAttribute('aria-selected', 'true');
+    expect(await launchStatus(project.projectId, 'sleep-long')).toBe('running');
+
+    await row.hover();
     await panel.getByTestId('session-panel-launch-stop-sleep-long').click();
     await expect(panel.getByTestId('session-panel-launch-start-sleep-long')).toBeVisible({ timeout: 15_000 });
     await expect.poll(() => launchStatus(project.projectId, 'sleep-long'), { timeout: 15_000 }).toBe('stopped');

@@ -7,6 +7,7 @@ import type { CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-cor
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { projectBots } from '@/lib/api/project-bots';
 import { resetBotDirectories } from '../../projects/bot-directory';
+import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { BotTemplates } from '../index';
 
 vi.mock('@/lib/api/project-bots', () => ({
@@ -22,7 +23,7 @@ vi.mock('@/lib/api/project-bots', () => ({
 vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/store/adapters', () => ({
   useAdapters: () => [
-    { id: 'claude', name: 'Claude Code', installed: true, models: [] },
+    { id: 'claude', name: 'Claude Code', installed: true, models: [{ id: 'claude-sonnet-4-5', label: 'Sonnet 4.5' }] },
     { id: 'codex', name: 'Codex', installed: true, models: [] },
   ],
 }));
@@ -52,7 +53,6 @@ function Shareable({ transport }: { transport: CloudTransport }) {
         sharing={sharing}
         onShareClosed={() => share(undefined)}
         localId="local-northwind"
-        port={42000}
       />
     </>
   );
@@ -65,7 +65,8 @@ describe('BotTemplates', () => {
 
     render(<Shareable transport={transport} />);
 
-    expect(await screen.findByTestId('bot-templates-empty')).toBeVisible();
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(screen.queryByText('Templates')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Share Designer' }));
 
     const shared = screen.getByTestId('bot-template-review-shared');
@@ -73,7 +74,7 @@ describe('BotTemplates', () => {
     expect(shared).toHaveTextContent('Review layout hierarchy and contrast.');
     expect(shared).toHaveTextContent('design-critique');
     expect(shared).toHaveTextContent('accessibility');
-    expect(shared).toHaveTextContent('claude · claude-sonnet-4-5');
+    expect(shared).toHaveTextContent('Claude Code · Sonnet 4.5');
     expect(shared).toHaveTextContent('Ask first');
 
     const excluded = screen.getByTestId('bot-template-review-excluded');
@@ -132,12 +133,11 @@ describe('BotTemplates', () => {
         bots={[designerBot]}
         onShareClosed={noop}
         localId="local-northwind"
-        port={42000}
       />,
     );
 
     const row = await screen.findByTestId('bot-template-row-tpl-1');
-    expect(row).toHaveTextContent('Version 1');
+    expect(row).toHaveTextContent('Old instructions');
 
     // Simulate a competing edit landing before the owner clicks Replace.
     store.set('tpl-1', { ...initial, revision: 2, instructions: 'Remote v2' });
@@ -147,10 +147,10 @@ describe('BotTemplates', () => {
     await user.click(screen.getByTestId('bot-template-publish-confirm'));
 
     expect(await screen.findByTestId('bot-template-publish-error')).toHaveTextContent(/changed before your update/i);
-    await waitFor(() => expect(screen.getByTestId('bot-template-row-tpl-1')).toHaveTextContent('Version 2'));
+    await waitFor(() => expect(screen.getByTestId('bot-template-row-tpl-1')).toHaveTextContent('Remote v2'));
   });
 
-  it('hides owner controls from members and copies a template with an editable name via addSpecialist without opening a chat', async () => {
+  it('hides owner controls from members and starts New bot from a template, keeps its model and opens no chat', async () => {
     const user = userEvent.setup();
     const template: CloudBotTemplate = {
       id: 'tpl-1',
@@ -178,32 +178,34 @@ describe('BotTemplates', () => {
     });
 
     render(
-      <BotTemplates
-        transport={transport}
-        project={memberProject}
-        bots={[designerBot]}
-        onShareClosed={noop}
-        localId="local-olivia-northwind"
-        port={43000}
-      />,
+      <DaemonPortProvider port={43000}>
+        <BotTemplates
+          transport={transport}
+          project={memberProject}
+          bots={[designerBot]}
+          onShareClosed={noop}
+          localId="local-olivia-northwind"
+        />
+      </DaemonPortProvider>,
     );
 
     expect(await screen.findByTestId('bot-template-row-tpl-1')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'More for Designer' })).toBeNull();
 
     await user.click(screen.getByTestId('bot-template-copy-tpl-1'));
-    const dialog = screen.getByTestId('bot-template-copy-dialog');
-    const nameInput = within(dialog).getByTestId('bot-template-copy-name');
+    const dialog = screen.getByRole('dialog', { name: 'New bot' });
+    expect(within(dialog).getByTestId('bot-instructions')).toHaveValue('Review layout hierarchy and contrast.');
+    const nameInput = within(dialog).getByTestId('bot-name');
     await user.clear(nameInput);
     await user.type(nameInput, 'Olivia Designer');
-    const confirm = within(dialog).getByTestId('bot-template-copy-confirm');
+    const confirm = within(dialog).getByTestId('bot-create');
     await waitFor(() => expect(within(dialog).getByTestId('bot-skill-accessibility')).toHaveAttribute('data-missing'));
     expect(projectBots.skills).toHaveBeenCalledWith(43000, 'local-olivia-northwind', 'claude');
     expect(confirm).toBeDisabled();
     await user.click(within(dialog).getByTestId('bot-skill-remove-accessibility'));
     await user.click(confirm);
 
-    await waitFor(() => expect(screen.queryByTestId('bot-template-copy-dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(projectBots.create).toHaveBeenCalledExactlyOnceWith(43000, 'local-olivia-northwind', {
       name: 'Olivia Designer',
       instructions: 'Review layout hierarchy and contrast.',
@@ -255,7 +257,6 @@ describe('BotTemplates', () => {
         bots={[designerBot]}
         onShareClosed={noop}
         localId="local-northwind"
-        port={42000}
       />,
     );
 
@@ -266,7 +267,6 @@ describe('BotTemplates', () => {
         bots={[designerBot]}
         onShareClosed={noop}
         localId="local-studio"
-        port={42000}
       />,
     );
 

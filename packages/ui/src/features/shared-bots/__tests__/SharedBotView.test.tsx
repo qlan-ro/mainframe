@@ -1,14 +1,22 @@
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { cleanup, render as mount, screen, waitFor } from '@testing-library/react';
+import { cleanup, render as mount, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudApi, CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { mfToast } from '@/lib/toast';
 import type { Account } from '../../cloud/account';
+import { installGateLayout } from '../../chat/gates/__tests__/gate-layout';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { SharedBotView } from '../SharedBotView';
 
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [] }) }));
+vi.mock('../../sessions/runtime/use-worker-index', async (original) => ({
+  ...(await original<object>()),
+  useOwnListReady: () => true,
+}));
+vi.mock('../../sessions/sidebar/use-shown-projects', () => ({ useShownProjects: () => [] }));
 
 const onAsk = vi.fn();
 
@@ -36,19 +44,20 @@ const bot: SharedBot = {
   workerId: 'studio',
   workerName: 'Studio Server',
   audienceRevision: 1,
-  templateId: 'tpl',
-  templateRevision: 2,
   name: 'Shared Designer',
   adapterId: null,
   model: null,
   createdBy: 'owner',
   createdAt: '2026-12-19T09:00:00Z',
+  revision: 1,
+  removedAt: null,
+  audience: 'project',
 };
 const GATEWAY = 'https://bot-64657369676e6572.workers.example.test/shared-bot';
 const data = (body: unknown) => ({ status: 200, body: { data: body } });
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
-function session(membershipId: string, rows: { role: string; text: string }[], extra: object = {}) {
+function session(membershipId: string, rows: { role: string; text: string; stopped?: boolean }[], extra: object = {}) {
   const shaped = rows.map((r) => ({ ...r, complete: true }));
   return {
     id: `s-${membershipId}`,
@@ -56,29 +65,24 @@ function session(membershipId: string, rows: { role: string; text: string }[], e
     kind: 'direct',
     updatedAt: '2026-12-19T10:00:00Z',
     running: false,
+    revision: 'r1',
     rows: shaped,
     ...extra,
   };
 }
 
+const studio = { id: 'studio', name: 'Studio Server', projectId: 'northwind', workspaceId: 'w', retiredAt: null };
+
 function scope() {
   const transport = vi.fn<CloudTransport>(async ({ path }) => {
     if (path.endsWith('/access')) return data({ botId: bot.id, ticket: 'ticket-1', expiresAt: '2999-01-01T00:00:00Z' });
     if (path.endsWith('/release')) return data(null);
-    return data([
-      {
-        id: 'studio',
-        name: 'Studio Server',
-        projectId: 'northwind',
-        retiredAt: null,
-        workspaceId: 'w',
-        revision: 1,
-        projectWide: false,
-        publicId: 'p',
-      },
-    ]);
+    return data([{ ...studio, projectWide: true, publicId: 'p', revision: 1 }]);
   });
-  const members = vi.fn(async () => [{ id: 'u2', name: 'Olivia', membershipId: 'olivia', role: 'member' as const }]);
+  const members = vi.fn(async () => [
+    { id: 'u1', name: 'James', membershipId: 'james', role: 'member' as const },
+    { id: 'u2', name: 'Olivia', membershipId: 'olivia', role: 'owner' as const },
+  ]);
   const account = {
     profile: { id: 'u1', name: 'James' },
     api: { members } as unknown as CloudApi,
@@ -97,6 +101,8 @@ afterEach(() => {
   cleanup();
   fetcher.mockReset();
   onAsk.mockReset();
+  vi.mocked(mfToast.error).mockReset();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -136,7 +142,7 @@ it('keeps an unsent message across a failure and reopening, then replays it with
   const view = show();
   await user.type(await screen.findByRole('textbox', { name: 'Message Shared Designer' }), 'Hero copy?');
   expect(screen.getByTestId('shared-bot-audience')).toHaveTextContent(
-    'Everyone with access to Studio Server can read this conversation, and so can people added later.',
+    'Olivia can read this conversation, and so can people added later.',
   );
   await user.click(screen.getByRole('button', { name: 'Send' }));
   expect(await screen.findByTestId('shared-bot-send-error')).toBeVisible();
@@ -185,42 +191,90 @@ function controlled(answers: Record<string, () => Response>) {
   return posts;
 }
 
-it('lets the initiator answer a tool request once and stop their consult', async () => {
+it.each([
+  ['on the steps of its run', [{ role: 'tool', text: 'Bash' }], 'Stopped: Worked'],
+  ['by itself when the run had no steps', [{ role: 'assistant', text: 'Half an ans' }], 'Stopped'],
+])('marks a stop %s, for a teammate too', async (_, rows, mark) => {
+  const asked = { role: 'user', text: 'A landing page', stopped: true };
+  fetcher.mockResolvedValue(reply(200, { data: session('olivia', [asked, ...rows]) }));
+  show(scope(), 's-olivia');
+  expect(await screen.findByText(mark)).toBeVisible();
+  expect(screen.getAllByText(/^Stopped/)).toHaveLength(1);
+});
+
+/** A new request takes no press for its first half second. */
+const armed = () => waitFor(() => expect(screen.getByTestId('chat-gate-guard')).toHaveAttribute('data-armed'));
+
+it('asks the initiator on the app’s own permission card, and lets them stop their consult', async () => {
+  installGateLayout();
   const posts = controlled({
     permission: () => reply(200, { data: { answered: true } }),
     stop: () => reply(200, { data: { stopped: true } }),
   });
   const user = userEvent.setup();
   show(scope(), 's-james');
-  expect(await screen.findByTestId('shared-bot-permission')).toHaveTextContent('Allow Bash to run once?');
+  expect(await screen.findByTestId('chat-permission-command')).toHaveTextContent('pnpm run build');
+  expect(within(screen.getByTestId('chat-permission-options')).getAllByRole('button')).toEqual([
+    screen.getByRole('button', { name: 'Allow once' }),
+    screen.getByRole('button', { name: 'Reject' }),
+  ]);
   expect(screen.queryByRole('textbox')).toBeNull();
-  expect(await screen.findByText(/pnpm run build/)).toBeVisible();
+  await armed();
   await user.click(screen.getByRole('button', { name: 'Allow once' }));
-  await user.click(screen.getByRole('button', { name: 'Stop' }));
+  await user.click(screen.getByRole('button', { name: 'Stop the turn' }));
   await waitFor(() => expect(posts).toHaveLength(2));
   expect(posts).toEqual([
     { url: `${GATEWAY}/sessions/s-james/permission`, body: { permissionId: 'ask-1', decision: 'allow' } },
     { url: `${GATEWAY}/sessions/s-james/stop`, body: undefined },
   ]);
-  expect(screen.queryByTestId('shared-bot-control-error')).toBeNull();
+  expect(mfToast.error).not.toHaveBeenCalled();
 });
 
 it.each([
-  ['an expired request', 'Deny', 'permission', 409, 'This request is no longer waiting for an answer.'],
-  ['a stop the worker refuses', 'Stop', 'stop', 503, 'Couldn’t stop the run. Try again.'],
+  ['an expired request', 'Reject', 'permission', 409, 'This request is no longer waiting for an answer.'],
+  ['a stop the worker refuses', 'Stop the turn', 'stop', 503, 'The worker is busy.'],
 ])('shows the worker’s answer to %s', async (_name, button, route, status, message) => {
+  installGateLayout();
   controlled({ [route]: () => reply(status, { code: 'refused', error: message }) });
   const user = userEvent.setup();
   show(scope(), 's-james');
-  await user.click(await screen.findByRole('button', { name: button }));
-  expect(await screen.findByTestId('shared-bot-control-error')).toHaveTextContent(message);
+  const press = await screen.findByRole('button', { name: button });
+  await armed();
+  await user.click(press);
+  await waitFor(() => expect(mfToast.error).toHaveBeenCalledWith(expect.any(String), { description: message }));
+});
+
+it('asks again for a request it couldn’t load', async () => {
+  controlled({});
+  const answer = fetcher.getMockImplementation()!;
+  let online = false;
+  fetcher.mockImplementation(async (url, init) => {
+    if (!online && String(url).endsWith('/permission/ask-1')) return reply(503, { code: 'busy', error: 'Busy' });
+    return answer(url, init);
+  });
+  show(scope(), 's-james');
+  const retry = await screen.findByRole('button', { name: 'Retry' });
+  expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  online = true;
+  await userEvent.click(retry);
+  expect(await screen.findByTestId('chat-permission-command')).toHaveTextContent('pnpm run build');
+});
+
+it('has Stop in the place of Send while the bot answers the reader', async () => {
+  fetcher.mockImplementation(async () =>
+    reply(200, { data: session('james', [{ role: 'user', text: 'Hero copy?' }], { running: true }) }),
+  );
+  show(scope(), 's-james');
+  expect(await screen.findByRole('button', { name: 'Stop the turn' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
 });
 
 it('gives a teammate no way to approve or stop a run that waits on its initiator', async () => {
   fetcher.mockResolvedValue(reply(200, { data: session('olivia', [{ role: 'user', text: 'Ship it' }], WAITING) }));
   show(scope(), 's-olivia');
   expect(await screen.findByTestId('shared-bot-waiting')).toHaveTextContent('Waiting for Olivia');
-  for (const name of ['Allow once', 'Deny', 'Stop']) expect(screen.queryByRole('button', { name })).toBeNull();
+  for (const name of ['Allow once', 'Reject', 'Stop the turn'])
+    expect(screen.queryByRole('button', { name })).toBeNull();
   expect(screen.queryByText(/Bash/)).toBeNull();
   expect(fetcher.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true);
 });

@@ -210,3 +210,7 @@ mod tests;
 #[cfg(test)]
 #[path = "credentials_access_tests.rs"]
 mod access_tests;
+
+#[cfg(test)]
+#[path = "credentials_waiting_tests.rs"]
+mod waiting_tests;

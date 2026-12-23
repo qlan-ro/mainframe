@@ -41,6 +41,14 @@ export interface ResolvedTuning {
   adaptiveThinking: boolean;
 }
 
+/** Mirrors `MovedTo` in Rust. */
+export interface MovedTo {
+  /** `worker:`, `workspace:` or `member:` and the id of the one that has it. */
+  to: string;
+  /** The chat it became on the owner's own other worker, once it is there. It stands for this one in every list. */
+  chatId?: string;
+}
+
 export interface Chat {
   id: string;
   adapterId: string;
@@ -140,12 +148,14 @@ export interface Chat {
    */
   sideChatId?: string | null;
   /**
-   * True when this chat's side chat has a pending permission or question. Set
-   * only when `sideChatId` is present. `displayStatus`/`isRunning` stay this
+   * True when this chat's side chat has a pending permission, question or
+   * credential request. Set only when `sideChatId` is present. `displayStatus`/`isRunning` stay this
    * chat's own — this field alone carries the side chat's waiting state onto
    * the parent's badge (todo #344).
    */
   sideChatWaiting?: boolean;
+  /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
+  moved?: MovedTo;
   /**
    * The chat whose agent created this one through the orchestration MCP
    * server (`chat_launch` or `delegate_task`). Stored; absent for a chat the
@@ -161,8 +171,8 @@ export interface Chat {
   delegation?: ChatDelegation;
   /**
    * Set on a chat with unfinished delegated tasks: whether any of those
-   * children, or any unfinished task below them, waits on a permission or
-   * question gate. Same pattern as `sideChatWaiting` — this chat's own
+   * children, or any unfinished task below them, waits on a permission,
+   * question or credential request. Same pattern as `sideChatWaiting` — this chat's own
    * `displayStatus` is unaffected.
    */
   delegatedWaiting?: boolean;
@@ -204,6 +214,8 @@ export interface Project {
   parentProjectId?: string | null;
   /** Derived on read by stat-ing `path`; never persisted, absent on responses that do not derive it. */
   available?: boolean;
+  /** Whether `path` is the top level of a Git checkout. Derived like `available`. */
+  git?: boolean;
 }
 
 export interface ChatMessage {

@@ -36,6 +36,7 @@ pub struct VoiceService {
     key: StoredKey,
     provider: Provider,
     live_limit: Duration,
+    limit_grace: Duration,
     end_retry: Duration,
     sessions: Sessions,
     /// Held while a session starts, so each one ends its predecessor.
@@ -47,6 +48,7 @@ impl VoiceService {
         Self {
             key: StoredKey(credentials),
             live_limit: config.live_limit,
+            limit_grace: config.limit_grace,
             end_retry: config.end_retry,
             provider: Provider::new(config),
             sessions: Sessions::default(),
@@ -98,7 +100,11 @@ impl VoiceService {
     async fn replace_live(self: &Arc<Self>, offer: &str) -> Result<LiveAnswer, VoiceError> {
         let _turn = self.turn.lock().await;
         let key = self.key_for(wire::LIVE_SESSIONS_PATH).await?;
-        self.end_running().await;
+        // Not waited for: OpenAI takes up to six seconds to answer for a session that is closing already.
+        for session_id in self.sessions.running() {
+            let service = Arc::clone(self);
+            tokio::spawn(async move { service.end(&session_id).await });
+        }
         let answer = self.provider.start_live(&key, offer).await?;
         tracing::info!(
             session_id = answer.session_id,
@@ -132,8 +138,7 @@ impl VoiceService {
     async fn end_running(self: &Arc<Self>) {
         for session_id in self.sessions.running() {
             if let Err(error) = self.end(&session_id).await {
-                // `end` keeps retrying it, and a new session need not wait for that.
-                tracing::debug!(session_id, code = error.code(), "voice goes on meanwhile");
+                tracing::debug!(session_id, code = error.code(), "voice session ends later");
             }
         }
     }
@@ -182,7 +187,7 @@ impl VoiceService {
     /// The client ends its session at the limit; this covers one that is gone.
     fn end_at_limit(self: &Arc<Self>, session_id: String) {
         let service: Weak<Self> = Arc::downgrade(self);
-        let limit = self.live_limit;
+        let limit = self.live_limit + self.limit_grace;
         tokio::spawn(async move {
             tokio::time::sleep(limit).await;
             let Some(service) = service.upgrade() else {

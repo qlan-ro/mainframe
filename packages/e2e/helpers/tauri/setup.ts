@@ -82,7 +82,7 @@ export async function createTauriChat(
     await waitConnected(page, 15_000);
     await row.waitFor({ timeout: 15_000 });
   }
-  await row.click();
+  await sidebar.open(chatId);
   await composer(page).input().waitFor({ timeout: 12_000 });
 
   if (wantsPlanMode) {

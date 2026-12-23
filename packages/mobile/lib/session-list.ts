@@ -1,4 +1,7 @@
-import type { Chat, Project } from '@qlan-ro/mainframe-types';
+import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { memberName } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
+import type { Chat, MovedTo, Project } from '@qlan-ro/mainframe-types';
 import {
   applySessionFilters,
   type SessionFilters,
@@ -35,14 +38,38 @@ export interface MobileSessionGroup {
   rows: SessionRowVM[];
 }
 
+/** Every project's coordinator has the same name, and so do sessions started from one prompt. */
+function titlesInSeveralProjects(items: ReturnType<typeof listedMobileSessions>) {
+  const first = new Map<string | undefined, string>();
+  const repeated = new Set<string | undefined>();
+  for (const { title, custom } of items) {
+    if (!first.has(title)) first.set(title, custom.projectId);
+    else if (first.get(title) !== custom.projectId) repeated.add(title);
+  }
+  return repeated;
+}
+
+/** In place of the time: who has a chat that was handed over, or that a move isn't finished. */
+function whereItWent({ to }: MovedTo, members: readonly CloudMember[]): string {
+  if (!to.startsWith(MEMBER_LINK)) return 'Moving';
+  const name = memberName(members, to.slice(MEMBER_LINK.length));
+  return name ? `With ${name}` : 'Handed off';
+}
+
+interface ListState {
+  unread?: ReadonlySet<string>;
+  /** Everyone in the person's shared projects. */
+  members?: readonly CloudMember[];
+  now?: number;
+}
+
 export function mobileSessionGroups(
   items: ReturnType<typeof listedMobileSessions>,
   projects: Project[],
   filters: SessionFilters,
   sort: SortMode,
   search: string,
-  unread: ReadonlySet<string> = new Set(),
-  now = Date.now(),
+  { unread = new Set(), members = [], now = Date.now() }: ListState = {},
 ): MobileSessionGroup[] {
   const names = new Map(projects.map((project) => [project.id, project.name]));
   const query = search.trim().toLowerCase();
@@ -53,6 +80,7 @@ export function mobileSessionGroups(
         value?.toLowerCase().includes(query),
       ),
   );
+  const ambiguous = titlesInSeveralProjects(visible);
   return arrangeSessions(visible, sort, now, projects).map(({ label, items, depths }) => ({
     label,
     rows: items.map(({ id, title, custom }) => {
@@ -60,9 +88,10 @@ export function mobileSessionGroups(
       return {
         id,
         title: title ?? 'Untitled session',
+        project: ambiguous.has(title) ? names.get(custom.projectId) : undefined,
         adapter: custom.adapterId,
         model: custom.model,
-        time: formatRelativeTime(custom.updatedAt, now),
+        time: custom.moved ? whereItWent(custom.moved, members) : formatRelativeTime(custom.updatedAt, now),
         depth: depths[id] ?? 0,
         working: status === 'running',
         attention: status === 'needs-you',

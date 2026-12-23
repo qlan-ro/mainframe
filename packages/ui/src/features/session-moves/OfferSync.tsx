@@ -4,6 +4,8 @@ import { mfToast } from '@/lib/toast';
 import type { Account } from '../cloud/account';
 import { isDue, onPollChange, projectRevision, type Seen } from '../cloud/project-poll';
 import { useSharedWork } from '../cloud/workspace';
+import { needsYouOnScreen } from '../needs-you/on-screen';
+import { acceptedOffers } from './accepted-offers';
 import { openTakeOver } from './hand-off-request';
 import {
   clearOffers,
@@ -23,10 +25,12 @@ function announce(project: WatchedProject, before: ProjectOffers, after: Project
   for (const offer of after.offers) {
     const was = known.get(offer.id);
     if (was === offer.status) continue;
-    if (offer.recipientId === project.membershipId && offer.status === 'pending')
+    if (offer.recipientId === project.membershipId && offer.status === 'pending' && !needsYouOnScreen())
       mfToast.info(`${memberName(after.members, offer.ownerId)} wants to hand you “${offer.title}”`, {
         action: { label: 'Review', onClick: () => openTakeOver(offer) },
       });
+    if (offer.recipientId === project.membershipId && was && offer.status === 'withdrawn')
+      mfToast.info(`${memberName(after.members, offer.ownerId)} withdrew the offer of “${offer.title}”`);
     if (offer.ownerId !== project.membershipId || !was) continue;
     const to = memberName(after.members, offer.recipientId);
     if (offer.status === 'declined') mfToast.info(`${to} declined “${offer.title}”. It’s still yours.`);
@@ -73,6 +77,7 @@ export function OfferSync() {
   useEffect(() => {
     if (!account) {
       clearOffers();
+      acceptedOffers.clear();
       return refusedDevices.clear();
     }
     const refresh = () => {

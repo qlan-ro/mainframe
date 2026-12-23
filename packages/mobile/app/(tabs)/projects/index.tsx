@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { openScreen } from '../../../lib/open-screen';
 import { ProjectGroupList } from '../../../components/projects/ProjectGroupList';
 import { Group, GroupRow } from '../../../components/ui/group';
 import { NavBar } from '../../../components/ui/nav-bar';
@@ -33,7 +33,7 @@ function Connections({ workers }: { workers: Worker[] }) {
         chevron
         last={!cloud}
         testID="projects-open-workers"
-        onPress={() => router.push('/workers')}
+        onPress={() => openScreen('/workers')}
       />
       {cloud && (
         <GroupRow
@@ -42,7 +42,7 @@ function Connections({ workers }: { workers: Worker[] }) {
           chevron
           last
           testID="projects-open-cloud"
-          onPress={() => router.push('/cloud')}
+          onPress={() => openScreen('/cloud')}
         />
       )}
     </Group>
@@ -64,7 +64,7 @@ function retryCopy(workers: Worker[], incomplete: boolean) {
   return incomplete && 'Some conversations couldn’t load. Tap to retry.';
 }
 
-/** The spinner pushes the list down, so only a pull or an empty list shows it. */
+/** The spinner pushes the list down, so only a pull or the first load shows it. */
 function useRefreshControl(loading: boolean, empty: boolean, refresh: () => void) {
   const [pulled, setPulled] = useState(false);
   useEffect(() => {
@@ -78,7 +78,7 @@ function useRefreshControl(loading: boolean, empty: boolean, refresh: () => void
 }
 
 function emptyCopy(workers: Worker[]) {
-  if (!workers.length) return 'Pair a worker to see its projects.';
+  if (!workers.length) return 'Add a worker to see its projects.';
   return workers.every(({ state }) => state === 'disconnected')
     ? 'Connect a worker to see its projects.'
     : 'No projects yet. Create one in Mainframe on your computer.';
@@ -89,7 +89,7 @@ export default function ProjectsScreen() {
   const shared = useSharedDirectoryPolling();
   const groups = useMemo(() => projectGroups(workers, shared.projects), [workers, shared.projects]);
   const retry = retryCopy(workers, incomplete);
-  const refreshControl = useRefreshControl(loading, groups.length === 0, () => {
+  const refreshControl = useRefreshControl(loading, groups.length === 0 && !retry, () => {
     refresh();
     void refreshSharedDirectory();
   });

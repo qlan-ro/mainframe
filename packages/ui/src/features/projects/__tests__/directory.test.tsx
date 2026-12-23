@@ -24,6 +24,7 @@ const atlas: ProjectBot = {
   name: 'Atlas',
   coordinator: true,
   shared: false,
+  personal: false,
   instructions: '',
   adapterId: null,
   model: null,
@@ -32,7 +33,14 @@ const atlas: ProjectBot = {
   memory: '',
   removedAt: null,
 };
-const data: BotDirectory = { revision: 1, projectInstructions: '', myInstructions: '', bots: [atlas] };
+const data: BotDirectory = {
+  revision: 1,
+  projectInstructions: '',
+  myInstructions: '',
+  bots: [atlas],
+  removed: [],
+  coordinatorRevision: 0,
+};
 afterEach(() => {
   act(resetBotDirectories);
   vi.clearAllMocks();

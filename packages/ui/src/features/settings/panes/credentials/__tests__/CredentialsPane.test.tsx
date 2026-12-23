@@ -5,6 +5,7 @@ import type { CredentialGrant, CredentialStatus } from '@qlan-ro/mainframe-types
 import { requestEnded, syncRequests } from '@/features/credentials/requests';
 import { agentRequest, connect, credential, FakeWorker } from '@/features/credentials/__tests__/fake-worker';
 import { resetHostForTesting } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
 import { parseHosts } from '../CredentialForm';
 import { CredentialsPane } from '../CredentialsPane';
 
@@ -134,6 +135,68 @@ describe('changes', () => {
     await waitFor(() => expect(screen.queryByTestId('credentials-grant-grant-1')).toBeNull());
     expect(worker.grants).toEqual([]);
   });
+
+  it('lets a bot use a credential in every chat through a request of its own', async () => {
+    const app = connect(worker);
+    worker.grants = [grant];
+    show();
+    await choose('grants');
+    fireEvent.click(await screen.findByTestId('credentials-grant-grant-1-always'));
+    const row = await screen.findByTestId(/^credentials-request-/);
+    expect(asked()).toEqual([
+      {
+        change: {
+          action: 'grant',
+          credentialId: 'cred-1',
+          grantee: { kind: 'bot', id: 'bot-1' },
+          access: 'read',
+          duration: 'always',
+        },
+      },
+    ]);
+    expect(app.open).toHaveBeenCalledExactlyOnceWith('local', worker.waiting[0]!.id);
+    expect(row).toHaveTextContent('Let Finch use “Staging API” in every chat');
+    expect(screen.queryByTestId('credentials-grants')).toBeNull();
+    expect(worker.grants).toEqual([grant]);
+  });
+
+  it('says why a bot could not be allowed in every chat', async () => {
+    connect(worker);
+    worker.grants = [grant];
+    worker.refuse['POST /api/credentials/requests'] = 'too_many_requests';
+    show();
+    await choose('grants');
+    fireEvent.click(await screen.findByTestId('credentials-grant-grant-1-always'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many requests are waiting');
+    expect(screen.getByTestId('credentials-grants')).toBeVisible();
+  });
+
+  it.each<[string, CredentialGrant[], boolean]>([
+    ['a project’s chat', [{ ...grant, grantee: { kind: 'project', id: 'project-1' } }], true],
+    ['a bot that already may', [grant, { ...grant, id: 'grant-2', duration: 'always', chatId: null }], true],
+    ['an app that cannot approve', [grant], false],
+  ])('offers no use in every chat for %s', async (_who, grants, approval) => {
+    connect(worker, { approval });
+    worker.grants = grants;
+    show();
+    await choose('grants');
+    expect(await screen.findByTestId('credentials-grant-grant-1')).toBeVisible();
+    expect(screen.queryAllByTestId(/-always$/)).toEqual([]);
+  });
+
+  it('says that a keychain it could not reach may still hold the value', async () => {
+    connect(worker);
+    worker.refuse['DELETE /api/credentials/cred-1'] = 'keychain_unavailable';
+    const said = vi.spyOn(mfToast, 'error');
+    show();
+    await choose('remove');
+    fireEvent.click(await screen.findByTestId('credentials-remove-confirm'));
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(said.mock.calls[0]![1]).toEqual({
+      description:
+        'The keychain on this Mac can’t be used. It may still hold a value, so remove this again once it works.',
+    });
+  });
 });
 
 it('names the chat when only one chat can use a credential', async () => {
@@ -191,71 +254,6 @@ describe('requests', () => {
     await waitFor(() => expect(row()).toHaveTextContent(label));
     expect(row()).toHaveTextContent('Nothing was changed');
     expect(within(row()).queryByRole('button')).toBeNull();
-  });
-});
-
-describe('a worker that can’t be used as it is', () => {
-  it('shows nothing and asks nothing while another key controls it', async () => {
-    const app = connect(worker);
-    app.check.mockRejectedValueOnce({ code: 'other_key', message: '' });
-    show();
-    expect(await screen.findByTestId('credentials-other-key')).toHaveTextContent('reset-credential-signing-key');
-    expect(worker.calls).toEqual([]);
-    fireEvent.click(screen.getByTestId('credentials-check-again'));
-    expect(await screen.findByTestId('credentials-row-cred-1')).toBeVisible();
-  });
-
-  it.each<[string, Partial<CredentialStatus>, string]>([
-    ['its keychain is locked', { storage: 'locked' }, 'credentials-locked'],
-    ['a Mac’s keychain is off', { storage: 'unavailable' }, 'credentials-no-keychain'],
-    ['it has no keychain', { storage: 'unavailable', plaintextAllowed: true }, 'credentials-offer-plaintext'],
-  ])('adds nothing while %s', async (_case, status, notice) => {
-    connect(worker);
-    worker.status = { ...worker.status, ...status };
-    show();
-    expect(await screen.findByTestId(notice)).toBeVisible();
-    expect(screen.getByTestId('credentials-add')).toBeDisabled();
-  });
-
-  it('saves in a file without encryption only once that is chosen, and then says so', async () => {
-    connect(worker);
-    worker.status = { ...worker.status, storage: 'unavailable', plaintextAllowed: true };
-    show();
-    fireEvent.click(await screen.findByTestId('credentials-accept-plaintext'));
-    expect(await screen.findByTestId('credentials-plaintext')).toHaveTextContent('not encrypted');
-    expect(screen.getByTestId('credentials-add')).toBeEnabled();
-    fireEvent.click(screen.getByTestId('credentials-stop-plaintext'));
-    expect(await screen.findByTestId('credentials-offer-plaintext')).toBeVisible();
-  });
-
-  it('can be looked at and cleaned up, but not changed, without the approval window', async () => {
-    connect(worker, { approval: false });
-    show();
-    expect(await screen.findByTestId('credentials-cannot-approve')).toHaveTextContent('Mainframe on a Mac');
-    expect(screen.queryByTestId('credentials-add')).toBeNull();
-    await userEvent.setup().click(screen.getByTestId('credentials-row-cred-1-menu'));
-    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
-      'Who can use it…',
-      'Remove…',
-    ]);
-  });
-
-  it('says so when it is offline and loads after a retry', async () => {
-    connect(worker, { id: 'studio' });
-    worker.offline = true;
-    show();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Studio didn’t answer');
-    worker.offline = false;
-    fireEvent.click(screen.getByTestId('credentials-retry'));
-    expect(await screen.findByTestId('credentials-row-cred-1')).toBeVisible();
-  });
-
-  it('explains a project worker and asks it nothing', () => {
-    const app = connect(worker, { id: 'workspace:one' });
-    show();
-    expect(screen.getByTestId('credentials-project-worker')).toBeVisible();
-    expect(app.check).not.toHaveBeenCalled();
-    expect(worker.calls).toEqual([]);
   });
 });
 

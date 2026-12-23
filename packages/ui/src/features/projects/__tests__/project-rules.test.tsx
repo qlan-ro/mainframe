@@ -9,6 +9,8 @@ import { jamesMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
 import { writeGlobalMemory } from '../../my-work/my-work-storage';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { confirmWorkerBinding } from '../../sessions/run-on/worker-bindings';
+import { useDirectory } from '../bot-listings';
+import { addRemoteBot, usePlacement } from '../placement/placement-store';
 import { memoryKey } from '../PrivateMemory';
 import { getTurnContext, questionContext } from '../turn-context';
 
@@ -43,6 +45,8 @@ afterEach(() => {
   cleanup();
   act(() => useCloudAccount.setState({ account: null }));
   localStorage.clear();
+  useDirectory.setState({ entries: new Map() });
+  usePlacement.setState({ remoteBots: {} });
   setActiveDaemon(MAC);
 });
 
@@ -84,6 +88,25 @@ it('sends empty instructions while the team has none, so the workerâ€™s own donâ
   transport.mockResolvedValue({ status: 200, body: { data: { instructions: '', revision: 0, entries: [] } } });
   expect(await getTurnContext('a', chat)).toEqual({ projectInstructions: '', ...memory });
   expect(await questionContext({ workerId: 'local', projectId: 'p' })).toEqual({ projectInstructions: '' });
+});
+
+it('tells only the coordinator which private bots run on another worker', async () => {
+  start(MAC);
+  addRemoteBot(
+    { workerId: 'local', projectId: 'p' },
+    { workerId: 'local', projectId: 'p2', botId: 'r', name: 'Robin' },
+  );
+  const listed = (coordinator: boolean) =>
+    useDirectory.setState({
+      entries: new Map([
+        ['p', { loading: false, data: { ...directory, bots: [{ ...bot, coordinator, chatId: 'a' }] } }],
+      ]),
+    });
+  listed(true);
+  const context = await getTurnContext('a', chat);
+  expect(context?.remoteSpecialists).toMatchObject([{ name: 'Robin', workerName: 'This Mac' }]);
+  listed(false);
+  expect((await getTurnContext('a', chat))?.remoteSpecialists).toBeUndefined();
 });
 
 const proposal = { id: 'h1', botId: 'finch', name: 'Finch', question: 'Dates?', status: 'pending', chatId: null };

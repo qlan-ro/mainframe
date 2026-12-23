@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import { useMemo, useState, type ComponentProps } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
@@ -181,4 +181,48 @@ it('keeps an HTML version still until the reader runs it, and shows its source o
   await user.click(screen.getByRole('button', { name: 'Source' }));
   expect(screen.queryByTestId('html-preview-frame')).not.toBeInTheDocument();
   expect(screen.getByTestId('artifact-library-text-preview')).toHaveTextContent('document.title');
+});
+
+it('counts the comments on earlier versions and opens them there', async () => {
+  const versions = [snapshot(1, 3), snapshot(2, 3), { ...snapshot(3), earlierComments: [{ version: 1, count: 2 }] }];
+  versions[0]!.comments = ['Too long', 'Check the price'].map((body, i) => {
+    return { ...versions[0]!.version, id: `c${i}`, body, authorId: OTHER, resolvedAt: null, resolvedBy: null };
+  });
+  const { api } = cloud(versions[2]!);
+  const previews = previewWorker().api;
+  function Host() {
+    const [version, setVersion] = useState<number>();
+    const latest = async () => versions[2]!;
+    const fixed = useMemo(
+      () => ({ ...api, latest, version: async ({ version: n }: { version: number }) => versions[n - 1]! }),
+      [],
+    );
+    const nothing = vi.fn();
+    return (
+      <ArtifactPage
+        api={fixed}
+        previews={previews}
+        artifactId="shared"
+        version={version}
+        issues={[]}
+        folders={[]}
+        members={[jamesMember, oliviaMember]}
+        membershipId={ME}
+        hasDraft={false}
+        onVersion={setVersion}
+        onEdit={nothing}
+        onChanged={nothing}
+        onDirtyChange={nothing}
+        onBack={nothing}
+        onClose={nothing}
+      />
+    );
+  }
+  render(<Host />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('tab', { name: /^Comments/ }));
+  expect(await screen.findByText('2 comments on earlier versions')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Open v1, 2 comments' }));
+  expect(await screen.findByText('Check the price')).toBeVisible();
+  expect(screen.queryByText(/on earlier versions/)).toBeNull();
 });

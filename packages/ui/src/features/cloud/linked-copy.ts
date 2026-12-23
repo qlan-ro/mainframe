@@ -1,16 +1,18 @@
 /** One shared project can have a local copy on each of a person's workers. These find and make the others. */
 import { useCloudAccount } from './account';
-import { bindLocalProject, linkedSeats } from './workspace';
+import { bindLocalProject, holdsSeat, linkedSeats } from './workspace';
 
 interface Copy {
   workerId: string;
   projectId: string;
 }
 
+/** After someone left and joined again a copy has a seat for each membership. The one they hold counts. */
 function seatOf({ workerId, projectId }: Copy) {
   const { account } = useCloudAccount.getState();
   const seats = account ? linkedSeats(account) : [];
-  const seat = seats.find((s) => s.workerId === workerId && s.localId === projectId);
+  const own = seats.filter((s) => s.workerId === workerId && s.localId === projectId);
+  const seat = account && (own.find((s) => holdsSeat(account, s.membershipId)) ?? own[0]);
   return account && seat && { account, seats, seat };
 }
 

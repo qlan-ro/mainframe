@@ -44,7 +44,7 @@ function openMyWork() {
   return render(app());
 }
 
-it('hands only the typed text to the chosen project once and reopens the result in My Work', async () => {
+it('hands only the typed text to the chosen project once and reopens the result in Home', async () => {
   fake.personalHandoffs.send.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ chatId: 'child' });
   const { unmount } = openMyWork();
   const ask = await screen.findByText('Ask Northwind');
@@ -80,7 +80,7 @@ it.each([
   expect(fake.personalHandoffs.send).not.toHaveBeenCalled();
 });
 
-it('distinguishes handoff modes with the same project and message after reopening My Work', async () => {
+it('distinguishes handoff modes with the same project and message after reopening Home', async () => {
   const request = { projectId: 'p', projectName: 'Northwind', botName: 'Atlas', text: 'Which date?' };
   fake.personalHandoffs.list.mockResolvedValue(
     ['ask', 'continue', 'delegate'].map((mode) => ({
@@ -90,7 +90,7 @@ it('distinguishes handoff modes with the same project and message after reopenin
     })),
   );
   openMyWork();
-  fireEvent.keyDown(await screen.findByText('3 handoffs'), { key: 'Enter' });
+  fireEvent.keyDown(await screen.findByText('3 requests'), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitem', { name: /Delegate · Atlas in Northwind · Which date/ }));
   expect(await screen.findByLabelText('Reply from Atlas in Northwind')).toHaveTextContent('Answer in delegate');
 });

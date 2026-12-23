@@ -41,6 +41,36 @@ export function endTurn(): void {
   endOpening();
 }
 
+type Reopening = { threadId: string; nothingPicked: () => boolean } | null;
+const isReopening = (last: Reopening, threadId: string | null | undefined) =>
+  last != null && last.threadId === threadId && last.nothingPicked();
+
+let reopening: Reopening = null;
+let composerToCome: Reopening = null;
+
+/** The app opens a worker's last session by itself, which is not a pick. */
+export function markReopening(threadId: string): void {
+  reopening = composerToCome = { threadId, nothingPicked: watchTurn() };
+}
+
+/** Whether the app opened this session by itself. Asked once per session that opens. */
+export function wasReopened(threadId: string | null): boolean {
+  const last = reopening;
+  reopening = null;
+  return isReopening(last, threadId);
+}
+
+/** Whether a composer that mounts now leaves the keyboard where the person has it: the app opened its session by itself. */
+export function leavesFocus(threadId: string | undefined): boolean {
+  const at = document.activeElement;
+  return at != null && at !== document.body && isReopening(composerToCome, threadId);
+}
+
+/** The session has its composer. One that mounts for it later was asked for. */
+export function composerCame(threadId: string | undefined): void {
+  if (composerToCome?.threadId === threadId) composerToCome = null;
+}
+
 /** The pick arrived, or it failed. */
 export const endOpening = () => useOpening.setState({ session: null });
 

@@ -1,4 +1,4 @@
-import { isSharedConversation } from './bot-listings';
+import { directBot, isSharedConversation, useDirectory } from './bot-listings';
 import { fitTurnContext, NotSentError, turnContextBytes, utf8Bytes } from '@qlan-ro/mainframe-client-core';
 import { carriesContext, readSharedRules, type TurnTarget } from '@qlan-ro/mainframe-client-core/projects/turn-context';
 import { TURN_CONTEXT_MAX_BYTES, type ProjectContext, type TurnContext } from '@qlan-ro/mainframe-types';
@@ -40,10 +40,12 @@ function fitted(known: TurnContext, place: (string | null)[]): TurnContext {
 
 type RulesSource = (places: Origin[]) => Promise<ProjectContext>;
 let currentRules: RulesSource = (places) => readSharedRules(() => sharedAs(places));
+let knowsWorkers = true;
 
-/** The phone's transcript page isn't signed in: the app around it reads the rules. */
+/** The phone's transcript page isn't signed in and knows no other worker: the app around it reads the rules. */
 export function setRulesSource(source: RulesSource) {
   currentRules = source;
+  knowsWorkers = false;
 }
 
 /** What a question to a bot takes along, from the project it is asked in or, failing that, the bot's own copy. */
@@ -55,6 +57,30 @@ export async function questionContext(asking: Origin, bot?: Origin): Promise<Pro
   return withOwnNotes(known, readLocalKnowledge(asking.projectId));
 }
 
+/** Whom a coordinator can propose on this person's other workers. A project worker never learns of their own bots. */
+async function remoteSpecialists(chatId: string, origin: Origin): Promise<Pick<TurnContext, 'remoteSpecialists'>> {
+  const coordinator = knowsWorkers && directBot(useDirectory.getState().entries, chatId)?.coordinator;
+  if (!coordinator || isWorkspace(origin.workerId)) return {};
+  // Loaded here because they bring in the app's worker switcher, which needs a window.
+  const [{ knownRemoteBots }, { isPaired }, { workerLabel }] = await Promise.all([
+    import('./placement/mac-bots'),
+    import('./placement/open-placed'),
+    import('./placement/worker-client'),
+  ]);
+  const bots = knownRemoteBots(origin);
+  if (!bots) return {};
+  const specialists = bots
+    .filter((bot) => isPaired(bot.workerId))
+    .map(({ workerId, projectId, botId, name }) => ({
+      workerId,
+      workerName: workerLabel(workerId),
+      projectId,
+      botId,
+      name,
+    }));
+  return { remoteSpecialists: specialists };
+}
+
 export async function getTurnContext(chatId: string, chat?: TurnTarget | null): Promise<TurnContext | undefined> {
   if (!chat || chat.id !== chatId || !carriesContext(chat)) return;
   const workerId = getActiveDaemon().id;
@@ -62,9 +88,13 @@ export async function getTurnContext(chatId: string, chat?: TurnTarget | null): 
   if (isSharedConversation(chatId)) return;
   const project = chat.noProject ? undefined : chat.projectId;
   const rules = project ? await currentRules([{ workerId, projectId: project }]) : {};
+  const elsewhere = project ? await remoteSpecialists(chatId, { workerId, projectId: project }) : {};
   if (workerId !== getActiveDaemon().id || account !== useCloudAccount.getState().account)
     throw new NotSentError('The account or worker changed. Reopen the session before sending.');
   const known = isWorkspace(workerId) ? rules : { ...rules, ...personal(notesOwner(), project) };
-  const context = withOwnNotes(fitted(known, [project ?? null]), project ? readLocalKnowledge(project) : []);
+  const context = {
+    ...withOwnNotes(fitted(known, [project ?? null]), project ? readLocalKnowledge(project) : []),
+    ...elsewhere,
+  };
   return Object.keys(context).length ? context : undefined;
 }

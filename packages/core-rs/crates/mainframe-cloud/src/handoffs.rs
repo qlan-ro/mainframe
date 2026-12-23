@@ -1,16 +1,16 @@
 //! A chat offered to another member. The conversation and files stay on the owner's worker.
 use crate::ApiError;
 use crate::access::{Access, is_live_membership};
-use crate::identity::VerifiedMember;
-use crate::projects;
-use crate::store::{ensure_user, new_id, now};
+use crate::store::{new_id, now};
 use crate::validate::{TITLE_MAX, client_id, required_text};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use serde::{Deserialize, Serialize};
 
 mod decide;
+mod outcomes;
 pub(crate) use decide::{Decision, decide};
+pub(crate) use outcomes::{keep_outcomes, outcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -125,33 +125,6 @@ pub(crate) fn get(
     .ok_or_else(missing)
 }
 
-/// What became of an offer, for either of its two people even after they left the
-/// project. A worker that still keeps its files has to learn that it ended.
-pub(crate) fn outcome(
-    tx: &Transaction<'_>,
-    member: &VerifiedMember,
-    project: &str,
-    id: &str,
-) -> Result<HandoffOffer, ApiError> {
-    let user = ensure_user(tx, member)?;
-    expire(tx, project)?;
-    let sql = format!(
-        "SELECT {COLUMNS} FROM handoff_offers WHERE project_id=?1 AND id=?2 AND EXISTS
-         (SELECT 1 FROM memberships WHERE user_id=?3 AND id IN (owner_id,recipient_id))"
-    );
-    let found = tx.query_row(&sql, params![project, id, user], read);
-    if let Some(offer) = found.optional()? {
-        return Ok(offer);
-    }
-    if projects::is_deleted(tx, project)? {
-        return Err(ApiError::gone(
-            "project_deleted",
-            "This project was deleted.",
-        ));
-    }
-    Err(missing())
-}
-
 pub(crate) fn list(tx: &Transaction<'_>, access: &Access) -> Result<Vec<HandoffOffer>, ApiError> {
     expire(tx, &access.project.id)?;
     let mut statement = tx.prepare(&format!("{} ORDER BY created_at DESC,id", select()))?;
@@ -231,13 +204,15 @@ pub(crate) fn create(
     get(tx, access, &id)
 }
 
-/// Ties an accepted offer to the first source worker that asks. False while the recipient has not
-/// answered yet. A repeated poll writes nothing, because each write rechecks every live stream.
+/// Whether the recipient accepted. Ties an accepted offer to the first source worker that is `ready`
+/// to send it, so no stream opens before. A repeated poll writes nothing, because each write rechecks
+/// every live stream.
 pub(crate) fn bind(
     tx: &Transaction<'_>,
     access: &Access,
     id: &str,
     key: &str,
+    ready: bool,
 ) -> Result<bool, ApiError> {
     let (accepted, bound): (bool, Option<String>) = tx
         .query_row(
@@ -253,6 +228,7 @@ pub(crate) fn bind(
         _ if !accepted => Ok(false),
         Some(bound) if bound == key => Ok(true),
         Some(_) => Err(missing()),
+        None if !ready => Ok(true),
         None => {
             tx.execute(
                 "UPDATE handoff_offers SET public_key=?2 WHERE id=?1",

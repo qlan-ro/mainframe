@@ -1,5 +1,6 @@
 //! `session_moves` (migration 62): the destination a coding session moved to.
 //! A row freezes its source chat for good; it is never removed or replaced.
+//! `arrived_chat_id` (migration 84) is the chat it became there.
 
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -98,6 +99,22 @@ pub fn commit(conn: &Connection, chat_id: &str, record: &SourceMove) -> Result<(
         ));
     }
     Ok(())
+}
+
+/// Records the chat that `moved` became on the owner's other worker, which ends
+/// the move. False when that isn't the move of `chat_id`, or it became another chat.
+pub fn arrive(
+    conn: &Connection,
+    chat_id: &str,
+    (move_id, fingerprint): (&str, &str),
+    arrived: &str,
+) -> Result<bool, DbError> {
+    Ok(conn.execute(
+        "UPDATE session_moves SET arrived_chat_id=?4
+         WHERE chat_id=?1 AND move_id=?2 AND fingerprint=?3 AND worker_id NOT LIKE 'member:%'
+           AND (arrived_chat_id IS NULL OR arrived_chat_id=?4)",
+        [chat_id, move_id, fingerprint, arrived],
+    )? == 1)
 }
 
 #[cfg(test)]

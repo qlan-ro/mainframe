@@ -26,6 +26,8 @@ export interface Asked {
 
 const ASK_MS = 8000;
 const STREAM_MS = 30_000;
+/** It reads the whole checkout and asks the Git remote. */
+const PREPARE_MS = 5 * 60_000;
 
 export function knownWorkers(): KnownWorker[] {
   const { id, label } = getActiveDaemon();
@@ -46,7 +48,9 @@ export async function askWorker(worker: KnownWorker): Promise<Asked | undefined>
     if (!target || (target.kind === 'remote' && !target.token)) return undefined;
     const access = accessTo(target);
     const held = await handoffClient(access, fetcher(worker.label, ASK_MS)).arrivals.list();
-    return { worker, client: handoffClient(access, fetcher(worker.label, STREAM_MS)), held };
+    const client = handoffClient(access, fetcher(worker.label, STREAM_MS));
+    const { prepare } = handoffClient(access, fetcher(worker.label, PREPARE_MS)).source;
+    return { worker, client: { ...client, source: { ...client.source, prepare } }, held };
   } catch (error) {
     if (isWorkspace(worker.id) && error instanceof ApiRequestError && error.status === 401) dropTicket(worker.id);
     return undefined;

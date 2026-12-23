@@ -23,7 +23,7 @@ vi.mock('@/lib/host', () => ({
 
 const REVISION = 4;
 const origin = { workerId: 'local', projectId: 'p' };
-const at = (coordinatorRevision?: number) => ({ ...listing(atlas), coordinatorRevision });
+const at = (coordinatorRevision: number) => ({ ...listing(atlas), coordinatorRevision });
 const linkStudio = () =>
   localStorage.setItem('mf:project-link:' + JSON.stringify(['studio', 'u2', 'north', 'mem-olivia']), 'sp');
 const studioIs = (online: boolean) =>
@@ -86,9 +86,8 @@ it('replaces the coordinator once on every linked worker, and on one that was of
   expect(writes()).toHaveLength(2);
 });
 
-it.each<[string, number | undefined, Parameters<typeof start>[0], number]>([
+it.each<[string, number, Parameters<typeof start>[0], number]>([
   ['the worker already has this revision', REVISION, {}, 1],
-  ['the worker is too old to say', undefined, {}, 1],
   ['the worker is ahead of an old Cloud answer', 5, { live: 5 }, 1],
   ['the owner’s dialog is replacing it', 3, { replacing: 'north' }, 0],
 ])('changes nothing when %s', async (_, applied, options, asked) => {

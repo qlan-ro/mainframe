@@ -4,8 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createCloudApi, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { mfToast } from '@/lib/toast';
 import { relayDevice } from '../../cloud/relay-device';
-import { JoinProjectDialog } from '../index';
+import { JoinProjectDialog } from '../JoinProjectDialog';
 import { cloudLink, invitationUrl, memberProject, pendingLink } from './fixtures';
 
 afterEach(() => {
@@ -108,7 +109,8 @@ it('asks for the whole link when the part Cloud never sees is missing', async ()
   expect(transport).not.toHaveBeenCalled();
 });
 
-it('declines so the link stops working, without joining', async () => {
+it('declines so the link stops working, says so, and does not join', async () => {
+  const said = vi.spyOn(mfToast, 'info').mockImplementation(() => '');
   const { transport, onJoined, close, user } = setup({});
   await paste(user);
   await user.click(await screen.findByTestId('cloud-team-join-decline'));
@@ -118,6 +120,7 @@ it('declines so the link stops working, without joining', async () => {
     path: '/v1/invitations/decline',
     body: { link: cloudLink },
   });
+  expect(said).toHaveBeenCalledExactlyOnceWith('Invitation to Northwind declined');
   expect(onJoined).not.toHaveBeenCalled();
 });
 

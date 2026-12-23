@@ -8,7 +8,8 @@ use mainframe_types::git::{BranchInfo, BranchListResult, DeleteBranchResult};
 use super::{END_OF_OPTIONS, GitExec, GitService, GitServiceError};
 use crate::git_exec::GitExecError;
 use crate::git_parse::{
-    BranchTracking, TRACKING_FORMAT, parse_branch_tracking, parse_remotes, parse_worktree_list,
+    BranchTracking, COMMIT_TIME_FORMAT, TRACKING_FORMAT, parse_branch_tracking, parse_commit_times,
+    parse_remotes, parse_worktree_list,
 };
 use crate::project_lock::acquire_project_lock;
 
@@ -17,6 +18,14 @@ struct Worktrees {
     dir_by_branch: HashMap<String, (String, String)>,
     /// Directory names in `git worktree list` order, without duplicates.
     dir_names: Vec<String>,
+}
+
+/// `git checkout` in 2.43.0 reads `--end-of-options` as a path, so it can't guard a ref there.
+fn refuse_option(reference: &str) -> Result<(), GitServiceError> {
+    if reference.starts_with('-') {
+        return Err(GitServiceError::InvalidRef(reference.to_string()));
+    }
+    Ok(())
 }
 
 impl<E: GitExec> GitService<E> {
@@ -29,6 +38,7 @@ impl<E: GitExec> GitService<E> {
             .map(|t| (t.branch.clone(), t))
             .collect();
         let worktrees = self.worktrees().await;
+        let commit_times = self.commit_times().await;
 
         let mut local = Vec::new();
         let mut remote = Vec::new();
@@ -52,6 +62,7 @@ impl<E: GitExec> GitService<E> {
                 behind,
                 worktree: checked_out.as_ref().map(|(dir, _)| dir.clone()),
                 worktree_path: checked_out.map(|(_, path)| path),
+                last_commit_at: commit_times.get(&name).copied(),
                 name,
             });
         }
@@ -71,6 +82,21 @@ impl<E: GitExec> GitService<E> {
             .git(argv!["for-each-ref", TRACKING_FORMAT, "refs/heads"])
             .await?;
         Ok(parse_branch_tracking(&out))
+    }
+
+    /// Each local branch's last commit time; empty when git cannot say, since
+    /// the list is still useful without it.
+    async fn commit_times(&self) -> HashMap<String, i64> {
+        match self
+            .git(argv!["for-each-ref", COMMIT_TIME_FORMAT, "refs/heads"])
+            .await
+        {
+            Ok(output) => parse_commit_times(&output),
+            Err(err) => {
+                tracing::debug!(error = %err, "branch commit times unavailable");
+                HashMap::new()
+            }
+        }
     }
 
     /// Linked worktrees; empty when `git worktree list` fails.
@@ -116,26 +142,22 @@ impl<E: GitExec> GitService<E> {
             && parse_remotes(&self.git(argv!["remote"]).await?).contains(&remote.to_string())
         {
             let created = self
-                .git(argv![
-                    "checkout",
-                    "--track",
-                    "-b",
-                    local_name,
-                    END_OF_OPTIONS,
-                    branch
-                ])
+                .git(argv!["checkout", "--track", "-b", local_name, branch])
                 .await;
             match created {
                 Ok(_) => return Ok(()),
                 Err(err) if err.stderr().contains("already exists") => {
-                    self.git(argv!["checkout", END_OF_OPTIONS, local_name])
-                        .await?;
-                    return Ok(());
+                    return self.switch_to(local_name).await;
                 }
                 Err(err) => return Err(err.into()),
             }
         }
-        self.git(argv!["checkout", END_OF_OPTIONS, branch]).await?;
+        self.switch_to(branch).await
+    }
+
+    async fn switch_to(&self, branch: &str) -> Result<(), GitServiceError> {
+        refuse_option(branch)?;
+        self.git(argv!["checkout", branch, "--"]).await?;
         Ok(())
     }
 
@@ -145,12 +167,53 @@ impl<E: GitExec> GitService<E> {
         start_point: Option<&str>,
     ) -> Result<(), GitServiceError> {
         let _guard = acquire_project_lock(&self.project_path).await;
-        let mut args = argv!["checkout", "-b", name, END_OF_OPTIONS];
-        args.extend(start_point.map(String::from));
+        let mut args = argv!["checkout", "-b", name];
+        if let Some(start_point) = start_point {
+            refuse_option(start_point)?;
+            if self.is_other_remote_branch(name, start_point).await {
+                args.push("--no-track".to_string());
+            }
+            args.push(start_point.to_string());
+        }
         self.git(args).await?;
         Ok(())
     }
 
+    /// Whether `start_point` is a remote branch with a name other than `name`.
+    /// git would make it the upstream of a branch created from it, so pulls and
+    /// pushes of `name` would go to that other branch.
+    pub async fn is_other_remote_branch(&self, name: &str, start_point: &str) -> bool {
+        let resolved = self
+            .git(argv![
+                "rev-parse",
+                "--symbolic-full-name",
+                "--verify",
+                END_OF_OPTIONS,
+                start_point
+            ])
+            .await;
+        // expected: creating the branch reports a start point that does not resolve
+        let Ok(full_name) = resolved else {
+            return false;
+        };
+        let Some(remote_ref) = full_name.trim().strip_prefix("refs/remotes/") else {
+            return false;
+        };
+        let remotes = match self.git(argv!["remote"]).await {
+            Ok(out) => parse_remotes(&out),
+            Err(err) => {
+                tracing::debug!(error = %err, "git remote failed");
+                Vec::new()
+            }
+        };
+        !remotes
+            .iter()
+            .any(|remote| remote_ref == format!("{remote}/{name}"))
+    }
+
+    /// Renames a local branch. The branch on the remote keeps the old name, so an
+    /// upstream of that name is dropped: the next push creates the new name there
+    /// and tracks it.
     pub async fn rename_branch(
         &self,
         old_name: &str,
@@ -159,7 +222,28 @@ impl<E: GitExec> GitService<E> {
         let _guard = acquire_project_lock(&self.project_path).await;
         self.git(argv!["branch", "-m", END_OF_OPTIONS, old_name, new_name])
             .await?;
+        if old_name != new_name {
+            self.drop_upstream_named(old_name, new_name).await;
+        }
         Ok(())
+    }
+
+    /// Unsets `branch`'s upstream if its name on the remote is `upstream_name`.
+    /// `branch.<name>.remote` stays, unlike with `git branch --unset-upstream`,
+    /// so the next push still goes to the same remote.
+    async fn drop_upstream_named(&self, upstream_name: &str, branch: &str) {
+        let key = format!("branch.{branch}.merge");
+        // expected: git exits 1 when the branch has no upstream
+        let Ok(merge) = self.git(argv!["config", "--get", &key]).await else {
+            return;
+        };
+        if merge.trim() != format!("refs/heads/{upstream_name}") {
+            return;
+        }
+        // The rename itself succeeded, so this does not fail it.
+        if let Err(err) = self.git(argv!["config", "--unset-all", &key]).await {
+            tracing::warn!(error = %err, "unsetting the old upstream after a branch rename failed");
+        }
     }
 
     /// Deletes a local branch, or with `is_remote` a `<remote>/<branch>` ref on
@@ -203,3 +287,7 @@ impl<E: GitExec> GitService<E> {
 #[cfg(test)]
 #[path = "branches_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "rename_tests.rs"]
+mod rename_tests;

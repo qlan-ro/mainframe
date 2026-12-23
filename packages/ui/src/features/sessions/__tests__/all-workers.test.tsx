@@ -8,7 +8,6 @@ import { mfToast } from '@/lib/toast';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useRecentChats } from '../../recent-chats/recent-chats';
-import { rememberMove } from '../../session-moves/status';
 import { endTurn } from '../navigation-turn';
 import { resetWorkerRetries } from '../runtime/worker-feed';
 import { useWorkerSessions } from '../runtime/worker-sessions';
@@ -130,17 +129,29 @@ it('shows a worker that was offline from the start as it was last seen', async (
   expect(statusOf(await rowOf('studio', 'c1'))).toBe('offline');
 });
 
-it('tells a moved session from its copy, also from another worker', async () => {
-  studio.chats.push(chat('copy', 'Own work', 'p-studio', 15));
+it('lists a chat that moved once, wherever this window looks from', async () => {
+  studio.chats.push(chat('copy', 'Own plan', 'p-studio', 15));
+  local.chats.push(chat('gone', 'Own plan', 'p-local', 25, { moved: { to: 'worker:s', chatId: 'copy' } }));
   await ready();
-  act(() => rememberMove('own', { moveId: 'm1', workerId: 'studio', projectId: 'p-studio', fingerprint: 'f' }));
-  const says = (row: HTMLElement) => within(row).getByTestId('sessions-row-status').textContent;
-  expect(says(screen.getByTestId('sessions-row'))).toBe('Moved');
-  expect(says(await rowOf('studio', 'copy'))).not.toBe('Moved');
-
+  const copies = () => titles().filter((title) => title === 'Own plan');
+  expect(copies()).toEqual(['Own plan']);
   fireEvent.click(await rowOf('studio', 'copy'));
   await waitFor(() => expect(onScreen()).toBe('studio/copy'));
-  expect(says(await rowOf('local', 'own'))).toBe('Moved');
+  expect(copies()).toEqual(['Own plan']);
+  expect(screen.queryByTestId('worker-session-local-gone')).toBeNull();
+});
+
+it.each([
+  ['a move that isn’t finished', 'worker:s', 'Moving'],
+  ['a chat a person has', 'member:m', 'Handed off'],
+])('keeps %s in the list and says so', async (_, to, says) => {
+  local.chats = [chat('own', 'Own work', 'p-local', 20, { moved: { to } })];
+  await ready();
+  const status = (row: HTMLElement) => within(row).getByTestId('sessions-row-status').textContent;
+  expect(status(screen.getByTestId('sessions-row'))).toBe(says);
+  fireEvent.click(await rowOf('studio', 'c1'));
+  await waitFor(() => expect(onScreen()).toBe('studio/c1'));
+  expect(status(await rowOf('local', 'own'))).toBe(says);
 });
 
 it('asks no worker anything while the window is hidden', async () => {

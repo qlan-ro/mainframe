@@ -142,12 +142,13 @@ it('says in its place why a preview is not shown, and retries one that could not
 });
 
 it('validates, throttles and clamps frame heights', async () => {
-  show();
-  act(() => report(true));
-  await screen.findByTestId('html-preview-hr-frame');
-  const iframe = frame()!;
   vi.useFakeTimers();
   try {
+    show();
+    act(() => report(true));
+    // Inside `act`, so the frame listens before the first message.
+    await act(() => vi.advanceTimersByTimeAsync(120));
+    const iframe = frame()!;
     const send = (source: Window | null, height: unknown) =>
       window.dispatchEvent(new MessageEvent('message', { source, data: { type: 'mainframe-preview-height', height } }));
     act(() => {

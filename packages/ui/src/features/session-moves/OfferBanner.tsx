@@ -1,14 +1,17 @@
 /** Above the composer: where this chat's offer to a person stands, and what its owner can do about it. */
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { mfToast } from '@/lib/toast';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import { offerNote } from '@qlan-ro/mainframe-client-core/sessions/view-model/offer-note';
 import { MemberDevices, useWaitingDevices } from '../device-trust';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
+import { busyUntil, holdUpProblem, useAcceptedOffers, type AcceptedOffer } from './accepted-offers';
+import { AcceptedActions } from './AcceptedActions';
 import { openHandOff } from './hand-off-request';
-import { handoffsApi, isOpenOffer, refreshOffers } from './offers';
+import { isOpenOffer } from './offers';
 import { refusedDevices } from './refused-devices';
+import { TakeBack } from './TakeBack';
 import type { ChatOffer } from './use-chat-offer';
 
 const KEY = 'mf:hand-offs-seen';
@@ -36,12 +39,22 @@ function useDismissed(id: string) {
   return { dismissed: dismissed.has(id), dismiss };
 }
 
-function bannerText({ offer, to }: ChatOffer): string | undefined {
+function acceptedText(to: string, prepared: AcceptedOffer['prepared'] | undefined): string {
+  if (!prepared) return offerNote(to, 'waiting');
+  if (prepared.state === 'ready') return offerNote(to, 'ready');
+  if (prepared.by === 'busy') return offerNote(to, 'busy', busyUntil(prepared));
+  if (prepared.by === 'review') return offerNote(to, 'review');
+  const { title, detail } = holdUpProblem(prepared);
+  const problem = /[.!?]$/.test(title) ? title : `${title}.`;
+  return offerNote(to, prepared.by, `${problem} ${detail}`);
+}
+
+function bannerText({ offer, to }: ChatOffer, prepared?: AcceptedOffer['prepared']): string | undefined {
   switch (offer.status) {
     case 'pending':
-      return `Waiting for ${to} to take over. You can keep working until then, but later changes stay here.`;
+      return offerNote(to, 'pending');
     case 'accepted':
-      return `${to} accepted. The chat moves while both workers are online.`;
+      return acceptedText(to, prepared);
     case 'declined':
       return `${to} declined. The chat is still yours.`;
     case 'expired':
@@ -49,25 +62,6 @@ function bannerText({ offer, to }: ChatOffer): string | undefined {
     default:
       return undefined;
   }
-}
-
-function TakeBack({ offer, account }: ChatOffer) {
-  const [busy, setBusy] = useState(false);
-  async function takeBack() {
-    setBusy(true);
-    try {
-      await handoffsApi(account, offer.projectId).withdraw(offer.id);
-    } catch (e) {
-      mfToast.error('Couldn’t take the chat back', { description: e instanceof Error ? e.message : undefined });
-    }
-    await refreshOffers(account, offer.projectId).catch(() => undefined);
-    setBusy(false);
-  }
-  return (
-    <Button size="xs" variant="outline" disabled={busy} onClick={() => void takeBack()} data-testid="offer-take-back">
-      {busy ? 'Taking back…' : 'Take back'}
-    </Button>
-  );
 }
 
 /** The recipient's new device can't receive the chat until the owner compares a code with them. */
@@ -85,7 +79,8 @@ function RecipientDevices({ member, offer }: { member: CloudMember; offer: Cloud
 export function OfferBanner({ sent, chatId, localId }: { sent: ChatOffer; chatId: string; localId: string }) {
   const { offer } = sent;
   const { dismissed, dismiss } = useDismissed(offer.id);
-  const text = bannerText(sent);
+  const accepted = useAcceptedOffers((s) => s.byOffer[offer.id]);
+  const text = bannerText(sent, accepted?.prepared);
   if (!text || dismissed) return null;
   const answered = offer.status === 'declined' || offer.status === 'expired';
   return (
@@ -98,7 +93,8 @@ export function OfferBanner({ sent, chatId, localId }: { sent: ChatOffer; chatId
         className="flex min-w-0 items-center gap-2 px-1.5 pb-2 text-xs text-muted-foreground"
       >
         <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
-        {isOpenOffer(offer) && <TakeBack {...sent} />}
+        {offer.status === 'accepted' && <AcceptedActions sent={sent} accepted={accepted} />}
+        {isOpenOffer(offer) && <TakeBack sent={sent} chatId={chatId} />}
         {answered && (
           <>
             <Button size="xs" variant="ghost" onClick={dismiss} data-testid="offer-dismiss">

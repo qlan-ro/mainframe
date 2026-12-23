@@ -28,7 +28,7 @@ import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { clearDraftConfig, getDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { RunOnPanel } from '../RunOnPanel';
 import { cancelRunOn, runOnBlocks, useRunOnStore } from '../run-on-handoff';
-import { confirmWorkerBinding } from '../worker-bindings';
+import { confirmWorkerBinding, forgetWorkerBinding } from '../worker-bindings';
 
 const LOCAL: DaemonTarget = {
   id: 'local',
@@ -107,6 +107,30 @@ describe('RunOnPanel', () => {
     expect(useRunOnStore.getState().handoff?.acceptedProjectId).toBe('w1');
   });
 
+  it('asks nothing about the checkout of a project that had no folder', async () => {
+    seedHandoff(undefined);
+    const handoff = useRunOnStore.getState().handoff!;
+    const project = { ...handoff.origin.project!, folderless: true };
+    useRunOnStore.setState({ handoff: { ...handoff, origin: { ...handoff.origin, project } } });
+    getGitCheckoutStatus.mockResolvedValue({ isGitRepo: false, branch: null, commit: null });
+    renderPanel();
+    await waitFor(() => expect(runOnBlocks(THREAD)).toBe(false));
+    expect(screen.getByTestId('run-on-location')).toBeTruthy();
+    expect(screen.queryByTestId('run-on-accept-checkout')).toBeNull();
+    expect(screen.queryByTestId('run-on-revisions')).toBeNull();
+  });
+
+  it('goes back to the project a chat was moved from without asking which one', async () => {
+    const clean = { isGitRepo: true, branch: 'main', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 };
+    seedHandoff(clean);
+    forgetWorkerBinding({ originWorkerId: 'local', originProjectId: 'p1', workerId: 'srv' });
+    confirmWorkerBinding({ originWorkerId: 'srv', originProjectId: 'w1', workerId: 'local' }, 'p1');
+    getGitCheckoutStatus.mockResolvedValue(clean);
+    renderPanel();
+    await waitFor(() => expect(runOnBlocks(THREAD)).toBe(false));
+    expect(screen.queryByTestId('run-on-project-w1')).toBeNull();
+  });
+
   it('reviews the project from a project worker and refuses Back once its access has ended', async () => {
     const studio: DaemonTarget = { ...SERVER, id: 'workspace:aB01', label: 'Studio', token: null };
     setDraftConfig(THREAD, { projectId: null, adapterId: 'claude' });
@@ -156,7 +180,7 @@ describe('RunOnPanel', () => {
     expect(screen.getByTestId('run-on-accept-checkout')).toBeTruthy();
   });
 
-  it('shows unavailable status when worker folder is not a git repo', async () => {
+  it('asks nothing when the folders can’t be compared and nothing stays behind', async () => {
     seedHandoff({ isGitRepo: true, branch: 'main', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 });
     getGitCheckoutStatus.mockResolvedValue({
       isGitRepo: false,
@@ -169,9 +193,11 @@ describe('RunOnPanel', () => {
 
     renderPanel();
 
-    await waitFor(() => expect(screen.getByTestId('run-on-revision-status').textContent).toBe('Revision unavailable'));
-    expect(screen.getByTestId('run-on-worker-revision').textContent).toContain('not a Git repo');
-    expect(screen.getByTestId('run-on-worker-revision').textContent).toContain('unavailable');
+    expect(await screen.findByTestId('run-on-own-copy')).toHaveTextContent(
+      'build-01 uses its own copy of the files. Nothing is copied from This Mac.',
+    );
+    expect(screen.queryByTestId('run-on-accept-checkout')).toBeNull();
+    await waitFor(() => expect(runOnBlocks(THREAD)).toBe(false));
   });
 
   it('reads the destination draft folder on the worker and requires fresh confirmation if it changes', async () => {

@@ -25,6 +25,7 @@ hmac = "0.13"
 sha2 = "0.11"
 hex = "0.4"
 rand = "0.10"
+memchr = "2"
 nanoid = "0.5"
 dashmap = "6"
 notify = "9"
@@ -48,8 +49,9 @@ wiremock = "0.6"
 # The platform credential-store backends are opt-in in keyring 3.x — without
 # an explicit backend feature the crate silently falls back to an in-memory
 # mock store. Same feature set already proven in
-# packages/app-tauri/src-tauri/Cargo.toml.
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
+# packages/app-tauri/src-tauri/Cargo.toml. `vendored` builds libdbus into the
+# binary, so a server without it can still run the daemon.
+keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "vendored"] }
 # Test-only: decode the daemon's gzip/brotli responses in the compression
 # integration tests (use as dev-dependencies). Versions must match what
 # async-compression already pulls in, so no second copy compiles.

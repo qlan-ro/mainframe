@@ -24,17 +24,18 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
 }));
 
 const { connectDestination, linkDestination } = await import('../destinations');
-const fetch = vi.fn(async (url: string) => {
+const respond = async (url: string) => {
   const answer = answers[new URL(url).origin];
   if (typeof answer === 'number') return Response.json({ success: false, error: 'Unauthorized' }, { status: answer });
   return Response.json({ success: true, data: { id: answer } });
-});
+};
+const fetch = vi.fn(respond);
 
 describe('move link destinations', () => {
   beforeEach(() => vi.stubGlobal('fetch', fetch));
   afterEach(() => {
     vi.unstubAllGlobals();
-    fetch.mockClear();
+    fetch.mockReset().mockImplementation(respond);
   });
 
   it('stores a personal destination by its own id, not this desktop’s pairing id', async () => {
@@ -48,11 +49,7 @@ describe('move link destinations', () => {
   });
 
   it.each([
-    [
-      'a worker no live pairing answers for',
-      `worker:${'c'.repeat(32)}`,
-      /Pair the worker that holds this continuation/,
-    ],
+    ['a worker no live pairing answers for', `worker:${'c'.repeat(32)}`, /Pair the worker that holds this chat/],
     ['a legacy This Mac link', 'local', /saved before Mainframe could tell which worker holds it/],
     ['a legacy pairing id link', 'new-pairing', /saved before Mainframe could tell which worker holds it/],
   ])('refuses %s instead of guessing', async (_case, workerId, refusal) => {
@@ -67,6 +64,15 @@ describe('move link destinations', () => {
     });
     await expect(linkDestination(`worker:${SERVER}`, 'p1')).rejects.toThrow('Server is offline or unreachable.');
     await expect(linkDestination(`worker:${'c'.repeat(32)}`, 'p1')).rejects.toThrow(/^Server didn’t answer/);
+  });
+
+  it.each([404, 405])('asks to update a worker without the identity route (HTTP %i)', async (status) => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status }));
+    await expect(connectDestination({ id: 'new-pairing', label: 'Server' })).rejects.toThrow(
+      'Update Server to move sessions to it.',
+    );
+    // It did answer, so a search for another worker's chat doesn't call it silent.
+    await expect(linkDestination(`worker:${'c'.repeat(32)}`, 'p1')).rejects.toThrow(/^Pair the worker/);
   });
 
   it('refuses a legacy link without asking any worker', async () => {
@@ -85,7 +91,7 @@ it('refreshes the file review if the destination returns to the original checkou
     return fetch(url);
   });
   try {
-    await expect(openContinuation(link, 'p', vi.fn(), 'edited')).rejects.toMatchObject({
+    await expect(openContinuation(link, { id: 'c', projectId: 'p' }, vi.fn(), 'edited')).rejects.toMatchObject({
       changedAgain: true,
       review: { git },
     });

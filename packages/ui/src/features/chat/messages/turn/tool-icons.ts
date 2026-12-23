@@ -70,6 +70,7 @@ export const KIND_ICONS: Record<ToolKind, RowIcon> = {
   'artifact-draft': Lock,
   'move-request': ArrowRightLeft,
   computer: MousePointerClick,
+  imported: Wrench,
   mcp: Plug,
   unknown: Wrench,
 };

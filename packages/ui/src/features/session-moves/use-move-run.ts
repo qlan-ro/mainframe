@@ -3,8 +3,10 @@ import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves'
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
+import { projectAccess } from '../cloud/workspace';
 import { transferTo, type DestinationClient } from './destinations';
 import type { HandOffRequest } from './hand-off-request';
+import { makeWay } from './make-way';
 import { recoverMove, runMove, type MoveOutcome, type MovePlan } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
 import { openContinuation } from './open-continuation';
@@ -66,29 +68,39 @@ function useRecheck(
   };
 }
 
+/** Without access to the shared project the worker refuses to move a chat it still offers. */
+async function endOffer({ chatId, localId }: HandOffRequest, shown?: string) {
+  const access = projectAccess(localId);
+  if (access) await makeWay(access.account, access.project, chatId, shown);
+}
+
 function nothingMoved(error: unknown): Problem {
   const { title, detail } = describeProblem(error);
   return { title, detail: detail || 'Nothing moved. Try again.' };
 }
 
+/** Keeps the committed move, and what it answers in the chat. */
+async function keepMove({ chatId, suggestion }: HandOffRequest, link: MoveLink) {
+  rememberMove(chatId, link);
+  if (suggestion) await acceptMoveRequest(chatId, suggestion.requestId, link.moveId).catch(() => undefined);
+}
+
 /** Runs a reviewed move and opens it. */
 export function useMoveRun(run: MoveRun) {
   const { request, sourceId, client, setStep, setError, onClose } = run;
-  const { chatId, localId, suggestion } = request;
+  const { localId } = request;
   const change = useDaemonSwitch();
   const running = useRef(new AbortController());
 
   async function open(link: MoveLink) {
     if (!change) return;
-    await openContinuation(link, localId, change).catch((e) => mfToast.error(describeProblem(e).title));
+    await openContinuation(link, { id: request.chatId, projectId: localId }, change).catch((e) =>
+      mfToast.error(describeProblem(e).title),
+    );
     onClose();
   }
 
-  /** Keeps the committed move, and what it answers in the chat. */
-  async function keep(link: MoveLink) {
-    rememberMove(chatId, link);
-    if (suggestion) await acceptMoveRequest(chatId, suggestion.requestId, link.moveId).catch(() => undefined);
-  }
+  const keep = (link: MoveLink) => keepMove(request, link);
 
   async function settle(outcome: MoveOutcome, plan: MovePlan) {
     if (!isActive(sourceId) || outcome.kind === 'cancelled') return onClose();
@@ -97,7 +109,8 @@ export function useMoveRun(run: MoveRun) {
     await open(outcome.link);
   }
 
-  async function confirm(plan: MovePlan) {
+  /** `withdraws` is the open offer the owner was told this ends. */
+  async function confirm(plan: MovePlan, withdraws?: string) {
     if (!client || !change) return;
     const { signal } = (running.current = new AbortController());
     setError(undefined);
@@ -111,6 +124,7 @@ export function useMoveRun(run: MoveRun) {
         transfer: transferTo(client, signal),
         recovery: moveRecords,
         cancelled: () => signal.aborted,
+        makeWay: () => endOffer(request, withdraws),
         onPhase: (phase) => setStep({ kind: 'moving', plan, phase }),
       });
       await settle(outcome, plan);

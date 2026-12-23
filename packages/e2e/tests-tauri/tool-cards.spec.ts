@@ -696,11 +696,12 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
     await closeTauriApp(app);
   });
 
-  test('each turn folds to one work row and the answer stays', async () => {
+  test('each turn folds to one work row, but the last one stays open on the failure it ended on', async () => {
     const { page } = app;
     // The events-only turn has no work row.
     await expect(workRows(page)).toHaveCount(3);
-    for (const row of await workRows(page).all()) await expect(row).toHaveAttribute('aria-expanded', 'false');
+    for (const [i, expanded] of ['false', 'false', 'true'].entries())
+      await expect(workRows(page).nth(i)).toHaveAttribute('aria-expanded', expanded);
     await expect(page.getByText('Lint still fails.')).toBeVisible();
   });
 

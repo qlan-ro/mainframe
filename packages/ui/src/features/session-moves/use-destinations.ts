@@ -4,6 +4,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useRemoteDaemons } from '../daemon/use-daemon-registry';
 import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { useGranted } from '../project-workers/use-workspaces';
+import { linkedCopy } from '../cloud/linked-copy';
 import { getBindingBack, getWorkerBinding } from '../sessions/run-on/worker-bindings';
 import type { DestinationClient, MoveDestination } from './destinations';
 
@@ -26,16 +27,7 @@ export function useMoveDestinations(localId: string): MoveDestination[] {
   return useOwnWorkers(localId).filter((d) => d.id !== active);
 }
 
-/** `vacant` are the shared projects that have no folder on the worker, so nothing can land in them yet. */
-export type DestinationOptions = { projects: Project[]; vacant: string[]; adapters: AdapterInfo[]; bound?: string };
-
-async function readProjects(client: DestinationClient) {
-  const listed = (await client.projects()).filter((p) => p.available !== false && !p.parentProjectId);
-  const named = listed.filter((p) => p.kind === 'named');
-  const folders = await Promise.all(named.map((p) => client.folders(p.id)));
-  const vacant = named.filter((_, i) => folders[i]!.length === 0).map((p) => p.id);
-  return { projects: listed.filter((p) => !vacant.includes(p.id)), vacant };
-}
+export type DestinationOptions = { projects: Project[]; adapters: AdapterInfo[]; bound?: string };
 
 type Loaded = { client: DestinationClient; options?: DestinationOptions; failed?: string };
 
@@ -44,14 +36,18 @@ export function useDestinationOptions(client: DestinationClient | undefined, loc
   useEffect(() => {
     if (!client) return;
     let current = true;
-    Promise.all([readProjects(client), client.adapters()]).then(
+    Promise.all([client.projects(), client.adapters()]).then(
       ([projects, adapters]) => {
         if (!current) return;
-        const key = { originWorkerId: getActiveDaemon().id, originProjectId: localId, workerId: client.id };
+        const here = getActiveDaemon().id;
+        const key = { originWorkerId: here, originProjectId: localId, workerId: client.id };
         const options = {
-          ...projects,
+          projects: projects.filter((p) => p.available !== false && !p.parentProjectId),
           adapters: adapters.filter((a) => a.installed),
-          bound: getWorkerBinding(key) ?? getBindingBack(key),
+          bound:
+            getWorkerBinding(key) ??
+            getBindingBack(key) ??
+            linkedCopy(client.id, { workerId: here, projectId: localId }),
         };
         setLoaded({ client, options });
       },

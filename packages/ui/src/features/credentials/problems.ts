@@ -1,4 +1,4 @@
-import type { CredentialStorageErrorCode } from '@qlan-ro/mainframe-types';
+import type { CredentialStatus, CredentialStorageErrorCode } from '@qlan-ro/mainframe-types';
 import { WorkerUnavailable } from '@/features/projects/placement/worker-client';
 
 /** A refusal this page can give in place of the app's native side. */
@@ -37,11 +37,15 @@ const TEXT: Record<string, (worker: string) => string> = {
   other_key: (worker) =>
     `Another key controls credentials on ${worker}. Settings, Credentials explains how to reset it.`,
   other_worker: (worker) =>
-    `${worker} doesn’t identify itself as the worker you paired, or another entry on this Mac is the same worker. Remove the extra entry, or pair ${worker} again if you set it up anew.`,
+    `${worker} doesn’t identify itself as the worker you paired, or this Mac knows that computer under another address. If you set it up anew, pair ${worker} again. Otherwise use it under the address you paired first.`,
   worker_records_unavailable: () =>
     'Mainframe couldn’t read or save which workers this Mac knows. Check that your disk isn’t full, then try again.',
   not_showable: () => 'This request can’t be shown safely, so it can’t be approved. Decline it.',
-  app_token_required: (worker) => `Changes on ${worker} are approved in Mainframe on that computer.`,
+  app_token_required: (worker) =>
+    `Nothing on ${worker} can be approved from this Mac. If ${worker} is a Mac, approve changes in Mainframe there. If it is a server, add it over SSH or start its daemon with MAINFRAME_STRICT_AUTH=1.`,
+  approved_on_that_mac: (worker) => `Changes on ${worker} are approved in Mainframe on that Mac.`,
+  approved_nowhere: (worker) =>
+    `Nothing on ${worker} can be approved yet. Add it over SSH, or start its daemon with MAINFRAME_STRICT_AUTH=1, then check again.`,
   app_keychain_unavailable: () =>
     'Mainframe couldn’t read its signing key from this Mac’s keychain. Unlock the keychain, then try again.',
   mac_only: () => 'Changes are approved in Mainframe on a Mac.',
@@ -50,7 +54,7 @@ const TEXT: Record<string, (worker: string) => string> = {
   keychain_locked: (worker) => `The keychain on ${worker} is locked. Unlock it, then try again.`,
   keychain_unavailable: (worker) => `The keychain on ${worker} can’t be used, so nothing was saved.`,
   keychain_delete_failed: (worker) => `The keychain on ${worker} didn’t delete the value. Try again.`,
-  plaintext_not_accepted: (worker) => `${worker} has no keychain, so nothing was saved.`,
+  plaintext_not_accepted: (worker) => `Mainframe has no keychain on ${worker}, so nothing was saved.`,
   storage_failed: (worker) => `${worker} couldn’t save this. Its log says why.`,
   too_many_requests: () => 'Too many requests are waiting. Approve or decline some, then try again.',
   name_taken: () => 'Another credential has this name.',
@@ -65,10 +69,23 @@ const TEXT: Record<string, (worker: string) => string> = {
   request_stale: () => 'Something changed since this was asked. Ask again.',
 };
 
-/** One sentence a person can act on. `worker` is the name the app knows it by. */
+const inSentence = (worker: string) => (worker === 'This Mac' ? 'this Mac' : worker);
+
+/** What to do about it, for a person. `worker` is the name the app knows it by. */
 export function problemText(error: unknown, worker: string): string {
-  const name = worker === 'This Mac' ? 'this Mac' : worker;
-  const text = TEXT[isOffline(error) ? 'unreachable' : (problemCode(error) ?? '')]?.(name);
+  const text = TEXT[isOffline(error) ? 'unreachable' : (problemCode(error) ?? '')]?.(inSentence(worker));
   if (text) return text.charAt(0).toUpperCase() + text.slice(1);
   return error instanceof Error && error.message ? error.message : 'That didn’t work. Try again.';
+}
+
+/** The same for a page that can't approve. Only a Mac refuses the file without encryption. */
+export function blockedText(error: unknown, worker: string, { plaintextAllowed }: CredentialStatus): string {
+  if (problemCode(error) !== 'app_token_required') return problemText(error, worker);
+  return problemText({ code: plaintextAllowed ? 'approved_nowhere' : 'approved_on_that_mac' }, worker);
+}
+
+/** The same for a value that was not deleted. */
+export function removalText(error: unknown, worker: string): string {
+  if (problemCode(error) !== 'keychain_unavailable') return problemText(error, worker);
+  return `The keychain on ${inSentence(worker)} can’t be used. It may still hold a value, so remove this again once it works.`;
 }

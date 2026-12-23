@@ -20,6 +20,8 @@ export function fakeCloud(existing: Stored[] = []) {
     waiting: [] as UnverifiedPeer[],
     refusals: [] as number[],
     reading: 0,
+    /** What the worker would list the session under; null while it has only a placeholder. */
+    title: 'Launch copy' as string | null,
   };
   let down = false;
 
@@ -76,6 +78,7 @@ export function fakeCloud(existing: Stored[] = []) {
     }
     if (!url.includes('/branch-sources/')) return Response.json({ success: true, data: null });
     if (url.endsWith('/status')) return Response.json({ success: true, data: sharing() });
+    if (url.endsWith('/title')) return Response.json({ success: true, data: { title: worker.title } });
     if (init?.method !== 'POST')
       return Response.json({ success: true, data: makeFrame({ revision: `rev-${++worker.reading}` }) });
     const status = worker.refusals.shift();

@@ -68,6 +68,7 @@ mod tests {
             ..Default::default()
         };
         let layout = SegmentLayout {
+            moved: None,
             natives: vec![native("claude"), native("codex"), native("claude")],
             ..Default::default()
         };

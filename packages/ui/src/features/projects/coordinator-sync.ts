@@ -54,7 +54,7 @@ async function applyOn({ workerId, projectId }: Origin, account: Account, projec
   const api = await workerApi(workerId);
   const { bots, coordinatorRevision } = await api.directory(projectId);
   const current = bots.find((bot) => bot.coordinator && !bot.removedAt);
-  if (!current || coordinatorRevision === undefined || coordinatorRevision === project.coordinatorRevision) return {};
+  if (!current || coordinatorRevision === project.coordinatorRevision) return {};
   // Read after the worker's: an older answer from Cloud would undo a newer replacement.
   const { name, revision: cloudRevision } = await account.api.coordinator(project.id);
   if (!name || cloudRevision === coordinatorRevision) return {};

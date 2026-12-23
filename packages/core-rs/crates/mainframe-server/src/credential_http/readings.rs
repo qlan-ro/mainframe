@@ -43,7 +43,6 @@ pub(super) fn readings(text: &[u8]) -> impl Iterator<Item = Reading> {
         Some(b'%') => (percent(1), None, None),
         Some(b'\\') => (None, None, escaped(text)),
         Some(b'&') => (None, None, entity(text)),
-        Some(b'+') => (None, None, Some((' ', 1))),
         _ => (None, None, None),
     };
     let literal = first.map(|byte| Reading::byte(1, byte));
@@ -51,11 +50,26 @@ pub(super) fn readings(text: &[u8]) -> impl Iterator<Item = Reading> {
     [literal, once, twice, character].into_iter().flatten()
 }
 
+/// `text` with the outermost encoding taken off.
+pub(super) fn decoded(text: &[u8]) -> Vec<u8> {
+    let mut plain = Vec::with_capacity(text.len());
+    let mut at = 0;
+    while let Some(reading) = readings(&text[at..]).take(2).last() {
+        plain.extend(reading.bytes());
+        at += reading.used;
+    }
+    plain
+}
+
 fn hex_byte(digits: &[u8]) -> Option<u8> {
     u8::try_from(number(digits, 16)?).ok()
 }
 
 fn number(digits: &[u8], radix: u32) -> Option<u32> {
+    // Rust would read `+4` as a number too.
+    if !digits.iter().all(u8::is_ascii_hexdigit) {
+        return None;
+    }
     let digits = std::str::from_utf8(digits).ok()?;
     u32::from_str_radix(digits, radix).ok()
 }
@@ -86,18 +100,50 @@ fn utf16(text: &[u8]) -> Option<(char, usize)> {
     Some((c, c.len_utf16() * 6))
 }
 
+const NAMES: [(&[u8], char); 34] = [
+    (b"amp", '&'),
+    (b"lt", '<'),
+    (b"gt", '>'),
+    (b"quot", '"'),
+    (b"apos", '\''),
+    (b"sol", '/'),
+    (b"bsol", '\\'),
+    (b"plus", '+'),
+    (b"equals", '='),
+    (b"colon", ':'),
+    (b"percnt", '%'),
+    (b"num", '#'),
+    (b"dollar", '$'),
+    (b"commat", '@'),
+    (b"excl", '!'),
+    (b"lpar", '('),
+    (b"rpar", ')'),
+    (b"ast", '*'),
+    (b"comma", ','),
+    (b"period", '.'),
+    (b"semi", ';'),
+    (b"quest", '?'),
+    (b"lsqb", '['),
+    (b"lbrack", '['),
+    (b"rsqb", ']'),
+    (b"rbrack", ']'),
+    (b"Hat", '^'),
+    (b"lowbar", '_'),
+    (b"grave", '`'),
+    (b"lcub", '{'),
+    (b"verbar", '|'),
+    (b"rcub", '}'),
+    (b"Tab", '\t'),
+    (b"NewLine", '\n'),
+];
+
 /// An HTML entity: `&amp;`, `&#65;`, `&#x41;`.
 fn entity(text: &[u8]) -> Option<(char, usize)> {
     let end = text.iter().take(10).position(|c| *c == b';')?;
     let c = match text.get(1..end)? {
-        b"amp" => '&',
-        b"lt" => '<',
-        b"gt" => '>',
-        b"quot" => '"',
-        b"apos" => '\'',
         [b'#', b'x' | b'X', digits @ ..] => char::from_u32(number(digits, 16)?)?,
         [b'#', digits @ ..] => char::from_u32(number(digits, 10)?)?,
-        _ => return None,
+        name => NAMES.iter().find(|(known, _)| *known == name)?.1,
     };
     Some((c, end + 1))
 }

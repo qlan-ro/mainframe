@@ -21,7 +21,7 @@ fn context(project_instructions: Option<&str>) -> TurnContext {
         project_memory: Some("Northwind launches in May.".into()),
         project_knowledge: Some(vec!["Use navy for launch buttons.".into(), " ".into()]),
         project_instructions: project_instructions.map(Into::into),
-        file_reference: None,
+        ..TurnContext::default()
     }
 }
 

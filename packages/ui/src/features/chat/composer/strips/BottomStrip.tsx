@@ -8,7 +8,7 @@
  * Until the session's own record loads, the strip shows what the list knows.
  * A workspace tab has no changes: they open the review panel, which is the chat
  * column's. A bot's conversation starts with who reads it, and a coordinator's
- * has no place to choose.
+ * has no place to choose and so no changes.
  */
 import { useContext, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
@@ -53,11 +53,11 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
         {bot && <AudiencePart bot={bot} />}
         {placed && (
           <>
-            <SessionLocation session={session} chat={fixed ? null : chat} port={port} />
+            <SessionLocation session={session} chat={fixed ? null : chat} port={port} hasComposer={!fixed} />
             <SessionInputs chat={chat} />
           </>
         )}
-        {!session.noProject && inColumn && (
+        {placed && !session.noProject && inColumn && (
           <ChangesButton port={port} projectId={session.projectId} chatId={session.id} />
         )}
       </div>

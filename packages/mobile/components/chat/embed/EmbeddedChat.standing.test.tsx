@@ -1,5 +1,5 @@
 /** Chats that take no message any more, and who else reads the ones that do. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AppState } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -9,13 +9,23 @@ import { composerDraftKey, updateDraft, useComposerDrafts } from '../../../store
 import { useServersStore } from '../../../store/servers';
 import { EmbeddedChat } from './EmbeddedChat';
 
-const api = vi.hoisted(() => ({ getMoveLink: vi.fn(), getProjectBots: vi.fn(), getChatShare: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getMoveLink: vi.fn(),
+  getProjectBots: vi.fn(),
+  getChatShare: vi.fn(),
+  getChat: vi.fn(),
+  getOutgoingHandoffs: vi.fn(),
+  releaseHandoff: vi.fn(),
+}));
+const cloud = vi.hoisted(() => ({ account: null as object | null, request: vi.fn() }));
+const followed = vi.hoisted(() => vi.fn(async (_moved: object, _open: () => boolean) => {}));
+vi.mock('../../../lib/open-push', () => ({ followMove: followed }));
 const page = vi.hoisted(() => ({ queueRows: [] as object[], request: vi.fn(async () => true) }));
 const copied = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api', () => api);
 vi.mock('../../../lib/copy', () => ({ copyText: copied }));
 vi.mock('../../../lib/shared-bots/gateway', () => ({}));
-vi.mock('../../../lib/cloud/account', () => ({ useCloudAccount: { getState: () => ({}), subscribe() {} } }));
+vi.mock('../../../lib/cloud/account', () => ({ useCloudAccount: { getState: () => cloud, subscribe() {} } }));
 vi.mock('../../../lib/worker-projects', () => ({
   workerIdentity: async ({ id }: { id: string }) => {
     if (id === 'offline') throw new Error('offline');
@@ -68,8 +78,11 @@ async function open(more?: object) {
 beforeEach(() => {
   vi.clearAllMocks();
   api.getMoveLink.mockResolvedValue(null);
-  api.getProjectBots.mockResolvedValue({ bots: [] });
+  api.getProjectBots.mockResolvedValue({ bots: [], removed: [] });
   api.getChatShare.mockResolvedValue({ state: 'none', checked: true });
+  api.getOutgoingHandoffs.mockResolvedValue([]);
+  api.releaseHandoff.mockResolvedValue(true);
+  cloud.account = { transport: cloud.request };
   page.queueRows = [];
   useComposerDrafts.setState({ drafts: {}, sending: {} });
   useSharedDirectory.setState({ projects: [] });
@@ -162,4 +175,98 @@ it('warns before a send that a missing additional folder would refuse', async ()
     'title',
     'This session can’t take a message until these folders are back on its worker: /work/docs.',
   );
+});
+
+const moved = { to: 'worker:db-studio', chatId: 'copy' };
+
+it('leads from an old notification to the chat that stands for this one', async () => {
+  api.getChat.mockResolvedValue(chat({ moved }));
+  useChatsStore.setState({ chats: [], chatsLoaded: true });
+  await act(async () => void render(<EmbeddedChat chatId="c1" readOnly={false} />));
+  expect(api.getChat).toHaveBeenCalledExactlyOnceWith('c1');
+  expect(followed).toHaveBeenCalledExactlyOnceWith(moved, expect.any(Function));
+  expect(followed.mock.calls[0]![1]()).toBe(true);
+  cleanup();
+  expect(followed.mock.calls[0]![1]()).toBe(false);
+});
+
+it('leaves a chat on screen that moves while someone reads it', async () => {
+  await open();
+  await act(async () => useChatsStore.getState().updateChat({ id: 'c1', moved }));
+  expect(followed).not.toHaveBeenCalled();
+});
+
+const HELD = { chatId: 'c1', offerId: 'o1', projectId: 'north', recipientId: 'm2', prepared: false };
+/** The worker's record of the offer, and what Cloud answers about it. */
+function offered(status: string, source: object = {}, held: object = {}) {
+  useSharedDirectory.setState({ projects: [{ members: [{ membershipId: 'm2', name: 'Olivia' }] }] as never });
+  api.getOutgoingHandoffs.mockResolvedValue([{ ...HELD, ...held }]);
+  cloud.request.mockImplementation(async ({ path }: { path: string }) => {
+    const data = path.endsWith('/source') ? source : { id: 'o1', projectId: 'north', recipientId: 'm2', status };
+    return { status: 200, body: { success: true, data } };
+  });
+}
+
+const ON_COMPUTER = 'Open it in Mainframe on your computer.';
+it.each<[string, object, string]>([
+  ['pending', {}, 'Waiting for Olivia to take over. What you do until then goes along.'],
+  ['accepted', { online: false, state: 'busy' }, 'Olivia accepted. The chat moves while both workers are online.'],
+  ['accepted', { online: true, state: 'busy' }, 'Olivia accepted. The chat goes over once the agent is done.'],
+  [
+    'accepted',
+    { online: true, state: 'review' },
+    `Olivia accepted, but something new in the chat needs your OK before it goes. ${ON_COMPUTER}`,
+  ],
+  ['accepted', { online: true, state: 'git' }, `Olivia accepted, but the chat can’t go yet. ${ON_COMPUTER}`],
+])('says where a hand-off stands that is %s with %o', async (status, source, note) => {
+  offered(status, source);
+  await open();
+  expect(screen.getByText(note)).toBeVisible();
+  expect(screen.getByLabelText('Reply')).toBeVisible();
+});
+
+const READY = /^Olivia accepted\. The chat is ready and waits for Olivia to finish taking it over\./;
+
+it('takes no message in a chat that rests for its recipient, until it is taken back', async () => {
+  offered('accepted', {}, { prepared: true });
+  await open();
+  expect(screen.getByText(READY)).toBeVisible();
+  expect(screen.queryByLabelText('Reply')).toBeNull();
+  api.releaseHandoff.mockImplementation(async () => {
+    api.getOutgoingHandoffs.mockResolvedValue([]);
+    return true;
+  });
+  await act(async () => fireEvent.click(screen.getByText('Take back')));
+  expect(cloud.request.mock.calls.map(([{ path }]) => path)).toContain('/v1/projects/north/handoffs/o1/withdraw');
+  expect(api.releaseHandoff).toHaveBeenCalledExactlyOnceWith('c1', 'o1');
+  expect(screen.getByLabelText('Reply')).toBeVisible();
+});
+
+it('says that a chat rests also when Cloud can’t be asked', async () => {
+  offered('accepted', {}, { prepared: true });
+  cloud.account = null;
+  await open();
+  expect(screen.getByText(READY)).toBeVisible();
+  expect(screen.queryByText('Take back')).toBeNull();
+});
+
+it('says who has the chat before its worker heard that the hand-off is complete', async () => {
+  offered('completed', {}, { prepared: true });
+  await open();
+  expect(screen.getByText(`Olivia took this chat over${ORIGINAL}`)).toBeVisible();
+  expect(screen.queryByText('Take back')).toBeNull();
+});
+
+it('notices while it is on screen that the chat came to rest', async () => {
+  vi.useFakeTimers();
+  try {
+    offered('accepted', { online: true, state: 'busy' });
+    await open();
+    expect(screen.getByLabelText('Reply')).toBeVisible();
+    offered('accepted', {}, { prepared: true });
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(screen.queryByLabelText('Reply')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1,10 +1,11 @@
 import { isTerminalTaskStatus, type Chat, type TaskStatus } from '@qlan-ro/mainframe-types';
-import { isNestedTaskChat } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
+import { isNestedTaskChat, isReplaced } from '@qlan-ro/mainframe-client-core/sessions/view-model/task-chats';
 import type { DelegatedTaskRow } from '@qlan-ro/mainframe-client-core/sessions/view-model/agent-provenance';
 import type { Href } from 'expo-router';
 
 export function backHref(chat: Chat | undefined, chats: readonly Chat[]): Href {
-  if (chat && chat.parentChatId !== chat.id && isNestedTaskChat(chat, new Set(chats.map((item) => item.id)))) {
+  const listed = new Set(chats.filter((item) => !isReplaced(item)).map((item) => item.id));
+  if (chat && chat.parentChatId !== chat.id && isNestedTaskChat(chat, listed)) {
     return `/chat/${chat.parentChatId}`;
   }
   return '/(tabs)/sessions';

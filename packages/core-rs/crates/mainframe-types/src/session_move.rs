@@ -8,6 +8,47 @@ pub const MAX_MOVE_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_MOVE_REASON_CHARS: usize = 500;
 pub const MAX_MOVE_NEXT_STEP_CHARS: usize = 2_000;
 
+/// Where a moved chat went, on its read-only original.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedTo {
+    /// `worker:`, `workspace:` or `member:` and the id of the one that has it.
+    pub to: String,
+    /// The chat it became on the owner's own other worker, once it is there.
+    /// It stands for the original in every list from then on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chat_id: Option<String>,
+}
+
+impl crate::chat::Chat {
+    /// Whether a chat on the owner's other worker stands for this one, which no list shows any more.
+    pub fn is_replaced(&self) -> bool {
+        self.moved.as_ref().is_some_and(|to| to.chat_id.is_some())
+    }
+}
+
+/// How many of the files that came along the note names.
+pub const NAMED_FILES: usize = 3;
+
+/// Where a moved chat came from and what it brought, for the note that opens it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MovedFrom {
+    /// The link of the owner's own worker it left. Each client knows its name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worker: Option<String>,
+    /// The member who handed it over.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    pub commits: usize,
+    /// The first [`NAMED_FILES`] of `file_count` files with uncommitted changes.
+    pub files: Vec<String>,
+    pub file_count: usize,
+    /// The branch it got here, where that isn't the name it had.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MoveTargetKind {

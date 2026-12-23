@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { Text, TextInput } from '../ui/text';
 import { WifiOff } from 'lucide-react-native';
 import { Btn } from '../ui/btn';
@@ -17,11 +17,15 @@ interface UrlStepProps {
 
 export function UrlStep({ url, onChangeUrl, error, loading, onConnect, onInvitation }: UrlStepProps) {
   return (
-    <View className="flex-1 items-center justify-center px-7">
+    <ScrollView
+      // Large text and the keyboard leave less room than the form needs.
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28 }}
+    >
       <BrandMark />
       <View className="w-full">
         <Text className="px-4 pb-[7px] text-mv-13 uppercase text-mv-text-3" style={{ letterSpacing: 0.03 * 13 }}>
-          Daemon address
+          Worker URL
         </Text>
         <View
           className={`rounded-r11 bg-mv-content px-4 py-[13px] ${
@@ -30,6 +34,7 @@ export function UrlStep({ url, onChangeUrl, error, loading, onConnect, onInvitat
         >
           <TextInput
             testID="welcome-url-input"
+            accessibilityLabel="Worker URL"
             className="text-mv-15 font-mono text-mv-text"
             placeholder="https://your-tunnel.trycloudflare.com"
             placeholderTextColor={MV_LIGHT.text4}
@@ -44,17 +49,28 @@ export function UrlStep({ url, onChangeUrl, error, loading, onConnect, onInvitat
         {error ? (
           <View className="flex-row items-center gap-1.5 px-4 pt-2">
             <WifiOff size={13} color={MV_LIGHT.red} />
-            <Text testID="welcome-url-error" className="flex-1 text-mv-13" style={{ color: MV_LIGHT.red }}>
+            <Text
+              testID="welcome-url-error"
+              accessibilityRole="alert"
+              className="flex-1 text-mv-13"
+              style={{ color: MV_LIGHT.red }}
+            >
               {error}
             </Text>
           </View>
         ) : (
           <Text className="px-4 pt-[7px] text-mv-13 leading-[18px] text-mv-text-3">
-            Paste the URL shown by <Text className="font-mono text-mv-12">mainframe serve</Text> on your desktop.
+            Copy it from Remote access in Mainframe’s settings on your computer.
           </Text>
         )}
         <View className="mt-5">
-          <Btn testID="welcome-connect-button" kind="primary" onPress={onConnect} disabled={loading}>
+          <Btn
+            testID="welcome-connect-button"
+            kind="primary"
+            accessibilityLabel="Connect"
+            onPress={onConnect}
+            disabled={loading}
+          >
             {loading ? <Spin testID="welcome-connect-spin" color={MV_LIGHT.onAccent} size={18} /> : 'Connect'}
           </Btn>
         </View>
@@ -66,6 +82,6 @@ export function UrlStep({ url, onChangeUrl, error, loading, onConnect, onInvitat
           </View>
         )}
       </View>
-    </View>
+    </ScrollView>
   );
 }

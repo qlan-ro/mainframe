@@ -1,6 +1,7 @@
 import { DelegatedGateSessions } from '@/features/chat/gates/delegated-gate-sessions';
 import { useDelegatedGateSessions } from './use-delegated-gate-sessions';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
+import { BotTranscript } from './BotTranscript';
 import { ChatFileBases } from './ChatFileBases';
 import { NativeActions } from './NativeActions';
 import { EmbedBotExchanges } from './EmbedBotExchanges';
@@ -8,7 +9,7 @@ import { EmbedFileDialog } from './EmbedFileDialog';
 import { EmbedFind, applyFindCommand } from './EmbedFind';
 import { TranscriptQuoteContext } from '@/features/chat/messages/use-quote-message';
 import { flushSync } from 'react-dom';
-import { createRoot } from 'react-dom/client';
+import { createRoot, type Root } from 'react-dom/client';
 import { AssistantRuntimeProvider } from '@assistant-ui/react';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -24,7 +25,8 @@ import { seedPortTunnels } from '@/store/port-tunnels-seed';
 import { reseedOnReconnect } from '../app/reseed-on-reconnect';
 import { seedAdaptersFor } from '@/store/adapters-seed';
 import { daemonWs } from '@/lib/daemon/ws-client';
-import { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type { z } from 'zod';
+import { embedConfig, type embedBotChat, type embedBotDisplay } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { embedChats } from './embed-chats';
 import { askHostForRules, receiveRules } from './host-rules';
 import { installBridge, post } from './native-bridge';
@@ -70,6 +72,23 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
   );
 }
 
+function applyDisplay({ theme, fontScale }: Pick<z.output<typeof embedConfig>, 'theme' | 'fontScale'>) {
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+  document.documentElement.style.fontSize = `${fontScale * 100}%`;
+}
+
+const openLink = (url: string) => post({ type: 'open-link', url });
+
+function botPage(root: Root) {
+  let restricted = false;
+  return (chat: z.output<typeof embedBotChat>, display: z.output<typeof embedBotDisplay>) => {
+    if (!restricted) restrictNavigation(null, openLink);
+    restricted = true;
+    applyDisplay(display);
+    flushSync(() => root.render(<BotTranscript chat={chat} />));
+  };
+}
+
 function boot() {
   installTouchTranscript();
   setRulesSource(askHostForRules);
@@ -93,12 +112,12 @@ function boot() {
     rules: receiveRules,
     initialConfig: parsed.success ? parsed.data : undefined,
     openChat: chats.open,
+    showBot: botPage(root),
     init: (config) => {
       const url = new URL(config.endpoint);
       port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
-      restrictNavigation(url, (href) => post({ type: 'open-link', url: href }));
-      document.documentElement.classList.toggle('dark', config.theme === 'dark');
-      document.documentElement.style.fontSize = `${config.fontScale * 100}%`;
+      restrictNavigation(url, openLink);
+      applyDisplay(config);
       setActiveDaemon({
         id: 'embed',
         kind: 'remote',

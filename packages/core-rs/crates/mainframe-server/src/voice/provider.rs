@@ -35,6 +35,8 @@ pub struct VoiceConfig {
     pub end_retry: Duration,
     /// How long one Live session may run.
     pub live_limit: Duration,
+    /// How much longer the daemon waits, so a client that is there ends its session first and says why.
+    pub limit_grace: Duration,
 }
 
 impl Default for VoiceConfig {
@@ -47,6 +49,7 @@ impl Default for VoiceConfig {
             end_timeout: Duration::from_secs(10),
             end_retry: Duration::from_secs(1),
             live_limit: Duration::from_secs(30 * 60),
+            limit_grace: Duration::from_secs(60),
         }
     }
 }
@@ -224,12 +227,15 @@ fn refusal(status: StatusCode, failure: &wire::FailureCode) -> VoiceError {
     if failure.is_out_of_credit() {
         return VoiceError::QuotaExceeded;
     }
-    match (status, failure.code.as_deref()) {
-        (_, Some("model_not_found")) => VoiceError::ModelUnavailable,
-        (StatusCode::UNAUTHORIZED, _) => VoiceError::KeyRejected,
-        (StatusCode::NOT_FOUND, _) => VoiceError::ModelUnavailable,
-        (StatusCode::TOO_MANY_REQUESTS, _) => VoiceError::RateLimited,
-        (status, _) if status.is_client_error() => VoiceError::ProviderRefused,
+    if failure.is_missing_model() {
+        return VoiceError::ModelUnavailable;
+    }
+    match status {
+        StatusCode::UNAUTHORIZED => VoiceError::KeyRejected,
+        StatusCode::NOT_FOUND => VoiceError::ModelUnavailable,
+        StatusCode::TOO_MANY_REQUESTS => VoiceError::RateLimited,
+        StatusCode::BAD_REQUEST if failure.is_bad_audio() => VoiceError::UnsupportedAudio,
+        status if status.is_client_error() => VoiceError::ProviderRefused,
         _ => VoiceError::ProviderUnavailable,
     }
 }

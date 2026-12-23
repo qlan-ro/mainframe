@@ -1,6 +1,7 @@
 import type { VoiceRecording } from '@qlan-ro/mainframe-types';
 import { NEEDS_YOU, NOT_SENT, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
-import { RECORDING_LIMIT_MS } from './limits';
+import { Hush, type VoicePause } from './hush';
+import { RECORDING_LIMIT_MS, RECORDING_MIN_MS } from './limits';
 import type { ActiveRecording } from './ports';
 
 /** Exact mode: one recording at a time in, whole paragraphs out in the device's own voice. */
@@ -12,8 +13,7 @@ export class ExactSession implements VoiceDriver {
   private reading = false;
   private queue: string[] = [];
   private closed = false;
-  /** The person cut the reading off: the rest of what the agent says to that request stays unread. */
-  private hushed = false;
+  private readonly hush = new Hush();
   /** Counts the times the agent began to wait: words recorded before one are never sent after it. */
   private waits = 0;
   private cancelLimit = () => {};
@@ -41,6 +41,7 @@ export class ExactSession implements VoiceDriver {
   async record(): Promise<void> {
     if (this.microphoneBusy || this.closed || this.host.conversation.waiting) return;
     this.microphoneBusy = true;
+    this.unpause();
     this.failed = null;
     // Before the stop, which would otherwise move the reading on to the next paragraph.
     this.queue = [];
@@ -70,6 +71,7 @@ export class ExactSession implements VoiceDriver {
     try {
       const audio = await recording.stop();
       this.release();
+      if (audio.durationMs < RECORDING_MIN_MS) return this.host.notice('nothing-heard');
       await this.transcribe(audio, waits);
     } catch {
       this.release();
@@ -91,7 +93,7 @@ export class ExactSession implements VoiceDriver {
   }
 
   paragraphs(texts: readonly string[]): void {
-    if (this.closed || this.hushed) return;
+    if (this.closed || this.hush.on) return;
     this.queue.push(...texts);
     void this.readOn();
   }
@@ -113,20 +115,32 @@ export class ExactSession implements VoiceDriver {
   activity(): void {}
 
   resumeReading(): void {
-    this.hushed = false;
+    this.hush.end();
   }
 
   interrupt(): void {
-    this.hushed = true;
-    this.queue = [];
-    this.host.deps.speech.stop();
+    this.hush.cut();
+    this.silence();
+  }
+
+  pause(reason: VoicePause): void {
+    this.hush.pause(reason);
+    this.silence();
+  }
+
+  unpause(reason?: VoicePause): void {
+    this.hush.unpause(reason);
   }
 
   async close(): Promise<void> {
     this.closed = true;
+    this.silence();
+    await this.cancel();
+  }
+
+  private silence(): void {
     this.queue = [];
     this.host.deps.speech.stop();
-    await this.cancel();
   }
 
   private takeRecording(): ActiveRecording | null {

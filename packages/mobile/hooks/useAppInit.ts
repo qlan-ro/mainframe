@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { daemonClient } from '../lib/daemon-client';
 import { createSessionListReload } from '../lib/session-list-reload';
 import { routeEvent } from '../lib/event-router';
+import { keepPushRegistered } from '../lib/push-registration';
 import { loadInitialData } from '../lib/switch-server';
 
 export function useAppInit() {
@@ -22,6 +23,7 @@ export function useAppInit() {
     });
 
     loadInitialData();
+    const stopPush = keepPushRegistered();
 
     const unsubConnection = daemonClient.onConnectionChange((connected) => {
       if (connected) {
@@ -41,6 +43,7 @@ export function useAppInit() {
       unsubEvent();
       listReload.dispose();
       unsubConnection();
+      stopPush();
       appStateSub.remove();
       daemonClient.disconnect();
     };

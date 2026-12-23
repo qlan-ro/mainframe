@@ -13,6 +13,8 @@ import { describeHttpFailure } from './http-failure';
 /** One entry of a route's `errors[]` — `stepId` is the automations engine's; other routes may key their own. */
 export interface ApiErrorDetail {
   stepId: string | null;
+  /** The automations engine's too, for a problem with a trigger. */
+  triggerId?: string;
   message: string;
 }
 
@@ -46,9 +48,10 @@ function errorDetails(raw: unknown): ApiErrorDetail[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((entry) => {
     if (entry === null || typeof entry !== 'object') return [];
-    const { stepId, message } = entry as { stepId?: unknown; message?: unknown };
+    const { stepId, triggerId, message } = entry as { stepId?: unknown; triggerId?: unknown; message?: unknown };
     if (typeof message !== 'string') return [];
-    return [{ stepId: typeof stepId === 'string' ? stepId : null, message }];
+    const step = { stepId: typeof stepId === 'string' ? stepId : null, message };
+    return [typeof triggerId === 'string' ? { ...step, triggerId } : step];
   });
 }
 

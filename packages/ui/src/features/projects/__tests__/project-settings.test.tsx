@@ -1,9 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useConfirmBridge } from '@/lib/confirm-bridge';
 import { useProjectSettings } from '../project-settings-store';
 import { app, directory, fake } from './home-harness';
+import { ProjectSettingsPage } from '../settings/WithProjectSettings';
+
+beforeAll(async () => void (await ProjectSettingsPage.load()));
 
 const show = () => render(<TooltipProvider>{app()}</TooltipProvider>);
 const openSettings = async () => {

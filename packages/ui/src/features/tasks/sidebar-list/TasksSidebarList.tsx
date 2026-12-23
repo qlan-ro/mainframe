@@ -4,13 +4,15 @@
  * As on the board, shared tasks come first. A row opens its task, and Start
  * opens a session in the row's own project.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight, ListPlus, Plus, Users } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
 import type { Todo } from '@/lib/api/todos';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
+import { refreshCloud } from '../../cloud/workspace';
 import { useStartTodoSession } from '../use-start-todo-session';
 import { useNewTask } from '../use-new-task';
 import { useTasksModal } from '../use-tasks-modal';
@@ -131,19 +133,37 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
   );
 }
 
-function TaskList({ port, tasks }: { port: number; tasks: PageTasks }) {
+function TaskList({ port, tasks, onReload }: { port: number; tasks: PageTasks; onReload: () => void }) {
   const { own, shared, ownShown, sharedShown } = tasks;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(GROUPS.map((g) => [g.status, g.collapsedByDefault])),
   );
   const statuses = [...ownShown.map((todo) => todo.status), ...sharedShown.map(({ issue }) => issue.status)];
 
-  if (own.todos.length + shared.tasks.length === 0)
-    return own.loading ? (
-      <Note testId="tasks-sidebar-loading">Loading tasks…</Note>
-    ) : (
-      <Note testId="tasks-sidebar-empty">No tasks yet.</Note>
+  const none = own.todos.length + shared.tasks.length === 0;
+  if (none && own.loading) {
+    return (
+      <div data-testid="tasks-sidebar-loading" className="px-2 py-3">
+        <LoadingLine label="Loading tasks…" />
+      </div>
     );
+  }
+  if (statuses.length === 0 && (own.error !== null || shared.failed)) {
+    const retry = () => {
+      if (own.error !== null) onReload();
+      if (shared.failed) void refreshCloud();
+    };
+    return (
+      <div className="px-2 py-3">
+        <LoadError
+          message={none ? 'Couldn’t load tasks.' : 'Couldn’t load every task.'}
+          onRetry={retry}
+          testId="tasks-sidebar-retry"
+        />
+      </div>
+    );
+  }
+  if (none) return <Note testId="tasks-sidebar-empty">No tasks yet.</Note>;
   if (statuses.length === 0) return <Note testId="tasks-sidebar-no-match">No tasks match.</Note>;
   return (
     <div className="flex flex-col gap-1">
@@ -172,9 +192,10 @@ export function TasksSidebarList() {
   const tasks = usePageTasks(projectIds);
   const load = useTodosStore((s) => s.load);
 
-  useEffect(() => {
+  const reload = useCallback(() => {
     for (const id of projectIds) void load(port, id);
   }, [port, projectIds, load]);
+  useEffect(reload, [reload]);
 
   return (
     <>
@@ -186,7 +207,7 @@ export function TasksSidebarList() {
       </SidebarHeader>
       <SidebarScrollRegion>
         <div className="px-2">
-          <TaskList port={port} tasks={tasks} />
+          <TaskList port={port} tasks={tasks} onReload={reload} />
         </div>
       </SidebarScrollRegion>
     </>

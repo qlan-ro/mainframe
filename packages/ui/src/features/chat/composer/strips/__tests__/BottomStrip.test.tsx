@@ -114,8 +114,9 @@ it.each<[string, Partial<ProjectBot>, Partial<typeof state>, string]>([
 ])('says who reads the conversation of %s', (_, over, session, expected) => {
   const bots = [{ ...bot, ...over }];
   act(() => useDirectory.setState({ entries: new Map([['p1', { data: { bots } as BotDirectory, loading: false }]]) }));
-  Object.assign(state, session);
+  Object.assign(state, session, { mockChanges: CHANGED });
   renderStrip();
-  expect(screen.getByTestId('composer-bottom-strip')).toHaveTextContent(new RegExp(`^${expected}$`));
+  expect(screen.getByTestId('composer-bottom-strip')).toHaveTextContent(new RegExp(`^${expected}`));
+  expect(screen.queryByTestId('composer-changes') !== null).toBe(!over.coordinator);
   act(() => useDirectory.setState({ entries: new Map() }));
 });

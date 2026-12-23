@@ -36,6 +36,8 @@ pub(crate) struct ChatShared {
     pub(crate) queue_grant: super::maintenance_queue_grant::GrantSlot,
     pub(crate) history_cache: Arc<HistorySnapshotCache>,
     pub(crate) viewers: std::sync::OnceLock<Arc<dyn crate::chat_viewers::ChatViewers>>,
+    pub(crate) credential_waits:
+        std::sync::OnceLock<Arc<dyn crate::credential_waits::CredentialWaits>>,
     pub(crate) history_failures: Mutex<HashMap<String, (tokio::time::Instant, String)>>,
     storage_errors: Mutex<HashMap<String, std::time::Instant>>,
 }
@@ -75,6 +77,7 @@ impl ChatShared {
             orchestration: OrchestrationSlot::default(),
             queue_grant: Default::default(),
             viewers: std::sync::OnceLock::new(),
+            credential_waits: std::sync::OnceLock::new(),
             history_failures: Default::default(),
             storage_errors: Mutex::new(HashMap::new()),
         })

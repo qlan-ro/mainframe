@@ -36,10 +36,10 @@ export type MoveLoss = {
 export interface MoveReview {
   updatedAt: string;
   /** The session is shared now. Committing the move ends that share. */
-  shared?: boolean;
-  losses?: MoveLoss[];
-  /** Titles of the timers the chat's agent set. They end with the move. An older worker leaves this out. */
-  scheduled?: string[];
+  shared: boolean;
+  losses: MoveLoss[];
+  /** Titles of the timers the chat's agent set. They end with the move. */
+  scheduled: string[];
   git: {
     manifest: Manifest;
     branch: string | null;
@@ -48,16 +48,14 @@ export interface MoveReview {
     unstaged: Listing<Change>;
     ignored: Listing<string>;
     /** Files that would travel and look like secrets: uncommitted, staged or in an unpushed commit. */
-    secrets?: Listing<string>;
+    secrets: Listing<string>;
     payloadBytes: number;
   };
 }
 export type MoveCheck = { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
-type Export = { manifest: Manifest; bundle: string };
 type Stage = {
   manifest: Manifest;
   /** Leave out after `uploadBundle`. Inline base64 is limited to 16 MB. */
-  bundle?: string;
   moveId: string;
   adapterId: string;
   title: string;
@@ -66,6 +64,8 @@ type Stage = {
   branch?: string;
   /** What the agent does first on the destination. Only for the owner's own workers. */
   nextStep?: string;
+  /** The link of the worker the chat leaves, for the note that opens it. Only for the owner's own workers. */
+  source?: string;
 };
 export type CheckoutReview = { git: MoveReview['git']; path: string };
 /** The whole conversation, read on the source. `updatedAt` must match the review's. */
@@ -73,8 +73,10 @@ export type MoveConversation = { title: string; adapterId: string; updatedAt: st
 /** `remote.url` has no credentials. `reason` says why there is nothing to clone from. */
 export type MoveRemote = { remote: { name: string; url: string } | null; reason: string | null };
 export type UploadedBundle = { moveId: string; fingerprint: string; bytes: number };
-/** `cloneId` is 21 to 64 letters, digits, `-` or `_`. Reuse it to retry a lost reply. */
-/** `projectId` is a named project without a folder there, which gets the clone as its folder. */
+/**
+ * `cloneId` is 21 to 64 letters, digits, `-` or `_`. Reuse it to retry a lost reply. With `projectId` the clone
+ * becomes that named project's working folder; without it, a project of its own called `name`.
+ */
 export type CloneStart = { cloneId: string; url: string; folder: string; name?: string; projectId?: string };
 export type ActivatedChat = Chat & { nextStep?: NextStepOutcome };
 type Receipt = Pick<MoveLink, 'moveId' | 'fingerprint'>;
@@ -97,7 +99,7 @@ export function createMoveTransferApi(
   return {
     /** The bundle and its manifest as one opaque stream for `uploadBundle`. */
     exportBundle: (chatId: string, check: MoveCheck) => http.requestBytes(origin(chatId) + '/export-stream', check),
-    /** Stores the files `stage` uses when it has no inline `bundle`. Sending them again replaces them. */
+    /** Stores the files `stage` uses. Sending them again replaces them. */
     uploadBundle: (projectId: string, moveId: string, bundle: ArrayBuffer) =>
       http.sendBytes<UploadedBundle>(
         'PUT',
@@ -122,6 +124,9 @@ export function createSessionMovesApi(
     status: (chatId: string) => http.request<MoveLink | null>('GET', origin(chatId)),
     resolve: (chatId: string, receipt: Receipt) =>
       http.request<MoveLink | null>('POST', origin(chatId) + '/resolve', receipt),
+    /** `chatId`: what the chat became on the owner's other worker. The original leaves every list from then on. */
+    arrived: (original: string, receipt: Receipt & { chatId: string }) =>
+      http.request<{ ok: true }>('POST', origin(original) + '/arrived', receipt),
     /** The moves the chat's agent suggested, oldest first. At most one is pending. */
     requests: (chatId: string) => http.request<MoveRequest[]>('GET', origin(chatId) + '/requests'),
     declineRequest: (chatId: string, id: string) => http.request<MoveRequest>('POST', request(chatId, id) + '/decline'),
@@ -131,7 +136,6 @@ export function createSessionMovesApi(
     advertise: (projectId: string) => http.request<FetchedAdvert>('GET', target(projectId)),
     review: (chatId: string, advert: DestinationAdvert) =>
       http.request<MoveReview>('POST', origin(chatId) + '/review', advert),
-    export: (chatId: string, check: MoveCheck) => http.request<Export>('POST', origin(chatId) + '/export', check),
     conversation: (chatId: string) => http.request<MoveConversation>('GET', origin(chatId) + '/conversation'),
     remote: (chatId: string) => http.request<MoveRemote>('GET', origin(chatId) + '/remote'),
     /** `remote` for a project, when no session of it is chosen yet. */
@@ -147,7 +151,8 @@ export function createSessionMovesApi(
       http.request<MoveLink>('POST', origin(chatId) + '/commit', { link, check }),
     reviewCheckout: (projectId: string, receipt: Receipt) =>
       http.request<CheckoutReview>('POST', target(projectId) + '/review', receipt),
-    activate: (projectId: string, receipt: Receipt & { reviewedFingerprint?: string }) =>
+    /** `person`: who handed the chat over. */
+    activate: (projectId: string, receipt: Receipt & { reviewedFingerprint?: string; person?: string }) =>
       http.request<ActivatedChat>('POST', target(projectId) + '/activate', receipt),
     discard: (projectId: string, receipt: Receipt) =>
       http.request<boolean>('POST', target(projectId) + '/discard', receipt),

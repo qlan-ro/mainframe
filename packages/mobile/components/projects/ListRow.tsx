@@ -8,7 +8,7 @@ interface ListRowProps {
   icon: LucideIcon;
   title: string;
   detail: string;
-  /** What keeps the row from opening right away, such as an offline worker. Leads the detail. */
+  /** What waits for the person, or keeps the row from opening, such as an offline worker. Leads the detail. */
   warning?: string;
   /** The project, for a screen reader that reaches the row without its header. */
   context: string;

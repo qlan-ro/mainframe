@@ -36,7 +36,7 @@ test.describe('§sessions-draft — empty state', () => {
     await expect(welcome.getByRole('heading')).toContainText(`What’s next for ${baseName(project.projectPath)}`, {
       timeout: 10_000,
     });
-    await expect(page.getByTestId('sessions-welcome-where')).toContainText('Local checkout on');
+    await expect(page.getByTestId('sessions-welcome-where')).toHaveText('This Mac on main');
     await expect(page.getByTestId(`sessions-welcome-session-${chatId}`)).toBeVisible();
     await expect(page.getByTestId('sessions-welcome-task-2')).toContainText('Round the export totals');
   });
@@ -46,7 +46,7 @@ test.describe('§sessions-draft — empty state', () => {
     await page.getByTestId('composer-branch-picker').click();
     await page.getByTestId('composer-branch-new-worktree').click();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('sessions-welcome-where')).toContainText('New worktree from');
+    await expect(page.getByTestId('sessions-welcome-where')).toHaveText('New worktree from main');
   });
 
   test('a task goes under what was typed, and replaces nothing', async () => {

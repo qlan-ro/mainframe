@@ -4,8 +4,7 @@
 use std::rc::Rc;
 
 use mainframe_types::project_bots::{
-    BotDelegation, BotDirectory, COORDINATOR_INSTRUCTIONS, COORDINATOR_NAME, NewProjectBot,
-    ProjectBot, TurnInstructions,
+    BotDelegation, BotDirectory, NewProjectBot, ProjectBot, TurnInstructions,
 };
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -33,7 +32,7 @@ pub enum BotCreate {
     NameTaken(NameHolder),
 }
 
-/// Who already uses a name a new bot asked for.
+/// Who already uses a name a bot asked for.
 #[derive(Debug, PartialEq, Eq)]
 pub enum NameHolder {
     /// A bot of the named project.
@@ -81,25 +80,7 @@ impl ProjectBotsRepository {
     /// The project's directory. A project without a coordinator gets Atlas;
     /// nothing else is created.
     pub fn directory(&self, project_id: &str) -> Result<BotDirectory, DbError> {
-        let (name, instructions) = if project_id == mainframe_types::chat::NO_PROJECT_ID {
-            (
-                "Personal assistant",
-                "Help the user organize their day. Ask which project they mean before handing off work. Only share the question they chose to send.",
-            )
-        } else {
-            (COORDINATOR_NAME, COORDINATOR_INSTRUCTIONS)
-        };
-        self.db.execute(
-            "INSERT OR IGNORE INTO project_bots (id, project_id, name, coordinator, instructions, \
-             created_at) VALUES (?, ?, ?, 1, ?, ?)",
-            params![
-                nanoid::nanoid!(),
-                project_id,
-                name,
-                instructions,
-                now_iso8601()
-            ],
-        )?;
+        self.ensure_coordinator(project_id)?;
         if project_id != mainframe_types::chat::NO_PROJECT_ID {
             self.list_personal(project_id)?;
         }
@@ -139,7 +120,7 @@ impl ProjectBotsRepository {
     /// regular project; its row here is returned.
     pub fn create(&self, project_id: &str, bot: &NewProjectBot) -> Result<BotCreate, DbError> {
         let tx = self.db.unchecked_transaction()?;
-        if let Some(holder) = self.name_holder(bot)? {
+        if let Some(holder) = self.name_holder(&bot.name, bot.personal, None)? {
             return Ok(BotCreate::NameTaken(holder));
         }
         let personal = if bot.personal {
@@ -254,7 +235,7 @@ impl ProjectBotsRepository {
     /// What a turn of `chat_id` is told, when it is a bot's direct
     /// conversation, one of its consults or a handoff to its coordinator.
     pub fn turn_instructions(&self, chat_id: &str) -> Result<Option<TurnInstructions>, DbError> {
-        Ok(self
+        let turn = self
             .db
             .query_row(
                 "SELECT b.name, b.instructions, COALESCE(b.coordinator AND b.chat_id = ?1, 0), \
@@ -283,7 +264,14 @@ impl ProjectBotsRepository {
                     })
                 },
             )
-            .optional()?)
+            .optional()?;
+        let Some(mut turn) = turn else {
+            return Ok(None);
+        };
+        if turn.personal.is_some() {
+            turn.bot = self.with_remote_specialists(chat_id, turn.bot)?;
+        }
+        Ok(Some(turn))
     }
 }
 

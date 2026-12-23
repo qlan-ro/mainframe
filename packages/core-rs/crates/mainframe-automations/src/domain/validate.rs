@@ -4,14 +4,14 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use serde::Serialize;
-
 use crate::tokens::variables::build_variable_namespace;
 
 use super::automation::AutomationDefinition;
 use super::comparators::{comparator_wire_name, comparators_for};
 use super::condition::ConditionRow;
 use super::form::FormFieldType;
+use super::issue::{ValidationError, ValidationLevel};
+use super::missing_parts::missing_parts;
 use super::scope::{
     TokenInfo, TokenType, builtin_tokens, step_produces, step_refs, trigger_tokens,
 };
@@ -28,24 +28,6 @@ use super::validate_concurrency::{parallel_branch_factor, repeat_concurrency_fac
 use super::validate_variables::{
     set_variable_name_issue, unresolved_variable_names, variable_names_clashing_with,
 };
-
-/// How much an issue costs the user. Only `Error` blocks a save; a `Warning` is
-/// reported and saved anyway.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ValidationLevel {
-    Error,
-    Warning,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ValidationError {
-    /// `None` for automation-level issues (serialized as `null`).
-    pub step_id: Option<String>,
-    pub level: ValidationLevel,
-    pub message: String,
-}
 
 pub(super) struct Ctx<'a> {
     /// Name clashes reach outside the walk's scope (a later sibling, the other
@@ -65,11 +47,8 @@ impl Ctx<'_> {
     }
 
     fn push_at(&mut self, level: ValidationLevel, step_id: &str, message: String) {
-        self.errors.push(ValidationError {
-            step_id: Some(step_id.to_string()),
-            level,
-            message,
-        });
+        self.errors
+            .push(ValidationError::step(step_id, level, message));
     }
 }
 
@@ -79,18 +58,21 @@ fn is_valid_step_id(id: &str) -> bool {
     id.is_empty() || mainframe_types::ids::is_safe_identifier(id)
 }
 
-fn automation_error(message: &str) -> ValidationError {
-    ValidationError {
-        step_id: None,
-        level: ValidationLevel::Error,
-        message: message.to_string(),
-    }
+/// Everything a save reports: broken references and limits, then empty parts.
+/// `saved` is the stored definition an edit replaces.
+pub fn validate_save(
+    definition: &AutomationDefinition,
+    saved: Option<&AutomationDefinition>,
+) -> Vec<ValidationError> {
+    let mut issues = validate(definition);
+    issues.extend(missing_parts(definition, saved));
+    issues
 }
 
 pub fn validate(definition: &AutomationDefinition) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     if definition.steps.is_empty() {
-        errors.push(automation_error("Add at least one step."));
+        errors.push(ValidationError::automation("Add at least one step."));
     }
 
     validate_step_ids(definition, &mut errors);
@@ -128,7 +110,7 @@ pub fn validate(definition: &AutomationDefinition) -> Vec<ValidationError> {
     ctx.errors
 }
 
-fn for_each_step<'a>(steps: &'a [Step], visit: &mut dyn FnMut(&'a Step)) {
+pub(super) fn for_each_step<'a>(steps: &'a [Step], visit: &mut dyn FnMut(&'a Step)) {
     for step in steps {
         visit(step);
         for body in step.child_bodies() {
@@ -346,11 +328,7 @@ fn check_ref(step: &Step, token_ref: &TokenRef, scope: &[TokenInfo], ctx: &mut C
     } else {
         "This step uses a value that no longer exists — pick a new one.".to_string()
     };
-    ctx.errors.push(ValidationError {
-        step_id: Some(step.id().to_string()),
-        level: ValidationLevel::Error,
-        message,
-    });
+    ctx.push(step.id(), message);
 }
 
 mod ids;

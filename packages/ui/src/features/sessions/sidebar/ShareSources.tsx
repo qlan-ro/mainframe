@@ -9,7 +9,7 @@ import { useProjectShares } from '../../branch-view/shares';
 import { copyKey, linkedCopies, useSharedWork } from '../../cloud/workspace';
 import { useSwitchToWorker } from '../../daemon/use-switch-to-worker';
 import type { LinkedTreeRow } from '../../projects/project-tree';
-import { memberName } from '../../shared-sessions';
+import { memberName, shareTitle } from '../../shared-sessions';
 import { shareRowKey } from '../new-thread/column-guest';
 import { takeTurn } from '../navigation-turn';
 import { usePublishLinkedChats } from './linked-chats';
@@ -45,8 +45,7 @@ function ShareSource({ projectId, workerId, scope }: { projectId: string; worker
         .map((share): LinkedTreeRow => ({
           kind: 'linked',
           key: shareRowKey(share.id),
-          // Cloud holds no title: that stays with whoever shares the session.
-          title: 'Shared session',
+          title: shareTitle(share),
           state: 'idle',
           offline: false,
           updatedAt: Date.parse(share.createdAt),

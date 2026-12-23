@@ -7,7 +7,6 @@ use axum::{
     extract::{Path, State},
     response::Response,
 };
-use base64::{Engine as _, engine::general_purpose::STANDARD};
 use mainframe_db::session_moves::{self, SourceMove};
 use mainframe_db::{DatabaseManager, DbError};
 use mainframe_git::{
@@ -17,15 +16,12 @@ use mainframe_git::{
 use serde_json::json;
 use std::path::PathBuf;
 
-/// What a client that predates the streamed bundle can carry inside JSON.
-const INLINE_BUNDLE_BYTES: u64 = 16 * 1024 * 1024;
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Check {
-    advert: DestinationAdvert,
+    pub(super) advert: DestinationAdvert,
     pub(super) fingerprint: String,
-    updated_at: String,
+    pub(super) updated_at: String,
 }
 
 #[derive(Deserialize)]
@@ -185,25 +181,6 @@ pub(super) async fn capture(
         return Err(conflict("The checkout changed. Review it again."));
     }
     Ok(prepared)
-}
-
-pub(super) async fn export(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    body: RequestJson<Check>,
-) -> Result<Response, ApiError> {
-    let payload = prepare(&ctx, &id, &body.0?).await?;
-    if payload.bundle.bytes() > INLINE_BUNDLE_BYTES {
-        return Err(conflict(
-            "This move is too large for this version of the app. Update Mainframe, then try again.",
-        ));
-    }
-    let bundle = tokio::fs::read(payload.bundle.path())
-        .await
-        .map_err(|error| git_error(error.into()))?;
-    Ok(ok(
-        json!({"manifest":payload.manifest,"bundle":STANDARD.encode(bundle)}),
-    ))
 }
 
 fn check_link(check: &Check, link: &SourceMove) -> Result<(), ApiError> {

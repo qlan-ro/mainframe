@@ -1,5 +1,5 @@
 /**
- * Quote Reference and Add Agent Context run against a real CM6 state and the real stores;
+ * Quote reference and Add agent context run against a real CM6 state and the real stores;
  * only the app around them is stubbed.
  */
 import { describe, expect, it, vi, beforeEach } from 'vitest';
@@ -41,7 +41,7 @@ function choose(view: EditorView, item: string) {
   fireEvent.click(screen.getByTestId(item));
 }
 
-describe('EditorContextMenu — Quote Reference', () => {
+describe('EditorContextMenu — Quote reference', () => {
   it('quotes path:line (word), after what was typed, and adds no annotation', () => {
     __threadId = 'thread-1';
     useComposerSegments.setState({ byThread: {} });
@@ -56,7 +56,7 @@ describe('EditorContextMenu — Quote Reference', () => {
   });
 });
 
-describe('EditorContextMenu — Add Agent Context', () => {
+describe('EditorContextMenu — Add agent context', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     __threadId = 'thread-1';
