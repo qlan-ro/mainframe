@@ -142,6 +142,7 @@ export function useToolRowPresentation({ unit, part }: Pick<ToolRowProps, 'unit'
   return {
     facts,
     filePath,
+    duration,
     presentation: {
       name: rowName({ ...facts, target }),
       statusWord: STATUS_WORDS[status],
