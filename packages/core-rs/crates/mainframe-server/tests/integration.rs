@@ -199,6 +199,7 @@ mod routes_skills_registry;
 mod routes_suggestions;
 #[path = "routes_tags.rs"]
 mod routes_tags;
+mod routes_tags_loaded;
 #[path = "routes_tunnel_port_consumers.rs"]
 mod routes_tunnel_port_consumers;
 #[path = "routes_tunnel_port_dns.rs"]
