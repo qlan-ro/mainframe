@@ -18,6 +18,13 @@ export async function seedChat(projectId: string, title?: string): Promise<strin
   return data.id;
 }
 
+/** How the tasks `parentId` delegated stand, by the daemon. */
+export async function delegatedStatuses(parentId: string): Promise<(string | undefined)[]> {
+  const res = await daemonFetch(`/api/chats?descendants=${parentId}`);
+  const { data } = (await res.json()) as { data: { id: string; delegation?: { status: string } }[] };
+  return data.filter(({ id }) => id !== parentId).map(({ delegation }) => delegation?.status);
+}
+
 export const renameChat = (id: string, title: string) => send(`/api/chats/${id}/title`, 'PATCH', { title });
 
 export const pinChat = (id: string) => send(`/api/chats/${id}/pinned`, 'PATCH', { pinned: true });

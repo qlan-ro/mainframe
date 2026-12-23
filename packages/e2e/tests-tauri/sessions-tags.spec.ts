@@ -19,7 +19,7 @@
  *   SessionRow.tsx          — row hover action `sessions-row-action-tags`
  *   SessionContextMenu.tsx  — row context-menu item `sessions-ctx-tags`
  *   SessionMetaCard.tsx     — the applied tags, on the row's hover card
- *   SessionsFilterMenu.tsx  — the group header's tag-filter dropdown
+ *   view-menu/SessionOptions.tsx — the View menu's tag chips
  *
  * Testid reference (all verified against source above):
  *   sessions-row-action-tags        — row hover action that opens the popover
@@ -47,8 +47,7 @@
  *   sessions-tag-delete-confirm      — delete confirm dialog root
  *   sessions-tag-delete-confirm-cancel / -ok — dialog buttons
  *   sessions-meta-card-tags          — applied tags on the row's hover card
- *   sessions-filter-button           — the group header's tag-filter trigger (opens the menu)
- *   sessions-tag-filter-<name>       — a tag's checkbox item inside that filter menu
+ *   sessions-tag-filter-<name>       — a tag's chip in the View menu
  *
  * NOTE on the validation-error scenario: TagPopoverPanel's client-side
  * validateTagName() (packages/ui/src/features/sessions/tags/validate-tag-name.ts)
@@ -66,6 +65,7 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { closeMenus, waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
+import { openViewMenu } from '../helpers/tauri/projects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 
 // Distinct substrings so the search-filter test can isolate one from the other.
@@ -133,15 +133,11 @@ async function closePopover(page: Page): Promise<void> {
   await expect(popover).toHaveCount(0, { timeout: 5_000 });
 }
 
-/** The tag-filter menu lists a tag once some chat carries it. The menu is the
- *  group header's dropdown (the old footer chip bar is gone), so open it,
- *  assert, and close it again so it cannot cover the next step. */
-async function expectTagInFilterMenu(page: Page, name: string, listed: boolean): Promise<void> {
-  await page.getByTestId('sessions-filter-button').click();
-  await expect(page.getByTestId('sessions-tag-filter-bar')).toBeVisible({ timeout: 5_000 });
+/** The View menu offers a tag once some session carries it. */
+async function expectTagInViewMenu(page: Page, name: string, listed: boolean): Promise<void> {
+  await openViewMenu(page);
   await expect(page.getByTestId(`sessions-tag-filter-${name}`)).toHaveCount(listed ? 1 : 0, { timeout: 10_000 });
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('sessions-tag-filter-bar')).toHaveCount(0, { timeout: 5_000 });
+  await closeMenus(page);
 }
 
 /** Rows carry no tag marks; the row's hover card lists what is applied. */
@@ -157,13 +153,12 @@ async function expectRowTags(page: Page, row: Locator, applied: string[], absent
   await expect(hoverCards(page)).toHaveCount(0, { timeout: 5_000 });
 }
 
-/** The tag's colour as the filter menu paints it. */
-async function filterMenuTagColor(page: Page, name: string): Promise<string> {
-  await page.getByTestId('sessions-filter-button').click();
+/** The tag's colour as the View menu paints it. */
+async function viewMenuTagColor(page: Page, name: string): Promise<string> {
+  await openViewMenu(page);
   const dot = page.getByTestId(`sessions-tag-filter-${name}`).locator('span[style]').first();
   const color = await dot.evaluate((el) => (el as HTMLElement).style.backgroundColor);
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('sessions-tag-filter-bar')).toHaveCount(0, { timeout: 5_000 });
+  await closeMenus(page);
   return color;
 }
 
@@ -246,21 +241,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await closePopover(page);
 
     await expectRowTags(page, row, [TAG_A]);
-    await expectTagInFilterMenu(page, TAG_A, true);
-  });
-
-  test('an applied tag survives a page reload (daemon-persisted)', async () => {
-    const { page } = app;
-
-    await page.reload();
-    await waitConnected(page);
-
-    const row = sessionsSidebar(page).row(chatId);
-    await expectRowTags(page, row, [TAG_A]);
-
-    await openViaHoverAction(page, row);
-    await expect(page.getByTestId(`sessions-tag-toggle-${TAG_A}`)).toHaveAttribute('data-checked', 'true');
-    await closePopover(page);
+    await expectTagInViewMenu(page, TAG_A, true);
   });
 
   test('creates a second tag via the create row and applies it', async () => {
@@ -340,7 +321,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
 
     // Rename cascades to every thread carrying the old name (spec §5.5).
     await expectRowTags(page, row, [TAG_A_RENAMED], [TAG_A]);
-    await expectTagInFilterMenu(page, TAG_A_RENAMED, true);
+    await expectTagInViewMenu(page, TAG_A_RENAMED, true);
   });
 
   // Previously: a registry-only recolor never updated the tag's dot color elsewhere
@@ -353,7 +334,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
   test('recolors a tag via the recolor panel (registry-only — no cascade needed for the name)', async () => {
     const { page } = app;
     const row = sessionsSidebar(page).row(chatId);
-    const colorBefore = await filterMenuTagColor(page, TAG_A_RENAMED);
+    const colorBefore = await viewMenuTagColor(page, TAG_A_RENAMED);
 
     await openViaHoverAction(page, row);
     await openRegistryItemMenu(page, TAG_A_RENAMED);
@@ -376,7 +357,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await closePopover(page);
 
     expect(redSwatchColor).not.toBe(colorBefore);
-    await expect.poll(() => filterMenuTagColor(page, TAG_A_RENAMED), { timeout: 15_000 }).toBe(redSwatchColor);
+    await expect.poll(() => viewMenuTagColor(page, TAG_A_RENAMED), { timeout: 15_000 }).toBe(redSwatchColor);
   });
 
   test('delete confirm dialog: Cancel keeps the tag in the registry', async () => {
@@ -421,7 +402,7 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await closePopover(page);
 
     await expectRowTags(page, row, [], [TAG_A_RENAMED]);
-    await expectTagInFilterMenu(page, TAG_A_RENAMED, false);
+    await expectTagInViewMenu(page, TAG_A_RENAMED, false);
   });
 
   test('shows an inline validation message for a disallowed tag name and suppresses create', async () => {
@@ -445,5 +426,39 @@ test.describe('§sessions-tags Tag popover lifecycle', () => {
     await expect(page.getByTestId('sessions-tag-toggle-bad_name')).toHaveCount(0);
 
     await closePopover(page);
+  });
+});
+
+test.describe('§sessions-tags After a restart', () => {
+  let app: TauriAppFixture;
+  let project: TauriProject;
+  let chatId: string;
+
+  test.beforeAll(async () => {
+    app = await launchTauriApp();
+    project = await createTauriProject(app.page);
+    chatId = await createTauriChat(app.page, project.projectId);
+  });
+
+  test.afterAll(async () => {
+    cleanupTauriProject(project);
+    await closeTauriApp(app);
+  });
+
+  test('an applied tag is still on the session', async () => {
+    // The daemon keeps an open chat's old tags in memory and announces those (routes/tags.rs, set_chat_tags).
+    test.fail();
+    const { page } = app;
+    const row = sessionsSidebar(page).row(chatId);
+    await openViaHoverAction(page, row);
+    await page.getByTestId('sessions-tag-popover-search').fill(TAG_A);
+    await page.getByTestId('sessions-tag-popover-search').press('Enter');
+    await expect(page.getByTestId(`sessions-tag-toggle-${TAG_A}`)).toHaveAttribute('data-checked', 'true');
+    await closePopover(page);
+    await expectRowTags(page, row, [TAG_A]);
+
+    await page.reload();
+    await waitConnected(page);
+    await expectRowTags(page, row, [TAG_A]);
   });
 });

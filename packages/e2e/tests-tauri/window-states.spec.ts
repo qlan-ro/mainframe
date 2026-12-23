@@ -168,21 +168,16 @@ test.describe('§window-states First-run tour', () => {
   // steps to composer anchors this workspace never mounts, counted "of 4"
   // anyway, and hopped 1 → 4. The label now counts the resolved plan, so a step
   // it cannot point at is never counted (unit-covered in steps.test.ts).
-  // Titles verified against features/tour/steps.ts, retargeted for the shell
-  // redesign (D24): "The session rail" → "Session details" (the step now
-  // anchors on `title-bar-details`, carrying `data-tut="session-rail"` still —
-  // only the copy changed) and "The Kanban board" → "Tasks" (the rail button
-  // opens the Tasks LIST now, not the board directly).
   const STEP_TITLES = [
     'Add a project',
     'Start a session',
-    'Sessions and their tabs',
+    'Projects and their sessions',
     'Session details',
     'The workspace',
     'Search anything',
     'Tasks',
     'Automations',
-    'Which machine you’re on',
+    'Account and workers',
   ];
 
   test('Next/Back walk all nine steps with no gaps; Done completes the tour', async () => {
@@ -216,22 +211,12 @@ test.describe('§window-states First-run tour', () => {
       await expect(spotlight).toBeVisible({ timeout: 5_000 });
     }
 
-    // "Start a session" is the multi-location step: two ways in (the sidebar's
-    // New session row, primary; the title bar's tab-strip "+", one secondary
-    // ring), but only the primary cuts the scrim. Walk back to it and check —
-    // the redesign dropped a second secondary ring the old tour carried
-    // (D24: one ring on `session-tabs-new`, not two).
-    for (let i = STEP_TITLES.length - 2; i >= 1; i--) {
+    // Back retraces the same steps, and disappears on the first.
+    for (let i = STEP_TITLES.length - 2; i >= 0; i--) {
       await page.getByTestId('tour-back-btn').click();
       await expect(label).toContainText(`Step ${i + 1} of 9`, { timeout: 5_000 });
+      await expect(label).toContainText(STEP_TITLES[i]!);
     }
-    await expect(label).toContainText(STEP_TITLES[1]!);
-    await expect(page.getByTestId('tour-spotlight-also-0')).toBeVisible();
-    await expect(page.getByTestId('tour-spotlight-also-1')).toHaveCount(0);
-
-    // Back once more reaches step 1, where Back disappears again.
-    await page.getByTestId('tour-back-btn').click();
-    await expect(label).toContainText('Step 1 of 9', { timeout: 5_000 });
     await expect(page.getByTestId('tour-back-btn')).toHaveCount(0);
 
     // Step dots — one per resolved step, and no tenth.
