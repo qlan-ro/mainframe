@@ -94,11 +94,7 @@ impl ChatManager {
                 .handoff_locks
                 .acquire(&format!("queue-control:{chat_id}"))
                 .await;
-            if self.shared.maintenance.active(chat_id)
-                || self
-                    .shared
-                    .queue_input_paused(chat_id, input.task_result_uuid())
-            {
+            if self.queue_held(chat_id, &input)? {
                 return Ok(());
             }
             if !self.begin_queue_turn(chat_id, &post, &mut input)? {
@@ -110,6 +106,13 @@ impl ChatManager {
                 return Ok(());
             }
         }
+    }
+
+    fn queue_held(&self, chat_id: &str, input: &QueuedInput) -> Result<bool, SendError> {
+        let result = input.task_result_uuid();
+        Ok(self.shared.maintenance.active(chat_id)
+            || self.shared.queue_input_paused(chat_id, result)
+            || self.pause_if_read_only(chat_id)?)
     }
 
     fn queue_session(&self, chat_id: &str) -> Result<super::send_entry::LiveSession, SendError> {

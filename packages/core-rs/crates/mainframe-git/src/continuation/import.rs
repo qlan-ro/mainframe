@@ -12,7 +12,7 @@ use super::target::{TargetPath, exists, prepare_dirs, remove_created_dirs, resol
 use super::{
     ContinuationError, ContinuationManifest, ContinuationPayload, ContinuationResult,
     ContinuationStatus, ContinuationTarget, FORMAT_VERSION, ImportedContinuation,
-    MAX_PAYLOAD_BYTES,
+    MAX_PAYLOAD_BYTES, arrived,
 };
 use crate::project_lock::acquire_project_lock;
 
@@ -127,6 +127,13 @@ async fn populate(
     // Exits 1 when the working tree differs from the index, which unstaged edits do.
     /* expected */
     let _ = wt.run(&["update-index", "-q", "--refresh"], None).await;
+    arrived::record(
+        &wt,
+        &layout,
+        &manifest.index_commit,
+        &manifest.worktree_commit,
+    )
+    .await?;
     let (actual, _) = snapshot(&wt, &layout, &dest.scratch).await?;
     let matches = actual.head == manifest.head
         && actual.index_tree == manifest.index_tree
@@ -262,10 +269,10 @@ async fn require_untouched(
     let wt = dest.git.at(&dest.place.path);
     let layout = inspect(&wt, &dest.place.path).await?;
     dest.scratch.init(&layout.object_format).await?;
-    let (state, _) = snapshot(&wt, &layout, &dest.scratch).await?;
+    let (state, staged) = snapshot(&wt, &layout, &dest.scratch).await?;
     if marker.trim() != format!("{expected} {}", state.head)
         || super::review::fingerprint(&layout.object_format, base, &state) != expected
-        || super::review::ignored(&wt).await?.total > 0
+        || super::review::ignored(&staged).await?.total > 0
         || super::review::branch(&wt).await.is_some()
     {
         return Err(ContinuationError::SourceChanged);

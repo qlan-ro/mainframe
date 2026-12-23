@@ -190,6 +190,9 @@ impl SessionSinkImpl {
         api_message_id: &str,
         content: Vec<MessageContent>,
     ) {
+        if self.refuse_turn_after_move() {
+            return;
+        }
         self.promote_working();
         if self.shared.maintenance.active(&self.chat_id) {
             return;

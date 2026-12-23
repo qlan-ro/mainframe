@@ -20,6 +20,7 @@ pub(crate) mod eligible;
 mod handoffs;
 mod next_step;
 mod requests;
+mod scheduled;
 mod source;
 mod transfer;
 pub(crate) use transfer::MOVE_CONTENT_TYPE;

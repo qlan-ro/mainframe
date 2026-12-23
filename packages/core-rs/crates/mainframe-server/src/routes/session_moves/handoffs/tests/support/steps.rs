@@ -35,6 +35,15 @@ impl World {
         offer
     }
 
+    /// Puts a live provider session behind the owner's chat.
+    pub async fn start_session(&self) -> Arc<StubAdapter> {
+        let adapter = StubAdapter::live("claude");
+        let ctx = &self.owner.ctx;
+        ctx.core.adapter_registry.register(adapter.clone());
+        ctx.chat.chat_manager.start_chat(&self.chat).await;
+        adapter
+    }
+
     /// What the owner's device gets when it polls Cloud for its worker.
     pub async fn grants(&self, offer: &Offer) -> Value {
         let list = self.owner.data("GET /api/projects/handoffs", "").await;

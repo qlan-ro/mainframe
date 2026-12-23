@@ -27,8 +27,8 @@ pub use drafts::{
 pub(crate) use handoffs::NoHandoffs;
 pub use handoffs::{HandoffProposals, HandoffRequest, ProposedHandoff};
 pub use mainframe_types::BoxFuture;
-pub use move_requests::MoveRequests;
 pub(crate) use move_requests::NoMoveRequests;
+pub use move_requests::{BotKind, MoveRequests};
 pub use previews::{PreviewPublish, PreviewStore};
 
 /// A pending permission or question gate, as `chat_wait` reports it.

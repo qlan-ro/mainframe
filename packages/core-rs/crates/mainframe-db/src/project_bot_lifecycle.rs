@@ -7,6 +7,7 @@ use rusqlite::{OptionalExtension, params};
 
 use crate::DbError;
 use crate::project_bots::ProjectBotsRepository;
+use crate::project_handoffs::UNSTARTED;
 
 const CLOUD_REVISION: &str = "projectCoordinatorRevision";
 
@@ -28,7 +29,8 @@ pub enum CoordinatorReplace {
 }
 
 impl ProjectBotsRepository {
-    /// Marks a specialist removed and declines what was proposed to it. A
+    /// Marks a specialist removed and declines each proposal to it that never
+    /// started. A
     /// personal specialist goes from every project that lists it.
     pub fn remove_bot(&self, project_id: &str, bot_id: &str) -> Result<BotRemoval, DbError> {
         let tx = self.connection().unchecked_transaction()?;
@@ -55,9 +57,11 @@ impl ProjectBotsRepository {
             )?;
         }
         tx.execute(
-            "UPDATE project_handoff_proposals SET status = 'declined', decided_at = ?
-             WHERE status = 'pending'
-             AND bot_id IN (SELECT id FROM project_bots WHERE removed_at IS NOT NULL)",
+            &format!(
+                "UPDATE project_handoff_proposals SET status = 'declined', decided_at = ?
+                 WHERE (status = 'pending' OR ({UNSTARTED}))
+                 AND bot_id IN (SELECT id FROM project_bots WHERE removed_at IS NOT NULL)"
+            ),
             [&now],
         )?;
         tx.commit()?;

@@ -9,6 +9,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use mainframe_db::session_moves::{self, SourceMove};
+use mainframe_db::{DatabaseManager, DbError};
 use mainframe_git::{
     ContinuationPayload, DestinationAdvert, PreparedContinuation, prepare_continuation,
     recheck_source, source_remote,
@@ -34,7 +35,7 @@ pub(super) struct Commit {
     link: SourceMove,
 }
 
-async fn load(ctx: &AppCtx, id: &str) -> Result<Option<SourceMove>, ApiError> {
+pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Option<SourceMove>, ApiError> {
     let id = id.to_owned();
     Ok(ctx
         .core
@@ -99,6 +100,8 @@ pub(super) async fn review(
 ) -> Result<Response, ApiError> {
     let advert = body.0?;
     let _guard = lock(&ctx, &id).await?;
+    // Loading history can update the chat, so its stamp is read afterwards.
+    let scheduled = scheduled::of(&ctx, &id).await;
     let (path, updated_at) = source(&ctx, &id, None).await?;
     let prepared = prepare_continuation(&path, &advert)
         .await
@@ -110,7 +113,13 @@ pub(super) async fn review(
         .call(move |db| mainframe_db::branch_sources::active(db.connection(), &id))
         .await?;
     Ok(ok(
-        json!({"git":prepared.review,"updatedAt":updated_at,"shared":shared,"losses":losses}),
+        json!({
+            "git": prepared.review,
+            "updatedAt": updated_at,
+            "shared": shared,
+            "losses": losses,
+            "scheduled": scheduled,
+        }),
     ))
 }
 
@@ -133,8 +142,10 @@ pub(super) async fn remote(
     Ok(ok(answer))
 }
 
+type MoveGuard = tokio::sync::OwnedMutexGuard<()>;
+
 /// Holds the chat still. Fails while its agent works.
-pub(super) async fn lock(ctx: &AppCtx, id: &str) -> Result<impl Send + use<>, ApiError> {
+pub(super) async fn lock(ctx: &AppCtx, id: &str) -> Result<MoveGuard, ApiError> {
     let locked = ctx.chat.chat_manager.lock_idle_for_move(id).await;
     locked.map_err(|e| conflict(&e.to_string()))
 }
@@ -210,11 +221,12 @@ pub(super) async fn commit(
     check_link(&check, &link)?;
     if let Some(existing) = load(&ctx, &id).await? {
         if existing == link {
+            stop_moved(&ctx, &id).await;
             return Ok(ok(existing));
         }
         return Err(conflict("This conversation moved elsewhere."));
     }
-    let _guard = lock(&ctx, &id).await?;
+    let guard = lock(&ctx, &id).await?;
     handoffs::refuse_offered(&ctx, &id).await?;
     let (root, _) = source(&ctx, &id, Some(&check.updated_at)).await?;
     recheck_source(&root, &check.advert, &link.fingerprint)
@@ -230,15 +242,45 @@ pub(super) async fn commit(
         end_shares(&ctx, services.cloud.as_ref(), &id).await?;
     }
     let (record, chat) = (link.clone(), id.clone());
-    ctx.core
-        .db
-        .call(move |db| session_moves::commit(db.connection(), &chat, &record))
-        .await
-        .map_err(|e| match e {
-            mainframe_db::DbError::Invalid(reason) => conflict(&reason),
-            other => ApiError::from(other),
-        })?;
-    drop(_guard);
-    ctx.chat.chat_manager.emit_chat_updated(&id);
+    settle(ctx, id, guard, move |db| {
+        session_moves::commit(db.connection(), &chat, &record)
+    })
+    .await
+    .map_err(|e| match e {
+        DbError::Invalid(reason) => conflict(&reason),
+        other => ApiError::from(other),
+    })?;
     Ok(ok(link))
+}
+
+/// Records with `commit` that the chat moved and ends its provider session,
+/// all while `guard` holds the chat still. Its own task, so a client that goes
+/// away can't leave the session of a moved chat running.
+pub(super) async fn settle(
+    ctx: Arc<AppCtx>,
+    id: String,
+    guard: MoveGuard,
+    commit: impl FnOnce(&DatabaseManager) -> Result<(), DbError> + Send + 'static,
+) -> Result<(), DbError> {
+    let settled = tokio::spawn(async move {
+        ctx.core.db.call(commit).await?;
+        let manager = &ctx.chat.chat_manager;
+        manager.stop_moved_source(&id, &guard).await;
+        drop(guard);
+        manager.emit_chat_updated(&id);
+        Ok(())
+    });
+    settled.await.unwrap_or_else(|error| {
+        tracing::error!(%error, "committing a move stopped");
+        Err(DbError::Invalid(
+            "Couldn’t finish the move. Try again.".into(),
+        ))
+    })
+}
+
+/// Ends what still runs in a chat that moved earlier.
+pub(super) async fn stop_moved(ctx: &AppCtx, id: &str) {
+    let manager = &ctx.chat.chat_manager;
+    let guard = manager.lock_moved_source(id).await;
+    manager.stop_moved_source(id, &guard).await;
 }

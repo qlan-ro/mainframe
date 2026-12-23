@@ -6,7 +6,7 @@ use std::sync::Arc;
 use mainframe_chat::chat_manager::ChatManager;
 use mainframe_db::{DbError, session_move_requests};
 use mainframe_orchestration::errors::{PortError, ToolError};
-use mainframe_orchestration::ports::{BoxFuture, MoveRequests};
+use mainframe_orchestration::ports::{BotKind, BoxFuture, MoveRequests};
 use mainframe_types::session_move::NewMoveRequest;
 
 use crate::db::Db;
@@ -32,11 +32,11 @@ fn refuse(reason: &str) -> PortError {
 }
 
 impl MoveRequests for DbMoveRequests {
-    fn is_bot(&self, chat_id: &str) -> BoxFuture<'_, Result<bool, PortError>> {
+    fn bot_kind(&self, chat_id: &str) -> BoxFuture<'_, Result<Option<BotKind>, PortError>> {
         let chat_id = chat_id.to_owned();
         Box::pin(async move {
             self.db
-                .call(move |db| eligible::is_bot(db, &chat_id))
+                .call(move |db| eligible::bot_kind(db, &chat_id))
                 .await
                 .map_err(internal)
         })

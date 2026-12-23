@@ -67,6 +67,17 @@ impl Bots {
             .await
     }
 
+    /// Approves `id` as a worker does that stops before the consult starts.
+    async fn approve_only(&self, id: &str) {
+        let id = id.to_owned();
+        let db = &self.client.ctx.core.db;
+        let approved = db.call(move |db| {
+            db.project_bots
+                .decide_handoff(&id, mainframe_db::HandoffStatus::Approved)
+        });
+        approved.await.unwrap();
+    }
+
     async fn handoffs(&self, home: &str) -> Value {
         let route = format!("GET {}/handoffs?homeChatId={home}", self.base);
         self.client.data(&route, "").await
@@ -81,7 +92,9 @@ fn refused(result: &Value, reason: &str) {
 
 fn listed(tools: &Value) -> bool {
     let names = tools["tools"].as_array().unwrap();
-    names.iter().any(|t| t["name"] == "handoff_propose")
+    let has = |name: &str| names.iter().any(|t| t["name"] == name);
+    assert!(has("delegate_task") && has("chat_launch"), "private bots");
+    has("handoff_propose")
 }
 
 #[tokio::test]
@@ -192,14 +205,47 @@ async fn declined_refused_and_misaddressed_proposals_run_nothing() {
 }
 
 #[tokio::test]
+async fn an_approved_handoff_that_never_started_can_be_declined() {
+    let bots = Bots::start("handoff-unstarted").await;
+    let (atlas, _) = (bots.coordinator().await, bots.finch().await);
+    let (home, token) = bots.working(&atlas).await;
+    let proposed = bots.propose(&token, "Finch", "Check the dates").await;
+    let id = proposed["structuredContent"]["proposalId"]
+        .as_str()
+        .unwrap();
+    bots.approve_only(id).await;
+    let (status, declined) = bots.decide(&home, id, "decline").await;
+    assert_eq!(
+        (status, &declined["data"]["status"]),
+        (StatusCode::OK, &json!("declined"))
+    );
+    let (status, _) = bots.decide(&home, id, "approve").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(bots.live.sent().len(), 0);
+}
+
+#[tokio::test]
 async fn removing_a_bot_declines_what_was_proposed_to_it() {
     let bots = Bots::start("handoff-removed").await;
     let (atlas, finch) = (bots.coordinator().await, bots.finch().await);
     let (home, token) = bots.working(&atlas).await;
     bots.propose(&token, "Finch", "Check the dates").await;
+    for (question, started) in [("Never started", false), ("Started", true)] {
+        let proposed = bots.propose(&token, "Finch", question).await;
+        let id = proposed["structuredContent"]["proposalId"]
+            .as_str()
+            .unwrap();
+        if started {
+            assert_eq!(bots.decide(&home, id, "approve").await.0, StatusCode::OK);
+        } else {
+            bots.approve_only(id).await;
+        }
+    }
     let remove = format!("DELETE {}/{finch}", bots.base);
     bots.client.data(&remove, "").await;
-    assert_eq!(bots.handoffs(&home).await[0]["status"], "declined");
+    let handoffs = bots.handoffs(&home).await;
+    let statuses: Vec<_> = (0..3).map(|i| &handoffs[i]["status"]).collect();
+    assert_eq!(statuses, ["declined", "declined", "approved"]);
     let late = bots.propose(&token, "Finch", "Draft the copy").await;
     refused(&late, "no private specialists");
 }

@@ -6,7 +6,7 @@ use super::parcel::{Parcel, Remote};
 use super::*;
 use crate::routes::branch_sources::end_shares;
 use crate::{respond::ok, routes::body::RequestJson};
-use mainframe_db::session_moves::{self, SourceMove};
+use mainframe_db::session_moves::SourceMove;
 use mainframe_git::{advertise_remote, fetch_destination, prepare_continuation, source_remote};
 
 /// The link of a chat that went to a member names them in place of a worker.
@@ -119,6 +119,7 @@ pub(super) async fn review(
     }
     let _guard = checkout::lock(&ctx, &id).await?;
     let parcel = pack(&ctx, &id).await?;
+    let scheduled = scheduled::of(&ctx, &id).await;
     let (path, updated_at) = checkout::source(&ctx, &id, None).await?;
     let prepared = prepare_continuation(&path, &advert)
         .await
@@ -136,6 +137,7 @@ pub(super) async fn review(
         "updatedAt": updated_at,
         "shared": shared,
         "losses": losses,
+        "scheduled": scheduled,
         "advert": advert,
     })))
 }
@@ -235,16 +237,12 @@ pub(super) async fn complete(
     body: RequestJson<Named>,
 ) -> Result<Response, ApiError> {
     let offer = body.0?.offer_id;
-    let _guard = checkout::lock(&ctx, &id).await?;
-    let chat = id.clone();
-    let moved = ctx
-        .core
-        .db
-        .call(move |db| session_moves::get(db.connection(), &chat))
-        .await?;
+    let moved = checkout::load(&ctx, &id).await?;
     if let Some(link) = moved.filter(|link| link.move_id == offer) {
+        checkout::stop_moved(&ctx, &id).await;
         return Ok(ok(link));
     }
+    let guard = checkout::lock(&ctx, &id).await?;
     let (source, row) = row(&ctx, &id).await?;
     let row = row
         .filter(|row| row.offer_id.as_deref() == Some(offer.as_str()))
@@ -257,11 +255,10 @@ pub(super) async fn complete(
         fingerprint: row.fingerprint,
     };
     let (record, chat) = (link.clone(), id.clone());
-    ctx.core
-        .db
-        .call(move |db| store::complete(db.connection(), &chat, &record))
-        .await?;
+    checkout::settle(ctx.clone(), id, guard, move |db| {
+        store::complete(db.connection(), &chat, &record)
+    })
+    .await?;
     forget_file(&kept(&ctx, &source)).await;
-    ctx.chat.chat_manager.emit_chat_updated(&id);
     Ok(ok(link))
 }

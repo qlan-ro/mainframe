@@ -214,7 +214,7 @@ async fn review(
         staged: capped(changes(git, &snapshot.head, &snapshot.index_tree).await?),
         unstaged: capped(unstaged),
         secrets: capped(secrets),
-        ignored: ignored(&captured.git).await?,
+        ignored: ignored(git).await?,
         payload_bytes,
         manifest,
     })
