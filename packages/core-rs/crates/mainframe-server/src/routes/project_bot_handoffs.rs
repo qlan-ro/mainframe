@@ -121,6 +121,20 @@ async fn settled(ctx: &AppCtx, project: &str, id: &str, home: &str) -> Result<Re
     Ok(ok(proposal(ctx, project, id, home).await?))
 }
 
+/// The chat may have moved on since a first try that didn't start.
+async fn first_message(
+    ctx: &AppCtx,
+    found: &HandoffProposal,
+    asked: Option<String>,
+) -> Result<Option<String>, ApiError> {
+    let (bot, request) = (found.bot_id.clone(), handoff_request_id(&found.id));
+    Ok(ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.consult_message(&bot, &request, asked))
+        .await?)
+}
+
 async fn approve(
     State(ctx): State<Arc<AppCtx>>,
     Path((project, id)): Path<(String, String)>,
@@ -160,9 +174,9 @@ async fn approve(
     decide(&ctx, &id, HandoffStatus::Approved).await?;
     let consult = ConsultBody {
         request_id: handoff_request_id(&id),
+        message_id: first_message(&ctx, &found, message_id).await?,
         question: found.question,
         home_chat_id: home.clone(),
-        message_id,
         draft: None,
         file_reference: None,
         project_instructions: rules.project_instructions,

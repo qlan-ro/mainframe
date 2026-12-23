@@ -86,6 +86,35 @@ async fn a_chat_waits_until_its_proposals_are_settled() {
 }
 
 #[tokio::test]
+async fn an_approval_that_never_started_is_retried_after_the_chat_moved_on() {
+    let bots = Bots::start("waiting-retry").await;
+    let (atlas, finch) = (bots.coordinator().await, bots.finch().await);
+    let (home, token) = bots.working(&atlas).await;
+    let id = bots.proposed(&token, "Check the dates").await;
+    bots.approve_only(&id).await;
+    let (bot, from) = (finch, home.clone());
+    let request = mainframe_db::handoff_request_id(&id);
+    let reserved = bots.client.ctx.core.db.call(move |db| {
+        let asked = mainframe_db::ConsultQuestion {
+            home: &from,
+            message_id: Some("m4"),
+            question: "Check the dates",
+            draft: None,
+        };
+        db.project_bots.reserve_consult(&bot, &request, &asked)
+    });
+    reserved.await.unwrap();
+
+    let route = format!("POST {}/handoffs/{id}/approve", bots.base);
+    let retry = json!({ "homeChatId": home, "messageId": "m9" });
+    let started = bots.client.data(&route, retry).await;
+
+    assert_eq!(started["messageId"], "m4", "the answer keeps its place");
+    let child = started["chatId"].as_str().unwrap();
+    assert_eq!(bots.sent_to(child).len(), 1);
+}
+
+#[tokio::test]
 async fn a_new_proposal_and_a_suggested_move_each_push_once() {
     let (bots, mut expo) = with_phone().await;
     let (atlas, _) = (bots.coordinator().await, bots.finch().await);
