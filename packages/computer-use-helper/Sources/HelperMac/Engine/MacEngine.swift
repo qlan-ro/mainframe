@@ -19,7 +19,7 @@ public final class MacEngine: Engine {
         place.camera = camera
         place.scale = camera.scale
         let image = Picture.encode(try camera.picture(scale: place.scale))
-        let (items, isTruncated) = try ElementReader.items(in: place, work: work)
+        let (items, isTruncated) = try read(place, work)
         try WindowFinder.check(place)
         guard let image else { throw EngineError.refused(.other) }
         var shown: [Seen.Element] = []
@@ -31,6 +31,16 @@ public final class MacEngine: Engine {
         let observation = Seen(
             observationId: observationId, truncated: isTruncated, image: image, elements: shown)
         return Look(observation: observation, place: place)
+    }
+
+    /// A WebKit page describes itself only after somebody asked, and until then its window looks empty.
+    private func read(_ place: Place, _ work: Work) throws -> (items: [Item], isTruncated: Bool) {
+        let end = DispatchTime.now() + 1
+        while true {
+            let read = try ElementReader.items(in: place, work: work)
+            if read.items.contains(where: ElementReader.isControl) || DispatchTime.now() > end { return read }
+            try work.pause(0.1)
+        }
     }
 
     public func perform(_ action: Action, in look: Look, work: Work) throws -> Bool {

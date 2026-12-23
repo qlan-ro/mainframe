@@ -15,6 +15,7 @@ struct Place: @unchecked Sendable {
     var scale: CGFloat = 1
     var elements: [String: Item] = [:]
     var camera: Camera?
+    let focus = Focus()
 }
 
 enum WindowFinder {

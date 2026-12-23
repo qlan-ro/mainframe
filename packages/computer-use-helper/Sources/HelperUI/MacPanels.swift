@@ -1,5 +1,6 @@
 import AppKit
 import HelperCore
+import HelperMac
 import SwiftUI
 
 public final class MacPanels: Panels {
@@ -16,7 +17,8 @@ public final class MacPanels: Panels {
     }
 
     public func waitForMacOS(_ question: Question, gaveUp: @escaping @MainActor () -> Void) {
-        show(Self.waiting(question, gaveUp), onEscape: gaveUp)
+        // Out of the way of macOS's own question and of System Settings.
+        show(Self.waiting(question, gaveUp), at: .corner, onEscape: gaveUp)
     }
 
     static func approval(_ question: Question, _ answered: @escaping (Allowed?) -> Void) -> AnswerPanel {
@@ -41,7 +43,11 @@ public final class MacPanels: Panels {
     }
 
     static func waiting(_ question: Question, _ gaveUp: @escaping () -> Void) -> AnswerPanel {
-        AnswerPanel(WaitingView(question: question, icon: question.app.icon), buttons: [.push("Cancel", answer: gaveUp)])
+        AnswerPanel(
+            WaitingView(question: question, icon: question.app.icon),
+            buttons: [
+                .push("Open settings") { MacPermissions.openSettings(for: .accessibility) }, .push("Cancel", answer: gaveUp),
+            ])
     }
 
     public func takeDown() {
@@ -49,11 +55,11 @@ public final class MacPanels: Panels {
         panel = nil
     }
 
-    private func show(_ panel: AnswerPanel, onEscape: @escaping () -> Void) {
+    private func show(_ panel: AnswerPanel, at place: AnswerPanel.Place = .center, onEscape: @escaping () -> Void) {
         takeDown()
         self.panel = panel
         panel.onEscape = onEscape
-        panel.show()
+        panel.show(at: place)
     }
 }
 

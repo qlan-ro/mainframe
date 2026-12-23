@@ -9,6 +9,8 @@ final class AnswerPanel: NSPanel {
     /// A panel that comes up under the pointer must not take the click meant for something else.
     static let settling = 0.6
 
+    enum Place { case center, corner }
+
     private let isHardware: (NSEvent) -> Bool
     let buttons: [AnswerButton]
     private var shownAt: TimeInterval?
@@ -54,8 +56,11 @@ final class AnswerPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
     /// Not key at first: what the person is typing elsewhere goes on arriving there.
-    func show() {
+    func show(at place: Place = .center) {
         center()
+        if place == .corner, let free = screen?.visibleFrame {
+            setFrameTopLeftPoint(NSPoint(x: free.maxX - frame.width - 16, y: free.maxY - 16))
+        }
         orderFrontRegardless()
         settle()
     }

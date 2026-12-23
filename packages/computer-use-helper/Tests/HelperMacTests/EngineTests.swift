@@ -67,10 +67,27 @@ struct GeometryTests {
         let list = CGRect(x: 0, y: 100, width: 200, height: 100)
         let rows = (0..<20).map { CGRect(x: 0, y: 40 + CGFloat($0) * 20, width: 200, height: 20) }
         // Rows 3 to 7 are in sight. Row 10 ends 60 points below them.
-        #expect(Scroll.nearest(rows, to: list, dx: 0, dy: 60).first == 10)
-        #expect(Scroll.nearest(rows, to: list, dx: 0, dy: 5_000).first == 19)
-        #expect(Scroll.nearest(rows, to: list, dx: 0, dy: -40).first == 1)
-        #expect(Scroll.nearest(rows, to: list, dx: 40, dy: 0).isEmpty)
+        #expect(ShowItem.nearest(rows, to: list, .init(dx: 0, dy: 60)).first == 10)
+        #expect(ShowItem.nearest(rows, to: list, .init(dx: 0, dy: 5_000)).first == 19)
+        #expect(ShowItem.nearest(rows, to: list, .init(dx: 0, dy: -40)).first == 1)
+        #expect(ShowItem.nearest(rows, to: list, .init(dx: 40, dy: 0)).isEmpty)
+    }
+
+    /// Chromium's frames for a list of rows 20 apart, of which rows 5 to 8 are in sight.
+    @Test func itemsCutDownToAnEdgeAreCounted() {
+        let list = CGRect(x: 0, y: 100, width: 200, height: 80)
+        let rows = (0..<30).map { row in
+            switch row {
+            case ..<5: CGRect(x: 0, y: 100, width: 40, height: 1)
+            case 5...8: CGRect(x: 0, y: 100 + (row - 5) * 20, width: 40, height: 17)
+            default: CGRect(x: 0, y: 179, width: 40, height: 1)
+            }
+        }
+        let items = rows.map { (frame: $0, level: 0) }
+        #expect(ShowItem.clipped(items, by: list, .init(dx: 0, dy: 60)) == 11)
+        #expect(ShowItem.clipped(items, by: list, .init(dx: 0, dy: 5_000)) == 29)
+        #expect(ShowItem.clipped(items, by: list, .init(dx: 0, dy: -40)) == 3)
+        #expect(ShowItem.clipped(items, by: list, .init(dx: 40, dy: 0)) == nil)
     }
 
     @Test func aScrollMovesByPointsAndStopsAtTheEnds() {

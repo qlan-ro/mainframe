@@ -44,22 +44,36 @@ struct Evidence {
         self.restless = restless
     }
 
-    /// Waits for a change, and says whether one came. A command that saves is watched a little longer
-    /// than the first change, because a panel slides in after its window noticed the command.
+    /// Waits for a change, and says whether one came.
     func isThere(_ work: Work, within patience: Double = 1, isSave: Bool = false) throws -> Bool {
-        var end = DispatchTime.now() + patience
-        var isChanged = false
+        if isSave { return try isSaved(work, within: patience) }
+        let end = DispatchTime.now() + patience
         var looks = 0
         while DispatchTime.now() < end {
             try work.pause(0.04)
-            if isSave, FilePanel.isOpen(in: place) { throw EngineError.refused(.savePanel) }
             looks += 1
-            guard !isChanged, Self.trace(place, element) != before || looks % 4 == 0 && hasNewPicture() else { continue }
-            if !isSave { return true }
+            if Self.trace(place, element) != before || looks % 4 == 0 && hasNewPicture() { return true }
+        }
+        return hasNewPicture()
+    }
+
+    /// A window that knows whether it is edited has to say that it no longer is. Any other change may
+    /// be the late effect of the action before. The end comes a little after the first change, because
+    /// a panel slides in after its window noticed the command.
+    private func isSaved(_ work: Work, within patience: Double) throws -> Bool {
+        var end = DispatchTime.now() + patience
+        var isChanged = false
+        var wasEdited = before.isEdited == true
+        while DispatchTime.now() < end {
+            try work.pause(0.04)
+            if FilePanel.isOpen(in: place) { throw EngineError.refused(.savePanel) }
+            let now = Self.trace(place, element)
+            if now.isEdited == true { wasEdited = true }
+            guard !isChanged, now.isEdited == nil ? now != before : wasEdited && now.isEdited == false else { continue }
             isChanged = true
             end = .now() + 0.4
         }
-        return isChanged || hasNewPicture()
+        return isChanged || before.isEdited == nil && hasNewPicture()
     }
 
     private func hasNewPicture() -> Bool {
@@ -74,7 +88,7 @@ struct Evidence {
     }
 
     private static func trace(_ place: Place, _ element: Element?) -> Trace {
-        let focused = place.app.element(kAXFocusedUIElementAttribute)
+        let focused = place.focused
         let isSecret = focused?.isSecure ?? false
         let item = element.flatMap(ElementReader.item)
         return Trace(

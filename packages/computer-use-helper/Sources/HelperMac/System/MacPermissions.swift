@@ -22,15 +22,15 @@ public final class MacPermissions: Permissions {
         switch permission {
         case .screenRecording:
             CGRequestScreenCaptureAccess()
-            openSettings("Privacy_ScreenCapture")
         case .accessibility:
             // The constant itself is a global variable, which Swift 6 doesn't let us read.
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-            openSettings("Privacy_Accessibility")
         }
+        openSettings(for: permission)
     }
 
-    private static func openSettings(_ pane: String) {
+    public static func openSettings(for permission: Permission) {
+        let pane = permission == .screenRecording ? "Privacy_ScreenCapture" : "Privacy_Accessibility"
         let address = "x-apple.systempreferences:com.apple.preference.security?\(pane)"
         if let url = URL(string: address) { NSWorkspace.shared.open(url) }
     }

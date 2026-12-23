@@ -19,7 +19,7 @@ public struct Timing: Sendable {
     public var question = 300.0
     public var cooldown = 30.0
     public var takeover = 2.0
-    public var action = 2.0
+    public var action = 5.0
     /// How long the person's yes to one risky action waits for it.
     public var permit = 60.0
     /// Between two tries to reach the app while macOS asks the person about it.

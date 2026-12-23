@@ -11,20 +11,23 @@ struct SetText {
         try place.checkOwn(element)
         try checkOpen(element)
         if element.read(kAXValueAttribute).value as? String == text { return true }
+        let focus = KeyFocus(place: place, work: work)
+        let isFocused = try focus.move(to: element)
+        // WebKit puts a set value into the field that has the focus, whichever was meant.
+        if !isFocused, element.enclosing(limit: 100, { $0.role == "AXWebArea" }) != nil { return false }
+        try checkOpen(element)
         if element.isSettable(kAXValueAttribute) {
             try work.willPost()
             element.set(kAXValueAttribute, text as CFString)
             if try holds(element, text) { return true }
         }
-        return try type(text, into: element)
+        return isFocused ? try type(text, into: element, focus) : false
     }
 
     /// For fields that ignore a set value: selects everything and types over it.
-    private func type(_ text: String, into element: Element) throws -> Bool {
+    private func type(_ text: String, into element: Element, _ focus: KeyFocus) throws -> Bool {
         // A line break typed into a form or a chat may send it.
         if text.contains(where: \.isNewline) { throw EngineError.refused(.notAllowed) }
-        let focus = KeyFocus(place: place, work: work)
-        guard try focus.move(to: element) else { return false }
         let length = (element.read(kAXValueAttribute).value as? String)?.utf16.count ?? 0
         guard element.select(CFRange(location: 0, length: length)) else { return false }
         let input = AppInput(place.pid)
@@ -40,7 +43,7 @@ struct SetText {
     }
 
     private func checkOpen(_ element: Element) throws {
-        if element.isSecure || place.app.element(kAXFocusedUIElementAttribute)?.isSecure == true {
+        if element.isSecure || place.focused?.isSecure == true {
             throw EngineError.refused(.secureField)
         }
     }

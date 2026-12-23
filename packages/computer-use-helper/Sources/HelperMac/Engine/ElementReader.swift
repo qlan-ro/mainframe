@@ -29,6 +29,10 @@ enum ElementReader {
         "AXScrollArea": "scrollArea", "AXSearchField": "searchField", "AXSlider": "slider",
         "AXStaticText": "staticText", "AXTextArea": "textArea", "AXTextField": "textField",
     ]
+    private static let windowButtons = [
+        kAXCloseButtonSubrole: "Close window", kAXMinimizeButtonSubrole: "Minimize window",
+        kAXZoomButtonSubrole: "Zoom window", kAXFullScreenButtonSubrole: "Full screen",
+    ]
     /// Dropped first when there are too many.
     private static let passive: Set<String> = ["cell", "heading", "image", "row", "scrollArea", "staticText"]
     private static let pressed: Set<String> = [
@@ -70,7 +74,7 @@ enum ElementReader {
         let subrole = values[1] as? String
         let isSecure = subrole == kAXSecureTextFieldSubrole
         let role = isSecure ? "secureTextField" : subrole == "AXTabButton" ? "tab" : roles[axRole] ?? "group"
-        let texts = [values[2], values[3], Element.element(values[11])?.read(kAXValueAttribute).value, values[9], values[10]]
+        let texts = [windowButtons[subrole ?? ""], values[2], values[3], Element.element(values[11])?.read(kAXValueAttribute).value, values[9], values[10]]
         var label = texts.lazy.compactMap { $0 as? String }.first { !$0.isEmpty } ?? ""
         if label.isEmpty, pressed.contains(role) { label = innerText(values[8]) }
         return Item(
@@ -96,6 +100,11 @@ enum ElementReader {
         case let number as NSNumber: number.stringValue
         default: nil
         }
+    }
+
+    /// Something to operate, other than the buttons every window has.
+    static func isControl(_ item: Item) -> Bool {
+        !passive.contains(item.role) && item.role != "group" && !windowButtons.values.contains(item.label)
     }
 
     private static func isWorthListing(_ item: Item) -> Bool {

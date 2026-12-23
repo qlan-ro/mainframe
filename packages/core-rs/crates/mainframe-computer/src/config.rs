@@ -35,7 +35,7 @@ impl Default for Timing {
             status: Duration::from_secs(3),
             observe: Duration::from_secs(10),
             approval: Duration::from_secs(310),
-            action: Duration::from_secs(2),
+            action: Duration::from_secs(5),
             grace: Duration::from_secs(2),
         }
     }

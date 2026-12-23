@@ -114,10 +114,11 @@ struct ConfirmationView: View {
 struct WaitingView: View {
     let question: Question
     let icon: NSImage
+    var system = ProcessInfo.processInfo.operatingSystemVersion
 
     var body: some View {
         PanelLayout(icon: icon, title: "macOS needs your permission too") {
-            Text("Allow Mainframe Computer Use to control \(question.app.name.quoted(40)) when macOS asks.")
+            Text(ControlPermission.waiting(for: question.app.name.quoted(40), on: system))
         }
     }
 }

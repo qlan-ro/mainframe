@@ -12,12 +12,21 @@ enum ControlPermission {
         }
     }
 
-    /// From 27.3 on the person can limit the helper to single apps, which is all it needs.
+    /// From 27.3 on the person lists the apps the helper may reach, and macOS never offers it itself.
+    static func listsApps(on system: OperatingSystemVersion) -> Bool {
+        (system.majorVersion, system.minorVersion) >= (27, 3)
+    }
+
     static func hint(on system: OperatingSystemVersion) -> String {
-        let canChoose = (system.majorVersion, system.minorVersion) >= (27, 3)
-        return canChoose
-            ? "Pick “Choose Apps”, not the full override. macOS then asks you about each app."
+        listsApps(on: system)
+            ? "Press +, pick Mainframe Computer Use, then “Choose Apps”, not the full override. Add the apps agents may use."
             : "Lets it click and type in an app you approve."
+    }
+
+    static func waiting(for app: String, on system: OperatingSystemVersion) -> String {
+        listsApps(on: system)
+            ? "Allow Mainframe Computer Use to control \(app) when macOS asks. If it doesn’t ask, open settings, press the info button next to Mainframe Computer Use and add \(app)."
+            : "Allow Mainframe Computer Use to control your Mac in System Settings."
     }
 }
 

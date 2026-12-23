@@ -23,11 +23,11 @@ struct KeyFocus {
     /// Waits until the focus rests, wherever it is.
     func settle() throws {
         guard try takeMain() else { throw EngineError.refused(.windowChanged) }
-        var last = place.app.element(kAXFocusedUIElementAttribute)
+        var last = place.focused
         for _ in 0..<4 {
-            let moved = try wait(0.2) { place.app.element(kAXFocusedUIElementAttribute) != last }
+            let moved = try wait(0.2) { place.focused != last }
             if !moved { return }
-            last = place.app.element(kAXFocusedUIElementAttribute)
+            last = place.focused
         }
         throw EngineError.refused(.elementGone)
     }

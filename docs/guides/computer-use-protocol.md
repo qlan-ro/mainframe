@@ -91,7 +91,7 @@ Any request may be answered with `failed` instead of its own reply. It means the
 { "type": "failed", "id": 3, "reason": "noWindow" }
 ```
 
-The daemon waits 3 seconds for `status`, 10 for `observe`, 2 per action plus 2 for `act`, and 5 minutes and 10 seconds for `requestApp`.
+The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action plus 2 for `act`, and 5 minutes and 10 seconds for `requestApp`.
 
 ### status
 
@@ -208,7 +208,7 @@ An observation that breaks a limit is thrown away.
   { "status": "cancelled" }, { "status": "cancelled" } ] }
 ```
 
-- 1 to 5 actions, in order, each at most 2 seconds. The first that doesn't end as `done` stops the rest, which end as `cancelled`.
+- 1 to 5 actions, in order, each at most 5 seconds. The first that doesn't end as `done` stops the rest, which end as `cancelled`.
 - Actions refer to the latest observation. Refuse any other with `windowChanged`, and an element that is gone or changed with `elementGone`.
 - **When the window moved, was resized or was replaced since the look, refuse with `windowChanged`.** Check right before each action. What an action of the same batch did to the window counts too.
 - **Only elements can be a target.** The helper uses the controls an app describes to macOS. It doesn't click at a position, turn the mouse wheel or drag, because an app in the background ignores all three.
@@ -221,7 +221,7 @@ An observation that breaks a limit is thrown away.
 - `key` is one printable ASCII character or `return`, `tab`, `space`, `escape`, `delete`, `forwardDelete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown` or `help`. `modifiers` are `command`, `shift`, `option` and `control`.
 - A character means itself, not a place on the keyboard. The helper finds its key in the current layout and adds the Shift or Option the layout needs: `A` is Shift and the A key, and so is `a` with `shift`. A character the layout doesn't have is refused with `notAllowed`.
 - Post keys to the app's process, never to the system. Before a key or a text the focus has to rest for 0.2 seconds, and before every character it has to be where it was.
-- **A shortcut that belongs to a menu item** is tried as a key first, then by pressing the item, and last with the app in front for a moment. Each comes only after the one before had no visible effect. A risky one is tried once.
+- **A shortcut that belongs to a menu item** is tried as a key first. If that has no visible effect and the item was switched off, or it is Select All, Undo or Redo, the item is pressed with the app in front for a moment. Any other command may have worked unseen, so it is not repeated. A risky one is tried once.
 - **Risky actions need their own yes.** When the label of what an action presses says that it may send, delete, publish or buy something, the helper refuses it with `needsApproval`, answers the request, and shows a panel that names the button and the app. The person's yes allows that one button once, within a minute. Until they answer, every `act` is refused with `needsApproval`. After a no that button stays `notAllowed` for as long as the grant lasts, and the 30 seconds without a panel apply. The agent has to look and act again; nothing is pressed by itself. It works by the label, so a button without one isn't caught.
 - **Nothing goes into a secure text field**: neither `setText`, nor a `key` while one has the focus. Refuse with `secureField`.
 - **No shortcuts out of the app.** Command with C, X, V, O, S, P, Q, Tab or Space is refused with `notAllowed`, whatever other modifiers it has: the clipboard, file and print dialogs, the app's end and the other apps. The same goes for a menu item that has one of these shortcuts. Pressing a button named Save is fine.
