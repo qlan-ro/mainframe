@@ -166,3 +166,29 @@ it('says so when the configurations could not be read, and reads them again', as
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
   expect(await screen.findByRole('button', { name: 'Start api' })).toBeInTheDocument();
 });
+
+it.each([
+  ['project', { projectId: 'proj-2', chatId: 'chat-2' }],
+  ['chat of the project, which may be in another worktree', { projectId: 'proj-1', chatId: 'chat-2' }],
+])('shows nothing of the last session after a switch to another %s', async (_name, next) => {
+  const view = render(<LaunchSection port={31415} />, { wrapper: TooltipProvider });
+  await screen.findByRole('button', { name: 'Start api' });
+  let refuse!: (error: Error) => void;
+  fake.api.fetchLaunchConfigs.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+  fake.identity = { ...next, noProject: false };
+  view.rerender(<LaunchSection port={31415} />);
+  expect(screen.queryAllByTestId(/launch-row/)).toEqual([]);
+  expect(screen.getByTestId('session-panel-launch-loading')).toBeInTheDocument();
+  await act(async () => refuse(new Error('two previews')));
+  expect(screen.getByText('Couldn’t load launch configurations.')).toBeInTheDocument();
+  expect(screen.queryAllByTestId(/launch-row/)).toEqual([]);
+});
+
+it('keeps the list when reading it again fails', async () => {
+  await renderRows();
+  fake.api.fetchLaunchConfigs.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(row('api'));
+  await waitFor(() => expect(fake.api.fetchLaunchConfigs).toHaveBeenCalledTimes(2));
+  await act(async () => {});
+  expect(row('api')).toBeInTheDocument();
+});

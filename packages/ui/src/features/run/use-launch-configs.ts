@@ -23,7 +23,7 @@ export type LaunchConfigsState = 'loading' | 'ready' | 'failed';
 
 export interface UseLaunchConfigsResult {
   configs: LaunchConfiguration[];
-  /** Whether `configs` is this project's list, or it is still being read or couldn't be. */
+  /** Whether `configs` is this chat's list, or it is still being read or couldn't be. */
   configsState: LaunchConfigsState;
   statusData: LaunchStatusData | null;
   refetch: () => void;
@@ -88,14 +88,56 @@ function seedOutputBuffer(scope: string, name: string, entries: LaunchOutputEntr
   }
 }
 
+/** Puts what the daemon answered into the shared stores: tunnel URLs, statuses with their run tabs, and output. */
+function syncLaunchStores(
+  projectId: string,
+  configs: LaunchConfiguration[],
+  statuses: LaunchStatusData,
+  preFetchStatuses: Record<string, Record<string, LaunchProcessStatus>>,
+): void {
+  const scope = buildLaunchScope(projectId, statuses.effectivePath);
+  // Seed tunnel URLs (remote-daemon preview): the WS launch.tunnel event
+  // only fires once on tunnel creation, so a client that subscribes later
+  // (reload, reconnect, tab opened after the tunnel came up) relies on this
+  // status-fetch seed to learn the URL.
+  useSandboxStore.getState().seedTunnelUrls(scope, statuses.tunnelUrls);
+
+  // workspace tabs already open FOR THIS SCOPE, keyed by config name (don't
+  // re-add/re-focus). Scope-scoped so a same-named config running in
+  // another project/worktree still gets reconciled into its own tab.
+  const tabbed = new Set(
+    (useLayoutStore.getState().run?.panes ?? []).flatMap((p) =>
+      p.tabs
+        .filter((t) => t.scopeKey === scope)
+        .map((t) => t.config)
+        .filter((c): c is string => Boolean(c)),
+    ),
+  );
+
+  const preScopeStatuses = preFetchStatuses[scope] ?? {};
+  for (const [name, status] of Object.entries(statuses.statuses)) {
+    reconcileFetchedStatus(name, status as LaunchProcessStatus, scope, preScopeStatuses, configs, tabbed);
+    seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
+  }
+}
+
+/** What was read for one project and chat, whose worktree can have configurations of its own. */
+interface LaunchAnswer {
+  key: string;
+  state: LaunchConfigsState;
+  configs: LaunchConfiguration[];
+  statusData: LaunchStatusData | null;
+}
+
+const NOTHING_READ: Omit<LaunchAnswer, 'key'> = { state: 'loading', configs: [], statusData: null };
+
 export function useLaunchConfigs(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
 ): UseLaunchConfigsResult {
-  const [configs, setConfigs] = useState<LaunchConfiguration[]>([]);
-  const [statusData, setStatusData] = useState<LaunchStatusData | null>(null);
-  const [answer, setAnswer] = useState<{ projectId: string; state: LaunchConfigsState }>();
+  const key = JSON.stringify([port, projectId, chatId]);
+  const [answer, setAnswer] = useState<LaunchAnswer>();
   const [tick, setTick] = useState(0);
 
   const refetch = useCallback(() => setTick((t) => t + 1), []);
@@ -116,53 +158,23 @@ export function useLaunchConfigs(
       /* expected: sandbox store may be mocked without getState in tests */
     }
 
-    Promise.all([
-      fetchLaunchConfigs(port, projectId, chatId ?? undefined),
-      fetchLaunchStatuses(port, projectId, chatId ?? undefined),
-    ])
-      .then(([cfgs, statuses]) => {
+    Promise.all([fetchLaunchConfigs(port, projectId, chatId), fetchLaunchStatuses(port, projectId, chatId)])
+      .then(([configs, statusData]) => {
         if (cancelled) return;
-        setConfigs(cfgs);
-        setAnswer({ projectId, state: 'ready' });
-        setStatusData(statuses);
-
-        const sandbox = useSandboxStore.getState();
-        const scope = buildLaunchScope(projectId, statuses.effectivePath);
-        // Seed tunnel URLs (remote-daemon preview): the WS launch.tunnel event
-        // only fires once on tunnel creation, so a client that subscribes later
-        // (reload, reconnect, tab opened after the tunnel came up) relies on this
-        // status-fetch seed to learn the URL.
-        sandbox.seedTunnelUrls(scope, statuses.tunnelUrls);
-
-        // workspace tabs already open FOR THIS SCOPE, keyed by config name (don't
-        // re-add/re-focus). Scope-scoped so a same-named config running in
-        // another project/worktree still gets reconciled into its own tab.
-        const layout = useLayoutStore.getState();
-        const tabbed = new Set(
-          (layout.run?.panes ?? []).flatMap((p) =>
-            p.tabs
-              .filter((t) => t.scopeKey === scope)
-              .map((t) => t.config)
-              .filter((c): c is string => Boolean(c)),
-          ),
-        );
-
-        const preScopeStatuses = preFetchStatuses[scope] ?? {};
-        for (const [name, status] of Object.entries(statuses.statuses)) {
-          reconcileFetchedStatus(name, status as LaunchProcessStatus, scope, preScopeStatuses, cfgs, tabbed);
-          seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
-        }
+        setAnswer({ key, state: 'ready', configs, statusData });
+        syncLaunchStores(projectId, configs, statusData, preFetchStatuses);
       })
       .catch((err) => {
         console.warn('[launch] configs/statuses fetch failed', err);
-        if (!cancelled) setAnswer({ projectId, state: 'failed' });
+        if (cancelled) return;
+        setAnswer((last) => ({ ...(last?.key === key ? last : NOTHING_READ), key, state: 'failed' }));
       });
 
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, chatId, tick]);
+  }, [port, projectId, chatId, key, tick]);
 
-  const configsState = answer && answer.projectId === projectId ? answer.state : 'loading';
-  return { configs, configsState, statusData, refetch };
+  const { configs, state, statusData } = answer?.key === key ? answer : NOTHING_READ;
+  return { configs, configsState: state, statusData, refetch };
 }
