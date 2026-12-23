@@ -102,7 +102,7 @@ function Conversation({ rows }: { rows: PrivateForkRow[] }) {
 
 const NEW_SECRET = 'Git doesn’t ignore it, and it can hold passwords or keys. Add it to .gitignore to keep it here.';
 const TRACKED_SECRET =
-  'It can hold passwords or keys. Git tracks it, so .gitignore won’t keep it here: take it out of your changes and unpushed commits first.';
+  'That can include passwords or keys. .gitignore doesn’t help with files Git already tracks: take them out of your changes and unpushed commits first.';
 
 /** `arrived` words it for the recipient, who already has the files. */
 export function SecretWarning({ git, arrived = false }: { git: Git; arrived?: boolean }) {

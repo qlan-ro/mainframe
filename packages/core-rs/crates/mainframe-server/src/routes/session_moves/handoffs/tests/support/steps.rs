@@ -128,11 +128,20 @@ impl World {
         &self.project
     }
 
+    /// The chat brings a file that the recipient's project rewrites, so its import fails.
+    pub fn breaks_imports_here(&self) {
+        git(&self.mac, &["config", "core.autocrlf", "false"]);
+        std::fs::write(self.mac.join("crlf.txt"), "x\r\n").unwrap();
+        let attributes = self.server.join(".git/info/attributes");
+        std::fs::write(attributes, "crlf.txt text\n").unwrap();
+    }
+
     /// Another checkout of the same repository, as a second local project.
     pub async fn second_project(&self) -> String {
         let path = self.dir.path().join("second");
         let to = path.to_str().unwrap();
         git(self.dir.path(), &["clone", "-q", "origin.git", to]);
+        git(&path, &["config", "core.autocrlf", "false"]);
         add_project(&self.recipient, &path).await
     }
 
@@ -190,12 +199,8 @@ impl World {
         files(&self.server.with_extension("data").join("move-uploads"))
     }
 
-    pub fn worktrees_dir(&self) -> PathBuf {
-        self.server.join(".worktrees")
-    }
-
     pub fn worktrees(&self) -> usize {
-        files(&self.worktrees_dir())
+        files(&self.server.join(".worktrees"))
     }
 
     pub fn cloud_bytes(&self) -> Vec<u8> {

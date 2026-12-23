@@ -231,7 +231,7 @@ it('warns about a secret in a commit, where .gitignore doesn’t help', async ()
   await open(suggestion('member', 'Olivia'), reviewRoutes(reviewOf({ secrets: { total: 1, items: ['api/.env'] } })));
   await review();
   expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent(
-    /api\/\.env would go along.*\.gitignore won’t keep it here/,
+    /api\/\.env would go along.*\.gitignore doesn’t help/,
   );
 });
 

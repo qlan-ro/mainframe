@@ -55,6 +55,10 @@ On the recipient's worker:
 
 `GET /api/projects/handoffs` lists what a worker still holds. A copy whose offer was completed but that never became a chat stays there, so the recipient can finish after a crash. Every step can be repeated. A copy that arrived but was never prepared is removed after a day.
 
+The desktop asks its workers what they hold every few seconds: the one in use, This Mac, the paired ones and every project worker opened on this device. A sender's project worker therefore stays online for the recipient after they switch away from it. An offer sent from a project worker on another computer waits until that computer runs or this one opens the worker.
+
+When Cloud's list lacks an offer that a worker still holds, the desktop asks for that [offer's outcome](CLOUD.md#hand-offs-between-members) and lets go only when Cloud says it ended. A received copy whose project was deleted can still be opened, since nobody can tell any more whether it was taken over. A copy on one worker is discarded once another worker of the same person completed the offer.
+
 ## Ownership
 
 The Git library owns review, bundle validation, import and status. Worker schema 62 records the source link. Schema 63 stores the destination import. The desktop orchestrates the two private connections. Neither the conversation nor the Git bundle passes through Mainframe Cloud.

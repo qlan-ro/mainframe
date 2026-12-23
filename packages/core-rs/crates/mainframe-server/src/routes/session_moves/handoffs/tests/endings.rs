@@ -33,10 +33,10 @@ async fn removing_the_project_keeps_the_offer_listed_and_its_files_gone() {
 #[tokio::test]
 async fn a_copy_that_could_not_be_prepared_can_go_to_another_project() {
     let world = World::trusted().await;
+    world.breaks_imports_here();
     let offer = world.offer().await;
     world.accept(&offer).await;
     world.transfer(&offer).await;
-    std::fs::write(world.worktrees_dir(), "in the way").unwrap();
     let first = world.incoming_project();
     let (status, _) = world.take_over_in(first, &offer).await;
     assert_ne!(status, StatusCode::OK);
