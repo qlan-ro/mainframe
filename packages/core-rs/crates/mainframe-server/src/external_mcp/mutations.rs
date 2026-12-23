@@ -1,4 +1,5 @@
 use mainframe_orchestration::{
+    bot_target_refusal,
     errors::{ErrorCode, ToolError},
     policy::{Privileges, check_ceiling},
     ports::ChatView,
@@ -37,6 +38,9 @@ pub(super) async fn writable(
     id: &str,
 ) -> Result<ChatView, ToolError> {
     let chat = reads::target(ctx, client, id).await?;
+    if reads::is_bot(ctx, id).await? {
+        return Err(bot_target_refusal());
+    }
     ceiling(client, &chat.adapter_id, chat.permission_mode)?;
     if chat.status == mainframe_types::chat::ChatStatus::Archived {
         return Err(ToolError::new(

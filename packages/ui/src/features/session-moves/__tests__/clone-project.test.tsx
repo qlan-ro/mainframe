@@ -45,9 +45,11 @@ it.each([
   ).toBe(folder);
 });
 
-it('names the folder like the project’s own, or after its name', () => {
+it('names the folder like the project’s own or its repository, or after its name', () => {
   expect(repositoryFolder('North', '/Users/ana/code/north-app/')).toBe('north-app');
   expect(repositoryFolder('North & South', '/Users/ana/.mainframe/projects/8f2')).toBe('North-South');
+  expect(repositoryFolder('North', 'git@git.test:web.git')).toBe('web');
+  expect(repositoryFolder('North', ' https://git.test/shop/web.git/ ')).toBe('web');
   expect(repositoryFolder('../..')).toBe('project');
 });
 

@@ -115,12 +115,12 @@ async fn delegated_work_or_an_agent_outbox_keeps_the_display() {
 struct Outbox;
 
 impl crate::orchestration_hooks::OrchestrationHooks for Outbox {
-    fn issue_credential(
-        &self,
-        _chat_id: &str,
-        _session_id: &str,
-    ) -> Option<mainframe_types::orchestration::OrchestrationMcpLaunch> {
-        None
+    fn issue_credential<'a>(
+        &'a self,
+        _chat_id: &'a str,
+        _session_id: &'a str,
+    ) -> BoxFuture<'a, Option<mainframe_types::orchestration::OrchestrationMcpLaunch>> {
+        Box::pin(async { None })
     }
     fn revoke_credential(&self, _chat_id: &str) {}
     fn on_chat_stopping<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, ()> {

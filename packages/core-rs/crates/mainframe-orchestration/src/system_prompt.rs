@@ -6,11 +6,15 @@
 //! standalone for clients that only read that field; this block is the fuller
 //! version for the two providers with a real system-prompt channel.
 //!
-//! One constant, reused by `mainframe-adapter-claude` and
+//! One function, reused through the launch by `mainframe-adapter-claude` and
 //! `mainframe-adapter-codex`, so the two providers never drift apart on what
-//! "delegate" and "subagent" mean. Sent only when the spawning session
+//! "delegate" and "subagent" mean. A bot's conversation gets the text for
+//! the tools it has. Sent only when the spawning session
 //! actually carries `SessionSpawnOptions::orchestration_mcp` — never to a
 //! chat without the tools.
+
+use crate::ports::BotKind;
+use crate::tools::Tool;
 
 /// Kept under 2,500 characters: enough to explain when to delegate without
 /// crowding the agent's own system prompt.
@@ -32,9 +36,69 @@ You are running inside Mainframe. Its `mainframe` MCP server lets you work with 
 - Only the user answers permission prompts in other chats. Tell them when a chat is waiting for permission.
 - If these tools aren't listed, make one direct `capabilities` call before saying they are unavailable.";
 
+/// What a shared bot is told instead: every tool it has works in its own
+/// conversation (see [`Tool::open_to_shared_bots`](crate::tools::Tool)).
+pub(crate) const SHARED_BOT_PROMPT: &str = "\
+## Mainframe tools
+
+You are running inside Mainframe, in a conversation of a shared project bot. Its `mainframe` MCP server only has tools for this conversation. Tool names may carry a prefix such as `mcp__mainframe__html_render`.
+
+- Use `html_render` to show a chart, a table or a mock-up in this conversation.
+- Use `artifact_create` to save files as a draft the user asked you to keep. Call `artifact_read` before you change a draft with `artifact_update`.
+- You can't reach, start or delegate to other chats. Do the work here.
+- If these tools aren't listed (some harnesses load MCP tools lazily), make one direct `capabilities` call before saying they are unavailable.";
+
+/// The guidance for a chat, naming only tools `tools/list` offers there. A
+/// private bot has every tool but the one that suggests a move.
+#[must_use]
+pub fn system_prompt(bot: Option<BotKind>) -> String {
+    match bot {
+        None => ORCHESTRATION_SYSTEM_PROMPT.to_owned(),
+        Some(BotKind::Shared) => SHARED_BOT_PROMPT.to_owned(),
+        Some(BotKind::Private) => ORCHESTRATION_SYSTEM_PROMPT
+            .lines()
+            .filter(|line| !line.contains(Tool::ChatMovePropose.name()))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools;
+
+    #[test]
+    fn each_prompt_names_only_tools_its_chat_is_offered() {
+        for bot in [None, Some(BotKind::Private), Some(BotKind::Shared)] {
+            let prompt = system_prompt(bot);
+            let words: Vec<&str> = prompt
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .map(|word| word.trim_start_matches("mcp__mainframe__"))
+                .collect();
+            let offered = tools::list(false, bot);
+            for tool in Tool::ALL {
+                let listed = offered.iter().any(|t| t["name"] == tool.name());
+                assert!(
+                    listed || !words.contains(&tool.name()),
+                    "{bot:?} is told about {}",
+                    tool.name()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_ordinary_chat_keeps_the_full_prompt_and_a_private_bot_loses_one_line() {
+        assert_eq!(system_prompt(None), ORCHESTRATION_SYSTEM_PROMPT);
+        let private = system_prompt(Some(BotKind::Private));
+        let dropped: Vec<&str> = ORCHESTRATION_SYSTEM_PROMPT
+            .lines()
+            .filter(|line| !private.lines().any(|kept| kept == *line))
+            .collect();
+        assert_eq!(dropped.len(), 1);
+        assert!(dropped[0].contains("chat_move_propose"));
+    }
 
     #[test]
     fn names_the_core_tools_and_stays_well_under_the_t3_budget() {

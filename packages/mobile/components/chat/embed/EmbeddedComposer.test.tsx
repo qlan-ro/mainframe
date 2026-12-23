@@ -14,6 +14,7 @@ const { request, adapter, run, voice } = vi.hoisted(() => ({
   run: { stopping: false, heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }> },
 }));
 
+vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
 vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => voice }));
 vi.mock('../../../store/adapters', () => ({
   useAdaptersStore: (select: (state: { adapters: (typeof adapter)[] }) => unknown) => select({ adapters: [adapter] }),

@@ -23,7 +23,12 @@ impl Agent {
     async fn start(client: RouteClient, chat: NewChat) -> Self {
         let made = client.ctx.core.db.call(move |db| db.chats.create(&chat));
         let Chat { id: chat, .. } = made.await.unwrap();
-        let launch = client.ctx.chat.orchestration.issue_launch(&chat, "sess");
+        let launch = client
+            .ctx
+            .chat
+            .orchestration
+            .issue_launch(&chat, "sess")
+            .await;
         let token = launch.token.expose().to_string();
         let agent = Self {
             client,

@@ -6,10 +6,6 @@ import { homeKey, type HomeRef } from '../placement/consult-links';
 const useHandoffLists = create<Record<string, HandoffProposal[]>>(() => ({}));
 const NONE: HandoffProposal[] = [];
 
-/** Undecided, or approved without the bot having started. */
-export const isOpenHandoff = ({ status, chatId }: HandoffProposal) =>
-  status === 'pending' || (status === 'approved' && !chatId);
-
 export const putHandoffs = (home: HomeRef, rows: HandoffProposal[]) =>
   useHandoffLists.setState({ [homeKey(home)]: rows });
 

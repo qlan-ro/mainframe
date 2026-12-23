@@ -134,3 +134,10 @@
   > button:not([data-permission-kind='allow_always']) {
   flex-basis: calc((100% - 0.5rem) / 2);
 }
+
+/* Answers outside the gate slot: a suggested hand-off, a coordinator's proposal and a bot's reply. */
+[data-transcript-density='touch']
+  :is([data-gate-actions] > button, [data-touch-answers] > button, [data-testid^='bot-exchange-'] button) {
+  min-height: 44px;
+  min-width: 44px;
+}

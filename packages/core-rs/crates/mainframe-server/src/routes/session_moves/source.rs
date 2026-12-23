@@ -127,7 +127,20 @@ pub(super) async fn remote(
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
     let (path, _) = source(&ctx, &id, None).await?;
-    let answer = match source_remote(&path).await {
+    clone_source(&path).await
+}
+
+/// [`remote`] for a project, when no session of it is chosen yet.
+pub(super) async fn project_remote(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let project = ctx.require_project(&id).await?;
+    clone_source(project.path.as_ref()).await
+}
+
+async fn clone_source(path: &std::path::Path) -> Result<Response, ApiError> {
+    let answer = match source_remote(path).await {
         Ok(Some(found)) => {
             json!({"remote":{"name":found.name,"url":found.address.as_str()},"reason":null})
         }
