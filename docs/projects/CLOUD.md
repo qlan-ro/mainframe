@@ -188,6 +188,15 @@ The owner reviews the worker's projection and chooses the audience. After creati
 
 After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
 
+### Forks after access ends
+
+When a person loses access to a project, their client calls POST `/api/projects/{localProject}/private-forks/release` on that person's own worker, for the local project linked to the lost one. It returns `{releasedChatIds}`.
+
+- Each private fork, archived or not, moves to "No project" with its side chat. History, title and provider session stay, and the fork keeps running in the folder it had.
+- A running turn goes on. Repeating the call is safe and returns only what that call moved.
+- The local project's other sessions stay in it, including sessions moved or handed over from another worker.
+- A project worker returns 403. The worker can't tell by itself that access ended, because it holds no Cloud account.
+
 ### Whether a chat is shared
 
 GET `/api/projects/{localProject}/branch-sources/{chat}/status` on the worker says how one chat is shared right now. It returns `{state,sourceId?,share?,checked}` with `share: {shareId,revision,audience,membershipIds?}`. A chat outside that project returns 404. The route accepts the same callers as the other sharing routes.

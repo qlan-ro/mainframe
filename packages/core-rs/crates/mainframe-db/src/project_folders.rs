@@ -100,8 +100,8 @@ impl ProjectsRepository {
 
     pub fn managed_path_in_use(&self, id: &str) -> Result<bool, DbError> {
         Ok(self.db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM chats c JOIN projects p ON p.id = c.project_id
-               WHERE p.id = ? AND c.bound_project_path = p.path AND c.deleted_at IS NULL)",
+            "SELECT EXISTS(SELECT 1 FROM chats c JOIN projects p ON c.bound_project_path = p.path
+               WHERE p.id = ? AND c.deleted_at IS NULL)",
             [id],
             |row| row.get(0),
         )?)
