@@ -20,13 +20,6 @@ export function isRevisionConflict(error: unknown): boolean {
   return error instanceof CloudError && (error.status === 409 || error.code === 'stale_revision');
 }
 
-export function createRequestId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID();
-  }
-  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 export function memberNameByMembership(
   members: readonly CloudMember[],
   membershipId: string | null,

@@ -3,7 +3,7 @@ import type { CloudApi, CloudComment, CloudMember } from '@qlan-ro/mainframe-cli
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { createRequestId, formatCloudError, formatShortDate, memberNameByMembership } from './cloud-errors';
+import { formatCloudError, formatShortDate, memberNameByMembership } from './cloud-errors';
 
 interface IssueCommentsProps {
   api: CloudApi;
@@ -20,7 +20,7 @@ export function IssueComments({ api, projectId, issueId, members, onChanged }: I
   const [draft, setDraft] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const requestIdRef = useRef(createRequestId());
+  const requestIdRef = useRef(crypto.randomUUID());
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -54,7 +54,7 @@ export function IssueComments({ api, projectId, issueId, members, onChanged }: I
       if (!mountedRef.current) return;
       setComments((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
       setDraft('');
-      requestIdRef.current = createRequestId();
+      requestIdRef.current = crypto.randomUUID();
       onChanged();
     } catch (err) {
       if (!mountedRef.current) return;
@@ -74,7 +74,7 @@ export function IssueComments({ api, projectId, issueId, members, onChanged }: I
         submitError={submitError}
         onDraftChange={(value) => {
           setDraft(value);
-          requestIdRef.current = createRequestId();
+          requestIdRef.current = crypto.randomUUID();
         }}
         onSubmit={() => void addComment()}
       />

@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { createRequestId, formatCloudError, UNASSIGNED } from './cloud-errors';
+import { formatCloudError, UNASSIGNED } from './cloud-errors';
 
 interface IssueCreateDialogProps {
   open: boolean;
@@ -30,7 +30,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
   const [assigneeId, setAssigneeId] = useState<string>(UNASSIGNED);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const requestIdRef = useRef(createRequestId());
+  const requestIdRef = useRef(crypto.randomUUID());
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -44,7 +44,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
     setDescription('');
     setAssigneeId(UNASSIGNED);
     setError('');
-    requestIdRef.current = createRequestId();
+    requestIdRef.current = crypto.randomUUID();
   }
 
   function handleOpenChange(next: boolean) {
@@ -100,7 +100,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               data-testid="cloud-issues-create-title"
               onChange={(event) => {
                 setTitle(event.target.value);
-                requestIdRef.current = createRequestId();
+                requestIdRef.current = crypto.randomUUID();
               }}
             />
           </Label>
@@ -113,7 +113,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               data-testid="cloud-issues-create-description"
               onChange={(event) => {
                 setDescription(event.target.value);
-                requestIdRef.current = createRequestId();
+                requestIdRef.current = crypto.randomUUID();
               }}
             />
           </Label>
@@ -124,7 +124,7 @@ export function IssueCreateDialog({ open, onOpenChange, api, project, members, o
               disabled={busy}
               onValueChange={(value) => {
                 setAssigneeId(value);
-                requestIdRef.current = createRequestId();
+                requestIdRef.current = crypto.randomUUID();
               }}
             >
               <SelectTrigger

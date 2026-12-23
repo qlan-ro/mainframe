@@ -2,7 +2,6 @@ import { useState } from 'react';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
-import { createRequestId } from '../cloud-team/cloud-errors';
 import { WorkerSetup } from './WorkerSetup';
 import { WorkerChangeDialog } from './WorkerChangeDialog';
 import type { WorkerChange, WorkerRoster, WorkerView } from './worker-state';
@@ -62,7 +61,7 @@ export function WorkerList({ api, view, owner, membershipId, onUpdate, focusRefr
 }
 
 function makeChange(worker: CloudWorker, member?: CloudMember): WorkerChange {
-  const change = { worker, requestId: createRequestId() };
+  const change = { worker, requestId: crypto.randomUUID() };
   if (!member) return { ...change, kind: 'retire' };
   const kind = worker.grantedMembershipIds?.includes(member.membershipId) ? 'revoke' : 'grant';
   return { ...change, kind, member };
