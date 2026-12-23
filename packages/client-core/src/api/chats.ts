@@ -92,6 +92,18 @@ function worktreeRequests(http: ChatHttp) {
   return { continueChatHere, recreateChatWorktree, continueChatInProjectRoot };
 }
 
+interface ChatQuery {
+  project?: string;
+  tags?: string[];
+  synthetic?: string[];
+  includeTemporary?: boolean;
+  recent?: number;
+  keep?: string[];
+  descendants?: string;
+  /** Only these chats, with the chats they were delegated from. */
+  ids?: string[];
+}
+
 function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url: string) => string) {
   /** The chat record (model, effort, planMode, permissionMode, adapterId, isRunning, …). */
   const getChat = (port: number, chatId: string): Promise<Chat> =>
@@ -115,20 +127,7 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
    * Tags and synthetic are comma-joined single params: ?tags=a,b&synthetic=c,d
    * (daemon splits on commas; repeated params would become an array and 400)
    */
-  function listChats(
-    port: number,
-    q?: {
-      project?: string;
-      tags?: string[];
-      synthetic?: string[];
-      includeTemporary?: boolean;
-      recent?: number;
-      keep?: string[];
-      descendants?: string;
-      /** Only these chats, with the chats they were delegated from. */
-      ids?: string[];
-    },
-  ): Promise<Chat[]> {
+  function listChats(port: number, q?: ChatQuery): Promise<Chat[]> {
     const query = createQuery();
     if (q?.project !== undefined) query.set('project', q.project);
     if (q?.tags?.length) query.set('tags', q.tags.join(','));

@@ -2,6 +2,7 @@
 import { useEffect } from 'react';
 import { mfToast } from '@/lib/toast';
 import type { Account } from '../cloud/account';
+import { isDue, onPollChange, projectRevision, type Seen } from '../cloud/project-poll';
 import { useSharedWork } from '../cloud/workspace';
 import { openTakeOver } from './hand-off-request';
 import {
@@ -12,6 +13,7 @@ import {
   type ProjectOffers,
   type WatchedProject,
 } from './offers';
+import { openSent } from './outgoing-offers';
 import { refusedDevices } from './refused-devices';
 import { useHandOffRounds } from './use-hand-off-rounds';
 
@@ -31,15 +33,29 @@ function announce(project: WatchedProject, before: ProjectOffers, after: Project
   }
 }
 
+const ROUND_MS = 15_000;
+const seen = new Map<string, Seen>();
+const reading = new Set<string>();
+
+/** A sent offer is asked about every round: the workspace, and with it the revisions, rests in a hidden window. */
+const due = (project: WatchedProject) =>
+  openSent([project]).length > 0 || isDue(project.id, seen.get(project.id), { everyMs: ROUND_MS, awayMs: 0 });
+
 async function sync(account: Account, project: WatchedProject) {
+  if (reading.has(project.id)) return;
+  const begun = { revision: projectRevision(project.id), at: Date.now() };
+  reading.add(project.id);
   const state = useOffersStore.getState();
   const before = state.account === account ? state.projects[project.id] : undefined;
   const after = await refreshOffers(account, project.id).catch(() => undefined);
+  reading.delete(project.id);
+  if (account.signal.aborted) return;
+  seen.set(project.id, after ? begun : { at: begun.at });
   if (before && after) announce(project, before, after);
 }
 
 const syncAll = (account: Account, projects: readonly WatchedProject[]) =>
-  Promise.all(projects.map((project) => sync(account, project)));
+  Promise.all(projects.filter(due).map((project) => sync(account, project)));
 
 export function OfferSync() {
   const work = useSharedWork();
@@ -50,13 +66,18 @@ export function OfferSync() {
   useEffect(() => {
     if (!account) {
       clearOffers();
+      seen.clear();
       return refusedDevices.clear();
     }
     const refresh = () => {
       if (!document.hidden) void syncAll(account, JSON.parse(scope) as WatchedProject[]);
     };
+    const unsubscribe = onPollChange(refresh);
     window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', refresh);
+    };
   }, [account, scope]);
   return null;
 }

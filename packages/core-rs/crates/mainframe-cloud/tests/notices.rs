@@ -28,7 +28,7 @@ fn kinds(notices: &[Value]) -> Vec<&str> {
         .collect()
 }
 
-async fn share(t: &Team, source: char, audience: Value) -> String {
+pub(crate) async fn share(t: &Team, source: char, audience: Value) -> String {
     let mut body = json!({"requestId":format!("share-{source}"),
         "sourceId":format!("branch_{}", source.to_string().repeat(21))});
     body.as_object_mut()
@@ -37,7 +37,7 @@ async fn share(t: &Team, source: char, audience: Value) -> String {
     t.james.post(SHARES, body).await.str("id")
 }
 
-async fn publish(t: &Team, request: &str) -> String {
+pub(crate) async fn publish(t: &Team, request: &str) -> String {
     let body = json!({"requestId":request, "expectedVersion":0, "note":"secret note",
         "bundle":{"title":"Launch brief", "entrypoint":"index.html",
             "files":[{"path":"index.html", "contentBase64":"PGgxPkE8L2gxPg=="}]}});
@@ -47,7 +47,7 @@ async fn publish(t: &Team, request: &str) -> String {
         .str("artifactId")
 }
 
-async fn offer(t: &Team) -> String {
+pub(crate) async fn offer(t: &Team) -> String {
     let body = json!({"requestId":"offer", "sourceId":"chat", "title":"Fix sign-in",
         "recipientId":t.olivia_membership});
     t.james

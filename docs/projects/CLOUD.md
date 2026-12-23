@@ -161,17 +161,29 @@ docker network create coolify
 
 ### Check the load
 
-`deploy/cloud/load-check.sh IMAGE` starts a local container with 1 CPU and 1 GB and runs for about a minute after its build. By default it keeps 200 shared conversations open without activity, streams 1 MiB per second through 5 more and lets 100 people refresh their workspace every 15 seconds. It fails if any request or stream fails.
+`deploy/cloud/load-check.sh IMAGE` starts a local container with 1 CPU and 1 GB and runs for about a minute after its build. By default it keeps 200 shared conversations open without activity and streams 1 MiB per second through 5 more. 100 people each have an app open that polls its 20 shared projects, and every 30 seconds one of each team's projects changes. It fails if any request or stream fails. `LOAD_LOOPS=intervals` polls like an app that ignores the project revisions.
 
-One run in December 2026 on a cloud VM with x86-64 cores gave these numbers, with 410 relay sockets and no failures. Process memory peaked at 31 MiB. CPU use was 52% of the core at the median and 74% at most.
+Two runs of 60 seconds in December 2026 compare the two ways of polling. The service ran as a plain process bound to one x86-64 core of a cloud VM, not in the container, with 410 relay sockets. Neither run had failures.
+
+| Polling requests per second | Every loop on its interval | By project revision |
+| --- | --- | --- |
+| Per person, all 20 projects | 11.40 | 0.31 |
+| of which the workspace | 0.07 | 0.10 |
+| of which the projects | 11.33 | 0.21 |
+| 100 people | 1,140 | 31 |
+| CPU time of the service, setup included | 47 s | 32 s |
+| Peak memory | 43 MiB | 36 MiB |
+
+An app also reads every project once when it starts, about 8 requests each. The run leaves that out. With project revisions the latencies were:
 
 | Latency in ms | p50 | p95 | p99 |
 | --- | --- | --- | --- |
-| Relay message, busy stream (32 KiB) | 1.7 | 2.4 | 16.1 |
-| Relay message, quiet stream | 1.4 | 5.1 | 42.8 |
-| Access check of an open share | 11.1 | 78.7 | 153.5 |
-| Workspace refresh | 2.0 | 59.0 | 140.5 |
-| New issue | 59.5 | 98.7 | 164.1 |
+| Relay message, busy stream (32 KiB) | 1.6 | 28.3 | 50.7 |
+| Relay message, quiet stream | 4.8 | 36.3 | 70.6 |
+| Access check of an open share | 21.9 | 126.7 | 176.7 |
+| Workspace refresh | 4.7 | 107.4 | 137.4 |
+| Project read | 0.9 | 21.3 | 77.1 |
+| New issue | 91.9 | 139.2 | 165.4 |
 
 CPU is the limit, not memory. An open share costs about one access check per second even when nobody writes, and every write checks all live streams again. The numbers leave out TLS, sign-in through GitHub and artifact uploads. An upload can briefly need several times its 10 MiB.
 
@@ -271,7 +283,7 @@ Both workers must be online. The signed-in devices talk to Cloud and pass each o
 
 - A viewer can open four connections per share or offer, up to 32 across projects. An owner can serve 64. Both counts include connections in either role. Each share or offer allows 64, each project 256 and the service 4,096. Pending streams count too. Each account can register 64 public keys.
 - A share stream may carry 8 MiB at once and then 2 MiB per second. Cloud slows it down above that. A hand-off stream closes after 51,000,000 bytes in both directions together.
-- Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. Each ticket pool separately allows 64 per account, 512 per project and 16,384 across the service. A full pool returns 429.
+- Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. An account may hold 64 worker tickets and 256 shared bot tickets, because an app holds one for each bot it lists. Each ticket pool separately allows 512 per project and 16,384 across the service. When a shared bot ticket would pass a limit, Cloud first ends the older tickets of the same sign-in session for the same bot, such as those a restart left behind. If that frees nothing, a full pool returns 429.
 
 ## Desktop refresh
 
@@ -284,7 +296,7 @@ The desktop keeps its session in the system keychain, so a restart stays signed 
 The same request also answers "what did teammates share with me since X" for every joined project at once. Call `createCloudWorkspaceApi(transport).update({revision, since})` in client-core. It sends GET `/v1/workspace?revision=<revision>&since=<cursor>`. Both parameters are optional.
 
 ```ts
-type Update = {revision:string, noticesCursor:number} & ({unchanged:true} | {projects:Project[], issues:Issue[], notices:Notice[]})
+type Update = {revision:string, noticesCursor:number, projectRevisions:Record<string,string>} & ({unchanged:true} | {projects:Project[], issues:Issue[], notices:Notice[]})
 type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, itemId:string,
   from:{membershipId:string,name:string}, createdAt:string}
 ```
@@ -294,11 +306,13 @@ type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, it
 - **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
 - **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. Getting access to a project worker creates no notice for sessions shared there earlier.
 
-Cloud schema 19 stores notices for 30 days.
+- **Project revisions.** `projectRevisions` has one entry per joined project, also when the workspace is unchanged. It changes with the project's members, shares, artifacts, reviews, shared bots, workers or hand-offs, and never says which. Read those lists again only when it does. Issues have their own revision inside `revision`. The desktop asks for the workspace every 10 seconds while a shared project is on screen and every 15 seconds otherwise. A changed project that nobody is looking at may wait a minute, except for its hand-offs.
+
+Cloud schema 19 stores notices for 30 days. Schema 22 adds the project revisions.
 
 ## Instructions and knowledge
 
-Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions by itself. The desktop shows them when the owner first shares the project and saves them as revision 1 unless the owner leaves them out. Notes and memory from before stay on the device and still go to that person's own bots.
+Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. The instructions hold up to 8,000 bytes and the knowledge entries 16,000 bytes together, in UTF-8. With 4,000 each for project memory and Home memory that fits in the 32,768 bytes one prompt may carry. Longer texts from before still load. The desktop then sends what fits and says once which text is cut short. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions by itself. The desktop shows them when the owner first shares the project and saves them as revision 1 unless the owner leaves them out. Notes and memory from before stay on the device and still go to that person's own bots.
 
 A member can add a single line of up to 500 characters at `POST /v1/projects/{id}/knowledge/entries`. The author or owner may delete it. Author identity and retry IDs belong to one membership. Rejoining creates a fresh membership and does not restore author privileges. The owner can still remove older entries. Keep private prompts, memory and draft contents out of this API.
 

@@ -84,26 +84,32 @@ function applyNamed(threads: Threads, { ids, chats, newer }: Named, place: (rows
   if (rows.length + gone.length > 0) place(rows);
 }
 
-export function sessionUpdates(threads: Threads, port: number, reload: () => void) {
-  const pending = new Map<string, Chat>();
-  let refresh = false;
+/** Lets the list take rows it can only get from `adapter.list()`. */
+function placeRows(threads: Threads, rows: readonly SessionRow[]): void {
+  sessionRows.put(rows);
+  sessionRows.serve();
+  void threads.reload();
+}
 
-  const place = (rows: readonly SessionRow[]): void => {
-    sessionRows.put(rows);
-    sessionRows.serve();
-    void threads.reload();
-  };
-  const names = namedChats<{ chats: Chat[]; epoch: number }>({
+function readNamed(threads: Threads, port: number, reload: () => void) {
+  return namedChats<{ chats: Chat[]; epoch: number }>({
     ready: () => !threads.getState().isLoading,
     read: async (ids) => {
       const epoch = sessionListEpoch();
       return { epoch, chats: await listChats(port, { ids, includeTemporary: true }) };
     },
     apply: (ids, { chats, epoch }, newer) => {
-      if (epoch === sessionListEpoch()) applyNamed(threads, { ids, chats, newer }, place);
+      if (epoch === sessionListEpoch()) applyNamed(threads, { ids, chats, newer }, (rows) => placeRows(threads, rows));
     },
     readAll: reload,
   });
+}
+
+export function sessionUpdates(threads: Threads, port: number, reload: () => void) {
+  const pending = new Map<string, Chat>();
+  let refresh = false;
+
+  const names = readNamed(threads, port, reload);
   const update = (chat: Chat, buffered = false): SessionRow | undefined => {
     const { place: row, read } = updated(threads, chat, buffered);
     if (read) names.request(read);
@@ -120,7 +126,7 @@ export function sessionUpdates(threads: Threads, port: number, reload: () => voi
       }
       pending.delete(chat.id);
       const row = update(chat);
-      if (row) place([row]);
+      if (row) placeRows(threads, [row]);
     },
     reconnect() {
       if (threads.getState().isLoading) refresh = true;
@@ -134,7 +140,7 @@ export function sessionUpdates(threads: Threads, port: number, reload: () => voi
       if (refresh) {
         refresh = false;
         reload();
-      } else if (rows.length > 0) place(rows);
+      } else if (rows.length > 0) placeRows(threads, rows);
       names.resume();
     },
     dispose: names.dispose,

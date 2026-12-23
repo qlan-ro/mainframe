@@ -4,6 +4,7 @@ import type { CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/a
 import { createCloudSharesApi, type CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { ChatShareStatus } from '@qlan-ro/mainframe-types';
 import type { Account } from '../cloud/account';
+import { followProject } from '../cloud/project-poll';
 import { transientCloudFailure } from '../cloud/transient';
 import { formatShareError } from '../shared-sessions';
 import { links } from './links';
@@ -39,7 +40,7 @@ export async function refreshShares(scope: ShareScope): Promise<CloudShare[]> {
   const latest = () => revisions.get(key) === revision && !scope.account.signal.aborted;
   const api = sharesApi(scope);
   try {
-    const [shares, members] = await Promise.all([api.list(), api.members()]);
+    const [shares, members] = await Promise.all([api.list(), scope.account.api.members(scope.project)]);
     if (latest()) useLists.setState({ [key]: { status: 'ready', shares, members, error: '' } });
     return shares;
   } catch (error) {
@@ -54,22 +55,21 @@ export async function refreshShares(scope: ShareScope): Promise<CloudShare[]> {
 
 function watch(scope: ShareScope) {
   const key = keyOf(scope);
-  const refresh = () => {
-    if (!document.hidden) void refreshShares(scope).catch(() => undefined);
-  };
   const current = watchers.get(key);
   if (current) current.count++;
   else {
-    const timer = setInterval(refresh, POLL_MS);
-    window.addEventListener('focus', refresh);
+    const loop = followProject({
+      projectId: scope.project,
+      signal: scope.account.signal,
+      everyMs: POLL_MS,
+      read: () => refreshShares(scope).then(() => true),
+    });
     const stop = () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', refresh);
+      loop.stop();
       revisions.set(key, (revisions.get(key) ?? 0) + 1);
       useLists.setState({ [key]: LOADING });
     };
     watchers.set(key, { count: 1, stop });
-    void refreshShares(scope).catch(() => undefined);
   }
   return () => {
     const watcher = watchers.get(key);

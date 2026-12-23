@@ -10,6 +10,7 @@ import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-aut
 import { clearKnownCloud, forgetOtherAccounts, KNOWN_KEY, reloadKnownCloud } from './known';
 import { forgetNotices } from './notices';
 import { relayDevice } from './relay-device';
+import { withSharedMembers } from './shared-members';
 import { createSession, fromGrant } from './session';
 import { loadSession, replaceSession, type StoredSession } from './session-store';
 import { startSignIn } from './sign-in';
@@ -129,7 +130,7 @@ function openAccount(origin: string, stored: StoredSession, controller: AbortCon
   forgetOtherAccounts(stored.profile.id);
   const account = {
     profile: stored.profile,
-    api: createCloudApi(authorized, relayDevice),
+    api: withSharedMembers(createCloudApi(authorized, relayDevice)),
     signal,
     transport: authorized,
   };

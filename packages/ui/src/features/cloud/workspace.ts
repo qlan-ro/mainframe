@@ -1,4 +1,5 @@
 import { transientCloudFailure } from './transient';
+import { anyOnScreen, setProjectRevisions } from './project-poll';
 import { forgetKnowledge } from './project-knowledge';
 import { useEffect } from 'react';
 import { create } from 'zustand';
@@ -29,6 +30,10 @@ const initial: Shared = { account: null, failed: false };
 const useShared = create<Shared>(() => initial);
 let request = 0;
 let loading = false;
+let askedAt = 0;
+/** What is on screen has to go soon after access to it ends. */
+const ON_SCREEN_MS = 10_000;
+const AWAY_MS = 15_000;
 
 function reportLostAccess(projects: CloudProject[]) {
   for (const { name } of projects)
@@ -57,6 +62,7 @@ export async function refreshCloud() {
   if (!account) return;
   const ticket = ++request;
   loading = true;
+  askedAt = Date.now();
   try {
     const update = await readWorkspace(account);
     if (ticket !== request || account.signal.aborted) return;
@@ -69,6 +75,7 @@ export async function refreshCloud() {
     const draftMemberships = snapshot.projects.map(({ id, membershipId }) => ({ id, membershipId }));
     const { revision } = update;
     useShared.setState({ account, snapshot, revision, draftMemberships, failed: false, offline: false });
+    setProjectRevisions(update.projectRevisions);
   } catch (error) {
     if (ticket === request && !account.signal.aborted) {
       forgetKnowledge(account, []);
@@ -103,7 +110,9 @@ export function CloudSync() {
       if (!loading && !document.hidden) void refreshCloud();
     };
     void refreshCloud();
-    const timer = setInterval(refresh, 15000);
+    const timer = setInterval(() => {
+      if (Date.now() - askedAt >= (anyOnScreen() ? ON_SCREEN_MS : AWAY_MS)) refresh();
+    }, 5000);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
     window.addEventListener('offline', refresh);
@@ -112,6 +121,7 @@ export function CloudSync() {
       forgetKnowledge(account, []);
       request++;
       loading = false;
+      setProjectRevisions();
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);

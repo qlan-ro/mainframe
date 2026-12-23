@@ -1,6 +1,7 @@
 use crate::{
     Failure, PEOPLE, PROJECTS,
     api::{Api, Socket},
+    loops::{self, Pace},
     setup::{Link, Links},
     stats::{Report, Stats},
 };
@@ -17,7 +18,6 @@ use tokio_tungstenite::tungstenite::Message;
 /// The worker's pause between two answers to one viewer.
 const VIEW: Duration = Duration::from_millis(850);
 const PENDING: Duration = Duration::from_secs(2);
-const REFRESH: Duration = Duration::from_secs(15);
 const EDIT: Duration = Duration::from_secs(30);
 /// 32 KiB messages at 1 MiB/s, half of what one share may carry.
 const CHUNK: usize = 32 * 1024;
@@ -33,7 +33,7 @@ async fn next(socket: &mut Socket) -> Result<Vec<u8>, Failure> {
     }
 }
 
-async fn call(
+pub(crate) async fn call(
     api: &Api,
     stats: &Stats,
     kind: &'static str,
@@ -112,18 +112,13 @@ async fn busy(stats: Stats, link: Link) -> Result<(), Failure> {
 }
 
 async fn person(api: Api, stats: Stats, index: usize) -> Result<(), Failure> {
-    sleep(REFRESH * index as u32 / PEOPLE as u32).await;
     let issues = format!("/v1/projects/load-{}/issues", index * PROJECTS / PEOPLE);
-    let mut refresh = interval(REFRESH);
+    sleep(EDIT * index as u32 / PEOPLE as u32).await;
     let mut edit = interval(EDIT);
     for round in 0.. {
-        tokio::select! {
-            _ = refresh.tick() => call(&api, &stats, "workspace refresh", Some(index), "/v1/workspace", None).await?,
-            _ = edit.tick() => {
-                let issue = json!({"title":"Load","requestId":format!("{index}-{round}")});
-                call(&api, &stats, "new issue", Some(index), &issues, Some(issue)).await?;
-            }
-        }
+        edit.tick().await;
+        let issue = json!({"title":"Load","requestId":format!("{index}-{round}")});
+        call(&api, &stats, "new issue", Some(index), &issues, Some(issue)).await?;
     }
     Ok(())
 }
@@ -144,49 +139,77 @@ async fn source(api: Api, stats: Stats, body: Value) -> Result<(), Failure> {
     }
 }
 
-pub(crate) async fn run(api: Api, links: Links, busy_links: usize, duration: Duration) -> Report {
-    let stats = Stats::default();
-    let mut tasks = JoinSet::new();
-    let mut start =
-        |kind: &'static str,
-         task: futures_util::future::BoxFuture<'static, Result<(), Failure>>| {
-            let stats = stats.clone();
-            tasks.spawn(async move {
-                if let Err(error) = task.await {
-                    stats.failure(kind, &error);
-                }
-            });
-        };
-    for (index, link) in links.open.into_iter().enumerate() {
-        if index < busy_links {
-            start("busy link", Box::pin(busy(stats.clone(), link)));
-        } else {
-            start(
-                "quiet link",
-                Box::pin(quiet(api.clone(), stats.clone(), link)),
-            );
+/// The tasks of one run. Every task runs until it fails.
+struct Crowd {
+    api: Api,
+    stats: Stats,
+    tasks: JoinSet<()>,
+}
+
+impl Crowd {
+    fn start<F>(&mut self, kind: &'static str, task: impl FnOnce(Api, Stats) -> F)
+    where
+        F: Future<Output = Result<(), Failure>> + Send + 'static,
+    {
+        let stats = self.stats.clone();
+        let task = task(self.api.clone(), stats.clone());
+        self.tasks.spawn(async move {
+            if let Err(error) = task.await {
+                stats.failure(kind, &error);
+            }
+        });
+    }
+
+    fn follow(&mut self, links: Links, busy_links: usize) {
+        for (index, link) in links.open.into_iter().enumerate() {
+            if index < busy_links {
+                self.start("busy link", |_, stats| busy(stats, link));
+            } else {
+                self.start("quiet link", |api, stats| quiet(api, stats, link));
+            }
+        }
+        for share in links.shares {
+            self.start("share", |api, stats| source(api, stats, share.pending()));
         }
     }
-    for index in 0..PEOPLE {
-        start(
-            "person",
-            Box::pin(person(api.clone(), stats.clone(), index)),
-        );
+
+    fn work(&mut self, pace: Pace) {
+        for index in 0..PEOPLE {
+            self.start("person", |api, stats| person(api, stats, index));
+            self.start("desktop", |api, stats| {
+                loops::desktop(api, stats, index, pace)
+            });
+        }
+        for team in 0..PROJECTS {
+            self.start("project change", |api, stats| {
+                loops::changes(api, stats, team)
+            });
+        }
     }
-    for share in links.shares {
-        start(
-            "share",
-            Box::pin(source(api.clone(), stats.clone(), share.pending())),
-        );
-    }
-    // Every task runs until it fails, so reaching the deadline is the good outcome.
+}
+
+pub(crate) async fn run(
+    api: Api,
+    links: Links,
+    busy_links: usize,
+    pace: Pace,
+    duration: Duration,
+) -> Report {
+    let mut crowd = Crowd {
+        api,
+        stats: Stats::default(),
+        tasks: JoinSet::new(),
+    };
+    crowd.follow(links, busy_links);
+    crowd.work(pace);
+    // Reaching the deadline is the good outcome.
     drop(
         timeout(duration, async {
-            while tasks.join_next().await.is_some() {}
+            while crowd.tasks.join_next().await.is_some() {}
         })
         .await,
     );
-    let report = stats.report();
-    tasks.shutdown().await;
+    let report = crowd.stats.report(duration);
+    crowd.tasks.shutdown().await;
     report
 }

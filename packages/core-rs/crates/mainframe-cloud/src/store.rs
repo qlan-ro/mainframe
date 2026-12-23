@@ -10,7 +10,7 @@ use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 21] = [
+const STEPS: [&str; 22] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -42,6 +42,7 @@ const STEPS: [&str; 21] = [
     "ALTER TABLE projects ADD COLUMN shared_bot_voice INTEGER NOT NULL DEFAULT 0
        CHECK (shared_bot_voice IN (0, 1));
      ALTER TABLE projects ADD COLUMN settings_revision INTEGER NOT NULL DEFAULT 0;",
+    include_str!("activity.sql"),
 ];
 pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 

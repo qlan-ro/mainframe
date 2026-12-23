@@ -1,10 +1,12 @@
-use crate::Failure;
+use crate::{Failure, PEOPLE};
 use std::{
     collections::BTreeMap,
     fmt,
     sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
+
+pub(crate) const LOOP: &str = "project loops";
 
 #[derive(Default)]
 struct Seen {
@@ -33,7 +35,7 @@ impl Stats {
         self.with(|seen| seen.failures.push(format!("{kind}: {error}")));
     }
 
-    pub(crate) fn report(&self) -> Report {
+    pub(crate) fn report(&self, duration: Duration) -> Report {
         let mut report = Report {
             lines: vec![format!(
                 "{:<26}{:>8}{:>10}{:>10}{:>10}{:>10}",
@@ -57,6 +59,16 @@ impl Stats {
                     at(1.0)
                 ));
             }
+            let polled = |kind: &str| seen.times.get(kind).map_or(0, Vec::len) as f64;
+            let (workspace, loops) = (polled("workspace refresh"), polled(LOOP));
+            let each = |count: f64| count / PEOPLE as f64 / duration.as_secs_f64();
+            report.lines.push(format!(
+                "polling requests a second: {:.1} in all, {:.2} per person ({:.2} for the workspace, {:.2} for projects)",
+                (workspace + loops) / duration.as_secs_f64(),
+                each(workspace + loops),
+                each(workspace),
+                each(loops)
+            ));
             report.failures = seen.failures.len();
             report.lines.push(format!("failures: {}", report.failures));
             report.lines.extend(seen.failures.iter().take(5).cloned());

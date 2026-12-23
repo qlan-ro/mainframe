@@ -18,12 +18,17 @@ fn a_version_nine_project_gains_one_open_offer_per_chat() {
     let db = Connection::open(&path).unwrap();
     for schema in [
         include_str!("../src/schema.sql"),
+        include_str!("../src/artifacts/schema.sql"),
+        include_str!("../src/templates/schema.sql"),
+        include_str!("../src/shares/schema.sql"),
+        include_str!("../src/knowledge.sql"),
+        include_str!("../src/workers/schema.sql"),
+        include_str!("../src/bots/schema.sql"),
         "INSERT INTO users VALUES ('u1','s1','a@example.test','A','t'),('u2','s2','b@example.test','B','t');
          INSERT INTO projects VALUES ('studio','Studio','t');
          INSERT INTO memberships VALUES ('owner','studio','u1','owner','t',NULL),('member','studio','u2','member','t',NULL);
          CREATE TABLE branch_sources (share_id TEXT PRIMARY KEY, ticket_hash BLOB UNIQUE NOT NULL);
-         CREATE TABLE shared_bots (id TEXT PRIMARY KEY);
-         PRAGMA user_version=9;",
+         ALTER TABLE project_workers ADD COLUMN project_wide INTEGER NOT NULL DEFAULT 0; PRAGMA user_version=9;",
     ] {
         db.execute_batch(schema).unwrap();
     }
@@ -39,11 +44,8 @@ fn a_version_nine_project_gains_one_open_offer_per_chat() {
     )
     .unwrap();
     assert!(offer(&db, "again", "chat", "member").is_err());
-    db.execute(
-        "UPDATE handoff_offers SET status = 'declined' WHERE id = 'first'",
-        [],
-    )
-    .unwrap();
+    let decline = "UPDATE handoff_offers SET status = 'declined' WHERE id = 'first'";
+    db.execute(decline, []).unwrap();
     offer(&db, "again", "chat", "member").unwrap();
     db.execute("DELETE FROM projects", []).unwrap();
     let left: i64 = db

@@ -1,3 +1,4 @@
+import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { ReactNode } from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -22,13 +23,15 @@ vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
   useAuiState: (select: (state: unknown) => unknown) => select({ threads: { threadItems: [fake.item] } }),
 }));
+const transport = async ({ path }: { path: string }) => ({
+  status: 200,
+  body: { data: path.endsWith('/members') ? [{ id: 'olivia', name: 'Olivia', membershipId: 'o' }] : fake.shares },
+});
 const account = {
   profile: { id: 'me' },
+  api: createCloudApi(transport),
+  transport,
   signal: new AbortController().signal,
-  transport: async ({ path }: { path: string }) => ({
-    status: 200,
-    body: { data: path.endsWith('/members') ? [{ id: 'olivia', name: 'Olivia', membershipId: 'o' }] : fake.shares },
-  }),
 };
 vi.mock('../../cloud/workspace', () => {
   const project = { id: 'cloud-p', name: 'Northwind', membershipId: 'm' };
