@@ -12,11 +12,11 @@ vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: 
 
 const onAsk = vi.fn();
 
-function show(context = scope(), sessionId?: string) {
+function show(context = scope(), sessionId?: string, shown = bot) {
   return mount(
     <DaemonPortProvider port={1}>
       <TooltipProvider>
-        <SharedBotView scope={context} localId="p1" bot={bot} sessionId={sessionId} onAsk={onAsk} />
+        <SharedBotView scope={context} localId="p1" bot={shown} sessionId={sessionId} onAsk={onAsk} />
       </TooltipProvider>
     </DaemonPortProvider>,
   );
@@ -135,7 +135,9 @@ it('keeps an unsent message across a failure and reopening, then replays it with
   const user = userEvent.setup();
   const view = show();
   await user.type(await screen.findByRole('textbox', { name: 'Message Shared Designer' }), 'Hero copy?');
-  expect(screen.getByTestId('shared-bot-audience')).toHaveTextContent('Everyone with access to Studio Server');
+  expect(screen.getByTestId('shared-bot-audience')).toHaveTextContent(
+    'Everyone with access to Studio Server can read this conversation, and so can people added later.',
+  );
   await user.click(screen.getByRole('button', { name: 'Send' }));
   expect(await screen.findByTestId('shared-bot-send-error')).toBeVisible();
 
@@ -151,6 +153,15 @@ it('keeps an unsent message across a failure and reopening, then replays it with
   expect(posts).toHaveLength(3);
   expect(ids.size).toBe(1);
   expect(posts[0]).toMatchObject({ kind: 'direct', audienceRevision: 1, question: 'Hero copy?' });
+});
+
+it('keeps a conversation readable after the owner removed the bot, and takes no more messages', async () => {
+  fetcher.mockResolvedValue(reply(200, { data: session('james', [{ role: 'user', text: 'Hero copy?' }]) }));
+  show(scope(), 's-james', { ...bot, removedAt: '2026-12-22T09:00:00Z' });
+  expect(await screen.findByText(/owner removed Shared Designer. You can still read/)).toBeVisible();
+  expect(screen.getByTestId('chat-user-message')).toHaveTextContent('Hero copy?');
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Ask Shared Designer' })).toBeNull();
 });
 
 it('removes the conversation when the worker refuses a fresh ticket', async () => {

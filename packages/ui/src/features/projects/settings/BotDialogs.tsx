@@ -3,6 +3,8 @@ import { mfToast } from '@/lib/toast';
 import type { useProjectKnowledge } from '../../cloud/project-knowledge';
 import { openDirectConversation } from '../../shared-bots/api';
 import type { Audience } from '../../shared-bots/audience';
+import { EditSharedBotDialog } from '../../shared-bots/EditSharedBotDialog';
+import { RemoveSharedBot } from '../../shared-bots/RemoveSharedBot';
 import { SharedBotSettings } from '../../shared-bots/SharedBotSettings';
 import type { Origin } from '../placement/placement-store';
 import { removeBot } from './bot-actions';
@@ -48,15 +50,16 @@ function RemoveBot({ row, origin, removed, close }: RemoveProps) {
   );
 }
 
-export function BotDialogs({ asked, project, access, origin, audience, close, changed }: DialogsProps) {
-  if (!asked) return null;
+/** Members read a shared bot's settings; the project owner changes and removes it. */
+function SharedBotDialogs({ asked, project, access, audience, close, changed }: DialogsProps & { asked: Asked }) {
   const { what, row } = asked;
-  if (what === 'replace' && row.bot)
-    return <ReplaceCoordinatorDialog coordinator={row.bot} origin={origin} access={access} close={close} />;
-  if (what === 'about' && row.shared && audience && access)
+  const bot = row.shared;
+  if (!bot || !audience || !access) return null;
+  const scope = { account: access.account, project: access.project };
+  if (what === 'about')
     return (
       <SharedBotSettings
-        bot={row.shared}
+        bot={bot}
         model={`${row.providerName} · ${row.model}`}
         audience={audience}
         mine={access.project.membershipId}
@@ -67,6 +70,31 @@ export function BotDialogs({ asked, project, access, origin, audience, close, ch
         }}
       />
     );
+  if (what === 'remove')
+    return <RemoveSharedBot localId={project.id} bot={bot} scope={scope} removed={() => changed(row)} close={close} />;
+  return (
+    <EditSharedBotDialog
+      bot={bot}
+      providerName={row.providerName}
+      scope={scope}
+      audience={audience}
+      close={close}
+      saved={() => {
+        changed(row);
+        close();
+        mfToast.success(`Saved ${row.name}`);
+      }}
+    />
+  );
+}
+
+export function BotDialogs(props: DialogsProps) {
+  const { asked, project, access, origin, close, changed } = props;
+  if (!asked) return null;
+  const { what, row } = asked;
+  if (row.shared) return <SharedBotDialogs {...props} asked={asked} />;
+  if (what === 'replace' && row.bot)
+    return <ReplaceCoordinatorDialog coordinator={row.bot} origin={origin} access={access} close={close} />;
   if (what === 'remove') return <RemoveBot row={row} origin={origin} removed={() => changed(row)} close={close} />;
   if (what === 'edit')
     return (

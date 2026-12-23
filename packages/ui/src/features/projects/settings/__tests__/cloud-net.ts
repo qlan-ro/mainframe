@@ -1,3 +1,4 @@
+import type { SharedBotSettings } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { createCloudApi, type CloudProject, type CloudRequest } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { useCloudAccount, type Account } from '../../../cloud/account';
 import { clearKnownCloud } from '../../../cloud/known';
@@ -15,6 +16,7 @@ const designer = {
   projectId: 'north',
   workerId: 'w',
   workerName: 'Build server',
+  audienceRevision: 1,
   templateId: 't',
   templateRevision: 2,
   name: 'Designer',
@@ -30,11 +32,24 @@ export const cloud = {
   writes: [] as CloudRequest[],
   /** What a member reads of the coordinator right now. */
   coordinator: { name: 'Atlas', revision: 4 },
+  /** The shared bot as Cloud has it now. */
+  bot: { ...designer, revision: 1, instructions: 'Follow the brand guide.' } as SharedBotSettings,
 };
+
+function sharedBot({ method, path, body }: CloudRequest) {
+  const { revision, ...edit } = (body ?? {}) as Partial<SharedBotSettings>;
+  const known = method === 'PUT' ? revision : Number(new URLSearchParams(path.split('?')[1]).get('revision'));
+  if (method !== 'GET' && known !== cloud.bot.revision)
+    return { status: 409, body: { code: 'stale_revision', error: 'This bot changed.' } };
+  if (method === 'PUT') cloud.bot = { ...cloud.bot, ...edit, revision: cloud.bot.revision + 1 };
+  if (method === 'DELETE') cloud.bot = { ...cloud.bot, removedAt: '2026-12-23T00:00:00Z' };
+  return { status: 200, body: { data: structuredClone(cloud.bot) } };
+}
 
 /** Signs in as a member of the shared project that `p` is linked to, and reads the workspace once. */
 export async function signIn(role: 'owner' | 'member') {
   Object.assign(cloud, { offline: false, writes: [], coordinator: { name: 'Atlas', revision: 4 } });
+  cloud.bot = { ...designer, revision: 1, instructions: 'Follow the brand guide.' };
   const mine = members.find((m) => m.role === role)!;
   const project: CloudProject = {
     id: 'north',
@@ -49,13 +64,16 @@ export async function signIn(role: 'owner' | 'member') {
     [/\/knowledge$/, knowledge],
     [/\/members$/, members],
     [/\/workers$/, workers],
-    [/\/(shared-)?bots$/, [designer]],
     [/\/coordinator$/, { name: 'Ada', revision: 5 }],
   ];
   const transport: Account['transport'] = async (request) => {
     if (cloud.offline) throw new TypeError('offline');
     if (request.method !== 'GET') cloud.writes.push(request);
-    else if (request.path.endsWith('/coordinator')) return { status: 200, body: { data: cloud.coordinator } };
+    if (request.path.includes('/shared-bots/')) return sharedBot(request);
+    if (request.path.endsWith('/shared-bots'))
+      return { status: 200, body: { data: cloud.bot.removedAt ? [] : [structuredClone(cloud.bot)] } };
+    if (request.method === 'GET' && request.path.endsWith('/coordinator'))
+      return { status: 200, body: { data: cloud.coordinator } };
     const data = answers.find(([path]) => path.test(request.path))?.[1] ?? [];
     return { status: 200, body: { data: structuredClone(data) } };
   };

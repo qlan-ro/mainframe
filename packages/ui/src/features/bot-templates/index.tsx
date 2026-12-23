@@ -3,6 +3,7 @@ import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import type { CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudTemplatesApi, type CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { mfToast } from '@/lib/toast';
+import { useProjectSettings } from '../projects/project-settings-store';
 import { SettingsSection } from '../settings/panes/shared/SettingsSection';
 import { CopyTemplateDialog } from './CopyTemplateDialog';
 import { formatTemplateError } from './helpers';
@@ -76,6 +77,7 @@ export function BotTemplates(props: BotTemplatesProps) {
   const [replaceTarget, setReplaceTarget] = useState<CloudBotTemplate | null>(null);
   const [copyTarget, setCopyTarget] = useState<CloudBotTemplate | null>(null);
   const isOwner = project.role === 'owner';
+  const { templateAsked, templateShown } = useProjectSettings();
   return (
     <SettingsSection
       title="Templates"
@@ -85,13 +87,14 @@ export function BotTemplates(props: BotTemplatesProps) {
       <TemplateList {...state} isOwner={isOwner} onRetry={reload} onCopy={setCopyTarget} onReplace={setReplaceTarget} />
       {isOwner && (
         <PublishTemplateDialog
-          open={!!sharing || !!replaceTarget}
+          open={!!sharing || !!replaceTarget || templateAsked}
           api={api}
           bots={sharing ? [sharing] : bots}
           templates={state.templates}
           initialTarget={replaceTarget}
           onClose={() => {
             setReplaceTarget(null);
+            templateShown();
             onShareClosed();
           }}
           onSaved={(saved) => {

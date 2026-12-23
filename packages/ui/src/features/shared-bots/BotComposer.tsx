@@ -48,7 +48,7 @@ export function BotComposer({ draft, botName, audience, busy, send }: Props) {
     >
       <p className="flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="shared-bot-audience">
         <UsersIcon className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="min-w-0">{audience} can read this conversation.</span>
+        <span className="min-w-0">{audience} can read this conversation, and so can people added later.</span>
       </p>
       <InputGroup className="items-stretch rounded-[16px] border-0 bg-card px-2.5 pt-2.5 pb-2 shadow-card dark:bg-card">
         <InputGroupTextarea

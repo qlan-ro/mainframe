@@ -8,7 +8,7 @@ import { SharedBotView } from './SharedBotView';
 /** The shared bot conversation on screen, closed when the reader loses access to the bot. */
 export function OpenedBot({ open }: { open: OpenBot }) {
   const { scope, list } = useSharedBotList(open.localId);
-  const bot = list?.bots.find((b) => b.id === open.botId);
+  const bot = [...(list?.bots ?? []), ...(list?.removed ?? [])].find((b) => b.id === open.botId);
   const gone = !scope || (list !== undefined && list.status !== 'loading' && !bot);
   useEffect(() => {
     if (!gone) return;

@@ -62,12 +62,7 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
       data-testid="shared-bot-view"
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <GuestHeader
-        kind="bot"
-        projectId={localId}
-        name={bot.name}
-        note={`Shared · ${audienceText(audience, bot.workerId)}`}
-      />
+      <GuestHeader kind="bot" projectId={localId} name={bot.name} note={`Shared · ${audienceText(audience, bot)}`} />
       {state.status === 'ready' ? (
         <div className="min-h-0 flex-1">
           <SharedBotThread

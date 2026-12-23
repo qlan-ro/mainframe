@@ -64,9 +64,14 @@ function ShareForm({ busy, setBusy, ...props }: FormProps) {
         {current &&
           others.map((member) => <MemberDevices key={member.membershipId} member={member} devices={props.devices} />)}
         <AudienceSection
+          label="Who can read this session"
+          testId="share-audience"
+          project={{ title: 'Whole project', detail: 'Every member, including people who join later.' }}
+          selected={{ title: 'Selected members', detail: 'Only the people you choose.' }}
+          empty="Nobody else is in this project yet."
           mode={form.mode}
           members={others}
-          selected={form.selected}
+          selectedIds={form.selected}
           disabled={busy !== null}
           onModeChange={form.setMode}
           onToggle={form.toggle}
