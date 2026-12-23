@@ -105,11 +105,11 @@ export const TaskCard = React.memo(function TaskCard({
         isDragging && 'opacity-50',
       )}
     >
-      {/* Row 1: #number + project avatar (multi-project only) + title + type badge */}
-      <div className="flex items-start gap-1.5 min-w-0">
+      {/* Row 1: #number + project avatar (multi-project only) + title + type badge, which wraps on a narrow card */}
+      <div className="flex min-w-0 flex-wrap items-start gap-1.5">
         <span className="shrink-0 font-mono text-xs font-medium text-accent-ink leading-5">#{todo.number}</span>
         {project != null && <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />}
-        <span className="flex-1 min-w-0">
+        <span className="min-w-24 flex-1">
           <span
             className={cn(
               'text-sm font-semibold leading-snug line-clamp-2',

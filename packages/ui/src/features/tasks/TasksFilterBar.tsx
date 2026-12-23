@@ -1,5 +1,5 @@
 /**
- * TasksFilterBar — search + type/priority/label filters + sort for Tasks.
+ * TasksFilterBar — search + project/type/priority/label filters + sort for Tasks.
  *
  * Composed from: search Input, FilterMenu (type/priority/labels), a Clear button,
  * and SortMenu. Props-driven; the store owns state via useTodosStore.
@@ -25,6 +25,8 @@ interface Props {
   todos: Todo[];
   /** Every project with tasks here; offered as a filter when there is a choice. */
   projects: FilterOption[];
+  /** What stands before Sort at the end of the bar. */
+  children?: React.ReactNode;
 }
 
 const ALL_TYPES: TodoType[] = [
@@ -79,7 +81,7 @@ function buildLabelOptions(todos: Todo[], allLabels: string[]): FilterOption[] {
 }
 
 export function TasksFilterBar(props: Props): React.ReactElement {
-  const { filters, onChange, allLabels, sort, onSortChange, todos, projects } = props;
+  const { filters, onChange, allLabels, sort, onSortChange, todos, projects, children } = props;
   const active = hasActiveFilters(filters);
 
   const typeOptions = buildTypeOptions(todos, filters.types);
@@ -96,7 +98,7 @@ export function TasksFilterBar(props: Props): React.ReactElement {
     <div className="px-3 py-2 border-b border-border bg-background shrink-0">
       <div className="flex flex-wrap items-center gap-2 min-w-0">
         {/* Search input */}
-        <div className="relative flex items-center">
+        <div className="relative flex max-w-[230px] flex-1 basis-36 items-center">
           <Search size={12} className="absolute left-2 text-muted-foreground pointer-events-none" />
           <Input
             data-testid="tasks-filter-search"
@@ -104,7 +106,7 @@ export function TasksFilterBar(props: Props): React.ReactElement {
             value={filters.search}
             onChange={(e) => onChange({ ...filters, search: e.target.value })}
             placeholder="Search tasks…"
-            className="h-8 w-[230px] pr-6 pl-6"
+            className="h-8 w-full pr-6 pl-6"
           />
           {filters.search && (
             <button
@@ -157,8 +159,8 @@ export function TasksFilterBar(props: Props): React.ReactElement {
           </Button>
         )}
 
-        {/* Sort menu — right-aligned */}
-        <div className="ml-auto shrink-0">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {children}
           <SortMenu sort={sort} onChange={onSortChange} />
         </div>
       </div>

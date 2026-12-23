@@ -89,10 +89,10 @@ function makeTodo(id: string, number: number, project_id: string): Todo {
 const TODO_A = makeTodo('todo-a', 1, 'proj-1');
 const TODO_B = makeTodo('todo-b', 2, 'proj-2');
 
-function renderBoard(projectIds: string[], onClose?: () => void) {
+function renderBoard(projectIds: string[]) {
   return render(
     <TooltipProvider>
-      <TasksBoard port={31415} projectIds={projectIds} onStartSession={vi.fn()} onClose={onClose} />
+      <TasksBoard port={31415} projectIds={projectIds} onStartSession={vi.fn()} />
     </TooltipProvider>,
   );
 }
@@ -106,21 +106,7 @@ beforeEach(() => {
   shared.work = null;
 });
 
-describe('TasksBoard — header and loading', () => {
-  it('renders the close button only when onClose is given, and calls it', async () => {
-    const onClose = vi.fn();
-    const { rerender } = renderBoard(['proj-1']);
-    expect(screen.queryByTestId('tasks-board-close')).toBeNull();
-
-    rerender(
-      <TooltipProvider>
-        <TasksBoard port={31415} projectIds={['proj-1']} onStartSession={vi.fn()} onClose={onClose} />
-      </TooltipProvider>,
-    );
-    await userEvent.click(screen.getByTestId('tasks-board-close'));
-    expect(onClose).toHaveBeenCalledOnce();
-  });
-
+describe('TasksBoard — loading', () => {
   it('shows the loading placeholder only on the first load, not on a refetch (todo #225)', () => {
     mockLoading = true;
     const { unmount } = renderBoard(['proj-1']);

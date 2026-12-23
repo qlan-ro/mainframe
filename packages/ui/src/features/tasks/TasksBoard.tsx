@@ -3,22 +3,18 @@
  * 'tasks' (D1): this person's own tasks of every project on this worker and
  * the tasks of every shared project, narrowed by the filter bar.
  *
- * GitHub sync belongs to one repo, so its control shows once the filter (or
- * the worker) leaves a single project. "New task" is in the sidebar list.
+ * The app's header names the view, so the counts and the GitHub control sit in
+ * the filter bar. GitHub sync belongs to one repo, so its control shows once
+ * the filter (or the worker) leaves a single project. "New task" is in the
+ * sidebar list.
  *
  * The board loads every project's bucket itself; the sidebar list does too,
  * and the store's per-project sequence guard keeps the two safe. The edit
  * modal is `TasksModalHost`'s, opened through `useTasksModal.openEdit`.
  *
- * `onClose` is optional: body mode (`TasksSurface`) passes none and the close
- * button doesn't render.
- *
  * data-testid="tasks-board".
  */
 import React from 'react';
-import { ListChecks, X } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { useProjects } from '@/features/sessions/use-projects';
 import { useMergedTodos, useTodosStore } from './use-todos-store';
 import { extractAllLabels, hasActiveFilters, inProjects, matchesFilters, sortTodos } from './todos-filters';
@@ -43,11 +39,9 @@ interface Props {
   port: number;
   projectIds: string[];
   onStartSession: (todo: Todo) => void;
-  /** Renders the close button only when provided — body mode passes none. */
-  onClose?: () => void;
 }
 
-export function TasksBoard({ port, projectIds, onStartSession, onClose }: Props): React.ReactElement {
+export function TasksBoard({ port, projectIds, onStartSession }: Props): React.ReactElement {
   const { projects } = useProjects();
   const { todos: all, loading, error } = useMergedTodos(projectIds);
   const shared = useSharedTasks();
@@ -110,29 +104,6 @@ export function TasksBoard({ port, projectIds, onStartSession, onClose }: Props)
     // makes this fill available space regardless, threading through to
     // TaskBoardView (already flex-1) and the board's columns.
     <div data-testid="tasks-board" className="flex flex-1 flex-col min-h-0 overflow-hidden">
-      {/* Header band. Close sits at the far RIGHT — every dialog closes on the
-          right (stock shadcn position); the old left-side X predates the port. */}
-      <div className="flex h-[52px] shrink-0 items-center gap-4 border-b px-4">
-        <ListChecks size={15} className="shrink-0 text-accent-ink" aria-hidden />
-        <span className="text-base font-semibold text-foreground">Tasks</span>
-        <Badge variant="secondary" className="font-mono text-xs font-normal text-muted-foreground">
-          {listed.length - doneCount} active · {doneCount} done
-        </Badge>
-
-        {/* Pushes the GitHub control / close button to the right — the
-            List/Board switch and "New task" button used to do this; both
-            moved out (board-only now; "New task" is the sidebar's action row). */}
-        <span className="ml-auto" />
-
-        {singleProjectId != null && <GitHubSyncControl />}
-
-        {onClose != null && (
-          <Button variant="ghost" size="icon-sm" data-testid="tasks-board-close" onClick={onClose} aria-label="Close">
-            <X />
-          </Button>
-        )}
-      </div>
-
       <SyncRunBanner />
 
       {/* Filter bar */}
@@ -144,7 +115,12 @@ export function TasksBoard({ port, projectIds, onStartSession, onClose }: Props)
         onSortChange={setSort}
         todos={todos}
         projects={options}
-      />
+      >
+        <span className="text-meta text-muted-foreground tabular-nums">
+          {listed.length - doneCount} active · {doneCount} done
+        </span>
+        {singleProjectId != null && <GitHubSyncControl />}
+      </TasksFilterBar>
       <TasksLoadError own={error !== null} shared={shared.failed} retry={reload} />
 
       {/* Body — only blank to the loading state on the first load (no todos
