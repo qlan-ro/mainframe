@@ -104,7 +104,7 @@ it.each([
   const view = await openPane();
   expectSaved(true);
   await click('named-tunnel-clear-config');
-  expect(screen.getByRole('alertdialog')).toHaveAccessibleName(`Clear the setup for ${URL}?`);
+  expect(screen.getByRole('alertdialog')).toHaveAccessibleName(`Clear the configuration for ${URL}?`);
   await click('named-tunnel-clear-confirm-cancel');
   expect(api.stopTunnel).not.toHaveBeenCalled();
   await click('named-tunnel-clear-config');
@@ -146,6 +146,25 @@ it('starts a quick tunnel and follows it through every state the daemon reports'
   await click('quick-tunnel-toggle');
   expect(api.startTunnel).toHaveBeenCalledTimes(1);
   expect(has('tunnel-url-copy-ready')).toBe(true);
+});
+
+it('always shows pairing, and says why it is off until the tunnel works', async () => {
+  await openPane();
+  const section = screen.getByTestId('settings-remote-access-pairing-section');
+  const button = screen.getByTestId('pairing-generate-code');
+  const status = (event: object) => act(() => ws.emit({ type: 'tunnel:status', label: 'daemon', url: URL, ...event }));
+  const expectOff = (reason: string) => {
+    expect(section).toHaveTextContent(reason);
+    expect(button).toBeDisabled();
+  };
+  expectOff('Start a tunnel to pair a device.');
+  status({ state: 'starting' });
+  expectOff('You can pair a device when the tunnel is ready.');
+  status({ state: 'dns_verified', dnsVerified: false });
+  expectOff('Pairing is off until the tunnel address can be reached.');
+  status({ state: 'dns_verified', dnsVerified: true });
+  expect(section).toHaveTextContent('Generate a code to pair a mobile device.');
+  expect(button).toBeEnabled();
 });
 
 it('says why a pairing code could not be made, and clears it on the next try', async () => {

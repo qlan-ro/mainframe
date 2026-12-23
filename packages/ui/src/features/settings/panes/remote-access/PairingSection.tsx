@@ -10,9 +10,11 @@ const PAIRING_EXPIRY_MS = 5 * 60 * 1000;
 
 interface PairingSectionProps {
   port: number;
+  /** Why pairing is off; null when it is on. */
+  offReason: string | null;
 }
 
-export function PairingSection({ port }: PairingSectionProps): React.ReactElement {
+export function PairingSection({ port, offReason }: PairingSectionProps): React.ReactElement {
   const [code, setCode] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [remaining, setRemaining] = useState(0);
@@ -67,10 +69,12 @@ export function PairingSection({ port }: PairingSectionProps): React.ReactElemen
     <div data-testid="settings-remote-access-pairing-section" className="flex flex-col gap-3">
       <div>
         <Label className="text-xs font-medium text-muted-foreground">Mobile Pairing</Label>
-        <p className="text-xs text-muted-foreground mt-0.5">Generate a code to pair a mobile device.</p>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          {offReason ?? 'Generate a code to pair a mobile device.'}
+        </p>
       </div>
 
-      {code ? (
+      {code && offReason === null ? (
         <PairingCodeDisplay
           code={code}
           minutes={minutes}
@@ -79,7 +83,12 @@ export function PairingSection({ port }: PairingSectionProps): React.ReactElemen
           onGenerate={handleGenerate}
         />
       ) : (
-        <Button size="sm" data-testid="pairing-generate-code" onClick={handleGenerate} disabled={generating}>
+        <Button
+          size="sm"
+          data-testid="pairing-generate-code"
+          onClick={handleGenerate}
+          disabled={generating || offReason !== null}
+        >
           {generating ? (
             <span className="flex items-center gap-1.5">
               <RotateCw className="animate-spin" />

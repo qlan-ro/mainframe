@@ -44,6 +44,12 @@ it('titles its sections but not itself, since the settings surface owns the titl
   ]);
 });
 
+it('gives every General choice a line of help', () => {
+  for (const choice of [...screen.getAllByRole('radiogroup'), ...screen.getAllByRole('switch')]) {
+    expect(choice).toHaveAccessibleDescription(/\w+ .*\.$/);
+  }
+});
+
 it.each([
   ['Mode', 'Light', 'Dark', () => useTheme.getState().mode, 'dark'],
   ['UI Size', 'Normal', 'Large', () => useTheme.getState().uiScale, 'large'],
