@@ -31,7 +31,7 @@ import { SvgViewer } from '../SvgViewer';
 const render = (ui: ReactElement) => rtlRender(ui, { wrapper: TooltipProvider });
 const footer = () => screen.getByTestId('viewer-shell').lastElementChild;
 // Radix tabs activate on mouse-down, not click.
-const choose = (testId: string) => fireEvent.mouseDown(screen.getByTestId(testId));
+const choose = (testId: string) => fireEvent.click(screen.getByTestId(testId));
 
 beforeEach(() => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:file');
@@ -87,7 +87,7 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>';
   render(<SvgViewer content={svg} path="/a/icon.svg" />);
   const [preview, source] = ['preview', 'source'].map((mode) => screen.getByTestId(`viewer-svg-${mode}-toggle`));
-  const selected = () => [preview, source].map((tab) => tab!.getAttribute('aria-selected'));
+  const selected = () => [preview, source].map((tab) => tab!.getAttribute('aria-checked'));
   const image = () => screen.queryByAltText('SVG preview');
 
   expect([preview, source].map((tab) => tab!.textContent)).toEqual(['Preview', 'Source']);

@@ -12,7 +12,7 @@ import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
 import { useFileTabNotes } from './inline-comments/use-file-notes';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
-import { Segmented } from '@/features/viewers/Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { splitMarkdownStatus } from '@/features/viewers/viewer-status';
 
 type Mode = 'edit' | 'preview';
@@ -47,8 +47,9 @@ export function MarkdownEditorTab({ value, path, onChange, onSave, readOnly = fa
   // in the header row, not as a separate sub-bar.
   const toggle = (
     <Segmented
+      size="sm"
       value={mode}
-      onChange={(id) => setMode(id as Mode)}
+      onChange={setMode}
       options={[
         { id: 'preview', label: 'Preview', testId: 'markdown-mode-preview' },
         { id: 'edit', label: 'Source', testId: 'markdown-mode-edit' },

@@ -305,16 +305,15 @@ test.describe('§editor', () => {
     await page.getByTestId('file-tree-row-notes.md').click();
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
 
-    // `Segmented` is the Radix Tabs recipe now (features/viewers/Segmented.tsx), so the
-    // selected segment is marked by `data-state="active"` instead of `aria-pressed`.
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'inactive');
+    // `Segmented` is a radio group: `aria-checked` marks the chosen option.
+    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('markdown-preview')).toContainText('Notes');
     await expect(page.getByTestId('editor-code')).toHaveCount(0);
 
     await page.getByTestId('markdown-mode-edit').click();
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('data-state', 'inactive');
+    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('editor-code')).toBeVisible();
   });
 
@@ -325,7 +324,7 @@ test.describe('§editor', () => {
   test('edits typed in Source mode reflect back in Preview mode', async () => {
     const { page } = app;
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'active');
+    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'true');
 
     await page.getByTestId('editor-code').click();
     await page.keyboard.press('ControlOrMeta+End'); // cursorDocEnd — deterministic anchor
