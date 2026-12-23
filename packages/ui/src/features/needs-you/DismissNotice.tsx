@@ -13,7 +13,7 @@ export function DismissNotice({ item, name }: { item: NoticeItem; name: string }
         variant="ghost"
         size="icon-xs"
         aria-label={`Dismiss ${name}`}
-        data-testid={`needs-you-${item.kind}-${item.id}-dismiss`}
+        data-testid={`news-${item.kind}-${item.id}-dismiss`}
         onClick={() => profileId && markNoticeRead(profileId, item.notice)}
       >
         <X />

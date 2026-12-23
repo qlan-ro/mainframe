@@ -1,10 +1,10 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import type { ReactNode } from 'react';
 import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
 import { RequestTitle } from '../credentials/RequestTitle';
 import type { IncomingOffer } from '../session-moves/offers';
 import { botChatTitle } from '../shared-bots/listed-chats';
 import type { NeedsYouItem } from './needs-you';
-import { describeNotice, isNotice } from './notices';
 
 export interface Names {
   /** A project on the active worker. */
@@ -25,7 +25,6 @@ const offerAsk = ({ offer, from }: IncomingOffer) =>
   offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
 
 export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
-  if (isNotice(item)) return describeNotice(item);
   switch (item.kind) {
     case 'session': {
       const { session, elsewhere } = item;
@@ -33,7 +32,9 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
       const project = elsewhere ? elsewhere.project : names.local(projectId);
       return {
         title: session.title || 'Untitled session',
-        ask: elsewhere ? `Waiting for you on ${names.worker(elsewhere.workerId)}` : 'Waiting for your answer',
+        ask: elsewhere
+          ? `Waiting for you on ${workerInSentence(names.worker(elsewhere.workerId))}`
+          : 'Waiting for your answer',
         project: noProject ? 'No project' : project,
       };
     }

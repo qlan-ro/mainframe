@@ -25,6 +25,7 @@ vi.mock('../../project-workers/use-workspaces', () => ({ useGranted: () => undef
 vi.mock('../../daemon/use-daemon-registry', () => ({
   useRemoteDaemons: () => fake.paired,
   peekRemoteDaemons: () => fake.paired,
+  remoteDaemonsLoaded: () => true,
   daemonTarget: async (id: string) => ({ id, kind: 'remote', label: id, baseUrl: `http://${id}`, token: 't' }),
 }));
 vi.mock('../../chat/runtime/chat-extras', () => ({

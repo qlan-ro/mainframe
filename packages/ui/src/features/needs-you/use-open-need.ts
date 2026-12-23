@@ -1,3 +1,4 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
 import { useAui } from '@assistant-ui/react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
@@ -14,7 +15,6 @@ import { onlineSession, sessionRef } from '../sessions/runtime/worker-sessions';
 import { useOpenWorkerSession } from '../sessions/sidebar/use-open-worker-session';
 import { openBotChat } from '../shared-bots/listed-chats';
 import type { NeedsYouItem } from './needs-you';
-import { useOpenNotice } from './use-open-notice';
 import { useOpenProposal } from './use-open-proposal';
 
 function openRun(runId: string) {
@@ -32,7 +32,9 @@ function useOpenChatOn() {
     if (workerId === getActiveDaemon().id) return void aui.threads.switchToThread(chatId);
     const session = onlineSession(workerId, chatId);
     if (session) return openElsewhere(session);
-    mfToast.error('Couldn’t open session', { description: `It isn’t listed on ${workerLabel(workerId)} right now.` });
+    mfToast.error('Couldn’t open session', {
+      description: `It isn’t listed on ${workerInSentence(workerLabel(workerId))} right now.`,
+    });
   };
 }
 
@@ -45,7 +47,6 @@ export function useOpenNeed() {
   const openElsewhere = useOpenWorkerSession();
   const openChatOn = useOpenChatOn();
   const openSettings = useProjectSettings((s) => s.open);
-  const openNotice = useOpenNotice();
   const openProposal = useOpenProposal();
   return (item: NeedsYouItem) => {
     switch (item.kind) {
@@ -60,11 +61,6 @@ export function useOpenNeed() {
         return openProposal(item.home);
       case 'credential':
         return void reviewRequest(item.id);
-      case 'shared':
-      case 'published':
-        return void openNotice(item);
-      case 'ended':
-        return;
       case 'review': {
         const { artifactId, version } = item.review;
         return void openArtifact({ shared: item.library.project, initialVersion: { artifactId, version } });

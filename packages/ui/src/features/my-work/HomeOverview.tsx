@@ -6,8 +6,10 @@ import { useSharedWork } from '../cloud/workspace';
 import { assignedIssues } from '../needs-you/needs-you';
 import { useTranscriptCovered } from '../chat/thread/transcript-cover';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
+import { NewsSection } from '../needs-you/NewsSection';
 import { useNeedsYouOnScreen } from '../needs-you/on-screen';
 import { useNeedsYou } from '../needs-you/use-needs-you';
+import { useNews } from '../needs-you/use-news';
 import { artifactEntries } from '../projects/page/artifact-entries';
 import { ArtifactsSection } from '../projects/page/ArtifactsSection';
 import { useOwnDrafts } from '../projects/page/drafts';
@@ -84,16 +86,18 @@ function RecentArtifacts() {
   );
 }
 
-/** Home: what waits for this person, their day, and the latest artifacts of every project. */
+/** Home: what waits for this person, the news from teammates, their day, and the latest artifacts of every project. */
 export function HomeOverview({ conversation }: { conversation: string }) {
   const accountId = useNotesOwner();
   useNeedsYouOnScreen(useTranscriptCovered());
   const needs = useNeedsYou().filter(
     (item) => item.kind !== 'session' || (item.session.remoteId ?? item.session.id) !== conversation,
   );
+  const news = useNews();
   return (
     <OverviewPage label="Home" testId="home-overview">
       {needs.length > 0 && <NeedsYouSection title="Needs you" items={needs} acrossProjects />}
+      <NewsSection items={news} acrossProjects />
       <Plan key={JSON.stringify(accountId)} accountId={accountId} />
       <RecentArtifacts />
       <SharedProjects />

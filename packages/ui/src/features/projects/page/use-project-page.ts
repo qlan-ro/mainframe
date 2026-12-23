@@ -5,6 +5,7 @@ import { useProjectShares } from '../../branch-view/shares';
 import { hasLocalBinding, refreshCloud, type useSharedWork } from '../../cloud/workspace';
 import { neededIn } from '../../needs-you/needs-you';
 import { useNeedsYou } from '../../needs-you/use-needs-you';
+import { useNews } from '../../needs-you/use-news';
 import { useRunProject } from '../../needs-you/use-run-project';
 import { useSentInvitations } from '../../needs-you/use-sent-invitations';
 import { useThreadItems } from '../../sessions/runtime/use-thread-items';
@@ -66,6 +67,7 @@ export function useProjectPage(projectId: string, work: Work, directory: BotDire
   const project = work?.project;
   const issues = work?.snapshot?.issues.filter((i) => i.projectId === project?.id);
   const needs = useProjectNeeds(projectId, work, conversation);
+  const news = useNews().filter((n) => n.kind !== 'ended' && n.project.id === project?.id);
   const sessions = useProjectSessions(projectId, directory);
   const artifacts = useProjectLibrary(projectId, work);
   const todos = useProjectTodos(projectId);
@@ -89,5 +91,5 @@ export function useProjectPage(projectId: string, work: Work, directory: BotDire
   });
   const sharing = useProjectShares(shareScope(projectId, work));
   const activity = projectActivity({ sessions, project, issues, comments, library, sharing });
-  return { needs, todos: withShared(todos), issues, artifacts: withShared(artifacts), activity };
+  return { needs, news, todos: withShared(todos), issues, artifacts: withShared(artifacts), activity };
 }

@@ -12,7 +12,6 @@ import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
 import { needsYou, waitingElsewhere, type NeedsYouItem } from './needs-you';
-import { useNoticeItems } from './use-notice-items';
 
 /** What waits for this person: in every project of this worker, in every shared one, in sessions on other workers and with shared bots. */
 export function useNeedsYou(): NeedsYouItem[] {
@@ -26,7 +25,6 @@ export function useNeedsYou(): NeedsYouItem[] {
   const botChats = useWaitingBotChats();
   const proposals = usePendingProposals();
   const credentials = useWaitingRequests();
-  const notices = useNoticeItems(work?.account, projects, libraries);
   // Only a draft taken from a shared project can fall behind it.
   const { drafts } = useOwnDrafts(projects.flatMap((p) => (work && boundProject(work.account, p)) ?? []));
   const sessions = useMemo(() => listedThreadItemsToSessionItems(threads), [threads]);
@@ -43,7 +41,6 @@ export function useNeedsYou(): NeedsYouItem[] {
     handOffs,
     proposals,
     credentials,
-    notices,
     drafts,
   });
 }
