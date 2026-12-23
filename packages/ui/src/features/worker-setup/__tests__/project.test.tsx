@@ -170,15 +170,15 @@ it.each([
 });
 
 it.each([
-  ['the project has all the workers it may have', 429, 'worker_limit'],
-  ['the project is out of storage', 413, 'project_records_full'],
-])('passes on what Cloud says to do when %s', async (_name, status, code) => {
+  ['the project has all the workers it may have', 429, 'worker_limit', 'Remove one before you add another.'],
+  ['the project is out of storage', 413, 'project_records_full', 'Delete some shared work first.'],
+])('says what to do when %s', async (_name, status, code, message) => {
   fakeServer();
   const cloud = await begin();
-  const error = 'Retire a worker before adding another.';
+  const error = 'Delete some shared work first.';
   cloud.state.answer[WORKERS] = () => ({ status, body: { code, error } });
   await registerPrepared(renderWizard({ projectId: 'studio' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(error);
+  expect(await screen.findByRole('alert')).toHaveTextContent(message);
 });
 
 it.each([

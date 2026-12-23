@@ -4,6 +4,7 @@ import { createCloudApi, type CloudProject, type CloudTransport } from '@qlan-ro
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
 import { useKnownCloud } from '../cloud/known';
+import { LoadError } from '../settings/panes/shared/LoadState';
 import { TabAction } from '../projects/settings/tab-action';
 import { useRegisteredCount } from '../worker-setup/run-setup';
 import { useUnfinishedSetups } from '../worker-setup/setups';
@@ -84,19 +85,6 @@ function Intro({ project, empty }: { project: CloudProject; empty: boolean }) {
   );
 }
 
-function LoadError({ view, refresh }: { view: WorkerView & { kind: 'error' }; refresh: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <p role="alert" className="text-sm text-fail">
-        {view.message}
-      </p>
-      <Button type="button" size="xs" variant="outline" onClick={refresh} data-testid="project-workers-refresh">
-        {view.changed ? 'Refresh' : 'Retry'}
-      </Button>
-    </div>
-  );
-}
-
 export function ProjectWorkers(props: ProjectWorkersProps) {
   const { project } = props;
   const { api, view, refresh, update } = useWorkers(props);
@@ -110,7 +98,9 @@ export function ProjectWorkers(props: ProjectWorkersProps) {
           Loading workers…
         </p>
       )}
-      {view?.kind === 'error' && <LoadError view={view} refresh={refresh} />}
+      {view?.kind === 'error' && (
+        <LoadError message={view.message} onRetry={refresh} testId="project-workers-refresh" />
+      )}
       {view?.kind === 'ready' && (
         <>
           {owner && <AddWorker projectId={project.id} />}

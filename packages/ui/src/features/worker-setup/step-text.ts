@@ -57,12 +57,14 @@ const REGISTER: Record<WorkerFailure, string> = {
   uncertain: 'Couldn’t confirm registration. Retry to finish it. It can’t be registered twice.',
 };
 
+const TOO_MANY = 'This project has as many workers as it can have. Remove one before you add another.';
+
 /** Cloud names the limit and the way out of it, which none of the texts above can. */
-const reachedLimit = (error: unknown): error is CloudError =>
-  error instanceof CloudError && (error.status === 413 || error.code === 'worker_limit');
+const reachedLimit = (error: unknown): error is CloudError => error instanceof CloudError && error.status === 413;
 
 export function stepError(step: SetupStep, error: unknown): string {
   if (error instanceof SetupError) return error.message;
+  if (error instanceof CloudError && error.code === 'worker_limit') return TOO_MANY;
   if (step === 'register' && reachedLimit(error)) return error.message;
   return step === 'register' ? REGISTER[workerFailure(error)] : nativeMessage(error, FALLBACK[step]);
 }

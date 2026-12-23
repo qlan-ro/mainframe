@@ -30,14 +30,44 @@ interface RowProps {
   manage?: { access: () => void; remove: () => void };
 }
 
+type MenuProps = Pick<RowProps, 'worker' | 'manage'> & { busy: boolean; check: () => void };
+
+function WorkerMenu({ worker, manage, busy, check }: MenuProps) {
+  return (
+    <RowMenu label={`Manage ${worker.name}`} testId={`project-workers-menu-${worker.id}`}>
+      {manage && (
+        <DropdownMenuItem data-testid={`project-workers-access-${worker.id}`} onSelect={manage.access}>
+          <UsersIcon />
+          Access…
+        </DropdownMenuItem>
+      )}
+      {worker.workspaceId && (
+        <DropdownMenuItem data-testid={`project-workers-check-${worker.id}`} disabled={busy} onSelect={check}>
+          <ActivityIcon />
+          Check connection
+        </DropdownMenuItem>
+      )}
+      {manage && (
+        <DropdownMenuItem
+          variant="destructive"
+          data-testid={`project-workers-retire-${worker.id}`}
+          onSelect={manage.remove}
+        >
+          <UnplugIcon />
+          Remove from project…
+        </DropdownMenuItem>
+      )}
+    </RowMenu>
+  );
+}
+
 export function WorkerRow({ api, worker, who, manage }: RowProps) {
   const { result, check } = useWorkerCheck(api, worker, manage ? OWNER_UNREACHABLE : MEMBER_UNREACHABLE);
   const { state, detail, problem } = result;
-  const id = worker.id;
   return (
     <SettingRow
       label={worker.name}
-      testId={`project-workers-row-${id}`}
+      testId={`project-workers-row-${worker.id}`}
       description={
         <>
           {who}
@@ -49,34 +79,7 @@ export function WorkerRow({ api, worker, who, manage }: RowProps) {
     >
       <span className={quiet}>{STATUS[state]}</span>
       {(manage || worker.workspaceId) && (
-        <RowMenu label={`Manage ${worker.name}`} testId={`project-workers-menu-${id}`}>
-          {manage && (
-            <DropdownMenuItem data-testid={`project-workers-access-${id}`} onSelect={manage.access}>
-              <UsersIcon />
-              Access…
-            </DropdownMenuItem>
-          )}
-          {worker.workspaceId && (
-            <DropdownMenuItem
-              data-testid={`project-workers-check-${id}`}
-              disabled={state === 'checking'}
-              onSelect={check}
-            >
-              <ActivityIcon />
-              Check connection
-            </DropdownMenuItem>
-          )}
-          {manage && (
-            <DropdownMenuItem
-              variant="destructive"
-              data-testid={`project-workers-retire-${id}`}
-              onSelect={manage.remove}
-            >
-              <UnplugIcon />
-              Remove from project…
-            </DropdownMenuItem>
-          )}
-        </RowMenu>
+        <WorkerMenu worker={worker} manage={manage} busy={state === 'checking'} check={check} />
       )}
     </SettingRow>
   );
@@ -114,7 +117,12 @@ export function UnfinishedRow({ setup, remove }: { setup: WorkerSetup; remove?: 
           Discard setup
         </DropdownMenuItem>
         {remove && (
-          <DropdownMenuItem variant="destructive" disabled={running} onSelect={remove}>
+          <DropdownMenuItem
+            variant="destructive"
+            disabled={running}
+            data-testid={`worker-setup-remove-${setup.id}`}
+            onSelect={remove}
+          >
             <UnplugIcon />
             Remove from project…
           </DropdownMenuItem>

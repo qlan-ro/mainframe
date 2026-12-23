@@ -29,6 +29,9 @@ function withSaved(view: WorkerRoster, saved: CloudWorker): WorkerRoster {
   return { ...view, workers: workers.filter((worker) => !worker.retiredAt) };
 }
 
+const unlisted = (setups: readonly WorkerSetup[], workers: CloudWorker[]) =>
+  setups.filter((setup) => !workers.some((worker) => worker.id === setup.cloudWorker?.id));
+
 /** One row per worker, in the row style of the Members tab. A setup that isn't finished shares its worker's row. */
 export function WorkerList({ api, view, owner, membershipId, setups, onUpdate }: WorkerListProps) {
   const { workers, members } = view;
@@ -37,7 +40,6 @@ export function WorkerList({ api, view, owner, membershipId, setups, onUpdate }:
   const open = workers.find((worker) => worker.id === accessId);
   const manages = (worker: CloudWorker) => owner && worker.grantedMembershipIds !== undefined;
   const remove = (worker: CloudWorker) => () => ask({ worker, requestId: createRequestId(), kind: 'retire' });
-  const unlisted = setups.filter((setup) => !workers.some((worker) => worker.id === setup.cloudWorker?.id));
   return (
     <SettingGroup title="Project workers">
       {workers.map((worker) => {
@@ -54,7 +56,7 @@ export function WorkerList({ api, view, owner, membershipId, setups, onUpdate }:
           />
         );
       })}
-      {unlisted.map((setup) => (
+      {unlisted(setups, workers).map((setup) => (
         <UnfinishedRow key={setup.id} setup={setup} />
       ))}
       {open && (

@@ -80,7 +80,7 @@ function PreparedServer({ draft, edit }: Fields) {
         <p id="worker-setup-audience" className="text-meta text-muted-foreground">
           {draft.projectWide
             ? 'Each member gets a private workspace. Runs use the worker’s provider accounts.'
-            : 'Only you can run work here until you grant access in project settings.'}
+            : 'Only you can run work here until you allow others in the Workers tab.'}
         </p>
       </div>
     </>

@@ -4,7 +4,7 @@ import { transientCloudFailure } from '../cloud/transient';
 
 export type WorkerSource = { api: CloudWorkersApi; members: () => Promise<CloudMember[]> };
 export type WorkerRoster = { kind: 'ready'; workers: CloudWorker[]; members: CloudMember[] };
-export type WorkerView = WorkerRoster | { kind: 'error'; message: string; changed?: boolean };
+export type WorkerView = WorkerRoster | { kind: 'error'; message: string };
 export type WorkerChange = { worker: CloudWorker; requestId: string } & (
   { kind: 'retire' } | { kind: 'grant' | 'revoke'; member: CloudMember }
 );
@@ -53,6 +53,9 @@ export function workerChangeError(error: unknown): (WorkerView & { kind: 'error'
     return { kind: 'error', message: 'You no longer have permission to manage project workers.' };
   }
   if (failure === 'changed') {
-    return { kind: 'error', changed: true, message: 'Worker access changed. Refresh and review the change again.' };
+    return {
+      kind: 'error',
+      message: 'This worker changed in the meantime. Retry to see the current list, then make your change again.',
+    };
   }
 }

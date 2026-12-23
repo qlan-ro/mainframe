@@ -112,7 +112,7 @@ async function checkProject(setup: WorkerSetup) {
   const origin = workspaceOrigin(setup.cloudWorker!.workspaceId);
   const { api } = await ownedProject(setup.project!);
   const worker = await api.get(setup.cloudWorker!.id);
-  if (worker.retiredAt) throw new SetupError(setupName(setup) + ' was retired. Discard this setup.');
+  if (worker.retiredAt) throw new SetupError(setupName(setup) + ' was removed from the project. Discard this setup.');
   const ticket = await obtain(api, worker);
   try {
     const installed = await installedAdapters(origin, ticket.ticket).catch(() => {

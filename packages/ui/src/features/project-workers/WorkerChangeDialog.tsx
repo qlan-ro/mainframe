@@ -53,7 +53,7 @@ export function WorkerChangeDialog(props: WorkerChangeDialogProps) {
   function close(open: boolean) {
     if (open || busy) return;
     if (error) {
-      onInvalidated({ kind: 'error', changed: true, message: 'Refresh to check whether the worker change was saved.' });
+      onInvalidated({ kind: 'error', message: 'It isn’t clear whether the change was saved. Retry to check.' });
     } else {
       onClose();
     }
