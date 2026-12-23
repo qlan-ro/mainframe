@@ -66,7 +66,7 @@ async fn private_context_reaches_one_provider_turn_and_nothing_else() {
         "{sent}"
     );
 
-    let shown = serde_json::to_string(&manager.get_messages(&home).await).unwrap();
+    let shown = serde_json::to_string(&*manager.get_messages(&home).await).unwrap();
     for private in ["metric", "navy", "Northwind", "American"] {
         assert!(!shown.contains(private), "{private}: {shown}");
     }
@@ -140,7 +140,7 @@ async fn a_referenced_file_reaches_one_turn_and_never_the_transcript() {
             && sent.ends_with("</mainframe-private-reference>\n\nWhere is the typo?"),
         "{sent}"
     );
-    let shown = serde_json::to_string(&manager.get_messages(&home).await).unwrap();
+    let shown = serde_json::to_string(&*manager.get_messages(&home).await).unwrap();
     assert!(
         !shown.contains("Lauch") && shown.contains("Where is the typo?"),
         "{shown}"
@@ -178,7 +178,7 @@ async fn a_private_consult_sends_only_the_selected_file_with_its_question() {
     );
     assert!(sent.trim_end().ends_with("Review it"), "{sent}");
     let manager = &bots.client.ctx.chat.chat_manager;
-    let shown = serde_json::to_string(&manager.get_messages(&chat).await).unwrap();
+    let shown = serde_json::to_string(&*manager.get_messages(&chat).await).unwrap();
     assert!(!shown.contains("Lauch"), "{shown}");
     let listed = format!("GET {}/consults?homeChatId={home}", bots.base);
     let consults = serde_json::to_string(&bots.client.data(&listed, "").await).unwrap();
