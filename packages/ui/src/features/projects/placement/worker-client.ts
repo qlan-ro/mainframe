@@ -2,6 +2,7 @@
  * Requests to one of this person's workers without switching to it, through
  * the pairing it already has. Nothing here pairs, signs in or falls back.
  */
+import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
@@ -125,6 +126,8 @@ export interface WorkerApi {
     edit(projectId: string, draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
     markPublished(projectId: string, draftId: string, input: MarkArtifactPublishedInput): Promise<ArtifactDraft>;
   };
+  /** Other people's devices that can open what that worker shares. */
+  trustedDevices(): Promise<TrustedPeer[]>;
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
 }
@@ -169,6 +172,8 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       edit: (projectId, draftId, input) => call(artifacts.editArtifactDraft(projectId, draftId, input)),
       markPublished: (projectId, draftId, input) => call(artifacts.markArtifactPublished(projectId, draftId, input)),
     },
+    trustedDevices: () =>
+      call(createRelayDevice((path) => http.request('GET', `${http.apiBase()}/api/relay/${path}`)).trusted()),
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
   };
 }
