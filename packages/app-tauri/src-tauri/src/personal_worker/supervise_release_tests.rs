@@ -1,4 +1,4 @@
-//! Which release a start runs once nothing is running.
+//! Which release a start runs once nothing is running, and what its service survives.
 
 use super::*;
 
@@ -26,4 +26,17 @@ fn an_older_app_starts_nothing_once_the_newer_release_is_gone() {
     server.release("2.6.0");
     server.start("no", "no", "2.6.0");
     assert_eq!(server.release_of("daemon"), "2.6.0");
+}
+
+#[test]
+fn a_build_killed_for_memory_does_not_stop_the_service() {
+    let server = Server::new();
+    server.start("yes", "yes", "2.4.0");
+    for name in ["daemon", "gateway"] {
+        let unit = format!(".config/systemd/user/mainframe-project-worker-{ID}-{name}.service");
+        let unit = std::fs::read_to_string(server.home.0.join(unit)).unwrap();
+        let (_, service) = unit.split_once("[Service]").unwrap();
+        let (service, _) = service.split_once("[Install]").unwrap();
+        assert!(service.contains("\nOOMPolicy=continue\n"), "{unit}");
+    }
 }
