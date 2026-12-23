@@ -4,7 +4,6 @@
  * the other views (`SidebarHeader` + `text-base font-semibold` title), rows
  * like `TaskSidebarRow`/`AutomationSidebarRow`, the selected row
  * `bg-sidebar-selection`. "Providers" expands into one sub-row per adapter.
- * Settings has no project scope, so there is no `SidebarScopeStrip` here.
  */
 import { cn } from '@/lib/utils';
 import { useAdapters } from '@/store/adapters';

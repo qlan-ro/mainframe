@@ -1,19 +1,19 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { Cloud } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
-import type { CloudProject, CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
-import { MyWork } from '../my-work/MyWork';
-import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
-import { useOpenBot } from '../projects/bot-directory';
+import { useProjectsStore } from '@/store/projects';
 import { ProjectIssues, TeamSettings } from '../cloud-team';
 import { useWaitingDevices } from '../device-trust';
-import type { Account } from './account';
+import { OverviewRow } from '../projects/page/OverviewRow';
+import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { JoinProject } from './JoinProject';
 import { rememberProject } from './known';
 import { SavedNotice } from './SavedNotice';
 import { useVisitSharedProject } from './use-visit-shared-project';
-import { useCloudView } from './view';
+import { useCloudView, type CloudView } from './view';
 import { dismissIssue, bindLocalProject, boundProject, hasBinding, refreshCloud, useSharedWork } from './workspace';
 import { CloudSignIn } from './CloudAccess';
 
@@ -91,9 +91,24 @@ function AccessEnded() {
   );
 }
 
-export function SharedIssues({ localId }: { localId: string }) {
+export interface SharedIssueList {
+  project: CloudProject;
+  issues: CloudIssue[];
+  members: CloudMember[];
+  open: (issueId: string) => void;
+  create: () => void;
+}
+
+/** Hands a shared project's issues to the list on the page, and holds the dialogs they open in. */
+export function SharedIssues({
+  localId,
+  children,
+}: {
+  localId: string;
+  children: (shared?: SharedIssueList) => ReactNode;
+}) {
   const work = useSharedWork(localId);
-  if (!work?.project || !work.snapshot) return null;
+  if (!work?.project || !work.snapshot) return children();
   const project = work.project;
   const issues = work.snapshot.issues.filter((i) => i.projectId === project.id);
   return (
@@ -104,91 +119,60 @@ export function SharedIssues({ localId }: { localId: string }) {
       openIssueId={work.openIssue}
       onIssueClose={dismissIssue}
       onChanged={() => void refreshCloud()}
-    />
-  );
-}
-
-function assignments(snapshot?: CloudWorkspace) {
-  return (
-    snapshot?.projects.flatMap((project) =>
-      snapshot.issues
-        .filter((i) => i.projectId === project.id && i.assigneeId === project.membershipId && i.status !== 'done')
-        .map((i) => ({
-          id: i.id,
-          projectId: i.projectId,
-          projectName: project.name,
-          title: i.title,
-          status: i.status,
-        })),
-    ) ?? []
-  );
-}
-
-export function PersonalWork({ children }: { children: ReactNode }) {
-  const visit = useVisitSharedProject();
-  const work = useSharedWork();
-  const home = useOpenBot();
-  const items = assignments(work?.snapshot);
-  function open(id: string) {
-    const item = items.find((a) => a.id === id);
-    const project = work?.snapshot?.projects.find((p) => p.id === item?.projectId);
-    if (work && project) void visit(work.account, project, id);
-  }
-  return (
-    <MyWork
-      accountId={work?.account.profile.id ?? null}
-      assignments={items}
-      openAssignment={open}
-      inbox={<SharedInbox visit={visit} openLocal={(id) => void home(id)} />}
     >
-      {children}
-    </MyWork>
+      {(list) => children({ project, issues, ...list })}
+    </ProjectIssues>
   );
 }
 
-interface SharedInboxProps {
-  visit: (account: Account, project: CloudProject) => Promise<void>;
-  openLocal: (id: string) => void;
+function unopenedState(view: CloudView) {
+  if (view.state !== 'saved') return 'Not opened on this worker yet';
+  return view.reason === 'expired' ? 'Sign in again to open it' : 'Opens when Mainframe Cloud is reachable';
 }
 
-function SharedInbox({ visit, openLocal }: SharedInboxProps) {
+function sharedProjectsNote(view: CloudView, some: boolean) {
+  if (view.state === 'loading') return 'Loading shared projects…';
+  if (view.state === 'failed') return 'Couldn’t load your shared projects.';
+  if (some) return 'Your shared projects are in the sidebar.';
+  return 'When someone invites you to a project, they send you a link to join it.';
+}
+
+/** Shared projects this worker has no page for yet, and the way into another. Once opened, they are in the sidebar. */
+export function SharedProjects() {
   const view = useCloudView();
-  if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
-  const known = view.state === 'signed-out' ? null : view.known;
+  const visit = useVisitSharedProject();
+  const local = useProjectsStore((s) => s.projects);
+  const known = 'known' in view ? view.known : undefined;
+  const shared = known?.projects ?? [];
+  const unopened = shared.filter((p) => !local.some(({ id }) => known && id === boundProject(known, p)));
+  const account = view.state === 'live' ? view.account : undefined;
   return (
-    <div className="mb-4 grid grid-cols-1 gap-2">
-      {view.state === 'saved' && <SavedNotice reason={view.reason} savedAt={view.known.savedAt} />}
-      {!!known?.projects.length && <h3 className="mt-1 text-sm font-medium">Shared projects</h3>}
-      {known?.projects.map((project) => {
-        const localId = boundProject(known, project);
-        return (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="justify-start"
-            data-testid={`shared-home-${project.id}`}
+    <OverviewSection
+      title="Shared projects"
+      testId="shared-projects"
+      action={
+        <JoinProject
+          disabled={view.state === 'saved' && view.reason === 'offline'}
+          onJoined={(joiner, project) => {
+            void refreshCloud();
+            void visit(joiner, project);
+          }}
+        />
+      }
+    >
+      {unopened.length === 0 && <OverviewNote>{sharedProjectsNote(view, shared.length > 0)}</OverviewNote>}
+      <OverviewList label="Shared projects" testId="shared-projects" items={unopened}>
+        {(project) => (
+          <OverviewRow
             key={project.membershipId}
-            disabled={view.state !== 'live' && !localId}
-            onClick={() => {
-              if (view.state === 'live') void visit(view.account, project);
-              else if (localId) openLocal(localId);
-            }}
-          >
-            <Cloud />
-            <span className="truncate">{project.name}</span>
-            {view.state !== 'live' && !localId && (
-              <span className="shrink-0 font-normal text-muted-foreground">Not opened on this worker yet</span>
-            )}
-          </Button>
-        );
-      })}
-      <JoinProject
-        disabled={view.state === 'saved' && view.reason === 'offline'}
-        onJoined={(account, project) => {
-          void refreshCloud();
-          void visit(account, project);
-        }}
-      />
-    </div>
+            testId={`shared-home-${project.id}`}
+            icon={<Cloud aria-hidden />}
+            title={project.name}
+            lanes={[{ id: 'state', text: unopenedState(view), className: '' }]}
+            onOpen={account && (() => void visit(account, project))}
+          />
+        )}
+      </OverviewList>
+    </OverviewSection>
   );
 }

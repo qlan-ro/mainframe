@@ -1,7 +1,8 @@
 /** The chat header: what it calls the open conversation, and which controls come with it. */
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { BotDirectory } from '@qlan-ro/mainframe-types';
 
 const active = vi.hoisted(() => ({ identity: {} as object, titles: {} as Record<string, string> }));
@@ -18,9 +19,12 @@ vi.mock('@/features/session-actions/SessionActions', () => ({
 
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { followShare, stopFollowing } from '@/features/branch-view/navigation';
 import { useKnownCloud, type KnownCloud } from '@/features/cloud/known';
 import { useDirectory } from '@/features/projects/bot-listings';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
+import { SharedSessionView } from '@/features/shared-sessions';
+import { makeFrame, makeShare } from '@/features/shared-sessions/__tests__/fixtures';
 import { useOverlaysStore } from '@/store/overlays';
 import { ChatColumnHeader } from '../ChatColumnHeader';
 
@@ -40,13 +44,16 @@ beforeEach(() => {
   });
 });
 
-const show = (identity: object) => {
+afterEach(() => stopFollowing());
+
+const show = (identity: object, column?: ReactNode) => {
   active.identity = { noProject: false, ...identity };
   const onOpenChange = vi.fn();
   render(
     <TooltipProvider>
       <SidebarProvider open onOpenChange={onOpenChange}>
         <ChatColumnHeader />
+        {column}
       </SidebarProvider>
     </TooltipProvider>,
   );
@@ -73,6 +80,28 @@ it.each<[string, object, string, (RegExp | string)[]]>([
   );
   expect(offered).toEqual(controls);
   expect(screen.getByRole('banner')).toContainElement(screen.getByTestId('session-actions'));
+});
+
+it('names a teammate’s session that has the column, with its own actions, and not the chat behind it', () => {
+  const share = makeShare();
+  const port = {
+    subscribe: (_: unknown, receive: (frame: ReturnType<typeof makeFrame>) => void) => {
+      receive(makeFrame());
+      return () => undefined;
+    },
+    fork: async () => undefined,
+    trust: async () => undefined,
+  };
+  followShare({ localId: 'p', share });
+  show({ chatId: 'fix', projectId: 'p' }, <SharedSessionView port={port} share={share} projectId="p" owner="James" />);
+  const header = screen.getByRole('banner');
+  expect(screen.getAllByRole('button', { name: /^Switch conversation/ })).toEqual([
+    within(header).getByRole('button', { name: 'Switch conversation, now in Northwind / Launch copy' }),
+  ]);
+  expect(header).toHaveTextContent('Shared by James · Read-only');
+  expect(within(header).getByRole('button', { name: 'Fork privately' })).toBeEnabled();
+  expect(screen.queryByTestId('session-actions')).toBeNull();
+  expect(screen.queryByRole('button', { name: DETAILS })).toBeNull();
 });
 
 it('opens search from the name, and hides the sidebar', async () => {

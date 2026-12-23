@@ -4,12 +4,17 @@ import { afterEach, beforeEach, vi } from 'vitest';
 import type { BotDirectory, ProjectBot } from '@qlan-ro/mainframe-types';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useBotMentions } from '@/features/chat/composer/bot-mentions';
+import { TranscriptCover } from '@/features/chat/thread/transcript-cover';
+import { useViewTabs } from '@/store/view-tabs';
+import { PageHeaderTools } from '../page/PageHeaderTools';
 import { BotExchangeSlots } from '@/features/chat/messages/BotExchanges';
 import { resetBotDirectories } from '../bot-directory';
 import { BotWorkspace } from '../BotWorkspace';
 
 const fake = vi.hoisted(() => ({
   chat: 'home',
+  project: 'p',
+  tasks: vi.fn(),
   attached: new Set<string>(),
   open: vi.fn(),
   consults: vi.fn(),
@@ -37,6 +42,13 @@ vi.mock('../../cloud/workspace', async (original) => ({
 vi.mock('@/lib/api/artifacts', () => ({
   listArtifactDrafts: fake.drafts,
 }));
+vi.mock('@/lib/api/todos', async (original) => ({
+  ...(await original<typeof import('@/lib/api/todos')>()),
+  listTodos: fake.tasks,
+}));
+vi.mock('../../sessions/use-active-identity', () => ({
+  useActiveIdentity: () => ({ chatId: fake.chat, projectId: fake.project, noProject: fake.chat.startsWith('scratch') }),
+}));
 vi.mock('@/lib/api/projects', () => ({ getProjectFolders: fake.folders }));
 vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => fake.chat }));
 vi.mock('@/features/chat/view-model/message-data', () => ({ useThreadMessages: () => [] }));
@@ -47,15 +59,12 @@ vi.mock('@/features/chat/runtime/chat-extras', () => ({
     select({
       state: {
         chatId: fake.chat,
-        chatConfig: { id: fake.chat, projectId: 'p', noProject: fake.chat.startsWith('scratch') },
+        chatConfig: { id: fake.chat, projectId: fake.project, noProject: fake.chat.startsWith('scratch') },
       },
     }),
 }));
 vi.mock('../../sessions/use-projects', () => ({
-  useProjects: () => ({ projects: [{ id: 'p', name: 'Northwind', path: '/studio/northwind', kind: 'path' }] }),
-}));
-vi.mock('../../sessions/new-thread/use-project-tasks', () => ({
-  useProjectTasks: () => ({ state: 'ready', tasks: [] }),
+  useProjects: () => ({ projects: [{ id: fake.project, name: 'Northwind', path: '/studio/northwind', kind: 'path' }] }),
 }));
 vi.mock('../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
 vi.mock('@assistant-ui/react', async (original) => ({
@@ -134,16 +143,21 @@ function Child() {
 function app() {
   return (
     <DaemonPortProvider port={42231}>
+      <PageHeaderTools />
       <BotWorkspace conversation={fake.chat}>
+        <TranscriptCover />
         <BotExchangeSlots>
           <Child />
         </BotExchangeSlots>
+        <textarea aria-label="Message" />
       </BotWorkspace>
     </DaemonPortProvider>
   );
 }
 beforeEach(() => {
   fake.chat = 'home';
+  fake.project = 'p';
+  fake.tasks.mockResolvedValue([]);
   fake.drafts.mockResolvedValue([{ id: 'draft', projectId: 'p', title: 'Private brief' }]);
   fake.consults.mockResolvedValue([]);
   fake.handoffs.mockResolvedValue([]);
@@ -155,6 +169,7 @@ afterEach(() => {
   vi.resetAllMocks();
   fake.running.clear();
   resetBotDirectories();
+  useViewTabs.setState({ tabs: {} });
 });
 
 export { app, bot, directory, fake };

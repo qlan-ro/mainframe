@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Brain, FolderPlus, X } from 'lucide-react';
 import {
   Dialog,
@@ -69,24 +69,17 @@ function FolderLinks({ folders, change, disabled }: FoldersProps) {
   );
 }
 
-export function CreateProjectDialog({ close }: { close: () => void }) {
-  const [name, setName] = useState('');
-  const [folders, setFolders] = useState<string[]>([]);
+function useCreateProject(close: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const daemon = useCreationWorker(close);
   const port = useDaemonPort();
   const openHome = useOpenBot();
-  function link(paths: string[]) {
-    const added = paths.find((path) => !folders.includes(path));
-    if (added) setName((typed) => (typed.trim() ? typed : folderName(added)));
-    setFolders(paths);
-  }
-  async function submit() {
-    if (!name.trim() || busy) return;
+  async function create(name: string, folders: string[]) {
+    if (!name || busy) return;
     setBusy(true);
     try {
-      const project = await createNamedProject(port, name.trim(), folders);
+      const project = await createNamedProject(port, name, folders);
       if (daemon !== getActiveDaemon().id) return;
       await reloadProjects(port);
       if (daemon !== getActiveDaemon().id) return;
@@ -97,56 +90,67 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
       setBusy(false);
     }
   }
+  return { create, busy, error };
+}
+
+function ProjectForm({ create, busy, error, close }: ReturnType<typeof useCreateProject> & { close: () => void }) {
+  const [name, setName] = useState('');
+  const [folders, setFolders] = useState<string[]>([]);
+  function link(paths: string[]) {
+    const added = paths.find((path) => !folders.includes(path));
+    if (added) setName((typed) => (typed.trim() ? typed : folderName(added)));
+    setFolders(paths);
+  }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void create(name.trim(), folders);
+  }
   return (
-    <Dialog
-      open
-      onOpenChange={(v) => {
-        if (!v && !busy) close();
-      }}
-    >
-      <DialogContent className="sm:max-w-md" showCloseButton={!busy}>
+    <form className="grid gap-4" onSubmit={submit}>
+      <Label className="grid gap-2">
+        Project name
+        <Input
+          autoFocus
+          data-testid="project-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          disabled={busy}
+        />
+      </Label>
+      <FolderLinks folders={folders} change={link} disabled={busy} />
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Brain className="size-4" />
+        Atlas will coordinate this project.
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" data-testid="project-cancel" variant="secondary" disabled={busy} onClick={close}>
+          Cancel
+        </Button>
+        <Button data-testid="project-create" type="submit" disabled={!name.trim() || busy}>
+          {busy ? 'Creating…' : 'Create'}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+export function CreateProjectDialog({ close }: { close: () => void }) {
+  const project = useCreateProject(close);
+  return (
+    <Dialog open onOpenChange={(open) => !open && !project.busy && close()}>
+      <DialogContent className="sm:max-w-md" showCloseButton={!project.busy}>
         <DialogHeader>
           <DialogTitle>Add project</DialogTitle>
           <DialogDescription>
             Type a name, or add a folder to use its name. You can connect more folders later.
           </DialogDescription>
         </DialogHeader>
-        <form
-          className="grid gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-        >
-          <Label className="grid gap-2">
-            Project name
-            <Input
-              autoFocus
-              data-testid="project-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              disabled={busy}
-            />
-          </Label>
-          <FolderLinks folders={folders} change={link} disabled={busy} />
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Brain className="size-4" />
-            Atlas will coordinate this project.
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button type="button" data-testid="project-cancel" variant="secondary" disabled={busy} onClick={close}>
-              Cancel
-            </Button>
-            <Button data-testid="project-create" type="submit" disabled={!name.trim() || busy}>
-              {busy ? 'Creating…' : 'Create'}
-            </Button>
-          </DialogFooter>
-        </form>
+        <ProjectForm {...project} close={close} />
       </DialogContent>
     </Dialog>
   );

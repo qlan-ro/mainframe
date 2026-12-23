@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { Clock, Users } from 'lucide-react';
+import { Hint } from '@/components/ui/hint';
+import { cn } from '@/lib/utils';
+import { relativeTime } from '../relative-time';
+import { TaskProjectBadge } from '../TaskProjectBadge';
+import type { SharedTask } from './use-shared-tasks';
+
+interface Props {
+  task: SharedTask;
+  /** More than one project on the board, so the card says which is its own. */
+  multi: boolean;
+  onOpen: (task: SharedTask) => void;
+}
+
+/** A shared project's task on the board. It opens where the team discusses it. */
+export function SharedTaskCard({ task, multi, onOpen }: Props) {
+  const [dragging, setDragging] = useState(false);
+  const { issue, project, projectId, assignee } = task;
+  const testId = `tasks-shared-${issue.id}`;
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.setData('todo-id', issue.id);
+        setDragging(true);
+      }}
+      onDragEnd={() => setDragging(false)}
+      onClick={() => onOpen(task)}
+      className={cn(
+        'flex shrink-0 cursor-pointer flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card px-[11px] py-[10px] text-left shadow-xs',
+        'transition-colors hover:border-border/80 focus-visible:focus-line',
+        dragging && 'opacity-50',
+      )}
+    >
+      <span className="flex w-full min-w-0 items-start gap-1.5">
+        <Users role="img" aria-label="Shared" className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+        {multi && (
+          <span className="mt-0.5 inline-flex">
+            <TaskProjectBadge project={{ id: projectId, name: project.name }} testId={`${testId}-project`} />
+          </span>
+        )}
+        <span
+          className={cn(
+            'line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-semibold',
+            issue.status === 'done' ? 'text-muted-foreground line-through' : 'text-foreground',
+          )}
+        >
+          {issue.title}
+        </span>
+      </span>
+      <span className="flex w-full min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">{assignee}</span>
+        <Hint label={`Updated ${new Date(issue.updatedAt).toLocaleDateString()}`}>
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
+            <Clock size={12} aria-hidden />
+            {relativeTime(issue.updatedAt)}
+          </span>
+        </Hint>
+      </span>
+    </button>
+  );
+}

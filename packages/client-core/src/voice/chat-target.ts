@@ -2,6 +2,7 @@ import type { PromptSubmission } from '../controller/acp-prompt-submissions';
 import type { ChatThreadState } from '../controller/chat-thread-state';
 import { NotSentError } from '../not-sent-error';
 import { parseAgentText } from '../transcript/markers/agent-message';
+import { userMessageWireId } from '../transcript/view-model/entity-key';
 import { messageMeta, type TranscriptMessageLike } from '../transcript/view-model/transcript-message';
 import type { SendResult, TargetEvent, VoiceReply, VoiceTarget } from './ports';
 
@@ -11,6 +12,7 @@ export const AGENT_ERROR = 'The agent reported an error. It is on screen.';
 const REMOVED = new Set(['removed', 'request_cancel']);
 
 export interface VoiceChatState {
+  /** A user message carries its wire id, the one a send is answered with. */
   readonly messages: readonly TranscriptMessageLike[];
   readonly running: boolean;
   readonly waiting: boolean;
@@ -27,9 +29,13 @@ export interface VoiceChatSource {
   subscribe(listener: () => void): () => void;
 }
 
+/** The transcript lists messages under their container id. */
+const withWireId = (message: TranscriptMessageLike): TranscriptMessageLike =>
+  message.role === 'user' && message.id !== undefined ? { ...message, id: userMessageWireId(message.id) } : message;
+
 export function voiceChatState(state: ChatThreadState): VoiceChatState {
   return {
-    messages: state.messages,
+    messages: state.messages.map(withWireId),
     running: state.runState.type === 'running' || state.runState.type === 'cancelling',
     waiting: Object.keys(state.interactions.permissions).length > 0,
   };

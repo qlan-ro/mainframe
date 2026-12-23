@@ -2,7 +2,7 @@ import { useReplyPlaceholder } from '../conversations/OpenedConversation';
 import { useComposerImages } from './composer/useComposerImages';
 import { ApiRequestError } from '../../lib/api';
 import { UnconfirmedSend } from '../../lib/unconfirmed-send';
-import { memo, useState, useRef, useCallback, useEffect } from 'react';
+import { memo, useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
 import { Alert, View, Keyboard } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,6 +64,8 @@ interface ComposerProps {
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
   onStop?: () => void;
+  /** Offers voice in this conversation. */
+  voice?: { panel: ReactNode; button: ReactNode };
 }
 
 export const Composer = memo(function Composer({
@@ -88,6 +90,7 @@ export const Composer = memo(function Composer({
   isWorking,
   isStopping,
   onStop,
+  voice,
 }: ComposerProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
@@ -208,6 +211,7 @@ export const Composer = memo(function Composer({
               shadowRadius: shared ? 5 : 22,
             }}
           >
+            {voice?.panel}
             {isEditing ? <EditingBanner onCancel={() => onEndEdit?.()} /> : null}
 
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
@@ -264,6 +268,7 @@ export const Composer = memo(function Composer({
               isStopping={isStopping}
               onStop={onStop}
               isSending={sending || saving}
+              voiceButton={voice?.button}
             />
           </View>
         </View>

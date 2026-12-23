@@ -47,7 +47,7 @@ fn seed_project(db: &Connection) {
 fn migration_versions_are_contiguous_from_1() {
     let versions: Vec<i64> = migrations().iter().map(|m| m.version).collect();
     // Remove a number here when the branch that reserved it is merged.
-    let reserved = [76, 77];
+    let reserved = [77];
     let expected: Vec<i64> = (1..=*versions.last().unwrap())
         .filter(|version| !reserved.contains(version))
         .collect();

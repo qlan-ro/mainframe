@@ -55,7 +55,7 @@ export function AdvisorSurface() {
       >
         <p className="text-sm text-muted-foreground">Pick the project to analyze.</p>
         <div className="w-full max-w-sm">
-          <ProjectPickList surface="advisor" projects={projects} filterProjectId={null} onSelect={setProject} />
+          <ProjectPickList surface="advisor" projects={projects} onSelect={setProject} />
         </div>
       </div>
     );

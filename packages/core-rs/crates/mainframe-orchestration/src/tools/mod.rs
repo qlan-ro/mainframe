@@ -10,6 +10,8 @@ use crate::service::OrchestrationService;
 use crate::state::ChatState;
 
 mod artifact_create;
+mod artifact_read;
+mod artifact_update;
 mod capabilities;
 mod chat_interrupt;
 mod chat_launch;
@@ -69,12 +71,14 @@ pub(crate) enum Tool {
     TaskCancel,
     HtmlRender,
     ArtifactCreate,
+    ArtifactRead,
+    ArtifactUpdate,
     HandoffPropose,
     ChatMovePropose,
 }
 
 impl Tool {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 16] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -87,6 +91,8 @@ impl Tool {
         Self::TaskCancel,
         Self::HtmlRender,
         Self::ArtifactCreate,
+        Self::ArtifactRead,
+        Self::ArtifactUpdate,
         Self::HandoffPropose,
         Self::ChatMovePropose,
     ];
@@ -105,6 +111,8 @@ impl Tool {
             Self::TaskCancel => "task_cancel",
             Self::HtmlRender => "html_render",
             Self::ArtifactCreate => "artifact_create",
+            Self::ArtifactRead => "artifact_read",
+            Self::ArtifactUpdate => "artifact_update",
             Self::HandoffPropose => "handoff_propose",
             Self::ChatMovePropose => "chat_move_propose",
         }
@@ -128,6 +136,8 @@ impl Tool {
             Self::TaskCancel => task_status::cancel_definition(),
             Self::HtmlRender => html_render::definition(),
             Self::ArtifactCreate => artifact_create::definition(),
+            Self::ArtifactRead => artifact_read::definition(),
+            Self::ArtifactUpdate => artifact_update::definition(),
             Self::HandoffPropose => handoff_propose::definition(),
             Self::ChatMovePropose => chat_move_propose::definition(),
         }
@@ -152,6 +162,8 @@ impl Tool {
             Self::TaskCancel => task_status::run_cancel(svc, ctx, args).await,
             Self::HtmlRender => html_render::run(svc, ctx, args).await,
             Self::ArtifactCreate => artifact_create::run(svc, ctx, args).await,
+            Self::ArtifactRead => artifact_read::run(svc, ctx, args).await,
+            Self::ArtifactUpdate => artifact_update::run(svc, ctx, args).await,
             Self::HandoffPropose => handoff_propose::run(svc, ctx, args).await,
             Self::ChatMovePropose => chat_move_propose::run(svc, ctx, args).await,
         }
@@ -240,6 +252,7 @@ mod tests {
                     | Tool::ChatRead
                     | Tool::ChatWait
                     | Tool::TaskStatus
+                    | Tool::ArtifactRead
             );
             assert_eq!(tool.definition().read_only, read, "{}", tool.name());
         }

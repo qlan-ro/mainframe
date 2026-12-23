@@ -3,7 +3,7 @@ use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 use std::fs;
 
-async fn project(server: &TestServer) -> (tempfile::TempDir, String) {
+pub(crate) async fn project(server: &TestServer) -> (tempfile::TempDir, String) {
     let dir = tempfile::tempdir().unwrap();
     let id = server.create_project(&dir.path().to_string_lossy()).await;
     (
@@ -12,7 +12,7 @@ async fn project(server: &TestServer) -> (tempfile::TempDir, String) {
     )
 }
 
-async fn data(request: reqwest::RequestBuilder) -> Value {
+pub(crate) async fn data(request: reqwest::RequestBuilder) -> Value {
     let response = request.send().await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let envelope = response.json::<Value>().await.unwrap();
@@ -174,5 +174,6 @@ async fn edit_rolls_back_the_whole_revision_on_invalid_files_or_total_size() {
     assert_eq!(unchanged["files"][0]["contentBase64"], "eA==");
 }
 
+mod manage;
 mod published;
 mod scope;

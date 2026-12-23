@@ -4,17 +4,52 @@ Run Mainframe Cloud as a separate service. Do not mount these routes on worker d
 
 ## Deploy Cloud
 
-Run one `mainframe-cloud` process behind an HTTPS reverse proxy. The process binds to IPv4 loopback. Keep SQLite and its WAL files on persistent storage. Pending device sign-ins and live connections stay in memory, so a restart interrupts them. Issued sessions and project records survive.
+Run one `mainframe-cloud` container behind Traefik. Traefik ends TLS. The files are in [`deploy/cloud`](../../deploy/cloud). The container runs as user 10001 with a read-only root filesystem and keeps everything in the volume `/data`. It publishes no host ports.
 
-| Service variable | What to set |
+Everything Cloud stores is in one SQLite file. Published artifact files are rows in it, so a copy of the database is a complete backup. Pending device sign-ins, worker and bot tickets and live connections stay in memory, so a restart interrupts them. Issued sessions and project records survive.
+
+### Variables
+
+Copy the Cloud entries from [`.env.example`](../../.env.example) to `.env` next to `compose.yml` on the server. Compose refuses to start while a required one is missing.
+
+| Compose variable | What to set |
 | --- | --- |
-| `MAINFRAME_CLOUD_DATABASE` | Path to the writable Cloud SQLite file in the service data directory |
-| `MAINFRAME_CLOUD_PORT` | Loopback port for the public proxy |
-| `MAINFRAME_CLOUD_ORIGINS` | Comma-separated list of exact desktop webview origins allowed by CORS, including scheme and any port. Wildcards and `null` are rejected. |
+| `CLOUD_IMAGE` | Image with a release tag. Avoid moving tags, so that a restart never upgrades. |
+| `CLOUD_DOMAIN` | Public host name. The public URL is `https://` plus this name. |
+| `MAINFRAME_CLOUD_ORIGINS` | Exact desktop webview origins allowed by CORS, separated by commas. Released builds use `tauri://localhost` on macOS and Linux and `http://tauri.localhost` on Windows. |
 | `MAINFRAME_CLOUD_GITHUB_CLIENT_ID` | Client ID from the OAuth app below |
-| `MAINFRAME_CLOUD_QUEUE_PORT` | Optional second loopback port for private worker queue checks. Keep it off the public proxy. |
+| `MAINFRAME_CLOUD_TRUSTED_PROXIES` | Addresses or networks of Traefik, separated by commas |
+| `MAINFRAME_CLOUD_LOG_LEVEL` | Optional: `error`, `warn` or `info`. Debug output is refused because the HTTP libraries could write tokens. |
+| `CLOUD_PROXY_NETWORK` | Docker network that Traefik uses. The default is `coolify`. |
+| `CLOUD_PROXY_ENTRYPOINT`, `CLOUD_CERT_RESOLVER` | Names from the Traefik configuration. The defaults are `https` and `letsencrypt`, as in Coolify. |
 
-Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from Cloud to `github.com` and `api.github.com`. Keep authorization headers, request bodies and response bodies out of logs. Rate-limit public sign-in requests at the proxy.
+The image sets these three. Set them yourself when you run the binary without the image. It then also needs `MAINFRAME_CLOUD_PUBLIC_URL`.
+
+| Service variable | Image value | Meaning |
+| --- | --- | --- |
+| `MAINFRAME_CLOUD_DATABASE` | `/data/cloud.db` | Absolute path in an existing directory |
+| `MAINFRAME_CLOUD_BIND` | `0.0.0.0` | Listening address. Without the variable the service listens on `127.0.0.1` only. |
+| `MAINFRAME_CLOUD_PORT` | `8080` | Port for the proxy |
+
+`MAINFRAME_CLOUD_QUEUE_PORT` opens a second port for private worker queue checks. It always listens on loopback, so other containers cannot reach it and the Compose file leaves it out. [Queued work](#checking-queued-work) on project workers needs a service outside this setup.
+
+At startup the service checks every value and names each variable that is missing or unsafe. The public URL must use https unless its host is loopback. A listener on other addresses needs a trusted proxy. Only one process can use a database file at a time.
+
+Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from the container to `github.com` and `api.github.com`.
+
+### Trusted proxy and request limits
+
+Find the network of Traefik with this command. Coolify's network is `coolify`.
+
+```sh
+docker network inspect coolify --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'
+```
+
+Cloud reads `X-Forwarded-For` only when the connection comes from a trusted address. It starts at the last entry and stops at the first untrusted one, so entries a client invents have no effect. Every container in a trusted network can claim any client address. If you do not trust the other applications there, give Traefik a fixed address and list only that one. If a CDN stands in front of Traefik, configure Traefik to trust it, otherwise all its users share one limit.
+
+One client address may start 60 sign-ins and send 1,200 sign-in polls and refreshes per minute. Above that Cloud answers 429 `rate_limited`. An IPv6 /64 counts as one client.
+
+The request log has the method, the route pattern, the status and the duration. Paths, query strings, headers, bodies and client addresses are left out. Traefik's own access log can hold full paths. Keep it off or drop those fields.
 
 ### Register the GitHub OAuth app
 
@@ -23,6 +58,82 @@ Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLO
 3. Check **Enable Device Flow** and keep expiring access tokens enabled if offered. Click **Register application**. Copy the Client ID into the service variable above and restart Cloud. Skip client secret generation.
 4. Cloud omits `scope`. [GitHub's default access](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) covers public profile information. Cloud uses the grant once to read `GET /user`, discards the GitHub credentials and identifies the account by `github` plus the numeric user ID. The profile name or login is for display only.
 
+### DNS and first deploy
+
+1. Create an `A` record, and an `AAAA` record if the server has IPv6, from the Cloud host name to the server. Wait until it resolves, because the certificate request needs it. Keep ports 80 and 443 open for Traefik.
+2. Publish an image. In GitHub, open **Actions → Cloud image → Run workflow** and enter a version such as `1.4.0`. The workflow never starts by itself. It pushes `ghcr.io/<owner>/mainframe-cloud` for amd64 and arm64 with the commit SHA and the version as tags. A new package is private. Make it public or run `docker login ghcr.io` on the server with a token that has only `read:packages`.
+3. Copy `compose.yml`, `litestream.yml` and `.env` to one directory on the server. Start the service and wait for the health check.
+
+   ```sh
+   docker compose up -d --wait
+   curl https://cloud.example.com/healthz
+   ```
+
+4. The answer is `{"data":"ok"}`. Sign in from a desktop build that points at this origin and create a project. Then make a backup and try a restore on another machine before other people join.
+
+In Coolify, create a **Docker Compose** resource with this file and enter the variables there. The file already has the Traefik labels, so leave the domain field empty. If you prefer Coolify's own routing, remove the labels and enter the domain with port 8080. Turn off any option that starts a new container before the old one stops, because the second one refuses to open the database.
+
+The file limits the container to 1 CPU, 1 GB of memory and 256 threads. On `docker stop`, Cloud stops accepting requests, closes relay streams with WebSocket code 1001, finishes running requests for up to 20 seconds and moves the write-ahead log into the database file. The Compose file allows 30 seconds.
+
+### Upgrade
+
+1. Make a backup and copy it off the server.
+2. Change `CLOUD_IMAGE` to the new version. Run `docker compose pull`, then `docker compose up -d --wait`.
+
+Cloud updates the schema at startup in one transaction. If that fails, the old schema stays and the service does not start. Expect a few seconds of downtime. Clients reconnect by themselves.
+
+**Rollback limits.** An older version refuses a newer schema and says so in the log. If the upgrade did not change the schema, set the old tag again. If it did, stop the service, restore the backup from before the upgrade and start the old version. Everything written after that backup is lost, so decide soon after an upgrade.
+
+### Back up
+
+```sh
+docker compose exec -T cloud mainframe-cloud backup --keep 14
+docker compose cp cloud:/data/backups ./cloud-backups
+```
+
+The first command writes a consistent copy to `/data/backups` while the service keeps working, checks it and deletes all but the newest 14. Run it daily, from cron on the host or as a scheduled task in Coolify. The copy is on the same disk as the database, so the second command or your own tool has to move it to another machine. A backup needs free space for a second copy of the database. Protect the files: they hold all shared project content and hashes of session secrets. Never copy `cloud.db` alone from a running service, because recent writes can still be in `cloud.db-wal`.
+
+**Continuous replication.** Litestream is optional and sends changes to S3-compatible storage every second. Fill in the `LITESTREAM_` variables with a key for one private bucket and start it with `docker compose --profile litestream up -d`. Keep the daily backups as well.
+
+### Restore
+
+Stop the service first. The command refuses to run while the database is in use.
+
+```sh
+docker compose stop cloud litestream
+docker compose run --rm -v "$PWD/cloud-backups/backups:/restore:ro" cloud restore /restore/cloud-20260101T030000000Z.db
+docker compose up -d --wait
+```
+
+User 10001 must be able to read the file. The command checks the copy before it changes anything and keeps the previous database as `/data/cloud.db.replaced-<time>`. Delete that file once the restored service works. `mainframe-cloud check FILE` checks a copy without restoring it.
+
+To restore from Litestream, write its copy to `/data/litestream.db` first and pass that path to `restore`:
+
+```sh
+docker compose --profile litestream run --rm --no-deps litestream restore -o /data/litestream.db /data/cloud.db
+docker compose run --rm cloud restore /data/litestream.db
+```
+
+Delete `/data/litestream.db` afterwards. Litestream refuses to write over an existing file.
+
+A restore also brings back sessions, memberships and invitation links that ended after the copy was made. Remove those people and links again.
+
+### Check the load
+
+`deploy/cloud/load-check.sh IMAGE` starts a local container with 1 CPU and 1 GB and runs for about a minute after its build. By default it keeps 200 shared conversations open without activity, streams 1 MiB per second through 5 more and lets 100 people refresh their workspace every 15 seconds. It fails if any request or stream fails.
+
+One run in December 2026 on a cloud VM with x86-64 cores gave these numbers, with 410 relay sockets and no failures. Process memory peaked at 31 MiB. CPU use was 52% of the core at the median and 74% at most.
+
+| Latency in ms | p50 | p95 | p99 |
+| --- | --- | --- | --- |
+| Relay message, busy stream (32 KiB) | 1.7 | 2.4 | 16.1 |
+| Relay message, quiet stream | 1.4 | 5.1 | 42.8 |
+| Access check of an open share | 11.1 | 78.7 | 153.5 |
+| Workspace refresh | 2.0 | 59.0 | 140.5 |
+| New issue | 59.5 | 98.7 | 164.1 |
+
+CPU is the limit, not memory. An open share costs about one access check per second even when nobody writes, and every write checks all live streams again. The numbers leave out TLS, sign-in through GitHub and artifact uploads. An upload can briefly need several times its 10 MiB.
+
 ### Sign in and renew a session
 
 Use `createCloudAuthApi` from client-core. Use a transport without a bearer token for device authorization, polling and refresh. See [GitHub's device flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow).
@@ -30,8 +141,20 @@ Use `createCloudAuthApi` from client-core. Use a transport without a bearer toke
 1. POST `/v1/auth/device`. Show `userCode` and open `verificationUri` in the system browser. Keep the opaque Cloud `deviceCode` private.
 2. Wait `interval` seconds, then POST `/v1/auth/token` with `{deviceCode}`. Repeat after `authorization_pending`. Add five seconds to the interval on `slow_down`. Stop on cancellation, `access_denied`, `expired_token` or after `expiresIn` seconds. Provider failures return 503 and leave existing Cloud sessions intact. After a 503 or a dropped connection, keep polling with the same `deviceCode` until it expires. A poll sent while another one is running returns `authorization_pending`. After a dropped connection this can last 25 seconds.
 3. Success returns `{accessToken,refreshToken,expiresIn,refreshExpiresIn}`. Lifetimes are in seconds. Send the access token as a bearer token for member requests. Keep it in memory. Store the refresh token in the system keychain or mobile secure storage.
-4. Before access expires, POST `/v1/auth/refresh` with `{refreshToken}`. Serialize refreshes per device and replace both credentials together. Access lasts up to 15 minutes. Rotation preserves the original 90-day deadline. Replaying a spent refresh token revokes that device's session, including its newest credentials. If a response was lost, sign in again.
+4. Before access expires, POST `/v1/auth/refresh` with `{refreshToken}`. Serialize refreshes per device and replace both credentials together. Access lasts up to 15 minutes. Rotation preserves the original 90-day deadline. Replaying a spent refresh token revokes that device's session, including its newest credentials, except as described under [Lost refresh answers](#lost-refresh-answers).
 5. With a valid access token, POST `/v1/auth/sign-out` for this device or `/v1/auth/sign-out-everywhere` for the whole account. Clear local credentials and abort that account's requests. Personal worker pairings stay independent.
+
+#### Lost refresh answers
+
+If the answer to a refresh never arrives, send the same refresh token again within 60 seconds. Cloud accepts it once more and returns a new grant with the same deadline. Cloud keeps only hashes, so it cannot repeat the lost grant. It replaces it instead.
+
+This applies only while nobody has used the lost grant. Cloud revokes the session when:
+
+- the spent token arrives after 60 seconds, or a third time
+- it arrives after the lost grant's access or refresh token was used
+- the lost grant's refresh token turns up later
+
+So if someone else used a copied token, the next refresh by either side ends the session. Cloud schema 15 records when a refresh token was spent, what replaced it and whether the current access token was used.
 
 Cloud stores hashes of session secrets. Each member request checks SQLite and receives its identity from service middleware. Worker and bot ticket checks also require the issuing session to remain live. Existing sessions work during GitHub outages. Revoking the GitHub grant alone does not end a Cloud session.
 
@@ -44,6 +167,7 @@ JSON uses camelCase. Success returns `{data: T}`. Errors return `{error: string,
 - GET /v1/projects/{id}/coordinator returns `{name,revision}`. The owner sends PUT with `{name,revision}` using the last revision they read. A stale revision returns 409. Each replacement increments the revision, even if the name stays the same. Every member sees both fields in project and workspace reads.
 - DELETE /v1/projects/{id}/members/{membershipId} removes a member or allows them to leave. POST /v1/projects/{id}/transfer accepts `{membershipId}` and returns Project. Only the owner can DELETE /v1/projects/{id}. A removed or deleted project must disappear from the caller’s accessible set immediately.
 - GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction. Finished issues keep their former assignee until reopened.
+- POST /v1/projects/{id}/artifacts/{artifactId}/versions/{version}/comments/{commentId}/resolve closes a comment on that version, and `/reopen` clears who resolved it and when. Any member can do either. Both return the comment and are safe to repeat.
 
 Cloud retires deleted project IDs so old URLs cannot open a different project.
 

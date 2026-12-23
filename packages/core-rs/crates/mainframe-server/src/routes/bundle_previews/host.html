@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; display: block; background: white; }
+</style>
+</head>
+<body>
+<script>
+  const preview = "__PREVIEW__";
+  const LOCAL = 'https://bundle.invalid/';
+
+  function guard(network, saved) {
+    // Peer connections ignore connect-src, so they go when the network does.
+    if (!network) for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) delete window[name];
+    if (!saved) return;
+    const items = new Map(Object.entries(saved));
+    let queued = false;
+    const save = () => {
+      if (queued) return;
+      queued = true;
+      setTimeout(() => {
+        queued = false;
+        parent.postMessage({ type: 'mainframe-preview-data', data: Object.fromEntries(items) }, '*');
+      });
+    };
+    const storage = {
+      get length() { return items.size; },
+      key: (index) => [...items.keys()][index] ?? null,
+      getItem: (key) => items.get(String(key)) ?? null,
+      setItem: (key, value) => { items.set(String(key), String(value)); save(); },
+      removeItem: (key) => { if (items.delete(String(key))) save(); },
+      clear: () => { items.clear(); save(); },
+    };
+    Object.defineProperty(window, 'localStorage', { value: storage });
+  }
+
+  function local(url) {
+    try {
+      const base = LOCAL + preview.path.split('/').map(encodeURIComponent).join('/');
+      const target = new URL(url, base);
+      const path = decodeURIComponent(target.pathname.slice(1));
+      return target.href.startsWith(LOCAL) && Object.hasOwn(preview.files, path) ? preview.files[path] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function embed() {
+    const doc = new DOMParser().parseFromString(preview.html, 'text/html');
+    for (const [selector, name] of [['[src]', 'src'], ['link[rel~="stylesheet" i][href]', 'href']]) {
+      for (const element of doc.querySelectorAll(selector)) {
+        const url = local(element.getAttribute(name));
+        if (url) element.setAttribute(name, url);
+      }
+    }
+    const script = doc.createElement('script');
+    const saved = JSON.stringify(preview.saved).replaceAll('<', '\\u003c');
+    script.textContent = `(${guard})(${preview.network}, ${saved}); document.currentScript.remove();`;
+    doc.head.prepend(script);
+    return '<!doctype html>' + doc.documentElement.outerHTML;
+  }
+
+  const frame = document.createElement('iframe');
+  frame.title = 'Interactive artifact';
+  frame.sandbox = preview.sandbox;
+  frame.referrerPolicy = 'no-referrer';
+  addEventListener('message', ({ source, data }) => {
+    if (preview.saved && source === frame.contentWindow && data?.type === 'mainframe-preview-data') {
+      parent.postMessage(data, '*');
+    }
+  });
+  frame.srcdoc = embed();
+  document.body.append(frame);
+</script>
+</body>
+</html>

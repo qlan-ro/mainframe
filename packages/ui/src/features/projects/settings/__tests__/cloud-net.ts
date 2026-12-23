@@ -25,11 +25,16 @@ const designer = {
 };
 const knowledge = { instructions: 'Use titles.', revision: 2, authorId: 'mem-james', updatedAt: null, entries: [] };
 
-export const cloud = { offline: false, writes: [] as CloudRequest[] };
+export const cloud = {
+  offline: false,
+  writes: [] as CloudRequest[],
+  /** What a member reads of the coordinator right now. */
+  coordinator: { name: 'Atlas', revision: 4 },
+};
 
 /** Signs in as a member of the shared project that `p` is linked to, and reads the workspace once. */
 export async function signIn(role: 'owner' | 'member') {
-  Object.assign(cloud, { offline: false, writes: [] });
+  Object.assign(cloud, { offline: false, writes: [], coordinator: { name: 'Atlas', revision: 4 } });
   const mine = members.find((m) => m.role === role)!;
   const project: CloudProject = {
     id: 'north',
@@ -50,7 +55,9 @@ export async function signIn(role: 'owner' | 'member') {
   const transport: Account['transport'] = async (request) => {
     if (cloud.offline) throw new TypeError('offline');
     if (request.method !== 'GET') cloud.writes.push(request);
-    return { status: 200, body: { data: answers.find(([path]) => path.test(request.path))?.[1] ?? [] } };
+    else if (request.path.endsWith('/coordinator')) return { status: 200, body: { data: cloud.coordinator } };
+    const data = answers.find(([path]) => path.test(request.path))?.[1] ?? [];
+    return { status: 200, body: { data: structuredClone(data) } };
   };
   const { id, name } = mine;
   const signal = new AbortController().signal;

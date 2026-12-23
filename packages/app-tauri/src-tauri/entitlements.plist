@@ -7,9 +7,9 @@
     and spawns a Node sidecar (resources/daemon) + third-party native addons
     (better-sqlite3, node-pty). Mirrors Electron's default signing entitlements.
 
-    These are CODE-SIGNING entitlements, NOT Info.plist usage strings — they grant
-    NO camera/microphone access (that stays gated by the absent NSCamera/Microphone
-    usage descriptions). The deny-by-default media posture is unchanged.
+    These are CODE-SIGNING entitlements. The microphone also needs the usage text in
+    Info.plist and the person's consent, and src/media_permission.rs gives it to the
+    main window only. There is no camera entitlement and no camera usage text.
   -->
 
   <!-- V8/Node JIT compiles + executes code at runtime. -->
@@ -20,6 +20,10 @@
 
   <!-- Load the bundled third-party .node addons (not Developer-ID signed by us). -->
   <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+
+  <!-- Voice conversations record in the main window. -->
+  <key>com.apple.security.device.audio-input</key>
   <true/>
 </dict>
 </plist>

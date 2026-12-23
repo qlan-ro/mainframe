@@ -70,3 +70,51 @@ fn upgrade_marks_only_drafts_without_a_base_as_local() {
         [("based".to_owned(), false), ("local".to_owned(), true)]
     );
 }
+
+#[test]
+fn deleting_a_draft_removes_everything_kept_for_it() {
+    use mainframe_db::artifact_drafts::AgentWrite;
+    use mainframe_db::artifact_previews::{self, Kind, Permissions, Target};
+
+    let (db, project) = crate::support::memory_db();
+    let file = |content: &[u8]| DraftFile {
+        path: "a.html".into(),
+        content: content.to_vec(),
+    };
+    let draft =
+        artifact_drafts::create(&db, &project, "A", "a.html", vec![file(b"1")], None).unwrap();
+    let id = draft.summary.id;
+    let write = AgentWrite {
+        chat_id: "c",
+        expected_revision: 1,
+        files: vec![file(b"2")],
+        remove: Vec::new(),
+    };
+    artifact_drafts::write_as_agent(&db, &project, &id, &write).unwrap();
+    let target = Target {
+        project: project.clone(),
+        kind: Kind::Draft,
+        id: id.clone(),
+        version: 2,
+    };
+    let allow = Permissions {
+        network: true,
+        ..Permissions::default()
+    };
+    assert!(artifact_previews::set(&db, &target, allow).unwrap());
+    artifact_drafts::delete(&db, &project, &id).unwrap();
+    for table in [
+        "artifact_drafts",
+        "artifact_draft_files",
+        "artifact_draft_previous",
+        "artifact_draft_previous_files",
+        "artifact_preview_permissions",
+    ] {
+        let sql = format!("SELECT COUNT(*) FROM {table}");
+        let left: i64 = db
+            .connection()
+            .query_row(&sql, [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(left, 0, "{table}");
+    }
+}

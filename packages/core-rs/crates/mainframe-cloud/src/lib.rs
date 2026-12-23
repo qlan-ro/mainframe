@@ -3,6 +3,7 @@
 
 mod access;
 pub mod artifacts;
+pub mod backup;
 mod bots;
 mod error;
 mod handoffs;

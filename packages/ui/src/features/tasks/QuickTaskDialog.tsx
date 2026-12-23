@@ -22,13 +22,12 @@ interface Props {
   /** The host's per-open scope; null when no project resolved. */
   projectId: string | null;
   projects: Project[];
-  filterProjectId: string | null;
   onSelectProject: (projectId: string) => void;
   open: boolean;
   onClose: () => void;
 }
 
-export function QuickTaskDialog({ port, projectId, projects, filterProjectId, onSelectProject, open, onClose }: Props) {
+export function QuickTaskDialog({ port, projectId, projects, onSelectProject, open, onClose }: Props) {
   const projectName = projects.find((project) => project.id === projectId)?.name ?? projectId ?? '';
 
   return (
@@ -59,12 +58,7 @@ export function QuickTaskDialog({ port, projectId, projects, filterProjectId, on
         </DialogHeader>
 
         {projectId === null ? (
-          <ProjectPickList
-            surface="tasks-quick"
-            projects={projects}
-            filterProjectId={filterProjectId}
-            onSelect={onSelectProject}
-          />
+          <ProjectPickList surface="tasks-quick" projects={projects} onSelect={onSelectProject} />
         ) : (
           <QuickTaskForm port={port} projectId={projectId} open={open} onClose={onClose} />
         )}

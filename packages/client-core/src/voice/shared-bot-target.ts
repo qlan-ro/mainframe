@@ -25,8 +25,7 @@ interface Asked {
   readonly from: number;
 }
 
-const isQuestion = (row: BotRow, asked: Asked, index: number) =>
-  row.role === 'user' && index >= asked.from && row.text.trim() === asked.text;
+const isQuestion = (row: BotRow, asked: Asked, index: number) => index >= asked.from && row.text.trim() === asked.text;
 
 function repliesAfter({ rows, running }: BotSession, questions: readonly Asked[]) {
   const replies: VoiceReply[] = [];
@@ -34,9 +33,10 @@ function repliesAfter({ rows, running }: BotSession, questions: readonly Asked[]
   let sentKey: string | undefined;
   let steps = 0;
   rows.forEach((row, index) => {
-    const found = open.findIndex((asked) => isQuestion(row, asked, index));
-    if (found >= 0) {
-      sentKey = open.splice(found, 1)[0]!.key;
+    if (row.role === 'user') {
+      // A message typed in between is not voice's, and neither is its answer.
+      const found = open.findIndex((asked) => isQuestion(row, asked, index));
+      sentKey = found < 0 ? undefined : open.splice(found, 1)[0]!.key;
       steps = 0;
     }
     if (sentKey === undefined) return;

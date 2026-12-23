@@ -4,6 +4,7 @@ import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/
 import { Button } from '@/components/ui/button';
 import type { SavedMembers } from '../cloud/known';
 import type { DeviceTrust } from '../device-trust';
+import { TabAction } from '../projects/settings/tab-action';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
 import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
@@ -24,27 +25,16 @@ export interface TeamSettingsProps {
 export function TeamSettings({ api, saved, local, project, devices, onChanged, onPromoted }: TeamSettingsProps) {
   const [inviting, setInviting] = useState(false);
   const [created, setCreated] = useState(0);
-  const invite = (
-    <Button
-      type="button"
-      size="sm"
-      disabled={!api}
-      onClick={() => setInviting(true)}
-      data-testid="cloud-team-invite-open"
-    >
-      <LinkIcon />
-      Invite with a link…
-    </Button>
-  );
   return (
-    <div className="grid grid-cols-1 gap-5 pt-2" data-testid="cloud-team-settings">
+    <div className="grid grid-cols-1 gap-5" data-testid="cloud-team-settings">
+      {(!project || project.role === 'owner') && <InviteButton disabled={!api} onClick={() => setInviting(true)} />}
       {project ? (
         <Team
           key={`${project.id}:${project.membershipId}:${project.role}`}
-          {...{ api, saved, project, devices, onChanged, invite, created }}
+          {...{ api, saved, project, devices, onChanged, created }}
         />
       ) : (
-        <TeamIntro action={invite}>
+        <TeamIntro>
           {local.name} is private to you. Inviting someone moves the project to Mainframe Cloud. You review what is
           shared first.
         </TeamIntro>
@@ -66,23 +56,28 @@ export function TeamSettings({ api, saved, local, project, devices, onChanged, o
   );
 }
 
-function TeamIntro({ children, action }: { children: ReactNode; action?: ReactNode }) {
+function InviteButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <p className="min-w-48 flex-1 text-xs text-muted-foreground">{children}</p>
-      {action}
-    </div>
+    <TabAction>
+      <Button type="button" size="sm" disabled={disabled} onClick={onClick} data-testid="cloud-team-invite-open">
+        <LinkIcon />
+        Invite with a link…
+      </Button>
+    </TabAction>
   );
+}
+
+function TeamIntro({ children }: { children: ReactNode }) {
+  return <p className="text-xs text-muted-foreground">{children}</p>;
 }
 
 type TeamProps = Pick<TeamSettingsProps, 'api' | 'saved' | 'devices' | 'onChanged'> & {
   project: CloudProject;
-  invite: ReactNode;
   /** Grows with each new link, to read the pending ones again. */
   created: number;
 };
 
-function Team({ api, saved, project, devices, onChanged, invite, created }: TeamProps) {
+function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
   const { roster, reload } = useRoster(api, project, created);
   const { action, busy, error, ask, confirm } = useTeamAction(api, project, () => {
     onChanged();
@@ -90,11 +85,10 @@ function Team({ api, saved, project, devices, onChanged, invite, created }: Team
   });
   const act = api ? ask : undefined;
   const members = api ? roster.members : (saved?.list ?? []);
-  const owner = project.role === 'owner';
   return (
     <>
-      <TeamIntro action={owner && invite}>
-        {owner
+      <TeamIntro>
+        {project.role === 'owner'
           ? 'Members can read and edit shared work. They never see your private sessions, drafts or files.'
           : 'Only the owner can invite or remove people.'}
       </TeamIntro>
