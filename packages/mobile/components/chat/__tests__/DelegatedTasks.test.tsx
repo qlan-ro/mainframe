@@ -9,8 +9,12 @@ vi.mock('react-native-safe-area-context', () => ({
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/api', () => ({
   ApiRequestError: class extends Error {
-    constructor(public status: number) {
-      super(`HTTP ${status}`);
+    constructor(
+      message: string,
+      readonly details: unknown[] = [],
+      readonly status = 0,
+    ) {
+      super(message);
     }
   },
   cancelDelegatedTask: vi.fn().mockResolvedValue(undefined),
@@ -114,15 +118,18 @@ describe('ActiveTasksStrip', () => {
     await waitFor(() => expect(cancelDelegatedTask).toHaveBeenCalledWith('parent', 'task-a'));
   });
 
-  it('tells the user when the task had already finished', async () => {
-    vi.mocked(cancelDelegatedTask).mockRejectedValueOnce(new Error('HTTP 404'));
+  it.each([
+    ['had already finished', new ApiRequestError('gone', [], 404), 'That task already finished'],
+    ['could not be cancelled', new Error('offline'), 'Could not cancel the task. Try again.'],
+  ])('tells the user when the task %s', async (_name, error, message) => {
+    vi.mocked(cancelDelegatedTask).mockRejectedValueOnce(error);
     useChatsStore.setState({ chats: [task('a', 'running')] });
     const { getByTestId } = render(<ActiveTasksStrip chatId="parent" />);
     fireEvent.click(getByTestId('chat-tasks-toggle'));
     fireEvent.click(getByTestId('chat-tasks-all'));
     fireEvent.click(getByTestId('delegated-task-cancel-task-a'));
 
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('That task already finished'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(message));
   });
 });
 
@@ -166,6 +173,18 @@ describe('AgentOutboxChip', () => {
     await waitFor(() => expect(cancelAgentOutboxEntry).toHaveBeenCalledWith('c1', 'ob1'));
   });
 
+  it.each([
+    ['was already sent', new ApiRequestError('gone', [], 404), 'That message was already sent'],
+    ['could not be cancelled', new Error('offline'), 'Could not cancel the message. Try again.'],
+  ])('tells the user when a held message %s', async (_name, error, message) => {
+    vi.mocked(cancelAgentOutboxEntry).mockRejectedValueOnce(error);
+    withOutbox([{ entryId: 'ob1', fromChatId: 'sender', preview: 'Please review' }]);
+    const { getByTestId } = render(<AgentOutboxChip chatId="c1" />);
+    fireEvent.click(getByTestId('chat-agent-outbox-toggle'));
+    fireEvent.click(getByTestId('chat-agent-outbox-dismiss-ob1'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith(message));
+  });
+
   it('keeps a stalled task result visible with a retry', async () => {
     withOutbox([result('r1', 'stalled')]);
     const { getByTestId, getByText } = render(<AgentOutboxChip chatId="c1" />);
@@ -176,9 +195,7 @@ describe('AgentOutboxChip', () => {
   });
 
   it('says a retried result is still queued on a conflict', async () => {
-    vi.mocked(retryAgentOutboxEntry).mockRejectedValueOnce(
-      new (ApiRequestError as never as new (s: number) => Error)(409),
-    );
+    vi.mocked(retryAgentOutboxEntry).mockRejectedValueOnce(new ApiRequestError('Conflict', [], 409));
     withOutbox([result('r1', 'stalled')]);
     const { getByTestId } = render(<AgentOutboxChip chatId="c1" />);
     fireEvent.click(getByTestId('chat-agent-outbox-retry-r1'));
