@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Chat, Project } from '@qlan-ro/mainframe-types';
 
+vi.mock('../worker-projects', () => ({ workerIdentity: vi.fn(async () => 'w1') }));
 vi.mock('../daemon-client', () => ({
   daemonClient: {
     disconnect: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(() => 'uuid') }));
 import { disconnectWorker, loadInitialData, switchServer } from '../switch-server';
 import { daemonClient } from '../daemon-client';
 import { getProjects } from '../api';
+import { workerIdentity } from '../worker-projects';
 import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { useChatsStore } from '../../store/chats';
@@ -101,5 +103,6 @@ describe('disconnectWorker', () => {
     await switchServer('s2');
     expect(useServersStore.getState().disconnected).toEqual([]);
     expect(getProjects).toHaveBeenCalled();
+    expect(workerIdentity).toHaveBeenCalledWith(expect.objectContaining({ id: 's2' }), expect.anything());
   });
 });

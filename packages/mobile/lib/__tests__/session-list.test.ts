@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import type { StatusFilter } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { listedMobileSessions, mobileSessionGroups } from '../session-list';
 
@@ -58,4 +59,25 @@ it('keeps desktop membership, grouping and fork order for a scoped mobile list',
   ]);
   expect(groups[0]?.rows).toMatchObject([{ attention: true, unread: true, depth: 0 }, { depth: 1 }]);
   expect(groups[1]?.rows[0]).toMatchObject({ working: true });
+});
+
+it('marks a chat with a proposal or a suggested hand-off like one that asks for permission', () => {
+  const chats = [chat('Home', { decisionWaiting: true }), chat('Asks', { displayStatus: 'waiting' }), chat('Quiet')];
+  const all = {
+    filterProjectIds: new Set<string>(),
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const rows = (statusFilter: StatusFilter) =>
+    mobileSessionGroups(
+      listedMobileSessions(chats),
+      [],
+      { ...all, statusFilter },
+      'recent',
+      '',
+      undefined,
+      now,
+    ).flatMap((group) => group.rows.map(({ id, attention }) => [id, attention]));
+  expect(Object.fromEntries(rows('all'))).toEqual({ Home: true, Asks: true, Quiet: false });
+  expect(Object.fromEntries(rows('needs-you'))).toEqual({ Home: true, Asks: true });
 });

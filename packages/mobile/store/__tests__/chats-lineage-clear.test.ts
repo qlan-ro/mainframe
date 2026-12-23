@@ -40,8 +40,12 @@ describe('chat.updated and optional lineage fields', () => {
     expect(chatInStore('parent').agentOutbox).toBeUndefined();
   });
 
-  it('clears delegatedWaiting when the daemon omits it', () => {
+  it('clears delegatedWaiting and decisionWaiting when the daemon omits them', () => {
+    chatUpdated({ id: 'parent', decisionWaiting: true });
+    expect(chatInStore('parent').decisionWaiting).toBe(true);
     chatUpdated({ id: 'parent', title: 'Parent' });
+
+    expect(chatInStore('parent').decisionWaiting).toBeUndefined();
 
     expect(chatInStore('parent').delegatedWaiting).toBeUndefined();
   });

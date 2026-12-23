@@ -15,6 +15,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { TranscriptThread } from '@/features/chat/thread/TranscriptThread';
 import { useChatThreadRuntime } from '@/features/chat/runtime/use-chat-thread-runtime';
+import { setRulesSource } from '@/features/projects/turn-context';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -25,6 +26,7 @@ import { seedAdaptersFor } from '@/store/adapters-seed';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { embedConfig } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { embedChats } from './embed-chats';
+import { askHostForRules, receiveRules } from './host-rules';
 import { installBridge, post } from './native-bridge';
 import { restrictNavigation } from './navigation';
 import '../styles/app.css';
@@ -70,6 +72,7 @@ function Transcript({ controller, port }: { controller: AcpChatController; port:
 
 function boot() {
   installTouchTranscript();
+  setRulesSource(askHostForRules);
   const injected = window.mainframeTranscriptConfig;
   delete window.mainframeTranscriptConfig;
   const container = document.getElementById('root')!;
@@ -87,6 +90,7 @@ function boot() {
   if (injected !== undefined && !parsed.success) post({ type: 'error', code: 'invalid-config' });
   installBridge({
     find: applyFindCommand,
+    rules: receiveRules,
     initialConfig: parsed.success ? parsed.data : undefined,
     openChat: chats.open,
     init: (config) => {

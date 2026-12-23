@@ -25,6 +25,7 @@ import {
 } from '@qlan-ro/mainframe-types';
 import { facadeClient } from '../acp-session';
 import { getToken, normalizeUrl } from '../auth';
+import { turnContext } from '../project-rules';
 import type { Server } from '../../store/servers';
 
 const RETRY_MS = 3_000;
@@ -118,8 +119,9 @@ export class ChatFollower implements VoiceChatSource {
     const client = await this.attach().catch(() => {
       throw new NotSentError('The worker could not be reached.');
     });
+    const meta = { turnContext: await turnContext(this.followed.server, this.followed.chat) };
     return this.submissions.submit({
-      ...promptRequest(this.chatId, text, {}, client.prompts.extensions, key),
+      ...promptRequest(this.chatId, text, meta, client.prompts.extensions, key),
       idempotencyKey: key,
     });
   }

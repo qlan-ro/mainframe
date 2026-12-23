@@ -340,6 +340,10 @@ Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT
 
 My instructions, memory and private notes are separate. They reach only the person's own bots, never a shared bot. A consult reads the private notes, but not My instructions or memory. A shared bot gets the team instructions from Cloud.
 
+**From the phone.** The phone follows the same rules for a turn, a voice message and an approved proposal. Memory and private notes stay on the device where they were written, so a message from the phone carries none of them. My instructions stay on the worker, which adds them to the coordinator's turns whichever device sends them.
+
+Which local project is a copy of which shared one is known only to the desktop that linked them. The desktop tells its worker at PUT `/api/projects/{localProject}/cloud-link` with `{cloudProjectId}`, and the phone reads it with GET. The ID gives no access. The phone uses it only while its own account is a member of that project. Until a current desktop has connected to a worker, the phone recognizes only the project that was shared first, which has the same ID in Cloud.
+
 A member can add a single line of up to 500 characters at `POST /v1/projects/{id}/knowledge/entries`. The author or owner may delete it. Author identity and retry IDs belong to one membership. Rejoining creates a fresh membership and does not restore author privileges. The owner can still remove older entries. Keep private prompts, memory and draft contents out of this API.
 
 ## Worker access

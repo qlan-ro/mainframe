@@ -85,6 +85,12 @@ async fn decide(ctx: &AppCtx, id: &str, status: HandoffStatus) -> Result<(), Api
         .await?)
 }
 
+/// Answers with the decided proposal, once the chat list knows of it.
+async fn settled(ctx: &AppCtx, project: &str, id: &str, home: &str) -> Result<Response, ApiError> {
+    ctx.chat.chat_manager.emit_chat_updated(home);
+    Ok(ok(proposal(ctx, project, id, home).await?))
+}
+
 async fn approve(
     State(ctx): State<Arc<AppCtx>>,
     Path((project, id)): Path<(String, String)>,
@@ -137,7 +143,7 @@ async fn approve(
         project_knowledge: rules.project_knowledge,
     };
     start_consult(&ctx, &project, &found.bot_id, &consult).await?;
-    Ok(ok(proposal(&ctx, &project, &id, &home).await?))
+    settled(&ctx, &project, &id, &home).await
 }
 
 async fn decline(
@@ -154,7 +160,7 @@ async fn decline(
         ));
     }
     decide(&ctx, &id, HandoffStatus::Declined).await?;
-    Ok(ok(proposal(&ctx, &project, &id, &home).await?))
+    settled(&ctx, &project, &id, &home).await
 }
 
 pub(super) fn router() -> Router<Arc<AppCtx>> {
