@@ -5,6 +5,7 @@
 use super::*;
 use crate::history_tool_result::js_truthy;
 use crate::tool_denial::{interruption_text, is_interruption_marker};
+use mainframe_types::shared_file_text::SharedFileText;
 use mainframe_types::transcript_presentation::{
     PRESENTATION_CONTEXT_KEY, PresentationPhase, PresentationState, TranscriptPresentation,
 };
@@ -21,6 +22,7 @@ pub(super) struct HistoryLoad {
     pub(super) prompt_groups: PromptGroups,
     pub(super) turn_running: bool,
     turn_start: usize,
+    file_text: SharedFileText,
     rejection_stop: crate::tool_denial::RejectionStop,
 }
 impl HistoryLoad {
@@ -80,11 +82,11 @@ impl HistoryLoad {
             Some(m) => m,
             None => return,
         };
-        if self.seen_uuids.contains(&msg.id) {
+        if !self.seen_uuids.insert(msg.id.clone()) {
             return;
         }
-        self.seen_uuids.insert(msg.id.clone());
         self.classify_turn_entry(entry, &mut msg);
+        self.file_text.share(&mut msg);
         self.messages.push(msg);
     }
     fn observe_turn_boundary(&mut self, entry: &Value, session_id: &str) {

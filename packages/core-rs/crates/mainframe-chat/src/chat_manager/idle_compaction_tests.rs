@@ -98,7 +98,7 @@ async fn idle_compaction_concurrent_sweeps_dispatch_once_without_activity() {
     let markers = deps.idle_markers("c").unwrap();
     assert_eq!(markers.len(), 1);
     let reloaded = manager.shared.merge_idle_history("c", Vec::new()).unwrap();
-    assert_eq!(reloaded, markers);
+    assert_eq!(*reloaded, markers);
     assert_eq!(deps.idle_run_get("c").unwrap().unwrap().generation, "run");
 }
 

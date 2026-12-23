@@ -23,6 +23,9 @@ use crate::routes::chat_discard::refuse_if_temporary;
 mod chat_tool_result;
 use chat_tool_result::tool_result;
 
+#[path = "chat_history_body.rs"]
+mod chat_history_body;
+
 #[path = "chat_list.rs"]
 mod chat_list;
 pub(crate) use chat_list::{list, list_for_project};
@@ -62,7 +65,7 @@ async fn messages(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Res
     let mut payload = cm.get_display_messages(&id).await;
     payload.workflow_runs =
         crate::routes::chat_workflow_runs::workflow_runs_for_chat(&ctx, &id).await;
-    ok(payload)
+    chat_history_body::respond(payload)
 }
 
 /// The desktop's facade path seeds `workflowRuns` from here — its transcript
