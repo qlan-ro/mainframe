@@ -116,12 +116,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('adds a folder picked on that worker and uses it as the project', async () => {
+it('adds a folder picked on that worker under the project’s own name and uses it', async () => {
   arriveOn(STUDIO);
   await screen.findByTestId('run-on-project-docs');
   await press('run-on-add-folder');
   act(() => useDirectoryPicker.getState().resolve(ADDED.path));
   await waitFor(() => expect(boundOn('studio')).toBe('new'));
+  expect(changes).toEqual([['POST /api/projects', { path: ADDED.path, name: 'Storefront' }]]);
   expect(await screen.findByTestId('run-on-accept-checkout')).toBeInTheDocument();
 });
 

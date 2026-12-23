@@ -19,7 +19,7 @@ function AddHere({ view, onClone }: { view: RunOnArrivalView; onClone: () => voi
   const { reloadProjects } = useProjects();
   const addProject = useAddProject(reloadProjects);
   async function addFolder() {
-    const projectId = await addProject();
+    const projectId = await addProject(view.handoff.origin.project?.name);
     if (projectId) view.confirmProject(projectId);
   }
   return (
