@@ -140,7 +140,7 @@ async fn a_chat_waits_like_at_a_permission_prompt_until_its_request_is_decided()
 
 #[tokio::test]
 async fn a_stopped_chat_stops_waiting_and_its_next_turn_asks_afresh() {
-    for way in ["stop", "archive", "delete", "discard", "move"] {
+    for way in ["stop", "archive", "delete", "discard", "project", "move"] {
         let mut desk = Desk::new().await;
         let chat = desk.world.chat.clone();
         desk.agent_asks(&chat).await;
@@ -151,6 +151,7 @@ async fn a_stopped_chat_stops_waiting_and_its_next_turn_asks_afresh() {
             "archive" => drop(manager.try_archive_chat(&chat, false).await.unwrap()),
             "delete" => assert!(manager.delete_chat(&chat, async {}).await.unwrap()),
             "discard" => manager.discard_chat(&chat).await.unwrap(),
+            "project" => manager.remove_project(&desk.world.project).await.unwrap(),
             _ => {
                 let held = manager.lock_moved_source(&chat).await;
                 manager.stop_resting_source(&chat, &held).await;
