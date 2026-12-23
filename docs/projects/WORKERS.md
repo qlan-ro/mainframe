@@ -14,13 +14,31 @@ The desktop app installs a release into `~/.mainframe-project-workers/<public ID
 - **Only the owner gets a workspace.** Cloud tells the app only the owner’s workspace ID, so the worker is registered without access for other members. Granting access later creates their Cloud records but not their environments, which an operator has to start. The grant dialog says so, and so does the message a member gets when the worker doesn’t answer.
 - **It runs no shared bots.** The setup starts nothing for them, so **Create shared bot** leaves the worker out on the Mac that installed it. Cloud doesn’t record how a worker was installed, so another Mac still offers it. A bot created there waits until an operator starts [its environment](#find-the-routes).
 - **Other logins on the server can’t use the daemon.** The gateway reaches the daemon on a Unix socket in the worker’s `run` folder, which only the worker’s login can open. It sends nothing unless a process of its own login answers there. The daemon also refuses every request without the gateway key, which the first start creates for that login alone. Anyone who can act as that login, or as root, can still read the key and the workspace’s files.
-- **The Cloud operator routes the address.** The setup says so before it starts. If the last step can’t reach the worker, it shows the workspace’s address, the server and the gateway port. Route one to the other with HTTPS and WebSocket forwarding, then retry.
+- **An HTTPS proxy on that server forwards the address.** The gateway listens only on the server’s loopback, so nothing outside can reach its port. The setup says so before it starts. If the last step can’t reach the worker, it shows the workspace’s address and the port. See [Forward the address](#forward-the-address), then retry.
 - **After the server restarts,** the worker starts again by itself where systemd runs services for this login. See [Restart after a reboot](#restart-after-a-reboot). Otherwise choose **Check setup** in the project’s settings on the Mac that installed the worker. It starts the workspace again before checking it.
 - **Queued messages check access with Cloud directly.** The gateway fetches a credential for this one workspace when a member first connects. Cloud has to run a version with schema 18. With an older Cloud, messages sent while nothing is running work and queued ones wait.
 
 The Linux release has to include `mainframe-worker-gateway`. Releases built before it was added to the archive can’t run a project worker, and the start step says so.
 
 A worker keeps its release when you update the app. While its release is older than the app, its menu in the project’s settings has **Update worker** on the Mac that installed it. Work running on the worker stops, for teammates too, so nothing updates it without asking. Its sessions, files and sign-ins stay. **Check setup** starts the release that is already there.
+
+### Forward the address
+
+Run an HTTPS proxy on the worker’s own server. It forwards the workspace’s address to `127.0.0.1:<port>`, WebSocket connections included. Setup shows both. Whoever manages the worker domain adds a DNS record that leads the address to the server:
+
+```
+<host_label>.workers.example.com.  A  203.0.113.10
+```
+
+With [Caddy](https://caddyserver.com), these lines in the `Caddyfile` are enough. Caddy gets the certificate itself and forwards WebSocket connections:
+
+```
+<host_label>.workers.example.com {
+	reverse_proxy 127.0.0.1:41234
+}
+```
+
+Open ports 80 and 443 on the server, never the gateway’s port. The port stays the same across restarts and updates, unless another program took it. Then **Check setup** can’t reach the worker, and `run/gateway.port` in the worker’s folder holds the new one.
 
 ### Restart after a reboot
 

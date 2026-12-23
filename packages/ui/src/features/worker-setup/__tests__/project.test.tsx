@@ -127,12 +127,12 @@ it('says which address must reach the worker when it can’t be reached', async 
     throw new TypeError('Failed to fetch');
   });
   const user = renderWizard({ projectId: 'studio' });
-  expect(screen.getByText(/whoever runs your Mainframe Cloud has to route an HTTPS address/)).toBeVisible();
+  expect(screen.getByText(/needs an HTTPS proxy that forwards the worker’s address/)).toBeVisible();
   await setUpOverSsh(user);
   const alert = await screen.findByRole('alert');
   expect(stepState('check')).toBe('failed');
   expect(alert).toHaveTextContent(
-    `Couldn’t reach ${ADDRESS}. Ask whoever runs your Mainframe Cloud to route that address to port 41234 on dev@box, with HTTPS and WebSocket forwarding`,
+    `Couldn’t reach ${ADDRESS}. On dev@box, set up an HTTPS proxy that forwards that address to 127.0.0.1:41234, with WebSocket forwarding.`,
   );
 });
 

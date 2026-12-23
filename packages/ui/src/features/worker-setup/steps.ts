@@ -118,7 +118,7 @@ async function checkProject(setup: WorkerSetup) {
     const installed = await installedAdapters(origin, ticket.ticket).catch(() => {
       throw new SetupError(
         setup.gatewayPort
-          ? `Couldn’t reach ${origin}. Ask whoever runs your Mainframe Cloud to route that address to port ${setup.gatewayPort} on ${setup.target}, with HTTPS and WebSocket forwarding, then retry.`
+          ? `Couldn’t reach ${origin}. On ${setup.target}, set up an HTTPS proxy that forwards that address to 127.0.0.1:${setup.gatewayPort}, with WebSocket forwarding. The address’s DNS record has to lead to that server. Then retry.`
           : `Couldn’t reach ${origin}. Ask whoever prepared the server to check it, then retry.`,
       );
     });
