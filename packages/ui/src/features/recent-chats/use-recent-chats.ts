@@ -17,7 +17,7 @@ function step(threads: AssistantClient['threads'], direction: 1 | -1): void {
   threads.switchToThread(target);
 }
 
-/** ⌘W is the native menu's Close Tab item, so it arrives as an event and not as a key. */
+/** ⌘W is the native menu's Previous Chat item, so it arrives as an event and not as a key. */
 function useCloseMenu(onClose: () => void): void {
   const close = useEffectEvent(() => {
     if (document.querySelector(OPEN_DIALOG) == null) onClose();

@@ -39,7 +39,7 @@ it.each<[string, (id: string) => unknown]>([
   await write(draft);
   const written = contentOf(draft);
   await goBack();
-  expect(draftRow()).toMatchObject({ visible: true, selected: false });
+  expect(draftRow()).toMatchObject({ model: { newThreadId: draft }, selected: false });
   await goBack();
   expect(contentOf(draft)).toEqual(written);
   expect(draftRow().selected).toBe(true);
@@ -55,5 +55,5 @@ it.each<[string, () => unknown]>([
   await write();
   await switchTo(chat);
   expect(getDraftConfig(draft)).toBeUndefined();
-  expect(draftRow().visible).toBe(false);
+  expect(draftRow().model).toBeNull();
 });
