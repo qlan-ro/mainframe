@@ -223,6 +223,27 @@ it.each([
   expect(issues().textContent).toBe(before);
 });
 
+it('a one-off is ready with the date it starts with, and cannot be created with an empty one', async () => {
+  const sent = open();
+  await userEvent.type(screen.getByTestId('automations-editor-name'), 'Once');
+  await click('automations-recipe-root-add');
+  await click('automations-recipe-root-add-verb-notify');
+  await click('automations-when-add');
+  await click('automations-when-add-schedule');
+  await userEvent.click(screen.getByRole('tab', { name: 'One-off' }));
+  const date = screen.getByLabelText<HTMLInputElement>('Date and time');
+  const at = date.value;
+  expect(save()).toBeEnabled();
+
+  fireEvent.change(date, { target: { value: '' } });
+  expect(issues()).toHaveTextContent('Pick a date and time for the one-off run.');
+  expect(save()).toBeDisabled();
+
+  fireEvent.change(date, { target: { value: at } });
+  await saveAndClose();
+  expect(sent[0]!.definition.triggers).toMatchObject([{ schedule: { type: 'once', at } }]);
+});
+
 it('Cancel goes back to the run the editor was opened from', async () => {
   open([NOTIFY]);
   useAutomationsNav.setState({ detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });

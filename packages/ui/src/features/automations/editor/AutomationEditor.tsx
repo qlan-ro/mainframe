@@ -33,13 +33,13 @@ import type { AutomationCreateInput } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import { builtinTokens, triggerTokens } from '../domain/tokens';
-import { validate, type ValidationIssue } from '../domain/validate';
+import type { ValidationIssue } from '../domain/validate';
 import { applyStepsEdit } from './definition-actions';
 import { draftFrom, definitionToSave, EMPTY_DRAFT, type DraftState } from './draft';
+import { draftIssues } from './draft-issues';
 import { AutomationProjectPicker, resolveDefaultProjectId } from './AutomationProjectPicker';
 import { Recipe } from './Recipe';
 import { saveIssuesFrom } from './save-issues';
-import { stepsNeedProject } from './stamp-agent-project-id';
 import { WhenCard } from './WhenCard';
 
 function errorMessage(err: unknown): string | undefined {
@@ -131,22 +131,10 @@ export function AutomationEditor() {
     return () => setScopeProjectId(ambientProjectIdRef.current);
   }, []);
 
-  const needsProject = projectId == null && stepsNeedProject(draft.definition.steps);
-
-  const issues = useMemo(() => {
-    const base = validate(draft.name, draft.definition, catalog);
-    const withProject = needsProject
-      ? [
-          {
-            stepId: null,
-            level: 'error' as const,
-            msg: 'An agent step needs a project — pick one above, or remove the step.',
-          },
-          ...base,
-        ]
-      : base;
-    return [...withProject, ...saveIssues];
-  }, [draft.name, draft.definition, catalog, needsProject, saveIssues]);
+  const issues = useMemo(
+    () => [...draftIssues(draft, projectId, catalog), ...saveIssues],
+    [draft, projectId, catalog, saveIssues],
+  );
   const errors = issues.filter((i) => i.level === 'error');
   const ok = errors.length === 0;
 
