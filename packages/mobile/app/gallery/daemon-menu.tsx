@@ -98,7 +98,7 @@ export default function GalleryDaemonMenu() {
           onClose={() => {}}
           rows={[
             { label: 'Rename', icon: <Pencil size={18} color={t.text3} />, onPress: () => {} },
-            { label: 'Re-pair', icon: <Lock size={18} color={t.text3} />, onPress: () => {} },
+            { label: 'Pair again', icon: <Lock size={18} color={t.text3} />, onPress: () => {} },
             { label: '', sep: true },
             { label: 'Remove', danger: true, icon: <Trash2 size={18} color={t.red} />, onPress: () => {} },
           ]}

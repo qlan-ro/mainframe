@@ -20,7 +20,7 @@ interface RepairSheetProps {
   onClose: () => void;
 }
 
-/** Re-pairs a specific server's token directly against its host — never the active-server baseUrl. */
+/** Replaces a specific server's token directly against its host — never the active-server baseUrl. */
 async function repair(server: Server, code: string): Promise<void> {
   const { token } = await pairWorker(server.host, code);
   await setToken(server.id, token);
@@ -57,7 +57,7 @@ export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
       await repair(server, code);
       handleClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Re-pairing failed');
+      setError(err instanceof Error ? err.message : 'Pairing failed');
       setLoading(false);
     }
   };
@@ -65,7 +65,7 @@ export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
   return (
     <Sheet visible={visible} onClose={handleClose} testID="repair-sheet">
       <SheetTitle
-        title={server ? `Re-pair ${server.label}` : 'Re-pair'}
+        title={server ? `Pair ${server.label} again` : 'Pair again'}
         onClose={handleClose}
         testID="repair-sheet-title"
       />
@@ -103,7 +103,7 @@ export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
             <Btn
               testID="repair-sheet-submit"
               kind="primary"
-              accessibilityLabel="Re-pair"
+              accessibilityLabel="Pair again"
               onPress={handleRepair}
               disabled={loading}
             >
@@ -112,7 +112,7 @@ export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
               ) : (
                 <View className="flex-row items-center gap-1.5">
                   <Lock size={16} color={MV_LIGHT.onAccent} />
-                  <Text className="text-mv-17 font-semibold text-mv-on-accent">Re-pair</Text>
+                  <Text className="text-mv-17 font-semibold text-mv-on-accent">Pair again</Text>
                 </View>
               )}
             </Btn>

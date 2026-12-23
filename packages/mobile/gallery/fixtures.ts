@@ -64,7 +64,7 @@ export const MV_DAEMON_STATUS: Record<GalleryDaemon['status'], { word: string; t
   connected: { word: 'Connected', tone: 'green' },
   connecting: { word: 'Connecting…', tone: 'amber' },
   unreachable: { word: 'Offline', tone: 'red' },
-  'needs-repair': { word: 'Re-pair needed', tone: 'amber' },
+  'needs-repair': { word: 'Pair again', tone: 'amber' },
 };
 
 /** Seeds `useServersStore` from `GalleryDaemon` fixtures for the daemon gallery pages;
@@ -161,12 +161,14 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
     key: 'personal',
     name: 'Personal',
     shared: [],
+    hasOlder: false,
     rows: [{ worker: studio, conversation: galleryBot('assistant', 'Personal assistant') }],
   },
   {
     key: 'name:mainframe',
     name: 'mainframe',
     shared: [],
+    hasOlder: false,
     rows: [
       { worker: studio, conversation: galleryBot('coordinator', 'Atlas', 'Home · Atlas') },
       { worker: laptop, conversation: galleryBot('bot', 'Iris') },

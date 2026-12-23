@@ -42,6 +42,26 @@ export const embedConfig = z.object({
   showMentionedFiles: z.boolean().default(false),
 });
 
+/** The chat a shared bot's events name. Its own ids belong to another worker. */
+export const EMBED_BOT_CHAT = 'shared-bot';
+
+/** A shared bot's conversation, in the rows the host read through Cloud. */
+export const embedBotChat = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  running: z.boolean(),
+  rows: z.array(
+    z.object({
+      id: z.string().min(1),
+      role: z.enum(['user', 'assistant', 'tool']),
+      text: z.string(),
+      complete: z.boolean(),
+      stopped: z.boolean().optional(),
+    }),
+  ),
+});
+export const embedBotDisplay = embedConfig.pick({ theme: true, fontScale: true, showRunningSteps: true });
+
 /** The host's viewer preferences, applied to the open page without reloading it. */
 export const embedPreferences = z.object({ showRunningSteps: z.boolean(), showMentionedFiles: z.boolean() });
 
@@ -96,6 +116,13 @@ export const embedCommand = z
     z.object({
       version,
       requestId,
+      type: z.literal('show-bot-chat'),
+      chat: embedBotChat,
+      display: embedBotDisplay,
+    }),
+    z.object({
+      version,
+      requestId,
       type: z.literal('project-rules'),
       id: requestId,
       rules: z
@@ -114,7 +141,7 @@ export const embedCommand = z
 export type EmbedResultCode = 'queued_message_gone' | 'send_failed' | 'held_changed';
 
 type ComposerCommand<T> = T extends {
-  type: 'init' | 'open-chat' | 'preferences' | 'project-rules';
+  type: 'init' | 'open-chat' | 'show-bot-chat' | 'preferences' | 'project-rules';
 }
   ? never
   : Omit<T, 'version' | 'requestId'>;

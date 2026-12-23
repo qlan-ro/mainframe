@@ -70,7 +70,7 @@ describe('DaemonSelectorCard', () => {
   it('shows the status word for a server that needs re-pairing', () => {
     useServersStore.setState({ status: { s1: 'needs-repair' } });
     const { getByTestId } = render(<DaemonSelectorCard onPress={vi.fn()} />);
-    expect(getByTestId('daemon-selector-status').textContent).toBe('Re-pair needed');
+    expect(getByTestId('daemon-selector-status').textContent).toBe('Pair again');
   });
 
   it('calls onPress when tapped', () => {

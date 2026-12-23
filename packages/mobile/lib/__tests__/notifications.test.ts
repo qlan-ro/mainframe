@@ -16,11 +16,6 @@ vi.mock('expo-notifications', () => ({
   getLastNotificationResponse: () => expo.waiting,
   clearLastNotificationResponse: expo.cleared,
 }));
-vi.mock('expo-device', () => ({}));
-vi.mock('expo-constants', () => ({ default: {} }));
-vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
-vi.mock('../api', () => ({}));
-vi.mock('../auth', () => ({}));
 vi.mock('../open-push', () => ({ openPushedChat: open }));
 
 import { setupNotificationHandlers } from '../notifications';

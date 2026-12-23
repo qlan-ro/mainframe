@@ -82,7 +82,7 @@ export default function WorkersScreen() {
               <Divider />
             </Fragment>
           ))}
-          <GroupRow label="Pair a worker" chevron last testID="workers-add" onPress={() => setAdding(true)} />
+          <GroupRow label="Add worker" chevron last testID="workers-add" onPress={() => setAdding(true)} />
         </Group>
       </ScrollView>
       <AddServerSheet visible={adding} onClose={() => setAdding(false)} />

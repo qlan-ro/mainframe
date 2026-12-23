@@ -2,18 +2,23 @@ import { parseArtifactLink } from '@qlan-ro/mainframe-client-core/api/artifact-l
 import { PREVIEW_DOCUMENTS } from '@qlan-ro/mainframe-client-core/api/html-previews';
 import { httpUrl } from '@qlan-ro/mainframe-client-core/embed/bridge';
 
-export function restrictNavigation(endpoint: URL, openLink: (url: string) => void): void {
+function reachable(endpoint: URL): string {
   const socket = new URL(endpoint);
   socket.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `connect-src ${endpoint.origin} ${socket.origin}; frame-src ${endpoint.origin}${PREVIEW_DOCUMENTS}`;
+}
+
+/** Without an endpoint the page reaches nothing. */
+export function restrictNavigation(endpoint: URL | null, openLink: (url: string) => void): void {
   const policy = document.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
-  policy.content = `connect-src ${endpoint.origin} ${socket.origin}; frame-src ${endpoint.origin}${PREVIEW_DOCUMENTS}`;
+  policy.content = endpoint ? reachable(endpoint) : "connect-src 'none'; frame-src 'none'";
   document.head.append(policy);
 
   const routeLink = (href: string) => {
     if (/^mailto:/i.test(href) || parseArtifactLink(href)) return openLink(href);
     const url = httpUrl(href);
-    if (url && url.origin !== endpoint.origin) openLink(url.href);
+    if (url && url.origin !== endpoint?.origin) openLink(url.href);
   };
   window.open = (href) => {
     if (href) routeLink(String(href));

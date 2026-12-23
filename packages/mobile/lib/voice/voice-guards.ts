@@ -11,7 +11,7 @@ const GOODBYE_MS = 5_000;
 
 type Engine = Pick<
   VoiceEngine,
-  'getSnapshot' | 'subscribe' | 'setMuted' | 'interrupt' | 'cancelRecording' | 'end' | 'usage'
+  'getSnapshot' | 'subscribe' | 'setMuted' | 'pause' | 'unpause' | 'cancelRecording' | 'end' | 'usage'
 >;
 
 export interface PhoneSignals {
@@ -32,17 +32,22 @@ interface GuardHost {
 
 /**
  * Turns the microphone off when the phone needs it elsewhere, and keeps it off until the person taps. The
- * agent's work is never touched. Runs for as long as one voice session.
+ * agent's work is never touched, and answers that come once the interruption is over are read. Runs for as long as one voice session.
  */
 export function guardVoice(engine: Engine, host: GuardHost): () => void {
   const { signals, clock } = host;
   let awaySince: number | null = null;
   let cancelEnd = () => {};
 
+  const isLive = () => engine.getSnapshot().mode === 'live';
+  /** Exact has no microphone to unmute, so nothing else would end these. Live stays quiet until the person unmutes. */
+  const passed = () => {
+    if (!isLive()) engine.unpause();
+  };
   const quiet = (reason: VoiceHold) => {
-    if (engine.getSnapshot().mode === 'live') engine.setMuted(true);
+    if (isLive()) engine.setMuted(true);
     else void engine.cancelRecording();
-    engine.interrupt();
+    engine.pause(reason);
     host.held(reason);
   };
   const leave = () => {
@@ -53,9 +58,9 @@ export function guardVoice(engine: Engine, host: GuardHost): () => void {
   const away = () => {
     awaySince = clock.now();
     if (engine.getSnapshot().microphoneOn) quiet('background');
-    engine.interrupt();
+    engine.pause('background');
     // Exact costs nothing while it waits, so it is still there when the person returns.
-    if (engine.getSnapshot().mode !== 'live') return;
+    if (!isLive()) return;
     signals.holdBackground();
     cancelEnd = clock.schedule(leave, BACKGROUND_LIMIT_MS);
   };
@@ -63,15 +68,21 @@ export function guardVoice(engine: Engine, host: GuardHost): () => void {
     const since = awaySince;
     awaySince = null;
     cancelEnd();
+    engine.unpause('background');
+    passed();
     signals.releaseBackground();
     // Timers stand still while the system suspends the app.
     const late = since !== null && clock.now() - since >= BACKGROUND_LIMIT_MS;
-    if (late && engine.getSnapshot().mode === 'live') leave();
+    if (late && isLive()) leave();
   };
 
   const stops = [
-    signals.onInterruption((began) => began && quiet('call')),
-    signals.onRoute((lostHeadset) => lostHeadset && quiet('headset')),
+    signals.onInterruption((began) => (began ? quiet('call') : passed())),
+    signals.onRoute((lostHeadset) => {
+      if (!lostHeadset) return;
+      quiet('headset');
+      passed();
+    }),
     signals.onAway((left) => (left ? away() : back())),
     // It may connect only after the person left.
     engine.subscribe(() => {

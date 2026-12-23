@@ -3,6 +3,7 @@ import { voiceErrorCode } from '../api/voice';
 import { Conversation, type VoiceEnd, type VoiceMessage, type VoiceNotice } from './conversation';
 import type { DriverHost } from './driver';
 import { ExactSession } from './exact-session';
+import type { VoicePause } from './hush';
 import { UsageMeter, type VoiceUsage } from './limits';
 import { LiveSession } from './live-session';
 import { MicrophoneDenied, VoiceNotAllowed, type VoiceEngineDeps, type VoiceTarget } from './ports';
@@ -81,6 +82,16 @@ export class VoiceEngine {
   /** Stops the sound, not the work. */
   interrupt(): void {
     this.run?.driver.interrupt();
+  }
+
+  /** Stops the sound while the device needs it elsewhere. Unmuting, recording or a new request ends it too. */
+  pause(reason: VoicePause): void {
+    this.run?.driver.pause(reason);
+  }
+
+  /** Lifts one pause, or all of them. The person's own `interrupt` stays. */
+  unpause(reason?: VoicePause): void {
+    this.run?.driver.unpause(reason);
   }
 
   /** Cancels the agent's turn. Nothing said aloud does this. */

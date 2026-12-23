@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { EmbeddedChat } from '../components/chat/embed/EmbeddedChat';
 import { ConversationNotice } from '../components/conversations/ConversationNotice';
@@ -12,6 +13,7 @@ import {
   type Conversation,
   type OpenFailure,
 } from '../lib/worker-projects';
+import { daemonClient } from '../lib/daemon-client';
 import { connectWorker, switchServer } from '../lib/switch-server';
 import { getActiveServerEpoch, useServersStore } from '../store/servers';
 import { useChatsStore } from '../store/chats';
@@ -30,7 +32,8 @@ function Thread({
   project,
   conversation,
   onFailure,
-}: Selection & { onFailure: (failure: OpenFailure) => void }) {
+  onOpen,
+}: Selection & { onFailure: (failure: OpenFailure) => void; onOpen: () => void }) {
   const [open, setOpen] = useState(false);
   const { chatId, title, kind } = conversation;
   const params = { workerId: server.id, origin, chatId, project };
@@ -44,13 +47,14 @@ function Thread({
         if (controller.signal.aborted || epoch !== getActiveServerEpoch()) return;
         useChatsStore.getState().addChat(chat);
         setOpen(true);
+        onOpen();
       },
       (error) => {
         if (!controller.signal.aborted) onFailure(openFailure(error));
       },
     );
     return () => controller.abort();
-  }, [server, origin, conversation, onFailure]);
+  }, [server, origin, conversation, onFailure, onOpen]);
 
   useFocusEffect(
     useCallback(() => {
@@ -135,8 +139,20 @@ function useOpening({ worker: { server, origin }, conversation }: Selection) {
   return { failure, setFailure, retry, active, status, connected, stale };
 }
 
+/** Over an open chat, which keeps its place, its draft and what it was doing underneath. */
+function OfflineCover({ message }: { message: string }) {
+  useEffect(() => Keyboard.dismiss(), []);
+  return (
+    <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
+      <ConversationNotice message={message} onAction={() => daemonClient.reconnect()} />
+    </View>
+  );
+}
+
 function Opening(selection: Selection) {
   const { server } = selection.worker;
+  const [opened, setOpened] = useState(false);
+  const onOpen = useCallback(() => setOpened(true), []);
   const { failure, setFailure, retry, active, status, connected, stale } = useOpening(selection);
   if (failure === 'repair' || (active && status === 'needs-repair'))
     return <ConversationNotice message={repairCopy(server.label)} />;
@@ -147,11 +163,18 @@ function Opening(selection: Selection) {
       />
     );
   }
-  if (failure === 'offline' || (active && status === 'unreachable')) {
-    const next = active ? `${selection.conversation.title} opens when it reconnects.` : 'Retry when it is back online.';
-    return <ConversationNotice message={`${server.label} is offline. ${next}`} onAction={retry} />;
-  }
-  if (connected) return <Thread {...selection} onFailure={setFailure} />;
+  const next = active ? `${selection.conversation.title} opens when it reconnects.` : 'Retry when it is back online.';
+  const offline = `${server.label} is offline. ${next}`;
+  const unreachable = active && status === 'unreachable';
+  if (!opened && (failure === 'offline' || unreachable))
+    return <ConversationNotice message={offline} onAction={retry} />;
+  if (opened || connected)
+    return (
+      <>
+        <Thread {...selection} onFailure={setFailure} onOpen={onOpen} />
+        {unreachable && <OfflineCover message={offline} />}
+      </>
+    );
   return <ConversationNotice message={`Connecting to ${server.label}…`} />;
 }
 

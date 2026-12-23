@@ -40,7 +40,15 @@ const connected = () => {
   const { servers, disconnected } = useServersStore.getState();
   return servers.filter(({ id }) => !disconnected.includes(id));
 };
-const sentBy = (workerId: string) => useServersStore.getState().servers.find((server) => server.workerId === workerId);
+
+/** One worker can be paired under several addresses: the one in use, else the newest that isn't disconnected. */
+function sentBy(workerId: string): Server | undefined {
+  const { servers, activeId, disconnected } = useServersStore.getState();
+  const rank = ({ id }: Server) => (disconnected.includes(id) ? 0 : id === activeId ? 2 : 1);
+  return servers
+    .filter((server) => server.workerId === workerId)
+    .sort((a, b) => rank(b) - rank(a) || b.pairedAt - a.pairedAt)[0];
+}
 
 /** The paired worker that calls itself `workerId`. When none is known to, each says again who it is. */
 async function namedWorker(workerId: string): Promise<Server | undefined> {

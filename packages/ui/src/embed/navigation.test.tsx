@@ -22,3 +22,16 @@ it('sets the connection policy and forwards only outside links and shared artifa
     window.open = open;
   }
 });
+
+it('reaches nothing on a page without a worker, and still forwards its links', () => {
+  const open = window.open;
+  const forward = vi.fn();
+  try {
+    restrictNavigation(null, forward);
+    expect(document.head.lastElementChild?.getAttribute('content')).toBe("connect-src 'none'; frame-src 'none'");
+    window.open('https://docs.example/page');
+    expect(forward.mock.calls).toEqual([['https://docs.example/page']]);
+  } finally {
+    window.open = open;
+  }
+});

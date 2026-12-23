@@ -18,7 +18,7 @@ export async function checkWorker(url: string) {
 export async function pairWorker(url: string, pairingCode: string) {
   const clientDeviceId = await getDeviceUuid();
   const pairing = { pairingCode, deviceName: `${Platform.OS} device`, clientDeviceId };
-  const { token, deviceId } = await confirmDevicePairing(url, pairing, reach);
+  const { token } = await confirmDevicePairing(url, pairing, reach);
   if (!token) throw new Error('The worker didn’t finish pairing. Try again with a new code.');
-  return { token, deviceId };
+  return { token };
 }

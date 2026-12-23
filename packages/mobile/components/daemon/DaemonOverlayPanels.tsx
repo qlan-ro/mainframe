@@ -177,15 +177,15 @@ export function NeedsRepairPanel({
           <Lock size={26} color={t.amber} />
         </View>
       }
-      title={`${server.label} needs re-pairing`}
-      body="The worker rejected your access token — it was revoked or expired. Re-pair to get a fresh one."
+      title={`Pair ${server.label} again`}
+      body="The worker rejected your access token — it was revoked or expired. Pair again to get a fresh one."
       host={<HostCapsule host={server.host} badge={badge} />}
       actions={
         <>
           <Btn testID="daemon-overlays-repair" kind="primary" onPress={onRepair}>
             <View className="flex-row items-center gap-1.5">
               <Lock size={16} color={MV_LIGHT.onAccent} />
-              <Text className="text-mv-17 font-semibold text-mv-on-accent">Re-pair</Text>
+              <Text className="text-mv-17 font-semibold text-mv-on-accent">Pair again</Text>
             </View>
           </Btn>
           <SwitchServerButton onSwitch={onSwitch} />

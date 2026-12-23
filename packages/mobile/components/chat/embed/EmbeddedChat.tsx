@@ -3,10 +3,9 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { useFocusEffect, useIsFocused } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { PortalHost } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
-import { Text } from '../../ui/text';
 import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
@@ -17,24 +16,13 @@ import { ReadOnlyFooter } from '../ReadOnlyFooter';
 import { ReadOnlyChat } from './ReadOnlyChat';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
+import { TranscriptFailure } from './TranscriptFailure';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
 import { useChatStanding } from '../../../hooks/useChatStanding';
 import { useFollowMove } from '../../../hooks/useFollowMove';
 import { useChatFind } from './useChatFind';
 import { ReadingBar } from '../../voice/ReadingBar';
-
-const failureMessages = {
-  assets: 'The bundled transcript could not be prepared.',
-  document: 'The transcript page could not load.',
-  'startup-timeout': 'The transcript page took too long to start.',
-  'connection-settings': 'Check your paired worker in Settings.',
-  'archive-outdated': 'Rebuild the transcript archive with pnpm prepare:embed, then rebuild the app.',
-  'init-rejected': 'The transcript page rejected the startup request.',
-  'init-timeout': 'The transcript page took too long to answer the startup request.',
-  'init-unavailable': 'The app could not send the startup request.',
-  'open-chat': 'The transcript could not switch chats.',
-};
 
 export function EmbeddedChat({
   chatId,
@@ -137,17 +125,7 @@ function TranscriptRouteSlot({
   return (
     <View className="flex-1 overflow-hidden bg-mv-content" pointerEvents={focused ? 'auto' : 'none'}>
       <PortalHost name={hostName} style={styles.transcript} />
-      {failure && (
-        <View className="flex-1 items-center justify-center gap-2 px-6">
-          <Text accessibilityRole="alert" className="text-center text-mv-text">
-            Transcript unavailable
-          </Text>
-          <Text className="text-center text-mv-text">{failureMessages[failure]}</Text>
-          <Pressable accessibilityRole="button" onPress={retry} className="min-h-11 justify-center px-4">
-            <Text className="font-semibold text-mv-text">Retry</Text>
-          </Pressable>
-        </View>
-      )}
+      {failure && <TranscriptFailure failure={failure} retry={retry} />}
     </View>
   );
 }

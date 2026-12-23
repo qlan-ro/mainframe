@@ -5,7 +5,7 @@ export const STATUS_COPY: Record<ConnStatus, string> = {
   connected: 'Connected',
   connecting: 'Connecting…',
   unreachable: 'Offline',
-  'needs-repair': 'Re-pair needed',
+  'needs-repair': 'Pair again',
   disconnected: 'Disconnected',
 };
 

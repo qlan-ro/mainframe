@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { WebView } from 'react-native-webview';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
-import type { EmbedComposerCommand, embedPreferences } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import type {
+  EmbedComposerCommand,
+  embedBotChat,
+  embedBotDisplay,
+  embedPreferences,
+} from '@qlan-ro/mainframe-client-core/embed/bridge';
 import type { ProjectContext } from '@qlan-ro/mainframe-types';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { commandDiagnostic, HeldBatchChanged, type CommandOutcome } from '../../../lib/transcript-bridge';
@@ -10,6 +15,11 @@ export type BridgeCommand =
   | EmbedComposerCommand
   | { type: 'init'; config: object }
   | { type: 'open-chat'; chatId: string }
+  | {
+      type: 'show-bot-chat';
+      chat: ReturnType<typeof embedBotChat.parse>;
+      display: ReturnType<typeof embedBotDisplay.parse>;
+    }
   | { type: 'project-rules'; id: string; rules?: ProjectContext; error?: string }
   | ({ type: 'preferences' } & ReturnType<typeof embedPreferences.parse>);
 

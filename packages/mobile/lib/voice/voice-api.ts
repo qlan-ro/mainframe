@@ -1,10 +1,8 @@
-import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
-import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { createVoiceApi, voiceErrorCode, type VoiceApi } from '@qlan-ro/mainframe-client-core/api/voice';
 import type { VoiceEngineDeps } from '@qlan-ro/mainframe-client-core/voice/ports';
 import type { VoiceStatus } from '@qlan-ro/mainframe-types';
 import { isDisconnected, useServersStore, type Server } from '../../store/servers';
-import { getToken, normalizeUrl } from '../auth';
+import { workerClient } from '../worker-client';
 
 const STATUS_WAIT_MS = 8_000;
 /** A ten-minute recording has to travel and be written down. */
@@ -12,24 +10,8 @@ const WORK_WAIT_MS = 90_000;
 
 type EngineApi = VoiceEngineDeps['api'];
 
-function timedFetch(waitMs: number): ClientFetch {
-  return async (url, init) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), waitMs);
-    try {
-      return await fetch(url, { ...init, signal: controller.signal, credentials: 'omit' });
-    } finally {
-      clearTimeout(timer);
-    }
-  };
-}
-
-async function client({ id, host }: Server, waitMs: number): Promise<VoiceApi> {
-  const token = await getToken(id);
-  if (!token) throw new Error('Pair this worker again.');
-  const baseUrl = normalizeUrl(host).replace(/\/+$/, '');
-  return createVoiceApi(createHttpClient({ getBaseUrl: () => baseUrl, getToken: () => token }, timedFetch(waitMs)));
-}
+const client = async (server: Server, waitMs: number): Promise<VoiceApi> =>
+  createVoiceApi((await workerClient(server, waitMs)).http);
 
 interface Answer {
   readonly server: Server;

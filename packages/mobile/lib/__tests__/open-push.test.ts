@@ -95,6 +95,25 @@ describe('a push that names its worker', () => {
     expect(nav.push).toHaveBeenCalledWith('/chat/a');
   });
 
+  it.each<[string, string, Partial<ReturnType<typeof useServersStore.getState>>]>([
+    ['the one in use', 'south', { activeId: 'south' }],
+    ['one that isn’t disconnected', 'south', { activeId: null, disconnected: ['newer'] }],
+    ['the one paired last', 'newer', { activeId: null }],
+  ])('opens %s of several addresses of that worker', async (_, id, state) => {
+    know({ north: 'w', south: 'w' });
+    useServersStore.setState(({ servers: [north, south] }) => ({
+      servers: [
+        { ...north!, pairedAt: 1 },
+        { ...south!, pairedAt: 2 },
+        { ...south!, id: 'newer', label: 'newer', pairedAt: 3 },
+      ],
+      ...state,
+    }));
+    await openPushedChat('a', 'w');
+    expect(alert).not.toHaveBeenCalled();
+    expect(switched.mock.calls).toEqual(state.activeId === id ? [] : [[id]]);
+  });
+
   it('asks the workers who they are when it knows none by that name', async () => {
     know({ north: 'w-north' });
     identities.current = { north: 'w-north', south: 'w-south' };

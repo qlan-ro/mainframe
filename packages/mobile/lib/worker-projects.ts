@@ -160,9 +160,9 @@ const chatsApi = (http: WorkerHttp['http']) =>
     (url) => url,
   );
 
-async function listSessions(http: WorkerHttp['http']): Promise<Conversation[]> {
+async function listSessions(http: WorkerHttp['http']): Promise<{ sessions: Conversation[]; hasOlder: boolean }> {
   const chats = await chatsApi(http).listChats(0, { includeTemporary: true, recent: RECENT });
-  return listedMobileSessions(chats).map(({ id, title, custom }) => ({
+  const sessions = listedMobileSessions(chats).map(({ id, title, custom }): Conversation => ({
     kind: 'session',
     chatId: id,
     projectId: custom.projectId,
@@ -170,6 +170,7 @@ async function listSessions(http: WorkerHttp['http']): Promise<Conversation[]> {
     status: sessionStatus(custom),
     updatedAt: custom.updatedAt,
   }));
+  return { sessions, hasOlder: chats.length >= RECENT };
 }
 
 /** A coordinator's proposal waits for an answer in its chat. The session list says so for the chats it holds. */
@@ -192,12 +193,12 @@ async function listBots(api: BotsApi, projectId: string, sessions: Conversation[
 }
 
 /** Null when this part of the list couldn't be read. A lost pairing or a denied part is not a failure to retry. */
-async function part<T>(read: Promise<T[]>): Promise<T[] | null> {
+async function part<T>(read: Promise<T>, denied: T): Promise<T | null> {
   try {
     return await read;
   } catch (error) {
     if (pairingRejected(error)) throw error;
-    return directoryDenied(error) ? [] : null;
+    return directoryDenied(error) ? denied : null;
   }
 }
 
@@ -208,6 +209,8 @@ export type WorkerListing = {
   projects: ListedProject[];
   bots: Record<string, Conversation[]>;
   sessions: Conversation[];
+  /** The worker may have sessions older than the ones it listed, which it counts across its projects. */
+  hasOlder: boolean;
 };
 
 /** An older worker can't say what a project is a copy of. */
@@ -231,18 +234,19 @@ export async function listWorker(
 ) {
   const { http, fetchChecked, check } = await workerHttp(server, origin, signal);
   const projects = await listProjects(createProjectsApi(http, fetchChecked), known);
-  const sessions = await part(listSessions(http));
+  const listed = await part(listSessions(http), { sessions: [], hasOlder: false });
   const api = createProjectBotsApi(http);
   const bots: WorkerListing['bots'] = {};
-  let incomplete = sessions === null;
+  let incomplete = listed === null;
   for (const id of [MY_WORK, ...projects.map((project) => project.id)]) {
     check();
-    const found = await part(listBots(api, id, sessions ?? []));
+    const found = await part(listBots(api, id, listed?.sessions ?? []), []);
     if (!found) incomplete = true;
     bots[id] = found ?? known?.bots[id] ?? [];
   }
   check();
-  return { listing: { projects, bots, sessions: sessions ?? known?.sessions ?? [] }, incomplete };
+  const { sessions, hasOlder } = listed ?? known ?? { sessions: [], hasOlder: false };
+  return { listing: { projects, bots, sessions, hasOlder }, incomplete };
 }
 
 async function verifyBot(http: WorkerHttp['http'], conversation: Conversation) {

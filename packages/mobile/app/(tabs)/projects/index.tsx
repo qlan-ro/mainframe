@@ -78,7 +78,7 @@ function useRefreshControl(loading: boolean, empty: boolean, refresh: () => void
 }
 
 function emptyCopy(workers: Worker[]) {
-  if (!workers.length) return 'Pair a worker to see its projects.';
+  if (!workers.length) return 'Add a worker to see its projects.';
   return workers.every(({ state }) => state === 'disconnected')
     ? 'Connect a worker to see its projects.'
     : 'No projects yet. Create one in Mainframe on your computer.';
