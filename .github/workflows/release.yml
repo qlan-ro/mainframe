@@ -6,6 +6,11 @@ on:
       - 'v*'
 
 jobs:
+  cloud-release-guard:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cloud-release-guard.yml
+
   # Exactly one job creates the release object. Previously tauri-action and the
   # `release` job each created their own, and because a draft is invisible to
   # GET /releases/tags/{tag} they could not find each other — v2.3.0 ended up with
@@ -13,6 +18,7 @@ jobs:
   # another, and the daemon-only one got published. Everything downstream now
   # targets this id.
   create-release:
+    needs: cloud-release-guard
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -56,6 +62,7 @@ jobs:
           echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build-daemon:
+    needs: cloud-release-guard
     strategy:
       fail-fast: false
       matrix:
@@ -310,6 +317,7 @@ jobs:
   # flips that draft to published. A failed/flaky/cancelled e2e run leaves the draft for a manual
   # publish, exactly as before this suite was wired in.
   e2e:
+    needs: cloud-release-guard
     uses: ./.github/workflows/e2e-mock.yml
 
   release:

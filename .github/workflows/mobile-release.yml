@@ -4,7 +4,13 @@ on:
   workflow_dispatch:
 
 jobs:
+  cloud-release-guard:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/cloud-release-guard.yml
+
   build:
+    needs: cloud-release-guard
     runs-on: ubuntu-latest
     defaults:
       run:
