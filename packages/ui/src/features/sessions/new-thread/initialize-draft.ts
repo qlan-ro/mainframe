@@ -52,8 +52,8 @@ export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftC
   }
 }
 
-/** What the user picked on the new adapter while it loaded; only the winning attempt writes it. */
-export type DraftChoice = Partial<Pick<DraftCfg, 'model' | 'effort'>>;
+/** What the user picked for the new adapter; read when its load lands, and only the winning attempt writes it. */
+export type DraftChoice = Partial<Pick<DraftCfg, 'model' | 'effort' | 'permissionMode'>>;
 
 export async function reinitializeDraftAdapter(
   args: InitializeDraftArgs & { adapterId: string; choice?: DraftChoice },

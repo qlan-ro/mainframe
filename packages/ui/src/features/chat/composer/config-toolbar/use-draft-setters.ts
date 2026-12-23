@@ -4,10 +4,14 @@
  * A draft's writes: they patch its in-memory config, and the daemon chat is created on first send.
  * Picking another provider loads that provider's draft; a later choice outranks a load still out.
  */
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { AdapterInfo, EffortLevel, ExecutionMode, FeatureKey } from '@qlan-ro/mainframe-types';
 import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/draft-config';
-import { cancelDraftReplacement, reinitializeDraftAdapter } from '@/features/sessions/new-thread/initialize-draft';
+import {
+  cancelDraftReplacement,
+  reinitializeDraftAdapter,
+  type DraftChoice,
+} from '@/features/sessions/new-thread/initialize-draft';
 import type { ModelPickOptions } from './use-tuning-setters';
 
 export interface DraftSetterContext {
@@ -26,39 +30,65 @@ function loadDraft(args: Parameters<typeof reinitializeDraftAdapter>[0]): Promis
   );
 }
 
+interface DraftLoad {
+  adapterId: string;
+  choice: DraftChoice;
+}
+
+/** Drafts with an adapter still loading: a later choice outranks it. */
+function createDraftLoads() {
+  const loads = new Map<string, DraftLoad>();
+  return {
+    /** Another pick on the adapter already loading keeps the permission mode chosen for it. */
+    begin(draftId: string, adapterId: string, pick: DraftChoice): DraftLoad {
+      const before = loads.get(draftId);
+      const permissionMode = before?.adapterId === adapterId ? before.choice.permissionMode : undefined;
+      const load = { adapterId, choice: { ...pick, ...(permissionMode && { permissionMode }) } };
+      loads.set(draftId, load);
+      return load;
+    },
+    end(draftId: string, load: DraftLoad) {
+      if (loads.get(draftId) === load) loads.delete(draftId);
+    },
+    /** A tuning choice on the draft's own adapter makes a load still out lose, so it cannot overwrite the choice. */
+    settle(draftId: string) {
+      if (loads.delete(draftId)) cancelDraftReplacement(draftId);
+    },
+    /** The loading adapter takes the mode too; one without Auto gets Interactive, as in a live provider switch. */
+    choosePermission(draftId: string, mode: ExecutionMode, adapters: AdapterInfo[]) {
+      const load = loads.get(draftId);
+      if (!load) return;
+      const target = adapters.find((adapter) => adapter.id === load.adapterId);
+      load.choice.permissionMode = mode === 'auto' && !target?.capabilities.autoMode ? 'default' : mode;
+    },
+  };
+}
+
 export function useDraftSetters({ adapters, port, draftId, draft }: DraftSetterContext) {
-  /** Drafts with an adapter still loading: a later choice outranks it. */
-  const loading = useRef(new Map<string, object>());
-  /** A tuning choice on the draft's own adapter makes a load still out lose, so it cannot overwrite the choice. */
-  const settleDraft = useCallback((id: string) => {
-    if (loading.current.delete(id)) cancelDraftReplacement(id);
-  }, []);
+  const [loads] = useState(createDraftLoads);
   const patchDraft = useCallback(
     (patch: Partial<DraftCfg>) => {
       if (!draftId) return;
-      settleDraft(draftId);
+      loads.settle(draftId);
       patchDraftConfig(draftId, patch);
     },
-    [draftId, settleDraft],
+    [draftId, loads],
   );
 
   const setAdapter = useCallback(
     (id: string, model?: string, effort?: EffortLevel): Promise<void> => {
       if (!draftId || !draft || port == null) return Promise.resolve();
-      const choice = model ? (effort ? { model, effort } : { model }) : undefined;
+      const pick = model ? (effort ? { model, effort } : { model }) : undefined;
       if (id === draft.adapterId) {
-        if (choice) patchDraft(choice);
-        else settleDraft(draftId);
+        if (pick) patchDraft(pick);
+        else loads.settle(draftId);
         return Promise.resolve();
       }
-      const token = {};
-      loading.current.set(draftId, token);
+      const load = loads.begin(draftId, id, pick ?? {});
       const args = { localId: draftId, projectId: draft.projectId, port, defaultAdapterId: null, adapters };
-      return loadDraft({ ...args, adapterId: id, choice }).finally(() => {
-        if (loading.current.get(draftId) === token) loading.current.delete(draftId);
-      });
+      return loadDraft({ ...args, ...load }).finally(() => loads.end(draftId, load));
     },
-    [adapters, draft, draftId, port, patchDraft, settleDraft],
+    [adapters, draft, draftId, loads, port, patchDraft],
   );
 
   return useMemo(
@@ -69,9 +99,11 @@ export function useDraftSetters({ adapters, port, draftId, draft }: DraftSetterC
         patchDraft(effort ? { model, effort } : { model }),
       setAdapter,
       setPermissionMode: (mode: ExecutionMode) => {
-        if (draftId) patchDraftConfig(draftId, { permissionMode: mode });
+        if (!draftId) return;
+        loads.choosePermission(draftId, mode, adapters);
+        patchDraftConfig(draftId, { permissionMode: mode });
       },
     }),
-    [draftId, patchDraft, setAdapter],
+    [adapters, draftId, loads, patchDraft, setAdapter],
   );
 }
