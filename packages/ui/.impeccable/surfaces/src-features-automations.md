@@ -9,6 +9,7 @@ related_targets: []
 
 Build one automation from When and Do, top to bottom. The sidebar list is the only place to browse. A new automation is never created half finished.
 
+- The title bar says New automation or Edit automation, and the name stands once, in its own field. A step shows its summary while it is closed. Open, its fields say the same.
 - Create stays off until every step and trigger is filled in. The bar at the bottom lists what is missing, one line each, with the name of the step or trigger. A line opens that card and focuses its first empty part.
 - "Looks good" shows only when nothing is missing. Red blocks Create and Save. Amber asks for a look and lets the person save.
 - An automation saved with empty steps keeps running. In the editor those steps are amber until the person changes them, then red. A step that is added empty is red.

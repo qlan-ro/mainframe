@@ -21,7 +21,8 @@ Change one preference at a time. Pair each row's control with a short explanatio
 - **Failed saves and loads.** A value the daemon refuses goes back to the last saved one, with the reason under its field. When loading fails, show a short error with Retry, never the empty text. Show a loading line until the first answer.
 - **Remote Access.** Start with one line on what it does. Pairing always shows, with the reason when it is off. Removing a device and clearing the tunnel configuration ask first and name the item.
 - **Keybindings.** Reset shows only on a changed shortcut.
-- **General rows.** Every row is a `SettingRow`: a name, one line of help, and the control.
+- **Rows and headings.** Every row is a `SettingRow`: a name, one line of help, and the control. Every page uses the same section headings, Remote Access and Keybindings included.
+- **Workers in text.** Write "this Mac" inside a sentence and "This Mac" where the name stands alone.
 - **Permission modes.** Default session mode and External clients take names, help and colours from the composer’s list.
 
 ## Folder picker
