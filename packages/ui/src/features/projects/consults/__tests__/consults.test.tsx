@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { app, bot, directory, fake } from '../../__tests__/home-harness';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { attentionSession } from '../consult-chats';
 
 it('does not send if a specialist became shared after selection', async () => {
   render(app());
@@ -52,6 +54,7 @@ it('restores every credited answer after reopening Home, oldest first, and lets 
   expect(screen.queryByText(/Internal prompt/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open Finch’s session' }));
   expect(fake.open).toHaveBeenCalledWith('older');
+  expect(attentionSession(getActiveDaemon().id, 'older')).toBe('home');
   expect(fake.consult).not.toHaveBeenCalled();
 });
 

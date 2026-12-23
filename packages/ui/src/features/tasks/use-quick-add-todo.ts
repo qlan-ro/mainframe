@@ -6,7 +6,6 @@
  * the edit modal uses for an unsaved todo.
  */
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
-import { mfToast } from '@/lib/toast';
 import { uploadAttachment } from '@/lib/api/todos';
 import { useTodosStore } from './use-todos-store';
 import { readBase64, rejectFile, type PendingAttachment } from './sidebar/use-task-attachments';
@@ -14,6 +13,8 @@ import { readBase64, rejectFile, type PendingAttachment } from './sidebar/use-ta
 export interface QuickAddTodo {
   draft: string;
   setDraft: (value: string) => void;
+  /** Why the last try failed, until the next one or an edit. */
+  error: string | null;
   adding: boolean;
   pending: PendingAttachment[];
   clearPending: () => void;
@@ -25,15 +26,21 @@ export interface QuickAddTodo {
 
 export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
   const create = useTodosStore((s) => s.create);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraftText] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [pending, setPending] = useState<PendingAttachment[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const setDraft = (value: string): void => {
+    setDraftText(value);
+    setError(null);
+  };
+
   const addFile = async (file: File): Promise<void> => {
     const rejected = rejectFile(file);
     if (rejected !== null) {
-      mfToast.error('Attachment not added', { description: rejected });
+      setError(`Attachment not added. ${rejected}`);
       return;
     }
     const data = await readBase64(file);
@@ -60,6 +67,7 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
     const title = draft.trim();
     if (title.length === 0 || adding) return;
     setAdding(true);
+    setError(null);
     try {
       const todo = await create(port, { title }, projectId);
       const results = await Promise.allSettled(
@@ -68,11 +76,11 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
         ),
       );
       const failed = results.filter((r) => r.status === 'rejected').length;
-      if (failed > 0) mfToast.error(`Couldn't upload ${failed} attachment${failed === 1 ? '' : 's'}`);
       setDraft('');
       setPending([]);
+      if (failed > 0) setError(`Couldn’t upload ${failed} attachment${failed === 1 ? '' : 's'}.`);
     } catch (err) {
-      mfToast.error('Could not create the task', { description: err instanceof Error ? err.message : undefined });
+      setError(`Couldn’t create the task${err instanceof Error ? `: ${err.message}` : '.'}`);
     } finally {
       setAdding(false);
       // `disabled` blurred the input during the awaited create — refocus after
@@ -89,5 +97,6 @@ export function useQuickAddTodo(port: number, projectId: string): QuickAddTodo {
     if (event.key === 'Escape') setDraft('');
   };
 
-  return { draft, setDraft, adding, pending, clearPending: () => setPending([]), inputRef, onPaste, onKeyDown, submit };
+  const clearPending = () => setPending([]);
+  return { draft, setDraft, error, adding, pending, clearPending, inputRef, onPaste, onKeyDown, submit };
 }

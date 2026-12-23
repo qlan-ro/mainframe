@@ -145,6 +145,10 @@ export const sessionRef = (workerId: string, { id, custom }: SessionItem): Sessi
   chatId: id,
 });
 
+/** Whether another worker, as last seen, has any: someone new to an empty worker isn't new to the app. */
+export const elsewhere = ({ workers }: { workers: Entries }, activeId: string, list: 'items' | 'projects') =>
+  Object.entries(workers).some(([id, entry]) => id !== activeId && entry[list].length > 0);
+
 /** A session that can be opened now on a worker other than the active one. */
 export function onlineSession(workerId: string, chatId: string): SessionRef | undefined {
   const entry = useWorkerSessions.getState().workers[workerId];
