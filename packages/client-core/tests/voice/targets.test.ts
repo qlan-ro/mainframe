@@ -145,6 +145,9 @@ describe('the chat target', () => {
       running: true,
       waiting: true,
     });
+    const messages = [user('u1', 'hi'), agent('a1', text('Done.'))];
+    // What the daemon answers a send of `u1` with: `user_message_id` in mainframe-acp.
+    expect(voiceChatState({ ...state, messages }).messages.map(({ id }) => id)).toEqual(['message:0:top:u1', 'a1']);
   });
 });
 

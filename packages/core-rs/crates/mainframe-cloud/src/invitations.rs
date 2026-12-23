@@ -152,27 +152,6 @@ pub(crate) fn revoke_pending(
     Ok(())
 }
 
-pub(crate) fn rate_limit(tx: &Transaction<'_>, member: &VerifiedMember) -> Result<(), ApiError> {
-    let user = ensure_user(tx, member)?;
-    let attempts: i64 = tx.query_row(
-        "INSERT INTO invitation_attempts VALUES (?1,unixepoch(),1)
-         ON CONFLICT(user_id) DO UPDATE SET
-         attempts=CASE WHEN started<=unixepoch()-60 THEN 1 ELSE attempts+1 END,
-         started=CASE WHEN started<=unixepoch()-60 THEN unixepoch() ELSE started END
-         RETURNING attempts",
-        [user],
-        |r| r.get(0),
-    )?;
-    if attempts > 20 {
-        return Err(ApiError::new(
-            axum::http::StatusCode::TOO_MANY_REQUESTS,
-            "invitation_limit",
-            "Too many invitation attempts. Try again in a minute.",
-        ));
-    }
-    Ok(())
-}
-
 fn lookup(tx: &Transaction<'_>, link: &str) -> Result<Stored, ApiError> {
     tx.query_row(
         &format!("{SELECT} WHERE i.link_hash=?1"),

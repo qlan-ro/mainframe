@@ -5,7 +5,7 @@ use crate::error::{ApiResult, Body, Data};
 use crate::identity::Caller;
 use crate::model::{Invitation, Member, Profile, Project};
 use crate::store::CloudStore;
-use crate::{access, invitations, projects};
+use crate::{access, invitations, limits, projects};
 
 #[derive(Deserialize)]
 pub(super) struct CreateProject {
@@ -160,7 +160,7 @@ async fn check_attempt(
     // Commit the attempt even when the subsequent lookup fails.
     store
         .transact(move |tx| {
-            invitations::rate_limit(tx, &caller.0)?;
+            limits::invitation_attempts(tx, &caller.0)?;
             Ok(caller.0)
         })
         .await
