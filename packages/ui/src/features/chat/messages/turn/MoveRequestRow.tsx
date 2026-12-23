@@ -1,7 +1,7 @@
 /**
  * An agent's request to hand the chat off (`chat_move_propose`): a card while it
- * waits for the owner, one line once it is decided or a message withdrew it. The
- * worker keeps its state, so a reload shows the same.
+ * waits for the owner, one line once it is decided, a message withdrew it or the
+ * chat moved without it. The worker keeps its state, so a reload shows the same.
  */
 import { lazy, Suspense } from 'react';
 import { useAuiState } from '@assistant-ui/react';
@@ -30,7 +30,8 @@ export function MoveRequestRow({ unit, part }: Pick<ToolRowProps, 'unit' | 'part
   const chatId = useOwnChatState((state) => state.chatConfig?.id);
   const running = useAuiState((s) => s.thread.isRunning);
   const request = useMoveRequest(chatId, proposedMove(part)?.requestId, running);
-  const waiting = request?.status === 'pending';
+  const moved = useOwnChatState((state) => state.chatConfig?.moved != null);
+  const outcome = moved && request?.status === 'pending' ? 'accepted' : request?.status;
   const line = (
     <RowDisclosure
       rowKey={unit.key}
@@ -40,7 +41,7 @@ export function MoveRequestRow({ unit, part }: Pick<ToolRowProps, 'unit' | 'part
       icon={<RowGlyph icon={KIND_ICONS['move-request']} status={status} />}
       verb={facts.verb}
       target={facts.target}
-      receipt={request ? OUTCOMES[request.status] : facts.receipt}
+      receipt={outcome ? OUTCOMES[outcome] : facts.receipt}
       status={traceStatus(status)}
       tool={part.toolName}
       output
@@ -51,7 +52,7 @@ export function MoveRequestRow({ unit, part }: Pick<ToolRowProps, 'unit' | 'part
       ) : undefined}
     </RowDisclosure>
   );
-  if (!waiting) return line;
+  if (!request || outcome !== 'pending') return line;
   return (
     <Suspense fallback={line}>
       <MoveRequestCard request={request} />

@@ -27,6 +27,11 @@ describe('backHref', () => {
     expect(backHref(child('a', 10, 'running'), [child('a', 10, 'running')])).toBe('/(tabs)/sessions');
   });
 
+  it('sends a task chat to Sessions once its parent went on elsewhere', () => {
+    const moved = { to: 'worker:s', chatId: 'copy' };
+    expect(backHref(child('a', 10, 'completed'), [chat('p', 1, { moved })])).toBe('/(tabs)/sessions');
+  });
+
   it('sends a fork and a plain chat to Sessions', () => {
     const fork = chat('f', 5, { parentChatId: 'p' });
     expect(backHref(fork, [chat('p', 1), fork])).toBe('/(tabs)/sessions');

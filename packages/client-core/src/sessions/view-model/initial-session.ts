@@ -34,7 +34,7 @@ export function pickInitialSession(items: readonly SessionItem[], preferredRemot
     if (restored != null) return restored.id;
   }
 
-  const loadedIds = loadedChatIds(items);
+  const loadedIds = loadedChatIds(here);
   let best: SessionItem | null = null;
   for (const item of here) {
     if (item.status === 'archived' || item.custom.hiddenAutomationChat || isNestedTaskChat(item.custom, loadedIds))
