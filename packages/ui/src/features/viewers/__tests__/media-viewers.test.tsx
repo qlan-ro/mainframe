@@ -117,6 +117,16 @@ it('an SVG previews as an image, opens its source read-only, and keeps its notes
   expect(editor.model!.drafts[id]).toBe('looks fine');
 });
 
+it.each([
+  ['no size', '<svg xmlns="http://www.w3.org/2000/svg"><path stroke-width="2"/></svg>', 'SVG0.1 KB'],
+  ['a width and height only', "<svg width='24' height='12'></svg>", 'SVG24×12 · 0 KB'],
+  ['a relative width', '<svg width="100%" viewBox="0,0,96,48"></svg>', 'SVG · viewBox 0,0,96,4896×48 · 0 KB'],
+])('an SVG with %s is not "loading"', (_, svg, text) => {
+  render(<SvgViewer content={svg} path="/a/icon.svg" />);
+  expect(footer()).toHaveTextContent(text);
+  expect(footer()).not.toHaveTextContent('Loading');
+});
+
 it('a PDF embeds inline and opens in its default app', () => {
   const openPath = vi.spyOn(getHost().fs, 'openPath').mockResolvedValue(undefined);
   render(<PdfViewer base64={btoa('%PDF-1.4'.repeat(256))} mimeType="application/pdf" path="/a/spec.pdf" />);
