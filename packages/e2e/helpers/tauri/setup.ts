@@ -81,6 +81,8 @@ export async function createTauriChat(
     await row.waitFor({ timeout: 15_000 });
   }
   await row.click();
+  // The chat before it keeps its composer up until the switch, and would take what is typed next.
+  await page.locator(`[data-testid="chat-thread-viewport"][data-mf-chat-id="${chatId}"]`).waitFor({ timeout: 12_000 });
   await composer(page).input().waitFor({ timeout: 12_000 });
 
   if (wantsPlanMode) {

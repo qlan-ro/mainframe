@@ -18,7 +18,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
-import { openWork, toolRow } from '../helpers/tauri/transcript.js';
+import { openWork, toolRow, workRows } from '../helpers/tauri/transcript.js';
 
 const CHAT_TABS = '[data-testid^="workspace-tab-chat-"][role="tab"]';
 const BODIES = '[data-testid^="workspace-conversation-chat-"]';
@@ -237,7 +237,8 @@ test.describe('§workspace-chats — agent tab (W8)', () => {
     await expect(agent.locator('[data-testid^="workspace-agent-header-"]')).toContainText('Find the greeting export');
     await expect(agent.locator('[data-testid^="workspace-agent-header-"]')).toContainText('general-purpose');
     await expect(agent.locator('[data-testid^="workspace-agent-brief-"]')).toContainText('Search the project');
-    await expect(toolRow(agent, 'Bash')).toHaveCount(1);
+    await workRows(agent).click();
+    await expect(toolRow(agent, 'Bash')).toBeVisible();
     await expect(agent.locator('[data-testid^="workspace-agent-result-"]')).toContainText('index.ts');
     await expect(agent.locator('[data-testid^="workspace-agent-status-"]')).toHaveCount(0);
     // Read-only: the one composer on screen is the conversation's.

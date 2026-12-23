@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { daemonFetch } from '../../fixtures/daemon.js';
 import { launchTauriApp, closeTauriApp } from '../../fixtures/app-tauri.js';
-import { WINDOWED_RECORDING_KEY, WINDOWED_PAGE_CONTAINERS } from '../../fixtures/windowed-history.js';
+import { WINDOWED_RECORDING_KEY, windowedCount } from '../../fixtures/windowed-history.js';
 import { composer, sessionsSidebar } from './page-objects.js';
 import type { seedWindowedHistory } from './windowed-history.js';
 import { HistoryPerformanceWire } from './history-performance-wire.js';
@@ -48,7 +48,7 @@ function historyLoadMs(dataDir: string, chatId: string): number {
         if (event.fields?.chat_id === chatId && event.fields.history_load_ms !== undefined)
           return event.fields.history_load_ms;
       } catch {
-        if (!line.includes('chat history loaded')) continue;
+        if (!line.includes('chat history load finished')) continue;
         const id = /chat_id=(?:"([^"]+)"|(\S+))/.exec(line);
         const duration = /history_load_ms=([\d.eE+-]+)/.exec(line);
         if ((id?.[1] ?? id?.[2]) === chatId && duration) return Number(duration[1]);
@@ -63,14 +63,14 @@ async function pageAndPopulate(page: Page): Promise<number> {
   await viewport.hover();
   await armHistoryPaint(page, '[data-testid="chat-thread-viewport"]', 'page');
   await page.mouse.wheel(0, -100_000);
-  await expect(page.getByTestId('chat-message-list')).toHaveAttribute(
-    'data-loaded-count',
-    String(WINDOWED_PAGE_CONTAINERS * 2),
-  );
+  await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(windowedCount(1)));
   const duration = await historyPaintMs(page);
-  for (let count = WINDOWED_PAGE_CONTAINERS * 3; count <= 400; count += WINDOWED_PAGE_CONTAINERS) {
+  for (let pages = 2; windowedCount(pages) <= 400; pages++) {
     await page.getByTestId('chat-load-earlier').click();
-    await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', String(count));
+    await expect(page.getByTestId('chat-message-list')).toHaveAttribute(
+      'data-loaded-count',
+      String(windowedCount(pages)),
+    );
   }
   await painted(page);
   return duration;

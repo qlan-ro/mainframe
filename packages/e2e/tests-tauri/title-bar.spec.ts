@@ -221,6 +221,9 @@ test.describe('§title-bar — segments at their limits', () => {
 
   test('is dragged from the chat side only, clear of a native webview in the panel', async () => {
     const { page } = app;
+    // Room beside the transcript, whose own resize handle is at its edge.
+    await page.setViewportSize({ width: 2000, height: 800 });
+    await expectAligned(page);
     const grabs = await page.evaluate(() => {
       const left = document.querySelector('[data-surface="workspace"]')!.getBoundingClientRect().left;
       const divider = document.querySelector('[data-testid="surf-divider-x"]')!;

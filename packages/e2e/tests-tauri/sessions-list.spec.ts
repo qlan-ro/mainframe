@@ -14,7 +14,7 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
-import { daemonFetch, fetchRoute } from '../fixtures/daemon.js';
+import { assertOwnDaemon, DAEMON_PORT, daemonFetch, fetchRoute } from '../fixtures/daemon.js';
 
 const CHATS = 40;
 /** The parked header's height; the stuck one below it ends at 52. */
@@ -184,14 +184,24 @@ test.describe('§sessions-list Hover card', () => {
   test.beforeAll(async () => {
     let lineage: Record<string, unknown> = {};
     app = await launchTauriApp({
-      // The mock adapter cannot fork: hand the list a parent and a PR.
+      // No repository here has a PR, so what the daemon says of the child gets one, and a parent.
       beforeNavigate: async (page) => {
+        const lend = (chat?: Record<string, unknown>) => chat && chat['id'] === child && Object.assign(chat, lineage);
         await page.route(/\/api\/chats(\?.*)?$/, async (route) => {
           if (route.request().method() !== 'GET') return route.continue();
           const response = await fetchRoute(route);
           const body = (await response.json()) as { data: Record<string, unknown>[] };
-          for (const chat of body.data) if (chat['id'] === child) Object.assign(chat, lineage);
+          body.data.forEach(lend);
           return route.fulfill({ response, json: body });
+        });
+        await page.routeWebSocket(`ws://127.0.0.1:${DAEMON_PORT}/`, (ws) => {
+          assertOwnDaemon();
+          const server = ws.connectToServer();
+          server.onMessage((message) => {
+            const event = JSON.parse(String(message)) as { chat?: Record<string, unknown> };
+            lend(event.chat);
+            ws.send(JSON.stringify(event));
+          });
         });
       },
     });

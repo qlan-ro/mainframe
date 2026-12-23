@@ -73,7 +73,7 @@ test.describe('§transcript-work — finished work', () => {
     await waitForIdle(page, 60_000);
     const work = workRows(page).last();
     await expect(work).toHaveAttribute('aria-expanded', 'false');
-    await expect(toolRow(page, 'Bash')).toHaveCount(0);
+    await expect(toolRow(page, 'Bash')).toBeHidden();
 
     await chooseFinishedWork(page, 'open');
     await expect(work).toHaveAttribute('aria-expanded', 'true');

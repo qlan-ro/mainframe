@@ -49,11 +49,11 @@ async function expectGateMatchesComposerWidth(page: Page) {
   expect(Math.abs(gate!.x + gate!.width - (composer!.x + composer!.width))).toBeLessThanOrEqual(1);
 }
 
-/** Reads an overflowing request to its end, which unlocks the answers that allow it. */
-async function showAllOfTheRequest(page: Page): Promise<void> {
+/** Reads the request to its end, which unlocks the answers that allow it. Whether it all fits at once depends on the fonts. */
+async function readTheRequest(page: Page): Promise<void> {
   const rest = page.getByTestId('chat-permission-show-rest');
-  await expect(rest).toBeVisible();
-  await expect(page.getByTestId('chat-permission-option-allow-once')).toBeDisabled();
+  const allow = page.getByTestId('chat-permission-option-allow-once');
+  if (await rest.isVisible()) await expect(allow).toBeDisabled();
   for (let part = 0; part < 3 && (await rest.count()) > 0; part++) {
     await rest.click();
     const dialog = page.getByRole('dialog', { name: /^Read / });
@@ -66,6 +66,7 @@ async function showAllOfTheRequest(page: Page): Promise<void> {
     }
   }
   await expect(rest).toHaveCount(0);
+  await expect(allow).toBeEnabled();
 }
 
 /** Mirrors transcript.spec.ts's `scrollViewportToTop` recipe (not exported there). */
@@ -86,24 +87,27 @@ async function scrollViewportToBottom(page: Page): Promise<void> {
  * at every scroll position: (a) the gate slot keeps a readable floor rather
  * than collapsing under the composer's competing demand — 96 px in supported window sizes
  * in ChatGateMount.tsx, a few px of tolerance for border/rounding; (b) the
- * composer's bottom edge stays inside the scrollport, not just the window;
+ * composer's bottom edge stays inside the chat column, not just the window;
  * (c) some transcript stays visible above the footer — the cap reserves a
  * fixed strip rather than letting the footer cover the whole pane (#336).
  */
 async function assertGateFooterInvariants(page: Page): Promise<void> {
-  const pane = await page.getByTestId('chat-thread-viewport').boundingBox();
+  const column = await page.locator('[data-chat-column]').boundingBox();
+  const transcript = await page.getByTestId('chat-thread-viewport').boundingBox();
   const footer = await page.getByTestId('chat-thread-footer').boundingBox();
   const composer = await page.getByTestId('chat-composer').boundingBox();
   const slot = await page.getByTestId('chat-thread-gate-slot').boundingBox();
-  expect(pane, 'thread viewport must be mounted').not.toBeNull();
+  expect(column, 'chat column must be mounted').not.toBeNull();
+  expect(transcript, 'thread viewport must be mounted').not.toBeNull();
   expect(footer, 'footer must be mounted').not.toBeNull();
   expect(composer, 'composer must be mounted').not.toBeNull();
   expect(slot, 'gate slot must be mounted').not.toBeNull();
 
-  expect(composer!.y + composer!.height).toBeLessThanOrEqual(pane!.y + pane!.height + 1);
+  expect(composer!.y + composer!.height).toBeLessThanOrEqual(column!.y + column!.height + 1);
   expect(slot!.height).toBeGreaterThanOrEqual(90);
   expect(slot!.height).toBeLessThanOrEqual((await page.evaluate(() => innerHeight)) * 0.45 + 1);
-  expect(footer!.y).toBeGreaterThan(pane!.y);
+  expect(footer!.y).toBeGreaterThan(transcript!.y);
+  expect(transcript!.height).toBeGreaterThan(0);
 }
 
 // ─── Permission gate — details disclosure + always-allow visibility ──────────
@@ -648,7 +652,7 @@ test.describe('§gate pinned slot', () => {
     await expectGateMatchesComposerWidth(page);
 
     // Drain the queue (this recording raises a second, Bash gate) and leave idle.
-    await showAllOfTheRequest(page);
+    await readTheRequest(page);
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
     await expect(gate).toContainText('Bash', { timeout: 10_000 });
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
@@ -753,7 +757,7 @@ test.describe('§gate slot cap under a tall composer draft', () => {
     await assertGateFooterInvariants(page);
 
     // Drain the queue (this recording raises a second, Bash gate) and leave idle.
-    await showAllOfTheRequest(page);
+    await readTheRequest(page);
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
     await expect(gate).toContainText('Bash', { timeout: 10_000 });
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
@@ -831,7 +835,7 @@ test.describe('§gate slot cap with the find bar open', () => {
     await scrollViewportToBottom(page);
     await assertGateFooterInvariants(page);
 
-    await showAllOfTheRequest(page);
+    await readTheRequest(page);
     await page.locator('[data-testid="chat-permission-option-allow-once"]').click();
     await expect(gate).toContainText('Bash', { timeout: 10_000 });
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
