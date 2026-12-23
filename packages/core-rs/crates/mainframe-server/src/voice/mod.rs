@@ -97,7 +97,11 @@ impl VoiceService {
     async fn replace_live(self: &Arc<Self>, offer: &str) -> Result<LiveAnswer, VoiceError> {
         let _turn = self.turn.lock().await;
         let key = self.require_key().await?;
-        self.end_running().await;
+        // Not waited for: OpenAI takes up to six seconds to answer for a session that is closing already.
+        for session_id in self.sessions.running() {
+            let service = Arc::clone(self);
+            tokio::spawn(async move { service.end(&session_id).await });
+        }
         let answer = self.provider.start_live(&key, offer).await?;
         tracing::info!(
             session_id = answer.session_id,
@@ -145,8 +149,7 @@ impl VoiceService {
     async fn end_running(self: &Arc<Self>) {
         for session_id in self.sessions.running() {
             if let Err(error) = self.end(&session_id).await {
-                // `end` keeps retrying it, and a new session need not wait for that.
-                tracing::debug!(session_id, code = error.code(), "voice goes on meanwhile");
+                tracing::debug!(session_id, code = error.code(), "voice session ends later");
             }
         }
     }

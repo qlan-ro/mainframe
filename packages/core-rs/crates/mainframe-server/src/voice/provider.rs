@@ -203,12 +203,15 @@ fn refusal(status: StatusCode, failure: &wire::FailureCode) -> VoiceError {
     if failure.is_out_of_credit() {
         return VoiceError::QuotaExceeded;
     }
-    match (status, failure.code.as_deref()) {
-        (_, Some("model_not_found")) => VoiceError::ModelUnavailable,
-        (StatusCode::UNAUTHORIZED, _) => VoiceError::KeyRejected,
-        (StatusCode::NOT_FOUND, _) => VoiceError::ModelUnavailable,
-        (StatusCode::TOO_MANY_REQUESTS, _) => VoiceError::RateLimited,
-        (status, _) if status.is_client_error() => VoiceError::ProviderRefused,
+    if failure.is_missing_model() {
+        return VoiceError::ModelUnavailable;
+    }
+    match status {
+        StatusCode::UNAUTHORIZED => VoiceError::KeyRejected,
+        StatusCode::NOT_FOUND => VoiceError::ModelUnavailable,
+        StatusCode::TOO_MANY_REQUESTS => VoiceError::RateLimited,
+        StatusCode::BAD_REQUEST if failure.is_bad_audio() => VoiceError::UnsupportedAudio,
+        status if status.is_client_error() => VoiceError::ProviderRefused,
         _ => VoiceError::ProviderUnavailable,
     }
 }
