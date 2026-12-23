@@ -7,10 +7,10 @@ export const useInvitationLink = create<{ link: string | null }>(() => ({ link: 
 
 export const setInvitationLink = (link: string | null) => useInvitationLink.setState({ link });
 
-/** Finds the link in a URL iOS opened or in pasted text with words around it. */
+/** Finds the link in a URL iOS opened or in pasted text. Cloud must never receive the part after the dot. */
 export function findInvitationLink(text: string) {
-  const secret = /mainframe:\/\/invite\/?#([\w-]+)/i.exec(text)?.[1];
-  return secret ? `mainframe://invite#${secret}` : null;
+  const parts = /mainframe:\/\/invite\/?#([\w-]{43}\.[\w-]{43})(?![\w-])/i.exec(text)?.[1];
+  return parts ? `mainframe://invite#${parts}` : null;
 }
 
 const ENDED: Record<string, string> = {

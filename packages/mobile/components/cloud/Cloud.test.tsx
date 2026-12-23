@@ -4,20 +4,22 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { redirectSystemPath } from '../../app/+native-intent';
 import CloudScreen from '../../app/cloud';
 import InviteScreen from '../../app/invite';
-import { CLOUD, fakeAuth, LINK } from '../../lib/cloud/__tests__/fake-auth';
+import WelcomeScreen from '../../app/welcome';
+import { CLOUD, CLOUD_LINK, fakeAuth, LINK, SECRET } from '../../lib/cloud/__tests__/fake-auth';
 import { signOutOfCloud } from '../../lib/cloud/account';
 import { setInvitationLink } from '../../lib/cloud/invitation';
 import { cancelCloudSignIn } from '../../lib/cloud/sign-in';
 
 const nav = vi.hoisted(() => ({ dismissTo: vi.fn(), push: vi.fn(), back: vi.fn() }));
 vi.mock('expo-router', () => ({ router: nav }));
-vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }), Uniwind: { setTheme: () => {} } }));
 vi.mock('expo-blur', () => ({ BlurView: ({ children }: React.PropsWithChildren) => children }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('expo/fetch', () => ({ fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) }));
 vi.mock('expo-crypto', () => ({}));
+vi.mock('../welcome/BrandMark', () => ({ BrandMark: () => null }));
 vi.mock('react-native-reanimated', () => ({ default: {} }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
@@ -44,6 +46,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   nav.dismissTo.mockReset();
+  nav.push.mockReset();
 });
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -98,19 +101,48 @@ it('signs out everywhere only after confirmation, and stays signed in when Cloud
   expect(cloud.auth.refresh).toBe('');
 });
 
-it('opens an invitation link before sign-in, then previews and accepts it', async () => {
+it('previews a link opened before sign-in, says where to join and never sends Cloud the secret', async () => {
   expect(redirectSystemPath({ path: LINK, initial: true })).toBe('/invite');
   render(<InviteScreen />);
   click('Sign in to Mainframe Cloud');
   const title = await screen.findByText('Olivia invited you to Garden', undefined, { timeout: 3000 });
   expect(title).toBeVisible();
-  expect(screen.getByText(/You’ll join as James\. This link works once/)).toBeVisible();
-  expect(cloud.auth.answered).toBe('');
-  click('Join project');
-  expect(await screen.findByText('You joined Garden')).toBeVisible();
-  expect(cloud.auth.answered).toBe('accept');
+  expect(screen.getByText(/You’re signed in as James\. This link works once/)).toBeVisible();
+  expect(screen.getByText(/To join, open the same link in Mainframe on your computer/)).toBeVisible();
+  expect(screen.queryByRole('button', { name: /join/i })).toBeNull();
+  click('Decline');
+  expect(await screen.findByText('Invitation declined')).toBeVisible();
+  expect(cloud.sent('/v1/invitations/preview')[0]!.body).toEqual({ link: CLOUD_LINK });
+  expect(cloud.sent('/v1/invitations/decline')[0]!.body).toEqual({ link: CLOUD_LINK });
+  expect(JSON.stringify(cloud.calls)).not.toContain(SECRET);
   click('Go to Projects');
   expect(nav.dismissTo).toHaveBeenCalledWith('/(tabs)/projects');
+});
+
+it('takes a pasted link before any worker or sign-in, and goes back to Welcome', async () => {
+  const welcome = render(<WelcomeScreen />);
+  click('Open an invitation');
+  expect(nav.push).toHaveBeenCalledWith('/invite');
+  welcome.unmount();
+  render(<InviteScreen />);
+  fireEvent.change(screen.getByLabelText('Invitation link'), { target: { value: LINK } });
+  click('Open invitation');
+  expect(screen.getByRole('button', { name: 'Sign in to Mainframe Cloud' })).toBeVisible();
+  fireEvent.click(screen.getByTestId('invite-nav-back'));
+  expect(nav.dismissTo).toHaveBeenCalledWith('/welcome');
+});
+
+it.each([
+  ['without the part after the dot', CLOUD_LINK],
+  ['cut short', LINK.slice(0, -1)],
+  ['with extra characters', `${LINK}x`],
+])('asks for the whole link when one arrives %s', (_case, path) => {
+  setInvitationLink(null);
+  expect(redirectSystemPath({ path, initial: false })).toBe('/invite');
+  render(<InviteScreen />);
+  fireEvent.change(screen.getByLabelText('Invitation link'), { target: { value: path } });
+  click('Open invitation');
+  expect(screen.getByRole('alert')).toHaveTextContent('Copy the whole link');
 });
 
 it('opens a pasted link with words around it and declines it', async () => {
@@ -126,7 +158,7 @@ it('opens a pasted link with words around it and declines it', async () => {
   await screen.findByText('Olivia invited you to Garden');
   click('Decline');
   expect(await screen.findByText('Invitation declined')).toBeVisible();
-  expect(cloud.auth.answered).toBe('decline');
+  expect(cloud.auth.declined).toBe(true);
 });
 
 it.each([
@@ -150,11 +182,11 @@ it('keeps the invitation open when the answer didn’t get through', async () =>
   render(<InviteScreen />);
   await screen.findByText('Olivia invited you to Garden');
   cloud.auth.down = true;
-  click('Join project');
+  click('Decline');
   expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reach Mainframe Cloud. Try again.');
   cloud.auth.down = false;
-  click('Join project');
-  expect(await screen.findByText('You joined Garden')).toBeVisible();
+  click('Decline');
+  expect(await screen.findByText('Invitation declined')).toBeVisible();
 });
 
 it('leaves other links to the router', () => {

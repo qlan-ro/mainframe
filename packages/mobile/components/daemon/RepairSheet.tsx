@@ -60,7 +60,7 @@ export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
   const handleRepair = async () => {
     if (!server) return;
     if (code.length !== 6) {
-      setError('Enter the 6-character pairing code from the server');
+      setError('Enter the 6-character pairing code from the worker');
       return;
     }
     setLoading(true);
@@ -91,7 +91,7 @@ export function RepairSheet({ visible, server, onClose }: RepairSheetProps) {
             <Lock size={14} color={t.text4} />
           </View>
           <Text className="mb-4 text-center text-mv-14 leading-5 text-mv-text-2">
-            On the server, open{' '}
+            On the worker, open{' '}
             <Text className="font-semibold text-mv-text">Remote Access → Generate pairing code</Text>. It&apos;s valid
             for 5 minutes.
           </Text>

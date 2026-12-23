@@ -18,7 +18,7 @@ function PasteLink() {
   };
   return (
     <View className="gap-3 px-5">
-      <Text className="text-mv-15 text-mv-text-2">Paste the link the project owner sent you.</Text>
+      <Text className="text-mv-15 text-mv-text-2">Paste the whole link the project owner sent you.</Text>
       <TextInput
         value={text}
         onChangeText={(value) => {
@@ -49,6 +49,7 @@ function Body() {
   const account = useCloudAccount((s) => s.account);
   if (!cloudOrigin())
     return <Text className="px-5 text-mv-15 text-mv-text-2">Mainframe Cloud is unavailable in this build.</Text>;
+  if (!link) return <PasteLink />;
   if (!account)
     return (
       <>
@@ -58,7 +59,7 @@ function Body() {
         <SignInGroup />
       </>
     );
-  return link ? <InvitationCard key={link} account={account} link={link} /> : <PasteLink />;
+  return <InvitationCard key={link} account={account} link={link} />;
 }
 
 export default function InviteScreen() {

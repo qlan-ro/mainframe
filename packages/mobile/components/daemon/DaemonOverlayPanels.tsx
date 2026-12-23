@@ -69,7 +69,7 @@ function SwitchServerButton({ onSwitch }: { onSwitch: () => void }) {
     <Btn testID="daemon-overlays-switch" kind="secondary" onPress={onSwitch}>
       <View className="flex-row items-center gap-1.5">
         <Server size={16} color={t.text} />
-        <Text className="text-mv-17 font-semibold text-mv-text">Switch Server</Text>
+        <Text className="text-mv-17 font-semibold text-mv-text">Switch Worker</Text>
       </View>
     </Btn>
   );
@@ -97,7 +97,7 @@ export function UnreachablePanel({
         </>
       }
       title={`Can't reach ${server.label}`}
-      body="Retrying over the tunnel. The server is offline or its tunnel restarted."
+      body="Retrying over the tunnel. The worker is offline or its tunnel restarted."
       host={<HostCapsule host={server.host} />}
       actions={
         <>
@@ -178,7 +178,7 @@ export function NeedsRepairPanel({
         </View>
       }
       title={`${server.label} needs re-pairing`}
-      body="The server rejected your access token — it was revoked or expired. Re-pair to get a fresh one."
+      body="The worker rejected your access token — it was revoked or expired. Re-pair to get a fresh one."
       host={<HostCapsule host={server.host} badge={badge} />}
       actions={
         <>

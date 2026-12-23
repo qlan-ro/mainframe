@@ -12,9 +12,10 @@ interface UrlStepProps {
   error: string;
   loading: boolean;
   onConnect: () => void;
+  onInvitation?: () => void;
 }
 
-export function UrlStep({ url, onChangeUrl, error, loading, onConnect }: UrlStepProps) {
+export function UrlStep({ url, onChangeUrl, error, loading, onConnect, onInvitation }: UrlStepProps) {
   return (
     <View className="flex-1 items-center justify-center px-7">
       <BrandMark />
@@ -57,6 +58,13 @@ export function UrlStep({ url, onChangeUrl, error, loading, onConnect }: UrlStep
             {loading ? <Spin testID="welcome-connect-spin" color={MV_LIGHT.onAccent} size={18} /> : 'Connect'}
           </Btn>
         </View>
+        {onInvitation && (
+          <View className="mt-2.5">
+            <Btn testID="welcome-invitation" onPress={onInvitation} disabled={loading}>
+              Open an invitation
+            </Btn>
+          </View>
+        )}
       </View>
     </View>
   );
