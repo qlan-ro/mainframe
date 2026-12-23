@@ -125,6 +125,8 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
       recent?: number;
       keep?: string[];
       descendants?: string;
+      /** Only these chats, with the chats they were delegated from. */
+      ids?: string[];
     },
   ): Promise<Chat[]> {
     const query = createQuery();
@@ -132,6 +134,7 @@ function chatLookup(http: ChatHttp, createQuery: CreateQuery, normalizeUrl: (url
     if (q?.tags?.length) query.set('tags', q.tags.join(','));
     if (q?.synthetic?.length) query.set('synthetic', q.synthetic.join(','));
     if (q?.descendants) query.set('descendants', q.descendants);
+    if (q?.ids?.length) query.set('ids', q.ids.join(','));
     if (q?.recent) query.set('recent', String(q.recent));
     if (q?.keep?.length) query.set('keep', q.keep.join(','));
     if (q?.includeTemporary) query.set('includeTemporary', 'true');
