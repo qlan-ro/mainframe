@@ -93,9 +93,15 @@ struct ChatOrchestrationHooks {
 }
 
 impl OrchestrationHooks for ChatOrchestrationHooks {
-    fn issue_credential(&self, chat_id: &str, session_id: &str) -> Option<OrchestrationMcpLaunch> {
-        let service = self.service.upgrade()?;
-        Some(service.issue_launch(chat_id, session_id))
+    fn issue_credential<'a>(
+        &'a self,
+        chat_id: &'a str,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Option<OrchestrationMcpLaunch>> {
+        Box::pin(async move {
+            let service = self.service.upgrade()?;
+            Some(service.issue_launch(chat_id, session_id).await)
+        })
     }
 
     fn revoke_credential(&self, chat_id: &str) {

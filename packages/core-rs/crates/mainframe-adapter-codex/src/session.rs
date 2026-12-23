@@ -52,12 +52,12 @@ struct PendingConfig {
     tuning: Option<ResolvedTuning>,
     codex_provider_tuning: CodexProviderTuning,
     no_persistence: bool,
-    /// Set from `SessionSpawnOptions::orchestration_mcp.is_some()` at spawn
-    /// time: whether this chat's `codex app-server` actually has the
+    /// The guidance from `SessionSpawnOptions::orchestration_mcp`, set at spawn
+    /// time only when this chat's `codex app-server` actually has the
     /// `mainframe` MCP server, so `turn/start` only carries the orchestration
     /// `additionalContext` entry (`session_prompt.rs::prompt_params`) for a
     /// chat that really has the tools.
-    orchestration_enabled: bool,
+    orchestration_prompt: Option<String>,
 }
 
 /// Kept apart from `CodexSessionState`, which is locked while the sink reads the session back.
@@ -80,7 +80,7 @@ impl Default for PendingConfig {
             tuning: None,
             codex_provider_tuning: CodexProviderTuning::default(),
             no_persistence: false,
-            orchestration_enabled: false,
+            orchestration_prompt: None,
         }
     }
 }
