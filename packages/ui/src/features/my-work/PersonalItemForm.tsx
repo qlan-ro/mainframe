@@ -42,7 +42,7 @@ export function PersonalItemForm({ item, projects, save, cancel, titleRef }: Pro
       <Input
         ref={titleRef}
         autoFocus={!!item}
-        className="h-8 min-w-48 flex-1 text-body md:text-body"
+        className="h-8 min-w-48 flex-1 text-body"
         aria-label={item ? 'Item title' : 'New item for today'}
         placeholder="Add an item"
         value={title}
