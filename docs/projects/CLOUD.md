@@ -54,7 +54,7 @@ type Profile = {id:string, name:string}
 type Member = Profile & {membershipId:string,role:'owner'|'member'}
 type Project = {id:string,name:string,role:'owner'|'member',membershipId:string,
   coordinatorName:string|null,coordinatorRevision:number}
-type Invitation = {id:string,projectId:string,projectName:string,inviterName:string,expiresAt:string,inviter:Peer}
+type Invitation = {id:string,projectId:string,projectName:string,inviterName:string,expiresAt:string,inviter:Peer,proof:string}
 type Peer = {userId:string,membershipId:string,publicKey:string}
 type Issue = {id:string,projectId:string,title:string,description:string,status:'open'|'in_progress'|'done',
   authorId:string,assigneeId:string|null,revision:number,createdAt:string,updatedAt:string}
@@ -65,19 +65,26 @@ Author and assignee IDs are membership IDs. Preserve historical attribution. Eve
 
 ## Invitation links
 
-Create the desktop client with `createCloudApi(transport, relayDevice)`. The owner calls `invite(projectId)`. The client sends `{publicKey}` to POST `/v1/projects/{id}/invitations`. Cloud saves a hash of the single-use link and the inviter's public key. The client checks the returned key and appends the local fingerprint to the link. Copy the full `mainframe://invite#<secret>.<fingerprint>` directly to the intended person through a trusted channel. Anyone with the secret can redeem it once within seven days.
+Create the desktop client with `createCloudApi(transport, relayDevice)`. The owner calls `invite(projectId)`. The link it returns is `mainframe://invite#<secret>.<local secret>`. Copy it directly to the intended person through a channel you trust. The first person who opens it can redeem it once within seven days, and both devices then trust each other without a prompt.
 
-Use `previewInvitation(link)` to show the project and inviter. The client strips the fingerprint before every Cloud request. Preview, accept and decline use POST `/v1/invitations/{action}` with `{link: "mainframe://invite#<secret>"}`. Before acceptance the client fetches the inviter again. The local daemon compares the link fingerprint with SHA-256 of the decoded public key and checks existing pins. Missing or changed fingerprints block acceptance. Cloud knows the public key and can compute its fingerprint. The check relies on the recipient obtaining the original link independently.
+The part after the dot is 32 random bytes from the inviter's daemon. The client removes it before every Cloud request. Each device proves its own values with HMAC-SHA256 under a key derived from that secret with HKDF-SHA256. The inviter's proof covers the project ID and the inviter's user ID, membership ID and public key. The invitee's proof covers those and the invitee's own three values.
+
+1. `invite` sends `{publicKey,proof}` to POST `/v1/projects/{id}/invitations`. Cloud stores a hash of its half of the link, the key and the proof. The inviter's daemon keeps the local secret for 30 days, until one device is proven or until `revoke` drops it.
+2. POST `/v1/invitations/preview` with `{link}` returns the invitation plus `invitee: {userId,membershipId}`. That membership is reserved for this account and starts only on acceptance.
+3. `accept` gives the proof to the invitee's daemon. It refuses a link whose inviter values changed. Otherwise it trusts the inviter and returns its own proof. The client sends `{link,publicKey,proof}` to POST `/v1/invitations/accept`.
+4. Cloud attaches the invitee's proof to later grants between the two members as `introduction`. The inviter's daemon checks it on the first stream or transfer, trusts that device and deletes the secret.
+
+The proof works on the daemon that created the invitation. A share served by another worker, and any later device of either person, needs the [comparison code](#confirm-a-device). POST `/v1/invitations/decline` takes `{link}`.
 
 GET `/v1/projects/{id}/invitations` lists pending invitations without links. DELETE `/v1/projects/{id}/invitations/{invitationId}` withdraws one. The service limits preview, accept and decline to 20 attempts per account per minute. Leaving and rejoining never restores access through a used link.
 
-Cloud schema 12 removed email invitations, 13 added sessions and 14 added hand-off expiry. Schema 15 adds device keys and revokes pending links that lacked a fingerprint. Send those invitations again.
+Cloud schema 12 removed email invitations, 13 added sessions and 14 added hand-off expiry. Schema 15 adds device keys. Schema 16 adds the proofs and revokes pending links. Send those invitations again.
 
 ## Hand-offs between members
 
 Use `createCloudHandoffsApi` with a project ID. POST `/v1/projects/{id}/handoffs` with `{sourceId,recipientId,title,requestId}`. Use a stable opaque reference that only the source worker can resolve and a recipient membership ID. Keep transcripts, credentials, paths and Git changes on the workers. Retrying the same request returns the existing offer. Each sender can have one open offer per source.
 
-GET the same path to list offers sent or received by this membership. The recipient can POST to `/{offerId}/accept` or `/{offerId}/decline` under that path. The sender can POST to `/{offerId}/withdraw`. The first decision wins. A conflicting decision returns 409. Pending offers expire after seven days. Removing either participant withdraws pending and accepted offers in the same transaction.
+GET the same path to list offers sent or received by this membership. The recipient can POST to `/{offerId}/accept` or `/{offerId}/decline` under that path. The sender can POST to `/{offerId}/withdraw` before or after acceptance. Withdrawing an accepted offer closes a running transfer. After a transfer the recipient POSTs to `/{offerId}/complete`, which frees the chat for another offer. The first of two conflicting decisions wins and the other returns 409. Pending offers expire after seven days. Removing either participant withdraws pending and accepted offers in the same transaction.
 
 An offline worker leaves the offer in place. Check both workers before accepting. An accepted offer waits for transfer, and Cloud never starts an agent. The worker flow owns the review, staging, completion and first message. The channel only transports bytes.
 
@@ -87,13 +94,16 @@ Both workers must be online. Each loads its own `mainframe_branch_channel::Devic
 
 1. After acceptance the owner polls POST `/source` with the source worker's `{publicKey}`. The first poll binds that key to the accepted offer. The response is a list of waiting grants.
 2. The recipient sends POST `/relay` with the destination worker's `{publicKey}` and passes the resulting `Grant` to that worker. Retry `source_offline` when the source has registered.
-3. On both ends compare the grant with the accepted offer. Check kind `handoff`, project ID, resource ID (offer ID), source ID, revision (the exact `decidedAt` string), owner and recipient memberships. Connect with `device.connect(configured_origin, &grant, Side::Viewer)` on the destination and `Side::Owner` on the source. The viewer connects first. Never take the origin from a grant.
-4. Call `channel.send_transfer(reader, size)` with a finite async reader and exact byte length. Call `channel.receive_transfer(&mut temporary_file)` on the destination. The maximum is 50,000,000 bytes. The sender waits for an encrypted acknowledgement every 192 KiB. Success confirms a flushed write. The worker must still verify, review and apply the bundle.
-5. On failure discard the partial output, request fresh grants for the same accepted offer and restart at byte zero. Keep the source until the destination commits the move. A lost acknowledgement can require another transfer. Deduplicate completion by offer ID.
+3. On both ends compare the grant with the accepted offer. Check kind `handoff`, project ID, resource ID (offer ID), source ID, revision (the exact `decidedAt` string), owner and recipient memberships. Connect with `device.connect(configured_origin, &grant, Side::Viewer)` on the destination and `Side::Owner` on the source. Either side may connect first. Never take the origin from a grant.
+4. An `Unverified` or `WaitingForOwner` error means a person has to [compare the code](#confirm-a-device). A source gets `Refused` when the recipient has to confirm it. The transfer never starts before both devices trust each other.
+5. Call `channel.send_transfer(reader, size)` with a finite async reader and exact byte length. Call `channel.receive_transfer(&mut temporary_file)` on the destination. The maximum is 50,000,000 bytes. The sender waits for an encrypted acknowledgement every 192 KiB. Success confirms a flushed write. The worker must still verify, review and apply the bundle.
+6. Call `complete` before the imported chat becomes usable. A 409 means the owner took it back, so discard the import.
+7. On failure discard the partial output, request fresh grants for the same accepted offer and restart at byte zero. Keep the source until the destination commits the move. A lost acknowledgement can require another transfer. Deduplicate completion by offer ID.
 
 ## Resource limits
 
 - A viewer can open four connections per share or offer, up to 32 across projects. An owner can serve 64. Both counts include connections in either role. Each share or offer allows 64, each project 256 and the service 4,096. Pending streams count too. Each account can register 64 public keys.
+- A share stream may carry 8 MiB at once and then 2 MiB per second. Cloud slows it down above that. A hand-off stream closes after 51,000,000 bytes in both directions together.
 - Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. Each ticket pool separately allows 64 per account, 512 per project and 16,384 across the service. A full pool returns 429.
 
 ## Desktop refresh
@@ -118,17 +128,41 @@ A direct mention sends the selected question to a separate consult. Show the aud
 
 ## Live branch sharing
 
-Each viewer opens a separate encrypted stream through Cloud. Configure the reverse proxy to pass WebSocket upgrades and the Authorization header on `/v1/relay` over HTTPS on port 443. Both devices connect outbound. A firewall that blocks WebSocket upgrades can still prevent sharing. No peer addresses, direct connections or inbound worker ports are required.
+Each viewer opens a separate encrypted stream through Cloud. Configure the reverse proxy to pass WebSocket upgrades and the Authorization header on `/v1/relay` over HTTPS on port 443. Both devices connect outbound. A firewall that blocks WebSocket upgrades can still prevent sharing. No peer addresses, direct connections or inbound worker ports are required. The devices check Cloud's certificate with the operating system's trust settings, so a company root certificate installed there works. HTTP and SOCKS proxies are not supported for this connection.
 
 The owner can close the publishing desktop while the source worker remains online. A viewer can import completed turns as a private session on their own worker. Ending the share clears the live view. A saved fork or anything already seen remains with the viewer.
 
-### What Cloud can see
+### What Cloud can see and do
 
-Cloud sees the participants, public keys, project, audience, share or offer IDs, revision, offer title and timing. The HTTPS endpoint can see client addresses. The relay sees handshake packets, encrypted message lengths and traffic patterns. It forwards ciphertext in memory and writes no stream data to SQLite. A database copy or relay recording alone provides no transcript or Git bundle. Other Cloud APIs still store the project data described above.
+Cloud sees the participants, public keys, invitation proofs, project, audience, share or offer IDs, revision, offer title and timing. The HTTPS endpoint can see client addresses. The relay sees handshake packets, encrypted message lengths, traffic patterns and whether one device refused the other. It forwards ciphertext in memory and writes no stream data to SQLite. A database copy or relay recording alone provides no transcript or Git bundle. Other Cloud APIs still store the project data described above.
 
-The two devices use `snow` with `Noise_KK_25519_ChaChaPoly_SHA256`. Each handshake binds the protocol version, connection ID, project, kind, share or offer, source, revision, both memberships, users and public keys. The local daemon keeps its identity and pins under its private data directory. It decrypts locally and streams validated session updates to the renderer over loopback. Browser storage never holds the private key.
+A stream opens only between two devices that each trust the exact user ID, membership ID and public key of the other. Cloud cannot add an entry to that set. It cannot read a stream by inventing a member, replacing a key or changing an ID, unless a person confirms the wrong device or Cloud also obtains a complete invitation link.
 
-GET `/v1/projects/{id}/members/{membershipId}/keys` lists a current member's registered public keys for project members. Keys and fingerprints use unpadded base64url. Each device remembers the peer key by account and membership. A different key blocks the connection, including a legitimate second device. There is no automatic trust reset. An operator controlling Cloud could substitute an unverified key on first contact or misrepresent who belongs to the project. An independently delivered invitation pins the inviter on the accepting device. It does not authenticate every other member or worker.
+Cloud remains responsible for the following, and the encryption does not check it:
+
+- **Names and membership.** Cloud supplies the name shown for each member and decides who belongs to a project. A code proves a key, not a name.
+- **The audience.** A dishonest Cloud can send a request from any device the source worker already trusts, even if the owner did not select that member. The worker does not hold its own copy of the audience.
+- **Availability.** Cloud can drop, delay or refuse streams, withhold a proof so that people must compare codes, and announce invented devices for confirmation. A worker keeps the newest 100 for seven days.
+
+The two devices use `snow` with `Noise_KK_25519_ChaChaPoly_SHA256`. Each handshake binds the protocol version, connection ID, project, kind, share or offer, source, revision, both memberships, users and public keys. The local daemon keeps its identity, trusted devices and invitation secrets under its private data directory. It decrypts locally and streams validated session updates to the renderer over loopback. Browser storage never holds the private key.
+
+GET `/v1/projects/{id}/members/{membershipId}/keys` lists a current member's registered public keys for project members. Listing a key there does not make any device trust it. Keys use unpadded base64url.
+
+### Confirm a device
+
+Each data directory has its own key, so a new laptop or a remote worker is a new device. A person can have several trusted ones. An unknown device never receives content. Both people get the same code and compare it over a call or in person. Never compare it through a channel Cloud controls.
+
+The code has 60 decimal digits in 12 groups, taken from SHA-512 over both devices' user IDs, membership IDs and keys. Cloud could try to find one fake key for each side with matching codes. That is a collision search over about 199 bits, or around 2^99 attempts. A shorter code would make that search practical.
+
+| Daemon route | Result |
+| --- | --- |
+| GET `/api/relay/unverified` | List of `{userId,membershipId,publicKey,role,projectId,sourceId,trusted,code,firstSeenAt}`. `role` is what that person is to this daemon, `viewer` or `owner`. `sourceId` is null for a hand-off. |
+| POST `/api/relay/trust` | Trusts a listed device, given its `{userId,membershipId,publicKey}`. Any other device returns 404. |
+| POST `/api/relay/view` | 409 with `{error,reason,code,peer}` until both sides trust each other. `unverified` means confirm the owner here. `waiting-for-owner` means the owner has to confirm this device. |
+
+A device that refuses closes its relay connection with code 4001 and sends nothing else. Cloud passes that on, so the other person sees the code no matter who refused first. An owner who already trusts the viewer gets an entry with `trusted: true`, which only shows the code. It disappears once the stream opens. While waiting for the owner, retry with `waitingRetryDelay`.
+
+The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The first two routes also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. There is no screen or route to remove one trusted device. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
 
 Only the person who started a shared bot turn can stop it or approve an ordinary tool request once. The shared session view never carries the arguments. The initiating member’s app fetches them separately for the pending request, with the same membership checks. Allow once remains disabled until the input is visible. A stale decision cannot authorize a later request. Other members, including the project owner, can only read the published transcript and see that the bot is waiting.
 
@@ -138,7 +172,7 @@ The author requests a credential with POST `/v1/projects/{id}/shares/{share_id}/
 
 The viewer sends POST `/v1/projects/{id}/shares/{share_id}/relay` with `{publicKey}`. Each side presents its own one-use ticket as a bearer header on the WebSocket upgrade. Cloud checks both memberships, access, revision and source at admission and rechecks on database writes. Revocation cancels the forwarding task even during a blocked write. Pairing expires after 15 seconds. The relay uses 5-second pings, a 20-second peer timeout, a 30-second data timeout and a 10-second write deadline. It awaits each write before reading more, with 33 KiB messages, 8 KiB read buffers and 34 KiB write limits per socket. Kernel and proxy buffers are separate.
 
-The viewer asks for `{revision,after}` using its last transcript revision and row count. The first request asks for all rows. The worker returns an encrypted four-byte length followed by chunks of up to 32 KiB. Zero means unchanged. Otherwise the JSON update carries `{revision,title,keep,rows}`. Keep the matching prefix and replace the rest, including any unfinished row that changed. Restart with an empty cursor on reconnect.
+The viewer asks for `{revision,after}` using its last transcript revision and row count. The first request asks for all rows. The worker returns an encrypted four-byte length followed by chunks of up to 32 KiB. The viewer's daemon writes an empty line for each chunk of an unfinished update, so the app can tell a slow connection from a lost one. Zero means unchanged. Otherwise the JSON update carries `{revision,title,keep,rows}`. Keep the matching prefix and replace the rest, including any unfinished row that changed. Restart with an empty cursor on reconnect.
 
 ### Running a shared session
 
