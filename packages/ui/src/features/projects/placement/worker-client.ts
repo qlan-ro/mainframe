@@ -13,11 +13,13 @@ import type {
   EditArtifactDraftInput,
   MarkArtifactPublishedInput,
   BotDirectory,
-  BotSettingsUpdate,
+  BotEditUpdate,
   BotSkill,
   Chat,
   ChatHistoryPayload,
   ConsultRequest,
+  CoordinatorReplacement,
+  DelegationUpdate,
   GitCheckoutStatus,
   HomeConsult,
   NewProjectBot,
@@ -28,7 +30,6 @@ import { useSyncExternalStore } from 'react';
 import { browserQuery } from '@/lib/api/browser-query';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
-import { createBotChanges, type BotChanges } from '../bot-changes';
 import { LOCAL_WORKER } from './placement-store';
 import { workerSessionsApi, type WorkerSessionsApi } from './worker-sessions-api';
 
@@ -83,6 +84,14 @@ function explain(label: string, error: unknown): never {
   throw error;
 }
 
+/** A worker without the route answers 404 or 405 with no sentence of its own. */
+function explainMissing(label: string, error: unknown): never {
+  const missing = error instanceof ApiRequestError && (error.status === 404 || error.status === 405);
+  if (missing && error.message.includes(`(HTTP ${error.status})`))
+    throw new Error(`Update Mainframe on ${label} to make this change.`);
+  throw error;
+}
+
 export interface WorkerApi {
   workerId: string;
   label: string;
@@ -94,8 +103,13 @@ export interface WorkerApi {
   directory(projectId: string): Promise<BotDirectory>;
   create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
   skills(projectId: string, adapterId: string): Promise<BotSkill[]>;
-  saveSettings(projectId: string, botId: string, input: BotSettingsUpdate): Promise<ProjectBot>;
-  changes: BotChanges;
+  /** Changes to the bots a project has. A worker too old for them asks for an update. */
+  changes: {
+    edit(projectId: string, botId: string, input: BotEditUpdate): Promise<ProjectBot>;
+    remove(projectId: string, botId: string): Promise<ProjectBot>;
+    setDelegation(projectId: string, input: DelegationUpdate): Promise<ProjectBot>;
+    replaceCoordinator(projectId: string, input: CoordinatorReplacement): Promise<ProjectBot>;
+  };
   open(projectId: string, botId: string, adapterId?: string): Promise<Chat>;
   chat(chatId: string): Promise<Chat>;
   messages(chatId: string): Promise<ChatHistoryPayload>;
@@ -122,6 +136,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
   const artifacts = createArtifactsApi(http);
   const git = createGitApi(http, browserQuery);
   const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(target.label, e));
+  const change = <T>(request: Promise<T>) => call(request.catch((e: unknown) => explainMissing(target.label, e)));
   const chatUrl = (chatId: string) => `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`;
   return {
     workerId,
@@ -132,14 +147,12 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     directory: (projectId) => call(bots.list(0, projectId)),
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),
-    saveSettings: (projectId, botId, input) => call(bots.saveSettings(0, projectId, botId, input)),
-    changes: createBotChanges(
-      {
-        apiBase: http.apiBase,
-        request: <T>(...args: Parameters<typeof http.request>) => call(http.request<T>(...args)),
-      },
-      target.label,
-    ),
+    changes: {
+      edit: (projectId, botId, input) => change(bots.edit(0, projectId, botId, input)),
+      remove: (projectId, botId) => change(bots.remove(0, projectId, botId)),
+      setDelegation: (projectId, input) => change(bots.setDelegation(0, projectId, input)),
+      replaceCoordinator: (projectId, input) => change(bots.replaceCoordinator(0, projectId, input)),
+    },
     open: (projectId, botId, adapterId) => call(bots.open(0, projectId, botId, { adapterId })),
     chat: (chatId) => call(http.request<Chat>('GET', chatUrl(chatId))),
     messages: (chatId) => call(http.request<ChatHistoryPayload>('GET', `${chatUrl(chatId)}/messages`)),
