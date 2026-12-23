@@ -79,13 +79,13 @@ const SENDING: Record<Pending['kind'], string> = {
   waiting: 'Waiting to send the build…',
 };
 
-/** Sends a Mac build from `home`, showing its checkout review or wait inline. */
-export function useMacBuild(home: HomeRef) {
+/** Sends a Mac build, showing its checkout review or wait inline. Leaving `threadId` drops what waits. */
+export function useMacBuild(threadId?: string) {
   const [pending, setPending] = useState<Pending>();
   const stop = useRef<() => void>(undefined);
-  useEffect(() => () => stop.current?.(), []);
+  useEffect(() => () => stop.current?.(), [threadId]);
 
-  async function send(bot: RemoteBot, question: string) {
+  async function send(home: HomeRef, bot: RemoteBot, question: string) {
     const controller = new AbortController();
     let answer: ((build: boolean) => void) | undefined;
     stop.current = () => (controller.abort(), answer?.(false));

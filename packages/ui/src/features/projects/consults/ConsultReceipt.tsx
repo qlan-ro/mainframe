@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import type { HomeConsult } from '@qlan-ro/mainframe-types';
 import {
   DropdownMenu,
@@ -8,48 +7,23 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { MessageCircle, Square } from 'lucide-react';
 import { mfToast } from '@/lib/toast';
-import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
 import { Button } from '@/components/ui/button';
 import { openSessionById } from '@/lib/session-nav';
 import { useOpenSession } from '../../sessions/open-session';
-import { useChatController } from '../../sessions/runtime/use-chat-controller';
-import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
-import { useKeepAttached } from '../../workspace-chat/use-conversation-thread';
-import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
-import { useNativeThreadMessages } from '../../chat/runtime/use-native-thread-messages';
-import { isRunningFromState } from '../../chat/runtime/chat-extras';
 import type { ConsultLink } from '../placement/consult-links';
 import { useRemoteAnswer } from '../placement/remote-answer';
-import { SharedReply, sharedKey, type SharedTarget } from './use-shared-consults';
+import { receiptLine } from './consult-result';
+import { useLocalResult } from './use-local-result';
+import { sharedKey, type SharedTarget } from './use-shared-consults';
 import { openSharedSession } from '../../shared-bots/api';
 import { workerLabel } from '../placement/worker-client';
 
-/** A consult of this Home; `link` when it ran on another worker. */
+/** A consult of a session; `link` when it ran on another worker. */
 export type ConsultRow = HomeConsult & { link?: ConsultLink; shared?: SharedTarget; handoff?: string };
 
 export const consultKey = ({ chatId, link, shared, botId }: ConsultRow) =>
   shared ? sharedKey(botId, chatId) : link ? JSON.stringify([link.workerId, chatId]) : chatId;
-const creditOf = ({ name, link }: ConsultRow) => (link ? `${name} on ${workerLabel(link.workerId)}` : name);
-
-function useConsultResult(chatId: string, controller: ReturnType<typeof useChatController>) {
-  const state = useControllerState(controller);
-  const messages = useNativeThreadMessages(state);
-  const running = isRunningFromState(state);
-  const model = useMemo(
-    () => buildTurns(messages, { rootThreadId: chatId, ancestors: [], pendingToolIds: new Set(), isRunning: running }),
-    [messages, running, chatId],
-  );
-  if (Object.keys(state.interactions.permissions).length) return 'Needs your attention';
-  if (state.loadState.type === 'error') return 'Couldn’t load the answer';
-  const first = model.turns.values().next().value;
-  if (first?.ended === 'stopped') return 'Stopped';
-  if (first?.ended === 'error') return 'Failed';
-  const answer = [...model.slices.values()]
-    .filter((slice) => slice.turnKey === first?.key)
-    .flatMap((slice) => slice.answer.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])))
-    .join('\n\n');
-  return answer || (running ? 'Working…' : state.loadState.type === 'ready' ? 'Open session' : 'Loading…');
-}
+export const creditOf = ({ name, link }: ConsultRow) => (link ? `${name} on ${workerLabel(link.workerId)}` : name);
 
 interface ReceiptProps {
   consult: ConsultRow;
@@ -86,21 +60,14 @@ function ConsultHistory({ history, select, consult }: ReceiptProps) {
 }
 
 function LocalResult({ chatId }: { chatId: string }) {
-  const controller = useChatController(chatId, useDaemonPort());
-  useKeepAttached(controller);
-  const running = isRunningFromState(useControllerState(controller));
+  const { result, running, stop } = useLocalResult(chatId);
   return (
     <div className="flex min-w-0 items-start gap-2">
       <div className="min-w-0 flex-1">
-        <Result text={useConsultResult(chatId, controller)} />
+        <Result text={receiptLine(result)} />
       </div>
       {running && (
-        <Button
-          variant="ghost"
-          size="xs"
-          data-testid={`consult-stop-${chatId}`}
-          onClick={() => void controller.cancel()}
-        >
+        <Button variant="ghost" size="xs" data-testid={`consult-stop-${chatId}`} onClick={stop}>
           <Square data-icon="inline-start" className="fill-current text-crit" />
           Stop
         </Button>
@@ -112,7 +79,7 @@ function LocalResult({ chatId }: { chatId: string }) {
 const files = (n: number) => (n === 0 ? 'no uncommitted files' : `${n} uncommitted file${n === 1 ? '' : 's'}`);
 
 /** The checkout a build was sent against, exactly as read on its worker. */
-function BuildRevision({ link: { build, workerId } }: { link: ConsultLink }) {
+export function BuildRevision({ link: { build, workerId } }: { link: ConsultLink }) {
   if (!build) return null;
   return (
     <p data-testid="consult-build-revision" className="text-meta text-muted-foreground">
@@ -127,7 +94,7 @@ function RemoteResult({ link }: { link: ConsultLink }) {
   return (
     <>
       <BuildRevision link={link} />
-      <Result text={useRemoteAnswer(link)} />
+      <Result text={receiptLine(useRemoteAnswer(link))} />
     </>
   );
 }
@@ -136,7 +103,7 @@ function Result({ text }: { text: string }) {
   return <p className="line-clamp-3 text-body whitespace-pre-wrap wrap-anywhere">{text}</p>;
 }
 
-function useOpenConsult() {
+export function useOpenConsult() {
   const openSession = useOpenSession();
   return ({ chatId, link, shared, botId }: ConsultRow) => {
     if (shared) return openSharedSession(shared.localId, botId, chatId);
@@ -167,13 +134,7 @@ export function ConsultReceipt(props: ReceiptProps) {
         </Button>
         <ConsultHistory {...props} />
       </div>
-      {consult.shared ? (
-        <SharedReply target={consult.shared} id={consult.chatId} />
-      ) : consult.link ? (
-        <RemoteResult link={consult.link} />
-      ) : (
-        <LocalResult chatId={consult.chatId} />
-      )}
+      {consult.link ? <RemoteResult link={consult.link} /> : <LocalResult chatId={consult.chatId} />}
     </section>
   );
 }

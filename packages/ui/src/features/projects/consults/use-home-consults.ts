@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { ApiRequestError } from '@/lib/api/http';
 import { projectBots } from '@/lib/api/project-bots';
 import type { BotMention } from '@/features/chat/composer/bot-mentions';
 import { consultKey, type ConsultRow } from './ConsultReceipt';
-import type { HomeRef } from '../placement/consult-links';
+import { homeKey, type HomeRef } from '../placement/consult-links';
 import { loadRemoteConsults } from '../placement/remote-consult';
 import type { RemoteBot } from '../placement/placement-store';
 import { workerLabel } from '../placement/worker-client';
@@ -14,38 +15,55 @@ function merge(current: ConsultRow[], rows: ConsultRow[]) {
   return [...current.filter((c) => !keys.has(consultKey(c))), ...rows];
 }
 
-/** This Home's consults: those on this worker, then those it sent to other workers. */
-export function useConsults(port: number, home: HomeRef) {
-  const [history, setHistory] = useState<ConsultRow[]>([]);
-  const [failed, setFailed] = useState(false);
-  const [unavailable, setUnavailable] = useState<string[]>([]);
+interface Loaded {
+  key: string;
+  rows: ConsultRow[];
+  failed: boolean;
+  unavailable: string[];
+}
+
+const blank = (key: string): Loaded => ({ key, rows: [], failed: false, unavailable: [] });
+
+/** A worker that takes no questions from this session has none of its consults either. */
+const refusesSession = (error: unknown) => error instanceof ApiRequestError && [404, 409].includes(error.status);
+
+/** A session's consults: those on this worker, then those it sent to other workers. */
+export function useConsults(port: number, home: HomeRef, { off, isHome }: { off: boolean; isHome: boolean }) {
+  const [loaded, setLoaded] = useState<Loaded>();
   const [refresh, reload] = useState(0);
   const { workerId, projectId, chatId } = home;
+  const key = homeKey(home);
   useEffect(() => {
+    if (off) return;
     let active = true;
-    const current = () => active && getActiveDaemon().id === workerId;
+    const own = { workerId, projectId, chatId };
+    const ownKey = homeKey(own);
+    const apply = (change: (current: Loaded) => Partial<Loaded>) => {
+      if (!active || getActiveDaemon().id !== workerId) return;
+      setLoaded((last) => {
+        const current = last?.key === ownKey ? last : blank(ownKey);
+        return { ...current, ...change(current) };
+      });
+    };
     void projectBots.consults(port, projectId, chatId).then(
-      (rows) => {
-        if (!current()) return;
-        setHistory((list) => merge(list, rows));
-        setFailed(false);
-      },
-      () => {
-        if (active) setFailed(true);
-      },
+      (rows) => apply((current) => ({ rows: merge(current.rows, rows), failed: false })),
+      (error: unknown) => apply(() => ({ failed: isHome || !refusesSession(error) })),
     );
-    void loadRemoteConsults({ workerId, projectId, chatId }).then(({ rows, unavailable }) => {
-      if (!current()) return;
-      setHistory((list) => merge(list, rows));
-      setUnavailable(unavailable);
-    });
+    void loadRemoteConsults(own).then(({ rows, unavailable }) =>
+      apply((current) => ({ rows: merge(current.rows, rows), unavailable })),
+    );
     return () => {
       active = false;
     };
-  }, [port, workerId, projectId, chatId, refresh]);
-  function add(row: ConsultRow) {
-    setHistory((list) => [row, ...list.filter((c) => consultKey(c) !== consultKey(row))]);
+  }, [port, workerId, projectId, chatId, refresh, off, isHome]);
+  function add(row: ConsultRow, asking: HomeRef) {
+    const askingKey = homeKey(asking);
+    setLoaded((last) => {
+      const current = last?.key === askingKey ? last : blank(askingKey);
+      return { ...current, rows: [row, ...current.rows.filter((c) => consultKey(c) !== consultKey(row))] };
+    });
   }
+  const { rows: history, failed, unavailable } = loaded?.key === key ? loaded : blank(key);
   return { history, add, failed, unavailable, retry: () => reload((n) => n + 1) };
 }
 

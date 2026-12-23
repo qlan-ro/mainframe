@@ -4,6 +4,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionById } from '@/lib/session-nav';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useMessageId } from '../view-model/message-data';
+import { BotExchangeSlots } from './BotExchanges';
 import { NativeSessionNavigation } from '../thread/native-session-navigation';
 import { useIsNestedTranscript } from './nested-transcript-context';
 import { useCoordinatorForkIndex } from './coordinator-fork-index';
@@ -37,7 +38,11 @@ export function CoordinatorForks({ chatId, children }: { chatId?: string; childr
     }
     return { chatId: sourceId, workerId, links };
   }, [sourceId, workerId, replies, items]);
-  return <CoordinatorContext.Provider value={value}>{children}</CoordinatorContext.Provider>;
+  return (
+    <CoordinatorContext.Provider value={value}>
+      <BotExchangeSlots>{children}</BotExchangeSlots>
+    </CoordinatorContext.Provider>
+  );
 }
 
 export function useCoordinatorForks() {

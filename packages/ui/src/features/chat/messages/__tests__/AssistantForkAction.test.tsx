@@ -73,6 +73,7 @@ vi.mock('@/features/sessions/use-fork-chat', () => ({
 }));
 vi.mock('../nested-transcript-context', () => ({ useIsNestedTranscript: () => state.nested }));
 vi.mock('../../runtime/chat-extras', () => ({
+  useChatExtras: () => undefined,
   useChatExtrasSelector: (select: (extras: unknown) => unknown) => select({ state: { chatConfig: state.embedded } }),
 }));
 vi.mock('../use-reply-text', () => ({ useReplyText: () => () => 'Reply' }));
