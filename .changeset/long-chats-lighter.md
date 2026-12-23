@@ -5,3 +5,5 @@
 A chat you keep open at its newest message no longer grows for as long as it stays open. When a turn ends, the oldest turns leave the window, and scrolling up loads them again.
 
 A chat that loses its connection to a slow daemon loads again by itself. It used to stay frozen, and memory grew with everything that arrived meanwhile.
+
+Typing and animations stutter less while an agent answers in a turn with many steps. Only the text that grows is drawn again, not every step above it.

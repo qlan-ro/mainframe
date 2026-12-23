@@ -23,12 +23,20 @@ import { MAINFRAME_META_NAMESPACE } from '@qlan-ro/mainframe-types';
 import type { AccumulatedItem, EntityKey } from './acp-item-accumulator';
 import { entityTypeOf, type EntityType } from './entity-key';
 import { convertContainer, type NormalizeMessages, type ChildrenMap, type ParsedItem } from './convert-acp-container';
+import { collectDeps, sameDeps } from './item-parts-cache';
 import { parseItemMeta } from './parse-item-meta';
 import type { TranscriptMessageLike } from './transcript-message';
 
 interface Grouped {
-  readonly containers: ReadonlyMap<string, readonly ParsedItem[]>;
+  readonly containers: Map<string, readonly ParsedItem[]>;
   readonly children: ChildrenMap;
+}
+
+/** The last conversion, which a frame that only replaces one item is patched into. */
+interface Conversion {
+  readonly items: readonly AccumulatedItem[];
+  readonly grouped: Grouped;
+  readonly messages: readonly TranscriptMessageLike[];
 }
 
 interface CacheEntry {
@@ -63,31 +71,31 @@ function fallbackContainerId(item: AccumulatedItem, owners: ReadonlyMap<string, 
   return owners.get(item.id) === rankOf(item) ? item.id : `${item.id}#${entityTypeOf(item)}`;
 }
 
-function sameDeps(a: readonly AccumulatedItem[], b: readonly AccumulatedItem[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
-
-/** The container's items plus every descendant item a nested transcript would read, in a stable walk order. */
-function collectDeps(items: readonly ParsedItem[], children: ChildrenMap, into: AccumulatedItem[]): void {
-  for (const parsed of items) {
-    into.push(parsed.item);
-    if (parsed.item.kind !== 'tool-call') continue;
-    const nested = children.get(parsed.item.id);
-    if (nested) collectDeps(nested, children, into);
+/** Where `after` holds another object than `before`, when that is one place; -1 otherwise. */
+function onlyReplacement(before: readonly AccumulatedItem[], after: readonly AccumulatedItem[]): number {
+  if (before.length !== after.length) return -1;
+  let found = -1;
+  for (let i = 0; i < after.length; i++) {
+    if (before[i] === after[i]) continue;
+    if (found >= 0) return -1;
+    found = i;
   }
+  return found;
 }
 
 export class TranscriptConverter {
   /** Items are immutable and replaced on change, so parsed meta can live for the item object's lifetime. */
   private readonly parsed = new WeakMap<AccumulatedItem, ParsedItem>();
   private cache = new Map<string, CacheEntry>();
+  private last: Conversion | null = null;
 
   constructor(private readonly normalizeMessages: NormalizeMessages) {}
 
   convert(items: readonly AccumulatedItem[], createdAtFor: (key: EntityKey) => Date): TranscriptMessageLike[] {
-    const { containers, children } = this.group(items);
+    const patched = this.patch(items, createdAtFor);
+    if (patched) return patched;
+    const grouped = this.group(items);
+    const { containers, children } = grouped;
     const next = new Map<string, CacheEntry>();
     const messages: TranscriptMessageLike[] = [];
     for (const [containerId, group] of containers) {
@@ -103,6 +111,36 @@ export class TranscriptConverter {
     }
     // Containers that vanished (a wipe, a replay rebuilding under new item objects) drop out with the old map.
     this.cache = next;
+    this.last = { items, grouped, messages };
+    return messages;
+  }
+
+  /**
+   * A streamed chunk replaces one item and moves none, so only its message is converted and nothing is grouped
+   * again. A child of a tool call, or an item whose container is not stated, takes the full path.
+   */
+  private patch(
+    items: readonly AccumulatedItem[],
+    createdAtFor: (key: EntityKey) => Date,
+  ): TranscriptMessageLike[] | null {
+    const last = this.last;
+    const at = last ? onlyReplacement(last.items, items) : -1;
+    if (!last || at < 0) return null;
+    const [before, after] = [this.parse(last.items[at]!), this.parse(items[at]!)];
+    const { containerId, parentToolCallId } = after.meta;
+    if (containerId === undefined || parentToolCallId !== undefined) return null;
+    if (before.meta.containerId !== containerId || before.meta.parentToolCallId !== undefined) return null;
+    if (before.item.id !== after.item.id || entityTypeOf(before.item) !== entityTypeOf(after.item)) return null;
+    const { containers, children } = last.grouped;
+    const group = containers.get(containerId)!.map((parsed) => (parsed === before ? after : parsed));
+    const shown = this.cache.get(containerId)!.message;
+    const message = convertContainer(containerId, group, children, this.normalizeMessages, createdAtFor);
+    const messages = last.messages.map((candidate) => (candidate === shown ? message : candidate));
+    const deps: AccumulatedItem[] = [];
+    collectDeps(group, children, deps);
+    containers.set(containerId, group);
+    this.cache.set(containerId, { deps, message });
+    this.last = { items, grouped: last.grouped, messages };
     return messages;
   }
 

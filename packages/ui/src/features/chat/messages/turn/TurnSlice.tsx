@@ -2,6 +2,7 @@ import { useTraceExplored } from './use-trace-turn-state';
 import { BotThreadName } from '../bot-thread-context';
 import { memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
+import { shallow } from 'zustand/shallow';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
 import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
@@ -19,7 +20,7 @@ import { TRACE_GUIDE } from './RowDisclosure';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope';
 import { useTurnSelector } from './turn-context';
-import { useSliceSteps } from './use-slice-steps';
+import { sameStep, useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
 import { MentionedFiles } from '../../mentioned-files/MentionedFiles';
 import { SavedDrafts } from './SavedDrafts';
@@ -55,6 +56,32 @@ function SliceWork({
   );
 }
 
+interface WorkStepProps {
+  step: Step;
+  turnKey: string;
+  id?: string;
+  open: boolean;
+  retained: boolean;
+  className: string;
+  compact: boolean;
+}
+
+/** One of a turn's steps. A turn can hold hundreds, and all but the last stand still while the answer streams. */
+const WorkStep = memo(
+  function WorkStep({ step, compact, ...work }: WorkStepProps) {
+    return (
+      <SliceWork {...work}>
+        {step.type === 'single' && step.unit.part.type === 'text' ? (
+          <TextUnit unit={step.unit} step compact={compact} />
+        ) : (
+          <StepEntry step={step} turnKey={work.turnKey} />
+        )}
+      </SliceWork>
+    );
+  },
+  ({ step: before, ...a }, { step: after, ...b }) => sameStep(before, after) && shallow(a, b),
+);
+
 function stepEntries(
   slice: MessageSlice,
   step: Step,
@@ -80,26 +107,25 @@ function stepEntries(
   const id = firstWork ? workId(slice.turnKey) : undefined;
   const leadingProse = running && firstWork && unit.part.type === 'text';
   const workClass = cn(!leadingProse && 'py-0.5', !running && TRACE_GUIDE);
-  const wrapWork = (row: ReactNode) =>
-    (open || retained) && (
-      <SliceWork key={step.key} id={id} turnKey={slice.turnKey} open={open} retained={retained} className={workClass}>
-        {row}
-      </SliceWork>
-    );
+  const work = { id, turnKey: slice.turnKey, open, retained, className: workClass };
   const { part } = unit;
-  if (step.type === 'single' && part.type === 'tool-call' && toolKind(part.toolName) === 'html-preview')
+  if (step.type === 'single' && part.type === 'tool-call' && toolKind(part.toolName) === 'html-preview') {
+    const wrapWork = (row: ReactNode) =>
+      (open || retained) && (
+        <SliceWork key={step.key} {...work}>
+          {row}
+        </SliceWork>
+      );
     return [
       <StepEntry key={step.key} step={step} turnKey={slice.turnKey} wrapFallback={wrapWork} />,
       ...(open ? completedRows(step, ended, slice.turnKey) : []),
     ];
+  }
   if (!open && !retained) return [];
-  const row =
-    part.type === 'text' ? (
-      <TextUnit unit={unit} step compact={!leadingProse} />
-    ) : (
-      <StepEntry step={step} turnKey={slice.turnKey} />
-    );
-  return [wrapWork(row), ...(open ? completedRows(step, ended, slice.turnKey) : [])];
+  return [
+    <WorkStep key={step.key} step={step} compact={!leadingProse} {...work} />,
+    ...(open ? completedRows(step, ended, slice.turnKey) : []),
+  ];
 }
 
 const ignoreOpenChange = () => undefined;
