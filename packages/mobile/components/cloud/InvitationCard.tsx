@@ -2,8 +2,9 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useInvitation } from '../../hooks/useInvitation';
-import type { Account } from '../../lib/cloud/account';
+import { useCloudAccount, type Account } from '../../lib/cloud/account';
 import { setInvitationLink, type InvitationProblem } from '../../lib/cloud/invitation';
+import { useServersStore } from '../../store/servers';
 import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
 
@@ -11,7 +12,8 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 
 
 export function leaveInvitation() {
   setInvitationLink(null);
-  router.dismissTo('/(tabs)/projects');
+  const started = useCloudAccount.getState().account || useServersStore.getState().servers.length > 0;
+  router.dismissTo(started ? '/(tabs)/projects' : '/welcome');
 }
 
 function Notice({ title, children, alert }: { title: string; children?: ReactNode; alert?: boolean }) {
@@ -24,12 +26,6 @@ function Notice({ title, children, alert }: { title: string; children?: ReactNod
     </View>
   );
 }
-
-const Done = () => (
-  <Btn kind="primary" testID="invitation-done" onPress={leaveInvitation}>
-    Go to Projects
-  </Btn>
-);
 
 type UnopenedProps = { problem: InvitationProblem; onRetry: () => void; onDismiss: () => void };
 
@@ -49,17 +45,13 @@ function Unopened({ problem, onRetry, onDismiss }: UnopenedProps) {
 }
 
 export function InvitationCard({ account, link }: { account: Account; link: string }) {
-  const { invitation, busy, problem, done, answer, reload, dismiss } = useInvitation(account, link);
-  if (done === 'joined')
-    return (
-      <Notice title={`You joined ${invitation?.projectName}`}>
-        <Done />
-      </Notice>
-    );
-  if (done === 'declined')
+  const { invitation, busy, problem, declined, decline, reload, dismiss } = useInvitation(account, link);
+  if (declined)
     return (
       <Notice title="Invitation declined">
-        <Done />
+        <Btn kind="primary" testID="invitation-done" onPress={leaveInvitation}>
+          Go to Projects
+        </Btn>
       </Notice>
     );
   if (!invitation) {
@@ -69,27 +61,20 @@ export function InvitationCard({ account, link }: { account: Account; link: stri
   return (
     <Notice title={`${invitation.inviterName} invited you to ${invitation.projectName}`}>
       <Text testID="invitation-details" className="text-mv-15 text-mv-text-2">
-        You’ll join as {account.profile.name}. This link works once and expires on {day(invitation.expiresAt)}.
+        You’re signed in as {account.profile.name}. This link works once and expires on {day(invitation.expiresAt)}.
+      </Text>
+      <Text testID="invitation-join-elsewhere" className="text-mv-15 text-mv-text">
+        To join, open the same link in Mainframe on your computer. You can’t join from this phone, because the key that
+        protects shared sessions stays on that computer.
       </Text>
       {problem && (
         <Text accessibilityRole="alert" className="text-mv-15 text-mv-red">
           {problem.message}
         </Text>
       )}
-      <View className="flex-row gap-2">
-        <Btn flex disabled={Boolean(busy)} testID="invitation-decline" onPress={() => void answer('decline')}>
-          {busy === 'decline' ? 'Declining…' : 'Decline'}
-        </Btn>
-        <Btn
-          flex
-          kind="primary"
-          disabled={Boolean(busy)}
-          testID="invitation-accept"
-          onPress={() => void answer('accept')}
-        >
-          {busy === 'accept' ? 'Joining…' : 'Join project'}
-        </Btn>
-      </View>
+      <Btn disabled={busy} testID="invitation-decline" onPress={() => void decline()}>
+        {busy ? 'Declining…' : 'Decline'}
+      </Btn>
     </Notice>
   );
 }

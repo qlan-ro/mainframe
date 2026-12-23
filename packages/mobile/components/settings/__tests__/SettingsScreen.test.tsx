@@ -134,7 +134,7 @@ describe('SettingsScreen', () => {
     }
   });
 
-  it('shows the active server and server count in the Servers group', () => {
+  it('shows the active server and server count in the Workers group', () => {
     useServersStore.setState({
       servers: [
         { id: 's1', label: 'Studio', host: 'studio.mainframe.dev', pairedAt: 0 },
@@ -155,7 +155,7 @@ describe('SettingsScreen', () => {
     expect(getByTestId('settings-servers-sheet')).toBeTruthy();
   });
 
-  it('opens the server switcher from the Manage Servers row', () => {
+  it('opens the server switcher from the Manage Workers row', () => {
     const { getByTestId, queryByTestId } = render(<SettingsScreen />);
     expect(queryByTestId('settings-servers-sheet')).toBeNull();
     fireEvent.click(getByTestId('settings-servers-manage-row'));

@@ -91,7 +91,7 @@ function WorkerFallback({
 /**
  * Full-screen opaque overlays for the active server's failure states — supersedes
  * `ConnectionOverlay`'s single generic state now that status is per-server.
- * "Switch Server" opens the same `DaemonSheet` switcher as the header pill, so its
+ * "Switch Worker" opens the same `DaemonSheet` switcher as the header pill, so its
  * row menu (rename/re-pair/remove) is wired here too.
  */
 export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {

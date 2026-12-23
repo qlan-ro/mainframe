@@ -1,5 +1,8 @@
 export const CLOUD = 'https://cloud.example';
-export const LINK = 'mainframe://invite#c2VjcmV0';
+/** The only part of an invitation link that Cloud may see. */
+export const CLOUD_LINK = `mainframe://invite#${'c'.repeat(42)}-`;
+export const SECRET = `${'s'.repeat(42)}_`;
+export const LINK = `${CLOUD_LINK}.${SECRET}`;
 
 type Body = Record<string, unknown>;
 type Poll = 'pending' | 'slow_down' | 'unavailable' | 'offline' | 'access_denied' | 'expired_token';
@@ -32,7 +35,7 @@ export function authState() {
     refreshes: 0,
     down: false,
     invitation: null as Refusal | null,
-    answered: '' as '' | 'accept' | 'decline',
+    declined: false,
   };
 }
 export type AuthState = ReturnType<typeof authState>;
@@ -74,7 +77,7 @@ function device(auth: AuthState) {
 
 function invitation(auth: AuthState, action: string, body?: Body) {
   if (auth.invitation) return refuse(auth.invitation);
-  if (body?.link !== LINK) return refuse({ status: 404, code: 'invitation_not_found' });
+  if (body?.link !== CLOUD_LINK) return refuse({ status: 404, code: 'invitation_not_found' });
   if (action === 'preview')
     return ok({
       id: 'i1',
@@ -83,8 +86,8 @@ function invitation(auth: AuthState, action: string, body?: Body) {
       inviterName: 'Olivia',
       expiresAt: '2026-12-30T12:00:00Z',
     });
-  auth.answered = action as 'accept' | 'decline';
-  return ok(action === 'accept' ? { id: 'garden', name: 'Garden', membershipId: 'm-james', role: 'member' } : null);
+  auth.declined = action === 'decline';
+  return ok(null);
 }
 
 /** The account part of Cloud. Undefined means the caller is signed in and asked for something else. */

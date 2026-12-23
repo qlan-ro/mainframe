@@ -43,8 +43,8 @@ function ServersGroup() {
     <>
       <Group
         testID="settings-servers-group"
-        header="Servers"
-        footer="Sessions shows the server you pick. Projects lists them all. This phone runs nothing locally."
+        header="Workers"
+        footer="Sessions shows the worker you pick. Projects lists them all. This phone runs nothing locally."
       >
         {active ? (
           <Pressable
@@ -69,7 +69,7 @@ function ServersGroup() {
         ) : (
           <GroupRow
             testID="settings-servers-active-row"
-            label="No servers paired"
+            label="No workers paired"
             onPress={() => setAddServerOpen(true)}
             chevron
           />
@@ -77,7 +77,7 @@ function ServersGroup() {
         <Divider inset={60} />
         <GroupRow
           testID="settings-servers-manage-row"
-          label="Manage Servers"
+          label="Manage Workers"
           value={String(servers.length)}
           chevron
           onPress={() => setSwitcherOpen(true)}
