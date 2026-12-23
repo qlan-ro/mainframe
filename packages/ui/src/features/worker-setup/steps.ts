@@ -2,7 +2,14 @@ import type { WorkerProvider } from '@qlan-ro/mainframe-types';
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { getHost } from '@/lib/host';
 import { cloudOrigin, useCloudAccount } from '../cloud/account';
-import { isPersonalSsh, native, pairWorker, personalId, personalWorkerUrl } from '../daemon/personal-worker';
+import {
+  isPersonalSsh,
+  native,
+  pairWorker,
+  personalId,
+  personalWorkerUrl,
+  startPersonal,
+} from '../daemon/personal-worker';
 import { reloadRemoteDaemons } from '../daemon/use-daemon-registry';
 import { installWorkerProvider, providerError, workerProviders } from '../daemon/worker-providers';
 import { installedAdapters } from '../project-workers/installed-adapters';
@@ -45,7 +52,7 @@ const install: Run = async (setup) => {
 };
 
 const pair: Run = async (setup) => {
-  await pairWorker(await native().start(workerId(setup)), setup.target ?? '');
+  await pairWorker(await startPersonal(workerId(setup)), setup.target ?? '');
   await reloadRemoteDaemons();
   return {};
 };

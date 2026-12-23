@@ -166,7 +166,8 @@ export interface HostBridge {
       projectWorker?: string,
     ): Promise<{ workerId: string; label: string; installed: boolean }>;
     install(workerId: string): Promise<void>;
-    start(workerId: string): Promise<ForwardedWorker & { pairingCode: string }>;
+    /** `cloudUrl` is remembered. A worker that already runs learns it when it starts again. */
+    start(workerId: string, cloudUrl?: string): Promise<ForwardedWorker & { pairingCode: string }>;
     /** Without `workspace`, starts the one saved before, for example after the server restarted. */
     startWorkspace(
       workerId: string,
@@ -185,7 +186,7 @@ export interface HostBridge {
         }
       >
     >;
-    reconnect(workerId: string): Promise<ForwardedWorker>;
+    reconnect(workerId: string, cloudUrl?: string): Promise<ForwardedWorker>;
     disconnect(workerId: string): Promise<void>;
     onDisconnected(callback: (workerId: string) => void): Promise<Unsubscribe>;
     providers(workerId: string): Promise<WorkerProviderStatus[]>;

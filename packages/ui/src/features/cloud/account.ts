@@ -60,7 +60,8 @@ function forgetSession(origin: string | undefined) {
   if (origin) void replaceSession(origin, null);
 }
 
-function configuredOrigin() {
+/** The Cloud address, or nothing in a build without one. */
+export function configuredOrigin() {
   try {
     return cloudOrigin();
   } catch {
