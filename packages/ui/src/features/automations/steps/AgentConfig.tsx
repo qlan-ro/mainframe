@@ -14,6 +14,7 @@ import { useState } from 'react';
 import type { AskAgentStep } from '../contract';
 import { textToChipText } from '../domain/chip-text-convert';
 import type { TokenDescriptor } from '../domain/tokens';
+import { expectedOutputGap } from '../domain/validate';
 import { TriggerTextField } from '../fields/TriggerTextField';
 import { singlePart } from './action-fields';
 import { AdvancedSection, AdvancedToggle } from './agent/AdvancedSection';
@@ -45,6 +46,7 @@ export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps
         placeholder="What should the agent do?"
         minHeight={56}
         bare
+        required
         testId={`${testId}-prompt`}
       />
 
@@ -57,7 +59,12 @@ export function AgentConfig({ step, onChange, tokens, testId }: AgentConfigProps
           <PermissionMenu adapterId={step.adapterId} value={step.permissionMode} onChange={patch} testId={testId} />
           <WorktreeMenu worktree={step.worktree} onChange={patch} tokens={tokens} testId={testId} />
         </div>
-        <AdvancedToggle open={advancedOpen} onToggle={() => setAdvancedOpen((o) => !o)} testId={testId} />
+        <AdvancedToggle
+          open={advancedOpen}
+          missing={!advancedOpen && !!step.expects?.some(expectedOutputGap)}
+          onToggle={() => setAdvancedOpen((o) => !o)}
+          testId={testId}
+        />
       </div>
 
       {advancedOpen && <AdvancedSection step={step} onChange={patch} testId={testId} />}

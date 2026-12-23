@@ -196,6 +196,15 @@ it('opens the latest run expanded, an older run collapsed, and stays on Overview
   expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
 });
 
+it('shows a webhook that was just saved on the overview, not the latest run', async () => {
+  const hook = { id: 'w1', kind: 'webhook' as const, hookId: 'hook-1' };
+  seed({ ...AUTOMATION, definition: { triggers: [hook], steps: [] } }, [run('r1', 500)]);
+  useAutomationsNav.setState({ webhooksToConnect: ['w1'] });
+  open({ registerWebhook: async () => ({ hookId: 'hook-1', url: 'http://127.0.0.1/hook-1', lastDeliveryAt: null }) });
+  expect(await screen.findByTestId('automations-webhook-w1-url')).toHaveTextContent('http://127.0.0.1/hook-1');
+  expect(nav().selectedRunId).toBeNull();
+});
+
 describe('run status in words', () => {
   const NOW = new Date(2026, 7, 5, 12, 0).getTime();
   const MINUTE = 60_000;

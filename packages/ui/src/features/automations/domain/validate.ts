@@ -6,4 +6,12 @@
  * notes for the split rationale.
  */
 export type { ValidationIssue } from '@qlan-ro/mainframe-types';
-export { setVariableNameIssue, validate } from '@qlan-ro/mainframe-types';
+export {
+  childBodies,
+  conditionValueMissing,
+  expectedOutputGap,
+  missingParts,
+  requiredParams,
+  setVariableNameIssue,
+  validate,
+} from '@qlan-ro/mainframe-types';

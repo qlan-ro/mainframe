@@ -7,6 +7,7 @@
  */
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { gap } from '../editor/issue-focus';
 
 export interface OptionsEditorProps {
   options: string[];
@@ -43,6 +44,8 @@ export function OptionsEditor({ options, onChange, testId }: OptionsEditorProps)
       ))}
       <input
         data-testid={`${testId}-input`}
+        aria-label="Options"
+        {...gap(options.length === 0)}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {

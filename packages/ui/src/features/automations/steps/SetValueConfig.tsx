@@ -91,6 +91,8 @@ function NameField({ name, onCommit, tokens, testId }: NameFieldProps) {
     <>
       <Input
         data-testid={`${testId}-name`}
+        aria-label="Name"
+        aria-required
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
@@ -115,6 +117,7 @@ export function SetValueConfig({ step, onChange, tokens, testId }: SetValueConfi
         scope={tokens}
         placeholder="What should this name stand for?"
         minHeight={48}
+        required
         testId={`${testId}-value`}
       />
     </div>

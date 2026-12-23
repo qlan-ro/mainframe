@@ -16,5 +16,10 @@ import type { ValidationIssue } from '../domain/validate';
 
 export function saveIssuesFrom(err: unknown): ValidationIssue[] {
   if (!(err instanceof ApiRequestError)) return [];
-  return err.details.map((detail) => ({ stepId: detail.stepId, level: 'error', msg: detail.message }));
+  return err.details.map((detail) => ({
+    stepId: detail.stepId,
+    triggerId: detail.triggerId,
+    level: 'error',
+    msg: detail.message,
+  }));
 }

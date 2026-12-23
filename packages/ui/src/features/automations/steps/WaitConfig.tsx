@@ -74,6 +74,8 @@ export function WaitConfig({ step, onChange, testId }: WaitConfigProps) {
         <div className="flex items-center gap-2">
           <Input
             data-testid={`${testId}-amount`}
+            aria-label="Wait for"
+            aria-required
             type="number"
             min={1}
             inputMode="numeric"

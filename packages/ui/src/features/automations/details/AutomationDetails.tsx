@@ -43,6 +43,8 @@ export function AutomationDetails() {
   const catalog = useAutomationsStore((s) => s.catalog);
   const library = useAutomationsStore(selectModalLibrary);
   const reload = useReloadLibrary();
+  // Read while rendering: the webhook below takes its entry before the effect here runs.
+  const connectingWebhook = useAutomationsNav((s) => s.webhooksToConnect.length > 0);
   const now = useNow();
 
   const runs = useMemo(
@@ -56,6 +58,7 @@ export function AutomationDetails() {
   // open rather than snapping back to the latest run on every later WS
   // update once the user has picked something else (Overview, an older run).
   useEffect(() => {
+    if (connectingWebhook) return;
     if (automationId == null || selectedRunId != null || runs.length === 0) return;
     selectRun(runs[0]!.id);
   }, [automationId]);
@@ -109,7 +112,12 @@ export function AutomationDetails() {
         {selectedRun ? (
           <RunTrace runId={selectedRun.id} forceOpenDefault={isLatestRun} />
         ) : (
-          <DetailsOverview description={automation.description} definition={automation.definition} catalog={catalog} />
+          <DetailsOverview
+            automationId={automation.id}
+            description={automation.description}
+            definition={automation.definition}
+            catalog={catalog}
+          />
         )}
       </div>
     </div>

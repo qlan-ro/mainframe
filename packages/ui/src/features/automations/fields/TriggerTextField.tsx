@@ -49,6 +49,8 @@ export interface TriggerTextFieldProps {
   bare?: boolean;
   /** Monospace value, for fields whose content is code or an identifier. */
   mono?: boolean;
+  /** The step cannot be saved while this is empty. */
+  required?: boolean;
 }
 
 export function TriggerTextField({
@@ -62,6 +64,7 @@ export function TriggerTextField({
   adapterId,
   bare = false,
   mono = false,
+  required,
 }: TriggerTextFieldProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const showAll = triggers === 'all';
@@ -105,6 +108,7 @@ export function TriggerTextField({
           data-testid={testId}
           value={value}
           placeholder={placeholder}
+          aria-required={required}
           minRows={1}
           onChange={(e) => {
             onChange(e.target.value);

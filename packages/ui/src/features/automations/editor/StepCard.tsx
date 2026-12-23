@@ -15,7 +15,7 @@
  * registered — the four-branch `&&` chain it replaced just rendered nothing.
  */
 import { createElement, useState, type FC } from 'react';
-import { GripVertical, Sliders, Trash2, TriangleAlert } from 'lucide-react';
+import { GripVertical, Sliders, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, AskMeStep, AutomationStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
@@ -27,6 +27,8 @@ import { NotifyConfig } from '../steps/NotifyConfig';
 import { SetValueConfig } from '../steps/SetValueConfig';
 import { BreakConfig } from '../steps/BreakConfig';
 import { WaitConfig } from '../steps/WaitConfig';
+import { ISSUE_CARD, stepKey, useIssueFocus } from './issue-focus';
+import { hasError, IssueStrip } from './IssueStrip';
 import { StepSummary, type LeafStep } from './StepSummary';
 import { VERB_META } from './verb-meta';
 
@@ -75,7 +77,8 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
   const myIssues = issues.filter((i) => i.stepId === step.id);
   // Only an error keeps the user from saving, so only an error gets the
   // blocking red; a warning says "check this", not "you are stuck".
-  const bad = myIssues.some((i) => i.level === 'error');
+  const bad = hasError(myIssues);
+  const ref = useIssueFocus(stepKey(step.id), open, () => setOpen(true));
 
   function patchTitle(title: string) {
     if (step.kind !== 'ask_me') return;
@@ -84,8 +87,13 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
 
   return (
     <div
+      ref={ref}
+      {...ISSUE_CARD}
       data-testid={`automations-step-${step.id}`}
-      className={cn('overflow-hidden rounded-md border-[0.5px] bg-card', bad ? 'border-fail/55' : 'border-border')}
+      className={cn(
+        'overflow-hidden rounded-md border-[0.5px] bg-card focus-visible:focus-line-inset',
+        bad ? 'border-fail/55' : 'border-border',
+      )}
     >
       <div className="flex items-start gap-[9px] px-2.5 py-[9px]">
         <button
@@ -106,6 +114,8 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           {step.kind === 'ask_me' ? (
             <input
               data-testid={`automations-step-title-${step.id}`}
+              aria-label="Title"
+              aria-required
               value={step.title}
               onChange={(e) => patchTitle(e.target.value)}
               placeholder={meta.label}
@@ -143,29 +153,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           <Trash2 size={12} aria-hidden />
         </button>
       </div>
-      {myIssues.length > 0 && (
-        <div
-          data-testid={`automations-step-issues-${step.id}`}
-          data-level={bad ? 'error' : 'warning'}
-          className={cn(
-            'flex flex-col gap-[4px] border-t-[0.5px] px-[12px] pt-[7px] pb-[8px]',
-            bad ? 'border-fail/20 bg-fail/6' : 'border-warning-border bg-warning-surface',
-          )}
-        >
-          {myIssues.map((issue, i) => (
-            <span
-              key={i}
-              className={cn(
-                'flex items-start gap-1.5 text-xs font-semibold',
-                issue.level === 'error' ? 'text-fail' : 'text-warning',
-              )}
-            >
-              <TriangleAlert size={12} className="mt-0.5 shrink-0" aria-hidden />
-              {issue.msg}
-            </span>
-          ))}
-        </div>
-      )}
+      <IssueStrip issues={myIssues} testId={`automations-step-issues-${step.id}`} />
       {open && (
         <div
           data-testid={`automations-step-config-${step.id}`}
