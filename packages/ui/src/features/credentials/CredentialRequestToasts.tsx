@@ -1,15 +1,15 @@
 import { useEffect } from 'react';
 import type { CredentialRequest } from '@qlan-ro/mainframe-types';
-import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
+import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { openSettings } from '@/features/settings/open-settings';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { getHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
 import { useSettingsStore } from '@/store/settings';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { problemText } from './problems';
-import { openRequest, putOff, requestEnded, syncRequests, useCredentialRequests } from './requests';
+import { putOff, requestEnded, syncRequests, useCredentialRequests } from './requests';
 import { RequestOrigin, RequestTitle } from './RequestTitle';
+import { reviewRequest } from './review-request';
 
 const POLL_MS = 5000;
 /** More than this many at once become one toast that leads to Settings. */
@@ -35,16 +35,6 @@ function useRequestPolling(workerId: string) {
       void listening.then((stop) => stop());
     };
   }, [workerId]);
-}
-
-async function review(request: CredentialRequest) {
-  try {
-    await openRequest(request.id);
-  } catch (error) {
-    mfToast.error('This request can’t be opened', {
-      description: problemText(error, workerLabel(useCredentialRequests.getState().workerId ?? 'local')),
-    });
-  }
 }
 
 interface BodyProps {
@@ -80,7 +70,7 @@ function raise(id: string, requests: CredentialRequest[]) {
       id,
       tone: 'warning',
       title: <RequestTitle request={first} />,
-      body: <ToastBody request={first} onReview={() => void review(first)} onLater={later} />,
+      body: <ToastBody request={first} onReview={() => void reviewRequest(first.id)} onLater={later} />,
     });
     return;
   }

@@ -5,6 +5,7 @@
 import { create } from 'zustand';
 import type { CredentialChange, CredentialRequest, CredentialRequestEnded } from '@qlan-ro/mainframe-types';
 import { credentialsApi } from '@/lib/api/credentials';
+import { useActiveWorkerId } from '@/features/projects/placement/worker-client';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { getHost } from '@/lib/host';
 import { NativeProblem, problemCode } from './problems';
@@ -29,6 +30,14 @@ interface Requests {
 const KEEP_ENDED_MS = 10 * 60_000;
 
 export const useCredentialRequests = create<Requests>(() => ({ workerId: null, items: [] }));
+
+/** What waits for an approval on the worker on screen. Empty in an app that cannot approve. */
+export function useWaitingRequests(): CredentialRequest[] {
+  const active = useActiveWorkerId();
+  const { workerId, items } = useCredentialRequests();
+  if (workerId !== active || !getHost().credentialApproval) return [];
+  return items.filter((item) => item.state === 'waiting').map((item) => item.request);
+}
 
 /** Runs `change` only while `workerId` is still the worker on screen. */
 function update(workerId: string, change: (items: TrackedRequest[]) => TrackedRequest[]) {
