@@ -6,6 +6,9 @@
 //! local process can pair itself over loopback. It counts for a remote caller,
 //! and on a strict daemon, where pairing itself needs the owner's key.
 //!
+//! A project worker offers no voice at all: other people's work runs there, and
+//! the key belongs to one person.
+//!
 //! What this does not stop: a process running as the same user that means to
 //! get in. It can read the auth secret from the owner-only `config.json`, or
 //! pair itself and forge `X-Forwarded-For`, since a tunnel's connection is
@@ -44,6 +47,10 @@ pub(crate) async fn voice_gate(
     request: Request,
     next: Next,
 ) -> Response {
+    if !ctx.core.personal_worker {
+        tracing::warn!("voice request rejected: not a personal worker");
+        return VoiceError::AccessDenied.into_response();
+    }
     let trusted_loopback = !ctx.core.strict_auth && is_loopback_request(peer, request.headers());
     let allowed = if trusted_loopback {
         holds_app_token(&ctx, request.headers())
