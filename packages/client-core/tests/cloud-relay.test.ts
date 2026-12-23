@@ -114,3 +114,18 @@ it('requests a grant with only the device key and rejects another revision', asy
   binding.revision = '2';
   expect((await viewGrant(transport, share, 'local')).ticket).toBe('one-use');
 });
+
+it('lists trusted devices and removes exactly one', async () => {
+  const calls: unknown[] = [];
+  const listed = [{ ...inviter, trustedAt: '2026-12-20T10:00:00Z' }];
+  const device = createRelayDevice(async (path, body) => {
+    calls.push([path, body]);
+    return path === 'trusted' ? listed : { removed: true };
+  });
+  expect(await device.trusted()).toEqual(listed);
+  expect(await device.distrust(listed[0]!)).toEqual({ removed: true });
+  expect(calls).toEqual([
+    ['trusted', undefined],
+    ['distrust', inviter],
+  ]);
+});

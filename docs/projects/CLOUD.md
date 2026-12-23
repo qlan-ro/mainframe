@@ -238,6 +238,23 @@ GET `/v1/workspace` reads the verified member’s projects and shared issues in 
 
 The desktop keeps its session in the system keychain, so a restart stays signed in, with or without a connection. A refresh replaces both tokens, so the desktop stores both and its windows share them. A Web Lock serializes refreshes across windows and a file lock across running copies of the app, and a window that waited uses the session the other one stored. If the keychain can’t be read, the desktop reports that and keeps what is saved. Only a 401 from the refresh ends a session. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
 
+### What is new for a member
+
+The same request also answers "what did teammates share with me since X" for every joined project at once. Call `createCloudWorkspaceApi(transport).update({revision, since})` in client-core. It sends GET `/v1/workspace?revision=<revision>&since=<cursor>`. Both parameters are optional.
+
+```ts
+type Update = {revision:string, noticesCursor:number} & ({unchanged:true} | {projects:Project[], issues:Issue[], notices:Notice[]})
+type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, itemId:string,
+  from:{membershipId:string,name:string}, createdAt:string}
+```
+
+- **Polling.** Send the `revision` of the snapshot you hold. While nothing in it changed and you have read every notice, the answer is `unchanged` and Cloud reads no issues.
+- **Notices.** Send the last `noticesCursor` as `since` and store the new one for that account on the device. Without `since` there are no notices, so a new device starts with the current cursor and no backlog. Up to 100 arrive at once, oldest first. The next request continues from the returned cursor.
+- **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
+- **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. Getting access to a project worker creates no notice for sessions shared there earlier.
+
+Cloud schema 19 stores notices for 30 days.
+
 ## Instructions and knowledge
 
 Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions.
@@ -286,11 +303,13 @@ The code has 60 decimal digits in 12 groups, taken from SHA-512 over both device
 | --- | --- |
 | GET `/api/relay/unverified` | List of `{userId,membershipId,publicKey,role,projectId,sourceId,trusted,code,firstSeenAt}`. `role` is what that person is to this daemon, `viewer` or `owner`. `sourceId` is null for a hand-off. |
 | POST `/api/relay/trust` | Trusts a listed device, given its `{userId,membershipId,publicKey}`. Any other device returns 404. |
+| GET `/api/relay/trusted` | List of `{userId,membershipId,publicKey,trustedAt}`. A paired personal device may read it. A project worker answers only on its own computer. |
+| POST `/api/relay/distrust` | Removes one device, given its `{userId,membershipId,publicKey}`, and returns `{removed}`. Works only on the same computer. `removed` is false if the device wasn't trusted. |
 | POST `/api/relay/view` | 409 with `{error,reason,code,peer}` until both sides trust each other. `unverified` means confirm the owner here. `waiting-for-owner` means the owner has to confirm this device. |
 
 A device that refuses closes its relay connection with code 4001 and sends nothing else. Cloud passes that on, so the other person sees the code no matter who refused first. An owner who already trusts the viewer gets an entry with `trusted: true`, which only shows the code. It disappears once the stream opens. While waiting for the owner, retry with `waitingRetryDelay`.
 
-The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The first two routes also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. There is no screen or route to remove one trusted device. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
+The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The routes for unverified devices, `trust` and `trusted` also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. Removing a device ends every stream to it at once, including a hand-off transfer. It then has to be confirmed again, and an invitation it hasn't used yet no longer proves it. Other devices of that person stay trusted. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
 
 Only the person who started a shared bot turn can stop it or approve an ordinary tool request once. The shared session view never carries the arguments. The initiating member’s app fetches them separately for the pending request, with the same membership checks. Allow once remains disabled until the input is visible. A stale decision cannot authorize a later request. Other members, including the project owner, can only read the published transcript and see that the bot is waiting.
 
@@ -310,11 +329,56 @@ The owner reviews the worker's projection and chooses the audience. After creati
 
 After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
 
+### Forks after access ends
+
+When a person loses access to a project, their client calls POST `/api/projects/{localProject}/private-forks/release` on that person's own worker, for the local project linked to the lost one. It returns `{releasedChatIds}`.
+
+- Each private fork, archived or not, moves to "No project" with its side chat. History, title and provider session stay, and the fork keeps running in the folder it had.
+- A running turn goes on. Repeating the call is safe and returns only what that call moved.
+- The local project's other sessions stay in it, including sessions moved or handed over from another worker.
+- A project worker returns 403. The worker can't tell by itself that access ended, because it holds no Cloud account.
+
+### Whether a chat is shared
+
+GET `/api/projects/{localProject}/branch-sources/{chat}/status` on the worker says how one chat is shared right now. It returns `{state,sourceId?,share?,checked}` with `share: {shareId,revision,audience,membershipIds?}`. A chat outside that project returns 404. The route accepts the same callers as the other sharing routes.
+
+| `state` | Meaning |
+| --- | --- |
+| `none` | No share. |
+| `live` | Teammates in the audience can follow it. |
+| `stopped` | The share ended. It turns into `none` once Cloud has confirmed the end and the worker has dropped the binding. |
+
+For a live share the worker asks Cloud once, with the share's own ticket and `action: describe` on `POST /v1/branch-source`. If Cloud can't answer, `checked` is false and `share` is what Cloud last said, or absent if it never answered. Worker schema 77 stores that answer.
+
 ## Checking a shared bot’s audience
 
 The shared bot directory includes `workerName` and `audienceRevision`. Each message carries the reviewed revision. Cloud returns the worker’s current revision to the bot during its ticket check, including for a ticket issued before a membership change. A different revision returns 409 before the worker creates a chat or runs a provider. The client keeps the unsent text.
 
 A shared bot answers one message at a time in a conversation. Another message while it works returns 409 and is never queued, so nothing is left to run after a member loses access. Repeating a request that was already accepted still returns its conversation.
+
+## Editing and removing a shared bot
+
+The routes are under `/v1/projects/{id}/shared-bots`. Only the current project owner can read the settings, edit or remove, with or without access to the bot's worker. Use `createCloudBotsApi`.
+
+| Route | Result |
+| --- | --- |
+| GET `/{botId}` | The bot plus its `instructions`. |
+| PUT `/{botId}` | Takes `{revision,name,instructions,model,audience,membershipIds?}`, replaces all of them and returns the same shape as GET. |
+| DELETE `/{botId}?revision=N` | Removes the bot and returns it. Removing it again returns it unchanged. |
+| GET `?removed=true` | The removed bots whose conversations the caller can still read. The plain list leaves them out. |
+
+- **Revision.** A bot starts at `revision` 1. An edit or removal based on an older one returns 409 `stale_revision` and saves nothing. Editing a removed bot returns 409 `bot_removed`.
+- **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience.
+- **Next turn.** The worker reads name, instructions, model and audience from Cloud with every message, so an edit applies to the next turn of open conversations too. A running turn keeps what it started with. `model: null` means the worker's default for that provider.
+- **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish, and its author can stop it or answer its requests. Keep the bot's environment while people need its conversations.
+
+The template a bot came from doesn't change with it. Provider and skills are fixed at creation. Cloud schema 20 stores these fields.
+
+## Project settings
+
+GET `/v1/projects/{id}/settings` returns `{sharedBotVoice,revision}` to every member. The project owner sends PUT with the same shape and the revision they read. A stale one returns 409 `stale_revision`.
+
+`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. Cloud schema 21 adds it.
 
 ## Worker drafts and publication
 

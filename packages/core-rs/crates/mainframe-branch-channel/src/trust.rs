@@ -1,6 +1,7 @@
 use crate::{
     Device, Error, Grant, Kind, Peer, Refusal, Side,
     device::{json, name, records, remove, save},
+    removal,
 };
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -28,7 +29,7 @@ pub struct Unverified {
     pub first_seen_at: DateTime<Utc>,
 }
 
-fn trusted(dir: &Path, peer: &Peer) -> Result<PathBuf, Error> {
+pub(crate) fn trusted(dir: &Path, peer: &Peer) -> Result<PathBuf, Error> {
     Ok(dir.join("trusted").join(name(peer)?))
 }
 
@@ -57,7 +58,12 @@ pub(crate) fn contains(dir: &Path, peer: &Peer) -> Result<bool, Error> {
 
 pub(crate) fn pin(dir: &Path, peer: &Peer) -> Result<(), Error> {
     save(&trusted(dir, peer)?, peer)?;
+    removal::readmit(dir, peer)?;
     settle(dir, peer)
+}
+
+pub(crate) fn forget(dir: &Path, peer: &Peer) -> Result<(), Error> {
+    remove(&trusted(dir, peer)?)
 }
 
 pub(crate) fn settle(dir: &Path, peer: &Peer) -> Result<(), Error> {

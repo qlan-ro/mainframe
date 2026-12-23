@@ -226,5 +226,6 @@ fn replies_map_to_results_and_failures() {
 
 #[path = "remote_launch_tests.rs"]
 mod launch;
+#[cfg(target_os = "linux")]
 #[path = "supervise_tests.rs"]
 mod supervise;

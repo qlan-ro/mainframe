@@ -203,3 +203,23 @@ async fn invented_viewers_cannot_fill_the_disk() {
     assert_eq!(listed.len(), 100);
     assert!(listed.iter().any(|item| item.peer.user_id == "104"));
 }
+
+#[tokio::test]
+async fn an_unused_invitation_cannot_bring_a_removed_device_back() {
+    let (owner, guest) = (Person::new("owner").await, Person::new("guest").await);
+    let device = &owner.device;
+    let invited = device.invite("north".into(), owner.ids.clone());
+    let link = open(&invited.await.unwrap(), owner.peer(), guest.ids.clone());
+    let proof = guest.device.accept(link).await.unwrap().proof;
+    let plain = grant(owner.peer(), guest.peer(), None);
+    assert!(device.authorize(&plain, Side::Owner).await.is_err());
+    device.trust(guest.peer()).await.unwrap();
+    assert_eq!(device.trusted().await.unwrap()[0].peer, guest.peer());
+    assert!(device.distrust(guest.peer()).await.unwrap());
+
+    let introduced = grant(owner.peer(), guest.peer(), Some(proof));
+    let result = device.authorize(&introduced, Side::Owner).await;
+    assert!(matches!(result, Err(Error::Unverified(_))));
+    device.trust(guest.peer()).await.unwrap();
+    device.authorize(&introduced, Side::Owner).await.unwrap();
+}

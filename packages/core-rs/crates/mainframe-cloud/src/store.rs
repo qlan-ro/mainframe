@@ -10,7 +10,7 @@ use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 18] = [
+const STEPS: [&str; 21] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -37,6 +37,11 @@ const STEPS: [&str; 18] = [
        workspace_id TEXT PRIMARY KEY REFERENCES worker_grants(workspace_id) ON DELETE CASCADE,
        credential_hash BLOB NOT NULL
      )",
+    include_str!("notices/schema.sql"),
+    include_str!("bots/editing.sql"),
+    "ALTER TABLE projects ADD COLUMN shared_bot_voice INTEGER NOT NULL DEFAULT 0
+       CHECK (shared_bot_voice IN (0, 1));
+     ALTER TABLE projects ADD COLUMN settings_revision INTEGER NOT NULL DEFAULT 0;",
 ];
 pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
@@ -146,8 +151,8 @@ fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
     }
     if version < SCHEMA_VERSION {
         let tx = conn.transaction()?;
-        for (from, step) in (0_i64..).zip(STEPS) {
-            if from >= version {
+        for (to, step) in (1_i64..).zip(STEPS) {
+            if to > version {
                 tx.execute_batch(step)?;
             }
         }

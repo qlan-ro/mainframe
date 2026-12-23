@@ -15,6 +15,9 @@ use crate::routes::route_test_support::{RouteClient, answer, create_project};
 #[path = "tests_sessions.rs"]
 mod sessions;
 
+#[path = "tests_edits.rs"]
+mod edits;
+
 #[path = "tests_control.rs"]
 mod control;
 

@@ -8,6 +8,7 @@ use serde::Deserialize;
 
 use crate::access::{Access, is_live_membership};
 use crate::error::ApiError;
+use crate::notices;
 use crate::store::{new_id, now};
 use crate::validate::client_id;
 pub(crate) use read::{Share, ShareDetail, detail, list};
@@ -187,6 +188,7 @@ pub(crate) fn create(
         ));
     }
     replace_recipients(tx, access, &id, &input.membership_ids)?;
+    notices::session(tx, access, &id, &[])?;
     read::get(tx, access, &id)
 }
 
@@ -212,11 +214,13 @@ pub(crate) fn update(
         ));
     }
     validate_audience(&patch.audience, &patch.membership_ids)?;
+    let before = notices::viewers(tx, id)?;
     replace_recipients(tx, access, id, &patch.membership_ids)?;
     tx.execute(
         "UPDATE shares SET audience = ?2, revision = revision + 1 WHERE id = ?1",
         [id, &patch.audience],
     )?;
+    notices::session(tx, access, id, &before)?;
     read::get(tx, access, id)
 }
 
