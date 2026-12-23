@@ -27,6 +27,7 @@ workspace = true
 
 [features]
 test-support = []
+development-accepts-any-helper = ["mainframe-computer/development-accepts-any-helper"]
 
 [dependencies]
 cssparser.workspace = true

@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use mainframe_computer::peer::RefuseUnverified;
+use mainframe_computer::peer::helper_check;
 use mainframe_computer::{ComputerConfig, ComputerUse, OnChange, Timing};
 use mainframe_orchestration::OrchestrationService;
 use mainframe_types::computer::ComputerUpdate;
@@ -25,7 +25,7 @@ pub(crate) fn attach(
         daemon_version: version.to_owned(),
         supported: cfg!(target_os = "macos") && personal,
         settings: Arc::new(db.clone()),
-        peer: Arc::new(RefuseUnverified),
+        peer: helper_check(),
         timing: Timing::default(),
         on_change: announce(events.clone()),
     });

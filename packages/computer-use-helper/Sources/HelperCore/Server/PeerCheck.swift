@@ -49,7 +49,7 @@ public struct SameTeamDaemon: PeerCheck {
     }
 
     /// By audit token: a process ID can belong to someone else by the time it is looked up.
-    private static func code(behind socket: Int32) -> SecCode? {
+    static func code(behind socket: Int32) -> SecCode? {
         var token = audit_token_t()
         var size = socklen_t(MemoryLayout<audit_token_t>.size)
         guard getsockopt(socket, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &size) == 0 else { return nil }

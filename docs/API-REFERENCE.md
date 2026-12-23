@@ -741,8 +741,8 @@ Source: `routes/computer.rs`, `mainframe-orchestration/src/tools/computer.rs` an
 `computer_use.rs`, and the `mainframe-computer` crate. Shapes:
 `packages/types/src/computer.ts`. The signed macOS helper that asks the person and
 touches the screen is described in the
-[Computer Use protocol](guides/computer-use-protocol.md). No build accepts a helper
-yet, so the state is `off` or `helperMissing` everywhere.
+[Computer Use protocol](guides/computer-use-protocol.md). A release accepts only the
+helper signed with it, which the desktop app doesn't ship yet.
 
 | Method & Path | Purpose | Response |
 |---|---|---|

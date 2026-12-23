@@ -1,5 +1,6 @@
 import Foundation
 import HelperFakes
+import Security
 import Testing
 
 @testable import HelperCore
@@ -147,6 +148,28 @@ final class Client: @unchecked Sendable {
         try FileManager.default.createSymbolicLink(atPath: link + "/computer", withDestinationPath: folder.path)
         #expect(throws: FolderError.notPrivate) { try DataFolder(in: link) }
         #expect(throws: FolderError.pathTooLong) { try DataFolder(in: "/" + String(repeating: "a", count: 90)) }
+    }
+
+    @Test func aPeerIsJudgedByItsOwnSignature() async throws {
+        let listener = try DataFolder(in: data).listen()
+        let nc = Process()
+        nc.executableURL = URL(filePath: "/usr/bin/nc")
+        nc.arguments = ["-U", data + "/computer/helper.sock"]
+        nc.standardInput = Pipe()
+        try nc.run()
+        let peer = accept(listener, nil, nil)
+        defer { close(peer) }
+        let code = try #require(SameTeamDaemon.code(behind: peer))
+        func fits(_ text: String) -> Bool {
+            var requirement: SecRequirement?
+            SecRequirementCreateWithString(text as CFString, [], &requirement)
+            return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+        }
+        #expect(fits(#"identifier "com.apple.nc" and anchor apple"#) && !fits(#"identifier "com.apple.cat""#))
+        #expect(isSameLogin(peer) && !SameTeamDaemon().accepts(peer))
+        nc.terminate()
+        nc.waitUntilExit()
+        #expect(SameTeamDaemon.code(behind: peer) == nil)
     }
 
     @Test func onlyADeveloperIDOfTheSameTeamFitsTheRequirement() {

@@ -30,6 +30,8 @@ pub mod protocol;
 mod rows;
 mod service;
 mod session;
+#[cfg(target_os = "macos")]
+mod signature;
 mod state;
 mod view;
 

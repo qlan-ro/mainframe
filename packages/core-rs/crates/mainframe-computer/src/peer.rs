@@ -3,6 +3,7 @@
 use std::io;
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
 use std::path::Path;
+use std::sync::Arc;
 
 use mainframe_runtime::fs::create_private_dir_all;
 use tokio::net::UnixStream;
@@ -27,13 +28,39 @@ pub trait PeerCheck: Send + Sync {
     fn check(&self, stream: &UnixStream) -> Result<(), PeerError>;
 }
 
-/// Until the signature check is built, nothing is accepted as the helper.
-/// Any process of this login could otherwise answer in its place.
+/// The check of this build: Mainframe's own signed helper, or nobody where
+/// there is none.
+#[must_use]
+pub fn helper_check() -> Arc<dyn PeerCheck> {
+    #[cfg(feature = "development-accepts-any-helper")]
+    return Arc::new(AcceptAnyHelper);
+    #[cfg(all(
+        target_os = "macos",
+        not(feature = "development-accepts-any-helper")
+    ))]
+    return Arc::new(crate::signature::SignedHelper);
+    #[cfg(not(any(target_os = "macos", feature = "development-accepts-any-helper")))]
+    Arc::new(RefuseUnverified)
+}
+
+#[cfg(feature = "development-accepts-any-helper")]
+struct AcceptAnyHelper;
+
+#[cfg(feature = "development-accepts-any-helper")]
+impl PeerCheck for AcceptAnyHelper {
+    fn check(&self, _stream: &UnixStream) -> Result<(), PeerError> {
+        tracing::warn!("this build accepts any process as the computer helper");
+        Ok(())
+    }
+}
+
+/// Accepts nothing as the helper: any process of this login could otherwise
+/// answer in its place.
 pub struct RefuseUnverified;
 
 impl PeerCheck for RefuseUnverified {
     fn check(&self, _stream: &UnixStream) -> Result<(), PeerError> {
-        Err(PeerError::Signature("this version can't verify it yet"))
+        Err(PeerError::Signature("it can't be verified here"))
     }
 }
 
