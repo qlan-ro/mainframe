@@ -10,6 +10,8 @@ pub(crate) enum Decision {
     Accept,
     Decline,
     Withdraw,
+    /// Withdraws an offer nobody accepted, because its chat goes elsewhere.
+    Supersede,
     /// Names the worker that has the copy, so no other one makes a second chat of it.
     Complete {
         key: String,
@@ -20,7 +22,7 @@ impl Decision {
     /// Whether an offer in `status` can still take this decision.
     fn follows(&self, status: HandoffStatus) -> bool {
         match self {
-            Self::Accept => status == HandoffStatus::Pending,
+            Self::Accept | Self::Supersede => status == HandoffStatus::Pending,
             Self::Decline | Self::Withdraw => {
                 matches!(status, HandoffStatus::Pending | HandoffStatus::Accepted)
             }
@@ -36,6 +38,13 @@ fn taken() -> ApiError {
     )
 }
 
+fn accepted() -> ApiError {
+    ApiError::conflict(
+        "handoff_accepted",
+        "This hand-off was accepted. Take the chat back before you give it to someone else.",
+    )
+}
+
 pub(crate) fn decide(
     tx: &Transaction<'_>,
     access: &Access,
@@ -48,7 +57,9 @@ pub(crate) fn decide(
     let (actor, status, target) = match &action {
         Decision::Accept => (&offer.recipient_id, HandoffStatus::Accepted, "accepted"),
         Decision::Decline => (&offer.recipient_id, HandoffStatus::Declined, "declined"),
-        Decision::Withdraw => (&offer.owner_id, HandoffStatus::Withdrawn, "withdrawn"),
+        Decision::Withdraw | Decision::Supersede => {
+            (&offer.owner_id, HandoffStatus::Withdrawn, "withdrawn")
+        }
         Decision::Complete { .. } => (&offer.recipient_id, HandoffStatus::Completed, "completed"),
     };
     if actor != access.membership_id() {
@@ -64,6 +75,9 @@ pub(crate) fn decide(
     }
     if offer.status == HandoffStatus::Expired {
         return Err(ApiError::gone("handoff_expired", "This hand-off expired."));
+    }
+    if matches!(action, Decision::Supersede) && offer.status == HandoffStatus::Accepted {
+        return Err(accepted());
     }
     if !action.follows(offer.status) {
         return Err(ApiError::conflict(

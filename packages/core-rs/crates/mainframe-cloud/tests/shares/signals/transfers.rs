@@ -30,7 +30,7 @@ async fn transfer(live: &Live) -> (Channel, Channel) {
     let id = created.str("id");
     let offer = format!("{base}/{id}");
     let viewer = json!({"publicKey":live.viewer.public_key()});
-    let source = json!({"publicKey":live.owner.public_key()});
+    let source = json!({"publicKey":live.owner.public_key(),"state":"ready"});
     let relay = format!("{offer}/relay");
     let poll = format!("{offer}/source");
     if created.str("status") == "pending" {
@@ -49,7 +49,7 @@ async fn transfer(live: &Live) -> (Channel, Channel) {
     let worker = async {
         live.ready.notified().await;
         let reply = t.james.post(&poll, source.clone()).await;
-        let g = serde_json::from_value(reply.data()[0].clone()).unwrap();
+        let g = serde_json::from_value(reply.data()["grants"][0].clone()).unwrap();
         live.owner
             .connect(&live.endpoint, &g, Side::Owner)
             .await
@@ -177,6 +177,43 @@ async fn a_source_is_online_only_while_its_worker_asks_for_streams() {
     stranger.fails(StatusCode::NOT_FOUND, "handoff_not_found");
     assert!(!online().await, "only the owner's worker counts");
     let waiting = t.james.post(&source, key(&live.owner)).await;
-    assert_eq!(waiting.data(), &json!([]), "nobody accepted yet");
+    assert_eq!(
+        waiting.data(),
+        &json!({"accepted":false,"grants":[]}),
+        "nobody accepted yet"
+    );
     assert!(online().await);
+}
+
+#[tokio::test]
+async fn no_stream_opens_until_the_source_is_ready_and_the_recipient_reads_why() {
+    let live = Live::new().await;
+    let t = &live.team;
+    let base = format!("{NORTHWIND}/handoffs");
+    let body = json!({"requestId":"move","sourceId":"work","recipientId":t.olivia_membership,"title":"Fix"});
+    let offer = format!("{base}/{}", t.james.post(&base, body).await.str("id"));
+    let (source, relay) = (format!("{offer}/source"), format!("{offer}/relay"));
+    t.olivia
+        .post(&format!("{offer}/accept"), json!({}))
+        .await
+        .data();
+    let poll = async |state: &str| {
+        let body = json!({"publicKey":live.owner.public_key(),"state":state});
+        t.james.post(&source, body).await
+    };
+    let viewer = json!({"publicKey":live.viewer.public_key()});
+    for state in ["waiting", "busy", "review", "files", "size", "git", "other"] {
+        let answer = poll(state).await;
+        assert_eq!(answer.data(), &json!({"accepted":true,"grants":[]}));
+        let seen = t.olivia.get(&source).await;
+        assert_eq!(seen.data(), &json!({"online":true,"state":state}));
+        let refused = t.olivia.post(&relay, viewer.clone()).await;
+        refused.fails(StatusCode::CONFLICT, "source_offline");
+    }
+    let leak = poll("src/secret.env is new").await;
+    assert!(!leak.status.is_success(), "a state names no content");
+    poll("ready").await.data();
+    t.olivia.post(&relay, viewer).await.data();
+    let grants = poll("ready").await.data()["grants"].clone();
+    assert_eq!(grants.as_array().unwrap().len(), 1);
 }
