@@ -57,7 +57,7 @@ function Consequence({ view }: { view: ApprovalView }) {
   switch (action) {
     case 'create':
       return credential?.purpose === 'voice'
-        ? 'Voice conversations will use it, and OpenAI bills your account. Agents can’t use it.'
+        ? 'Voice conversations will use it, and OpenAI bills your account. Mainframe never uses it for an agent.'
         : 'Nobody can use it yet. An agent has to ask first, and you decide.';
     case 'rename':
       return 'Only the name changes. Whoever can use it now still can.';
@@ -66,7 +66,7 @@ function Consequence({ view }: { view: ApprovalView }) {
     case 'change_rules':
       return 'Whoever can use it now keeps access, under the new rules.';
     case 'grant':
-      return 'It can send requests with it, and never sees the value.';
+      return 'It can send requests with it. Mainframe adds the value itself.';
     case 'replace_key':
       return 'This Mac will no longer be able to approve anything on this worker. The other key will.';
   }

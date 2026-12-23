@@ -4,7 +4,8 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Name } from '@/features/credentials/Name';
 import { formatShortDate } from '@/features/cloud-team/cloud-errors';
 import { RowMenu } from '../shared/SettingRow';
-import { granteeName, type Grantees } from './grantees';
+import { grantHolder, type Grantees } from './grantees';
+import { Holder } from './Holder';
 import type { Credentials } from './use-credentials';
 
 export type RowAction = 'rename' | 'rules' | 'value' | 'grants' | 'remove';
@@ -87,19 +88,24 @@ function Hosts({ hosts }: { hosts: string[] }) {
   );
 }
 
-/** Who holds a grant, each once: a bot may have one for several chats. */
+const MOST_USERS = 3;
+
+/** The first few who hold a grant, each once: a bot may have one for several chats. */
 function Users({ grants, names }: { grants: CredentialGrant[]; names: Grantees }) {
-  const users = Array.from(new Map(grants.map((grant) => [grant.grantee.id, granteeName(grant, names)])));
+  const holders = grants.map((grant) => grantHolder(grant, names));
+  const users = Array.from(new Map(holders.map((holder) => [holder.id, holder])).values());
+  const rest = users.length - MOST_USERS;
   if (!users.length) return 'Nobody can use it yet';
   return (
     <>
       Used by{' '}
-      {users.map(([id, name], index) => (
-        <span key={id}>
+      {users.slice(0, MOST_USERS).map((holder, index) => (
+        <span key={holder.id}>
           {index > 0 && ', '}
-          <Name text={name} />
+          <Holder holder={holder} />
         </span>
       ))}
+      {rest > 0 && ` and ${rest} more`}
     </>
   );
 }

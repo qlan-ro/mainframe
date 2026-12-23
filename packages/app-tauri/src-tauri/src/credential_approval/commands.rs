@@ -43,9 +43,15 @@ pub fn credential_request_open(
         .then(workers::local_worker_id)
         .flatten();
     let desk = app.state::<Desk>();
-    match desk.open(worker, &request_id, this_mac.as_deref())? {
-        Shown::Already => window::focus(&app),
-        Shown::Now => window::show(&app).inspect_err(|_| drop(desk.close())),
+    match desk.open(worker, &request_id, this_mac.as_deref()) {
+        Ok(Shown::Already) => window::focus(&app),
+        Ok(Shown::Now) => window::show(&app).inspect_err(|_| drop(desk.close())),
+        Err(Failure::AlreadyOpen) => {
+            // One that is closing has no window left to raise.
+            let _ = window::focus(&app);
+            Err(Failure::AlreadyOpen)
+        }
+        Err(failure) => Err(failure),
     }
 }
 

@@ -66,6 +66,7 @@ function OpenRequest({ approval, state, valueRef }: OpenProps) {
             <ValueField
               ref={valueRef}
               voice={view.request.credential?.purpose === 'voice'}
+              inFile={view.request.storage === 'plaintext'}
               disabled={busy !== null}
               onFill={onFill}
             />

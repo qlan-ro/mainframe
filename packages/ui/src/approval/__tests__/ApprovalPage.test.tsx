@@ -171,6 +171,14 @@ describe('approval page', () => {
     for (const text of texts) expect(screen.getByTestId(testId).textContent).toContain(text);
   });
 
+  it.each<['keychain' | 'plaintext', boolean]>([
+    ['keychain', true],
+    ['plaintext', false],
+  ])('promises that no agent sees a value kept in: %s', async (storage, promised) => {
+    await open(view({ value: 'with_approval', storage }));
+    expect(screen.queryAllByText(/No agent sees it/)).toHaveLength(promised ? 1 : 0);
+  });
+
   it('shows a name as text, cuts a long one and has it in full under the ids', async () => {
     const name = `<b>approve</b> ${'x'.repeat(200)}`;
     await open(view({ action: 'grant', grant: { ...grant, granteeName: name } }));

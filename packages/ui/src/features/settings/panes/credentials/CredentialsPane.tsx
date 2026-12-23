@@ -16,15 +16,21 @@ export function CredentialsPane({ port }: { port: number }) {
           workers.
         </p>
       ) : (
-        <>
-          <p className="max-w-xl text-sm text-muted-foreground">
-            Passwords, tokens and keys that agents may use without seeing them. You approve every new use in a separate
-            window.
-          </p>
-          <WorkerCredentials key={workerId} port={port} workerId={workerId} />
-        </>
+        <WorkerCredentials key={workerId} port={port} workerId={workerId} />
       )}
     </div>
+  );
+}
+
+/** Only a keychain keeps values from the agents, which run as the same user. */
+function Intro({ inFile }: { inFile: boolean }) {
+  return (
+    <p className="max-w-xl text-sm text-muted-foreground">
+      {inFile
+        ? 'Passwords, tokens and keys for agents. Mainframe adds them to the requests itself.'
+        : 'Passwords, tokens and keys that agents may use without seeing them.'}{' '}
+      You approve every new use in a separate window.
+    </p>
   );
 }
 
@@ -56,6 +62,11 @@ function WorkerCredentials({ port, workerId }: { port: number; workerId: string 
     case 'other_key':
       return <OtherKey worker={worker} local={workerId === 'local'} onRetry={retry} />;
     case 'ready':
-      return <CredentialManager data={state.data} port={port} workerId={workerId} worker={worker} onChanged={reload} />;
+      return (
+        <>
+          <Intro inFile={state.data.status.storage === 'plaintext' || state.data.status.plaintextEntries > 0} />
+          <CredentialManager data={state.data} workerId={workerId} worker={worker} onChanged={reload} />
+        </>
+      );
   }
 }

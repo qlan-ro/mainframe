@@ -10,12 +10,14 @@ export function useFilled() {
 interface Props {
   ref: Ref<HTMLInputElement>;
   voice: boolean;
+  /** Other programs can read a value that goes into a file. */
+  inFile: boolean;
   disabled: boolean;
   onFill: (filled: boolean) => void;
 }
 
 /** The value stays in the field and never enters React state. Return does not approve. */
-export function ValueField({ ref, voice, disabled, onFill }: Props) {
+export function ValueField({ ref, voice, inFile, disabled, onFill }: Props) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
@@ -36,7 +38,7 @@ export function ValueField({ ref, voice, disabled, onFill }: Props) {
         onInput={(event) => onFill(event.currentTarget.value.trim() !== '')}
       />
       <p id={`${id}-help`} className="text-meta text-muted-foreground">
-        Mainframe adds it to the requests itself. No agent sees it.
+        Mainframe adds it to the requests itself.{!inFile && ' No agent sees it.'}
       </p>
     </div>
   );

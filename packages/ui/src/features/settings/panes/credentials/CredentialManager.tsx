@@ -16,7 +16,6 @@ import type { Credentials } from './use-credentials';
 
 interface Props {
   data: Credentials;
-  port: number;
   workerId: string;
   worker: string;
   onChanged: () => void;
@@ -24,7 +23,7 @@ interface Props {
 
 type Open = { action: Exclude<RowAction, 'value'> | 'create'; credential: Credential | null } | null;
 
-export function CredentialManager({ data, port, workerId, worker, onChanged }: Props) {
+export function CredentialManager({ data, workerId, worker, onChanged }: Props) {
   const [open, setOpen] = useState<Open>(null);
   const { ask, busy, problem } = useAsk(worker);
   const canApprove = data.blocked === null;
@@ -65,14 +64,7 @@ export function CredentialManager({ data, port, workerId, worker, onChanged }: P
       <p className="text-xs text-muted-foreground">
         Automations keep their own credentials. You connect those in an automation’s steps.
       </p>
-      <OpenDialog
-        open={open}
-        data={data}
-        port={port}
-        worker={worker}
-        onChanged={onChanged}
-        onClose={() => setOpen(null)}
-      />
+      <OpenDialog open={open} data={data} worker={worker} onChanged={onChanged} onClose={() => setOpen(null)} />
     </>
   );
 }
@@ -82,22 +74,22 @@ interface DialogProps extends Omit<Props, 'workerId'> {
   onClose: () => void;
 }
 
-function OpenDialog({ open, data, port, worker, onChanged, onClose }: DialogProps) {
+function OpenDialog({ open, data, worker, onChanged, onClose }: DialogProps) {
   if (!open) return null;
   const { action, credential } = open;
+  const inFile = data.status.storage === 'plaintext';
   if (!credential || action === 'create')
-    return <CredentialForm kind="create" credential={null} worker={worker} onClose={onClose} />;
+    return <CredentialForm kind="create" credential={null} worker={worker} inFile={inFile} onClose={onClose} />;
   switch (action) {
     case 'rename':
     case 'rules':
-      return <CredentialForm kind={action} credential={credential} worker={worker} onClose={onClose} />;
+      return <CredentialForm kind={action} credential={credential} worker={worker} inFile={inFile} onClose={onClose} />;
     case 'grants':
       return (
         <GrantsDialog
           credential={credential}
           grants={data.grants.get(credential.id) ?? []}
           names={data.names}
-          port={port}
           worker={worker}
           onRemoved={onChanged}
           onClose={onClose}

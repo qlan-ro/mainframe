@@ -20,7 +20,7 @@ export type FormKind = 'create' | 'rename' | 'rules';
 const COPY: Record<FormKind, { title: string; text: string }> = {
   create: {
     title: 'Add a credential',
-    text: 'Mainframe adds the value to an agent’s requests to these hosts. No agent sees it.',
+    text: 'Mainframe adds the value to an agent’s requests to these hosts.',
   },
   rename: { title: 'Rename credential', text: 'Whoever can use it now still can.' },
   rules: { title: 'Change hosts and access', text: 'Whoever can use it now keeps access, under the new rules.' },
@@ -54,11 +54,13 @@ interface Props {
   kind: FormKind;
   credential: Credential | null;
   worker: string;
+  /** New values go into a file that other programs can read. */
+  inFile: boolean;
   onClose: () => void;
 }
 
 /** Everything about a credential but its value: the approval window asks for that. */
-export function CredentialForm({ kind, credential, worker, onClose }: Props) {
+export function CredentialForm({ kind, credential, worker, inFile, onClose }: Props) {
   const [name, setName] = useState(credential?.name ?? '');
   const [hosts, setHosts] = useState(credential?.hosts.join('\n') ?? '');
   const [access, setAccess] = useState<CredentialAccess>(credential?.access ?? 'read');
@@ -79,7 +81,10 @@ export function CredentialForm({ kind, credential, worker, onClose }: Props) {
       <DialogContent data-testid="credentials-form">
         <DialogHeader>
           <DialogTitle>{COPY[kind].title}</DialogTitle>
-          <DialogDescription>{COPY[kind].text}</DialogDescription>
+          <DialogDescription>
+            {COPY[kind].text}
+            {kind === 'create' && !inFile && ' No agent sees it.'}
+          </DialogDescription>
         </DialogHeader>
         <form
           id="credentials-form"

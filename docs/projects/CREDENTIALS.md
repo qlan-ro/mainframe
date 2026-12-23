@@ -1,6 +1,6 @@
 # Credentials
 
-A user adds a named credential. An agent can then make requests with it through [two tools](#the-agent-tools) and never sees the value. This page is the contract between the daemon, the clients and the Mac app that signs decisions.
+A user adds a named credential. An agent can then make requests with it through [two tools](#the-agent-tools), and Mainframe never shows it the value. This page is the contract between the daemon, the clients and the Mac app that signs decisions.
 
 ## What this protects, and what it does not
 
@@ -160,7 +160,7 @@ Credentials stay with their values, hosts and access. Approve the grants again. 
 The code is in `packages/app-tauri/src-tauri/src/credential_approval`, the page of its window in `packages/ui/src/approval`.
 
 - The private key is in the login keychain under the service `ro.qlan.mainframe.credential-approval`. Debug and QA builds use another entry, so they never touch the released app's key.
-- The main window can say which request to open, by worker and request id, and ask whether this Mac's key controls a worker. It cannot see the token or the key, sign or approve. Only the window `credential-approval` may call the commands that do, through its own capability file.
+- The main window can say which request to open, by worker and request id, and ask whether this Mac's key controls a worker. While one waits in the window, asking for another brings that window to the front and answers `already_open`. The main window cannot see the token or the key, sign or approve. Only the window `credential-approval` may call the commands that do, through its own capability file.
 - The app fetches the request itself, and again right before it signs. A different worker, key or field ends it without a signature.
 - A worker reached over SSH or HTTPS can be approved for. One paired over plain HTTP cannot. A worker without strict auth takes its first key only from the app on that computer, so its changes are approved there.
 - A waiting request shows as a notification and stays under **Needs you** until it is decided. A project's page lists only the grants asked for that project.

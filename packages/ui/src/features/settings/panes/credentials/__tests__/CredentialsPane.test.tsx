@@ -136,6 +136,27 @@ describe('changes', () => {
   });
 });
 
+it('names the chat when only one chat can use a credential', async () => {
+  connect(worker);
+  worker.grants = [{ ...grant, grantee: { kind: 'project', id: 'project-1' } }];
+  show();
+  expect(await screen.findByTestId('credentials-row-cred-1')).toHaveTextContent('Used by “Fix login”');
+  await choose('grants');
+  const row = await screen.findByTestId('credentials-grant-grant-1');
+  expect(row).toHaveTextContent('“Fix login”Read only. A chat in the project Website');
+});
+
+it.each<[string, Partial<CredentialStatus>, boolean]>([
+  ['a keychain', {}, true],
+  ['a file', { storage: 'plaintext', plaintextAllowed: true }, false],
+])('promises that no agent sees a value only for one in a keychain: %s', async (_where, status, promised) => {
+  connect(worker);
+  worker.status = { ...worker.status, ...status };
+  show();
+  fireEvent.click(await screen.findByTestId('credentials-add'));
+  expect(screen.queryAllByText(/without seeing them|No agent sees it/)).toHaveLength(promised ? 2 : 0);
+});
+
 describe('requests', () => {
   it('lists one from an agent, and says why the window did not open', async () => {
     const app = connect(worker);
