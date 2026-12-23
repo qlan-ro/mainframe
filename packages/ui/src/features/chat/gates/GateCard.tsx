@@ -30,7 +30,8 @@ export function GateCard({ entry, reply, adapterId, chatId, context, composerMod
   const adapters = useAdapters();
   const { toolName } = entry.request;
   if (entry.synthesizedRequest) return <PermissionGate entry={entry} reply={reply} context={context} />;
-  if (toolName === 'AskUserQuestion') return <AskUserQuestionGate entry={entry} reply={reply} context={context} />;
+  if (toolName === 'AskUserQuestion')
+    return <AskUserQuestionGate entry={entry} reply={reply} chatId={chatId} context={context} />;
   if (toolName === 'ExitPlanMode') {
     const adapter = adapters.find((a) => a.id === adapterId);
     return (

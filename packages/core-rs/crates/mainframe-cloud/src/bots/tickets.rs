@@ -118,6 +118,26 @@ impl Session {
         self.deadline > Instant::now() && self.expires > Utc::now()
     }
 
+    fn at_limit(&self, access: &Access, tickets: &HashMap<String, Self>) -> bool {
+        let same_bot = |s: &&Self| s.member == self.member && s.bot == self.bot;
+        tickets.values().filter(same_bot).count() >= MAX_PER_BOT
+            || crate::limits::ticket_limit(
+                access,
+                crate::limits::BOT_TICKETS_PER_PERSON,
+                tickets
+                    .values()
+                    .map(|s| (s.user_id.as_str(), s.project.as_str())),
+            )
+    }
+
+    /// An older ticket of the same app for the same bot, as a restart leaves one.
+    fn left_behind_by(&self, newer: &Self) -> bool {
+        self.session_id.is_some()
+            && self.session_id == newer.session_id
+            && self.member == newer.member
+            && self.bot == newer.bot
+    }
+
     /// A revocation after issue ends the ticket even if access was restored since.
     fn audience_revision(&self, tx: &Transaction<'_>) -> Result<Option<i64>, ApiError> {
         let Some((_, revision)) = live_grant(tx, &self.project, &self.worker, &self.member)? else {
@@ -213,18 +233,10 @@ impl BotTickets {
                     || s.worker != session.worker
                     || s.revision > revoked)
         });
-        let count = tickets
-            .values()
-            .filter(|s| s.member == session.member && s.bot == session.bot)
-            .count();
-        if count >= MAX_PER_BOT
-            || crate::limits::ticket_limit(
-                access,
-                tickets
-                    .values()
-                    .map(|s| (s.user_id.as_str(), s.project.as_str())),
-            )
-        {
+        if session.at_limit(access, &tickets) {
+            tickets.retain(|_, s| !s.left_behind_by(&session));
+        }
+        if session.at_limit(access, &tickets) {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "ticket_limit",

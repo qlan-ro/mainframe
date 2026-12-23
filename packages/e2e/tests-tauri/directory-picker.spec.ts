@@ -247,9 +247,12 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
   test('Escape with an unedited crumb closes only the picker, not the create dialog', async () => {
     const { page } = app;
     await expect(page.getByTestId('directory-picker-path-input')).toHaveValue('~', { timeout: 10_000 });
-    await page.keyboard.press('Escape');
-
-    await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
+    const picker = page.getByTestId('directory-picker');
+    // The key does nothing in the instant the picker opens, and never reaches the dialog under it.
+    await expect(async () => {
+      if (await picker.count()) await page.keyboard.press('Escape');
+      await expect(picker).toHaveCount(0, { timeout: 1_000 });
+    }).toPass({ timeout: 5_000 });
     await expect(page.getByTestId('project-name')).toBeVisible();
   });
 

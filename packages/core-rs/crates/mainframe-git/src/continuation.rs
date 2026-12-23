@@ -26,6 +26,7 @@ mod import;
 mod network;
 mod receive;
 mod remote;
+mod remote_tips;
 mod repo;
 mod review;
 mod secrets;
@@ -52,12 +53,12 @@ mod transfer_tests;
 pub use branch::{check_out_branch, is_branch_name};
 pub use clone::{CloneOutcome, CloneRequest, clone_folder, clone_repository};
 pub use export::{
-    advertise_destination, advertise_remote, has_commit, prepare_continuation, recheck_source,
-    review_checkout,
+    advertise_destination, has_commit, prepare_continuation, recheck_source, review_checkout,
 };
 pub use import::{continuation_status, discard_continuation, import_continuation};
 pub use network::{GitNetwork, fetch_destination};
 pub use remote::{RemoteAddress, SourceRemote, source_remote};
+pub use remote_tips::advertise_remote;
 pub use stream::{
     BundleFile, MAX_STREAM_BYTES, load_continuation, read_continuation, stream_length,
     write_continuation,
@@ -139,7 +140,8 @@ pub struct Listing<T> {
 /// What the member confirms before a move. `staged` compares `HEAD` with the
 /// index; `unstaged` compares the index with the working tree, where an added
 /// path is a new untracked file. `ignored` lists excluded paths, directories
-/// collapsed. `secrets` names new files that would travel and look like secrets.
+/// collapsed. `secrets` names every file that would travel and looks like a
+/// secret: uncommitted, staged or in an unpushed commit, even if deleted since.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContinuationReview {
@@ -215,6 +217,10 @@ pub enum ContinuationError {
     PayloadTooLarge { limit: usize },
     #[error("This repository’s remote can’t be used on another worker: {0}")]
     UnsupportedRemote(&'static str),
+    #[error(
+        "Couldn’t read {0}, this project’s Git remote. Check your connection and Git sign-in, then try again."
+    )]
+    RemoteUnreadable(String),
     #[error("The destination shares no commit with this session")]
     NoCommonAncestor,
     #[error("Repositories use different object formats")]

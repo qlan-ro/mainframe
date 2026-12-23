@@ -178,15 +178,20 @@ async fn only_worker_callback_accepts_the_ticket_and_logout_ends_it() {
             .headers()
             .contains_key(header::ACCESS_CONTROL_ALLOW_ORIGIN)
     );
-    assert_eq!(
-        response.json::<Value>().await.unwrap(),
-        json!({"data":{"active":true}})
-    );
+    let answer = response.json::<Value>().await.unwrap();
+    assert_eq!(answer["data"]["active"], true);
+    let open = s
+        .post("/worker-access/stream")
+        .json(&json!({"stream":answer["data"]["stream"],
+        "projectId":"p", "workerId":worker["id"], "workspaceId":worker["workspaceId"]}));
+    let check_open = || open.try_clone().unwrap();
+    assert_eq!(data(check_open()).await, json!({"active":true}));
     let bot = shared_bot_ticket(&s, &grant, &worker).await;
     let check_bot = || s.post("/bot-access/check").json(&bot);
     assert_eq!(data(check_bot()).await["active"], true);
     data(auth("/auth/sign-out")).await;
     assert_eq!(data(check()).await, json!({"active":false}));
+    assert_eq!(data(check_open()).await, json!({"active":false}));
     assert_eq!(data(check_bot()).await, json!({"active":false}));
 }
 

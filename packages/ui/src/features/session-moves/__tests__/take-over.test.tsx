@@ -5,7 +5,7 @@ import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud
 import { refreshOffers } from '../offers';
 import { devicePeer, fakeCloud, offerOf, reviewOf, type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
-import { recipientWorker } from './person-worker';
+import { heldChat, recipientWorker } from './person-worker';
 
 const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn() }));
 vi.mock('@/lib/session-nav', () => ({ openSessionOn: fake.opened }));
@@ -96,6 +96,7 @@ it('waits for the sender’s worker, and copies once it is back', async () => {
   press('Accept and copy');
   expect(await screen.findByText(/Waiting for Olivia’s worker, which is offline/)).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Close' })[0]).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
   cloud.state.online = true;
   expect(await screen.findByTestId('take-over-review', {}, { timeout: 7000 })).toBeVisible();
 }, 10_000);
@@ -129,6 +130,37 @@ it('continues where it stopped: files that arrived are not sent for again', asyn
   const { steps } = await copy(mine, accepted());
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
   expect(steps('cloud accept', 'cloud POST relay', 'worker receive')).toEqual([]);
+});
+
+it('finishes a copy that was interrupted before it shows the files', async () => {
+  const mine = recipientWorker({ incoming: [heldChat()], unfinished: true });
+  const { steps } = await open(mine, accepted());
+  await chooseThisMac();
+  expect(await screen.findByTestId('take-over-review')).toBeVisible();
+  expect(steps('worker receive', 'worker take-over')).toEqual(['worker take-over']);
+});
+
+it('lets the person choose again once the worker removed a copy it couldn’t finish', async () => {
+  const mine = recipientWorker({ incoming: [heldChat()], unfinished: true, cannotPrepare: 'freed' });
+  mine.state.arrival = mine.state.arrives;
+  await open(mine, accepted());
+  await chooseThisMac();
+  const again = await screen.findByRole('button', { name: 'Continue' });
+  await waitFor(() => expect(again).toBeEnabled());
+  mine.state.cannotPrepare = undefined;
+  fireEvent.click(again);
+  expect(await screen.findByTestId('take-over-review')).toBeVisible();
+});
+
+it('opens nothing here when another of the person’s workers took the chat first', async () => {
+  const { cloud, steps } = await copy();
+  await screen.findByTestId('take-over-review');
+  cloud.state.offers = [inbound({ status: 'completed', completedKey: 'another worker' })];
+  press('Take over');
+  expect(await screen.findByText(/You took this chat over on another of your workers/)).toBeVisible();
+  expect(screen.queryByTestId('take-over-review')).toBeNull();
+  await waitFor(() => expect(steps('worker discard')).toHaveLength(1));
+  expect(steps('worker activate')).toEqual([]);
 });
 
 it('drops the copy when the sender takes the chat back during the transfer', async () => {

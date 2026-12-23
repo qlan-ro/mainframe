@@ -22,8 +22,8 @@ async fn issue(member: &Client, worker: &str) -> Value {
 
 async fn check(worker: &Client, input: &Value, active: bool) {
     let reply = worker.post(CHECK, input.clone()).await;
-    assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.body, json!({"data":{"active":active}}));
+    assert_eq!(reply.data()["active"], active);
+    assert_eq!(reply.data()["stream"].is_string(), active);
 }
 
 #[tokio::test]

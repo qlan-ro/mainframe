@@ -1,7 +1,7 @@
 //! The source of a hand-off: review, keep what was reviewed, and let go.
 
 use super::super::source as checkout;
-use super::kept::{forget_file, keep_files, kept};
+use super::kept::{self, forget_file, keep_files, kept};
 use super::parcel::{Parcel, Remote};
 use super::*;
 use crate::routes::branch_sources::end_shares;
@@ -100,7 +100,7 @@ async fn pack(ctx: &AppCtx, id: &str) -> Result<Parcel, ApiError> {
     })
 }
 
-/// Compares the checkout with what the Git remote has: the recipient's worker
+/// Compares the checkout with what the Git remote has now: the recipient's worker
 /// cannot be asked before they accept.
 pub(super) async fn review(
     State(ctx): State<Arc<AppCtx>>,
@@ -111,7 +111,9 @@ pub(super) async fn review(
     fetch_destination(&path, &services.network)
         .await
         .map_err(git_error)?;
-    let advert = advertise_remote(&path).await.map_err(git_error)?;
+    let advert = advertise_remote(&path, &services.network)
+        .await
+        .map_err(git_error)?;
     if advert.tips.is_empty() {
         return Err(conflict(
             "This project has no branch on a Git remote. Push it to one first, then hand off again.",
@@ -170,6 +172,7 @@ pub(super) async fn offer(
     let files = prepared.payload;
     parcel.check_size(&files)?;
     let (source_id, _) = row(&ctx, &id).await?;
+    let _files = kept::lock(&ctx).await;
     keep_files(&ctx, &source_id, &parcel, &files).await?;
     let record = Outgoing {
         chat_id: id.clone(),
@@ -178,6 +181,7 @@ pub(super) async fn offer(
         recipient_id: body.recipient_id,
         fingerprint: files.manifest.fingerprint.clone(),
         offer_id: None,
+        chat_deleted: false,
     };
     let kept = ctx
         .core

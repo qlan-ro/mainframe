@@ -138,3 +138,16 @@ it.each([
   expect(await screen.findByText('/Users/james/Work/print')).toBeInTheDocument();
   expect(screen.getByTestId('project-name')).toHaveValue(name);
 });
+
+it('keeps what was typed on an Escape meant for the folder picker over it', () => {
+  show([]);
+  fireEvent.click(screen.getByTestId('project-add'));
+  const name = screen.getByTestId('project-name');
+  fireEvent.change(name, { target: { value: 'Northwind' } });
+  act(() => useDirectoryPicker.setState({ pending: { mode: 'directory' } }));
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect(screen.getByTestId('project-name')).toHaveValue('Northwind');
+  act(() => useDirectoryPicker.setState({ pending: null }));
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect(screen.queryByTestId('project-name')).toBeNull();
+});

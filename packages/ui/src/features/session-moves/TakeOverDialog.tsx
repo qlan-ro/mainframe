@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { boundProject, useSharedWork } from '../cloud/workspace';
 import { DeviceStep } from './DeviceStep';
-import { isOpenOffer, memberName, useOffersStore } from './offers';
+import { isOpenOffer, memberName, takenElsewhere, useOffersStore } from './offers';
 import { ProblemAlert } from './ProblemAlert';
 import { TakeOverChoose } from './TakeOverChoose';
 import { TakeOverReview } from './TakeOverReview';
@@ -32,7 +32,8 @@ function useOfferFacts(opened: CloudHandoffOffer) {
 
 export type OfferFacts = ReturnType<typeof useOfferFacts>;
 
-function endedText(offer: CloudHandoffOffer, from: string): string {
+function endedText(offer: CloudHandoffOffer, from: string, elsewhere: boolean): string {
+  if (elsewhere) return 'You took this chat over on another of your workers. The copy here is removed.';
   if (offer.status === 'withdrawn') return `${from} took this chat back.`;
   if (offer.status === 'expired') return 'This hand-off expired. Ask for a new one.';
   return 'This hand-off is finished.';
@@ -43,7 +44,9 @@ export function TakeOverDialog({ offer: opened, close }: { offer: CloudHandoffOf
   const { offer, from } = facts;
   const takeOver = useTakeOver(offer, facts.account, close);
   const { arrived, device } = takeOver;
-  const ended = !isOpenOffer(offer) && !(arrived && offer.status === 'completed');
+  const elsewhere = !!arrived && takenElsewhere(offer, arrived.publicKey);
+  const taken = !!arrived && offer.status === 'completed' && !elsewhere;
+  const ended = !isOpenOffer(offer) && !taken;
   return (
     <Dialog open onOpenChange={(open) => !open && takeOver.step !== 'finishing' && close()}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere" data-testid="take-over-dialog">
@@ -51,7 +54,7 @@ export function TakeOverDialog({ offer: opened, close }: { offer: CloudHandoffOf
           <DialogTitle className="pr-6">Take over “{offer.title}”</DialogTitle>
           <DialogDescription>
             {ended
-              ? endedText(offer, from)
+              ? endedText(offer, from, elsewhere)
               : `${from} handed you this chat. You get the conversation and its Git changes, and continue with your own account.`}
           </DialogDescription>
         </DialogHeader>
@@ -68,8 +71,8 @@ export function TakeOverDialog({ offer: opened, close }: { offer: CloudHandoffOf
         {arrived && !ended && (
           <TakeOverReview
             arrived={arrived}
-            from={from}
-            taken={offer.status === 'completed'}
+            facts={facts}
+            taken={taken}
             busy={takeOver.step === 'finishing'}
             finish={() => void takeOver.finish(arrived)}
             close={close}

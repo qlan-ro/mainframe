@@ -1,11 +1,13 @@
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
+import { DeclineOffer } from './DeclineOffer';
+import type { OfferFacts } from './TakeOverDialog';
 import { GitChanges, SecretWarning } from './TravelReview';
 import type { Arrived } from './use-take-over';
 
 interface TakeOverReviewProps {
   arrived: Arrived;
-  from: string;
+  facts: OfferFacts;
   /** The chat is this person's already and only has to be opened. */
   taken: boolean;
   busy: boolean;
@@ -14,7 +16,8 @@ interface TakeOverReviewProps {
 }
 
 /** The files as they are on the recipient's worker, before an agent can touch them. */
-export function TakeOverReview({ arrived, from, taken, busy, finish, close }: TakeOverReviewProps) {
+export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: TakeOverReviewProps) {
+  const { offer, account, from } = facts;
   const { git, path } = arrived.checkout;
   const clean = !git.staged.total && !git.unstaged.total;
   return (
@@ -31,6 +34,7 @@ export function TakeOverReview({ arrived, from, taken, busy, finish, close }: Ta
         <p className="text-xs text-muted-foreground">Your agent starts when you send a message.</p>
       </div>
       <DialogFooter>
+        {account && !busy && <DeclineOffer offer={offer} account={account} close={close} />}
         <Button variant="outline" onClick={close} disabled={busy} data-testid="take-over-later">
           Not now
         </Button>

@@ -68,4 +68,9 @@ it('requests its own workspace and releases only the supplied ticket in the body
     { path, method: 'POST', body: {} },
     { path: `${path}/release`, method: 'POST', body: { ticket: 'opaque' } },
   ]);
+
+  calls.length = 0;
+  await api.access('s/1', 'opaque');
+  await api.release('s/1', 'opaque', true);
+  expect(calls.map(({ body }) => body)).toEqual([{ renews: 'opaque' }, { ticket: 'opaque', renewed: true }]);
 });

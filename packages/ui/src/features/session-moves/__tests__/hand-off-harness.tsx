@@ -5,6 +5,7 @@ import { vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useProjectsStore } from '@/store/projects';
 import { useCloudAccount } from '../../cloud/account';
+import { reloadKnownWorkspaces } from '../../project-workers/known-workspaces';
 import { bindLocalProject, refreshCloud } from '../../cloud/workspace';
 import { forgetHeld } from '../held-handoffs';
 import { clearOffers, refreshOffers } from '../offers';
@@ -15,6 +16,7 @@ type Cloud = ReturnType<typeof fakeCloud>;
 
 export async function signIn(cloud: Cloud, routes: Routes = {}) {
   localStorage.clear();
+  reloadKnownWorkspaces();
   clearOffers();
   forgetHeld();
   refusedDevices.clear();

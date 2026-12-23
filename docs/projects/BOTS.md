@@ -48,7 +48,7 @@ Project instructions and the bot's own instructions, skills and memory apply to 
 
 A shared bot's definition lives in Cloud, so these routes don't edit it. The project owner changes or removes it through [Cloud](CLOUD.md#editing-and-removing-a-shared-bot), with the same rules as a private bot: a stale edit returns 409, the next turn uses the new settings in the existing conversation, and a removed bot's conversations stay readable but take no message.
 
-A shared bot can't start other agents: `delegate_task` and `chat_launch` are neither listed for it nor accepted from it. Its members see only its own conversation, so nobody could answer a permission question from another chat. Private bots keep both tools.
+A shared bot's agent stays inside its own conversation. Of the `mainframe` MCP tools it gets only `capabilities`, `html_render`, `artifact_create`, `artifact_read` and `artifact_update`. Every other tool is neither listed for it nor accepted from it, and a new tool stays closed until it is added to that list. All conversations of a shared bot are chats in one local project on its worker, so a tool that reaches other chats would let one member read, write into or stop another member's conversation. A chat it started would ask permission questions nobody could answer. The draft tools reach any draft an agent or person made in that local project, but only by its ID. Private bots keep all the tools.
 
 ## Personal assistant
 
@@ -59,6 +59,8 @@ GET /api/my-work returns the private assistant directory on a personal worker. P
 An explicit mention in Home sends the typed question once. A shared bot chip identifies the audience before Send. Give the worker only the question and a request ID for this consult. Exclude attachments, quotes, private drafts, memories and earlier messages. A grant change or unavailable worker leaves the text unsent. Save only IDs on this device to reopen the request from the same Home and membership.
 
 A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. While the project's delegation is Manual, every proposal is rejected. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. Switching to Manual blocks approval of pending requests. Decline the proposal or ask directly. A retry of an already approved request keeps its original approval. An approved request that never started can still be declined. An approval may carry the `messageId` its answer belongs under. Provider permission checks apply to every path.
+
+Agents can't get around this through the bot's own conversation. `chat_send` and `chat_interrupt` refuse every bot conversation, whichever agent calls them and also when it is the bot's own: direct chats, consults, handoffs and shared bot conversations. The refusal names `handoff_propose` and asking the user. A message held for a busy chat is checked again before delivery. If the chat has become a bot's conversation, the message is dropped and its sender is told why. The result of a delegated task still reaches a bot that started it, and what the person types is unaffected.
 
 ## Queued prompts
 

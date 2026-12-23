@@ -134,14 +134,19 @@ export async function connectDestination(dest: MoveDestination): Promise<Destina
   };
 }
 
+/** A project worker, with the grant Cloud gives this member for it now. */
+export async function projectWorker(id: string, account: Account, projectId: string): Promise<MoveDestination> {
+  const workers = await createCloudWorkersApi(account.transport, projectId).list();
+  const worker = workers.find((w) => !w.retiredAt && 'workspace:' + w.workspaceId === id);
+  if (!worker) throw new Error('You no longer have access to that project worker.');
+  return { id, label: worker.name, grant: { worker, account } };
+}
+
 /** The destination a committed link names, with the grant a workspace needs. */
 export async function linkDestination(workerId: string, localId: string): Promise<MoveDestination> {
   if (isWorkerLink(workerId)) return resolveWorker(workerId, (label) => fetcher(label, PROBE_MS));
   if (!isWorkspace(workerId)) throw new Error(LEGACY);
   const access = projectAccess(localId);
   if (!access) throw new Error('Sign in to this project to open its workspace.');
-  const workers = await createCloudWorkersApi(access.account.transport, access.project.id).list();
-  const worker = workers.find((w) => !w.retiredAt && 'workspace:' + w.workspaceId === workerId);
-  if (!worker) throw new Error('You no longer have access to that project worker.');
-  return { id: workerId, label: worker.name, grant: { worker, account: access.account } };
+  return projectWorker(workerId, access.account, access.project.id);
 }

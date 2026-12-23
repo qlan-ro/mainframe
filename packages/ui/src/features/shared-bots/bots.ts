@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { Account } from '../cloud/account';
+import { followProject } from '../cloud/project-poll';
 import { useSharedWork } from '../cloud/workspace';
 import { accessLost } from './gateway';
 
@@ -35,31 +36,30 @@ function put(localId: string, list: BotList | undefined) {
 function start(localId: string, key: string, account: Account, project: CloudProject) {
   const api = createCloudBotsApi(account.transport, project.id);
   let stopped = false;
-  let loading: Promise<void> | undefined;
+  let loading: Promise<boolean> | undefined;
   const current = () => !stopped && !account.signal.aborted && useLists.getState()[localId]?.key === key;
   async function load() {
     try {
       const [bots, removed] = await Promise.all([api.list(), api.removed()]);
       const here = (list: SharedBot[]) => list.filter((b) => b.projectId === project.id);
       if (current()) put(localId, { key, status: 'ready', bots: here(bots), removed: here(removed) });
+      return true;
     } catch (error) {
-      if (!current()) return;
+      if (!current()) return false;
       const prior = useLists.getState()[localId]!;
       const { bots, removed } = accessLost(error) ? { bots: [], removed: [] } : prior;
       put(localId, { key, status: 'failed', bots, removed });
+      return false;
     }
   }
-  const refresh = () => (loading ??= load().finally(() => (loading = undefined)));
+  const read = () => (loading ??= load().finally(() => (loading = undefined)));
   put(localId, { key, status: 'loading', bots: [], removed: [] });
-  void refresh();
-  const timer = setInterval(() => {
-    if (!document.hidden) void refresh();
-  }, POLL);
+  const loop = followProject({ projectId: project.id, signal: account.signal, everyMs: POLL, read });
   return {
-    refresh,
+    refresh: async () => void (await read()),
     stop() {
       stopped = true;
-      clearInterval(timer);
+      loop.stop();
       if (useLists.getState()[localId]?.key === key) put(localId, undefined);
     },
   };

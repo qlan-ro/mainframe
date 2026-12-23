@@ -119,9 +119,16 @@ impl Tool {
         }
     }
 
-    /// Whether the tool creates a chat whose agent runs on its own.
-    pub(crate) fn starts_agent(self) -> bool {
-        matches!(self, Self::DelegateTask | Self::ChatLaunch)
+    /// Everything else reaches other chats, or needs someone who sees them.
+    pub(crate) fn open_to_shared_bots(self) -> bool {
+        matches!(
+            self,
+            Self::Capabilities
+                | Self::HtmlRender
+                | Self::ArtifactCreate
+                | Self::ArtifactRead
+                | Self::ArtifactUpdate
+        )
     }
 
     pub(crate) fn from_name(name: &str) -> Option<Self> {
@@ -177,15 +184,15 @@ impl Tool {
 }
 
 /// The catalogue a caller sees: `handoff_propose` only in a project's Home,
-/// `chat_move_propose` anywhere but a bot's conversation, and what starts an
-/// agent anywhere but a shared bot's.
+/// `chat_move_propose` anywhere but a bot's conversation, and in a shared
+/// bot's only what [`Tool::open_to_shared_bots`] allows.
 #[must_use]
 pub(crate) fn list(home: bool, bot: Option<BotKind>) -> Vec<Value> {
     Tool::ALL
         .into_iter()
         .filter(|tool| home || *tool != Tool::HandoffPropose)
         .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
-        .filter(|tool| bot != Some(BotKind::Shared) || !tool.starts_agent())
+        .filter(|tool| bot != Some(BotKind::Shared) || tool.open_to_shared_bots())
         .map(|tool| tool.definition().to_json(tool.name()))
         .collect()
 }

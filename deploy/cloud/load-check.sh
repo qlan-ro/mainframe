@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs a local image with 1 CPU and 1 GB under the load of 100 people. Takes about a minute.
 # Usage: deploy/cloud/load-check.sh IMAGE   (LOAD_IDLE_LINKS, LOAD_BUSY_LINKS and LOAD_SECONDS adjust it)
+# LOAD_LOOPS=intervals polls like an app that ignores the project revisions.
 set -euo pipefail
 
 image="${1:?usage: load-check.sh IMAGE}"

@@ -4,6 +4,7 @@ import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud
 import type { PersonReview } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { Account } from '../cloud/account';
 import { transientCloudFailure } from '../cloud/transient';
+import { outcomeOf } from './offer-outcome';
 import { handoffsApi, isEndedOffer, isOpenOffer, refreshOffers } from './offers';
 import { activeHandoffs } from './person-transfer';
 
@@ -22,9 +23,13 @@ async function releaseEarlier(account: Account, projectId: string, chatId: strin
   const kept = (await arrivals.list()).outgoing.find((held) => held.chatId === chatId);
   if (!kept) return;
   const offers = (await refreshOffers(account, projectId))?.offers ?? [];
-  const known = offers.find((offer) => offer.id === kept.offerId);
-  const live = offers.some((offer) => offer.sourceId === kept.sourceId && isOpenOffer(offer));
-  if (known ? isEndedOffer(known) : !kept.offerId && !live) await source.release(chatId, kept.offerId);
+  const { offerId, sourceId, projectId: earlier } = kept;
+  const live = offers.some((offer) => offer.sourceId === sourceId && isOpenOffer(offer));
+  const known = offerId
+    ? (offers.find(({ id }) => id === offerId) ?? (await outcomeOf(account, { projectId: earlier, offerId })))
+    : undefined;
+  const over = offerId ? known === 'gone' || (!!known && isEndedOffer(known)) : !live;
+  if (over) await source.release(chatId, offerId);
 }
 
 /** The files this worker keeps for the offer, taken once per review. */

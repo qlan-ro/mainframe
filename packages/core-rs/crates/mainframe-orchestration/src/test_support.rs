@@ -93,14 +93,16 @@ pub(crate) fn service_with_all(
     caller_chat_id: &str,
 ) -> (Arc<OrchestrationService>, CallCtx) {
     port.lock().queued_tasks = Some(tasks.clone());
-    let svc = Arc::new(OrchestrationService::new(
+    let bots = Arc::new(port.clone());
+    let svc = OrchestrationService::new(
         Arc::new(port),
         Arc::new(tasks),
         Arc::new(previews),
         Arc::new(drafts),
         "test",
         1,
-    ));
+    );
+    let svc = Arc::new(svc.with_move_requests(bots));
     let ctx = call_ctx(&svc, caller_chat_id);
     (svc, ctx)
 }

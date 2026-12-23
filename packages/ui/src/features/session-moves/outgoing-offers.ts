@@ -8,6 +8,7 @@ import type { OutgoingHandoff } from '@qlan-ro/mainframe-client-core/api/person-
 import type { Account } from '../cloud/account';
 import { RelayRefused } from '../cloud/relay-device';
 import type { Asked } from './known-workers';
+import { outcomeOf, type Outcome } from './offer-outcome';
 import { handoffsApi, isOpenOffer, knownOffer, refreshOffers, sentOffers, type WatchedProject } from './offers';
 import { refusedDevices } from './refused-devices';
 import { rememberMove } from './status';
@@ -53,29 +54,46 @@ async function serve(account: Account, offer: CloudHandoffOffer, chatId: string,
   else if (answers.some(isUnknownDevice)) refusedDevices.add(offer.id, { chatId, workerId: worker.id });
 }
 
-async function advance(account: Account, held: OutgoingHandoff, asked: Asked, offer: CloudHandoffOffer) {
+/** What became of the offer. Cloud's list lacks it once this person lost the project, so then it is asked directly. */
+async function fateOf(account: Account, held: OutgoingHandoff, projects: readonly WatchedProject[], full: boolean) {
+  const offer = offerOf(held, projects);
+  const { projectId, offerId } = held;
+  return offer || !offerId || !full ? offer : outcomeOf(account, { projectId, offerId });
+}
+
+async function advance(account: Account, held: OutgoingHandoff, asked: Asked, offer: NonNullable<Outcome>) {
   const { source } = asked.client;
-  const { chatId } = held;
+  const { chatId, chatDeleted } = held;
+  if (offer === 'gone') return void (await source.release(chatId, held.offerId));
   rememberHolder(offer.id, asked.worker.id);
   if (!held.offerId) await source.offerSent(chatId, offer.id);
-  if (isOpenOffer(offer)) return serve(account, offer, chatId, asked);
-  if (offer.status === 'completed') rememberMove(chatId, await source.completed(chatId, offer.id), asked.worker.id);
+  if (isOpenOffer(offer)) {
+    if (!chatDeleted) return serve(account, offer, chatId, asked);
+    await handoffsApi(account, offer.projectId).withdraw(offer.id);
+  }
+  if (offer.status === 'completed' && !chatDeleted)
+    rememberMove(chatId, await source.completed(chatId, offer.id), asked.worker.id);
   else await source.release(chatId, offer.id);
   holders.delete(offer.id);
   refusedDevices.drop(offer.id);
 }
 
-/** Moves every offer this worker keeps files for one step on. What fails is tried again next round. */
-export async function advanceOutgoing(account: Account, projects: readonly WatchedProject[], asked: Asked) {
+/** Moves every offer this worker still knows one step on. What fails is tried again next round. */
+export async function advanceOutgoing(
+  account: Account,
+  projects: readonly WatchedProject[],
+  asked: Asked,
+  full: boolean,
+) {
   await Promise.all(
     asked.held.outgoing.map(async (held) => {
-      const offer = offerOf(held, projects);
+      const offer = await fateOf(account, held, projects, full);
       if (!offer || account.signal.aborted) return;
       try {
         await advance(account, held, asked, offer);
       } catch (error) {
         if (error instanceof CloudError && error.status < 500)
-          await refreshOffers(account, offer.projectId).catch(() => undefined);
+          await refreshOffers(account, held.projectId).catch(() => undefined);
       }
     }),
   );

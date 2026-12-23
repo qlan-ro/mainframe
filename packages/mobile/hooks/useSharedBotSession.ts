@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { Account } from '../lib/cloud/account';
+import { appVisibility } from '../lib/shared-bots/app-visibility';
 import { botOrigin } from '../lib/shared-bots/endpoint';
 import { connectBot, type BotLink } from '../lib/shared-bots/gateway';
 import { errorText, type BotDecision } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
@@ -23,7 +24,7 @@ export function useSharedBotSession({ account, projectId, membershipId }: Scope,
   useEffect(() => {
     if (!origin.url) return;
     const link = connectBot(createCloudBotsApi(account.transport, projectId), bot.id, origin.url);
-    const p = poller(link, membershipId, sessionId, setState);
+    const p = poller(link, membershipId, sessionId, setState, appVisibility);
     current.current = p.state;
     p.state.poll();
     return () => {

@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { JAMES, makeShare, makeWaiting, OLIVIA, SAM } from '../../shared-sessions/__tests__/fixtures';
@@ -42,7 +43,8 @@ function ShareIcon() {
 
 function open(cloud: ReturnType<typeof fakeCloud>) {
   const signal = new AbortController().signal;
-  const account = { profile: { id: 'acc-james' }, transport: cloud.transport, signal } as Account;
+  const { transport } = cloud;
+  const account = { profile: { id: 'acc-james' }, api: createCloudApi(transport), transport, signal } as Account;
   world.account = account;
   useCloudAccount.setState({ account });
   vi.stubGlobal('fetch', cloud.fetchWorker);

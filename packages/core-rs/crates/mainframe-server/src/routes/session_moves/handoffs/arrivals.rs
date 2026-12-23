@@ -3,7 +3,7 @@
 use super::arriving::{Received, lock, received};
 use super::*;
 use crate::{respond::ok, routes::body::RequestJson};
-use destination::{Stage, drop_copy, place, place_copy, read, target};
+use destination::{Stage, drop_copy, place, place_copy, read, target, unprepare};
 use mainframe_db::continuations::{self, Offer, Staging};
 use mainframe_git::{
     ContinuationPayload, ContinuationStatus, continuation_status, fetch_destination, has_commit,
@@ -66,12 +66,20 @@ pub(super) async fn take_over(
         }
         let (received, files) = arrived(&ctx, &offer_id).await?;
         check_project(&ctx, &services, &project, &files).await?;
+        let receipt = Receipt {
+            move_id: offer_id.clone(),
+            fingerprint: files.manifest.fingerprint.clone(),
+        };
         let stage = stage(offer_id, adapter_id, received, files);
-        let receipt = place_copy(ctx, project.clone(), stage).await?;
-        Ok(Taken {
+        let placed = place_copy(Arc::clone(&ctx), project.clone(), stage).await;
+        let taken = Taken {
             project_id: project,
             receipt,
-        })
+        };
+        match placed {
+            Ok(_) => Ok(taken),
+            Err(error) => Err(retry_anywhere(&ctx, &taken, error).await),
+        }
     });
     let taken = taken.await.unwrap_or_else(|error| {
         tracing::error!(%error, "taking a chat over stopped");
@@ -127,8 +135,18 @@ async fn check_project(
         return Ok(());
     }
     Err(conflict(
-        "This project doesn’t have the commit the chat starts from. Choose the project with the same Git remote.",
+        "This project doesn’t have the commit the chat starts from. Choose the project with the same Git remote, or ask for a new hand-off.",
     ))
+}
+
+/// A copy that can't be prepared must not tie the chat to this project: what
+/// arrived stays, so the recipient can try again or choose another one.
+async fn retry_anywhere(ctx: &AppCtx, failed: &Taken, error: ApiError) -> ApiError {
+    let receipt = failed.receipt.clone();
+    if let Err(left) = unprepare(ctx, &failed.project_id, receipt).await {
+        tracing::warn!(error = %left, "unfinished hand-off copy not removed");
+    }
+    error
 }
 
 /// Completes what an earlier try left behind and returns its receipt.
@@ -153,21 +171,28 @@ async fn finish(ctx: &AppCtx, copy: Staging) -> Result<Taken, ApiError> {
             drop(guard);
             return Err(lost(ctx, copy).await?);
         };
-        place(&destination, &files.manifest, Some(&files)).await?;
+        if let Err(error) = place(&destination, &files.manifest, Some(&files)).await {
+            drop(guard);
+            return Err(match is_completed(ctx, &copy).await? {
+                true => error,
+                false => retry_anywhere(ctx, &taken, error).await,
+            });
+        }
     }
     transfer::forget(ctx, &copy.move_id).await;
     Ok(taken)
 }
 
+async fn is_completed(ctx: &AppCtx, copy: &Staging) -> Result<bool, ApiError> {
+    let listed = ctx.core.db.call(|db| store::incoming(db.connection()));
+    let mut listed = listed.await?.into_iter();
+    Ok(listed.any(|item| item.move_id == copy.move_id && item.completed))
+}
+
 /// The worktree is gone and so are the files it came from. Until the offer is
 /// completed the source still has them, so the record makes room for a new copy.
 async fn lost(ctx: &AppCtx, copy: Staging) -> Result<ApiError, ApiError> {
-    let listed = ctx.core.db.call(|db| store::incoming(db.connection()));
-    let completed = listed
-        .await?
-        .iter()
-        .any(|item| item.move_id == copy.move_id && item.completed);
-    if completed {
+    if is_completed(ctx, &copy).await? {
         return Ok(conflict(
             "The prepared worktree is unavailable. Check the destination.",
         ));

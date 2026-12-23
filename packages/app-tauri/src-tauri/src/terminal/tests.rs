@@ -2,6 +2,9 @@ use super::*;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
+/// A login shell can take seconds to start while other builds run.
+const SHELL_WAIT: Duration = Duration::from_secs(30);
+
 #[test]
 fn validate_cwd_rejects_non_directory() {
     let f = std::env::current_exe().unwrap();
@@ -35,7 +38,7 @@ fn manager_kill_fires_exit_and_makes_session_unwritable() {
     mgr.kill("t1");
 
     assert!(
-        erx.recv_timeout(Duration::from_secs(5)).is_ok(),
+        erx.recv_timeout(SHELL_WAIT).is_ok(),
         "on_exit did not fire after kill — reader thread leaked",
     );
     assert!(mgr.write("t1", "x").is_err());
@@ -60,7 +63,7 @@ fn kill_all_fires_every_exit_and_clears() {
 
     for erx in &exit_rxs {
         assert!(
-            erx.recv_timeout(Duration::from_secs(5)).is_ok(),
+            erx.recv_timeout(SHELL_WAIT).is_ok(),
             "an on_exit did not fire after kill_all — a reader thread leaked",
         );
     }
@@ -78,7 +81,7 @@ fn self_exiting_child_is_reaped_not_left_dead() {
     let dir = std::env::temp_dir();
     mgr.spawn("z", dir.to_str().unwrap(), 80, 24, |_| {}, move |c| { let _ = etx.send(c); }).unwrap();
     let _ = mgr.write("z", "exit\n");
-    assert!(erx.recv_timeout(Duration::from_secs(5)).is_ok(), "self-exit never signalled");
+    assert!(erx.recv_timeout(SHELL_WAIT).is_ok(), "self-exit never signalled");
     let deadline = Instant::now() + Duration::from_secs(2);
     while mgr.count() != 0 && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(20));
@@ -97,7 +100,7 @@ fn reader_forwards_output_then_signals_exit() {
         move |c| { let _ = etx.send(c); }).unwrap();
     mgr.write("echo1", "printf MARKER; exit\n").unwrap();
     let mut acc = Vec::new();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + SHELL_WAIT;
     while Instant::now() < deadline {
         if let Ok(chunk) = drx.recv_timeout(Duration::from_millis(200)) {
             acc.extend_from_slice(&chunk);
@@ -105,7 +108,7 @@ fn reader_forwards_output_then_signals_exit() {
         }
     }
     assert!(String::from_utf8_lossy(&acc).contains("MARKER"), "no MARKER in {:?}", String::from_utf8_lossy(&acc));
-    assert!(erx.recv_timeout(Duration::from_secs(5)).is_ok());
+    assert!(erx.recv_timeout(SHELL_WAIT).is_ok());
 }
 
 /// validate_cwd now returns the canonicalized PathBuf, not just ().
@@ -192,7 +195,7 @@ fn spawn_program_runs_the_given_argv_and_rejects_an_empty_one() {
         move |bytes| { let _ = dtx.send(bytes); },
         move |code| { let _ = etx.send(code); }).unwrap();
 
-    assert!(erx.recv_timeout(Duration::from_secs(5)).is_ok());
+    assert!(erx.recv_timeout(SHELL_WAIT).is_ok());
     let output: Vec<u8> = drx.try_iter().flatten().collect();
     assert!(String::from_utf8_lossy(&output).contains("fixed-sign-in"));
     assert!(mgr.spawn_program("p2", &[], 80, 24, |_| {}, |_| {}).is_err());

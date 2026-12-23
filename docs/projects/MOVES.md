@@ -39,25 +39,31 @@ A project member accepts the offer in Cloud and picks one of their own workers. 
 
 On the source worker, under `/api/chats/{chat}/move`:
 
-- `POST /offer-review` compares the chat with what its Git remote has, because nobody knows the recipient's worker yet. A project without a remote branch is refused.
+- `POST /offer-review` compares the chat with the live branches of its Git remote, because nobody knows the recipient's worker yet. It reads the one remote the recipient would clone. It refuses a project whose remote has no branch or can't be read.
 - `POST /offer` keeps a copy of exactly what was reviewed. The owner can keep working, but later changes stay with the original. `POST /offer/sent` ties the copy to Cloud's offer.
 - `POST /offer/serve` sends the copy to the chosen recipient and nobody else.
 - `POST /offer/complete` makes the original read-only, with `member:<membership>` as its destination, and ends its provider session. `POST /offer/release` drops the copy of an offer that ended.
 
+The worker keeps its record of an offer when the chat or its project is removed, because only a signed-in device can withdraw the offer in Cloud. It deletes the copy at once, refuses to send it and lists the record with `chatDeleted: true`. The device withdraws the offer and then releases the record. Worker schema 80 lets the record outlive the chat. History cleanup skips a chat with an open offer.
+
 On the recipient's worker:
 
 - `POST /api/projects/handoffs/receive` opens the stream and receives in the background. `GET /api/projects/handoffs/{offer}` tells how far it is.
-- `POST /api/projects/{project}/continuations/take-over` prepares a worktree. The recipient looks through it with `continuations/review`. No agent starts until they send a message.
+- `POST /api/projects/{project}/continuations/take-over` prepares a worktree. The recipient looks through it with `continuations/review`. No agent starts until they send a message. If the worktree can't be prepared, what arrived stays and the recipient can try again or pick another project.
 - Cloud's `complete` comes first, then `continuations/activate`.
 - `POST /api/projects/handoffs/{offer}/discard` stops a transfer and removes the copy when the owner takes the chat back.
 
 `GET /api/projects/handoffs` lists what a worker still holds. A copy whose offer was completed but that never became a chat stays there, so the recipient can finish after a crash. Every step can be repeated. A copy that arrived but was never prepared is removed after a day.
 
+The desktop asks its workers what they hold every few seconds: the one in use, This Mac, the paired ones and every project worker opened on this device. A sender's project worker therefore stays online for the recipient after they switch away from it. An offer sent from a project worker on another computer waits until that computer runs or this one opens the worker.
+
+When Cloud's list lacks an offer that a worker still holds, the desktop asks for that [offer's outcome](CLOUD.md#hand-offs-between-members) and lets go only when Cloud says it ended. A received copy whose project was deleted can still be opened, since nobody can tell any more whether it was taken over. A copy on one worker is discarded once another worker of the same person completed the offer.
+
 ## Ownership
 
 The Git library owns review, bundle validation, import and status. Worker schema 62 records the source link. Schema 63 stores the destination import. The desktop orchestrates the two private connections. Neither the conversation nor the Git bundle passes through Mainframe Cloud.
 
-A user mention or a model suggestion cannot authorize a move. Omit automation sessions, scratch sessions, temporary side chats, bot conversations and busy sessions. Forks can move. A delegated session can move once its task has finished. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision. The review’s `secrets` names new files that look like environment files or private keys. A list cut short keeps its full count.
+A user mention or a model suggestion cannot authorize a move. Omit automation sessions, scratch sessions, temporary side chats, bot conversations and busy sessions. Forks can move. A delegated session can move once its task has finished. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision. The review’s `secrets` names every file in the bundle that looks like an environment file or a private key. It reads the commits that travel, so a staged file, one in an unpushed commit and one a later commit deleted all count. A list cut short keeps its full count.
 
 ## Recovery
 

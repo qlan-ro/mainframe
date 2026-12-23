@@ -2,6 +2,7 @@ mod access;
 mod project_wide;
 mod queue;
 mod registry;
+mod streams;
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};

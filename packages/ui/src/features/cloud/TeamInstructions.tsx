@@ -4,6 +4,7 @@ import {
   type CloudInstructionRevision,
   type CloudKnowledge,
 } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
+import { TURN_CONTEXT_LIMITS } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { InstructionsField } from '../projects/settings/InstructionsField';
@@ -11,7 +12,6 @@ import { useInstructionDraft } from '../projects/settings/use-instruction-draft'
 import { rememberKnowledge, type ProjectAccess } from './project-knowledge';
 
 type Props = ProjectAccess & { value: CloudKnowledge };
-export const TEAM_INSTRUCTIONS_LIMIT = 8000;
 
 /** Project instructions everyone in a shared project reads. Only the owner edits them. */
 export function TeamInstructions({ access, labelledBy }: { access: Props; labelledBy: string }) {
@@ -34,7 +34,7 @@ export function TeamInstructions({ access, labelledBy }: { access: Props; labell
       draft={draft}
       latest={value.instructions}
       readOnly={!owner}
-      maxLength={TEAM_INSTRUCTIONS_LIMIT}
+      maxBytes={TURN_CONTEXT_LIMITS.projectInstructions}
       saveLabel="Save for everyone"
       saveTestId="save-team-instructions"
       note={

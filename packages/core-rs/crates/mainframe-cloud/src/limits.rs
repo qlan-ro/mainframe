@@ -5,8 +5,14 @@ use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::store::ensure_user;
 
+pub(crate) const WORKER_TICKETS_PER_PERSON: usize = 64;
+/// An app holds one per bot, or two while it renews. That is 60 bots on a desktop and a phone, and
+/// the ones a restart leaves for their last five minutes.
+pub(crate) const BOT_TICKETS_PER_PERSON: usize = 256;
+
 pub(crate) fn ticket_limit<'a>(
     access: &Access,
+    per_person: usize,
     tickets: impl ExactSizeIterator<Item = (&'a str, &'a str)>,
 ) -> bool {
     let total = tickets.len();
@@ -16,7 +22,7 @@ pub(crate) fn ticket_limit<'a>(
         person += usize::from(user_id == access.user_id);
         project += usize::from(project_id == access.project.id);
     }
-    person >= 64 || project >= 512 || total >= 16384
+    person >= per_person || project >= 512 || total >= 16384
 }
 
 /// How often one account may try invitation links.

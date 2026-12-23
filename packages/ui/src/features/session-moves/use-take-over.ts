@@ -6,11 +6,12 @@ import type { CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-
 import type { Account } from '../cloud/account';
 import { RelayRefused } from '../cloud/relay-device';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
+import { rememberWorkspace } from '../project-workers/known-workspaces';
 import { useClone } from './clone-project';
 import type { DestinationClient, MoveDestination } from './destinations';
 import { Stopped, useLifetime } from './follow';
 import { dropHeld } from './held-handoffs';
-import { handoffsApi, isEndedOffer, knownOffer, refreshOffers } from './offers';
+import { handoffsApi, isEndedOffer, knownOffer, refreshOffers, takenElsewhere } from './offers';
 import { activateReviewed, ChangedCheckout, showTakenOver } from './open-continuation';
 import { receiveChat, type Arrival } from './receive-chat';
 import { describeProblem, ExplainedError, type Problem } from './review-rules';
@@ -21,6 +22,8 @@ import { useWorkerConnection } from './use-worker-connection';
 export interface Arrived {
   receipt: TakeOverReceipt;
   checkout: CheckoutReview;
+  /** The key of the worker that has the copy, which Cloud keeps as the one that took the chat. */
+  publicKey: string;
 }
 
 /** `waiting` lasts as long as the sender's worker is offline. */
@@ -68,25 +71,38 @@ function useAttempt(offer: CloudHandoffOffer, account: Account | undefined, sign
   return { step, reach, error, setError, refusal, attempt };
 }
 
-/** Stops the transfer and drops the copy of a chat whose offer ended before it was completed. */
-function useDiscard(offer: CloudHandoffOffer, client: DestinationClient | undefined, stop: () => void) {
-  const over = isEndedOffer(offer);
+/** Stops the transfer and drops the copy of a chat that ended or that another worker took. */
+function useDiscard(
+  offer: CloudHandoffOffer,
+  { client, arrived, stop }: { client?: DestinationClient; arrived?: Arrived; stop: () => void },
+) {
+  const over = isEndedOffer(offer) || (!!arrived && takenElsewhere(offer, arrived.publicKey));
   useEffect(() => {
     if (!over || !client || takeOverPlaces.of(offer.id) !== client.id) return;
     stop();
     // Without an answer the next background round tries again.
     client.handoffs.arrivals.discard(offer.id).then(
-      () => dropHeld(offer.id),
+      () => dropHeld(offer.id, client.id),
       () => undefined,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ended offer and worker
   }, [over, client, offer.id]);
 }
 
-/** What the chosen worker already has of the chat: its prepared copy, and the way to look at it. */
+/**
+ * The copy the chosen worker already prepared. One that was interrupted is finished first. The worker removes
+ * one it can't finish, and then the chat can go to another project there.
+ */
 async function preparedOn({ handoffs }: DestinationClient, offerId: string): Promise<TakeOverReceipt | undefined> {
-  const held = (await handoffs.arrivals.list()).incoming.find((chat) => chat.offerId === offerId);
-  return held && { projectId: held.localProjectId, moveId: held.moveId, fingerprint: held.fingerprint };
+  const find = async () => (await handoffs.arrivals.list()).incoming.find((chat) => chat.offerId === offerId);
+  const held = await find();
+  if (!held) return undefined;
+  try {
+    return await handoffs.arrivals.takeOver(held.localProjectId, offerId, held.adapterId);
+  } catch (error) {
+    if (await find()) throw error;
+    return undefined;
+  }
 }
 
 function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>, life: ReturnType<typeof useLifetime>) {
@@ -95,11 +111,12 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
   const { clone, progress } = useClone();
   const { attempt, reach } = state;
 
-  async function look({ moves }: DestinationClient, receipt: TakeOverReceipt) {
+  async function look({ moves, handoffs }: DestinationClient, receipt: TakeOverReceipt) {
     const { projectId, moveId, fingerprint } = receipt;
     const checkout = await moves.reviewCheckout(projectId, { moveId, fingerprint });
+    const { publicKey } = await handoffs.arrivals.list();
     life.signal().throwIfAborted();
-    setArrived({ receipt, checkout });
+    setArrived({ receipt, checkout, publicKey });
   }
 
   async function landing({ moves }: DestinationClient, { remote }: Arrival, choice: MoveChoice) {
@@ -137,13 +154,17 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
 }
 
 /** Cloud settles who owns the chat. Only then can the copy become one. */
-async function complete(account: Account, { id, projectId }: CloudHandoffOffer) {
-  if (knownOffer(projectId, id)?.status === 'completed') return;
+async function complete(account: Account, { id, projectId }: CloudHandoffOffer, publicKey: string) {
+  const isHere = () => {
+    const offer = knownOffer(projectId, id);
+    return offer?.status === 'completed' && !takenElsewhere(offer, publicKey);
+  };
+  if (isHere()) return;
   try {
-    await handoffsApi(account, projectId).complete(id);
+    await handoffsApi(account, projectId).complete(id, publicKey);
   } catch (error) {
     await refreshOffers(account, projectId).catch(() => undefined);
-    if (knownOffer(projectId, id)?.status !== 'completed') throw error;
+    if (!isHere()) throw error;
   }
 }
 
@@ -159,7 +180,7 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
   const { arrived, setArrived, here, cloning, resume, ...copying } = useCopy(offer, state, life);
   const link = useWorkerConnection(state.setError);
   const { client } = link;
-  useDiscard(offer, client, life.end);
+  useDiscard(offer, { client, arrived, stop: life.end });
 
   async function connect(next: MoveDestination) {
     setDest(next);
@@ -170,13 +191,15 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
   async function copy(chosen: MoveChoice) {
     if (!client) return;
     setChoice(chosen);
+    // The background rounds reach a project worker only once this device knows it.
+    if (dest?.grant) rememberWorkspace(dest.grant.worker);
     await copying.copy(client, chosen);
   }
 
-  const finish = ({ receipt, checkout }: Arrived) =>
+  const finish = ({ receipt, checkout, publicKey }: Arrived) =>
     attempt('finishing', async (signedIn) => {
       if (!client || !dest || !change) return;
-      await complete(signedIn, offer);
+      await complete(signedIn, offer, publicKey);
       try {
         const chat = await activateReviewed(client, receipt, checkout.git.manifest.fingerprint);
         await showTakenOver(dest, client.target, { chatId: chat.id, offerId: offer.id, title: offer.title }, change);
@@ -184,7 +207,7 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
         await refreshOffers(signedIn, offer.projectId).catch(() => undefined);
         if (!(e instanceof ChangedCheckout))
           throw new ExplainedError({ title: describeProblem(e).title, detail: STILL_YOURS });
-        setArrived({ receipt, checkout: e.review });
+        setArrived({ receipt, checkout: e.review, publicKey });
         return state.setError(FILES_CHANGED);
       }
       await refreshOffers(signedIn, offer.projectId).catch(() => undefined);

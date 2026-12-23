@@ -33,6 +33,7 @@ impl Daemon {
         self.spawn_recent_tail_prewarm();
         self.ctx.chat.orchestration.reconcile_boot().await;
         spawn_worktree_backfill(self.ctx.core.db.clone());
+        crate::routes::session_moves::watch_kept(&self.ctx);
         self.start_catalog_refresh();
         if std::env::var_os("E2E_MODE").is_none() {
             tokio::spawn(self.ctx.services.cli_updates.clone().run_periodic_checks());

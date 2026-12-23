@@ -6,6 +6,7 @@ import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-rela
 import type { Grant } from '@qlan-ro/mainframe-client-core/api/cloud-relay';
 import type { MoveConversation, MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { Account } from '../../cloud/account';
+import { isOpenOffer } from '../offers';
 
 export const WORKER_ID = 'b'.repeat(32);
 export const FINGERPRINT = 'f'.repeat(64);
@@ -77,6 +78,7 @@ export const offerOf = (over: Partial<CloudHandoffOffer> = {}): CloudHandoffOffe
   createdAt: '2026-12-23T09:00:00.000Z',
   expiresAt: '2026-12-30T09:00:00.000Z',
   decidedAt: null,
+  completedKey: null,
   ...over,
 });
 
@@ -114,7 +116,18 @@ function accountOf(membershipId: string, transport: Account['transport']) {
 export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-ana', online = true) {
   const calls: CloudRequest[] = [];
   const log: string[] = [];
-  const state = { offers, online, waiting: [] as Grant[], refuseCreate: false, loseComplete: false };
+  const state = {
+    /** What the list shows. */
+    offers,
+    /** Known to Cloud but not listed, as after this person left the project. */
+    unlisted: [] as CloudHandoffOffer[],
+    projectDeleted: false,
+    workers: [] as { id: string; workspaceId: string }[],
+    online,
+    waiting: [] as Grant[],
+    refuseCreate: false,
+    loseComplete: false,
+  };
   const project = { ...cloudProject, membershipId };
   const decided = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn', complete: 'completed' } as const;
 
@@ -127,8 +140,20 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
     return { status: 200, body: { data: grantOf(offer, (body as { publicKey: string }).publicKey) } };
   }
 
+  function outcome(id: string) {
+    const offer = [...state.offers, ...state.unlisted].find((one) => one.id === id);
+    if (offer) return { status: 200, body: { data: offer } };
+    if (state.projectDeleted) return { status: 410, body: { code: 'project_deleted', error: 'It was deleted.' } };
+    return { status: 404, body: { code: 'handoff_not_found', error: 'Not found.' } };
+  }
+
   function answer({ path, method, body }: CloudRequest): unknown {
     if (path.endsWith('/members')) return members;
+    const entered = state.workers.find(({ id }) => path.endsWith(`/workers/${id}/access`));
+    if (entered) {
+      const expiresAt = new Date(Date.now() + 600_000).toISOString();
+      return { ticket: 'pass', workspaceId: entered.workspaceId, expiresAt };
+    }
     if (path.endsWith('/workspace')) return { projects: [project], invitations: [], issues: [] };
     if (path.endsWith('/handoffs') && method === 'GET') return state.offers;
     if (path.endsWith('/handoffs')) {
@@ -138,9 +163,9 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
     }
     const [, id, action] = /handoffs\/([^/]+)\/(accept|decline|withdraw|complete)$/.exec(path) ?? [];
     if (!id) return [];
-    state.offers = state.offers.map((offer) =>
-      offer.id === id ? { ...offer, status: decided[action as keyof typeof decided], decidedAt: 'now' } : offer,
-    );
+    const completedKey = action === 'complete' ? (body as { publicKey: string }).publicKey : null;
+    const change = { status: decided[action as keyof typeof decided], decidedAt: 'now', completedKey };
+    state.offers = state.offers.map((offer) => (offer.id === id ? { ...offer, ...change } : offer));
     return state.offers.find((offer) => offer.id === id);
   }
   const transport: Account['transport'] = async (request) => {
@@ -150,10 +175,14 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
       log.push(`cloud ${method} ${path.split('/').pop()}`);
       return stream(path, method, body);
     }
+    const [, asked] = /handoffs\/([^/]+)$/.exec(path) ?? [];
+    if (asked) return outcome(asked);
     if (method !== 'GET') log.push(`cloud ${path.split('/').pop()}`);
     if (state.refuseCreate && method === 'POST' && path.endsWith('/handoffs'))
       return revoked({ code: 'handoff_open', error: 'This chat is already offered.' });
-    const settled = state.offers.find((o) => path.endsWith(`/${o.id}/complete`) && o.status === 'withdrawn');
+    const settled = state.offers.find((o) => path.endsWith(`/${o.id}/complete`) && !isOpenOffer(o));
+    if (settled?.status === 'completed')
+      return revoked({ code: 'handoff_taken', error: 'You took this chat over on another of your workers.' });
     if (settled) return revoked({ code: 'handoff_decided', error: 'It was withdrawn.' });
     const data = answer(request);
     if (state.loseComplete && path.endsWith('/complete')) throw new TypeError('Failed to fetch');

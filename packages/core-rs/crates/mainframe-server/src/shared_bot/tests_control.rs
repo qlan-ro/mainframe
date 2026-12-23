@@ -175,12 +175,18 @@ async fn only_the_initiator_stops_a_running_conversation() {
     assert_eq!(worker.stop("t-a", &session).await.0, StatusCode::CONFLICT);
 }
 
-/// A child chat's permission questions reach nobody who could answer them.
+/// The bot's agent could otherwise reach every member's conversation: they are
+/// all ordinary chats of one project.
 #[tokio::test]
-async fn a_shared_bot_cannot_start_other_agents() {
-    let worker = Worker::start("shared-bot-delegation").await;
+async fn a_shared_bots_agent_only_gets_the_tools_of_its_own_conversation() {
+    let worker = Worker::start("shared-bot-tools").await;
     worker.answer("t-a", 200, grant("m-a")).await;
+    worker.answer("t-b", 200, grant("m-b")).await;
     let (_, chat) = worker.started("t-a", "direct").await;
+    worker.ask("t-b", "direct", "r1", SECRET).await;
+    let sends = worker.wait_for_sends(2).await;
+    let peer = sends[1].0.clone();
+    assert_ne!(chat, peer);
     let chats = worker.chat_count().await;
     let orchestration = &worker.client.ctx.chat.orchestration;
     let token = orchestration.issue_launch(&chat, "sess").token;
@@ -193,20 +199,43 @@ async fn a_shared_bot_cannot_start_other_agents() {
 
     let listed = mcp("tools/list", json!({})).await;
     let listed = listed["tools"].as_array().unwrap();
-    assert!(listed.iter().any(|tool| tool["name"] == "chat_read"));
+    let names: Vec<_> = listed.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    let own = ["capabilities", "html_render"];
+    let drafts = ["artifact_create", "artifact_read", "artifact_update"];
+    assert_eq!(names, [&own[..], &drafts[..]].concat());
     for (name, arguments) in [
-        (
-            "delegate_task",
-            json!({"task": "Run the tests", "clientRequestId": "r"}),
-        ),
+        ("chat_list", json!({})),
+        ("chat_read", json!({"chatId": peer})),
+        ("chat_wait", json!({"chatId": peer})),
+        ("chat_send", json!({"chatId": peer, "message": "Hi"})),
+        ("chat_interrupt", json!({"chatId": peer})),
         ("chat_launch", json!({})),
+        ("delegate_task", json!({"task": "Run the tests"})),
+        ("task_status", json!({"taskId": "t"})),
+        ("task_cancel", json!({"taskId": "t"})),
+        (
+            "handoff_propose",
+            json!({"specialist": "Finch", "question": "Q"}),
+        ),
+        ("chat_move_propose", json!({"reason": "R"})),
     ] {
-        assert!(!listed.iter().any(|tool| tool["name"] == name), "{name}");
-        let call = json!({ "name": name, "arguments": arguments });
-        let refused = mcp("tools/call", call).await;
+        let refused = mcp("tools/call", json!({"name": name, "arguments": arguments})).await;
         assert_eq!(refused["isError"], true, "{name}: {refused}");
         let text = refused["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("shared bot"), "{name}: {text}");
+        assert!(!text.contains(SECRET), "{name}: {text}");
     }
     assert_eq!(worker.chat_count().await, chats);
+    assert_eq!(worker.live.sent().len(), 2);
+    assert!(worker.live.turn_running(&peer));
+
+    for (name, arguments) in [
+        ("capabilities", json!({})),
+        ("html_render", json!({"html": "<p>Plan</p>"})),
+    ] {
+        let params = json!({"name": name, "arguments": arguments,
+            "_meta": {"claudecode/toolUseId": "toolu-1"}});
+        let ran = mcp("tools/call", params).await;
+        assert_eq!(ran["isError"], false, "{name}: {ran}");
+    }
 }
