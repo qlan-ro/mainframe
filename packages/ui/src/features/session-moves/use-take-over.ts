@@ -121,20 +121,19 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
     setArrived({ receipt, checkout, publicKey });
   }
 
-  const landing = ({ id, moves }: DestinationClient, { remote }: Arrival, choice: MoveChoice, account: Account) =>
-    land(choice, {
+  function landing(client: DestinationClient, { remote }: Arrival, choice: MoveChoice, account: Account) {
+    const shared = { id: offer.projectId, membershipId: offer.recipientId };
+    return land(choice, client, {
       clone,
-      moves,
       async url() {
         if (remote) return remote.url;
         throw new Error('This project has no Git remote to clone. Choose a project instead.');
       },
       signal: life.signal(),
-      made(projectId) {
-        const shared = { id: offer.projectId, membershipId: offer.recipientId };
-        if (!boundProject(account, shared, id)) bindLocalProject(account, shared, projectId, id);
-      },
+      linked: boundProject(account, shared, client.id),
+      link: (id) => bindLocalProject(account, shared, id, client.id),
     });
+  }
 
   /** Picks up what an earlier try left on the worker. */
   const resume = (client: DestinationClient) =>

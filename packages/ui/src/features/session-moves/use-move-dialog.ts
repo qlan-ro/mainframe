@@ -44,12 +44,12 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
       requireWorker(sourceId);
       const { adapterId } = choice;
       const here = { workerId: sourceId, projectId: localId };
-      const projectId = await land(choice, {
+      const projectId = await land(choice, client, {
         clone,
-        moves: client.moves,
         url: () => remoteUrl(chatId, 'clone' in choice ? choice.clone : ''),
         signal: life.signal(),
-        made: (id) => linkedCopy(client.id, here) ?? linkCopy(client.id, here, id),
+        linked: linkedCopy(client.id, here),
+        link: (id) => linkCopy(client.id, here, id),
       });
       const nextStep = suggestion?.nextStep ?? undefined;
       const target = { sourceId, chatId, workerId: client.linkId, projectId, adapterId, nextStep };

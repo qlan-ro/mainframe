@@ -24,17 +24,18 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
 }));
 
 const { connectDestination, linkDestination } = await import('../destinations');
-const fetch = vi.fn(async (url: string) => {
+const respond = async (url: string) => {
   const answer = answers[new URL(url).origin];
   if (typeof answer === 'number') return Response.json({ success: false, error: 'Unauthorized' }, { status: answer });
   return Response.json({ success: true, data: { id: answer } });
-});
+};
+const fetch = vi.fn(respond);
 
 describe('move link destinations', () => {
   beforeEach(() => vi.stubGlobal('fetch', fetch));
   afterEach(() => {
     vi.unstubAllGlobals();
-    fetch.mockClear();
+    fetch.mockReset().mockImplementation(respond);
   });
 
   it('stores a personal destination by its own id, not this desktop’s pairing id', async () => {
@@ -48,15 +49,20 @@ describe('move link destinations', () => {
   });
 
   it.each([
-    [
-      'a worker no live pairing answers for',
-      `worker:${'c'.repeat(32)}`,
-      /Pair the worker that holds this continuation/,
-    ],
+    ['a worker no live pairing answers for', `worker:${'c'.repeat(32)}`, /Pair the worker that holds this chat/],
     ['a legacy This Mac link', 'local', /saved before Mainframe could tell which worker holds it/],
     ['a legacy pairing id link', 'new-pairing', /saved before Mainframe could tell which worker holds it/],
   ])('refuses %s instead of guessing', async (_case, workerId, refusal) => {
     await expect(linkDestination(workerId, 'p1')).rejects.toThrow(refusal);
+  });
+
+  it('says that a worker it has seen is off, and asks to pair one it has not', async () => {
+    await linkDestination(`worker:${SERVER}`, 'p1');
+    fetch.mockImplementation(async () => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(linkDestination(`worker:${SERVER}`, 'p1')).rejects.toThrow(
+      'Server is offline. Open the chat when it’s back.',
+    );
+    await expect(linkDestination(`worker:${'c'.repeat(32)}`, 'p1')).rejects.toThrow(/^Pair the worker/);
   });
 
   it('refuses a legacy link without asking any worker', async () => {
