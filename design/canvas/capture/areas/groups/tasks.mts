@@ -90,8 +90,8 @@ export function addTasks(area: CaptureArea) {
   group(
     'Types',
     open,
-    types.map((type, i) =>
-      shot(
+    types.map((type, i) => ({
+      ...shot(
         'type-' + type,
         TYPE_NAMES[type],
         async (p) => {
@@ -102,6 +102,7 @@ export function addTasks(area: CaptureArea) {
         },
         'tasks-edit-type',
       ),
-    ),
+      pad: 4,
+    })),
   );
 }

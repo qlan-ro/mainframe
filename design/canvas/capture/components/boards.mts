@@ -9,15 +9,15 @@ async function mount({ page }: CaptureContext, variant: string) {
   const entry = join(WORK_DIR, 'examples/examples.js');
   if (!existsSync(entry))
     execFileSync(process.execPath, [join(import.meta.dirname, 'build.mjs')], { stdio: 'inherit' });
-  const style = await page.locator('link[rel=stylesheet]').first().getAttribute('href');
+  const links = await page.locator('link[rel=stylesheet]').evaluateAll((all) => all.map((link) => link.outerHTML));
   await page.route('**/__examples.js', (route) => route.fulfill({ path: entry, contentType: 'text/javascript' }));
   await page.route('**/__examples', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body:
-        '<!doctype html><link rel="stylesheet" href="' +
-        style +
-        '"><div id="root"></div><script type="module" src="/__examples.js"></script>',
+        '<!doctype html>' +
+        links.join('') +
+        '<div id="root"></div><script type="module" src="/__examples.js"></script>',
     }),
   );
   await page.goto(new URL('/__examples#' + variant, page.url()).href);
