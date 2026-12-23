@@ -37,6 +37,7 @@ mod v71_bot_lifecycle;
 mod v72_consult_messages;
 mod v73_move_requests;
 mod v74_continuation_branch;
+mod v76_artifact_routes;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -211,6 +212,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(72, v72_consult_messages::up),
     Migration::new(73, v73_move_requests::up),
     Migration::new(74, v74_continuation_branch::up),
+    Migration::new(76, v76_artifact_routes::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS
