@@ -6,7 +6,7 @@ use mainframe_git::{WorktreeEntry, parse_worktree_list};
 use mainframe_types::chat::Project;
 
 use super::branch_delete::{BranchAt, delete_branch_at};
-use super::git_exclude::exclude_worktree_dir;
+use super::git_exclude::hide_worktree_dir;
 use super::safe_remove::WorktreeRemoval;
 
 #[derive(Debug, thiserror::Error)]
@@ -88,10 +88,7 @@ async fn prepare_worktree_path(
 ) -> Result<String, WorktreeError> {
     let worktree_dir = Path::new(project_path).join(dir_name);
     tokio::fs::create_dir_all(&worktree_dir).await?;
-    // best-effort: commits leave linked worktrees out either way
-    if let Err(error) = exclude_worktree_dir(project_path, dir_name).await {
-        tracing::warn!(%error, path = %project_path, "failed to exclude the worktree directory from git");
-    }
+    hide_worktree_dir(project_path, dir_name).await;
     Ok(worktree_dir
         .join(branch_name.replace('/', "-"))
         .to_string_lossy()
