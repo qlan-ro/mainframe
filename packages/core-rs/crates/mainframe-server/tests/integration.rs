@@ -117,6 +117,8 @@ mod deleted_worktree_launch;
 mod display_projection_scaling;
 #[path = "edit_contents_sharing.rs"]
 mod edit_contents_sharing;
+#[path = "gateway_key.rs"]
+mod gateway_key;
 #[path = "handoff_marker_roundtrip.rs"]
 mod handoff_marker_roundtrip;
 #[path = "hidden_tool_paragraph_boundary.rs"]

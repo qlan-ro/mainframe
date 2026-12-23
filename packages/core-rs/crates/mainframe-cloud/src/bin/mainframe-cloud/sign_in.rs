@@ -1,4 +1,4 @@
-use axum::{Router, extract::State, routing::post};
+use axum::{Extension, Router, extract::State, routing::post};
 use mainframe_cloud::{ApiError, ApiResult, Body, CloudStore, Data, SessionGrant};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,12 +9,19 @@ use std::{
 };
 use tokio::time::Instant;
 
-use crate::identity::{Provider, unavailable};
+use crate::{
+    identity::{Provider, unavailable},
+    limit::{ClientBucket, refused},
+};
 
 /// Covers the provider's two 10-second timeouts.
 const BUSY: Duration = Duration::from_secs(25);
+/// Holds more than a whole IPv6 /48 can fill, which is 256 clients.
+const PENDING: usize = 16_384;
+const PENDING_PER_CLIENT: usize = 60;
 
 struct Challenge {
+    client: ClientBucket,
     code: String,
     token: Option<String>,
     expires: Instant,
@@ -29,30 +36,36 @@ struct Login<P> {
     pending: Arc<Mutex<HashMap<String, Challenge>>>,
 }
 
-pub(crate) fn routes<P: Provider>(store: CloudStore, provider: P) -> Router {
-    Router::new()
+/// Starting and polling are separate routers, because their request limits differ.
+pub(crate) fn routes<P: Provider>(store: CloudStore, provider: P) -> (Router, Router) {
+    let login = Login {
+        provider,
+        store,
+        pending: Arc::default(),
+    };
+    let starts = Router::new()
         .route("/v1/auth/device", post(start::<P>))
+        .with_state(login.clone());
+    let polls = Router::new()
         .route("/v1/auth/token", post(poll::<P>))
-        .with_state(Login {
-            provider,
-            store,
-            pending: Arc::default(),
-        })
+        .with_state(login);
+    (starts, polls)
 }
 
-async fn start<P: Provider>(State(login): State<Login<P>>) -> ApiResult<Value> {
+async fn start<P: Provider>(
+    State(login): State<Login<P>>,
+    Extension(client): Extension<ClientBucket>,
+) -> ApiResult<Value> {
+    drop(login.with_room(client)?);
     let device = login.provider.start().await?;
     let now = Instant::now();
     let interval = Duration::from_secs(device.interval);
-    let mut pending = login.lock()?;
-    pending.retain(|_, challenge| challenge.expires > now);
-    if pending.len() >= 4096 {
-        return Err(unavailable());
-    }
+    let mut pending = login.with_room(client)?;
     let handle = nanoid::nanoid!(43);
     pending.insert(
         handle.clone(),
         Challenge {
+            client,
             code: device.code,
             token: None,
             interval,
@@ -84,6 +97,26 @@ enum Step {
 impl<P: Provider> Login<P> {
     fn lock(&self) -> Result<MutexGuard<'_, HashMap<String, Challenge>>, ApiError> {
         self.pending.lock().map_err(|_| ApiError::internal())
+    }
+
+    /// Refuses a client that would exceed its own share or the total.
+    fn with_room(
+        &self,
+        client: ClientBucket,
+    ) -> Result<MutexGuard<'_, HashMap<String, Challenge>>, ApiError> {
+        let now = Instant::now();
+        let mut pending = self.lock()?;
+        pending.retain(|_, challenge| challenge.expires > now);
+        let own = pending.values().filter(|c| c.client == client).count();
+        if own >= PENDING_PER_CLIENT {
+            return Err(refused(
+                "Too many unfinished sign-ins from this network. Try again in a few minutes.",
+            ));
+        }
+        if pending.len() >= PENDING {
+            return Err(unavailable());
+        }
+        Ok(pending)
     }
 
     /// Keeps other polls waiting until this one settles or its deadline passes.

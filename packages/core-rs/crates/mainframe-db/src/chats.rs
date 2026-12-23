@@ -5,6 +5,7 @@ mod fork_insert;
 mod json_columns;
 mod private_fork;
 mod query;
+mod release_forks;
 mod result;
 pub(crate) mod row;
 mod vendor_store;

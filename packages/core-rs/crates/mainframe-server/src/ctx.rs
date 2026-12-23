@@ -15,6 +15,7 @@ use mainframe_lsp::LspManager;
 use mainframe_orchestration::OrchestrationService;
 use mainframe_plugins::PluginManager;
 use mainframe_runtime::ResolvedPath;
+use mainframe_runtime::auth::gateway_key::GatewayKey;
 use mainframe_services::attachment::AttachmentStore;
 use mainframe_services::files::FileWatcherService;
 use mainframe_services::push::PushService;
@@ -73,6 +74,8 @@ pub struct CoreCtx {
     pub auth_secret: Option<String>,
     /// No loopback bypass: every caller but the exempt paths needs a token.
     pub strict_auth: bool,
+    /// Set on a project workspace: only its gateway may call this daemon.
+    pub gateway_key: Option<GatewayKey>,
     /// A personal worker, not a project workspace or shared bot daemon: only
     /// here may a private specialist span projects.
     pub personal_worker: bool,

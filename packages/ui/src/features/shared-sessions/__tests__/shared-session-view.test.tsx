@@ -2,9 +2,14 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { GuestHeaderSlot } from '../../chat/thread/GuestHeader';
 import { SharedSessionView } from '../SharedSessionView';
 import type { FollowStatus, SharedStreamEvent } from '../types';
 import { makeFrame, makeShare } from './fixtures';
+
+vi.mock('@/features/sessions/use-projects', () => ({
+  useProjects: () => ({ projects: [{ id: 'p-local', name: 'Garden' }] }),
+}));
 
 const share = makeShare();
 
@@ -21,7 +26,8 @@ function open(options: { onOpenFork?: () => void; fork?: () => Promise<void> } =
   };
   render(
     <TooltipProvider>
-      <SharedSessionView port={port} share={share} owner="James" onOpenFork={options.onOpenFork} />
+      <GuestHeaderSlot />
+      <SharedSessionView port={port} share={share} projectId="p-local" owner="James" onOpenFork={options.onOpenFork} />
     </TooltipProvider>,
   );
   return { fork, send: (event: SharedStreamEvent) => act(() => send(event)) };
@@ -40,7 +46,8 @@ it('shows the live conversation without anything that acts on this machine', asy
       ],
     }),
   );
-  expect(screen.getByRole('heading', { name: 'Launch copy' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Switch conversation, now in Garden / Launch copy' })).toBeVisible();
+  expect(screen.getByTestId('chat-header-note')).toHaveTextContent('Shared by James · Read-only');
   expect(screen.getByTestId('shared-session-live')).toBeVisible();
   const conversation = within(screen.getByTestId('shared-transcript'));
   expect(conversation.getByText('this').tagName).toBe('STRONG');
@@ -53,27 +60,30 @@ it('shows the live conversation without anything that acts on this machine', asy
   expect(conversation.getByText('Spring launch')).toBeVisible();
 });
 
-it.each<[FollowStatus, string]>([
-  ['connecting', 'Waiting for James’s worker.'],
-  ['offline', 'James’s worker is offline'],
-  ['disconnected', 'Can’t reach Mainframe Cloud'],
-  ['ended', 'James no longer shares this session with you.'],
-  ['removed', 'You no longer have access'],
-])('hides the title and the conversation when %s, and says why', (status, text) => {
+const NOT_YET = 'Fork privately. You can fork once the conversation is open';
+it.each<[FollowStatus, string, string | null]>([
+  ['connecting', 'Waiting for James’s worker.', NOT_YET],
+  ['offline', 'James’s worker is offline', NOT_YET],
+  ['disconnected', 'Can’t reach Mainframe Cloud', NOT_YET],
+  ['ended', 'James no longer shares this session with you.', null],
+  ['removed', 'You no longer have access', null],
+])('hides the title and the conversation when %s, and says why', (status, text, fork) => {
   const { send } = open();
   send(makeFrame());
   send(status);
   expect(screen.getByRole('status')).toHaveTextContent(text);
   expect(screen.queryByText('Launch copy')).toBeNull();
   expect(screen.queryByTestId('shared-transcript')).toBeNull();
-  expect(screen.queryByTestId('shared-session-fork')).toBeNull();
+  expect(screen.queryByTestId('shared-session-live')).toBeNull();
+  expect(screen.queryByTestId('shared-session-fork')?.getAttribute('aria-label') ?? null).toBe(fork);
 });
 
 it('forks once a turn is finished, and says when the fork could not be saved', async () => {
   const user = userEvent.setup();
   const { send, fork } = open({ fork: async () => Promise.reject(new Error('The worker is busy.')) });
   send(makeFrame({ rows: [{ id: '0', role: 'user', text: 'Hi', complete: false }] }));
-  expect(screen.getByTestId('shared-session-fork')).toBeDisabled();
+  await user.click(screen.getByTestId('shared-session-fork'));
+  expect(fork).not.toHaveBeenCalled();
   expect(screen.getByRole('status')).toHaveTextContent('Working…');
 
   send(makeFrame({ revision: 'rev-2' }));

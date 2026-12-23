@@ -1,0 +1,108 @@
+import { act, render } from '@testing-library/react';
+import { afterEach, beforeEach, vi } from 'vitest';
+import type { CloudIssue, CloudProject, CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { useProjectsStore } from '@/store/projects';
+import { useCloudAccount, type Account } from '../../cloud/account';
+import { useKnownCloud } from '../../cloud/known';
+import { CloudSync, refreshCloud } from '../../cloud/workspace';
+import { createMockCloudApi, jamesMember, ownerProject, sampleIssue } from '../../cloud-team/__tests__/fixtures';
+import { HomeOverview } from '../HomeOverview';
+
+const fake = vi.hoisted(() => ({
+  drafts: vi.fn(),
+  threads: [] as unknown[],
+  projects: [] as unknown[],
+  openPage: vi.fn(),
+}));
+vi.mock('@/lib/api/artifacts', () => ({ listArtifactDrafts: fake.drafts }));
+vi.mock('@/lib/api/projects', () => ({
+  createNamedProject: async (_: number, name: string) => {
+    fake.projects.push({ id: 'made', name });
+    return { id: 'made' };
+  },
+  getProjects: async () => [...fake.projects],
+}));
+vi.mock('@/features/sessions/runtime/use-thread-items', () => ({ useThreadItems: () => fake.threads }));
+vi.mock('@/features/projects/bot-directory', () => ({ useOpenBot: () => fake.openPage }));
+vi.mock('@/features/sessions/use-projects', () => ({
+  useProjects: () => ({ projects: useProjectsStore((s) => s.projects) }),
+}));
+vi.mock('@assistant-ui/react', async (original) => ({
+  ...(await original<typeof import('@assistant-ui/react')>()),
+  useAui: () => ({ threads: { switchToThread: vi.fn() } }),
+}));
+
+const mine = (over: Partial<CloudIssue> = {}): CloudIssue => ({
+  ...sampleIssue,
+  assigneeId: ownerProject.membershipId,
+  ...over,
+});
+const published = (project: CloudProject, id: string, title: string, day: number) => ({
+  id,
+  projectId: project.id,
+  title,
+  latestVersion: 4,
+  authorId: project.membershipId,
+  publishedAt: `2026-12-${String(day).padStart(2, '0')}T09:00:00Z`,
+  archived: false,
+});
+
+let workspace: CloudWorkspace;
+
+/** Signs in to a Cloud that serves `next`, or signs out without one. */
+async function share(next?: Partial<CloudWorkspace>, artifacts: Record<string, unknown[]> = {}) {
+  workspace = { projects: [ownerProject], issues: [], ...next };
+  const account: Account = {
+    api: createMockCloudApi({ workspace: async () => workspace }),
+    profile: jamesMember,
+    signal: new AbortController().signal,
+    transport: async ({ path }) => {
+      const id = Object.keys(artifacts).find((project) => path.includes(project));
+      return { status: 200, body: { data: path.endsWith('/artifacts') && id ? artifacts[id] : [] } };
+    },
+  };
+  await act(async () => {
+    useCloudAccount.setState({ account: next ? account : null });
+    if (!next) useKnownCloud.setState({ known: null });
+  });
+}
+
+async function update(next: Partial<CloudWorkspace>) {
+  workspace = { ...workspace, ...next };
+  await act(refreshCloud);
+}
+
+/** What Today keeps on this device. */
+const stored = () =>
+  Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i) ?? '')
+    .filter((key) => key.startsWith('mf:my-work:today'))
+    .map((key) => localStorage.getItem(key))
+    .join();
+
+function renderHome() {
+  return render(
+    <DaemonPortProvider port={42231}>
+      <TooltipProvider>
+        <CloudSync />
+        <HomeOverview conversation="assistant" />
+      </TooltipProvider>
+    </DaemonPortProvider>,
+  );
+}
+
+beforeEach(() => {
+  fake.drafts.mockResolvedValue([]);
+  fake.threads = [];
+  fake.projects = [{ id: 'desk', name: 'Fieldnotes' }];
+  useProjectsStore.setState({ projects: [...fake.projects] as never });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  useCloudAccount.setState({ account: null });
+  useKnownCloud.setState({ known: null });
+  localStorage.clear();
+});
+
+export { fake, mine, published, renderHome, share, stored, update };

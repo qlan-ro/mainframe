@@ -4,9 +4,7 @@
  * `AddRemoteBody` stays pure/controlled and the state machine keeps the v1
  * behaviour verbatim: verify → continue → confirm, storage failures surfaced
  * as their own phase, onDone fired immediately on success with the close
- * deferred ~800ms so the "Paired" notice is visible. The auto-switch is
- * deferred with it — switching remounts `<AppShell key={target.id}>`, which
- * would tear this dialog down mid-notice.
+ * deferred ~800ms so the "Paired" notice is visible.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
@@ -220,9 +218,8 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
       const deviceLabel = device.trim() || 'This Mac';
       const { token } = await confirmPairing(targetUrl, trimmedCode, deviceLabel);
 
-      let addedId: string | undefined;
       try {
-        ({ addedId } = await applyPairing({ mode, target, targetUrl, device: deviceLabel, token, registry }));
+        await applyPairing({ mode, target, targetUrl, device: deviceLabel, token, registry });
       } catch (storageErr) {
         console.warn('[daemon/AddRemoteDialog] token storage failed', storageErr);
         setStep1Phase('storage');
@@ -233,10 +230,7 @@ export function AddRemoteDialog({ open, mode = 'add', target, onClose, onDone }:
       setPairedLabel(mode === 'repair' && target != null ? target.label : undefined);
 
       onDone();
-      closeTimerRef.current = setTimeout(() => {
-        onClose();
-        if (addedId != null) void registry.switchTo(addedId);
-      }, 800);
+      closeTimerRef.current = setTimeout(onClose, 800);
     } catch (err) {
       setStep1Phase(err instanceof PairingError ? STEP1_PHASE_BY_ERROR[err.kind] : 'unreachable');
     }

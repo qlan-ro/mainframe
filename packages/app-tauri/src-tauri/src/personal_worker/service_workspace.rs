@@ -7,7 +7,7 @@ use serde::Serialize;
 use super::connect::START_ATTEMPTS;
 use super::error::WorkerError;
 use super::ports::Ports;
-use super::remote::parse_workspace;
+use super::remote::{parse_workspace, AfterReboot};
 use super::service::{ensure_supported, Service, REMOTE_PORTS};
 use super::site::Workspace;
 use super::store::{random_port, ProjectWorker, WorkerRecord};
@@ -17,11 +17,12 @@ use super::store::{random_port, ProjectWorker, WorkerRecord};
 pub struct WorkspaceStarted {
     /// The server's loopback port the public address has to lead to.
     pub gateway_port: u16,
+    pub after_reboot: AfterReboot,
 }
 
 impl<P: Ports> Service<P> {
     /// Leaves whatever already runs alone, so this also brings a workspace
-    /// back after the server restarted.
+    /// back after the server restarted without it.
     pub async fn start_workspace(
         &self,
         worker_id: &str,
@@ -73,8 +74,11 @@ impl<P: Ports> Service<P> {
             project.gateway_port = running.map_or_else(fresh, |r| r.gateway_port);
             let gateway_port = project.gateway_port;
             self.store.upsert(&record)?;
-            if running.is_some() {
-                return Ok(WorkspaceStarted { gateway_port });
+            if let Some(running) = running {
+                return Ok(WorkspaceStarted {
+                    gateway_port,
+                    after_reboot: running.after_reboot,
+                });
             }
         }
         Err(WorkerError::Remote("port-busy".into()))

@@ -16,6 +16,7 @@ import { ThreadFooter } from './ThreadFooter';
 import { useElementHeight } from './use-element-height';
 import { useScrollOwner } from './use-scroll-owner';
 import { TranscriptScrollToBottom } from './TranscriptScrollToBottom';
+import { TranscriptCover, useTranscriptCovered } from './transcript-cover';
 import { TranscriptScrollProvider } from './transcript-scroll-context';
 import { TRANSCRIPT_WIDTH_VAR, TranscriptWidthHandle } from './TranscriptWidthHandle';
 import { ChatThreadLoadingSpinner, LoadErrorBanner } from './ChatThreadIndicators';
@@ -54,6 +55,7 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
   const extras = useChatExtras();
   const chatId = extras?.state.chatId;
   const away = useAwayFromTail();
+  const covered = useTranscriptCovered();
   useTrimAtTail(owner, extras?.trimToNewestPage, away);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const footerHeight = useElementHeight(footerEl);
@@ -79,6 +81,7 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
         <Root className="relative flex min-h-0 flex-1 flex-col">
           <Viewport
             ref={setViewport}
+            inert={covered}
             {...(shadcn && { preserveScrollOnPrepend: false })}
             data-transcript-scroller={shadcn ? 'shadcn' : 'plain'}
             data-testid="chat-thread-viewport"
@@ -104,11 +107,12 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
             </div>
           </Viewport>
           <TranscriptEdgeFades />
+          <TranscriptCover />
         </Root>
         <ThreadFooter variant={variant} readOnly={readOnly} footerRef={footerRef} sticky={false} />
         <div ref={setOverlayHost} className="pointer-events-none absolute inset-0" />
         <TranscriptScrollToBottom
-          host={overlayHost}
+          host={covered ? null : overlayHost}
           footerHeight={footerHeight}
           isPinned={away ? NEVER_PINNED : isPinned}
           subscribePinned={subscribePinned}

@@ -192,6 +192,12 @@ pub(crate) fn transfer(
         "UPDATE memberships SET role = 'owner' WHERE id = ?1",
         [membership_id],
     )?;
+    // The owner always belongs to a selected audience, so it just changed.
+    tx.execute(
+        "UPDATE shared_bots SET audience_changes = audience_changes + 1
+         WHERE project_id = ?1 AND audience = 'selected'",
+        [project_id],
+    )?;
     Ok(Project {
         role: "member".into(),
         ..access.project

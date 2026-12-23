@@ -1,19 +1,21 @@
+mod guards;
+
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{Duration, SecondsFormat, Utc};
+use mainframe_branch_channel::PeerIds;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 use sha2::{Digest, Sha256};
 
-use crate::access::require_member;
+use guards::reject_former_member;
+
+use crate::access::{project_view, require_member};
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
-use crate::model::Invitation;
+use crate::model::{Invitation, Project};
+use crate::projects::insert_membership;
 use crate::relay::keys;
 use crate::secret::{generate, hash};
 use crate::store::{ensure_user, new_id, now};
-
-mod acceptance;
-
-pub(crate) use acceptance::{Acceptance, Preview, accept, decline, preview};
 
 const INVITATION_DAYS: i64 = 7;
 const SELECT: &str =
@@ -154,27 +156,6 @@ pub(crate) fn revoke_pending(
     Ok(())
 }
 
-pub(crate) fn rate_limit(tx: &Transaction<'_>, member: &VerifiedMember) -> Result<(), ApiError> {
-    let user = ensure_user(tx, member)?;
-    let attempts: i64 = tx.query_row(
-        "INSERT INTO invitation_attempts VALUES (?1,unixepoch(),1)
-         ON CONFLICT(user_id) DO UPDATE SET
-         attempts=CASE WHEN started<=unixepoch()-60 THEN 1 ELSE attempts+1 END,
-         started=CASE WHEN started<=unixepoch()-60 THEN unixepoch() ELSE started END
-         RETURNING attempts",
-        [user],
-        |r| r.get(0),
-    )?;
-    if attempts > 20 {
-        return Err(ApiError::new(
-            axum::http::StatusCode::TOO_MANY_REQUESTS,
-            "invitation_limit",
-            "Too many invitation attempts. Try again in a minute.",
-        ));
-    }
-    Ok(())
-}
-
 fn lookup(tx: &Transaction<'_>, link: &str) -> Result<Stored, ApiError> {
     tx.query_row(
         &format!("{SELECT} WHERE i.link_hash=?1"),
@@ -191,4 +172,111 @@ fn reserved(invitation: &str, user: &str) -> String {
     let mut id = URL_SAFE_NO_PAD.encode(hash);
     id.truncate(21);
     id
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct Preview {
+    #[serde(flatten)]
+    invitation: Invitation,
+    invitee: PeerIds,
+}
+
+pub(crate) fn preview(
+    tx: &Transaction<'_>,
+    member: &VerifiedMember,
+    link: &str,
+) -> Result<Preview, ApiError> {
+    let user_id = ensure_user(tx, member)?;
+    let stored = lookup(tx, link)?;
+    pending(&stored)?;
+    Ok(Preview {
+        invitee: PeerIds {
+            membership_id: reserved(&stored.invitation.id, &user_id),
+            user_id,
+        },
+        invitation: stored.invitation,
+    })
+}
+
+fn pending(stored: &Stored) -> Result<(), ApiError> {
+    match stored.status.as_str() {
+        "accepted" => Err(ApiError::gone(
+            "invitation_used",
+            "This invitation was already used.",
+        )),
+        "declined" => Err(ApiError::gone(
+            "invitation_declined",
+            "This invitation was declined.",
+        )),
+        "revoked" => Err(ApiError::gone(
+            "invitation_revoked",
+            "This invitation was revoked.",
+        )),
+        _ if stored.invitation.expires_at <= now() => Err(ApiError::gone(
+            "invitation_expired",
+            "This invitation has expired.",
+        )),
+        _ => Ok(()),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Acceptance {
+    link: String,
+    public_key: String,
+    proof: String,
+}
+
+/// Accepts an invitation into a new membership. Repeating it while that
+/// membership is live returns the same project; it never revives ended access.
+pub(crate) fn accept(
+    tx: &Transaction<'_>,
+    member: &VerifiedMember,
+    Acceptance {
+        link,
+        public_key,
+        proof,
+    }: &Acceptance,
+) -> Result<Project, ApiError> {
+    keys::proof(proof)?;
+    let user_id = ensure_user(tx, member)?;
+    let stored = lookup(tx, link)?;
+    let project_id = stored.invitation.project_id.as_str();
+    if let Some(project) = project_view(tx, &user_id, project_id)? {
+        if stored.membership_id.as_ref() == Some(&project.membership_id) {
+            return Ok(project);
+        }
+        pending(&stored)?;
+        return Err(ApiError::conflict(
+            "already_member",
+            "You already belong to this project.",
+        ));
+    }
+    pending(&stored)?;
+    reject_former_member(tx, &stored.invitation.id, &user_id)?;
+    let membership_id = reserved(&stored.invitation.id, &user_id);
+    insert_membership(tx, &membership_id, project_id, &user_id, "member")?;
+    crate::workers::join(tx, project_id, &membership_id)?;
+    let access = require_member(tx, member, project_id)?;
+    keys::register(tx, &access, public_key)?;
+    tx.execute(
+        "UPDATE invitations SET status='accepted',membership_id=?2,invitee_key=?3,invitee_proof=?4
+         WHERE id=?1",
+        params![stored.invitation.id, membership_id, public_key, proof],
+    )?;
+    Ok(access.project)
+}
+
+pub(crate) fn decline(tx: &Transaction<'_>, link: &str) -> Result<(), ApiError> {
+    let stored = lookup(tx, link)?;
+    if stored.status == "declined" {
+        return Ok(());
+    }
+    pending(&stored)?;
+    tx.execute(
+        "UPDATE invitations SET status='declined' WHERE id=?1",
+        [stored.invitation.id],
+    )?;
+    Ok(())
 }

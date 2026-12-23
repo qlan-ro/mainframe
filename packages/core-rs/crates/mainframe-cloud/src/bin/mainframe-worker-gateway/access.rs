@@ -5,6 +5,7 @@ use reqwest::{Client, StatusCode, redirect};
 use serde::{Deserialize, Serialize};
 
 use crate::config::Config;
+use crate::queue::Enrollment;
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_TICKET: usize = 256;
@@ -17,11 +18,22 @@ pub(crate) enum Denied {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Request<'a> {
+pub(crate) struct Request<'a> {
     ticket: &'a str,
     project_id: &'a str,
     worker_id: &'a str,
     workspace_id: &'a str,
+}
+
+impl<'a> Request<'a> {
+    pub(crate) fn new(ticket: &'a str, config: &'a Config) -> Self {
+        Self {
+            ticket,
+            project_id: &config.project,
+            worker_id: &config.worker,
+            workspace_id: &config.workspace,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -37,6 +49,7 @@ struct Status {
 pub(crate) struct Checker {
     client: Client,
     config: Config,
+    enrollment: Enrollment,
 }
 
 pub(crate) fn valid_ticket(ticket: &str) -> bool {
@@ -53,23 +66,27 @@ impl Checker {
             .redirect(redirect::Policy::none())
             .timeout(CHECK_TIMEOUT)
             .build()?;
-        Ok(Self { client, config })
+        Ok(Self {
+            client,
+            config,
+            enrollment: Enrollment::default(),
+        })
     }
 
     pub(crate) fn config(&self) -> &Config {
         &self.config
     }
 
+    /// Call with a ticket that was just confirmed.
+    pub(crate) fn enroll(self: &Arc<Self>, ticket: &str) {
+        self.enrollment.ensure(&self.client, &self.config, ticket);
+    }
+
     pub(crate) async fn check(&self, ticket: &str) -> Result<(), Denied> {
         if !valid_ticket(ticket) {
             return Err(Denied::Inactive);
         }
-        let body = Request {
-            ticket,
-            project_id: &self.config.project,
-            worker_id: &self.config.worker,
-            workspace_id: &self.config.workspace,
-        };
+        let body = Request::new(ticket, &self.config);
         let response = self
             .client
             .post(self.config.check_url.clone())

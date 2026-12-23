@@ -29,9 +29,11 @@ pub(super) fn routes() -> Router<Arc<AppCtx>> {
         .route("/api/relay/invitations/forget", post(forget))
         .route("/api/relay/inviter", post(accept))
         .route("/api/relay/view", post(super::viewer::view))
+        .route("/api/relay/distrust", post(distrust))
         .layer(from_fn(local))
         .route("/api/relay/unverified", get(unverified))
         .route("/api/relay/trust", post(trust))
+        .route("/api/relay/trusted", get(trusted))
         .layer(from_fn(guard))
 }
 
@@ -178,6 +180,32 @@ async fn trust(
     }
     device.trust(peer).await.map_err(failure)?;
     Ok(ok(()))
+}
+
+/// The owner's paired devices may look. A project worker answers only on its own computer.
+async fn trusted(
+    State(ctx): State<Arc<AppCtx>>,
+    ConnectInfo(from): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    if !ctx.core.personal_worker && !crate::net::is_loopback_request(from, &headers) {
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            "Open this list on the worker itself.",
+        ));
+    }
+    let devices = device(&ctx).await?.trusted().await.map_err(failure)?;
+    Ok(ok(devices))
+}
+
+/// Ends every stream to the device. It has to be confirmed again before a new one.
+async fn distrust(
+    State(ctx): State<Arc<AppCtx>>,
+    input: RequestJson<Peer>,
+) -> Result<Response, ApiError> {
+    let removed = device(&ctx).await?.distrust(input.0?).await;
+    let removed = removed.map_err(failure)?;
+    Ok(ok(json!({ "removed": removed })))
 }
 
 #[cfg(test)]

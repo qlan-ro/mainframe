@@ -4,17 +4,56 @@ Run Mainframe Cloud as a separate service. Do not mount these routes on worker d
 
 ## Deploy Cloud
 
-Run one `mainframe-cloud` process behind an HTTPS reverse proxy. The process binds to IPv4 loopback. Keep SQLite and its WAL files on persistent storage. Pending device sign-ins and live connections stay in memory, so a restart interrupts them. Issued sessions and project records survive.
+Run one `mainframe-cloud` container behind Traefik. Traefik ends TLS. The files are in [`deploy/cloud`](../../deploy/cloud). The container runs as user 10001 with a read-only root filesystem and keeps everything in the volume `/data`. It publishes no host ports.
 
-| Service variable | What to set |
+Everything Cloud stores is in one SQLite file. Published artifact files are rows in it, so a copy of the database is a complete backup. Pending device sign-ins, worker and bot tickets and live connections stay in memory, so a restart interrupts them. Issued sessions and project records survive.
+
+### Variables
+
+Copy the Cloud entries from [`.env.example`](../../.env.example) to `.env` next to `compose.yml` on the server. Compose refuses to start while a required one is missing.
+
+| Compose variable | What to set |
 | --- | --- |
-| `MAINFRAME_CLOUD_DATABASE` | Path to the writable Cloud SQLite file in the service data directory |
-| `MAINFRAME_CLOUD_PORT` | Loopback port for the public proxy |
-| `MAINFRAME_CLOUD_ORIGINS` | Comma-separated list of exact desktop webview origins allowed by CORS, including scheme and any port. Wildcards and `null` are rejected. |
+| `CLOUD_IMAGE` | Image with a release tag. Avoid moving tags, so that a restart never upgrades. |
+| `CLOUD_DOMAIN` | Public host name. The public URL is `https://` plus this name. |
+| `MAINFRAME_CLOUD_ORIGINS` | Exact desktop webview origins allowed by CORS, separated by commas. Released builds use `tauri://localhost` on macOS and Linux and `http://tauri.localhost` on Windows. |
 | `MAINFRAME_CLOUD_GITHUB_CLIENT_ID` | Client ID from the OAuth app below |
-| `MAINFRAME_CLOUD_QUEUE_PORT` | Optional second loopback port for private worker queue checks. Keep it off the public proxy. |
+| `MAINFRAME_CLOUD_TRUSTED_PROXIES` | Addresses or networks of Traefik, separated by commas |
+| `MAINFRAME_CLOUD_LOG_LEVEL` | Optional: `error`, `warn` or `info`. Debug output is refused because the HTTP libraries could write tokens. |
+| `CLOUD_PROXY_NETWORK` | Docker network that Traefik uses. The default is `coolify`. |
+| `CLOUD_PROXY_ENTRYPOINT`, `CLOUD_CERT_RESOLVER` | Names from the Traefik configuration. The defaults are `https` and `letsencrypt`, as in Coolify. |
 
-Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from Cloud to `github.com` and `api.github.com`. Keep authorization headers, request bodies and response bodies out of logs. Rate-limit public sign-in requests at the proxy.
+The image sets these three. Set them yourself when you run the binary without the image. It then also needs `MAINFRAME_CLOUD_PUBLIC_URL`.
+
+| Service variable | Image value | Meaning |
+| --- | --- | --- |
+| `MAINFRAME_CLOUD_DATABASE` | `/data/cloud.db` | Absolute path in an existing directory |
+| `MAINFRAME_CLOUD_BIND` | `0.0.0.0` | Listening address. Without the variable the service listens on `127.0.0.1` only. |
+| `MAINFRAME_CLOUD_PORT` | `8080` | Port for the proxy |
+
+`MAINFRAME_CLOUD_QUEUE_PORT` opens a second port for private worker queue checks. It always listens on loopback, so other containers cannot reach it and the Compose file leaves it out. [Queued work](#checking-queued-work) on project workers needs a service outside this setup.
+
+At startup the service checks every value and names each variable that is missing or unsafe. The public URL must use https unless its host is loopback. An https public URL needs a trusted proxy, also when the service listens on loopback. So does a listener on other addresses. Only one process can use a database file at a time.
+
+Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Allow outbound HTTPS from the container to `github.com` and `api.github.com`.
+
+### Trusted proxy and request limits
+
+Find the network of Traefik with this command. Coolify's network is `coolify`.
+
+```sh
+docker network inspect coolify --format '{{range $i, $net := .IPAM.Config}}{{if $i}},{{end}}{{$net.Subnet}}{{end}}'
+```
+
+It prints the value for `MAINFRAME_CLOUD_TRUSTED_PROXIES`, with commas between several networks.
+
+Cloud reads `X-Forwarded-For` only when the connection comes from a trusted address. It starts at the last entry and stops at the first untrusted one, so entries a client invents have no effect. Every container in a trusted network can claim any client address. If you do not trust the other applications there, give Traefik a fixed address and list only that one.
+
+If a CDN stands in front of Traefik, two places need its published address ranges: the forwarded header settings of Traefik and `MAINFRAME_CLOUD_TRUSTED_PROXIES`, after the Docker network. Without both, everyone behind one CDN address shares one limit. A range can be as wide as /8 for IPv4 and /29 for IPv6.
+
+One client address may start 60 sign-ins and send 1,200 sign-in polls and refreshes per minute. Above that Cloud answers 429 `rate_limited`. It may also have 60 unfinished sign-ins at a time. They end when the person signs in or the code expires. An IPv6 /56 counts as one client.
+
+The request log has the method, the route pattern, the status and the duration. Paths, query strings, headers, bodies and client addresses are left out. Traefik's own access log can hold full paths. Keep it off or drop those fields.
 
 ### Register the GitHub OAuth app
 
@@ -22,6 +61,119 @@ Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLO
 2. Enter **Mainframe Cloud** as the application name and the public product website as the homepage URL. For **Authorization callback URL**, enter the public HTTPS Cloud origin followed by `/oauth/github/callback`. Use a domain you control. GitHub requires this field at registration. Device sign-in never redirects there, so leave that path unhandled.
 3. Check **Enable Device Flow** and keep expiring access tokens enabled if offered. Click **Register application**. Copy the Client ID into the service variable above and restart Cloud. Skip client secret generation.
 4. Cloud omits `scope`. [GitHub's default access](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps) covers public profile information. Cloud uses the grant once to read `GET /user`, discards the GitHub credentials and identifies the account by `github` plus the numeric user ID. The profile name or login is for display only.
+
+### DNS and first deploy
+
+1. Create an `A` record from the Cloud host name to the server. Wait until it resolves, because the certificate request needs it. Keep ports 80 and 443 open for Traefik.
+
+   Add an `AAAA` record only if the server has IPv6 and this prints `true` for the network of Traefik:
+
+   ```sh
+   docker network inspect coolify --format '{{.EnableIPv6}}'
+   ```
+
+   Without IPv6 in that network, Docker passes IPv6 connections on from its own address. All IPv6 users then look like one client and share one limit.
+
+2. Publish an image. In GitHub, open **Actions → Cloud image → Run workflow** and enter a version such as `1.4.0`. The workflow never starts by itself. It pushes `ghcr.io/<owner>/mainframe-cloud` for amd64 and arm64 with the commit SHA and the version as tags. A new package is private. Make it public or run `docker login ghcr.io` on the server with a token that has only `read:packages`.
+3. Copy `compose.yml`, `litestream.yml` and `.env` to one directory on the server. Start the service and wait for the health check.
+
+   ```sh
+   docker compose up -d --wait
+   curl https://cloud.example.com/healthz
+   ```
+
+4. The answer is `{"data":"ok"}`. Sign in from a desktop build that points at this origin and create a project. Then make a backup and try a restore on another machine before other people join.
+
+In Coolify, create a **Docker Compose** resource with this file and enter the variables there. The file already has the Traefik labels, so leave the domain field empty. If you prefer Coolify's own routing, remove the labels and enter the domain with port 8080. Turn off any option that starts a new container before the old one stops, because the second one refuses to open the database.
+
+The file limits the container to 1 CPU, 1 GB of memory and 256 threads. On `docker stop`, Cloud stops accepting requests, closes relay streams with WebSocket code 1001, finishes running requests for up to 20 seconds and moves the write-ahead log into the database file. The Compose file allows 30 seconds.
+
+### Upgrade
+
+1. Make a backup and copy it off the server.
+2. Change `CLOUD_IMAGE` to the new version. Run `docker compose pull`, then `docker compose up -d --wait`.
+
+Cloud updates the schema at startup in one transaction. If that fails, the old schema stays and the service does not start. Expect a few seconds of downtime. Clients reconnect by themselves.
+
+**Rollback limits.** An older version refuses a newer schema and says so in the log. If the upgrade did not change the schema, set the old tag again. If it did, stop the service, restore the backup from before the upgrade and start the old version. Everything written after that backup is lost, so decide soon after an upgrade.
+
+### Back up
+
+```sh
+docker compose exec -T cloud mainframe-cloud backup --keep 14
+mkdir -p cloud-backups && docker compose cp cloud:/data/backups/. ./cloud-backups
+```
+
+The first command writes a consistent copy to `/data/backups` while the service keeps working, checks it and deletes all but the newest 14. It also deletes partial files that an interrupted backup left more than an hour ago. Run it daily, from cron on the host or as a scheduled task in Coolify. The copy is on the same disk as the database, so the second command or your own tool has to move it to another machine. A backup needs free space for a second copy of the database. Protect the files: they hold all shared project content and hashes of session secrets. Never copy `cloud.db` alone from a running service, because recent writes can still be in `cloud.db-wal`.
+
+**Continuous replication.** Litestream is optional and sends changes to S3-compatible storage every second. Fill in the `LITESTREAM_` variables with a key for one private bucket and start it with `docker compose --profile litestream up -d`. Keep the daily backups as well.
+
+### Restore
+
+Everyone has to sign in again after a restore. The command ends all sessions, because the copy can hold some that were signed out later. Memberships and invitation links that ended after the copy was made do come back. Remove those people and links again.
+
+Stop the service first. The command refuses to run while the database is in use.
+
+```sh
+docker compose stop cloud litestream
+```
+
+**From a copy on the server.** List the copies in the volume and restore one:
+
+```sh
+docker compose run --rm --entrypoint ls cloud /data/backups
+docker compose run --rm cloud restore /data/backups/cloud-20260101T030000000Z.db
+```
+
+**From a copy you moved elsewhere.** Put it in `./cloud-backups` next to `compose.yml`. The files are private to their owner and the container runs as user 10001, so give them to that user first:
+
+```sh
+sudo chown -R 10001:10001 cloud-backups
+docker compose run --rm -v "$PWD/cloud-backups:/restore:ro" cloud restore /restore/cloud-20260101T030000000Z.db
+sudo chown -R "$(id -u):$(id -g)" cloud-backups
+```
+
+The last line lets your own user copy backups there again.
+
+**From Litestream.** Write its copy to `/data/litestream.db`, restore that file and delete it. Litestream refuses to write over an existing file. On a new server the first command creates the volume with the right owner:
+
+```sh
+docker compose create cloud
+docker compose --profile litestream run --rm --no-deps litestream restore -o /data/litestream.db /data/cloud.db
+docker compose run --rm cloud restore /data/litestream.db
+docker compose run --rm --entrypoint rm cloud /data/litestream.db
+```
+
+Then start the service. If you use Litestream, start it again too, because the first command leaves it stopped:
+
+```sh
+docker compose up -d --wait
+docker compose --profile litestream up -d
+```
+
+The restore command checks the copy before it changes anything and keeps the previous database as `/data/cloud.db.replaced-<time>`. Delete that file once the restored service works. `mainframe-cloud check FILE` checks a copy without restoring it.
+
+**On another machine.** Copy `compose.yml`, `litestream.yml`, `.env` and the backup there. Compose expects the network of the proxy to exist, so create it once with the name from `CLOUD_PROXY_NETWORK`. Then follow the steps above. For a rehearsal, leave the `litestream` profile off. A second server must never write to the same bucket path.
+
+```sh
+docker network create coolify
+```
+
+### Check the load
+
+`deploy/cloud/load-check.sh IMAGE` starts a local container with 1 CPU and 1 GB and runs for about a minute after its build. By default it keeps 200 shared conversations open without activity, streams 1 MiB per second through 5 more and lets 100 people refresh their workspace every 15 seconds. It fails if any request or stream fails.
+
+One run in December 2026 on a cloud VM with x86-64 cores gave these numbers, with 410 relay sockets and no failures. Process memory peaked at 31 MiB. CPU use was 52% of the core at the median and 74% at most.
+
+| Latency in ms | p50 | p95 | p99 |
+| --- | --- | --- | --- |
+| Relay message, busy stream (32 KiB) | 1.7 | 2.4 | 16.1 |
+| Relay message, quiet stream | 1.4 | 5.1 | 42.8 |
+| Access check of an open share | 11.1 | 78.7 | 153.5 |
+| Workspace refresh | 2.0 | 59.0 | 140.5 |
+| New issue | 59.5 | 98.7 | 164.1 |
+
+CPU is the limit, not memory. An open share costs about one access check per second even when nobody writes, and every write checks all live streams again. The numbers leave out TLS, sign-in through GitHub and artifact uploads. An upload can briefly need several times its 10 MiB.
 
 ### Sign in and renew a session
 
@@ -127,6 +279,23 @@ GET `/v1/workspace` reads the verified member’s projects and shared issues in 
 
 The desktop keeps its session in the system keychain, so a restart stays signed in, with or without a connection. A refresh replaces both tokens, so the desktop stores both and its windows share them. A Web Lock serializes refreshes across windows and a file lock across running copies of the app, and a window that waited uses the session the other one stored. If the keychain can’t be read, the desktop reports that and keeps what is saved. Only a 401 from the refresh ends a session. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
 
+### What is new for a member
+
+The same request also answers "what did teammates share with me since X" for every joined project at once. Call `createCloudWorkspaceApi(transport).update({revision, since})` in client-core. It sends GET `/v1/workspace?revision=<revision>&since=<cursor>`. Both parameters are optional.
+
+```ts
+type Update = {revision:string, noticesCursor:number} & ({unchanged:true} | {projects:Project[], issues:Issue[], notices:Notice[]})
+type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, itemId:string,
+  from:{membershipId:string,name:string}, createdAt:string}
+```
+
+- **Polling.** Send the `revision` of the snapshot you hold. While nothing in it changed and you have read every notice, the answer is `unchanged` and Cloud reads no issues.
+- **Notices.** Send the last `noticesCursor` as `since` and store the new one for that account on the device. Without `since` there are no notices, so a new device starts with the current cursor and no backlog. Up to 100 arrive at once, oldest first. The next request continues from the returned cursor.
+- **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
+- **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. Getting access to a project worker creates no notice for sessions shared there earlier.
+
+Cloud schema 19 stores notices for 30 days.
+
 ## Instructions and knowledge
 
 Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions.
@@ -175,11 +344,13 @@ The code has 60 decimal digits in 12 groups, taken from SHA-512 over both device
 | --- | --- |
 | GET `/api/relay/unverified` | List of `{userId,membershipId,publicKey,role,projectId,sourceId,trusted,code,firstSeenAt}`. `role` is what that person is to this daemon, `viewer` or `owner`. `sourceId` is null for a hand-off. |
 | POST `/api/relay/trust` | Trusts a listed device, given its `{userId,membershipId,publicKey}`. Any other device returns 404. |
+| GET `/api/relay/trusted` | List of `{userId,membershipId,publicKey,trustedAt}`. A paired personal device may read it. A project worker answers only on its own computer. |
+| POST `/api/relay/distrust` | Removes one device, given its `{userId,membershipId,publicKey}`, and returns `{removed}`. Works only on the same computer. `removed` is false if the device wasn't trusted. |
 | POST `/api/relay/view` | 409 with `{error,reason,code,peer}` until both sides trust each other. `unverified` means confirm the owner here. `waiting-for-owner` means the owner has to confirm this device. |
 
 A device that refuses closes its relay connection with code 4001 and sends nothing else. Cloud passes that on, so the other person sees the code no matter who refused first. An owner who already trusts the viewer gets an entry with `trusted: true`, which only shows the code. It disappears once the stream opens. While waiting for the owner, retry with `waitingRetryDelay`.
 
-The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The first two routes also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. There is no screen or route to remove one trusted device. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
+The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The routes for unverified devices, `trust` and `trusted` also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. Removing a device ends every stream to it at once, including a hand-off transfer. It then has to be confirmed again, and an invitation it hasn't used yet no longer proves it. Other devices of that person stay trusted. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
 
 Only the person who started a shared bot turn can stop it or approve an ordinary tool request once. The shared session view never carries the arguments. The initiating member’s app fetches them separately for the pending request, with the same membership checks. Allow once remains disabled until the input is visible. A stale decision cannot authorize a later request. Other members, including the project owner, can only read the published transcript and see that the bot is waiting.
 
@@ -199,11 +370,56 @@ The owner reviews the worker's projection and chooses the audience. After creati
 
 After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
 
+### Forks after access ends
+
+When a person loses access to a project, their client calls POST `/api/projects/{localProject}/private-forks/release` on that person's own worker, for the local project linked to the lost one. It returns `{releasedChatIds}`.
+
+- Each private fork, archived or not, moves to "No project" with its side chat. History, title and provider session stay, and the fork keeps running in the folder it had.
+- A running turn goes on. Repeating the call is safe and returns only what that call moved.
+- The local project's other sessions stay in it, including sessions moved or handed over from another worker.
+- A project worker returns 403. The worker can't tell by itself that access ended, because it holds no Cloud account.
+
+### Whether a chat is shared
+
+GET `/api/projects/{localProject}/branch-sources/{chat}/status` on the worker says how one chat is shared right now. It returns `{state,sourceId?,share?,checked}` with `share: {shareId,revision,audience,membershipIds?}`. A chat outside that project returns 404. The route accepts the same callers as the other sharing routes.
+
+| `state` | Meaning |
+| --- | --- |
+| `none` | No share. |
+| `live` | Teammates in the audience can follow it. |
+| `stopped` | The share ended. It turns into `none` once Cloud has confirmed the end and the worker has dropped the binding. |
+
+For a live share the worker asks Cloud once, with the share's own ticket and `action: describe` on `POST /v1/branch-source`. If Cloud can't answer, `checked` is false and `share` is what Cloud last said, or absent if it never answered. Worker schema 77 stores that answer.
+
 ## Checking a shared bot’s audience
 
 The shared bot directory includes `workerName` and `audienceRevision`. Each message carries the reviewed revision. Cloud returns the worker’s current revision to the bot during its ticket check, including for a ticket issued before a membership change. A different revision returns 409 before the worker creates a chat or runs a provider. The client keeps the unsent text.
 
 A shared bot answers one message at a time in a conversation. Another message while it works returns 409 and is never queued, so nothing is left to run after a member loses access. Repeating a request that was already accepted still returns its conversation.
+
+## Editing and removing a shared bot
+
+The routes are under `/v1/projects/{id}/shared-bots`. Only the current project owner can read the settings, edit or remove, with or without access to the bot's worker. Use `createCloudBotsApi`.
+
+| Route | Result |
+| --- | --- |
+| GET `/{botId}` | The bot plus its `instructions`. |
+| PUT `/{botId}` | Takes `{revision,name,instructions,model,audience,membershipIds?}`, replaces all of them and returns the same shape as GET. |
+| DELETE `/{botId}?revision=N` | Removes the bot and returns it. Removing it again returns it unchanged. |
+| GET `?removed=true` | The removed bots whose conversations the caller can still read. The plain list leaves them out. |
+
+- **Revision.** A bot starts at `revision` 1. An edit or removal based on an older one returns 409 `stale_revision` and saves nothing. Editing a removed bot returns 409 `bot_removed`.
+- **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience.
+- **Next turn.** The worker reads name, instructions, model and audience from Cloud with every message, so an edit applies to the next turn of open conversations too. A running turn keeps what it started with. `model: null` means the worker's default for that provider.
+- **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish, and its author can stop it or answer its requests. Keep the bot's environment while people need its conversations.
+
+The template a bot came from doesn't change with it. Provider and skills are fixed at creation. Cloud schema 20 stores these fields.
+
+## Project settings
+
+GET `/v1/projects/{id}/settings` returns `{sharedBotVoice,revision}` to every member. The project owner sends PUT with the same shape and the revision they read. A stale one returns 409 `stale_revision`.
+
+`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. Cloud schema 21 adds it.
 
 ## Worker drafts and publication
 
@@ -215,11 +431,19 @@ After publication, the desktop keeps a receipt scoped to the account, worker, pr
 
 ## Checking queued work
 
-Set `MAINFRAME_CLOUD_QUEUE_PORT` on Cloud to start a second listener on loopback. Keep that listener private. Allow only the workspace daemons through an authenticated internal proxy. The public Cloud listener has no queue route. The internal endpoint relies on network isolation and returns no tickets, member identities or content.
+Set `MAINFRAME_CLOUD_QUEUE_PORT` on Cloud to start a second listener on loopback. Keep that listener private. Allow only the workspace daemons through an authenticated internal proxy. The public Cloud listener serves only the authenticated route below. The internal endpoint relies on network isolation and returns no tickets, member identities or content.
 
 `POST /v1/worker-access/queue` accepts `projectId`, `workerId` and `workspaceId`. A missing grant returns `{data:{active:false}}`. A live grant returns `{data:{active:true,epoch:N}}`. The epoch is zero before the first revocation, then identifies the last revocation for this membership on this worker. It survives a Cloud restart. Ticket renewal, signing out of a device and changes to other members do not change the epoch.
 
 Use the same `MAINFRAME_WORKER_PROJECT_ID`, `MAINFRAME_WORKER_ID` and `MAINFRAME_WORKSPACE_ID` for a member’s daemon and gateway. Set `MAINFRAME_QUEUE_CLOUD_URL` on the daemon to the internal HTTPS base URL. Only a literal loopback IP may use HTTP in local tests. The gateway uses `MAINFRAME_CLOUD_URL` for public ticket checks. Do not configure `MAINFRAME_SHARED_BOT_ID` or `MAINFRAME_SHARED_PROJECT_ID` on either private process.
+
+A worker outside that network, such as one installed over SSH, asks the public Cloud with a credential of its own. A ticket can’t do this, because queued work outlives the member’s connection.
+
+1. When a member’s ticket is confirmed and no credential is saved, the gateway sends `POST /v1/workspace-queue/credential` with `{ticket, projectId, workerId, workspaceId}`. Cloud checks the ticket and returns `{data:{credential}}`. A new credential replaces the workspace’s previous one. Cloud schema 18 stores only its digest.
+2. The gateway writes it to `MAINFRAME_QUEUE_CREDENTIAL_FILE` with mode `0600`. Set the same path on the daemon, and set `MAINFRAME_QUEUE_CLOUD_URL` to the public HTTPS base URL.
+3. The daemon sends `POST /v1/workspace-queue` with `Authorization: Bearer <credential>` and `{projectId, workerId, workspaceId}`. The answer is the same as from the private listener. After a 401 it deletes the file, and the gateway fetches another when a member next connects.
+
+The credential only reads whether that workspace’s grant is live, and its epoch. It keeps working after a revocation, so the worker learns that the grant ended and removes the queued prompts.
 
 A prompt gets its epoch when queued. Cloud must confirm that epoch before the worker starts the prompt. After an outage, the worker checks again every five seconds. A missing or replaced grant removes the prompt. The check leaves the current turn, approvals and results of existing delegated work alone.
 

@@ -134,6 +134,7 @@ fn the_script_rejects_unexpected_arguments() {
         vec!["pair"],
         vec!["pair", "42;id"],
         vec!["uninstall"],
+        vec!["stop", "now"],
         vec!["project", "../../etc", "prepare", "2.4.0"],
         vec![
             "workspace",
@@ -191,11 +192,12 @@ fn replies_map_to_results_and_failures() {
         }
     );
     assert_eq!(
-        parse_running("ok running 4242 40001 2.4.0", "2.4.0"),
+        parse_running("ok running 4242 40001 2.4.0 needs-linger", "2.4.0"),
         Ok(Running {
             pid: 4242,
             port: 40001,
-            release: "2.4.0".into()
+            release: "2.4.0".into(),
+            after_reboot: AfterReboot::NeedsLinger,
         })
     );
     for (reply, expected) in [
@@ -210,7 +212,8 @@ fn replies_map_to_results_and_failures() {
             "fail <script>",
             WorkerError::Remote("unexpected-reply".into()),
         ),
-        ("ok running 4242 40001", unexpected()),
+        ("ok running 4242 40001 2.4.0", unexpected()),
+        ("ok running 4242 40001 2.4.0 maybe", unexpected()),
         ("ok mips missing", WorkerError::UnsupportedHost),
         ("", WorkerError::Remote("unexpected-reply".into())),
     ] {
@@ -221,54 +224,8 @@ fn replies_map_to_results_and_failures() {
     }
 }
 
-/// The reply to `start requested` while `running` serves, and whether that still runs.
-fn start_over(running: &str, requested: &str) -> (String, bool) {
-    let home = ScratchHome::new();
-    let release = home.root().join(format!("releases/{requested}"));
-    std::fs::create_dir_all(&release).unwrap();
-    std::fs::create_dir_all(home.root().join("run")).unwrap();
-    std::fs::write(release.join(".complete"), "").unwrap();
-    std::fs::write(home.root().join("run/port"), "40001").unwrap();
-    let (functions, _) = SCRIPT.split_once("\nop=").unwrap();
-    let script = format!(
-        "{functions}
-        old=$(sh -c 'sleep 60 >/dev/null 2>&1 & echo $!')
-        running_pid() {{ say $old; }}
-        running_release() {{ say {running}; }}
-        owns_port() {{ :; }}
-        listening_inode() {{ return 1; }}
-        launch() {{ say 4242; }}
-        start_daemon {requested} 40001 | sed \"s/ $old / old /\"
-        if kill $old 2>/dev/null; then say alive; fi"
-    );
-    let output = Command::new("/bin/sh")
-        .args(["-c", &script])
-        .env_clear()
-        .env("HOME", &home.0)
-        .env("PATH", "/usr/bin:/bin")
-        .output()
-        .unwrap();
-    let text = String::from_utf8(output.stdout).unwrap();
-    let (reply, rest) = text.split_once('\n').unwrap();
-    (reply.into(), rest == "alive\n")
-}
-
-#[test]
-fn start_replaces_an_older_release_and_never_a_newer_one() {
-    for (running, requested, reply, old_alive) in [
-        ("2.3.0", "2.4.0", "ok started 4242 40001 2.4.0", false),
-        ("2.9.0", "2.10.0", "ok started 4242 40001 2.10.0", false),
-        ("2.4.0-rc.1", "2.4.0", "ok started 4242 40001 2.4.0", false),
-        ("2.4.0", "2.4.0", "ok running old 40001 2.4.0", true),
-        ("2.5.0", "2.4.0", "ok running old 40001 2.5.0", true),
-    ] {
-        assert_eq!(
-            start_over(running, requested),
-            (reply.to_string(), old_alive),
-            "{running} -> {requested}"
-        );
-    }
-}
-
 #[path = "remote_launch_tests.rs"]
 mod launch;
+#[cfg(target_os = "linux")]
+#[path = "supervise_tests.rs"]
+mod supervise;

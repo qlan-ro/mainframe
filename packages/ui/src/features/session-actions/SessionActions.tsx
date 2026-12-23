@@ -1,5 +1,6 @@
 import { ArrowRightLeft, ArrowUp, UsersRound } from 'lucide-react';
 import { useChatHeaderParentLink } from '../chat/thread/use-chat-header-parent-link';
+import { useDirectBot } from '../projects/bot-directory';
 import { SideChatToggle } from '../side-chat/SideChatToggle';
 import { useShareAction } from '../branch-view/use-share-action';
 import { ActionIcon } from './ActionIcon';
@@ -49,11 +50,13 @@ function Share({ chatId }: { chatId: string }) {
 /** The header's one slot for what can be done with the open session (D78). */
 export function SessionActions() {
   const chatId = useOpenChatId();
+  // The conversation of Home or a project's page stays private and on its worker.
+  const own = !!useDirectBot(chatId)?.coordinator;
   return (
     <>
       <OpenParent />
-      {chatId && <HandOff chatId={chatId} />}
-      {chatId && <Share chatId={chatId} />}
+      {chatId && !own && <HandOff chatId={chatId} />}
+      {chatId && !own && <Share chatId={chatId} />}
       <SideChatToggle />
     </>
   );

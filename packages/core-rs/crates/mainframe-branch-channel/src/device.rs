@@ -1,4 +1,4 @@
-use crate::{Error, Grant, Side, invitation, trust};
+use crate::{Error, Grant, Side, invitation, removal, trust};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -115,6 +115,10 @@ impl Device {
         &self.keys[..32]
     }
 
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub(crate) async fn stored<T: Send + 'static>(
         &self,
         op: impl FnOnce(&Path) -> Result<T, Error> + Send + 'static,
@@ -143,6 +147,7 @@ impl Device {
                 return Ok(());
             }
             if let Some(proof) = &grant.introduction
+                && !removal::is_removed(dir, remote)?
                 && invitation::redeem(dir, &grant.binding.project_id, remote, proof)?
             {
                 return Ok(());

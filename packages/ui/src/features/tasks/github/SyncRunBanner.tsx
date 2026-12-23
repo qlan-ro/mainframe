@@ -1,5 +1,5 @@
 /**
- * SyncRunBanner — what the last run did, under the board header.
+ * SyncRunBanner — what the last run did, above the Tasks board's filter bar.
  *
  * The "View report" button is the only entry point to the report, so it is
  * offered exactly when there is something to read: a run that overwrote

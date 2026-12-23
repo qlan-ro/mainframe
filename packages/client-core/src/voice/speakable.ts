@@ -25,7 +25,7 @@ class OpenItems {
   /** Reads a block's lines, and says whether the block is indented code. */
   read(lines: readonly string[]): boolean {
     this.leave(indentOf(lines[0]!));
-    const code = (this.columns.at(-1) ?? 0) + CODE_INDENT;
+    const code = (this.columns[this.columns.length - 1] ?? 0) + CODE_INDENT;
     if (!LIST_ITEM.test(lines[0]!) && lines.every((line) => indentOf(line) >= code)) return true;
     for (const line of lines) {
       const item = LIST_ITEM.exec(line)?.[0];

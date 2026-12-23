@@ -38,7 +38,7 @@ mod v72_consult_messages;
 mod v73_move_requests;
 mod v74_continuation_branch;
 mod v76_artifact_routes;
-mod v77_credentials;
+mod v78_credentials;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -216,7 +216,9 @@ const MIGRATIONS: &[Migration] = &[
     // The move that carried out an accepted request, so a retried accept is recognised.
     column!(75, "session_move_requests", "move_id", "TEXT"),
     Migration::new(76, v76_artifact_routes::up),
-    Migration::new(77, v77_credentials::up),
+    // What Cloud last said about the share: its id and audience, as JSON.
+    column!(77, "branch_sources", "described", "TEXT"),
+    Migration::new(78, v78_credentials::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

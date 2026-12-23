@@ -5,14 +5,21 @@
  */
 import {
   type ArtifactDraft,
+  type ArtifactDraftPrevious,
   type ArtifactDraftSummary,
+  type DecideArtifactDraftInput,
   type EditArtifactDraftInput,
   type MarkArtifactPublishedInput,
+  deleteArtifactDraft,
   editArtifactDraft,
   getArtifactDraft,
+  getPreviousArtifactDraft,
+  keepAgentChange,
   listArtifactDrafts,
   markArtifactPublished,
+  undoAgentChange,
 } from '@/lib/api/artifacts';
+import { type ArtifactPreviewsApi, artifactPreviews } from '@/lib/api/artifact-previews';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { WorkerUnavailable, workerApi } from '@/features/projects/placement/worker-client';
 import type { DraftLink } from './draft-links';
@@ -28,7 +35,19 @@ export interface DraftSource {
   get(draftId: string): Promise<ArtifactDraft>;
   edit(draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
   markPublished(draftId: string, input: MarkArtifactPublishedInput): Promise<ArtifactDraft>;
+  /** Deletes the draft. A version published from it stays. */
+  remove(draftId: string): Promise<void>;
+  /** The files an agent's undecided change replaced. */
+  previous(draftId: string): Promise<ArtifactDraftPrevious>;
+  undo(draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
+  keep(draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
+  /** The title of a chat on that worker. */
+  chatTitle(chatId: string): Promise<string | undefined>;
+  previews: ArtifactPreviewsApi;
 }
+
+const chatTitle = (workerId: string) => async (chatId: string) =>
+  (await (await workerApi(workerId)).chat(chatId)).title;
 
 /** Drafts on the worker the app is connected to. */
 export function activeDraftSource(workerId: string, projectId: string): DraftSource {
@@ -40,6 +59,12 @@ export function activeDraftSource(workerId: string, projectId: string): DraftSou
     get: (draftId) => getArtifactDraft(projectId, draftId),
     edit: (draftId, input) => editArtifactDraft(projectId, draftId, input),
     markPublished: (draftId, input) => markArtifactPublished(projectId, draftId, input),
+    remove: (draftId) => deleteArtifactDraft(projectId, draftId),
+    previous: (draftId) => getPreviousArtifactDraft(projectId, draftId),
+    undo: (draftId, input) => undoAgentChange(projectId, draftId, input),
+    keep: (draftId, input) => keepAgentChange(projectId, draftId, input),
+    chatTitle: chatTitle(workerId),
+    previews: artifactPreviews(projectId),
   };
 }
 
@@ -67,6 +92,7 @@ export function linkedDraftSource(activeId: string, projectId: string, link: Dra
       throw new DraftLinkGone('The worker returned a different draft. Nothing was opened.');
     return draft;
   }
+  const previews = async () => (await ready()).previews(link.projectId);
   return {
     ...link,
     reachesWorker: () => true,
@@ -75,5 +101,16 @@ export function linkedDraftSource(activeId: string, projectId: string, link: Dra
     edit: async (draftId, input) => own(await (await ready()).edit(link.projectId, draftId, input), draftId),
     markPublished: async (draftId, input) =>
       own(await (await ready()).markPublished(link.projectId, draftId, input), draftId),
+    remove: async (draftId) => (await ready()).remove(link.projectId, draftId),
+    previous: async (draftId) => (await ready()).previous(link.projectId, draftId),
+    undo: async (draftId, input) => own(await (await ready()).undo(link.projectId, draftId, input), draftId),
+    keep: async (draftId, input) => own(await (await ready()).keep(link.projectId, draftId, input), draftId),
+    chatTitle: chatTitle(link.workerId),
+    previews: {
+      getPreviewPermissions: async (target) => (await previews()).getPreviewPermissions(target),
+      setPreviewPermissions: async (target, allow) => (await previews()).setPreviewPermissions(target, allow),
+      savePreviewData: async (target, data) => (await previews()).savePreviewData(target, data),
+      openPreview: async (target, input) => (await previews()).openPreview(target, input),
+    },
   };
 }

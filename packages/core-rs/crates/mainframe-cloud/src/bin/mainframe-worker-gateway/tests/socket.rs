@@ -3,7 +3,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-use super::{Harness, TICKET, harness};
+use super::{DAEMON_KEY, Harness, TICKET, harness};
 
 async fn open(h: &Harness, query: &str) -> (TcpStream, String) {
     let mut stream = TcpStream::connect(h.address).await.unwrap();
@@ -42,6 +42,7 @@ async fn splices_the_socket_and_disconnects_when_access_ends() {
 
     let seen = h.daemon_requests();
     assert_eq!(seen[0]["query"], "client=desktop");
+    assert_eq!(seen[0]["headers"]["x-mainframe-gateway-key"], DAEMON_KEY);
     assert!(!seen[0].to_string().contains(TICKET));
 
     h.revoke();

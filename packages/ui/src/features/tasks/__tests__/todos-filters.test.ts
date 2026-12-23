@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { matchesFilters, sortTodos, extractAllLabels, newestFirst } from '../todos-filters';
+import { matchesFilters, sortTodos, extractAllLabels, newestFirst, NO_FILTERS } from '../todos-filters';
 import type { Todo } from '@/lib/api/todos';
 import type { TodoFilters, TodoSort } from '../todos-filters';
 
@@ -23,8 +23,6 @@ function makeTodo(overrides: Partial<Todo> & { id: string }): Todo {
   };
 }
 
-const NONE: TodoFilters = { types: [], priorities: [], labels: [], search: '' };
-
 describe('matchesFilters', () => {
   it.each<[string, Partial<Todo>, Partial<TodoFilters>, boolean]>([
     ['empty filters pass everything', { type: 'bug', priority: 'high' }, {}, true],
@@ -39,6 +37,8 @@ describe('matchesFilters', () => {
     ['search misses title', { title: 'Refactor database layer' }, { search: 'login' }, false],
     ['search ignores body', { title: 'Improve performance', body: 'login page is slow' }, { search: 'login' }, false],
     ['search ignores number', { number: 42, title: 'Update README' }, { search: '42' }, false],
+    ['project in list', { project_id: 'a' }, { projects: ['a', 'b'] }, true],
+    ['project not in list', { project_id: 'c' }, { projects: ['a', 'b'] }, false],
     ['whitespace search passes', { title: 'Anything' }, { search: '   ' }, true],
     [
       'all families match',
@@ -48,7 +48,7 @@ describe('matchesFilters', () => {
     ],
     ['families combine with AND', { type: 'bug', priority: 'low' }, { types: ['bug'], priorities: ['high'] }, false],
   ])('%s', (_name, todo, filters, expected) => {
-    expect(matchesFilters(makeTodo({ id: 't', ...todo }), { ...NONE, ...filters })).toBe(expected);
+    expect(matchesFilters(makeTodo({ id: 't', ...todo }), { ...NO_FILTERS, ...filters })).toBe(expected);
   });
 });
 

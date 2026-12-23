@@ -5,12 +5,15 @@
 //!   → `{ workerId, label, installed }`; `projectWorker` is the public ID of a
 //!   project worker, 32 hex characters chosen by the client
 //! - `personal_worker_install({ workerId })` → `null`
-//! - `personal_worker_start({ workerId })` → `{ workerId, label, baseUrl, pairingCode }`
-//! - `personal_worker_start_workspace({ workerId, workspace? })` → `{ gatewayPort }`;
+//! - `personal_worker_start({ workerId })` → `{ workerId, label, baseUrl, afterReboot, pairingCode }`;
+//!   `afterReboot` is `automatic`, `needs-linger` or `unsupported`
+//! - `personal_worker_start_workspace({ workerId, workspace? })` → `{ gatewayPort, afterReboot }`;
 //!   `workspace` is `{ projectId, workerId, workspaceId, cloudUrl }` from Cloud and
 //!   is remembered, so a later start needs only `workerId`
-//! - `personal_worker_reconnect({ workerId })` → `{ workerId, label, baseUrl }`
+//! - `personal_worker_reconnect({ workerId })` → `{ workerId, label, baseUrl, afterReboot }`
 //! - `personal_worker_disconnect({ workerId })` → `null`
+//! - `personal_worker_stop({ workerId })` → `null`; ends either kind of worker on
+//!   its server and removes its restart units and keys, but not its data
 //! - `personal_worker_list()` → `[{ workerId, label, target, version, baseUrl, cloudWorkerId? }]`
 //!   (`baseUrl` is null while disconnected)
 //! - `personal_worker_providers({ workerId })` → `[{ provider, installed, version, account }]`
@@ -112,6 +115,14 @@ pub async fn personal_worker_disconnect(
     worker_id: String,
 ) -> Result<(), WorkerError> {
     workers.disconnect(&worker_id).await
+}
+
+#[tauri::command]
+pub async fn personal_worker_stop(
+    workers: State<'_, PersonalWorkers>,
+    worker_id: String,
+) -> Result<(), WorkerError> {
+    workers.stop(&worker_id).await
 }
 
 #[tauri::command]

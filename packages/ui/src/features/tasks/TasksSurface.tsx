@@ -1,10 +1,6 @@
 /**
  * TasksSurface — the body's Tasks view (the `SidebarInset` content while
- * `sidebarView` is 'tasks', D1). The Kanban/List board for the session
- * scope's project SET (multi-project, same scope semantics as Chats and
- * Automations) — an empty or multi-project scope merges every project's
- * todos rather than asking the user to pick one first (there is no pick-list
- * fallback any more).
+ * `sidebarView` is 'tasks', D1): one board for the tasks of every project.
  *
  * "Start" on a board row starts the session and does nothing else: the D3
  * seam (the active-thread-change hook mounted in AppShell) brings Chats back

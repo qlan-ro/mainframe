@@ -19,6 +19,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::access::Access;
+use super::model;
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 use crate::routes::body::RequestJson;
@@ -187,6 +188,12 @@ pub(super) async fn send(
 ) -> Result<Response, ApiError> {
     let body = body.0?;
     check(&body)?;
+    if access.bot.removed {
+        return Err(ApiError::Conflict(format!(
+            "{} was removed. You can still read this conversation.",
+            access.bot.name
+        )));
+    }
     if body.audience_revision != access.bot.audience_revision {
         return Err(ApiError::Conflict(
             "Worker access changed. Check who can read this message before sending again.".into(),
@@ -205,6 +212,7 @@ pub(super) async fn send(
             .db
             .call(move |db| shared_bots::save_definition(db.connection(), &saved))
             .await?;
+        model::follow(&ctx, &access, &chat_id).await?;
         let message_key = format!("shared-bot:{}:{}", access.membership_id, body.request_id);
         ask_once(&ctx, &chat_id, &message_key, &body.question).await?;
         let (bot, member, request) = (

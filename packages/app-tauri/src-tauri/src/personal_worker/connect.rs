@@ -63,6 +63,7 @@ impl<P: Ports> Service<P> {
                     worker_id: record.id.clone(),
                     label: record.label.clone(),
                     base_url,
+                    after_reboot: running.after_reboot,
                 };
                 Ok(Connected {
                     connection,

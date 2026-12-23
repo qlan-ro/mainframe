@@ -42,6 +42,7 @@ import { useCanSteer, useEnterMode } from './send/use-enter-mode';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { UnsentNotices } from './unsent/UnsentNotices';
 import { TopStrip } from './strips/TopStrip';
+import { ComposerVoiceButton, ComposerVoicePanel } from '@/features/voice/ComposerVoice';
 
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
 function usePlaceholder(hasLiveQuote: boolean): string {
@@ -161,6 +162,7 @@ function ComposerCard({
               focusControl={chipField?.focus}
               className="block p-0 text-sm text-inherit font-normal [&_button]:cursor-default"
             >
+              {variant !== 'side' && <ComposerVoicePanel />}
               <QueuedRows />
               <UnsentNotices />
               <KnowledgeAudience />
@@ -192,7 +194,12 @@ function ComposerCard({
                 ref={toolbarRef}
                 variant={variant}
                 context={<ComposerContext />}
-                actions={<SendControls submit={submit} pending={pending} bridge={chipField} />}
+                actions={
+                  <>
+                    {variant !== 'side' && <ComposerVoiceButton />}
+                    <SendControls submit={submit} pending={pending} bridge={chipField} />
+                  </>
+                }
               />
             </InputGroupAddon>
           </InputGroup>

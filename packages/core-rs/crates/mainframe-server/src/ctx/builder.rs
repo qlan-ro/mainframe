@@ -30,6 +30,7 @@ pub struct AppCtxBuilder {
     port: Option<u16>,
     auth_secret: Option<Option<String>>,
     strict_auth: bool,
+    gateway_key: Option<GatewayKey>,
     personal_worker: Option<bool>,
     resolved_path: Option<ResolvedPath>,
     tunnel_url: Option<Arc<RwLock<Option<String>>>>,
@@ -67,6 +68,7 @@ impl AppCtxBuilder {
             port: None,
             auth_secret: None,
             strict_auth: false,
+            gateway_key: None,
             personal_worker: None,
             resolved_path: None,
             tunnel_url: None,
@@ -178,6 +180,10 @@ impl AppCtxBuilder {
     }
     pub fn strict_auth(mut self, value: bool) -> Self {
         self.strict_auth = value;
+        self
+    }
+    pub fn gateway_key(mut self, value: Option<GatewayKey>) -> Self {
+        self.gateway_key = value;
         self
     }
     pub fn personal_worker(mut self, value: bool) -> Self {

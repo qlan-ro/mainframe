@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Svg, { Circle } from 'react-native-svg';
 import { Text } from '../../ui/text';
 import { View, Pressable, ScrollView } from 'react-native';
@@ -27,6 +28,8 @@ interface ComposerToolbarProps {
   onStop?: () => void;
   /** A send is out and unanswered: its draft stays, and only Stop can act on it. */
   isSending?: boolean;
+  /** Starts voice, beside Send. */
+  voiceButton?: ReactNode;
 }
 
 /** Bottom row of the composer card: attach button, config chips, send (or Stop) button. */
@@ -63,6 +66,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       <ToolbarControls {...props} compactModel={Boolean(steer)} />
       {steer}
       {touch && contextPercent !== undefined ? <ContextGauge percent={contextPercent} /> : contextUsage}
+      {!isEditing && !steer && props.voiceButton}
       <View testID="composer-primary-actions">
         <PrimaryAction {...props} />
       </View>

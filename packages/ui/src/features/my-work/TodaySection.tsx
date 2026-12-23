@@ -1,0 +1,62 @@
+import { useState } from 'react';
+import { OverviewError, OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { useProjects } from '../sessions/use-projects';
+import type { Assignment } from './assignments';
+import type { TodayItem } from './my-work-storage';
+import { PersonalItemForm } from './PersonalItemForm';
+import { TodayRow } from './TodayRow';
+import type { useToday } from './use-today';
+
+interface Props {
+  today: ReturnType<typeof useToday>;
+  /** The shared task behind an item, while this person can open it. */
+  taskOf: (id: string) => Assignment | undefined;
+  /** What to say for a shared task that can't be shown. */
+  missingTask: string;
+  openTask: (task: Assignment) => void;
+}
+
+const sameItem = (a: TodayItem, b: TodayItem) => a.kind === b.kind && a.id === b.id;
+
+export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
+  const { items, failed, save } = today;
+  const { projects } = useProjects();
+  const [added, setAdded] = useState<string>();
+  const open = items.filter((item) => !item.done);
+  return (
+    <OverviewSection title="Today" testId="today" detail={open.length > 0 ? `${open.length} open` : undefined}>
+      {failed && (
+        <OverviewError testId="my-work-retry" retry={() => save(items)}>
+          Couldn’t save Today to this device.
+        </OverviewError>
+      )}
+      {items.length === 0 && <OverviewNote>Nothing planned for today.</OverviewNote>}
+      <OverviewList
+        label="Today"
+        testId="today"
+        items={[...open, ...items.filter((item) => item.done)]}
+        unfoldOn={added}
+      >
+        {(item) => (
+          <TodayRow
+            key={`${item.kind}:${item.id}`}
+            item={item}
+            projects={projects}
+            task={item.kind === 'assignment' ? taskOf(item.id) : undefined}
+            missingTask={missingTask}
+            openTask={openTask}
+            update={(next) => save(items.map((entry) => (sameItem(entry, item) ? next : entry)))}
+            remove={() => save(items.filter((entry) => !sameItem(entry, item)))}
+          />
+        )}
+      </OverviewList>
+      <PersonalItemForm
+        projects={projects}
+        save={(item) => {
+          save([...items, item]);
+          setAdded(item.id);
+        }}
+      />
+    </OverviewSection>
+  );
+}

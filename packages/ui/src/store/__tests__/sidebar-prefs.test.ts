@@ -23,11 +23,13 @@ beforeEach(() => {
 });
 
 it.each([
-  ['a filter hides the projects it left out', '["a"]', ['b', 'c']],
-  ['no filter hides nothing', null, []],
-  ['a filter naming only removed projects hides nothing', '["gone"]', []],
-])('%s', async (_, filter, expected) => {
-  if (filter) localStorage.setItem('mf:filterProjectIds::local', filter);
+  ['a filter hides the projects it left out', { 'mf:filterProjectIds::local': '["a"]' }, ['b', 'c']],
+  ['a filter from before several could be picked does too', { 'mf:filterProjectId::local': 'a' }, ['b', 'c']],
+  ['no filter hides nothing', {}, []],
+  ['an unreadable filter hides nothing', { 'mf:filterProjectIds::local': '[' }, []],
+  ['a filter naming only removed projects hides nothing', { 'mf:filterProjectIds::local': '["gone"]' }, []],
+])('%s', async (_, stored, expected) => {
+  for (const [key, filter] of Object.entries(stored)) localStorage.setItem(key, filter);
   await list('local', 'a', 'b', 'c');
   expect(hidden()).toEqual(expected);
 });

@@ -20,6 +20,7 @@ import { refreshCloud } from '../../cloud/workspace';
 import { resolveDefaultAdapterId } from '../../sessions/new-thread/default-adapter';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { refreshBots, useOpenBot } from '../bot-directory';
+import { useHoldCoordinator } from '../coordinator-sync';
 import { coordinatorSlot, unpinConversation, type Origin } from '../placement/placement-store';
 import { workerApi } from '../placement/worker-client';
 import { Failure } from './Failure';
@@ -60,6 +61,7 @@ function useReplacement({ coordinator, origin, access, close }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const publish = usePublish(access);
+  useHoldCoordinator(access?.project.id);
   async function replace() {
     const next = name.trim();
     if (!next || busy) return;
