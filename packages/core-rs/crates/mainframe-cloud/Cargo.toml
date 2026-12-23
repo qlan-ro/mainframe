@@ -6,6 +6,10 @@ version.workspace = true
 publish.workspace = true
 autotests = false
 
+[features]
+# Test only: a loopback stand-in for GitHub. A release build with it does not compile.
+stub-sign-in = []
+
 [[test]]
 name = "integration"
 path = "tests/integration.rs"

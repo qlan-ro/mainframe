@@ -1,0 +1,52 @@
+# Projects live run
+
+Two people, Olivia and James, on one Mac: a real Mainframe Cloud, a daemon per worker, the desktop UI for each person and a headless browser holding each window. Every part is the real program. Only the agents, GitHub and the operator's proxy are stand-ins.
+
+## Build once
+
+```sh
+pnpm install && pnpm build:types
+cd packages/core-rs
+CARGO_BUILD_JOBS=4 cargo build -p mainframe-cloud --features stub-sign-in
+CARGO_BUILD_JOBS=4 cargo build -p mainframe-daemon
+```
+
+`stub-sign-in` lets Cloud take its identities from a loopback server. A build without debug assertions refuses to compile with it. Any later `cargo build` of `mainframe-cloud` without the feature replaces the binary, and Cloud then stops at start-up asking for a GitHub client ID.
+
+## Run
+
+```sh
+node .agents/projects-live/run.mjs up      # start everything, about 30 seconds
+node .agents/projects-live/run.mjs status
+node .agents/projects-live/run.mjs stop james-studio    # take one worker offline
+node .agents/projects-live/run.mjs start james-studio
+node .agents/projects-live/run.mjs sync    # after registering a project worker, granting access or adding a shared bot
+node .agents/projects-live/run.mjs down    # stop, keep the data
+node .agents/projects-live/run.mjs clean   # stop and delete the run directory
+```
+
+`MF_LIVE_DIR` sets the run directory (default `/tmp/mainframe-projects-live`) and `MF_LIVE_PORT` the first of about 100 ports (default 33400). Logs are in `<run>/logs`, daemon logs in `<run>/<worker>/data/logs`.
+
+| Name | What it is |
+| --- | --- |
+| `cloud` | `mainframe-cloud` with its own database |
+| `front` | Stub GitHub, and a TLS proxy for `*.workers.test` and `github.com` |
+| `olivia-mac`, `james-mac` | Each person's own daemon, the one their window opens on |
+| `james-studio` | James's second personal worker. Pair it from his window with `mainframe-daemon pair` |
+| `workspace-…`, `bot-…` | Project workspaces with a gateway, and shared bots. `sync` starts them from Cloud's records, which is the operator's job in production |
+| `ui-…`, `browser-…` | Vite and headless Chromium for each person |
+
+## Drive it
+
+Attach Playwright to a window with `chromium.connectOverCDP` and the DevTools address `status` prints. Disconnect when you finish, and the window stays as it was. The browser host keeps paired workers and the Cloud session in memory, so reloading the page loses both.
+
+To sign in, open `https://github.com/login/device` in that browser, enter the code from the app and choose a person. `POST http://127.0.0.1:<port + 2>/login/device` with `user_code` and `person=olivia` does the same.
+
+Two mock providers answer every message. **Mock CLI** replies with text. **Mock CLI B** uses the daemon's tools: the first message renders a page, the second saves an artifact draft, the third proposes a question for a bot named Reviewer.
+
+## What keeps it apart from the installed app
+
+- Every daemon has its own HOME, data directory and port. No `config.json` is copied.
+- `PATH` starts with scripts named `claude`, `codex`, `cloudflared` and so on. They refuse to run and write a line to `<run>/blocked.log`.
+- `up` refuses port 31415 and any port already in use. `down` stops only the recorded process IDs, after checking that each still belongs to the process it started.
+- The browser resolves nothing but this machine.

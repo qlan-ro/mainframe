@@ -3,6 +3,9 @@
     test,
     allow(clippy::unwrap_used, reason = "Test fixtures and assertions")
 )]
+#[cfg(all(feature = "stub-sign-in", not(debug_assertions)))]
+compile_error!("`stub-sign-in` lets anyone sign in as anyone. It never goes into a release build.");
+
 mod github;
 mod identity;
 mod sign_in;

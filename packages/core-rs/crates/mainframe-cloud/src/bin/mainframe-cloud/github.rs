@@ -14,6 +14,10 @@ pub(crate) struct Github {
 
 impl Github {
     pub fn configured() -> Result<Self, Box<dyn std::error::Error>> {
+        #[cfg(feature = "stub-sign-in")]
+        if let Ok(base) = env::var("MAINFRAME_CLOUD_STUB_GITHUB") {
+            return Self::loopback(&base, Duration::from_secs(10));
+        }
         let id = env::var("MAINFRAME_CLOUD_GITHUB_CLIENT_ID")?;
         if id.trim().is_empty() {
             return Err("Set MAINFRAME_CLOUD_GITHUB_CLIENT_ID.".into());
@@ -45,16 +49,20 @@ impl Github {
         })
     }
 
-    #[cfg(test)]
-    pub(crate) fn loopback(base: &str, timeout: Duration) -> Self {
-        assert!(base.starts_with("http://127.0.0.1:"));
+    #[cfg(any(test, feature = "stub-sign-in"))]
+    pub(crate) fn loopback(
+        base: &str,
+        timeout: Duration,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
+        if !base.starts_with("http://127.0.0.1:") {
+            return Err("A stub identity provider must be on this machine.".into());
+        }
         Self::new(
             nanoid::nanoid!(),
             base.into(),
             format!("{base}/user"),
             timeout,
         )
-        .unwrap()
     }
 
     fn post(&self, path: &str) -> RequestBuilder {

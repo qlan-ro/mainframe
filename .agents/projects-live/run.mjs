@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+/** Two people, their workers and Mainframe Cloud on this machine, all isolated. See README.md. */
+import { execFileSync } from 'node:child_process';
+import { existsSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import * as setup from './setup.mjs';
+import { sync } from './hosted.mjs';
+import { ready, recorded, running, start, stop } from './processes.mjs';
+import { writeRecordings } from './recordings.mjs';
+
+const { CLOUD_URL, MACS, PEOPLE, PORTS, RUN, TARGET } = setup;
+const local = (file) => path.join(import.meta.dirname, file);
+const nodeEnv = { PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: process.env.HOME, TMPDIR: '/tmp' };
+
+function requireBuilt() {
+  const missing = ['mainframe-cloud', 'mainframe-daemon', 'mainframe-worker-gateway'].filter(
+    (name) => !existsSync(path.join(TARGET, name)),
+  );
+  if (missing.length) throw new Error(`Build ${missing.join(', ')} first. README.md has the commands.`);
+}
+
+function certificate() {
+  if (existsSync(path.join(RUN, 'tls.crt'))) return;
+  const names = `subjectAltName=DNS:github.com,DNS:*.${setup.WORKER_DOMAIN}`;
+  const args = ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', '/CN=Mainframe test run'];
+  execFileSync('/usr/bin/openssl', [...args, '-addext', names, '-keyout', 'tls.key', '-out', 'tls.crt'], {
+    cwd: RUN,
+    stdio: 'pipe',
+  });
+}
+
+const START = {
+  front: () => start('front', process.execPath, [local('front.mjs')], { env: { ...nodeEnv, ...ours() } }),
+  cloud: () =>
+    start('cloud', path.join(TARGET, 'mainframe-cloud'), [], {
+      env: {
+        PATH: '/usr/bin:/bin',
+        MAINFRAME_CLOUD_DATABASE: path.join(RUN, 'cloud.db'),
+        MAINFRAME_CLOUD_PORT: String(PORTS.cloud),
+        MAINFRAME_CLOUD_QUEUE_PORT: String(PORTS.queue),
+        MAINFRAME_CLOUD_ORIGINS: PEOPLE.map(({ ui }) => `http://localhost:${ui}`).join(','),
+        MAINFRAME_CLOUD_STUB_GITHUB: `http://127.0.0.1:${PORTS.github}`,
+      },
+    }),
+};
+const ours = () => ({ MF_LIVE_DIR: RUN, MF_LIVE_PORT: String(PORTS.cloud) });
+
+for (const { key, person, port } of MACS)
+  START[key] = () => {
+    setup.prepareHome(key, PEOPLE.find((p) => p.key === person).name);
+    start(key, path.join(TARGET, 'mainframe-daemon'), [], { env: setup.daemonEnv(key, port) });
+  };
+for (const { key, ui } of PEOPLE) {
+  const env = {
+    ...nodeEnv,
+    ...ours(),
+    VITE_PORT: String(ui),
+    VITE_DAEMON_PORT: String(MACS.find(({ person }) => person === key).port),
+    VITE_MAINFRAME_CLOUD_URL: CLOUD_URL,
+    VITE_MAINFRAME_WORKER_DOMAIN: setup.WORKER_DOMAIN,
+  };
+  START[`ui-${key}`] = () => start(`ui-${key}`, process.execPath, [local('ui.mjs'), key], { env });
+  START[`browser-${key}`] = () => start(`browser-${key}`, process.execPath, [local('browser.mjs'), key], { env });
+}
+
+const HEALTH = {
+  front: `http://127.0.0.1:${PORTS.github}/login/device`,
+  cloud: `${CLOUD_URL}/v1/me`,
+  ...Object.fromEntries(MACS.map(({ key, port }) => [key, `http://127.0.0.1:${port}/api/adapters`])),
+  ...Object.fromEntries(PEOPLE.map(({ key, ui }) => [`ui-${key}`, `http://localhost:${ui}`])),
+  ...Object.fromEntries(
+    PEOPLE.map(({ key, browser }) => [`browser-${key}`, `http://127.0.0.1:${browser}/json/version`]),
+  ),
+};
+
+async function bringUp(names) {
+  await Promise.all(names.filter((name) => !running(name)).map((name) => START[name]()));
+  await Promise.all(names.map((name) => ready(name, HEALTH[name])));
+}
+
+async function up() {
+  if (recorded().some(({ name }) => running(name))) throw new Error('A run is already up here. `down` it first.');
+  requireBuilt();
+  const uiPorts = PEOPLE.flatMap(({ ui, browser }) => [ui, browser]);
+  await setup.requireFree([...Object.values(PORTS), ...uiPorts, ...MACS.map(({ port }) => port)]);
+  setup.prepareShared();
+  writeRecordings();
+  certificate();
+  try {
+    await bringUp(['front', 'cloud', ...MACS.map(({ key }) => key)]);
+    await bringUp(PEOPLE.map(({ key }) => `ui-${key}`));
+    await bringUp(PEOPLE.map(({ key }) => `browser-${key}`));
+    await sync();
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  status();
+}
+
+function status() {
+  for (const { name, pid } of recorded()) console.log(`${running(name) ? 'up  ' : 'DOWN'} ${name} (pid ${pid})`);
+  for (const { name, ui, browser } of PEOPLE)
+    console.log(`${name}: http://localhost:${ui}, DevTools on http://127.0.0.1:${browser}`);
+  console.log(`Run directory: ${RUN}`);
+}
+
+const [verb, ...names] = process.argv.slice(2);
+const VERBS = {
+  up,
+  status,
+  sync,
+  start: () => bringUp(names),
+  stop: async () => console.log(`Stopped ${(await stop(names)).join(', ')}`),
+  down: async () => console.log(`Stopped ${(await stop()).join(', ') || 'nothing'}`),
+  clean: async () => {
+    await stop();
+    rmSync(RUN, { recursive: true, force: true });
+  },
+};
+if (!VERBS[verb]) {
+  console.error('usage: run.mjs up | status | sync | start <name…> | stop <name…> | down | clean');
+  process.exit(64);
+}
+await VERBS[verb]();

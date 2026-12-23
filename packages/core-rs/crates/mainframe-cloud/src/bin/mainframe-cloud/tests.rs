@@ -144,7 +144,7 @@ impl Service {
         let (origin, github) = fixture(router).await;
         let exchanged = Arc::new(Notify::new());
         let provider = Observed {
-            github: github::Github::loopback(&origin, Duration::from_secs(1)),
+            github: github::Github::loopback(&origin, Duration::from_secs(1)).unwrap(),
             exchanged: exchanged.clone(),
         };
         let store = CloudStore::open(Path::new(":memory:")).unwrap();
