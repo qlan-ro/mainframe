@@ -30,19 +30,32 @@ pub(crate) async fn resolve_readable_path(base: &str, requested: &str) -> Option
         .map(|path| (path, false))
 }
 
-pub(crate) async fn missing_project_file(base: &str, requested: &str) -> bool {
-    let path = Path::new(requested);
-    let (Some(parent), Some(name)) = (path.parent().and_then(Path::to_str), path.file_name())
-    else {
-        return false;
-    };
-    let Some(directory) = resolve_and_validate_path(base, parent).await else {
-        return false;
-    };
+/// Where a file missing from the project belongs. Its folders may be missing too.
+pub(crate) async fn missing_project_file(base: &str, requested: &str) -> Option<String> {
+    let path = Path::new(base).join(requested);
+    let mut existing = path.as_path();
     // A dangling symlink is still an entry and must not disclose whether its target exists.
-    tokio::fs::symlink_metadata(Path::new(&directory).join(name))
-        .await
-        .is_err_and(|err| err.kind() == std::io::ErrorKind::NotFound)
+    while let Err(err) = tokio::fs::symlink_metadata(existing).await {
+        if err.kind() != std::io::ErrorKind::NotFound {
+            return None;
+        }
+        existing.file_name()?;
+        existing = existing.parent()?;
+    }
+    let missing = path.strip_prefix(existing).ok()?;
+    if missing.as_os_str().is_empty() {
+        return None;
+    }
+    let folder = resolve_and_validate_path(base, existing.to_str()?).await?;
+    Some(path_to_string(&Path::new(&folder).join(missing)))
+}
+
+/// The file a save writes: the one on disk, or the place of one no longer there.
+pub(crate) async fn resolve_writable_path(base: &str, requested: &str) -> Option<String> {
+    match resolve_and_validate_path(base, requested).await {
+        Some(path) => Some(path),
+        None => missing_project_file(base, requested).await,
+    }
 }
 
 async fn resolve_codex_instruction_path(

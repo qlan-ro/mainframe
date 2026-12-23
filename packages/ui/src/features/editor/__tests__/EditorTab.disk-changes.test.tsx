@@ -59,6 +59,7 @@ vi.mock('@/lib/daemon/ws-client', () => ({
   },
 }));
 
+import { getProjectFile } from '@/lib/api/files';
 import { useEditorStore } from '@/store/editor';
 import { EditorTab } from '../EditorTab';
 
@@ -111,6 +112,19 @@ describe('while the file is open', () => {
     type('mine, more');
     await agentWrites('mine');
     expect(conflict()).toBeNull();
+  });
+
+  it('says the file was deleted, keeps the unsaved edit, and a save creates it again', async () => {
+    const deleted = () => screen.queryByTestId('editor-tab-deleted-on-disk');
+    await open();
+    type('mine');
+    vi.mocked(getProjectFile).mockRejectedValueOnce(new Error('File not found'));
+    await act(async () => listeners.forEach((listener) => listener()));
+    expect(deleted()).toHaveTextContent('File deleted on disk');
+    expect([...useEditorStore.getState().buffers.values()]).toMatchObject([{ value: 'mine', dirty: true }]);
+    await save('mine');
+    expect(disk.content).toBe('mine');
+    expect(deleted()).toBeNull();
   });
 });
 

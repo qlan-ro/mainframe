@@ -22,6 +22,14 @@ pub async fn resolve_and_validate_path(base: &str, requested: &str) -> Option<St
     is_within_base(&real_base, &target).then(|| target.to_string_lossy().into_owned())
 }
 
+/// Saves a user's file, creating the folders it is missing.
+pub async fn save_file(path: &Path, contents: &[u8]) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    tokio::fs::write(path, contents).await
+}
+
 /// Creates `path` and any missing parents with mode 0700. Existing directories
 /// keep their mode; see [`restrict_to_owner`].
 pub fn create_private_dir_all(path: &Path) -> io::Result<()> {

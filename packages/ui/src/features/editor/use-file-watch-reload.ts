@@ -3,7 +3,7 @@
  * through a conflict banner to an unsaved edit of another version. An unsaved
  * edit is also checked when its file opens, for changes made in between.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { daemonWs } from '@/lib/daemon/ws-client';
@@ -19,6 +19,10 @@ export interface DiskConflict {
 export interface UseFileWatchReloadResult {
   /** Non-null when a dirty-buffer conflict is pending. */
   diskConflict: DiskConflict | null;
+  /** True from the file's deletion on disk until it is there again. */
+  deletedOnDisk: boolean;
+  /** Tells the hook that a save wrote the file. */
+  onSaved: () => void;
   /** Apply disk content and clear the conflict banner. */
   reload: () => void;
   /** Dismiss the conflict banner without applying disk content. */
@@ -53,6 +57,8 @@ export function useFileWatchReload({
   onSilentReload,
 }: UseFileWatchReloadOptions): UseFileWatchReloadResult {
   const [diskConflict, setDiskConflict] = useState<DiskConflict | null>(null);
+  const [deletedOnDisk, setDeletedOnDisk] = useState(false);
+  const onSaved = useCallback(() => setDeletedOnDisk(false), []);
 
   useEffect(() => {
     if (!enabled || !path) return;
@@ -67,6 +73,7 @@ export function useFileWatchReload({
       getProjectFile(port, projectId, path, chatId)
         .then((content) => {
           if (cancelled) return;
+          setDeletedOnDisk(false);
           const buf = buffer();
           if (buf?.dirty && buf.value !== content) {
             setDiskConflict(buf.base === content ? null : { diskContent: content });
@@ -79,6 +86,12 @@ export function useFileWatchReload({
           }
         })
         .catch((err: unknown) => {
+          if (cancelled) return;
+          if (err instanceof Error && err.message === 'File not found') {
+            setDiskConflict(null);
+            setDeletedOnDisk(true);
+            return;
+          }
           console.warn('[useFileWatchReload] failed to read the file on disk', err);
         });
     };
@@ -107,5 +120,5 @@ export function useFileWatchReload({
     setDiskConflict(null);
   };
 
-  return { diskConflict, reload, keepMine };
+  return { diskConflict, deletedOnDisk, onSaved, reload, keepMine };
 }
