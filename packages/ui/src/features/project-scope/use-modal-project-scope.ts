@@ -1,11 +1,10 @@
 /**
  * The project scope one open of a modal holds.
  *
- * Seeds from {@link seedProjectScope} and stops listening: a sidebar filter or
+ * Seeds from {@link seedProjectScope} and stops listening: a filter or
  * active-session change while the modal is open must not retarget it under the
  * user's cursor. The scope is local state — it is never written back to the
- * sidebar filter, never shared with the other modal, and never persisted, so
- * every open starts from the sidebar again.
+ * filter and never persisted, so every open starts afresh.
  *
  * The seed is computed DURING RENDER (React's documented "adjust state while
  * rendering" bailout — compare `open` to the previous render's value, and call
@@ -26,7 +25,6 @@
  * resolve out from under a choice the user already made.
  */
 import { useEffect, useRef, useState } from 'react';
-import { soleProjectId, useSessionFilters } from '@/store/session-filters';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
 import { seedProjectScope } from './seed-project-scope';
@@ -43,10 +41,8 @@ interface SeedRecord {
   against: readonly { id: string }[];
 }
 
-export function useModalProjectScope(open: boolean): ModalProjectScope {
-  // Modal seeding wants ONE unambiguous project — a multi-project sidebar scope
-  // seeds nothing and the seed chain falls through to the session's project.
-  const filterProjectId = useSessionFilters((s) => soleProjectId(s.filterProjectIds));
+/** `filterProjectId`: the one project the page behind the modal shows, or null when it shows several. */
+export function useModalProjectScope(open: boolean, filterProjectId: string | null): ModalProjectScope {
   const sessionProjectId = useActiveIdentity().projectId ?? null;
   const { projects, reloadProjects } = useProjects();
   // `reloadProjects` is a fresh function every render — a ref keeps the

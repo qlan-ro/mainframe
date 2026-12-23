@@ -32,9 +32,8 @@ import {
   type TodoStatus,
 } from '@/lib/api/todos';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import type { TodoFilters, TodoSort } from './todos-filters';
+import { NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
 
-const DEFAULT_FILTERS: TodoFilters = { types: [], priorities: [], labels: [], search: '' };
 // Newest-first on open: the highest task number leads.
 const DEFAULT_SORT: TodoSort = { key: 'number', dir: 'desc' };
 
@@ -106,7 +105,7 @@ export function useMergedTodos(projectIds: readonly string[]): TodosEntry {
 
 export const useTodosStore = create<TodosState>((set, get) => ({
   entries: {},
-  filters: DEFAULT_FILTERS,
+  filters: NO_FILTERS,
   sort: DEFAULT_SORT,
 
   load: async (port, projectId) => {
@@ -159,5 +158,5 @@ export const useTodosStore = create<TodosState>((set, get) => ({
 
   setFilters: (filters) => set({ filters }),
   setSort: (sort) => set({ sort }),
-  resetFilters: () => set({ filters: DEFAULT_FILTERS, sort: DEFAULT_SORT }),
+  resetFilters: () => set({ filters: NO_FILTERS, sort: DEFAULT_SORT }),
 }));

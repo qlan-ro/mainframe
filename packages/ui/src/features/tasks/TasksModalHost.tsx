@@ -1,15 +1,12 @@
 /**
  * TasksModalHost — single app-root host for the ONE task edit modal and the
  * QuickTaskDialog. The Kanban/List board moved to the body (`TasksSurface`,
- * D1/D7) — it is no longer a dialog this host owns, and it reads the shared
- * session scope directly rather than carrying a per-open scope of its own.
+ * D1/D7) — it is no longer a dialog this host owns.
  *
  * `TaskEditHost` resolves the shared edit modal (behind the store's `edit`
  * target) that the board, the panel card and the sidebar list all open.
  * `QuickTaskDialog` keeps its own per-open scope (`useModalProjectScope`),
- * seeded from the sidebar filter on the rising edge of ITS open — unrelated
- * to D7's shared scope, since a quick-added task's project is a one-off
- * choice, not a navigation.
+ * seeded from the Tasks page's project filter while that page shows.
  *
  * Registers ⌘⇧T → openQuick(). Mounted once in AppShell's outlet block — so
  * unlike `useModalProjectScope`'s own internal instance (reloaded per hook,
@@ -21,7 +18,7 @@
  * current.
  */
 import React, { useEffect } from 'react';
-import { soleProjectId, useSessionFilters } from '@/store/session-filters';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { useProjects } from '@/features/sessions/use-projects';
 import { useModalProjectScope } from '@/features/project-scope/use-modal-project-scope';
@@ -73,8 +70,10 @@ interface Props {
 export function TasksModalHost({ port }: Props): React.ReactElement {
   const { quickOpen, openQuick, closeQuick, edit, closeEdit } = useTasksModal();
   const { projects, reloadProjects } = useProjects();
-  const filterProjectId = useSessionFilters((s) => soleProjectId(s.filterProjectIds));
-  const quick = useModalProjectScope(quickOpen);
+  const onTasks = useUiPrefs((s) => s.sidebarView === 'tasks');
+  const shown = useTodosStore((s) => s.filters.projects);
+  const filterProjectId = onTasks && shown.length === 1 ? (shown[0] ?? null) : null;
+  const quick = useModalProjectScope(quickOpen, filterProjectId);
 
   // Rising edge of the quick dialog — this instance's own list, not the scope
   // hook's internal one, is what `known()`/the pick list below read.

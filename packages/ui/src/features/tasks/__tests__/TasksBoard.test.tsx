@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { Todo } from '@/lib/api/todos';
@@ -10,13 +10,15 @@ const mockMove = vi.fn();
 const mockLoad = vi.fn();
 let mockTodos: Todo[] = [];
 let mockLoading = false;
+let mockError: string | null = null;
+let mockFilters: TodoFilters;
 
 vi.mock('../use-todos-store', () => ({
   useTodosStore: vi.fn((selector?: (s: unknown) => unknown) => {
     const state = {
       entries: {},
       load: mockLoad,
-      filters: { types: [], priorities: [], labels: [], search: '' },
+      filters: mockFilters,
       sort: { key: 'priority', dir: 'asc' },
       move: mockMove,
       remove: mockRemove,
@@ -25,7 +27,7 @@ vi.mock('../use-todos-store', () => ({
     };
     return selector ? selector(state) : state;
   }),
-  useMergedTodos: () => ({ todos: mockTodos, loading: mockLoading, error: null }),
+  useMergedTodos: () => ({ todos: mockTodos, loading: mockLoading, error: mockError }),
   selectProjectTodos: () => () => ({ todos: [], loading: false, error: null }),
 }));
 
@@ -42,7 +44,27 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: null }),
 }));
 
+vi.mock('../../cloud/workspace', async (original) => ({
+  ...(await original<typeof import('../../cloud/workspace')>()),
+  useSharedWork: () => shared.work,
+  refreshCloud: shared.refresh,
+}));
+vi.mock('../../projects/page/shared-library', () => ({
+  useSharedLibraries: () => ({
+    libraries: [{ project: ownerProject, members: [jamesMember, oliviaMember], artifacts: [], reviews: [] }],
+  }),
+}));
+const shared = vi.hoisted(() => ({ work: null as object | null, refresh: vi.fn() }));
+
 import { TasksBoard } from '../TasksBoard';
+import { NO_FILTERS, type TodoFilters } from '../todos-filters';
+import {
+  createMockCloudApi,
+  jamesMember,
+  oliviaMember,
+  ownerProject,
+  sampleIssue,
+} from '../../cloud-team/__tests__/fixtures';
 
 function makeTodo(id: string, number: number, project_id: string): Todo {
   return {
@@ -79,6 +101,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockTodos = [];
   mockLoading = false;
+  mockError = null;
+  mockFilters = NO_FILTERS;
+  shared.work = null;
 });
 
 describe('TasksBoard — header and loading', () => {
@@ -111,9 +136,10 @@ describe('TasksBoard — header and loading', () => {
 });
 
 describe('TasksBoard — project scope', () => {
-  it('a single project shows the GitHub control and no card avatars', () => {
-    mockTodos = [TODO_A];
-    renderBoard(['proj-1']);
+  it('one filtered project shows the GitHub control and no card avatars', () => {
+    mockTodos = [TODO_A, TODO_B];
+    mockFilters = { ...NO_FILTERS, projects: ['proj-1'] };
+    renderBoard(['proj-1', 'proj-2']);
     expect(screen.getByTestId('tasks-github-link')).toBeInTheDocument();
     expect(screen.queryByTestId('tasks-card-project-1')).toBeNull();
   });
@@ -146,16 +172,30 @@ describe('TasksBoard — drag and drop', () => {
     expect(column.className).not.toContain('ring-primary');
 
     fireEvent.dragOver(column);
-    fireEvent.drop(column, { dataTransfer: { getData: () => '2' } });
+    fireEvent.drop(column, { dataTransfer: { getData: (type: string) => (type === 'todo-id' ? 'todo-b' : '') } });
     expect(column.className).not.toContain('ring-primary');
     expect(mockMove).toHaveBeenCalledExactlyOnceWith(31415, 'todo-b', 'in_progress', 'proj-2');
   });
 
-  it('writes the todo number on dragstart and dims the card until dragend, without setDragImage', () => {
+  it('moves the card that was dragged when two projects have a task with the same number', () => {
+    cleanup();
+    mockTodos = [TODO_A, makeTodo('twin', 1, 'proj-2')];
+    renderBoard(['proj-1', 'proj-2']);
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      setData: (type: string, value: string) => void data.set(type, value),
+      getData: (type: string) => data.get(type) ?? '',
+    };
+    fireEvent.dragStart(screen.getAllByTestId('tasks-card-1')[1]!, { dataTransfer });
+    fireEvent.drop(screen.getByTestId('tasks-column-done'), { dataTransfer });
+    expect(mockMove).toHaveBeenCalledExactlyOnceWith(31415, 'twin', 'done', 'proj-2');
+  });
+
+  it('names the dragged task on dragstart and dims the card until dragend, without setDragImage', () => {
     const card = screen.getByTestId('tasks-card-2');
     const dataTransfer = { setData: vi.fn() };
     fireEvent.dragStart(card, { dataTransfer });
-    expect(dataTransfer.setData).toHaveBeenCalledWith('todo-number', '2');
+    expect(dataTransfer.setData).toHaveBeenCalledWith('todo-id', 'todo-b');
     expect(card.className).toContain('opacity-50');
 
     fireEvent.dragEnd(card);
@@ -180,5 +220,63 @@ describe('TasksBoard — drag and drop', () => {
     const inner = wrapper.firstElementChild as HTMLElement;
     expect(inner).not.toBe(card);
     expect(inner.style.transform).toBe('rotate(-2deg)');
+  });
+});
+
+describe('TasksBoard — project filter and shared tasks', () => {
+  function share() {
+    const updateIssue = vi.fn().mockResolvedValue(sampleIssue);
+    const signal = new AbortController().signal;
+    const account = { api: createMockCloudApi({ updateIssue }), profile: jamesMember, signal, transport: vi.fn() };
+    shared.work = { account, failed: false, snapshot: { projects: [ownerProject], issues: [sampleIssue] } };
+    return updateIssue;
+  }
+
+  it('lists shared tasks with their assignee, opens them, and moves one with its revision', async () => {
+    const updateIssue = share();
+    mockTodos = [TODO_A];
+    renderBoard(['proj-1']);
+    const card = within(screen.getByTestId('tasks-column-open')).getByRole('button', { name: /Finalize launch brief/ });
+    expect(card).toHaveTextContent('Olivia');
+    expect(screen.getByText('2 active · 0 done')).toBeVisible();
+
+    fireEvent.drop(screen.getByTestId('tasks-column-done'), { dataTransfer: { getData: () => sampleIssue.id } });
+    await waitFor(() => expect(shared.refresh).toHaveBeenCalled());
+    expect(updateIssue).toHaveBeenCalledExactlyOnceWith(ownerProject.id, sampleIssue.id, {
+      status: 'done',
+      revision: sampleIssue.revision,
+    });
+
+    await userEvent.click(card);
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Finalize launch brief');
+  });
+
+  it.each<[string, Partial<TodoFilters>, string[]]>([
+    ['one project of this worker', { projects: ['proj-2'] }, ['todo-b']],
+    ['a shared project', { projects: [ownerProject.id] }, [sampleIssue.title]],
+    ['a project that has gone', { projects: ['gone'] }, [sampleIssue.title, 'todo-a', 'todo-b']],
+    ['a type, which shared tasks do not have', { types: ['feature'] }, ['todo-a', 'todo-b']],
+  ])('narrows to %s', (_, filters, titles) => {
+    share();
+    mockTodos = [TODO_A, TODO_B];
+    mockFilters = { ...NO_FILTERS, ...filters };
+    renderBoard(['proj-1', 'proj-2']);
+    const column = screen.getByTestId('tasks-column-open');
+    const shown = [sampleIssue.title, 'todo-a', 'todo-b'].filter((title) => within(column).queryByText(title));
+    expect(shown).toEqual(titles);
+  });
+
+  it('says that tasks are missing, keeps the ones it has, and loads them again', async () => {
+    mockTodos = [TODO_A];
+    mockError = 'offline';
+    renderBoard(['proj-1', 'proj-2']);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load every task.');
+    expect(screen.getByTestId('tasks-card-1')).toBeVisible();
+    mockLoad.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(mockLoad.mock.calls).toEqual([
+      [31415, 'proj-1'],
+      [31415, 'proj-2'],
+    ]);
   });
 });

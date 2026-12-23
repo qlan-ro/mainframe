@@ -37,7 +37,8 @@ import { TasksModalHost } from '../TasksModalHost';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
 import { useTasksModal } from '../use-tasks-modal';
 import { useTodosStore } from '../use-todos-store';
-import { useSessionFilters } from '@/store/session-filters';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { NO_FILTERS } from '../todos-filters';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import * as todosApi from '@/lib/api/todos';
 
@@ -58,7 +59,8 @@ function Harness() {
   return <TasksModalHost port={PORT} />;
 }
 
-const setFilter = (ids: string[]) => act(() => useSessionFilters.setState({ filterProjectIds: new Set(ids) }));
+const setFilter = (projects: string[]) => act(() => useTodosStore.setState({ filters: { ...NO_FILTERS, projects } }));
+const showPage = (sidebarView: 'tasks' | 'chats') => act(() => useUiPrefs.setState({ sidebarView }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -68,8 +70,8 @@ beforeEach(() => {
   localStorage.clear();
   act(() => {
     useTasksModal.setState({ quickOpen: false });
-    useSessionFilters.setState({ filterProjectIds: new Set() });
-    useTodosStore.setState({ entries: {} });
+    useTodosStore.setState({ entries: {}, filters: NO_FILTERS });
+    useUiPrefs.setState({ sidebarView: 'tasks' });
   });
 });
 
@@ -87,7 +89,7 @@ describe('TasksModalHost — quick-add', () => {
     expect(RELOAD_PROJECTS).toHaveBeenCalled();
   });
 
-  it('scopes to the sidebar filter and re-seeds from it on each open', async () => {
+  it('scopes to the project the Tasks page shows and re-seeds from it on each open', async () => {
     setFilter(['proj-2']);
     render(<Harness />);
     pressQuickAdd();
@@ -98,6 +100,17 @@ describe('TasksModalHost — quick-add', () => {
     setFilter(['proj-1']);
     pressQuickAdd();
     await waitFor(() => expect(screen.getByTestId('tasks-quick-project')).toHaveTextContent('Mainframe'));
+  });
+
+  it.each([
+    ['the page shows several projects', 'tasks', ['proj-1', 'proj-2']],
+    ['another page is open', 'chats', ['proj-2']],
+  ] as const)('uses the session’s project when %s', async (_, view, filter) => {
+    showPage(view);
+    setFilter([...filter]);
+    render(<Harness />);
+    pressQuickAdd();
+    expect(await screen.findByTestId('tasks-quick-project')).toHaveTextContent('Mainframe');
   });
 
   it('offers the pick list instead of a dead click when no project resolves', async () => {

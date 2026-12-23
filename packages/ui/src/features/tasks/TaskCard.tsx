@@ -1,7 +1,7 @@
 /**
  * TaskCard — kanban board card for a single Todo.
  *
- * Draggable: writes todo.number to dataTransfer as 'todo-number'.
+ * Draggable: writes todo.id to dataTransfer as 'todo-id' (numbers repeat across projects).
  * Hover actions: Start session (open/in_progress only), Edit, Delete.
  * Memoized with React.memo.
  *
@@ -15,26 +15,12 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { Hint } from '@/components/ui/hint';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { Todo } from '@/lib/api/todos';
+import { relativeTime } from './relative-time';
 import { typeTint, priorityTint, priorityDotClass } from './task-palettes';
 import { TaskProjectBadge } from './TaskProjectBadge';
 import { PairGlyph } from './github/PairGlyph';
 import { UnlinkPairButton } from './github/UnlinkPairButton';
 import { useGitHubSyncStore } from './github/use-github-sync-store';
-
-/** Returns a short human-readable "ago" string for an ISO date string. */
-function relativeTime(iso: string): string {
-  try {
-    const diffMs = Date.now() - new Date(iso).getTime();
-    const days = Math.round(diffMs / 86_400_000);
-    if (days <= 0) return 'today';
-    if (days === 1) return 'yesterday';
-    if (days < 7) return `${days}d ago`;
-    if (days < 28) return `${Math.round(days / 7)}w ago`;
-    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  } catch {
-    return '';
-  }
-}
 
 interface Props {
   todo: Todo;
@@ -59,7 +45,7 @@ export const TaskCard = React.memo(function TaskCard({
   const linked = useGitHubSyncStore((s) => s.link !== null);
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>) => {
-    e.dataTransfer.setData('todo-number', String(todo.number));
+    e.dataTransfer.setData('todo-id', todo.id);
 
     // The browser's default drag ghost is a static snapshot taken at dragstart,
     // before React repaints — so `isDragging`'s opacity-50 below never reaches

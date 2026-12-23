@@ -92,16 +92,14 @@ beforeEach(() => {
   useTodosStore.setState({ entries: {} });
 });
 
-describe('TasksSidebarList — empty scope', () => {
-  it('shows the scope strip, loads every project and merges their rows with avatars', async () => {
+describe('TasksSidebarList — several projects', () => {
+  it('loads every project, whatever the sidebar shows, and merges their rows with avatars', async () => {
     vi.mocked(todosApi.listTodos).mockImplementation((_port, projectId) =>
       Promise.resolve([
         makeTodo({ id: `t-${projectId}`, number: projectId === 'proj-1' ? 1 : 2, project_id: projectId }),
       ]),
     );
     render_();
-    expect(screen.getByTestId('sessions-scope-strip')).toBeInTheDocument();
-    expect(screen.queryByTestId('tasks-sidebar-project-pick')).toBeNull();
 
     await screen.findByTestId('tasks-sidebar-row-1');
     expect(todosApi.listTodos).toHaveBeenCalledWith(31415, 'proj-1');
@@ -111,16 +109,16 @@ describe('TasksSidebarList — empty scope', () => {
     expect(screen.getByTestId('tasks-sidebar-row-project-2')).toBeInTheDocument();
   });
 
-  it('"New task" opens the create form, defaulted to the first scoped project', () => {
+  it('"New task" opens the create form, defaulted to the first project', () => {
     render_();
     fireEvent.click(screen.getByTestId('tasks-sidebar-new'));
     expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: null });
   });
 });
 
-describe('TasksSidebarList — a sole scoped project', () => {
+describe('TasksSidebarList — a sole project', () => {
   beforeEach(() => {
-    useSessionFilters.setState({ filterProjectIds: new Set(['proj-1']) });
+    mockProjects = [{ id: 'proj-1', name: 'Mainframe' }];
   });
 
   it('loads only that project and groups rows, with Done collapsed and no avatars', async () => {

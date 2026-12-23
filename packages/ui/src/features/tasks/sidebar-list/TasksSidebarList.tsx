@@ -1,14 +1,7 @@
 /**
- * TasksSidebarList — the sidebar's Tasks view (the nav rail's second list).
- * Header: "Tasks", the shared scope strip (D7), and the "New task" action
- * row (same shape as Chats' "New session" row — one click opens the create
- * form; there is no inline quick-add input any more, 2026-10 redesign). The
- * projects are the session scope's project SET (multi-project, same scope
- * semantics as Chats/Automations; `useTasksProjects`, shared with the body's
- * `TasksSurface`) — an empty or multi-project scope merges every project's
- * todos, there is no pick-list fallback any more. Groups: In progress /
- * Open / Done (Done collapsed). A row opens the shared edit modal, Start
- * opens a session, both scoped to the ROW's own project.
+ * TasksSidebarList — the sidebar's Tasks view: "New task", then this person's
+ * own tasks of every project in three groups, Done collapsed. A row opens the
+ * shared edit modal and Start opens a session, both in the row's own project.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight, ListPlus, Plus } from 'lucide-react';
@@ -19,7 +12,6 @@ import type { Todo } from '@/lib/api/todos';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useProjects } from '@/features/sessions/use-projects';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
-import { SidebarScopeStrip } from '@/features/sessions/SidebarScopeStrip';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { useStartTodoSession } from '../use-start-todo-session';
 import { useTasksModal } from '../use-tasks-modal';
@@ -37,7 +29,7 @@ const GROUPS: { status: Todo['status']; label: string; collapsedByDefault: boole
 
 /** The "New task" row under the header — ONE CLICK, always; mirrors Chats'
  *  "New session" row (SessionSidebar.tsx) exactly. Opens the shared create
- *  form, seeded with the scope's default project. */
+ *  form, seeded with the default project. */
 function NewTaskRow({ projectIds }: { projectIds: string[] }) {
   const activeProjectId = useActiveIdentity().projectId ?? null;
   const openEdit = useTasksModal((s) => s.openEdit);
@@ -51,8 +43,7 @@ function NewTaskRow({ projectIds }: { projectIds: string[] }) {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        {/* `pl-1`: lines up with "Tasks" and the scope avatars, same as
-            Chats' "New session" row. */}
+        {/* `pl-1`: lines up with "Tasks", same as Chats' "New session" row. */}
         <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={handleClick}>
           <ListPlus />
           <span className="min-w-0 flex-1 truncate">New task</span>
@@ -169,7 +160,6 @@ export function TasksSidebarList() {
           <span className="text-base font-semibold">Tasks</span>
         </div>
         {projectIds.length > 0 && <NewTaskRow projectIds={projectIds} />}
-        <SidebarScopeStrip />
       </SidebarHeader>
       <SidebarScrollRegion>
         <div className="px-2">
