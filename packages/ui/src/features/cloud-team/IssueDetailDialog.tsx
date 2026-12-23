@@ -56,9 +56,9 @@ export function IssueDetailDialog({
         onInteractOutside={keepOpen}
       >
         <DialogHeader className="pr-8">
-          <DialogTitle className="wrap-anywhere">{issue ? issue.title : 'Task'}</DialogTitle>
-          <DialogDescription>
-            {issue ? `Created by ${memberNameByMembership(members, issue.authorId)}` : 'Shared task'}
+          <DialogTitle>Shared task</DialogTitle>
+          <DialogDescription className="wrap-anywhere">
+            {issue ? `Created by ${memberNameByMembership(members, issue.authorId)}` : `In ${project.name}`}
           </DialogDescription>
         </DialogHeader>
         <CloudAway />

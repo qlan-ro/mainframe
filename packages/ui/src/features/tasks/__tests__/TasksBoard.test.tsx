@@ -288,7 +288,8 @@ describe('TasksBoard — project filter and shared tasks', () => {
     });
 
     await userEvent.click(card);
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Finalize launch brief');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue('Finalize launch brief');
   });
 
   it.each<[string, Partial<TodoFilters>, string[]]>([
