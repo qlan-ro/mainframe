@@ -12,9 +12,10 @@
  */
 import { useEffect, useState } from 'react';
 import { Paperclip, Plus, X } from 'lucide-react';
+import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import { useTodosStore, selectProjectTodos } from '@/features/tasks/use-todos-store';
+import { useTodosStore, selectProjectTodos, type TodosEntry } from '@/features/tasks/use-todos-store';
 import { useTasksModal } from '@/features/tasks/use-tasks-modal';
 import { useQuickAddTodo } from '@/features/tasks/use-quick-add-todo';
 import { newestFirst } from '@/features/tasks/todos-filters';
@@ -91,20 +92,37 @@ function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
   );
 }
 
+function LoadStatus({ entry, empty, onRetry }: { entry: TodosEntry; empty: boolean; onRetry: () => void }) {
+  if (entry.error !== null) {
+    return (
+      <div className="px-4 py-1">
+        <LoadError message="Couldn’t load tasks." onRetry={onRetry} testId="session-panel-tasks-retry" />
+      </div>
+    );
+  }
+  if (!empty) return null;
+  if (entry.loaded) return <PanelEmpty data-testid="session-panel-tasks-empty">No open project tasks</PanelEmpty>;
+  return (
+    <PanelEmpty data-testid="session-panel-tasks-loading">
+      <LoadingLine label="Loading tasks…" />
+    </PanelEmpty>
+  );
+}
+
 export function TasksSection() {
   const { projectId } = useActiveIdentity();
   const port = useDaemonPort();
   const load = useTodosStore((s) => s.load);
   // The card follows the active session while the Kanban modal follows its own
   // scope, so it reads its project's bucket rather than a shared list.
-  const { todos } = useTodosStore(selectProjectTodos(projectId ?? null));
+  const entry = useTodosStore(selectProjectTodos(projectId ?? null));
   const openEdit = useTasksModal((s) => s.openEdit);
 
   useEffect(() => {
     if (projectId != null) void load(port, projectId);
   }, [port, projectId, load]);
 
-  const active = newestFirst(todos.filter((t) => t.status !== 'done'));
+  const active = newestFirst(entry.todos.filter((t) => t.status !== 'done'));
   const [expandedIn, setExpandedIn] = useState<string>();
   const all = projectId != null && expandedIn === projectId;
 
@@ -115,9 +133,7 @@ export function TasksSection() {
       ) : (
         <>
           <QuickAddRow port={port} projectId={projectId} />
-          {active.length === 0 && (
-            <PanelEmpty data-testid="session-panel-tasks-empty">No open project tasks</PanelEmpty>
-          )}
+          <LoadStatus entry={entry} empty={active.length === 0} onRetry={() => void load(port, projectId)} />
           {(all ? active : active.slice(0, TASKS_SHOWN)).map((todo) => (
             <PanelRow
               key={todo.id}

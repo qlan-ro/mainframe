@@ -25,7 +25,7 @@ import { CommandItem, CommandShortcut } from '@/components/ui/command';
 import { fileIconFor } from '@/lib/editor/file-types';
 import type { RowType, SpotlightRow } from '@/features/palette/use-spotlight-results';
 
-const ICONS: Record<RowType, ComponentType<{ className?: string; fill?: string }>> = {
+const ICONS: Record<RowType, ComponentType<{ className?: string }>> = {
   session: MessageSquareIcon,
   project: FolderIcon,
   bot: BotIcon,
@@ -36,7 +36,7 @@ const ICONS: Record<RowType, ComponentType<{ className?: string; fill?: string }
 };
 
 /** Per-command glyph, keyed by the stable palette-commands.ts id. */
-const COMMAND_ICONS: Record<string, ComponentType<{ className?: string; fill?: string }>> = {
+const COMMAND_ICONS: Record<string, ComponentType<{ className?: string }>> = {
   'open-file': FolderOpenIcon,
   review: GitCompareIcon,
   settings: SettingsIcon,
@@ -46,17 +46,10 @@ const COMMAND_ICONS: Record<string, ComponentType<{ className?: string; fill?: s
 
 const CODE_ROWS = new Set<RowType>(['file', 'symbol', 'change']);
 
-/** Command ids whose glyph renders SOLID (design spec: play.fill for the workspace). */
-const SOLID_COMMAND_ICONS = new Set(['workspace']);
-
-function rowIcon(row: SpotlightRow): ComponentType<{ className?: string; fill?: string }> {
+function rowIcon(row: SpotlightRow): ComponentType<{ className?: string }> {
   if (row.type === 'command') return COMMAND_ICONS[row.id] ?? ICONS.command;
   if (row.type === 'file') return fileIconFor(row.title);
   return ICONS[row.type];
-}
-
-function rowIconFill(row: SpotlightRow): string {
-  return row.type === 'command' && SOLID_COMMAND_ICONS.has(row.id) ? 'currentColor' : 'none';
 }
 
 export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelect: (row: SpotlightRow) => void }) {
@@ -65,7 +58,7 @@ export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelec
 
   return (
     <CommandItem value={row.id} data-testid={row.testid} onSelect={() => onSelect(row)}>
-      <Icon className="size-3.5 text-muted-foreground" fill={rowIconFill(row)} />
+      <Icon className="size-3.5 text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col justify-center">
         <span className={`truncate ${mono ? 'font-mono' : ''}`}>{row.title}</span>
         {row.sub && <span className="truncate text-xs text-muted-foreground">{row.sub}</span>}

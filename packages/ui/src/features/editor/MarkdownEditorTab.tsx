@@ -13,6 +13,7 @@ import { useFileTabNotes } from './inline-comments/use-file-notes';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
 import { Segmented } from '@/features/viewers/Segmented';
+import { SaveStatusChip } from './SaveStatusChip';
 import { splitMarkdownStatus } from '@/features/viewers/viewer-status';
 
 type Mode = 'edit' | 'preview';
@@ -23,6 +24,8 @@ interface MarkdownEditorTabProps {
   onChange: (value: string) => void;
   onSave?: (value: string) => void;
   readOnly?: boolean;
+  /** The buffer has edits that are not saved. */
+  dirty?: boolean;
 }
 
 /** Count words in markdown source (split on whitespace, filter empty). */
@@ -35,7 +38,31 @@ function countLines(text: string): number {
   return text.split('\n').length;
 }
 
-export function MarkdownEditorTab({ value, path, onChange, onSave, readOnly = false }: MarkdownEditorTabProps) {
+/** In the shell's header row, not a separate sub-bar. */
+function HeaderActions({ mode, onMode, dirty }: { mode: Mode; onMode: (mode: Mode) => void; dirty: boolean }) {
+  return (
+    <>
+      <SaveStatusChip dirty={dirty} />
+      <Segmented
+        value={mode}
+        onChange={(id) => onMode(id as Mode)}
+        options={[
+          { id: 'preview', label: 'Preview', testId: 'markdown-mode-preview' },
+          { id: 'edit', label: 'Source', testId: 'markdown-mode-edit' },
+        ]}
+      />
+    </>
+  );
+}
+
+export function MarkdownEditorTab({
+  value,
+  path,
+  onChange,
+  onSave,
+  readOnly = false,
+  dirty = false,
+}: MarkdownEditorTabProps) {
   // Markdown opens rendered (Preview) by default — like the other special viewers
   // (svg/csv/image/pdf). Switch to Source to edit.
   const [mode, setMode] = useState<Mode>('preview');
@@ -43,21 +70,13 @@ export function MarkdownEditorTab({ value, path, onChange, onSave, readOnly = fa
 
   const { left: status, right: statusRight } = splitMarkdownStatus(countWords(value), countLines(value));
 
-  // Toggle segment control — passed into ViewerShell's actions slot so it lives
-  // in the header row, not as a separate sub-bar.
-  const toggle = (
-    <Segmented
-      value={mode}
-      onChange={(id) => setMode(id as Mode)}
-      options={[
-        { id: 'preview', label: 'Preview', testId: 'markdown-mode-preview' },
-        { id: 'edit', label: 'Source', testId: 'markdown-mode-edit' },
-      ]}
-    />
-  );
-
   return (
-    <ViewerShell path={path} status={status} statusRight={statusRight} actions={toggle}>
+    <ViewerShell
+      path={path}
+      status={status}
+      statusRight={statusRight}
+      actions={<HeaderActions mode={mode} onMode={setMode} dirty={dirty} />}
+    >
       <div className="flex min-h-0 flex-1 flex-col">
         {submitBar}
         <div className="min-h-0 flex-1">

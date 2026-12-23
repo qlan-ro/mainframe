@@ -12,7 +12,8 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { FileText } from 'lucide-react';
 import { Hint } from '@/components/ui/hint';
-import { useSessionContext } from '@/features/sessions/use-session-context';
+import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
+import { useSessionContext, type SessionContextState } from '@/features/sessions/use-session-context';
 import { useSetupAdvisor } from '@/features/setup-advisor/use-setup-advisor';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { ContextFileItem } from './ContextFileItem';
@@ -22,8 +23,12 @@ import { formatTokens } from './context-tokens';
 import { PanelAttachmentsGrid } from './PanelAttachmentsGrid';
 import { PanelEmpty, PanelRow, PanelSection, ShowAllRow } from './PanelSection';
 
-type SessionContextValue = ReturnType<typeof useSessionContext>;
-const PanelContext = createContext<SessionContextValue>({ context: null, chatId: undefined });
+const PanelContext = createContext<SessionContextState>({
+  context: null,
+  chatId: undefined,
+  failed: false,
+  retry: () => {},
+});
 
 export function SessionContextProvider({ children }: { children: ReactNode }) {
   return <PanelContext.Provider value={useSessionContext()}>{children}</PanelContext.Provider>;
@@ -86,6 +91,25 @@ export function MentionsSection() {
   );
 }
 
+function NoSkills() {
+  const { context, chatId, failed, retry } = useContext(PanelContext);
+  if (context === null && failed) {
+    return (
+      <div className="px-4 py-1">
+        <LoadError message="Couldn’t load skills." onRetry={retry} testId="session-panel-skills-retry" />
+      </div>
+    );
+  }
+  if (context === null && chatId) {
+    return (
+      <PanelEmpty data-testid="session-panel-skills-loading">
+        <LoadingLine label="Loading skills…" />
+      </PanelEmpty>
+    );
+  }
+  return <PanelEmpty data-testid="session-panel-skills-empty">No skills used</PanelEmpty>;
+}
+
 export function SkillsSection() {
   const skillFiles = useContext(PanelContext).context?.skillFiles ?? [];
   const openSheet = useSetupAdvisor((s) => s.openSheet);
@@ -106,7 +130,7 @@ export function SkillsSection() {
       }
     >
       {skillFiles.length === 0 ? (
-        <PanelEmpty data-testid="session-panel-skills-empty">No skills used</PanelEmpty>
+        <NoSkills />
       ) : (
         skillFiles.map((f) => (
           <ContextFileItem

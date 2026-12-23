@@ -42,6 +42,8 @@ export interface TodosEntry {
   todos: Todo[];
   loading: boolean;
   error: string | null;
+  /** A load has succeeded, so an empty list means no tasks. */
+  loaded?: boolean;
 }
 
 // One shared instance for every unloaded project: a fresh object per read would
@@ -120,7 +122,7 @@ export const useTodosStore = create<TodosState>((set, get) => ({
       const todos = await listTodos(port, projectId);
       // Drop stale result if a newer load for this bucket has started.
       if (seq !== _loadSeq.get(key)) return;
-      patch({ todos, loading: false, error: null });
+      patch({ todos, loading: false, error: null, loaded: true });
     } catch (err) {
       if (seq !== _loadSeq.get(key)) return;
       patch({

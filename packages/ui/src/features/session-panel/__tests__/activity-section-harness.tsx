@@ -9,6 +9,9 @@ const state = vi.hoisted(() => ({
   entries: [] as ActivityEntry[],
   adapterId: 'claude' as string | undefined,
   chatId: 'chat-1',
+  known: true,
+  loadError: null as string | null,
+  retry: vi.fn(),
   history: undefined as { hasMore: boolean; loading: boolean } | undefined,
   run: undefined as ClaudeWorkflowRun | undefined,
   loadEarlier: vi.fn(),
@@ -33,7 +36,9 @@ vi.mock('../use-activity-entries', () => ({
     chatId: state.chatId,
     adapterId: state.adapterId,
     now: 600_000,
-    loadError: null,
+    known: state.known,
+    loadError: state.loadError,
+    retry: state.retry,
   }),
 }));
 vi.mock('../activity-source', () => ({
@@ -100,7 +105,14 @@ export const floats = () => usePanelControl.getState().overlayOpen.main;
 beforeEach(async () => {
   resetStops();
   vi.resetAllMocks();
-  Object.assign(state, { adapterId: 'claude', chatId: 'chat-1', history: undefined, run: undefined });
+  Object.assign(state, {
+    adapterId: 'claude',
+    chatId: 'chat-1',
+    history: undefined,
+    run: undefined,
+    known: true,
+    loadError: null,
+  });
   state.jump.mockImplementation(async (_chatId: string, _source: unknown, onLocated: () => void) => {
     onLocated();
     return 'shown';

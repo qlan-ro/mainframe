@@ -158,3 +158,11 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
     ]);
   });
 });
+
+it('shows a chip only while the file has unsaved edits', () => {
+  const tab = (dirty: boolean) => <MarkdownEditorTab value={MD} path="/notes.md" onChange={vi.fn()} dirty={dirty} />;
+  const { rerender } = render(tab(false));
+  expect(screen.queryByTestId('editor-save-status')).toBeNull();
+  rerender(tab(true));
+  expect(screen.getByTestId('editor-save-status')).toHaveTextContent('unsaved');
+});

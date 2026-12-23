@@ -47,6 +47,8 @@ interface ChangesPayload {
 
 export interface WorkingChanges extends ChangesPayload {
   loading: boolean;
+  /** The files are not known yet: no read of this scope has succeeded, and none has just failed. */
+  pending: boolean;
   error: boolean;
   refetch: () => void;
 }
@@ -130,6 +132,12 @@ async function fetchBranch(port: number, projectId: string, chatId?: string): Pr
   };
 }
 
+interface Loaded {
+  scope: ChangeScope;
+  payload: ChangesPayload;
+  answered: boolean;
+}
+
 export function useWorkingChanges({
   port,
   projectId,
@@ -141,7 +149,7 @@ export function useWorkingChanges({
 }: UseWorkingChangesOptions): WorkingChanges {
   // Tagged with the scope it was fetched for: right after a scope switch the
   // previous scope's files must not be read as the new scope's.
-  const [loaded, setLoaded] = useState<{ scope: ChangeScope; payload: ChangesPayload }>({ scope, payload: EMPTY });
+  const [loaded, setLoaded] = useState<Loaded>({ scope, payload: EMPTY, answered: false });
   const payload = loaded.scope === scope ? loaded.payload : EMPTY;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -152,11 +160,13 @@ export function useWorkingChanges({
   // Every scope reads git through the project; `session` also needs the chat.
   // Git work waits for the first paint, so it does not compete with the chat being opened.
   const painted = useAfterFirstPaint();
-  const canFetch = painted && enabled && !noProject && Boolean(projectId) && (scope !== 'session' || Boolean(chatId));
+  const wanted = enabled && !noProject && Boolean(projectId) && (scope !== 'session' || Boolean(chatId));
+  const canFetch = painted && wanted;
+  const pending = wanted && !error && !(loaded.answered && loaded.scope === scope);
 
   useEffect(() => {
     if (!canFetch) {
-      setLoaded({ scope, payload: EMPTY });
+      setLoaded({ scope, payload: EMPTY, answered: false });
       setLoading(false);
       setError(false);
       return;
@@ -173,13 +183,13 @@ export function useWorkingChanges({
     request
       .then((next) => {
         if (cancelled) return;
-        setLoaded({ scope, payload: next });
+        setLoaded({ scope, payload: next, answered: true });
         setLoading(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         console.warn('[use-working-changes] failed to load changes', scope, projectId, err);
-        setLoaded({ scope, payload: EMPTY });
+        setLoaded({ scope, payload: EMPTY, answered: false });
         setError(true);
         setLoading(false);
       });
@@ -214,5 +224,5 @@ export function useWorkingChanges({
     };
   }, [canFetch, chatId, refetch]);
 
-  return useMemo(() => ({ ...payload, loading, error, refetch }), [payload, loading, error, refetch]);
+  return useMemo(() => ({ ...payload, loading, pending, error, refetch }), [payload, loading, pending, error, refetch]);
 }
