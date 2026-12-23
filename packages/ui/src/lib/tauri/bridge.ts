@@ -17,7 +17,6 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { listen, type Event, type UnlistenFn } from '@tauri-apps/api/event';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { sendNotification, isPermissionGranted, requestPermission } from '@tauri-apps/plugin-notification';
-import { createWorkerSignIn } from './terminal';
 
 /** Tauri injects this global into its webview; absent in a plain browser. */
 const IS_TAURI = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -268,15 +267,3 @@ export async function getPlatform(): Promise<'macos' | 'windows' | 'linux' | 'br
   if (os === 'macos' || os === 'windows' || os === 'linux') return os;
   return 'browser';
 }
-
-export const personalWorkers: NonNullable<import('@qlan-ro/mainframe-types').HostBridge['personalWorkers']> = {
-  setup: (target, label) => invoke('personal_worker_setup', { target, label }),
-  list: () => invoke('personal_worker_list'),
-  reconnect: (workerId) => invoke('personal_worker_reconnect', { workerId }),
-  disconnect: (workerId) => invoke('personal_worker_disconnect', { workerId }),
-  onDisconnected: (callback) =>
-    listen<{ workerId: string }>('personal-worker:disconnected', ({ payload }) => callback(payload.workerId)),
-  providers: (workerId) => invoke('personal_worker_providers', { workerId }),
-  installProvider: (workerId, provider) => invoke('personal_worker_install_provider', { workerId, provider }),
-  signIn: (workerId, provider, opts, handlers) => createWorkerSignIn(workerId, provider, opts, handlers),
-};

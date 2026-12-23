@@ -18,8 +18,12 @@ import { setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useUnreadStore } from '@/store/unread-store';
 import { ActiveDaemonProvider, useActiveDaemon } from '../active-daemon-context';
+import { closeWorkerSetup } from '../../worker-setup/view';
+import { WorkerSetupHost } from '../../worker-setup/WorkerSetupHost';
 import { DaemonSwitcher } from '../DaemonSwitcher';
 import { daemonOrigin } from '../pair-daemon';
+
+vi.mock('@/features/sessions/new-thread/use-open-new-thread-draft', () => ({ useOpenNewThreadDraft: () => vi.fn() }));
 
 const OLD_TOKEN = 'old-token';
 const NEW_TOKEN = 'new-token';
@@ -53,6 +57,7 @@ document.elementFromPoint ??= () => null;
 let host: FakeHostBridge;
 
 beforeEach(async () => {
+  closeWorkerSetup();
   daemonWs.disconnect();
   FakeSocket.opened = [];
   localStorage.clear();
@@ -81,6 +86,7 @@ function Shell({ connection }: { connection: ConnectionState }) {
       <ConnectionStatusProvider value={{ state: connection, daemonStatus: 'ok' }}>
         <SidebarProvider key={target.id}>
           <DaemonSwitcher />
+          <WorkerSetupHost />
         </SidebarProvider>
       </ConnectionStatusProvider>
     </DaemonPortProvider>

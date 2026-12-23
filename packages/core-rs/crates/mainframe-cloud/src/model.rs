@@ -36,6 +36,7 @@ pub struct Invitation {
     pub project_id: String,
     pub project_name: String,
     pub inviter_name: String,
+    pub inviter: mainframe_branch_channel::Peer,
     pub expires_at: String,
 }
 

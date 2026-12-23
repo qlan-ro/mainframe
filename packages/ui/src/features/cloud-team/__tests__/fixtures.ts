@@ -45,9 +45,12 @@ export const pendingLink: CloudInvitation = {
   projectId: 'proj-northwind',
   projectName: 'Northwind',
   inviterName: 'James',
+  inviter: { userId: 'user-james', membershipId: 'mem-james', publicKey: 'james-key' },
   expiresAt: '2026-12-30T12:00:00Z',
 };
-export const invitationUrl = 'mainframe://invite#one-time-secret';
+/** What Cloud knows of the link. The rest of `invitationUrl` never leaves the two devices. */
+export const cloudLink = 'mainframe://invite#' + 'a'.repeat(43);
+export const invitationUrl = cloudLink + '.' + 'b'.repeat(43);
 
 export const sampleIssue: CloudIssue = {
   id: 'iss-1',

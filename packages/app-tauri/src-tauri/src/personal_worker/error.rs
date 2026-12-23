@@ -9,7 +9,7 @@ pub enum WorkerError {
     InvalidTarget,
     #[error("A worker label must be 1 to 64 printable characters.")]
     InvalidLabel,
-    #[error("This personal worker is not set up on this Mac.")]
+    #[error("This worker is not set up on this Mac.")]
     UnknownWorker,
     #[error("Personal workers over SSH need macOS or Linux.")]
     Unsupported,
@@ -25,7 +25,7 @@ pub enum WorkerError {
     RootLogin,
     #[error("The server must run Linux on x86_64 or arm64.")]
     UnsupportedHost,
-    #[error("An unfinished Mainframe release folder exists on the server. Remove ~/.mainframe-personal-worker/releases/{0} and retry.")]
+    #[error("An unfinished Mainframe {0} release folder exists on the server. Remove it from the worker’s releases folder and retry.")]
     IncompleteRelease(String),
     #[error("The server could not finish this step ({0}).")]
     Remote(String),
@@ -51,10 +51,16 @@ pub enum WorkerError {
     Storage,
     #[error("The server needs curl and a POSIX shell to run the provider's official installer.")]
     InstallerUnavailable,
-    #[error("The provider's official installer did not finish. Its log is in ~/.mainframe-personal-worker/logs on the server.")]
+    #[error("The provider's official installer did not finish. Its log is in the worker’s logs folder on the server.")]
     ProviderInstallFailed,
     #[error("Could not open a sign-in terminal for this worker.")]
     SignInUnavailable,
+    #[error(
+        "This Mainframe release has no project worker for Linux. Update Mainframe, then retry."
+    )]
+    NoGateway,
+    #[error("The project worker’s Cloud registration is missing or invalid.")]
+    InvalidWorkspace,
 }
 
 impl WorkerError {
@@ -85,6 +91,8 @@ impl WorkerError {
             Self::InstallerUnavailable => "installer-unavailable",
             Self::ProviderInstallFailed => "provider-install-failed",
             Self::SignInUnavailable => "sign-in-unavailable",
+            Self::NoGateway => "no-gateway",
+            Self::InvalidWorkspace => "invalid-workspace",
         }
     }
 }

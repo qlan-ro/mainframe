@@ -8,6 +8,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::error::WorkerError;
+use super::site::{Site, Workspace};
+use super::target::SshTarget;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -18,6 +20,26 @@ pub struct WorkerRecord {
     pub version: Option<String>,
     pub remote_port: u16,
     pub local_port: Option<u16>,
+    /// Present on a project worker; absent on the person's own worker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectWorker>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectWorker {
+    pub gateway_port: u16,
+    /// Known once Cloud has registered the worker.
+    pub workspace: Option<Workspace>,
+}
+
+impl WorkerRecord {
+    pub fn site(&self) -> Result<Site, WorkerError> {
+        Ok(Site {
+            target: SshTarget::parse(&self.target)?,
+            project_worker: self.project.as_ref().map(|_| self.id.clone()),
+        })
+    }
 }
 
 pub struct Store {
@@ -46,11 +68,19 @@ impl Store {
             .ok_or(WorkerError::UnknownWorker)
     }
 
-    pub fn find_target(&self, target: &str) -> Result<Option<WorkerRecord>, WorkerError> {
+    /// The person's own worker at this login. Project workers are found by ID.
+    pub fn find_personal(&self, target: &str) -> Result<Option<WorkerRecord>, WorkerError> {
         Ok(self
             .load()?
             .into_iter()
-            .find(|record| record.target == target))
+            .find(|record| record.project.is_none() && record.target == target))
+    }
+
+    pub fn find_project(&self, id: &str) -> Result<Option<WorkerRecord>, WorkerError> {
+        Ok(self
+            .load()?
+            .into_iter()
+            .find(|record| record.project.is_some() && record.id == id))
     }
 
     pub fn upsert(&self, record: &WorkerRecord) -> Result<(), WorkerError> {
@@ -120,6 +150,7 @@ mod tests {
             version: None,
             remote_port: 40000,
             local_port: None,
+            project: None,
         }
     }
 
@@ -134,7 +165,7 @@ mod tests {
         store.upsert(&record("b", "other")).unwrap();
         assert_eq!(store.load().unwrap(), vec![moved, record("b", "other")]);
         assert_eq!(
-            store.find_target("other").unwrap().map(|r| r.id),
+            store.find_personal("other").unwrap().map(|r| r.id),
             Some("b".into())
         );
 

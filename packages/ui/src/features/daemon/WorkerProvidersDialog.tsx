@@ -8,39 +8,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { TerminalInstance } from '@/features/terminal/TerminalInstance';
 import { mfToast } from '@/lib/toast';
 import { useWorkerProviders, type WorkerProvidersState } from './use-worker-providers';
-import { PROVIDER_NAMES, PROVIDERS } from './worker-providers';
+import { PROVIDERS } from './worker-providers';
 import { WorkerProviderRow } from './WorkerProviderRow';
+import { WorkerSignInPanel } from './WorkerSignInPanel';
 
 interface Props {
   worker: DaemonMeta;
   close: () => void;
-}
-
-function SignInPanel({ state, worker }: { state: WorkerProvidersState; worker: DaemonMeta }) {
-  const { signIn } = state;
-  if (!signIn) return null;
-  return (
-    <section data-testid="worker-providers-sign-in" className="flex min-w-0 flex-col gap-2">
-      <p className="text-sm">
-        Sign in to {PROVIDER_NAMES[signIn.provider]} on {worker.label}. Follow the prompts and finish in your browser.
-        The sign-in stays on the worker; Mainframe doesn’t read this terminal.
-      </p>
-      <div className="h-56 min-h-0 overflow-hidden rounded-md border">
-        <TerminalInstance terminalId={signIn.terminalId} visible />
-      </div>
-      <div className="flex justify-end gap-2">
-        <Button size="sm" variant="outline" data-testid="worker-providers-sign-in-cancel" onClick={state.cancel}>
-          Close terminal
-        </Button>
-        <Button size="sm" data-testid="worker-providers-sign-in-check" onClick={state.finish}>
-          {signIn.exited ? 'Check sign-in' : 'I’ve signed in'}
-        </Button>
-      </div>
-    </section>
-  );
 }
 
 function Footer({ state, close }: { state: WorkerProvidersState; close: () => void }) {
@@ -95,7 +71,7 @@ export function WorkerProvidersDialog({ worker, close }: Props) {
             <WorkerProviderRow key={p} provider={p} state={state} />
           ))}
         </div>
-        <SignInPanel state={state} worker={worker} />
+        <WorkerSignInPanel state={state} label={worker.label} />
         {state.error && (
           <p role="alert" className="text-sm text-fail">
             {state.error}

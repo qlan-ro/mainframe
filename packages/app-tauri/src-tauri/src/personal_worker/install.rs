@@ -6,33 +6,30 @@ use std::time::Duration;
 use super::error::WorkerError;
 use super::ports::{HttpFailure, Ports};
 use super::release::{pin_asset, release_api_url, verify_archive, Arch};
-use super::remote::{failure_reason, parse_installed, parse_prepared, SCRIPT};
+use super::remote::{failure_reason, parse_installed, parse_prepared, Prepared, SCRIPT};
 use super::service::Service;
+use super::site::Site;
 use super::ssh::{classify_failure, script_args, upload_args};
 use super::store::{random_hex, WorkerRecord};
-use super::target::SshTarget;
 
 const SCRIPT_TIMEOUT: Duration = Duration::from_secs(90);
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const METADATA_LIMIT: u64 = 1024 * 1024;
 
 impl<P: Ports> Service<P> {
-    pub(super) async fn install(
+    pub(super) async fn install_release(
         &self,
-        target: &SshTarget,
         record: &mut WorkerRecord,
     ) -> Result<(), WorkerError> {
+        let site = &record.site()?;
         let version = self.version.clone();
-        let prepared = parse_prepared(
-            &self.run_script(target, &["prepare", &version]).await?,
-            &version,
-        )?;
+        let prepared = self.prepare(site).await?;
         if !prepared.installed {
             let (archive, sha256) = self.download(prepared.arch).await?;
             let nonce = random_hex(32);
-            self.upload(target, &nonce, archive).await?;
+            self.upload(site, &nonce, archive).await?;
             let reply = self
-                .run_script(target, &["install", &version, &sha256, &nonce])
+                .run_script(site, &["install", &version, &sha256, &nonce])
                 .await?;
             parse_installed(&reply, &version)?;
         }
@@ -40,19 +37,25 @@ impl<P: Ports> Service<P> {
         self.store.upsert(record)
     }
 
+    /// Checks the login and the server, and makes the worker's folders.
+    pub(super) async fn prepare(&self, site: &Site) -> Result<Prepared, WorkerError> {
+        let reply = self.run_script(site, &["prepare", &self.version]).await?;
+        parse_prepared(&reply, &self.version)
+    }
+
     /// Runs one operation of the fixed worker script. A `fail` reply is
     /// returned for parsing; anything else from ssh maps to a fixed error.
     pub(super) async fn run_script(
         &self,
-        target: &SshTarget,
+        site: &Site,
         args: &[&str],
     ) -> Result<String, WorkerError> {
-        self.run_fixed(target, SCRIPT, args, SCRIPT_TIMEOUT).await
+        self.run_fixed(site, SCRIPT, args, SCRIPT_TIMEOUT).await
     }
 
     pub(super) async fn run_fixed(
         &self,
-        target: &SshTarget,
+        site: &Site,
         script: &'static str,
         args: &[&str],
         timeout: Duration,
@@ -60,7 +63,7 @@ impl<P: Ports> Service<P> {
         let output = self
             .ports
             .ssh(
-                script_args(target, args),
+                script_args(&site.target, &site.script_args(args)),
                 script.as_bytes().to_vec(),
                 timeout,
             )
@@ -91,15 +94,10 @@ impl<P: Ports> Service<P> {
         Ok((archive, pinned.sha256))
     }
 
-    async fn upload(
-        &self,
-        target: &SshTarget,
-        nonce: &str,
-        archive: Vec<u8>,
-    ) -> Result<(), WorkerError> {
+    async fn upload(&self, site: &Site, nonce: &str, archive: Vec<u8>) -> Result<(), WorkerError> {
         let output = self
             .ports
-            .ssh(upload_args(target, nonce), archive, UPLOAD_TIMEOUT)
+            .ssh(upload_args(site, nonce), archive, UPLOAD_TIMEOUT)
             .await?;
         if output.success {
             Ok(())

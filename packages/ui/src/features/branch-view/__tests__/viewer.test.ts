@@ -3,7 +3,7 @@ import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudSharesApi } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { Account } from '../../cloud/account';
 import { makeDetail, makeFrame, OLIVIA } from '../../shared-sessions/__tests__/fixtures';
-import type { SharedFrame, SharedStreamEvent } from '../../shared-sessions';
+import { isFrame, type SharedFrame, type SharedStreamEvent } from '../../shared-sessions/types';
 import type { ShareReceiver } from '../transport';
 import { viewer } from '../viewer';
 
@@ -32,7 +32,10 @@ function setup(save: (frame: SharedFrame, requestId: string) => Promise<void> = 
     },
   };
   const { account } = boundary;
-  const port = viewer({ account, api, member: OLIVIA.membershipId, localId: 'local', transport }, save);
+  const port = viewer(
+    { account, api, member: OLIVIA.membershipId, localId: 'local', transport, trust: async () => undefined },
+    save,
+  );
   return { get, port };
 }
 
@@ -44,7 +47,7 @@ async function connected() {
 function follow(port: ReturnType<typeof viewer>) {
   const seen: string[] = [];
   const close = port.subscribe(share, (event: SharedStreamEvent) =>
-    seen.push(typeof event === 'string' ? event : event.revision),
+    seen.push(typeof event === 'string' ? event : isFrame(event) ? event.revision : event.reason),
   );
   return { seen, close };
 }
@@ -95,14 +98,36 @@ it('hides the session when the person’s project access changes under the same 
   expect(connection).toBeUndefined();
 });
 
-it('never reconnects to a worker whose key changed', async () => {
+const refusal = { code: '12345', peer: { userId: 'u', membershipId: 'm', publicKey: 'k' } };
+
+it('hides the session when the sharer’s device changes, and waits for the viewer to check it', async () => {
   vi.useFakeTimers();
   const { get, port } = setup();
   const { seen } = follow(port);
-  (await connected()).closed('key-changed');
-  await vi.advanceTimersByTimeAsync(10000);
-  expect(seen).toEqual(['key-changed']);
+  (await connected()).frame(makeFrame());
+  connection!.closed({ ...refusal, reason: 'unverified' });
+  await vi.advanceTimersByTimeAsync(120000);
+  expect(seen).toEqual(['rev-1', 'unverified']);
   expect(get).toHaveBeenCalledTimes(1);
+  await expect(port.fork(share, 'rev-1')).rejects.toThrow();
+});
+
+it('keeps asking less and less often until the owner trusts this device', async () => {
+  vi.useFakeTimers();
+  const { get, port } = setup();
+  const { seen, close } = follow(port);
+  const wait = { ...refusal, reason: 'waiting-for-owner' } as const;
+  (await connected()).closed(wait);
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(get).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(1);
+  connection!.closed(wait);
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(get).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1);
+  connection!.frame(makeFrame());
+  expect(seen).toEqual(['waiting-for-owner', 'waiting-for-owner', 'rev-1']);
+  close();
 });
 
 it('never saves a private fork when the view closes and reopens during the access check', async () => {

@@ -21,6 +21,7 @@ fn a_version_nine_project_gains_one_open_offer_per_chat() {
         "INSERT INTO users VALUES ('u1','s1','a@example.test','A','t'),('u2','s2','b@example.test','B','t');
          INSERT INTO projects VALUES ('studio','Studio','t');
          INSERT INTO memberships VALUES ('owner','studio','u1','owner','t',NULL),('member','studio','u2','member','t',NULL);
+         CREATE TABLE branch_sources (share_id TEXT PRIMARY KEY, ticket_hash BLOB UNIQUE NOT NULL);
          PRAGMA user_version=9;",
     ] {
         db.execute_batch(schema).unwrap();
