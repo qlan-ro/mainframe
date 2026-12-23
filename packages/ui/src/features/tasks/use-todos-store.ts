@@ -75,7 +75,7 @@ export function selectProjectTodos(projectId: string | null): (state: TodosState
 
 /**
  * Merges one or more projects' buckets — the multi-project Tasks read seam.
- * Concatenates in the CALLER's order (scope-strip order, per
+ * Concatenates in the CALLER's order (project-list order, per
  * `useTasksProjects`), which is what gives the merged list its project-order
  * tie-break once a status/priority/etc. sort is layered on top (stable sort
  * preserves this relative order for equal keys).

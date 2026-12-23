@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import type { Todo } from '@/lib/api/todos';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { SidebarProvider } from '@/components/ui/sidebar';
-import { useSessionFilters } from '@/store/session-filters';
 import { useTasksModal } from '../../use-tasks-modal';
 import { useTodosStore } from '../../use-todos-store';
 
@@ -34,15 +33,6 @@ vi.mock('@/features/sessions/use-projects', () => ({
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: null }),
 }));
-vi.mock('@/features/sessions/use-add-project', () => ({ useAddProject: () => vi.fn() }));
-vi.mock('@/features/sessions/use-remove-project', () => ({ useRemoveProject: () => vi.fn() }));
-// The scope strip orders projects by session activity, read from the assistant-ui runtime.
-vi.mock('@assistant-ui/react', () => {
-  const threadItems: never[] = [];
-  return {
-    useAuiState: (sel: (s: { threads: { threadItems: never[] } }) => unknown) => sel({ threads: { threadItems } }),
-  };
-});
 
 const startTodoSession = vi.fn();
 vi.mock('../../use-start-todo-session', () => ({
@@ -87,7 +77,6 @@ beforeEach(() => {
     { id: 'proj-2', name: 'Sidecar' },
   ];
   vi.mocked(todosApi.listTodos).mockResolvedValue([]);
-  useSessionFilters.setState({ filterProjectIds: new Set() });
   useTasksModal.setState({ quickOpen: false, edit: null });
   useTodosStore.setState({ entries: {} });
 });

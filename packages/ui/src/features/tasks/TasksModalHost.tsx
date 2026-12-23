@@ -72,8 +72,8 @@ export function TasksModalHost({ port }: Props): React.ReactElement {
   const { projects, reloadProjects } = useProjects();
   const onTasks = useUiPrefs((s) => s.sidebarView === 'tasks');
   const shown = useTodosStore((s) => s.filters.projects);
-  const filterProjectId = onTasks && shown.length === 1 ? (shown[0] ?? null) : null;
-  const quick = useModalProjectScope(quickOpen, filterProjectId);
+  const pageProjectId = onTasks && shown.length === 1 ? (shown[0] ?? null) : null;
+  const quick = useModalProjectScope(quickOpen, pageProjectId);
 
   // Rising edge of the quick dialog — this instance's own list, not the scope
   // hook's internal one, is what `known()`/the pick list below read.
@@ -102,7 +102,6 @@ export function TasksModalHost({ port }: Props): React.ReactElement {
         port={port}
         projectId={quickProjectId}
         projects={projects}
-        filterProjectId={filterProjectId}
         onSelectProject={quick.setProjectId}
         open={quickOpen}
         onClose={closeQuick}

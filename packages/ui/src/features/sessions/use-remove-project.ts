@@ -1,6 +1,6 @@
 /**
  * useRemoveProject — the remove-project orchestration: confirm in-app, ask the
- * daemon to drop the project, then update the list, the filter and the toast.
+ * daemon to drop the project, then update the list, the sidebar and the toast.
  *
  * The confirmation goes through the app's confirm bridge rather than a browser
  * dialog: the Tauri webview implements no JavaScript confirm panel, so a native
@@ -20,7 +20,6 @@ import { removeProject } from '@/lib/api/projects';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { mfToast } from '@/lib/toast';
 import { useProjectsStore, removeProjectFromList } from '@/store/projects';
-import { useSessionFilters } from '@/store/session-filters';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useDaemonPort } from './runtime/daemon-port-context';
 import { projectChatIds } from './view-model/chat-to-thread-custom';
@@ -30,7 +29,6 @@ export function useRemoveProject(
   chatIdsOf: (projectId: string) => readonly string[],
 ): (project: Project) => Promise<void> {
   const port = useDaemonPort();
-  const removeFilterProject = useSessionFilters((s) => s.removeFilterProject);
 
   return useCallback(
     async (project: Project) => {
@@ -51,7 +49,6 @@ export function useRemoveProject(
         useHeldQueue.getState().clearProject(project.id, chatIds);
         for (const chatId of chatIds) dropUnsentOf(chatId);
         removeProjectFromList(project.id);
-        removeFilterProject(project.id);
         useSidebarPrefs.getState().forgetProject(project.id);
         mfToast.success('Project removed', { description: project.name });
       } catch (error) {
@@ -61,7 +58,7 @@ export function useRemoveProject(
         });
       }
     },
-    [port, removeProjectFromList, chatIdsOf, removeFilterProject],
+    [port, removeProjectFromList, chatIdsOf],
   );
 }
 
