@@ -332,7 +332,7 @@
       "title": "Shell — sidebar menus and hover cards",
       "w": 2181,
       "x": 0,
-      "y": 3120
+      "y": 4820
     },
     "Shell-SidebarRows.dc.html": {
       "h": 536,
@@ -340,7 +340,7 @@
       "title": "Shell — session rows and group headers",
       "w": 1584,
       "x": 0,
-      "y": 1200
+      "y": 2140
     },
     "Shell-SidebarStates.dc.html": {
       "h": 1075,
@@ -348,7 +348,7 @@
       "title": "Shell — session list states",
       "w": 1890,
       "x": 0,
-      "y": 1900
+      "y": 3000
     },
     "Shell-SidebarMobile.dc.html": {
       "h": 760,
@@ -509,8 +509,8 @@
       "page": "sidebar",
       "title": "Shell — sidebar: editing and errors",
       "w": 1464,
-      "x": 2320,
-      "y": 3120
+      "x": 2480,
+      "y": 4820
     },
     "Chat-ComposerFocus.dc.html": {
       "h": 1841,
@@ -702,7 +702,7 @@
       "title": "Load older sessions in a project",
       "w": 1440,
       "x": 0,
-      "y": 7376
+      "y": 9280
     }
   },
   "createdOnFiles": {
