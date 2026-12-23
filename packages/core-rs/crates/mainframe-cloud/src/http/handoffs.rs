@@ -1,4 +1,4 @@
-use super::project;
+use super::{adding, project};
 use crate::handoffs::{self, Decision};
 use crate::{ApiResult, Body, Caller, CloudStore, HandoffOffer, NewHandoffOffer};
 use axum::{
@@ -42,7 +42,7 @@ async fn create(
     Path(id): Path<String>,
     Body(input): Body<NewHandoffOffer>,
 ) -> ApiResult<HandoffOffer> {
-    project(store, caller, id, move |tx, access| {
+    adding(store, caller, id, move |tx, access| {
         handoffs::create(tx, access, input)
     })
     .await

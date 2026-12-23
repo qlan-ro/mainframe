@@ -24,7 +24,7 @@ pub(super) async fn create(
     Body(input): Body<NewShare>,
 ) -> ApiResult<Share> {
     store
-        .transact(move |tx| shares::create(tx, &require_member(tx, &member, &id)?, input))
+        .add(move |tx| shares::create(tx, &require_member(tx, &member, &id)?, input))
         .await
         .map(Data)
 }

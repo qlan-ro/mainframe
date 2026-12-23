@@ -1,4 +1,5 @@
 use crate::config::*;
+use mainframe_cloud::StorageLimits;
 use std::collections::HashMap;
 use tempfile::TempDir;
 
@@ -40,6 +41,7 @@ fn a_complete_configuration_listens_on_loopback() {
         ["tauri://localhost", "http://tauri.localhost"]
     );
     assert!(config.queue.is_none());
+    assert_eq!(config.storage, StorageLimits::default());
 }
 
 #[test]
@@ -109,6 +111,19 @@ fn unsafe_paths_ports_and_placeholders_are_refused() {
     rejects(CLIENT_ID, "replace-with-client-id");
     rejects(LOG_LEVEL, "debug");
     rejects(LOG_LEVEL, "trace");
+}
+
+#[test]
+fn the_storage_ceiling_is_a_whole_number_of_gib() {
+    for value in ["0", "-1", "1.5", "20GB", "99999999999"] {
+        rejects(STORAGE, value);
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut values = valid(&directory);
+    values.insert(STORAGE, "40".into());
+    let storage = parse(&values).unwrap().storage;
+    assert_eq!(storage.service_bytes, 40 << 30);
+    assert_eq!(storage.owner_bytes, StorageLimits::default().owner_bytes);
 }
 
 #[test]

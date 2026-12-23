@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, StatusCode};
 use axum::{Extension, Router};
-use mainframe_cloud::{CloudStore, VerifiedMember, router};
+use mainframe_cloud::{CloudStore, StorageLimits, VerifiedMember, router};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
@@ -17,6 +17,12 @@ impl Harness {
     pub fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = CloudStore::open(&dir.path().join("cloud.db")).unwrap();
+        Self { dir, store }
+    }
+
+    pub fn limited(storage: StorageLimits) -> Self {
+        let Self { dir, store } = Self::new();
+        let store = store.with_storage(storage);
         Self { dir, store }
     }
 
@@ -179,6 +185,17 @@ impl Client {
 pub fn device() -> Value {
     json!({"publicKey":"AQ".repeat(21)+"A","proof":"Ag".repeat(21)+"A"})
 }
+
+/// The tables a version 9 database had, apart from later columns and `branch_sources`.
+pub const BEFORE_HANDOFFS: &str = concat!(
+    include_str!("../../src/schema.sql"),
+    include_str!("../../src/artifacts/schema.sql"),
+    include_str!("../../src/templates/schema.sql"),
+    include_str!("../../src/shares/schema.sql"),
+    include_str!("../../src/knowledge.sql"),
+    include_str!("../../src/workers/schema.sql"),
+    include_str!("../../src/bots/schema.sql"),
+);
 
 pub const NORTHWIND: &str = "/v1/projects/northwind";
 pub const ISSUES: &str = "/v1/projects/northwind/issues";

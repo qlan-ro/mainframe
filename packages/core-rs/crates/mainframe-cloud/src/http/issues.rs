@@ -25,7 +25,7 @@ pub(super) async fn create(
     Body(input): Body<NewIssue>,
 ) -> ApiResult<Issue> {
     store
-        .transact(move |tx| store_issues::create(tx, &require_member(tx, &member, &id)?, input))
+        .add(move |tx| store_issues::create(tx, &require_member(tx, &member, &id)?, input))
         .await
         .map(Data)
 }
@@ -48,7 +48,7 @@ pub(super) async fn update(
     Body(patch): Body<IssuePatch>,
 ) -> ApiResult<Issue> {
     store
-        .transact(move |tx| {
+        .add(move |tx| {
             store_issues::update(tx, &require_member(tx, &member, &id)?, &issue_id, patch)
         })
         .await
@@ -75,7 +75,7 @@ pub(super) async fn add_comment(
     Body(input): Body<NewComment>,
 ) -> ApiResult<Comment> {
     store
-        .transact(move |tx| {
+        .add(move |tx| {
             store_issues::add_comment(tx, &require_member(tx, &member, &id)?, &issue_id, input)
         })
         .await

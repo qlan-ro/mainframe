@@ -1,3 +1,4 @@
+import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { WorkerProvider } from '@qlan-ro/mainframe-types';
 import { nativeMessage } from '../daemon/personal-worker';
 import { PROVIDER_NAMES } from '../daemon/worker-providers';
@@ -56,7 +57,12 @@ const REGISTER: Record<WorkerFailure, string> = {
   uncertain: 'Couldn’t confirm registration. Retry to finish it. It can’t be registered twice.',
 };
 
+/** Cloud names the limit and the way out of it, which none of the texts above can. */
+const reachedLimit = (error: unknown): error is CloudError =>
+  error instanceof CloudError && (error.status === 413 || error.code === 'worker_limit');
+
 export function stepError(step: SetupStep, error: unknown): string {
   if (error instanceof SetupError) return error.message;
+  if (step === 'register' && reachedLimit(error)) return error.message;
   return step === 'register' ? REGISTER[workerFailure(error)] : nativeMessage(error, FALLBACK[step]);
 }

@@ -37,6 +37,19 @@ async fn project<T: Send + 'static>(
         .map(Data)
 }
 
+/// Like `project`, for an operation that stores new content.
+async fn adding<T: Send + 'static>(
+    store: CloudStore,
+    Caller(member): Caller,
+    id: String,
+    operation: impl FnOnce(&Transaction<'_>, &Access) -> Result<T, ApiError> + Send + 'static,
+) -> ApiResult<T> {
+    store
+        .add(move |tx| operation(tx, &require_member(tx, &member, &id)?))
+        .await
+        .map(Data)
+}
+
 /// The `/v1` routes before state is attached, so a service can merge more
 /// routes that share the store. Every route requires a `VerifiedMember`.
 fn routes() -> Router<CloudStore> {

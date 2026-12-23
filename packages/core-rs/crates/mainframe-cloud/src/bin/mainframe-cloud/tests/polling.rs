@@ -87,7 +87,7 @@ async fn a_dropped_poll_keeps_the_sign_in_for_a_later_one() {
 }
 
 #[tokio::test]
-async fn a_concurrent_poll_waits_and_success_ends_the_challenge() {
+async fn a_concurrent_poll_waits_for_the_first_one() {
     for stage in ["hold_exchange", "hold_profile"] {
         let s = Service::new().await;
         let code = s.start().await;
@@ -98,7 +98,6 @@ async fn a_concurrent_poll_waits_and_success_ends_the_challenge() {
         s.mode("ok");
         s.release();
         assert_eq!(first.await.unwrap().status(), 200, "{stage}");
-        error(s.poll(&code), 400, "expired_token").await;
         assert_eq!(s.fake.lock().unwrap().polls, 1, "{stage}");
     }
 }
@@ -117,4 +116,61 @@ async fn a_failed_profile_read_retries_without_a_second_exchange() {
         assert!(data(s.poll(&code)).await["accessToken"].is_string());
         assert_eq!(s.fake.lock().unwrap().polls, exchanges, "{mode}");
     }
+}
+
+#[tokio::test]
+async fn a_lost_sign_in_answer_can_be_asked_for_again() {
+    let s = Service::new().await;
+    s.fake.lock().unwrap().lifetime = 30;
+    let code = s.start().await;
+    wait_interval().await;
+    let lost = data(s.poll(&code)).await;
+    s.github.abort();
+    advance(50).await;
+    let second = data(s.poll(&code)).await;
+    let answer = data(s.poll(&code)).await;
+    for old in [&lost, &second] {
+        error(s.me(old), 401, "unauthenticated").await;
+    }
+    data(s.me(&answer)).await;
+    assert_eq!(sessions(&s).await, 1);
+    error(s.poll(&code), 400, "expired_token").await;
+    data(s.me(&answer)).await;
+    data(s.refresh(&answer)).await;
+}
+
+#[tokio::test]
+async fn a_replaced_sign_in_answer_turning_up_later_revokes_the_session() {
+    let s = Service::new().await;
+    let code = s.start().await;
+    wait_interval().await;
+    let intercepted = data(s.poll(&code)).await;
+    let answer = data(s.poll(&code)).await;
+    error(s.refresh(&intercepted), 401, "unauthenticated").await;
+    error(s.me(&answer), 401, "unauthenticated").await;
+}
+
+#[tokio::test]
+async fn a_sign_in_answer_is_not_repeated_late_or_after_a_refresh() {
+    let s = Service::new().await;
+    let code = s.start().await;
+    wait_interval().await;
+    let grant = data(s.poll(&code)).await;
+    let next = data(s.refresh(&grant)).await;
+    error(s.poll(&code), 400, "expired_token").await;
+    data(s.me(&next)).await;
+
+    let code = s.start().await;
+    wait_interval().await;
+    let grant = data(s.poll(&code)).await;
+    advance(61).await;
+    error(s.poll(&code), 400, "expired_token").await;
+    data(s.me(&grant)).await;
+}
+
+async fn sessions(s: &Service) -> i64 {
+    s.store
+        .transact(|tx| Ok(tx.query_row("SELECT count(*) FROM sessions", [], |r| r.get(0))?))
+        .await
+        .unwrap()
 }

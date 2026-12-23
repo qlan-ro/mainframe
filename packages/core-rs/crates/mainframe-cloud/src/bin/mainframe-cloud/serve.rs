@@ -106,7 +106,7 @@ async fn listen(
 pub(crate) async fn run(config: Config) -> Result<(), Failure> {
     let _instance = commands::lock(&config.database)?;
     let provider = Github::configured(config.client_id)?;
-    let store = CloudStore::open(&config.database)?;
+    let store = CloudStore::open(&config.database)?.with_storage(config.storage);
     let (stop, stopping) = watch::channel(false);
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
