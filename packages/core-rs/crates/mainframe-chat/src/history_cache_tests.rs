@@ -54,7 +54,7 @@ async fn an_older_format_and_a_changed_or_deleted_child_are_misses() {
         .unwrap();
     let snapshot = Snapshot {
         fingerprint: fp.clone(),
-        messages: vec![msg("m1")],
+        messages: Arc::new(vec![msg("m1")]),
         dependencies: vec![dependency],
         adapter_state: serde_json::Value::Null,
         history_files: None,

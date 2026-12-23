@@ -45,12 +45,12 @@ async fn a_second_cold_load_of_an_unchanged_transcript_hits_the_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let (deps, manager, _) = cold_manager(&dir).await;
 
-    assert_eq!(manager.get_messages("c1").await, vec![history()]);
+    assert_eq!(*manager.get_messages("c1").await, vec![history()]);
     assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), 1);
     manager.shared.history_cache.flush().await;
     assert!(manager.shared.messages.lock().unwrap().get("c1").is_none());
 
-    assert_eq!(manager.get_messages("c1").await, vec![history()]);
+    assert_eq!(*manager.get_messages("c1").await, vec![history()]);
     assert_eq!(
         deps.adapters.history_loads.load(Ordering::SeqCst),
         1,
@@ -71,7 +71,7 @@ async fn a_changed_transcript_misses_the_snapshot_and_reparses() {
     tokio::fs::write(&transcript, "{\"line\":1}\n{\"line\":2}\n")
         .await
         .unwrap();
-    assert_eq!(manager.get_messages("c1").await, vec![history()]);
+    assert_eq!(*manager.get_messages("c1").await, vec![history()]);
     assert_eq!(
         deps.adapters.history_loads.load(Ordering::SeqCst),
         2,
@@ -106,7 +106,7 @@ async fn lifecycle_restoration_reuses_a_snapshot_after_manager_restart() {
 
     let second = ChatManager::new(deps.clone());
     second.resume_transcript("c1").await;
-    assert_eq!(second.get_messages("c1").await, vec![history()]);
+    assert_eq!(*second.get_messages("c1").await, vec![history()]);
     assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), 1);
     second.dispose();
 }
@@ -127,7 +127,7 @@ async fn lifecycle_restoration_reloads_a_changed_source_after_restart() {
 
     let second = ChatManager::new(deps.clone());
     second.resume_transcript("c1").await;
-    assert_eq!(second.get_messages("c1").await, vec![replacement]);
+    assert_eq!(*second.get_messages("c1").await, vec![replacement]);
     assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), 2);
     second.dispose();
 }
@@ -145,7 +145,7 @@ async fn lifecycle_restoration_recovers_from_corrupt_persisted_history() {
 
     let second = ChatManager::new(deps.clone());
     second.resume_transcript("c1").await;
-    assert_eq!(second.get_messages("c1").await, vec![history()]);
+    assert_eq!(*second.get_messages("c1").await, vec![history()]);
     assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), 2);
     second.dispose();
 }
@@ -180,7 +180,7 @@ async fn a_refresh_after_a_turn_lets_the_next_start_restore_without_a_parse() {
 
     let second = ChatManager::new(deps.clone());
     second.resume_transcript("c1").await;
-    assert_eq!(second.get_messages("c1").await, vec![history(), reply()]);
+    assert_eq!(*second.get_messages("c1").await, vec![history(), reply()]);
     assert_eq!(
         deps.adapters.history_loads.load(Ordering::SeqCst),
         2,
@@ -208,7 +208,7 @@ async fn a_change_after_the_refresh_falls_back_to_the_full_read() {
     let second = ChatManager::new(deps.clone());
     second.resume_transcript("c1").await;
     assert_eq!(
-        second.get_messages("c1").await,
+        *second.get_messages("c1").await,
         vec![history(), reply(), later]
     );
     assert_eq!(

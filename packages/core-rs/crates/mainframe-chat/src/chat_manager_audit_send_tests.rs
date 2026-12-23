@@ -40,7 +40,8 @@ async fn command_history_after_error(error: AdapterError) -> (SendError, Vec<Cha
             }),
         )
         .await;
-    (response.unwrap_err(), manager.get_messages("c1").await)
+    let messages = manager.get_messages("c1").await;
+    (response.unwrap_err(), messages.to_vec())
 }
 
 #[tokio::test]
