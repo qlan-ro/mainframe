@@ -46,6 +46,7 @@ pub fn build_app_with(
 ) -> Router {
     let mut http = http_routes()
         .merge(routes::artifact_preview::router())
+        .merge(routes::bundle_previews::router())
         .merge(routes::branch_sources::router(&ctx))
         .merge(routes::voice::router(&ctx));
 
@@ -82,6 +83,7 @@ pub fn build_app_with(
         // admit any local process) and outside the compressor.
         .merge(routes::mcp::router())
         .merge(routes::html_previews::document_router())
+        .merge(routes::bundle_previews::document_router())
         .merge(crate::external_mcp::router())
         // Authorized per call by Cloud, never by the daemon token or loopback.
         .merge(crate::shared_bot::router(shared_bot))

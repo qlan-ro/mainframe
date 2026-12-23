@@ -1,18 +1,18 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 
-fn base(artifact: &str, version: i64) -> Value {
+pub(super) fn base(artifact: &str, version: i64) -> Value {
     json!({"cloudProjectId":"cp","membershipId":"m","artifactId":artifact,"version":version})
 }
 
-fn bundle(base: Value) -> Value {
+pub(super) fn bundle(base: Value) -> Value {
     json!({"title":"Brief","entrypoint":"index.html","base":base,"files":[
         {"path":"index.html","contentBase64":"aGk="},
         {"path":"assets/logo.png","contentBase64":"/wD+"}
     ]})
 }
 
-async fn status(request: reqwest::RequestBuilder) -> (u16, Value) {
+pub(super) async fn status(request: reqwest::RequestBuilder) -> (u16, Value) {
     let response = request.send().await.unwrap();
     let status = response.status().as_u16();
     (status, response.json().await.unwrap_or(Value::Null))

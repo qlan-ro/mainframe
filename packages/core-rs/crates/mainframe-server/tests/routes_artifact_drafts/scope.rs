@@ -20,6 +20,14 @@ async fn separate_projects_and_daemons_cannot_find_or_edit_a_draft() {
         for request in [
             client.get(&item),
             client.patch(&item).json(&edit("note", "")),
+            client.patch(&item).json(&json!({"title":"Taken"})),
+            client.delete(&item),
+            client
+                .post(format!("{item}/undo"))
+                .json(&json!({"expectedRevision":1})),
+            client
+                .post(format!("{item}/keep"))
+                .json(&json!({"expectedRevision":1})),
         ] {
             assert_eq!(
                 request.send().await.unwrap().status(),
@@ -46,7 +54,7 @@ async fn remote_access_requires_a_paired_device_and_disallows_caching() {
         let response = remote(destination).send().await.unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }
-    for path in ["import", "draft/published"] {
+    for path in ["import", "draft/published", "draft/undo", "draft/keep"] {
         let response = Client::new()
             .post(format!("{url}/{path}"))
             .header("X-Forwarded-For", "203.0.113.1")

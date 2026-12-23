@@ -14,17 +14,74 @@ async fn concurrent_refresh_reuse_revokes_only_that_session_even_during_an_outag
     assert_ne!(rotated["refreshToken"], device["refreshToken"]);
     rejected(s.me(&device)).await;
     data(s.me(&rotated)).await;
-    let (a, b) = tokio::join!(send(s.refresh(&rotated)), send(s.refresh(&rotated)));
-    let (winner, loser) = if a.status().is_success() {
-        (a, b)
-    } else {
-        (b, a)
-    };
-    assert_eq!(loser.status(), 401);
-    let winner = &winner.json::<Value>().await.unwrap()["data"];
-    rejected(s.me(winner)).await;
-    rejected(s.refresh(winner)).await;
+    let (a, b) = tokio::join!(data(s.refresh(&rotated)), data(s.refresh(&rotated)));
+    rejected(s.refresh(&rotated)).await;
+    for grant in [&a, &b] {
+        rejected(s.me(grant)).await;
+        rejected(s.refresh(grant)).await;
+    }
     data(s.me(&other)).await;
+}
+
+async fn age_rotations(s: &Service, seconds: i64) {
+    s.store
+        .transact(move |tx| {
+            tx.execute("UPDATE refresh_tokens SET used_at=used_at-?1", [seconds])?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_lost_refresh_answer_can_be_asked_for_once_more() {
+    let s = Service::new().await;
+    let device = s.login().await;
+    data(s.me(&device)).await;
+    let lost = data(s.refresh(&device)).await;
+    age_rotations(&s, 50).await;
+    let answer = data(s.refresh(&device)).await;
+    assert_ne!(answer["refreshToken"], lost["refreshToken"]);
+    rejected(s.me(&lost)).await;
+    data(s.me(&answer)).await;
+    data(s.refresh(&answer)).await;
+}
+
+#[tokio::test]
+async fn refresh_reuse_after_the_grace_period_revokes_the_session() {
+    let s = Service::new().await;
+    let device = s.login().await;
+    let next = data(s.refresh(&device)).await;
+    age_rotations(&s, 61).await;
+    rejected(s.refresh(&device)).await;
+    rejected(s.me(&next)).await;
+    rejected(s.refresh(&next)).await;
+}
+
+#[tokio::test]
+async fn refresh_reuse_within_the_grace_period_revokes_once_the_successor_was_used() {
+    let s = Service::new().await;
+    let by_access = s.login().await;
+    let next = data(s.refresh(&by_access)).await;
+    data(s.me(&next)).await;
+    rejected(s.refresh(&by_access)).await;
+    rejected(s.me(&next)).await;
+
+    let by_refresh = s.login().await;
+    let next = data(s.refresh(&by_refresh)).await;
+    let latest = data(s.refresh(&next)).await;
+    rejected(s.refresh(&by_refresh)).await;
+    rejected(s.me(&latest)).await;
+}
+
+#[tokio::test]
+async fn a_replaced_answer_turning_up_later_revokes_the_session() {
+    let s = Service::new().await;
+    let device = s.login().await;
+    let intercepted = data(s.refresh(&device)).await;
+    let answer = data(s.refresh(&device)).await;
+    rejected(s.refresh(&intercepted)).await;
+    rejected(s.me(&answer)).await;
 }
 
 #[tokio::test]
