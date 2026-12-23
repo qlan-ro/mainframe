@@ -68,6 +68,12 @@ pub struct BotDirectory {
     pub project_instructions: String,
     pub my_instructions: String,
     pub bots: Vec<ProjectBot>,
+    /// Bots that were removed. They answer nothing; their conversations stay readable.
+    #[serde(default)]
+    pub removed: Vec<ProjectBot>,
+    /// The Cloud coordinator revision this worker last applied; 0 before any.
+    #[serde(default)]
+    pub coordinator_revision: i64,
 }
 
 /// What a member edits on one private specialist.
@@ -110,6 +116,8 @@ pub struct CoordinatorReplacement {
     pub name: String,
     pub adapter_id: Option<String>,
     pub model: Option<String>,
+    /// The Cloud coordinator revision this replacement applies, in a shared project.
+    pub cloud_revision: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -139,6 +147,8 @@ pub struct TurnInstructions {
     pub shared: bool,
     /// Skill names the member reviewed for this bot; never paths or contents.
     pub skills: Vec<String>,
+    /// What this bot remembers; no other bot's turn carries it.
+    pub memory: String,
 }
 
 const OPEN: &str = "<mainframe-bot-instructions bot=\"";
@@ -158,6 +168,7 @@ impl TurnInstructions {
             ("Project knowledge", knowledge.as_str()),
             ("Bot instructions", self.bot.as_str()),
             ("Skills to use when they help", skills.as_str()),
+            ("Bot memory", self.memory.as_str()),
             ("My instructions", self.personal.as_deref().unwrap_or("")),
         ];
         let body: Vec<String> = sections
