@@ -48,7 +48,7 @@ export function OtherBots({ rows, incomplete, open, menu, children }: OtherBotsP
         </SettingRow>
       ))}
       {!rows.length && !incomplete && (
-        <p className="px-0.5 py-3 text-sm text-muted-foreground" data-testid="project-bots-empty">
+        <p className="py-3 text-sm text-muted-foreground" data-testid="project-bots-empty">
           No other bots yet. Each bot keeps its own instructions, memory and conversations.
         </p>
       )}

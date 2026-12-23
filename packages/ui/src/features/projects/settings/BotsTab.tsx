@@ -41,19 +41,19 @@ const loadingShared = (waiting?: Waiting, list?: BotList) =>
 function SharedStatus({ waiting, list }: { waiting?: Waiting; list?: BotList }) {
   if (loadingShared(waiting, list))
     return (
-      <p role="status" className="px-0.5 py-3 text-sm text-muted-foreground">
+      <p role="status" className="py-3 text-sm text-muted-foreground">
         Loading shared bots…
       </p>
     );
   if (waiting)
     return (
-      <p role="status" className="px-0.5 py-3 text-sm text-muted-foreground" data-testid="shared-bots-waiting">
+      <p role="status" className="py-3 text-sm text-muted-foreground" data-testid="shared-bots-waiting">
         Shared bots and templates appear when Mainframe Cloud is reachable.
       </p>
     );
   if (list?.status !== 'failed') return null;
   return (
-    <div className="px-0.5 py-3">
+    <div className="py-3">
       <Failure>Couldn’t load shared bots. They’ll appear when the project reconnects.</Failure>
     </div>
   );

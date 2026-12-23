@@ -24,7 +24,7 @@ export function TemplateList({ status, templates, error, isOwner, onRetry, onCop
     <SettingGroup title="Templates">
       {status === 'error' && (
         <p
-          className="flex flex-wrap items-center gap-2 px-0.5 py-3 text-sm text-fail"
+          className="flex flex-wrap items-center gap-2 py-3 text-sm text-fail"
           role="alert"
           data-testid="bot-templates-error"
         >
