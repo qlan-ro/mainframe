@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use crate::domain::{AutomationFormField, FormFieldType};
 use crate::error::StoreError;
 
-use super::test_support::{StoreHarness, harness, seed_automation, step_entry, with_step};
+use super::test_support::{
+    StoreHarness, harness, save_checkpoint, seed_automation, step_entry, with_step,
+};
 use super::{InteractionStatus, RunRecord, RunStatus, RunTriggerContext, StepStatus};
 
 fn mood_field() -> AutomationFormField {
@@ -38,7 +40,7 @@ async fn parked_run(h: &StoreHarness) -> RunRecord {
         "ask",
         step_entry("ask", StepStatus::Waiting),
     );
-    h.runs.save_checkpoint(&run.id, checkpoint).await.unwrap()
+    save_checkpoint(&h.runs, &run.id, checkpoint).await.unwrap()
 }
 
 fn answers() -> serde_json::Map<String, Value> {
@@ -111,7 +113,7 @@ async fn resolving_an_interaction_recomputes_wake_at_instead_of_clobbering_a_sib
     agent_entry.wake_at = Some(sibling_wake_at);
     checkpoint = with_step(checkpoint, "agent", agent_entry);
     checkpoint.wake_at = Some(sibling_wake_at);
-    h.runs.save_checkpoint(&run.id, checkpoint).await.unwrap();
+    save_checkpoint(&h.runs, &run.id, checkpoint).await.unwrap();
 
     let interaction = h
         .interactions

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::tokens::TokenValue;
 
-use super::http::{client, send_json};
+use super::http::{ActionClient, send_json};
 use super::manifest::{
     ActionAuth, ActionField, ActionGroup, ActionManifest, ActionMeta, ActionOutput,
     ActionOutputType, ActionParam,
@@ -90,7 +90,7 @@ struct CreatedPr {
 
 pub struct GithubCreatePrAction {
     base: String,
-    client: Result<reqwest::Client, reqwest::Error>,
+    client: ActionClient,
 }
 
 impl GithubCreatePrAction {
@@ -101,7 +101,7 @@ impl GithubCreatePrAction {
     pub fn with_base_url(base: impl Into<String>) -> Self {
         Self {
             base: base.into(),
-            client: client(),
+            client: ActionClient::new(),
         }
     }
 }
@@ -175,8 +175,7 @@ impl Action for GithubCreatePrAction {
 
             let mut request = github_request(
                 self.client
-                    .as_ref()
-                    .map_err(|err| ActionError(format!("{OP} failed: {err}")))?
+                    .get()?
                     .post(format!("{}/repos/{}/pulls", self.base, input.repo)),
             )
             .json(&json!({

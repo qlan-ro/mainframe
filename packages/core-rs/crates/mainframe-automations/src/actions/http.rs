@@ -21,12 +21,27 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// this crate's `User-Agent` and deadlines. A build failure is kept and
 /// surfaces as the first request's error instead of silently falling back to
 /// a bare client.
-pub(crate) fn client() -> Result<reqwest::Client, reqwest::Error> {
-    mainframe_runtime::http::builder()
-        .user_agent(crate::USER_AGENT)
-        .timeout(REQUEST_TIMEOUT)
-        .connect_timeout(CONNECT_TIMEOUT)
-        .build()
+pub(crate) struct ActionClient(Result<reqwest::Client, reqwest::Error>);
+
+impl ActionClient {
+    pub(crate) fn new() -> Self {
+        Self::build(
+            mainframe_runtime::http::builder()
+                .user_agent(crate::USER_AGENT)
+                .timeout(REQUEST_TIMEOUT)
+                .connect_timeout(CONNECT_TIMEOUT),
+        )
+    }
+
+    pub(crate) fn build(builder: reqwest::ClientBuilder) -> Self {
+        Self(builder.build())
+    }
+
+    pub(crate) fn get(&self) -> Result<&reqwest::Client, ActionError> {
+        self.0
+            .as_ref()
+            .map_err(|err| ActionError(format!("HTTP client initialization failed: {err}")))
+    }
 }
 
 /// The first `ERROR_BODY_SNIPPET_CHARS` characters of a failed response body.

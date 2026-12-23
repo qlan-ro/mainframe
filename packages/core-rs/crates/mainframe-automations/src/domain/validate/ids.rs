@@ -1,4 +1,12 @@
-use super::*;
+//! Step ids: present, unique, and in the charset the checkpoint relies on.
+
+use std::collections::BTreeSet;
+
+use mainframe_types::ids::is_safe_identifier;
+
+use crate::domain::automation::AutomationDefinition;
+
+use super::{ValidationError, for_each_step};
 
 pub(super) fn validate_step_ids(
     definition: &AutomationDefinition,
@@ -9,33 +17,28 @@ pub(super) fn validate_step_ids(
     for_each_step(&definition.steps, &mut |step| {
         let id = step.id();
         if id.trim().is_empty() {
-            errors.push(ValidationError {
-                step_id: Some(id.to_string()),
-                level: ValidationLevel::Error,
-                message: "Every step needs an id.".to_string(),
-            });
+            errors.push(ValidationError::on_step(
+                id,
+                "Every step needs an id.".to_string(),
+            ));
             return;
         }
         if !seen.insert(id.to_string()) {
             duplicated.insert(id.to_string());
         }
-        // The charset is load-bearing beyond display, now: the marker scheme
-        // (`@c`, `@w`, `@a`) and the `#`-suffix chain both assume a step id
-        // never carries those characters itself.
-        if !is_valid_step_id(id) {
-            errors.push(ValidationError {
-                step_id: Some(id.to_string()),
-                level: ValidationLevel::Error,
-                message: "Step ids can only use letters, numbers, underscores, and hyphens."
-                    .to_string(),
-            });
+        // Checkpoint keys append `#<i>` and `@<marker>` to a step id, so the id
+        // itself must never carry either character.
+        if !is_safe_identifier(id) {
+            errors.push(ValidationError::on_step(
+                id,
+                "Step ids can only use letters, numbers, underscores, and hyphens.".to_string(),
+            ));
         }
     });
     for id in &duplicated {
-        errors.push(ValidationError {
-            step_id: Some(id.clone()),
-            level: ValidationLevel::Error,
-            message: format!("Two steps share the id \"{id}\" — step ids must be unique."),
-        });
+        errors.push(ValidationError::on_step(
+            id,
+            format!("Two steps share the id \"{id}\" — step ids must be unique."),
+        ));
     }
 }

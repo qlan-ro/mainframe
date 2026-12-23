@@ -2,8 +2,7 @@
 //! Parallel's branch list: both are "how many chats can this one
 //! block open at once", and a block nested inside another concurrent block
 //! multiplies rather than adds — one shared cap and one shared nested-product
-//! check, so there is one model to learn instead of two. Split out of
-//! validate.rs (300-line cap).
+//! check, so there is one model to learn instead of two.
 
 use super::validate::Ctx;
 

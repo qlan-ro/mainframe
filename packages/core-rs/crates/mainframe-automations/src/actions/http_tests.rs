@@ -25,7 +25,7 @@ pub(super) fn ctx(project_root: &str) -> ActionCtx {
     }
 }
 
-fn action(id: &str, base: &str) -> Box<dyn Action> {
+pub(super) fn action(id: &str, base: &str) -> Box<dyn Action> {
     match id {
         "github.create_pr" => Box::new(GithubCreatePrAction::with_base_url(base)),
         "github.list_prs" => Box::new(GithubListPrsAction::with_base_url(base)),
@@ -78,7 +78,7 @@ fn exchanges(server: &str) -> Vec<Value> {
         json!({
             "name": "list_prs searches my open pull requests", "action": "github.list_prs",
             "label": "github", "creds": {"kind": "token", "token": "ghp_1"}, "params": {},
-            "target": "GET /search/issues?q=is:pr state:open author:@me",
+            "target": "GET /search/issues?q=is:pr state:open author:@me&per_page=100&page=1",
             "headers": {"authorization": "Bearer ghp_1"},
             "answer": [200, {"items": [
                 {"html_url": "https://gh/pull/1", "title": "one", "number": 1, "user": {"login": "doru"}},
@@ -93,7 +93,7 @@ fn exchanges(server: &str) -> Vec<Value> {
             "name": "a github auth failure names the credential", "action": "github.list_prs",
             "label": "github", "creds": {"kind": "token", "token": "stale"},
             "params": {"author": "ally"},
-            "target": "GET /search/issues?q=is:pr state:open author:ally",
+            "target": "GET /search/issues?q=is:pr state:open author:ally&per_page=100&page=1",
             "answer": [401, "Bad credentials"],
             "outcome": "GitHub list PRs failed (401, credential 'github'): Bad credentials"
         }),
@@ -125,14 +125,14 @@ fn exchanges(server: &str) -> Vec<Value> {
             "outcome": "Notion add row failed (401, credential 'notion'): unauthorized"
         }),
         json!({
-            "name": "ado posts a JSON patch, with the PAT as the basic-auth password",
+            "name": "ado posts a JSON patch to one escaped project, with the PAT as basic auth",
             "action": "ado.create_item",
             "label": "ado", "creds": {"kind": "token", "token": "ado-pat"},
             "params": {
-                "org": "my-org", "project": "my-proj", "type": "Task", "title": "Fix the flaky test",
+                "org": "my-org", "project": "A/B #1?", "type": "Task", "title": "Fix the flaky test",
                 "description": "details"
             },
-            "target": "POST /my-org/my-proj/_apis/wit/workitems/$Task?api-version=7.1",
+            "target": "POST /my-org/A%2FB%20%231%3F/_apis/wit/workitems/$Task?api-version=7.1",
             "headers": {
                 "authorization": "Basic OmFkby1wYXQ=", "content-type": "application/json-patch+json"
             },
@@ -270,6 +270,8 @@ async fn bad_input_is_refused_before_anything_is_sent() {
         ["http.request", {"url": "not a url"}, "'not a url' is not a valid URL"],
         ["http.request", {"url": "http://localhost:1", "timeoutMs": 0}, "between 1 and 120000"],
         ["http.request", {"url": "http://localhost:1", "timeoutMs": 120_001}, "between 1 and 120000"],
+        ["http.request", {"url": "http://localhost:1", "timeoutMs": "soon"}, "whole number of milliseconds"],
+        ["http.request", {"url": "http://localhost:1", "headers": "Accept: x"}, "a JSON object of strings"],
         ["http.request", {"url": "http://localhost:1", "body": 42}, "body must be a string"],
         ["http.request", {"url": "http://localhost:1", "verb": "GET"}, "unknown field `verb`"],
     ]);

@@ -8,7 +8,7 @@ use super::catalog::{action_outputs, capitalize, output_label};
 use super::form::FormFieldType;
 use super::step::Step;
 use super::step_verbs::ExpectedOutputType;
-use super::token::{TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER, TokenRef, TokenSourceKind};
+use super::token::{TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER, TokenSourceKind};
 use super::trigger::Trigger;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -268,30 +268,5 @@ fn produced_by(step: &Step) -> Vec<TokenInfo> {
             out
         }
         Step::Repeat(_) => Vec::new(),
-    }
-}
-
-/// Every `TokenRef` a step directly uses: chip-text fields plus the direct
-/// refs (If condition tokens, Repeat `items`). Block bodies are walked
-/// separately.
-pub(crate) fn step_refs(step: &Step) -> Vec<&TokenRef> {
-    use super::template::chip_tokens;
-    match step {
-        Step::AskAgent(s) => {
-            let mut refs = chip_tokens(&s.prompt);
-            if let Some(worktree) = &s.worktree {
-                refs.extend(chip_tokens(&worktree.branch_name));
-            }
-            refs
-        }
-        Step::AskMe(_) | Step::Wait(_) | Step::Break(_) | Step::Retry(_) | Step::Parallel(_) => {
-            Vec::new()
-        }
-        Step::RunAction(s) => s.params.values().flat_map(|p| chip_tokens(p)).collect(),
-        Step::Notify(s) => chip_tokens(&s.message),
-        Step::SetVariable(s) => chip_tokens(&s.value),
-        Step::If(s) => s.conditions.iter().map(|c| &c.token).collect(),
-        Step::Repeat(s) => vec![&s.items],
-        Step::Loop(s) => s.conditions.iter().map(|c| &c.token).collect(),
     }
 }

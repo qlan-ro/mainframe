@@ -1,6 +1,4 @@
 //! The run half of the facade: manual starts, listing, and cancellation.
-//! Split out of `service.rs` for the file-size cap; the methods stay inherent
-//! so the route layer sees one engine surface.
 
 use crate::error::StoreError;
 use crate::ports::{RunSummary, to_run_summary};
@@ -52,13 +50,7 @@ impl AutomationsEngine {
             .interpreter
             .start_run(id, record.definition, RunTriggerContext::manual(), None)
             .await?;
-        let interpreter = self.interpreter.clone();
-        let run_id = run.id.clone();
-        tokio::spawn(async move {
-            if let Err(err) = interpreter.advance(&run_id).await {
-                tracing::error!(run_id, error = %err, "advance failed");
-            }
-        });
+        self.interpreter.spawn_advance(&run.id);
         Ok(run)
     }
 

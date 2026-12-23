@@ -38,6 +38,21 @@ references — substituted literally at run time (no filters, no functions).
 Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 `current` (the Repeat item).
 
+A step inside a block sees what earlier steps of the same pass produced, however
+deeply the block is nested. Nothing a `repeat`, `loop`, `retry` or `parallel`
+body produces is visible after the block. A `loop`'s conditions are read after
+each pass, so they can also use the values its own body produces directly. `<`
+and `>` compare two numbers, or else two dates. A date without a time zone is
+read in the daemon's local zone.
+
+## Event triggers
+
+- "A chat session finishes" ignores chats a run started, including the delegates
+  those chats started. Their own step already acts on the ending.
+- "An automation finishes" and "an automation fails" can chain. An automation
+  runs at most once per chain, so two automations that trigger each other each
+  run once and stop. Use a `retry` or `loop` block to run something again.
+
 ## Storage
 
 - `<dataDir>/mainframe.db` holds automations, runs, interactions and webhook state.
@@ -48,8 +63,10 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
   daemon logs which backend won at boot. `<dataDir>/automation-credentials.json`
   (mode 0600) is the fallback for a machine with no usable keychain (headless
   Linux, no secret service running); an existing plaintext file migrates into
-  the keychain automatically the first time a usable one is found, and is
-  deleted once every credential has moved across.
+  the keychain automatically the first time a usable one is found. Each
+  credential leaves the file as it moves, and the empty file is deleted.
+  A stored credential the keychain refuses to hand over fails the step that
+  needs it. It is never treated as missing.
 - A run's `wakeAt` is resolved by a 30-second sweep, which is why it is also a
   `wait` step's resolution — a wait resumes on the first sweep at or after its
   deadline, so short waits round up. The same sweep enforces `ask_agent`'s
@@ -90,7 +107,7 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `GET` | `/api/automation-runs/:id` | Run detail — status + step timeline |
 | `POST` | `/api/automation-runs/:id/cancel` | Cancel a running or waiting run |
 | `GET` | `/api/automation-interactions` | List pending `ask_me` interactions |
-| `POST` | `/api/automation-interactions/:id/respond` | Submit form answers (`{ response: { ... } }`) |
+| `POST` | `/api/automation-interactions/:id/respond` | Submit form answers (`{ response: { ... } }`). Answers once they are stored; the run continues on its own |
 | `GET` | `/api/automation-actions` | Action catalog (built-ins, connectors, MCP tools) |
 | `GET` | `/api/automation-credentials` | List credential labels (never values) |
 | `GET` | `/api/automation-credentials/:label` | Get a credential's kind (never its value) |
@@ -190,6 +207,13 @@ the wire; a no-output action has an empty outputs list.
 | `mcp:<server>:<tool>` | `result: text` (+ structured content when present) |
 | `ask_agent` (verb, not an action id) | `result: text`, `chatId: text`, plus any keys declared in `expects` |
 
+`http.request` takes its `headers` param as a JSON object and `timeoutMs` as a
+number; a saved step carries both as text. A body that is a JSON object or array
+is sent as `application/json` unless `headers` sets a `Content-Type`. Its errors
+leave out the URL's query string and userinfo, where API keys travel.
+`github.list_prs` reads up to 1,000 pull requests, the most GitHub's search API
+returns.
+
 The two `github.*` actions call the GitHub REST API directly (`POST
 /repos/:repo/pulls`, `GET /search/issues`) with a bearer token stored under
 the `github` credential label — same shape as `notion`/`ado`. GitHub always
@@ -249,7 +273,9 @@ own message rather than surfacing as a generic 404.
 shell). Chips inside the script are never spliced into shell source: each
 becomes an `MF_<n>` environment variable and the script gets a quoted
 `"$MF_<n>"` where the chip sat, so untrusted token content (webhook
-payloads, PR titles) can't inject shell commands.
+payloads, PR titles) can't inject shell commands. Cancelling the run kills
+everything the script started. A background job started by a script that ends by
+itself keeps running.
 
 ## Env flags
 

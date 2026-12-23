@@ -4,19 +4,12 @@
 //! always a prefix of the item list — a durable watermark (highest admitted
 //! index + 1) is therefore enough to know what's been admitted across a
 //! restart, with no need to scan the checkpoint for it.
-//!
-//! The watermark replaces an earlier `branch_started` that string-matched a
-//! ref's `#`-suffix chain against every OTHER checkpoint entry: any
-//! unrelated step elsewhere in the automation whose suffix happened to
-//! match (e.g. a plain sequential repeat's `ping#0`) read as this block's
-//! branch 0 already starting, and a falsely-`started` branch skips the
-//! concurrency budget check entirely.
 
 use serde_json::{Map, Value};
 
 use crate::domain::RepeatBlock;
 use crate::error::StoreError;
-use crate::store::{AutomationCheckpoint, StepKind, StepStatus};
+use crate::store::{AutomationCheckpoint, StepKind, StepStatus, StepTransition};
 use crate::tokens::TokenValue;
 
 use super::WalkResult;
@@ -38,12 +31,15 @@ pub(crate) async fn run_repeat_concurrent(
 ) -> Result<StepsResult, StoreError> {
     let marker = watermark_marker(&block.id, &frame.ref_suffix);
     let mut current = checkpoint;
+    let mut result = WalkResult::Done;
     loop {
         let window = concurrent_window(block, items, concurrency, &current, frame, &marker);
-        if window.frames.is_empty() {
-            break;
+        let admits_more = window.watermark > read_watermark(&current, &marker);
+        // After a parked pass only a freed slot is worth another one.
+        if window.frames.is_empty() || (result == WalkResult::Parked && !admits_more) {
+            return Ok(StepsResult::new(result, current));
         }
-        if window.watermark > read_watermark(&current, &marker) {
+        if admits_more {
             current = mark_watermark(ctx, &marker, &block.id, window.watermark).await?;
         }
         let branches: Vec<Branch> = window
@@ -54,29 +50,14 @@ pub(crate) async fn run_repeat_concurrent(
                 steps: &block.steps,
             })
             .collect();
-        let StepsResult {
-            result,
-            checkpoint: next,
-        } = run_branches(&block.id, &branches, current, ctx).await?;
-        current = next;
-        match result {
-            // This window fully succeeded — loop again for the next one.
-            // Wait-for-all applies to the WHOLE item list, so items that
-            // have not started yet still get their turn.
-            WalkResult::Done => {}
-            WalkResult::Parked | WalkResult::Failed { .. } => {
-                return Ok(StepsResult {
-                    result,
-                    checkpoint: current,
-                });
-            }
-            WalkResult::Broke => unreachable!("run_branches converts Broke into Failed itself"),
+        let pass = run_branches(&block.id, &branches, current, ctx).await?;
+        (result, current) = (pass.result, pass.checkpoint);
+        // Wait-for-all covers the whole item list: a window that finished, or
+        // finished in part, makes room for items that have not started.
+        if !matches!(result, WalkResult::Done | WalkResult::Parked) {
+            return Ok(StepsResult::new(result, current));
         }
     }
-    Ok(StepsResult {
-        result: WalkResult::Done,
-        checkpoint: current,
-    })
 }
 
 struct ConcurrentWindow {
@@ -171,7 +152,7 @@ async fn mark_watermark(
                 &marker,
                 &block_id,
                 StepKind::RepeatWatermark,
-                crate::store::StepTransition {
+                StepTransition {
                     status: StepStatus::Succeeded,
                     outputs: Some(outputs),
                     error: None,

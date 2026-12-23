@@ -10,7 +10,9 @@ use serde_json::{Map, Value};
 use crate::domain::Step;
 use crate::error::StoreError;
 use crate::ports::{AutomationEvent, Clock, EventSink, to_run_summary};
-use crate::store::{AutomationCheckpoint, RunRecord, RunStore, StepKind, StepStatus, epoch_ms_now};
+use crate::store::{
+    AutomationCheckpoint, RunRecord, RunStore, StepKind, StepStatus, StepTransition, epoch_ms_now,
+};
 use crate::tokens::{NameIndex, NameMap, render};
 
 use super::checkpoint::{WalkFrame, build_scope};
@@ -28,6 +30,16 @@ pub(crate) struct WalkCtx<'a> {
 pub(crate) struct StepsResult {
     pub result: WalkResult,
     pub checkpoint: AutomationCheckpoint,
+}
+
+impl StepsResult {
+    pub(crate) fn new(result: WalkResult, checkpoint: AutomationCheckpoint) -> Self {
+        Self { result, checkpoint }
+    }
+
+    pub(crate) fn failed(error: String, checkpoint: AutomationCheckpoint) -> Self {
+        Self::new(WalkResult::Failed { error }, checkpoint)
+    }
 }
 
 pub(crate) async fn walk_steps(
@@ -58,17 +70,11 @@ pub(crate) fn walk_frame<'a>(
                 // that wrote it — including a failure settled out of band.
                 Some(StepStatus::Failed) if !step.keep_going() => {
                     let error = entry.and_then(|e| e.error.clone()).unwrap_or_default();
-                    return Ok(StepsResult {
-                        result: WalkResult::Failed { error },
-                        checkpoint: current,
-                    });
+                    return Ok(StepsResult::failed(error, current));
                 }
                 Some(StepStatus::Succeeded | StepStatus::Skipped | StepStatus::Failed) => continue,
                 Some(StepStatus::Waiting) => {
-                    return Ok(StepsResult {
-                        result: WalkResult::Parked,
-                        checkpoint: current,
-                    });
+                    return Ok(StepsResult::new(WalkResult::Parked, current));
                 }
                 Some(StepStatus::Running) | None => {}
             }
@@ -79,16 +85,10 @@ pub(crate) fn walk_frame<'a>(
             // `Broke` unwinds to the nearest enclosing loop, so it stops this
             // frame the same way a park does.
             if matches!(result, WalkResult::Parked | WalkResult::Broke) || fatal {
-                return Ok(StepsResult {
-                    result,
-                    checkpoint: current,
-                });
+                return Ok(StepsResult::new(result, current));
             }
         }
-        Ok(StepsResult {
-            result: WalkResult::Done,
-            checkpoint: current,
-        })
+        Ok(StepsResult::new(WalkResult::Done, current))
     })
 }
 
@@ -107,10 +107,7 @@ async fn run_step(
         Step::Parallel(block) => blocks_parallel::run_parallel(block, checkpoint, ctx, frame).await,
         // Not a leaf: it writes no checkpoint entry and produces no outputs,
         // it only redirects the walk.
-        Step::Break(_) => Ok(StepsResult {
-            result: WalkResult::Broke,
-            checkpoint,
-        }),
+        Step::Break(_) => Ok(StepsResult::new(WalkResult::Broke, checkpoint)),
         _ => run_leaf(step, step_ref, checkpoint, ctx, frame).await,
     }
 }
@@ -180,7 +177,7 @@ async fn commit(
                 &step_ref,
                 &step_id,
                 kind,
-                crate::store::StepTransition {
+                StepTransition {
                     status,
                     outputs,
                     error,
@@ -239,10 +236,7 @@ async fn settle_leaf(
             )
             .await?;
             emit_settled(ctx, &record);
-            Ok(StepsResult {
-                result: WalkResult::Done,
-                checkpoint: record.checkpoint,
-            })
+            Ok(StepsResult::new(WalkResult::Done, record.checkpoint))
         }
         StepOutcome::Wait { wake_at } => {
             let (step_ref_owned, step_id, kind) = commit_keys(step, step_ref);
@@ -252,10 +246,7 @@ async fn settle_leaf(
                     cp.park_step(&step_ref_owned, &step_id, kind, wake_at);
                 })
                 .await?;
-            Ok(StepsResult {
-                result: WalkResult::Parked,
-                checkpoint: record.checkpoint,
-            })
+            Ok(StepsResult::new(WalkResult::Parked, record.checkpoint))
         }
         StepOutcome::Failed { error } => {
             let record = commit(
@@ -268,10 +259,7 @@ async fn settle_leaf(
             )
             .await?;
             emit_settled(ctx, &record);
-            Ok(StepsResult {
-                result: WalkResult::Failed { error },
-                checkpoint: record.checkpoint,
-            })
+            Ok(StepsResult::failed(error, record.checkpoint))
         }
     }
 }

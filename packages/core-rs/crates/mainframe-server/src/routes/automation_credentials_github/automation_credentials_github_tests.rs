@@ -80,9 +80,9 @@ async fn a_finished_sign_in_stores_the_token_and_never_echoes_it() {
     let connected = json!({ "success": true, "data": { "status": "connected" } });
     assert_eq!(poll(&h, &reply).await, connected);
 
-    let kind = h.engine.credential_kind("github").await.unwrap();
+    let kind = h.engine.credential_kind("github").await.unwrap().unwrap();
     assert_eq!(serde_json::to_value(kind).unwrap(), "token");
-    let stored = h.engine.credentials().get("github").await.unwrap();
+    let stored = h.engine.credentials().get("github").await.unwrap().unwrap();
     assert_eq!(stored.token, "ghu_secret");
     assert_eq!(stored.refresh_token.as_deref(), Some("ghr_secret"));
     let drift = stored.expires_at.unwrap() - expiry;
@@ -91,7 +91,7 @@ async fn a_finished_sign_in_stores_the_token_and_never_echoes_it() {
     // A classic token neither expires nor refreshes.
     let reply = json!({ "access_token": "ghu_classic" });
     assert_eq!(poll(&h, &reply).await, connected);
-    let stored = h.engine.credentials().get("github").await.unwrap();
+    let stored = h.engine.credentials().get("github").await.unwrap().unwrap();
     assert_eq!(stored.token, "ghu_classic");
     assert_eq!((stored.refresh_token, stored.expires_at), (None, None));
 }

@@ -1,4 +1,4 @@
-//! Run persistence: whole-checkpoint saves with status derivation,
+//! Run persistence: checkpoint patches with status derivation,
 //! terminal immutability, the dedup insert race, and boot's resumable scan.
 
 use nanoid::nanoid;
@@ -125,36 +125,10 @@ impl RunStore {
             .await
     }
 
-    /// Whole-checkpoint write (the engine single-flights per run). Refuses a
-    /// terminal run, enforces the 4 MB per-step outputs cap, and derives
-    /// the run-level status from the new checkpoint.
-    #[cfg(test)]
-    pub(crate) async fn save_checkpoint(
-        &self,
-        run_id: &str,
-        checkpoint: AutomationCheckpoint,
-    ) -> Result<RunRecord, StoreError> {
-        let run_id = run_id.to_string();
-        self.db
-            .call(move |conn| {
-                let tx = conn.transaction()?;
-                assert_not_terminal(&tx, &run_id)?;
-                assert_step_outputs_within_cap(&checkpoint)?;
-                let status = derive_run_status(&checkpoint);
-                tx.execute(
-                    "UPDATE automation_runs SET checkpoint = ?2, status = ?3 WHERE id = ?1",
-                    params![run_id, serde_json::to_string(&checkpoint)?, status.as_str()],
-                )?;
-                tx.commit()?;
-                require(conn, &run_id)
-            })
-            .await
-    }
-
-    /// One-transaction read-modify-write (Node `patchCheckpoint`): the walk's commit funnel. Same
-    /// terminal-run guard, output cap, and status derivation as `save_checkpoint`, but the read and
-    /// the write share a transaction so a concurrent interaction resolve can never be clobbered by
-    /// a stale in-memory copy.
+    /// The walk's commit funnel: refuses a terminal run, enforces the per-step
+    /// output cap and derives the run status. The read and the write share one
+    /// transaction, so a stale in-memory copy can never clobber a concurrent
+    /// interaction resolve.
     pub(crate) async fn patch_checkpoint(
         &self,
         run_id: &str,

@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::error::StoreError;
 
-use super::test_support::{harness, seed_automation, step_entry, with_step};
+use super::test_support::{harness, save_checkpoint, seed_automation, step_entry, with_step};
 use super::{RunStatus, RunTriggerContext, StepStatus, TerminalStatus};
 
 #[tokio::test]
@@ -26,7 +26,7 @@ async fn save_checkpoint_derives_waiting_from_wake_at() {
 
     let mut checkpoint = run.checkpoint.clone();
     checkpoint.wake_at = Some(4_102_444_800_000);
-    let updated = h.runs.save_checkpoint(&run.id, checkpoint).await.unwrap();
+    let updated = save_checkpoint(&h.runs, &run.id, checkpoint).await.unwrap();
     assert_eq!(updated.status, RunStatus::Waiting);
 }
 
@@ -52,7 +52,7 @@ async fn save_checkpoint_derives_waiting_from_a_waiting_step_with_null_wake_at()
         step_entry("ask", StepStatus::Waiting),
     );
     assert_eq!(checkpoint.wake_at, None);
-    let updated = h.runs.save_checkpoint(&run.id, checkpoint).await.unwrap();
+    let updated = save_checkpoint(&h.runs, &run.id, checkpoint).await.unwrap();
     assert_eq!(updated.status, RunStatus::Waiting);
 }
 
@@ -76,7 +76,7 @@ async fn save_checkpoint_derives_running_when_nothing_waits() {
         "s1",
         step_entry("s1", StepStatus::Succeeded),
     );
-    let updated = h.runs.save_checkpoint(&run.id, checkpoint).await.unwrap();
+    let updated = save_checkpoint(&h.runs, &run.id, checkpoint).await.unwrap();
     assert_eq!(updated.status, RunStatus::Running);
 }
 
@@ -101,9 +101,7 @@ async fn terminal_runs_are_immutable() {
         .await
         .unwrap();
 
-    let save_err = h
-        .runs
-        .save_checkpoint(&run.id, run.checkpoint.clone())
+    let save_err = save_checkpoint(&h.runs, &run.id, run.checkpoint.clone())
         .await
         .unwrap_err();
     assert!(
@@ -142,7 +140,7 @@ async fn finalize_folds_error_clears_wake_at_and_stamps_finished_at() {
         .unwrap();
     let mut parked = run.checkpoint.clone();
     parked.wake_at = Some(4_102_444_800_000);
-    h.runs.save_checkpoint(&run.id, parked).await.unwrap();
+    save_checkpoint(&h.runs, &run.id, parked).await.unwrap();
 
     let (finalized, cancelled) = h
         .runs
@@ -188,9 +186,7 @@ async fn oversized_step_outputs_fail_loudly_and_leave_the_run_untouched() {
     entry.outputs = Some(outputs);
     let checkpoint = with_step(run.checkpoint.clone(), "s1", entry);
 
-    let err = h
-        .runs
-        .save_checkpoint(&run.id, checkpoint)
+    let err = save_checkpoint(&h.runs, &run.id, checkpoint)
         .await
         .unwrap_err();
     assert!(

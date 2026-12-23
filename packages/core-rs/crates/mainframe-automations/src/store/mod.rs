@@ -64,6 +64,9 @@ pub struct RunTriggerContext {
     pub scheduled_for: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub payload: Option<Value>,
+    /// The automations whose completions led to this run, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub chain: Vec<String>,
 }
 
 impl RunTriggerContext {
@@ -73,6 +76,15 @@ impl RunTriggerContext {
             trigger_id: None,
             scheduled_for: None,
             payload: None,
+            chain: Vec::new(),
+        }
+    }
+
+    pub(crate) fn fired_by(kind: RunTriggerKind, trigger_id: &str) -> Self {
+        Self {
+            kind,
+            trigger_id: Some(trigger_id.to_string()),
+            ..Self::manual()
         }
     }
 }

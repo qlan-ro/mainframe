@@ -50,6 +50,19 @@ pub enum CredentialKind {
     Token,
 }
 
+impl Credentials {
+    /// A bare secret: nothing to refresh, no expiry.
+    pub fn token(token: impl Into<String>) -> Self {
+        Self {
+            kind: CredentialKind::Token,
+            token: token.into(),
+            extra: None,
+            refresh_token: None,
+            expires_at: None,
+        }
+    }
+}
+
 /// Manual Debug: `token`, `extra`, and `refresh_token` are secret material
 /// and must not reach logs or error messages.
 impl fmt::Debug for Credentials {
@@ -82,7 +95,7 @@ pub enum CredentialError {
     Io(#[from] std::io::Error),
     #[error("credential store serialization failed: {0}")]
     Json(#[from] serde_json::Error),
-    #[error("keychain store failed: {0}")]
+    #[error("the OS keychain could not be used: {0}")]
     Keyring(#[from] keyring::Error),
     /// A `RefreshingCredentialStore` couldn't renew an expired GitHub-App
     /// token — surfaced verbatim as a step failure (contract: matches the
@@ -94,7 +107,12 @@ pub enum CredentialError {
 }
 
 pub trait CredentialStore: Send + Sync {
-    fn get<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Option<Credentials>>;
+    /// `Ok(None)` only when nothing is stored: a store that cannot be read is an
+    /// error, or a caller would replace a credential that is still there.
+    fn get<'a>(
+        &'a self,
+        label: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Credentials>, CredentialError>>;
     fn set<'a>(
         &'a self,
         label: &'a str,
@@ -139,8 +157,11 @@ impl FileCredentialStore {
 }
 
 impl CredentialStore for FileCredentialStore {
-    fn get<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Option<Credentials>> {
-        Box::pin(async move { self.cache.read().await.get(label).cloned() })
+    fn get<'a>(
+        &'a self,
+        label: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Credentials>, CredentialError>> {
+        Box::pin(async move { Ok(self.cache.read().await.get(label).cloned()) })
     }
 
     fn set<'a>(

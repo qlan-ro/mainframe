@@ -50,15 +50,15 @@ impl WalkFrame {
 }
 
 /// Builds the frame's flat token scope: trigger payload keys, every plain-ref
-/// entry's outputs, this frame's own exact-suffix iteration entries under their
-/// plain id (other iterations and deeper-nested entries stay invisible), and
-/// the innermost `current` item.
+/// entry's outputs, the entries of this frame and of every frame around it under
+/// their plain id (other iterations and deeper-nested entries stay invisible),
+/// and the innermost `current` item.
 pub(crate) fn build_scope(
     checkpoint: &AutomationCheckpoint,
     frame: &WalkFrame,
     clock: Arc<dyn Clock>,
-) -> Scope<'static> {
-    let mut scope = Scope::root(clock);
+) -> Scope {
+    let mut scope = Scope::new(clock);
     bind_trigger_tokens(&mut scope, checkpoint);
     for (step_ref, entry) in &checkpoint.steps {
         let Some(plain_id) = visible_plain_id(step_ref, &frame.ref_suffix) else {
@@ -83,7 +83,7 @@ pub(crate) fn build_scope(
 /// `payload` object token (fields dig in — `⟨PR URL⟩` = `payload.pull_request
 /// .html_url`); an event trigger spreads its flat `{result, chatId}` bag;
 /// schedule/manual produce none.
-fn bind_trigger_tokens(scope: &mut Scope<'static>, checkpoint: &AutomationCheckpoint) {
+fn bind_trigger_tokens(scope: &mut Scope, checkpoint: &AutomationCheckpoint) {
     let Some(payload) = &checkpoint.trigger.payload else {
         return;
     };
@@ -107,13 +107,10 @@ fn bind_trigger_tokens(scope: &mut Scope<'static>, checkpoint: &AutomationCheckp
 
 /// The plain step id a checkpoint ref is visible under in this frame, if any.
 fn visible_plain_id<'r>(step_ref: &'r str, ref_suffix: &str) -> Option<&'r str> {
-    if !step_ref.contains('#') {
-        return Some(step_ref);
-    }
-    if ref_suffix.is_empty() {
-        return None;
-    }
-    step_ref
-        .strip_suffix(ref_suffix)
-        .filter(|plain| !plain.contains('#'))
+    let (plain_id, entry_suffix) = match step_ref.find('#') {
+        Some(at) => step_ref.split_at(at),
+        None => (step_ref, ""),
+    };
+    let deeper = ref_suffix.strip_prefix(entry_suffix)?;
+    (deeper.is_empty() || deeper.starts_with('#')).then_some(plain_id)
 }

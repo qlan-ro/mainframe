@@ -165,7 +165,7 @@ async fn notify_for_a_missing_run_fails_with_a_clear_error() {
         AutomationStore::new(h.db.clone()),
         notifier.clone(),
     );
-    let scope = crate::tokens::Scope::root(super::test_support::fake_clock());
+    let scope = crate::tokens::Scope::new(super::test_support::fake_clock());
     let names = crate::tokens::NameMap::new();
     let ctx = VerbContext {
         run_id: "missing-run",

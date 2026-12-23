@@ -57,6 +57,28 @@ async fn timeout_kills_and_reaps_child() {
     );
 }
 
+/// Killing only the shell would leave what it started running, with nobody left to stop it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_group_run_cut_short_takes_its_background_jobs_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_file = dir.path().join("pid");
+    let mut command = script("sleep 60 & echo $! > \"$PID_FILE\"; wait");
+    command.env("PID_FILE", &pid_file);
+    let run = run_captured_group(command, Some(TIMEOUT_MARGIN), usize::MAX);
+    assert!(matches!(run.await, Err(ExecError::Timeout)));
+
+    let job: u32 = std::fs::read_to_string(pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    // The orphan is reaped by init, a moment after the kill.
+    let (limit, step) = (Duration::from_secs(10), Duration::from_millis(5));
+    let gone = crate::test_support::poll_until(limit, step, async || !is_alive(job));
+    gone.await.expect("the background job outlived the run");
+}
+
 #[tokio::test]
 async fn cancellation_kills_and_reaps_child() {
     let dir = tempfile::tempdir().unwrap();
@@ -152,7 +174,8 @@ async fn a_background_job_survives_writing_after_the_run_ended() {
     let marker = dir.path().join("survived");
     let mut command = script("(sleep 1; echo late; echo ok > \"$MARKER\") & printf started");
     command.env("MARKER", &marker);
-    let output = run_captured(command, None).await.unwrap();
+    let run = run_captured_group(command, None, usize::MAX);
+    let output = run.await.unwrap();
     assert_eq!(output.stdout, b"started");
     crate::test_support::poll_until(
         Duration::from_secs(5),

@@ -86,10 +86,8 @@ impl ScheduleSweeper {
         let scheduled_for = scheduled_for_string(&latest);
         let dedup_key = format!("{}|{}", trigger.id, scheduled_for);
         let context = RunTriggerContext {
-            kind: RunTriggerKind::Schedule,
-            trigger_id: Some(trigger.id.clone()),
             scheduled_for: Some(scheduled_for),
-            payload: None,
+            ..RunTriggerContext::fired_by(RunTriggerKind::Schedule, &trigger.id)
         };
         if let Err(err) = self
             .firer

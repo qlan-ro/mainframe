@@ -92,8 +92,13 @@ async fn get_credential(State(ctx): State<Arc<AppCtx>>, Path(label): Path<String
         return invalid_label(&label);
     }
     match engine.credential_kind(&label).await {
-        Some(kind) => ok(json!({ "label": label, "kind": kind })),
-        None => fail(StatusCode::NOT_FOUND, "credential not found"),
+        Ok(Some(kind)) => ok(json!({ "label": label, "kind": kind })),
+        Ok(None) => fail(StatusCode::NOT_FOUND, "credential not found"),
+        Err(err) => crate::respond::fail_internal(
+            format!("read credential failed label={}", label),
+            &err,
+            "failed to read credential",
+        ),
     }
 }
 

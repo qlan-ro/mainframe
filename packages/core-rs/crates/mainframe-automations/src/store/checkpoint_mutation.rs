@@ -84,7 +84,7 @@ impl AutomationCheckpoint {
             step_ref,
             step_id,
             kind,
-            crate::store::StepTransition {
+            StepTransition {
                 status: StepStatus::Waiting,
                 outputs: None,
                 error: None,

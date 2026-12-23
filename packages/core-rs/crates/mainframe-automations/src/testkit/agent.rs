@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt as _;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 
 use crate::ports::{AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest};
 
@@ -30,6 +30,7 @@ pub struct FakeAgentPort {
     pub cancels: Mutex<Vec<String>>,
     /// When set, `start` fails with this message (after recording the request).
     pub start_error: Mutex<Option<String>>,
+    starts_held: watch::Sender<bool>,
     chat_seq: AtomicUsize,
     auto: Mutex<Option<OutcomeResult>>,
     chats: Mutex<HashMap<String, Arc<Chan>>>,
@@ -56,6 +57,11 @@ impl FakeAgentPort {
         let port = Self::default();
         *port.start_error.lock_recover() = Some(message.to_string());
         port
+    }
+
+    /// While held, `start` records its request and does not answer.
+    pub fn hold_starts(&self, held: bool) {
+        self.starts_held.send_replace(held);
     }
 
     /// Delivers the next watch/retry outcome for a chat.
@@ -149,7 +155,11 @@ impl AgentPort for FakeAgentPort {
             return Box::pin(async move { Err(AgentPortError(message)) });
         }
         let n = self.chat_seq.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut held = self.starts_held.subscribe();
         Box::pin(async move {
+            held.wait_for(|held| !held)
+                .await
+                .map_err(|_| AgentPortError("the fake port is gone".to_string()))?;
             Ok(AgentHandle {
                 chat_id: format!("chat-{n}"),
             })

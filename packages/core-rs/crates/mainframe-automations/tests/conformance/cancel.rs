@@ -79,13 +79,12 @@ async fn cancel_before_finalize_aborts_a_running_action() {
     rig.wait(&run_id, RunStatus::Waiting).await;
     let interaction = rig.pending().await;
 
-    // Answer in the background; the walk runs notion, then blocks in
-    // files.append with the step committed `running`.
-    let engine = rig.engine.clone();
+    // The walk runs notion, then blocks in files.append with the step committed `running`.
     let payload = answers(
         json!({ "mood": "great", "appetite": "normal", "sleep": 7, "symptoms": ["cough"] }),
     );
-    let responding = tokio::spawn(async move { engine.respond(&interaction.id, payload).await });
+    let answered = rig.engine.respond(&interaction.id, payload).await;
+    answered.unwrap();
     wait_action(&rig.actions.recorder, "files.append", 1).await;
 
     rig.engine.cancel_run(&run_id).await.unwrap();
@@ -94,7 +93,6 @@ async fn cancel_before_finalize_aborts_a_running_action() {
     // Releasing the gate cannot resurrect the run: the aborted walk future was
     // dropped, and the terminal-run guard rejects any straggler commit.
     rig.actions.gate("files.append").release();
-    responding.await.unwrap().unwrap();
     let run = rig.engine.get_run(&run_id).await.unwrap().unwrap();
     assert_eq!(run.status, RunStatus::Cancelled);
 }

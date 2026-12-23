@@ -14,8 +14,8 @@ use super::compare::evaluate;
 use super::scope::Scope;
 use super::value::TokenValue;
 
-fn scope_with(bindings: &[(&str, &str, TokenValue)]) -> Scope<'static> {
-    let mut scope = Scope::root(Arc::new(
+fn scope_with(bindings: &[(&str, &str, TokenValue)]) -> Scope {
+    let mut scope = Scope::new(Arc::new(
         FakeClock::at("2026-07-12T21:30:00+02:00").unwrap(),
     ));
     for (step, output, value) in bindings {
@@ -58,7 +58,7 @@ fn list_value(items: &[&str]) -> Option<ConditionValue> {
     ))
 }
 
-fn eval_one(scope: &Scope<'_>, row: ConditionRow) -> bool {
+fn eval_one(scope: &Scope, row: ConditionRow) -> bool {
     evaluate(&[row], ConditionMatch::All, scope)
 }
 
@@ -163,79 +163,59 @@ fn numbers_coerce_numeric_strings() {
 
 #[test]
 fn list_and_text_emptiness() {
-    let scope = scope_with(&[
-        ("empty", "prs", TokenValue::List(vec![])),
+    use Comparator::{IsEmpty, NotEmpty};
+    let full = TokenValue::List(vec![TokenValue::Text("pr".to_string())]);
+    for (value, comparator, expected) in [
+        (TokenValue::List(vec![]), IsEmpty, true),
+        (TokenValue::List(vec![]), NotEmpty, false),
+        (full, NotEmpty, true),
+        (TokenValue::Text(String::new()), IsEmpty, true),
+    ] {
+        let scope = scope_with(&[("s", "v", value.clone())]);
+        let row = cond("s", "v", comparator, None);
+        assert_eq!(eval_one(&scope, row), expected, "{value:?} {comparator:?}");
+    }
+}
+
+/// The clock sits at UTC+2, 2026-07-12.
+#[test]
+fn dates_order_by_the_instant_they_name() {
+    for (operand, earlier, later) in [
+        ("2026-07-12", "2026-07-11", "2026-07-13"),
+        ("2026-07-12", "2026-07-11 23:59", "2026-07-12 00:01"),
         (
-            "full",
-            "prs",
-            TokenValue::List(vec![TokenValue::Text("pr".to_string())]),
+            "2026-07-12T10:00:00+02:00",
+            "2026-07-12 09:59",
+            "2026-07-12T08:01:00Z",
         ),
-        ("blank", "note", TokenValue::Text(String::new())),
-    ]);
-    assert!(eval_one(
-        &scope,
-        cond("empty", "prs", Comparator::IsEmpty, None)
-    ));
-    assert!(!eval_one(
-        &scope,
-        cond("empty", "prs", Comparator::NotEmpty, None)
-    ));
-    assert!(eval_one(
-        &scope,
-        cond("full", "prs", Comparator::NotEmpty, None)
-    ));
-    assert!(eval_one(
-        &scope,
-        cond("blank", "note", Comparator::IsEmpty, None)
-    ));
+        ("2026-07-12", "2026-07-11T21:59:59Z", "2026-07-11T22:00:01Z"),
+    ] {
+        let scope = scope_with(&[("s", "v", TokenValue::Text(operand.to_string()))]);
+        for (value, before, after) in [(earlier, false, true), (later, true, false)] {
+            let is = |comparator| eval_one(&scope, cond("s", "v", comparator, text_value(value)));
+            assert_eq!(is(Comparator::Lt), before, "{operand} < {value}");
+            assert_eq!(is(Comparator::Gt), after, "{operand} > {value}");
+        }
+    }
+    let scope = scope_with(&[("s", "v", TokenValue::Text("2026-07-12".to_string()))]);
+    let unordered = cond("s", "v", Comparator::Gt, text_value("soon"));
+    assert!(!eval_one(&scope, unordered));
 }
 
 #[test]
 fn is_one_of_tests_the_operand_against_an_array_value() {
-    // The feature-spike gate: ⟨scope⟩ is_one_of ["xs","s"].
-    let scope = scope_with(&[
-        ("pick-feature", "scope", TokenValue::Text("xs".to_string())),
-        ("other", "scope", TokenValue::Text("m".to_string())),
-        ("run", "exitCode", TokenValue::Number(2.0)),
-    ]);
-    assert!(eval_one(
-        &scope,
-        cond(
-            "pick-feature",
-            "scope",
-            Comparator::IsOneOf,
-            list_value(&["xs", "s"])
-        )
-    ));
-    assert!(!eval_one(
-        &scope,
-        cond(
-            "other",
-            "scope",
-            Comparator::IsOneOf,
-            list_value(&["xs", "s"])
-        )
-    ));
-    // Cross-type: a number operand matches its stringified form.
-    assert!(eval_one(
-        &scope,
-        cond(
-            "run",
-            "exitCode",
-            Comparator::IsOneOf,
-            list_value(&["1", "2"])
-        )
-    ));
-    // A non-array value never matches.
-    assert!(!eval_one(
-        &scope,
-        cond(
-            "pick-feature",
-            "scope",
-            Comparator::IsOneOf,
-            text_value("xs")
-        )
-    ));
+    let word = |s: &str| TokenValue::Text(s.to_string());
+    for (operand, value, expected) in [
+        (word("xs"), list_value(&["xs", "s"]), true),
+        (word("m"), list_value(&["xs", "s"]), false),
+        // A number matches its text form.
+        (TokenValue::Number(2.0), list_value(&["1", "2"]), true),
+        (word("xs"), text_value("xs"), false),
+    ] {
+        let scope = scope_with(&[("s", "v", operand.clone())]);
+        let row = cond("s", "v", Comparator::IsOneOf, value);
+        assert_eq!(eval_one(&scope, row), expected, "{operand:?}");
+    }
 }
 
 #[test]

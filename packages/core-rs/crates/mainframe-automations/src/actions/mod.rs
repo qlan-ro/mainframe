@@ -173,6 +173,9 @@ pub(crate) fn known_manifest(action_id: &str) -> Option<&'static ActionManifest>
 mod files_tests;
 
 #[cfg(test)]
+mod http_request_tests;
+
+#[cfg(test)]
 mod http_tests;
 
 #[cfg(test)]

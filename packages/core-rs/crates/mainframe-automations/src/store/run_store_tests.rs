@@ -6,17 +6,16 @@ use serde_json::json;
 
 use crate::error::StoreError;
 
-use super::test_support::{harness, seed_automation, step_entry};
+use super::test_support::{harness, save_checkpoint, seed_automation, step_entry};
 use super::{
-    AutomationCheckpoint, RunStatus, RunTriggerContext, RunTriggerKind, StepStatus, TerminalStatus,
+    AutomationCheckpoint, InteractionStatus, RunStatus, RunTriggerContext, RunTriggerKind,
+    StepStatus, TerminalStatus,
 };
 
 fn schedule_trigger() -> RunTriggerContext {
     RunTriggerContext {
-        kind: RunTriggerKind::Schedule,
-        trigger_id: Some("t1".to_string()),
         scheduled_for: Some("2026-07-12T09:00:00".to_string()),
-        payload: None,
+        ..RunTriggerContext::fired_by(RunTriggerKind::Schedule, "t1")
     }
 }
 
@@ -71,7 +70,7 @@ async fn list_live_runs_returns_running_and_waiting_only() {
 
     let mut parked = waiting.checkpoint.clone();
     parked.wake_at = Some(4_102_444_800_000);
-    h.runs.save_checkpoint(&waiting.id, parked).await.unwrap();
+    save_checkpoint(&h.runs, &waiting.id, parked).await.unwrap();
     h.runs
         .finalize(&done.id, TerminalStatus::Succeeded, None)
         .await
@@ -108,7 +107,12 @@ async fn corrupt_checkpoint_row_is_finalized_failed_and_excluded_from_live() {
         .await
         .unwrap();
 
+    let form = h.interactions.create("bad-run", "s1", "Pick", vec![]);
+    let form = form.await.unwrap();
+
     assert!(h.runs.list_live_runs().await.unwrap().is_empty());
+    let closed = h.interactions.get(&form.id).await.unwrap().unwrap();
+    assert_eq!(closed.status, InteractionStatus::Cancelled);
 
     let failed = h.runs.get_run("bad-run").await.unwrap().unwrap();
     assert_eq!(failed.status, RunStatus::Failed);

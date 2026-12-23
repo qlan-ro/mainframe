@@ -2,11 +2,13 @@
 //! and streamed in the sweep, and the advance that finalizes runs in its own
 //! task.
 
+use serde_json::json;
+
 use crate::domain::Step;
-use crate::store::RunStatus;
+use crate::store::{RunRecord, RunStatus};
 
 use super::agent_test_support::{agent_rig, wait_for_run};
-use super::test_support::{FakePorts, ask_agent_step, definition, manual};
+use super::test_support::{FakePorts, ask_agent_step, definition, manual, wait_step};
 
 #[tokio::test]
 async fn deadline_sweep_fails_an_overdue_agent_step() {
@@ -106,4 +108,28 @@ async fn deadline_failure_streams_the_step_transition_before_finalizing() {
             ),
         ]
     );
+}
+
+#[tokio::test]
+async fn a_run_that_cannot_be_written_does_not_hold_up_the_other_due_runs() {
+    let rig = agent_rig(FakePorts::default()).await;
+    let steps = || vec![wait_step("pause", 100)];
+    let stuck = rig.run(steps(), json!({})).await;
+    let healthy = rig.run(steps(), json!({})).await;
+    let trigger = format!(
+        "CREATE TRIGGER stuck BEFORE UPDATE ON automation_runs WHEN old.id = '{}'
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+        stuck.id
+    );
+    rig.h
+        .db
+        .call(move |conn| Ok(conn.execute_batch(&trigger)?))
+        .await
+        .unwrap();
+
+    let due = healthy.checkpoint.wake_at.unwrap();
+    rig.engine.sweep_due(due).await.unwrap();
+    let done = |r: &RunRecord| r.status == RunStatus::Succeeded;
+    wait_for_run(&rig.h.store, &healthy.id, done).await;
+    assert_eq!(rig.reload(&stuck).await.status, RunStatus::Waiting);
 }

@@ -4,7 +4,7 @@
 //! snapshot would answer `get("github")` with `None` forever on a fresh
 //! install, since the cache is loaded once at construction.
 
-use crate::credentials::{CredentialKind, Credentials};
+use crate::credentials::Credentials;
 
 use super::service_tests::engine;
 
@@ -13,26 +13,22 @@ async fn credentials_accessor_sees_writes_made_through_the_engine_instance() {
     let (engine, _sink, _dir) = engine().await;
 
     let store = engine.credentials();
-    assert_eq!(store.get("github").await, None);
+    assert_eq!(store.get("github").await.unwrap(), None);
 
     store
-        .set(
-            "github",
-            Credentials {
-                kind: CredentialKind::Token,
-                token: "ghp_test".to_string(),
-                extra: None,
-                refresh_token: None,
-                expires_at: None,
-            },
-        )
+        .set("github", Credentials::token("ghp_test"))
         .await
         .unwrap();
 
     // The same accessor call must observe the write — proving it is not a
     // second store built from a stale on-disk snapshot.
     assert_eq!(
-        engine.credentials().get("github").await.map(|c| c.token),
+        engine
+            .credentials()
+            .get("github")
+            .await
+            .unwrap()
+            .map(|c| c.token),
         Some("ghp_test".to_string())
     );
 }

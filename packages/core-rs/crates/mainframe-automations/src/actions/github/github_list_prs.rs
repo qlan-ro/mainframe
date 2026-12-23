@@ -1,8 +1,5 @@
-//! `github.list_prs` — split out of `github.rs` to stay under the file line
-//! cap. Runs the search API's `/search/issues` endpoint (still the current
-//! PR search surface — verified live against api.github.com and GitHub's
-//! REST docs on 2026-08-19, no deprecation header on the response); it
-//! resolves `author:@me` itself, the same way `gh search prs` used to.
+//! `github.list_prs` over the search API's `/search/issues` endpoint, which
+//! resolves `author:@me` itself.
 
 use std::collections::BTreeMap;
 
@@ -13,12 +10,16 @@ use serde_json::{Value, json};
 
 use crate::tokens::TokenValue;
 
-use super::super::http::{client, send_json};
+use super::super::http::{ActionClient, send_json};
 use super::super::manifest::{
     ActionAuth, ActionField, ActionGroup, ActionManifest, ActionMeta, ActionOutput,
     ActionOutputType, ActionParam,
 };
 use super::super::{Action, ActionCtx, ActionError, ActionOutputs, parse_input};
+
+/// The most the search API returns per page, and in total.
+const PAGE_SIZE: usize = 100;
+const MAX_PAGES: usize = 10;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -51,7 +52,7 @@ struct FoundPr {
 
 pub struct GithubListPrsAction {
     base: String,
-    client: Result<reqwest::Client, reqwest::Error>,
+    client: ActionClient,
 }
 
 impl GithubListPrsAction {
@@ -62,8 +63,30 @@ impl GithubListPrsAction {
     pub fn with_base_url(base: impl Into<String>) -> Self {
         Self {
             base: base.into(),
-            client: client(),
+            client: ActionClient::new(),
         }
+    }
+}
+
+impl GithubListPrsAction {
+    async fn search(
+        &self,
+        query: &str,
+        page: usize,
+        ctx: &ActionCtx,
+    ) -> Result<Vec<FoundPr>, ActionError> {
+        let url = format!("{}/search/issues", self.base);
+        let mut request = github_request(self.client.get()?.get(url)).query(&[
+            ("q", query),
+            ("per_page", &PAGE_SIZE.to_string()),
+            ("page", &page.to_string()),
+        ]);
+        if let Some(creds) = &ctx.creds {
+            request = request.bearer_auth(&creds.token);
+        }
+        let found: SearchIssuesResponse =
+            send_json(request, "GitHub list PRs", ctx, |_| None).await?;
+        Ok(found.items)
     }
 }
 
@@ -105,24 +128,20 @@ impl Action for GithubListPrsAction {
         ctx: &'a ActionCtx,
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
-            const OP: &str = "GitHub list PRs";
             let input: ListPrsInput = parse_input("github.list_prs", params)?;
             let query = format!("is:pr state:open author:{}", input.author);
 
-            let mut request = github_request(
-                self.client
-                    .as_ref()
-                    .map_err(|err| ActionError(format!("{OP} failed: {err}")))?
-                    .get(format!("{}/search/issues", self.base)),
-            )
-            .query(&[("q", query)]);
-            if let Some(creds) = &ctx.creds {
-                request = request.bearer_auth(&creds.token);
+            let mut found = Vec::new();
+            for page in 1..=MAX_PAGES {
+                let items = self.search(&query, page, ctx).await?;
+                let last_page = items.len() < PAGE_SIZE;
+                found.extend(items);
+                if last_page {
+                    break;
+                }
             }
-            let found: SearchIssuesResponse = send_json(request, OP, ctx, |_| None).await?;
 
             let prs = found
-                .items
                 .into_iter()
                 .map(|pr| {
                     TokenValue::Record(BTreeMap::from([

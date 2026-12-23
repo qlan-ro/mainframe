@@ -15,17 +15,22 @@ use crate::domain::{
     AutomationCreateInput, AutomationDefinition, AutomationEventName, AutomationScope,
     EventTrigger, Step, Trigger,
 };
-use crate::engine::test_support::{CollectingSink, FakePorts, fake_clock, run_action_step};
+use crate::engine::test_support::{
+    CollectingSink, FakePorts, fake_clock, parallel_step, run_action_step,
+};
 use crate::engine::{Interpreter, InterpreterDeps, StepOutcome};
 use crate::ports::{AutomationEvent, CompletedStatus, CuratedEvent, EventSource};
-use crate::store::{AutomationDb, AutomationStore, RunStore, RunTriggerContext, RunTriggerKind};
+use crate::store::{
+    AutomationDb, AutomationStore, RunRecord, RunStore, RunTriggerContext, RunTriggerKind,
+};
 
 use super::completion::CompletionEmitter;
 use super::fire::TriggerFirer;
-use super::router::{AgentOwnedChats, TriggerRouter, spawn_event_loop};
+use super::router::{TriggerRouter, spawn_event_loop};
 
 struct RouterHarness {
     _dir: TempDir,
+    db: AutomationDb,
     automations: AutomationStore,
     runs: RunStore,
     interpreter: Arc<Interpreter>,
@@ -33,21 +38,13 @@ struct RouterHarness {
     router: Arc<TriggerRouter>,
 }
 
-struct OwnedChats(&'static str);
-
-impl AgentOwnedChats for OwnedChats {
-    fn is_agent_owned(&self, chat_id: &str) -> bool {
-        chat_id == self.0
-    }
-}
-
-async fn harness(ports: FakePorts, agent_owned: Option<Arc<dyn AgentOwnedChats>>) -> RouterHarness {
+async fn harness(ports: FakePorts) -> RouterHarness {
     let dir = tempfile::tempdir().unwrap();
     let db = AutomationDb::open(dir.path().join("automations.db"))
         .await
         .unwrap();
     let automations = AutomationStore::new(db.clone());
-    let runs = RunStore::new(db);
+    let runs = RunStore::new(db.clone());
     let sink = Arc::new(CollectingSink::default());
     let emitter = CompletionEmitter::new(automations.clone(), sink.clone());
     let interpreter = Arc::new(Interpreter::new(InterpreterDeps {
@@ -60,10 +57,11 @@ async fn harness(ports: FakePorts, agent_owned: Option<Arc<dyn AgentOwnedChats>>
         on_finalized: Some(emitter.clone()),
     }));
     let firer = Arc::new(TriggerFirer::new(automations.clone(), interpreter.clone()));
-    let router = Arc::new(TriggerRouter::new(automations.clone(), firer, agent_owned));
+    let router = Arc::new(TriggerRouter::new(automations.clone(), firer));
     emitter.bind_router(router.clone());
     RouterHarness {
         _dir: dir,
+        db,
         automations,
         runs,
         interpreter,
@@ -84,6 +82,15 @@ async fn create(h: &RouterHarness, name: &str, triggers: Vec<Trigger>, steps: Ve
         .await
         .unwrap()
         .id
+}
+
+async fn start(h: &RouterHarness, automation_id: &str) -> RunRecord {
+    let automation = h.automations.get(automation_id).await.unwrap().unwrap();
+    let (definition, trigger) = (automation.definition, RunTriggerContext::manual());
+    let started = h
+        .interpreter
+        .start_run(automation_id, definition, trigger, None);
+    started.await.unwrap()
 }
 
 fn event_trigger(id: &str, event: AutomationEventName, filter: Option<&str>) -> Trigger {
@@ -113,7 +120,7 @@ fn completed_events(sink: &CollectingSink) -> Vec<AutomationEvent> {
 
 #[tokio::test]
 async fn session_finished_fires_matching_automations_with_trigger_tokens() {
-    let h = harness(FakePorts::default(), None).await;
+    let h = harness(FakePorts::default()).await;
     let watcher = create(
         &h,
         "watcher",
@@ -163,11 +170,19 @@ async fn session_finished_fires_matching_automations_with_trigger_tokens() {
 
 #[tokio::test]
 async fn agent_owned_chats_do_not_fire_session_finished() {
-    let h = harness(
-        FakePorts::default(),
-        Some(Arc::new(OwnedChats("agent-chat"))),
-    )
-    .await;
+    let h = harness(FakePorts::default()).await;
+    h.db.call(|conn| {
+        conn.execute_batch(
+            "INSERT INTO projects (id, name, path, created_at, last_opened_at)
+             VALUES ('p', 'p', '/p', '', '');
+             INSERT INTO chats (id, adapter_id, project_id, created_at, updated_at, automation_run_id)
+             VALUES ('agent-chat', 'claude', 'p', '', '', 'run-1'),
+                    ('other-chat', 'claude', 'p', '', '', NULL);",
+        )?;
+        Ok(())
+    })
+    .await
+    .unwrap();
     let watcher = create(
         &h,
         "watcher",
@@ -180,8 +195,6 @@ async fn agent_owned_chats_do_not_fire_session_finished() {
     )
     .await;
 
-    // That chat's completion already drives its own ask_agent step —
-    // treating it as session.finished too would double-fire.
     h.router.handle_event(&session_finished("agent-chat")).await;
     assert!(h.runs.list_runs(&watcher, 10).await.unwrap().is_empty());
 
@@ -199,13 +212,16 @@ async fn finalize_emits_completed_and_fires_the_finished_selector_with_result() 
         }),
         ..Default::default()
     };
-    let h = harness(ports, None).await;
+    let h = harness(ports).await;
 
     let source = create(
         &h,
         "source",
         vec![],
-        vec![run_action_step("s1", "run_command", false)],
+        vec![parallel_step(
+            "split",
+            vec![vec![run_action_step("s1", "run_command", false)]],
+        )],
     )
     .await;
     let on_success = create(
@@ -253,18 +269,7 @@ async fn finalize_emits_completed_and_fires_the_finished_selector_with_result() 
     )
     .await;
 
-    let source_def = h
-        .automations
-        .get(&source)
-        .await
-        .unwrap()
-        .unwrap()
-        .definition;
-    let run = h
-        .interpreter
-        .start_run(&source, source_def, RunTriggerContext::manual(), None)
-        .await
-        .unwrap();
+    let run = start(&h, &source).await;
     h.interpreter.advance(&run.id).await.unwrap();
 
     let completed = completed_events(&h.sink);
@@ -303,20 +308,35 @@ async fn finalize_emits_completed_and_fires_the_finished_selector_with_result() 
     assert_eq!(h.runs.list_runs(&any_source, 10).await.unwrap().len(), 1);
 
     // A second source run is a fresh dedup source (keyed by run id).
-    let source_def = h
-        .automations
-        .get(&source)
-        .await
-        .unwrap()
-        .unwrap()
-        .definition;
-    let run2 = h
-        .interpreter
-        .start_run(&source, source_def, RunTriggerContext::manual(), None)
-        .await
-        .unwrap();
+    let run2 = start(&h, &source).await;
     h.interpreter.advance(&run2.id).await.unwrap();
     assert_eq!(h.runs.list_runs(&on_success, 10).await.unwrap().len(), 2);
+}
+
+/// Each run is a fresh dedup source, so only the chain stops two automations from firing each other
+/// for good.
+#[tokio::test]
+async fn automations_that_trigger_each_other_run_once_each() {
+    let h = harness(FakePorts::default()).await;
+    let any = |id| {
+        vec![event_trigger(
+            id,
+            AutomationEventName::AutomationFinished,
+            None,
+        )]
+    };
+    let ping = create(&h, "ping", any("t1"), vec![]).await;
+    let pong = create(&h, "pong", any("t2"), vec![]).await;
+
+    let run = start(&h, &ping).await;
+    h.interpreter.advance(&run.id).await.unwrap();
+
+    let ponged = h.runs.list_runs(&pong, 10).await.unwrap();
+    assert_eq!(ponged.len(), 1);
+    // Waits for the walk the trigger started, and for what its ending fires.
+    h.interpreter.advance(&ponged[0].id).await.unwrap();
+    assert_eq!(ponged[0].checkpoint.trigger.chain, [ping.as_str()]);
+    assert_eq!(h.runs.list_runs(&ping, 10).await.unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -327,7 +347,7 @@ async fn failed_runs_fire_the_failed_selector_only() {
         }),
         ..Default::default()
     };
-    let h = harness(ports, None).await;
+    let h = harness(ports).await;
 
     let source = create(
         &h,
@@ -359,18 +379,7 @@ async fn failed_runs_fire_the_failed_selector_only() {
     )
     .await;
 
-    let source_def = h
-        .automations
-        .get(&source)
-        .await
-        .unwrap()
-        .unwrap()
-        .definition;
-    let run = h
-        .interpreter
-        .start_run(&source, source_def, RunTriggerContext::manual(), None)
-        .await
-        .unwrap();
+    let run = start(&h, &source).await;
     h.interpreter.advance(&run.id).await.unwrap();
 
     let source_run = h.runs.get_run(&run.id).await.unwrap().unwrap();
@@ -397,20 +406,9 @@ async fn failed_runs_fire_the_failed_selector_only() {
 
 #[tokio::test]
 async fn cancelled_runs_emit_no_completion_event() {
-    let h = harness(FakePorts::default(), None).await;
+    let h = harness(FakePorts::default()).await;
     let source = create(&h, "source", vec![], vec![]).await;
-    let source_def = h
-        .automations
-        .get(&source)
-        .await
-        .unwrap()
-        .unwrap()
-        .definition;
-    let run = h
-        .interpreter
-        .start_run(&source, source_def, RunTriggerContext::manual(), None)
-        .await
-        .unwrap();
+    let run = start(&h, &source).await;
     h.interpreter.cancel_run(&run.id).await.unwrap();
 
     assert!(completed_events(&h.sink).is_empty());
@@ -428,7 +426,7 @@ impl EventSource for FakeEventSource {
 
 #[tokio::test]
 async fn event_loop_subscribes_and_dispatches() {
-    let h = harness(FakePorts::default(), None).await;
+    let h = harness(FakePorts::default()).await;
     let watcher = create(
         &h,
         "watcher",

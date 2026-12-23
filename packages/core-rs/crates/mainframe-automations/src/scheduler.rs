@@ -32,7 +32,7 @@ pub enum ScheduleError {
     Cron(#[from] CronError),
 }
 
-/// SchedulePattern → 5-field cron string (Node triggers/schedule.ts).
+/// SchedulePattern → 5-field cron string.
 pub(crate) fn compile_schedule(pattern: &SchedulePattern) -> Result<String, ScheduleError> {
     match pattern {
         SchedulePattern::Daily(daily) => daily_cron(&daily.at, "*"),
@@ -93,23 +93,6 @@ fn parse_at(at: &str) -> Result<(u32, u32), ScheduleError> {
     Ok((hour, minute))
 }
 
-/// Strictly-next occurrence after `after`, in `after`'s timezone; `None`
-/// once a `once` schedule has passed. Croner resolves DST edges: a fixed
-/// time falling in a spring-forward gap snaps to the first valid instant
-/// after it; a fall-back ambiguity fires at the earliest of the pair.
-#[cfg(test)]
-pub(crate) fn next_occurrence<Tz: TimeZone>(
-    pattern: &SchedulePattern,
-    after: &DateTime<Tz>,
-) -> Result<Option<DateTime<Tz>>, ScheduleError> {
-    if let SchedulePattern::Once(once) = pattern {
-        let at = once_instant(&once.at, &after.timezone())?;
-        return Ok((at > *after).then_some(at));
-    }
-    let cron = parse_cron(pattern)?;
-    Ok(Some(cron.find_next_occurrence(after, false)?))
-}
-
 /// The latest occurrence at or before `now` — the sweep's derived-state
 /// primitive (locked decision: no trigger_state table; each sweep recomputes
 /// the current slot and lets the dedup index reject re-fires). `None` when
@@ -130,9 +113,9 @@ pub(crate) fn latest_occurrence_at_or_before<Tz: TimeZone>(
     }
 }
 
-/// Naive local `YYYY-MM-DDTHH:mm:ss` (Node scheduler.ts toLocalIso) — feeds
-/// `trigger.scheduledFor` and the dedup key `<triggerId>|<scheduledFor>`,
-/// which must be byte-identical across engines sharing a database.
+/// Naive local `YYYY-MM-DDTHH:mm:ss`, for `trigger.scheduledFor` and the dedup
+/// key `<triggerId>|<scheduledFor>`: a changed format would re-fire a slot that
+/// already ran.
 pub(crate) fn scheduled_for_string<Tz: TimeZone>(occurrence: &DateTime<Tz>) -> String {
     occurrence
         .naive_local()

@@ -7,7 +7,7 @@
 use std::fmt;
 
 use crate::domain::{AutomationDefinition, Trigger};
-use crate::triggers::webhook::ensure_webhook_secret;
+use crate::triggers::webhook::{ensure_webhook_secret, secret_label};
 
 use super::{AutomationsEngine, EngineError};
 
@@ -50,7 +50,7 @@ pub(super) async fn arm(
     let Some(hook_id) = hook_id_of(&record.definition, trigger_id) else {
         return Ok(None);
     };
-    let secret = ensure_webhook_secret(engine.credentials.as_ref(), &hook_id).await?;
+    let secret = ensure_webhook_secret(&engine.credentials, &hook_id).await?;
     Ok(Some(WebhookState {
         secret: Some(secret),
         ..state(engine, &hook_id).await?
@@ -65,8 +65,8 @@ pub(super) async fn read(
 ) -> Result<Option<WebhookState>, EngineError> {
     if engine
         .credentials
-        .get(&format!("webhook:{hook_id}"))
-        .await
+        .stored(&secret_label(hook_id))
+        .await?
         .is_none()
     {
         return Ok(None);

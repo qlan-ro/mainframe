@@ -62,6 +62,8 @@ pub enum CuratedEvent {
         run_id: String,
         status: CompletedStatus,
         result: String,
+        /// The automations whose completions led to this run, oldest first.
+        chain: Vec<String>,
     },
 }
 
