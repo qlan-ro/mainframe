@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudApi, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { setOnScreen } from '../../cloud/project-poll';
+import { closeSharedBot, openDirectConversation } from '../api';
 import type { Scope } from '../audience';
 import { useBotSessions } from '../use-bot-sessions';
 
@@ -21,7 +22,7 @@ const base: Omit<SharedBot, 'id' | 'name'> = {
 const designer: SharedBot = { ...base, id: 'designer', name: 'Designer' };
 const misconfigured: SharedBot = { ...base, id: 'x'.repeat(40), name: 'Broken' };
 const summary = { id: 's1', membershipId: 'olivia', kind: 'direct', updatedAt: '2026-12-19T10:00:00Z', running: false };
-const ok = () => new Response(JSON.stringify({ data: [summary] }), { status: 200 });
+const ok = (...sessions: object[]) => new Response(JSON.stringify({ data: sessions }), { status: 200 });
 
 const transport = vi.fn<CloudTransport>(async ({ path }) => ({
   status: 200,
@@ -70,7 +71,7 @@ function show(state: DocumentVisibilityState) {
 }
 
 it('reports a misconfigured bot, and marks a list as offline until its worker answers again', async () => {
-  fetcher.mockImplementation(async () => ok());
+  fetcher.mockImplementation(async () => ok(summary));
   const bots = [designer, misconfigured];
   const { result } = renderHook(() => useBotSessions(scope, bots));
   await act(() => vi.advanceTimersByTimeAsync(0));
@@ -82,14 +83,14 @@ it('reports a misconfigured bot, and marks a list as offline until its worker an
   expect(result.current.entries).toMatchObject([{ id: 's1', offline: true }]);
   expect(result.current.issues).toContainEqual({ bot: designer, status: 'offline' });
 
-  fetcher.mockImplementation(async () => ok());
+  fetcher.mockImplementation(async () => ok(summary));
   await act(() => vi.advanceTimersByTimeAsync(10_000));
   expect(result.current.entries).toMatchObject([{ id: 's1', offline: false }]);
   expect(result.current.issues).toEqual([{ bot: misconfigured, status: 'unavailable' }]);
 });
 
 it('stops reading while the window is hidden and refreshes when it returns', async () => {
-  fetcher.mockImplementation(async () => ok());
+  fetcher.mockImplementation(async () => ok(summary));
   const bots = [designer];
   renderHook(() => useBotSessions(scope, bots));
   await act(() => vi.advanceTimersByTimeAsync(0));
@@ -104,7 +105,7 @@ it('stops reading while the window is hidden and refreshes when it returns', asy
 });
 
 it('asks once a minute while its project is not on screen, and at once when it comes back', async () => {
-  fetcher.mockImplementation(async () => ok());
+  fetcher.mockImplementation(async () => ok(summary));
   setOnScreen([]);
   const bots = [designer];
   renderHook(() => useBotSessions(scope, bots));
@@ -115,4 +116,23 @@ it('asks once a minute while its project is not on screen, and at once when it c
   setOnScreen(['northwind']);
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+it('keeps asking at the usual pace while the person’s own conversation is under way, and when they leave it', async () => {
+  const mine = { ...summary, id: 'own', membershipId: 'james' };
+  fetcher.mockImplementation(async () => ok({ ...mine, running: true }));
+  setOnScreen([]);
+  const bots = [designer];
+  renderHook(() => useBotSessions(scope, bots));
+  await act(() => vi.advanceTimersByTimeAsync(10_500));
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  fetcher.mockImplementation(async () => ok(mine));
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  await act(() => vi.advanceTimersByTimeAsync(20_000));
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  openDirectConversation('p1', 'designer');
+  closeSharedBot();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(fetcher).toHaveBeenCalledTimes(4);
 });

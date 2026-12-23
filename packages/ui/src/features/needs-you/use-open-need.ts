@@ -11,6 +11,7 @@ import { useProjectSettings } from '../projects/project-settings-store';
 import { openTakenOver, openTakeOver } from '../session-moves/hand-off-request';
 import { onlineSession, sessionRef } from '../sessions/runtime/worker-sessions';
 import { useOpenWorkerSession } from '../sessions/sidebar/use-open-worker-session';
+import { openBotChat } from '../shared-bots/listed-chats';
 import type { NeedsYouItem } from './needs-you';
 import { useOpenNotice } from './use-open-notice';
 import { useOpenProposal } from './use-open-proposal';
@@ -50,6 +51,8 @@ export function useOpenNeed() {
       case 'session':
         if (item.elsewhere) return openElsewhere(sessionRef(item.elsewhere.workerId, item.session));
         return void aui.threads.switchToThread(item.session.id);
+      case 'bot':
+        return openBotChat(item.localId, item.entry, true);
       case 'automation':
         return openRun(item.interaction.runId);
       case 'proposal':

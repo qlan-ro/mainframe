@@ -6,6 +6,7 @@ import { usePendingProposals } from '../projects/consults/use-pending-proposals'
 import { useOwnDrafts } from '../projects/page/drafts';
 import { useSharedLibraries } from '../projects/page/shared-library';
 import { useWaitingHandOffs } from '../session-moves/waiting-hand-offs';
+import { useWaitingBotChats } from '../shared-bots/listed-chats';
 import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
@@ -21,6 +22,7 @@ export function useNeedsYou(): NeedsYouItem[] {
   const { libraries } = useSharedLibraries();
   const handOffs = useWaitingHandOffs();
   const projects = work?.snapshot?.projects ?? [];
+  const botChats = useWaitingBotChats();
   const proposals = usePendingProposals();
   const notices = useNoticeItems(work?.account, projects, libraries);
   // Only a draft taken from a shared project can fall behind it.
@@ -31,6 +33,7 @@ export function useNeedsYou(): NeedsYouItem[] {
   return needsYou({
     sessions,
     elsewhere,
+    botChats,
     interactions,
     projects,
     issues,

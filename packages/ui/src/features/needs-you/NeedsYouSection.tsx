@@ -11,6 +11,7 @@ import {
   MessageCircleMore,
   MonitorSmartphone,
   Zap,
+  UsersIcon,
   type LucideIcon,
 } from 'lucide-react';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
@@ -26,6 +27,7 @@ import { useRunProject } from './use-run-project';
 
 const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   session: MessageCircleMore,
+  bot: UsersIcon,
   automation: Zap,
   proposal: BotMessageSquare,
   shared: Eye,

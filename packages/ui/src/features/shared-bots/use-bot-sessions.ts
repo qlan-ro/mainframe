@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { isOnScreen, onPollChange } from '../cloud/project-poll';
+import { useOpenBot } from './api';
 import type { Scope } from './audience';
 import { accessLost, type BotLink } from './gateway';
 import { shareLink } from './shared-link';
@@ -16,8 +17,9 @@ const POLL = 10_000;
 const AWAY_POLL = 60_000;
 const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 
-function follow(link: BotLink, bot: SharedBot, apply: (state: ListState) => void) {
-  const pace = () => (isOnScreen(bot.projectId) ? POLL : AWAY_POLL);
+function follow(link: BotLink, bot: SharedBot, mine: string, apply: (state: ListState) => void) {
+  let busy = false;
+  const pace = () => (busy || isOnScreen(bot.projectId) ? POLL : AWAY_POLL);
   let waiting = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
@@ -28,6 +30,7 @@ function follow(link: BotLink, bot: SharedBot, apply: (state: ListState) => void
     running = true;
     try {
       const sessions = await link.sessions();
+      busy = sessions.some((s) => s.membershipId === mine && (s.running || s.waiting));
       if (!stopped) apply({ status: 'ready', entries: sessions.map((s) => ({ ...s, bot, offline: false })) });
     } catch (error) {
       if (!stopped) apply(accessLost(error) ? { status: 'ready', entries: [] } : { status: 'offline' });
@@ -41,20 +44,29 @@ function follow(link: BotLink, bot: SharedBot, apply: (state: ListState) => void
   const unsubscribe = onPollChange(() => {
     if (pace() < waiting) void tick();
   });
+  // The list is what still shows the conversation once the person leaves it.
+  const unwatch = useOpenBot.subscribe(({ open }, prior) => {
+    if (prior.open?.botId === bot.id && open !== prior.open) void tick();
+  });
   void tick();
   return () => {
     stopped = true;
     clearTimeout(timer);
     unsubscribe();
+    unwatch();
     document.removeEventListener('visibilitychange', wake);
     link.close();
   };
 }
 
-function start(scope: Scope, bots: readonly SharedBot[], set: (bot: SharedBot, state: ListState) => void) {
+function start(
+  { account, project }: Scope,
+  bots: readonly SharedBot[],
+  set: (bot: SharedBot, state: ListState) => void,
+) {
   return bots.flatMap((bot) => {
     try {
-      return [follow(shareLink(scope.account, scope.project, bot.id), bot, (state) => set(bot, state))];
+      return [follow(shareLink(account, project, bot.id), bot, project.membershipId, (state) => set(bot, state))];
     } catch {
       set(bot, { status: 'unavailable' });
       return [];
