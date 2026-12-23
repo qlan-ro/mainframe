@@ -20,6 +20,7 @@ let package = Package(
         .target(name: "HelperFakes", dependencies: ["HelperCore"]),
         .executableTarget(name: "FakeHelperServer", dependencies: ["HelperCore", "HelperFakes"]),
         .executableTarget(name: "RenderPanels", dependencies: ["HelperCore", "HelperUI"]),
+        .executableTarget(name: "MeasureSpeed", dependencies: ["HelperCore"]),
         .testTarget(name: "HelperCoreTests", dependencies: ["HelperCore", "HelperFakes"]),
         .testTarget(name: "HelperMacTests", dependencies: ["HelperCore", "HelperMac"]),
         .testTarget(name: "HelperUITests", dependencies: ["HelperCore", "HelperMac", "HelperUI"]),
