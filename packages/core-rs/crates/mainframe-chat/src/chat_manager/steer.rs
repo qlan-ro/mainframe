@@ -94,6 +94,7 @@ impl ChatManager {
         if !working {
             return Err(SendError::NoActiveTurn(chat_id.to_string()));
         }
+        self.withdraw_move_request(chat_id)?;
         self.send_plain_text(&post, &session, chat_id, content, attachment_ids, delivery)
             .await?;
         info!(chat_id, "steer message sent");
