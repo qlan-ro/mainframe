@@ -94,6 +94,14 @@ it('names everything that travels and what stays before it hands off to a worker
     expect(body.getByRole('heading', { name: heading }).parentElement).toHaveTextContent(item);
 });
 
+it('names the scheduled work that stops when the chat moves', async () => {
+  const scheduled = { ...reviewOf(), scheduled: ['Watch the queue'] };
+  await openWorker(suggestion('worker', 'Studio server'), { 'POST /api/chats/c1/move/review': scheduled });
+  const body = within(await review());
+  const heading = body.getByRole('heading', { name: 'Stops when the chat moves: scheduled work · 1' });
+  expect(heading.parentElement).toHaveTextContent('Watch the queue');
+});
+
 it('hands off to a worker with the branch and the agent’s next step, and settles the suggestion', async () => {
   const worker = await openWorker(suggestion('worker', 'studio SERVER', 'Run the full test suite.'), {
     'POST /api/chats/c1/move/requests/req_1/accept': {},

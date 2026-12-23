@@ -6,6 +6,7 @@ mod trust;
 
 use reqwest::StatusCode;
 use serde_json::json;
+use std::sync::atomic::Ordering;
 use support::{DONE, World};
 
 #[tokio::test]
@@ -85,4 +86,25 @@ async fn a_chat_has_one_open_offer_and_cannot_also_move() {
     assert_eq!(world.owner.data(&world.at("release"), ended).await, true);
     assert_eq!(world.kept_files(), 0);
     world.owner.data(&world.at(""), &input).await;
+}
+
+#[tokio::test]
+async fn completing_a_hand_off_ends_the_owners_session_also_on_a_later_try() {
+    let world = World::trusted().await;
+    let offer = world.offer().await;
+    let adapter = world.start_session().await;
+    let live = adapter.live.as_ref().unwrap();
+    world.accept(&offer).await;
+    world.transfer(&offer).await;
+    world.take_over(&offer).await;
+    world.decide("olivia", &offer, "complete").await;
+    let complete = json!({"offerId": offer.id()});
+    let route = world.at("complete");
+
+    live.refuse_kill.store(true, Ordering::SeqCst);
+    let link = world.owner.data(&route, &complete).await;
+    assert_eq!(adapter.kills.load(Ordering::SeqCst), 1);
+    live.refuse_kill.store(false, Ordering::SeqCst);
+    assert_eq!(world.owner.data(&route, &complete).await, link);
+    assert_eq!(adapter.kills.load(Ordering::SeqCst), 2);
 }

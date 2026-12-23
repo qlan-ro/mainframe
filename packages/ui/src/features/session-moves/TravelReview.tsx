@@ -119,7 +119,15 @@ export function SecretWarning({ git, arrived = false }: { git: Git; arrived?: bo
   );
 }
 
-export function TravelReview({ git, rows }: { git: Git; rows: PrivateForkRow[] }) {
+export function TravelReview({
+  git,
+  rows,
+  scheduled = [],
+}: {
+  git: Git;
+  rows: PrivateForkRow[];
+  scheduled?: string[];
+}) {
   return (
     <>
       <SecretWarning git={git} />
@@ -134,6 +142,11 @@ export function TravelReview({ git, rows }: { git: Git; rows: PrivateForkRow[] }
         )}
       />
       <GitChanges git={git} />
+      <Section
+        title="Stops when the chat moves: scheduled work"
+        list={{ total: scheduled.length, items: scheduled }}
+        render={(title) => <span className="font-sans">{title}</span>}
+      />
       <Section title="Stays here: files Git ignores" list={git.ignored} render={(file) => file} />
     </>
   );
