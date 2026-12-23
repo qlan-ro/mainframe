@@ -1,6 +1,7 @@
 /** What the sender's app does by itself while an offer is out: only the network is fake. */
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useNeedsYouOnScreen } from '../../needs-you/on-screen';
 import { rememberWorkspace } from '../../project-workers/known-workspaces';
 import { cloudProject, fakeCloud, grantOf, offerOf, untrusted } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
@@ -168,4 +169,22 @@ it('stops when the person signs out', async () => {
   const before = [network.calls.length, cloud.calls.length];
   await pass(20_000);
   expect([network.calls.length, cloud.calls.length]).toEqual(before);
+});
+
+function Home({ shown }: { shown: boolean }) {
+  useNeedsYouOnScreen(shown);
+  return <OfferSync />;
+}
+
+it.each([
+  ['says that an offer arrived', false, 1],
+  ['leaves an offer to Needs you while that is on screen', true, 0],
+])('%s', async (_, shown, toasts) => {
+  const cloud = fakeCloud([], 'm-ana');
+  await signIn(cloud);
+  show(<Home shown={shown} />);
+  await pass(0);
+  cloud.state.offers = [offerOf({ ownerId: 'm-olivia', recipientId: 'm-ana' })];
+  await pass(31_000);
+  expect(fake.toast.info).toHaveBeenCalledTimes(toasts);
 });

@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { ArrowRightLeft, Lock } from 'lucide-react';
 import { isOpenHandoff } from '@qlan-ro/mainframe-client-core/api/project-bots';
-import type { HandoffProposal } from '@qlan-ro/mainframe-types';
+import type { HandoffElsewhere, HandoffProposal } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { ConsultRow } from './ConsultReceipt';
+import { useWorkerSessions } from '../../sessions/runtime/worker-sessions';
 import type { HomeRef } from '../placement/consult-links';
+import { remoteHandoffConsult } from '../placement/remote-handoff';
 import { useHandoffs } from './use-handoffs';
 
 interface Props {
@@ -23,8 +25,20 @@ function workerName() {
   return worker.kind === 'local' ? 'This Mac' : worker.label;
 }
 
+/** Why the bot can't be asked now. The approval stays possible, also later. */
+function Offline({ elsewhere }: { elsewhere: HandoffElsewhere }) {
+  const offline = useWorkerSessions((s) => s.workers[elsewhere.workerId]?.online === false);
+  if (!offline) return null;
+  return (
+    <p data-testid="handoff-offline" className="text-meta text-warning">
+      {elsewhere.workerName} is offline. Approve this when it’s back.
+    </p>
+  );
+}
+
 function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
   const retry = row.status === 'approved';
+  const { elsewhere } = row;
   return (
     <section
       aria-label={`${coordinator} proposes asking ${row.name}`}
@@ -37,7 +51,7 @@ function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
           {coordinator} proposes asking {row.name}
         </span>
         <Lock className="size-3 shrink-0" />
-        <span className="shrink-0">Private · {workerName()}</span>
+        <span className="shrink-0">Private · {elsewhere?.workerName ?? workerName()}</span>
       </p>
       <blockquote className="border-l-2 border-border pl-3 text-body whitespace-pre-wrap wrap-anywhere">
         {row.question}
@@ -47,6 +61,7 @@ function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
           ? `Approved, but ${row.name} didn’t start. Try again to send the same question once.`
           : `Only this question goes to ${row.name}, in a new session. Nothing runs until you approve.`}
       </p>
+      {elsewhere && <Offline elsewhere={elsewhere} />}
       <div data-touch-answers className="flex gap-2">
         <Button
           size="sm"
@@ -82,12 +97,12 @@ export function HandoffProposals({ port, home, coordinator, started, lastMessage
   const { rows, busy, decide } = useHandoffs(port, home);
   const [declinedId, setDeclined] = useState<string>();
   function choose(row: HandoffProposal, decision: 'approve' | 'decline') {
-    decide(row.id, decision, lastMessageId()).then(
+    decide(row, decision, lastMessageId()).then(
       (done) => {
         if (done?.status === 'declined') setDeclined(done.id);
         if (!done?.chatId) return;
         const { botId, name, question, chatId, messageId } = done;
-        started({ botId, name, question, chatId, messageId });
+        started(remoteHandoffConsult(home, done) ?? { botId, name, question, chatId, messageId });
       },
       (error: unknown) =>
         mfToast.error(decision === 'approve' ? `Couldn’t ask ${row.name}` : 'Couldn’t decline', {

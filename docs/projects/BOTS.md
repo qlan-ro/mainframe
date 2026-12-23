@@ -81,6 +81,20 @@ When a Home on another worker asks a bot on This Mac for a build, the desktop co
 
 A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. While one is open, or a move an agent suggested, the chat carries `decisionWaiting: true`. A new one is pushed to paired phones like a permission request. A proposal reaches only the bots on the Home's own worker. On a personal worker the app adds the person's private bots on other workers, each with its worker's name, to the coordinator's context, so the coordinator can tell the person to ask them with @. While the project's delegation is Manual, every proposal is rejected. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. Switching to Manual blocks approval of pending requests. Decline the proposal or ask directly. A retry of an already approved request keeps its original approval. An approved request that never started can still be declined. An approval may carry the `messageId` its answer belongs under. Provider permission checks apply to every path.
 
+### A specialist on another worker
+
+The coordinator can also propose a private specialist on another of the person's workers. Workers never talk to each other, so the app connects them.
+
+1. A message to the coordinator carries `turnContext.remoteSpecialists`: `{workerId, workerName, projectId, botId, name}` for each bot this app could `@mention` there. The worker keeps the last list for that conversation and puts the names and workers in the coordinator's instructions. A message without the field changes nothing, so writing from the phone keeps the desktop's list. The app leaves it out until every linked worker answered once, and on a project worker.
+2. `handoff_propose` takes a name and, when two workers have a bot of that name, `worker`. A bot on the coordinator's own worker comes first. The proposal keeps the bot's worker in `elsewhere`.
+3. To approve, the app checks the bot on its own worker and opens the Home there. If that worker is offline, the bot is gone or this device has no link to that project, nothing is recorded and the proposal keeps waiting.
+4. `POST /handoffs/{id}/approve` with `remoteHomeChatId` records the approval. It starts nothing. The first approval's Home and `messageId` stay, so every try sends the same request.
+5. The app sends the consult there under the request ID `handoff:{id}` and reports its chat with `POST /handoffs/{id}/started`. Another window, a lost answer or a restart in between finds the same run.
+
+An approved question that didn't report a chat may already be running. The app looks for `requestId` in the consults of that Home before it declines, and sends `neverStarted: true` only when it isn't there. Without that, the worker returns 409. A start reported after a decline wins, because the question did run.
+
+The bot reads the project's instructions and knowledge like any other consult, and no memory. Worker IDs are the ones this app uses, so another device shows the proposal but asks the person to approve it where they wrote.
+
 Agents can't get around this through the bot's own conversation. `chat_send` and `chat_interrupt` refuse every bot conversation, whichever agent calls them and also when it is the bot's own: direct chats, consults, handoffs and shared bot conversations. The refusal names `handoff_propose` and asking the user. [External MCP clients](../guides/external-mcp.md) get the same refusal, also for `chat_configure` and `chat_answer`. A message held for a busy chat is checked again before delivery. If the chat has become a bot's conversation, the message is dropped and its sender is told why. The result of a delegated task still reaches a bot that started it, and what the person types is unaffected.
 
 ## Queued prompts

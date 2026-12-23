@@ -12,7 +12,7 @@ async fn home_recovers_its_consults_without_replaying_or_including_direct_chats(
     let child = &reply["data"]["chatId"];
     assert_ne!(child, &json!(direct));
     let list = format!("GET {}/consults?homeChatId={home}", bots.base);
-    let expected = json!([{"botId":finch,"name":"Finch","question":"Check dates","chatId":child}]);
+    let expected = json!([{"botId":finch,"name":"Finch","question":"Check dates","chatId":child,"requestId":"r1"}]);
     assert_eq!(bots.client.data(&list, "").await, expected);
     assert_eq!(bots.client.data(&list, "").await, expected);
     bots.client
@@ -45,7 +45,7 @@ async fn any_open_chat_of_the_project_asks_and_gets_the_answer_under_its_message
     let route = format!("POST {}/{finch}/consult", bots.base);
     let child = bots.client.data(&route, ask(&session, "r1")).await["chatId"].take();
     let list = |chat: &str| format!("GET {}/consults?homeChatId={chat}", bots.base);
-    let expected = json!([{"botId":finch,"name":"Finch","question":"Check dates","chatId":child,"messageId":"m7"}]);
+    let expected = json!([{"botId":finch,"name":"Finch","question":"Check dates","chatId":child,"messageId":"m7","requestId":"r1"}]);
     assert_eq!(bots.client.data(&list(&session), "").await, expected);
 
     let ctx = &bots.client.ctx;

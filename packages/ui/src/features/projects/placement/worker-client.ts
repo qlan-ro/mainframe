@@ -30,6 +30,7 @@ import type {
   CoordinatorReplacement,
   DelegationUpdate,
   GitCheckoutStatus,
+  HandoffDecision,
   HandoffProposal,
   HomeConsult,
   NewProjectBot,
@@ -153,6 +154,17 @@ export interface WorkerApi {
   consults(projectId: string, homeChatId: string): Promise<HomeConsult[]>;
   /** What the coordinator in that conversation proposed. */
   handoffs(projectId: string, homeChatId: string): Promise<HandoffProposal[]>;
+  decideHandoff(
+    projectId: string,
+    id: string,
+    decision: 'approve' | 'decline',
+    input: HandoffDecision,
+  ): Promise<HandoffProposal>;
+  handoffStarted(
+    projectId: string,
+    id: string,
+    input: { homeChatId: string; chatId: string },
+  ): Promise<HandoffProposal>;
   drafts: {
     list(projectId: string): Promise<ArtifactDraftSummary[]>;
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
@@ -209,6 +221,8 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
     consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
     handoffs: (projectId, homeChatId) => call(bots.handoffs(0, projectId, homeChatId)),
+    decideHandoff: (projectId, id, decision, input) => call(bots.decideHandoff(0, projectId, id, decision, input)),
+    handoffStarted: (projectId, id, input) => call(bots.handoffStarted(0, projectId, id, input)),
     drafts: {
       list: (projectId) => call(artifacts.listArtifactDrafts(projectId)),
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),

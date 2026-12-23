@@ -108,8 +108,9 @@ async fn a_queued_send_that_no_longer_passes_the_ceiling_is_dropped_not_delivere
     assert!(notice_body.contains("<mainframe-agent-message"));
     assert!(notice_body.contains("kind=\"dropped\""));
     assert!(
-        notice_body
-            .contains("Your queued message to “Release notes” was not delivered. Its permission mode"),
+        notice_body.contains(
+            "Your queued message to “Release notes” was not delivered. Its permission mode"
+        ),
         "the note names the chat, never its id: {notice_body}"
     );
 

@@ -8,8 +8,10 @@ import { consultKey, type ConsultRow } from './ConsultReceipt';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { loadRemoteConsults } from '../placement/remote-consult';
 import type { RemoteBot } from '../placement/placement-store';
+import { remoteHandoffConsult } from '../placement/remote-handoff';
 import { workerLabel } from '../placement/worker-client';
 import { useRemoteBots } from '../placement/mac-bots';
+import { useHandoffRows } from './pending-handoffs';
 
 function merge(current: ConsultRow[], rows: ConsultRow[]) {
   const keys = new Set(rows.map(consultKey));
@@ -27,6 +29,17 @@ const blank = (key: string): Loaded => ({ key, rows: [], failed: false, unavaila
 
 /** A worker that takes no questions from this session has none of its consults either. */
 const refusesSession = (error: unknown) => error instanceof ApiRequestError && [404, 409].includes(error.status);
+
+/** Approved handoffs that run on other workers, newest first. Another device may have started them. */
+function useRemoteHandoffs({ workerId, projectId, chatId }: HomeRef) {
+  const proposals = useHandoffRows({ workerId, projectId, chatId });
+  const rows = useMemo(() => {
+    const home = { workerId, projectId, chatId };
+    return proposals.flatMap((row) => remoteHandoffConsult(home, row) ?? []).reverse();
+  }, [proposals, workerId, projectId, chatId]);
+  useEffect(() => rememberConsults({ workerId, projectId, chatId }, rows), [rows, workerId, projectId, chatId]);
+  return rows;
+}
 
 /** A session's consults: those on this worker, then those it sent to other workers. */
 export function useConsults(port: number, home: HomeRef, { off, isHome }: { off: boolean; isHome: boolean }) {
@@ -66,8 +79,8 @@ export function useConsults(port: number, home: HomeRef, { off, isHome }: { off:
       return { ...current, rows: [row, ...current.rows.filter((c) => consultKey(c) !== consultKey(row))] };
     });
   }
-  const { rows: history, failed, unavailable } = loaded?.key === key ? loaded : blank(key);
-  return { history, add, failed, unavailable, retry: () => reload((n) => n + 1) };
+  const { rows, failed, unavailable } = loaded?.key === key ? loaded : blank(key);
+  return { history: merge(rows, useRemoteHandoffs(home)), add, failed, unavailable, retry: () => reload((n) => n + 1) };
 }
 
 export const remoteMentionId = ({ workerId, projectId, botId }: RemoteBot) =>

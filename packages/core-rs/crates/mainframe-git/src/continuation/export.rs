@@ -3,12 +3,13 @@
 
 use std::path::Path;
 
+use super::branch::original;
 use super::capture::{Snapshot, commit_snapshot, snapshot};
 use super::exec::{MoveGit, is_exit_one};
 use super::guard::reject_special_entries;
 use super::receive::BUNDLE_REF;
 use super::repo::{RepoLayout, Scratch, head_commit, inspect};
-use super::review::{branch, capped, changes, commits, fingerprint, ignored};
+use super::review::{capped, changes, commits, fingerprint, ignored};
 use super::secrets;
 use super::{
     BundleFile, ContinuationError, ContinuationManifest, ContinuationPayload, ContinuationResult,
@@ -58,6 +59,7 @@ pub async fn has_commit(root: &Path, commit: &str) -> ContinuationResult<bool> {
 /// A captured source with its scratch space still alive.
 struct Captured {
     scratch: Scratch,
+    layout: RepoLayout,
     git: MoveGit,
     staged: MoveGit,
     snapshot: Snapshot,
@@ -85,6 +87,7 @@ async fn capture(source_root: &Path, advert: &DestinationAdvert) -> Continuation
     let fingerprint = fingerprint(&layout.object_format, &base, &snapshot);
     Ok(Captured {
         scratch,
+        layout,
         git,
         staged,
         snapshot,
@@ -199,7 +202,7 @@ async fn review(
     let unstaged = changes(git, &snapshot.index_tree, &snapshot.worktree_tree).await?;
     let secrets = secrets::find(git, &manifest.base, &manifest.worktree_commit).await?;
     Ok(ContinuationReview {
-        branch: branch(&captured.git).await,
+        branch: original(&captured.git, &captured.layout.git_dir).await,
         commits: commits(git, &manifest.base, &snapshot.head).await?,
         staged: capped(changes(git, &snapshot.head, &snapshot.index_tree).await?),
         unstaged: capped(unstaged),

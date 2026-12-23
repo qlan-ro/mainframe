@@ -1,6 +1,7 @@
 //! `HandoffProposals` over the project bot store: only a project's current
-//! Home proposes, only to a private specialist, only while the project's
-//! delegation asks first, and only a record is made. The member decides in Home.
+//! Home proposes, only to a private specialist here or on another of the
+//! person's workers, only while the project's delegation asks first, and only
+//! a record is made. The member decides in Home.
 
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use mainframe_orchestration::errors::{PortError, ToolError};
 use mainframe_orchestration::ports::{
     BoxFuture, HandoffProposals, HandoffRequest, ProposedHandoff,
 };
-use mainframe_types::project_bots::{BotDelegation, ProjectBot};
+use mainframe_types::project_bots::{BotDelegation, ProjectBot, RemoteSpecialist};
 
 use crate::db::Db;
 
@@ -18,9 +19,9 @@ use crate::db::Db;
 /// until the member decides.
 const MAX_PENDING: i64 = 4;
 
-/// Only the app knows which bots run on another worker, and names them in the coordinator's context.
-const ELSEWHERE: &str = "A proposal can't reach a bot on another worker, so nothing was sent. \
-    If the bot runs on one, tell the user where, and that they can ask it here with @ and its name.";
+/// The recorded proposal, or why there is none, in words for the model. A new
+/// one comes with the sentence that tells the user; a repeated one doesn't.
+type Outcome = Result<(ProposedHandoff, Option<String>), String>;
 
 pub struct DbHandoffs {
     chats: Arc<ChatManager>,
@@ -41,32 +42,77 @@ fn internal(error: DbError) -> PortError {
     PortError::Internal(format!("handoff proposal: {error}"))
 }
 
-fn pick(bots: Vec<ProjectBot>, name: &str) -> Result<ProjectBot, String> {
-    let specialists: Vec<ProjectBot> = bots.into_iter().filter(|b| !b.coordinator).collect();
-    if let Some(bot) = specialists
-        .iter()
-        .find(|b| b.id == name || b.name.eq_ignore_ascii_case(name))
-    {
-        return Ok(bot.clone());
-    }
-    if specialists.is_empty() {
-        return Err(format!(
-            "This project has no private specialists on this worker. {ELSEWHERE}"
-        ));
-    }
-    let names: Vec<&str> = specialists.iter().map(|b| b.name.as_str()).collect();
-    Err(format!(
-        "No private specialist named {name} runs on this worker. Choose one of: {}. {ELSEWHERE}",
-        names.join(", ")
-    ))
+/// The specialist a proposal is for.
+enum Target {
+    Here(ProjectBot),
+    Elsewhere(RemoteSpecialist),
 }
 
-/// Records what the coordinator asks for, or says why it can't. A new proposal
-/// comes with the sentence that tells the user about it; a repeated one doesn't.
-fn record(
-    bots: &ProjectBotsRepository,
-    request: &HandoffRequest,
-) -> Result<Result<(ProposedHandoff, Option<String>), String>, DbError> {
+impl Target {
+    fn name(&self) -> &str {
+        match self {
+            Self::Here(bot) => &bot.name,
+            Self::Elsewhere(bot) => &bot.name,
+        }
+    }
+}
+
+/// `name` on this worker, else on the only other worker with one. `worker`
+/// asks for that worker's alone.
+fn pick(
+    here: Vec<ProjectBot>,
+    elsewhere: Vec<RemoteSpecialist>,
+    name: &str,
+    worker: Option<&str>,
+) -> Result<Target, String> {
+    let here: Vec<ProjectBot> = here.into_iter().filter(|b| !b.coordinator).collect();
+    let is = |id: &str, own: &str| id == name || own.eq_ignore_ascii_case(name);
+    if worker.is_none()
+        && let Some(bot) = here.iter().find(|b| is(&b.id, &b.name))
+    {
+        return Ok(Target::Here(bot.clone()));
+    }
+    let mut found = elsewhere.iter().filter(|b| {
+        is(&b.bot_id, &b.name) && worker.is_none_or(|w| b.worker_name.eq_ignore_ascii_case(w))
+    });
+    match (found.next(), found.next()) {
+        (Some(bot), None) => Ok(Target::Elsewhere(bot.clone())),
+        (Some(_), Some(_)) => Err(format!(
+            "More than one worker has a specialist named {name}. Say which worker: {}.",
+            choices(&[], &elsewhere)
+        )),
+        _ => Err(unknown(&here, &elsewhere, name, worker)),
+    }
+}
+
+fn choices(here: &[ProjectBot], elsewhere: &[RemoteSpecialist]) -> String {
+    let own = here.iter().map(|b| b.name.clone());
+    let others = elsewhere
+        .iter()
+        .map(|b| format!("{} (worker: {})", b.name, b.worker_name));
+    own.chain(others).collect::<Vec<_>>().join(", ")
+}
+
+fn unknown(
+    here: &[ProjectBot],
+    elsewhere: &[RemoteSpecialist],
+    name: &str,
+    worker: Option<&str>,
+) -> String {
+    if here.is_empty() && elsewhere.is_empty() {
+        return "This project has no private specialists to propose a handoff to. The user can \
+                ask a shared bot directly, with an @mention."
+            .into();
+    }
+    let place = worker.map_or_else(String::new, |worker| format!(" on {worker}"));
+    format!(
+        "No private specialist named {name}{place} in this project. Choose one of: {}. The user \
+         can ask a shared bot directly, with an @mention.",
+        choices(here, elsewhere)
+    )
+}
+
+fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outcome, DbError> {
     let home = &request.home_chat_id;
     let Some(project) = bots.home_project(home)? else {
         return Ok(Err(
@@ -76,31 +122,42 @@ fn record(
     let listed = bots.directory(&project)?.bots;
     let coordinator = listed.iter().find(|b| b.coordinator);
     let coordinator = coordinator.map(|b| b.name.clone()).unwrap_or_default();
-    let bot = match pick(listed, &request.specialist) {
-        Ok(bot) => bot,
+    let target = match pick(
+        listed,
+        bots.remote_specialists(home)?,
+        &request.specialist,
+        request.worker.as_deref(),
+    ) {
+        Ok(target) => target,
         Err(message) => return Ok(Err(message)),
     };
     if bots.delegation(&project)? == BotDelegation::Manual {
         return Ok(Err(format!(
             "Delegation is set to Manual in this project, so it takes no proposals. Nothing was \
              sent. The user can ask {} directly.",
-            bot.name
+            target.name()
         )));
     }
     let waiting = bots.pending_handoffs(home)?;
     if waiting >= MAX_PENDING {
-        return Ok(Err(
-            "Four proposals already wait for the user. Wait for a decision before proposing \
-             another."
-                .into(),
-        ));
+        return Ok(Err("Four proposals already wait for the user. Wait for \
+            a decision before proposing another."
+            .to_owned()));
     }
-    let proposal = bots.propose_handoff(home, &bot.id, &request.question)?;
+    let proposal = match &target {
+        Target::Here(bot) => bots.propose_handoff(home, &bot.id, &request.question)?,
+        Target::Elsewhere(bot) => bots.propose_remote_handoff(home, bot, &request.question)?,
+    };
     let is_new = bots.pending_handoffs(home)? > waiting;
-    let ask = is_new.then(|| format!("{coordinator} proposes asking {}", proposal.name));
+    let worker = proposal.elsewhere.map(|there| there.worker_name);
+    let place = worker
+        .as_ref()
+        .map_or_else(String::new, |w| format!(" on {w}"));
+    let ask = is_new.then(|| format!("{coordinator} proposes asking {}{place}", proposal.name));
     let proposed = ProposedHandoff {
         id: proposal.id,
         specialist: proposal.name,
+        worker,
     };
     Ok(Ok((proposed, ask)))
 }

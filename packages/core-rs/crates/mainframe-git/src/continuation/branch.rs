@@ -10,7 +10,8 @@ use super::{ContinuationError, ContinuationResult, ContinuationTarget};
 use crate::project_lock::acquire_project_lock;
 
 /// In the worktree's admin directory: the branch this import is about to
-/// create, so a retry after a crash reuses it.
+/// create, so a retry after a crash reuses it, and on the next line the name
+/// the source asked for.
 const CHOSEN: &str = "mainframe-continuation-branch";
 const MAX_SUFFIX: usize = 999;
 
@@ -94,6 +95,18 @@ pub async fn check_out_branch(
     Ok(name)
 }
 
+/// The checked-out branch under the name it had before moves numbered it, so
+/// a second move doesn't number the number.
+pub(super) async fn original(git: &MoveGit, admin: &Path) -> Option<String> {
+    let current = super::review::branch(git).await?;
+    let record = tokio::fs::read_to_string(admin.join(CHOSEN)).await;
+    let asked = record.ok().and_then(|record| {
+        let (chosen, asked) = record.split_once('\n')?;
+        (chosen == current).then(|| asked.to_owned())
+    });
+    Some(asked.unwrap_or(current))
+}
+
 /// The branch an interrupted call created and did not check out.
 async fn started(
     git: &MoveGit,
@@ -101,9 +114,10 @@ async fn started(
     head: &str,
     taken: &[String],
 ) -> ContinuationResult<Option<String>> {
-    let Ok(name) = tokio::fs::read_to_string(admin.join(CHOSEN)).await else {
+    let Ok(record) = tokio::fs::read_to_string(admin.join(CHOSEN)).await else {
         return Ok(None);
     };
+    let name = record.lines().next().unwrap_or_default().to_owned();
     if !taken.contains(&name) {
         return Ok(None);
     }
@@ -121,7 +135,7 @@ async fn create(
 ) -> ContinuationResult<String> {
     let name =
         choose(wanted, taken).ok_or(ContinuationError::InvalidTarget("branch name is taken"))?;
-    tokio::fs::write(admin.join(CHOSEN), &name).await?;
+    tokio::fs::write(admin.join(CHOSEN), format!("{name}\n{wanted}")).await?;
     // The all-zero old value makes Git refuse a branch that appeared since.
     let absent = "0".repeat(head.len());
     let full = format!("refs/heads/{name}");

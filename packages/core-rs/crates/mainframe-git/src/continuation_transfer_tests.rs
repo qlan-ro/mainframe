@@ -140,7 +140,13 @@ async fn the_branch_keeps_its_name_or_takes_a_free_one() {
         assert_eq!(git(&moved, &["rev-parse", name]).await, head);
         assert_eq!(git(&moved, &["diff", "--stat"]).await.lines().count(), 2);
         recheck_source(&moved, &advert, fingerprint).await.unwrap();
+        let onward = prepare_continuation(&moved, &advert).await.unwrap();
+        assert_eq!(onward.review.branch.as_deref(), Some("feat/review"));
     }
+    let numbered = fx.moved_path("m2");
+    git(&numbered, &["branch", "-m", "other"]).await;
+    let renamed = prepare_continuation(&numbered, &advert).await.unwrap();
+    assert_eq!(renamed.review.branch.as_deref(), Some("other"));
 }
 
 #[tokio::test]

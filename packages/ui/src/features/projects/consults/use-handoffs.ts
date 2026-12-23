@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectBots } from '@/lib/api/project-bots';
+import type { HandoffProposal } from '@qlan-ro/mainframe-types';
 import { isRunningFromState, useChatExtrasSelector } from '../../chat/runtime/chat-extras';
 import type { HomeRef } from '../placement/consult-links';
+import { approveRemoteHandoff, declineRemoteHandoff, isRemoteProposal } from '../placement/remote-handoff';
 import { questionContext } from '../turn-context';
 import { putDecision, putHandoffs, useHandoffRows } from './pending-handoffs';
+
+type Decision = 'approve' | 'decline';
 
 /** Home's handoff proposals, reread whenever the coordinator's turn ends. */
 export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeRef) {
@@ -26,14 +30,20 @@ export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeR
       active = false;
     };
   }, [port, workerId, projectId, chatId, running, refresh]);
-  async function decide(id: string, decision: 'approve' | 'decline', messageId?: string) {
+  async function send(row: HandoffProposal, decision: Decision, messageId?: string) {
+    const home = { workerId, projectId, chatId };
+    if (isRemoteProposal(row))
+      return decision === 'approve' ? approveRemoteHandoff(home, row, messageId) : declineRemoteHandoff(home, row);
+    const context = decision === 'approve' ? await questionContext({ workerId, projectId }) : {};
+    const input = { homeChatId: chatId, messageId, ...context };
+    return projectBots.decideHandoff(port, projectId, row.id, decision, input);
+  }
+  async function decide(asked: HandoffProposal, decision: Decision, messageId?: string) {
     if (deciding.current) return;
     deciding.current = true;
-    setBusy(id);
+    setBusy(asked.id);
     try {
-      const context = decision === 'approve' ? await questionContext({ workerId, projectId }) : {};
-      const input = { homeChatId: chatId, messageId, ...context };
-      const row = await projectBots.decideHandoff(port, projectId, id, decision, input);
+      const row = await send(asked, decision, messageId);
       if (getActiveDaemon().id !== workerId) return;
       putDecision({ workerId, projectId, chatId }, row);
       return row;

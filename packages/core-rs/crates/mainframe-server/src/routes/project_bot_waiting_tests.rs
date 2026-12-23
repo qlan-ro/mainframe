@@ -60,7 +60,7 @@ async fn with_phone() -> (Bots, Expo) {
 }
 
 impl Bots {
-    async fn waits(&self, chat: &str) -> bool {
+    pub(super) async fn waits(&self, chat: &str) -> bool {
         let rows = self.client.data("GET /api/chats?recent=100", "").await;
         let mut rows = rows.as_array().unwrap().iter();
         let row = rows.find(|row| row["id"] == chat).unwrap();
@@ -160,6 +160,14 @@ async fn a_new_proposal_and_a_suggested_move_each_push_once() {
     assert_eq!(
         sent["title"], "Proposal waiting",
         "a repeated suggestion is not new"
+    );
+
+    bots.know(&home, vec![super::remote::reviewer("r1", "Studio")])
+        .await;
+    bots.propose(&token, "Reviewer", "Check the total").await;
+    assert_eq!(
+        expo.next().await["body"],
+        "Atlas proposes asking Reviewer on Studio"
     );
 }
 

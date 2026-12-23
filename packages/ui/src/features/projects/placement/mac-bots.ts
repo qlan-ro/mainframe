@@ -7,12 +7,13 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { subscribeWorkerBindings } from '@/features/sessions/run-on/worker-bindings';
 import { askWorkerProject, boundProject } from './choose-project';
 import { LOCAL_WORKER, originKey, usePlacement, type Origin, type RemoteBot } from './placement-store';
-import { useLinkedPersonalBots } from './personal-bots';
+import { knownPersonalBots, useLinkedPersonalBots } from './personal-bots';
 import { workerApi } from './worker-client';
 
 const NONE: RemoteBot[] = [];
 /** Last list read per Home project, so a sleeping Mac's bots stay addressable. In memory only. */
 const lastRead = new Map<string, RemoteBot[]>();
+const readKey = (origin: Origin, linked?: string) => JSON.stringify([originKey(origin), linked]);
 
 export const macProjectOf = (origin: Origin) =>
   origin.workerId === LOCAL_WORKER ? undefined : boundProject(LOCAL_WORKER, origin);
@@ -49,7 +50,7 @@ export function useMacProject(origin: Origin) {
 
 export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] {
   const linked = useMacProject({ workerId, projectId });
-  const key = JSON.stringify([originKey({ workerId, projectId }), linked]);
+  const key = readKey({ workerId, projectId }, linked);
   const placed = usePlacement((p) => p.remoteBots);
   const [read, setRead] = useState<{ key: string; bots: RemoteBot[] }>();
   useEffect(() => {
@@ -72,18 +73,33 @@ export function useMacSpecialists({ workerId, projectId }: Origin): RemoteBot[] 
   return read?.key === key ? read.bots : (lastRead.get(key) ?? NONE);
 }
 
+function combine(origin: Origin, bots: RemoteBot[]): RemoteBot[] {
+  const all = new Map<string, RemoteBot>();
+  for (const bot of bots) {
+    if (bot.personal && boundProject(bot.workerId, origin) !== bot.projectId) continue;
+    all.set(JSON.stringify([bot.workerId, bot.botId]), bot);
+  }
+  return [...all.values()];
+}
+
 /** Specialists on other workers this project's Home can ask: those placed from here, then This Mac's linked ones. */
 export function useRemoteBots(origin: Origin): RemoteBot[] {
   const placed = usePlacement((p) => p.remoteBots[originKey(origin)] ?? NONE);
   const onMac = useMacSpecialists(origin);
   const personal = useLinkedPersonalBots(origin);
   const { workerId, projectId } = origin;
-  return useMemo(() => {
-    const all = new Map<string, RemoteBot>();
-    for (const bot of [...placed, ...onMac, ...personal]) {
-      if (bot.personal && boundProject(bot.workerId, { workerId, projectId }) !== bot.projectId) continue;
-      all.set(JSON.stringify([bot.workerId, bot.botId]), bot);
-    }
-    return [...all.values()];
-  }, [placed, onMac, personal, workerId, projectId]);
+  return useMemo(
+    () => combine({ workerId, projectId }, [...placed, ...onMac, ...personal]),
+    [placed, onMac, personal, workerId, projectId],
+  );
+}
+
+/** The same bots as last read. Undefined while a linked worker hasn't answered since the app started. */
+export function knownRemoteBots(origin: Origin): RemoteBot[] | undefined {
+  const linked = macProjectOf(origin);
+  const onMac = linked ? lastRead.get(readKey(origin, linked)) : NONE;
+  const personal = knownPersonalBots(origin);
+  if (!onMac || !personal) return;
+  const placed = usePlacement.getState().remoteBots[originKey(origin)] ?? NONE;
+  return combine(origin, [...placed, ...onMac, ...personal]);
 }

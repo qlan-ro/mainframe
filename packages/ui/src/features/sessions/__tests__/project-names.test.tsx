@@ -34,6 +34,7 @@ it('keeps the project’s name on the other worker from the first list on, and g
   confirmWorkerBinding(match, 'p-studio');
   show();
   await screen.findByTestId('worker-session-studio-c1');
+  await waitFor(() => expect(useWorkerSessions.getState().workers).toHaveProperty('local'));
   const seen = new Set<string>();
   const stop = useProjectsStore.subscribe(({ projects }) => projects.forEach(({ name }) => seen.add(name)));
   const target = { id: 'studio', kind: 'remote', label: 'Studio', baseUrl: studio.baseUrl, token: 'studio-token' };

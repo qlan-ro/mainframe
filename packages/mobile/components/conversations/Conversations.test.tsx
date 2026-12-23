@@ -1,4 +1,4 @@
-import { fetchWorker, ok, status, world } from './worker-fixture';
+import { fetchWorker, ok, status, world } from './__tests__/worker-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import ProjectsScreen from '../../app/(tabs)/projects';

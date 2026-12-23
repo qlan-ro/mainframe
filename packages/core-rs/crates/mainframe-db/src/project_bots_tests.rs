@@ -281,6 +281,6 @@ fn upgrade_never_guesses_a_home_and_reopening_preserves_the_original_credit() {
     let rows = bots.consults("p", "home").unwrap();
     assert_eq!(
         serde_json::to_value(rows).unwrap(),
-        serde_json::json!([{"name":"Finch", "botId":"b", "chatId":"new", "question":"Check", "messageId":"m1"}])
+        serde_json::json!([{"name":"Finch", "botId":"b", "chatId":"new", "question":"Check", "messageId":"m1", "requestId":"r"}])
     );
 }

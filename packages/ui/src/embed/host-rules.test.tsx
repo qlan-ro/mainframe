@@ -1,5 +1,6 @@
 /** The phone's transcript page isn't signed in to Cloud. The app around it reads a shared project's rules for it. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useDirectory } from '@/features/projects/bot-listings';
 import { getTurnContext, questionContext, setRulesSource } from '@/features/projects/turn-context';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
@@ -14,6 +15,9 @@ beforeEach(() => {
   post.mockReset();
   window.ReactNativeWebView = { postMessage: (json) => post(JSON.parse(json)) };
   setRulesSource(askHostForRules);
+  // A coordinator's chat: the page must not say that no other worker has bots.
+  const bots = [{ id: 'atlas', name: 'Atlas', coordinator: true, chatId: 'a' }];
+  useDirectory.setState({ entries: new Map([['p', { data: { bots } as never, loading: false }]]) });
   const unused = () => ({}) as AcpChatController;
   installBridge({ init: unused, openChat: unused, rules: receiveRules });
 });
