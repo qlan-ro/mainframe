@@ -24,6 +24,8 @@ const designer = {
   model: 'opus',
   createdBy: 'mem-james',
   createdAt: '2026-12-01T00:00:00Z',
+  removedAt: null,
+  audience: 'project' as const,
 };
 const knowledge = {
   instructions: 'Use titles.',
@@ -50,7 +52,7 @@ function sharedBot({ method, path, body }: CloudRequest) {
   const known = method === 'PUT' ? revision : Number(new URLSearchParams(path.split('?')[1]).get('revision'));
   if (method !== 'GET' && known !== cloud.bot.revision)
     return { status: 409, body: { code: 'stale_revision', error: 'This bot changed.' } };
-  if (method === 'PUT') cloud.bot = { ...cloud.bot, ...edit, revision: cloud.bot.revision + 1 };
+  if (method === 'PUT') cloud.bot = { ...cloud.bot, ...edit, revision: cloud.bot.revision + 1 } as SharedBotSettings;
   if (method === 'DELETE') cloud.bot = { ...cloud.bot, removedAt: '2026-12-23T00:00:00Z' };
   return { status: 200, body: { data: structuredClone(cloud.bot) } };
 }
@@ -70,7 +72,7 @@ export async function signIn(role: 'owner' | 'member') {
     coordinatorRevision: 4,
   };
   const answers: [RegExp, unknown][] = [
-    [/\/workspace$/, { projects: [project], issues: [], invitations: [] }],
+    [/\/workspace$/, { projects: [project], projectRevisions: {}, issues: [], invitations: [] }],
     [/\/members$/, members],
     [/\/workers$/, workers],
     [/\/coordinator$/, { name: 'Ada', revision: 5 }],

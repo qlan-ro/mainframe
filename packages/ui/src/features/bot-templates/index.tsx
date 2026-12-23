@@ -6,9 +6,9 @@ import { mfToast } from '@/lib/toast';
 import { useProjectSettings } from '../projects/project-settings-store';
 import { SettingsSection } from '../settings/panes/shared/SettingsSection';
 import { CopyTemplateDialog } from './CopyTemplateDialog';
-import { formatTemplateError } from './helpers';
 import { PublishTemplateDialog } from './PublishTemplateDialog';
 import { TemplateList } from './TemplateList';
+import { formatCloudError } from '../cloud-team/cloud-errors';
 
 export interface BotTemplatesProps {
   transport: CloudTransport;
@@ -49,7 +49,7 @@ function useProjectTemplates(transport: CloudTransport, project: CloudProject) {
           setState({
             status: 'error',
             templates: [],
-            error: formatTemplateError(err, 'Couldn’t load project templates.'),
+            error: formatCloudError(err, 'Couldn’t load project templates.'),
           });
         }
       },

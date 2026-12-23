@@ -6,6 +6,11 @@ import type { ShareAction } from '../../branch-view/use-share-action';
 import { useDirectory } from '../../projects/bot-listings';
 import { handOffDialogs } from '../../session-moves/hand-off-request';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 const fake = vi.hoisted(() => ({
   custom: {} as Record<string, unknown>,
   parent: null as unknown,

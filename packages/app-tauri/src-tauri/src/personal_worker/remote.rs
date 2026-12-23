@@ -79,6 +79,7 @@ pub fn map_failure(reason: &str, version: &str) -> WorkerError {
         "root-login" => WorkerError::RootLogin,
         "unsupported-host" => WorkerError::UnsupportedHost,
         "incomplete-release" => WorkerError::IncompleteRelease(version.to_string()),
+        "cannot-run" => WorkerError::CannotRun,
         "digest-mismatch" => WorkerError::DigestMismatch,
         "listener-not-owned" => WorkerError::ListenerNotVerified,
         "not-running" => WorkerError::WorkerUnreachable,

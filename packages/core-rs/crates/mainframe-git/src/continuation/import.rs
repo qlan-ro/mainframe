@@ -62,7 +62,10 @@ pub async fn import_continuation(
         return Err(ContinuationError::TargetExists(dest.place.path.clone()));
     }
     dest.scratch.init(&manifest.object_format).await?;
-    receive(&dest.git, payload).await?;
+    let scratch = dest
+        .git
+        .redirected(dest.scratch.borrow(&dest.layout).await?);
+    receive(&dest.git, &scratch, payload).await?;
     let created = prepare_dirs(&dest.place).await?;
     let result = build_worktree(&dest, manifest).await;
     if result.is_err() {

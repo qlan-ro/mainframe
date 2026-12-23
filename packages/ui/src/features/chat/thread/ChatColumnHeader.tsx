@@ -1,6 +1,7 @@
 import { Brain, Settings2, UserRound, UsersRound } from 'lucide-react';
 import { SidebarToggle } from '@/layout/TitleBar';
 import { TitleBarButton } from '@/layout/TitleBarButton';
+import { cloudConfigured } from '@/features/cloud/account';
 import { useProjectPeople } from '@/features/cloud/use-project-people';
 import { useDirectBot } from '@/features/projects/bot-directory';
 import { useProjectSettings } from '@/features/projects/project-settings-store';
@@ -21,6 +22,7 @@ function audience(names: string[]) {
 function ShareButton({ projectId }: { projectId: string }) {
   const open = useProjectSettings((s) => s.open);
   const people = useProjectPeople(projectId);
+  if (!people && !cloudConfigured()) return null;
   const label = people?.role === 'member' ? 'Project members' : 'Share project';
   const who = people ? audience(people.names) : 'Only you';
   return (

@@ -29,6 +29,11 @@ import { makeFrame, makeShare } from '@/features/shared-sessions/__tests__/fixtu
 import { useOverlaysStore } from '@/store/overlays';
 import { ChatColumnHeader } from '../ChatColumnHeader';
 
+vi.mock('@/features/cloud/account', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/account')>()),
+  cloudConfigured: () => true,
+}));
+
 const bots = (...list: object[]) => ({ loading: false, data: { bots: list } as unknown as BotDirectory });
 
 beforeEach(() => {

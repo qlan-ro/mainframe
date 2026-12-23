@@ -45,7 +45,7 @@ export function NamedTunnelSection({
       setSaveError(result.error);
       return;
     }
-    // Running is not saved: keep the form, token included, so Save & Start
+    // Running is not saved: keep the form, token included, so Save & start
     // can be pressed again.
     if (!result.saved) {
       setSaveError(notSavedMessage('The tunnel is running, but its configuration wasn’t saved', result.saveError));
@@ -99,7 +99,7 @@ export function NamedTunnelSection({
   return (
     <div data-testid="settings-remote-access-named-tunnel-section" className="flex flex-col gap-3">
       <div>
-        <Label className="text-xs font-medium text-muted-foreground">Named Tunnel</Label>
+        <Label className="text-xs font-medium text-muted-foreground">Named tunnel</Label>
         <p className="text-xs text-muted-foreground mt-0.5">Use a Cloudflare connector token for a persistent URL.</p>
       </div>
 
@@ -236,7 +236,7 @@ function NamedTunnelSetup({
             Saving...
           </span>
         ) : (
-          'Save & Start'
+          'Save & start'
         )}
       </Button>
     </div>

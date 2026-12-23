@@ -107,6 +107,8 @@ pub(super) async fn review(
     Extension(services): Extension<Arc<Services>>,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
+    // Without it the offer could be accepted, but never sent.
+    arriving::cloud(&services)?;
     let (path, _) = checkout::source(&ctx, &id, None).await?;
     fetch_destination(&path, &services.network)
         .await
@@ -159,10 +161,12 @@ fn check_members(body: &NewOffer) -> Result<(), ApiError> {
 /// Keeps exactly what was reviewed. Later work on the chat does not travel.
 pub(super) async fn offer(
     State(ctx): State<Arc<AppCtx>>,
+    Extension(services): Extension<Arc<Services>>,
     Path(id): Path<String>,
     body: RequestJson<NewOffer>,
 ) -> Result<Response, ApiError> {
     let body = body.0?;
+    arriving::cloud(&services)?;
     check_members(&body)?;
     let _guard = checkout::lock(&ctx, &id).await?;
     refuse_offered(&ctx, &id).await?;

@@ -43,7 +43,7 @@ export function RenameBranchDialog({ open, onOpenChange, target, onSubmit, busy 
       <DialogContent data-testid="git-rename-view" className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle className="min-w-0">
-            Rename Branch <span className="font-normal text-muted-foreground">'{target}'</span>
+            Rename branch <span className="font-normal text-muted-foreground">'{target}'</span>
           </DialogTitle>
           <DialogDescription className="sr-only">Choose a new name for the branch.</DialogDescription>
         </DialogHeader>

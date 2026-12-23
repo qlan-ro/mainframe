@@ -42,7 +42,7 @@ async fn publish_designer(client: &Client, request_id: &str) -> (Value, String) 
 async fn owner_publishes_members_list_and_reopen_preserves_templates() {
     let harness = Harness::new();
     let team = team(&harness).await;
-    let (created, path) = publish_designer(&team.james, "req-designer-1").await;
+    let (created, _) = publish_designer(&team.james, "req-designer-1").await;
 
     assert_eq!(created["name"], "Designer");
     assert_eq!(
@@ -61,7 +61,6 @@ async fn owner_publishes_members_list_and_reopen_preserves_templates() {
     assert_eq!(created["updatedBy"], team.james_membership);
 
     assert_eq!(team.olivia.list(TEMPLATES).await, vec![created.clone()]);
-    assert_eq!(team.olivia.get(&path).await.data(), &created);
 
     drop(team);
     let harness = harness.reopen();
@@ -99,7 +98,7 @@ async fn replace_uses_optimistic_revision_and_rejects_stale_updates() {
         )
         .await
         .fails(StatusCode::CONFLICT, "stale_revision");
-    assert_eq!(team.olivia.get(&path).await.data(), &updated);
+    assert_eq!(team.olivia.list(TEMPLATES).await, vec![updated]);
 }
 
 #[tokio::test]
@@ -161,7 +160,7 @@ async fn only_current_owner_can_publish_or_replace_including_after_transfer() {
 async fn removed_member_and_anonymous_caller_fail_closed() {
     let harness = Harness::new();
     let team = team(&harness).await;
-    let (_, path) = publish_designer(&team.james, "req-james").await;
+    publish_designer(&team.james, "req-james").await;
 
     team.james
         .delete(&format!("{NORTHWIND}/members/{}", team.olivia_membership))
@@ -169,10 +168,6 @@ async fn removed_member_and_anonymous_caller_fail_closed() {
         .data();
     team.olivia
         .get(TEMPLATES)
-        .await
-        .fails(StatusCode::NOT_FOUND, "project_not_found");
-    team.olivia
-        .get(&path)
         .await
         .fails(StatusCode::NOT_FOUND, "project_not_found");
 

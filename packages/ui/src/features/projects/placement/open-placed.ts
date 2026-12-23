@@ -86,7 +86,7 @@ export async function workerProject(workerId: string, origin: Origin, originName
 }
 
 export interface HomeArgs {
-  /** A project on the active worker, or My Work. */
+  /** A project on the active worker, or Home. */
   projectId: string;
   originName: string;
   /** The active worker's own conversation with this coordinator, if any. */
@@ -140,7 +140,7 @@ async function startedHere(slot: string, origin: Origin, args: HomeArgs): Promis
   return true;
 }
 
-/** The coordinator of a project, or the personal assistant for My Work. */
+/** The coordinator of a project, or the personal assistant for Home. */
 export async function openHome(args: HomeArgs): Promise<void> {
   const origin = { workerId: getActiveDaemon().id, projectId: args.projectId };
   const myWork = args.projectId === MY_WORK;

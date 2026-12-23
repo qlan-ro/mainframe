@@ -252,15 +252,15 @@ it('lists the active port tunnels, and drops one only when the daemon says it st
   expect(section()).toBeUndefined();
 
   emit({ state: 'starting', label: 'port:5173' });
-  expect(section()).toBe('Active Port TunnelsPort 5173Starting…');
+  expect(section()).toBe('Active port tunnelsPort 5173Starting…');
   emit({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' });
   emit({ state: 'ready', label: 'port:8080', url: 'https://b.trycloudflare.com' });
-  const both = 'Active Port TunnelsPort 5173https://a.trycloudflare.comPort 8080https://b.trycloudflare.com';
+  const both = 'Active port tunnelsPort 5173https://a.trycloudflare.comPort 8080https://b.trycloudflare.com';
   expect(section()).toBe(both);
 
   await click('remote-access-port-tunnel-stop-5173');
   expect(stopPortTunnel).toHaveBeenCalledExactlyOnceWith(31415, 5173);
   expect(section()).toBe(both);
   emit({ state: 'stopped', label: 'port:5173' });
-  expect(section()).toBe('Active Port TunnelsPort 8080https://b.trycloudflare.com');
+  expect(section()).toBe('Active port tunnelsPort 8080https://b.trycloudflare.com');
 });

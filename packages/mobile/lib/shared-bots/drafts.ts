@@ -1,10 +1,9 @@
+import { attempt, clear, type MessageDraft } from '@qlan-ro/mainframe-client-core/sessions/message-attempt';
 import { create } from 'zustand';
 import { useCloudAccount } from '../cloud/account';
 import { createRequestId } from './request-id';
 
-type Draft = { text: string; attempt?: { requestId: string; text: string } };
-
-const useDrafts = create<Record<string, Draft>>(() => ({}));
+const useDrafts = create<Record<string, MessageDraft>>(() => ({}));
 
 useCloudAccount.subscribe((next, prior) => {
   if (next.account !== prior.account) useDrafts.setState({}, true);
@@ -28,21 +27,17 @@ export function addToDraft(key: string, text: string) {
 }
 
 export function attemptId(key: string) {
-  const draft = useDrafts.getState()[key] ?? { text: '' };
-  if (draft.attempt?.text === draft.text) return draft.attempt.requestId;
-  const attempt = { requestId: createRequestId(), text: draft.text };
-  useDrafts.setState((all) => ({ ...all, [key]: { ...draft, attempt } }));
-  return attempt.requestId;
+  const draft = attempt(useDrafts.getState()[key], createRequestId);
+  useDrafts.setState((all) => ({ ...all, [key]: draft }));
+  return draft.attempt.requestId;
 }
 
 export function clearDraft(key: string, sent: string) {
   useDrafts.setState((all) => {
-    const draft = all[key];
-    if (!draft) return all;
-    const next = { ...all };
-    if (draft.text === sent) delete next[key];
-    else next[key] = { text: draft.text };
-    return next;
+    if (!all[key]) return all;
+    const { [key]: draft, ...others } = all;
+    const left = clear(draft, sent);
+    return left ? { ...others, [key]: left } : others;
   }, true);
 }
 

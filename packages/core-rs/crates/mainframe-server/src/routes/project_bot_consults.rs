@@ -64,9 +64,15 @@ impl ConsultBody {
     }
 }
 
-/// Clients match this text, so every chat a bot can't be asked from gets it.
 fn wrong_home() -> ApiError {
-    ApiError::Conflict("Reopen the current project Home.".into())
+    ApiError::Conflict("This isn’t available from this chat. Reopen the project’s Home.".into())
+}
+
+fn cannot_ask() -> ApiError {
+    ApiError::Conflict(
+        "An archived, temporary or moved chat can’t ask a bot. Ask from another chat in this project."
+            .into(),
+    )
 }
 
 /// Refuses `chat` unless the user can ask a bot of `project` from it.
@@ -77,7 +83,7 @@ async fn require_origin(ctx: &AppCtx, project: &str, chat: &str) -> Result<(), A
         .db
         .call(move |db| db.project_bots.can_ask(&project, &chat))
         .await?;
-    can_ask.then_some(()).ok_or_else(wrong_home)
+    can_ask.then_some(()).ok_or_else(cannot_ask)
 }
 
 async fn list(

@@ -81,6 +81,7 @@ export const workspaceAnswer = (
 ) => ({
   revision: 'r1',
   noticesCursor: 0,
+  projectRevisions: {},
   notices: [],
   projects: [],
   issues: [],

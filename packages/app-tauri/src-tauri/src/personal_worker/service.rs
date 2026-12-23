@@ -13,7 +13,7 @@ use super::ports::Ports;
 use super::release::validate_version;
 use super::remote::{parse_stopped, AfterReboot};
 use super::session::{ExitHook, Sessions};
-use super::site::valid_project_worker;
+use super::site::{valid_cloud_url, valid_project_worker};
 use super::store::{random_hex, random_port, ProjectWorker, Store, WorkerRecord};
 use super::target::{label_for, SshTarget};
 
@@ -138,9 +138,14 @@ impl<P: Ports> Service<P> {
     /// Starts the personal worker, forwards it to this Mac and returns a
     /// pairing code, minted on the server, for the client to exchange at
     /// `/api/auth/confirm`.
-    pub async fn start(&self, worker_id: &str) -> Result<Started, WorkerError> {
+    pub async fn start(
+        &self,
+        worker_id: &str,
+        cloud_url: Option<&str>,
+    ) -> Result<Started, WorkerError> {
         let _op = self.ops.lock().await;
         let mut record = self.personal(worker_id)?;
+        self.remember_cloud(&mut record, cloud_url)?;
         let Connected { connection, pid } = self.connect(&mut record).await?;
         match self.pairing_code(&record.site()?, pid).await {
             Ok(pairing_code) => Ok(Started {
@@ -156,9 +161,14 @@ impl<P: Ports> Service<P> {
 
     /// Starts the worker if it stopped and opens a fresh forward. The client
     /// reuses its existing pairing; no code is issued.
-    pub async fn reconnect(&self, worker_id: &str) -> Result<Connection, WorkerError> {
+    pub async fn reconnect(
+        &self,
+        worker_id: &str,
+        cloud_url: Option<&str>,
+    ) -> Result<Connection, WorkerError> {
         let _op = self.ops.lock().await;
         let mut record = self.personal(worker_id)?;
+        self.remember_cloud(&mut record, cloud_url)?;
         Ok(self.connect(&mut record).await?.connection)
     }
 
@@ -199,6 +209,21 @@ impl<P: Ports> Service<P> {
             .collect())
     }
 
+    /// Keeps the last address when this app has none, or one only this Mac can reach.
+    fn remember_cloud(
+        &self,
+        record: &mut WorkerRecord,
+        cloud_url: Option<&str>,
+    ) -> Result<(), WorkerError> {
+        match cloud_url.filter(|url| valid_cloud_url(url)) {
+            Some(url) if record.cloud_url.as_deref() != Some(url) => {
+                record.cloud_url = Some(url.to_string());
+                self.store.upsert(record)
+            }
+            _ => Ok(()),
+        }
+    }
+
     fn personal(&self, worker_id: &str) -> Result<WorkerRecord, WorkerError> {
         ensure_supported()?;
         let record = self.store.get(worker_id)?;
@@ -230,6 +255,7 @@ impl<P: Ports> Service<P> {
                 version: None,
                 remote_port: port(),
                 local_port: None,
+                cloud_url: None,
                 project: project_worker.map(|_| ProjectWorker {
                     gateway_port: port(),
                     workspace: None,

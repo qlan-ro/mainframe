@@ -1,5 +1,6 @@
 import type { ProjectBot } from '@qlan-ro/mainframe-types';
 import { cloudRequester, type CloudTransport } from './cloud';
+import { cloudId } from './cloud-path';
 
 export type CloudBotDelegation = 'ask' | 'manual';
 
@@ -30,11 +31,6 @@ export interface PublishBotTemplateInput extends CloudBotTemplatePayload {
 export interface ReplaceBotTemplateInput extends CloudBotTemplatePayload {
   confirmed: true;
   revision: number;
-}
-
-function key(id: string) {
-  if (!id || id === '.' || id === '..') throw new Error('Missing or invalid Cloud ID.');
-  return encodeURIComponent(id);
 }
 
 function normalizeSkills(skills: readonly string[]): string[] {
@@ -98,11 +94,10 @@ function replaceBody(input: ReplaceBotTemplateInput) {
 
 export function createCloudTemplatesApi(transport: CloudTransport, projectId: string) {
   const request = cloudRequester(transport);
-  const base = `/v1/projects/${key(projectId)}/bot-templates`;
-  const item = (id: string) => `${base}/${key(id)}`;
+  const base = `/v1/projects/${cloudId(projectId)}/bot-templates`;
+  const item = (id: string) => `${base}/${cloudId(id)}`;
   return {
     list: () => request<CloudBotTemplate[]>(base),
-    get: (templateId: string) => request<CloudBotTemplate>(item(templateId)),
     publish: (input: PublishBotTemplateInput) => request<CloudBotTemplate>(base, 'POST', publishBody(input)),
     replace: (templateId: string, input: ReplaceBotTemplateInput) =>
       request<CloudBotTemplate>(item(templateId), 'PATCH', replaceBody(input)),

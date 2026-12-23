@@ -8,6 +8,7 @@ import { useCallback, useMemo } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { useShallow } from 'zustand/react/shallow';
 import { useUnreadStore } from '@/store/unread-store';
 import { useWorkerSessions } from '../../sessions/runtime/worker-sessions';
 import {
@@ -51,18 +52,29 @@ export function attentionSession(workerId: string, chatId: string): string | und
   return asked.workerId === workerId ? asked.chatId : undefined;
 }
 
+/** The sessions of the other workers that asked something, and of no others. */
+function useAskers(asking: Asking, workerId: string) {
+  const named = useMemo(
+    () => [...new Set(Object.values(asking).map((asked) => asked.workerId))].filter((id) => id !== workerId),
+    [asking, workerId],
+  );
+  const items = useWorkerSessions(useShallow((s) => named.map((id) => s.workers[id]?.items)));
+  return useMemo(() => new Map(named.map((id, i) => [id, items[i]])), [named, items]);
+}
+
 /** Drops the consults whose asking session is still there to open them from, except one that waits for the person. */
 export function useWithoutConsults(workerId: string) {
   const asking = useConsultChats((s) => s.asking);
-  const askers = useWorkerSessions((s) => s.workers);
+  const askers = useAskers(asking, workerId);
   return useCallback(
-    (items: readonly SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] => {
+    (items: SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] => {
+      if (Object.keys(asking).length === 0) return items;
       const here = new Set(loaded.map(({ id, remoteId }) => remoteId ?? id));
       return items.filter(({ id, remoteId, custom }) => {
         const asked = asking[keyOf(workerId, remoteId ?? id)];
         if (!asked || sessionStatus(custom) === 'needs-you') return true;
         if (asked.workerId === workerId) return !here.has(asked.chatId);
-        return !askers[asked.workerId]?.items.some((item) => item.id === asked.chatId);
+        return !askers.get(asked.workerId)?.some((item) => item.id === asked.chatId);
       });
     },
     [asking, askers, workerId],

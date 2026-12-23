@@ -95,7 +95,8 @@ export function fakeCloud(initial: CloudProject[] = [STUDIO]) {
     if (method === 'POST' && path.endsWith('/workers')) registrations.push(body as Record<string, unknown>);
     const given = state.answer[path]?.();
     if (given) return given as Awaited<ReturnType<CloudTransport>>;
-    if (path === '/v1/workspace') return state.projects ? ok({ projects: state.projects, issues: [] }) : refuse(503);
+    if (path === '/v1/workspace')
+      return state.projects ? ok({ projects: state.projects, projectRevisions: {}, issues: [] }) : refuse(503);
     const [, , , projectId = '', kind, , action] = path.split('/');
     if (action === 'access')
       return ok({ ticket: 'ticket', workspaceId: 'my-space', expiresAt: new Date(Date.now() + 300_000).toISOString() });

@@ -116,14 +116,7 @@ impl<E: GitExec> GitService<E> {
             && parse_remotes(&self.git(argv!["remote"]).await?).contains(&remote.to_string())
         {
             let created = self
-                .git(argv![
-                    "checkout",
-                    "--track",
-                    "-b",
-                    local_name,
-                    END_OF_OPTIONS,
-                    branch
-                ])
+                .git(argv!["checkout", "--track", "-b", local_name, branch])
                 .await;
             match created {
                 Ok(_) => return Ok(()),
@@ -145,8 +138,14 @@ impl<E: GitExec> GitService<E> {
         start_point: Option<&str>,
     ) -> Result<(), GitServiceError> {
         let _guard = acquire_project_lock(&self.project_path).await;
-        let mut args = argv!["checkout", "-b", name, END_OF_OPTIONS];
-        args.extend(start_point.map(String::from));
+        // Git 2.39 and 2.43 refuse `--end-of-options` after `-b <name>`.
+        let mut args = argv!["checkout", "-b", name];
+        if let Some(start) = start_point {
+            if start.starts_with('-') {
+                return Err(GitServiceError::InvalidStartPoint(start.to_string()));
+            }
+            args.push(start.to_string());
+        }
         self.git(args).await?;
         Ok(())
     }

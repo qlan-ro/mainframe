@@ -129,13 +129,13 @@ function PathContextMenu({ children }: { children: ReactNode }) {
         <ContextMenuGroup>
           <CopyMenuItem
             testId="tool-card-path-copy-absolute"
-            label="Copy Absolute Path"
+            label="Copy absolute path"
             status={statusFor('tool-card-path-copy-absolute')}
             onSelect={copyAbsolute}
           />
           <CopyMenuItem
             testId="tool-card-path-copy-relative"
-            label="Copy Relative Path"
+            label="Copy relative path"
             status={statusFor('tool-card-path-copy-relative')}
             onSelect={copyRelative}
           />

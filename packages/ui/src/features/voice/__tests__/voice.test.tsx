@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { LiveConnectionEvents } from '@qlan-ro/mainframe-client-core/voice/ports';
@@ -11,11 +11,13 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
 import { voiceApi } from '../voice-client';
-import { VoiceHost } from '../VoiceHost';
+import { VoiceHost, VoiceSetupDialog } from '../VoiceHost';
 import { VoicePanel } from '../VoicePanel';
 import { askForVoice, startVoice, useVoiceIsHere, useVoiceUi, voiceEngine } from '../voice-session';
 import { VOICE_DEFAULTS, useVoicePrefs } from '../voice-prefs';
 import { fakeChat } from './fake-chat';
+
+beforeAll(async () => void (await VoiceSetupDialog.load()));
 
 vi.mock('../platform/live-connection');
 vi.mock('../platform/recorder');

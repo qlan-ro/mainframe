@@ -218,16 +218,3 @@ pub(crate) fn link(
     )?;
     Ok(input)
 }
-
-pub(crate) fn linked(
-    tx: &Transaction<'_>,
-    access: &Access,
-    issue: &str,
-) -> Result<Vec<Version>, ApiError> {
-    issues::get(tx, access, issue)?;
-    let mut stmt = tx.prepare(&format!(
-        "{SELECT} FROM artifact_versions JOIN artifact_issue_links USING(artifact_id, version)
-         WHERE issue_id = ?1 ORDER BY created_at DESC"
-    ))?;
-    Ok(stmt.query_map([issue], read)?.collect::<Result<_, _>>()?)
-}

@@ -143,11 +143,11 @@ async fn personal_and_project_workers_at_one_login_stay_apart() {
     assert_ne!(personal, ID);
     assert_eq!(h.service.list().unwrap().len(), 2);
     assert_eq!(
-        h.service.start(ID).await.unwrap_err(),
+        h.service.start(ID, None).await.unwrap_err(),
         WorkerError::UnknownWorker
     );
     assert_eq!(
-        h.service.reconnect(ID).await.unwrap_err(),
+        h.service.reconnect(ID, None).await.unwrap_err(),
         WorkerError::UnknownWorker
     );
     assert_eq!(

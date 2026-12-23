@@ -105,7 +105,7 @@ impl World {
                 "ok installed".into()
             }
             ["install", ..] => "fail digest-mismatch".into(),
-            ["start", _, port] => self.start(port.parse().unwrap()),
+            ["start", _, port] | ["start", _, port, _] => self.start(port.parse().unwrap()),
             ["workspace", _, port, gateway, ..] => self.start_workspace(port, gateway),
             ["stop"] => {
                 self.running_port = None;

@@ -39,6 +39,9 @@ mod worktrees;
 #[path = "continuation_files_tests.rs"]
 mod files_tests;
 #[cfg(test)]
+#[path = "continuation_old_git_tests.rs"]
+mod old_git_tests;
+#[cfg(test)]
 #[path = "continuation_reject_tests.rs"]
 mod reject_tests;
 #[cfg(test)]

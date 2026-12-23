@@ -3,6 +3,7 @@ import { CloudOffIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { formatDateTime } from '../cloud-team/cloud-errors';
+import { cloudConfigured } from './account';
 import { CloudSignIn } from './CloudAccess';
 
 interface SavedNoticeProps {
@@ -14,19 +15,22 @@ interface SavedNoticeProps {
 export function SavedNotice({ reason, savedAt }: SavedNoticeProps) {
   const [login, setLogin] = useState(false);
   const close = useCallback(() => setLogin(false), []);
+  const configured = cloudConfigured();
   const offline = reason === 'offline';
   return (
     <Alert role="status" data-testid="cloud-saved-notice">
       <CloudOffIcon />
-      <AlertTitle>{offline ? 'Offline' : 'Your sign-in ended'}</AlertTitle>
+      <AlertTitle>{configured && !offline ? 'Your sign-in ended' : 'Offline'}</AlertTitle>
       <AlertDescription>
         <p>
           Last updated {formatDateTime(savedAt)}.{' '}
-          {offline
-            ? 'You can make changes when Mainframe Cloud is reachable again.'
-            : 'Sign in again to see the latest and make changes.'}
+          {!configured
+            ? 'Mainframe Cloud is unavailable in this build.'
+            : offline
+              ? 'You can make changes when Mainframe Cloud is reachable again.'
+              : 'Sign in again to see the latest and make changes.'}
         </p>
-        {!offline && (
+        {configured && !offline && (
           <Button size="sm" variant="outline" data-testid="cloud-saved-sign-in" onClick={() => setLogin(true)}>
             Sign in…
           </Button>

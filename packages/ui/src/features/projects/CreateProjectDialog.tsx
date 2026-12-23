@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Failure } from './settings/Failure';
+import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -23,6 +24,7 @@ import { reloadProjects } from '@/store/projects';
 import { useOpenBot } from './bot-directory';
 import { folderName } from './folder-name';
 import { preferredWorker, setCoordinatorWorker, usePlacement, type Origin } from './placement/placement-store';
+import { explainMissing } from './placement/worker-client';
 
 interface FoldersProps {
   folders: string[];
@@ -89,7 +91,9 @@ function useCreateProject(close: () => void) {
     if (!name || busy) return;
     setBusy(true);
     try {
-      const project = await createNamedProject(port, name, folders);
+      const project = await createNamedProject(port, name, folders).catch((e: unknown) =>
+        explainMissing(getActiveDaemon().label, e),
+      );
       startCoordinatorHere({ workerId: daemon, projectId: project.id });
       if (daemon !== getActiveDaemon().id) return;
       await reloadProjects(port);
@@ -111,16 +115,18 @@ type ActionsProps = Pick<FormProps, 'busy' | 'close' | 'join'> & { ready: boolea
 function FormActions({ ready, busy, close, join }: ActionsProps) {
   return (
     <DialogFooter>
-      <Button
-        type="button"
-        variant="link"
-        className="px-0 sm:mr-auto"
-        data-testid="project-join-link"
-        disabled={busy}
-        onClick={join}
-      >
-        Join with a link…
-      </Button>
+      {cloudConfigured() && (
+        <Button
+          type="button"
+          variant="link"
+          className="px-0 sm:mr-auto"
+          data-testid="project-join-link"
+          disabled={busy}
+          onClick={join}
+        >
+          Join with a link…
+        </Button>
+      )}
       <Button type="button" data-testid="project-cancel" variant="outline" disabled={busy} onClick={close}>
         Cancel
       </Button>
