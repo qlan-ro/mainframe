@@ -61,7 +61,10 @@ async function copy(...args: Parameters<typeof open>) {
 
 it('shows the files first, and completes the offer in Cloud before the chat becomes one here', async () => {
   const { cloud, network, close, steps } = await copy();
-  expect(await screen.findByTestId('take-over-review')).toHaveTextContent('src/cart/discount.ts');
+  const files = await screen.findByRole('region', { name: 'Files' });
+  expect(files).toHaveTextContent('src/cart/discount.ts');
+  files.focus();
+  expect(files).toHaveFocus();
   expect(cloud.state.offers[0]!.status).toBe('accepted');
   const received = network.calls.find((call) => call.key.endsWith('/receive'))!.body;
   expect(received).toMatchObject({ offer: { id: 'o1', decidedAt: 'now', ownerId: 'm-olivia' } });

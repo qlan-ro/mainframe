@@ -63,6 +63,7 @@ function open(stored: CloudArtifactSnapshot, props: Partial<ComponentProps<typeo
       membershipId={ME}
       hasDraft={false}
       onVersion={onVersion}
+      onDirtyChange={vi.fn()}
       onEdit={onEdit}
       onChanged={vi.fn()}
       onBack={vi.fn()}
@@ -143,6 +144,7 @@ it('attaches a review request, a comment and an issue to the version on screen',
   await user.type(screen.getByLabelText('Comment'), 'This version needs a title');
   await user.click(screen.getByRole('button', { name: 'Comment' }));
   expect(await screen.findByText('This version needs a title', { selector: 'p' })).toBeVisible();
+  expect(screen.getByLabelText('Comment')).toHaveFocus();
   expect(screen.getByTestId('artifact-view-comments')).toHaveTextContent('1');
 
   fireEvent.keyDown(screen.getByRole('combobox', { name: 'Task' }), { key: 'Enter' });

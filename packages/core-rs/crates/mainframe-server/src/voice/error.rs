@@ -11,8 +11,12 @@ pub enum VoiceError {
     AccessDenied,
     #[error("Add an OpenAI key to use voice")]
     NoKey,
-    #[error("The voice key could not be read or saved")]
+    #[error("The voice key could not be read or deleted")]
     KeyStore,
+    #[error("Unlock the system keychain to use the voice key")]
+    KeyLocked,
+    #[error("The voice key is not allowed for OpenAI's address")]
+    KeyWrongHost,
     #[error("Invalid voice request")]
     InvalidRequest,
     #[error("The recording is too large")]
@@ -49,6 +53,8 @@ impl VoiceError {
             Self::AccessDenied => (StatusCode::UNAUTHORIZED, "voice_access_denied"),
             Self::NoKey => (StatusCode::CONFLICT, "voice_no_key"),
             Self::KeyStore => (StatusCode::SERVICE_UNAVAILABLE, "voice_key_store"),
+            Self::KeyLocked => (StatusCode::SERVICE_UNAVAILABLE, "voice_key_locked"),
+            Self::KeyWrongHost => (StatusCode::CONFLICT, "voice_key_wrong_host"),
             Self::InvalidRequest => (StatusCode::BAD_REQUEST, "voice_invalid_request"),
             Self::RecordingTooLarge => (StatusCode::PAYLOAD_TOO_LARGE, "voice_recording_too_large"),
             Self::RecordingTooLong => (StatusCode::PAYLOAD_TOO_LARGE, "voice_recording_too_long"),

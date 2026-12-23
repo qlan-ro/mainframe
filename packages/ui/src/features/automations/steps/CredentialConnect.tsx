@@ -14,6 +14,8 @@
  */
 import { useState } from 'react';
 import { X } from 'lucide-react';
+import { problemText } from '@/features/credentials/problems';
+import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
 import { mfToast } from '@/lib/toast';
 import { useAutomationsStore } from '../data/use-automations-store';
 import { GithubCredentialConnect } from './GithubCredentialConnect';
@@ -26,14 +28,11 @@ export interface CredentialConnectProps {
   testId: string;
 }
 
-function errorMessage(err: unknown): string | undefined {
-  return err instanceof Error ? err.message : undefined;
-}
-
 export function CredentialConnect({ service, onChange, testId }: CredentialConnectProps) {
   const credentials = useAutomationsStore((s) => s.credentials);
   const gateway = useAutomationsStore((s) => s.gateway);
   const removeCredential = useAutomationsStore((s) => s.removeCredential);
+  const worker = workerLabel(useActiveWorkerId());
   const [busy, setBusy] = useState(false);
   const connected = credentials.includes(service);
 
@@ -45,7 +44,9 @@ export function CredentialConnect({ service, onChange, testId }: CredentialConne
       removeCredential(service);
       onChange(undefined);
     } catch (err) {
-      mfToast.error(`Could not disconnect ${providerDisplayName(service)}`, { description: errorMessage(err) });
+      mfToast.error(`Could not disconnect ${providerDisplayName(service)}`, {
+        description: problemText(err, worker),
+      });
     } finally {
       setBusy(false);
     }

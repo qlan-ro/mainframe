@@ -4,7 +4,7 @@
  * the field keeps its text. A comma-separated text creates several at once, and
  * Backspace in an empty field removes the last label.
  */
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
 import { PlusIcon, XIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -17,6 +17,9 @@ interface LabelAutocompleteProps {
   onChange: (labels: string[]) => void;
   draft: string;
   onDraftChange: (draft: string) => void;
+  /** Asks what to do with typed text that is no label. */
+  ask: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
   allLabels: string[];
 }
 
@@ -71,10 +74,17 @@ function LabelRows({
   );
 }
 
-export function LabelAutocomplete({ value, onChange, draft, onDraftChange, allLabels }: LabelAutocompleteProps) {
+export function LabelAutocomplete({
+  value,
+  onChange,
+  draft,
+  onDraftChange,
+  ask,
+  inputRef: input,
+  allLabels,
+}: LabelAutocompleteProps) {
   const [listing, setListing] = useState(false);
   const field = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
   const matches = matchingLabels(draft, allLabels, value);
   const created = newLabels(draft, allLabels, value);
   const open = listing && matches.length + created.length > 0;
@@ -95,6 +105,12 @@ export function LabelAutocomplete({ value, onChange, draft, onDraftChange, allLa
 
   return (
     <Command shouldFilter={false} label="Labels" className="h-auto overflow-visible rounded-md! bg-transparent p-0">
+      {/* Above the field: the suggestions open over what is below it. */}
+      {ask && (
+        <p id="tasks-label-ask" role="alert" className="mb-1.5 text-sm text-fail" data-testid="tasks-label-ask">
+          {created.length > 1 ? 'Create these labels or clear the text.' : 'Create this label or clear the text.'}
+        </p>
+      )}
       <Popover open={open} onOpenChange={setListing}>
         <PopoverAnchor asChild>
           <div
@@ -114,7 +130,10 @@ export function LabelAutocomplete({ value, onChange, draft, onDraftChange, allLa
                 onDraftChange(next);
                 setListing(true);
               }}
+              onFocus={() => setListing(true)}
               onKeyDown={onKeyDown}
+              aria-invalid={ask}
+              aria-describedby={ask ? 'tasks-label-ask' : undefined}
               placeholder={value.length === 0 ? 'Add labels…' : ''}
               className="min-w-20 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />

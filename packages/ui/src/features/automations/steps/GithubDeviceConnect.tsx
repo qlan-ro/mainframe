@@ -9,12 +9,16 @@
  * current interval, `slow_down` adopts GitHub's new one, or adds 5 seconds when
  * GitHub names none. `unavailable` is a defensive fallback for the 501 the
  * daemon would still return if this ever mounted out of sync with the
- * parent's client-ID check.
+ * parent's client-ID check. `unsaved`: GitHub agreed but the token could not be
+ * stored. GitHub gives it out once, so the daemon holds it for 15 minutes and
+ * the same poll saves it.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, ExternalLink, LogIn, Plug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { openExternal } from '@/lib/tauri/bridge';
+import { isStorageProblem } from '@/features/credentials/problems';
+import { useSaveValue } from '@/features/credentials/use-save-value';
 import type { GithubDeviceStart } from '@/lib/api/automations';
 import { ApiRequestError } from '@/lib/api/http';
 import { useAutomationsStore } from '../data/use-automations-store';
@@ -32,6 +36,7 @@ type Phase =
   | { kind: 'unavailable' }
   | { kind: 'starting' }
   | { kind: 'waiting'; start: GithubDeviceStart }
+  | { kind: 'unsaved'; start: GithubDeviceStart; message: string }
   | { kind: 'expired' }
   | { kind: 'denied' }
   | { kind: 'error'; message: string };
@@ -39,6 +44,7 @@ type Phase =
 export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectProps) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const addCredential = useAutomationsStore((s) => s.addCredential);
+  const { save, explain, consent } = useSaveValue();
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const [copied, setCopied] = useState(false);
   const cancelled = useRef(false);
@@ -60,21 +66,21 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
     await openExternal(verificationUri);
   }
 
-  function schedulePoll(deviceCode: string, intervalSeconds: number) {
-    timer.current = setTimeout(() => void poll(deviceCode, intervalSeconds), intervalSeconds * 1000);
+  function schedulePoll(started: GithubDeviceStart, intervalSeconds: number) {
+    timer.current = setTimeout(() => void poll(started, intervalSeconds), intervalSeconds * 1000);
   }
 
-  async function poll(deviceCode: string, intervalSeconds: number) {
+  async function poll(started: GithubDeviceStart, intervalSeconds: number) {
     if (cancelled.current) return;
     try {
-      const result = await gateway.pollGithubDeviceFlow(deviceCode);
+      const result = await save(() => gateway.pollGithubDeviceFlow(started.deviceCode));
       if (cancelled.current) return;
       switch (result.status) {
         case 'pending':
-          schedulePoll(deviceCode, intervalSeconds);
+          schedulePoll(started, intervalSeconds);
           return;
         case 'slow_down':
-          schedulePoll(deviceCode, result.interval ?? intervalSeconds + 5);
+          schedulePoll(started, result.interval ?? intervalSeconds + 5);
           return;
         case 'expired':
           setPhase({ kind: 'expired' });
@@ -91,8 +97,14 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
       }
     } catch (err) {
       if (cancelled.current) return;
-      setPhase({ kind: 'error', message: describeError(err) });
+      const message = explain(err);
+      setPhase(isStorageProblem(err) ? { kind: 'unsaved', start: started, message } : { kind: 'error', message });
     }
+  }
+
+  function saveAgain(started: GithubDeviceStart) {
+    setPhase({ kind: 'waiting', start: started });
+    void poll(started, started.interval);
   }
 
   async function start() {
@@ -101,14 +113,14 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
       const started = await gateway.startGithubDeviceFlow();
       if (cancelled.current) return;
       setPhase({ kind: 'waiting', start: started });
-      schedulePoll(started.deviceCode, started.interval);
+      schedulePoll(started, started.interval);
     } catch (err) {
       if (cancelled.current) return;
       if (err instanceof ApiRequestError && err.status === NOT_CONFIGURED_STATUS) {
         setPhase({ kind: 'unavailable' });
         return;
       }
-      setPhase({ kind: 'error', message: describeError(err) });
+      setPhase({ kind: 'error', message: explain(err) });
     }
   }
 
@@ -168,6 +180,27 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
           </Button>
         </div>
         <span className="text-xs text-muted-foreground">Waiting for authorization…</span>
+        {consent}
+      </div>
+    );
+  }
+
+  if (phase.kind === 'unsaved') {
+    const { start: started, message } = phase;
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span data-testid={`${testId}-status`} className="text-xs text-fail">
+          GitHub agreed, but the sign-in isn’t saved yet. {message}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          data-testid={`${testId}-save-again`}
+          onClick={() => saveAgain(started)}
+          className="w-fit gap-1.5 border-[0.5px] bg-card font-semibold text-accent-ink"
+        >
+          Save again
+        </Button>
       </div>
     );
   }
@@ -213,8 +246,4 @@ export function GithubDeviceConnect({ onChange, testId }: GithubDeviceConnectPro
       Sign in with GitHub
     </Button>
   );
-}
-
-function describeError(err: unknown): string {
-  return err instanceof Error ? err.message : 'GitHub connect failed';
 }

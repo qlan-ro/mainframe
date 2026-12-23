@@ -1987,6 +1987,7 @@ dependencies = [
  "tokio",
  "tracing",
  "wiremock",
+ "zeroize",
 ]
 
 [[package]]
@@ -2123,6 +2124,7 @@ dependencies = [
 name = "mainframe-db"
 version = "0.0.0"
 dependencies = [
+ "icu_normalizer",
  "mainframe-runtime",
  "mainframe-types",
  "nanoid",
@@ -2276,6 +2278,7 @@ dependencies = [
 name = "mainframe-server"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "base64 0.23.1",
  "brotli",

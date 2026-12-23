@@ -4,7 +4,8 @@ import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { LOCAL_WORKER } from '@/features/projects/placement/placement-store';
 import { useActiveWorkerId, WorkerUnavailable } from '@/features/projects/placement/worker-client';
 import { useWorkerChoices, type WorkerChoice } from '@/features/projects/placement/WorkerSelect';
-import { hasVoiceKey, InsecureWorker } from '@/features/voice/voice-client';
+import { hasVoiceKey } from '@/features/voice/voice-client';
+import { getHost } from '@/lib/host';
 
 export type KeyState =
   | { readonly kind: 'checking' | 'set' | 'none' }
@@ -15,8 +16,6 @@ export type KeyState =
 /** Why a worker did not answer about its key, or undefined when it refused the request itself. */
 export function workerFailure(error: unknown, { id, label }: WorkerChoice): string | undefined {
   if (error instanceof WorkerUnavailable) return error.message;
-  if (error instanceof InsecureWorker)
-    return `${label} is paired over an unencrypted address, so a key can’t be sent there. Pair it again over HTTPS or SSH.`;
   const answered = error instanceof ApiRequestError;
   if (id === LOCAL_WORKER) return answered ? undefined : 'Mainframe on this Mac did not answer.';
   if (!answered) return `${label} is offline or unreachable.`;
@@ -51,6 +50,15 @@ export function useVoiceKeys(): { rows: VoiceKeyRow[]; check: (worker: WorkerCho
   useEffect(() => {
     for (const worker of JSON.parse(asked) as WorkerChoice[]) void check(worker);
   }, [asked, check]);
+
+  // An approval can come after its dialog was closed.
+  useEffect(() => {
+    const listening = getHost().credentialApproval?.onEnded(({ workerId, outcome }) => {
+      const worker = workers.find(({ id }) => id === workerId);
+      if (worker && outcome === 'approved') void check(worker);
+    });
+    return () => void listening?.then((stop) => stop());
+  }, [workers, check]);
 
   return { rows: workers.map((worker) => ({ worker, state: states[worker.id] ?? { kind: 'unasked' } })), check };
 }

@@ -7,6 +7,7 @@ import {
   FileClock,
   FileSearch,
   FileText,
+  KeyRound,
   Link,
   MessageCircleMore,
   MonitorSmartphone,
@@ -20,7 +21,7 @@ import { useProjects } from '../sessions/use-projects';
 import { describeNeed } from './describe';
 import { DismissNotice } from './DismissNotice';
 import type { NeedsYouItem } from './needs-you';
-import { isNotice, isWaiting } from './notices';
+import { describeNotice, isNotice, isWaiting } from './notices';
 import { useOpenNeed } from './use-open-need';
 import { useRunProject } from './use-run-project';
 
@@ -28,6 +29,7 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   session: MessageCircleMore,
   automation: Zap,
   proposal: BotMessageSquare,
+  credential: KeyRound,
   shared: Eye,
   published: FileText,
   ended: CloudOff,
@@ -69,7 +71,7 @@ export function NeedsYouSection({ title, items, acrossProjects = false }: Props)
       {items.length === 0 && <OverviewNote>Nothing needs you right now.</OverviewNote>}
       <OverviewList label={title} testId="needs-you" items={items}>
         {(item) => {
-          const { title: name, ask, project } = describeNeed(item, names);
+          const { title: text, ask, project } = describeNeed(item, names);
           const Icon = ICONS[item.kind];
           const asked = { id: 'ask', text: ask, className: acrossProjects ? 'w-52' : 'max-w-72' };
           return (
@@ -77,10 +79,10 @@ export function NeedsYouSection({ title, items, acrossProjects = false }: Props)
               key={`${item.kind}:${item.id}`}
               testId={`needs-you-${item.kind}-${item.id}`}
               icon={<Icon aria-hidden />}
-              title={name}
+              title={text}
               lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
               onOpen={item.kind === 'ended' ? undefined : () => open(item)}
-              actions={isNotice(item) && <DismissNotice item={item} name={name} />}
+              actions={isNotice(item) && <DismissNotice item={item} name={describeNotice(item).title} />}
             />
           );
         }}

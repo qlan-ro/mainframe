@@ -18,7 +18,7 @@ interface OverviewRowProps {
   title: ReactNode;
   titleClassName?: string;
   lanes?: readonly Lane[];
-  /** Shown while the row is hovered or focused. They take the title's width, never a lane's. */
+  /** Shown while the row is hovered or focused, or always when nothing else in it takes the focus. They take the title's width, never a lane's. */
   actions?: ReactNode;
   /** Absent for a row that opens nothing. */
   onOpen?: () => void;
@@ -110,7 +110,12 @@ export function OverviewRow(props: OverviewRowProps) {
         </span>
       )}
       <RowTitle {...props} />
-      <span className="relative z-2 hidden items-center gap-0.5 group-focus-within/row:flex group-hover/row:flex">
+      <span
+        className={cn(
+          'relative z-2 flex items-center gap-0.5',
+          (onOpen || labelFor) && 'hidden group-focus-within/row:flex group-hover/row:flex',
+        )}
+      >
         {actions}
       </span>
       {lanes.some(({ text }) => text) && (

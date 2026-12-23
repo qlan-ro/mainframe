@@ -59,7 +59,7 @@ export function getUiZoom(): number {
 export async function setUiZoom(factor: number): Promise<void> {
   currentUiZoom = factor;
   if (!IS_TAURI) return;
-  await getCurrentWebview().setZoom(factor);
+  await invoke<void>('set_ui_zoom', { factor });
 }
 
 export async function getDaemonPort(): Promise<number> {

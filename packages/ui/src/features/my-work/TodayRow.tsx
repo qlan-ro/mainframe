@@ -49,18 +49,23 @@ function textOf({ item, projects, task, missingTask }: Pick<Props, 'item' | 'pro
 export function TodayRow({ item, projects, task, missingTask, openTask, update, remove }: Props) {
   const checkbox = useId();
   const [editing, setEditing] = useState(false);
+  const [edited, setEdited] = useState(false);
   const testId = `my-work-today-${item.id}`;
   const { title, project = '' } = textOf({ item, projects, task, missingTask });
+  function closeForm() {
+    setEditing(false);
+    setEdited(true);
+  }
   if (editing && item.kind === 'personal')
     return (
       <li data-testid={testId}>
         <PersonalItemForm
           item={item}
           projects={projects}
-          cancel={() => setEditing(false)}
+          cancel={closeForm}
           save={(next) => {
             update(next);
-            setEditing(false);
+            closeForm();
           }}
         />
       </li>
@@ -71,6 +76,7 @@ export function TodayRow({ item, projects, task, missingTask, openTask, update, 
       icon={
         <Checkbox
           id={checkbox}
+          autoFocus={edited}
           checked={item.done}
           aria-label={`Complete ${title}`}
           data-testid={`${testId}-complete`}

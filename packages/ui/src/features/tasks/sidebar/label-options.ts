@@ -20,3 +20,9 @@ export function newLabels(typed: string, allLabels: readonly string[], chosen: r
   const known = names.map((name) => allLabels.find((label) => same(label, name)) ?? name);
   return [...new Set(known)].filter((name) => !chosen.some((label) => same(label, name)));
 }
+
+/** The chosen labels with the typed ones added, or nothing while one of those doesn't exist yet. */
+export function withTypedLabels(typed: string, allLabels: readonly string[], chosen: readonly string[]) {
+  const added = newLabels(typed, [], chosen).map((name) => allLabels.find((label) => same(label, name)));
+  return added.every((label) => label !== undefined) ? [...new Set([...chosen, ...added])] : undefined;
+}

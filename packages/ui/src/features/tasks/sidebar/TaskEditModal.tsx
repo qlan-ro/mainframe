@@ -103,7 +103,7 @@ export function TaskEditModal({
   onStartSession,
 }: TaskEditModalProps) {
   const [projectId, setProjectId] = useState(initialProjectId);
-  const form = useTaskForm({ port, projectId, todo, onClose });
+  const form = useTaskForm({ port, projectId, todo, allLabels, onClose });
   const { fields, set } = form;
   const { leave, keepOpen } = useDiscardGuard({
     changed: form.changed || projectId !== initialProjectId,
@@ -193,6 +193,8 @@ export function TaskEditModal({
               onLabelChange={set('labelList')}
               labelDraft={fields.labelDraft}
               onLabelDraftChange={set('labelDraft')}
+              askLabel={form.askLabel}
+              labelInput={form.labelInput}
               allLabels={allLabels}
               assignees={fields.assignees}
               onAssigneesChange={set('assignees')}

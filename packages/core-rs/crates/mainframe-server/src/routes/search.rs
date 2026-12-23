@@ -126,6 +126,10 @@ async fn content_search(
     let Some(resolved_scope) = resolve_within_base(&base, scope_path).await else {
         return fail(StatusCode::FORBIDDEN, "Path outside project");
     };
+    let own = &ctx.core.own_files;
+    if let Err(err) = own.check(&resolved_scope).await {
+        return err.into_response();
+    }
     let scope_meta = match tokio::fs::metadata(&resolved_scope).await {
         Ok(m) => m,
         Err(err) => {
@@ -138,7 +142,18 @@ async fn content_search(
     if !scope_meta.is_dir() {
         search_single_file(&base, &resolved_scope, query, &mut results).await;
     } else {
-        search_directory(&base, &resolved_scope, query, include_ignored, &mut results).await;
+        results = search_directory(
+            &base,
+            &resolved_scope,
+            query,
+            RipgrepOptions {
+                max_results: Some(MAX_RESULTS),
+                include_ignored,
+                own_files: own.clone(),
+                ..Default::default()
+            },
+        )
+        .await;
     }
 
     ok(serde_json::json!({ "results": results }))
@@ -187,28 +202,14 @@ async fn search_directory(
     base: &str,
     resolved_scope: &str,
     query: &str,
-    include_ignored: bool,
-    results: &mut Vec<SearchContentResult>,
-) {
-    let rg_results = search_with_ripgrep(
-        resolved_scope,
-        query,
-        &RipgrepOptions {
-            max_results: Some(MAX_RESULTS),
-            include_ignored,
-            ..Default::default()
-        },
-    )
-    .await;
-
-    for r in rg_results {
-        let abs_file = Path::new(resolved_scope).join(&r.file);
-        let rel_file = relative(Path::new(base), &abs_file);
-        results.push(SearchContentResult {
-            file: rel_file,
-            ..r
-        });
-    }
+    opts: RipgrepOptions,
+) -> Vec<SearchContentResult> {
+    let hits = search_with_ripgrep(resolved_scope, query, &opts).await;
+    let relative_to_base = |hit: SearchContentResult| SearchContentResult {
+        file: relative(Path::new(base), &Path::new(resolved_scope).join(&hit.file)),
+        ..hit
+    };
+    hits.into_iter().map(relative_to_base).collect()
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {

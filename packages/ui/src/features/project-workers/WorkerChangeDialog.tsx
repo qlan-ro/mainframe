@@ -10,7 +10,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { useFocusBack } from '../projects/settings/use-focus-back';
 import { saveWorkerChange, workerChangeError, type WorkerChange, type WorkerView } from './worker-state';
 
 interface WorkerChangeDialogProps {
@@ -46,7 +45,6 @@ function useWorkerConfirmation({ api, change, onSaved, onInvalidated }: WorkerCh
 
 export function WorkerChangeDialog(props: WorkerChangeDialogProps) {
   const { change, onClose, onInvalidated } = props;
-  const focusBack = useFocusBack();
   const { busy, error, confirm } = useWorkerConfirmation(props);
   const copy = changeCopy(change);
 
@@ -61,11 +59,7 @@ export function WorkerChangeDialog(props: WorkerChangeDialogProps) {
 
   return (
     <AlertDialog open onOpenChange={close}>
-      <AlertDialogContent
-        className="wrap-anywhere"
-        data-testid="project-workers-confirmation"
-        onCloseAutoFocus={focusBack}
-      >
+      <AlertDialogContent className="wrap-anywhere" data-testid="project-workers-confirmation">
         <AlertDialogHeader>
           <AlertDialogTitle>{copy.title}</AlertDialogTitle>
           <AlertDialogDescription>{copy.description}</AlertDialogDescription>

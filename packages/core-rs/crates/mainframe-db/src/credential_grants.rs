@@ -1,0 +1,194 @@
+//! `credential_grants` (migration 82): which project chat or bot may use an
+//! agent credential. Every use reads this table, so a removed grant is gone
+//! with the next request.
+
+use mainframe_types::credential::{
+    CredentialAccess, CredentialGrant, GrantDuration, Grantee, GranteeKind,
+};
+use mainframe_types::time::now_iso8601;
+use rusqlite::{Connection, OptionalExtension, Row, params};
+
+use crate::DbError;
+use crate::sql_types::{FromRow, SqlEnum, query_all, query_opt};
+
+const SELECT: &str = "SELECT id, credential_id, project_id, bot_id, access, duration, chat_id, \
+     created_at FROM credential_grants";
+
+/// Who a chat is, as stored. A delegated child and a chat of a removed bot
+/// have no bot, so neither can use a grant made to one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatIdentity {
+    pub chat_id: String,
+    pub project_id: String,
+    pub bot_id: Option<String>,
+    /// Another chat delegated a task to this one.
+    pub delegated: bool,
+}
+
+pub struct NewGrant<'a> {
+    pub credential_id: &'a str,
+    pub grantee: &'a Grantee,
+    pub access: CredentialAccess,
+    pub duration: GrantDuration,
+    pub chat_id: Option<&'a str>,
+}
+
+struct GrantRow(CredentialGrant);
+
+impl FromRow for GrantRow {
+    type Error = DbError;
+
+    fn from_row(row: &Row<'_>) -> Result<Self, DbError> {
+        let project: Option<String> = row.get(2)?;
+        let bot: Option<String> = row.get(3)?;
+        let (kind, id) = match (project, bot) {
+            (Some(id), None) => (GranteeKind::Project, id),
+            (None, Some(id)) => (GranteeKind::Bot, id),
+            _ => return Err(DbError::Invariant("A grant names one grantee.".into())),
+        };
+        Ok(Self(CredentialGrant {
+            id: row.get(0)?,
+            credential_id: row.get(1)?,
+            grantee: Grantee { kind, id },
+            access: row.get::<_, SqlEnum<_>>(4)?.0,
+            duration: row.get::<_, SqlEnum<_>>(5)?.0,
+            chat_id: row.get(6)?,
+            created_at: row.get(7)?,
+        }))
+    }
+}
+
+/// The chat's project and the bot it belongs to: its direct conversation, one
+/// of its consults, or a handoff to the coordinator.
+pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdentity>, DbError> {
+    Ok(db
+        .query_row(
+            "SELECT c.id, c.project_id,
+                 CASE WHEN EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id)
+                 THEN NULL ELSE (
+                     SELECT b.id FROM project_bots b
+                     WHERE b.project_id = c.project_id AND b.removed_at IS NULL AND (
+                         b.chat_id = c.id
+                         OR b.id IN (SELECT bot_id FROM project_bot_consults WHERE chat_id = c.id)
+                         OR (b.coordinator = 1 AND EXISTS (
+                             SELECT 1 FROM assistant_handoffs WHERE chat_id = c.id)))
+                     ORDER BY b.chat_id IS c.id DESC LIMIT 1) END,
+                 EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id)
+             FROM chats c WHERE c.id = ? AND c.deleted_at IS NULL",
+            [chat_id],
+            |row| {
+                Ok(ChatIdentity {
+                    chat_id: row.get(0)?,
+                    project_id: row.get(1)?,
+                    bot_id: row.get(2)?,
+                    delegated: row.get(3)?,
+                })
+            },
+        )
+        .optional()?)
+}
+
+/// How a person recognizes a grantee. Bots of different projects may share a
+/// name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GranteeDetails {
+    pub name: String,
+    pub project_id: String,
+    pub project_name: String,
+}
+
+/// A grantee that can still receive a grant.
+pub fn grantee_details(
+    db: &Connection,
+    grantee: &Grantee,
+) -> Result<Option<GranteeDetails>, DbError> {
+    let sql = match grantee.kind {
+        GranteeKind::Project => "SELECT name, id, name FROM projects WHERE id = ?",
+        GranteeKind::Bot => {
+            "SELECT b.name, p.id, p.name FROM project_bots b JOIN projects p ON p.id = b.project_id
+             WHERE b.id = ? AND b.removed_at IS NULL"
+        }
+    };
+    Ok(db
+        .query_row(sql, [&grantee.id], |row| {
+            Ok(GranteeDetails {
+                name: row.get(0)?,
+                project_id: row.get(1)?,
+                project_name: row.get(2)?,
+            })
+        })
+        .optional()?)
+}
+
+/// Stores the grant in place of one with the same grantee, duration and chat.
+pub fn insert(db: &Connection, new: &NewGrant<'_>) -> Result<CredentialGrant, DbError> {
+    let (project, bot) = match new.grantee.kind {
+        GranteeKind::Project => (Some(&new.grantee.id), None),
+        GranteeKind::Bot => (None, Some(&new.grantee.id)),
+    };
+    let id = nanoid::nanoid!();
+    let tx = db.unchecked_transaction()?;
+    tx.execute(
+        "DELETE FROM credential_grants WHERE credential_id = ?1 AND project_id IS ?2
+         AND bot_id IS ?3 AND duration = ?4 AND chat_id IS ?5",
+        params![
+            new.credential_id,
+            project,
+            bot,
+            SqlEnum(new.duration),
+            new.chat_id
+        ],
+    )?;
+    tx.execute(
+        "INSERT INTO credential_grants
+             (id, credential_id, project_id, bot_id, access, duration, chat_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            id,
+            new.credential_id,
+            project,
+            bot,
+            SqlEnum(new.access),
+            SqlEnum(new.duration),
+            new.chat_id,
+            now_iso8601()
+        ],
+    )?;
+    tx.commit()?;
+    query_opt::<GrantRow>(db, &format!("{SELECT} WHERE id = ?"), [&id])?
+        .map(|row| row.0)
+        .ok_or_else(|| DbError::NotFound {
+            entity: "Grant",
+            id,
+        })
+}
+
+pub fn list(db: &Connection, credential_id: &str) -> Result<Vec<CredentialGrant>, DbError> {
+    let sql = format!("{SELECT} WHERE credential_id = ? ORDER BY created_at, rowid");
+    let rows = query_all::<GrantRow>(db, &sql, [credential_id])?;
+    Ok(rows.into_iter().map(|row| row.0).collect())
+}
+
+/// The grants this chat may use, lasting ones before a single use. A bot's
+/// chat uses the bot's grants only: a project grant never named the bot.
+pub fn usable_by(
+    db: &Connection,
+    credential_id: &str,
+    chat: &ChatIdentity,
+) -> Result<Vec<CredentialGrant>, DbError> {
+    let sql = format!(
+        "{SELECT} WHERE credential_id = ?1 AND ((project_id = ?2 AND ?3 IS NULL) OR bot_id = ?3) \
+         AND (chat_id IS NULL OR chat_id = ?4) ORDER BY duration = 'once', created_at"
+    );
+    let params = params![credential_id, chat.project_id, chat.bot_id, chat.chat_id];
+    let rows = query_all::<GrantRow>(db, &sql, params)?;
+    Ok(rows.into_iter().map(|row| row.0).collect())
+}
+
+pub fn delete(db: &Connection, credential_id: &str, id: &str) -> Result<bool, DbError> {
+    let removed = db.execute(
+        "DELETE FROM credential_grants WHERE credential_id = ? AND id = ?",
+        [credential_id, id],
+    )?;
+    Ok(removed == 1)
+}

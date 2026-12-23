@@ -4,6 +4,7 @@ import {
   SlidersHorizontal,
   Cpu,
   Keyboard,
+  KeyRound,
   Bell,
   Globe,
   Info,
@@ -31,5 +32,6 @@ export const SETTINGS_TABS: SettingsTabInfo[] = [
   { id: 'notifications', label: 'Notifications', icon: Bell, perWorker: true },
   { id: 'remote-access', label: 'Remote access', icon: Globe, perWorker: true },
   { id: 'external-clients', label: 'External clients', icon: Plug, perWorker: true },
+  { id: 'credentials', label: 'Credentials', icon: KeyRound, perWorker: true },
   { id: 'about', label: 'About', icon: Info },
 ];

@@ -1,4 +1,5 @@
-//! Voice paid by the user's own OpenAI key. The daemon holds the key, starts
+//! Voice paid by the user's own OpenAI key. The key is a credential of the
+//! store in `credentials`, which only a signed approval can set. This starts
 //! and ends Live sessions, and transcribes recordings; Live audio flows
 //! between the device and OpenAI and never through here.
 
@@ -17,12 +18,14 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 
 pub use error::VoiceError;
-pub use key::{KeyStoreUnavailable, MemoryKeyStore, VoiceKey, VoiceKeyStore};
+pub(crate) use key::VoiceKey;
 pub use provider::VoiceConfig;
 pub(crate) use recording::{MAX_RECORDING_BYTES, MAX_RECORDING_MS, Recording, RecordingInput};
 
+use crate::credentials::CredentialService;
+use key::StoredKey;
 pub(crate) use provider::LiveAnswer;
-use provider::Provider;
+use provider::{Provider, provider_address};
 use sessions::Sessions;
 
 /// `voice-webrtc` offers are a few kilobytes.
@@ -30,7 +33,7 @@ const MAX_SDP_BYTES: usize = 64 * 1024;
 const MAX_END_RETRY: Duration = Duration::from_secs(5 * 60);
 
 pub struct VoiceService {
-    keys: Arc<dyn VoiceKeyStore>,
+    key: StoredKey,
     provider: Provider,
     live_limit: Duration,
     end_retry: Duration,
@@ -39,16 +42,10 @@ pub struct VoiceService {
     turn: Mutex<()>,
 }
 
-impl Default for VoiceService {
-    fn default() -> Self {
-        Self::new(VoiceConfig::default(), Arc::new(MemoryKeyStore::default()))
-    }
-}
-
 impl VoiceService {
-    pub fn new(config: VoiceConfig, keys: Arc<dyn VoiceKeyStore>) -> Self {
+    pub fn new(config: VoiceConfig, credentials: Option<Arc<CredentialService>>) -> Self {
         Self {
-            keys,
+            key: StoredKey(credentials),
             live_limit: config.live_limit,
             end_retry: config.end_retry,
             provider: Provider::new(config),
@@ -58,23 +55,27 @@ impl VoiceService {
     }
 
     pub(crate) async fn has_key(&self) -> Result<bool, VoiceError> {
-        Ok(self.with_keys(|keys| keys.get()).await?.is_some())
+        self.key.exists().await
     }
 
-    pub(crate) async fn set_key(&self, key: VoiceKey) -> Result<(), VoiceError> {
-        self.with_keys(move |keys| keys.set(key)).await
-    }
-
-    /// Forgets the key and ends the session it is paying for.
+    /// Deletes the key and ends the session it is paying for. The session ends
+    /// even while a locked keychain keeps the key.
     pub(crate) async fn clear_key(self: &Arc<Self>) -> Result<(), VoiceError> {
-        self.with_keys(|keys| keys.clear()).await?;
+        let deleted = self.key.delete().await;
+        self.end_sessions().await;
+        deleted
+    }
+
+    pub(crate) async fn end_sessions(self: &Arc<Self>) {
         let service = Arc::clone(self);
-        detached(async move {
+        let ending = detached(async move {
             let _turn = service.turn.lock().await;
             service.end_running().await;
             Ok(())
-        })
-        .await
+        });
+        if let Err(error) = ending.await {
+            tracing::error!(code = error.code(), "voice sessions were not ended");
+        }
     }
 
     /// The last session started, unless its end is confirmed.
@@ -96,7 +97,7 @@ impl VoiceService {
 
     async fn replace_live(self: &Arc<Self>, offer: &str) -> Result<LiveAnswer, VoiceError> {
         let _turn = self.turn.lock().await;
-        let key = self.require_key().await?;
+        let key = self.key_for(wire::LIVE_SESSIONS_PATH).await?;
         self.end_running().await;
         let answer = self.provider.start_live(&key, offer).await?;
         tracing::info!(
@@ -116,7 +117,7 @@ impl VoiceService {
     }
 
     pub(crate) async fn transcribe(&self, recording: Recording) -> Result<String, VoiceError> {
-        let key = self.require_key().await?;
+        let key = self.key_for(wire::TRANSCRIPTIONS_PATH).await?;
         self.provider.transcribe(&key, recording).await
     }
 
@@ -124,22 +125,8 @@ impl VoiceService {
         self.live_limit
     }
 
-    async fn require_key(&self) -> Result<VoiceKey, VoiceError> {
-        self.with_keys(|keys| keys.get())
-            .await?
-            .ok_or(VoiceError::NoKey)
-    }
-
-    /// Off the async threads: a keychain-backed store may block on a prompt.
-    async fn with_keys<T: Send + 'static>(
-        &self,
-        run: impl FnOnce(&dyn VoiceKeyStore) -> Result<T, KeyStoreUnavailable> + Send + 'static,
-    ) -> Result<T, VoiceError> {
-        let keys = Arc::clone(&self.keys);
-        tokio::task::spawn_blocking(move || run(keys.as_ref()))
-            .await
-            .map_err(|_| VoiceError::KeyStore)?
-            .map_err(|_| VoiceError::KeyStore)
+    async fn key_for(&self, path: &str) -> Result<VoiceKey, VoiceError> {
+        self.key.read(&provider_address(path)).await
     }
 
     async fn end_running(self: &Arc<Self>) {
