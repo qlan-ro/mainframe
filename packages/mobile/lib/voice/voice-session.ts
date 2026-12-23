@@ -8,9 +8,9 @@ import type { Speech, VoiceMedia, VoiceTarget } from '@qlan-ro/mainframe-client-
 import { VoiceEngine, type VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import type { VoiceRoute } from '../../modules/voice-audio';
 import { showToast } from '../../store/toast';
-import { stopReading } from './read-aloud';
+import { refuseReadingWhile, stopReading } from './read-aloud';
 import { createPhoneVoiceApi } from './voice-api';
-import { guardVoice, type VoiceHold } from './voice-guards';
+import { guardVoice, type PhoneSignals, type VoiceHold } from './voice-guards';
 import { audioRoute, clock, media as phoneMedia, phoneSignals, speech as phoneSpeech } from './voice-platform';
 import { preferredMode, rememberMode, useVoicePrefs } from './voice-prefs';
 import { ENDINGS } from './voice-view';
@@ -83,9 +83,7 @@ export const voiceEngine = new VoiceEngine({
 
 let endGuards = () => {};
 
-async function beginGuards(subject: VoiceSubject): Promise<void> {
-  const signals = await phoneSignals((route) => useVoiceUi.setState({ route }));
-  if (useVoiceUi.getState().subject !== subject) return;
+function beginGuards(signals: PhoneSignals): void {
   endGuards();
   endGuards = guardVoice(voiceEngine, {
     signals,
@@ -114,17 +112,40 @@ export function useVoiceIsHere(id: string): boolean {
   return phase !== 'off' && subject?.id === id;
 }
 
+/** The start under way until the engine takes over. Nothing on screen shows it yet, so it may be tapped again. */
+let starting: { readonly id: string; readonly mode: VoiceMode } | null = null;
+let starts = 0;
+
+refuseReadingWhile(() => starting !== null || voiceEngine.getSnapshot().phase !== 'off');
+
+/** Null when another start replaced this one. */
+async function prepare(subject: VoiceSubject, replaced: () => boolean) {
+  await voiceEngine.end();
+  if (replaced()) return null;
+  useVoiceUi.setState({ ...IDLE, subject, setup: null });
+  const target = await subject.target();
+  if (replaced()) return null;
+  const signals = await phoneSignals((route) => useVoiceUi.setState({ route }));
+  return replaced() ? null : { target, signals };
+}
+
 export async function startVoice(subject: VoiceSubject, mode: VoiceMode): Promise<void> {
+  if (starting?.id === subject.id && starting.mode === mode) return;
+  const start = ++starts;
+  const replaced = () => start !== starts;
+  starting = { id: subject.id, mode };
   stopReading();
   rememberMode(subject.shared, mode);
   composers.set(subject.id, subject.keepDraft);
-  await voiceEngine.end();
-  useVoiceUi.setState({ ...IDLE, subject, setup: null });
   try {
-    const target = await subject.target();
-    await beginGuards(subject);
-    if (useVoiceUi.getState().subject === subject) await voiceEngine.start(mode, target);
+    const prepared = await prepare(subject, replaced);
+    if (!prepared) return;
+    starting = null;
+    beginGuards(prepared.signals);
+    await voiceEngine.start(mode, prepared.target);
   } catch (error) {
+    if (replaced()) return;
+    starting = null;
     console.warn('[voice] did not start', error);
     showToast('Voice could not start. Try again.');
   }
