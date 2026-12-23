@@ -8,7 +8,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::project;
+use super::{adding, project};
 use crate::bots::edit::{self, BotEdit, Settings};
 use crate::bots::tickets::{Check, Issued, Status};
 use crate::bots::{self, NewBot, SharedBot};
@@ -124,7 +124,7 @@ async fn create(
     Path(id): Path<String>,
     Body(input): Body<NewBot>,
 ) -> ApiResult<SharedBot> {
-    project(store, caller, id, move |tx, access| {
+    adding(store, caller, id, move |tx, access| {
         bots::create(tx, access, input)
     })
     .await

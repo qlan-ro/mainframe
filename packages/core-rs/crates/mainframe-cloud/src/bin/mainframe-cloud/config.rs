@@ -1,5 +1,6 @@
 use crate::client_address::Proxies;
 use axum::http::HeaderValue;
+use mainframe_cloud::{GIB, StorageLimits};
 use reqwest::Url;
 use std::{
     fmt,
@@ -16,6 +17,7 @@ pub(crate) const PUBLIC_URL: &str = "MAINFRAME_CLOUD_PUBLIC_URL";
 pub(crate) const ORIGINS: &str = "MAINFRAME_CLOUD_ORIGINS";
 pub(crate) const CLIENT_ID: &str = "MAINFRAME_CLOUD_GITHUB_CLIENT_ID";
 pub(crate) const PROXIES: &str = "MAINFRAME_CLOUD_TRUSTED_PROXIES";
+pub(crate) const STORAGE: &str = "MAINFRAME_CLOUD_STORAGE_GIB";
 pub(crate) const LOG_LEVEL: &str = "MAINFRAME_CLOUD_LOG_LEVEL";
 
 /// What is wrong with one variable. It never repeats the value.
@@ -42,6 +44,7 @@ pub(crate) struct Config {
     pub origins: Vec<HeaderValue>,
     pub client_id: String,
     pub proxies: Proxies,
+    pub storage: StorageLimits,
 }
 
 pub(crate) trait Lookup: Fn(&str) -> Option<String> {}
@@ -206,6 +209,21 @@ fn proxies(lookup: &impl Lookup) -> Result<Proxies, Problem> {
     }
 }
 
+fn storage(lookup: &impl Lookup) -> Result<StorageLimits, Problem> {
+    let defaults = StorageLimits::default();
+    let Some(value) = optional(lookup, STORAGE) else {
+        return Ok(defaults);
+    };
+    let gib: u32 = value.parse().ok().filter(|gib| *gib > 0).ok_or(Problem {
+        variable: STORAGE,
+        reason: "must be a whole number of GiB, at least 1",
+    })?;
+    Ok(StorageLimits {
+        service_bytes: u64::from(gib) * GIB,
+        ..defaults
+    })
+}
+
 /// Debug output of the HTTP libraries can hold tokens, so it cannot be turned on.
 pub(crate) fn log_level(lookup: &impl Lookup) -> Result<Level, Problem> {
     match optional(lookup, LOG_LEVEL).as_deref() {
@@ -230,6 +248,7 @@ impl Config {
         let origins = origins(&lookup).map_err(|e| problems.push(e));
         let client_id = client_id(&lookup).map_err(|e| problems.push(e));
         let proxies = proxies(&lookup).map_err(|e| problems.push(e));
+        let storage = storage(&lookup).map_err(|e| problems.push(e));
         if let Err(problem) = log_level(&lookup) {
             problems.push(problem);
         }
@@ -242,6 +261,7 @@ impl Config {
                 origins: origins?,
                 client_id: client_id?,
                 proxies: proxies?,
+                storage: storage?,
             })
         })();
         match config {

@@ -67,6 +67,11 @@ impl ApiError {
 
 impl From<rusqlite::Error> for ApiError {
     fn from(error: rusqlite::Error) -> Self {
+        if let rusqlite::Error::SqliteFailure(_, Some(message)) = &error
+            && message == crate::storage::RECORDS_FULL
+        {
+            return crate::storage::records_full();
+        }
         tracing::error!(%error, "cloud store query failed");
         Self::internal()
     }
