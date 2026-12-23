@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::chat::{ChatMessage, ChatStatus, NewChat};
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::transcript::TranscriptLocation;
@@ -10,7 +12,9 @@ use serde_json::{Value, json};
 
 use crate::chat_test_support::StubAdapter;
 use crate::ctx::AppCtx;
-use crate::routes::route_test_support::{RouteClient, new_chat};
+use crate::routes::route_test_support::{
+    RouteClient, create_chat, create_project, new_chat, send_and_disconnect,
+};
 
 /// The ids, by label, of projects `p` and `q` and of their chats.
 async fn seed(ctx: &AppCtx) -> HashMap<&'static str, String> {

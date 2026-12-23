@@ -51,7 +51,7 @@ async fn cancel(
     }
 }
 
-pub(super) async fn run_to_completion<F>(operation: F) -> Result<F::Output, tokio::task::JoinError>
+pub(crate) async fn run_to_completion<F>(operation: F) -> Result<F::Output, tokio::task::JoinError>
 where
     F: Future + Send + 'static,
     F::Output: Send + 'static,
