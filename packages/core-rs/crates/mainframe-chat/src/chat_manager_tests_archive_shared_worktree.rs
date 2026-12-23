@@ -179,3 +179,49 @@ async fn disabling_a_draft_chats_worktree_keeps_one_another_chat_uses() {
     assert_eq!(mgr.get_chat(&draft.id).unwrap().worktree_path, None);
     assert!(removed(&deps).is_empty());
 }
+
+fn moved(mut chat: Chat, arrived: Option<&str>) -> Chat {
+    chat.moved = Some(mainframe_types::session_move::MovedTo {
+        to: "worker:studio".to_string(),
+        chat_id: arrived.map(str::to_string),
+    });
+    chat
+}
+
+/// What `stop_moved_source` stops in the worktree a moved chat leaves, beside `other`.
+async fn stopped_beside(other: Option<Chat>, wt: &str) -> Vec<String> {
+    let mut chats = vec![moved(worktree_chat("left", wt), None)];
+    chats.extend(other);
+    let deps = FakeDeps::with_chats(chats);
+    *deps.workspace.has_launches.lock().unwrap() = true;
+    let mgr = ChatManager::new(deps.clone());
+    let held = mgr.lock_moved_source("left").await;
+    mgr.stop_moved_source("left", &held).await;
+    let launches = deps.workspace.stop_calls.lock().unwrap().clone();
+    let tunnels = deps.workspace.tunnel_stop_calls.lock().unwrap().clone();
+    assert_eq!(launches, tunnels);
+    assert!(removed(&deps).is_empty(), "the files stay");
+    launches.into_iter().map(|(_, path)| path).collect()
+}
+
+#[tokio::test]
+async fn a_moved_chat_stops_the_servers_of_its_worktree_unless_another_chat_uses_it() {
+    let (_dir, wt) = fake_worktree();
+    assert_eq!(stopped_beside(None, &wt).await, [wt.clone()]);
+    let gone = moved(worktree_chat("gone", &wt), Some("copy"));
+    assert_eq!(stopped_beside(Some(gone), &wt).await, [wt.clone()]);
+    let open = worktree_chat("open", &wt);
+    assert!(stopped_beside(Some(open), &wt).await.is_empty());
+}
+
+#[tokio::test]
+async fn an_original_that_no_list_shows_keeps_no_worktree_from_being_removed() {
+    let (_dir, wt) = fake_worktree();
+    let gone = moved(worktree_chat("gone", &wt), Some("copy"));
+    let (removal, deps) = archive_beside(gone, &wt).await;
+    assert_eq!(removal, Some(WorktreeRemoval::Removed));
+    assert_eq!(removed(&deps).len(), 1);
+    let listed = moved(worktree_chat("listed", &wt), None);
+    let (removal, _) = archive_beside(listed, &wt).await;
+    assert_eq!(removal, Some(WorktreeRemoval::InUse));
+}

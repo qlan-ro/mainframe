@@ -37,8 +37,8 @@ mod title_store;
 pub use title_store::normalize_title;
 mod transcript_ready;
 
-/// True when no chat OTHER than `exclude_chat_id` is still active (non-archived)
-/// and resolves to the same launch scope (`worktreePath ?? projectPath`).
+/// True when no chat OTHER than `exclude_chat_id` is still active (neither archived
+/// nor replaced by a chat elsewhere) and resolves to the same launch scope (`worktreePath ?? projectPath`).
 pub(crate) fn is_last_active_chat_for_scope(
     chats: &[Chat],
     project_path: &str,
@@ -48,6 +48,7 @@ pub(crate) fn is_last_active_chat_for_scope(
     !chats.iter().any(|c| {
         c.id != exclude_chat_id
             && c.status != ChatStatus::Archived
+            && !c.is_replaced()
             && c.directory_override().unwrap_or(project_path) == effective_path
     })
 }

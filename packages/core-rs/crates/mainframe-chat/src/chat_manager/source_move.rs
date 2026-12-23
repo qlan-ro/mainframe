@@ -31,12 +31,14 @@ impl ChatManager {
     }
 
     /// Ends the provider session of a chat that moved: its agent's timers live
-    /// there and would start turns on the original. `held` is the chat's
-    /// input lock. A session that will not stop keeps its handle, so a later
+    /// there and would start turns on the original. Its launch processes and
+    /// tunnels end too, unless another chat runs in that directory. `held` is
+    /// the chat's input lock. A session that will not stop keeps its handle, so a later
     /// call tries again.
     pub async fn stop_moved_source(&self, chat_id: &str, held: &tokio::sync::OwnedMutexGuard<()>) {
         self.reread_move(chat_id);
         self.stop_resting_source(chat_id, held).await;
+        self.lifecycle.release_moved_scope(chat_id).await;
     }
 
     /// [`Self::stop_moved_source`] for a chat that may still come back: its copy

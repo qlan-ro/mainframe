@@ -37,7 +37,7 @@ impl ChatShared {
         let mut resolved_dirs: HashMap<String, PathBuf> = HashMap::new();
         let mut users = Vec::new();
         for chat in chats {
-            if chat.status == ChatStatus::Archived {
+            if chat.status == ChatStatus::Archived || chat.is_replaced() {
                 continue;
             }
             let dir = chat
