@@ -11,6 +11,14 @@ The desktop connects to both workers with the caller’s existing access. The de
 3. Recheck access and the reviewed source. End a live share of the session. If Cloud does not confirm the end, nothing moves. Commit one permanent link from the source under the same lock as turn admission. A conflicting link fails. This commit is the only switch of ownership. A lost reply requires reading source status before trying activation or cleanup. Never infer failure from a timeout.
 4. Activate the move using the committed link. The destination creates a chat once with the imported text as completed history. The worktree goes on the source’s branch name, or that name with a short number when it is taken. The chat’s `branchName` holds the final name. Repeating activation returns that chat. A destination that goes offline after commit can be opened later from the original session. Losing access never makes the original writable again.
 
+## Bot questions
+
+`GET /move/conversation` includes what the member asked this project’s bots from the session, in order and at its place in the transcript. Each exchange becomes two text rows, `@Finch <question>` and `Finch (project bot) answered: <answer>`. The destination’s agent reads them as history. A hand-off to a person carries them too, so the owner sees them in the review. The consult itself and what was said in it later stay on the source worker.
+
+An answer that can’t be carried leaves a sentence in its place, and `POST /move/review` and `/offer-review` name it in `losses` as `{kind:"botAnswer",bot,question,reason}`. The reason is `unfinished` when the bot was still answering or stopped early, and `unavailable` when its chat was deleted or can’t be read.
+
+The source worker has no record of questions sent to a shared bot or to a bot on another worker. Only the desktop that sent them knows those, so it has to name them in its review.
+
 ## Files
 
 `POST /api/chats/{chat}/move/export-stream` answers with one binary stream: a short header with the manifest, then the bundle, at most 50 MB. `PUT /api/projects/{project}/continuations/{move}/bundle` takes the same bytes. The destination checks their length and hash and keeps them until staging, or for a day. Sending them again replaces them. Staging without a `bundle` field uses them. The writer and reader live in the Git library and work over any reliable transport, so a direct transfer between two people can reuse them.

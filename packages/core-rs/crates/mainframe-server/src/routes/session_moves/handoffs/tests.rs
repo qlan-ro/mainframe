@@ -4,6 +4,7 @@ mod failures;
 mod support;
 mod trust;
 
+use super::super::tests::bot_exchanges::{deleted, record};
 use reqwest::StatusCode;
 use serde_json::json;
 use support::{DONE, World};
@@ -85,4 +86,17 @@ async fn a_chat_has_one_open_offer_and_cannot_also_move() {
     assert_eq!(world.owner.data(&world.at("release"), ended).await, true);
     assert_eq!(world.kept_files(), 0);
     world.owner.data(&world.at(""), &input).await;
+}
+
+#[tokio::test]
+async fn the_review_names_a_bot_answer_that_stays_behind() {
+    let world = World::trusted().await;
+    let origin = world.origin();
+    let chat = origin.split('/').nth(3).unwrap();
+    record(&world.owner, chat, vec![deleted("Is it live?", Some("2"))]).await;
+    let review = format!("POST {origin}/offer-review");
+    let review = world.owner.data(&review, "").await;
+    let loss =
+        json!({"kind":"botAnswer","bot":"Finch","question":"Is it live?","reason":"unavailable"});
+    assert_eq!(review["losses"], json!([loss]));
 }

@@ -17,6 +17,9 @@ pub(crate) struct Row {
     pub(crate) role: ForkRole,
     pub(crate) text: String,
     pub(crate) complete: bool,
+    /// The message it came from, by position. Viewers don't get it.
+    #[serde(skip)]
+    pub(crate) message: usize,
     /// False for a reply that was stopped or failed. The provider may not keep it.
     #[serde(skip)]
     pub(super) settled: bool,
@@ -63,7 +66,7 @@ pub(crate) fn project_rows(messages: &[ChatMessage], running: bool) -> Projectio
     let results = outputs(messages);
     let mut rows = Vec::new();
     let (mut started, mut turn, mut failed) = (false, 0, false);
-    for m in messages {
+    for (message, m) in messages.iter().enumerate() {
         started |= m.r#type == ChatMessageType::User && visible(m);
         if !started {
             continue;
@@ -85,6 +88,7 @@ pub(crate) fn project_rows(messages: &[ChatMessage], running: bool) -> Projectio
                 role,
                 text,
                 complete: true,
+                message,
                 settled: state(m).is_none_or(|state| state == "completed"),
             });
         }
