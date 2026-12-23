@@ -48,7 +48,11 @@ pub fn router() -> Router<Arc<AppCtx>> {
 
 #[cfg(test)]
 #[path = "computer_tests.rs"]
-mod tests;
+pub(in crate::routes) mod tests;
+
+#[cfg(test)]
+#[path = "computer_lifecycle_tests.rs"]
+mod lifecycle_tests;
 
 #[cfg(test)]
 #[path = "computer_privacy_tests.rs"]

@@ -4,7 +4,8 @@
 use mainframe_acp::gates::offered_options;
 use mainframe_orchestration::{errors::cap_chars, ports::ChatView};
 use mainframe_types::{
-    acp::permission::PermissionOptionKind, adapter::ControlRequest, external_mcp::ExternalMcpClient,
+    acp::permission::PermissionOptionKind, adapter::ControlRequest, computer::input_for_others,
+    external_mcp::ExternalMcpClient,
 };
 use serde_json::{Value, json};
 
@@ -104,7 +105,7 @@ pub fn view(
     bot: bool,
 ) -> Value {
     let kind = Kind::of(request);
-    let input = serde_json::to_string(&request.input).unwrap_or_default();
+    let input = input_for_others(&request.tool_name, &request.input);
     let questions: Vec<Value> = questions(request)
         .into_iter()
         .map(|q| json!({"question": q.text, "options": q.options, "multiSelect": q.multi_select}))

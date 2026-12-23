@@ -126,6 +126,18 @@ impl OrchestrationHooks for ChatOrchestrationHooks {
         }
     }
 
+    fn on_session_exit(&self, session_id: &str) {
+        if let Some(service) = self.service.upgrade() {
+            service.revoke_session(session_id);
+        }
+    }
+
+    fn on_person_message(&self, chat_id: &str) {
+        if let Some(service) = self.service.upgrade() {
+            service.person_spoke(chat_id);
+        }
+    }
+
     fn on_chat_stopping<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if let Some(service) = self.service.upgrade() {

@@ -54,6 +54,8 @@ impl ChatManager {
         chat_id: &str,
         submission: PromptSubmission,
     ) -> Result<PromptAdmission, SendError> {
+        // Before the send: the turn it starts may ask at once.
+        self.shared.orchestration.person_message(chat_id);
         let id = (submission.message_id.clone()).unwrap_or_else(|| nanoid::nanoid!());
         let mut watch = self.watch(chat_id, &id);
         let sent = self
