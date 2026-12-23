@@ -276,7 +276,7 @@ _Spec: `daemon-picker.spec.ts` — comprehensive across add/pair/remove/unreacha
 | D1 | Open picker | P0 | app running | daemon-footer-trigger, daemon-picker | footer trigger opens the picker; local daemon row always shows the active check and a connected status dot |
 | D2 | Add remote — URL to pairing | P0 | picker open | daemon-add-url, daemon-add-verify, daemon-add-device | walks URL step → device step; back navigation returns without pairing; an unreachable URL shows an error state with retry |
 | D3 | Complete pairing | P0 | valid remote URL verified | daemon-pair-code | adds a remote daemon row and auto-switches the active daemon, showing a "Paired" confirmation |
-| D4 | Unreachable overlay | P0 | active daemon connection drops | daemon-unreachable, daemon-unreachable-switchlocal | switch-to-local recovers without losing the picker's other rows |
+| D4 | Unreachable worker, over the open session | P0 | active daemon connection drops | daemon-unreachable, daemon-unreachable-switchlocal | switch-to-local recovers without losing the picker's other rows |
 | D5 | Manage remote row | P1 | ≥1 remote daemon | daemon-dialog-confirm | rename updates the row label; remove needs confirm before the row disappears |
 
 ## Settings, skills & tour

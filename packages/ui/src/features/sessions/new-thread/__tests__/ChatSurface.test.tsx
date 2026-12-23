@@ -74,6 +74,8 @@ import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { heldConversation } from '@/lib/conversation-focus';
 import { onSurfaceIntent } from '@/store/surface-intents';
+import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady, type DraftInitialization } from '../../runtime/new-thread-ready-store';
@@ -233,4 +235,24 @@ it.each([
   expect(screen.queryByTestId(id)).toBeNull();
   expect(thread.closest('[inert]')).toBeNull();
   expect(useFindInChatStore.getState()).toMatchObject({ isOpen: true, query: 'needle' });
+});
+
+it('says the open session’s worker is offline inside the session alone, not over what has the column', () => {
+  const local = getActiveDaemon();
+  setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
+  sentChat();
+  render(
+    <ConnectionStatusProvider value={{ state: 'disconnected', daemonStatus: 'unknown' }}>
+      {surface()}
+    </ConnectionStatusProvider>,
+  );
+  expect(column()).toContainElement(screen.getByTestId('daemon-unreachable'));
+  expect(screen.getByTestId('thread').closest('[inert]')).not.toBeNull();
+  expect(screen.getByTestId('panel').closest('[inert]')).toBeNull();
+
+  act(() => followShare({ localId: 'proj-a', share: makeShare() }));
+  expect(screen.getByTestId('shared')).toBeVisible();
+  expect(screen.getByTestId('daemon-unreachable').closest('[inert]')).not.toBeNull();
+  act(leaveColumnGuest);
+  setActiveDaemon(local);
 });

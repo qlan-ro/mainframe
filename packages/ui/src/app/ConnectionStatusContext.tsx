@@ -16,6 +16,11 @@ export function useConnectionStatus(): ConnectionStatus {
   return ctx;
 }
 
+/** The connection dropped, as opposed to one still being made. */
+export function useConnectionLost(): boolean {
+  return useContext(ConnectionStatusContext)?.state === 'disconnected';
+}
+
 /** False while the daemon is out of reach. True where nothing watches the connection. */
 export function useIsConnected(): boolean {
   const ctx = useContext(ConnectionStatusContext);

@@ -44,6 +44,7 @@ import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { SharedSessionPane } from '@/features/branch-view/SharedSessionPane';
 import { useFollowedShare } from '@/features/branch-view/navigation';
 import { SharedBotMain } from '@/features/shared-bots';
+import { OfflineWorker } from '@/features/daemon/OfflineWorker';
 import { cn } from '@/lib/utils';
 import { useColumnGuest } from './column-guest';
 import { BotWorkspace } from '../../projects/BotWorkspace';
@@ -181,7 +182,7 @@ function OpenSession() {
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <PanelColumnContext.Provider value="main">
             <BotWorkspace conversation={conversation}>
-              <div className="flex min-h-0 flex-1 flex-col *:min-h-0 *:flex-1">
+              <OfflineWorker>
                 <ChatThread
                   emptyState={welcome}
                   header={
@@ -191,7 +192,7 @@ function OpenSession() {
                     </>
                   }
                 />
-              </div>
+              </OfflineWorker>
             </BotWorkspace>
           </PanelColumnContext.Provider>
         </div>

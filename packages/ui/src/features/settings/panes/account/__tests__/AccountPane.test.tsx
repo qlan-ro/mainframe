@@ -90,7 +90,7 @@ describe('Personal workers', () => {
   });
 });
 
-it('marks the avatar while the worker in use needs attention, and covers the app when a remote one is lost', async () => {
+it('marks the avatar while the worker in use needs attention, and leaves the app usable when a remote one is lost', async () => {
   // Active, but not listed by the registry.
   setActiveDaemon({ ...LOCAL, id: 'new', kind: 'remote', label: 'New Mac' });
   const { rerender } = render(app());
@@ -98,11 +98,9 @@ it('marks the avatar while the worker in use needs attention, and covers the app
   await waitFor(() => expect(state()).toBe('Connected'));
   act(() => markAuthFailure('new'));
   expect(state()).toBe('Re-pair needed');
-  expect(screen.queryByTestId('daemon-unreachable-switchlocal')).toBeNull();
   rerender(app('disconnected'));
   expect(state()).toBe('Unreachable');
-  await click('daemon-unreachable-switchlocal');
-  expect(getActiveDaemon()).toEqual(LOCAL);
+  expect(screen.queryByTestId('daemon-unreachable')).toBeNull();
 });
 
 describe('Mainframe Cloud', () => {

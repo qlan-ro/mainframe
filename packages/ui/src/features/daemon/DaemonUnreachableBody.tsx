@@ -1,7 +1,6 @@
 /**
- * The card shown while the active REMOTE daemon is unreachable — rendered
- * inside `ConnectionOverlay`'s body slot (the overlay itself is still the
- * legacy app-level one; it ports with the window-states pass).
+ * The card shown over the open session while its REMOTE daemon is unreachable,
+ * in the body slot of `OfflineWorker`'s embedded `ConnectionOverlay`.
  *
  * Warning-toned on purpose: the daemon being down is wrong-but-not-broken —
  * the app is retrying and offers the local fallback.
@@ -21,7 +20,7 @@ function WarningSpinner() {
 }
 
 export interface DaemonUnreachableBodyProps {
-  target: DaemonMeta;
+  target: Pick<DaemonMeta, 'label'> & Partial<Pick<DaemonMeta, 'host'>>;
   onSwitchLocal: () => void;
 }
 
@@ -34,7 +33,7 @@ export function DaemonUnreachableBody({ target, onSwitchLocal }: DaemonUnreachab
       <WarningSpinner />
 
       <div className="flex flex-col gap-1">
-        <p className="font-semibold text-foreground">Can't reach {target.label}</p>
+        <p className="font-semibold text-foreground">Can’t reach {target.label}</p>
         <p className="max-w-64 text-xs text-muted-foreground">
           Retrying over the tunnel. This usually means the server is offline or the tunnel restarted.
         </p>
