@@ -228,7 +228,7 @@ impl OrchestrationService {
                         "queued chat_send dropped: sender no longer passes the ceiling \
                          at delivery time"
                     );
-                    self.notify_send_dropped(&target.id, &entry);
+                    self.notify_send_dropped(target, &entry);
                     sorted.dropped_senders.push(entry.from_chat_id);
                 }
                 Err(err) => {
@@ -269,19 +269,31 @@ impl OrchestrationService {
     /// entry: it rides the same outbox (delivered next time the sender goes
     /// idle), but is never itself subject to the ceiling re-check — it is
     /// infrastructure reporting on a `Send`, not one.
-    fn notify_send_dropped(&self, target_chat_id: &str, entry: &OutboxEntry) {
+    fn notify_send_dropped(&self, target: &ChatView, entry: &OutboxEntry) {
         let note = format!(
-            "Your queued message to {target_chat_id} was not delivered: \
-             {target_chat_id}'s permission mode changed and no longer allows \
-             this chat to reach it."
+            "Your queued message to {} was not delivered: that chat's \
+             permission mode changed and no longer allows this chat to reach it.",
+            chat_name(target)
         );
-        let body = wrap_agent_message(target_chat_id, AgentMessageKind::Dropped, &note);
+        let body = wrap_agent_message(&target.id, AgentMessageKind::Dropped, &note);
         self.outbox.push(
             &entry.from_chat_id,
-            target_chat_id,
+            &target.id,
             OutboxKind::Notice,
             body,
             &note,
         );
+    }
+}
+
+/// Without angle brackets: a title must not close the message's own tag.
+fn chat_name(chat: &ChatView) -> String {
+    let title = chat.title.as_deref().unwrap_or_default();
+    let words = title.replace(['<', '>'], " ");
+    let name = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() {
+        "an untitled chat".to_string()
+    } else {
+        format!("“{name}”")
     }
 }

@@ -76,6 +76,7 @@ async fn a_queued_send_that_no_longer_passes_the_ceiling_is_dropped_not_delivere
     port.put(sender);
     let mut target = port.add_chat("target");
     target.working = true;
+    target.title = Some("<Release\nnotes>".into());
     port.put(target);
     let (svc, _ctx) = service_with(port.clone(), "sender");
     svc.outbox
@@ -106,6 +107,11 @@ async fn a_queued_send_that_no_longer_passes_the_ceiling_is_dropped_not_delivere
     assert_eq!(notice_target, "sender");
     assert!(notice_body.contains("<mainframe-agent-message"));
     assert!(notice_body.contains("kind=\"dropped\""));
+    assert!(
+        notice_body
+            .contains("Your queued message to “Release notes” was not delivered: that chat's"),
+        "the note names the chat, never its id: {notice_body}"
+    );
 
     assert!(
         !svc.outbox.has_for("target"),

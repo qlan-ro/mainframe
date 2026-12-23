@@ -41,10 +41,14 @@ describe('AgentMessageCard', () => {
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('draws a dropped send as a notice: its chat is the one it was headed to, not a sender', () => {
-    const body = 'Your queued message to chat_2 was not delivered.';
-    showMessage({ kind: 'dropped', fromChatId: 'chat_2', body });
-    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(`Message not delivered${body}`);
+  it.each([
+    ['chat_2', 'another chat'],
+    ['c1', '“Review PR 12853”'],
+  ])('draws a send dropped on its way to %s as a notice that names the chat, never its id', (fromChatId, name) => {
+    const body = (chat: string) =>
+      `Your queued message to ${chat} was not delivered: ${chat}'s permission mode changed.`;
+    showMessage({ kind: 'dropped', fromChatId, body: body(fromChatId) });
+    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(`Message not delivered${body(name)}`);
     expect(screen.queryByTestId('chat-agent-message-attribution')).toBeNull();
     expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
   });
