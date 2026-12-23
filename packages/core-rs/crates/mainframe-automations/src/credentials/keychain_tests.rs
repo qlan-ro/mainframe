@@ -46,10 +46,10 @@ async fn a_waiting_keychain_does_not_hold_the_async_thread() {
 
 /// Never answers, as an unlock prompt nobody sees. The test ends it by
 /// dropping the sender.
-struct PromptingKeychain {
-    open: Arc<AtomicBool>,
-    ended: Mutex<Receiver<()>>,
-    deletes: Arc<Mutex<Vec<String>>>,
+pub(super) struct PromptingKeychain {
+    pub(super) open: Arc<AtomicBool>,
+    pub(super) ended: Mutex<Receiver<()>>,
+    pub(super) deletes: Arc<Mutex<Vec<String>>>,
 }
 
 impl PromptingKeychain {

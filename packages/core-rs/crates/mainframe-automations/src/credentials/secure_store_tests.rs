@@ -21,7 +21,7 @@ async fn boot(dir: &Path, keychain: &FakeKeychain) -> Arc<SecureCredentialStore>
     build_with_backend(dir, Arc::new(keychain.clone())).await
 }
 
-async fn legacy_file(dir: &Path) -> FileCredentialStore {
+pub(super) async fn legacy_file(dir: &Path) -> FileCredentialStore {
     FileCredentialStore::load(dir.join("automation-credentials.json")).await
 }
 

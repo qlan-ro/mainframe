@@ -15,6 +15,8 @@ use super::keychain::{Keychain, KeychainState};
 use super::label_index::LabelIndex;
 use super::{CredentialError, CredentialStore, Credentials, SecretValue};
 
+mod plaintext;
+
 pub struct SecureCredentialStore {
     keychain: Keychain,
     index: LabelIndex,
@@ -111,35 +113,6 @@ impl SecureCredentialStore {
         Ok(creds.map(|creds| SecretValue::new(creds.token)))
     }
 
-    /// Moves every plaintext entry into the keychain and removes the file once
-    /// it is empty, so a working keychain leaves no copy on disk. What fails
-    /// stays in the file for the next boot.
-    pub(super) async fn adopt_plaintext(&self) {
-        let labels = self.file.labels().await;
-        let mut moved = 0usize;
-        for label in &labels {
-            let Ok(Some(creds)) = self.file.get(label).await else {
-                continue;
-            };
-            match self.save(label, creds, false).await {
-                Ok(()) => moved += 1,
-                Err(err) => tracing::error!(
-                    label,
-                    error = %err,
-                    "failed to move a stored credential into the keychain; it stays in the \
-                     plaintext file until the next boot"
-                ),
-            }
-        }
-        if labels.is_empty() || moved != labels.len() {
-            return;
-        }
-        match tokio::fs::remove_file(&self.file_path).await {
-            Ok(()) => tracing::info!(count = moved, "moved stored credentials into the keychain"),
-            Err(err) => tracing::warn!(error = %err, "could not remove the empty credential file"),
-        }
-    }
-
     async fn save(
         &self,
         label: &str,
@@ -189,10 +162,6 @@ impl SecureCredentialStore {
         })
     }
 
-    async fn may_renew_in_file(&self, label: &str) -> bool {
-        self.plaintext_allowed && (self.plaintext_accepted() || self.file.contains(label).await)
-    }
-
     /// Indexes the label first: an indexed label without a secret reads as
     /// absent, while a secret nobody indexed could never be found or deleted.
     /// A write nobody answered may still land, so its label stays.
@@ -237,6 +206,7 @@ impl CredentialStore for SecureCredentialStore {
                 {
                     Ok(())
                 }
+                Err(CredentialError::Locked) if self.is_in_usable_file(label).await => Ok(()),
                 other => other.map(|_| ()),
             }
         })
@@ -253,8 +223,7 @@ impl CredentialStore for SecureCredentialStore {
             if self.read(label).await?.as_ref() != Some(previous) {
                 return Ok(false);
             }
-            let plaintext_ok = self.may_renew_in_file(label).await;
-            self.write(label, creds, plaintext_ok).await?;
+            self.write_renewed(label, creds).await?;
             Ok(true)
         })
     }
@@ -263,11 +232,13 @@ impl CredentialStore for SecureCredentialStore {
         Box::pin(async move {
             let _order = self.writes.lock().await;
             let indexed = self.index.contains(label).await;
+            let only_in_file = !indexed && self.is_in_usable_file(label).await;
             match self.keychain.delete(label).await {
                 Ok(()) => {}
                 // Nothing says the keychain ever held it, and this computer
                 // may have none.
                 Err(CredentialError::Unavailable) if !indexed && self.plaintext_allowed => {}
+                Err(CredentialError::Locked | CredentialError::Unanswered) if only_in_file => {}
                 Err(err) => return Err(err),
             }
             if indexed {

@@ -31,6 +31,8 @@ pub use secret::SecretValue;
 pub use secure_store::SecureCredentialStore;
 
 #[cfg(test)]
+mod file_renewal_tests;
+#[cfg(test)]
 mod keychain_tests;
 #[cfg(test)]
 mod refreshing_tests;
