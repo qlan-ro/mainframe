@@ -247,3 +247,11 @@ it('stops asking for tickets if the view closes during a session read', async ()
     vi.useRealTimers();
   }
 });
+
+it('says what is missing when the bot’s service never answers', async () => {
+  fetcher.mockRejectedValue(new TypeError('Failed to fetch'));
+  show();
+  expect(await screen.findByTestId('shared-bot-offline')).toHaveTextContent(
+    'If this bot has never answered, whoever runs Studio Server has to start the bot’s service there.',
+  );
+});

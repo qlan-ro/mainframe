@@ -292,7 +292,7 @@ vMvY0djaDfmlmpMhOmLopkoNcBejADgKAEj3+k47XA3SOXzrZLOZfv+I7jyH2IxvPlRtyyLPc7OHS8BJ
 
 ## The agent tools
 
-Every chat has them on the `mainframe` MCP server. The CLIs run its tools without a prompt, so the approval comes from this store instead.
+Every chat has them on the `mainframe` MCP server, except a shared bot's: other project members talk to that one, and it cannot receive a grant yet. The CLIs run its tools without a prompt, so the approval comes from this store instead.
 
 `credential_list` answers the name, hosts and access of every agent credential, and in `approved` what this chat may already do.
 

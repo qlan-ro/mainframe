@@ -29,6 +29,8 @@ listening_inode() { return 1; }
 
 struct Server {
     home: ScratchHome,
+    /// What the login calls its home.
+    login: PathBuf,
     root: PathBuf,
 }
 
@@ -40,7 +42,8 @@ impl Server {
         for dir in ["data", "logs", "run", "home"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
-        let server = Self { home, root };
+        let login = home.0.clone();
+        let server = Self { home, login, root };
         server.release("2.4.0");
         server
     }
@@ -67,7 +70,7 @@ impl Server {
             .args(["-c", &format!("{functions}\n{FAKES}\n{call}"), "sh"])
             .args(["project", ID])
             .env_clear()
-            .env("HOME", &self.home.0)
+            .env("HOME", &self.login)
             .env("PATH", "/usr/bin:/bin")
             .env("SYSTEMD", systemd)
             .env("LINGER", linger)
@@ -271,3 +274,5 @@ fn the_gateway_key_is_in_no_command_line_environment_log_or_other_file() {
 
 #[path = "supervise_release_tests.rs"]
 mod release;
+#[path = "supervise_home_tests.rs"]
+mod symlinked_home;

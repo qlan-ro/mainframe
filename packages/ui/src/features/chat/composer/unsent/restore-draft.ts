@@ -3,6 +3,7 @@ import type { Attachment, CreateAttachment } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
 import { nextFreeLabel } from '../../session-references/reference-label';
 import { findSessionMentions } from '../../session-references/session-mention';
+import { fileOf } from '../attachment-adapter';
 import { useDraftContent } from '../draft-content/draft-content-store';
 import { readLiveComposerState, type LiveReadableComposer } from '../read-live-composer-state';
 import { mintSegmentId, type Composition, type Segment } from '../segments/segment-model';
@@ -41,7 +42,7 @@ function mergeReferences(threadId: string, restored: SubmittedDraft['references'
 }
 
 /** The restored composition as one that can stand before another: its live part committed. */
-function committed({ committed: before, liveQuote }: Composition, text: string): Segment[] {
+export function asCommitted({ committed: before, liveQuote }: Composition, text: string): Segment[] {
   if (!liveQuote && text.trim() === '') return before;
   return [
     ...before,
@@ -49,10 +50,12 @@ function committed({ committed: before, liveQuote }: Composition, text: string):
   ];
 }
 
-export function addAttachments(composer: DraftComposer, attachments: readonly Attachment[]): void {
+const withContent = (attachment: Attachment) => ({ ...attachment, content: attachment.content ?? [] });
+
+export function addAttachments(composer: DraftComposer, attachments: readonly (Attachment | File)[]): void {
   for (const attachment of attachments) {
-    const input = attachment.file ?? { ...attachment, content: attachment.content ?? [] };
-    composer.addAttachment(input).catch((error: unknown) => {
+    const file = attachment instanceof File ? attachment : fileOf(attachment);
+    composer.addAttachment(file ?? withContent(attachment as Attachment)).catch((error: unknown) => {
       console.warn('[composer] could not restore an attachment', error);
       mfToast.error(`Could not restore ${attachment.name}`);
     });
@@ -69,7 +72,7 @@ export function restoreDraft(threadId: string, composer: DraftComposer, draft: S
   const here = useComposerSegments.getState().byThread[threadId];
   const quoted = here != null && (here.committed.length > 0 || here.liveQuote != null);
   const composition = quoted
-    ? { committed: [...committed(restored, text), ...here.committed], liveQuote: here.liveQuote }
+    ? { committed: [...asCommitted(restored, text), ...here.committed], liveQuote: here.liveQuote }
     : restored;
   useComposerSegments.setState((s) => ({ byThread: { ...s.byThread, [threadId]: composition } }));
   if (!quoted) composer.setText([text, typed].filter((part) => part !== '').join('\n\n'));

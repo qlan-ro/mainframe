@@ -231,6 +231,7 @@ mod tool_timing;
 #[cfg(test)]
 mod tool_timing_tests;
 
+mod moved_source;
 mod push;
 pub use push::PushOut;
 mod display_emission;

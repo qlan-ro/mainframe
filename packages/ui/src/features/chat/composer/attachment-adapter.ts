@@ -9,7 +9,13 @@
  * re-throwing — otherwise an oversized drop fails with no user signal. Desktop
  * showed an inline error band; we reuse the app-wide toaster (M1) instead.
  */
-import type { AttachmentAdapter, PendingAttachment, CompleteAttachment, AppendMessage } from '@assistant-ui/react';
+import type {
+  Attachment,
+  AttachmentAdapter,
+  PendingAttachment,
+  CompleteAttachment,
+  AppendMessage,
+} from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
 import type { UploadAttachmentItem } from '../../../lib/api/attachments';
 
@@ -29,6 +35,12 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function dataUrlOf(content: PendingAttachment['content']): RegExpExecArray | null {
+  const part = content?.[0];
+  const dataUrl = part?.type === 'image' ? part.image : part?.type === 'text' ? part.text : undefined;
+  return dataUrl ? /^data:([^;]+);base64,(.*)$/.exec(dataUrl) : null;
+}
+
 /**
  * Maps CompleteAttachment items (stored as data URLs) to the upload payload the
  * daemon expects. Lives here because this module owns the data-URL format.
@@ -40,9 +52,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export function toUploadItems(attachments: AppendMessage['attachments']): UploadAttachmentItem[] {
   const items: UploadAttachmentItem[] = [];
   for (const att of attachments ?? []) {
-    const part = att.content?.[0];
-    const dataUrl = part?.type === 'image' ? part.image : part?.type === 'text' ? part.text : undefined;
-    const m = dataUrl ? /^data:([^;]+);base64,(.*)$/.exec(dataUrl) : null;
+    const m = dataUrlOf(att.content);
     if (!m) continue;
     items.push({
       name: att.name,
@@ -51,6 +61,14 @@ export function toUploadItems(attachments: AppendMessage['attachments']): Upload
     });
   }
   return items;
+}
+
+/** An attachment as a file to add again, from what was already read: the one on disk may have changed or gone since. */
+export function fileOf({ name, contentType, content, file }: Attachment): File | undefined {
+  const m = dataUrlOf(content);
+  if (!m) return file;
+  const bytes = Uint8Array.from(atob(m[2]!), (byte) => byte.charCodeAt(0));
+  return new File([bytes], name, { type: contentType ?? m[1]! });
 }
 
 export function createAttachmentAdapter() {

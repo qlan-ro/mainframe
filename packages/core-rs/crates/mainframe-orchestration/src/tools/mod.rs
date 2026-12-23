@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::calls::CallCtx;
 use crate::errors::ToolError;
+use crate::ports::BotKind;
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
@@ -127,6 +128,18 @@ impl Tool {
         }
     }
 
+    /// Everything else reaches other chats, or needs someone who sees them.
+    pub(crate) fn open_to_shared_bots(self) -> bool {
+        matches!(
+            self,
+            Self::Capabilities
+                | Self::HtmlRender
+                | Self::ArtifactCreate
+                | Self::ArtifactRead
+                | Self::ArtifactUpdate
+        )
+    }
+
     pub(crate) fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|tool| tool.name() == name)
     }
@@ -184,13 +197,15 @@ impl Tool {
 }
 
 /// The catalogue a caller sees: `handoff_propose` only in a project's Home,
-/// `chat_move_propose` anywhere but a bot's conversation.
+/// `chat_move_propose` anywhere but a bot's conversation, and in a shared
+/// bot's only what [`Tool::open_to_shared_bots`] allows.
 #[must_use]
-pub(crate) fn list(home: bool, bot: bool) -> Vec<Value> {
+pub(crate) fn list(home: bool, bot: Option<BotKind>) -> Vec<Value> {
     Tool::ALL
         .into_iter()
         .filter(|tool| home || *tool != Tool::HandoffPropose)
-        .filter(|tool| !bot || *tool != Tool::ChatMovePropose)
+        .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
+        .filter(|tool| bot != Some(BotKind::Shared) || tool.open_to_shared_bots())
         .map(|tool| tool.definition().to_json(tool))
         .collect()
 }
@@ -243,7 +258,7 @@ mod tests {
 
     #[test]
     fn every_tool_is_listed_once_with_closed_schemas_and_annotations() {
-        let tools = list(true, false);
+        let tools = list(true, None);
         let names: HashSet<_> = tools.iter().map(|t| t["name"].as_str()).collect();
         assert_eq!(names.len(), tools.len());
         for tool in &tools {

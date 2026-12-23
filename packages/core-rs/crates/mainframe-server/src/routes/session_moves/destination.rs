@@ -215,4 +215,4 @@ async fn check_files(
 
 #[path = "activation.rs"]
 mod activation;
-pub(super) use activation::{activate, discard, drop_copy, review};
+pub(super) use activation::{activate, discard, drop_copy, review, unprepare};

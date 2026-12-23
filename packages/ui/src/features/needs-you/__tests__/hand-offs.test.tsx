@@ -94,7 +94,7 @@ it('resumes an unfinished take-over at the review, on the worker that has the fi
   await waitFor(() => expect(localStorage.getItem('mf:take-overs')).toContain('o1'));
   press(TITLE);
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
-  expect(steps('cloud accept', 'cloud POST relay', 'worker receive', 'worker take-over')).toEqual([]);
+  expect(steps('cloud accept', 'cloud POST relay', 'worker receive')).toEqual([]);
 });
 
 it.each([
@@ -141,6 +141,28 @@ it.each(['withdrawn', 'declined', 'expired'] as const)('drops a copy whose offer
   await start(fakeCloud([inbound({ status })]), mine.routes);
   await waitFor(() => expect(mine.state.incoming).toEqual([]));
   await nothing();
+});
+
+it('drops the copy of a chat that another of the person’s workers took', async () => {
+  const mine = recipientWorker({ incoming: [heldChat()] });
+  await start(fakeCloud([inbound({ status: 'completed', completedKey: 'another worker' })]), mine.routes);
+  await waitFor(() => expect(mine.state.incoming).toEqual([]));
+  await nothing();
+});
+
+it('drops a copy whose offer ended when the person lost the project', async () => {
+  const mine = recipientWorker({ incoming: [heldChat()] });
+  const cloud = fakeCloud([]);
+  cloud.state.unlisted = [inbound({ status: 'withdrawn' })];
+  await start(cloud, mine.routes);
+  await waitFor(() => expect(mine.state.incoming).toEqual([]));
+});
+
+it('lets the person open a copy whose project was deleted', async () => {
+  const cloud = fakeCloud([]);
+  cloud.state.projectDeleted = true;
+  await start(cloud, recipientWorker({ incoming: [heldChat()] }).routes);
+  expect(await row('taken')).toBeVisible();
 });
 
 it('keeps a copy while Cloud says nothing about its offer', async () => {
@@ -228,6 +250,6 @@ it('switches to the worker that has the chat to check a device there', async () 
   await refused('http://studio');
   press(TITLE);
   await pass(0);
-  expect(fake.change).toHaveBeenCalledWith(expect.objectContaining({ id: 'studio' }));
+  expect(fake.change.mock.lastCall?.[0]).toMatchObject({ id: 'studio' });
   expect(fake.thread).not.toHaveBeenCalled();
 });

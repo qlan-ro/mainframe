@@ -20,6 +20,17 @@ export type PromptDelivery = z.infer<typeof PromptDeliverySchema>;
 /** The most text one prompt's `turnContext` may carry, in UTF-8 bytes across all fields. */
 export const TURN_CONTEXT_MAX_BYTES = 32 * 1024;
 
+/**
+ * What each part may hold when it is saved, in UTF-8 bytes. Together they fit in `TURN_CONTEXT_MAX_BYTES`.
+ * Cloud enforces the first two (`mainframe-cloud/src/knowledge.rs`).
+ */
+export const TURN_CONTEXT_LIMITS = {
+  projectInstructions: 8000,
+  projectKnowledge: 16_000,
+  projectMemory: 4000,
+  globalMemory: 4000,
+} as const;
+
 /** The most text one file reference may carry, in UTF-8 bytes. */
 export const FILE_REFERENCE_MAX_BYTES = 128 * 1024;
 

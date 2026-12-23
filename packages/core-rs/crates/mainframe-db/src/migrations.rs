@@ -39,7 +39,8 @@ mod v73_move_requests;
 mod v74_continuation_branch;
 mod v76_artifact_routes;
 mod v78_person_handoffs;
-mod v80_credentials;
+mod v80_handoffs_outlive_chats;
+mod v81_credentials;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -222,7 +223,8 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(78, v78_person_handoffs::up),
     // Why the worker ended the share, when the owner didn't.
     column!(79, "branch_sources", "end_reason", "TEXT"),
-    Migration::new(80, v80_credentials::up),
+    Migration::new(80, v80_handoffs_outlive_chats::up),
+    Migration::new(81, v81_credentials::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

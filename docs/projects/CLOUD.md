@@ -162,17 +162,29 @@ docker network create coolify
 
 ### Check the load
 
-`deploy/cloud/load-check.sh IMAGE` starts a local container with 1 CPU and 1 GB and runs for about a minute after its build. By default it keeps 200 shared conversations open without activity, streams 1 MiB per second through 5 more and lets 100 people refresh their workspace every 15 seconds. It fails if any request or stream fails.
+`deploy/cloud/load-check.sh IMAGE` starts a local container with 1 CPU and 1 GB and runs for about a minute after its build. By default it keeps 200 shared conversations open without activity and streams 1 MiB per second through 5 more. 100 people each have an app open that polls its 20 shared projects, and every 30 seconds one of each team's projects changes. It fails if any request or stream fails. `LOAD_LOOPS=intervals` polls like an app that ignores the project revisions.
 
-One run in December 2026 on a cloud VM with x86-64 cores gave these numbers, with 410 relay sockets and no failures. Process memory peaked at 31 MiB. CPU use was 52% of the core at the median and 74% at most.
+Two runs of 60 seconds in December 2026 compare the two ways of polling. The service ran as a plain process bound to one x86-64 core of a cloud VM, not in the container, with 410 relay sockets. Neither run had failures.
+
+| Polling requests per second | Every loop on its interval | By project revision |
+| --- | --- | --- |
+| Per person, all 20 projects | 11.40 | 0.31 |
+| of which the workspace | 0.07 | 0.10 |
+| of which the projects | 11.33 | 0.21 |
+| 100 people | 1,140 | 31 |
+| CPU time of the service, setup included | 47 s | 32 s |
+| Peak memory | 43 MiB | 36 MiB |
+
+An app also reads every project once when it starts, with 7 requests each. The run leaves that out. With project revisions the latencies were:
 
 | Latency in ms | p50 | p95 | p99 |
 | --- | --- | --- | --- |
-| Relay message, busy stream (32 KiB) | 1.7 | 2.4 | 16.1 |
-| Relay message, quiet stream | 1.4 | 5.1 | 42.8 |
-| Access check of an open share | 11.1 | 78.7 | 153.5 |
-| Workspace refresh | 2.0 | 59.0 | 140.5 |
-| New issue | 59.5 | 98.7 | 164.1 |
+| Relay message, busy stream (32 KiB) | 1.6 | 28.3 | 50.7 |
+| Relay message, quiet stream | 4.8 | 36.3 | 70.6 |
+| Access check of an open share | 21.9 | 126.7 | 176.7 |
+| Workspace refresh | 4.7 | 107.4 | 137.4 |
+| Project read | 0.9 | 21.3 | 77.1 |
+| New issue | 91.9 | 139.2 | 165.4 |
 
 CPU is the limit, not memory. An open share costs about one access check per second even when nobody writes, and every write checks all live streams again. The numbers leave out TLS, sign-in through GitHub and artifact uploads. An upload can briefly need several times its 10 MiB.
 
@@ -252,7 +264,9 @@ Cloud schema 12 removed email invitations, 13 added sessions and 14 added hand-o
 
 Use `createCloudHandoffsApi` with a project ID. POST `/v1/projects/{id}/handoffs` with `{sourceId,recipientId,title,requestId}`. Use a stable opaque reference that only the source worker can resolve and a recipient membership ID. Keep transcripts, credentials, paths and Git changes on the workers. Retrying the same request returns the existing offer. Each sender can have one open offer per source.
 
-GET the same path to list offers sent or received by this membership. The recipient can POST to `/{offerId}/accept` or `/{offerId}/decline` under that path. The sender can POST to `/{offerId}/withdraw` before or after acceptance. Withdrawing an accepted offer closes a running transfer. After a transfer the recipient POSTs to `/{offerId}/complete`, which frees the chat for another offer. The first of two conflicting decisions wins and the other returns 409. Pending offers expire after seven days. Removing either participant withdraws pending and accepted offers in the same transaction.
+GET the same path to list offers sent or received by this membership. The recipient can POST to `/{offerId}/accept` or `/{offerId}/decline` under that path, and can still decline after accepting. The sender can POST to `/{offerId}/withdraw` before or after acceptance. Withdrawing an accepted offer closes a running transfer. After a transfer the recipient POSTs `{publicKey}` of the worker that has the copy to `/{offerId}/complete`, which frees the chat for another offer. Cloud keeps that key as `completedKey`. The same worker can repeat the call, and another worker gets 409 `handoff_taken`. The first of two conflicting decisions wins and the other returns 409. Pending offers expire after seven days. Removing either participant withdraws pending and accepted offers in the same transaction.
+
+GET `/{offerId}` under the same path returns one offer to its sender and recipient, also after they left the project. It answers 410 `project_deleted` when the project is gone. Workers keep files for an offer until its outcome is known, so clients ask here when an offer is missing from the list. A 404 only means that this account has no part in the offer: keep the files, because another account may own them. Cloud schema 24 adds `completedKey`.
 
 An offline worker leaves the offer in place. Check both workers before accepting. An accepted offer waits for transfer, and Cloud never starts an agent. The worker flow owns the review, staging, completion and first message. The channel only transports bytes.
 
@@ -266,13 +280,13 @@ Both workers must be online. The signed-in devices talk to Cloud and pass each o
 4. Each worker compares the grant with the accepted offer: kind, project, offer, source, revision (the exact `decidedAt` string) and both memberships. The source compares it with the recipient its owner picked. A worker never takes the relay address from a grant.
 5. Until both devices trust each other either worker answers 409 with `{reason,code,peer}` and sends nothing. A person has to [compare the code](#confirm-a-device).
 6. The maximum is 50,000,000 bytes, including the conversation. The sender waits for an encrypted acknowledgement every 192 KiB. A broken stream starts again from the beginning with fresh grants for the same offer.
-7. The recipient's device calls `complete` before it opens the chat. A 409 means the owner took it back, so discard the copy. The owner's device then makes the original read-only.
+7. The recipient's device calls `complete` with the destination worker's key before it opens the chat. A 409 means the owner took it back or another of the recipient's workers has the chat, so discard the copy. The owner's device then makes the original read-only.
 
 ## Resource limits
 
 - A viewer can open four connections per share or offer, up to 32 across projects. An owner can serve 64. Both counts include connections in either role. Each share or offer allows 64, each project 256 and the service 4,096. Pending streams count too. Each account can register 64 public keys.
 - A share stream may carry 8 MiB at once and then 2 MiB per second. Cloud slows it down above that. A hand-off stream closes after 51,000,000 bytes in both directions together.
-- Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. Each ticket pool separately allows 64 per account, 512 per project and 16,384 across the service. A full pool returns 429.
+- Each project can register 32 active workers. Worker tickets allow 32 per workspace. Shared bot tickets allow 32 per membership per bot. An account may hold 64 worker tickets and 256 shared bot tickets, because an app holds one for each bot it lists. Each ticket pool separately allows 512 per project and 16,384 across the service. When a shared bot ticket would pass a limit, Cloud first ends the older tickets of the same sign-in session for the same bot, such as those a restart left behind. If that frees nothing, a full pool returns 429.
 
 ### Storage limits
 
@@ -304,7 +318,7 @@ The desktop keeps its session in the system keychain, so a restart stays signed 
 The same request also answers "what did teammates share with me since X" for every joined project at once. Call `createCloudWorkspaceApi(transport).update({revision, since})` in client-core. It sends GET `/v1/workspace?revision=<revision>&since=<cursor>`. Both parameters are optional.
 
 ```ts
-type Update = {revision:string, noticesCursor:number} & ({unchanged:true} | {projects:Project[], issues:Issue[], notices:Notice[]})
+type Update = {revision:string, noticesCursor:number, projectRevisions:Record<string,string>} & ({unchanged:true} | {projects:Project[], issues:Issue[], notices:Notice[]})
 type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, itemId:string,
   from:{membershipId:string,name:string}, createdAt:string}
 ```
@@ -314,11 +328,13 @@ type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, it
 - **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
 - **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. Getting access to a project worker creates no notice for sessions shared there earlier.
 
-Cloud schema 19 stores notices for 30 days.
+- **Project revisions.** `projectRevisions` has one entry per joined project, also when the workspace is unchanged. It changes with the project's members, shares, artifacts, reviews, shared bots, workers or hand-offs, and never says which. Read those lists again only when it does. Issues have their own revision inside `revision`. The desktop asks for the workspace every 10 seconds while a shared project is on screen and every 15 seconds otherwise. A changed project that nobody is looking at may wait a minute, except for its hand-offs.
+
+Cloud schema 19 stores notices for 30 days. Schema 23 adds the project revisions.
 
 ## Instructions and knowledge
 
-Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions by itself. The desktop shows them when the owner first shares the project and saves them as revision 1 unless the owner leaves them out. Notes and memory from before stay on the device and still go to that person's own bots.
+Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. The instructions hold up to 8,000 bytes and the knowledge entries 16,000 bytes together, in UTF-8. With 4,000 each for project memory and Home memory that fits in the 32,768 bytes one prompt may carry. Longer texts from before still load. The desktop then sends what fits and says once which text is cut short. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions by itself. The desktop shows them when the owner first shares the project and saves them as revision 1 unless the owner leaves them out. Notes and memory from before stay on the device and still go to that person's own bots.
 
 **Which instructions a bot follows.** In a shared project the team instructions win, also while they are empty. The instructions stored on a worker apply only to a project that isn't shared. This covers every turn of a person's own bots: Home, a specialist's conversation, a consult, an approved proposal and a hand-off from My Work. The worker holds no Cloud account and can't tell whether a project is shared, so the client says so. For a shared project it sends `projectInstructions` with every turn and consult, as an empty string when the team has saved none. Without that field the worker uses its stored instructions. They stay stored, unread, and apply again once access to the shared project has ended.
 
@@ -330,11 +346,26 @@ A member can add a single line of up to 500 characters at `POST /v1/projects/{id
 
 [Connect a project worker](WORKERS.md) covers the route inventory, isolation, daemon settings and acceptance checks.
 
-A grant belongs to one membership on one worker. Cloud issues a short-lived access ticket for an isolated workspace. The gateway checks it at admission and every 15 seconds during a long connection. Losing access disconnects the client and invalidates affected branch shares. A running turn continues. A queued prompt needs a current grant from the same epoch. Restoring a grant never revives old tickets or shares.
+A grant belongs to one membership on one worker. Cloud issues a short-lived access ticket for an isolated workspace. The gateway checks it at admission. It then asks every 15 seconds whether the [open connection](#open-connections) may stay. Losing access disconnects the client and invalidates affected branch shares. A running turn continues. A queued prompt needs a current grant from the same epoch. Restoring a grant never revives old tickets or shares.
 
 A shared bot runs in a separate environment with a copy of the template revision the owner reviewed. Every read or send checks a bot ticket against the current membership and worker grant. The public ingress for the dedicated worker must expose only the shared bot routes. A bot ticket never grants access to the private daemon. Keep transcripts on the worker. Use the membership ID to distinguish who can control a turn from who can follow it.
 
 A direct mention sends the selected question to a separate consult. Show the audience before Send. Do not send private memory, attachments, earlier messages or a private draft to a shared specialist. A member can also open their own continuing conversation with that specialist.
+
+### Open connections
+
+A connection outlives the ticket that opened it for as long as the access behind it lasts. New requests always need a live ticket.
+
+1. `POST /v1/worker-access/check` with a live ticket returns `{active:true, stream}`. The gateway keeps `stream` and never shows it to the client.
+2. While the connection is open, the gateway sends `POST /v1/worker-access/stream` with `{stream, projectId, workerId, workspaceId}` every 15 seconds. The answer is `{active}`. A stream name never admits a new request.
+3. A client renews with `POST …/workers/{id}/access` and `{renews: <old ticket>}`, then releases the old ticket with `{ticket, renewed: true}`. The new ticket continues the same stream. Only the sign-in that opened a stream can continue it.
+4. Releasing a ticket without `renewed` means the person left the worker, signed out or switched accounts. It ends the stream and every ticket that continues it.
+
+A stream also ends when the grant is revoked, the worker is retired, the member leaves or is removed, the project is deleted or the account session ends. Restoring the grant doesn’t bring it back. If Cloud doesn’t answer a check, the gateway closes the connection.
+
+Streams stay in memory with the tickets, so a Cloud restart ends them. Cloud forgets a stream nobody asked about for 60 seconds. An open stream without a ticket counts as one in the [ticket limits](#resource-limits).
+
+**Update Cloud before the desktop app.** An older Cloud refuses `renews`, and the app then leaves the worker when its ticket is due for renewal. A newer gateway with an older Cloud keeps checking the ticket, as before. Shared bots hold no connections open. Each of their requests checks its own ticket.
 
 ## Live branch sharing
 

@@ -8,6 +8,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use serde::Deserialize;
 
+use mainframe_services::workspace::ScopeError;
 use mainframe_types::context::{MentionKind, MentionSource, SessionMention};
 use mainframe_types::time::now_iso8601;
 
@@ -21,9 +22,14 @@ async fn context(
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
     let chat = ctx.require_chat(&id).await?;
-    let scope = ctx.resolve_scope(&chat.project_id, Some(&id)).await?;
+    // The path only shortens names here, so a deleted folder must not hide the rest.
+    let path = match ctx.resolve_scope(&chat.project_id, Some(&id)).await {
+        Ok(scope) | Err(ScopeError::WorktreeMissing(scope)) => scope.path,
+        Err(ScopeError::FolderMissing(path)) => path,
+        Err(error) => return Err(error.into()),
+    };
     let cm = &ctx.chat.chat_manager;
-    Ok(ok(cm.get_session_context(&id, &scope.path).await?))
+    Ok(ok(cm.get_session_context(&id, &path).await?))
 }
 
 /// The breakdown behind the composer's context card, fetched when the card
@@ -113,3 +119,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/session-file", get(session_file))
         .route("/api/chats/{id}/mentions", post(add_mention))
 }
+
+#[cfg(test)]
+#[path = "context_tests.rs"]
+mod tests;

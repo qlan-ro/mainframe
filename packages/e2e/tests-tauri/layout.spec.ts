@@ -16,12 +16,8 @@
  *
  * Testid reference (all verified against source):
  *   surface-rail-<chat|workspace>   — rail toggles (disabled at the dynamic floor)
- *   session-tab-<id> / session-tab-ctx-hide-chat — the shell
- *                                     redesign moved Hide/Split off `ChatCardHeader` (now
- *                                     gone) onto every session tab's right-click menu (D7).
- *                                     Split items are CONDITIONALLY rendered (`surface.canSplit`),
- *                                     not merely disabled; Hide is always rendered, `disabled`
- *                                     (Radix `data-disabled`) at the dynamic floor
+ *                                     (`surface-rail-chat` also hides the chat while the
+ *                                     workspace is up)
  *   chat-thread                     — chat surface body (T.thread)
  *   workspace-surface               — the merged surface root
  *   workspace-empty-state           — its inline picker card, shown while it has no tabs
@@ -97,18 +93,17 @@ async function openPermanentFileTab(page: Page, query: string): Promise<void> {
 // registry.ts's surface toggles are `workspace.toggle-chat` (⌘⇧C) and
 // `workspace.toggle-workspace` (⌘⇧W), each wired via `useShortcutAction` in
 // SurfaceHost.tsx. The digit chords ⌘1…⌘9 no longer touch surfaces — they
-// switch session tabs (`sessions.tab-by-index`) — so pressing ⌘2 here is a
+// open the session at that place in the sidebar (`sessions.tab-by-index`) — so pressing ⌘2 here is a
 // pure no-op, not a workspace toggle.
 
 test.describe('§20 layout — surface rail, floor, shortcuts', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
-  let chatId: string;
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    chatId = await createTauriChat(app.page, project.projectId, 'default');
+    await createTauriChat(app.page, project.projectId, 'default');
   });
 
   test.afterAll(async () => {
@@ -150,9 +145,8 @@ test.describe('§20 layout — surface rail, floor, shortcuts', () => {
 
   test('the last lit surface cannot be toggled off (the workspace becomes the floor once Chat is hidden)', async () => {
     const { page } = app;
-    // litCount=2 here, so hiding Chat (via its tab's context menu) is allowed.
-    await page.getByTestId(`session-tab-${chatId}`).click({ button: 'right' });
-    await page.getByTestId('session-tab-ctx-hide-chat').click();
+    // Two surfaces are lit here, so hiding Chat is allowed.
+    await page.getByTestId('surface-rail-chat').click();
     await expect(page.locator('[data-surface="chat"]')).toHaveCount(0);
 
     // The workspace is now the ONLY lit surface, so its toggle is disabled (the
@@ -174,12 +168,11 @@ test.describe('§20 layout — surface rail, floor, shortcuts', () => {
 test.describe('§20 layout — splits + divider resize', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
-  let chatId: string;
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    chatId = await createTauriChat(app.page, project.projectId, 'default');
+    await createTauriChat(app.page, project.projectId, 'default');
   });
 
   test.afterAll(async () => {
@@ -200,20 +193,6 @@ test.describe('§20 layout — splits + divider resize', () => {
     // Same row (top-row split): comparable y, Chat stays leftmost.
     expect(Math.abs(chatBox!.y - wsBox!.y)).toBeLessThan(5);
     expect(chatBox!.x).toBeLessThan(wsBox!.x);
-  });
-
-  test('no split-right / split-down controls render anywhere', async () => {
-    const { page } = app;
-    // Both the workspace strip's split buttons and the tab menu's Split Right /
-    // Split Down items are gone: the title-bar toggle is the one way to light
-    // the workspace.
-    await expect(page.getByTestId('workspace-tab-strip-split-right')).toHaveCount(0);
-    await expect(page.getByTestId('workspace-tab-strip-split-down')).toHaveCount(0);
-    await page.getByTestId(`session-tab-${chatId}`).click({ button: 'right' });
-    await expect(page.getByTestId('session-tab-ctx-hide-chat')).toBeVisible();
-    await expect(page.getByTestId('session-tab-ctx-split-right')).toHaveCount(0);
-    await expect(page.getByTestId('session-tab-ctx-split-down')).toHaveCount(0);
-    await page.keyboard.press('Escape');
   });
 
   test('dragging the horizontal divider resizes the top-row split, and the fraction sticks across a re-render', async () => {

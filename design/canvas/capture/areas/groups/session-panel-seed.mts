@@ -1,4 +1,4 @@
-import { openTab, parkPointer, renameChat, reload, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { openSession, parkPointer, renameChat, reload, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import { daemonFetch, fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
 import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import type { CaptureContext } from '../../types.mts';
@@ -188,7 +188,7 @@ export async function seedSession({ page, vars }: CaptureContext, turn?: string)
   }
   await renameChat(page, parent, TITLE);
   await reload(page);
-  await openTab(page, parent);
+  await openSession(page, parent);
   await closeWorkspace(page);
   await page.getByTestId('session-panel-card-tasks').waitFor();
   await parkPointer(page);

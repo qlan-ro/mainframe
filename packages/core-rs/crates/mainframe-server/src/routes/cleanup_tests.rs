@@ -53,6 +53,22 @@ async fn cleanup_rechecks_pins_and_requires_explicit_confirmation() {
 }
 
 #[tokio::test]
+async fn cleanup_keeps_a_chat_that_waits_for_its_recipient() {
+    let (client, _, _) = RouteClient::with_chat().await;
+    seed(
+        &client,
+        "INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at)
+        SELECT 'cold',adapter_id,project_id,'archived','2001-01-01','2001-01-01' FROM chats;
+        INSERT INTO outgoing_handoffs(chat_id,project_id,owner_id,recipient_id,fingerprint,offer_id,created_at)
+        VALUES ('cold','northwind','ana','bo','f','offer','2001-01-01')",
+    )
+    .await;
+    assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 0);
+    seed(&client, "DELETE FROM outgoing_handoffs").await;
+    assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 1);
+}
+
+#[tokio::test]
 async fn cleanup_preserves_unresolved_references_and_numbers() {
     let (client, _, _) = RouteClient::with_chat().await;
     seed(

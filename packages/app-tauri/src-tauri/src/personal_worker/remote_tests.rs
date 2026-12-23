@@ -9,7 +9,8 @@ struct ScratchHome(PathBuf);
 
 impl ScratchHome {
     fn new() -> Self {
-        let home = std::env::temp_dir().join(format!("mfw-test-{}", random_hex(8)));
+        let temp = std::env::temp_dir().canonicalize().unwrap();
+        let home = temp.join(format!("mfw-test-{}", random_hex(8)));
         let root = home.join(".mainframe-personal-worker");
         for dir in ["releases", "incoming"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();

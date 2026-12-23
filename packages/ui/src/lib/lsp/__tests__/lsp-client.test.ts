@@ -18,6 +18,7 @@ class FakeServer {
   readyState = FakeServer.OPEN;
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
   close = vi.fn();
   received: Frame[] = [];
 
@@ -175,4 +176,18 @@ it('answers the server’s own requests, so it never waits for a reply', async (
     { jsonrpc: '2.0', id: 99, result: null },
     { jsonrpc: '2.0', id: 5, result: [] },
   ]);
+});
+
+it('says when its socket closed, and a late event of that socket leaves the next client alone', async () => {
+  const { manager, server } = await connect();
+  const closed = manager.whenClosed('proj-1', 'typescript');
+  server.onclose?.();
+  await closed;
+  expect(manager.whenClosed('proj-1', 'typescript')).toBeUndefined();
+
+  const ready = manager.ensureClient('proj-1', 'typescript', PROJECT);
+  FakeServer.last.onopen?.();
+  await ready;
+  server.onclose?.();
+  expect(manager.hasClient('proj-1', 'typescript')).toBe(true);
 });

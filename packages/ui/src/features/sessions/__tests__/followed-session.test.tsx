@@ -9,7 +9,7 @@ import { useCloudAccount, type Account } from '../../cloud/account';
 import { refreshCloud } from '../../cloud/workspace';
 import { useRecentChats } from '../../recent-chats/recent-chats';
 import { closeSharedBot, openSharedSession } from '../../shared-bots';
-import { makeShare } from '../../shared-sessions/__tests__/fixtures';
+import { MEMBERS, makeShare } from '../../shared-sessions/__tests__/fixtures';
 import { endTurn } from '../navigation-turn';
 import { leaveColumnGuest } from '../new-thread/column-guest';
 import { resetWorkerRetries } from '../runtime/worker-feed';
@@ -29,7 +29,7 @@ async function signIn() {
   const { transport } = fakeCloud([makeShare()]);
   const account = {
     profile: { id: 'acc-olivia', name: 'Olivia', email: 'olivia@example.test' },
-    api: { workspace: async () => ({ projects: [NORTHWIND, ATLAS], invitations: [] }), members: async () => [] },
+    api: { workspace: async () => ({ projects: [NORTHWIND, ATLAS], invitations: [] }), members: async () => MEMBERS },
     signal: new AbortController().signal,
     transport,
   };

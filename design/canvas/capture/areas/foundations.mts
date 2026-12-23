@@ -1,5 +1,6 @@
 // Foundations: the app-wide scrollbar and focus line, in the running app. Foundations-Tokens is generated from
 // DESIGN.md instead (design/canvas/foundations/build.py).
+import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
 import { parkPointer, reload, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea, Crop } from '../types.mts';
 
@@ -23,7 +24,7 @@ const area: CaptureArea = {
       seed: async ({ page }) => {
         await seedWorkbench(page);
         await reload(page);
-        await page.getByTestId('shell-rail-settings').click();
+        await openView(page, 'settings');
         await page.getByTestId('settings-pane-general').waitFor();
       },
       states: [

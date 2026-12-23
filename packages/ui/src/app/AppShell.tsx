@@ -37,7 +37,6 @@ import { SidebarToggle, TitleBar } from '../layout/TitleBar';
 import { useReturnToChatsOnActivate } from '../layout/use-return-to-chats-on-activate';
 import { takeTurn } from '../features/sessions/navigation-turn';
 import { useArrivingDraft } from '../features/sessions/new-thread/arriving-draft';
-import { useParkedMessage } from '../features/sessions/new-thread/parked-message';
 import { useColumnGuests } from '../features/sessions/new-thread/use-column-guests';
 import { useCoordinatorSync } from '../features/projects/coordinator-sync';
 import { useWorkerIndex } from '../features/sessions/runtime/use-worker-index';
@@ -45,6 +44,7 @@ import { setSessionNavigator } from '../lib/session-nav';
 import { getChat } from '../lib/api/chats';
 import { navigateToSession } from '../features/side-chat/navigate-to-session';
 import { ChatsSurface } from './ChatsSurface';
+import { useOnScreenProjects } from './use-on-screen-projects';
 import { useTrackConversationFocus } from './use-track-conversation-focus';
 import { useShortcutDispatcher } from '../features/shortcuts/use-shortcut-dispatcher';
 import { useIndexHintReveal } from '../features/shortcuts/index-hints';
@@ -153,7 +153,6 @@ function ShellRuntime({ port }: { port: number }) {
   useWorkerIndex();
   useCoordinatorSync();
   useArrivingDraft();
-  useParkedMessage();
 
   const aui = useAui();
   useEffect(() => {
@@ -176,6 +175,7 @@ function ShellRuntime({ port }: { port: number }) {
 
   const { worktreePath, projectPath, projectId, chatId } = useActiveIdentity();
   const daemonId = getActiveDaemon().id;
+  useOnScreenProjects(projectId);
 
   // Sync the active bases into the store so the intent subscriber (outside React)
   // can normalize open-file path flavors to a canonical relative key (F1 fix).

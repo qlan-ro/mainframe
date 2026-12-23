@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { WORK_DIR } from '../../isolation.mts';
-import { escape, openTab, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { escape, openSession, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 
 type Page = CaptureContext['page'];
@@ -20,7 +20,7 @@ async function seed({ page }: CaptureContext) {
     execFileSync('git', ['branch', name], { cwd });
   }
   execFileSync('git', ['worktree', 'add', '-q', join(cwd, '.worktrees', 'limits'), 'feature/limits'], { cwd });
-  await openTab(page, chats.at(-1)!);
+  await openSession(page, chats.at(-1)!);
   await page.getByTestId('composer-branch').waitFor();
 }
 const states = [

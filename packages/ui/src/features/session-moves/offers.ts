@@ -30,6 +30,10 @@ export const isOpenOffer = (offer: CloudHandoffOffer) => offer.status === 'pendi
 export const isEndedOffer = ({ status }: CloudHandoffOffer) =>
   status === 'declined' || status === 'withdrawn' || status === 'expired';
 
+/** Another of this person's workers has the chat, so a copy on the worker with `publicKey` would be a second one. */
+export const takenElsewhere = ({ status, completedKey }: CloudHandoffOffer, publicKey: string) =>
+  status === 'completed' && !!completedKey && completedKey !== publicKey;
+
 /** One of this person's projects, and who they are in it. */
 export type WatchedProject = Pick<CloudProject, 'id' | 'membershipId'>;
 

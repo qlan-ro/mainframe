@@ -20,6 +20,7 @@ vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: unknown) => unknown) => select({ threads: { threadItems: [] } }),
 }));
 
+import { readPlacement, usePlacement } from '../placement/placement-store';
 import { SessionsSection } from '@/features/sessions/SessionsSection';
 
 const northwind: Project = { id: 'nw', name: 'Northwind', path: '/nw', createdAt: '', lastOpenedAt: '' };
@@ -86,6 +87,21 @@ it('creates from the "+" in the name-first dialog, without asking for a folder',
   expect(pick).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['a paired server, where the coordinator then starts too', 'studio-server', 'studio-server'],
+  ['a shared project worker, which never holds a private coordinator', 'workspace:w', undefined],
+])('creates on %s', async (_, workerId, coordinator) => {
+  localStorage.clear();
+  usePlacement.setState(readPlacement(), true);
+  act(() => setActiveDaemon({ ...local, id: workerId }));
+  vi.mocked(createNamedProject).mockResolvedValue(northwind);
+  show([northwind]);
+  fireEvent.click(screen.getByTestId('project-add'));
+  await createNorthwind();
+  await waitFor(() => expect(openHome).toHaveBeenCalledExactlyOnceWith('nw'));
+  expect(usePlacement.getState().coordinators[JSON.stringify([workerId, 'nw'])]).toBe(coordinator);
+});
+
 it('closes, and opens nothing, when the worker changes while a project is being created', async () => {
   const slow = deferred<Project>();
   vi.mocked(createNamedProject).mockReturnValue(slow.promise);
@@ -121,4 +137,17 @@ it.each([
   fireEvent.click(screen.getByTestId('project-folder-add'));
   expect(await screen.findByText('/Users/james/Work/print')).toBeInTheDocument();
   expect(screen.getByTestId('project-name')).toHaveValue(name);
+});
+
+it('keeps what was typed on an Escape meant for the folder picker over it', () => {
+  show([]);
+  fireEvent.click(screen.getByTestId('project-add'));
+  const name = screen.getByTestId('project-name');
+  fireEvent.change(name, { target: { value: 'Northwind' } });
+  act(() => useDirectoryPicker.setState({ pending: { mode: 'directory' } }));
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect(screen.getByTestId('project-name')).toHaveValue('Northwind');
+  act(() => useDirectoryPicker.setState({ pending: null }));
+  fireEvent.keyDown(name, { key: 'Escape' });
+  expect(screen.queryByTestId('project-name')).toBeNull();
 });

@@ -39,8 +39,8 @@ export function InviteAccess({ project, first, children }: InviteAccessProps) {
       </div>
       {children}
       <p className="text-meta text-muted-foreground">
-        New members automatically get access to project-wide workers and their shared bot conversations. Other workers
-        require separate access.
+        New members can use the workers you opened to everyone in the project, and read the shared bot conversations on
+        them. You give access to any other worker yourself.
       </p>
     </>
   );

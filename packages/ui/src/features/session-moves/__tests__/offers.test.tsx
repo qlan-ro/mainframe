@@ -98,25 +98,21 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Open chat' })).toBeNull();
 });
 
-it('lets the recipient decline while the sender is offline, which only stops the copy', async () => {
-  const cloud = fakeCloud([inbound()], 'm-ana', false);
+it.each([
+  ['pending', 'Accept and copy'],
+  ['accepted', 'Continue'],
+] as const)('lets the recipient decline an offer that is %s while the sender is offline', async (status, next) => {
+  const cloud = fakeCloud([inbound({ status })], 'm-ana', false);
   await signIn(cloud);
   const close = vi.fn();
-  show(<TakeOverDialog offer={inbound()} close={close} />);
+  show(<TakeOverDialog offer={inbound({ status })} close={close} />);
   expect(
     await screen.findByText(/on Olivia’s worker, which is offline\. You can take it over when it’s back/),
   ).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: next })).toBeDisabled();
   press('Decline');
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(cloud.state.offers[0]!.status).toBe('declined');
-});
-
-it('can’t decline what was accepted', async () => {
-  await signIn(fakeCloud([inbound({ status: 'accepted' })]));
-  show(<TakeOverDialog offer={inbound({ status: 'accepted' })} close={vi.fn()} />);
-  expect(await screen.findByRole('button', { name: 'Continue' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
 });
 
 it('tells the recipient when the sender took the chat back', async () => {

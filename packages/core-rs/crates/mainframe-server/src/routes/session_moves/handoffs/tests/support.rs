@@ -84,6 +84,7 @@ async fn daemon(dir: &Path, endpoint: &str, personal: bool) -> RouteClient {
     let app = router_with(services)
         .merge(branch_sources::router(&ctx))
         .with_state(ctx.clone());
+    super::super::watch_kept(&ctx);
     RouteClient::serve(ctx, app).await
 }
 
@@ -266,9 +267,18 @@ impl World {
 
     pub async fn decide(&self, name: &str, offer: &Offer, action: &str) -> Value {
         let path = self.handoff(offer, action);
-        let (status, offer) = self.cloud(name, "POST", &path, json!({})).await;
+        let body = match action {
+            "complete" => self.recipient_key().await,
+            _ => json!({}),
+        };
+        let (status, offer) = self.cloud(name, "POST", &path, body).await;
         assert_eq!(status, StatusCode::OK, "{offer}");
         offer
+    }
+
+    pub async fn recipient_key(&self) -> Value {
+        let list = self.recipient.data("GET /api/projects/handoffs", "").await;
+        json!({"publicKey":list["publicKey"]})
     }
 
     pub async fn accept(&self, offer: &Offer) {

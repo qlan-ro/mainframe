@@ -105,6 +105,7 @@ pub(crate) fn service_parts(
     drafts: FakeDrafts,
 ) -> OrchestrationService {
     port.lock().queued_tasks = Some(tasks.clone());
+    let bots = Arc::new(port.clone());
     OrchestrationService::new(
         Arc::new(port),
         Arc::new(tasks),
@@ -113,6 +114,7 @@ pub(crate) fn service_parts(
         "test",
         1,
     )
+    .with_move_requests(bots)
 }
 
 /// A live call context for another chat on the same service.

@@ -26,6 +26,7 @@ async fn configure(dir: &Path) {
     git(dir, &["config", "user.email", "test@test.com"]).await;
     git(dir, &["config", "user.name", "Test"]).await;
     git(dir, &["config", "commit.gpgsign", "false"]).await;
+    git(dir, &["config", "core.autocrlf", "false"]).await;
     let hooks = dir.join(".git/hooks");
     git(dir, &["config", "core.hooksPath", &hooks.to_string_lossy()]).await;
 }

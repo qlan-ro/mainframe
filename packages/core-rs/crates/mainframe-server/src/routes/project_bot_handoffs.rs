@@ -136,9 +136,9 @@ async fn decline(
     let home = body.0?.home_chat_id;
     let _deciding = ctx.chat.bot_locks.acquire(&format!("handoff:{id}")).await;
     let found = proposal(&ctx, &project, &id, &home).await?;
-    if found.status == HandoffStatus::Approved {
+    if found.chat_id.is_some() {
         return Err(ApiError::Conflict(
-            "This handoff was already approved.".into(),
+            "This handoff has already started.".into(),
         ));
     }
     decide(&ctx, &id, HandoffStatus::Declined).await?;

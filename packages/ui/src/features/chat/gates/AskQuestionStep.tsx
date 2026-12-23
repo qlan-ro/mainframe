@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/questionnaire';
 import { cn } from '@/lib/utils';
 import { GATE_BODY_INSET } from './shared/GateShell';
-import { questionField, type AskQuestion } from './answers';
+import { questionField, type AskQuestion, type QuestionPick } from './answers';
 import { QuestionChoiceText } from './question-choice';
 import { visibleLine, visibleText } from './visible-text';
 
@@ -27,6 +27,8 @@ export interface AskQuestionStepProps {
   asker: string;
   /** Leaves room for the progress counter in the card's corner. */
   counted: boolean;
+  /** What was entered before the card was last taken away. */
+  entered: QuestionPick | undefined;
   onStatusChange: (index: number, status: QuestionnaireItemStatus) => void;
 }
 
@@ -36,7 +38,7 @@ function StepHead({
   asker,
   counted,
   titleId,
-}: Omit<AskQuestionStepProps, 'index' | 'onStatusChange'> & { titleId: string }) {
+}: Omit<AskQuestionStepProps, 'index' | 'entered' | 'onStatusChange'> & { titleId: string }) {
   // The agent's words: nothing in them hides. Reading order is the language's own, kept apart from the rest.
   const header = question.header && visibleLine(question.header);
   const details = [header, question.multiSelect ? 'select all that apply' : undefined].filter(Boolean).join(' · ');
@@ -68,7 +70,7 @@ function StepHead({
   );
 }
 
-export function AskQuestionStep({ question, index, asker, counted, onStatusChange }: AskQuestionStepProps) {
+export function AskQuestionStep({ question, index, asker, counted, entered, onStatusChange }: AskQuestionStepProps) {
   const titleId = useId();
   return (
     <QuestionnaireItem
@@ -82,7 +84,12 @@ export function AskQuestionStep({ question, index, asker, counted, onStatusChang
         {question.options.map((opt) => {
           const testId = `chat-question-option-${index}-${opt.label}`;
           return (
-            <QuestionnaireChoice key={opt.label} value={opt.label} data-testid={testId}>
+            <QuestionnaireChoice
+              key={opt.label}
+              value={opt.label}
+              defaultChecked={entered?.options.includes(opt.label)}
+              data-testid={testId}
+            >
               <QuestionChoiceText label={opt.label} description={opt.description} testId={testId} />
             </QuestionnaireChoice>
           );
@@ -90,6 +97,7 @@ export function AskQuestionStep({ question, index, asker, counted, onStatusChang
         <QuestionnaireInput
           data-testid={`chat-question-other-input-${index}`}
           aria-label="Other answer"
+          defaultValue={entered?.other}
           placeholder="Other: write your own answer"
         />
       </QuestionnaireChoices>

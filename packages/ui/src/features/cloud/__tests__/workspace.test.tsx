@@ -4,7 +4,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudWorkspaceUpdate } from '@qlan-ro/mainframe-client-core/api/cloud-workspace';
 import { createMockCloudApi, jamesMember, ownerProject, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
 import { useCloudAccount, type Account } from '../account';
-import { CloudSync, bindLocalProject, openSharedHome, refreshCloud, useSharedWork } from '../workspace';
+import { openSharedHome } from '../shared-home';
+import { CloudSync, bindLocalProject, refreshCloud, useSharedWork } from '../workspace';
+import { turnContextBytes } from '@qlan-ro/mainframe-client-core';
 import { TURN_CONTEXT_MAX_BYTES } from '@qlan-ro/mainframe-types';
 import { createNamedProject } from '@/lib/api/projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -14,6 +16,7 @@ vi.mock('@/store/projects', () => ({
   reloadProjects: vi.fn(),
   useProjectsStore: { getState: () => ({ listed: true, projects: [{ id: 'p1' }, { id: 'p2' }] }) },
 }));
+const here = { port: 41001, switchToWorker: vi.fn() };
 const other = { ...ownerProject, id: 'other', membershipId: 'other-id' };
 const initial = workspaceAnswer({ projects: [ownerProject, other] });
 function setup() {
@@ -51,7 +54,7 @@ it('a late refresh cannot bring back a project after access ends', async () => {
     await late;
   });
   expect(result.current?.project).toBeUndefined();
-  await expect(openSharedHome(account, { ...ownerProject, membershipId: 'former' }, 41001)).rejects.toThrow(
+  await expect(openSharedHome(account, { ...ownerProject, membershipId: 'former' }, here)).rejects.toThrow(
     'access changed',
   );
   expect(createNamedProject).not.toHaveBeenCalled();
@@ -62,7 +65,7 @@ it('opening an assignment targets only its membership and does not attach a simi
   const { result, rerender } = renderHook((id) => useSharedWork(id), { initialProps: 'p1' });
   await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
   await act(async () => {
-    expect(await openSharedHome(account, ownerProject, 41001, 'issue-one')).toBe('p1');
+    expect(await openSharedHome(account, ownerProject, here, 'issue-one')).toBe('p1');
   });
   expect(result.current?.openIssue).toBe('issue-one');
   rerender('p2');
@@ -177,4 +180,36 @@ it('a Cloud outage cannot block an unrelated local project or send stale team in
   const chat = { id: 'a', projectId: 'local-only', noProject: false, temporary: false };
   expect(await getTurnContext('a', chat)).toBeUndefined();
   await expect(getTurnContext('a', { ...chat, projectId: 'p1' })).rejects.toThrow(/project access/);
+});
+
+it('sends within the limit whatever was saved before, and says once what is cut short', async () => {
+  const { getTurnContext } = await import('../../projects/turn-context');
+  const { memoryKey } = await import('../../projects/PrivateMemory');
+  const { writeGlobalMemory } = await import('../../my-work/my-work-storage');
+  const { mfToast } = await import('@/lib/toast');
+  const warning = vi.spyOn(mfToast, 'warning');
+  const account = setup();
+  const { result } = renderHook(() => useSharedWork('p1'));
+  await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
+  const instructions = '指'.repeat(8000);
+  const entries = Array.from({ length: 32 }, (_, n) => ({ text: `${n} ${'字'.repeat(497)}` }));
+  vi.mocked(account.transport).mockResolvedValue({
+    status: 200,
+    body: { data: { instructions, revision: 1, entries } },
+  });
+  writeGlobalMemory(jamesMember.id, 'I like metric units. '.repeat(3000));
+  localStorage.setItem(memoryKey(jamesMember.id, 'p1'), 'One paragraph');
+  const chat = { id: 'a', projectId: 'p1', noProject: false, temporary: false };
+  const context = (await getTurnContext('a', chat))!;
+  expect(turnContextBytes(context)).toBeLessThanOrEqual(TURN_CONTEXT_MAX_BYTES);
+  expect(context.projectMemory).toBe('One paragraph');
+  expect(context.projectKnowledge!.slice(-1)[0]).toBe(entries[31]!.text);
+  expect(context.globalMemory).toMatch(/^I like metric units\..*(I|like|metric|units\.)$/);
+  await getTurnContext('a', chat);
+  expect(warning).toHaveBeenCalledTimes(1);
+  expect(warning.mock.calls[0]![1]?.description).toContain('project instructions, project knowledge and Home memory');
+
+  writeGlobalMemory(jamesMember.id, 'Metric');
+  await getTurnContext('a', chat);
+  expect(warning).toHaveBeenCalledTimes(2);
 });

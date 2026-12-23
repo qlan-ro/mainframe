@@ -1,7 +1,8 @@
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { TURN_CONTEXT_LIMITS } from '@qlan-ro/mainframe-types';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { TEAM_INSTRUCTIONS_LIMIT } from '../cloud/TeamInstructions';
+import { fitsBudget } from '../projects/settings/TextBudget';
 
 /** What a private project has already, before the owner shares it. */
 export interface ProjectSetup {
@@ -13,7 +14,7 @@ export interface ProjectSetup {
 }
 
 export const shareable = ({ instructions }: ProjectSetup) =>
-  instructions.length > 0 && instructions.length <= TEAM_INSTRUCTIONS_LIMIT;
+  instructions.length > 0 && fitsBudget(instructions, TURN_CONTEXT_LIMITS.projectInstructions);
 
 interface Props {
   setup: ProjectSetup;
@@ -24,7 +25,7 @@ interface Props {
 
 function explain(fits: boolean, included: boolean) {
   if (!fits)
-    return `They are longer than the ${TEAM_INSTRUCTIONS_LIMIT.toLocaleString('en-US')} characters team instructions can have, so they stay private. You can share a shorter version later in General.`;
+    return 'They are longer than team instructions can be, so they stay private. You can share a shorter version later in General.';
   return included
     ? 'Every member can read them, and all bots in this project follow them.'
     : 'They stay private. Your own bots keep following them until the team has instructions.';

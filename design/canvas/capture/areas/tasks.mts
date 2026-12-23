@@ -1,3 +1,4 @@
+import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
 import { addTasks } from './groups/tasks.mts';
 import { escape, fail, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
 import type { CaptureArea } from '../types.mts';
@@ -19,9 +20,8 @@ const area: CaptureArea = {
         await fail(page, /remotes/, 'Could not read the project’s git remotes.');
       },
       seed: async (ctx) => {
-        const { atlas } = await seedWorkbench(ctx.page);
-        await ctx.page.getByTestId(`sessions-scope-avatar-${atlas}`).click({ modifiers: ['Alt'] });
-        await ctx.page.getByTestId('shell-rail-tasks').click();
+        ctx.vars['atlas'] = (await seedWorkbench(ctx.page)).atlas;
+        await openView(ctx.page, 'tasks');
         await ctx.page.getByTestId('tasks-board').waitFor();
       },
       states: [
@@ -38,7 +38,10 @@ const area: CaptureArea = {
         {
           id: 'remotes-error',
           caption: '**Remotes not readable.** The reason is muted rose (`fail`, S6).',
-          setup: async ({ page }) => {
+          setup: async ({ page, vars }) => {
+            await escape(page);
+            await page.getByTestId('tasks-filter-project').click();
+            await page.getByTestId(`tasks-filter-opt-${vars['atlas']}`).click();
             await escape(page);
             await page.getByTestId('tasks-github-link').click();
             await page.getByTestId('tasks-github-link-dialog').waitFor();

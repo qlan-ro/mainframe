@@ -86,7 +86,7 @@ pub fn build_app_with(
         .merge(routes::bundle_previews::document_router())
         .merge(crate::external_mcp::router())
         // Authorized per call by Cloud, never by the daemon token or loopback.
-        .merge(crate::shared_bot::router(shared_bot))
+        .merge(crate::shared_bot::router(shared_bot).layer(compression_layer()))
         // axum's built-in 2 MB extractor limit shadows the layer below unless
         // disabled — without this, any body over ~2 MB (a ~1.5 MB attachment,
         // base64-inflated) gets an empty-bodied 413 before the handler runs.

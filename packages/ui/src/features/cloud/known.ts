@@ -75,8 +75,22 @@ export function rememberMembers(membershipId: string, members: readonly KnownMem
   write({ ...known, members: { ...known.members, [membershipId]: { list, savedAt: new Date().toISOString() } } });
 }
 
+export type Ended = 'left' | 'deleted';
+const endedKey = (membershipId: string) => 'mf:project-ended:' + membershipId;
+
+/** How the person ended this membership themselves, if they did. */
+export function howItEnded(membershipId: string): Ended | undefined {
+  const how = localStorage.getItem(endedKey(membershipId));
+  return how === 'left' || how === 'deleted' ? how : undefined;
+}
+
 /** For a project the person left or deleted, so its absence isn't reported as lost access. */
-export function forgetProject(membershipId: string) {
+export function forgetProject(membershipId: string, how: Ended) {
+  try {
+    localStorage.setItem(endedKey(membershipId), how);
+  } catch (error) {
+    console.warn('[cloud/known] could not note how the project ended', error);
+  }
   const { known } = useKnownCloud.getState();
   if (!known) return;
   const members = Object.fromEntries(Object.entries(known.members).filter(([key]) => key !== membershipId));

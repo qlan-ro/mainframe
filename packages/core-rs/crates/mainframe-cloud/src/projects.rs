@@ -235,3 +235,9 @@ pub(crate) fn delete(
     tx.execute("DELETE FROM projects WHERE id = ?1", [project_id])?;
     Ok(())
 }
+
+/// A deleted project keeps its ID reserved, so this is certain for one that existed.
+pub(crate) fn is_deleted(tx: &Transaction<'_>, project_id: &str) -> Result<bool, ApiError> {
+    let mut retired = tx.prepare_cached("SELECT 1 FROM retired_projects WHERE id = ?1")?;
+    Ok(retired.exists([project_id])?)
+}

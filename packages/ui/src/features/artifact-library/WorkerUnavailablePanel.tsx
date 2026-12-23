@@ -1,13 +1,7 @@
 import { RefreshCwIcon, ServerOffIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import type { PendingEdits } from './use-draft-editor';
-
-/** Unsaved edits to one draft on one worker, held in memory only. */
-export interface KeptEdits {
-  title: string;
-  edits: PendingEdits;
-}
+import type { KeptEdits } from './kept-edits';
 
 interface Props {
   label: string;

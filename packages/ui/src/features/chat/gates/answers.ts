@@ -53,6 +53,15 @@ export function readPicks(form: HTMLFormElement, count: number): QuestionPick[] 
   });
 }
 
+/** Everything the form shows, a typed answer that isn't the selected one included. */
+export function readEntries(form: HTMLFormElement, count: number): QuestionPick[] {
+  const items = form.querySelectorAll('fieldset');
+  return readPicks(form, count).map(({ options }, index) => ({
+    options,
+    other: items[index]?.querySelector<HTMLInputElement>('input[type=text]')?.value ?? '',
+  }));
+}
+
 /**
  * The CLI's answer map and the saved answers, each keyed by `answerKey`. A
  * question with no choice and no typed answer (skipped, or left open) is in neither.

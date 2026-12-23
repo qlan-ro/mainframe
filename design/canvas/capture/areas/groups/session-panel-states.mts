@@ -1,5 +1,5 @@
 import { LIVE_TASKS } from './session-panel-fixtures.mts';
-import { openTab, parkPointer, reload } from '../../seed.mts';
+import { openSession, parkPointer, reload } from '../../seed.mts';
 import {
   PANEL,
   TALL,
@@ -99,7 +99,7 @@ export const groups: CaptureArea['groups'] = [
             statuses: { daemon: 'running', typecheck: 'starting', 'storybook-design-system-preview': 'failed' },
           }));
           await reload(page);
-          await openTab(page, vars['chat']!);
+          await openSession(page, vars['chat']!);
           await closeWorkspace(page);
           await page.getByTestId('session-panel-launch-spinner-typecheck').waitFor();
           await parkPointer(page);

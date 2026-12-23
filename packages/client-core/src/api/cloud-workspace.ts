@@ -13,9 +13,12 @@ export type CloudNotice = {
 };
 /** What this device already has. Keep `noticesCursor` per account, and `revision` only beside its snapshot. */
 export type CloudWorkspaceKnown = { revision?: string; since?: number };
-export type CloudWorkspaceUpdate = { revision: string; noticesCursor: number } & (
-  { unchanged: true } | (CloudWorkspace & { unchanged?: never; notices: CloudNotice[] })
-);
+export type CloudWorkspaceUpdate = {
+  revision: string;
+  noticesCursor: number;
+  /** Per project ID. One changes with the project's members, shares, artifacts, reviews, bots or hand-offs. */
+  projectRevisions?: Record<string, string>;
+} & ({ unchanged: true } | (CloudWorkspace & { unchanged?: never; notices: CloudNotice[] }));
 
 function workspacePath({ revision, since }: CloudWorkspaceKnown) {
   const query = [

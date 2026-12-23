@@ -10,6 +10,7 @@ import { transientCloudFailure } from '../cloud/transient';
 import { rememberWorkspace, type KnownWorker } from './known-workspaces';
 import { WorkerChanged, workerFailure, type WorkerFailure } from './worker-state';
 import { getActiveDaemon, subscribeActiveDaemon, updateActiveDaemonToken } from '@/lib/daemon/active-daemon';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 import type { Account } from '../cloud/account';
 
 type Auth = Pick<Account, 'transport' | 'signal'>;
@@ -47,8 +48,9 @@ export function workspaceOrigin(id: string) {
   return 'https://' + label + '.' + domain;
 }
 
-export function release(api: CloudWorkersApi, worker: KnownWorker, access: CloudWorkerAccess) {
-  void api.release(worker.id, access.ticket).catch(() => undefined);
+/** Ends the connections this ticket opened too, unless another one `renewed` it. */
+export function release(api: CloudWorkersApi, worker: KnownWorker, access: CloudWorkerAccess, renewed = false) {
+  void api.release(worker.id, access.ticket, renewed).catch(() => undefined);
 }
 
 /** Rechecks, with Cloud, that this member still holds the open workspace's grant. */
@@ -67,8 +69,8 @@ export async function confirmWorkspaceGrant(id: string) {
     throw new Error('Your access to this project worker changed.');
 }
 
-export async function obtain(api: CloudWorkersApi, worker: KnownWorker) {
-  const access = await api.access(worker.id);
+export async function obtain(api: CloudWorkersApi, worker: KnownWorker, renews?: CloudWorkerAccess) {
+  const access = await api.access(worker.id, renews?.ticket);
   const remaining = Date.parse(access.expiresAt) - Date.now();
   if (access.workspaceId !== worker.workspaceId || !access.ticket || !Number.isFinite(remaining) || remaining < 10000) {
     release(api, worker, access);
@@ -103,6 +105,11 @@ function monitor(lease: Lease) {
     release(api, worker, lease.access);
     if (getActiveDaemon().id === id) void change(previous);
   }
+  /** Access is over, not only this visit: nothing written there can be sent any more. */
+  function end() {
+    stop();
+    forgetWorkers((workerId) => workerId === id);
+  }
   const arm = () => {
     clearTimeout(deadline);
     deadline = setTimeout(stop, Math.max(0, left(lease.access) - LEAVE_BEFORE));
@@ -112,25 +119,25 @@ function monitor(lease: Lease) {
   });
   account.signal.addEventListener('abort', stop, { once: true });
   async function renew() {
-    const access = await obtain(api, worker);
-    if (current !== lease) return release(api, worker, access);
     const old = lease.access;
+    const access = await obtain(api, worker, old);
+    if (current !== lease) return release(api, worker, access);
     lease.access = access;
     arm();
     updateActiveDaemonToken(id, access.ticket);
-    release(api, worker, old);
+    release(api, worker, old, true);
   }
   async function check() {
     try {
       const fresh = await api.get(worker.id);
       if (current !== lease) return;
-      if (changed(fresh, worker)) return stop();
+      if (changed(fresh, worker)) return end();
       if (left(lease.access) < 60000) await renew();
       failures = 0;
       timer = setTimeout(() => void check(), 10000);
     } catch (error) {
       if (current !== lease) return;
-      if (!transientCloudFailure(error)) return stop();
+      if (!transientCloudFailure(error)) return end();
       timer = setTimeout(() => void check(), RETRY[Math.min(failures++, RETRY.length - 1)]);
     }
   }
@@ -143,7 +150,8 @@ const OPEN_FAILURE: Record<WorkerFailure, string> = {
   denied: 'You no longer have access to this project worker.',
   changed: 'This project worker changed. Refresh the project and choose it again.',
   rejected: 'Couldn’t open your workspace on this project worker. Try again.',
-  uncertain: 'Couldn’t reach this project worker. Check your connection and try again.',
+  uncertain:
+    'Couldn’t reach this project worker. Check your connection and try again. If you got access recently, ask the project’s owner whether your workspace has been started on the server.',
 };
 
 const openFailed = (error: unknown) => new Error(OPEN_FAILURE[workerFailure(error)]);

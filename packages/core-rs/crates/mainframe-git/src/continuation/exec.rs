@@ -123,11 +123,16 @@ impl MoveGit {
     pub async fn piped<T>(
         &self,
         args: &[&str],
+        stdin: Option<Vec<u8>>,
         read: impl AsyncFnOnce(ChildStdout) -> ContinuationResult<T>,
     ) -> ContinuationResult<T> {
         let command = args.join(" ");
         let running = async {
-            let mut child = self.command(args).stdin(Stdio::null()).spawn()?;
+            let mut child = self.command(args).stdin(Stdio::piped()).spawn()?;
+            if let Some(mut pipe) = child.stdin.take() {
+                // Git reports what it didn't get to read by its exit status.
+                tokio::spawn(async move { pipe.write_all(&stdin.unwrap_or_default()).await });
+            }
             let Some(stdout) = child.stdout.take() else {
                 return Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe).into());
             };

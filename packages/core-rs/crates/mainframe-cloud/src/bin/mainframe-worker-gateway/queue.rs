@@ -8,7 +8,7 @@ use mainframe_runtime::fs::write_atomic;
 use reqwest::Client;
 use serde::Deserialize;
 
-use crate::access::{Request, valid_ticket};
+use crate::access::{Proof, Request, valid_ticket};
 use crate::config::Config;
 
 #[derive(Deserialize)]
@@ -26,7 +26,7 @@ pub(crate) struct Enrollment(Mutex<Option<Instant>>);
 
 impl Enrollment {
     /// Also runs again after Cloud refused the credential and the daemon removed it.
-    pub(crate) fn ensure(&self, client: &Client, config: &Config, ticket: &str) {
+    pub(crate) fn ensure(&self, client: &Client, config: &Config, ticket: &Proof) {
         let Some(file) = config.queue_credential.clone() else {
             return;
         };

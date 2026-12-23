@@ -2,7 +2,7 @@
  * A client that was offline when a project was removed got no `chat.ended`:
  * once it is connected again, what it held for a session that is gone goes too.
  */
-import { act, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const { ws, chatExists } = vi.hoisted(() => {
@@ -25,6 +25,8 @@ vi.mock('@/lib/api/chats', () => ({ chatExists }));
 import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { handoffDraft, stashedChats } from '@/features/chat/runtime/draft-stash';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useHeldQueuePrune } from '../use-held-queue-prune';
 
 const LOCAL = getActiveDaemon();
@@ -43,6 +45,7 @@ async function connect(connected: boolean) {
 beforeEach(() => {
   vi.clearAllMocks();
   useHeldQueue.setState({ byChat: {} });
+  forgetWorkers(() => true);
   setActiveDaemon(PAIRED);
   ws.connected = true;
   chatExists.mockImplementation(async (chatId: string) => !chatId.startsWith('gone'));
@@ -62,6 +65,18 @@ it('drops the held rows of gone sessions, on opening and on every reconnect, and
   expect(heldChats()).toEqual(['here']);
   expect(localStorage.getItem('mf:held-queue')).toContain('m-here');
   expect(localStorage.getItem('mf:held-queue')).not.toContain('m-gone');
+});
+
+it('drops the half-written messages of gone sessions, on this machine’s daemon too', async () => {
+  for (const daemon of [LOCAL, PAIRED]) {
+    setActiveDaemon(daemon);
+    for (const id of ['gone', 'here', '__LOCALID_1']) handoffDraft(id, { text: id, attachments: [] });
+    renderHook(() => useHeldQueuePrune());
+    await act(async () => {});
+    expect(stashedChats()).toEqual(['here', '__LOCALID_1']);
+    cleanup();
+  }
+  expect(chatExists).not.toHaveBeenCalledWith('__LOCALID_1');
 });
 
 it.each<[why: string, asked: boolean, arrange: () => void]>([

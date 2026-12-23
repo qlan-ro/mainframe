@@ -10,10 +10,13 @@ import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-aut
 import { clearKnownCloud, forgetOtherAccounts, KNOWN_KEY, reloadKnownCloud } from './known';
 import { forgetNotices } from './notices';
 import { relayDevice } from './relay-device';
+import { withSharedMembers } from './shared-members';
 import { createSession, fromGrant } from './session';
 import { loadSession, replaceSession, type StoredSession } from './session-store';
 import { startSignIn } from './sign-in';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { mfToast } from '@/lib/toast';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 
 export type Account = { profile: CloudProfile; api: CloudApi; signal: AbortSignal; transport: CloudTransport };
 /** `restoring` is true while the keychain is read at launch, before it's known whether anyone is signed in. */
@@ -55,6 +58,12 @@ function configuredOrigin() {
   }
 }
 
+/** The person signed out: what they wrote on project workers goes too. A session that only expired keeps it. */
+function leaveCloud() {
+  forgetSession(configuredOrigin());
+  forgetWorkers(isWorkspace);
+}
+
 /** Tells Cloud first, so the session can't be used again, and clears this device whether or not Cloud answers. */
 export async function signOutOfCloud() {
   const { account } = useCloudAccount.getState();
@@ -64,7 +73,7 @@ export async function signOutOfCloud() {
     await Promise.race([told, waited]).catch(() => undefined);
     if (useCloudAccount.getState().account !== account) return;
   }
-  forgetSession(configuredOrigin());
+  leaveCloud();
 }
 
 /** Clears this device only once Cloud has ended the sessions on the others. */
@@ -72,7 +81,7 @@ export async function signOutEverywhere() {
   const { account } = useCloudAccount.getState();
   if (!account) return;
   await createCloudAuthApi(account.transport).signOutEverywhere();
-  if (useCloudAccount.getState().account === account) forgetSession(configuredOrigin());
+  if (useCloudAccount.getState().account === account) leaveCloud();
 }
 
 /** Another window deleted the saved copy, which means the person signed out or changed accounts there. */
@@ -129,7 +138,7 @@ function openAccount(origin: string, stored: StoredSession, controller: AbortCon
   forgetOtherAccounts(stored.profile.id);
   const account = {
     profile: stored.profile,
-    api: createCloudApi(authorized, relayDevice),
+    api: withSharedMembers(createCloudApi(authorized, relayDevice)),
     signal,
     transport: authorized,
   };

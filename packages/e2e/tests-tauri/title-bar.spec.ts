@@ -5,53 +5,6 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { workspace } from '../helpers/tauri/page-objects.js';
 
-// ─── Hide-Chat control (dynamic floor, tab context menu) ─────────────────────
-
-test.describe('§title-bar — hide-chat control (dynamic floor, tab context menu)', () => {
-  let app: TauriAppFixture;
-  let project: TauriProject;
-  let chatId: string;
-
-  test.beforeAll(async () => {
-    app = await launchTauriApp();
-    project = await createTauriProject(app.page);
-    chatId = await createTauriChat(app.page, project.projectId, 'default');
-  });
-
-  test.afterAll(async () => {
-    cleanupTauriProject(project);
-    await closeTauriApp(app);
-  });
-
-  async function openTabMenu(page: Page) {
-    await page.getByTestId(`session-tab-${chatId}`).click({ button: 'right' });
-    const hideItem = page.getByTestId('session-tab-ctx-hide-chat');
-    await expect(hideItem).toBeVisible({ timeout: 5_000 });
-    return hideItem;
-  }
-
-  test('disabled while Chat is the only lit surface', async () => {
-    const { page } = app;
-    const hideItem = await openTabMenu(page);
-    await expect(hideItem).toHaveAttribute('data-disabled', '');
-    await page.keyboard.press('Escape');
-  });
-
-  test('enabled once the workspace is lit (⌘/Ctrl+Shift+W), and hides the chat surface when clicked', async () => {
-    const { page } = app;
-    await page.keyboard.press('ControlOrMeta+Shift+W');
-    await expect(page.getByTestId('workspace-surface')).toBeVisible({ timeout: 5_000 });
-
-    const hideItem = await openTabMenu(page);
-    await expect(hideItem).not.toHaveAttribute('data-disabled', '');
-    await hideItem.click();
-
-    await expect(page.locator('[data-surface="chat"]')).toHaveCount(0);
-    // Files remains the sole lit surface.
-    await expect(page.getByTestId('workspace-surface')).toBeVisible();
-  });
-});
-
 // ─── Segments line up with the columns below (W1) ─────────────────────────────
 
 test.describe('§title-bar — separators stand on the column edges', () => {
@@ -69,15 +22,15 @@ test.describe('§title-bar — separators stand on the column edges', () => {
     await closeTauriApp(app);
   });
 
-  test('keeps view controls in the title row and hides usage when collapsed', async () => {
+  test('keeps view controls in the title row and takes usage away with the sidebar', async () => {
     const { page } = app;
     await expect(page.getByTestId('title-bar').getByTestId('surface-rail-workspace')).toBeVisible();
     await page.getByTestId('surface-rail-workspace').click();
     await expect(page.getByTestId('title-bar').getByTestId('main-toolbar-search')).toBeVisible();
     await page.keyboard.press('ControlOrMeta+B');
-    await expect(page.getByTestId('sidebar-usage')).toHaveCount(0);
+    await expect(page.getByTestId('sidebar-usage')).not.toBeInViewport();
     await page.getByRole('button', { name: 'Show sidebar' }).click();
-    await expect(page.getByTestId('sidebar-usage')).toBeVisible();
+    await expect(page.getByTestId('sidebar-usage')).toBeInViewport();
   });
 });
 
@@ -121,9 +74,12 @@ test.describe('§title-bar — segments at their limits', () => {
     const edge = (await page.getByTestId('main-surface-shell').boundingBox())!.x;
     await page.mouse.move(edge - 4, 400);
     await page.mouse.down();
-    await page.mouse.move(56 + width - 4, 400, { steps: 8 });
+    await page.mouse.move(width - 4, 400, { steps: 8 });
     await page.mouse.up();
   }
+
+  const sidebarWidth = async (page: Page) =>
+    (await page.locator('[data-slot="sidebar"][data-side="left"]').boundingBox())!.width;
 
   const edges = (page: Page) =>
     page.evaluate(() => {
@@ -173,16 +129,16 @@ test.describe('§title-bar — segments at their limits', () => {
     const { page } = app;
     await page.setViewportSize({ width: 1200, height: 800 });
     await dragSidebar(page, 100);
-    expect((await page.getByTestId('main-surface-shell').boundingBox())!.x).toBe(56 + 208);
+    expect(await sidebarWidth(page)).toBe(264);
     await expectAligned(page);
 
     await dragSidebar(page, 700);
-    expect((await page.getByTestId('main-surface-shell').boundingBox())!.x).toBe(56 + 480);
+    expect(await sidebarWidth(page)).toBe(536);
     await page.setViewportSize({ width: 800, height: 800 });
     await expectAligned(page);
 
     await page.setViewportSize({ width: 1200, height: 800 });
-    await dragSidebar(page, 260);
+    await dragSidebar(page, 316);
     await expectAligned(page);
   });
 
@@ -221,6 +177,9 @@ test.describe('§title-bar — segments at their limits', () => {
 
   test('is dragged from the chat side only, clear of a native webview in the panel', async () => {
     const { page } = app;
+    // Room beside the transcript, whose own resize handle is at its edge.
+    await page.setViewportSize({ width: 2000, height: 800 });
+    await expectAligned(page);
     const grabs = await page.evaluate(() => {
       const left = document.querySelector('[data-surface="workspace"]')!.getBoundingClientRect().left;
       const divider = document.querySelector('[data-testid="surf-divider-x"]')!;

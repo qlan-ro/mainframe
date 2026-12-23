@@ -51,6 +51,12 @@ pub fn handoff_request_id(proposal_id: &str) -> String {
     format!("handoff:{proposal_id}")
 }
 
+/// An approved `project_handoff_proposals` row that no consult runs for.
+pub(crate) const UNSTARTED: &str = "status = 'approved' AND NOT EXISTS (
+    SELECT 1 FROM project_bot_consults r WHERE r.bot_id = project_handoff_proposals.bot_id
+        AND r.request_id = 'handoff:' || project_handoff_proposals.id
+        AND r.accepted_at IS NOT NULL)";
+
 const SELECT: &str = "SELECT h.id, h.bot_id, b.name, h.question, h.status, h.home_chat_id,
     r.chat_id, r.message_id
     FROM project_handoff_proposals h JOIN project_bots b ON b.id = h.bot_id
@@ -142,7 +148,8 @@ impl ProjectBotsRepository {
             .optional()?)
     }
 
-    /// Moves a pending proposal to `status`; a decided one keeps its status.
+    /// Moves a pending proposal to `status`. A decided one keeps its status,
+    /// except that an approval whose consult never started can be declined.
     pub fn decide_handoff(&self, id: &str, status: HandoffStatus) -> Result<(), DbError> {
         let status = match status {
             HandoffStatus::Approved => "approved",
@@ -152,8 +159,10 @@ impl ProjectBotsRepository {
             }
         };
         self.connection().execute(
-            "UPDATE project_handoff_proposals SET status = ?2, decided_at = ?3
-             WHERE id = ?1 AND status = 'pending'",
+            &format!(
+                "UPDATE project_handoff_proposals SET status = ?2, decided_at = ?3
+                 WHERE id = ?1 AND (status = 'pending' OR (?2 = 'declined' AND {UNSTARTED}))"
+            ),
             params![id, status, now_iso8601()],
         )?;
         Ok(())

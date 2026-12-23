@@ -17,8 +17,8 @@ pub(super) fn routes() -> Router<CloudStore> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Device {
-    public_key: String,
+pub(super) struct Device {
+    pub(super) public_key: String,
 }
 
 async fn directory(

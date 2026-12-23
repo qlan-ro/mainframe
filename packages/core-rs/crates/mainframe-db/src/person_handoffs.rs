@@ -1,5 +1,6 @@
-//! Chats handed from one member to another (migration 78). The source keeps a
-//! row while its offer is open; the destination marks the continuation it made.
+//! Chats handed from one member to another (migrations 78 and 80). The source keeps
+//! a row while its offer is open, also after the chat is deleted, so the offer can
+//! be withdrawn. The destination marks the continuation it made.
 
 use mainframe_types::time::now_iso8601;
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -18,6 +19,8 @@ pub struct Outgoing {
     pub fingerprint: String,
     /// Unknown until Cloud created the offer.
     pub offer_id: Option<String>,
+    /// Nothing may be sent any more. Read only, never stored.
+    pub chat_deleted: bool,
 }
 
 /// A received copy that is not a chat yet.
@@ -30,11 +33,13 @@ pub struct Incoming {
     pub move_id: String,
     pub fingerprint: String,
     pub title: String,
+    pub adapter_id: String,
     pub completed: bool,
 }
 
-const OUTGOING: &str =
-    "SELECT chat_id,project_id,owner_id,recipient_id,fingerprint,offer_id FROM outgoing_handoffs";
+const OUTGOING: &str = "SELECT chat_id,project_id,owner_id,recipient_id,fingerprint,offer_id,
+        NOT EXISTS (SELECT 1 FROM chats WHERE id=chat_id AND deleted_at IS NULL)
+     FROM outgoing_handoffs";
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Outgoing> {
     Ok(Outgoing {
@@ -44,6 +49,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Outgoing> {
         recipient_id: row.get(3)?,
         fingerprint: row.get(4)?,
         offer_id: row.get(5)?,
+        chat_deleted: row.get(6)?,
     })
 }
 
@@ -113,7 +119,7 @@ pub fn complete(db: &Connection, chat: &str, link: &SourceMove) -> Result<(), Db
 pub fn incoming(db: &Connection) -> Result<Vec<Incoming>, DbError> {
     let mut statement = db.prepare(
         "SELECT offer_id,offer_project_id,project_id,move_id,fingerprint,
-                json_extract(payload,'$.title'),offer_completed
+                json_extract(payload,'$.title'),json_extract(payload,'$.adapter_id'),offer_completed
          FROM continuations WHERE offer_id IS NOT NULL AND chat_id IS NULL
          ORDER BY created_at,offer_id",
     )?;
@@ -125,7 +131,8 @@ pub fn incoming(db: &Connection) -> Result<Vec<Incoming>, DbError> {
             move_id: row.get(3)?,
             fingerprint: row.get(4)?,
             title: row.get(5)?,
-            completed: row.get(6)?,
+            adapter_id: row.get(6)?,
+            completed: row.get(7)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

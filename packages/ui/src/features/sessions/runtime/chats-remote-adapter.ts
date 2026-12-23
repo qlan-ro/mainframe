@@ -38,6 +38,7 @@ import { chatToThreadCustom } from '../view-model/chat-to-thread-custom';
 import { sameData } from '../view-model/same-data';
 import { isSideChat, recordSideChatsFromList } from '../../side-chat/side-chat-ids';
 import { takeArchiveChoice, takeDiscard, takeLocalOnlyRemoval } from './archive-confirm-bridge';
+import { sessionRows } from './session-rows';
 import { sessionListEpoch, useSessionListLoadState } from './list-load-state';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { renameAcpSession } from '@/lib/daemon/acp-sessions';
@@ -138,6 +139,8 @@ export function makeChatsRemoteAdapter(
   const adapterOf = new Map<string, string>();
   return {
     async list(): Promise<RemoteThreadListResponse> {
+      const held = sessionRows.takeServed();
+      if (held) return { threads: held };
       const epoch = sessionListEpoch();
       const isCurrent = () => daemonId === getActiveDaemon().id && epoch === sessionListEpoch();
       const chats = await loadChats(isCurrent);
@@ -153,6 +156,7 @@ export function makeChatsRemoteAdapter(
       for (const chat of chats) adapterOf.set(chat.id, chat.adapterId);
       const threads = chats.map((chat) => toMetadata(chat, chat.automationRunId != null));
       retain(new Set(chats.map((chat) => chat.id)));
+      sessionRows.replace(threads);
       return { threads };
     },
     // The daemon already persisted the metadata carried by chat.updated.
@@ -163,21 +167,27 @@ export function makeChatsRemoteAdapter(
       // would otherwise perform via this exact fetch path (todo #344, UI rule 2).
       if (isSideChat(chat)) throw new Error(`Chat ${threadId} is a side chat and cannot be opened as a session`);
       adapterOf.set(chat.id, chat.adapterId);
-      return toMetadata(chat, chat.automationRunId != null);
+      const row = toMetadata(chat, chat.automationRunId != null);
+      sessionRows.put([row]);
+      return row;
     },
     async rename(remoteId: string, newTitle: string): Promise<void> {
       await renameAcpSession(port, remoteId, newTitle, adapterOf.get(remoteId));
+      sessionRows.patch(remoteId, { title: newTitle });
     },
     async archive(remoteId: string): Promise<void> {
       await archiveWithStagedChoice(port, remoteId);
+      sessionRows.patch(remoteId, { status: 'archived' });
       dropUnsentOf(remoteId);
     },
     async delete(remoteId: string): Promise<void> {
       await archiveWithStagedChoice(port, remoteId);
+      sessionRows.drop([remoteId]);
       dropUnsentOf(remoteId);
     },
     async unarchive(remoteId: string): Promise<void> {
       await unarchiveChat(port, remoteId);
+      sessionRows.patch(remoteId, { status: 'regular' });
     },
     async initialize(threadId: string): Promise<RemoteThreadInitializeResponse> {
       // onNew may already have created + adopted the chat (it ran first and

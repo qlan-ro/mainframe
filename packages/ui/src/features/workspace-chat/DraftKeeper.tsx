@@ -17,36 +17,25 @@
  */
 import { useEffect, useRef } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { handoffDraft, takeStash, waitForStash, type DraftStash } from '@/features/chat/runtime/draft-stash';
-
-/** Both drafts, when the composer was typed into before the stashed one arrived. */
-function joined(current: string, stashed: string): string {
-  return [current, stashed].filter((text) => text !== '').join('\n\n');
-}
+import { useOpenComposer, type Written } from '@/features/chat/composer/unsent/open-composers';
+import { handoffDraft, isEmptyDraft, takeStash, waitForStash } from '@/features/chat/runtime/draft-stash';
+import { putDraft, stashOf } from '@/features/chat/runtime/take-drafts';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 
 export function DraftKeeper({ chatId }: { chatId: string }): null {
   const aui = useAui();
   const text = useAuiState((s) => s.composer.text);
   const attachments = useAuiState((s) => s.composer.attachments);
-  const latest = useRef<DraftStash>({ text: '', attachments: [] });
+  const latest = useRef<Written>({ text: '', attachments: [] });
   useEffect(() => {
-    latest.current = {
-      text,
-      attachments: attachments.map((a) => a.file).filter((file): file is File => file != null),
-    };
+    latest.current = { text, attachments };
   }, [text, attachments]);
+  useOpenComposer(chatId, () => latest.current);
 
   useEffect(() => {
     const apply = (): void => {
       const draft = takeStash(chatId);
-      if (draft == null) return;
-      const composer = aui.thread.composer();
-      composer.setText(joined(composer.getState().text, draft.text));
-      for (const file of draft.attachments) {
-        void composer.addAttachment(file).catch((error: unknown) => {
-          console.warn('[workspace-chat] could not restore an attachment', error);
-        });
-      }
+      if (draft != null) putDraft(chatId, aui.thread.composer(), draft);
     };
     let stop: () => void;
     const listen = (): void => {
@@ -61,12 +50,13 @@ export function DraftKeeper({ chatId }: { chatId: string }): null {
     // `aui` is a fresh client per render of its provider; a draft is taken per chat.
   }, [chatId]);
 
-  useEffect(
-    () => () => {
-      const draft = latest.current;
-      if (draft.text !== '' || draft.attachments.length > 0) handoffDraft(chatId, draft);
-    },
-    [chatId],
-  );
+  useEffect(() => {
+    const workerId = getActiveDaemon().id;
+    return () => {
+      const draft = stashOf(latest.current);
+      // A worker switch has taken it already, and the stash is the next worker's.
+      if (!isEmptyDraft(draft) && getActiveDaemon().id === workerId) handoffDraft(chatId, draft);
+    };
+  }, [chatId]);
   return null;
 }

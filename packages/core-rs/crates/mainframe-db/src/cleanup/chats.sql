@@ -9,6 +9,7 @@ SELECT c.id, c.automation_run_id, c.status, c.updated_at, task.id IS NOT NULL,
     AND NOT EXISTS (SELECT 1 FROM idle_compaction_queue WHERE chat_id=c.id)
     AND NOT EXISTS (SELECT 1 FROM idle_compaction_runs WHERE chat_id=c.id AND outcome='running')
     AND NOT EXISTS (SELECT 1 FROM chat_handoffs WHERE chat_id=c.id AND status='pending')
+    AND NOT EXISTS (SELECT 1 FROM outgoing_handoffs WHERE chat_id=c.id AND offer_id IS NOT NULL)
     AND NOT EXISTS (
       SELECT 1 FROM chats child WHERE child.parent_chat_id=c.id AND child.deleted_at IS NULL
       AND (c.automation_run_id IS NULL OR child.automation_run_id IS NOT c.automation_run_id)

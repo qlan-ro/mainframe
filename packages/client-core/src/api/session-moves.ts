@@ -38,6 +38,8 @@ export interface MoveReview {
   /** The session is shared now. Committing the move ends that share. */
   shared?: boolean;
   losses?: MoveLoss[];
+  /** Titles of the timers the chat's agent set. They end with the move. An older worker leaves this out. */
+  scheduled?: string[];
   git: {
     manifest: Manifest;
     branch: string | null;
@@ -45,7 +47,7 @@ export interface MoveReview {
     staged: Listing<Change>;
     unstaged: Listing<Change>;
     ignored: Listing<string>;
-    /** New files that would travel and look like secrets. */
+    /** Files that would travel and look like secrets: uncommitted, staged or in an unpushed commit. */
     secrets?: Listing<string>;
     payloadBytes: number;
   };

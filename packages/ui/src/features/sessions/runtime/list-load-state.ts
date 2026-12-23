@@ -13,6 +13,7 @@
  * `pending` says that request is still out, so `failed` still speaks for an older one.
  */
 import { create } from 'zustand';
+import { sessionRows } from './session-rows';
 
 interface SessionListLoadState {
   limit: number;
@@ -41,6 +42,7 @@ export const sessionListEpoch = (): number => epoch;
 
 export function resetSessionListLoadState(): void {
   epoch += 1;
+  sessionRows.clear();
   useSessionListLoadState.setState({ limit: 100, more: false, loaded: false, failed: false, pending: false });
 }
 

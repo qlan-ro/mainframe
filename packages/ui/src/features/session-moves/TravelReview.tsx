@@ -5,7 +5,7 @@ import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { secretFiles } from './review-rules';
+import { ignoringKeeps, secretFiles } from './review-rules';
 
 type Git = MoveReview['git'];
 type Listing<T> = { total: number; items: T[] };
@@ -100,6 +100,10 @@ function Conversation({ rows }: { rows: PrivateForkRow[] }) {
   );
 }
 
+const NEW_SECRET = 'Git doesn’t ignore it, and it can hold passwords or keys. Add it to .gitignore to keep it here.';
+const TRACKED_SECRET =
+  'That can include passwords or keys. .gitignore doesn’t help with files Git already tracks: take them out of your changes and unpushed commits first.';
+
 /** `arrived` words it for the recipient, who already has the files. */
 export function SecretWarning({ git, arrived = false }: { git: Git; arrived?: boolean }) {
   const names = secretFiles(git);
@@ -111,15 +115,22 @@ export function SecretWarning({ git, arrived = false }: { git: Git; arrived?: bo
         {names} {arrived ? 'came along' : 'would go along'}
       </AlertTitle>
       <AlertDescription className="text-foreground">
-        {arrived
-          ? 'It can hold passwords or keys. Your agent will be able to read it.'
-          : 'Git doesn’t ignore it, and it can hold passwords or keys. Add it to .gitignore to keep it here.'}
+        {arrived && 'It can hold passwords or keys. Your agent will be able to read it.'}
+        {!arrived && (ignoringKeeps(git) ? NEW_SECRET : TRACKED_SECRET)}
       </AlertDescription>
     </Alert>
   );
 }
 
-export function TravelReview({ git, rows }: { git: Git; rows: PrivateForkRow[] }) {
+export function TravelReview({
+  git,
+  rows,
+  scheduled = [],
+}: {
+  git: Git;
+  rows: PrivateForkRow[];
+  scheduled?: string[];
+}) {
   return (
     <>
       <SecretWarning git={git} />
@@ -134,6 +145,11 @@ export function TravelReview({ git, rows }: { git: Git; rows: PrivateForkRow[] }
         )}
       />
       <GitChanges git={git} />
+      <Section
+        title="Stops when the chat moves: scheduled work"
+        list={{ total: scheduled.length, items: scheduled }}
+        render={(title) => <span className="font-sans">{title}</span>}
+      />
       <Section title="Stays here: files Git ignores" list={git.ignored} render={(file) => file} />
     </>
   );

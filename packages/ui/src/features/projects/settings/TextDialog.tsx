@@ -10,13 +10,15 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Failure } from './Failure';
+import { fitsBudget, TextBudget } from './TextBudget';
 import { useFocusBack } from './use-focus-back';
 
 interface TextDialogProps {
   title: string;
   description: string;
   value: string;
-  maxLength?: number;
+  /** In UTF-8 bytes. A longer text from before still opens. */
+  maxBytes?: number;
   testId: string;
   /** The dialog keeps the text and shows the reason when this fails. */
   save: (text: string) => void | Promise<void>;
@@ -24,7 +26,7 @@ interface TextDialogProps {
 }
 
 /** Edits one text the person keeps for themselves. */
-export function TextDialog({ title, description, value, maxLength, testId, save, close }: TextDialogProps) {
+export function TextDialog({ title, description, value, maxBytes = Infinity, testId, save, close }: TextDialogProps) {
   const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -51,17 +53,21 @@ export function TextDialog({ title, description, value, maxLength, testId, save,
           aria-label={title}
           data-testid={`${testId}-input`}
           className="max-h-[50vh] min-h-32"
-          maxLength={maxLength}
           disabled={busy}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
+        <TextBudget text={text} limit={maxBytes} testId={`${testId}-budget`} />
         <Failure>{error}</Failure>
         <DialogFooter>
           <Button variant="outline" disabled={busy} data-testid={`${testId}-cancel`} onClick={close}>
             Cancel
           </Button>
-          <Button disabled={busy || text === value} data-testid={`${testId}-save`} onClick={() => void submit()}>
+          <Button
+            disabled={busy || text === value || !fitsBudget(text, maxBytes)}
+            data-testid={`${testId}-save`}
+            onClick={() => void submit()}
+          >
             Save
           </Button>
         </DialogFooter>

@@ -1,3 +1,4 @@
+import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
 import { addEditor } from './groups/automation-editor.mts';
 import { addRuns } from './groups/automation-runs.mts';
 import { createTauriAutomation } from '../../../../packages/e2e/helpers/tauri/setup.js';
@@ -20,7 +21,7 @@ const area: CaptureArea = {
       before: stubUsage,
       seed: async ({ page }) => {
         await seedWorkbench(page);
-        await page.getByTestId('shell-rail-automations').click();
+        await openView(page, 'automations');
       },
       states: [
         {
@@ -43,7 +44,7 @@ const area: CaptureArea = {
       },
       seed: async ({ page }) => {
         await seedWorkbench(page);
-        await page.getByTestId('shell-rail-automations').click();
+        await openView(page, 'automations');
       },
       states: [
         {
@@ -65,7 +66,7 @@ for (const [file, title] of [
   ['Automations-Editor', 'Automation editor'],
 ]) {
   addStaticState(area, file, title, async ({ page }) => {
-    await page.getByTestId('shell-rail-automations').click();
+    await openView(page, 'automations');
     if (file === 'Automations-Empty') {
       await page.getByTestId('automations-blank-build').waitFor();
       return;
@@ -77,7 +78,7 @@ for (const [file, title] of [
 
 addStaticState(area, 'Automations-Delete', 'Delete an automation', async ({ page, vars }) => {
   const id = await createTauriAutomation({ name: 'Weekly release summary', projectId: vars.atlas });
-  await page.getByTestId('shell-rail-automations').click();
+  await openView(page, 'automations');
   await page.getByTestId('automations-sidebar-row-' + id).click();
   await page.getByTestId('automations-details-delete').click();
   await page.getByTestId('automations-delete-confirm').waitFor();

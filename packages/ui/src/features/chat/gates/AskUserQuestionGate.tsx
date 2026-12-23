@@ -10,7 +10,7 @@
  * "Other". Next and Submit wait for an answer or a skip, as the docs'
  * Navigation State example does.
  */
-import { useCallback, useState, type SubmitEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type SubmitEvent } from 'react';
 import type { QuestionnaireItemStatus } from '@shadcn/react/questionnaire';
 import { Button } from '@/components/ui/button';
 import {
@@ -34,13 +34,15 @@ import {
 } from './shared/GateShell';
 import { buildAskUserQuestionResponse } from './build-control-response';
 import { AskQuestionStep } from './AskQuestionStep';
-import { assembleAnswers, questionField, readPicks, type AskQuestion } from './answers';
+import { assembleAnswers, questionField, readEntries, readPicks, type AskQuestion } from './answers';
+import { questionDrafts } from './gate-drafts';
 import { askerParts, type GateContext, type ReplyFn } from './gate-types';
 import { visibleLine } from './visible-text';
 
 export interface AskUserQuestionGateProps {
   entry: ChatPermissionEntry;
   reply: ReplyFn;
+  chatId?: string;
   context?: GateContext;
 }
 
@@ -54,6 +56,26 @@ function useStatuses() {
     setStatuses((prev) => (prev[index] === status ? prev : { ...prev, [index]: status }));
   }, []);
   return { statuses, onStatusChange };
+}
+
+/** The question on screen and what the form holds, kept when the card goes away unanswered. */
+function useKeptEntries({ entry, chatId }: AskUserQuestionGateProps, count: number) {
+  const { request } = entry;
+  const [draft] = useState(() => questionDrafts.read(chatId, request));
+  const [item, setItem] = useState(draft?.item ?? questionField(0));
+  const form = useRef<HTMLFormElement>(null);
+  const latest = useRef({ chatId, request, count, item });
+  useLayoutEffect(() => {
+    latest.current = { chatId, request, count, item };
+  });
+  useLayoutEffect(() => {
+    const element = form.current;
+    return () => {
+      const { chatId, request, count, item } = latest.current;
+      if (element) questionDrafts.keep(chatId, request, { item, picks: readEntries(element, count) });
+    };
+  }, []);
+  return { draft, item, setItem, form };
 }
 
 /** "1 of 2" in the card's corner: the kit's progressbar, drawn as the gate counter badge (G4). */
@@ -96,9 +118,10 @@ function GateActions({ several, waiting, onSkipAll }: { several: boolean; waitin
   );
 }
 
-export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGateProps) {
+export function AskUserQuestionGate(props: AskUserQuestionGateProps) {
+  const { entry, reply, context } = props;
   const questions = (entry.request.input.questions as AskQuestion[] | undefined) ?? EMPTY_QUESTIONS;
-  const [item, setItem] = useState(questionField(0));
+  const { draft, item, setItem, form } = useKeptEntries(props, questions.length);
   const { statuses, onStatusChange } = useStatuses();
   const waiting = (statuses[Number(item.slice(1))] ?? 'unanswered') === 'unanswered';
   const several = questions.length > 1;
@@ -116,7 +139,7 @@ export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGa
   return (
     <div data-testid="chat-question-gate" role="group" aria-label="Question from the agent">
       <GateCardShell className="relative">
-        <Questionnaire item={item} onItemChange={setItem} shortcuts="numbers" onSubmit={submit}>
+        <Questionnaire ref={form} item={item} onItemChange={setItem} shortcuts="numbers" onSubmit={submit}>
           {several && <GateProgress />}
           {questions.map((question, index) => (
             <AskQuestionStep
@@ -125,6 +148,7 @@ export function AskUserQuestionGate({ entry, reply, context }: AskUserQuestionGa
               index={index}
               asker={asker}
               counted={several}
+              entered={draft?.picks[index]}
               onStatusChange={onStatusChange}
             />
           ))}

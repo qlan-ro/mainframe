@@ -1,4 +1,4 @@
-//! `credentials` and `credential_signing_key` (migration 80): what is known
+//! `credentials` and `credential_signing_key` (migration 81): what is known
 //! about each credential. The value stays in the credential store, in the slot
 //! `label` names, and never reaches this database.
 

@@ -1,28 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { Scope } from './audience';
 import { botOrigin } from './endpoint';
-import { connectBot, type BotLink } from './gateway';
+import type { BotLink } from './gateway';
+import { shareLink } from './shared-link';
+import { windowVisibility } from './window-visibility';
 import { errorText, type BotDecision } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 import { poller, LOST, type Poller, type SessionState } from '@qlan-ro/mainframe-client-core/api/shared-bot-poller';
 export type { SessionState };
 
 export function useBotSession(scope: Scope, bot: SharedBot, sessionId: string | undefined) {
-  const mine = scope.project.membershipId;
+  const { id: projectId, membershipId: mine } = scope.project;
   const [state, setState] = useState<SessionState>({ status: 'loading' });
   const current = useRef<Poller | undefined>(undefined);
   const origin = useMemo(() => {
     try {
-      return { url: botOrigin(bot.id) };
+      botOrigin(bot.id);
+      return {};
     } catch (error) {
       return { error: errorText(error, LOST) };
     }
   }, [bot.id]);
   useEffect(() => {
-    if (!origin.url) return;
-    const link = connectBot(createCloudBotsApi(scope.account.transport, scope.project.id), bot.id, origin.url);
-    const p = poller(link, mine, sessionId, setState);
+    if (origin.error) return;
+    const link = shareLink(scope.account, { id: projectId, membershipId: mine }, bot.id);
+    const p = poller(link, mine, sessionId, setState, windowVisibility);
     current.current = p.state;
     p.state.poll();
     return () => {
@@ -30,7 +33,7 @@ export function useBotSession(scope: Scope, bot: SharedBot, sessionId: string | 
       current.current = undefined;
       setState({ status: 'loading' });
     };
-  }, [scope.account, scope.project.id, mine, bot.id, sessionId, origin.url]);
+  }, [scope.account, projectId, mine, bot.id, sessionId, origin.error]);
 
   const send = useCallback(
     async (question: string, requestId: string) => {

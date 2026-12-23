@@ -1,5 +1,9 @@
 # Runs a worker's processes, as systemd user units where those survive a logout.
 
+# /proc names a process by its real path, which a symlinked home would never match.
+HOME=$(cd "${HOME:?}" 2>/dev/null && pwd -P) || { printf 'fail no-home\n'; exit 3; }
+export HOME
+
 UNIT_DIR="$HOME/.config/systemd/user"
 
 has_systemd() { [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; }
