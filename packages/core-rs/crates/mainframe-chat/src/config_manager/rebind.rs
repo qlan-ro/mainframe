@@ -72,8 +72,37 @@ impl ChatConfigManager {
                 path,
             );
         }
+        self.move_side_chat(chat_id).await;
         self.lifecycle.start_chat(chat_id).await;
         result
+    }
+
+    /// A side chat works in its parent's directory. Its next message starts its CLI there.
+    pub(crate) async fn move_side_chat(&self, parent_id: &str) {
+        let Some(parent) = self.shared.chat_or_db(parent_id) else {
+            return;
+        };
+        let Some(side_chat_id) = parent.side_chat_id else {
+            return;
+        };
+        self.lifecycle.load_chat(&side_chat_id).await;
+        let Some(cell) = self.active_chat(&side_chat_id) else {
+            return;
+        };
+        if cell.lock_recover().chat.worktree_path == parent.worktree_path {
+            return;
+        }
+        self.lifecycle.stop_chat(&side_chat_id).await;
+        if let Err(error) = self.apply_worktree_update(
+            &cell,
+            &side_chat_id,
+            parent.worktree_path,
+            parent.branch_name,
+            parent.base_branch,
+            None,
+        ) {
+            warn!(chat_id = side_chat_id, %error, "side chat did not follow its parent's worktree");
+        }
     }
 
     async fn move_for_rebind(

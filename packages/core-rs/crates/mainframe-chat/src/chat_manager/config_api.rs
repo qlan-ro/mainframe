@@ -35,6 +35,12 @@ impl ChatManager {
             .await
     }
 
+    /// A side chat moves with its parent, so its running turn blocks the move too.
+    fn is_rebind_blocked(&self, chat_id: &str) -> bool {
+        let side_chat = || self.shared.chat_or_db(chat_id)?.side_chat_id;
+        self.is_chat_working(chat_id) || side_chat().is_some_and(|id| self.is_chat_working(&id))
+    }
+
     /// Every worktree rebind below stops and restarts the CLI, so each refuses
     /// while a turn is in flight rather than cutting the answer off.
     pub async fn enable_worktree(
@@ -46,7 +52,7 @@ impl ChatManager {
         // See `update_chat_config`'s matching call: rebuild before the
         // `is_chat_working` check sees the cell.
         self.lifecycle.load_chat(chat_id).await;
-        if self.is_chat_working(chat_id) {
+        if self.is_rebind_blocked(chat_id) {
             return Err(ConfigError::ChatBusy);
         }
         self.config
@@ -64,7 +70,7 @@ impl ChatManager {
     ) -> Result<(), ConfigError> {
         // See `update_chat_config`'s matching call.
         self.lifecycle.load_chat(chat_id).await;
-        if self.is_chat_working(chat_id) {
+        if self.is_rebind_blocked(chat_id) {
             return Err(ConfigError::ChatBusy);
         }
         self.config
@@ -80,7 +86,7 @@ impl ChatManager {
     ) -> Result<(), ConfigError> {
         // See `update_chat_config`'s matching call.
         self.lifecycle.load_chat(chat_id).await;
-        if self.is_chat_working(chat_id) {
+        if self.is_rebind_blocked(chat_id) {
             return Err(ConfigError::ChatBusy);
         }
         self.config
@@ -112,7 +118,7 @@ impl ChatManager {
         self.lifecycle.load_chat(chat_id).await;
         // The rebind restarts the CLI, which would kill a turn mid-answer and
         // lose whatever it had not written yet. The offer keeps.
-        if self.is_chat_working(chat_id) {
+        if self.is_rebind_blocked(chat_id) {
             return Err(OfferError::ChatBusy);
         }
         let (offer, _claim) = self.worktree_offers.claim_accept(chat_id, worktree_path)?;
@@ -134,7 +140,7 @@ impl ChatManager {
         // `ChatConfigManager::disable_worktree` silently no-ops on a missing
         // cell instead of clearing the binding.
         self.lifecycle.load_chat(chat_id).await;
-        if self.is_chat_working(chat_id) {
+        if self.is_rebind_blocked(chat_id) {
             return Err(ConfigError::ChatBusy);
         }
         self.config.disable_worktree(chat_id).await
