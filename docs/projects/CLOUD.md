@@ -174,7 +174,7 @@ Two runs of 60 seconds in December 2026 compare the two ways of polling. The ser
 | CPU time of the service, setup included | 47 s | 32 s |
 | Peak memory | 43 MiB | 36 MiB |
 
-An app also reads every project once when it starts, about 8 requests each. The run leaves that out. With project revisions the latencies were:
+An app also reads every project once when it starts, with 7 requests each. The run leaves that out. With project revisions the latencies were:
 
 | Latency in ms | p50 | p95 | p99 |
 | --- | --- | --- | --- |

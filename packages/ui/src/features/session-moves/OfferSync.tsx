@@ -34,12 +34,14 @@ function announce(project: WatchedProject, before: ProjectOffers, after: Project
 }
 
 const ROUND_MS = 15_000;
-const seen = new Map<string, Seen>();
+/** Per account: another person's hand-offs in the same project are not these. */
+const seen = new WeakMap<Account, Map<string, Seen>>();
 const reading = new Set<string>();
 
 /** A sent offer is asked about every round: the workspace, and with it the revisions, rests in a hidden window. */
-const due = (project: WatchedProject) =>
-  openSent([project]).length > 0 || isDue(project.id, seen.get(project.id), { everyMs: ROUND_MS, awayMs: 0 });
+const due = (account: Account, project: WatchedProject) =>
+  openSent([project]).length > 0 ||
+  isDue(project.id, seen.get(account)?.get(project.id), { everyMs: ROUND_MS, awayMs: 0 });
 
 async function sync(account: Account, project: WatchedProject) {
   if (reading.has(project.id)) return;
@@ -50,12 +52,13 @@ async function sync(account: Account, project: WatchedProject) {
   const after = await refreshOffers(account, project.id).catch(() => undefined);
   reading.delete(project.id);
   if (account.signal.aborted) return;
-  seen.set(project.id, after ? begun : { at: begun.at });
+  const mine = seen.get(account) ?? new Map<string, Seen>();
+  seen.set(account, mine.set(project.id, after ? begun : { at: begun.at }));
   if (before && after) announce(project, before, after);
 }
 
 const syncAll = (account: Account, projects: readonly WatchedProject[]) =>
-  Promise.all(projects.filter(due).map((project) => sync(account, project)));
+  Promise.all(projects.filter((project) => due(account, project)).map((project) => sync(account, project)));
 
 export function OfferSync() {
   const work = useSharedWork();
@@ -66,7 +69,6 @@ export function OfferSync() {
   useEffect(() => {
     if (!account) {
       clearOffers();
-      seen.clear();
       return refusedDevices.clear();
     }
     const refresh = () => {
