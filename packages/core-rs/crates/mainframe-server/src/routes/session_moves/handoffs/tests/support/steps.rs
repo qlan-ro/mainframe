@@ -62,8 +62,7 @@ impl World {
 
     pub async fn recipient_grant(&self, offer: &Offer) -> Value {
         self.grants(offer).await;
-        let list = self.recipient.data("GET /api/projects/handoffs", "").await;
-        let body = json!({"publicKey":list["publicKey"]});
+        let body = self.recipient_key().await;
         let path = self.handoff(offer, "relay");
         let (status, grant) = self.cloud("olivia", "POST", &path, body).await;
         assert_eq!(status, StatusCode::OK, "{grant}");
@@ -114,10 +113,48 @@ impl World {
     }
 
     pub async fn take_over(&self, offer: &Offer) -> Value {
-        let base = format!("/api/projects/{}/continuations", self.project);
+        let (status, taken) = self.take_over_in(&self.project, offer).await;
+        assert_eq!(status, StatusCode::OK, "{taken}");
+        taken["data"].clone()
+    }
+
+    pub async fn take_over_in(&self, project: &str, offer: &Offer) -> (StatusCode, Value) {
         let body = json!({"offerId":offer.id(),"adapterId":"claude"});
-        let route = format!("POST {base}/take-over");
-        self.recipient.data(&route, body).await
+        let route = format!("POST /api/projects/{project}/continuations/take-over");
+        self.recipient.send(&route, body).await
+    }
+
+    pub fn incoming_project(&self) -> &str {
+        &self.project
+    }
+
+    /// The chat brings a file that the recipient's project rewrites, so its import fails.
+    pub fn breaks_imports_here(&self) {
+        git(&self.mac, &["config", "core.autocrlf", "false"]);
+        std::fs::write(self.mac.join("crlf.txt"), "x\r\n").unwrap();
+        let attributes = self.server.join(".git/info/attributes");
+        std::fs::write(attributes, "crlf.txt text\n").unwrap();
+    }
+
+    /// Another checkout of the same repository, as a second local project.
+    pub async fn second_project(&self) -> String {
+        let path = self.dir.path().join("second");
+        let to = path.to_str().unwrap();
+        git(self.dir.path(), &["clone", "-q", "origin.git", to]);
+        git(&path, &["config", "core.autocrlf", "false"]);
+        add_project(&self.recipient, &path).await
+    }
+
+    pub async fn outgoing(&self) -> Value {
+        let list = self.owner.data("GET /api/projects/handoffs", "").await;
+        list["outgoing"].clone()
+    }
+
+    /// Removes the project the offered chat is in, and with it the chat.
+    pub async fn remove_source_project(&self) {
+        let manager = &self.owner.ctx.chat.chat_manager;
+        let project = manager.get_chat(&self.chat).unwrap().project_id;
+        manager.remove_project(&project).await.unwrap();
     }
 
     fn continuation(&self, taken: &Value, step: &str) -> (String, Value) {

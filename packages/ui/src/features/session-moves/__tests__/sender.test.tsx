@@ -1,7 +1,8 @@
 /** What the sender's app does by itself while an offer is out: only the network is fake. */
 import { act } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { fakeCloud, grantOf, offerOf, untrusted } from './hand-off-fixtures';
+import { rememberWorkspace } from '../../project-workers/known-workspaces';
+import { cloudProject, fakeCloud, grantOf, offerOf, untrusted } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 import { senderWorker } from './person-worker';
 
@@ -22,6 +23,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.clearAllMocks();
 });
 
@@ -100,10 +102,57 @@ it.each(['withdrawn', 'declined', 'expired'] as const)('drops the files of a %s 
   expect(to('/offer/complete')).toEqual([]);
 });
 
-it('keeps the files of an offer Cloud doesn’t list', async () => {
-  const { to, polls } = await start(fakeCloud([]));
-  await pass(20_000);
+it('keeps the files of an offer this account has no part in, and asks about it once', async () => {
+  const cloud = fakeCloud([]);
+  const { to, polls } = await start(cloud);
+  await pass(40_000);
   expect([...to('/offer/release'), ...to('/offer/complete'), ...polls()]).toEqual([]);
+  expect(cloud.calls.filter(({ path }) => path.endsWith('/handoffs/o1'))).toHaveLength(1);
+});
+
+it.each([
+  ['withdrawn', '/offer/release'],
+  ['completed', '/offer/complete'],
+] as const)('settles a %s offer after its sender lost the project', async (status, step) => {
+  const cloud = fakeCloud([]);
+  cloud.state.unlisted = [offerOf({ status })];
+  const { studio, to } = await start(cloud);
+  expect(to(step).map(({ origin, body }) => ({ origin, body }))).toEqual([{ origin: STUDIO, body: { offerId: 'o1' } }]);
+  expect(studio.state.outgoing).toEqual([]);
+});
+
+it('lets go of the files once the project was deleted in Cloud', async () => {
+  const cloud = fakeCloud([]);
+  cloud.state.projectDeleted = true;
+  const { to } = await start(cloud);
+  expect(to('/offer/release').map((call) => call.body)).toEqual([{ offerId: 'o1' }]);
+});
+
+it('takes a chat back whose project or conversation was removed here, and sends nothing', async () => {
+  const accepted = offerOf({ status: 'accepted', decidedAt: 'then' });
+  const cloud = fakeCloud([accepted]);
+  cloud.state.waiting = [grantOf(accepted, 'olivia-key')];
+  await start(cloud, senderWorker(STUDIO, accepted, { chatDeleted: true }));
+  expect(cloud.log).toEqual(['cloud withdraw', 'worker release']);
+  expect(cloud.state.offers[0]!.status).toBe('withdrawn');
+});
+
+it('keeps a project worker online for the recipient after its owner went back to This Mac', async () => {
+  vi.stubEnv('VITE_MAINFRAME_WORKER_DOMAIN', 'workers.example');
+  const cloud = fakeCloud([offerOf()]);
+  const server = { id: 'w1', projectId: cloudProject.id, workspaceId: 'team', name: 'Team server' };
+  cloud.state.workers = [server];
+  const TEAM = 'https://7465616d.workers.example';
+  const team = senderWorker(TEAM, offerOf());
+  const mac = senderWorker(MAC, null);
+  const studio = senderWorker(STUDIO, null);
+  await signIn(cloud, { ...mac.routes, ...studio.routes, ...team.routes });
+  rememberWorkspace(server);
+  show(<OfferSync />);
+  await pass(16_000);
+  const polls = cloud.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/source'));
+  expect(polls.map((call) => call.body)).toEqual(Array(4).fill({ publicKey: `key of ${TEAM}` }));
+  expect(cloud.calls.filter(({ path }) => path.endsWith('/access'))).toHaveLength(1);
 });
 
 it('tells the worker about an offer whose creation it never heard of, before it serves', async () => {

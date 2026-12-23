@@ -3,6 +3,7 @@
 mod artifacts;
 mod backup;
 mod bots;
+mod handoff_endings;
 mod handoffs;
 mod invitations;
 mod issues;

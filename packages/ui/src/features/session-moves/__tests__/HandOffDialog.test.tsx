@@ -193,6 +193,22 @@ it.each([
   expect(releases.map((call) => call.body)).toEqual(released);
 });
 
+it('offers a chat again after the project of its earlier offer was lost', async () => {
+  const lost = { chatId: 'c1', projectId: 'cloud-lost', recipientId: 'm-noah', sourceId: SOURCE_ID, offerId: 'lost' };
+  const cloud = fakeCloud();
+  cloud.state.unlisted = [offerOf({ id: 'lost', projectId: 'cloud-lost', status: 'withdrawn' })];
+  const { worker } = await open(
+    suggestion('member', 'Olivia'),
+    { ...offerRoutes, 'GET /api/projects/handoffs': { publicKey: 'k', outgoing: [lost], incoming: [] } },
+    cloud,
+  );
+  await review();
+  press('Hand off to Olivia');
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  const releases = worker.calls.filter((call) => call.key.endsWith('/offer/release'));
+  expect(releases.map((call) => call.body)).toEqual([{ offerId: 'lost' }]);
+});
+
 it.each([
   ['worker', 'Studio server'],
   ['member', 'Olivia'],
@@ -207,7 +223,16 @@ it('warns about a secret and still allows it', async () => {
   await open(suggestion('member', 'Olivia'), reviewRoutes(withEnv));
   await review();
   expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('api/.env.local would go along');
+  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent('Add it to .gitignore to keep it here');
   expect(screen.getByRole('button', { name: 'Hand off to Olivia' })).toBeEnabled();
+});
+
+it('warns about a secret in a commit, where .gitignore doesn’t help', async () => {
+  await open(suggestion('member', 'Olivia'), reviewRoutes(reviewOf({ secrets: { total: 1, items: ['api/.env'] } })));
+  await review();
+  expect(screen.getByTestId('hand-off-secrets')).toHaveTextContent(
+    /api\/\.env would go along.*\.gitignore doesn’t help/,
+  );
 });
 
 it('explains a refusal from the worker and keeps the choice', async () => {

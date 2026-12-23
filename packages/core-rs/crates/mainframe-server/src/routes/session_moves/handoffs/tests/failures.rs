@@ -36,7 +36,8 @@ async fn taking_the_chat_back_during_the_review_discards_the_copy() {
 
     world.decide("james", &offer, "withdraw").await;
     let complete = format!("/v1/projects/northwind/handoffs/{}/complete", offer.id());
-    let (status, _) = world.cloud("olivia", "POST", &complete, json!({})).await;
+    let key = world.recipient_key().await;
+    let (status, _) = world.cloud("olivia", "POST", &complete, key).await;
     assert_eq!(status, StatusCode::CONFLICT);
     let discard = format!("POST /api/projects/handoffs/{}/discard", offer.id());
     assert_eq!(world.recipient.data(&discard, "").await, true);

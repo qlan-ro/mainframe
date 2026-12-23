@@ -181,6 +181,59 @@ async fn a_review_warns_about_new_secrets_even_past_the_listed_files() {
 }
 
 #[tokio::test]
+async fn a_review_warns_about_every_secret_the_bundle_holds() {
+    const KEY: &str = "-----BEGIN PRIVATE KEY-----\nabc\n";
+    let fx = Fixture::new().await;
+    let mac = &fx.mac;
+    let add = async |path: &str, text: &str| {
+        write(mac, path, text).await;
+        git(mac, &["add", path]).await;
+    };
+    add("config/.env", "PORT=1\n").await;
+    git(mac, &["commit", "-q", "-m", "the remote has this one"]).await;
+    git(&fx.server, &["pull", "-q"]).await;
+    add("committed/.env", "TOKEN=1\n").await;
+    add("committed/deploy", KEY).await;
+    git(mac, &["commit", "-q", "-m", "secrets"]).await;
+    git(mac, &["rm", "-q", "committed/.env"]).await;
+    git(mac, &["commit", "-q", "-m", "too late"]).await;
+    add("staged/.env.local", "TOKEN=2\n").await;
+    add("staged/key", KEY).await;
+    write(mac, "staged/key", "no key any more\n").await;
+    write(mac, "config/.env", "PORT=1\nTOKEN=3\n").await;
+    let advert = advertise_destination(&fx.server).await.unwrap();
+    let review = prepare_continuation(mac, &advert).await.unwrap().review;
+    let expected = [
+        "committed/.env",
+        "committed/deploy",
+        "config/.env",
+        "staged/.env.local",
+        "staged/key",
+    ];
+    assert_eq!(review.secrets.items, expected);
+}
+
+#[tokio::test]
+async fn merging_what_the_destination_has_brings_no_warning() {
+    let fx = Fixture::new().await;
+    git(&fx.mac, &["checkout", "-q", "-b", "feature"]).await;
+    write(&fx.mac, "work.txt", "work\n").await;
+    git(&fx.mac, &["add", "."]).await;
+    git(&fx.mac, &["commit", "-q", "-m", "work"]).await;
+    git(&fx.mac, &["checkout", "-q", "main"]).await;
+    write(&fx.mac, "ci/.env", "PORT=1\n").await;
+    git(&fx.mac, &["add", "."]).await;
+    git(&fx.mac, &["commit", "-q", "-m", "on main"]).await;
+    git(&fx.server, &["pull", "-q"]).await;
+    git(&fx.mac, &["checkout", "-q", "feature"]).await;
+    git(&fx.mac, &["merge", "-q", "--no-edit", "main"]).await;
+    let advert = advertise_destination(&fx.server).await.unwrap();
+    let review = prepare_continuation(&fx.mac, &advert).await.unwrap().review;
+    assert_eq!(review.commits.total, 2);
+    assert_eq!(review.secrets.items, Vec::<String>::new());
+}
+
+#[tokio::test]
 async fn the_source_remote_travels_without_its_credentials() {
     let fx = Fixture::new().await;
     assert_eq!(source_remote(&fx.mac).await.unwrap(), None);

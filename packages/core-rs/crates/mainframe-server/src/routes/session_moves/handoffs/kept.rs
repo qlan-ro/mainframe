@@ -2,8 +2,40 @@
 
 use super::parcel::{Parcel, io};
 use super::*;
+use mainframe_types::events::DaemonEvent;
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Weak;
+use tokio::sync::broadcast::{Receiver, error::RecvError};
+
+/// Removes what a chat's deletion or a crash left, now and whenever a chat ends.
+pub(crate) fn watch_kept(ctx: &Arc<AppCtx>) {
+    let events = ctx.core.broadcast.subscribe();
+    tokio::spawn(watch(Arc::downgrade(ctx), events));
+}
+
+async fn watch(ctx: Weak<AppCtx>, mut events: Receiver<DaemonEvent>) {
+    while let Some(ctx) = ctx.upgrade() {
+        let guard = lock(&ctx).await;
+        if let Err(error) = remove_unlisted(&ctx).await {
+            tracing::warn!(error = %error, "kept hand-off files not checked");
+        }
+        drop((guard, ctx));
+        loop {
+            match events.recv().await {
+                Ok(DaemonEvent::ChatEnded { .. }) | Err(RecvError::Lagged(_)) => break,
+                Ok(_) => {}
+                Err(RecvError::Closed) => return,
+            }
+        }
+    }
+}
+
+/// Held from writing a chat's file until its row names it.
+pub(super) async fn lock(ctx: &AppCtx) -> tokio::sync::OwnedMutexGuard<()> {
+    let manager = &ctx.chat.chat_manager;
+    manager.lock_project_folders("handoff-files").await
+}
 
 fn kept_dir(ctx: &AppCtx) -> PathBuf {
     ctx.core.data_dir.join("move-offers")
@@ -22,7 +54,7 @@ pub(super) async fn keep_files(
 ) -> Result<(), ApiError> {
     let dir = kept_dir(ctx);
     tokio::fs::create_dir_all(&dir).await.map_err(io)?;
-    remove_unlisted(ctx, &dir).await?;
+    remove_unlisted(ctx).await?;
     let (file, path) = tempfile::Builder::new()
         .prefix("arriving-")
         .tempfile_in(&dir)
@@ -35,14 +67,19 @@ pub(super) async fn keep_files(
 }
 
 /// Files whose chat was deleted, or that a crash left behind.
-async fn remove_unlisted(ctx: &AppCtx, dir: &std::path::Path) -> Result<(), ApiError> {
+async fn remove_unlisted(ctx: &AppCtx) -> Result<(), ApiError> {
+    let mut entries = match tokio::fs::read_dir(kept_dir(ctx)).await {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(io(error)),
+    };
     let listed = |db: &DatabaseManager| {
         let rows = store::outgoing(db.connection())?;
-        let ids = rows.iter().map(|row| source_id(db, &row.chat_id));
+        let kept = rows.iter().filter(|row| !row.chat_deleted);
+        let ids = kept.map(|row| source_id(db, &row.chat_id));
         ids.collect::<Result<HashSet<_>, _>>()
     };
     let listed = ctx.core.db.call(listed).await?;
-    let mut entries = tokio::fs::read_dir(dir).await.map_err(io)?;
     while let Some(entry) = entries.next_entry().await.map_err(io)? {
         let name = entry.file_name();
         let name = name.to_string_lossy();

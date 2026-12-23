@@ -11,7 +11,13 @@ export type HandoffSource = { sourceId: string; offerId: string | null };
 /** `projectId`, `ownerId` and `recipientId` are Cloud's project and membership IDs. */
 export type HandoffOfferInput = { check: MoveCheck; projectId: string; ownerId: string; recipientId: string };
 /** Files this worker keeps for a chat its owner offered. `offerId` is null until `offerSent`. */
-export type OutgoingHandoff = HandoffSource & { chatId: string; projectId: string; recipientId: string };
+export type OutgoingHandoff = HandoffSource & {
+  chatId: string;
+  projectId: string;
+  recipientId: string;
+  /** The chat or its project was removed here. Withdraw the offer in Cloud, then `release` it. */
+  chatDeleted: boolean;
+};
 /** A copy that isn't a chat yet. `completed` means it was already taken over and only has to be opened. */
 export type IncomingHandoff = {
   offerId: string;
@@ -21,6 +27,7 @@ export type IncomingHandoff = {
   moveId: string;
   fingerprint: string;
   title: string;
+  adapterId: string;
   completed: boolean;
 };
 export type WorkerHandoffs = { publicKey: string; outgoing: OutgoingHandoff[]; incoming: IncomingHandoff[] };
@@ -87,7 +94,14 @@ export function createHandoffArrivalsApi(http: Http, port: number) {
      * received again. 409 with a `RelayRefusal` body until both devices trust each other.
      */
     receive: (
-      { id, projectId, sourceId, ownerId, recipientId, decidedAt }: Omit<CloudHandoffOffer, 'title' | 'status'>,
+      {
+        id,
+        projectId,
+        sourceId,
+        ownerId,
+        recipientId,
+        decidedAt,
+      }: Omit<CloudHandoffOffer, 'title' | 'status' | 'completedKey'>,
       grant: Grant,
     ) =>
       http.request<HandoffArrival>('POST', `${root}/handoffs/receive`, {
@@ -97,7 +111,8 @@ export function createHandoffArrivalsApi(http: Http, port: number) {
     arrival: (offerId: string) => http.request<HandoffArrival | null>('GET', one(offerId)),
     /**
      * Puts an arrived chat's files in a new worktree of `localProjectId`. It starts nothing, and repeating it for one
-     * offer returns the first receipt. Then use `reviewCheckout`, complete the offer in Cloud, and `activate`.
+     * offer finishes an interrupted copy or returns the first receipt. A copy that can't be prepared is removed but
+     * what arrived stays, so another project can be chosen. Then use `reviewCheckout`, complete the offer in Cloud, and `activate`.
      */
     takeOver: (localProjectId: string, offerId: string, adapterId: string) =>
       http.request<TakeOverReceipt>('POST', `${root}/${encodeURIComponent(localProjectId)}/continuations/take-over`, {

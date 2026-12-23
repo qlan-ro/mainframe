@@ -1,11 +1,16 @@
 //! A chat offered to another member. The conversation and files stay on the owner's worker.
 use crate::ApiError;
 use crate::access::{Access, is_live_membership};
-use crate::store::{new_id, now};
+use crate::identity::VerifiedMember;
+use crate::projects;
+use crate::store::{ensure_user, new_id, now};
 use crate::validate::{TITLE_MAX, client_id, required_text};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use serde::{Deserialize, Serialize};
+
+mod decide;
+pub(crate) use decide::{Decision, decide};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -33,6 +38,8 @@ pub struct HandoffOffer {
     pub created_at: String,
     pub expires_at: String,
     pub decided_at: Option<String>,
+    /// The recipient's worker that has the chat now. Unknown for one completed before schema 24.
+    pub completed_key: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -44,8 +51,15 @@ pub struct NewHandoffOffer {
     pub title: String,
 }
 
-const SELECT:&str="SELECT id,project_id,owner_id,recipient_id,source_id,title,status,created_at,decided_at,expires_at
-    FROM handoff_offers WHERE project_id=?1 AND (owner_id=?2 OR recipient_id=?2)";
+const COLUMNS: &str = "id,project_id,owner_id,recipient_id,source_id,title,status,created_at,decided_at,expires_at,completed_key";
+
+/// The caller's own offers in one project.
+fn select() -> String {
+    format!(
+        "SELECT {COLUMNS} FROM handoff_offers
+         WHERE project_id=?1 AND (owner_id=?2 OR recipient_id=?2)"
+    )
+}
 
 fn read(row: &Row<'_>) -> rusqlite::Result<HandoffOffer> {
     let status = match row.get::<_, String>(6)?.as_str() {
@@ -68,6 +82,7 @@ fn read(row: &Row<'_>) -> rusqlite::Result<HandoffOffer> {
         created_at: row.get(7)?,
         decided_at: row.get(8)?,
         expires_at: row.get(9)?,
+        completed_key: row.get(10)?,
     })
 }
 
@@ -102,7 +117,7 @@ pub(crate) fn get(
     id: &str,
 ) -> Result<HandoffOffer, ApiError> {
     tx.query_row(
-        &format!("{SELECT} AND id=?3"),
+        &format!("{} AND id=?3", select()),
         params![access.project.id, access.membership_id(), id],
         read,
     )
@@ -110,9 +125,36 @@ pub(crate) fn get(
     .ok_or_else(missing)
 }
 
+/// What became of an offer, for either of its two people even after they left the
+/// project. A worker that still keeps its files has to learn that it ended.
+pub(crate) fn outcome(
+    tx: &Transaction<'_>,
+    member: &VerifiedMember,
+    project: &str,
+    id: &str,
+) -> Result<HandoffOffer, ApiError> {
+    let user = ensure_user(tx, member)?;
+    expire(tx, project)?;
+    let sql = format!(
+        "SELECT {COLUMNS} FROM handoff_offers WHERE project_id=?1 AND id=?2 AND EXISTS
+         (SELECT 1 FROM memberships WHERE user_id=?3 AND id IN (owner_id,recipient_id))"
+    );
+    let found = tx.query_row(&sql, params![project, id, user], read);
+    if let Some(offer) = found.optional()? {
+        return Ok(offer);
+    }
+    if projects::is_deleted(tx, project)? {
+        return Err(ApiError::gone(
+            "project_deleted",
+            "This project was deleted.",
+        ));
+    }
+    Err(missing())
+}
+
 pub(crate) fn list(tx: &Transaction<'_>, access: &Access) -> Result<Vec<HandoffOffer>, ApiError> {
     expire(tx, &access.project.id)?;
-    let mut statement = tx.prepare(&format!("{SELECT} ORDER BY created_at DESC,id"))?;
+    let mut statement = tx.prepare(&format!("{} ORDER BY created_at DESC,id", select()))?;
     let rows = statement.query_map(params![access.project.id, access.membership_id()], read)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
@@ -124,7 +166,7 @@ fn retry(
 ) -> Result<Option<HandoffOffer>, ApiError> {
     let found = tx
         .query_row(
-            &format!("{SELECT} AND owner_id=?2 AND request_id=?3"),
+            &format!("{} AND owner_id=?2 AND request_id=?3", select()),
             params![access.project.id, access.membership_id(), body.request_id],
             read,
         )
@@ -219,64 +261,4 @@ pub(crate) fn bind(
             Ok(true)
         }
     }
-}
-
-pub(crate) enum Decision {
-    Accept,
-    Decline,
-    Withdraw,
-    Complete,
-}
-
-impl Decision {
-    /// Whether an offer in `status` can still take this decision.
-    fn follows(&self, status: HandoffStatus) -> bool {
-        match self {
-            Self::Accept | Self::Decline => status == HandoffStatus::Pending,
-            Self::Withdraw => matches!(status, HandoffStatus::Pending | HandoffStatus::Accepted),
-            Self::Complete => status == HandoffStatus::Accepted,
-        }
-    }
-}
-
-pub(crate) fn decide(
-    tx: &Transaction<'_>,
-    access: &Access,
-    id: &str,
-    action: Decision,
-) -> Result<HandoffOffer, ApiError> {
-    let project = &access.project.id;
-    expire(tx, project)?;
-    let offer = get(tx, access, id)?;
-    let (actor, status, target) = match action {
-        Decision::Accept => (&offer.recipient_id, HandoffStatus::Accepted, "accepted"),
-        Decision::Decline => (&offer.recipient_id, HandoffStatus::Declined, "declined"),
-        Decision::Withdraw => (&offer.owner_id, HandoffStatus::Withdrawn, "withdrawn"),
-        Decision::Complete => (&offer.recipient_id, HandoffStatus::Completed, "completed"),
-    };
-    if actor != access.membership_id() {
-        return Err(missing());
-    }
-    if offer.status == status {
-        return Ok(offer);
-    }
-    if offer.status == HandoffStatus::Expired {
-        return Err(ApiError::gone("handoff_expired", "This hand-off expired."));
-    }
-    if !action.follows(offer.status) {
-        return Err(ApiError::conflict(
-            "handoff_decided",
-            "This hand-off has moved on. Refresh to see its current state.",
-        ));
-    }
-    if !is_live_membership(tx, project, &offer.owner_id)?
-        || !is_live_membership(tx, project, &offer.recipient_id)?
-    {
-        return Err(missing());
-    }
-    tx.execute(
-        "UPDATE handoff_offers SET status=?2,decided_at=?3 WHERE id=?1",
-        params![id, target, now()],
-    )?;
-    get(tx, access, id)
 }

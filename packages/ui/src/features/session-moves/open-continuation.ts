@@ -6,9 +6,16 @@ import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import type { ActivatedChat, MoveLink, CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
-import { connectWorkspace } from '../project-workers/workspace-access';
+import { useCloudAccount } from '../cloud/account';
+import { connectWorkspace, isWorkspace } from '../project-workers/workspace-access';
 import { mfToast } from '@/lib/toast';
-import { connectDestination, linkDestination, type DestinationClient, type MoveDestination } from './destinations';
+import {
+  connectDestination,
+  linkDestination,
+  projectWorker,
+  type DestinationClient,
+  type MoveDestination,
+} from './destinations';
 import { dropHeld, type HeldHandoff } from './held-handoffs';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 
@@ -79,18 +86,26 @@ export async function showTakenOver(
   { chatId, offerId, title }: TakenOver,
   change: Switch,
 ) {
-  dropHeld(offerId);
+  dropHeld(offerId, dest.id);
   await showOn(dest, target, chatId, change);
   mfToast.success(`“${title}” is yours now`, { description: 'Your agent starts when you send a message.' });
 }
 
+async function heldOn({ worker, projectId }: HeldHandoff): Promise<MoveDestination> {
+  if (!isWorkspace(worker.id) || getActiveDaemon().id === worker.id) return worker;
+  const { account } = useCloudAccount.getState();
+  if (!account) throw new Error('Sign in to Mainframe Cloud to open this chat.');
+  return projectWorker(worker.id, account, projectId);
+}
+
 /** Finishes a take-over that was completed but never opened. */
 export async function openHeld(held: HeldHandoff, change: Switch, reviewed?: string) {
-  const { worker, localProjectId: projectId, moveId, fingerprint, offerId, title } = held;
-  const client = await connectDestination(worker);
+  const { localProjectId: projectId, moveId, fingerprint, offerId, title } = held;
+  const dest = await heldOn(held);
+  const client = await connectDestination(dest);
   try {
     const chat = await activateReviewed(client, { projectId, moveId, fingerprint }, reviewed);
-    await showTakenOver(worker, client.target, { chatId: chat.id, offerId, title }, change);
+    await showTakenOver(dest, client.target, { chatId: chat.id, offerId, title }, change);
   } finally {
     client.close();
   }

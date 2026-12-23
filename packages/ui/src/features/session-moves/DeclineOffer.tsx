@@ -3,7 +3,7 @@ import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud
 import { Button } from '@/components/ui/button';
 import { mfToast } from '@/lib/toast';
 import type { Account } from '../cloud/account';
-import { handoffsApi, refreshOffers } from './offers';
+import { handoffsApi, isOpenOffer, refreshOffers } from './offers';
 
 interface DeclineOfferProps {
   offer: CloudHandoffOffer;
@@ -11,7 +11,7 @@ interface DeclineOfferProps {
   close: () => void;
 }
 
-/** Only an offer nobody accepted yet can be declined. */
+/** Also after accepting: the sender's worker may never come back. */
 export function DeclineOffer({ offer, account, close }: DeclineOfferProps) {
   const [busy, setBusy] = useState(false);
   async function decline() {
@@ -25,7 +25,7 @@ export function DeclineOffer({ offer, account, close }: DeclineOfferProps) {
     await refreshOffers(account, offer.projectId).catch(() => undefined);
     setBusy(false);
   }
-  if (offer.status !== 'pending') return null;
+  if (!isOpenOffer(offer)) return null;
   return (
     <Button
       variant="outline"

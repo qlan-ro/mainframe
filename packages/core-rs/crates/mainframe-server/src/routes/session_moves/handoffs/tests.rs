@@ -1,5 +1,6 @@
 //! Two daemons, one Cloud and its relay, all real and on loopback.
 
+mod endings;
 mod failures;
 mod support;
 mod trust;

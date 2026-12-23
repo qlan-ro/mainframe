@@ -1,7 +1,7 @@
 //! The source side: advertise destination tips, review and export a
 //! session's checkout, and recheck that it has not changed since review.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::capture::{Snapshot, commit_snapshot, snapshot};
 use super::exec::{MoveGit, is_exit_one};
@@ -11,38 +11,28 @@ use super::repo::{RepoLayout, Scratch, head_commit, inspect};
 use super::review::{branch, capped, changes, commits, fingerprint, ignored};
 use super::secrets;
 use super::{
-    BundleFile, ChangeKind, ContinuationError, ContinuationManifest, ContinuationPayload,
-    ContinuationResult, ContinuationReview, DestinationAdvert, FORMAT_VERSION, MAX_ADVERTISED_TIPS,
+    BundleFile, ContinuationError, ContinuationManifest, ContinuationPayload, ContinuationResult,
+    ContinuationReview, DestinationAdvert, FORMAT_VERSION, MAX_ADVERTISED_TIPS,
     PreparedContinuation,
 };
 
 /// Lists the destination checkout's branch and remote-tracking tips, newest first.
 pub async fn advertise_destination(dest_root: &Path) -> ContinuationResult<DestinationAdvert> {
-    advertise(dest_root, &["refs/heads", "refs/remotes"]).await
-}
-
-/// Lists what the Git remote is known to have, for a destination that cannot be asked yet.
-pub async fn advertise_remote(root: &Path) -> ContinuationResult<DestinationAdvert> {
-    advertise(root, &["refs/remotes"]).await
-}
-
-async fn advertise(root: &Path, refs: &[&str]) -> ContinuationResult<DestinationAdvert> {
     let scratch = Scratch::new()?;
-    let git = MoveGit::new(root, &scratch.hooks());
-    let layout = inspect(&git, root).await?;
+    let git = MoveGit::new(dest_root, &scratch.hooks());
+    let layout = inspect(&git, dest_root).await?;
     let count = format!("--count={MAX_ADVERTISED_TIPS}");
-    let mut args = vec![
-        "for-each-ref",
-        "--sort=-committerdate",
-        &count,
-        "--format=%(objectname)",
-    ];
-    args.extend(refs);
-    let found = git.text(&args).await?;
-    let mut tips = Vec::new();
-    if refs.contains(&"refs/heads") {
-        tips.extend(head_commit(&git).await.ok());
-    }
+    let found = git
+        .text(&[
+            "for-each-ref",
+            "--sort=-committerdate",
+            &count,
+            "--format=%(objectname)",
+            "refs/heads",
+            "refs/remotes",
+        ])
+        .await?;
+    let mut tips: Vec<String> = head_commit(&git).await.ok().into_iter().collect();
     for tip in found.lines() {
         if tips.len() < MAX_ADVERTISED_TIPS && !tips.iter().any(|known| known == tip) {
             tips.push(tip.to_string());
@@ -73,7 +63,6 @@ struct Captured {
     snapshot: Snapshot,
     base: String,
     fingerprint: String,
-    root: PathBuf,
 }
 
 async fn capture(source_root: &Path, advert: &DestinationAdvert) -> ContinuationResult<Captured> {
@@ -101,17 +90,17 @@ async fn capture(source_root: &Path, advert: &DestinationAdvert) -> Continuation
         snapshot,
         base,
         fingerprint,
-        root: layout.root,
     })
 }
 
-/// The best common ancestor of `head` and the advertised tips the source has.
-async fn common_base(git: &MoveGit, head: &str, tips: &[String]) -> ContinuationResult<String> {
+/// Those of `tips` that are commits in this repository.
+pub(super) async fn present_commits(
+    git: &MoveGit,
+    tips: impl Iterator<Item = &str>,
+) -> ContinuationResult<Vec<String>> {
     let valid =
-        |tip: &&String| matches!(tip.len(), 40 | 64) && tip.bytes().all(|b| b.is_ascii_hexdigit());
+        |tip: &&str| matches!(tip.len(), 40 | 64) && tip.bytes().all(|b| b.is_ascii_hexdigit());
     let stdin: Vec<u8> = tips
-        .iter()
-        .take(MAX_ADVERTISED_TIPS)
         .filter(valid)
         .flat_map(|tip| tip.bytes().chain(*b"\n"))
         .collect();
@@ -121,10 +110,16 @@ async fn common_base(git: &MoveGit, head: &str, tips: &[String]) -> Continuation
             Some(stdin),
         )
         .await?;
-    let present: Vec<String> = String::from_utf8_lossy(&checked)
+    Ok(String::from_utf8_lossy(&checked)
         .lines()
         .filter_map(|line| line.strip_suffix(" commit").map(str::to_string))
-        .collect();
+        .collect())
+}
+
+/// The best common ancestor of `head` and the advertised tips the source has.
+async fn common_base(git: &MoveGit, head: &str, tips: &[String]) -> ContinuationResult<String> {
+    let tips = tips.iter().take(MAX_ADVERTISED_TIPS).map(String::as_str);
+    let present = present_commits(git, tips).await?;
     if present.is_empty() {
         return Err(ContinuationError::NoCommonAncestor);
     }
@@ -191,7 +186,7 @@ async fn write_bundle(
         .await?;
     let exclude = format!("^{}", manifest.base);
     let create = ["bundle", "create", "-q", "-", BUNDLE_REF, &exclude];
-    git.piped(&create, BundleFile::temporary).await
+    git.piped(&create, None, BundleFile::temporary).await
 }
 
 async fn review(
@@ -202,12 +197,7 @@ async fn review(
     let git = &captured.staged;
     let snapshot = &captured.snapshot;
     let unstaged = changes(git, &snapshot.index_tree, &snapshot.worktree_tree).await?;
-    let new_files: Vec<&str> = unstaged
-        .iter()
-        .filter(|change| change.kind == ChangeKind::Added)
-        .map(|change| change.path.as_str())
-        .collect();
-    let secrets = secrets::find(&captured.root, &new_files).await?;
+    let secrets = secrets::find(git, &manifest.base, &manifest.worktree_commit).await?;
     Ok(ContinuationReview {
         branch: branch(&captured.git).await,
         commits: commits(git, &manifest.base, &snapshot.head).await?,
