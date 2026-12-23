@@ -9,6 +9,7 @@ import { useUniwind } from 'uniwind';
 import { Text } from '../../ui/text';
 import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
+import { ComputerStrip } from '../ComputerStrip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
@@ -19,6 +20,7 @@ import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
+import { useChatComputer } from '../../../hooks/useChatComputer';
 import { useChatStanding } from '../../../hooks/useChatStanding';
 import { useChatFind } from './useChatFind';
 import { ReadingBar } from '../../voice/ReadingBar';
@@ -90,6 +92,7 @@ function ChatDock({
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 }) {
   const { readOnly: stopped, ...standing } = useChatStanding(readOnly ? undefined : chat);
+  const computer = useChatComputer(chatId);
   return (
     <KeyboardDock>
       {search.searching && (
@@ -103,6 +106,7 @@ function ChatDock({
       )}
       {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
       <View style={search.searching ? styles.hidden : styles.dockBody}>
+        <ComputerStrip {...computer} />
         <ActiveTasksStrip chatId={chatId} />
         <ReadingBar chatId={chatId} />
         {!readOnly && !stopped && <AgentOutboxChip chatId={chatId} />}
@@ -111,7 +115,7 @@ function ChatDock({
         ) : stopped ? (
           <ReadOnlyChat chatId={chatId} note={stopped} />
         ) : (
-          <EmbeddedComposer chatId={chatId} chat={chat} {...standing} />
+          <EmbeddedComposer chatId={chatId} chat={chat} {...standing} onWrote={computer.dismiss} />
         )}
       </View>
     </KeyboardDock>

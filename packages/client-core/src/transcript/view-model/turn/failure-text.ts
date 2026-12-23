@@ -15,6 +15,7 @@ const NOUNS: Record<ToolKind, readonly [string, string]> = {
   list: ['listing', 'listings'],
   fetch: ['fetch', 'fetches'],
   'web-search': ['web search', 'web searches'],
+  computer: ['step', 'steps'],
   mcp: ['tool call', 'tool calls'],
   unknown: ['tool call', 'tool calls'],
   subagent: ['agent', 'agents'],

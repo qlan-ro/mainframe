@@ -14,6 +14,7 @@ import { createChatQueueApi } from '@qlan-ro/mainframe-client-core/api/chat-queu
 import { createToolImagesApi } from '@qlan-ro/mainframe-client-core/api/tool-images';
 import { createFilesApi } from '@qlan-ro/mainframe-client-core/api/files';
 import { createBackgroundTasksApi } from '@qlan-ro/mainframe-client-core/api/background-tasks';
+import { createComputerApi } from '@qlan-ro/mainframe-client-core/api/computer';
 import { createSessionTranscriptsApi } from '@qlan-ro/mainframe-client-core/api/session-transcripts';
 import { createMentionsApi } from '@qlan-ro/mainframe-client-core/api/mentions';
 import { createQuotaApi } from '@qlan-ro/mainframe-client-core/api/quota';
@@ -142,6 +143,10 @@ export const searchFiles = (projectId: string, query: string, limit = 20, chatId
 
 export const cancelDelegatedTask = (chatId: string, taskId: string) =>
   withDaemon((http, fetchChecked) => createBackgroundTasksApi(http, fetchChecked).cancelDelegatedTask(chatId, taskId));
+
+export const getComputerState = (chatId: string) => withDaemon((http) => createComputerApi(http).state(chatId));
+
+export const stopComputer = (chatId: string) => withDaemon((http) => createComputerApi(http).stop(chatId));
 
 export const resolveSessionTranscripts = (chatIds: string[]) =>
   withDaemon((http) => createSessionTranscriptsApi(http).resolveSessionTranscripts(0, chatIds));

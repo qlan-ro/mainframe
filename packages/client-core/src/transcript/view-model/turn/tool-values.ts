@@ -1,6 +1,5 @@
 /** A tool call's own words: its target, where it ran and what came back. Pure. */
 import {
-  isComputerRowTool,
   parseArtifactCreateResult,
   parseHtmlPreviewRef,
   parseMoveProposeResult,
@@ -157,13 +156,6 @@ export const argText = (part: ToolPart, key: string): string => text(record(part
 export function describedWords(part: ToolPart): { verb: string; target: string } | undefined {
   const [first = '', ...rest] = argText(part, 'description').trim().split(/\s+/);
   return first ? { verb: first, target: rest.join(' ') } : undefined;
-}
-
-/** "Pressed Save in Notes": the one line the daemon keeps of a look or an action in a Mac app is its row. */
-export function computerWords(part: ToolPart): { verb: string; target: string } | undefined {
-  if (!isComputerRowTool(part.toolName) || part.isError || part.result === undefined) return undefined;
-  const [verb = '', ...rest] = resolveResultText(part.result).text.trim().split(' ');
-  return verb ? { verb, target: rest.join(' ') } : undefined;
 }
 
 /** The preview an `html_render` call published: a reference in its own result, and none for a failed call. */

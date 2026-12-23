@@ -1,0 +1,86 @@
+/** The Mac app a chat uses or asks for, first in the strip above the composer and never folded away. */
+import { MousePointerClick } from 'lucide-react';
+import type { ComputerMode } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useChatComputer, type ChatComputer } from '@/features/computer-use/use-computer';
+import { LOCAL_WORKER } from '@/features/projects/placement/placement-store';
+import { useActiveWorkerId, workerLabel } from '@/features/projects/placement/worker-client';
+import { useChatExtrasSelector } from '../../runtime/chat-extras';
+import { RowStatus, StopAction } from './ActivityRow';
+import { STRIP_ACTION, STRIP_COLUMNS, STRIP_ROW, TOP_STRIP } from './strip-chrome';
+
+const MODES: Record<ComputerMode, string> = { seeOnly: 'see only', seeAndControl: 'see and control' };
+
+function useScreen(): string {
+  const worker = useActiveWorkerId();
+  return worker === LOCAL_WORKER ? 'this Mac’s screen' : `${workerLabel(worker)}’s screen`;
+}
+
+export function ComputerRow({ chatId, computer }: { chatId: string; computer: ChatComputer }) {
+  const { notice, stop, dismiss } = computer;
+  const screen = useScreen();
+  if (!notice) return null;
+  const ended = notice.kind === 'ended';
+  const text = ended ? notice.text : notice.kind === 'active' ? `Using ${notice.app}` : `Approve an app on ${screen}`;
+  return (
+    <div
+      role="listitem"
+      data-testid="composer-computer"
+      data-state={notice.kind}
+      data-needs-you={notice.kind === 'waiting' || undefined}
+      className={cn(STRIP_ROW, 'sticky top-0 z-10 col-span-full grid grid-cols-subgrid rounded-none bg-card')}
+    >
+      <MousePointerClick aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span
+        role="status"
+        className={cn(
+          'min-w-0',
+          notice.kind === 'active' ? 'truncate' : 'py-1 text-balance wrap-anywhere',
+          !ended && 'text-foreground',
+        )}
+      >
+        {text}
+      </span>
+      {ended ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          data-testid="composer-computer-dismiss"
+          onClick={dismiss}
+          className={cn(STRIP_ACTION, 'col-span-2 justify-self-end text-ink-secondary')}
+        >
+          Dismiss
+        </Button>
+      ) : (
+        <>
+          <StopAction
+            title="Computer Use"
+            request={stop}
+            work={JSON.stringify([getActiveDaemon().id, chatId, 'computer'])}
+            testId="composer-computer-stop"
+          />
+          <RowStatus needsYou={notice.kind === 'waiting'}>
+            {notice.kind === 'waiting' ? 'needs you' : MODES[notice.mode]}
+          </RowStatus>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A side chat has no other ongoing work to show, but its app can still be stopped. */
+export function ComputerStrip() {
+  const chatId = useChatExtrasSelector((extras) => extras?.state.chatId);
+  const computer = useChatComputer(chatId);
+  if (!chatId || !computer.notice) return null;
+  return (
+    <div className={TOP_STRIP} data-testid="composer-computer-strip">
+      <div role="list" aria-label="Computer Use" className={cn(STRIP_COLUMNS, 'flex-1')}>
+        <ComputerRow chatId={chatId} computer={computer} />
+      </div>
+    </div>
+  );
+}

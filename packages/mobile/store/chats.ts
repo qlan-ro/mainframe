@@ -36,6 +36,7 @@ const LIVE_SNAPSHOT_FIELDS = [
   'agentOutbox',
   'delegatedWaiting',
   'decisionWaiting',
+  'computerWaiting',
   'effectivePermissionMode',
   'sessionEffort',
   'missingDirectoryPath',

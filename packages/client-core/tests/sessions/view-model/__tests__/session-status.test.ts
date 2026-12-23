@@ -35,7 +35,7 @@ describe('sessionStatus', () => {
     expect(sessionStatus(custom({ displayStatus: 'waiting', hasPending: true }))).toBe('needs-you');
   });
 
-  it.each(['sideChatWaiting', 'delegatedWaiting'] as const)('%s outranks a running turn', (flag) => {
+  it.each(['sideChatWaiting', 'delegatedWaiting', 'computerWaiting'] as const)('%s outranks a running turn', (flag) => {
     expect(sessionStatus(custom({ displayStatus: 'working', [flag]: true }))).toBe('needs-you');
   });
 

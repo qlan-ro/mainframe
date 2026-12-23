@@ -14,6 +14,7 @@ import { useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { activeSessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { useChatComputer } from '@/features/computer-use/use-computer';
 import { closeChatTab, useChatTabInFront } from '@/features/workspace-chat/conversation-tabs';
 import { useOpenSideChat } from './use-open-side-chat';
 import { openSideChatTab } from './use-side-chat-tab';
@@ -44,7 +45,8 @@ export function SideChatToggle() {
   const controller = useSideChatController(sideChatId);
   const state = useOptionalControllerState(controller);
   const isRunning = state != null && isRunningFromState(state);
-  const isWaiting = state != null && hasPendingGate(state);
+  const computer = useChatComputer(sideChatId ?? undefined);
+  const isWaiting = (state != null && hasPendingGate(state)) || computer.notice?.kind === 'waiting';
 
   if (parentChatId == null || itemStatus !== 'regular') return null;
 
