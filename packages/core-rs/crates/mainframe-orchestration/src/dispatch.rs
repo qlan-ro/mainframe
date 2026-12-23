@@ -97,28 +97,9 @@ impl OrchestrationService {
         )
     }
 
-    /// A shared bot's members see only its own conversation, so nobody could
-    /// answer what an agent it starts asks.
-    async fn refuse_agents_for_shared_bot(
-        &self,
-        ctx: &CallCtx,
-        tool: Tool,
-    ) -> Result<(), ToolError> {
-        if !tool.starts_agent() {
-            return Ok(());
-        }
-        let bot = self.move_requests.bot_kind(&ctx.caller.chat_id).await?;
-        if bot == Some(BotKind::Shared) {
-            return Err(ToolError::invalid(
-                "A shared bot can’t start other agents. Do the work in this conversation.",
-            ));
-        }
-        Ok(())
-    }
-
     async fn run_tool(&self, ctx: &CallCtx, tool: Tool, args: Value) -> Result<Value, ToolError> {
         let started = Instant::now();
-        let outcome = match self.refuse_agents_for_shared_bot(ctx, tool).await {
+        let outcome = match self.refuse_shared_bot_caller(ctx, tool).await {
             Ok(()) => tool.run(self, ctx, args).await,
             Err(refused) => Err(refused),
         };

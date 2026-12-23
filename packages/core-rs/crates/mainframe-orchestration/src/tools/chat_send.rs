@@ -22,7 +22,8 @@ pub(super) fn definition() -> ToolDef {
         description: "Send a message to another chat. auto (default) starts a turn when the chat \
             is idle and otherwise holds the message until its current turn ends. queue always \
             waits for the turn to end. steer folds the message into the running turn at the \
-            next tool boundary. The target's permission mode may not exceed the caller's.",
+            next tool boundary. The target's permission mode may not exceed the caller's. \
+            A bot's conversation takes no messages from agents.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to send to."),
@@ -116,7 +117,8 @@ pub(super) async fn run(
 /// own lineage — `OrchestrationService::in_scope`), be agent-addressable,
 /// and still be live. Side, temporary, and automation chats exist but are
 /// not sendable (`chat_not_sendable`, not `chat_not_found`: the spec's send
-/// table names these explicitly). An out-of-scope chat, like an unknown id,
+/// table names these explicitly), and neither is a bot's conversation, which
+/// only its people and approved handoffs may drive. An out-of-scope chat, like an unknown id,
 /// reads as not found, so a caller cannot learn it exists.
 async fn sendable_target(
     svc: &OrchestrationService,
@@ -137,6 +139,7 @@ async fn sendable_target(
     } else if matches!(target.status, ChatStatus::Ended | ChatStatus::Archived) {
         "The chat has ended or is archived."
     } else {
+        svc.refuse_bot_target(&target.id).await?;
         return Ok(target);
     };
     Err(ToolError::new(ErrorCode::ChatNotSendable, refusal))

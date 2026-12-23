@@ -6,6 +6,9 @@ use mainframe_types::chat_patch::ChatPatch;
 
 use super::*;
 
+#[path = "project_bot_agent_access_tests.rs"]
+mod agent_access;
+
 impl Bots {
     async fn delegate(&self, previous: &str, next: &str) -> (StatusCode, Value) {
         let route = format!("PUT {}/delegation", self.base);
@@ -43,14 +46,8 @@ impl Bots {
 
     async fn mcp(&self, token: &str, method: &str, params: Value) -> Value {
         let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
-        let request = self.client.request("POST /mcp");
-        let response = request
-            .header("Authorization", format!("Bearer {token}"))
-            .header("Content-Type", "application/json")
-            .body(body.to_string())
-            .send()
-            .await
-            .unwrap();
+        let request = self.client.request("POST /mcp").bearer_auth(token);
+        let response = request.json(&body).send().await.unwrap();
         response.json::<Value>().await.unwrap()["result"].take()
     }
 
