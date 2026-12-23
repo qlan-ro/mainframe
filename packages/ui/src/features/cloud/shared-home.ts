@@ -21,7 +21,7 @@ export interface HomeArrival {
 function ownWorker(account: Account, project: CloudProject) {
   const preferred = defaultWorkerOf(usePlacement.getState());
   const homes = linkedSeats(account)
-    .filter((s) => s.membershipId === project.membershipId && !isWorkspace(s.workerId) && isPaired(s.workerId))
+    .filter((s) => s.projectId === project.id && !isWorkspace(s.workerId) && isPaired(s.workerId))
     .map((s) => s.workerId);
   return homes.includes(preferred) ? preferred : (homes[0] ?? preferred);
 }
@@ -38,6 +38,13 @@ async function leaveOtherProject(account: Account, project: CloudProject, to: Ho
     throw new Error(`Couldn’t switch to ${api.label}.`);
 }
 
+/** The current home first, then the ones from before this person left and joined again. */
+function knownHomes(account: Account, project: CloudProject, workerId: string) {
+  const seats = linkedSeats(account).filter((s) => s.projectId === project.id && s.workerId === workerId);
+  const current = boundProject(account, project);
+  return [...(current ? [current] : []), ...seats.map((s) => s.localId)];
+}
+
 const opening = new Map<string, Promise<string>>();
 async function ensurePrivateHome(account: Account, project: CloudProject, port: number) {
   const worker = getActiveDaemon().id;
@@ -49,13 +56,17 @@ async function ensurePrivateHome(account: Account, project: CloudProject, port: 
   const live = await account.api.project(project.id);
   check();
   if (live.membershipId !== project.membershipId) throw new Error('Project access changed. Open it again from Home.');
-  const id = boundProject(account, project);
-  if (id) {
+  const known = knownHomes(account, project, worker);
+  if (known.length) {
     if (!useProjectsStore.getState().listed) await reloadProjects(port);
     check();
     const { listed, projects } = useProjectsStore.getState();
     if (!listed) throw new Error('Couldn’t load projects on this worker.');
-    if (projects.some((p) => p.id === id)) return id;
+    const id = known.find((home) => projects.some((p) => p.id === home));
+    if (id) {
+      bindLocalProject(account, project, id);
+      return id;
+    }
   }
   const local = await createNamedProject(port, live.name, []);
   check();
