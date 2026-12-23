@@ -4,6 +4,7 @@ import {
   createCloudApi,
   type CloudApi,
   type CloudProfile,
+  type CloudRequest,
   type CloudTransport,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudAuthApi } from '@qlan-ro/mainframe-client-core/api/cloud-auth';
@@ -107,15 +108,34 @@ export function followOtherWindows() {
   return () => window.removeEventListener('storage', changed);
 }
 
+/** Whatever waits for a read, such as a message about to be sent, is told within seconds that Cloud doesn't answer. */
+const READ_WAIT_MS = 5000;
+
+const limited = (signal: AbortSignal, { method, timeoutMs = READ_WAIT_MS }: CloudRequest) =>
+  method === 'GET' ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : signal;
+
+/** Stops waiting, not the work: a session renewal has to finish once it began. */
+const until = <T>(signal: AbortSignal, work: Promise<T>) =>
+  Promise.race([
+    work,
+    new Promise<never>((_, reject) => {
+      const stop = () => reject(signal.reason);
+      if (signal.aborted) stop();
+      else signal.addEventListener('abort', stop, { once: true });
+    }),
+  ]);
+
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
-  return async ({ method, path, body }) => {
+  return async (request) => {
+    const { method, path, body } = request;
     const releasing = method === 'POST' && path.endsWith('/access/release');
     if (!releasing) signal.throwIfAborted();
     const url = new URL(path, origin);
     if (url.origin !== origin || !url.pathname.startsWith('/v1/')) throw new Error('Invalid Cloud request.');
+    const limit = releasing ? AbortSignal.timeout(4000) : limited(signal, request);
     const response = await fetch(url.href, {
       method,
-      signal: releasing ? AbortSignal.timeout(4000) : signal,
+      signal: limit,
       keepalive: releasing,
       redirect: 'error',
       credentials: 'omit',
@@ -127,7 +147,10 @@ function transport(origin: string, signal: AbortSignal, token?: string): CloudTr
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-    const result: unknown = await response.json().catch(() => null);
+    const result: unknown = await response.json().catch(() => {
+      limit.throwIfAborted();
+      return null;
+    });
     signal.throwIfAborted();
     return { status: response.status, body: result };
   };
@@ -142,10 +165,11 @@ function openAccount(origin: string, stored: StoredSession, controller: AbortCon
     throw error;
   };
   const authorized: CloudTransport = async (request) => {
-    const token = await session.token().catch(refused);
-    const answer = await transport(origin, signal, token)(request);
+    const limit = limited(signal, request);
+    const token = await until(limit, session.token().catch(refused));
+    const answer = await transport(origin, limit, token)(request);
     if (answer.status !== 401) return answer;
-    return transport(origin, signal, await session.renew(token).catch(refused))(request);
+    return transport(origin, limit, await until(limit, session.renew(token).catch(refused)))(request);
   };
   forgetOtherAccounts(stored.profile.id);
   claimNotes(stored.profile.id);

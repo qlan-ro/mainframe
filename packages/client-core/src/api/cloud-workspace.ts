@@ -17,7 +17,7 @@ export type CloudWorkspaceUpdate = {
   revision: string;
   noticesCursor: number;
   /** Per project ID. One changes with the project's members, shares, artifacts, reviews, bots or hand-offs. */
-  projectRevisions?: Record<string, string>;
+  projectRevisions: Record<string, string>;
 } & ({ unchanged: true } | (CloudWorkspace & { unchanged?: never; notices: CloudNotice[] }));
 
 function workspacePath({ revision, since }: CloudWorkspaceKnown) {

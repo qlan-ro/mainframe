@@ -1,10 +1,13 @@
 import type { Device, Peer } from './cloud-relay';
 import { invitations } from './cloud-invitations';
 import { createCloudWorkspaceApi } from './cloud-workspace';
+import { cloudId } from './cloud-path';
 export interface CloudRequest {
   path: string;
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** How long a read may take when that is more than the transport's default. */
+  timeoutMs?: number;
 }
 export type CloudTransport = (request: CloudRequest) => Promise<{ status: number; body: unknown }>;
 export type CloudProfile = { id: string; name: string };
@@ -58,20 +61,26 @@ export class CloudError extends Error {
   }
 }
 
-function key(id: string) {
-  if (!id || id === '.' || id === '..') throw new Error('Missing or invalid Cloud ID.');
-  return encodeURIComponent(id);
-}
 function project(id: string) {
-  return `/v1/projects/${key(id)}`;
+  return `/v1/projects/${cloudId(id)}`;
 }
 function issue(id: string, item: string) {
-  return `${project(id)}/issues/${key(item)}`;
+  return `${project(id)}/issues/${cloudId(item)}`;
 }
 
 export function cloudRequester(transport: CloudTransport) {
-  return async function request<T>(path: string, method: CloudRequest['method'] = 'GET', body?: unknown) {
-    const res = await transport({ path, method, ...(body === undefined ? {} : { body }) });
+  return async function request<T>(
+    path: string,
+    method: CloudRequest['method'] = 'GET',
+    body?: unknown,
+    timeoutMs?: number,
+  ) {
+    const res = await transport({
+      path,
+      method,
+      ...(body === undefined ? {} : { body }),
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    });
     const result = res.body;
     if (!result || typeof result !== 'object')
       throw new CloudError(res.status, 'invalid_response', 'Couldn’t read the Cloud response.');
@@ -99,7 +108,7 @@ export function createCloudApi(transport: CloudTransport, device?: Device) {
     members: (id: string) => request<CloudMember[]>(`${project(id)}/members`),
     transfer: (id: string, membershipId: string) =>
       request<CloudProject>(`${project(id)}/transfer`, 'POST', { membershipId }),
-    remove: (id: string, member: string) => request<null>(`${project(id)}/members/${key(member)}`, 'DELETE'),
+    remove: (id: string, member: string) => request<null>(`${project(id)}/members/${cloudId(member)}`, 'DELETE'),
     pending: (id: string) => request<CloudInvitation[]>(`${project(id)}/invitations`),
     issues: (id: string) => request<CloudIssue[]>(`${project(id)}/issues`),
     issue: (id: string, item: string) => request<CloudIssue>(issue(id, item)),

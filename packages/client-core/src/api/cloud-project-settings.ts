@@ -1,4 +1,5 @@
 import { cloudRequester, type CloudTransport } from './cloud';
+import { cloudId } from './cloud-path';
 
 export type CloudProjectSettings = {
   /** Whether members may use live voice with the project's shared bots. Off until the owner allows it. */
@@ -7,8 +8,7 @@ export type CloudProjectSettings = {
 };
 
 function path(projectId: string) {
-  if (!projectId || projectId === '.' || projectId === '..') throw new Error('Missing or invalid Cloud ID.');
-  return `/v1/projects/${encodeURIComponent(projectId)}/settings`;
+  return `/v1/projects/${cloudId(projectId)}/settings`;
 }
 
 export function createCloudProjectSettingsApi(transport: CloudTransport, projectId: string) {

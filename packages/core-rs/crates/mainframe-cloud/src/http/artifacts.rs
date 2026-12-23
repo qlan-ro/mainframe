@@ -19,7 +19,6 @@ pub(super) fn routes() -> Router<CloudStore> {
                 .layer(DefaultBodyLimit::max(16 * 1024 * 1024)),
         )
         .route("/artifacts/reviews", get(reviews))
-        .route("/artifacts/linked/{issue}", get(linked))
         .route("/artifacts/{artifact}", get(latest).patch(update))
         .route("/artifacts/{artifact}/versions", get(history))
         .nest("/artifacts/{artifact}/versions/{version}", version_routes())
@@ -113,17 +112,6 @@ async fn history(
 ) -> ApiResult<Vec<Version>> {
     project(store, caller, id, move |tx, access| {
         versions::history(tx, access, &artifact)
-    })
-    .await
-}
-
-async fn linked(
-    State(store): State<CloudStore>,
-    caller: Caller,
-    Path((id, issue)): Path<(String, String)>,
-) -> ApiResult<Vec<Version>> {
-    project(store, caller, id, move |tx, access| {
-        versions::linked(tx, access, &issue)
     })
     .await
 }
