@@ -152,7 +152,14 @@ export function CreateProjectDialog({ close }: { close: () => void }) {
   const project = useCreateProject(close);
   return (
     <Dialog open onOpenChange={(open) => !open && !project.busy && close()}>
-      <DialogContent className="sm:max-w-md" showCloseButton={!project.busy}>
+      <DialogContent
+        className="sm:max-w-md"
+        showCloseButton={!project.busy}
+        onEscapeKeyDown={(event) => {
+          // The folder picker opening on top takes a moment to claim the key.
+          if (useDirectoryPicker.getState().pending) event.preventDefault();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Add project</DialogTitle>
           <DialogDescription>
