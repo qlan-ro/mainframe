@@ -1,6 +1,7 @@
 import type { PromptSubmission } from '../controller/acp-prompt-submissions';
 import type { ChatThreadState } from '../controller/chat-thread-state';
 import { NotSentError } from '../not-sent-error';
+import { parseAgentText } from '../transcript/markers/agent-message';
 import { messageMeta, type TranscriptMessageLike } from '../transcript/view-model/transcript-message';
 import type { SendResult, TargetEvent, VoiceReply, VoiceTarget } from './ports';
 
@@ -49,15 +50,22 @@ function repliesIn(message: TranscriptMessageLike, at: { sentKey: string; last: 
   });
 }
 
+/** Whether Mainframe wrote this user message, such as a delegated task's result, and no person did. */
+function isInjected({ content }: TranscriptMessageLike): boolean {
+  const text =
+    typeof content === 'string' ? content : content.map((part) => (part.type === 'text' ? part.text : '')).join('');
+  return parseAgentText(text) !== null;
+}
+
 /** `keys` maps the id of each message voice sent to its key. What came before the first of them is not voice's. */
 export function voiceReplies({ messages, running }: VoiceChatState, keys: ReadonlyMap<string, string>) {
   const replies: VoiceReply[] = [];
   let sentKey: string | undefined;
   let steps = 0;
   messages.forEach((message, index) => {
-    const own = message.role === 'user' && message.id !== undefined ? keys.get(message.id) : undefined;
-    if (own !== undefined) {
-      sentKey = own;
+    if (message.role === 'user' && !isInjected(message)) {
+      // A message typed in between is not voice's, and neither is its answer.
+      sentKey = message.id === undefined ? undefined : keys.get(message.id);
       steps = 0;
     }
     if (sentKey === undefined || message.role !== 'assistant') return;
