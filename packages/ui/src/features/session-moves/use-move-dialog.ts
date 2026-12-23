@@ -16,8 +16,13 @@ export type MoveStep =
   | { kind: 'moving'; plan: MovePlan; phase: MovePhase | 'check' }
   | { kind: 'done'; outcome: Exclude<MoveOutcome, { kind: 'moved' | 'cancelled' }>; plan: MovePlan };
 
-/** `clone` names the project to add in `folder` on the worker first, in place of one it has. */
-export type MoveChoice = { adapterId: string } & ({ projectId: string } | { clone: string; folder: string });
+/**
+ * `clone` names the project to add in `folder` on the worker first, in place of one it has. `into` is the
+ * worker's own copy of a shared project, when that has no folder yet.
+ */
+export type MoveChoice = { adapterId: string } & (
+  { projectId: string } | { clone: string; folder: string; into?: string }
+);
 
 async function remoteUrl(chatId: string, name: string) {
   const { remote, reason } = await sourceMoves().remote(chatId);
@@ -32,7 +37,7 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
   // Ends before the connection below closes, so a running clone can still be cancelled.
   const life = useLifetime();
   const { clone, progress } = useClone();
-  const { client, connect } = useWorkerConnection(setError);
+  const { client, connect, failed } = useWorkerConnection(() => setError(undefined));
   const [sourceId] = useState(() => getActiveDaemon().id);
   const { confirm, open, recheck, stop } = useMoveRun({ request, sourceId, client, setStep, setError, onClose });
 
@@ -47,7 +52,12 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
           ? choice.projectId
           : await clone(
               client.moves,
-              { url: await remoteUrl(chatId, choice.clone), folder: choice.folder, name: choice.clone },
+              {
+                url: await remoteUrl(chatId, choice.clone),
+                folder: choice.folder,
+                name: choice.clone,
+                projectId: choice.into,
+              },
               life.signal(),
             );
       const nextStep = suggestion?.nextStep ?? undefined;
@@ -66,5 +76,5 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
   }
 
   const back = () => setStep({ kind: 'choose' });
-  return { step, error, client, cloning: progress, connect, review, confirm, cancel, open, recheck, back };
+  return { step, error, client, failed, cloning: progress, connect, review, confirm, cancel, open, recheck, back };
 }

@@ -124,6 +124,8 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
     projectDeleted: false,
     workers: [] as { id: string; workspaceId: string }[],
     online,
+    /** The source worker polls, but hasn't since the offer was accepted. */
+    unbound: false,
     waiting: [] as Grant[],
     refuseCreate: false,
     loseComplete: false,
@@ -136,7 +138,8 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
     if (path.endsWith('/source') && method === 'GET') return { status: 200, body: { data: { online: state.online } } };
     if (path.endsWith('/source')) return { status: 200, body: { data: state.waiting.splice(0) } };
     if (offer.status !== 'accepted') return revoked({ code: 'handoff_decided', error: 'It was withdrawn.' });
-    if (!state.online) return revoked({ code: 'source_offline', error: 'The other worker is offline.' });
+    if (!state.online || state.unbound)
+      return revoked({ code: 'source_offline', error: 'The other worker is offline.' });
     return { status: 200, body: { data: grantOf(offer, (body as { publicKey: string }).publicKey) } };
   }
 
