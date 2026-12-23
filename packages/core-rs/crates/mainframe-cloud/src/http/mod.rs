@@ -5,8 +5,8 @@ mod handoffs;
 mod issues;
 mod knowledge;
 mod membership;
+mod relay;
 mod shares;
-mod signals;
 mod source;
 mod templates;
 mod worker_access;
@@ -101,18 +101,13 @@ fn worker_callback(store: CloudStore) -> Router {
     worker_access::callback()
         .merge(bots::callback())
         .merge(source::callback())
+        .route("/v1/relay", get(crate::relay::socket::upgrade))
         .with_state(store)
 }
 
 /// Apply the identity middleware to the first router only.
 pub fn service_routes(store: CloudStore) -> (Router, Router) {
-    let signals = axum::Extension(std::sync::Arc::new(
-        crate::shares::signals::Signals::default(),
-    ));
-    (
-        routes().with_state(store.clone()).layer(signals.clone()),
-        worker_callback(store).layer(signals),
-    )
+    (routes().with_state(store.clone()), worker_callback(store))
 }
 
 pub fn router(store: CloudStore) -> Router {
@@ -122,7 +117,7 @@ pub fn router(store: CloudStore) -> Router {
 
 fn share_routes() -> Router<CloudStore> {
     Router::new()
-        .merge(signals::routes())
+        .merge(relay::routes())
         .route("/shares/{share_id}/source", post(source::issue))
         .route("/shares", get(shares::list).post(shares::create))
         .route(

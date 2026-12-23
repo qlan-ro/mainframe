@@ -29,7 +29,7 @@ function key(id: string) {
 export function createCloudHandoffsApi(transport: CloudTransport, projectId: string) {
   const request = cloudRequester(transport);
   const base = `/v1/projects/${key(projectId)}/handoffs`;
-  const decide = (id: string, action: 'accept' | 'decline' | 'withdraw') =>
+  const decide = (id: string, action: 'accept' | 'decline' | 'withdraw' | 'complete') =>
     request<CloudHandoffOffer>(`${base}/${key(id)}/${action}`, 'POST');
   return {
     list: () => request<CloudHandoffOffer[]>(base),
@@ -37,7 +37,10 @@ export function createCloudHandoffsApi(transport: CloudTransport, projectId: str
       request<CloudHandoffOffer>(base, 'POST', { sourceId, recipientId, title, requestId }),
     accept: (id: string) => decide(id, 'accept'),
     decline: (id: string) => decide(id, 'decline'),
+    /** The owner may take back a pending or an accepted offer. A running transfer stops. */
     withdraw: (id: string) => decide(id, 'withdraw'),
+    /** The recipient confirms the move. Call it before the imported chat becomes usable: a 409 means it was withdrawn. */
+    complete: (id: string) => decide(id, 'complete'),
   };
 }
 

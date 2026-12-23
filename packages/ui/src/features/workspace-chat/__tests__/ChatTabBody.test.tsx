@@ -56,6 +56,11 @@ vi.mock('@/features/chat/thread/ChatThread', async () => {
     },
   };
 });
+vi.mock('@/features/projects/consults/ConsultScope', () => ({
+  ConsultScope: ({ conversation, children }: { conversation: string; children: React.ReactNode }) => (
+    <div data-testid={`consults-${conversation}`}>{children}</div>
+  ),
+}));
 vi.mock('@/features/chat/thread/ChatHeaderParentLink', () => ({
   ChatHeaderParentLink: () => <span>Forked from Main</span>,
 }));
@@ -111,6 +116,7 @@ it('is the whole chat of a fork: its live title, its parent, its own draft and f
   expect(screen.getByTestId('workspace-chat-header-kid')).toHaveTextContent('Race reviewForked from Main');
   expect(screen.getByTestId('keeper-__LOCALID_1')).toBeInTheDocument();
   expect(screen.getByTestId('side-toggle')).toBeInTheDocument();
+  expect(screen.getByTestId('consults-kid')).toContainElement(screen.getByTestId('thread'));
   fireEvent.click(screen.getByTestId('thread'));
   stop();
   expect(paths).toEqual(['/wt/kid/src/a.ts']);

@@ -26,7 +26,7 @@ import {
 import { Hint } from '@/components/ui/hint';
 import type { ForkAvailability } from './view-model/fork-availability';
 
-import { ShareBranchItem } from '../branch-view/ShareBranch';
+import { ShareBranchItem } from '../branch-view';
 import { MoveSessionItem, type MoveRequest } from '../session-moves/MoveDialog';
 
 interface SessionContextMenuProps {

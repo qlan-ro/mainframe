@@ -1,6 +1,6 @@
 import { isRunningFromState, useChatExtrasSelector } from '../chat/runtime/chat-extras';
 import { inProjectWorkspace } from '@/lib/daemon/workspace';
-import { BranchList } from '../branch-view/BranchList';
+import { BranchList } from '../branch-view';
 import { useSharedWork } from '../cloud/workspace';
 import { InstructionNotice } from '../cloud/TeamInstructions';
 import { useProjectKnowledge } from '../cloud/project-knowledge';

@@ -83,7 +83,7 @@ export function InviteDialog(props: InviteDialogProps) {
         <DialogHeader>
           <DialogTitle>Invite to {target?.name ?? local.name}</DialogTitle>
           <DialogDescription>
-            {link ? 'Send this link to one person.' : 'Check what the person can see once they join.'}
+            {link ? 'Send this link directly to one person.' : 'Check what the person can see once they join.'}
           </DialogDescription>
         </DialogHeader>
         {link ? <LinkReady link={link} /> : <InviteAccess project={target ?? local} first={!target} />}

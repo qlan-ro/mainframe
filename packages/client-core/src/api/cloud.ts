@@ -1,3 +1,5 @@
+import type { Device, Peer } from './cloud-relay';
+import { invitations } from './cloud-invitations';
 export interface CloudRequest {
   path: string;
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -21,6 +23,7 @@ export type CloudInvitation = {
   projectId: string;
   projectName: string;
   inviterName: string;
+  inviter: Peer;
   expiresAt: string;
 };
 type IssueFields = {
@@ -78,9 +81,10 @@ export function cloudRequester(transport: CloudTransport) {
   };
 }
 
-export function createCloudApi(transport: CloudTransport) {
+export function createCloudApi(transport: CloudTransport, device?: Device) {
   const request = cloudRequester(transport);
   return {
+    ...invitations(request, device),
     workspace: () => request<CloudWorkspace>('/v1/workspace'),
     me: () => request<CloudProfile>('/v1/me'),
     projects: () => request<CloudProject[]>('/v1/projects'),
@@ -95,13 +99,7 @@ export function createCloudApi(transport: CloudTransport) {
     transfer: (id: string, membershipId: string) =>
       request<CloudProject>(`${project(id)}/transfer`, 'POST', { membershipId }),
     remove: (id: string, member: string) => request<null>(`${project(id)}/members/${key(member)}`, 'DELETE'),
-    previewInvitation: (link: string) => request<CloudInvitation>('/v1/invitations/preview', 'POST', { link }),
     pending: (id: string) => request<CloudInvitation[]>(`${project(id)}/invitations`),
-    invite: (id: string) => request<CloudInvitation & { link: string }>(`${project(id)}/invitations`, 'POST', {}),
-    revoke: (id: string, invitation: string) =>
-      request<null>(`${project(id)}/invitations/${key(invitation)}`, 'DELETE'),
-    accept: (link: string) => request<CloudProject>('/v1/invitations/accept', 'POST', { link }),
-    decline: (link: string) => request<null>('/v1/invitations/decline', 'POST', { link }),
     issues: (id: string) => request<CloudIssue[]>(`${project(id)}/issues`),
     issue: (id: string, item: string) => request<CloudIssue>(issue(id, item)),
     createIssue: (id: string, body: NewIssue) => request<CloudIssue>(`${project(id)}/issues`, 'POST', body),

@@ -1,276 +1,273 @@
-mod source;
-mod validation;
-
+mod access;
+use tokio::sync::Notify;
+mod transfers;
+use super::{SHARES, SOURCE, grant};
+use crate::support::{Harness, NORTHWIND, Team, team};
 use axum::http::StatusCode;
-use serde_json::json;
+use mainframe_branch_channel::{Channel, Device, Error, Grant, Side, transcript::Snapshot};
+use serde_json::{Value, json};
+use std::sync::{Arc, Mutex};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::{TcpListener, TcpStream},
+    time::{Duration, timeout},
+};
 
-use super::{SHARES, grant};
-use crate::support::{Harness, NORTHWIND, Team, person, team, team_on};
-
-fn sdp(setup: &str) -> String {
-    let fingerprint = ["AB"; 32].join(":");
-    [
-        "v=0", "o=- 12345 2 IN IP4 127.0.0.1", "s=-", "t=0 0",
-        "a=group:BUNDLE 0", "a=extmap-allow-mixed", "a=msid-semantic: WMS",
-        "m=application 45678 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 192.0.2.1",
-        "a=candidate:100 1 udp 2122260223 192.0.2.1 45678 typ host generation 0 ufrag abcd network-cost 999",
-        "a=ice-ufrag:abcd", "a=ice-pwd:abcdefghijklmnopqrstuvwxyz", "a=ice-options:trickle",
-        &format!("a=fingerprint:sha-256 {fingerprint}"), &format!("a=setup:{setup}"),
-        "a=mid:0", "a=sctp-port:5000", "a=max-message-size:262144", "",
-    ].join("\r\n")
+struct Live {
+    h: Harness,
+    team: Team,
+    endpoint: String,
+    owner: Device,
+    viewer: Device,
+    base: String,
+    ticket: String,
+    ready: Arc<Notify>,
+    wire: Arc<Mutex<Vec<u8>>>,
 }
 
-async fn share(t: &Team) -> String {
-    let id = t.james.post(SHARES, grant()).await.str("id");
-    format!("{SHARES}/{id}/signals")
+async fn listener() -> TcpListener {
+    TcpListener::bind("127.0.0.1:0").await.unwrap()
 }
 
-async fn offer(t: &Team, base: &str) -> String {
-    t.olivia
-        .post(base, json!({"sdp":sdp("actpass")}))
-        .await
-        .str("connectionId")
+async fn tap(
+    ready: Arc<Notify>,
+    service: std::net::SocketAddr,
+    wire: Arc<Mutex<Vec<u8>>>,
+) -> String {
+    let proxy = listener().await;
+    let url = format!("http://{}", proxy.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut client, _)) = proxy.accept().await {
+            let wire = wire.clone();
+            let ready = ready.clone();
+            tokio::spawn(async move {
+                let mut cloud = TcpStream::connect(service).await.unwrap();
+                let (mut input, mut output) = cloud.split();
+                let (mut worker, mut viewer) = client.split();
+                let record = async {
+                    let mut buf = [0; 8192];
+                    let mut first = true;
+                    while let Ok(n) = input.read(&mut buf).await {
+                        if n == 0 {
+                            break;
+                        }
+                        if first {
+                            ready.notify_waiters();
+                            first = false;
+                        }
+                        if wire.lock().unwrap().len() < 8192 {
+                            wire.lock().unwrap().extend(&buf[..n]);
+                        }
+                        if viewer.write_all(&buf[..n]).await.is_err() {
+                            break;
+                        }
+                    }
+                };
+                tokio::select! {_=record=>{},_=tokio::io::copy(&mut worker,&mut output)=>{}}
+            });
+        }
+    });
+    url
 }
 
-#[tokio::test]
-async fn the_author_answers_once_and_the_viewer_can_end_the_link() {
-    let h = Harness::new();
-    let t = team(&h).await;
-    let base = share(&t).await;
-    let id = offer(&t, &base).await;
-    let link = format!("{base}/{id}");
-    let viewer = &t.olivia_membership;
-    assert_eq!(
-        t.james.list(&base).await,
-        [json!({
-            "connectionId":id, "viewerMembershipId":viewer, "sdp":sdp("actpass")
-        })]
-    );
-    assert_eq!(
-        t.olivia.get(&link).await.data(),
-        &json!({
-            "viewerMembershipId":viewer, "answer":null
-        })
-    );
-    let body = json!({"sdp":sdp("active")});
-    assert_eq!(t.james.put(&link, body.clone()).await.data(), &json!(null));
-    t.james
-        .put(&link, body)
-        .await
-        .fails(StatusCode::CONFLICT, "already_answered");
-    assert!(t.james.list(&base).await.is_empty());
-    for peer in [&t.olivia, &t.james] {
-        assert_eq!(
-            peer.get(&link).await.data(),
-            &json!({
-                "viewerMembershipId":viewer, "answer":sdp("active")
-            })
-        );
-    }
-    t.olivia.delete(&link).await.data();
-    t.james
-        .get(&link)
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-}
-
-async fn answered(t: &Team, base: &str) -> String {
-    let link = format!("{base}/{}", offer(t, base).await);
-    t.james
-        .put(&link, json!({"sdp":sdp("active")}))
-        .await
-        .data();
-    link
-}
-
-#[tokio::test]
-async fn even_another_authorized_viewer_cannot_use_the_connection() {
-    let h = Harness::new();
-    let app = h.anonymous();
-    let t = team_on(&app).await;
-    let sam = app.with_member(&person("Sam"));
-    sam.accept(&t.james.invite().await).await.data();
-    let base = share(&t).await;
-    let input = json!({"sdp":sdp("actpass")});
-    app.post(&base, input.clone())
-        .await
-        .fails(StatusCode::UNAUTHORIZED, "unauthenticated");
-    t.james
-        .post(&base, input)
-        .await
-        .fails(StatusCode::NOT_FOUND, "share_not_found");
-    let link = format!("{base}/{}", offer(&t, &base).await);
-    t.olivia
-        .get(&base)
-        .await
-        .fails(StatusCode::NOT_FOUND, "share_not_found");
-    t.olivia
-        .put(&link, json!({"sdp":sdp("active")}))
-        .await
-        .fails(StatusCode::NOT_FOUND, "share_not_found");
-    t.james
-        .put(&link, json!({"sdp":sdp("active")}))
-        .await
-        .data();
-    sam.get(&link)
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-    sam.delete(&link)
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-    t.james.delete(&link).await.data();
-    t.olivia
-        .get(&link)
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-}
-
-#[tokio::test]
-async fn leaving_and_rejoining_the_whole_project_requires_a_new_offer() {
-    let h = Harness::new();
-    let t = team(&h).await;
-    let base = share(&t).await;
-    let link = answered(&t, &base).await;
-    let pending = format!("{base}/{}", offer(&t, &base).await);
-    t.james
-        .delete(&format!("{NORTHWIND}/members/{}", t.olivia_membership))
-        .await
-        .data();
-    assert!(t.james.list(&base).await.is_empty());
-    t.olivia.accept(&t.james.invite().await).await.data();
-    t.james
-        .put(&pending, json!({"sdp":sdp("active")}))
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-    for peer in [&t.james, &t.olivia] {
-        peer.get(&link)
+impl Live {
+    async fn new() -> Self {
+        let h = Harness::new();
+        let team = team(&h).await;
+        let server = listener().await;
+        let address = server.local_addr().unwrap();
+        let app = mainframe_cloud::router(h.store.clone());
+        tokio::spawn(async move { axum::serve(server, app).await.unwrap() });
+        let owner = Device::load(&h.dir.path().join("owner")).await.unwrap();
+        let viewer = Device::load(&h.dir.path().join("viewer")).await.unwrap();
+        let id = team.james.post(SHARES, grant()).await.str("id");
+        let base = format!("{SHARES}/{id}");
+        let ticket = team
+            .james
+            .post(&format!("{base}/source"), json!({}))
             .await
-            .fails(StatusCode::NOT_FOUND, "connection_not_found");
+            .str("ticket");
+        let wire = Arc::default();
+        let ready = Arc::default();
+        let endpoint = tap(Arc::clone(&ready), address, Arc::clone(&wire)).await;
+        let live = Self {
+            h,
+            team,
+            endpoint,
+            owner,
+            viewer,
+            base,
+            ticket,
+            wire,
+            ready,
+        };
+        assert_eq!(live.poll().await, json!([]));
+        live
     }
-    answered(&t, &base).await;
+
+    async fn poll(&self) -> Value {
+        self.h.anonymous().post("/v1/branch-source",json!({
+            "ticket":self.ticket,"sourceId":SOURCE,"action":"pending","publicKey":self.owner.public_key()
+        })).await.data().clone()
+    }
+
+    async fn grant(&self) -> Grant {
+        let key = self.viewer.public_key();
+        let data = self
+            .team
+            .olivia
+            .post(&format!("{}/relay", self.base), json!({"publicKey":key}))
+            .await;
+        serde_json::from_value(data.data().clone()).unwrap()
+    }
+
+    async fn connect(&self, g: Grant) -> (Result<Channel, Error>, Result<Channel, Error>) {
+        let owner = async {
+            timeout(Duration::from_secs(3), self.ready.notified())
+                .await
+                .unwrap();
+            let offer = serde_json::from_value(self.poll().await[0].clone()).unwrap();
+            self.owner
+                .connect(&self.endpoint, &offer, Side::Owner)
+                .await
+        };
+        tokio::join!(owner, self.viewer.connect(&self.endpoint, &g, Side::Viewer))
+    }
+
+    async fn pair(&self) -> (Channel, Channel) {
+        let (a, b) = self.connect(self.grant().await).await;
+        (a.unwrap(), b.unwrap())
+    }
+}
+
+const MARKER: &str = "confidential text from the worker";
+async fn frame(a: &mut Channel, b: &mut Channel) {
+    let bytes =
+        serde_json::to_vec(&json!({"rows":[{"text":MARKER}],"revision":"v1","title":"chat"}))
+            .unwrap();
+    let mut snapshot = Snapshot::default();
+    let send = async {
+        let request = a.request().await.unwrap();
+        a.respond(&mut Snapshot::default(), request, &bytes)
+            .await
+            .unwrap();
+    };
+    let (_, received) = tokio::join!(send, b.next_frame(&mut snapshot));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&received.unwrap().unwrap()).unwrap(),
+        serde_json::from_slice::<Value>(&bytes).unwrap()
+    );
 }
 
 #[tokio::test]
-async fn a_link_cannot_follow_a_different_share_revision_or_router() {
-    let h = Harness::new();
-    let t = team(&h).await;
-    let base = share(&t).await;
-    let share = base.strip_suffix("/signals").unwrap();
-    let id = offer(&t, &base).await;
-    let link = format!("{base}/{id}");
-    let other = t
+async fn relay_only_sees_ciphertext_and_drops_removed_viewers() {
+    let live = Live::new().await;
+    let (mut a, mut b) = live.pair().await;
+    live.wire.lock().unwrap().clear();
+    frame(&mut a, &mut b).await;
+    let wire = live.wire.lock().unwrap().clone();
+    assert!(wire.len() > MARKER.len());
+    let absent = |data: &[u8]| !data.windows(MARKER.len()).any(|w| w == MARKER.as_bytes());
+    assert!(absent(&wire));
+    let before = live
+        .h
+        .store
+        .transact(|tx| Ok(tx.total_changes()))
+        .await
+        .unwrap();
+    frame(&mut a, &mut b).await;
+    let after = live
+        .h
+        .store
+        .transact(|tx| Ok(tx.total_changes()))
+        .await
+        .unwrap();
+    assert_eq!(before, after);
+    for file in std::fs::read_dir(live.h.dir.path()).unwrap().flatten() {
+        if file.path().is_file() {
+            assert!(absent(&std::fs::read(file.path()).unwrap()))
+        }
+    }
+    let member = &live.team.olivia_membership;
+    live.team
         .james
+        .delete(&format!("{NORTHWIND}/members/{member}"))
+        .await
+        .data();
+    timeout(Duration::from_secs(1), async {
+        assert!(a.request().await.is_err());
+        assert!(b.next_frame(&mut Snapshot::default()).await.is_err());
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn pinned_keys_survive_reconnect_and_block_substitution() {
+    let live = Live::new().await;
+    drop(live.pair().await);
+    let (mut a, mut b) = live.pair().await;
+    frame(&mut a, &mut b).await;
+    let viewer = Device::load(&live.h.dir.path().join("viewer"))
+        .await
+        .unwrap();
+    let mut g = live.grant().await;
+    g.binding.owner.public_key = live.viewer.public_key();
+    assert!(matches!(
+        viewer.connect(&live.endpoint, &g, Side::Viewer).await,
+        Err(Error::KeyChanged)
+    ));
+}
+
+#[tokio::test]
+async fn a_different_share_cannot_complete_the_handshake() {
+    let live = Live::new().await;
+    let mut g = live.grant().await;
+    g.binding.resource_id.push('x');
+    let (a, b) = live.connect(g).await;
+    assert!(a.is_err() && b.is_err());
+}
+
+#[tokio::test]
+async fn revision_and_stop_cancel_pending_and_live_streams() {
+    let live = Live::new().await;
+    let (mut a, _b) = live.pair().await;
+    let old = live.grant().await;
+    live.team.james.patch(&live.base,json!({"revision":1,"audience":"selected","membershipIds":[live.team.olivia_membership]})).await.data();
+    assert!(
+        timeout(Duration::from_secs(1), a.request())
+            .await
+            .unwrap()
+            .is_err()
+    );
+    assert!(
+        live.viewer
+            .connect(&live.endpoint, &old, Side::Viewer)
+            .await
+            .is_err()
+    );
+    let (mut a, _b) = live.pair().await;
+    live.team.james.delete(&live.base).await.data();
+    assert!(
+        timeout(Duration::from_secs(1), a.request())
+            .await
+            .unwrap()
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn connection_limit_counts_pending_viewers() {
+    let live = Live::new().await;
+    for _ in 0..4 {
+        live.grant().await;
+    }
+    live.team
+        .olivia
         .post(
-            SHARES,
-            json!({
-                "requestId":"other", "sourceId":"branch_NbEkD1IRGwPs_7t8haZm3", "audience":"project"
-            }),
+            &format!("{}/relay", live.base),
+            json!({"publicKey":live.viewer.public_key()}),
         )
         .await
-        .str("id");
-    let wrong = format!("{SHARES}/{other}/signals/{id}");
-    t.olivia
-        .get(&wrong)
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-    h.client(&person("Olivia"))
-        .get(&link)
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-    assert_eq!(t.james.list(&base).await.len(), 1);
-    t.james
-        .patch(
-            share,
-            json!({"revision":1, "audience":"selected", "membershipIds":[t.olivia_membership]}),
-        )
-        .await
-        .data();
-    assert!(t.james.list(&base).await.is_empty());
-    t.olivia
-        .get(&link)
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-}
-
-#[tokio::test]
-async fn revoking_a_share_ends_its_active_connections_for_both_peers() {
-    let h = Harness::new();
-    let t = team(&h).await;
-    let base = share(&t).await;
-    let new = answered(&t, &base).await;
-    t.james
-        .delete(base.strip_suffix("/signals").unwrap())
-        .await
-        .data();
-    for peer in [&t.james, &t.olivia] {
-        peer.get(&new)
-            .await
-            .fails(StatusCode::NOT_FOUND, "share_not_found");
-    }
-}
-
-#[tokio::test(start_paused = true)]
-async fn unanswered_offers_expire_and_both_peers_must_renew_their_own_access() {
-    use tokio::time::{Duration, advance};
-
-    let h = Harness::new();
-    let t = team(&h).await;
-    let base = share(&t).await;
-    let pending = format!("{base}/{}", offer(&t, &base).await);
-    let no_viewer = answered(&t, &base).await;
-    let no_owner = answered(&t, &base).await;
-    let active = answered(&t, &base).await;
-    advance(Duration::from_secs(12)).await;
-    for peer in [&t.olivia, &t.james] {
-        peer.get(&pending).await.data();
-        peer.get(&active).await.data();
-    }
-    t.james.get(&no_viewer).await.data();
-    t.olivia.get(&no_owner).await.data();
-    advance(Duration::from_secs(8)).await;
-    for link in [&pending, &no_viewer, &no_owner] {
-        t.james
-            .get(link)
-            .await
-            .fails(StatusCode::NOT_FOUND, "connection_not_found");
-    }
-    assert!(t.james.list(&base).await.is_empty());
-    t.olivia.get(&active).await.data();
-}
-
-#[tokio::test]
-async fn restoring_a_worker_grant_does_not_restore_pending_or_answered_connections() {
-    use crate::workers::{WORKERS, grant as set_grant, registration};
-
-    let h = Harness::new();
-    let t = team(&h).await;
-    let worker = t.james.post(WORKERS, registration()).await.str("id");
-    let mut branch = grant();
-    branch["workerId"] = json!(worker);
-    let id = t.james.post(SHARES, branch).await.str("id");
-    let base = format!("{SHARES}/{id}/signals");
-    let member = &t.olivia_membership;
-    let input = json!({"sdp":sdp("actpass")});
-    t.olivia
-        .post(&base, input)
-        .await
-        .fails(StatusCode::NOT_FOUND, "share_not_found");
-    set_grant(&t.james, &worker, member, 1, true).await.data();
-    let link = answered(&t, &base).await;
-    let pending = format!("{base}/{}", offer(&t, &base).await);
-    set_grant(&t.james, &worker, member, 2, false).await.data();
-    set_grant(&t.james, &worker, member, 3, true).await.data();
-    assert!(t.james.list(&base).await.is_empty());
-    t.james
-        .put(&pending, json!({"sdp":sdp("active")}))
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-    t.james
-        .get(&link)
-        .await
-        .fails(StatusCode::NOT_FOUND, "connection_not_found");
-    t.olivia
-        .get(&link)
-        .await
-        .fails(StatusCode::NOT_FOUND, "share_not_found");
+        .fails(StatusCode::TOO_MANY_REQUESTS, "connection_limit");
 }
