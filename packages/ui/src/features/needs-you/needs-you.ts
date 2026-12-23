@@ -114,7 +114,7 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
 /** Whether a listed credential request is all this session waits for, so one decision has one row. */
 function waitsOnlyFor(requests: readonly CredentialRequest[], { id, remoteId, custom }: SessionItem): boolean {
   const asks = (chatId?: string | null) => !!chatId && requests.some(({ grant }) => grant?.chatId === chatId);
-  if (custom.delegatedWaiting) return false;
+  if (custom.delegatedWaiting || custom.computerWaiting) return false;
   return (!custom.hasPending || asks(remoteId ?? id)) && (!custom.sideChatWaiting || asks(custom.sideChatId));
 }
 
