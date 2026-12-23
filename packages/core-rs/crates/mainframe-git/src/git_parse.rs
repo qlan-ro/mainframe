@@ -12,7 +12,9 @@ mod summary;
 mod worktree;
 
 pub use branch::{BranchList, parse_branch_list};
-pub(crate) use branch::{BranchTracking, TRACKING_FORMAT, parse_branch_tracking};
+pub(crate) use branch::{
+    BranchTracking, COMMIT_TIME_FORMAT, TRACKING_FORMAT, parse_branch_tracking, parse_commit_times,
+};
 pub use remote::{
     GitHubRepoRef, RemoteUrl, github_repo_from_url, is_valid_repo_segment, parse_remote_urls,
     parse_remotes,

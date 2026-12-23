@@ -29,6 +29,7 @@ async fn branches_splits_local_and_remote_and_skips_head_pointers() {
                 behind: Some(2),
                 worktree: None,
                 worktree_path: None,
+                last_commit_at: None,
             },
             BranchInfo {
                 name: "feat/foo".to_string(),
@@ -38,6 +39,7 @@ async fn branches_splits_local_and_remote_and_skips_head_pointers() {
                 behind: None,
                 worktree: None,
                 worktree_path: None,
+                last_commit_at: None,
             },
         ]
     );
@@ -84,7 +86,7 @@ async fn branches_tags_branches_with_worktree_dir_name() {
 }
 
 #[tokio::test]
-async fn branches_reports_real_upstream_divergence() {
+async fn branches_reports_real_upstream_divergence_and_commit_times() {
     let tmp = tempfile::tempdir().unwrap();
     let origin = tmp.path().join("origin");
     tokio::fs::create_dir(&origin).await.unwrap();
@@ -102,6 +104,8 @@ async fn branches_reports_real_upstream_divergence() {
     assert_eq!((main.ahead, main.behind), (Some(2), Some(1)));
     let untracked = result.local.iter().find(|b| b.name == "untracked").unwrap();
     assert_eq!(untracked.tracking, None);
+    let committed = git(&clone, &["log", "-1", "--format=%ct", "untracked"]).await;
+    assert_eq!(untracked.last_commit_at, committed.trim().parse().ok());
     assert_eq!(result.remote, vec!["origin/main"]);
 }
 

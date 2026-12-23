@@ -7,6 +7,8 @@ export interface BranchInfo {
   worktree?: string;
   /** The checked-out worktree's path as git lists it; names the worktree when two share a directory name. */
   worktreePath?: string;
+  /** When the branch's last commit was made, in Unix seconds. An older daemon leaves it out. */
+  lastCommitAt?: number;
 }
 
 export interface BranchListResult {

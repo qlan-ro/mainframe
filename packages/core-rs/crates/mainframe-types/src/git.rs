@@ -16,6 +16,9 @@ pub struct BranchInfo {
     /// The checked-out worktree's path as git lists it; names the worktree when two share a directory name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_path: Option<String>,
+    /// When the branch's last commit was made, in Unix seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_commit_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

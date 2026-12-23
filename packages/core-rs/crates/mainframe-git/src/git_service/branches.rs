@@ -8,7 +8,8 @@ use mainframe_types::git::{BranchInfo, BranchListResult, DeleteBranchResult};
 use super::{END_OF_OPTIONS, GitExec, GitService, GitServiceError};
 use crate::git_exec::GitExecError;
 use crate::git_parse::{
-    BranchTracking, TRACKING_FORMAT, parse_branch_tracking, parse_remotes, parse_worktree_list,
+    BranchTracking, COMMIT_TIME_FORMAT, TRACKING_FORMAT, parse_branch_tracking, parse_commit_times,
+    parse_remotes, parse_worktree_list,
 };
 use crate::project_lock::acquire_project_lock;
 
@@ -29,6 +30,7 @@ impl<E: GitExec> GitService<E> {
             .map(|t| (t.branch.clone(), t))
             .collect();
         let worktrees = self.worktrees().await;
+        let commit_times = self.commit_times().await;
 
         let mut local = Vec::new();
         let mut remote = Vec::new();
@@ -52,6 +54,7 @@ impl<E: GitExec> GitService<E> {
                 behind,
                 worktree: checked_out.as_ref().map(|(dir, _)| dir.clone()),
                 worktree_path: checked_out.map(|(_, path)| path),
+                last_commit_at: commit_times.get(&name).copied(),
                 name,
             });
         }
@@ -71,6 +74,21 @@ impl<E: GitExec> GitService<E> {
             .git(argv!["for-each-ref", TRACKING_FORMAT, "refs/heads"])
             .await?;
         Ok(parse_branch_tracking(&out))
+    }
+
+    /// Each local branch's last commit time; empty when git cannot say, since
+    /// the list is still useful without it.
+    async fn commit_times(&self) -> HashMap<String, i64> {
+        match self
+            .git(argv!["for-each-ref", COMMIT_TIME_FORMAT, "refs/heads"])
+            .await
+        {
+            Ok(output) => parse_commit_times(&output),
+            Err(err) => {
+                tracing::debug!(error = %err, "branch commit times unavailable");
+                HashMap::new()
+            }
+        }
     }
 
     /// Linked worktrees; empty when `git worktree list` fails.
