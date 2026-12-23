@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { XIcon } from 'lucide-react';
+import { create } from 'zustand';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { Button } from '@/components/ui/button';
@@ -51,12 +52,18 @@ function useNotes({ projectId, access }: Props) {
   return { notes, own, add, remove };
 }
 
-function AddNote({ add }: { add: (text: string) => Promise<void> }) {
-  const [text, setText] = useState('');
+/** Notes being written, by project. Kept in memory, so an outage or leaving the page loses nothing. */
+const useUnsentNotes = create<Record<string, string | undefined>>(() => ({}));
+
+function AddNote({ projectId, add }: { projectId: string; add: (text: string) => Promise<void> }) {
+  const text = useUnsentNotes((s) => s[projectId]) ?? '';
+  const setText = (next: string) => useUnsentNotes.setState({ [projectId]: next || undefined });
   const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
   async function submit() {
     if (!text.trim() || busy) return;
+    field.current?.focus();
     setBusy(true);
     setError('');
     try {
@@ -77,12 +84,13 @@ function AddNote({ add }: { add: (text: string) => Promise<void> }) {
     >
       <div className="flex gap-2">
         <Input
+          ref={field}
           aria-label="New note"
           data-testid="project-knowledge-input"
           className="h-8 focus-visible:focus-line-inset"
           placeholder="Add a note, such as “The launch date is 14 March”"
           maxLength={KNOWLEDGE_LIMIT}
-          disabled={busy}
+          readOnly={busy}
           value={text}
           onChange={(event) => setText(event.target.value)}
         />
@@ -166,7 +174,7 @@ export function ProjectKnowledge(props: Props) {
       ) : notes ? (
         <>
           <NoteList label="Project knowledge" notes={notes} ask={ask} />
-          <AddNote add={add} />
+          <AddNote projectId={props.projectId} add={add} />
           <OwnNotes notes={own} ask={ask} />
         </>
       ) : (

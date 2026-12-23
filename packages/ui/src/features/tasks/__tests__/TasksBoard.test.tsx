@@ -267,7 +267,8 @@ describe('TasksBoard — project filter and shared tasks', () => {
     const updateIssue = vi.fn().mockResolvedValue(sampleIssue);
     const signal = new AbortController().signal;
     const account = { api: createMockCloudApi({ updateIssue }), profile: jamesMember, signal, transport: vi.fn() };
-    shared.work = { account, failed: false, snapshot: { projects: [ownerProject], issues: [sampleIssue] } };
+    const snapshot = { projects: [ownerProject], issues: [sampleIssue] };
+    shared.work = { account, failed: false, snapshot, open: snapshot };
     return updateIssue;
   }
 

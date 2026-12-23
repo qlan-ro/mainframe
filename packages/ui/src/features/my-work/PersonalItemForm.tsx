@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,10 +10,11 @@ interface Props {
   projects: Project[];
   save: (item: PersonalItem) => void;
   cancel?: () => void;
+  titleRef?: Ref<HTMLInputElement>;
 }
 
 /** Adds or edits one item. A new item asks for its project only once it has a title. */
-export function PersonalItemForm({ item, projects, save, cancel }: Props) {
+export function PersonalItemForm({ item, projects, save, cancel, titleRef }: Props) {
   const [title, setTitle] = useState(item?.title ?? '');
   const [projectId, setProjectId] = useState(item?.projectId ?? null);
   const testId = item ? `my-work-edit-${item.id}` : 'my-work-add';
@@ -39,6 +40,7 @@ export function PersonalItemForm({ item, projects, save, cancel }: Props) {
       }}
     >
       <Input
+        ref={titleRef}
         autoFocus={!!item}
         className="h-8 min-w-48 flex-1 text-body md:text-body"
         aria-label={item ? 'Item title' : 'New item for today'}

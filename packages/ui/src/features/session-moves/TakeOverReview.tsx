@@ -22,7 +22,13 @@ export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: T
   const clean = !git.staged.total && !git.unstaged.total;
   return (
     <>
-      <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto scroll-fade-y" data-testid="take-over-review">
+      <div
+        role="region"
+        aria-label="Files"
+        tabIndex={0}
+        className="-mx-2 flex min-h-0 min-w-0 flex-col gap-3 px-2 py-1 overflow-auto scroll-fade-y focus-visible:focus-line-inset"
+        data-testid="take-over-review"
+      >
         <p className="text-sm">
           {from}’s files are in a fresh worktree. Look through them first: your agent will work with them on your
           worker.

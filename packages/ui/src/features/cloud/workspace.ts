@@ -17,6 +17,8 @@ type Shared = {
   draftMemberships?: Binding[];
   account: Account | null;
   snapshot?: CloudWorkspace;
+  /** The last snapshot, during an outage. Only what is already open reads it, and it never grants access. */
+  held?: CloudWorkspace;
   /** Names `snapshot` to Cloud, which then answers only when something in it changed. */
   revision?: string;
   failed: boolean;
@@ -72,21 +74,23 @@ export async function refreshCloud() {
     reportLostAccess(lost);
     const draftMemberships = snapshot.projects.map(({ id, membershipId }) => ({ id, membershipId }));
     const { revision } = update;
-    useShared.setState({ account, snapshot, revision, draftMemberships, failed: false, offline: false });
+    const live = { snapshot, held: undefined, failed: false, offline: false };
+    useShared.setState({ account, revision, draftMemberships, ...live });
     setProjectRevisions(update.projectRevisions);
   } catch (error) {
     if (ticket === request && !account.signal.aborted) {
       forgetKnowledge(account, []);
       const current = useShared.getState();
       const offline = transientCloudFailure(error);
-      const draftMemberships = current.account === account && offline ? current.draftMemberships : undefined;
+      const kept = current.account === account && offline ? current : undefined;
       useShared.setState({
         account,
         snapshot: undefined,
-        draftMemberships,
+        held: kept?.snapshot ?? kept?.held,
+        draftMemberships: kept?.draftMemberships,
         failed: true,
         offline,
-        openIssue: undefined,
+        openIssue: kept?.openIssue,
       });
     }
   } finally {
@@ -156,15 +160,19 @@ export function useSharedWork(localId?: string) {
   const account = useCloudAccount((s) => s.account);
   const state = useShared();
   if (!account) return null;
-  const { snapshot, failed, offline, openIssue } = state.account === account ? state : initial;
-  const project = localId ? snapshot?.projects.find((p) => boundProject(account, p) === localId) : undefined;
+  const { snapshot, held, failed, offline, openIssue } = state.account === account ? state : initial;
+  const open = snapshot ?? held;
+  const openProject = localId ? open?.projects.find((p) => boundProject(account, p) === localId) : undefined;
   return {
     account,
     snapshot,
     failed,
     offline,
-    project,
-    openIssue: project && project.membershipId === openIssue?.membershipId ? openIssue.id : undefined,
+    project: snapshot && openProject,
+    /** The same as `snapshot` and `project`, but still there during an outage, for what is already on screen. */
+    open,
+    openProject,
+    openIssue: openProject && openProject.membershipId === openIssue?.membershipId ? openIssue.id : undefined,
   };
 }
 

@@ -107,9 +107,19 @@ export function followOtherWindows() {
   return () => window.removeEventListener('storage', changed);
 }
 
+const outOfReach = () => new TypeError('Couldn’t reach Mainframe Cloud. Check your connection and try again.');
+
 function unreachable(error: unknown): never {
-  if (!(error instanceof TypeError)) throw error;
-  throw new TypeError('Couldn’t reach Mainframe Cloud. Check your connection and try again.');
+  throw error instanceof TypeError ? outOfReach() : error;
+}
+
+/** Null for a refusal without a readable body. A failing proxy or an answer cut short counts as not reaching Cloud. */
+async function readAnswer(response: Response): Promise<unknown> {
+  const body: unknown = await response
+    .json()
+    .catch((error: unknown) => (error instanceof SyntaxError ? null : unreachable(error)));
+  if (body === null && (response.ok || response.status >= 500)) throw outOfReach();
+  return body;
 }
 
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {
@@ -132,7 +142,7 @@ function transport(origin: string, signal: AbortSignal, token?: string): CloudTr
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     }).catch(unreachable);
-    const result: unknown = await response.json().catch(() => null);
+    const result = await readAnswer(response);
     signal.throwIfAborted();
     return { status: response.status, body: result };
   };
