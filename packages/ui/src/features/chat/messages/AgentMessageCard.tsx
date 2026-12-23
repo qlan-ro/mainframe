@@ -33,14 +33,9 @@ function Header({ icon, children }: { icon: ReactNode; children: ReactNode }) {
   );
 }
 
-function ChatName({ chatId }: { chatId: string }) {
-  const title = useChatTitle(chatId);
-  if (title != null) return <span className="text-foreground">{title}</span>;
-  return (
-    <>
-      chat <span className="font-mono">{chatId}</span>
-    </>
-  );
+function ChatName({ chatId, written }: { chatId: string; written?: string }) {
+  const title = useChatTitle(chatId) ?? written;
+  return title ? <span className="text-foreground">{title}</span> : 'another chat';
 }
 
 function Body({ text }: { text: string }) {
@@ -110,7 +105,8 @@ export function AgentMessageCard({ parsed, messageId }: { parsed: ParsedAgentTex
         >
           <Bot aria-hidden className="size-3.5 shrink-0" />
           <span className="min-w-0 wrap-anywhere">
-            {message.kind === 'launch' ? 'Started by' : 'From'} <ChatName chatId={message.fromChatId} />
+            {message.kind === 'launch' ? 'Started by' : 'From'}{' '}
+            <ChatName chatId={message.fromChatId} written={message.fromTitle} />
           </span>
         </div>
       }
