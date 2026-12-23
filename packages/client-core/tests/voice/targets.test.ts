@@ -103,6 +103,47 @@ describe('the chat target', () => {
     expect(repliesOf(show({ messages })).map(({ text: said }) => said)).toEqual(['Started.', 'It finished.']);
   });
 
+  it('reads the answer to a message the chat sent itself, not to an earlier one with the same words', async () => {
+    const image = { type: 'image', image: 'data:image/png;base64,QQ==' } as const;
+    const old = [user('u0', 'And this?'), agent('a0', text('Old answer.'))];
+    const { target, show } = chat({ messages: old });
+    const said = (...later: TranscriptMessageLike[]) =>
+      repliesOf(show({ messages: [...old, ...later] })).map(({ sentKey, text: words }) => [sentKey, words]);
+    target.expectReply!('And\nthis? ', 'photo');
+    target.expectReply!('', 'photo alone');
+    expect(said()).toEqual([]);
+    const photo: TranscriptMessageLike = { role: 'user', id: 'u2', content: [image, text('And this?')] };
+    const alone: TranscriptMessageLike = { role: 'user', id: 'u3', content: [image] };
+    expect(
+      said(
+        user('u1', 'typed elsewhere'),
+        agent('a1', text('Typed answer.')),
+        photo,
+        agent('a2', text('A fern.')),
+        alone,
+        agent('a3', text('A basil.')),
+        user('u4', 'And this?'),
+        agent('a4', text('Asked elsewhere.')),
+      ),
+    ).toEqual([
+      ['photo', 'A fern.'],
+      ['photo alone', 'A basil.'],
+    ]);
+  });
+
+  it('goes on reading after a steer in the middle of a turn', async () => {
+    const { target, show } = chat();
+    await target.send('hi', 'k1');
+    const begun = [user('u1', 'hi'), agent('a1', text('Started.'))];
+    show({ running: true, messages: begun });
+    target.expectReply!('Skip the tests', 'steer');
+    const events = show({ messages: [...begun, user('u2', 'Skip the tests'), agent('a2', text('Skipped.'))] });
+    expect(repliesOf(events).map(({ sentKey, text: words }) => [sentKey, words])).toEqual([
+      ['k1', 'Started.'],
+      ['steer', 'Skipped.'],
+    ]);
+  });
+
   it('replaces an error with a fixed sentence', async () => {
     const { target, show } = chat();
     await target.send('hi', 'k1');

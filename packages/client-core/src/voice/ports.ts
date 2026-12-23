@@ -48,6 +48,8 @@ export interface VoiceTarget {
   audience?(): Promise<VoiceAudience>;
   /** A normal message, queued like any other while the agent works. A key sends at most one message. */
   send(text: string, key: string): Promise<SendResult>;
+  /** The chat is about to send `text` itself, such as with photos: `follow` reports its replies under `key`. */
+  expectReply?(text: string, key: string): void;
   /** Replies to this target's own sends only: earlier messages are never reported. */
   follow(listener: (event: TargetEvent) => void): () => void;
   /** Cancels the agent's turn. */

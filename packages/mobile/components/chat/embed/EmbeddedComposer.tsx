@@ -96,6 +96,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
           }
           // What voice cannot take, it gives back to this chat's draft.
           if (!images.length && !steer && voice.send(text)) return;
+          voice.expect(text);
           await issue({
             type: 'send',
             text,
