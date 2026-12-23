@@ -116,11 +116,9 @@ export function TaskEditModal({
 
   return (
     <Dialog open onOpenChange={(next) => !next && leave()}>
-      {/* The dialog scrolls as one, the way stock does — a pinned header and
-          footer would mean re-plumbing padding out of DialogContent again. */}
       <DialogContent
         resizeKey="tasks-sidebar-edit"
-        className="max-h-[85vh] overflow-y-auto sm:max-w-lg"
+        className="flex max-h-[85vh] flex-col sm:max-w-lg"
         onInteractOutside={keepOpen}
       >
         <DialogHeader>
@@ -130,8 +128,8 @@ export function TaskEditModal({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={form.submit} className="flex flex-col gap-6">
-          <div className="flex flex-col gap-3">
+        <form onSubmit={form.submit} className="flex min-h-0 flex-1 flex-col gap-6">
+          <div className="-mx-6 -my-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-1">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="tasks-edit-title">Title</Label>
               <Input
