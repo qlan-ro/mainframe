@@ -32,6 +32,7 @@ mod outcome;
 pub mod policy;
 pub mod ports;
 pub mod protocol;
+mod recheck;
 mod service;
 pub mod state;
 mod steer_backoff;
@@ -45,6 +46,8 @@ pub mod tools;
 mod turn_flags;
 pub mod waiter;
 
+#[cfg(test)]
+mod test_bots;
 #[cfg(test)]
 mod test_fixture;
 #[cfg(test)]
