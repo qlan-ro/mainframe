@@ -4,6 +4,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useRemoteDaemons } from '../daemon/use-daemon-registry';
 import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { useGranted } from '../project-workers/use-workspaces';
+import { linkedCopy } from '../cloud/linked-copy';
 import { getWorkerBinding } from '../sessions/run-on/worker-bindings';
 import type { DestinationClient, MoveDestination } from './destinations';
 
@@ -38,11 +39,12 @@ export function useDestinationOptions(client: DestinationClient | undefined, loc
     Promise.all([client.projects(), client.adapters()]).then(
       ([projects, adapters]) => {
         if (!current) return;
-        const key = { originWorkerId: getActiveDaemon().id, originProjectId: localId, workerId: client.id };
+        const here = getActiveDaemon().id;
+        const key = { originWorkerId: here, originProjectId: localId, workerId: client.id };
         const options = {
           projects: projects.filter((p) => p.available !== false && !p.parentProjectId),
           adapters: adapters.filter((a) => a.installed),
-          bound: getWorkerBinding(key),
+          bound: getWorkerBinding(key) ?? linkedCopy(client.id, { workerId: here, projectId: localId }),
         };
         setLoaded({ client, options });
       },

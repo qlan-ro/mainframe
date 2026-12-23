@@ -5,12 +5,14 @@ import type { TakeOverReceipt } from '@qlan-ro/mainframe-client-core/api/person-
 import type { CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { Account } from '../cloud/account';
 import { RelayRefused } from '../cloud/relay-device';
+import { bindLocalProject, boundProject } from '../cloud/workspace';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
 import { rememberWorkspace } from '../project-workers/known-workspaces';
 import { useClone } from './clone-project';
 import type { DestinationClient, MoveDestination } from './destinations';
 import { Stopped, useLifetime } from './follow';
 import { dropHeld } from './held-handoffs';
+import { land } from './landing';
 import { handoffsApi, isEndedOffer, knownOffer, refreshOffers, takenElsewhere } from './offers';
 import { activateReviewed, ChangedCheckout, showTakenOver } from './open-continuation';
 import { receiveChat, type Arrival } from './receive-chat';
@@ -119,11 +121,20 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
     setArrived({ receipt, checkout, publicKey });
   }
 
-  async function landing({ moves }: DestinationClient, { remote }: Arrival, choice: MoveChoice) {
-    if ('projectId' in choice) return choice.projectId;
-    if (!remote) throw new Error(`${choice.clone} has no Git remote to clone. Choose a project instead.`);
-    return clone(moves, { url: remote.url, folder: choice.folder, name: choice.clone }, life.signal());
-  }
+  const landing = ({ id, moves }: DestinationClient, { remote }: Arrival, choice: MoveChoice, account: Account) =>
+    land(choice, {
+      clone,
+      moves,
+      async url() {
+        if (remote) return remote.url;
+        throw new Error('This project has no Git remote to clone. Choose a project instead.');
+      },
+      signal: life.signal(),
+      made(projectId) {
+        const shared = { id: offer.projectId, membershipId: offer.recipientId };
+        if (!boundProject(account, shared, id)) bindLocalProject(account, shared, projectId, id);
+      },
+    });
 
   /** Picks up what an earlier try left on the worker. */
   const resume = (client: DestinationClient) =>
@@ -145,7 +156,7 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
       const arrival = await receiveChat({ offer: accepted, arrivals, cloud, signal: life.signal(), onStep: reach });
       setHere(true);
       reach('preparing');
-      const projectId = await landing(client, arrival, choice);
+      const projectId = await landing(client, arrival, choice, signedIn);
       life.signal().throwIfAborted();
       await look(client, await arrivals.takeOver(projectId, offer.id, choice.adapterId));
     });

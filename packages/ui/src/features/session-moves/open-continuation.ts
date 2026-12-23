@@ -9,6 +9,7 @@ import { openSessionOn } from '@/lib/session-nav';
 import { useCloudAccount } from '../cloud/account';
 import { connectWorkspace, isWorkspace } from '../project-workers/workspace-access';
 import { mfToast } from '@/lib/toast';
+import { reloadProjects } from '@/store/projects';
 import {
   connectDestination,
   linkDestination,
@@ -63,6 +64,8 @@ async function activateOn(dest: MoveDestination, link: MoveLink, reviewed?: stri
 /** Shows the chat on its worker, switching to that worker first when it isn't the one in use. */
 export async function showOn(dest: MoveDestination, target: DaemonTarget, chatId: string, change: Switch) {
   await switchTo(dest, target, change);
+  // A clone may have just added the project, or given it its folder.
+  await reloadProjects(0);
   openSessionOn(dest.id, chatId);
 }
 

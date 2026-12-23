@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { linkCopy, linkedCopy } from '../cloud/linked-copy';
 import { confirmWorkerBinding } from '../sessions/run-on/worker-bindings';
 import { useClone } from './clone-project';
 import { useLifetime } from './follow';
 import type { HandOffRequest } from './hand-off-request';
+import { land, type Landing } from './landing';
 import { planMove, type MoveOutcome, type MovePhase, type MovePlan } from './move-flow';
 import { describeProblem, type Problem } from './review-rules';
 import { requireWorker, sourceMoves } from './status';
@@ -16,8 +18,7 @@ export type MoveStep =
   | { kind: 'moving'; plan: MovePlan; phase: MovePhase | 'check' }
   | { kind: 'done'; outcome: Exclude<MoveOutcome, { kind: 'moved' | 'cancelled' }>; plan: MovePlan };
 
-/** `clone` names the project to add in `folder` on the worker first, in place of one it has. */
-export type MoveChoice = { adapterId: string } & ({ projectId: string } | { clone: string; folder: string });
+export type MoveChoice = { adapterId: string } & Landing;
 
 async function remoteUrl(chatId: string, name: string) {
   const { remote, reason } = await sourceMoves().remote(chatId);
@@ -42,14 +43,14 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
     try {
       requireWorker(sourceId);
       const { adapterId } = choice;
-      const projectId =
-        'projectId' in choice
-          ? choice.projectId
-          : await clone(
-              client.moves,
-              { url: await remoteUrl(chatId, choice.clone), folder: choice.folder, name: choice.clone },
-              life.signal(),
-            );
+      const here = { workerId: sourceId, projectId: localId };
+      const projectId = await land(choice, {
+        clone,
+        moves: client.moves,
+        url: () => remoteUrl(chatId, 'clone' in choice ? choice.clone : ''),
+        signal: life.signal(),
+        made: (id) => linkedCopy(client.id, here) ?? linkCopy(client.id, here, id),
+      });
       const nextStep = suggestion?.nextStep ?? undefined;
       const target = { sourceId, chatId, workerId: client.linkId, projectId, adapterId, nextStep };
       const plan = await planMove(target, sourceMoves(), client.moves);

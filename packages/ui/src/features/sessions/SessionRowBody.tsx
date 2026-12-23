@@ -5,10 +5,7 @@
 import type { ReactNode } from 'react';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
-import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { sessionKey } from '../projects/project-tree';
-import { useHasMoved } from '../session-moves/moved-sessions';
-import { sessionRef } from './runtime/worker-sessions';
 import { SessionRowTrailing } from './SessionRowStatus';
 import type { SessionCustom, SessionItem } from './view-model/chat-to-thread-custom';
 import { sessionStatus } from './view-model/session-status';
@@ -37,8 +34,6 @@ interface RowBodyProps {
 export function RowBody({ item, title, unread, offline, projectName, renameSlot, actionsSlot }: RowBodyProps) {
   const { custom } = item;
   const status = sessionStatus(custom);
-  const workerId = useActiveWorkerId();
-  const moved = useHasMoved(workerId, sessionRef(workerId, item).chatId);
   const project = custom.noProject ? undefined : projectName;
   return (
     <>
@@ -67,7 +62,7 @@ export function RowBody({ item, title, unread, offline, projectName, renameSlot,
         state={status === 'idle' && unread ? 'unread' : status}
         offline={offline}
         updatedAt={custom.updatedAt}
-        moved={moved}
+        moved={custom.moved}
         yieldsToActions={actionsSlot != null}
       />
     </>
