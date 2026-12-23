@@ -111,6 +111,14 @@ describe('file routes', () => {
       result: ENTRIES,
     },
     {
+      name: 'openDirectory keeps the full path of a folder written from home',
+      call: () => files.openDirectory(PORT, '~/shop'),
+      url: '/api/filesystem/browse?path=%7E%2Fshop',
+      init: GET,
+      data: { path: '/Users/me/shop', entries: ENTRIES },
+      result: { path: '/Users/me/shop', entries: ENTRIES },
+    },
+    {
       name: 'browseFilesystem with file and hidden flags',
       call: () => files.browseFilesystem(PORT, '/Users/me', { includeFiles: true, includeHidden: false }),
       url: '/api/filesystem/browse?path=%2FUsers%2Fme&includeFiles=true&includeHidden=false',

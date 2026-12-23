@@ -5,7 +5,13 @@ import { DirectoryPickerModal } from '../DirectoryPickerModal';
 import { useDirectoryPicker } from '../use-directory-picker';
 
 const browse = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api/files', () => ({ browseFilesystem: browse }));
+vi.mock('@/lib/api/files', () => ({
+  browseFilesystem: browse,
+  openDirectory: async (port: number, dir: string, opts: object) => ({
+    path: dir.replace(/^~/, '/Users/me'),
+    entries: await browse(port, dir, opts),
+  }),
+}));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 
 const PROJ = '/Users/me/proj';
@@ -186,14 +192,18 @@ it('a second request resolves the first with null and ignores its late listing',
   await expect(second).resolves.toBe('/Users/me/second');
 });
 
-it('accepts a pasted absolute folder after a successful browse even when empty', async () => {
+it.each([
+  ['a pasted absolute folder', '/srv/artwork', '/srv/artwork'],
+  ['a folder typed from home', '~/Projects/shop', '/Users/me/Projects/shop'],
+])('accepts %s after a successful browse even when empty', async (_name, typed, path) => {
   const { picked } = await open();
-  typePath('/srv/artwork');
+  typePath(typed);
   await press('Enter');
   expect(get('empty')).toBeVisible();
   expect(get('confirm')).toBeEnabled();
   await click(get('confirm'));
-  await expect(picked).resolves.toBe('/srv/artwork');
+  await expect(picked).resolves.toBe(path);
+  expect(useRecentDirectories.getState().paths).toEqual([path]);
 });
 
 it('keeps recent folders on the worker where they were picked', async () => {

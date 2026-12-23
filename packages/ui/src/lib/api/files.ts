@@ -22,6 +22,7 @@ export const {
   getFileForView,
   saveProjectFile,
   resolvePath,
+  openDirectory,
   browseFilesystem,
   searchContent,
 } = createFilesApi(http, browserQuery, () => getActiveDaemon().id);

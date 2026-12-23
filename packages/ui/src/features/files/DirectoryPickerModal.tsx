@@ -28,16 +28,15 @@ export function DirectoryPickerModal() {
   const recents = useRecentDirectories((s) => (worker.kind === 'local' ? s.paths : s.workers[worker.id])) ?? [];
   const addRecent = useRecentDirectories((s) => s.addRecent);
 
-  const { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, select } = usePickerTree(
-    port,
-    pending,
-  );
+  const { tree, rootPath, folder, selectedPath, selectedType, rootError, loading, navigate, toggle, select } =
+    usePickerTree(port, pending);
 
   const isDirectoryMode = pending?.mode !== 'file';
-  const currentFolder = isDirectoryMode && rootPath.startsWith('/') && !loading && !rootError ? rootPath : null;
   const target =
     selectedPath === null
-      ? currentFolder
+      ? isDirectoryMode
+        ? folder
+        : null
       : selectedType === (isDirectoryMode ? 'directory' : 'file')
         ? selectedPath
         : null;

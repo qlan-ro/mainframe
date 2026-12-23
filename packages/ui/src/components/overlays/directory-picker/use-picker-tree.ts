@@ -7,15 +7,22 @@
  * and `select`. A new root can contain the same folder, so guard child listings too.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { browseFilesystem } from '@/lib/api/files';
+import { browseFilesystem, openDirectory } from '@/lib/api/files';
 import type { PickRequest } from '@/features/files/use-directory-picker';
 import { type FlatNode, type FlatTree, EMPTY_TREE, buildTree } from './picker-tree-model';
 
 export const HOME_PATH = '~';
+const HOME = /^~\/*$/;
+
+/** A typed absolute path stays as typed, so a symlink isn't swapped for its target. */
+const folderAt = (typed: string, resolved: string) =>
+  HOME.test(typed) ? null : typed.startsWith('/') ? typed : resolved;
 
 export interface PickerTree {
   tree: FlatTree;
   rootPath: string;
+  /** The full path of the open folder: null until it opens, and at the home folder it starts in. */
+  folder: string | null;
   selectedPath: string | null;
   selectedType: 'file' | 'directory' | null;
   rootError: string | null;
@@ -28,6 +35,7 @@ export interface PickerTree {
 export function usePickerTree(port: number, pending: PickRequest | null): PickerTree {
   const [tree, setTree] = useState<FlatTree>(EMPTY_TREE);
   const [rootPath, setRootPath] = useState<string>(HOME_PATH);
+  const [folder, setFolder] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [selectedType, setSelectedType] = useState<'file' | 'directory' | null>(null);
   const [rootError, setRootError] = useState<string | null>(null);
@@ -45,15 +53,17 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
       if (!trimmed) return;
       const seq = ++seqRef.current;
       setRootPath(trimmed);
+      setFolder(null);
       setTree(EMPTY_TREE);
       setSelectedPath(null);
       setSelectedType(null);
       setLoading(true);
       setRootError(null);
-      browseFilesystem(port, trimmed, { includeFiles })
-        .then((entries) => {
+      openDirectory(port, trimmed, { includeFiles })
+        .then(({ path, entries }) => {
           if (seq !== seqRef.current) return;
           setLoading(false);
+          setFolder(folderAt(trimmed, path));
           setTree(buildTree(entries, 0));
         })
         .catch((err) => {
@@ -72,6 +82,7 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
     seqRef.current++;
     setTree(EMPTY_TREE);
     setRootPath(HOME_PATH);
+    setFolder(null);
     setSelectedPath(null);
     setSelectedType(null);
     setRootError(null);
@@ -137,5 +148,5 @@ export function usePickerTree(port: number, pending: PickRequest | null): Picker
     [port, includeFiles],
   );
 
-  return { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, select };
+  return { tree, rootPath, folder, selectedPath, selectedType, rootError, loading, navigate, toggle, select };
 }
