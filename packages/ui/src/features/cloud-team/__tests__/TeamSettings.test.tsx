@@ -41,7 +41,7 @@ describe('inviting', () => {
     await user.click(screen.getByTestId('cloud-team-invite-open'));
     const shared = screen.getByTestId('cloud-team-preview-shared');
     expect(shared).toHaveTextContent('Northwind');
-    expect(shared).toHaveTextContent('proj-northwind');
+    expect(shared).not.toHaveTextContent('proj-northwind');
     const kept = screen.getByTestId('cloud-team-preview-local');
     for (const item of [/local files/i, /local tasks/i, /private drafts/i, /sessions/i, /credentials/i])
       expect(kept).toHaveTextContent(item);
@@ -86,7 +86,7 @@ describe('inviting', () => {
     const { user } = setup({ local: { id: 'my-local-copy', name: 'Private folder' } });
     await user.click(await screen.findByTestId('cloud-team-invite-open'));
     const dialog = screen.getByTestId('cloud-team-invite-dialog');
-    expect(dialog).toHaveTextContent(ownerProject.id);
+    expect(dialog).toHaveTextContent(`Project name: ${ownerProject.name}`);
     expect(dialog).not.toHaveTextContent(/my-local-copy|private folder/i);
     expect(dialog).toHaveTextContent(/automatically.*project-wide workers.*shared bot conversations/i);
   });
