@@ -233,7 +233,9 @@ export function BranchPopover({
             conflictFiles={conflictFiles}
             activeOperation={branches?.activeOperation}
             onAbort={() => {
-              void handleAbort().then(() => setConflictOpen(false));
+              void handleAbort().then((ok) => {
+                if (ok) setConflictOpen(false);
+              });
             }}
             aborting={busyAction === 'abort'}
           />

@@ -3,6 +3,7 @@
 pub use mainframe_git::{WorktreeEntry, parse_worktree_list};
 mod branch_delete;
 mod branch_ref;
+mod git_exclude;
 mod removal_hazards;
 mod removal_target;
 mod safe_remove;
