@@ -94,3 +94,15 @@ it('goes to the parent session, and says when it is gone', () => {
   show();
   expect(screen.getByRole('button', { name: /deleted session/ })).toHaveAttribute('aria-disabled', 'true');
 });
+
+it('says with whom a chat is shared even when the answer may be old', async () => {
+  const note = 'Mainframe Cloud isn’t answering, so this may have changed.';
+  fake.share = { ...fake.share, label: 'Shared with Olivia', state: { kind: 'shared', note } };
+  show();
+  const share = screen.getByRole('button', { name: `Shared with Olivia. ${note}` });
+  expect(share).toHaveAttribute('data-lit', 'true');
+  act(() => share.focus());
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(`Shared with Olivia. ${note}`);
+  fireEvent.click(share);
+  expect(fake.share.run).toHaveBeenCalledOnce();
+});

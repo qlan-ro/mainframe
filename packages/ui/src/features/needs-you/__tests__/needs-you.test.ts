@@ -60,7 +60,7 @@ const names = {
   worker: () => 'Studio',
 };
 
-it.each<[string, Partial<NeedsYouSources>, string[][]]>([
+it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   [
     'a session that asks',
     { sessions: [session({ hasPending: true })] },
@@ -113,7 +113,7 @@ it.each<[string, Partial<NeedsYouSources>, string[][]]>([
     arrived([{ ...news, kind: 'artifact', itemId: 'gone' }], { libraries: [library()] }),
     [],
   ],
-  ['a project they lost', arrived([lost]), [['Harbor', 'You no longer have access', 'Harbor']]],
+  ['a project they lost', arrived([lost]), [['Harbor', 'You no longer have access', undefined]]],
   ['no loss of a project they are back in', arrived([{ ...lost, itemId: ownerProject.id }]), []],
   ['no news from a project they lost', arrived([{ ...news, kind: 'session' }], { projects: [] }), []],
 ])('lists %s', (_, sources, expected) => {

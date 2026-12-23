@@ -28,26 +28,33 @@ const same = (a: SharedBotDraft, b: SharedBotDraft) => {
 };
 const refused = (error: unknown, code: string) => error instanceof CloudError && error.code === code;
 
-/** The owner's edit of a shared bot. An edit made on an older version is never saved over a newer one. */
-export function useSharedBotEdit(scope: Scope, bot: SharedBot, saved: () => void) {
-  const api = useMemo(() => createCloudBotsApi(scope.account.transport, scope.project.id), [scope]);
+function useSettings({ account, project }: Scope, bot: SharedBot) {
+  const api = useMemo(() => createCloudBotsApi(account.transport, project.id), [account, project.id]);
   const [base, setBase] = useState<SharedBotSettings>();
   const [draft, setDraft] = useState<SharedBotDraft>();
-  const [latest, setLatest] = useState<SharedBotSettings>();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-
-  const load = useCallback(async () => {
-    setError('');
-    try {
-      const settings = await api.settings(bot.id);
+  const load = useCallback(() => {
+    const show = (settings: SharedBotSettings) => {
       setBase(settings);
       setDraft(draftOf(settings));
-    } catch (failure) {
+    };
+    api.settings(bot.id).then(show, (failure: unknown) => {
       setError(errorText(failure, `Couldn’t load ${bot.name}. Try again.`));
-    }
+    });
   }, [api, bot.id, bot.name]);
-  useEffect(() => void load(), [load]);
+  useEffect(load, [load]);
+  const retry = () => {
+    setError('');
+    load();
+  };
+  return { api, base, setBase, draft, setDraft, error, setError, retry };
+}
+
+/** The owner's edit of a shared bot. An edit made on an older version is never saved over a newer one. */
+export function useSharedBotEdit(scope: Scope, bot: SharedBot, saved: () => void) {
+  const { api, base, setBase, draft, setDraft, error, setError, retry } = useSettings(scope, bot);
+  const [latest, setLatest] = useState<SharedBotSettings>();
+  const [busy, setBusy] = useState(false);
 
   async function save() {
     if (!base || !draft || busy) return;
@@ -81,7 +88,7 @@ export function useSharedBotEdit(scope: Scope, bot: SharedBot, saved: () => void
     busy,
     error,
     dirty: !!base && !!draft && !same(draftOf(base), draft),
-    load,
+    retry,
     save,
     keep: () => settle(draft),
     discard: () => settle(latest && draftOf(latest)),

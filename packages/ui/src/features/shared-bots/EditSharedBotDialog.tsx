@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { SharedBot, SharedBotSettings } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { Button } from '@/components/ui/button';
 import {
@@ -8,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { useAdapters } from '@/store/adapters';
 import { Failure } from '../projects/settings/Failure';
 import { useFocusBack } from '../projects/settings/use-focus-back';
 import { audienceText, type Audience, type Scope } from './audience';
@@ -25,12 +27,16 @@ interface Props {
 type Edit = ReturnType<typeof useSharedBotEdit>;
 
 function Conflict({ latest, edit, audience }: { latest: SharedBotSettings; edit: Edit; audience: Audience }) {
+  const models = useAdapters().find((a) => a.id === latest.adapterId)?.models;
+  const model = models?.find((m) => m.id === latest.model)?.label ?? latest.model;
+  const block = useRef<HTMLDivElement>(null);
+  useEffect(() => block.current?.scrollIntoView?.({ block: 'nearest' }), []);
   return (
-    <div role="alert" className="grid gap-2 text-sm" data-testid="shared-bot-edit-conflict">
+    <div ref={block} role="alert" className="grid gap-2 text-sm" data-testid="shared-bot-edit-conflict">
       <p>This bot changed while you were editing. This is the saved version.</p>
       <div className="grid gap-1 border-l border-border pl-3 text-muted-foreground">
         <p>
-          {latest.name} · {latest.model ?? 'Worker’s default'} · {audienceText(audience, latest)}
+          {latest.name} · {model ?? 'Worker’s default'} · {audienceText(audience, latest)}
         </p>
         <p className="max-h-32 overflow-auto break-words whitespace-pre-wrap">
           {latest.instructions || 'No instructions'}
@@ -77,12 +83,7 @@ export function EditSharedBotDialog({ bot, providerName, scope, audience, close,
         <Failure>{!latest && error}</Failure>
         <DialogFooter>
           {error && !latest && !draft && (
-            <Button
-              variant="ghost"
-              className="sm:mr-auto"
-              data-testid="shared-bot-edit-retry"
-              onClick={() => void edit.load()}
-            >
+            <Button variant="ghost" className="sm:mr-auto" data-testid="shared-bot-edit-retry" onClick={edit.retry}>
               Try again
             </Button>
           )}

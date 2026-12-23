@@ -42,7 +42,7 @@ function Picker({
 }) {
   const slug = label.toLowerCase().replace(/\W+/g, '-');
   return (
-    <Label className="grid gap-1.5">
+    <Label className="grid content-start gap-1.5">
       <span>{label}</span>
       <Select value={value} onValueChange={onChange} disabled={items.length === 0}>
         <SelectTrigger aria-label={label} data-testid={`shared-bot-create-${slug}`}>
@@ -134,9 +134,44 @@ function NoTemplate({ prepare }: { prepare: Prepare }) {
   );
 }
 
+function Starts({ form, prepare }: { form: Form; prepare: Prepare }) {
+  const { options, choice } = form;
+  const ready = options.status === 'ready';
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {ready && !options.templates.length ? (
+        <NoTemplate prepare={prepare} />
+      ) : (
+        <Picker
+          label="Template"
+          value={choice.templateId}
+          items={options.templates}
+          onChange={(templateId) => form.choose({ templateId })}
+        />
+      )}
+      {ready && !options.workers.length ? (
+        <Missing
+          title="Project worker"
+          testId="shared-bot-create-no-worker"
+          action="Open Workers"
+          onAction={prepare.worker}
+        >
+          A shared bot runs on a project worker, and this project has none that can run bots yet.
+        </Missing>
+      ) : (
+        <Picker
+          label="Project worker"
+          value={choice.workerId}
+          items={options.workers}
+          onChange={(workerId) => form.choose({ workerId })}
+        />
+      )}
+    </div>
+  );
+}
+
 function Fields({ form, prepare }: { form: Form; prepare: Prepare }) {
   const { options, choice, template } = form;
-  const ready = options.status === 'ready';
   return (
     <>
       {options.status === 'loading' && <p role="status">Loading templates and workers…</p>}
@@ -145,35 +180,7 @@ function Fields({ form, prepare }: { form: Form; prepare: Prepare }) {
           <AlertDescription>Couldn’t load templates and workers. Close and try again.</AlertDescription>
         </Alert>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        {ready && !options.templates.length ? (
-          <NoTemplate prepare={prepare} />
-        ) : (
-          <Picker
-            label="Template"
-            value={choice.templateId}
-            items={options.templates}
-            onChange={(templateId) => form.choose({ templateId })}
-          />
-        )}
-        {ready && !options.workers.length ? (
-          <Missing
-            title="Project worker"
-            testId="shared-bot-create-no-worker"
-            action="Open Workers"
-            onAction={prepare.worker}
-          >
-            A shared bot runs on a project worker, and this project has none that can run bots yet.
-          </Missing>
-        ) : (
-          <Picker
-            label="Project worker"
-            value={choice.workerId}
-            items={options.workers}
-            onChange={(workerId) => form.choose({ workerId })}
-          />
-        )}
-      </div>
+      <Starts form={form} prepare={prepare} />
       {template && <Review template={template} />}
       <Label className="grid gap-1.5">
         <span>Name</span>

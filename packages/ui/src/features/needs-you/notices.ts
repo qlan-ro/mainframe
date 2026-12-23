@@ -44,8 +44,7 @@ export function noticeItems(notices: readonly Notice[], { projects, libraries, s
 }
 
 export function describeNotice(item: NoticeItem) {
-  if (item.kind === 'ended')
-    return { title: item.projectName, ask: 'You no longer have access', project: item.projectName };
+  if (item.kind === 'ended') return { title: item.projectName, ask: 'You no longer have access', project: undefined };
   const { from } = item.notice;
   if (item.kind === 'shared')
     return { title: 'Shared session', ask: `${from.name} shared it with you`, project: item.project.name };

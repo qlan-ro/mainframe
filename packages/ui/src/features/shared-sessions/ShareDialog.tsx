@@ -50,6 +50,46 @@ function VisibilityNotice() {
 
 type FormProps = ShareDialogProps & { busy: ShareBusy; setBusy: (busy: ShareBusy) => void };
 
+const READERS = {
+  label: 'Who can read this session',
+  testId: 'share-audience',
+  project: { title: 'Whole project', detail: 'Every member, including people who join later.' },
+  selected: { title: 'Selected members', detail: 'Only the people you choose.' },
+  empty: 'Nobody else is in this project yet.',
+};
+
+interface ShareActionsProps {
+  form: ReturnType<typeof useShareForm>;
+  busy: ShareBusy;
+  onClose: () => void;
+}
+
+function ShareActions({ form, busy, onClose }: ShareActionsProps) {
+  const { current } = form;
+  return (
+    <DialogFooter>
+      {current && (
+        <Button
+          size="sm"
+          variant="destructive"
+          className="sm:mr-auto"
+          data-testid="share-stop"
+          disabled={busy !== null}
+          onClick={form.stop}
+        >
+          {busy === 'stop' ? 'Stopping…' : 'Stop sharing'}
+        </Button>
+      )}
+      <Button size="sm" variant="outline" data-testid="share-cancel" disabled={busy !== null} onClick={onClose}>
+        Cancel
+      </Button>
+      <Button size="sm" data-testid="share-submit" disabled={!form.canSave} onClick={form.save}>
+        {current ? (busy === 'save' ? 'Saving…' : 'Save') : busy === 'save' ? 'Sharing…' : 'Share'}
+      </Button>
+    </DialogFooter>
+  );
+}
+
 function ShareForm({ busy, setBusy, ...props }: FormProps) {
   const form = useShareForm(props, busy, setBusy);
   const others = props.members.filter((member) => member.membershipId !== props.membershipId);
@@ -64,11 +104,7 @@ function ShareForm({ busy, setBusy, ...props }: FormProps) {
         {current &&
           others.map((member) => <MemberDevices key={member.membershipId} member={member} devices={props.devices} />)}
         <AudienceSection
-          label="Who can read this session"
-          testId="share-audience"
-          project={{ title: 'Whole project', detail: 'Every member, including people who join later.' }}
-          selected={{ title: 'Selected members', detail: 'Only the people you choose.' }}
-          empty="Nobody else is in this project yet."
+          {...READERS}
           mode={form.mode}
           members={others}
           selectedIds={form.selected}
@@ -82,26 +118,7 @@ function ShareForm({ busy, setBusy, ...props }: FormProps) {
           </Alert>
         )}
       </div>
-      <DialogFooter>
-        {current && (
-          <Button
-            size="sm"
-            variant="destructive"
-            className="sm:mr-auto"
-            data-testid="share-stop"
-            disabled={busy !== null}
-            onClick={form.stop}
-          >
-            {busy === 'stop' ? 'Stopping…' : 'Stop sharing'}
-          </Button>
-        )}
-        <Button size="sm" variant="outline" data-testid="share-cancel" disabled={busy !== null} onClick={props.onClose}>
-          Cancel
-        </Button>
-        <Button size="sm" data-testid="share-submit" disabled={!form.canSave} onClick={form.save}>
-          {current ? (busy === 'save' ? 'Saving…' : 'Save') : busy === 'save' ? 'Sharing…' : 'Share'}
-        </Button>
-      </DialogFooter>
+      <ShareActions form={form} busy={busy} onClose={props.onClose} />
     </>
   );
 }

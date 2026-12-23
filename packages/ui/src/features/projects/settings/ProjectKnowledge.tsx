@@ -128,7 +128,7 @@ function NoteList({ label, notes, ask }: { label: string; notes: Note[]; ask: (n
 function OwnNotes({ notes, ask }: { notes: Note[]; ask: (note: Note) => void }) {
   if (!notes.length) return null;
   return (
-    <div className="grid gap-1" data-testid="project-knowledge-own">
+    <div className="mt-3 grid gap-1" data-testid="project-knowledge-own">
       <p className="text-sm font-medium">Only you</p>
       <p className="text-xs text-muted-foreground">
         Your notes from before this project was shared. Only your own bots read them.

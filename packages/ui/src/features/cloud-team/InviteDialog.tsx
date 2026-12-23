@@ -77,6 +77,42 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
   return { target, link, busy, error, included, include, create, reset };
 }
 
+interface InviteActionsProps {
+  made: boolean;
+  busy: boolean;
+  ready: boolean;
+  action: string;
+  create: () => void;
+  close: () => void;
+}
+
+function InviteActions({ made, busy, ready, action, create, close }: InviteActionsProps) {
+  return (
+    <DialogFooter>
+      {made ? (
+        <Button type="button" onClick={close} data-testid="cloud-team-invite-done">
+          Done
+        </Button>
+      ) : (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={close}
+            data-testid="cloud-team-invite-cancel"
+          >
+            Cancel
+          </Button>
+          <Button type="button" disabled={busy || !ready} onClick={create} data-testid="cloud-team-invite-create">
+            {busy ? 'Creating…' : action}
+          </Button>
+        </>
+      )}
+    </DialogFooter>
+  );
+}
+
 export function InviteDialog(props: InviteDialogProps) {
   const { open, onOpenChange, api, local, setup } = props;
   const { target, link, busy, error, included, include, create, reset } = useCreateLink(props);
@@ -108,33 +144,14 @@ export function InviteDialog(props: InviteDialogProps) {
             {error}
           </p>
         )}
-        <DialogFooter>
-          {link ? (
-            <Button type="button" onClick={() => change(false)} data-testid="cloud-team-invite-done">
-              Done
-            </Button>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => change(false)}
-                data-testid="cloud-team-invite-cancel"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                disabled={busy || !api}
-                onClick={() => void create()}
-                data-testid="cloud-team-invite-create"
-              >
-                {busy ? 'Creating…' : target ? 'Create link' : 'Move to Cloud and create link'}
-              </Button>
-            </>
-          )}
-        </DialogFooter>
+        <InviteActions
+          made={!!link}
+          busy={busy}
+          ready={!!api}
+          action={target ? 'Create link' : 'Move to Cloud and create link'}
+          create={() => void create()}
+          close={() => change(false)}
+        />
       </DialogContent>
     </Dialog>
   );
