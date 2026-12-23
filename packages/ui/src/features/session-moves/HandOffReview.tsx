@@ -41,11 +41,36 @@ function branchLine(git: MoveReview['git']) {
   return changed ? `${branch}, ${sizeText(git.payloadBytes)} of changes` : `${branch}, no Git changes to copy`;
 }
 
+function ReviewFooter(props: HandOffReviewProps) {
+  const { phase, busy = false } = props;
+  const locked = phase === 'commit' || phase === 'activate';
+  const tooLarge = !!sizeProblem(props.review.git);
+  return (
+    <DialogFooter>
+      {phase || !props.back ? (
+        <Button variant="outline" onClick={props.cancel} disabled={locked} data-testid="hand-off-cancel">
+          Cancel
+        </Button>
+      ) : (
+        <Button variant="outline" onClick={props.back} disabled={busy} data-testid="hand-off-back">
+          Back
+        </Button>
+      )}
+      <Button
+        disabled={!!phase || busy || props.refused || tooLarge}
+        onClick={props.confirm}
+        data-testid="hand-off-confirm"
+      >
+        Hand off to {props.to.name}
+      </Button>
+    </DialogFooter>
+  );
+}
+
 export function HandOffReview(props: HandOffReviewProps) {
-  const { to, review, phase, busy = false } = props;
+  const { to, review, phase } = props;
   const { git } = review;
   const tooLarge = sizeProblem(git);
-  const locked = phase === 'commit' || phase === 'activate';
   return (
     <>
       <div
@@ -73,24 +98,7 @@ export function HandOffReview(props: HandOffReviewProps) {
           {PHASE[phase]}
         </p>
       )}
-      <DialogFooter>
-        {phase || !props.back ? (
-          <Button variant="outline" onClick={props.cancel} disabled={locked} data-testid="hand-off-cancel">
-            Cancel
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={props.back} disabled={busy} data-testid="hand-off-back">
-            Back
-          </Button>
-        )}
-        <Button
-          disabled={!!phase || busy || props.refused || !!tooLarge}
-          onClick={props.confirm}
-          data-testid="hand-off-confirm"
-        >
-          Hand off to {to.name}
-        </Button>
-      </DialogFooter>
+      <ReviewFooter {...props} />
     </>
   );
 }

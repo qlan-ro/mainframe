@@ -19,6 +19,28 @@ function useEnded({ offer }: CheckRequest['sent']) {
   return isEndedOffer(now ?? offer);
 }
 
+function NothingToShow({ busy, retry, close }: { busy: boolean; retry?: () => void; close: () => void }) {
+  return (
+    <>
+      {busy && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Reading the chat…
+        </p>
+      )}
+      <DialogFooter>
+        <Button variant="outline" onClick={close} data-testid="hand-off-check-close">
+          Close
+        </Button>
+        {retry && (
+          <Button disabled={busy} onClick={retry} data-testid="hand-off-check-again">
+            Try again
+          </Button>
+        )}
+      </DialogFooter>
+    </>
+  );
+}
+
 export function CheckDialog({ request, close }: { request: CheckRequest; close: () => void }) {
   const { offer, to } = request.sent;
   const { checked, error, busy, look, confirm } = useCheck(request, close);
@@ -47,25 +69,7 @@ export function CheckDialog({ request, close }: { request: CheckRequest; close: 
             cancel={close}
           />
         )}
-        {!shown && (
-          <>
-            {busy && (
-              <p role="status" className="text-sm text-muted-foreground">
-                Reading the chat…
-              </p>
-            )}
-            <DialogFooter>
-              <Button variant="outline" onClick={close} data-testid="hand-off-check-close">
-                Close
-              </Button>
-              {error && !ended && (
-                <Button disabled={busy} onClick={() => void look()} data-testid="hand-off-check-again">
-                  Try again
-                </Button>
-              )}
-            </DialogFooter>
-          </>
-        )}
+        {!shown && <NothingToShow busy={busy} retry={error && !ended ? () => void look() : undefined} close={close} />}
       </DialogContent>
     </Dialog>
   );

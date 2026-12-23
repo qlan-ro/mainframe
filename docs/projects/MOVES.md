@@ -46,11 +46,12 @@ A project member accepts the offer in Cloud and picks one of their own workers. 
 On the source worker, under `/api/chats/{chat}/move`:
 
 - `POST /offer-review` compares the chat with the live branches of its Git remote, because nobody knows the recipient's worker yet. It reads the one remote the recipient would clone. It refuses a project whose remote has no branch or can't be read.
-- `POST /offer` keeps a copy of exactly what was reviewed. The owner can keep working, but later changes stay with the original. `POST /offer/sent` ties the copy to Cloud's offer.
-- `POST /offer/serve` sends the copy to the chosen recipient and nobody else.
-- `POST /offer/complete` makes the original read-only, with `member:<membership>` as its destination, and ends its provider session. `POST /offer/release` drops the copy of an offer that ended.
+- `POST /offer` notes what the owner reviewed and agreed to. It copies nothing. The owner can keep working, and what they do until the recipient accepts goes along. `POST /offer/sent` ties the agreement to Cloud's offer.
+- `POST /offer/prepare` makes an accepted chat ready to send, [as it is by then](#what-an-accepted-offer-carries).
+- `POST /offer/serve` sends the prepared copy to the chosen recipient and nobody else.
+- `POST /offer/complete` makes the original read-only, with `member:<membership>` as its destination, and ends its provider session. `POST /offer/release` forgets an offer that ended and drops its copy.
 
-The worker keeps its record of an offer when the chat or its project is removed, because only a signed-in device can withdraw the offer in Cloud. It deletes the copy at once, refuses to send it and lists the record with `chatDeleted: true`. The device withdraws the offer and then releases the record. Worker schema 80 lets the record outlive the chat. History cleanup skips a chat with an open offer.
+The worker keeps its record of an offer when the chat or its project is removed, because only a signed-in device can withdraw the offer in Cloud. It deletes a prepared copy at once, refuses to send it and lists the record with `chatDeleted: true`. The device withdraws the offer and then releases the record. Worker schema 80 lets the record outlive the chat. History cleanup skips a chat with an open offer.
 
 On the recipient's worker:
 
@@ -64,6 +65,50 @@ On the recipient's worker:
 The desktop asks its workers what they hold every few seconds: the one in use, This Mac, the paired ones and every project worker opened on this device. A sender's project worker therefore stays online for the recipient after they switch away from it. An offer sent from a project worker on another computer waits until that computer runs or this one opens the worker.
 
 When Cloud's list lacks an offer that a worker still holds, the desktop asks for that [offer's outcome](CLOUD.md#hand-offs-between-members) and lets go only when Cloud says it ended. A received copy whose project was deleted can still be opened, since nobody can tell any more whether it was taken over. A copy on one worker is discarded once another worker of the same person completed the offer.
+
+### What an accepted offer carries
+
+Once Cloud says the offer was accepted, the sender's desktop asks the worker that has the chat to prepare it. The worker takes the chat's input lock, reads the conversation and the checkout as they are at that moment, and compares them with what the owner agreed to. It fetches from the Git remote again first. Then it answers `ready`, or `blocked` with the kind of hold-up.
+
+| `by` | What holds the chat up | What ends it |
+| --- | --- | --- |
+| `busy` | A running turn, a pending request, queued messages, background tasks or delegated work | It ends by itself or the owner answers. The desktop asks again every 5 seconds. |
+| `review` | Something the owner has not agreed to | They look through the chat again and confirm, or undo it |
+| `files` | A symbolic link, a submodule change or an LFS file | They fix it |
+| `size` | More than 50 MB | They push the branch |
+| `git` | An operation in progress, conflicts, or a remote that can't be read | They fix it |
+| `other` | For example a last reply that didn't finish | They fix it |
+
+A blocked chat stays an ordinary chat. Nothing is kept or sent. The desktop tries again every 15 seconds, and the owner can press Try again. The owner reads the exact reason in the chat and finds it under Needs you. The recipient reads the kind of hold-up, never a file name.
+
+What the owner agreed to is stored with the offer: the files that look like secrets, the ignore rules and ignored paths, and the kinds of losses the review showed (bot answers, scheduled work and ignored files). These wait for the owner's word:
+
+- a file the ignore rules kept back when they agreed, also when the rules changed since, when the file is new or when it was forced into a commit
+- a new file that looks like a secret
+- a kind of loss the review didn't show
+
+`prepare` with a `check` is that word. It covers exactly the state in the check, and any other state needs another look.
+
+A ready chat rests: it takes no message, its provider session and timers end, and a restart doesn't change that. So nothing said after the copy was made can get lost. Cloud's `complete` is still the one switch of ownership. Until then the owner can take the chat back, which removes the copy and frees the chat. Its timers don't come back. Files that someone edits in the folder while the chat rests don't travel. They stay in the folder.
+
+Repeating `prepare` returns the copy that exists. Worker schemas 84 and 85 hold the agreement and the moment the chat began to rest.
+
+### Moving or offering a chat that is already offered
+
+The owner can move a chat with a pending offer to another worker or offer it to someone else. The review says that this withdraws the offer. The desktop withdraws it with Cloud's `supersede`, which fails once the recipient accepted, then releases it on the worker and goes on. A move does this after the copy is staged and right before the commit, so a move that fails earlier leaves the offer alone. A new offer does it before the worker notes the new agreement. If a later step fails, the offer is gone and the chat stays with its owner.
+
+An accepted offer doesn't make way. The owner has to take the chat back first. The worker refuses to move a chat while it has an offer, so a move and an acceptance can't both go through.
+
+How two things at once end:
+
+| At once | Outcome |
+| --- | --- |
+| The recipient accepts while a turn runs | The turn finishes and goes along |
+| The owner sends a message while the chat is prepared | It gets in first and goes along, or it is refused and stays in the composer |
+| The recipient accepts while the owner moves the chat or offers it to someone else | Cloud lets one through. The other person reads that the chat was accepted or withdrawn. |
+| The recipient accepts while the sender is offline | The chat is prepared when the sender's desktop reaches its worker again, as it is then |
+| The owner takes the chat back while it is prepared | Nothing is kept and the chat goes on |
+| A reply is lost | Every step repeats safely |
 
 ## Ownership
 

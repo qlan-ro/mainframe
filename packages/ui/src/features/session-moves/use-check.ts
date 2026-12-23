@@ -19,6 +19,20 @@ export interface Checked {
   review: PersonReview;
 }
 
+async function readChat(chatId: string): Promise<Checked> {
+  const { chat, reviewed } = await readTogether(
+    () => sourceMoves().conversation(chatId),
+    () => activeHandoffs().source.review(chatId),
+  );
+  return { rows: chat.rows, review: reviewed };
+}
+
+const checkOf = ({ advert, updatedAt, git }: PersonReview) => ({
+  advert,
+  updatedAt,
+  fingerprint: git.manifest.fingerprint,
+});
+
 /** The accepted chat as it is now, and its sender's word that it may go like that. */
 export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
   const { id: offerId } = sent.offer;
@@ -27,12 +41,12 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
   const [busy, setBusy] = useState(true);
   const [workerId] = useState(() => getActiveDaemon().id);
 
-  async function attempt(work: () => Promise<Problem | undefined>) {
+  async function attempt(work: () => Promise<Problem | void>) {
     setBusy(true);
     setError(undefined);
     try {
       requireWorker(workerId);
-      setError(await work());
+      setError((await work()) ?? undefined);
     } catch (e) {
       setError(describeProblem(e));
     } finally {
@@ -40,20 +54,12 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
     }
   }
 
-  const read = async () => {
-    const { chat, reviewed } = await readTogether(
-      () => sourceMoves().conversation(chatId),
-      () => activeHandoffs().source.review(chatId),
-    );
-    setChecked({ rows: chat.rows, review: reviewed });
-  };
-  const look = () => attempt(() => read().then(() => undefined));
+  const read = async () => setChecked(await readChat(chatId));
+  const look = () => attempt(() => read());
 
   const confirm = ({ review }: Checked) =>
     attempt(async () => {
-      const { advert, updatedAt, git } = review;
-      const check = { advert, updatedAt, fingerprint: git.manifest.fingerprint };
-      const prepared = await activeHandoffs().source.prepare(chatId, offerId, check);
+      const prepared = await activeHandoffs().source.prepare(chatId, offerId, checkOf(review));
       acceptedOffers.set(offerId, { chatId, workerId, prepared });
       if (prepared.state === 'blocked') {
         if (prepared.by === 'busy')
@@ -63,7 +69,6 @@ export function useCheck({ chatId, sent }: CheckRequest, close: () => void) {
         return CHANGED;
       }
       close();
-      return undefined;
     });
 
   useEffect(() => {

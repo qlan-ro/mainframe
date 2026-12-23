@@ -68,15 +68,27 @@ function useRecheck(
   };
 }
 
+/** Without access to the shared project the worker refuses to move a chat it still offers. */
+async function endOffer({ chatId, localId }: HandOffRequest, shown?: string) {
+  const access = projectAccess(localId);
+  if (access) await makeWay(access.account, access.project, chatId, shown);
+}
+
 function nothingMoved(error: unknown): Problem {
   const { title, detail } = describeProblem(error);
   return { title, detail: detail || 'Nothing moved. Try again.' };
 }
 
+/** Keeps the committed move, and what it answers in the chat. */
+async function keepMove({ chatId, suggestion }: HandOffRequest, link: MoveLink) {
+  rememberMove(chatId, link);
+  if (suggestion) await acceptMoveRequest(chatId, suggestion.requestId, link.moveId).catch(() => undefined);
+}
+
 /** Runs a reviewed move and opens it. */
 export function useMoveRun(run: MoveRun) {
   const { request, sourceId, client, setStep, setError, onClose } = run;
-  const { chatId, localId, suggestion } = request;
+  const { localId } = request;
   const change = useDaemonSwitch();
   const running = useRef(new AbortController());
 
@@ -86,23 +98,13 @@ export function useMoveRun(run: MoveRun) {
     onClose();
   }
 
-  /** Keeps the committed move, and what it answers in the chat. */
-  async function keep(link: MoveLink) {
-    rememberMove(chatId, link);
-    if (suggestion) await acceptMoveRequest(chatId, suggestion.requestId, link.moveId).catch(() => undefined);
-  }
+  const keep = (link: MoveLink) => keepMove(request, link);
 
   async function settle(outcome: MoveOutcome, plan: MovePlan) {
     if (!isActive(sourceId) || outcome.kind === 'cancelled') return onClose();
     if (outcome.kind !== 'unconfirmed') await keep(outcome.link);
     if (outcome.kind !== 'moved') return setStep({ kind: 'done', outcome, plan });
     await open(outcome.link);
-  }
-
-  /** Without access to the shared project the worker refuses to move a chat it still offers. */
-  async function endOffer(shown?: string) {
-    const access = projectAccess(localId);
-    if (access) await makeWay(access.account, access.project, chatId, shown);
   }
 
   /** `withdraws` is the open offer the owner was told this ends. */
@@ -120,7 +122,7 @@ export function useMoveRun(run: MoveRun) {
         transfer: transferTo(client, signal),
         recovery: moveRecords,
         cancelled: () => signal.aborted,
-        makeWay: () => endOffer(withdraws),
+        makeWay: () => endOffer(request, withdraws),
         onPhase: (phase) => setStep({ kind: 'moving', plan, phase }),
       });
       await settle(outcome, plan);
