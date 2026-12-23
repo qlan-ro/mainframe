@@ -1,6 +1,7 @@
 import { useAuiState } from '@assistant-ui/react';
 import { findByChatId } from '../chat/orchestration/use-session-items';
 import { hasLocalBinding } from '../cloud/workspace';
+import { useProjectsStore } from '@/store/projects';
 import { useMoveStatus } from '../session-moves/status';
 import { audienceLabel } from '../shared-sessions';
 import { useChatShareStatus } from './chat-status';
@@ -32,6 +33,9 @@ function useShareableProject(chatId: string): string | undefined {
   });
 }
 
+const unshared = (project?: string) =>
+  project ? `Invite someone to ${project} to share this.` : 'Only sessions in a shared project can be shared.';
+
 function unavailable(reason: string, sharedAs?: string): ShareAction {
   const state = { kind: 'unavailable' as const, reason, ...(sharedAs && { shared: true }) };
   return { label: sharedAs ?? 'Share…', state, run: () => undefined };
@@ -54,9 +58,10 @@ function useSharing(localId: string | undefined, chatId: string) {
 
 export function useShareAction(chatId: string): ShareAction {
   const localId = useShareableProject(chatId);
+  const project = useProjectsStore((s) => s.projects.find(({ id }) => id === localId)?.name);
   const { scope, linked, failed, shared, stale } = useSharing(localId, chatId);
   const moved = useMoveStatus(scope ? chatId : undefined);
-  if (!linked) return unavailable('Only sessions in a shared project can be shared.');
+  if (!linked) return unavailable(unshared(project));
   if (!scope)
     return unavailable(
       shared

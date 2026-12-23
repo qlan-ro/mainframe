@@ -47,7 +47,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     await expect(draftRow).toHaveAttribute('data-active', 'true');
     // The draft is a distinct synthetic row — no new sessions-row was created.
     await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore);
-    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText('–');
+    await expect(draftRow).toContainText('No project');
     await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
   });
 

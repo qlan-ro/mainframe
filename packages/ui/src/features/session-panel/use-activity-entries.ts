@@ -11,16 +11,9 @@ import {
   subscribeActivityTasks,
   updateActivityTasks,
 } from './activity-task-poll';
-import {
-  type ActivityEntry,
-  agentsAwaiting,
-  anchorEntries,
-  delegatedEntries,
-  markNeedsYou,
-  scheduledEntries,
-  taskEntries,
-  transcriptTools,
-} from './activity-model';
+import { agentsAwaiting, anchorEntries } from './activity-anchor';
+import { type ActivityEntry, delegatedEntries, markNeedsYou, scheduledEntries, taskEntries } from './activity-model';
+import { transcriptTools } from './activity-tools';
 import { useNow } from './background-activity-view';
 
 function fallbackTasks(liveTasks?: Readonly<Record<string, BackgroundActivityTask>>): BackgroundTask[] {

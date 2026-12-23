@@ -13,7 +13,7 @@ vi.mock('../bot-directory', () => ({ useOpenBot: () => openHome, useDirectoryEnt
 import { list, row } from '../../sessions/__tests__/session-rows-fixture';
 import type { SessionCustom } from '../../sessions/view-model/chat-to-thread-custom';
 import { NO_PROJECT, type LinkedTreeRow } from '../project-tree';
-import { listed, show, showBots } from './project-list-harness';
+import { listed, sendFirst, show, showBots } from './project-list-harness';
 
 const prefs = useSidebarPrefs.getState;
 const WEB: Partial<SessionCustom> = { projectId: 'web' };
@@ -49,6 +49,22 @@ it('goes Home from "No project" without folding or unfolding it', async () => {
   expect(openHome).toHaveBeenCalledExactlyOnceWith(NO_PROJECT);
   expect(prefs().folded).toEqual({ [NO_PROJECT]: true });
   expect(screen.queryByTestId(`project-bots-${NO_PROJECT}`)).toBeNull();
+});
+
+it('lists a new session first in its project, and unfolds the project once it is sent', async () => {
+  const chats = { alpha: { ...WEB, pinned: true }, beta: WEB };
+  const { update } = await show({ chats, draft: 'web' });
+  const draft = screen.getByTestId('sessions-draft-row');
+  expect(draft).toHaveTextContent('New session, Web,now');
+  expect(row('alpha')!.compareDocumentPosition(draft)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  expect(listed()).toEqual(['alpha']);
+
+  let sent = '';
+  await act(async () => void (sent = (await sendFirst()).remoteId));
+  await update({ chats: { [sent]: { ...WEB, displayStatus: 'working' }, ...chats } });
+  expect(screen.queryByTestId('sessions-draft-row')).toBeNull();
+  expect(prefs().folded).toEqual({ web: false });
+  expect(listed()).toEqual(['alpha', sent, 'beta']);
 });
 
 it('offers bots, a new session and pinning on a folded project as on an open one', async () => {

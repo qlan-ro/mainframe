@@ -117,7 +117,7 @@ it('shows the shared audience and rejects an attached file while preserving the 
   fireEvent.click(screen.getByTestId('composer-attachment-remove'));
   await waitFor(() => expect(screen.queryByTestId('composer-attachment-tile')).toBeNull());
   fireEvent.click(send);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Choose a private bot');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choose one of your own bots');
   expect(fieldText(field)).toBe('@Finch Design Review this brief');
   expect(onConsult).not.toHaveBeenCalled();
   expect(onNew).not.toHaveBeenCalled();
@@ -210,7 +210,7 @@ it('attaches only the selected revision, keeping it and the question through an 
   expect(onConsult).not.toHaveBeenCalled();
   const send = screen.getByRole('button', { name: 'Send' });
   fireEvent.click(send);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Could not send');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t send your question');
   expect(fieldText(field)).toBe('@Finch Review this brief');
   fireEvent.click(send);
   await waitFor(() => expect(fieldText(field)).toBe(''));
@@ -292,9 +292,9 @@ it('cancels a pending checkout review when the question changes and keeps the ne
   await selectFinch(field, 'keyboard');
   typeInto(field, 'Build the app');
   pressKey(field, 'Enter');
-  await screen.findByText('Sending bot consult…');
+  await screen.findByText('Sending your question…');
   typeInto(field, ' tomorrow');
-  await waitFor(() => expect(screen.queryByText('Sending bot consult…')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Sending your question…')).toBeNull());
   expect(fieldText(field)).toContain('tomorrow');
   expect(onNew).not.toHaveBeenCalled();
 });

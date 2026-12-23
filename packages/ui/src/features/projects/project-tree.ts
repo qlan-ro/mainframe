@@ -53,6 +53,8 @@ export interface ProjectGroup {
   /** The open chat, while the group doesn't list it. */
   current?: SessionTreeRow;
   summary?: ProjectSummary;
+  /** The new session being written, listed above the rows whatever is folded or hidden. */
+  draft: boolean;
   rows: ChatRow[];
   empty: boolean;
 }
@@ -80,6 +82,8 @@ export interface TreeInput {
   held?: string;
   /** The row of what the main column shows in place of the open chat. */
   guest?: string;
+  /** Where the new session being written goes: a project, or null for none. */
+  draft?: { projectId: string | null };
   /** Linked chats join the list by time, unless it is sorted by something else. */
   byTime: boolean;
 }
@@ -187,6 +191,10 @@ function collect(input: TreeInput): Map<string, Members> {
   return members;
 }
 
+/** The group that lists the draft. A project that isn't known counts as none, as for a session. */
+const draftGroup = ({ draft, projects }: TreeInput) =>
+  draft && (projects.some(({ id }) => id === draft.projectId) ? draft.projectId! : NO_PROJECT);
+
 function buildGroup(
   input: TreeInput,
   id: string,
@@ -213,6 +221,7 @@ function buildGroup(
     open: !!home && isActive(home, active),
     current: rows.some((row) => isActive(row, active)) ? undefined : chats.find((row) => isActive(row, active)),
     summary: summarize(home ? [home, ...hidden] : hidden),
+    draft: id === draftGroup(input),
     rows,
     empty: all.length === 0,
   };
@@ -233,10 +242,12 @@ export function projectTree(input: TreeInput): ProjectGroup[] {
   const pinned = prefs.pinnedProjects.filter((id) => byId.has(id) || id === NO_PROJECT);
   const order = [...pinned, ...[...byId.keys(), NO_PROJECT].filter((id) => !pinned.includes(id))];
   const hidden = new Set(prefs.hiddenProjects);
+  const draft = draftGroup(input);
   return order
     .filter(
       (id) =>
-        !hidden.has(id) && (id !== NO_PROJECT || members.get(id)?.sessions.length || input.linked.get(id)?.length),
+        id === draft ||
+        (!hidden.has(id) && (id !== NO_PROJECT || members.get(id)?.sessions.length || input.linked.get(id)?.length)),
     )
     .map((id) => buildGroup(input, id, byId.get(id), members.get(id)));
 }
