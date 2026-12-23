@@ -78,7 +78,7 @@ it.each<[string, string | null, () => unknown, string, unknown[][]]>([
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Open an existing folder' })));
 
   expect(pickDirectory).toHaveBeenCalledExactlyOnceWith({ mode: 'directory' });
-  expect(api.createProject.mock.calls).toEqual(path == null ? [] : [[31415, path]]);
+  expect(api.createProject.mock.calls).toEqual(path == null ? [] : [[31415, path, undefined]]);
   expect(screen.getByTestId('sidebar').textContent).toBe(listed);
   const said = Object.entries(toast).flatMap(([kind, say]) => say.mock.calls.map((call: unknown[]) => [kind, ...call]));
   expect(said).toEqual(toasts);

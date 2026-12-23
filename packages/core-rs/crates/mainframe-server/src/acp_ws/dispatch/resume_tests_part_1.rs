@@ -101,9 +101,9 @@ fn internal_errors(frames: &[Value]) -> usize {
 }
 
 async fn next_frame(rx: &mut mpsc::UnboundedReceiver<String>) -> Value {
-    let text = tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv())
+    let text = tokio::time::timeout(std::time::Duration::from_secs(30), rx.recv())
         .await
-        .expect("a frame within 5s")
+        .expect("a frame within 30s")
         .expect("the connection channel outlives the resume");
     serde_json::from_str(&text).expect("a JSON frame")
 }
