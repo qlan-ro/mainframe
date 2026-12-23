@@ -4,7 +4,7 @@
 use super::bundle::read_header;
 use super::capture::list;
 use super::exec::{MoveGit, is_exit_one};
-use super::guard::{reject_filtered_paths, reject_special_entries};
+use super::guard::{Attributes, reject_filtered_paths, reject_special_entries};
 use super::{ContinuationError, ContinuationManifest, ContinuationPayload, ContinuationResult};
 
 pub(super) const BUNDLE_REF: &str = "refs/mainframe/continuation";
@@ -14,9 +14,10 @@ fn invalid(reason: &str) -> ContinuationError {
 }
 
 /// Checks the bundle, fetches its objects, then checks the commit chain and
-/// the content rules.
+/// the content rules. `scratch` sees the same objects through an index of its own.
 pub(super) async fn receive(
     git: &MoveGit,
+    scratch: &MoveGit,
     payload: &ContinuationPayload,
 ) -> ContinuationResult<()> {
     let manifest = &payload.manifest;
@@ -28,7 +29,7 @@ pub(super) async fn receive(
     fetch(git, &payload.bundle.path().to_string_lossy()).await?;
     check_prerequisites(git, &manifest.base, &header.prerequisites).await?;
     check_chain(git, manifest).await?;
-    check_content(git, manifest).await
+    check_content(git, scratch, manifest).await
 }
 
 async fn fetch(git: &MoveGit, file: &str) -> ContinuationResult<()> {
@@ -73,7 +74,11 @@ async fn check_prerequisites(
     Ok(())
 }
 
-async fn check_content(git: &MoveGit, manifest: &ContinuationManifest) -> ContinuationResult<()> {
+async fn check_content(
+    git: &MoveGit,
+    scratch: &MoveGit,
+    manifest: &ContinuationManifest,
+) -> ContinuationResult<()> {
     let trees = [
         &manifest.head,
         &manifest.index_tree,
@@ -86,7 +91,11 @@ async fn check_content(git: &MoveGit, manifest: &ContinuationManifest) -> Contin
     for commit in [&manifest.worktree_commit, &manifest.index_commit] {
         paths.extend(list(git, &["ls-tree", "-r", "-z", "--name-only", commit]).await?);
     }
-    reject_filtered_paths(git, &paths, Some(&manifest.worktree_commit)).await
+    // `check-attr --source` would read the commit directly, but needs Git 2.40.
+    scratch
+        .run(&["read-tree", &manifest.worktree_commit], None)
+        .await?;
+    reject_filtered_paths(scratch, &paths, Attributes::Index).await
 }
 
 /// The working-tree commit's parent is the index commit, whose parent is `HEAD`.
