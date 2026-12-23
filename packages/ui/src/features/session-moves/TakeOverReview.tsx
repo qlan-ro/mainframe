@@ -26,7 +26,7 @@ export function TakeOverReview({ arrived, facts, taken, busy, finish, close }: T
         role="region"
         aria-label="Files"
         tabIndex={0}
-        className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto scroll-fade-y focus-visible:focus-line-inset"
+        className="-mx-2 flex min-h-0 min-w-0 flex-col gap-3 px-2 py-1 overflow-auto scroll-fade-y focus-visible:focus-line-inset"
         data-testid="take-over-review"
       >
         <p className="text-sm">

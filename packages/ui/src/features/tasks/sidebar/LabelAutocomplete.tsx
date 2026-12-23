@@ -105,6 +105,12 @@ export function LabelAutocomplete({
 
   return (
     <Command shouldFilter={false} label="Labels" className="h-auto overflow-visible rounded-md! bg-transparent p-0">
+      {/* Above the field: the suggestions open over what is below it. */}
+      {ask && (
+        <p id="tasks-label-ask" role="alert" className="mb-1.5 text-sm text-fail" data-testid="tasks-label-ask">
+          {created.length > 1 ? 'Create these labels or clear the text.' : 'Create this label or clear the text.'}
+        </p>
+      )}
       <Popover open={open} onOpenChange={setListing}>
         <PopoverAnchor asChild>
           <div
@@ -146,11 +152,6 @@ export function LabelAutocomplete({
           <LabelRows matches={matches} created={created} onPick={pick} />
         </PopoverContent>
       </Popover>
-      {ask && (
-        <p id="tasks-label-ask" role="alert" className="mt-1.5 text-sm text-fail" data-testid="tasks-label-ask">
-          {created.length > 1 ? 'Create these labels or clear the text.' : 'Create this label or clear the text.'}
-        </p>
-      )}
     </Command>
   );
 }
