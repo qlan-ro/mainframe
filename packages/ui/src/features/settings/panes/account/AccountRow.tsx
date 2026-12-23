@@ -1,5 +1,8 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { EllipsisIcon } from 'lucide-react';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 interface AccountRowProps extends Omit<ComponentProps<typeof Item>, 'title'> {
@@ -21,5 +24,27 @@ export function AccountRow({ icon, title, description, children, className, ...p
       </ItemContent>
       <ItemActions className="shrink-0">{children}</ItemActions>
     </Item>
+  );
+}
+
+/** The row's own menu, outside the column's edge and shown on hover, focus or touch. */
+export function RowMenu({ testId, about, children }: { testId: string; about: string; children: ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          data-testid={testId}
+          aria-label={`Actions for ${about}`}
+          className="absolute top-1/2 -right-6 -translate-y-1/2 text-muted-foreground opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
+        >
+          <EllipsisIcon className="size-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

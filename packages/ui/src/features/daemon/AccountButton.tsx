@@ -5,15 +5,18 @@ import { Hint } from '@/components/ui/hint';
 import { openSettings } from '@/features/settings/open-settings';
 import { cn } from '@/lib/utils';
 import { useCloudAccount } from '../cloud/account';
+import { useKnownCloud } from '../cloud/known';
 import { useActiveDaemon } from './active-daemon-context';
 import { ConnDot } from './daemon-status';
 import { useDaemonStatus } from './use-daemon-status';
 
 export function AccountButton({ selected }: { selected: boolean }) {
   const profile = useCloudAccount((s) => s.account?.profile);
+  const restoring = useCloudAccount((s) => s.restoring);
+  const saved = useKnownCloud((s) => s.known?.profile);
   const { target } = useActiveDaemon();
   const status = useDaemonStatus()(target.id);
-  const name = profile?.name || profile?.email;
+  const name = (profile ?? (restoring ? saved : undefined))?.name;
   const label = `Account and workers · ${name ?? 'Signed out'}`;
   return (
     <Hint label={label}>

@@ -1,0 +1,159 @@
+import type { ComponentProps } from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import type { CloudRequest } from '@qlan-ro/mainframe-client-core/api/cloud';
+import {
+  createCloudArtifactsApi,
+  type CloudArtifactSnapshot,
+} from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import { jamesMember, oliviaMember, sampleIssue } from '../../cloud-team/__tests__/fixtures';
+import { ArtifactPage } from '../ArtifactPage';
+import { snapshot } from './fixtures';
+
+const ME = jamesMember.membershipId;
+const OTHER = oliviaMember.membershipId;
+
+/** A Cloud that stores what it is sent, for the one version it holds. */
+function cloud(stored: CloudArtifactSnapshot) {
+  const writes: CloudRequest[] = [];
+  const at = `/versions/${stored.version.version}`;
+  const api = createCloudArtifactsApi(async (request) => {
+    const { method, path } = request;
+    if (method === 'GET') {
+      if (path.endsWith('/versions')) return { status: 200, body: { data: [stored.version] } };
+      return { status: 200, body: { data: structuredClone(stored) } };
+    }
+    writes.push(request);
+    const body = (request.body ?? {}) as Record<string, string>;
+    if (path.endsWith(`${at}/reviews`)) {
+      const review = { ...stored.version, id: 'new', reviewerId: body.reviewerId!, note: body.note!, reviewedAt: null };
+      stored.reviews.push({ ...review, authorId: ME });
+    } else if (path.includes(`${at}/reviews/`)) {
+      stored.reviews.forEach((review) => (review.reviewedAt = stored.version.createdAt));
+    } else if (path.endsWith(`${at}/comments`)) {
+      const comment = { ...stored.version, id: 'comment', body: body.body!, resolvedAt: null, resolvedBy: null };
+      stored.comments.push({ ...comment, authorId: ME });
+    } else if (path.includes(`${at}/comments/`)) {
+      stored.comments.forEach((comment) => Object.assign(comment, { resolvedAt: comment.createdAt, resolvedBy: ME }));
+    } else {
+      stored.issueIds.push(body.issueId!);
+    }
+    return { status: 200, body: { data: {} } };
+  }, 'project');
+  return { api, writes };
+}
+
+function open(stored: CloudArtifactSnapshot, props: Partial<ComponentProps<typeof ArtifactPage>> = {}) {
+  const { api, writes } = cloud(stored);
+  const onEdit = vi.fn(async () => {});
+  const onVersion = vi.fn();
+  render(
+    <ArtifactPage
+      api={api}
+      artifactId="shared"
+      version={stored.version.version}
+      issues={[sampleIssue]}
+      folders={[]}
+      members={[jamesMember, oliviaMember]}
+      membershipId={ME}
+      hasDraft={false}
+      onVersion={onVersion}
+      onEdit={onEdit}
+      onChanged={vi.fn()}
+      onBack={vi.fn()}
+      onClose={vi.fn()}
+      {...props}
+    />,
+  );
+  return { user: userEvent.setup(), writes, onEdit, onVersion };
+}
+
+it('restores the archived old version on screen as a private draft', async () => {
+  const v1 = snapshot(1, 2);
+  v1.artifact.archived = true;
+  const { user, onEdit, onVersion, writes } = open(v1);
+  expect(await screen.findByText('You’re viewing v1. The latest is v2.')).toBeVisible();
+  expect(screen.getByTestId('artifact-archived')).toBeVisible();
+  expect(screen.queryByTestId('artifact-edit')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Restore as a draft' }));
+  expect(onEdit).toHaveBeenCalledWith(v1.artifact, 1);
+  await user.click(screen.getByRole('button', { name: 'Show latest' }));
+  expect(onVersion).toHaveBeenCalledWith();
+  expect(writes).toEqual([]);
+});
+
+it('says why a draft could not be started and lets the reader try again', async () => {
+  const onEdit = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('The active worker changed.'))
+    .mockResolvedValueOnce(undefined);
+  const { user } = open(snapshot(2), { onEdit });
+  await user.click(await screen.findByRole('button', { name: 'Edit privately' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The active worker changed.');
+  await user.click(screen.getByRole('button', { name: 'Edit privately' }));
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+});
+
+it('shows the review banner to the reviewer only, until they mark it reviewed', async () => {
+  const v2 = snapshot(2);
+  const request = { ...v2.version, authorId: OTHER, note: 'Is the price clear?', reviewedAt: null };
+  v2.reviews = [{ ...request, id: 'mine', reviewerId: ME }];
+  const { user, writes } = open(v2);
+  expect(await screen.findByTestId('artifact-review-banner')).toHaveTextContent(
+    'Olivia asked you to review v2: Is the price clear?',
+  );
+  await user.click(screen.getByRole('button', { name: 'Mark reviewed' }));
+  await waitFor(() => expect(screen.queryByTestId('artifact-review-banner')).not.toBeInTheDocument());
+  expect(writes.map((w) => w.path)).toEqual([expect.stringContaining('/versions/2/reviews/mine')]);
+});
+
+it('shows no review banner for a request to someone else', async () => {
+  const v2 = snapshot(2);
+  v2.reviews = [{ ...v2.version, id: 'theirs', reviewerId: OTHER, note: '', reviewedAt: null }];
+  open(v2);
+  await screen.findByTestId('artifact-view-comments');
+  expect(screen.queryByTestId('artifact-review-banner')).not.toBeInTheDocument();
+});
+
+it('attaches a review request, a comment and an issue to the version on screen', async () => {
+  const { user, writes } = open(snapshot(1, 2));
+  await user.click(await screen.findByTestId('artifact-menu-shared'));
+  await user.click(await screen.findByTestId('artifact-menu-shared-review'));
+  await user.type(await screen.findByLabelText('Note'), 'Check the title');
+  await user.click(screen.getByRole('button', { name: 'Request review' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  await user.click(screen.getByTestId('artifact-view-comments'));
+  expect(await screen.findByText('Waiting')).toBeVisible();
+  await user.type(screen.getByLabelText('Comment'), 'This version needs a title');
+  await user.click(screen.getByRole('button', { name: 'Comment' }));
+  expect(await screen.findByText('This version needs a title', { selector: 'p' })).toBeVisible();
+  expect(screen.getByTestId('artifact-view-comments')).toHaveTextContent('1');
+
+  await user.selectOptions(screen.getByLabelText('Issue', { exact: true }), sampleIssue.id);
+  await user.click(screen.getByRole('button', { name: 'Link issue' }));
+  expect(await screen.findByText(sampleIssue.title, { selector: 'li' })).toBeVisible();
+
+  await user.click(screen.getByRole('button', { name: 'Resolve' }));
+  expect(await screen.findByText('Resolved by James')).toBeVisible();
+  expect(writes).toHaveLength(4);
+  for (const { path } of writes) expect(path).toContain('/artifacts/shared/versions/1/');
+  expect(writes[0]!.body).toMatchObject({ reviewerId: OTHER, note: 'Check the title' });
+});
+
+it('keeps an HTML version still until the reader runs it, and shows its source on request', async () => {
+  const v1 = snapshot(1);
+  v1.bundle = {
+    title: 'Page',
+    entrypoint: 'index.html',
+    files: [{ path: 'index.html', contentBase64: btoa('<h1>Hi</h1><script>document.title = 1</script>') }],
+  };
+  const { user } = open(v1);
+  expect(await screen.findByTestId('artifact-library-html-iframe')).toHaveAttribute('sandbox', '');
+  await user.click(screen.getByRole('button', { name: 'Interactive' }));
+  expect(screen.getByTestId('html-preview-frame').getAttribute('src')).toMatch(/\/workspace\/host$/);
+  await user.click(screen.getByRole('button', { name: 'Source' }));
+  expect(screen.queryByTestId('html-preview-frame')).not.toBeInTheDocument();
+  expect(screen.getByTestId('artifact-library-text-preview')).toHaveTextContent('document.title');
+});

@@ -187,7 +187,7 @@ async fn revoked_members_lose_search_fixed_links_and_retries_before_rejoining() 
         .post(LIBRARY, publish("one"))
         .await
         .fails(StatusCode::NOT_FOUND, "project_not_found");
-    let invite = t.james.invite("olivia@example.test").await;
+    let invite = t.james.invite().await;
     let joined = t.olivia.accept(&invite).await;
     assert_ne!(joined.str("membershipId"), t.olivia_membership);
     assert_eq!(

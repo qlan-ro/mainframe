@@ -14,8 +14,13 @@ pub(super) struct CreateProject {
 }
 
 #[derive(Deserialize)]
-pub(super) struct Invite {
-    email: String,
+#[serde(deny_unknown_fields)]
+pub(super) struct Invite {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Link {
+    link: String,
 }
 
 #[derive(Deserialize)]
@@ -126,10 +131,10 @@ pub(super) async fn invite(
     State(store): State<CloudStore>,
     Caller(member): Caller,
     Path(id): Path<String>,
-    Body(input): Body<Invite>,
-) -> ApiResult<Invitation> {
+    Body(_): Body<Invite>,
+) -> ApiResult<invitations::Created> {
     store
-        .transact(move |tx| invitations::create(tx, &member, &id, &input.email))
+        .transact(move |tx| invitations::create(tx, &member, &id))
         .await
         .map(Data)
 }
@@ -145,34 +150,51 @@ pub(super) async fn revoke_invitation(
         .map(Data)
 }
 
-pub(super) async fn my_invitations(
-    State(store): State<CloudStore>,
-    Caller(member): Caller,
-) -> ApiResult<Vec<Invitation>> {
+async fn check_attempt(
+    store: &CloudStore,
+    caller: Caller,
+) -> Result<crate::VerifiedMember, crate::ApiError> {
+    // Commit the attempt even when the subsequent lookup fails.
     store
-        .transact(move |tx| invitations::list_mine(tx, &member))
+        .transact(move |tx| {
+            invitations::rate_limit(tx, &caller.0)?;
+            Ok(caller.0)
+        })
+        .await
+}
+
+pub(super) async fn preview(
+    State(store): State<CloudStore>,
+    caller: Caller,
+    Body(input): Body<Link>,
+) -> ApiResult<Invitation> {
+    check_attempt(&store, caller).await?;
+    store
+        .transact(move |tx| invitations::preview(tx, &input.link))
         .await
         .map(Data)
 }
 
 pub(super) async fn accept(
     State(store): State<CloudStore>,
-    Caller(member): Caller,
-    Path(id): Path<String>,
+    caller: Caller,
+    Body(input): Body<Link>,
 ) -> ApiResult<Project> {
+    let member = check_attempt(&store, caller).await?;
     store
-        .transact(move |tx| invitations::accept(tx, &member, &id))
+        .transact(move |tx| invitations::accept(tx, &member, &input.link))
         .await
         .map(Data)
 }
 
 pub(super) async fn decline(
     State(store): State<CloudStore>,
-    Caller(member): Caller,
-    Path(id): Path<String>,
+    caller: Caller,
+    Body(input): Body<Link>,
 ) -> ApiResult<()> {
+    check_attempt(&store, caller).await?;
     store
-        .transact(move |tx| invitations::decline(tx, &member, &id))
+        .transact(move |tx| invitations::decline(tx, &input.link))
         .await
         .map(Data)
 }
@@ -180,7 +202,6 @@ pub(super) async fn decline(
 #[derive(serde::Serialize)]
 pub(super) struct Workspace {
     projects: Vec<Project>,
-    invitations: Vec<Invitation>,
     issues: Vec<crate::model::Issue>,
 }
 
@@ -191,17 +212,12 @@ pub(super) async fn workspace(
     store
         .transact(move |tx| {
             let projects = projects::list(tx, &member)?;
-            let invitations = invitations::list_mine(tx, &member)?;
             let mut issues = Vec::new();
             for project in &projects {
                 let membership = access::require_member(tx, &member, &project.id)?;
                 issues.extend(crate::issues::list(tx, &membership)?);
             }
-            Ok(Workspace {
-                projects,
-                invitations,
-                issues,
-            })
+            Ok(Workspace { projects, issues })
         })
         .await
         .map(Data)

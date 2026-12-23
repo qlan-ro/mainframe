@@ -1,6 +1,7 @@
 /** The account page on the real registry, active-daemon singleton and socket client. Only the network and the host are fakes. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
 import type { ConnectionState } from '@/app/useConnectionState';
@@ -17,6 +18,7 @@ import { daemonWs } from '@/lib/daemon/ws-client';
 import { setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useCloudAccount, type Account } from '@/features/cloud/account';
+import { useKnownCloud, type KnownCloud } from '@/features/cloud/known';
 import { ASSISTANT, usePlacement } from '@/features/projects/placement/placement-store';
 import { useUnreadStore } from '@/store/unread-store';
 import { AccountButton } from '@/features/daemon/AccountButton';
@@ -140,7 +142,7 @@ async function submitCode() {
 const PAIRING_BODY = { pairingCode: 'ABC123', deviceName: 'This Mac', clientDeviceId: expect.any(String) };
 const lastRequest = () => {
   // The page also asks each address whether it answers; pairing is the call with a body.
-  const [url, init] = network.mock.calls.findLast(([, { body }]) => body)!;
+  const [url, init] = network.mock.calls.filter(([, init]) => init.body).pop()!;
   return { url, body: JSON.parse(init.body as string) as unknown };
 };
 
@@ -218,14 +220,40 @@ it('marks the avatar while the worker in use needs attention, and covers the app
 });
 
 describe('Mainframe Cloud', () => {
-  it('shows who is signed in, and signs out', async () => {
-    const profile = { name: 'Sam', email: 'sam@example.com' };
-    useCloudAccount.setState({ account: { profile } as Account });
+  const signIn = () => {
+    const transport = vi.fn<CloudTransport>(async () => ({ status: 200, body: { data: null } }));
+    const profile = { id: 'u1', name: 'Sam' };
+    useCloudAccount.setState({ account: { profile, transport } as unknown as Account });
+    return transport;
+  };
+  afterEach(() => useKnownCloud.setState({ known: null }));
+
+  it('shows who is signed in, and signs out here', async () => {
+    signIn();
     render(app());
-    expect(await screen.findByText('sam@example.com')).toBeInTheDocument();
+    expect(await screen.findByText('Sam')).toBeInTheDocument();
     await click('cloud-sign-out');
-    expect(screen.queryByText('sam@example.com')).toBeNull();
-    expect(screen.getByTestId('cloud-sign-in')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Sam')).toBeNull());
+    expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in…');
+  });
+
+  it('asks before signing out everywhere', async () => {
+    const transport = signIn();
+    render(app());
+    fireEvent.keyDown(await screen.findByTestId('cloud-menu'), { key: 'Enter' });
+    await click('cloud-sign-out-everywhere');
+    expect(transport).not.toHaveBeenCalled();
+    await click('cloud-sign-out-everywhere-confirm');
+    await waitFor(() => expect(screen.getByTestId('cloud-sign-in')).toBeInTheDocument());
+  });
+
+  it('offers a new sign-in, by name, once the session has ended', async () => {
+    useKnownCloud.setState({ known: { profile: { id: 'u1', name: 'Sam' } } as KnownCloud });
+    render(app());
+    expect(await screen.findByText('Sam')).toBeInTheDocument();
+    expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in again…');
+    expect(screen.getByTestId('cloud-sign-out')).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-account')).toHaveAccessibleName(/Signed out/);
   });
 });
 

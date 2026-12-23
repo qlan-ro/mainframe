@@ -1,0 +1,128 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { CloudArtifact } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import { listArtifactDrafts } from '@/lib/api/artifacts';
+import { useCloudAccount, type Account } from '../../cloud/account';
+import { CloudSync, bindLocalProject } from '../../cloud/workspace';
+import { createMockCloudApi, jamesMember, oliviaMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
+import { draft, snapshot } from '../../published-artifacts/__tests__/fixtures';
+import { ArtifactLibrary } from '../ArtifactLibrary';
+
+vi.mock('@/lib/api/artifacts', () => ({
+  getArtifactDraft: vi.fn(),
+  listArtifactDrafts: vi.fn(),
+  editArtifactDraft: vi.fn(),
+  importArtifactDraft: vi.fn(),
+  markArtifactPublished: vi.fn(),
+}));
+
+const artifact = (id: string, title: string, more: Partial<CloudArtifact> = {}): CloudArtifact => ({
+  ...snapshot(2).artifact,
+  id,
+  title,
+  projectId: ownerProject.id,
+  authorId: oliviaMember.membershipId,
+  ...more,
+});
+
+let artifacts: CloudArtifact[];
+let reviews: object[];
+
+const transport: Account['transport'] = async ({ method, path, body }) => {
+  const [, id] = /\/artifacts\/([^/?]+)$/.exec(path) ?? [];
+  if (method === 'PATCH') {
+    artifacts = artifacts.map((a) => (a.id === id ? { ...a, ...JSON.parse(JSON.stringify(body)) } : a));
+    return { status: 200, body: { data: artifacts.find((a) => a.id === id) } };
+  }
+  if (path.endsWith('artifact-folders')) return { status: 200, body: { data: [{ id: 'launch', name: 'Launch' }] } };
+  if (path.includes('review')) return { status: 200, body: { data: reviews } };
+  return { status: 200, body: { data: artifacts } };
+};
+
+function open() {
+  const snapshotOf = { projects: [ownerProject], issues: [], invitations: [] };
+  const api = createMockCloudApi({
+    workspace: vi.fn().mockResolvedValue(snapshotOf),
+    members: vi.fn().mockResolvedValue([jamesMember, oliviaMember]),
+  });
+  const account: Account = { api, profile: jamesMember, signal: new AbortController().signal, transport };
+  useCloudAccount.setState({ account });
+  bindLocalProject(account, ownerProject, 'local');
+  render(
+    <>
+      <CloudSync />
+      <ArtifactLibrary projectId="local" onClose={vi.fn()} onChanged={vi.fn()} />
+    </>,
+  );
+  return userEvent.setup();
+}
+
+beforeEach(() => {
+  artifacts = [artifact('faq', 'Support FAQ'), artifact('brief', 'Launch brief', { folderId: 'launch' })];
+  reviews = [];
+  vi.mocked(listArtifactDrafts).mockResolvedValue([{ ...draft, projectId: 'local', title: 'Interview notes' }]);
+});
+
+afterEach(() => {
+  cleanup();
+  useCloudAccount.setState({ account: null });
+  localStorage.clear();
+});
+
+it('lists shared work by folder beside private drafts, and finds both by name', async () => {
+  const user = open();
+  const folder = await screen.findByRole('region', { name: 'Launch' });
+  expect(within(folder).getByTestId('published-item-brief')).toHaveTextContent('Launch brief');
+  expect(within(folder).queryByTestId('published-item-faq')).not.toBeInTheDocument();
+  expect(screen.getByTestId('published-item-faq')).toHaveTextContent(/v2 · Olivia/);
+  const mine = await screen.findByTestId('artifact-library-draft-draft');
+  expect(mine).toHaveTextContent('Interview notes');
+  expect(within(mine).getByLabelText('Private')).toBeInTheDocument();
+
+  await user.type(screen.getByTestId('artifact-library-search'), 'interview');
+  await waitFor(() => expect(screen.queryByTestId('published-item-brief')).not.toBeInTheDocument());
+  expect(screen.getByTestId('artifact-library-draft-draft')).toBeVisible();
+  await user.clear(screen.getByTestId('artifact-library-search'));
+  await user.type(screen.getByTestId('artifact-library-search'), 'nothing like it');
+  expect(await screen.findByText('No artifacts match “nothing like it”.')).toBeVisible();
+});
+
+it('puts a review waiting for this member first, and leaves out other members’ reviews', async () => {
+  const review = { ...snapshot(1).version, artifactId: 'brief', note: '', reviewedAt: null };
+  reviews = [
+    { ...review, id: 'mine', authorId: oliviaMember.membershipId, reviewerId: jamesMember.membershipId },
+    { ...review, id: 'theirs', authorId: jamesMember.membershipId, reviewerId: oliviaMember.membershipId },
+  ];
+  open();
+  expect(await screen.findByTestId('published-inbox-mine')).toHaveTextContent(/Launch brief.*v1 · Olivia/);
+  expect(screen.queryByTestId('published-inbox-theirs')).not.toBeInTheDocument();
+});
+
+it('renames, moves and archives from the row menu', async () => {
+  const user = open();
+  await user.click(await screen.findByTestId('artifact-menu-faq'));
+  await user.click(await screen.findByTestId('artifact-menu-faq-rename'));
+  const title = await screen.findByLabelText('Title');
+  await user.clear(title);
+  await user.type(title, 'Help pages');
+  await user.selectOptions(screen.getByLabelText('Folder'), 'launch');
+  await user.click(screen.getByRole('button', { name: 'Save' }));
+  const folder = screen.getByRole('region', { name: 'Launch', hidden: true });
+  await waitFor(() => expect(within(folder).getByTestId('published-item-faq')).toHaveTextContent('Help pages'));
+
+  await user.click(screen.getByTestId('artifact-menu-faq'));
+  await user.click(await screen.findByTestId('artifact-menu-faq-archive'));
+  const archived = await screen.findByRole('region', { name: 'Archived' });
+  expect(within(archived).getByTestId('published-item-faq')).toBeVisible();
+});
+
+it('shows a teammate’s publication when an open library regains focus', async () => {
+  artifacts = [];
+  open();
+  await screen.findByTestId('artifact-library-draft-draft');
+  await screen.findByRole('region', { name: 'Shared' });
+  artifacts = [artifact('faq', 'Support FAQ')];
+  fireEvent.focus(window);
+  expect(await screen.findByTestId('published-item-faq')).toBeVisible();
+});

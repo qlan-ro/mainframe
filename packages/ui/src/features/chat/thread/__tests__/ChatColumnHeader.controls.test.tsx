@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
-vi.mock('@/layout/TitleBar', () => ({ ShowSidebar: () => null }));
+vi.mock('@/layout/TitleBar', () => ({ SidebarToggle: () => null }));
 vi.mock('@/features/session-tabs/SessionTabs', () => ({ SessionTabs: () => null }));
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (state: unknown) => unknown) =>

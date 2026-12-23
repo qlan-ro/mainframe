@@ -1,29 +1,36 @@
-import { UsersIcon } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { CloudOffIcon, UsersIcon } from 'lucide-react';
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { openDirectConversation } from './api';
+import { useBotIssue } from './bot-issues';
 import { useSharedBots } from './bots';
 
-export function SharedBotRows({ localId }: { localId: string }) {
-  const bots = useSharedBots(localId);
-  if (bots.length === 0) return null;
+const ISSUES = { offline: 'Offline', unavailable: 'Not in this build' };
+
+function Row({ localId, bot, onOpen }: { localId: string; bot: SharedBot; onOpen: () => void }) {
+  const issue = useBotIssue(localId, bot.id);
   return (
-    <ul aria-label="Shared bots" className="flex flex-col" data-testid="shared-bot-rows">
-      {bots.map((bot) => (
-        <li key={bot.id} className="min-w-0">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full min-w-0 justify-start gap-2 px-1 font-normal focus-visible:focus-line-inset"
-            aria-label={`${bot.name}, shared on ${bot.workerName}`}
-            data-testid={`shared-bot-open-${bot.id}`}
-            onClick={() => openDirectConversation(localId, bot.id)}
-          >
-            <UsersIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-left">{bot.name}</span>
-            <span className="shrink-0 text-meta text-muted-foreground">Shared</span>
-          </Button>
-        </li>
-      ))}
-    </ul>
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        size="sm"
+        className="text-body"
+        aria-label={`${bot.name}, shared on ${bot.workerName}${issue ? `, ${ISSUES[issue].toLowerCase()}` : ''}`}
+        data-testid={`shared-bot-open-${bot.id}`}
+        onClick={() => {
+          openDirectConversation(localId, bot.id);
+          onOpen();
+        }}
+      >
+        <UsersIcon aria-hidden className="text-muted-foreground" />
+        <FadeLabel className="flex-1">{bot.name}</FadeLabel>
+        {issue === 'offline' && <CloudOffIcon aria-hidden className="text-muted-foreground" />}
+        <span className="shrink-0 text-meta text-muted-foreground">{issue ? ISSUES[issue] : 'Shared'}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
   );
+}
+
+export function SharedBotRows({ localId, onOpen }: { localId: string; onOpen: () => void }) {
+  return useSharedBots(localId).map((bot) => <Row key={bot.id} localId={localId} bot={bot} onOpen={onOpen} />);
 }

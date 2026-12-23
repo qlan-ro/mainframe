@@ -43,7 +43,7 @@ function setup(create: (body: Record<string, unknown>, attempt: number) => Promi
     return data([worker('studio', 'ws'), worker('elsewhere', null)]);
   });
   const account = {
-    profile: { id: 'u', email: 'e', name: 'n' },
+    profile: { id: 'u', name: 'n' },
     api: {} as CloudApi,
     signal: new AbortController().signal,
     transport,

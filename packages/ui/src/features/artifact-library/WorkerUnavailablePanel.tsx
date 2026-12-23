@@ -1,11 +1,10 @@
 import { RefreshCwIcon, ServerOffIcon } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import type { PendingEdits } from './DraftDetailPane';
+import type { PendingEdits } from './use-draft-editor';
 
 /** Unsaved edits to one draft on one worker, held in memory only. */
 export interface KeptEdits {
-  draftId: string;
   title: string;
   edits: PendingEdits;
 }
@@ -23,9 +22,9 @@ export function WorkerUnavailablePanel({ label, message, kept, onRetry, onDiscar
     <div className="flex flex-1 items-center justify-center p-6">
       <Alert data-testid="worker-library-unavailable" className="max-w-md">
         <ServerOffIcon className="size-4" />
-        <AlertTitle>Can’t reach drafts on {label}</AlertTitle>
+        <AlertTitle>This draft isn’t available right now</AlertTitle>
         <AlertDescription>
-          <p>{message} Its drafts stay there and open again when it reconnects.</p>
+          <p>{message}</p>
           {kept && (
             <p data-testid="worker-library-kept">
               Your unsaved edits to {kept.title} stay in this window until you save them on {label} or discard them.

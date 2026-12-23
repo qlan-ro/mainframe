@@ -75,6 +75,13 @@ async fn echo(State(daemon): State<Arc<Mutex<Daemon>>>, request: Request) -> Res
     record(&daemon, &request);
     let mut response = Json(json!({ "ok": true })).into_response();
     let headers = response.headers_mut();
+    if request.uri().path().ends_with("/output") {
+        headers.insert("x-output-truncated", HeaderValue::from_static("true"));
+        headers.insert(
+            header::ACCESS_CONTROL_EXPOSE_HEADERS,
+            HeaderValue::from_static("X-Output-Truncated"),
+        );
+    }
     headers.insert(header::SET_COOKIE, HeaderValue::from_static("daemon=1"));
     headers.insert("x-daemon-internal", HeaderValue::from_static("1"));
     response

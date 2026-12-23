@@ -1,6 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage } from '@/features/artifact-library/draft-files';
 
+/** Repeats `refresh` every 15 s and when the window returns, but not while it is hidden. */
+export function pollWhileVisible(refresh: () => void) {
+  function visible() {
+    if (!document.hidden) refresh();
+  }
+  const timer = window.setInterval(visible, 15000);
+  window.addEventListener('focus', visible);
+  document.addEventListener('visibilitychange', visible);
+  return () => {
+    window.clearInterval(timer);
+    window.removeEventListener('focus', visible);
+    document.removeEventListener('visibilitychange', visible);
+  };
+}
+
 export function useRead<T>(load: () => Promise<T>, live = false) {
   const [result, setResult] = useState<{ load: typeof load; value?: T; error?: string }>();
   const [attempt, retry] = useState(0);
@@ -23,20 +38,11 @@ export function useRead<T>(load: () => Promise<T>, live = false) {
           running = false;
         });
     }
-    function refresh() {
-      if (!document.hidden) fetchLatest();
-    }
     fetchLatest();
-    const timer = live ? window.setInterval(refresh, 15000) : undefined;
-    if (live) {
-      window.addEventListener('focus', refresh);
-      document.addEventListener('visibilitychange', refresh);
-    }
+    const stop = live ? pollWhileVisible(fetchLatest) : undefined;
     return () => {
       current = false;
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
+      stop?.();
     };
   }, [load, attempt, live]);
   return { ...(result?.load === load ? result : {}), retry: () => retry((n) => n + 1) };

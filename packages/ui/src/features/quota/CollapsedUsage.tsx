@@ -33,7 +33,7 @@ function UsageLine({ item, now }: { item: UsageWindow; now: number }) {
   return (
     <span className="flex h-5 min-w-0 items-center gap-1 whitespace-nowrap text-meta tabular-nums @max-[12.5rem]/usage:text-xs">
       <span className="shrink-0">{providerLabel}</span>
-      <span className="size-0.75 shrink-0 rounded-full bg-muted-foreground" />
+      <span className="size-0.75 shrink-0 rounded-full bg-muted-foreground @max-[12.5rem]/usage:hidden" />
       <span className="min-w-0 truncate text-muted-foreground">
         <span className="@max-[12.5rem]/usage:hidden">{item.pool ? item.compactLabel : item.label}</span>
         <span className="hidden @max-[12.5rem]/usage:inline">{item.compactLabel}</span>

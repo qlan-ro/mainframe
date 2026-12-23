@@ -1,16 +1,11 @@
-import { EllipsisIcon, LockIcon, MessagesSquareIcon, PencilIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
+import { LockIcon, MessagesSquareIcon, PencilIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { DAEMON_STATUS, DaemonGlyph } from '@/features/daemon/daemon-status';
 import { cn } from '@/lib/utils';
-import { AccountRow } from './AccountRow';
+import { AccountRow, RowMenu } from './AccountRow';
 import type { WorkerState } from './use-worker-states';
 
 export interface WorkerActions {
@@ -31,54 +26,41 @@ interface WorkerRowProps extends WorkerActions {
   several: boolean;
 }
 
-function RowMenu({ d, shown, onShow, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state'>) {
+function WorkerMenu({ d, shown, onShow, onRename, onRepair, onRemove, onProviders }: Omit<WorkerRowProps, 'state'>) {
   const id = `worker-row-${d.id}`;
   const remote = d.kind === 'remote';
   if (!remote && shown) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          data-testid={`${id}-menu`}
-          aria-label={`Actions for ${d.label}`}
-          className="absolute top-1/2 -right-6 -translate-y-1/2 text-muted-foreground opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 pointer-coarse:opacity-100"
-        >
-          <EllipsisIcon className="size-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        {!shown && (
-          <DropdownMenuItem data-testid={`${id}-show`} onSelect={() => onShow(d)}>
-            <MessagesSquareIcon />
-            Show its sessions
+    <RowMenu testId={`${id}-menu`} about={d.label}>
+      {!shown && (
+        <DropdownMenuItem data-testid={`${id}-show`} onSelect={() => onShow(d)}>
+          <MessagesSquareIcon />
+          Show its sessions
+        </DropdownMenuItem>
+      )}
+      {remote && (
+        <>
+          <DropdownMenuItem data-testid={`${id}-rename`} onSelect={() => onRename(d)}>
+            <PencilIcon />
+            Rename…
           </DropdownMenuItem>
-        )}
-        {remote && (
-          <>
-            <DropdownMenuItem data-testid={`${id}-rename`} onSelect={() => onRename(d)}>
-              <PencilIcon />
-              Rename…
+          <DropdownMenuItem data-testid={`${id}-repair`} onSelect={() => onRepair(d)}>
+            <LockIcon />
+            Pair again…
+          </DropdownMenuItem>
+          {onProviders && (
+            <DropdownMenuItem data-testid={`${id}-providers`} onSelect={() => onProviders(d)}>
+              <SparklesIcon />
+              AI providers…
             </DropdownMenuItem>
-            <DropdownMenuItem data-testid={`${id}-repair`} onSelect={() => onRepair(d)}>
-              <LockIcon />
-              Pair again…
-            </DropdownMenuItem>
-            {onProviders && (
-              <DropdownMenuItem data-testid={`${id}-providers`} onSelect={() => onProviders(d)}>
-                <SparklesIcon />
-                AI providers…
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem variant="destructive" data-testid={`${id}-remove`} onSelect={() => onRemove(d)}>
-              <Trash2Icon />
-              Remove…
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          )}
+          <DropdownMenuItem variant="destructive" data-testid={`${id}-remove`} onSelect={() => onRemove(d)}>
+            <Trash2Icon />
+            Remove…
+          </DropdownMenuItem>
+        </>
+      )}
+    </RowMenu>
   );
 }
 
@@ -108,7 +90,7 @@ export function WorkerRow({ state, ...row }: WorkerRowProps) {
         </Button>
       )}
       <StateBadge state={state} />
-      <RowMenu {...row} />
+      <WorkerMenu {...row} />
     </AccountRow>
   );
 }

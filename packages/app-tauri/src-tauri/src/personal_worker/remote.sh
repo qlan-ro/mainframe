@@ -65,6 +65,28 @@ running_pid() {
   case "$exe" in "$ROOT"/releases/*/bin/mainframe-daemon) say "$rp" ;; *) return 1 ;; esac
 }
 
+running_release() {
+  rel=$(readlink "/proc/$1/exe") || return 1
+  rel=${rel#"$ROOT"/releases/}
+  say "${rel%%/*}"
+}
+
+# `~` makes `sort -V` place a pre-release before its release.
+older() {
+  [ "$1" != "$2" ] || return 1
+  first=$(printf '%s\n%s\n' "$1" "$2" | tr - '~' | sort -V | head -n 1)
+  [ "$first" = "$(say "$1" | tr - '~')" ]
+}
+
+stop_daemon() {
+  kill -TERM "$1" 2>/dev/null || true
+  tries=0
+  while kill -0 "$1" 2>/dev/null; do
+    [ "$tries" -lt 60 ] || fail stop-timeout
+    sleep 0.5; tries=$((tries + 1))
+  done
+}
+
 listening_inode() {
   hex=$(printf '%04X' "$1")
   awk -v a="0100007F:$hex" -v w="00000000:$hex" \
@@ -91,23 +113,28 @@ launch() {
   say "$!"
 }
 
+# A newer release another computer installed keeps running: its data must not
+# go back to an older one.
 start_daemon() {
   [ "$#" -eq 2 ] || fail bad-args
   check_version "$1"; check_port "$2"
-  if pid=$(running_pid); then
+  pid=$(running_pid) || pid=
+  if [ -n "$pid" ]; then
     port=$(cat "$ROOT/run/port" 2>/dev/null || true)
     case "$port" in ''|*[!0-9]*) fail listener-not-owned ;; esac
     owns_port "$pid" "$port" || fail listener-not-owned
-    say "ok running $pid $port"; return 0
+    release=$(running_release "$pid") || fail daemon-exited
+    older "$release" "$1" || { say "ok running $pid $port $release"; return 0; }
   fi
   [ -f "$ROOT/releases/$1/.complete" ] || fail not-installed
+  [ -z "$pid" ] || stop_daemon "$pid"
   if listening_inode "$2" >/dev/null; then fail port-busy; fi
   pid=$(launch "$1" "$2")
   say "$pid" > "$ROOT/run/daemon.pid"
   say "$2" > "$ROOT/run/port"
   tries=0
   while [ "$tries" -lt 60 ]; do
-    if owns_port "$pid" "$2"; then say "ok started $pid $2"; return 0; fi
+    if owns_port "$pid" "$2"; then say "ok started $pid $2 $1"; return 0; fi
     kill -0 "$pid" 2>/dev/null || fail daemon-exited
     sleep 0.5; tries=$((tries + 1))
   done

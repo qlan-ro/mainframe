@@ -68,7 +68,7 @@ it('names who is signed in on the avatar, with their initial', () => {
   show('chats');
   expect(screen.getByRole('button', { name: /^Account and workers · Signed out/ })).toBeInTheDocument();
   expect(screen.queryByTestId('sidebar-account-initial')).toBeNull();
-  const profile = { name: 'sam', email: 'sam@example.com' };
+  const profile = { id: 'u1', name: 'sam' };
   act(() => useCloudAccount.setState({ account: { profile } as Account }));
   expect(screen.getByRole('button', { name: /^Account and workers · sam/ })).toHaveTextContent('S');
 });

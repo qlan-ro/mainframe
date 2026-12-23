@@ -67,11 +67,9 @@ function scope() {
       },
     ]);
   });
-  const members = vi.fn(async () => [
-    { id: 'u2', email: 'olivia@example.test', name: 'Olivia', membershipId: 'olivia', role: 'member' as const },
-  ]);
+  const members = vi.fn(async () => [{ id: 'u2', name: 'Olivia', membershipId: 'olivia', role: 'member' as const }]);
   const account = {
-    profile: { id: 'u1', email: 'james@example.test', name: 'James' },
+    profile: { id: 'u1', name: 'James' },
     api: { members } as unknown as CloudApi,
     signal: new AbortController().signal,
     transport,

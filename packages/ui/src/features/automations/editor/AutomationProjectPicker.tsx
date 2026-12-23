@@ -31,18 +31,6 @@ function domId(id: string | null): string {
   return `automations-editor-project-chip-${id ?? ALL_KEY}`;
 }
 
-/**
- * Default selection for a brand-new automation: the sole project when
- * exactly one is in scope; otherwise the given "active" project if it's one
- * of the scoped ones, else the first scoped project; `null` (global) only
- * when there are no projects to default to at all.
- */
-export function resolveDefaultProjectId(scopedProjects: Project[], activeProjectId: string | null): string | null {
-  if (scopedProjects.length === 1) return scopedProjects[0]!.id;
-  if (activeProjectId && scopedProjects.some((p) => p.id === activeProjectId)) return activeProjectId;
-  return scopedProjects[0]?.id ?? null;
-}
-
 export interface AutomationProjectPickerProps {
   projects: Project[];
   value: string | null;

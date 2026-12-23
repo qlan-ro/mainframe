@@ -145,6 +145,30 @@ async fn each_member_keeps_one_direct_thread_and_every_consult_runs_alone() {
     );
 }
 
+#[tokio::test]
+async fn a_question_to_a_busy_thread_is_refused_and_never_queued() {
+    let worker = Worker::start("shared-bot-busy").await;
+    worker.answer("t-a", 200, grant("m-a")).await;
+    let session = id(worker.ask("t-a", "direct", "r1", "Draft a hero").await);
+    let [(chat, _)] = worker.wait_for_sends(1).await.try_into().unwrap();
+    let (status, error) = worker.ask("t-a", "direct", "r2", "Add a footer").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(error["error"].as_str().unwrap().contains("still working"));
+    let manager = &worker.client.ctx.chat.chat_manager;
+    assert!(manager.get_queued_for_chat(&chat).is_empty());
+    assert_eq!(
+        id(worker.ask("t-a", "direct", "r1", "Draft a hero").await),
+        session
+    );
+    worker.live.end_turn(&chat, "success");
+    assert_eq!(
+        id(worker.ask("t-a", "direct", "r2", "Add a footer").await),
+        session
+    );
+    let asked = worker.questions_by_chat(2).await;
+    assert_eq!(asked[&chat], ["Draft a hero", "Add a footer"]);
+}
+
 fn reply() -> Vec<MessageContent> {
     let input = HashMap::from([("file_path".to_owned(), json!("/private/notes.txt"))]);
     vec![

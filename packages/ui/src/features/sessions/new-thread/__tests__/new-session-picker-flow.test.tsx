@@ -3,7 +3,7 @@
  * footer-composer components. Only assistant-ui, the heavy Composer card and
  * daemon API calls are stubbed.
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -91,7 +91,6 @@ vi.mock('@/features/chat/runtime/chat-extras', () => ({
 
 import { DesktopThreadComposer } from '@/features/chat/thread/DesktopThreadComposer';
 import { seedAdapters } from '@/store/adapters';
-import { useSessionFilters } from '@/store/session-filters';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { getDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useActiveIdentity } from '../../use-active-identity';
@@ -128,7 +127,6 @@ beforeEach(() => {
   ]);
   resetNewThreadDraft('__LOCALID_1');
   useDraftConfigStore.setState({ drafts: new Map() });
-  useSessionFilters.setState({ filterProjectIds: new Set(['proj-a']) });
 });
 
 it('opens Choose a project with no composer, composes after picking a project or No project, and resets from another draft', async () => {
@@ -138,13 +136,12 @@ it('opens Choose a project with no composer, composes after picking a project or
     </DaemonPortProvider>,
   );
 
-  // 1. Global New session from an existing chat while filtered to Alpha.
+  // 1. Global New session from an existing chat.
   fireEvent.click(screen.getByTestId('global-new-session'));
   await waitFor(() => expect(screen.getByTestId('welcome-project')).toHaveTextContent('Choose a project'));
   expect(screen.getByTestId('sessions-welcome-where')).toHaveTextContent('Choose a project to get started.');
   expect(screen.queryByTestId('chat-composer')).toBeNull();
   expect(screen.getByTestId('active-project')).toHaveTextContent('none');
-  expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['proj-a']));
 
   // 2. Pick Northwind -> composer appears.
   fireEvent.pointerDown(screen.getByTestId('welcome-project'), { button: 0 });
@@ -155,14 +152,12 @@ it('opens Choose a project with no composer, composes after picking a project or
   expect(screen.getByTestId('active-project')).toHaveTextContent('proj-b');
 
   // 3. Global New session from the Northwind draft -> back to Choose a project, no composer, no leaked project.
-  act(() => useSessionFilters.setState({ filterProjectIds: new Set(['proj-a']) }));
   fireEvent.click(screen.getByTestId('global-new-session'));
   await waitFor(() => expect(screen.getByTestId('welcome-project')).toHaveTextContent('Choose a project'));
   expect(screen.queryByTestId('chat-composer')).toBeNull();
   expect(screen.getByTestId('active-project')).toHaveTextContent('none');
-  expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['proj-a']));
 
-  // 4. Pick No project -> composer appears and sidebar filter stays intact.
+  // 4. Pick No project -> composer appears.
   fireEvent.pointerDown(screen.getByTestId('welcome-project'), { button: 0 });
   fireEvent.click(screen.getByTestId('welcome-project-picker-no-project'));
   await waitFor(() => expect(screen.getByTestId('chat-composer')).toBeInTheDocument());
@@ -170,5 +165,4 @@ it('opens Choose a project with no composer, composes after picking a project or
   expect(screen.getByTestId('sessions-welcome-where')).toHaveTextContent(
     'No project: the agent works without a repository',
   );
-  expect(useSessionFilters.getState().filterProjectIds).toEqual(new Set(['proj-a']));
 });
