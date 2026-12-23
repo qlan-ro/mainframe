@@ -53,7 +53,7 @@ export default function GalleryDaemonRemove() {
             <View className="px-[22px] pb-[18px] pt-[22px]">
               <Text className="text-center text-[17px] font-bold text-mv-text">Remove {target.label}?</Text>
               <Text className="mt-[7px] text-center text-[13px] leading-[18px] text-mv-text-2">
-                This deletes the entry and erases its token from the keychain. The server keeps running — you can pair
+                This deletes the entry and erases its token from the keychain. The worker keeps running — you can pair
                 it again later.
               </Text>
             </View>
