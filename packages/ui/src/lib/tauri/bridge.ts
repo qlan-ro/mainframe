@@ -117,8 +117,8 @@ export async function showItemInFolder(path: string): Promise<void> {
 }
 
 /**
- * Opens `path` with its default application (HTML in the default browser).
- * Path must be a regular, non-executable file under the user home directory.
+ * Opens a file with its default application (HTML in the default browser), or a folder in the file manager.
+ * Path must be a non-executable file or a plain folder under the user home directory.
  * No-op in browser dev mode.
  */
 export async function openPath(path: string): Promise<void> {
