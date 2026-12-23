@@ -41,7 +41,7 @@ import Testing
         }
         try await rig.until("the engine's stop") { rig.engine.stoppedAt != nil }
         let late = rig.nextId()
-        rig.session.handle(.observe(id: late, grant: grant))
+        rig.session.handle(.observe(id: late, grant: grant, image: false))
         #expect(try await rig.failure(late) == .noGrant)
     }
 
@@ -57,7 +57,7 @@ import Testing
         let grant = try await rig.grant()
         rig.apps.changed = .replaced
         let id = rig.nextId()
-        rig.session.handle(.observe(id: id, grant: grant))
+        rig.session.handle(.observe(id: id, grant: grant, image: false))
         #expect(try await rig.failure(id) == .noGrant)
         #expect(rig.sent.contains(.targetChanged(grant, .replaced)))
         #expect(!rig.sign.isShown)
@@ -75,7 +75,7 @@ import Testing
         rig.session.personActed(in: 4_000, isHolding: false)
         rig.session.personActed(in: 4_000, isHolding: false)
         let acted = Outgoing.acted(
-            id: id, [.init(.done), .init(.refused, .personTookOver), .init(.cancelled, .personTookOver)])
+            id: id, [.init(.done), .init(.refused, .personTookOver), .init(.cancelled, .personTookOver)], .none)
         #expect(rig.sent.suffix(2) == [acted, .personTookOver(grant)])
 
         #expect(try await rig.failure(rig.act(grant, on: look, .save)) == .personTookOver)
@@ -95,7 +95,7 @@ import Testing
         let grant = try await rig.grant()
         rig.engine.plan(.hang(posted: false))
         let id = rig.nextId()
-        rig.session.handle(.observe(id: id, grant: grant))
+        rig.session.handle(.observe(id: id, grant: grant, image: false))
         rig.session.personActed(in: 4_000, isHolding: false)
         #expect(try await rig.failure(id) == .personTookOver)
     }
@@ -104,7 +104,7 @@ import Testing
         let grant = try await rig.grant()
         rig.engine.plan(.loseAccess(.screenRecording))
         let id = rig.nextId()
-        rig.session.handle(.observe(id: id, grant: grant))
+        rig.session.handle(.observe(id: id, grant: grant, image: false))
         #expect(try await rig.failure(id) == .other)
         #expect(rig.sent.contains(.permissionsChanged([.screenRecording])))
         _ = try await rig.look(grant)

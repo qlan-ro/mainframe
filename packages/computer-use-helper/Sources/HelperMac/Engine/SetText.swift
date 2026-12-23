@@ -17,7 +17,7 @@ struct SetText {
         if !isFocused, element.enclosing(limit: 100, { $0.role == "AXWebArea" }) != nil { return false }
         try checkOpen(element)
         if element.isSettable(kAXValueAttribute) {
-            try work.willPost()
+            try place.memory.willPost(work)
             element.set(kAXValueAttribute, text as CFString)
             if try holds(element, text) { return true }
         }
@@ -30,7 +30,7 @@ struct SetText {
         if text.contains(where: \.isNewline) { throw EngineError.refused(.notAllowed) }
         let length = (element.read(kAXValueAttribute).value as? String)?.utf16.count ?? 0
         guard element.select(CFRange(location: 0, length: length)) else { return false }
-        let input = AppInput(place.pid)
+        let input = AppInput(place)
         if text.isEmpty {
             try input.press(Stroke(code: 51, modifiers: []), work)
         } else {

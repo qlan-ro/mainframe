@@ -28,38 +28,51 @@ struct Evidence {
     private let isPress: Bool
     private let before: Trace
     private let picture: Grey?
-    /// What moves by itself: animations, and the caret of a focused text.
-    private let restless: Set<Int>
+    /// What moves by itself.
+    private let moving: Set<Int>
+    /// Whether `moving` was watched for long enough.
+    private let isMovingKnown: Bool
+    /// Where a change proves nothing.
+    private let uncertain: [CGRect]
+    private let start: DispatchTime
 
     /// After a press, the focus moving to `element` doesn't count: it comes without any effect too.
     init(_ place: Place, about element: Element? = nil, isPress: Bool = false, work: Work) throws {
         self.place = place
         self.element = element
         self.isPress = isPress
+        let memory = place.memory
+        // The rest of what the action before did must not count for this one.
+        try memory.quiet(for: 0.04, until: .now() + 0.3, work)
+        let earlier = memory.idlePicture(of: place)
+        // Taken while the app is asked how it is.
+        let snapshot = (try? memory.camera(for: place)).map { Snapshot($0, scale: Self.scale(place)) }
         before = Self.trace(place, element, isPress)
-        let picture = Self.picture(place)
-        self.picture = picture
-        try work.pause(0.08)
-        var restless = Self.picture(place).map { picture?.changes(to: $0) ?? [] } ?? []
-        for frame in Self.uncertain(place, element, before, isPress) {
-            let scale = Self.scale(place)
-            let inside = frame.offsetBy(dx: -place.area.minX, dy: -place.area.minY)
-            restless.formUnion(picture?.indices(in: inside.applying(.init(scaleX: scale, y: scale))) ?? [])
-        }
-        self.restless = restless
+        uncertain = Self.uncertain(place, element, before, isPress).map { Self.pixels($0, in: place) }
+        let taken = snapshot?.wait()
+        picture = taken?.picture
+        let changed = if let earlier, let picture { picture.changes(to: earlier.picture) } else { Set<Int>() }
+        // Most of it can't be an animation. Something came in since then, such as the rest of a page.
+        let isUsable = changed.count * 4 < picture?.pixels.count ?? 0
+        moving = isUsable ? changed : []
+        isMovingKnown = if let earlier, let taken { isUsable && taken.at >= earlier.at + 0.08 } else { false }
+        start = .now()
     }
 
-    /// Waits for a change, and says whether one came.
+    /// Waits for a change, and says whether one came. The app is asked first. A picture is taken only
+    /// when it says nothing, for a change nobody but the eye can see.
     func isThere(_ work: Work, within patience: Double = 1, isSave: Bool = false) throws -> Bool {
         if isSave { return try isSaved(work, within: patience) }
         let end = DispatchTime.now() + patience
-        var looks = 0
+        var nextPicture = DispatchTime.now() + 0.12
         while DispatchTime.now() < end {
-            try work.pause(0.04)
-            looks += 1
-            if Self.trace(place, element, isPress) != before || looks % 4 == 0 && hasNewPicture() { return true }
+            try work.pause(0.005)
+            if hasSignal() || Self.trace(place, element, isPress) != before { return true }
+            guard DispatchTime.now() > nextPicture else { continue }
+            if try hasNewPicture(work) { return true }
+            nextPicture = .now() + 0.12
         }
-        return hasNewPicture()
+        return try hasNewPicture(work)
     }
 
     /// The document's file has to be a new one, or else a window that knows whether it is edited has to
@@ -81,18 +94,35 @@ struct Evidence {
             isChanged = true
             end = .now() + 0.4
         }
-        return isChanged || before.file == nil && before.isEdited == nil && hasNewPicture()
+        return try isChanged || before.file == nil && before.isEdited == nil && hasNewPicture(work)
     }
 
-    private func hasNewPicture() -> Bool {
+    /// Not from another window of the app, which may change for its own reasons.
+    private func hasSignal() -> Bool {
+        place.memory.signals.changed(since: start).contains { $0 == place.window || $0.element(kAXWindowAttribute) == place.window }
+    }
+
+    private func hasNewPicture(_ work: Work) throws -> Bool {
         guard let picture, let now = Self.picture(place) else { return false }
-        return picture.changes(to: now).subtracting(restless).count >= 4
+        func isEnough(_ changed: Set<Int>) -> Bool {
+            changed.lazy.filter { index in !uncertain.contains { picture.isIn($0, index) } }.prefix(4).count == 4
+        }
+        let changed = picture.changes(to: now).subtracting(moving)
+        guard isEnough(changed), !isMovingKnown else { return isEnough(changed) }
+        // What still moves may have done so before the action too.
+        try work.pause(0.08)
+        return Self.picture(place).map { isEnough(changed.subtracting(now.changes(to: $0))) } ?? false
     }
 
-    private static func scale(_ place: Place) -> CGFloat { min(1, 1_000 / max(place.area.width, place.area.height, 1)) }
+    private static func pixels(_ frame: CGRect, in place: Place) -> CGRect {
+        let inside = frame.offsetBy(dx: -place.area.minX, dy: -place.area.minY)
+        return inside.applying(.init(scaleX: scale(place), y: scale(place)))
+    }
+
+    static func scale(_ place: Place) -> CGFloat { min(1, 1_000 / max(place.area.width, place.area.height, 1)) }
 
     private static func picture(_ place: Place) -> Grey? {
-        (try? place.camera?.picture(scale: scale(place))).flatMap(Grey.init)
+        (try? place.memory.camera(for: place).picture(scale: scale(place))).flatMap(Grey.init)
     }
 
     /// Where a change proves nothing: focus rings that come and go, and a text with a caret.

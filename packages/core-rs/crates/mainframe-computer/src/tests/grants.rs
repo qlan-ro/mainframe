@@ -55,7 +55,9 @@ async fn an_approval_never_grants_more_than_was_asked() {
     rig.grant("chat", ComputerMode::SeeOnly).await;
     let look = rig.look("chat").await.unwrap();
     let never = CancellationToken::new();
-    let acted = rig.computer.act("chat", &look, vec![press("e1")], &never);
+    let acted = rig
+        .computer
+        .act("chat", &look, vec![press("e1")], false, &never);
     assert_eq!(acted.await.unwrap_err(), ComputerError::SeeOnly);
     assert_eq!(rig.acts_received(), 0);
 }
@@ -133,11 +135,15 @@ async fn a_takeover_counts_only_for_the_current_grant() {
     });
     rig.computer.check("chat").await;
     let never = CancellationToken::new();
-    let acted = rig.computer.act("chat", &look, vec![press("e1")], &never);
+    let acted = rig
+        .computer
+        .act("chat", &look, vec![press("e1")], false, &never);
     acted.await.unwrap();
     rig.person_takes_over("chat");
     rig.computer.check("chat").await;
-    let stale = rig.computer.act("chat", &look, vec![press("e1")], &never);
+    let stale = rig
+        .computer
+        .act("chat", &look, vec![press("e1")], false, &never);
     assert_eq!(stale.await.unwrap_err(), ComputerError::StaleObservation);
 }
 

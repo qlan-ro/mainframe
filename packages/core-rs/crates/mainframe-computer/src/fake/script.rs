@@ -19,6 +19,17 @@ pub fn image_base64() -> String {
     STANDARD.encode(IMAGE_BYTES)
 }
 
+/// The image of [`window`], for those who ask for it.
+#[must_use]
+pub fn image() -> WindowImage {
+    WindowImage {
+        mime_type: "image/png".into(),
+        width: 800,
+        height: 600,
+        data: Private(image_base64()),
+    }
+}
+
 /// A window with a Save button `e1` and a Title field `e2`.
 #[must_use]
 pub fn window(observation_id: &str) -> Observation {
@@ -29,19 +40,19 @@ pub fn window(observation_id: &str) -> Observation {
         value: None,
         frame: [0, 0, 80, 20],
         enabled: true,
+        focused: false,
+        selected: false,
+        after: None,
     };
     Observation {
         observation_id: observation_id.into(),
-        image: WindowImage {
-            mime_type: "image/png".into(),
-            width: 800,
-            height: 600,
-            data: Private(image_base64()),
-        },
+        image: None,
         elements: vec![
             element("e1", "button", "Save"),
             element("e2", "textField", "Title"),
         ],
+        since: None,
+        removed: Vec::new(),
         truncated: false,
     }
 }
@@ -94,20 +105,33 @@ pub fn agreeable(message: &ToHelper) -> Option<FromHelper> {
             id: *id,
             apps: Vec::from_iter(Some(always_allowed()).filter(|app| app.entry_id != *entry_id)),
         },
-        ToHelper::Observe { id, .. } => FromHelper::Observed {
+        ToHelper::Observe { id, image, .. } => FromHelper::Observed {
             id: *id,
-            observation: window(&format!("o{id}")),
+            observation: seen(*id, *image),
         },
-        ToHelper::Act { id, actions, .. } => FromHelper::Acted {
+        ToHelper::Act {
+            id, actions, image, ..
+        } => FromHelper::Acted {
             id: *id,
-            outcomes: vec![
-                Outcome {
-                    status: OutcomeStatus::Done,
-                    reason: None
-                };
-                actions.len()
-            ],
+            outcomes: all_done(actions.len()),
+            observation: Some(seen(*id, *image)),
+            no_view: None,
         },
         _ => return None,
     })
+}
+
+fn all_done(count: usize) -> Vec<Outcome> {
+    let done = Outcome {
+        status: OutcomeStatus::Done,
+        reason: None,
+    };
+    vec![done; count]
+}
+
+fn seen(request_id: u64, wants_image: bool) -> Observation {
+    Observation {
+        image: wants_image.then(image),
+        ..window(&format!("o{request_id}"))
+    }
 }

@@ -44,6 +44,17 @@ async fn the_tools_are_listed_while_the_setting_is_on_also_without_a_helper() {
 }
 
 #[tokio::test]
+async fn claude_has_these_tools_at_once_and_looks_for_the_others() {
+    let c = Computer::start().await;
+    let list = c.rpc("chat", "tools/list", json!({})).await;
+    for tool in list["tools"].as_array().unwrap() {
+        let is_loaded = tool["_meta"]["anthropic/alwaysLoad"] == true;
+        let name = tool["name"].as_str().unwrap();
+        assert_eq!(is_loaded, name.starts_with("computer_"), "{name}");
+    }
+}
+
+#[tokio::test]
 async fn side_and_temporary_chats_have_the_tools_and_automation_runs_do_not() {
     let c = Computer::start().await;
     for id in ["side", "temporary", "run"] {
@@ -157,7 +168,7 @@ async fn plan_mode_is_refused_in_words_and_a_mode_without_approvals_still_asks()
     c.approve("seeAndControl").await;
     let look = c.look().await;
     c.port.update("chat", |chat| chat.plan_mode = true);
-    let action = json!({ "kind": "press", "target": { "element": "e1" } });
+    let action = json!({ "kind": "press", "element": "e1" });
     let act = json!({ "observationId": look, "actions": [action] });
     for (tool, args) in [
         ("computer_observe", json!({})),

@@ -21,6 +21,10 @@ pub struct Timing {
     pub observe: Duration,
     pub approval: Duration,
     pub action: Duration,
+    /// The most that all actions of a batch get together.
+    pub batch: Duration,
+    /// For the look at the window after them.
+    pub view: Duration,
     /// On top of a batch's actions, for the reply to travel.
     pub grace: Duration,
 }
@@ -36,6 +40,8 @@ impl Default for Timing {
             observe: Duration::from_secs(10),
             approval: Duration::from_secs(310),
             action: Duration::from_secs(5),
+            batch: Duration::from_secs(30),
+            view: Duration::from_secs(3),
             grace: Duration::from_secs(2),
         }
     }
@@ -43,7 +49,8 @@ impl Default for Timing {
 
 impl Timing {
     pub(crate) fn batch(&self, actions: usize) -> Duration {
-        self.action * u32::try_from(actions).unwrap_or(u32::MAX) + self.grace
+        let actions = self.action * u32::try_from(actions).unwrap_or(u32::MAX);
+        actions.min(self.batch) + self.view + self.grace
     }
 }
 

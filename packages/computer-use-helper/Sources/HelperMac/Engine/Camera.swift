@@ -8,11 +8,13 @@ import UniformTypeIdentifiers
 /// Takes pictures of the windows of one place and of nothing else.
 final class Camera: @unchecked Sendable {
     private let shots: [(filter: SCContentFilter, frame: CGRect)]
+    private let windows: [ScreenWindow]
     private let area: CGRect
 
     init(_ place: Place) throws {
-        guard CGPreflightScreenCaptureAccess() else { throw EngineError.noAccess(.screenRecording) }
+        try Self.checkAccess()
         area = place.area
+        windows = place.windows
         let ids = place.windows.map(\.id)
         shots = try wait {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
@@ -24,10 +26,13 @@ final class Camera: @unchecked Sendable {
         if shots.count != ids.count { throw EngineError.refused(.windowChanged) }
     }
 
-    /// The scale that shows as much as the screen does and fits the limit.
-    var scale: CGFloat {
-        let own = CGFloat(shots.first?.filter.pointPixelScale ?? 1)
-        return min(own, CGFloat(Limits.imageEdge) / max(area.width, area.height))
+    /// Whether it still takes pictures of what `place` is.
+    func shows(_ place: Place) -> Bool {
+        area == place.area && windows.map(\.id) == place.windows.map(\.id) && windows.map(\.frame) == place.windows.map(\.frame)
+    }
+
+    static func checkAccess() throws {
+        guard CGPreflightScreenCaptureAccess() else { throw EngineError.noAccess(.screenRecording) }
     }
 
     func picture(scale: CGFloat) throws -> CGImage {

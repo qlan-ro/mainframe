@@ -7,7 +7,7 @@ use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 /// Room for the largest image and element list. The helper's own limit for
 /// frames from the daemon is [`MAX_REQUEST_FRAME`].
 pub const MAX_FRAME: usize = 4 * 1024 * 1024;
-pub const MAX_REQUEST_FRAME: usize = 64 * 1024;
+pub const MAX_REQUEST_FRAME: usize = 256 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FrameError {

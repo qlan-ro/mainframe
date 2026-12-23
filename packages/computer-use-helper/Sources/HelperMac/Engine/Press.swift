@@ -26,7 +26,7 @@ struct Press {
         guard focus.isOn(item.element) else { throw EngineError.refused(.elementGone) }
         let (space, enter) = (49, 36)
         let code = ["link", "menuItem"].contains(item.role) ? enter : space
-        try AppInput(place.pid).press(Stroke(code: CGKeyCode(code), modifiers: []), work)
+        try AppInput(place).press(Stroke(code: CGKeyCode(code), modifiers: []), work)
         return try evidence.isThere(work)
     }
 
@@ -37,7 +37,7 @@ struct Press {
         // For a text field, getting the focus is the effect.
         let isPress = ElementReader.pressed.contains(item.role)
         let evidence = try Evidence(place, about: item.element, isPress: isPress, work: work)
-        try work.willPost()
+        try place.memory.willPost(work, isPress: true)
         let error = item.element.press()
         // An app that opens a dialog may answer only when that is closed, so a timeout says nothing.
         if error == .actionUnsupported || error == .invalidUIElement { throw EngineError.refused(.elementGone) }

@@ -35,7 +35,7 @@ struct ShowItem {
     }
 
     private func show(_ item: Found) throws -> Bool {
-        try work.willPost()
+        try place.memory.willPost(work)
         AXUIElementPerformAction(item.element.ref, Self.show as CFString)
         for _ in 0..<40 {
             if let now = item.element.frame, !now.isNear(item.frame) { return true }

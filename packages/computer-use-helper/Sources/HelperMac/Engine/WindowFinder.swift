@@ -14,12 +14,12 @@ struct Place: @unchecked Sendable {
     /// Pixels of the image per point.
     var scale: CGFloat = 1
     var elements: [String: Item] = [:]
-    var camera: Camera?
-    let focus = Focus()
+    let memory: AppMemory
 }
 
 enum WindowFinder {
-    static func find(_ pid: pid_t) throws -> Place {
+    static func find(_ memory: AppMemory) throws -> Place {
+        let pid = memory.process.pid
         let app = Element.app(pid)
         let (list, error) = app.read(kAXWindowsAttribute)
         if error == .apiDisabled || error == .cannotComplete && !AXIsProcessTrusted() {
@@ -36,7 +36,7 @@ enum WindowFinder {
             let others = listed.filter { $0 != window }.compactMap(\.frame)
             let windows = [shown] + attached(to: shown, in: onScreen, others: others, parts: parts(of: window))
             let area = windows.dropFirst().reduce(shown.frame) { $0.union($1.frame) }
-            return Place(app: app, pid: pid, window: window, windows: windows, title: title, area: area)
+            return Place(app: app, pid: pid, window: window, windows: windows, title: title, area: area, memory: memory)
         }
         // A page nobody can see stops drawing, and its picture and its keys would be from before.
         let isHidden = app.bool(kAXHiddenAttribute) == true
@@ -46,7 +46,7 @@ enum WindowFinder {
 
     /// Whether the same windows are still where `place` says.
     static func check(_ place: Place) throws {
-        let now = try find(place.pid)
+        let now = try find(place.memory)
         let isSame = now.window == place.window && now.windows.count == place.windows.count
             && zip(now.windows, place.windows).allSatisfy { $0.id == $1.id && $0.frame == $1.frame }
         if !isSame { throw EngineError.refused(.windowChanged) }
@@ -91,8 +91,14 @@ enum FilePanel {
     }
 
     static func owns(_ element: Element) -> Bool {
-        let isNamed = ["open-panel", "save-panel"].contains(element.string(kAXIdentifierAttribute))
-        return isNamed || element.pid.executable?.lowercased().contains("openandsavepanelservice") == true
+        owns(element, identifier: element.read(kAXIdentifierAttribute).value, app: nil)
+    }
+
+    /// `app` is the process whose own elements need no look at their executable.
+    static func owns(_ element: Element, identifier: Any?, app: pid_t?) -> Bool {
+        if ["open-panel", "save-panel"].contains(identifier as? String) { return true }
+        let pid = element.pid
+        return pid != app && pid.executable?.lowercased().contains("openandsavepanelservice") == true
     }
 }
 

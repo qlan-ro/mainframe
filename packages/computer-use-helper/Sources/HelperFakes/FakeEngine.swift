@@ -1,7 +1,8 @@
 import Foundation
 import HelperCore
 
-/// An engine without a screen: one window with two buttons and two text fields.
+/// An engine without a screen: one window with two buttons and two text fields. Typed text shows, and
+/// each press adds a line.
 public final class FakeEngine: Engine, @unchecked Sendable {
     public enum Step: Sendable {
         /// Posts, and says whether it saw an effect.
@@ -20,6 +21,7 @@ public final class FakeEngine: Engine, @unchecked Sendable {
     private var reaches = true
     private var posts: [Action] = []
     private var stopped: [Date] = []
+    private var requests: [LookRequest] = []
 
     public init() {}
 
@@ -27,22 +29,35 @@ public final class FakeEngine: Engine, @unchecked Sendable {
     public func plan(_ steps: Step...) { lock.withLock { self.steps += steps } }
     public func setAccess(_ reaches: Bool) { lock.withLock { self.reaches = reaches } }
     public var posted: [Action] { lock.withLock { posts } }
+    public var looks: [LookRequest] { lock.withLock { requests } }
     public var stoppedAt: Date? { lock.withLock { stopped.last } }
 
     public func hasAccess(to _: ProcessName) -> Bool { lock.withLock { reaches } }
 
-    public func look(at _: ProcessName, observationId: String, work: Work) throws -> Look {
+    public func look(at _: ProcessName, _ request: LookRequest, work: Work) throws -> Look {
+        lock.withLock { requests.append(request) }
         _ = try take(work, nil)
-        let elements = Self.labels.sorted { $0.key < $1.key }.enumerated().map { index, entry in
+        let posted = posted
+        let texts = posted.reduce(into: [String: String]()) { texts, action in
+            if case .setText(let id, let text) = action { texts[id] = text }
+        }
+        let presses = posted.count { if case .press = $0 { true } else { false } }
+        var elements = Self.labels.sorted { $0.key < $1.key }.enumerated().map { index, entry in
             Seen.Element(
                 id: entry.key, role: ["e1", "e4"].contains(entry.key) ? "button" : "textField", label: entry.value,
-                value: nil, frame: [20, 20 + index * 40, 120, 28], enabled: true)
+                value: texts[entry.key], frame: [20, 20 + index * 40, 120, 28], enabled: true)
+        }
+        elements += (0..<presses).map {
+            Seen.Element(
+                id: "e\(5 + $0)", role: "staticText", label: "", value: "Pressed", frame: [20, 200, 120, 20], enabled: true)
         }
         // A PNG of one pixel.
         let data = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAfbLI3wAAAABJRU5ErkJggg=="
         let image = Seen.Image(mimeType: "image/png", width: 800, height: 600, data: data)
-        let seen = Seen(observationId: observationId, truncated: false, image: image, elements: elements)
-        return Look(observation: seen, place: observationId)
+        let id = request.observationId
+        let seen = Seen(
+            observationId: id, truncated: false, image: request.wantsImage ? image : nil, elements: elements)
+        return Look(observation: seen, place: id)
     }
 
     public func perform(_ action: Action, in _: Look, work: Work) throws -> Bool {
@@ -55,6 +70,8 @@ public final class FakeEngine: Engine, @unchecked Sendable {
         try work.approve(Subject(label: label, window: "Fake"), isRisky: Risk.isRisky(label))
         return try take(work, action)
     }
+
+    public func leave() {}
 
     private func take(_ work: Work, _ action: Action?) throws -> Bool {
         let step = lock.withLock { steps.isEmpty ? .post(seen: true) : steps.removeFirst() }

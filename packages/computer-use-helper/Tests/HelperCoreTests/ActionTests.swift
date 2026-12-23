@@ -25,7 +25,7 @@ import Testing
 
     @Test func whatTheProtocolForbidsIsNeverPosted() async throws {
         let grant = try await rig.grant()
-        let look = try await rig.look(grant)
+        _ = try await rig.look(grant)
         let forbidden: [(Action, Reason)] = [
             (.key("c", modifiers: [.command]), .notAllowed),
             (.key("Q", modifiers: [.command, .control]), .notAllowed),
@@ -42,20 +42,23 @@ import Testing
             (.unknown, .notAllowed),
         ]
         for (action, reason) in forbidden {
-            #expect(try await rig.outcomes(rig.act(grant, on: look, action)) == [.init(.refused, reason)], "\(action)")
+            #expect(try await rig.outcomes(rig.act(grant, on: rig.latestLook, action)) == [.init(.refused, reason)], "\(action)")
         }
         #expect(rig.engine.posted.isEmpty)
         for key in ["b", "s"] {
-            #expect(try await rig.outcomes(rig.act(grant, on: look, .key(key, modifiers: [.command]))) == [.init(.done)])
+            #expect(try await rig.outcomes(rig.act(grant, on: rig.latestLook, .key(key, modifiers: [.command]))) == [.init(.done)])
         }
     }
 
-    @Test func aBatchNeedsTheLatestLookControlAndOneToFiveActions() async throws {
+    @Test func aBatchNeedsTheLatestLookControlAndOneToTwentyActions() async throws {
         let grant = try await rig.grant()
         let old = try await rig.look(grant)
         let look = try await rig.look(grant)
         #expect(try await rig.failure(rig.act(grant, on: old, .save)) == .windowChanged)
-        #expect(try await rig.failure(rig.act(grant, on: look, .save, .save, .save, .save, .save, .save)) == .notAllowed)
+        for count in [0, 21] {
+            let actions = Array(repeating: Action.save, count: count)
+            #expect(try await rig.failure(rig.act(grant, on: look, actions: actions)) == .notAllowed)
+        }
         rig.session.handle(.release(grant))
         let seeing = try await rig.grant(.seeOnly)
         let seen = try await rig.look(seeing)
@@ -75,7 +78,7 @@ import Testing
         rig.session.handle(.cancel(chatId: "chat", requestId: id))
         // Answered right away, not when the engine notices.
         let first = Outcome(posted ? .unknown : .refused, .interrupted)
-        #expect(rig.sent.last == .acted(id: id, [first, .init(.cancelled, .interrupted)]))
+        #expect(rig.sent.last == .acted(id: id, [first, .init(.cancelled, .interrupted)], .none))
         try await rig.until("the engine's stop") { rig.engine.stoppedAt != nil }
         #expect(try #require(rig.engine.stoppedAt).timeIntervalSince(cancelledAt) < 0.25)
         // The grant stays.
@@ -113,25 +116,25 @@ import Testing
 
     @Test func aRiskyActionThatWasRefusedIsNotAskedAgain() async throws {
         let grant = try await rig.grant()
-        let look = try await rig.look(grant)
-        _ = try await rig.outcomes(rig.act(grant, on: look, .delete))
+        _ = try await rig.look(grant)
+        _ = try await rig.outcomes(rig.act(grant, on: rig.latestLook, .delete))
         rig.panels.press(nil)
         rig.clock.pass(600)
-        #expect(try await rig.outcomes(rig.act(grant, on: look, .delete)) == [.init(.refused, .notAllowed)])
+        #expect(try await rig.outcomes(rig.act(grant, on: rig.latestLook, .delete)) == [.init(.refused, .notAllowed)])
         #expect(rig.panels.count == 2)
         #expect(rig.engine.posted.isEmpty)
     }
 
     @Test func anUnusedYesAndAnOpenConfirmationRunOut() async throws {
         let grant = try await rig.grant()
-        let look = try await rig.look(grant)
-        _ = try await rig.outcomes(rig.act(grant, on: look, .delete))
+        _ = try await rig.look(grant)
+        _ = try await rig.outcomes(rig.act(grant, on: rig.latestLook, .delete))
         rig.panels.press(.seeAndControl)
         rig.clock.pass(61)
-        #expect(try await rig.outcomes(rig.act(grant, on: look, .delete)) == [.init(.refused, .needsApproval)])
+        #expect(try await rig.outcomes(rig.act(grant, on: rig.latestLook, .delete)) == [.init(.refused, .needsApproval)])
         rig.clock.pass(301)
         #expect(rig.panels.shown == nil)
-        _ = try await rig.outcomes(rig.act(grant, on: look, .delete))
+        _ = try await rig.outcomes(rig.act(grant, on: rig.latestLook, .delete))
         rig.session.handle(.release(grant))
         #expect(rig.panels.shown == nil)
     }

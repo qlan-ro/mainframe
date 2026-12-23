@@ -8,6 +8,7 @@ The small macOS app that lets an agent see and control one app the person approv
 | `Sources/HelperMac` | `MacEngine`, which looks and acts through accessibility, and finding, watching and verifying apps. `Engine` in `HelperCore` is its whole interface. |
 | `Sources/HelperUI` | The panels, the Stop sign and the setup window |
 | `Sources/ComputerHelper` | The app itself |
+| `Sources/MeasureSpeed` | A tool that times looks and actions of a running development helper |
 
 ## Build and test
 
@@ -22,6 +23,21 @@ scripts/build-app.sh --release         # build/release/Mainframe Computer Use.ap
 ```
 
 `build-app.sh` explains its variables. A development build accepts a daemon nobody signed. For the other direction, build the daemon with `--features development-accepts-any-helper`. Neither may be released.
+
+## Keeping it fast
+
+An agent's time goes into its turns, so each one has to carry as much as possible: one `act` holds every action the agent knows already, and its reply shows what came of them. A look asks the app and takes a picture only when that isn't enough. `Signals` hears from the app when something changes, so nothing waits for a fixed time where the app tells.
+
+Chrome doesn't say which boxes are ticked until a screen reader announces itself. While a grant lasts the engine sets `AXEnhancedUserInterface` for it, the switch screen readers use, and takes it back afterwards.
+
+`MeasureSpeed` prints the median and the 95th percentile of each kind of request and how large the replies are. Run it before and after a change to the engine, in a virtual machine:
+
+```sh
+swift build -c release --product MeasureSpeed
+MeasureSpeed <data folder> com.apple.TextEdit --press bold --text "" --key x
+```
+
+It takes the daemon's place, so stop the daemon first. As a guide, on a virtual Mac with four cores: a look 20 ms, a press with its check and the new view 160 to 230 ms, each further press of the same request about 80 ms in a page and 190 ms in AppKit, whose own press takes 100 ms of it.
 
 ## Shipping it inside Mainframe
 

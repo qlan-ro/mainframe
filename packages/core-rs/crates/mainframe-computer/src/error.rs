@@ -38,11 +38,16 @@ pub enum ComputerError {
     Busy,
     #[error("The person is using the app. Wait a few seconds, then look again.")]
     PersonTookOver,
-    #[error("Look first with computer_observe: actions refer to its latest answer.")]
+    #[error(
+        "That isn't the latest view, so nothing was done. Look with computer_observe and use its observationId."
+    )]
     StaleObservation,
-    #[error("The latest observation has no such element.")]
+    #[error(
+        "The latest view has no element with that ID, so nothing was done. That view still counts: \
+         use the IDs it lists."
+    )]
     UnknownElement,
-    #[error("Shortcuts for copy, paste, files and quitting aren't allowed.")]
+    #[error("Shortcuts for copy, paste, files and quitting aren't allowed, so nothing was done.")]
     ShortcutNotAllowed,
     #[error("Send 1 to {MAX_ACTIONS} actions of the documented shapes.")]
     InvalidActions,

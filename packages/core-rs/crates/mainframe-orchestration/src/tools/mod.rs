@@ -20,7 +20,9 @@ pub mod chat_read_items;
 mod chat_send;
 mod chat_wait;
 mod computer;
+mod computer_input;
 mod computer_use;
+mod computer_view;
 mod credential_list;
 mod credential_request;
 mod delegate_task;
@@ -44,9 +46,8 @@ struct ToolDef {
 
 impl ToolDef {
     fn to_json(&self, tool: Tool) -> Value {
-        let name = tool.name();
-        json!({
-            "name": name,
+        let mut listed = json!({
+            "name": tool.name(),
             "title": self.title,
             "description": self.description,
             "inputSchema": self.input_schema,
@@ -57,7 +58,12 @@ impl ToolDef {
                 "idempotentHint": self.idempotent,
                 "openWorldHint": tool == Tool::CredentialRequest,
             },
-        })
+        });
+        if tool.is_computer() {
+            // Claude Code spends a turn on finding a tool that isn't loaded.
+            listed["_meta"] = json!({ "anthropic/alwaysLoad": true });
+        }
+        listed
     }
 }
 

@@ -14,13 +14,13 @@ pub use window::{
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
-pub const MAX_ACTIONS: usize = 5;
+pub const MAX_ACTIONS: usize = 20;
 pub const MAX_TEXT_CHARS: usize = 2_000;
 pub const MAX_ELEMENTS: usize = 300;
 pub const MAX_ELEMENT_TEXT_CHARS: usize = 200;
 pub const MAX_ID_CHARS: usize = 64;
 /// Longest edge of a window image, in pixels.
-pub const MAX_IMAGE_EDGE: u32 = 1_568;
+pub const MAX_IMAGE_EDGE: u32 = 1_280;
 pub const MAX_IMAGE_BASE64_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_SCROLL: i32 = 2_000;
 
@@ -65,6 +65,8 @@ pub enum ToHelper {
         id: u64,
         chat_id: String,
         grant_id: String,
+        /// Without it an image comes only when the elements don't show enough.
+        image: bool,
     },
     Act {
         id: u64,
@@ -72,6 +74,8 @@ pub enum ToHelper {
         grant_id: String,
         observation_id: String,
         actions: Vec<Action>,
+        /// The same for the view that comes with the outcomes.
+        image: bool,
     },
     /// Stop request `request_id`. When it asked for an app and was approved
     /// meanwhile, that grant ends too.
@@ -128,6 +132,12 @@ pub enum FromHelper {
     Acted {
         id: u64,
         outcomes: Vec<Outcome>,
+        /// The window after the actions, mostly as changes since the look they were for.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        observation: Option<Observation>,
+        /// Why there is none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        no_view: Option<Reason>,
     },
     /// A request the helper can't serve. Nothing was done for it.
     Failed {

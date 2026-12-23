@@ -2,20 +2,20 @@ import Foundation
 
 /// Looking at the approved app and acting in it.
 extension Session {
-    func observe(_ id: UInt64, _ name: GrantName) {
+    func observe(_ id: UInt64, _ name: GrantName, wantsImage: Bool) {
         guard let process = usable(name, for: id) else { return }
         let work = Work()
-        let observationId = nextObservationId()
+        let request = LookRequest(observationId: nextObservationId(), wantsImage: wantsImage)
         let engine = parts.engine
         running.append(Running(id: id, chatId: name.chatId, work: work, isAct: false))
         onEngine {
-            Result { try engine.look(at: process, observationId: observationId, work: work) }
+            Result { try engine.look(at: process, request, work: work) }
         } then: { [weak self] result in
             guard let self, work.end(nil) != nil else { return }
             running.removeAll { $0.id == id }
             switch result {
             case .success(let look):
-                grant?.look = look
+                grant?.look = look.withoutImage()
                 access(.screenRecording, isLost: false)
                 reply(.observed(id: id, look.observation))
             case .failure(let error):
@@ -26,21 +26,27 @@ extension Session {
     }
 
     func act(_ request: ActRequest) {
-        guard usable(request.grant, for: request.id) != nil else { return }
+        guard let process = usable(request.grant, for: request.id) else { return }
         if let refusal = refusal(of: request) { return reply(.failed(id: request.id, refusal)) }
         guard let look = grant?.look else { return }
         let permitted = grant?.consent.takeAllowed(at: parts.clock.now)
-        let work = Work(count: request.actions.count, limit: parts.timing.action) { $0 == permitted }
+        let work = Work(count: request.actions.count, limit: parts.timing.action, total: parts.timing.batch) { $0 == permitted }
         let engine = parts.engine
+        let viewLimit = parts.timing.view
+        let after = LookRequest(observationId: nextObservationId(), wantsImage: request.image, isAfterAct: true)
         running.append(Running(id: request.id, chatId: request.grant.chatId, work: work, isAct: true))
         // A hung app can hold up the engine's thread past every checkpoint.
-        let limit = parts.timing.action * Double(request.actions.count) + 0.5
+        let limit = min(parts.timing.action * Double(request.actions.count), parts.timing.batch) + viewLimit + 0.5
         let guardTimer = parts.clock.after(limit) { [weak self] in self?.stop(request.id, .timedOut) }
-        onEngine { work.run(request.actions, in: look, with: engine) } then: { [weak self] error in
+        onEngine {
+            let error = work.run(request.actions, in: look, with: engine)
+            work.beginView(limit: viewLimit)
+            return (error, Result { try work.checkpoint(); return try engine.look(at: process, after, work: work) })
+        } then: { [weak self] error, view in
             guardTimer.cancel()
             guard let self, let outcomes = work.end(nil) else { return }
             running.removeAll { $0.id == request.id }
-            finish(request.id, outcomes, error)
+            finish(request.id, outcomes, error, self.view(view, since: look, work))
         }
     }
 
@@ -68,16 +74,30 @@ extension Session {
         return grant.look?.observation.observationId == request.observationId ? nil : .windowChanged
     }
 
-    private func finish(_ id: UInt64, _ outcomes: [Outcome], _ error: EngineError?) {
+    /// What the agent hears about the window after its actions. The next ones have to refer to it.
+    private func view(_ result: Result<Look, any Error>, since old: Look, _ work: Work) -> FreshView {
+        switch result {
+        case .success(let look):
+            grant?.look = look.withoutImage()
+            return .seen(look.observation.changes(since: old.observation, hadImage: old.hadImage))
+        case .failure(let error):
+            grant?.look = nil
+            noteAccess(error)
+            return .missing(work.outcome(of: error).reason ?? .other)
+        }
+    }
+
+    private func finish(_ id: UInt64, _ outcomes: [Outcome], _ error: EngineError?, _ view: FreshView) {
         if let error { noteAccess(error) }
         guard case .needsApproval(let subject) = error, let consent = grant?.consent else {
-            return reply(.acted(id: id, outcomes))
+            return reply(.acted(id: id, outcomes, view))
         }
         let isCoolingDown = parts.clock.now < cooledDownAt
         if consent.isRefused(subject) || isCoolingDown {
-            return reply(.acted(id: id, outcomes.map { $0.reason == .needsApproval ? .init(.refused, .notAllowed) : $0 }))
+            let refused = outcomes.map { $0.reason == .needsApproval ? Outcome(.refused, .notAllowed) : $0 }
+            return reply(.acted(id: id, refused, view))
         }
-        reply(.acted(id: id, outcomes))
+        reply(.acted(id: id, outcomes, view))
         confirm(subject, for: id)
     }
 

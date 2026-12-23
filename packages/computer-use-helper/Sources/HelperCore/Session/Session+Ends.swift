@@ -25,7 +25,7 @@ extension Session {
         guard let index = running.firstIndex(where: { $0.id == id }) else { return }
         let stopped = running.remove(at: index)
         guard let outcomes = stopped.work.end(reason) else { return }
-        reply(stopped.isAct ? .acted(id: id, outcomes) : .failed(id: id, reason))
+        reply(stopped.isAct ? .acted(id: id, outcomes, .none) : .failed(id: id, reason))
     }
 
     private func stopAll(_ reason: Reason) {
@@ -39,6 +39,7 @@ extension Session {
         takeover?.cancel()
         takeover = nil
         parts.apps.unwatch()
+        parts.engine.leave()
         takeDownPanel()
         parts.sign.hide()
     }

@@ -100,19 +100,23 @@ final class ManualClock: Clock {
 
     func look(_ grant: GrantName) async throws -> String {
         let id = nextId()
-        session.handle(.observe(id: id, grant: grant))
+        session.handle(.observe(id: id, grant: grant, image: false))
         guard case .observed(_, let seen) = try await reply(to: id) else { throw Unexpected() }
         return seen.observationId
     }
 
     @discardableResult func act(_ grant: GrantName, on look: String, _ actions: Action...) -> UInt64 {
+        act(grant, on: look, actions: actions)
+    }
+
+    @discardableResult func act(_ grant: GrantName, on look: String, actions: [Action]) -> UInt64 {
         let id = nextId()
         session.handle(.act(ActRequest(id: id, grant: grant, observationId: look, actions: actions)))
         return id
     }
 
     func outcomes(_ id: UInt64) async throws -> [Outcome] {
-        guard case .acted(_, let outcomes) = try await reply(to: id) else { throw Unexpected() }
+        guard case .acted(_, let outcomes, _) = try await reply(to: id) else { throw Unexpected() }
         return outcomes
     }
 
@@ -121,13 +125,15 @@ final class ManualClock: Clock {
         return reason
     }
 
+    var latestLook: String { session.grant?.look?.observation.observationId ?? "" }
+
     struct Unexpected: Error {}
 }
 
 extension Outgoing {
     var id: UInt64? {
         switch self {
-        case .status(let id, _), .answer(let id, _), .observed(let id, _), .acted(let id, _), .failed(let id, _),
+        case .status(let id, _), .answer(let id, _), .observed(let id, _), .acted(let id, _, _), .failed(let id, _),
             .alwaysAllowed(let id, _):
             id
         default: nil

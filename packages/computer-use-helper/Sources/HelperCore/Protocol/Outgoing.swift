@@ -2,54 +2,6 @@ public enum Permission: String, Codable, Sendable, CaseIterable {
     case screenRecording, accessibility
 }
 
-public struct Seen: Equatable, Sendable, Encodable {
-    public struct Image: Equatable, Sendable, Encodable {
-        public let mimeType: String
-        public let width: Int
-        public let height: Int
-        /// Base64.
-        public let data: String
-
-        public init(mimeType: String, width: Int, height: Int, data: String) {
-            self.mimeType = mimeType
-            self.width = width
-            self.height = height
-            self.data = data
-        }
-    }
-
-    public struct Element: Equatable, Sendable, Encodable {
-        public let id: String
-        public let role: String
-        public let label: String
-        public let value: String?
-        /// x, y, width, height in the image's pixels.
-        public let frame: [Int]
-        public let enabled: Bool
-
-        public init(id: String, role: String, label: String, value: String?, frame: [Int], enabled: Bool) {
-            self.id = id
-            self.role = role
-            self.label = label
-            self.value = value
-            self.frame = frame
-            self.enabled = enabled
-        }
-    }
-
-    public let observationId: String
-    public let truncated: Bool
-    public let image: Image
-    public let elements: [Element]
-
-    public init(observationId: String, truncated: Bool, image: Image, elements: [Element]) {
-        self.observationId = observationId
-        self.truncated = truncated
-        self.image = image
-        self.elements = elements
-    }
-}
-
 public enum Answer: Equatable, Sendable {
     case approved(grantId: String, name: String, bundleId: String, mode: Mode)
     case denied, expired, notFound, notRunning, blocked, busy, coolingDown
@@ -60,6 +12,14 @@ public enum TargetChange: String, Sendable, Encodable {
     case quit, replaced
 }
 
+/// The window after the actions of a request.
+public enum FreshView: Equatable, Sendable {
+    case seen(Seen)
+    case missing(Reason)
+    /// The request was stopped, so nobody looked.
+    case none
+}
+
 /// What the helper sends.
 public enum Outgoing: Equatable, Sendable {
     case hello(helperVersion: String, missing: [Permission])
@@ -67,7 +27,7 @@ public enum Outgoing: Equatable, Sendable {
     case status(id: UInt64, missing: [Permission])
     case answer(id: UInt64, Answer)
     case observed(id: UInt64, Seen)
-    case acted(id: UInt64, [Outcome])
+    case acted(id: UInt64, [Outcome], FreshView)
     case failed(id: UInt64, Reason)
     case alwaysAllowed(id: UInt64, [AlwaysAllowedApp])
     /// The person allowed an app for good.
@@ -83,7 +43,7 @@ public enum Outgoing: Equatable, Sendable {
 
 extension Outgoing: Encodable {
     private enum Key: String, CodingKey {
-        case type, id, helperVersion, missingPermissions, answer, observation, outcomes, reason
+        case type, id, helperVersion, missingPermissions, answer, observation, outcomes, noView, reason
         case chatId, grantId, change, apps, waiting
         case `protocol`
     }
@@ -115,9 +75,14 @@ extension Outgoing: Encodable {
         case .observed(let id, let observation):
             try type("observed", id: id)
             try message.encode(observation, forKey: .observation)
-        case .acted(let id, let outcomes):
+        case .acted(let id, let outcomes, let view):
             try type("acted", id: id)
             try message.encode(outcomes, forKey: .outcomes)
+            switch view {
+            case .seen(let observation): try message.encode(observation, forKey: .observation)
+            case .missing(let reason): try message.encode(reason, forKey: .noView)
+            case .none: break
+            }
         case .failed(let id, let reason):
             try type("failed", id: id)
             try message.encode(reason, forKey: .reason)

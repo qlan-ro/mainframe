@@ -2,10 +2,12 @@ import ApplicationServices
 import Foundation
 
 /// An element of another app. Reading one asks that app and can take until the timeout.
-struct Element: @unchecked Sendable, Equatable {
+struct Element: @unchecked Sendable, Hashable {
     let ref: AXUIElement
 
     static func == (one: Element, other: Element) -> Bool { CFEqual(one.ref, other.ref) }
+
+    func hash(into hasher: inout Hasher) { hasher.combine(CFHash(ref)) }
 
     static func app(_ pid: pid_t) -> Element {
         let app = Element(ref: AXUIElementCreateApplication(pid))

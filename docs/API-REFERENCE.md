@@ -760,8 +760,8 @@ the helper approves.
 |---|---|
 | `computer_status` | The chat's state, with the permissions the helper has now |
 | `computer_request_app` | Asks the person for one app, by bundle ID or path, `seeOnly` or `seeAndControl`. Waits up to 45 seconds; the same call again waits on, or gets the answer that came in between. Never for [blocked apps](guides/computer-use-protocol.md#blocked-apps) |
-| `computer_observe` | The window as an image, and its elements as text marked as untrusted |
-| `computer_act` | 1 to 5 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown`. One that was sent and then interrupted is `unknown` |
+| `computer_observe` | The window's elements as text marked as untrusted, with an image when `image` is true or the list isn't enough |
+| `computer_act` | 1 to 20 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown`, and what changed in the window. One that was sent and then interrupted is `unknown` |
 | `computer_release` | Gives the app back |
 
 They are listed while `computerUse.enabled` is on and this is a person's own Mac, also
@@ -769,7 +769,8 @@ while the helper is away, and never for a shared bot, a delegated chat, an autom
 or an external MCP client. Side chats and temporary chats have them. A chat in the permission mode that skips all
 approvals has them too, and the helper's panel comes up there as well. In plan mode a chat can only look, with a `seeOnly` approval. The CLIs read
 the tool list when their process starts, so a chat that runs already gets the tools
-with its next process.
+with its next process. Claude Code loads them at the start instead of searching for them
+(`anthropic/alwaysLoad`), which saves a turn.
 
 `computer_observe` and `computer_act` have no `structuredContent`. A transcript keeps
 one line of them, such as "Pressed Save in Notes", never the image, the screen's text
