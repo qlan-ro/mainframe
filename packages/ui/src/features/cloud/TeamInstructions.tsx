@@ -84,8 +84,9 @@ export function InstructionNotice({ access }: { access: Props }) {
   const [open, setOpen] = useState(false);
   const key = 'mf:instructions-read:' + JSON.stringify([project.id, project.membershipId]);
   const [read, setRead] = useState(() => Number(localStorage.getItem(key)));
-  const name = useAuthor(access, read);
-  if (!open && read >= value.revision) return null;
+  const seen = read >= value.revision || value.authorId === project.membershipId;
+  const name = useAuthor(access, seen);
+  if (!open && seen) return null;
   function change(next: boolean) {
     if (!next) {
       localStorage.setItem(key, String(value.revision));
@@ -118,10 +119,10 @@ export function InstructionNotice({ access }: { access: Props }) {
   );
 }
 
-function useAuthor({ account, project, value }: Props, read: number) {
+function useAuthor({ account, project, value }: Props, seen: boolean) {
   const [name, setName] = useState('');
   useEffect(() => {
-    if (!value.authorId || read >= value.revision) return;
+    if (!value.authorId || seen) return;
     let live = true;
     void account.api
       .members(project.id)
@@ -132,6 +133,6 @@ function useAuthor({ account, project, value }: Props, read: number) {
     return () => {
       live = false;
     };
-  }, [project.id, account, value.revision, value.authorId, read]);
+  }, [project.id, account, value.revision, value.authorId, seen]);
   return name;
 }

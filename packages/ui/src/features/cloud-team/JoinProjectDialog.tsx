@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { mfToast } from '@/lib/toast';
 import { formatDateTime } from './cloud-errors';
 import { describeLinkError } from './link-errors';
 import { useMounted } from './use-team';
@@ -60,6 +61,7 @@ function useJoin({ api, link: opened = '', close, onJoined }: JoinProjectDialogP
   const decline = () =>
     run(async (link) => {
       await api.decline(link);
+      mfToast.info(preview ? `Invitation to ${preview.projectName} declined` : 'Invitation declined');
       if (mounted.current) close();
     });
 
