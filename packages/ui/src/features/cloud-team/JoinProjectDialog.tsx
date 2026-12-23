@@ -71,10 +71,53 @@ function useJoin({ api, link: opened = '', close, onJoined }: JoinProjectDialogP
   return { url, edit, preview, busy, error, check, join, decline };
 }
 
+function LinkField({ url, busy, edit }: Pick<ReturnType<typeof useJoin>, 'url' | 'busy' | 'edit'>) {
+  return (
+    <Label className="grid gap-2">
+      Invitation link
+      <Input
+        autoComplete="off"
+        spellCheck={false}
+        value={url}
+        disabled={busy}
+        className="font-mono"
+        onChange={(event) => edit(event.target.value)}
+        data-testid="cloud-team-join-link"
+      />
+    </Label>
+  );
+}
+
+function JoinActions({ url, preview, busy, decline, close }: ReturnType<typeof useJoin> & { close: () => void }) {
+  const action = preview ? 'Join project' : busy ? 'Checking…' : 'Continue';
+  return (
+    <DialogFooter>
+      {preview && (
+        <Button
+          type="button"
+          variant="ghost"
+          className="text-muted-foreground sm:mr-auto"
+          disabled={busy}
+          onClick={() => void decline()}
+          data-testid="cloud-team-join-decline"
+        >
+          Decline
+        </Button>
+      )}
+      <Button type="button" variant="outline" disabled={busy} onClick={close} data-testid="cloud-team-join-cancel">
+        {preview ? 'Not now' : 'Cancel'}
+      </Button>
+      <Button type="submit" disabled={busy || !url.trim()} data-testid="cloud-team-join-submit">
+        {action}
+      </Button>
+    </DialogFooter>
+  );
+}
+
 /** Shows who invites the person, and to which project, before anything is accepted. */
 export function JoinProjectDialog(props: JoinProjectDialogProps) {
-  const { url, edit, preview, busy, error, check, join, decline } = useJoin(props);
-  const action = preview ? 'Join project' : busy ? 'Checking…' : 'Continue';
+  const joining = useJoin(props);
+  const { preview, busy, error, check, join } = joining;
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && props.close()}>
       <DialogContent
@@ -107,50 +150,14 @@ export function JoinProjectDialog(props: JoinProjectDialogProps) {
               expires {formatDateTime(preview.expiresAt)}. If you decline, the link stops working.
             </p>
           ) : (
-            <Label className="grid gap-2">
-              Invitation link
-              <Input
-                autoComplete="off"
-                spellCheck={false}
-                value={url}
-                disabled={busy}
-                className="font-mono"
-                onChange={(event) => edit(event.target.value)}
-                data-testid="cloud-team-join-link"
-              />
-            </Label>
+            <LinkField {...joining} />
           )}
           {error && (
             <p role="alert" className="text-sm text-fail" data-testid="cloud-team-join-error">
               {error}
             </p>
           )}
-          <DialogFooter>
-            {preview && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="text-muted-foreground sm:mr-auto"
-                disabled={busy}
-                onClick={() => void decline()}
-                data-testid="cloud-team-join-decline"
-              >
-                Decline
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={props.close}
-              data-testid="cloud-team-join-cancel"
-            >
-              {preview ? 'Not now' : 'Cancel'}
-            </Button>
-            <Button type="submit" disabled={busy || !url.trim()} data-testid="cloud-team-join-submit">
-              {action}
-            </Button>
-          </DialogFooter>
+          <JoinActions {...joining} close={props.close} />
         </form>
       </DialogContent>
     </Dialog>

@@ -28,14 +28,10 @@ interface TextDialogProps {
   close: () => void;
 }
 
-/** Edits one text the person keeps for themselves. */
-export function TextDialog(props: TextDialogProps) {
-  const { title, label, description, value, maxBytes = Infinity, testId, save, close } = props;
-  const [text, setText] = useState(value);
+function useSave({ save, close }: Pick<TextDialogProps, 'save' | 'close'>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const focusBack = useFocusBack();
-  async function submit() {
+  async function submit(text: string) {
     setBusy(true);
     setError('');
     try {
@@ -46,6 +42,15 @@ export function TextDialog(props: TextDialogProps) {
       setBusy(false);
     }
   }
+  return { busy, error, submit };
+}
+
+/** Edits one text the person keeps for themselves. */
+export function TextDialog(props: TextDialogProps) {
+  const { title, label, description, value, maxBytes = Infinity, testId, close } = props;
+  const [text, setText] = useState(value);
+  const { busy, error, submit } = useSave(props);
+  const focusBack = useFocusBack();
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
       <DialogContent className="sm:max-w-lg" showCloseButton={!busy} onCloseAutoFocus={focusBack}>
@@ -74,7 +79,7 @@ export function TextDialog(props: TextDialogProps) {
           <Button
             disabled={busy || text === value || !fitsBudget(text, maxBytes)}
             data-testid={`${testId}-save`}
-            onClick={() => void submit()}
+            onClick={() => void submit(text)}
           >
             Save
           </Button>

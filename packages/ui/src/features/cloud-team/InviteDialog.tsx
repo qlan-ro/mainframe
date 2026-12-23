@@ -37,6 +37,7 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [included, include] = useState(true);
+  const [copied, setCopied] = useState(false);
   /** Chosen before the project moved, and not shared yet. */
   const pending = useRef('');
   const mounted = useMounted();
@@ -71,10 +72,11 @@ function useCreateLink({ api, local, project, setup, onPromoted, onCreated }: In
   function reset() {
     pending.current = '';
     setLink(null);
+    setCopied(false);
     setError('');
   }
 
-  return { target, link, busy, error, included, include, create, reset };
+  return { target, link, copied, setCopied, busy, error, included, include, create, reset };
 }
 
 interface InviteActionsProps {
@@ -119,17 +121,16 @@ function InviteActions({ made, copied, busy, ready, action, create, close }: Inv
   );
 }
 
+const SEND_IT =
+  'Send this link directly to one person. They need Mainframe. If the link doesn’t open it, they can paste it under “Join with a link”.';
+
 export function InviteDialog(props: InviteDialogProps) {
   const { open, onOpenChange, api, local, setup } = props;
-  const { target, link, busy, error, included, include, create, reset } = useCreateLink(props);
-  const [copied, setCopied] = useState(false);
+  const { target, link, copied, setCopied, busy, error, included, include, create, reset } = useCreateLink(props);
 
   function change(next: boolean) {
     if (busy) return;
-    if (!next) {
-      reset();
-      setCopied(false);
-    }
+    if (!next) reset();
     onOpenChange(next);
   }
 
@@ -143,11 +144,7 @@ export function InviteDialog(props: InviteDialogProps) {
       >
         <DialogHeader>
           <DialogTitle>Invite to {target?.name ?? local.name}</DialogTitle>
-          <DialogDescription>
-            {link
-              ? 'Send this link directly to one person. They need Mainframe. If the link doesn’t open it, they can paste it under “Join with a link”.'
-              : 'Check what the person can see once they join.'}
-          </DialogDescription>
+          <DialogDescription>{link ? SEND_IT : 'Check what the person can see once they join.'}</DialogDescription>
         </DialogHeader>
         {link ? (
           <LinkReady link={link} copied={copied} setCopied={setCopied} />
