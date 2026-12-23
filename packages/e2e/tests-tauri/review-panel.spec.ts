@@ -76,8 +76,7 @@
  *                                  a strip is keyed by pane id since the Files+Run merge)
  *
  * Selected/viewed file rows carry no ARIA state (ReviewFileTree renders plain
- * `<button>`s), so the selection tint is asserted by class — `bg-sidebar-selection`
- * since the v2 port (it was `bg-mf-selection` in the warm-chrome tree; that alias is gone).
+ * `<button>`s), so the selection tint is asserted by class: `bg-chrome-selected`.
  */
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'child_process';
@@ -162,7 +161,7 @@ test.describe('§review-panel — layout, files, diff, viewed toggle', () => {
     // Auto-select: whichever file rendered first in the list carries the
     // selection tint, and its diff loads into the center pane.
     const firstRow = page.locator('[data-testid^="review-file-row-"]').first();
-    await expect(firstRow).toHaveClass(/bg-sidebar-selection/);
+    await expect(firstRow).toHaveClass(/bg-chrome-selected/);
     await expect(page.getByTestId('review-viewed-toggle')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('review-viewed-counter')).toHaveText(/0\/3 viewed/);
 
@@ -175,8 +174,8 @@ test.describe('§review-panel — layout, files, diff, viewed toggle', () => {
   test('clicking a file row selects it and swaps the diff to that file', async () => {
     const { page } = app;
     await page.getByTestId('review-file-row-index.ts').click();
-    await expect(page.getByTestId('review-file-row-index.ts')).toHaveClass(/bg-sidebar-selection/);
-    await expect(page.getByTestId('review-file-row-CLAUDE.md')).not.toHaveClass(/bg-sidebar-selection/);
+    await expect(page.getByTestId('review-file-row-index.ts')).toHaveClass(/bg-chrome-selected/);
+    await expect(page.getByTestId('review-file-row-CLAUDE.md')).not.toHaveClass(/bg-chrome-selected/);
 
     const diffRoot = page.getByTestId('editor-diff');
     const modifiedPane = diffRoot.locator('.cm-content').nth(1);
