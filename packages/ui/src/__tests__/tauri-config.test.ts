@@ -35,3 +35,15 @@ it('scopes the opener to web pages and to the app schemes that markdown links', 
   const schemes = ['http', 'https', 'slack', 'vscode', 'cursor', 'zed', 'figma', 'linear', 'notion'];
   expect(opener).toMatchObject({ allow: expect.arrayContaining(schemes.map((scheme) => ({ url: `${scheme}://*` }))) });
 });
+
+it('lets the voice panel open the microphone settings, and no other settings page', () => {
+  const { permissions } = tauri('capabilities/main.json') as {
+    permissions: (string | { identifier: string; allow?: { url?: string }[] })[];
+  };
+  const urls = permissions.flatMap((entry) =>
+    typeof entry === 'object' ? (entry.allow ?? []).map(({ url }) => url) : [],
+  );
+  expect(urls.filter((url) => url?.startsWith('x-apple.systempreferences'))).toEqual([
+    'x-apple.systempreferences:com.apple.preference.security[?]Privacy_Microphone',
+  ]);
+});

@@ -7,6 +7,7 @@ mod graphite;
 mod log_sink;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
+mod media_permission;
 mod memory_logger;
 mod menu;
 mod personal_worker;
@@ -28,8 +29,8 @@ use tauri::{Emitter, Manager};
 // Re-export commands at crate root so generate_handler! can find them.
 use commands::{
     daemon_token_get, daemon_token_set, daemons_list, daemons_remove, daemons_upsert, get_app_info,
-    get_auth_token, get_homedir, get_platform, open_path, read_file, read_file_base64,
-    show_item_in_folder,
+    get_auth_token, get_homedir, get_local_voice_token, get_platform, open_path, read_file,
+    read_file_base64, show_item_in_folder,
 };
 use presence::{report_activity, DaemonPort};
 use preview::{
@@ -103,6 +104,7 @@ pub fn run() {
             menu::handle_menu_event(app, event.id().as_ref());
         })
         .invoke_handler(ipc_handler())
+        .on_permission_request(|webview, kind| media_permission::decide(webview.label(), kind))
         .setup(move |app| app_setup::setup(app, env_boot))
         .on_page_load(|webview, payload| {
             // Reloading the main page skips React cleanup and leaves native preview children alive.
@@ -124,6 +126,7 @@ fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Syn
         graphite::set_sidebar_material,
         get_app_info,
         get_auth_token,
+        get_local_voice_token,
         get_homedir,
         get_daemon_port,
         get_daemon_status,
