@@ -13,7 +13,14 @@ import { ModeChoice } from './ModeChoice';
 import { voiceApi } from './voice-client';
 import { VoiceKeyStep } from './VoiceKeyStep';
 import { preferredMode, useVoicePrefs } from './voice-prefs';
-import { startVoice, useVoiceUi, type VoiceSubject } from './voice-session';
+import {
+  startVoice,
+  useVoiceIsHere,
+  useVoiceSnapshot,
+  useVoiceUi,
+  voiceEngine,
+  type VoiceSubject,
+} from './voice-session';
 
 const THIS_MAC = { id: LOCAL_WORKER, label: 'This Mac' };
 
@@ -22,6 +29,9 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
   const first = reason === 'first-use';
   const [mode, setMode] = useState(() => preferredMode(subject.shared));
   const [needsKey, setNeedsKey] = useState(true);
+  const here = useVoiceIsHere(subject.key);
+  // The recording the rejected key left untranscribed. Starting anew would drop it.
+  const keepsRecording = useVoiceSnapshot().canRetryRecording && here && !first;
   useEffect(() => {
     if (!first) return;
     voiceApi.status().then(
@@ -33,7 +43,9 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
     event.preventDefault();
     if (needsKey) return;
     useVoicePrefs.setState({ agreed: true });
-    void startVoice(subject, mode);
+    if (!keepsRecording) return void startVoice(subject, mode);
+    useVoiceUi.setState({ setup: null, focus: 'panel' });
+    void voiceEngine.retryRecording();
   }
   const close = () => useVoiceUi.setState({ setup: null });
   return (
@@ -66,7 +78,7 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
               Cancel
             </Button>
             <Button type="submit" data-testid="voice-setup-start" disabled={needsKey}>
-              Start talking
+              {keepsRecording ? 'Send the recording' : 'Start talking'}
             </Button>
           </DialogFooter>
         </form>
