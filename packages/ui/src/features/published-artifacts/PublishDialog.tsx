@@ -78,7 +78,7 @@ function ReviewBody({ publication, base }: { publication: PublicationReview; bas
         <section className="space-y-2 rounded-md border border-warning p-3">
           <h3 className="font-semibold">v{conflict.version.version} was published after your draft started</h3>
           <p>Overwrite publishes your entire draft. v{conflict.version.version} stays in history.</p>
-          <BundleCompare before={conflict.bundle} after={bundle} />
+          <BundleCompare before={conflict.bundle} after={bundle} diffClassName="max-h-64" />
         </section>
       )}
       <label className="block space-y-1">
