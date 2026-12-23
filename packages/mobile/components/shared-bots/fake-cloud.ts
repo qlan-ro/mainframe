@@ -48,6 +48,9 @@ function initial() {
     auth: authState(),
     member: true,
     botAccess: true,
+    bot: {} as object,
+    removed: false,
+    offers: [] as { id: string; status: string }[],
     dropReplies: 0,
     hold: null as Promise<void> | null,
     seen: new Set<unknown>(),
@@ -57,11 +60,21 @@ function initial() {
   };
 }
 
+function offers(state: State, path: string, url: string) {
+  const [, id, action] = /\/handoffs\/([^/]+)\/(\w+)$/.exec(path) ?? [];
+  if (action === 'decline') state.offers = state.offers.map((o) => (o.id === id ? { ...o, status: 'declined' } : o));
+  return ok(id ? state.offers.find((o) => o.id === id) : state.offers, url);
+}
+
 function cloud(state: State, path: string, url: string) {
   if (path === '/v1/projects') return ok(state.member ? [PROJECT] : [], url);
   if (path.startsWith(BASE) && !state.member) return denied(url);
   if (path in STATIC) return ok(STATIC[path], url);
-  if (path === `${BASE}/shared-bots`) return ok(state.botAccess ? [BOT] : [], url);
+  if (path.startsWith(`${BASE}/handoffs`)) return offers(state, path, url);
+  if (path === `${BASE}/shared-bots`) {
+    const bot = { ...BOT, ...state.bot, removedAt: state.removed ? '2026-12-20T10:00:00Z' : null };
+    return ok(state.botAccess && url.endsWith('?removed=true') === state.removed ? [bot] : [], url);
+  }
   if (path.endsWith('/access/release')) return ok(null, url);
   if (path !== `${BASE}/shared-bots/atlas/access`) return missing(url);
   if (!state.botAccess) return denied(url);

@@ -54,3 +54,21 @@ export function SharedBotRows({ entry, bot }: { entry: SharedProject; bot: Share
     </>
   );
 }
+
+/** What a removed bot left to read, under a line of its own. Nothing for a bot nobody talked to. */
+export function RemovedBotRows({ entry, bot }: { entry: SharedProject; bot: SharedBot }) {
+  const sessions = useSharedSessions(entry, bot);
+  return sessions.map((session) => (
+    <Fragment key={session.id}>
+      <Divider />
+      <ListRow
+        icon={Users}
+        title={bot.name}
+        context={entry.project.name}
+        testID={`removed-bot-${bot.id}-session-${session.id}`}
+        detail={`Removed · ${sessionDetail(entry, session)}`}
+        onPress={() => open(entry, bot, session.id)}
+      />
+    </Fragment>
+  ));
+}
