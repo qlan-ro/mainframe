@@ -103,13 +103,13 @@ The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action but no m
 ### requestApp
 
 ```json
-{ "type": "requestApp", "id": 2, "chatId": "chat_1", "chatTitle": "Fix the login window",
+{ "type": "requestApp", "id": 2, "chatId": "chat_1", "chatTitle": "Fix the login window", "provider": "Codex",
   "app": { "bundleId": "com.example.Shop" }, "mode": "seeAndControl" }
 { "type": "answer", "id": 2, "answer": { "answer": "approved", "grantId": "g_81f0",
   "app": { "name": "Shop", "bundleId": "com.example.Shop" }, "mode": "seeOnly" } }
 ```
 
-`app` is `{ "bundleId": … }` or `{ "path": "/…/Shop.app" }`. `mode` is `seeOnly` or `seeAndControl`.
+`app` is `{ "bundleId": … }` or `{ "path": "/…/Shop.app" }`. `mode` is `seeOnly` or `seeAndControl`. `provider` is the name of whoever gets what the agent sees, for the panel to show. An older daemon leaves it out, and the panel then says "the chat's AI provider".
 
 | `answer` | Meaning |
 |---|---|
@@ -292,12 +292,23 @@ The helper has already ended the grant itself before it sends one of the first t
 - The helper stops the batch at once. It answers the running `act` with `acted` first, with what is certain about each action and `personTookOver` as the reason for the rest, and sends `personTookOver` after it. If the event overtakes the answer, the daemon reports the whole batch as `unknown`.
 - The takeover lasts until the person has done nothing in the app for 2 seconds. Until then the helper answers `observe` with `failed` and refuses `act`, both with `personTookOver`. It sends the event once per takeover.
 - The old observation is invalid from the first of these events on, also one whose `observed` is on its way. The grant stays.
+- A [goal](#a-model-for-computer-use) ends with the first event. The chat hears that the person took over and can give another goal.
+
+## A model for Computer Use
+
+The person can choose one model that uses the apps for every chat. The helper only sees the `provider`. The chat's agent then has `computer_run` in place of the tools that look and act: it names an app and a goal, and the daemon starts a delegated task for it on the chosen model (`mainframe-orchestration/src/computer_goal.rs`).
+
+- **The chat asks and holds the grant.** The panel and the pings name the chat, never the task. The daemon lends the grant to the task for one goal, in at most the mode of that goal (`mainframe-computer/src/loan.rs`). The next goal in the same app doesn't ask again.
+- **The task can only look and act.** The daemon lists `computer_observe` and `computer_act` for it and refuses every other tool. If it needs another app it says so in its result, and the chat has to ask.
+- **A grant is for one provider.** If another one would get the pictures, the person is asked again. Always allowed apps are the exception, as for every new chat.
+- **Whatever ends the grant ends the task.** The daemon takes the loan back first, so nothing the task still sends reaches the helper, and then stops the task's chat. Plan mode of the chat holds for the task as well.
+- **A model that can't run** leaves the chats with their own, and the chat says so once.
 
 ## Privacy
 
 Screen Recording, which macOS asks the person for, covers the whole screen, and no text of ours may say otherwise. The helper itself takes pictures of the approved app's window only.
 
-Images and element text go to the model as the tool's result and nowhere else. The daemon keeps neither, and of an observation only element IDs, roles and labels in memory, to check actions. Typed text only passes through. Transcripts keep one line: "Looked at Shop", "Pressed Save in Shop". The helper must not log or store any of it either.
+Images and element text go to the model as the tool's result and nowhere else. The daemon keeps neither, and of an observation only element IDs, roles and labels in memory, to check actions. Typed text only passes through. Transcripts keep one line: "Looked at Shop", "Pressed Save in Shop". With a [model for Computer Use](#a-model-for-computer-use), that model's provider gets them, and the chat gets only the task's account. The helper must not log or store any of it either.
 
 If the person's own rules make a CLI ask before `computer_act`, that prompt shows them the text to be typed. Other agents and external MCP clients that wait for the chat see only how many actions it has.
 
