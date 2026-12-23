@@ -9,3 +9,5 @@ Clicking a running launch process opens its console instead of stopping it. Stop
 Files with unsaved edits are marked on their tab, and previews fill the pane. In the editor, hover and Go to definition come back on their own after a lost connection. Lists that can't load say so and offer Retry instead of looking empty, and search tells you when it failed. The folder picker uses the path you typed even if you did not press Enter.
 
 Mainframe is faster with many sessions, because a change in one no longer reloads the whole list.
+
+Mainframe's checks for changed files no longer lock the repository, so an agent's Git commands don't fail because of them in very large projects.
