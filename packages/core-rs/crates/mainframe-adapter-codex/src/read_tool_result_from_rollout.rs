@@ -12,6 +12,7 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
+use mainframe_types::computer::leading_computer_row;
 use serde::Deserialize;
 
 use crate::rollout_reconstruct::parse_rollout_output;
@@ -111,7 +112,8 @@ fn output_for(record: Record, call_id: &str) -> Option<String> {
         return None;
     }
     let raw = payload.output?.into_text();
-    Some(parse_rollout_output(&raw).1)
+    let text = parse_rollout_output(&raw).1;
+    Some(leading_computer_row(&text).unwrap_or(text))
 }
 
 #[cfg(test)]

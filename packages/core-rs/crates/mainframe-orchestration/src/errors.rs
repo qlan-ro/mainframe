@@ -33,6 +33,7 @@ pub enum ErrorCode {
     RateLimited,
     PreviewLimitExceeded,
     StaleDraftRevision,
+    ComputerUnavailable,
     OrchestrationError,
 }
 
@@ -60,6 +61,7 @@ impl ErrorCode {
             Self::RateLimited => "rate_limited",
             Self::PreviewLimitExceeded => "preview_limit_exceeded",
             Self::StaleDraftRevision => "stale_draft_revision",
+            Self::ComputerUnavailable => "computer_unavailable",
             Self::OrchestrationError => "orchestration_error",
         }
     }

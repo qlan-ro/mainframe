@@ -1,0 +1,134 @@
+//! Keeps one connection to the helper while Computer Use is switched on.
+
+use std::sync::Arc;
+
+use mainframe_types::computer::ComputerPermission;
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _};
+use tokio::net::UnixStream;
+use tokio::sync::mpsc;
+use tokio::time::timeout;
+
+use crate::frame::{FrameError, MAX_FRAME, MAX_REQUEST_FRAME, read_frame, write_frame};
+use crate::link::Link;
+use crate::peer;
+use crate::protocol::{FromHelper, PROTOCOL_VERSION, ToHelper};
+use crate::service::ComputerUse;
+
+pub(crate) async fn run(computer: Arc<ComputerUse>) {
+    loop {
+        let on = computer.enabled().await;
+        if on && let Some((stream, missing)) = connect(&computer).await {
+            serve(&computer, stream, missing).await;
+        }
+        tokio::select! {
+            () = computer.changed() => {}
+            () = tokio::time::sleep(computer.timing().retry), if on => {}
+        }
+    }
+}
+
+async fn connect(computer: &ComputerUse) -> Option<(UnixStream, Vec<ComputerPermission>)> {
+    let config = computer.config();
+    let mut stream = match peer::connect(&config.socket, config.peer.as_ref()).await {
+        Ok(stream) => stream,
+        Err(error) => {
+            tracing::debug!(%error, "no computer helper");
+            return None;
+        }
+    };
+    match timeout(config.timing.handshake, greet(computer, &mut stream)).await {
+        Ok(Ok(missing)) => Some((stream, missing)),
+        Ok(Err(error)) => {
+            tracing::warn!(%error, "the computer helper's greeting failed");
+            None
+        }
+        Err(_) => {
+            tracing::warn!("the computer helper didn't greet in time");
+            None
+        }
+    }
+}
+
+/// Both sides say which version they speak; any difference ends the connection.
+async fn greet(
+    computer: &ComputerUse,
+    stream: &mut UnixStream,
+) -> Result<Vec<ComputerPermission>, FrameError> {
+    let config = computer.config();
+    let hello = ToHelper::Hello {
+        protocol: PROTOCOL_VERSION,
+        daemon_version: config.daemon_version.clone(),
+        heartbeat_ms: u64::try_from(config.timing.heartbeat.as_millis()).unwrap_or(u64::MAX),
+    };
+    write_frame(stream, &hello, MAX_REQUEST_FRAME).await?;
+    match read_frame(stream, MAX_FRAME).await? {
+        FromHelper::Hello {
+            protocol: PROTOCOL_VERSION,
+            missing_permissions,
+            ..
+        } => Ok(missing_permissions),
+        _ => Err(FrameError::Malformed),
+    }
+}
+
+/// Runs the connection until either side ends it. Every grant goes with it.
+async fn serve(computer: &ComputerUse, stream: UnixStream, missing: Vec<ComputerPermission>) {
+    let (reader, writer) = stream.into_split();
+    let (link, queue) = Link::new();
+    computer.connected(Arc::clone(&link), missing);
+    tracing::info!("computer helper connected");
+    let end = tokio::select! {
+        end = receive(computer, &link, reader) => end,
+        end = transmit(computer, writer, queue) => end,
+        () = link.closed.cancelled() => Ok(()),
+    };
+    match end {
+        Ok(()) => tracing::info!("computer helper connection closed"),
+        Err(error) => tracing::warn!(%error, "computer helper connection lost"),
+    }
+    computer.disconnected(&link);
+}
+
+async fn receive(
+    computer: &ComputerUse,
+    link: &Link,
+    mut reader: impl AsyncRead + Unpin,
+) -> Result<(), FrameError> {
+    loop {
+        let message = timeout(
+            computer.timing().silence,
+            read_frame(&mut reader, MAX_FRAME),
+        )
+        .await
+        .map_err(|_| FrameError::Io(std::io::ErrorKind::TimedOut.into()))??;
+        match FromHelper::reply_to(&message) {
+            Some(id) => link.deliver(id, message),
+            None => computer.on_event(message),
+        }
+    }
+}
+
+async fn transmit(
+    computer: &ComputerUse,
+    mut writer: impl AsyncWrite + Unpin,
+    mut queue: mpsc::Receiver<ToHelper>,
+) -> Result<(), FrameError> {
+    let mut beat = tokio::time::interval(computer.timing().heartbeat);
+    beat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        let message = tokio::select! {
+            biased;
+            _ = beat.tick() => ToHelper::Ping { chat_id: computer.active_chat() },
+            message = queue.recv() => match message {
+                Some(message) => message,
+                None => break,
+            },
+        };
+        let write = write_frame(&mut writer, &message, MAX_REQUEST_FRAME);
+        timeout(computer.timing().silence, write)
+            .await
+            .map_err(|_| FrameError::Io(std::io::ErrorKind::TimedOut.into()))??;
+    }
+    writer.shutdown().await?;
+    Ok(())
+}

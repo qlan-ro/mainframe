@@ -53,6 +53,8 @@ mod fork;
 mod fork_from_message;
 #[path = "history.rs"]
 mod history;
+#[path = "history_computer.rs"]
+mod history_computer;
 #[path = "history_html_render.rs"]
 mod history_html_render;
 #[path = "history_paging.rs"]

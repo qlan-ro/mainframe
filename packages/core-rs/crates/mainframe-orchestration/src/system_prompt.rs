@@ -75,7 +75,7 @@ mod tests {
                 .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
                 .map(|word| word.trim_start_matches("mcp__mainframe__"))
                 .collect();
-            let offered = tools::list(false, bot);
+            let offered = tools::list(false, bot, false);
             for tool in Tool::ALL {
                 let listed = offered.iter().any(|t| t["name"] == tool.name());
                 assert!(

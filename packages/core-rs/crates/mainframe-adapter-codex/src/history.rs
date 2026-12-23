@@ -7,10 +7,11 @@ use std::collections::HashMap;
 
 use mainframe_types::adapter::MessageMetadata;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, DiffHunk, MessageContent};
+use mainframe_types::computer::{is_private_computer_tool, wrapped_computer_row};
 use mainframe_types::content::LeafContent;
 use serde_json::{Value, json};
 
-use crate::item_types::PatchChangeKind;
+use crate::item_types::{McpToolCallItem, PatchChangeKind};
 
 pub use crate::history_convert::convert_thread_items;
 pub(crate) use mainframe_display::parse_unified_diff::parse_unified_diff;
@@ -78,19 +79,25 @@ pub(crate) fn file_change_input(
     m
 }
 
-pub(crate) fn mcp_result_content(
-    content: Option<&Value>,
-    error: Option<&crate::item_types::CodexItemError>,
-) -> String {
-    if let Some(err) = error {
-        return err.message.clone();
+/// An MCP call's name in the transcript, and what the transcript keeps of its
+/// answer: of a look at the screen only its row.
+pub(crate) fn mcp_call(item: &McpToolCallItem) -> (String, String) {
+    let server = item.server.as_deref().unwrap_or("codex");
+    let name = format!("mcp__{server}__{}", item.tool);
+    if let Some(error) = &item.error {
+        return (name, error.message.clone());
     }
-    // `JSON.stringify(item.result?.content ?? '')`
-    let val = content
-        .filter(|c| !c.is_null())
-        .cloned()
-        .unwrap_or(Value::String(String::new()));
-    serde_json::to_string(&val).unwrap_or_default()
+    let content = item.result.as_ref().map(|result| &result.content);
+    let content = match content {
+        // `JSON.stringify(item.result?.content ?? '')`
+        None | Some(Value::Null) => "\"\"".to_owned(),
+        Some(content) => serde_json::to_string(content).unwrap_or_default(),
+    };
+    if is_private_computer_tool(&name) {
+        let row = wrapped_computer_row(&content);
+        return (name, row);
+    }
+    (name, content)
 }
 
 pub(crate) fn extract_added_content(diff: &str) -> String {
@@ -132,7 +139,7 @@ pub(crate) fn tool_use_block(
     name: &str,
     mut input: HashMap<String, Value>,
 ) -> MessageContent {
-    mainframe_types::html_preview::strip_html_render_input(name, &mut input);
+    mainframe_types::computer::strip_private_input(name, &mut input);
     MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolUse {
         timing: None,
         command_execution: None,

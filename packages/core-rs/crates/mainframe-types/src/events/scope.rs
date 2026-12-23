@@ -19,6 +19,7 @@ impl DaemonEvent {
             | Self::BackgroundTaskEnded { chat_id, .. }
             | Self::ClaudeWorkflowRunUpdated { chat_id, .. } => Some(chat_id),
             Self::Error { chat_id, .. } => chat_id.as_deref(),
+            Self::ComputerUpdated(update) => update.chat_id.as_deref(),
             Self::ConnectionReady { .. }
             | Self::ChatCreated { .. }
             | Self::ChatUpdated { .. }

@@ -57,3 +57,26 @@ async fn reads_a_rollout_codex_compressed_after_its_path_was_stored() {
     let output = read_tool_result_from_rollout(path.to_str().unwrap(), "call_1").await;
     assert_eq!(output.as_deref(), Some("FULL"));
 }
+
+#[tokio::test]
+async fn expanding_the_row_reads_no_more_from_the_rollout() {
+    let text = "[mainframe computer] Pressed Save in Notes\n\n{\"value\":\"hunter2\"}";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rollout.jsonl");
+    let blocks = json!([
+        { "type": "input_text", "text": "Wall time: 0.1 seconds\nOutput:" },
+        { "type": "input_text", "text": text },
+        { "type": "input_image", "image_url": "data:image/png;base64,PIXELS" }
+    ]);
+    let string = json!(format!(
+        "Wall time: 0.1 seconds\nOutput:\n{}",
+        json!([{ "type": "text", "text": text }])
+    ));
+    for output in [blocks, string] {
+        let record = json!({ "type": "response_item", "payload": {
+            "type": "function_call_output", "call_id": "call_1", "output": output } });
+        std::fs::write(&path, format!("{record}\n")).unwrap();
+        let expanded = read_tool_result_from_rollout(path.to_str().unwrap(), "call_1").await;
+        assert_eq!(expanded.as_deref(), Some("Pressed Save in Notes"));
+    }
+}

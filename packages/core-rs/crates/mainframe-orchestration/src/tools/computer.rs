@@ -1,0 +1,171 @@
+//! `computer_status`, `computer_request_app` and `computer_release`: ask a
+//! person for one Mac app, and give it back.
+
+use std::time::Duration;
+
+use mainframe_computer::AppRequest;
+use mainframe_computer::protocol::AppTarget;
+use mainframe_types::computer::{ComputerMode, ComputerState};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::ToolDef;
+use crate::calls::CallCtx;
+use crate::computer_access::check_mode;
+use crate::errors::ToolError;
+use crate::input::{Validate, object_schema, parse_args};
+use crate::policy::MAX_SINGLE_WAIT_MS;
+use crate::service::OrchestrationService;
+
+const MAX_BUNDLE_ID: usize = 255;
+const MAX_PATH: usize = 1_024;
+
+pub(super) fn status_definition() -> ToolDef {
+    ToolDef {
+        title: "Computer Use status",
+        description: "Where Computer Use stands for this chat: off, helperMissing, \
+            permissionMissing, ready, waitingForApproval, active (with the app and mode), \
+            stopped or disconnected. After stopped or disconnected, ask the user before you \
+            request the app again.",
+        input_schema: object_schema(json!({}), &[]),
+        read_only: true,
+        destructive: false,
+        idempotent: true,
+    }
+}
+
+pub(super) fn request_definition() -> ToolDef {
+    ToolDef {
+        title: "Ask to use a Mac app",
+        description: "Ask the user to let this chat see, or see and control, one Mac app, for \
+            example the app this project builds, to test it. The user answers in a macOS panel. \
+            Only one app at a time: asking again gives back the one you have. Waits under a \
+            minute; on waitingForApproval call again with the same arguments, or end your turn. \
+            If the user says no, don't ask again.",
+        input_schema: object_schema(
+            json!({
+                "app": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": MAX_PATH,
+                    "description": "A bundle ID (com.example.App) or the absolute path of an .app."
+                },
+                "mode": {
+                    "enum": ["seeOnly", "seeAndControl"],
+                    "description": "Default seeOnly. Plan mode allows only seeOnly."
+                }
+            }),
+            &["app"],
+        ),
+        read_only: false,
+        destructive: false,
+        idempotent: false,
+    }
+}
+
+pub(super) fn release_definition() -> ToolDef {
+    ToolDef {
+        title: "Stop using the Mac app",
+        description: "Give back the app this chat was allowed to use. Call it as soon as you are \
+            done, so another chat can use Computer Use.",
+        input_schema: object_schema(json!({}), &[]),
+        read_only: false,
+        destructive: false,
+        idempotent: true,
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct NoInput {}
+
+impl Validate for NoInput {
+    fn validate(&self) -> Result<(), ToolError> {
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct RequestInput {
+    app: String,
+    mode: Option<ComputerMode>,
+}
+
+impl Validate for RequestInput {
+    fn validate(&self) -> Result<(), ToolError> {
+        target(&self.app).map(|_| ())
+    }
+}
+
+fn target(app: &str) -> Result<AppTarget, ToolError> {
+    let is_path = app.starts_with('/')
+        && app.len() <= MAX_PATH
+        && app.trim_end_matches('/').ends_with(".app")
+        && !app.chars().any(char::is_control)
+        && !app.split('/').any(|part| part == "..");
+    if is_path {
+        return Ok(AppTarget::Path(app.to_owned()));
+    }
+    let is_bundle_id = app.contains('.')
+        && app.len() <= MAX_BUNDLE_ID
+        && app.split('.').all(|part| {
+            !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        });
+    if is_bundle_id {
+        return Ok(AppTarget::BundleId(app.to_owned()));
+    }
+    Err(ToolError::invalid(
+        "app must be a bundle ID or the absolute path of an .app",
+    ))
+}
+
+fn reply(state: &ComputerState) -> Result<Value, ToolError> {
+    serde_json::to_value(state).map_err(ToolError::internal)
+}
+
+pub(super) async fn run_status(
+    svc: &OrchestrationService,
+    ctx: &CallCtx,
+    args: Value,
+) -> Result<Value, ToolError> {
+    let NoInput {} = parse_args(args)?;
+    let computer = svc.caller_computer(ctx).await?;
+    reply(&computer.check(&ctx.caller.chat_id).await)
+}
+
+pub(super) async fn run_request(
+    svc: &OrchestrationService,
+    ctx: &CallCtx,
+    args: Value,
+) -> Result<Value, ToolError> {
+    let input: RequestInput = parse_args(args)?;
+    let computer = svc.caller_computer(ctx).await?;
+    let caller = svc.active_caller(ctx).await?;
+    let mode = input.mode.unwrap_or(ComputerMode::SeeOnly);
+    check_mode(&caller, mode)?;
+    let request = AppRequest {
+        chat_id: caller.id,
+        chat_title: caller.title.unwrap_or_else(|| "Untitled session".into()),
+        app: target(&input.app)?,
+        mode,
+        process: ctx.caller.cancel.clone(),
+    };
+    let wait = Duration::from_millis(MAX_SINGLE_WAIT_MS);
+    reply(&computer.request_app(request, wait, &ctx.cancel).await?)
+}
+
+pub(super) async fn run_release(
+    svc: &OrchestrationService,
+    ctx: &CallCtx,
+    args: Value,
+) -> Result<Value, ToolError> {
+    let NoInput {} = parse_args(args)?;
+    let computer = svc.caller_computer(ctx).await?;
+    computer.release(&ctx.caller.chat_id);
+    Ok(json!({ "released": true }))
+}
+
+#[cfg(test)]
+#[path = "computer_tests.rs"]
+mod tests;

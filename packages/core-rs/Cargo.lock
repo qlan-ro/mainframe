@@ -2101,6 +2101,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "mainframe-computer"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "mainframe-runtime",
+ "mainframe-types",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "mainframe-daemon"
 version = "0.0.0"
 dependencies = [
@@ -2212,12 +2229,14 @@ name = "mainframe-orchestration"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "mainframe-computer",
  "mainframe-runtime",
  "mainframe-types",
  "rand 0.10.5",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2305,6 +2324,7 @@ dependencies = [
  "mainframe-chat",
  "mainframe-claude-workflows",
  "mainframe-cloud",
+ "mainframe-computer",
  "mainframe-db",
  "mainframe-display",
  "mainframe-git",

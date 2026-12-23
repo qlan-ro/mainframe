@@ -164,9 +164,19 @@ pub struct IdleCompactionConfig {
     pub enabled: bool,
 }
 
+/// Whether chats may ask to see and control a Mac app. Each app still needs
+/// the person's approval in the helper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerUseConfig {
+    pub enabled: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeneralConfig {
+    #[serde(default)]
+    pub computer_use: ComputerUseConfig,
     #[serde(default)]
     pub idle_compaction: IdleCompactionConfig,
     #[serde(default)]
@@ -204,6 +214,7 @@ impl Default for GeneralConfig {
     fn default() -> Self {
         Self {
             worktree_dir: ".worktrees".to_string(),
+            computer_use: ComputerUseConfig::default(),
             idle_compaction: IdleCompactionConfig::default(),
             history_release: HistoryReleaseConfig::default(),
             notifications: NotificationConfig::default(),

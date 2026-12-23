@@ -11,8 +11,8 @@ use mainframe_types::chat::{TodoItem, TodoStatus};
 use crate::collab_card;
 use crate::event_mapper::{CodexSessionState, Owner, resolve_owner};
 use crate::history::{
-    file_change_input, mcp_result_content, parse_unified_diff, reasoning_text, text_block,
-    thinking_block, tool_result_block, tool_use_block, vendor_metadata,
+    file_change_input, mcp_call, parse_unified_diff, reasoning_text, text_block, thinking_block,
+    tool_result_block, tool_use_block, vendor_metadata,
 };
 use crate::image_generation_render::handle_image_generation;
 use crate::item_outcome::item_result_block;
@@ -178,13 +178,11 @@ fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
 }
 
 fn render_mcp_tool_call(m: &McpToolCallItem, sink: &Arc<dyn SessionSink>) {
-    let server = m.server.as_deref().unwrap_or("codex");
-    let tool_name = format!("mcp__{server}__{}", m.tool);
+    let (tool_name, content) = mcp_call(m);
     sink.on_message(
         vec![tool_use_block(&m.id, &tool_name, m.arguments.clone())],
         vendor_metadata(&m.id),
     );
-    let content = mcp_result_content(m.result.as_ref().map(|r| &r.content), m.error.as_ref());
     sink.on_tool_result(
         vec![tool_result_block(&m.id, &content, m.error.is_some(), None)],
         Some(format!("{}:result", m.id)),

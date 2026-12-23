@@ -2,8 +2,9 @@
 //! and the shared checks every tool runs before touching a chat.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
+use mainframe_computer::ComputerUse;
 use mainframe_runtime::sync::KeyedMutex;
 use mainframe_types::orchestration::OrchestrationMcpLaunch;
 use mainframe_types::sync::LockExt as _;
@@ -52,6 +53,7 @@ pub struct OrchestrationService {
     delivering: Mutex<Option<String>>,
     /// Steers whose provider transcript failed to read, and when to retry.
     pub(crate) steer_backoff: crate::steer_backoff::SteerBackoff,
+    pub(crate) computer: OnceLock<Arc<ComputerUse>>,
     version: String,
     endpoint_url: String,
 }
@@ -88,6 +90,7 @@ impl OrchestrationService {
             held: Mutex::new(HashSet::new()),
             delivering: Mutex::new(None),
             steer_backoff: crate::steer_backoff::SteerBackoff::default(),
+            computer: OnceLock::new(),
             version: version.to_string(),
             // The daemon binds 127.0.0.1 only, so loopback is always right.
             endpoint_url: format!("http://127.0.0.1:{daemon_port}/mcp"),

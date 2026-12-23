@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 
 use crate::history::{
-    file_change_input, make_message, mcp_result_content, reasoning_text, text_block,
-    thinking_block, tool_result_block, tool_use_block,
+    file_change_input, make_message, mcp_call, reasoning_text, text_block, thinking_block,
+    tool_result_block, tool_use_block,
 };
 use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
@@ -106,16 +106,13 @@ pub fn convert_thread_items<'a, 'i>(
                 }
             }
             ThreadItem::McpToolCall(m) => {
-                let server = m.server.as_deref().unwrap_or("codex");
-                let tool_name = format!("mcp__{server}__{}", m.tool);
+                let (tool_name, content) = mcp_call(m);
                 messages.push(make_message(
                     &m.id,
                     chat_id,
                     ChatMessageType::Assistant,
                     vec![tool_use_block(&m.id, &tool_name, m.arguments.clone())],
                 ));
-                let content =
-                    mcp_result_content(m.result.as_ref().map(|r| &r.content), m.error.as_ref());
                 messages.push(make_message(
                     &format!("{}:result", m.id),
                     chat_id,

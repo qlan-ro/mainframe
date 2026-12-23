@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::calls::CallCtx;
-use crate::errors::ToolError;
+use crate::errors::{ToolError, tool_failure, tool_success};
 use crate::ports::BotKind;
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
@@ -22,6 +22,8 @@ mod chat_read;
 pub mod chat_read_items;
 mod chat_send;
 mod chat_wait;
+mod computer;
+mod computer_use;
 mod delegate_task;
 mod effort;
 mod handoff_propose;
@@ -76,10 +78,15 @@ pub(crate) enum Tool {
     ArtifactUpdate,
     HandoffPropose,
     ChatMovePropose,
+    ComputerStatus,
+    ComputerRequestApp,
+    ComputerObserve,
+    ComputerAct,
+    ComputerRelease,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 21] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -96,6 +103,11 @@ impl Tool {
         Self::ArtifactUpdate,
         Self::HandoffPropose,
         Self::ChatMovePropose,
+        Self::ComputerStatus,
+        Self::ComputerRequestApp,
+        Self::ComputerObserve,
+        Self::ComputerAct,
+        Self::ComputerRelease,
     ];
 
     pub(crate) fn name(self) -> &'static str {
@@ -116,6 +128,11 @@ impl Tool {
             Self::ArtifactUpdate => "artifact_update",
             Self::HandoffPropose => "handoff_propose",
             Self::ChatMovePropose => "chat_move_propose",
+            Self::ComputerStatus => "computer_status",
+            Self::ComputerRequestApp => "computer_request_app",
+            Self::ComputerObserve => "computer_observe",
+            Self::ComputerAct => "computer_act",
+            Self::ComputerRelease => "computer_release",
         }
     }
 
@@ -129,6 +146,20 @@ impl Tool {
                 | Self::ArtifactRead
                 | Self::ArtifactUpdate
         )
+    }
+
+    pub(crate) fn is_computer(self) -> bool {
+        self.name().starts_with("computer_")
+    }
+
+    /// The `tools/call` result. A tool that shows the screen builds its own.
+    pub(crate) fn envelope(self, outcome: Result<Value, ToolError>) -> Value {
+        match (self, outcome) {
+            (Self::ComputerObserve | Self::ComputerAct, Ok(result)) => result,
+            (Self::ComputerObserve | Self::ComputerAct, Err(err)) => computer_use::failure(&err),
+            (_, Ok(result)) => tool_success(result),
+            (_, Err(err)) => tool_failure(&err),
+        }
     }
 
     pub(crate) fn from_name(name: &str) -> Option<Self> {
@@ -153,6 +184,11 @@ impl Tool {
             Self::ArtifactUpdate => artifact_update::definition(),
             Self::HandoffPropose => handoff_propose::definition(),
             Self::ChatMovePropose => chat_move_propose::definition(),
+            Self::ComputerStatus => computer::status_definition(),
+            Self::ComputerRequestApp => computer::request_definition(),
+            Self::ComputerObserve => computer_use::observe_definition(),
+            Self::ComputerAct => computer_use::act_definition(),
+            Self::ComputerRelease => computer::release_definition(),
         }
     }
 
@@ -179,19 +215,26 @@ impl Tool {
             Self::ArtifactUpdate => artifact_update::run(svc, ctx, args).await,
             Self::HandoffPropose => handoff_propose::run(svc, ctx, args).await,
             Self::ChatMovePropose => chat_move_propose::run(svc, ctx, args).await,
+            Self::ComputerStatus => computer::run_status(svc, ctx, args).await,
+            Self::ComputerRequestApp => computer::run_request(svc, ctx, args).await,
+            Self::ComputerObserve => computer_use::run_observe(svc, ctx, args).await,
+            Self::ComputerAct => computer_use::run_act(svc, ctx, args).await,
+            Self::ComputerRelease => computer::run_release(svc, ctx, args).await,
         }
     }
 }
 
 /// The catalogue a caller sees: `handoff_propose` only in a project's Home,
-/// `chat_move_propose` anywhere but a bot's conversation, and in a shared
-/// bot's only what [`Tool::open_to_shared_bots`] allows.
+/// `chat_move_propose` anywhere but a bot's conversation, the computer tools
+/// only with `computer`, and in a shared bot's only what
+/// [`Tool::open_to_shared_bots`] allows.
 #[must_use]
-pub(crate) fn list(home: bool, bot: Option<BotKind>) -> Vec<Value> {
+pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: bool) -> Vec<Value> {
     Tool::ALL
         .into_iter()
         .filter(|tool| home || *tool != Tool::HandoffPropose)
         .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
+        .filter(|tool| computer || !tool.is_computer())
         .filter(|tool| bot != Some(BotKind::Shared) || tool.open_to_shared_bots())
         .map(|tool| tool.definition().to_json(tool.name()))
         .collect()
@@ -245,7 +288,7 @@ mod tests {
 
     #[test]
     fn every_tool_is_listed_once_with_closed_schemas_and_annotations() {
-        let tools = list(true, None);
+        let tools = list(true, None, true);
         let names: HashSet<_> = tools.iter().map(|t| t["name"].as_str()).collect();
         assert_eq!(names.len(), tools.len());
         for tool in &tools {
@@ -268,6 +311,8 @@ mod tests {
                     | Tool::ChatWait
                     | Tool::TaskStatus
                     | Tool::ArtifactRead
+                    | Tool::ComputerStatus
+                    | Tool::ComputerObserve
             );
             assert_eq!(tool.definition().read_only, read, "{}", tool.name());
         }

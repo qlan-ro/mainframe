@@ -51,6 +51,15 @@ impl OrchestrationService {
             }
             // Offload already revoked before broadcast. A resumed chat may have a new session.
             DaemonEvent::ChatEnded { chat_id } => self.revoke(chat_id),
+            // A turn cancelled in the provider itself, without our Stop.
+            DaemonEvent::ChatUpdated {
+                chat,
+                reason: Some(ChatUpdatedReason::Interrupted),
+            } => {
+                if let Some(computer) = self.computer() {
+                    computer.stop(&chat.id);
+                }
+            }
             // Our own announcements; reacting would only re-read the same task.
             DaemonEvent::DelegatedTaskUpdated { .. } => return,
             _ => {}
