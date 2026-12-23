@@ -6,6 +6,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import type { ConsultRow } from './ConsultReceipt';
 import type { HomeRef } from '../placement/consult-links';
+import { isOpenHandoff } from './pending-handoffs';
 import { useHandoffs } from './use-handoffs';
 
 interface Props {
@@ -95,11 +96,9 @@ export function HandoffProposals({ port, home, coordinator, started }: Props) {
   const declined = rows.find((r) => r.id === declinedId);
   return (
     <>
-      {rows
-        .filter((r) => r.status === 'pending' || (r.status === 'approved' && !r.chatId))
-        .map((row) => (
-          <Proposal key={row.id} row={row} coordinator={coordinator} busy={busy !== undefined} decide={choose} />
-        ))}
+      {rows.filter(isOpenHandoff).map((row) => (
+        <Proposal key={row.id} row={row} coordinator={coordinator} busy={busy !== undefined} decide={choose} />
+      ))}
       {declined && (
         <p data-testid="handoff-declined" className="truncate py-1.5 text-meta text-muted-foreground">
           You declined asking {declined.name}: {declined.question}

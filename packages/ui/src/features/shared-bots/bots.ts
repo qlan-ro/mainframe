@@ -6,7 +6,13 @@ import type { Account } from '../cloud/account';
 import { useSharedWork } from '../cloud/workspace';
 import { accessLost } from './gateway';
 
-export type BotList = { key: string; status: 'loading' | 'ready' | 'failed'; bots: SharedBot[] };
+export type BotList = {
+  key: string;
+  status: 'loading' | 'ready' | 'failed';
+  bots: SharedBot[];
+  /** Bots the owner removed, whose conversations this person can still read. */
+  removed: SharedBot[];
+};
 
 const POLL = 15_000;
 const EMPTY: SharedBot[] = [];
@@ -33,16 +39,18 @@ function start(localId: string, key: string, account: Account, project: CloudPro
   const current = () => !stopped && !account.signal.aborted && useLists.getState()[localId]?.key === key;
   async function load() {
     try {
-      const bots = await api.list();
-      if (current()) put(localId, { key, status: 'ready', bots: bots.filter((b) => b.projectId === project.id) });
+      const [bots, removed] = await Promise.all([api.list(), api.removed()]);
+      const here = (list: SharedBot[]) => list.filter((b) => b.projectId === project.id);
+      if (current()) put(localId, { key, status: 'ready', bots: here(bots), removed: here(removed) });
     } catch (error) {
       if (!current()) return;
       const prior = useLists.getState()[localId]!;
-      put(localId, { key, status: 'failed', bots: accessLost(error) ? [] : prior.bots });
+      const { bots, removed } = accessLost(error) ? { bots: [], removed: [] } : prior;
+      put(localId, { key, status: 'failed', bots, removed });
     }
   }
   const refresh = () => (loading ??= load().finally(() => (loading = undefined)));
-  put(localId, { key, status: 'loading', bots: [] });
+  put(localId, { key, status: 'loading', bots: [], removed: [] });
   void refresh();
   const timer = setInterval(() => {
     if (!document.hidden) void refresh();

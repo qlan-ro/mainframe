@@ -3,7 +3,7 @@ import type { CloudShare, CloudShareAudience } from '@qlan-ro/mainframe-client-c
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { ApiRequestError, apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { projectAccess } from '../cloud/workspace';
+import { holdsSeat } from '../cloud/workspace';
 import { isWorkspace, liveWorkspace } from '../project-workers/workspace-access';
 import { formatShareError, ShareRolledBack, type ShareControls } from '../shared-sessions';
 import type { Frame } from './frames';
@@ -27,11 +27,10 @@ async function publishLatest(url: string, ticket: string, sourceId: string) {
   }
 }
 
-function guard({ account, localId, member }: ShareScope) {
+function guard({ account, member }: ShareScope) {
   const worker = getActiveDaemon().id;
   return () => {
-    const access = projectAccess(localId);
-    if (access?.account !== account || access.project.membershipId !== member || getActiveDaemon().id !== worker)
+    if (!holdsSeat(account, member) || getActiveDaemon().id !== worker)
       throw new Error('Project access changed. Reopen this session.');
   };
 }

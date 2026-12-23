@@ -23,13 +23,16 @@ export function useOpenArtifact() {
     if (bound && useProjectsStore.getState().projects.some((p) => p.id === bound)) return bound;
     return openSharedHome(account, shared, port);
   }
+  /** Answers whether it opened. */
   return async ({ shared, ...target }: ArtifactTarget) => {
     try {
       const projectId = target.projectId ?? (await localProject(shared));
       if (projectId) useOpened.setState({ target: { ...target, projectId } });
+      return projectId !== undefined;
     } catch (error) {
       if (!account?.signal.aborted)
         mfToast.error('Couldn’t open artifacts', { description: error instanceof Error ? error.message : undefined });
+      return false;
     }
   };
 }

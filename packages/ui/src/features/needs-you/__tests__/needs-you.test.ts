@@ -4,12 +4,15 @@ import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-clie
 import { jamesMember, oliviaMember, ownerProject, pendingLink, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import type { OwnDraft } from '../../projects/page/drafts';
 import type { SharedLibrary } from '../../projects/page/shared-library';
+import type { Notice } from '../../cloud/notices';
+import type { Proposal } from '../../projects/consults/use-pending-proposals';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import { heldChat } from '../../session-moves/__tests__/person-worker';
 import { offerOf } from '../../session-moves/__tests__/hand-off-fixtures';
 import type { WaitingHandOffs } from '../../session-moves/waiting-hand-offs';
 import { describeNeed } from '../describe';
 import { neededIn, needsYou, sentInvitations, waitingElsewhere, type NeedsYouSources } from '../needs-you';
+import { noticeItems } from '../notices';
 
 const NOW = Date.parse('2026-12-23T12:00:00Z');
 const session = (custom: object) =>
@@ -49,13 +52,31 @@ const device = { offer: offerOf(), to: 'Olivia', project: ownerProject, chatId: 
 const handOffs = (over: Partial<WaitingHandOffs>) => ({
   handOffs: { offers: [], taken: [], devices: [], ...over },
 });
+const from = { membershipId: 'mem-olivia', name: 'Olivia' };
+const news = { id: 7, projectId: ownerProject.id, itemId: 'share', from, createdAt: '2026-12-22T00:00:00Z' };
+const arrived = (notice: Partial<Notice>[], known = {}) => ({
+  notices: noticeItems(notice as Notice[], {
+    projects: [ownerProject],
+    libraries: [],
+    sharesOf: () => undefined,
+    ...known,
+  }),
+});
+const lost = { kind: 'ended', id: 'ended:old', itemId: 'old', projectName: 'Harbor' } as const;
+const proposal = {
+  home: { workerId: 'here', projectId: 'local', chatId: 'home' },
+  coordinator: 'Atlas',
+  project: 'Fieldnotes',
+  elsewhere: false,
+  row: { id: 'h', question: 'Check the launch dates', name: 'Finch' },
+} as Proposal;
 const names = {
   local: (id: string) => (id === 'local' ? 'Fieldnotes' : undefined),
   run: () => 'local',
   worker: () => 'Studio',
 };
 
-it.each<[string, Partial<NeedsYouSources>, string[][]]>([
+it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   [
     'a session that asks',
     { sessions: [session({ hasPending: true })] },
@@ -107,6 +128,30 @@ it.each<[string, Partial<NeedsYouSources>, string[][]]>([
   ],
   ['no finished task', { ...shared, issues: [{ ...mine, status: 'done' }] }, []],
   ['no task of a teammate', { ...shared, issues: [sampleIssue] }, []],
+  [
+    'what a coordinator proposed',
+    { proposals: [proposal] },
+    [['Check the launch dates', 'Atlas proposes asking Finch', 'Fieldnotes']],
+  ],
+  [
+    'a session a teammate shared',
+    arrived([{ ...news, kind: 'session' }]),
+    [['Shared session', 'Olivia shared it with you', 'Northwind']],
+  ],
+  ['no session they stopped sharing', arrived([{ ...news, kind: 'session' }], { sharesOf: () => [] }), []],
+  [
+    'a published artifact by its title once that is known',
+    arrived([{ ...news, kind: 'artifact', itemId: 'a' }], { libraries: [library()] }),
+    [['Brand guide', 'Olivia published it', 'Northwind']],
+  ],
+  [
+    'no artifact that is gone',
+    arrived([{ ...news, kind: 'artifact', itemId: 'gone' }], { libraries: [library()] }),
+    [],
+  ],
+  ['a project they lost', arrived([lost]), [['Harbor', 'You no longer have access', undefined]]],
+  ['no loss of a project they are back in', arrived([{ ...lost, itemId: ownerProject.id }]), []],
+  ['no news from a project they lost', arrived([{ ...news, kind: 'session' }], { projects: [] }), []],
 ])('lists %s', (_, sources, expected) => {
   const items = needsYou({ sessions: [], interactions: [], ...sources });
   expect(items.map((item) => Object.values(describeNeed(item, names)))).toEqual(expected);
@@ -149,6 +194,18 @@ it('lists sessions that wait on other workers, by their own project, while those
     ['Check the export', 'Waiting for you on Studio', 'Garden'],
   ]);
   expect(neededIn(items, 'local', undefined, () => undefined)).toEqual([]);
+});
+
+it('shows a proposal on the page of its project, unless its chat is on another worker', () => {
+  const inProject = (over: object) =>
+    neededIn(
+      needsYou({ sessions: [], interactions: [], proposals: [{ ...proposal, ...over }] }),
+      'local',
+      undefined,
+      () => undefined,
+    );
+  expect(inProject({})).toHaveLength(1);
+  expect(inProject({ elsewhere: true })).toEqual([]);
 });
 
 it('tells an expired invitation link from one that still works', () => {

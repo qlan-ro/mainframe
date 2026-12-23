@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudSharesApi, type CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
+import type { ChatShareStatus } from '@qlan-ro/mainframe-types';
+import type { Account } from '../cloud/account';
 import { transientCloudFailure } from '../cloud/transient';
 import { formatShareError } from '../shared-sessions';
 import { links } from './links';
@@ -21,7 +23,8 @@ const useLists = create<Record<string, ProjectShares>>(() => ({}));
 const watchers = new Map<string, { count: number; stop: () => void }>();
 const revisions = new Map<string, number>();
 
-const keyOf = ({ account, project, member }: ShareScope) => JSON.stringify([account.profile.id, project, member]);
+type Seat = Pick<ShareScope, 'account' | 'project' | 'member'>;
+const keyOf = ({ account, project, member }: Seat) => JSON.stringify([account.profile.id, project, member]);
 
 /** The one place a share client is built, for the lists, the dialog and the viewer alike. */
 export function sharesApi({ account, project }: ShareScope) {
@@ -90,8 +93,24 @@ export function useProjectShares(scope: ShareScope | undefined): ProjectShares {
   return useLists((lists) => (stable ? lists[keyOf(stable)] : undefined)) ?? LOADING;
 }
 
-/** The live share one of this worker's chats is published under. */
-export function shareOfChat(shares: readonly CloudShare[], scope: ShareScope, chatId: string): CloudShare | undefined {
+/** The live shares of any project as last read. Nothing for one that no screen shows. */
+export function useProjectShareLists(account: Account | undefined) {
+  const lists = useLists();
+  return ({ id, membershipId }: Pick<CloudProject, 'id' | 'membershipId'>) => {
+    const list = account && lists[keyOf({ account, project: id, member: membershipId })];
+    return list?.status === 'ready' ? list.shares : undefined;
+  };
+}
+
+/** The live share one of this worker's chats is published under. Until the worker has answered, as this device knows it. */
+export function shareOfChat(
+  shares: readonly CloudShare[],
+  scope: ShareScope,
+  chatId: string,
+  status: ChatShareStatus | undefined,
+): CloudShare | undefined {
+  if (status?.state === 'stopped') return undefined;
+  const source = status?.state === 'live' ? status.sourceId : undefined;
   const id = links('shares', scope).get(chatId);
-  return shares.find((share) => share.id === id && share.ownerId === scope.member);
+  return shares.find((share) => share.ownerId === scope.member && (share.sourceId === source || share.id === id));
 }

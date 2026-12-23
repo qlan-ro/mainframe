@@ -12,6 +12,8 @@ import { openTakenOver, openTakeOver } from '../session-moves/hand-off-request';
 import { onlineSession, sessionRef } from '../sessions/runtime/worker-sessions';
 import { useOpenWorkerSession } from '../sessions/sidebar/use-open-worker-session';
 import type { NeedsYouItem } from './needs-you';
+import { useOpenNotice } from './use-open-notice';
+import { useOpenProposal } from './use-open-proposal';
 
 function openRun(runId: string) {
   const run = selectRunById(runId)(useAutomationsStore.getState());
@@ -41,6 +43,8 @@ export function useOpenNeed() {
   const openElsewhere = useOpenWorkerSession();
   const openChatOn = useOpenChatOn();
   const openSettings = useProjectSettings((s) => s.open);
+  const openNotice = useOpenNotice();
+  const openProposal = useOpenProposal();
   return (item: NeedsYouItem) => {
     switch (item.kind) {
       case 'session':
@@ -48,6 +52,13 @@ export function useOpenNeed() {
         return void aui.threads.switchToThread(item.session.id);
       case 'automation':
         return openRun(item.interaction.runId);
+      case 'proposal':
+        return openProposal(item.home);
+      case 'shared':
+      case 'published':
+        return void openNotice(item);
+      case 'ended':
+        return;
       case 'review': {
         const { artifactId, version } = item.review;
         return void openArtifact({ shared: item.library.project, initialVersion: { artifactId, version } });

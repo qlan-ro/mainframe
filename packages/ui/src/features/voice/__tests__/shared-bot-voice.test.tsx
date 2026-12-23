@@ -195,8 +195,7 @@ it('sends typed words the ordinary way while voice waits for an approval', async
   permission = { id: 'p1', toolName: 'Bash' };
   render(<Chat in={scope()} />);
   await userEvent.click(await button());
-  await screen.findByTestId('voice-audience');
-  await act(async () => {});
+  await waitFor(() => expect(voiceEngine.getSnapshot().phase).toBe('needs-you'));
   await userEvent.type(box(), 'And the logo?{Enter}');
   await waitFor(() => expect(typed).toHaveBeenCalledWith('And the logo?', expect.any(String)));
   expect(send).not.toHaveBeenCalled();

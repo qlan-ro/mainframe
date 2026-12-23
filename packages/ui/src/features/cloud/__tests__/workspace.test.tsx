@@ -1,11 +1,13 @@
 import { useProjectKnowledge } from '../project-knowledge';
 import { act, render, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { createMockCloudApi, jamesMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
+import type { CloudWorkspaceUpdate } from '@qlan-ro/mainframe-client-core/api/cloud-workspace';
+import { createMockCloudApi, jamesMember, ownerProject, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
 import { useCloudAccount, type Account } from '../account';
 import { CloudSync, bindLocalProject, openSharedHome, refreshCloud, useSharedWork } from '../workspace';
+import { TURN_CONTEXT_MAX_BYTES } from '@qlan-ro/mainframe-types';
 import { createNamedProject } from '@/lib/api/projects';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 
 vi.mock('@/lib/api/projects', () => ({ createNamedProject: vi.fn() }));
 vi.mock('@/store/projects', () => ({
@@ -13,7 +15,7 @@ vi.mock('@/store/projects', () => ({
   useProjectsStore: { getState: () => ({ listed: true, projects: [{ id: 'p1' }, { id: 'p2' }] }) },
 }));
 const other = { ...ownerProject, id: 'other', membershipId: 'other-id' };
-const initial = { projects: [ownerProject, other], issues: [] };
+const initial = workspaceAnswer({ projects: [ownerProject, other] });
 function setup() {
   const api = createMockCloudApi({ workspace: vi.fn().mockResolvedValue(initial) });
   const account: Account = { api, profile: jamesMember, signal: new AbortController().signal, transport: vi.fn() };
@@ -34,7 +36,7 @@ it('a late refresh cannot bring back a project after access ends', async () => {
   const account = setup();
   const { result } = renderHook(() => useSharedWork('p1'));
   await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
-  let finish!: (snapshot: CloudWorkspace) => void;
+  let finish!: (snapshot: CloudWorkspaceUpdate) => void;
   vi.mocked(account.api.workspace)
     .mockReturnValueOnce(
       new Promise((resolve) => {
@@ -139,6 +141,32 @@ it('uses only this member’s current rules and private notes and drops a late r
   });
   await expect(getTurnContext('a', chat)).rejects.toThrow(/changed/);
   expect(await getTurnContext('a', chat)).toBeUndefined();
+});
+
+it('keeps this person’s own notes and memory applying to their bots once the project is shared', async () => {
+  const { getTurnContext } = await import('../../projects/turn-context');
+  const { keepOwnNotes } = await import('../../projects/knowledge-command');
+  const { keepOwnMemory, memoryKey } = await import('../../projects/PrivateMemory');
+  const notes = (accountId: string | null) =>
+    'mf:local-knowledge:' + JSON.stringify([accountId, getActiveDaemon().id, 'p1']);
+  localStorage.setItem(notes(null), '["Written signed out"]');
+  localStorage.setItem(notes(jamesMember.id), '["Launch in March"]');
+  localStorage.setItem(memoryKey(null, 'p1'), 'One paragraph');
+  const account = setup();
+  const { result } = renderHook(() => useSharedWork('p1'));
+  await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
+  keepOwnNotes('p1');
+  keepOwnMemory(jamesMember.id, 'p1');
+  const none = { instructions: '', revision: 0, entries: [{ text: 'Blue' }] };
+  vi.mocked(account.transport).mockResolvedValue({ status: 200, body: { data: none } });
+  const chat = { id: 'a', projectId: 'p1', noProject: false, temporary: false };
+  expect(await getTurnContext('a', chat)).toEqual({
+    projectKnowledge: ['Blue', 'Launch in March', 'Written signed out'],
+    projectMemory: 'One paragraph',
+  });
+  const full = { ...none, entries: [{ text: 'a'.repeat(TURN_CONTEXT_MAX_BYTES - 20) }] };
+  vi.mocked(account.transport).mockResolvedValue({ status: 200, body: { data: full } });
+  expect((await getTurnContext('a', chat))?.projectKnowledge).toHaveLength(1);
 });
 
 it('a Cloud outage cannot block an unrelated local project or send stale team instructions', async () => {

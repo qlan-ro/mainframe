@@ -25,14 +25,14 @@ function toRow(localId: string, entry: BotSessionEntry, audience: Audience, mine
 
 function Connected({ localId, scope }: { localId: string; scope: Scope }) {
   const { list } = useSharedBotList(localId);
-  const { entries, issues } = useBotSessions(scope, list?.bots ?? []);
+  const { entries, issues } = useBotSessions(scope, [...(list?.bots ?? []), ...(list?.removed ?? [])]);
   const audience = useAudience(scope);
   const mine = scope.project.membershipId;
   const rows = useMemo(
     () =>
       entries
-        // The person's own direct chat opens from the bot itself.
-        .filter((entry) => entry.membershipId !== mine || entry.kind === 'consult')
+        // The person's own direct chat opens from the bot itself, while there is one.
+        .filter((entry) => entry.bot.removedAt || entry.membershipId !== mine || entry.kind === 'consult')
         .map((entry) => toRow(localId, entry, audience, mine)),
     [entries, audience, mine, localId],
   );

@@ -4,9 +4,11 @@ import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-clie
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
 import type { WaitingHandOffs } from '../session-moves/waiting-hand-offs';
+import type { Proposal } from '../projects/consults/use-pending-proposals';
 import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../sessions/view-model/session-status';
+import type { NoticeItem } from './notices';
 
 interface WaitingSession {
   kind: 'session';
@@ -19,6 +21,8 @@ interface WaitingSession {
 export type NeedsYouItem =
   | WaitingSession
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
+  | ({ kind: 'proposal'; id: string } & Proposal)
+  | NoticeItem
   | { kind: 'review'; id: string; library: SharedLibrary; artifact: CloudArtifact; review: CloudArtifactReview }
   /** A chat a member hands to this person, until it is theirs. */
   | ({ kind: 'offer'; id: string } & WaitingHandOffs['offers'][number])
@@ -37,6 +41,8 @@ export interface NeedsYouSources {
   issues?: readonly CloudIssue[];
   libraries?: readonly SharedLibrary[];
   handOffs?: WaitingHandOffs;
+  proposals?: readonly Proposal[];
+  notices?: readonly NoticeItem[];
   drafts?: readonly OwnDraft[];
 }
 
@@ -94,18 +100,20 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
   );
 }
 
-/** Everything waiting for this person. Stopped work comes first, then what teammates wait for, then their own tasks. */
+/** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { handOffs } = sources;
+  const { handOffs, proposals = [], notices = [] } = sources;
   return [
     ...waitingSessions(sessions),
     ...elsewhere,
+    ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
     ...requestedReviews(libraries),
     ...(handOffs ? waitingHandOffs(handOffs) : []),
     ...outdatedDrafts(libraries, drafts),
     ...assignedIssues(projects, issues).map((found) => ({ kind: 'assigned' as const, id: found.issue.id, ...found })),
+    ...notices,
   ];
 }
 
@@ -131,6 +139,8 @@ export function neededIn(
     }
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
     if (item.kind === 'taken') return item.held.projectId === sharedId;
+    if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;
+    if (item.kind === 'ended') return false;
     return (item.kind === 'review' ? item.library.project.id : item.project.id) === sharedId;
   });
 }

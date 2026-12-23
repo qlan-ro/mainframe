@@ -11,6 +11,7 @@ import { useInstructionDraft } from '../projects/settings/use-instruction-draft'
 import { rememberKnowledge, type ProjectAccess } from './project-knowledge';
 
 type Props = ProjectAccess & { value: CloudKnowledge };
+export const TEAM_INSTRUCTIONS_LIMIT = 8000;
 
 /** Project instructions everyone in a shared project reads. Only the owner edits them. */
 export function TeamInstructions({ access, labelledBy }: { access: Props; labelledBy: string }) {
@@ -33,7 +34,7 @@ export function TeamInstructions({ access, labelledBy }: { access: Props; labell
       draft={draft}
       latest={value.instructions}
       readOnly={!owner}
-      maxLength={8000}
+      maxLength={TEAM_INSTRUCTIONS_LIMIT}
       saveLabel="Save for everyone"
       saveTestId="save-team-instructions"
       note={

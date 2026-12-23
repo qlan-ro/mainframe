@@ -6,7 +6,7 @@ import type { useProjectKnowledge } from '../../cloud/project-knowledge';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { openDirectConversation } from '../../shared-bots/api';
 import { useAudience, type Audience, type Scope } from '../../shared-bots/audience';
-import { useSharedBotList, type BotList } from '../../shared-bots/bots';
+import { refreshSharedBots, useSharedBotList, type BotList } from '../../shared-bots/bots';
 import { refreshBots, useOpenBot } from '../bot-directory';
 import { NewBotDialog } from '../NewBotDialog';
 import { useProjectSettings } from '../project-settings-store';
@@ -114,6 +114,15 @@ function useCoordinatorTarget(ready: boolean) {
   return target;
 }
 
+function useChanged(projectId: string, reload: () => void) {
+  const port = useDaemonPort();
+  return (row: BotRow) => {
+    if (row.shared) return void refreshSharedBots(projectId);
+    void refreshBots(port, projectId, row.everywhere);
+    reload();
+  };
+}
+
 function Bots(props: Props & { audience?: Audience; list?: BotList }) {
   const { project, directory, access, waiting, audience, list } = props;
   const port = useDaemonPort();
@@ -125,14 +134,12 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
   const coordinator = rows.find((row) => row.kind === 'coordinator')?.bot;
   const shareable = rows.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
   const settings = useCoordinatorTarget(!!coordinator);
+  const changed = useChanged(project.id, reload);
+  const owner = access?.project.role === 'owner';
 
   function edit(row: BotRow) {
     if (row.kind === 'coordinator') openCoordinator(project.id);
-    else ask({ what: row.shared ? 'about' : 'edit', row });
-  }
-  function changed(row: BotRow) {
-    void refreshBots(port, project.id, row.everywhere);
-    reload();
+    else ask({ what: row.shared && !owner ? 'about' : 'edit', row });
   }
   return (
     <div data-testid="project-bots">
@@ -140,6 +147,7 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
       <div className="grid gap-3 pb-5">
         <BotTable
           rows={rows}
+          owner={owner}
           open={open}
           edit={edit}
           menu={(row) => (

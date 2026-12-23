@@ -2,10 +2,12 @@
  * Requests to one of this person's workers without switching to it, through
  * the pairing it already has. Nothing here pairs, signs in or falls back.
  */
+import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
 import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/artifact-previews';
+import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
@@ -24,10 +26,12 @@ import type {
   CoordinatorReplacement,
   DelegationUpdate,
   GitCheckoutStatus,
+  HandoffProposal,
   HomeConsult,
   NewProjectBot,
   Project,
   ProjectBot,
+  ReleasedForks,
 } from '@qlan-ro/mainframe-types';
 import { useSyncExternalStore } from 'react';
 import { browserQuery } from '@/lib/api/browser-query';
@@ -119,6 +123,8 @@ export interface WorkerApi {
   sessions: WorkerSessionsApi;
   consult(projectId: string, botId: string, input: ConsultRequest): Promise<{ chatId: string }>;
   consults(projectId: string, homeChatId: string): Promise<HomeConsult[]>;
+  /** What the coordinator in that conversation proposed. */
+  handoffs(projectId: string, homeChatId: string): Promise<HandoffProposal[]>;
   drafts: {
     list(projectId: string): Promise<ArtifactDraftSummary[]>;
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
@@ -130,6 +136,10 @@ export interface WorkerApi {
     keep(projectId: string, draftId: string, input: DecideArtifactDraftInput): Promise<ArtifactDraft>;
     previews(projectId: string): ReturnType<typeof createArtifactPreviewsApi>;
   };
+  /** Other people's devices that can open what that worker shares. */
+  trustedDevices(): Promise<TrustedPeer[]>;
+  /** Moves this person's private forks out of a project they lost. Safe to repeat. */
+  releaseForks(projectId: string): Promise<ReleasedForks>;
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
 }
@@ -167,6 +177,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     sessions: workerSessionsApi(http, target, call),
     consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
     consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
+    handoffs: (projectId, homeChatId) => call(bots.handoffs(0, projectId, homeChatId)),
     drafts: {
       list: (projectId) => call(artifacts.listArtifactDrafts(projectId)),
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),
@@ -178,6 +189,9 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       keep: (projectId, draftId, input) => call(artifacts.keepAgentChange(projectId, draftId, input)),
       previews: (projectId) => createArtifactPreviewsApi(http, projectId),
     },
+    trustedDevices: () =>
+      call(createRelayDevice((path) => http.request('GET', `${http.apiBase()}/api/relay/${path}`)).trusted()),
+    releaseForks: (projectId) => call(createPrivateForkApi(http).release(0, projectId)),
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
   };
 }

@@ -12,16 +12,13 @@ export function isKnowledgeCommand(text: string) {
 }
 const attempts = new Map<string, { text: string; id: string; busy: boolean }>();
 
-function localKey(id: string) {
-  return (
-    'mf:local-knowledge:' +
-    JSON.stringify([useCloudAccount.getState().account?.profile.id ?? null, getActiveDaemon().id, id])
-  );
-}
+const me = () => useCloudAccount.getState().account?.profile.id ?? null;
+const localKey = (id: string, accountId = me()) =>
+  'mf:local-knowledge:' + JSON.stringify([accountId, getActiveDaemon().id, id]);
 
-export function readLocalKnowledge(id: string): string[] {
+export function readLocalKnowledge(id: string, accountId = me()): string[] {
   try {
-    const rows: unknown = JSON.parse(localStorage.getItem(localKey(id)) ?? '[]');
+    const rows: unknown = JSON.parse(localStorage.getItem(localKey(id, accountId)) ?? '[]');
     return Array.isArray(rows) ? rows.filter((row) => typeof row === 'string') : [];
   } catch {
     return [];
@@ -40,6 +37,14 @@ function saveLocal(id: string, text: string) {
 export function removeLocalKnowledge(id: string, text: string) {
   const rows = readLocalKnowledge(id).filter((row) => row !== text);
   localStorage.setItem(localKey(id), JSON.stringify(rows));
+}
+
+/** This person's notes for a project they are about to share, those kept while signed out included. */
+export const ownNotes = (id: string) => [...new Set([...readLocalKnowledge(id), ...readLocalKnowledge(id, null)])];
+
+/** A shared project is read signed in, so notes kept while signed out would stop applying. */
+export function keepOwnNotes(id: string) {
+  localStorage.setItem(localKey(id), JSON.stringify(ownNotes(id)));
 }
 
 /** Saves for everyone in a shared project, or on this Mac otherwise. A retry of the same text is saved once. */
