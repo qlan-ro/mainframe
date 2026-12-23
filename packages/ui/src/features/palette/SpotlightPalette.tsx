@@ -24,7 +24,7 @@ import { withoutTaskChats } from '@/features/sessions/view-model/task-chats';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
-import { parseQuery, type ParsedQuery } from '@/features/palette/palette-modes';
+import { emptyText, parseQuery, type ParsedQuery } from '@/features/palette/palette-modes';
 import { useSpotlightResults, type SpotlightRow } from '@/features/palette/use-spotlight-results';
 import type { Destinations } from './destination-rows';
 import { SpotlightRowView } from './SpotlightRow';
@@ -42,6 +42,7 @@ const KINDS = [
 
 /** Before anything is typed each kind has its own heading; results are one list. */
 function sectionsOf(parsed: ParsedQuery, rows: SpotlightRow[]): Section[] {
+  if (rows.length === 0) return [];
   if (parsed.mode !== 'file' || parsed.term) return [{ label: sectionLabelFor(parsed), rows }];
   return KINDS.map(([label, type]) => ({ label, rows: rows.filter((row) => row.type === type) })).filter(
     (section) => section.rows.length > 0,
@@ -109,7 +110,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const { projects } = destinations;
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
 
-  const { rows, loading } = useSpotlightResults({
+  const { rows, loading, failed } = useSpotlightResults({
     parsed,
     port,
     projectId,
@@ -160,7 +161,7 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       </CommandInput>
       <CommandList className="max-h-[50vh]">
         <CommandEmpty data-testid={loading ? 'search-palette-loading' : 'search-palette-empty'}>
-          {loading ? 'Searching…' : 'No matches'}
+          {emptyText(parsed, { loading, failed })}
         </CommandEmpty>
         {sectionsOf(parsed, rows).map((section) => (
           <CommandGroup key={section.label} heading={section.label}>
@@ -169,6 +170,11 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
             ))}
           </CommandGroup>
         ))}
+        {failed && rows.length > 0 && (
+          <p data-testid="search-palette-failed" className="px-3 pb-2 text-xs text-muted-foreground">
+            File search failed
+          </p>
+        )}
       </CommandList>
       <PaletteFooter />
     </Command>

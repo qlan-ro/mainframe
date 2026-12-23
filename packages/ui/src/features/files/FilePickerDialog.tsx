@@ -38,7 +38,7 @@ function PickerBody({
   const [query, setQuery] = useState('');
 
   // minLength=1: the picker searches on any non-empty keystroke (original behaviour).
-  const { results, searched, loading } = useFileSearch(port, projectId, chatId, query, 1);
+  const { results, searched, loading, failed } = useFileSearch(port, projectId, chatId, query, 1);
 
   // Controlled selection: results land ASYNC (debounced fetch), after cmdk's
   // own select-first-on-search tick — without this, a replaced result set
@@ -57,7 +57,7 @@ function PickerBody({
   );
 
   const showHint = !query.trim();
-  const showEmpty = query.trim().length > 0 && searched && results.length === 0;
+  const showEmpty = query.trim().length > 0 && searched && !loading && results.length === 0;
 
   return (
     <Command shouldFilter={false} value={selected} onValueChange={setSelected} data-testid="file-picker-dialog">
@@ -77,7 +77,9 @@ function PickerBody({
             Searching…
           </p>
         )}
-        {showEmpty && <p className="py-6 text-center text-muted-foreground">No matching files</p>}
+        {showEmpty && (
+          <p className="py-6 text-center text-muted-foreground">{failed ? 'Search failed' : 'No matching files'}</p>
+        )}
         {results.map((result) => {
           const Icon = fileIconFor(result.name);
           return (

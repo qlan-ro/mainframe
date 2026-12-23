@@ -23,3 +23,12 @@ export function parseQuery(raw: string): ParsedQuery {
   }
   return { mode: 'file', term: raw.trim(), chip: null, placeholder: FILE_PLACEHOLDER };
 }
+
+/** What an empty result list says. */
+export function emptyText({ mode, term }: ParsedQuery, { loading, failed }: { loading: boolean; failed: boolean }) {
+  if (loading) return 'Searching…';
+  if (failed) return 'Search failed';
+  if (mode === 'sym' && !term) return 'Type a symbol name';
+  if (mode === 'chg' && !term) return 'No changed files';
+  return 'No matches';
+}
