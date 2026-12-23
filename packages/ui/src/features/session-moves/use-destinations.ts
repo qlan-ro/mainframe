@@ -45,7 +45,9 @@ export function useDestinationOptions(client: DestinationClient | undefined, loc
           projects: projects.filter((p) => p.available !== false && !p.parentProjectId),
           adapters: adapters.filter((a) => a.installed),
           bound:
-            getWorkerBinding(key) ?? getBindingBack(key) ?? linkedCopy(client.id, { workerId: here, projectId: localId }),
+            getWorkerBinding(key) ??
+            getBindingBack(key) ??
+            linkedCopy(client.id, { workerId: here, projectId: localId }),
         };
         setLoaded({ client, options });
       },

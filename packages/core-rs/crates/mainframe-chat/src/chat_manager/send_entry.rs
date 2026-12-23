@@ -220,7 +220,7 @@ impl ChatManager {
         message
     }
 
-    pub(super) fn session_is_spawned(&self, chat_id: &str) -> bool {
+    pub fn session_is_spawned(&self, chat_id: &str) -> bool {
         self.is_chat_running(chat_id)
     }
 

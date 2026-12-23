@@ -1,5 +1,6 @@
-//! Handing a chat to another member. The source keeps what its owner reviewed
-//! and sends it over one encrypted stream; the recipient's worker keeps it
+//! Handing a chat to another member. The source notes what its owner agreed to
+//! send, prepares the chat once the recipient accepted, and sends it over one
+//! encrypted stream; the recipient's worker keeps it
 //! until they looked through it. Cloud decides who may do what and when, and
 //! sees neither. Every step can be repeated after a lost reply.
 
@@ -9,6 +10,7 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use mainframe_branch_channel::{Binding, Kind};
 use mainframe_db::DatabaseManager;
 use mainframe_db::person_handoffs::{self as store, Outgoing};
+use mainframe_git::DestinationAdvert;
 use sha2::{Digest as _, Sha256};
 
 mod arrivals;
@@ -16,7 +18,9 @@ mod arriving;
 mod kept;
 mod outgoing;
 mod parcel;
+mod prepare;
 mod serve;
+mod terms;
 
 pub(super) use arriving::Arrivals;
 pub(crate) use kept::watch_kept;
@@ -63,6 +67,8 @@ fn source_id(db: &DatabaseManager, chat: &str) -> Result<String, mainframe_db::D
 struct Source {
     source_id: String,
     offer_id: Option<String>,
+    /// The recipient's copy is final and the chat rests.
+    prepared: bool,
 }
 
 #[derive(Serialize)]
@@ -91,6 +97,7 @@ async fn list(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError> {
                 source: Source {
                     source_id,
                     offer_id: row.offer_id,
+                    prepared: row.prepared,
                 },
             })
         };
@@ -115,6 +122,10 @@ pub(super) fn routes() -> Router<Arc<AppCtx>> {
         )
         .route("/api/chats/{chat}/move/offer", post(outgoing::offer))
         .route("/api/chats/{chat}/move/offer/sent", post(outgoing::sent))
+        .route(
+            "/api/chats/{chat}/move/offer/prepare",
+            post(prepare::prepare),
+        )
         .route("/api/chats/{chat}/move/offer/serve", post(serve::serve))
         .route(
             "/api/chats/{chat}/move/offer/complete",

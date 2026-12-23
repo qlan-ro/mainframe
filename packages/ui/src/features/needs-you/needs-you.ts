@@ -34,6 +34,7 @@ export type NeedsYouItem =
   | ({ kind: 'offer'; id: string } & WaitingHandOffs['offers'][number])
   | ({ kind: 'taken'; id: string } & WaitingHandOffs['taken'][number])
   | ({ kind: 'device'; id: string } & WaitingHandOffs['devices'][number])
+  | ({ kind: 'held'; id: string } & WaitingHandOffs['held'][number])
   | { kind: 'conflict'; id: string; own: OwnDraft; project: CloudProject; latestVersion: number }
   | { kind: 'assigned'; id: string; project: CloudProject; issue: CloudIssue }
   /** One the owner sent. It waits on somebody else, so only the project's own page lists it. */
@@ -82,11 +83,12 @@ function requestedReviews(libraries: readonly SharedLibrary[]): NeedsYouItem[] {
   );
 }
 
-function waitingHandOffs({ offers, taken, devices }: WaitingHandOffs): NeedsYouItem[] {
+function waitingHandOffs({ offers, taken, devices, held }: WaitingHandOffs): NeedsYouItem[] {
   return [
     ...offers.map((row) => ({ kind: 'offer' as const, id: row.offer.id, ...row })),
     ...taken.map((row) => ({ kind: 'taken' as const, id: row.held.offerId, ...row })),
     ...devices.map((row) => ({ kind: 'device' as const, id: row.offer.id, ...row })),
+    ...held.map((row) => ({ kind: 'held' as const, id: row.offer.id, ...row })),
   ];
 }
 

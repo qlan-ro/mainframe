@@ -231,6 +231,10 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(83, v83_remote_handoff_proposals::up),
     // The chat a finished move became on the owner's other worker.
     column!(84, "session_moves", "arrived_chat_id", "TEXT"),
+    // What the owner of an offered chat agreed to send, as JSON.
+    column!(85, "outgoing_handoffs", "agreed", "TEXT"),
+    // Since when the chat rests, because its accepted copy is on its way.
+    column!(86, "outgoing_handoffs", "prepared_at", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

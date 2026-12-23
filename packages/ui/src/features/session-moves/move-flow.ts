@@ -59,6 +59,8 @@ export interface RunMove {
   transfer: TransferPort;
   recovery: RecoveryPort;
   cancelled: () => boolean;
+  /** Ends the chat's open offer to a person. It may refuse, and then nothing moves. */
+  makeWay?: () => Promise<void>;
   onPhase?: (phase: MovePhase) => void;
 }
 
@@ -168,8 +170,14 @@ export async function runMove(run: RunMove): Promise<MoveOutcome> {
 async function transfer(run: RunMove, link: MoveLink): Promise<MoveOutcome> {
   const { plan } = run;
   if (!(await stage(run, link))) return { kind: 'cancelled' };
-  run.recovery.save(recordOf(plan, link, 'committing'));
   run.onPhase?.('commit');
+  try {
+    await run.makeWay?.();
+  } catch (error) {
+    await abandon(run, link);
+    throw error;
+  }
+  run.recovery.save(recordOf(plan, link, 'committing'));
   let reply: MoveLink | undefined;
   let failure: unknown;
   try {

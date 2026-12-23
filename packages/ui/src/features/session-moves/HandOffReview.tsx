@@ -1,4 +1,5 @@
 import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
+import type { UnseenContent } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
@@ -6,6 +7,7 @@ import type { MovePhase } from './move-flow';
 import { ProblemAlert } from './ProblemAlert';
 import { sizeProblem, sizeText } from './review-rules';
 import { TravelReview } from './TravelReview';
+import { Unseen } from './Unseen';
 
 const PHASE: Record<MovePhase | 'check', string> = {
   check: 'Checking the chat…',
@@ -17,15 +19,19 @@ const PHASE: Record<MovePhase | 'check', string> = {
 
 export interface HandOffReviewProps {
   to: { kind: 'worker' | 'member'; name: string };
-  git: MoveReview['git'];
+  review: Pick<MoveReview, 'git' | 'scheduled' | 'losses'>;
   rows: PrivateForkRow[];
-  /** What the chat's agent scheduled, which ends with the move. */
-  scheduled: string[];
+  /** What came up since the sender offered the chat. */
+  unseen?: UnseenContent;
+  /** Who has an open offer of the chat, which this ends. */
+  withdraws?: string;
   nextStep?: string;
   phase?: MovePhase | 'check';
   busy?: boolean;
+  /** Something else keeps the chat here, which the dialog says above. */
+  refused?: boolean;
   confirm: () => void;
-  back: () => void;
+  back?: () => void;
   cancel: () => void;
 }
 
@@ -35,10 +41,36 @@ function branchLine(git: MoveReview['git']) {
   return changed ? `${branch}, ${sizeText(git.payloadBytes)} of changes` : `${branch}, no Git changes to copy`;
 }
 
-export function HandOffReview(props: HandOffReviewProps) {
-  const { to, git, phase, busy = false } = props;
-  const tooLarge = sizeProblem(git);
+function ReviewFooter(props: HandOffReviewProps) {
+  const { phase, busy = false } = props;
   const locked = phase === 'commit' || phase === 'activate';
+  const tooLarge = !!sizeProblem(props.review.git);
+  return (
+    <DialogFooter>
+      {phase || !props.back ? (
+        <Button variant="outline" onClick={props.cancel} disabled={locked} data-testid="hand-off-cancel">
+          Cancel
+        </Button>
+      ) : (
+        <Button variant="outline" onClick={props.back} disabled={busy} data-testid="hand-off-back">
+          Back
+        </Button>
+      )}
+      <Button
+        disabled={!!phase || busy || props.refused || tooLarge}
+        onClick={props.confirm}
+        data-testid="hand-off-confirm"
+      >
+        Hand off to {props.to.name}
+      </Button>
+    </DialogFooter>
+  );
+}
+
+export function HandOffReview(props: HandOffReviewProps) {
+  const { to, review, phase } = props;
+  const { git } = review;
+  const tooLarge = sizeProblem(git);
   return (
     <>
       <div
@@ -46,33 +78,26 @@ export function HandOffReview(props: HandOffReviewProps) {
         data-testid="hand-off-review-body"
       >
         <ProblemAlert problem={tooLarge} />
+        {props.unseen && <Unseen unseen={props.unseen} />}
+        {props.withdraws && (
+          <p className="text-sm font-medium" data-testid="hand-off-withdraws">
+            This withdraws your offer to {props.withdraws}.
+          </p>
+        )}
         <p className="text-sm">{branchLine(git)}</p>
         {props.nextStep && to.kind === 'worker' && (
           <p className="text-sm" data-testid="hand-off-next-step">
             The agent carries on there with: {props.nextStep}
           </p>
         )}
-        <TravelReview git={git} rows={props.rows} scheduled={props.scheduled} />
+        <TravelReview {...review} rows={props.rows} />
       </div>
       {phase && (
         <p role="status" className="text-sm text-muted-foreground">
           {PHASE[phase]}
         </p>
       )}
-      <DialogFooter>
-        {phase ? (
-          <Button variant="outline" onClick={props.cancel} disabled={locked} data-testid="hand-off-cancel">
-            Cancel
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={props.back} disabled={busy} data-testid="hand-off-back">
-            Back
-          </Button>
-        )}
-        <Button disabled={!!phase || busy || !!tooLarge} onClick={props.confirm} data-testid="hand-off-confirm">
-          Hand off to {to.name}
-        </Button>
-      </DialogFooter>
+      <ReviewFooter {...props} />
     </>
   );
 }

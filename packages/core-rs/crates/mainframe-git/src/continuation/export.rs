@@ -57,17 +57,20 @@ pub async fn has_commit(root: &Path, commit: &str) -> ContinuationResult<bool> {
 }
 
 /// A captured source with its scratch space still alive.
-struct Captured {
-    scratch: Scratch,
-    layout: RepoLayout,
+pub(super) struct Captured {
+    pub(super) scratch: Scratch,
+    pub(super) layout: RepoLayout,
     git: MoveGit,
-    staged: MoveGit,
+    pub(super) staged: MoveGit,
     snapshot: Snapshot,
     base: String,
     fingerprint: String,
 }
 
-async fn capture(source_root: &Path, advert: &DestinationAdvert) -> ContinuationResult<Captured> {
+pub(super) async fn capture(
+    source_root: &Path,
+    advert: &DestinationAdvert,
+) -> ContinuationResult<Captured> {
     let scratch = Scratch::new()?;
     let git = MoveGit::new(source_root, &scratch.hooks());
     let layout: RepoLayout = inspect(&git, source_root).await?;
@@ -142,9 +145,16 @@ pub async fn prepare_continuation(
     advert: &DestinationAdvert,
 ) -> ContinuationResult<PreparedContinuation> {
     let captured = capture(source_root, advert).await?;
-    let manifest = manifest(&captured, &advert.object_format).await?;
+    prepare(&captured, &advert.object_format).await
+}
+
+pub(super) async fn prepare(
+    captured: &Captured,
+    object_format: &str,
+) -> ContinuationResult<PreparedContinuation> {
+    let manifest = manifest(captured, object_format).await?;
     let bundle = write_bundle(&captured.scratch, &manifest).await?;
-    let review = review(&captured, manifest.clone(), bundle.bytes()).await?;
+    let review = review(captured, manifest.clone(), bundle.bytes()).await?;
     Ok(PreparedContinuation {
         review,
         payload: ContinuationPayload { manifest, bundle },

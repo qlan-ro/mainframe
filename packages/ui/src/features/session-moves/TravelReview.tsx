@@ -148,7 +148,11 @@ export function Commits({ title, git }: { title: string; git: Git }) {
   );
 }
 
-export function TravelReview({ git, rows, scheduled }: { git: Git; rows: PrivateForkRow[]; scheduled: string[] }) {
+interface TravelReviewProps extends Pick<MoveReview, 'git' | 'scheduled' | 'losses'> {
+  rows: PrivateForkRow[];
+}
+
+export function TravelReview({ git, rows, scheduled, losses }: TravelReviewProps) {
   return (
     <>
       <SecretWarning git={git} />
@@ -157,6 +161,15 @@ export function TravelReview({ git, rows, scheduled }: { git: Git; rows: Private
           title="Scheduled work, which stops"
           list={{ total: scheduled.length, items: scheduled }}
           render={(title) => <span className="font-sans">{title}</span>}
+        />
+        <Section
+          title="Answers from bots"
+          list={{ total: losses.length, items: losses }}
+          render={({ bot, question }) => (
+            <span className="font-sans">
+              {bot}: {question}
+            </span>
+          )}
         />
         <Section title="Files Git ignores" list={git.ignored} render={(file) => file} />
         <p className="text-xs text-muted-foreground">Your sign-ins and private memory are not copied.</p>

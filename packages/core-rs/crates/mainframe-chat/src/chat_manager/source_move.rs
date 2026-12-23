@@ -1,5 +1,6 @@
-//! Chats that stay readable and take no more input: the source of a session
-//! that moved to another worker, and a removed bot's conversations.
+//! Chats that stay readable and take no input: the source of a session that
+//! moved to another worker, a chat on its way to another member, and a removed
+//! bot's conversations.
 use super::*;
 use mainframe_types::sync::LockExt as _;
 
@@ -30,14 +31,24 @@ impl ChatManager {
     }
 
     /// Ends the provider session of a chat that moved: its agent's timers live
-    /// there and would start turns on the original. `_held` is the chat's
+    /// there and would start turns on the original. `held` is the chat's
     /// input lock. A session that will not stop keeps its handle, so a later
     /// call tries again.
-    pub async fn stop_moved_source(&self, chat_id: &str, _held: &tokio::sync::OwnedMutexGuard<()>) {
+    pub async fn stop_moved_source(&self, chat_id: &str, held: &tokio::sync::OwnedMutexGuard<()>) {
         self.reread_move(chat_id);
+        self.stop_resting_source(chat_id, held).await;
+    }
+
+    /// [`Self::stop_moved_source`] for a chat that may still come back: its copy
+    /// is on its way to another member.
+    pub async fn stop_resting_source(
+        &self,
+        chat_id: &str,
+        _held: &tokio::sync::OwnedMutexGuard<()>,
+    ) {
         self.lifecycle.orchestration().stopping(chat_id).await;
         if let Err(error) = self.lifecycle.stop_with_tasks(chat_id).await {
-            tracing::warn!(chat_id, %error, "a moved session did not stop");
+            tracing::warn!(chat_id, %error, "the session of a moved chat did not stop");
         }
     }
 
@@ -63,6 +74,10 @@ impl ChatManager {
             Some(ReadOnly::Moved) => {
                 "This session moved to another worker. Continue it there.".to_owned()
             }
+            Some(ReadOnly::HandingOver) => {
+                "This chat is on its way to a teammate, who has its latest state. Take it back to continue here."
+                    .to_owned()
+            }
             Some(ReadOnly::Removed(bot)) => {
                 format!("{bot} was removed. You can still read this conversation.")
             }
@@ -76,6 +91,7 @@ impl ChatManager {
         let reason = match self.shared.deps.read_only(chat_id)? {
             None => return Ok(false),
             Some(ReadOnly::Moved) => "This session moved".to_owned(),
+            Some(ReadOnly::HandingOver) => "This chat is on its way to a teammate".to_owned(),
             Some(ReadOnly::Removed(bot)) => format!("{bot} was removed"),
         };
         // A result let past an earlier pause would otherwise be tried forever.
@@ -86,7 +102,8 @@ impl ChatManager {
         Ok(true)
     }
 
-    fn move_blocker(&self, chat_id: &str) -> Result<Option<&'static str>, SendError> {
+    /// What keeps the chat from resting, or `None` when it is idle.
+    pub fn move_blocker(&self, chat_id: &str) -> Result<Option<&'static str>, SendError> {
         if let Some(flight) = self.lifecycle.move_flight(chat_id) {
             return Ok(Some(flight));
         }

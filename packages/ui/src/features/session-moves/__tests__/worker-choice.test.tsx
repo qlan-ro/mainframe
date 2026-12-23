@@ -3,7 +3,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { markOffline, recordWorker, useWorkerSessions } from '../../sessions/runtime/worker-sessions';
 import type { HandOffRequest } from '../hand-off-request';
-import { fakeCloud, type Routes } from './hand-off-fixtures';
+import { fakeCloud } from './fake-cloud';
+import { type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 
 const paired = vi.hoisted(() => [

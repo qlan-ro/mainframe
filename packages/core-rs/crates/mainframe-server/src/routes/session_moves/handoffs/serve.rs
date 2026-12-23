@@ -1,4 +1,4 @@
-//! Sends the kept copy to the one member who accepted it.
+//! Sends the prepared copy to the one member who accepted it.
 
 use super::kept::kept;
 use super::outgoing::row;
@@ -26,7 +26,11 @@ pub(super) async fn serve(
     let body = body.0?;
     let (source_id, row) = row(&ctx, &id).await?;
     let row = row
-        .filter(|row| !row.chat_deleted && row.offer_id.as_deref() == Some(body.offer_id.as_str()))
+        .filter(|row| {
+            row.prepared
+                && !row.chat_deleted
+                && row.offer_id.as_deref() == Some(body.offer_id.as_str())
+        })
         .ok_or_else(|| conflict("This worker keeps nothing for that offer."))?;
     let offer = AcceptedOffer {
         id: body.offer_id,

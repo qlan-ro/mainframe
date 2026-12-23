@@ -231,13 +231,15 @@ pub(crate) fn create(
     get(tx, access, &id)
 }
 
-/// Ties an accepted offer to the first source worker that asks. False while the recipient has not
-/// answered yet. A repeated poll writes nothing, because each write rechecks every live stream.
+/// Whether the recipient accepted. Ties an accepted offer to the first source worker that is `ready`
+/// to send it, so no stream opens before. A repeated poll writes nothing, because each write rechecks
+/// every live stream.
 pub(crate) fn bind(
     tx: &Transaction<'_>,
     access: &Access,
     id: &str,
     key: &str,
+    ready: bool,
 ) -> Result<bool, ApiError> {
     let (accepted, bound): (bool, Option<String>) = tx
         .query_row(
@@ -253,6 +255,7 @@ pub(crate) fn bind(
         _ if !accepted => Ok(false),
         Some(bound) if bound == key => Ok(true),
         Some(_) => Err(missing()),
+        None if !ready => Ok(true),
         None => {
             tx.execute(
                 "UPDATE handoff_offers SET public_key=?2 WHERE id=?1",

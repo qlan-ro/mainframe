@@ -10,6 +10,8 @@ pub(crate) enum Decision {
     Accept,
     Decline,
     Withdraw,
+    /// Withdraws an offer nobody accepted, because its chat goes elsewhere.
+    Supersede,
     /// Names the worker that has the copy, so no other one makes a second chat of it.
     Complete {
         key: String,
@@ -20,12 +22,25 @@ impl Decision {
     /// Whether an offer in `status` can still take this decision.
     fn follows(&self, status: HandoffStatus) -> bool {
         match self {
-            Self::Accept => status == HandoffStatus::Pending,
+            Self::Accept | Self::Supersede => status == HandoffStatus::Pending,
             Self::Decline | Self::Withdraw => {
                 matches!(status, HandoffStatus::Pending | HandoffStatus::Accepted)
             }
             Self::Complete { .. } => status == HandoffStatus::Accepted,
         }
+    }
+
+    fn too_late(&self, status: HandoffStatus) -> ApiError {
+        if matches!(self, Self::Supersede) && status == HandoffStatus::Accepted {
+            return ApiError::conflict(
+                "handoff_accepted",
+                "This hand-off was accepted. Take the chat back before you give it to someone else.",
+            );
+        }
+        ApiError::conflict(
+            "handoff_decided",
+            "This hand-off has moved on. Refresh to see its current state.",
+        )
     }
 }
 
@@ -48,7 +63,9 @@ pub(crate) fn decide(
     let (actor, status, target) = match &action {
         Decision::Accept => (&offer.recipient_id, HandoffStatus::Accepted, "accepted"),
         Decision::Decline => (&offer.recipient_id, HandoffStatus::Declined, "declined"),
-        Decision::Withdraw => (&offer.owner_id, HandoffStatus::Withdrawn, "withdrawn"),
+        Decision::Withdraw | Decision::Supersede => {
+            (&offer.owner_id, HandoffStatus::Withdrawn, "withdrawn")
+        }
         Decision::Complete { .. } => (&offer.recipient_id, HandoffStatus::Completed, "completed"),
     };
     if actor != access.membership_id() {
@@ -66,10 +83,7 @@ pub(crate) fn decide(
         return Err(ApiError::gone("handoff_expired", "This hand-off expired."));
     }
     if !action.follows(offer.status) {
-        return Err(ApiError::conflict(
-            "handoff_decided",
-            "This hand-off has moved on. Refresh to see its current state.",
-        ));
+        return Err(action.too_late(offer.status));
     }
     if !is_live_membership(tx, project, &offer.owner_id)?
         || !is_live_membership(tx, project, &offer.recipient_id)?

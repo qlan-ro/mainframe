@@ -1,5 +1,5 @@
-//! The last line of defence for a chat that takes no more input: one that
-//! moved to another worker, or a removed bot's.
+//! The last line of defence for a chat that takes no input: one that moved to
+//! another worker or is on its way to another member, or a removed bot's.
 use super::*;
 
 impl SessionSinkImpl {

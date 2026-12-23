@@ -2,7 +2,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MovedTo } from '@qlan-ro/mainframe-types';
-import { conversation, fakeCloud, FINGERPRINT, WORKER_ID, type Routes } from './hand-off-fixtures';
+import { fakeCloud } from './fake-cloud';
+import { conversation, FINGERPRINT, WORKER_ID, type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 
 const fake = vi.hoisted(() => ({

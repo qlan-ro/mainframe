@@ -98,3 +98,48 @@ async fn both_people_learn_how_an_offer_ended_after_they_lost_the_project() {
     let unknown = t.james.get(unknown).await;
     unknown.fails(StatusCode::NOT_FOUND, "handoff_not_found");
 }
+
+#[tokio::test]
+async fn an_offer_makes_way_for_another_only_while_nobody_accepted_it() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let open = json!({"requestId":"r","sourceId":"pending","recipientId":t.olivia_membership,"title":"Fix"});
+    let pending = format!("{OFFERS}/{}", t.james.post(OFFERS, open).await.str("id"));
+    let supersede = format!("{pending}/supersede");
+    let stranger = t.olivia.post(&supersede, json!({})).await;
+    stranger.fails(StatusCode::NOT_FOUND, "handoff_not_found");
+    for _ in ["first", "a lost reply"] {
+        let ended = t.james.post(&supersede, json!({})).await;
+        assert_eq!(ended.str("status"), "withdrawn");
+    }
+    let late = t.olivia.post(&format!("{pending}/accept"), json!({})).await;
+    late.fails(StatusCode::CONFLICT, "handoff_decided");
+    assert_eq!(t.olivia.get(&pending).await.str("status"), "withdrawn");
+
+    let path = accepted(&t, "accepted").await;
+    let late = t.james.post(&format!("{path}/supersede"), json!({})).await;
+    late.fails(StatusCode::CONFLICT, "handoff_accepted");
+    assert_eq!(t.olivia.get(&path).await.str("status"), "accepted");
+}
+
+#[tokio::test]
+async fn accepting_and_superseding_at_once_has_one_winner() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    for round in 0..8 {
+        let source = format!("chat-{round}");
+        let body = json!({"requestId":source,"sourceId":source,"recipientId":t.olivia_membership,"title":"Fix"});
+        let path = format!("{OFFERS}/{}", t.james.post(OFFERS, body).await.str("id"));
+        let (accept, supersede) = (format!("{path}/accept"), format!("{path}/supersede"));
+        let (accept, supersede) = tokio::join!(
+            t.olivia.post(&accept, json!({})),
+            t.james.post(&supersede, json!({}))
+        );
+        assert_ne!(accept.status.is_success(), supersede.status.is_success());
+        let winner = match accept.status.is_success() {
+            true => "accepted",
+            false => "withdrawn",
+        };
+        assert_eq!(t.james.get(&path).await.str("status"), winner);
+    }
+}

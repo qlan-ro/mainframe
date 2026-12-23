@@ -1,4 +1,5 @@
-use crate::{ApiResult, Body, Caller, CloudStore, handoffs, relay::keys};
+use crate::relay::{keys, presence::Readiness};
+use crate::{ApiResult, Body, Caller, CloudStore, handoffs};
 use axum::{
     Router,
     extract::{Path, State},
@@ -55,21 +56,37 @@ async fn receive(
     .await
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct SourcePoll {
+    public_key: String,
+    #[serde(default)]
+    state: Readiness,
+}
+
+#[derive(Serialize)]
+struct SourceAnswer {
+    accepted: bool,
+    grants: Vec<Grant>,
+}
+
 async fn source(
     State(store): State<CloudStore>,
     caller: Caller,
     Path((id, offer)): Path<(String, String)>,
-    Body(input): Body<Device>,
-) -> ApiResult<Vec<Grant>> {
+    Body(input): Body<SourcePoll>,
+) -> ApiResult<SourceAnswer> {
     let relay = store.relay.clone();
     super::project(store, caller, id, move |tx, a| {
         let owner = keys::register(tx, a, &input.public_key)?;
-        let accepted = handoffs::bind(tx, a, &offer, &input.public_key)?;
-        relay.presence.seen(&offer);
-        if !accepted {
-            return Ok(Vec::new());
-        }
-        relay.pending(tx, a, Kind::Handoff, &offer, owner)
+        let ready = input.state == Readiness::Ready;
+        let accepted = handoffs::bind(tx, a, &offer, &input.public_key, ready)?;
+        relay.presence.seen(&offer, input.state);
+        let grants = match accepted && ready {
+            true => relay.pending(tx, a, Kind::Handoff, &offer, owner)?,
+            false => Vec::new(),
+        };
+        Ok(SourceAnswer { accepted, grants })
     })
     .await
 }
@@ -77,6 +94,7 @@ async fn source(
 #[derive(Serialize)]
 struct SourceStatus {
     online: bool,
+    state: Readiness,
 }
 
 async fn source_status(
@@ -87,8 +105,10 @@ async fn source_status(
     let relay = store.relay.clone();
     super::project(store, caller, id, move |tx, a| {
         let offer = handoffs::get(tx, a, &offer)?;
+        let seen = relay.presence.of(&offer.id);
         Ok(SourceStatus {
-            online: relay.presence.is_online(&offer.id),
+            online: seen.is_some(),
+            state: seen.unwrap_or_default(),
         })
     })
     .await

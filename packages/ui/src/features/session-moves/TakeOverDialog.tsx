@@ -36,7 +36,7 @@ export type OfferFacts = ReturnType<typeof useOfferFacts>;
 function endedText({ offer, from, left }: OfferFacts, elsewhere: boolean): string {
   if (elsewhere) return 'You took this chat over on another of your workers. The copy here is removed.';
   if (offer.status === 'withdrawn' && left) return `You’re no longer in this project. The chat stays with ${from}.`;
-  if (offer.status === 'withdrawn') return `${from} took this chat back.`;
+  if (offer.status === 'withdrawn') return `${from} withdrew this offer.`;
   if (offer.status === 'expired') return 'This hand-off expired. Ask for a new one.';
   return 'This hand-off is finished.';
 }

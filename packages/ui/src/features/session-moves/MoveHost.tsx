@@ -8,6 +8,10 @@ const HandOffDialog = loadOnOpen(
   () => import('./MoveDialog').then((m) => m.HandOffDialog),
   ({ close }) => close(),
 );
+const CheckDialog = loadOnOpen(
+  () => import('./CheckDialog').then((m) => m.CheckDialog),
+  ({ close }) => close(),
+);
 const TakeOverDialog = loadOnOpen(
   () => import('./TakeOverDialog').then((m) => m.TakeOverDialog),
   ({ close }) => close(),
@@ -21,6 +25,7 @@ export function MoveHost() {
     return () => handOffDialogs.removeEventListener('open', show);
   }, []);
   usePreload(HandOffDialog);
+  usePreload(CheckDialog);
   usePreload(TakeOverDialog);
   const close = () => setOpen(undefined);
   return (
@@ -28,6 +33,7 @@ export function MoveHost() {
       <OfferSync />
       <TakenOverHost />
       {open?.kind === 'hand-off' && <HandOffDialog key={open.request.chatId} request={open.request} close={close} />}
+      {open?.kind === 'check' && <CheckDialog key={open.request.sent.offer.id} request={open.request} close={close} />}
       {open?.kind === 'take-over' && <TakeOverDialog key={open.offer.id} offer={open.offer} close={close} />}
     </>
   );

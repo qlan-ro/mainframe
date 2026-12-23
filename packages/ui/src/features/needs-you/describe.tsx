@@ -75,6 +75,8 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
       return { title: item.held.title, ask: 'Yours now, not opened yet', project: item.project?.name };
     case 'device':
       return { title: item.offer.title, ask: `Check ${item.to}’s new device`, project: item.project.name };
+    case 'held':
+      return { title: item.offer.title, ask: `${item.to} accepted, but it can’t go yet`, project: item.project.name };
     case 'conflict':
       return {
         title: item.own.draft.title,

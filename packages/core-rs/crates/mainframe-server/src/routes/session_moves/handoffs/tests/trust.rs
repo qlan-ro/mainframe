@@ -21,6 +21,7 @@ async fn nothing_is_sent_until_both_people_confirmed_a_new_device() {
         let world = World::strangers(personal).await;
         let offer = world.offer().await;
         world.accept(&offer).await;
+        assert_eq!(world.prepare(&offer).await["state"], "ready");
         let (sent, received) = world.open(&offer).await;
         assert_eq!(
             (sent.0, received.0),
@@ -49,6 +50,7 @@ async fn only_the_member_who_was_chosen_gets_the_chat() {
     let world = World::trusted().await;
     let offer = world.offer().await;
     world.accept(&offer).await;
+    assert_eq!(world.prepare(&offer).await["state"], "ready");
     let eve = world.join("eve").await;
     let relay = format!("/v1/projects/northwind/handoffs/{}/relay", offer.id());
     let owner = world.owner.data("GET /api/projects/handoffs", "").await;

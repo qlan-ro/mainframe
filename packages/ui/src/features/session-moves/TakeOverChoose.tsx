@@ -9,6 +9,7 @@ import { DeclineOffer } from './DeclineOffer';
 import type { OfferFacts } from './TakeOverDialog';
 import { takeOverPlaces } from './take-over-places';
 import { useDestinationOptions, useOwnWorkers } from './use-destinations';
+import { holdUpText } from './accepted-offers';
 import { useSourceState, type SourceState } from './use-source-state';
 import type { TakeOverStep, useTakeOver } from './use-take-over';
 import { Field, WorkerFailed, WorkerFields, workerChoice, type Picked } from './WorkerFields';
@@ -76,19 +77,33 @@ const connectingText = (from: string) => `Connecting to ${from}’s worker…`;
 
 /** Before anything is asked of the sender's worker. */
 function sourceText(from: string, source: SourceState | undefined): string | undefined {
-  if (source === 'connecting') return connectingText(from);
-  if (source === 'offline') return `It’s on ${from}’s worker, which is offline. You can take it over when it’s back.`;
+  if (source?.presence === 'connecting') return connectingText(from);
+  if (source?.presence === 'offline')
+    return `It’s on ${from}’s worker, which is offline. You can take it over when it’s back.`;
   return undefined;
 }
 
-function waitingText(from: string, source: SourceState | undefined): string {
-  if (source === 'offline')
-    return `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`;
-  return source === 'online' ? `Waiting for ${from}’s worker to send the chat…` : connectingText(from);
+/** What the sender has to settle first. Nothing once the chat arrived here. */
+function heldUp(source: SourceState | undefined, from: string): string | undefined {
+  if (source?.presence !== 'online' || source.state === 'waiting' || source.state === 'ready') return undefined;
+  return holdUpText(source.state, from);
 }
 
-function progressText(step: TakeOverStep, from: string, worker: string, source?: SourceState): string | undefined {
-  if (step === 'waiting') return waitingText(from, source);
+function waitingText(from: string, source: SourceState | undefined, held: string | undefined): string {
+  if (held) return `${held} Leave this open, or close it and come back later.`;
+  if (source?.presence === 'offline')
+    return `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`;
+  return source?.presence === 'online' ? `Waiting for ${from}’s worker to send the chat…` : connectingText(from);
+}
+
+function progressText(
+  step: TakeOverStep,
+  from: string,
+  worker: string,
+  source?: SourceState,
+  held?: string,
+): string | undefined {
+  if (step === 'waiting') return waitingText(from, source, held);
   if (step === 'receiving') return `Copying the conversation and files to ${worker}…`;
   if (step === 'preparing') return `Preparing the files on ${worker}…`;
   return undefined;
@@ -102,10 +117,11 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
   const workers = useOwnWorkers(localId);
   const { fields, failed, choice, reset } = useLanding(facts, takeOver);
   const source = useSourceState(account, offer, step === 'waiting');
-  const offline = source === 'offline' && !here;
+  const offline = source?.presence === 'offline' && !here;
+  const held = here || offer.status !== 'accepted' ? undefined : heldUp(source, from);
   useEarlierPlace(offer.id, workers, takeOver);
-  const progress = step && progressText(step, from, dest?.label ?? 'your worker', source);
-  const status = progress ?? (step || here ? undefined : sourceText(from, source));
+  const progress = step && progressText(step, from, dest?.label ?? 'your worker', source, held);
+  const status = progress ?? (step || here ? undefined : (sourceText(from, source) ?? held));
   return (
     <>
       <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto scroll-fade-y">

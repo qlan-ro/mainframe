@@ -4,7 +4,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { boundProject } from '../../cloud/workspace';
 import { refreshOffers } from '../offers';
-import { devicePeer, fakeCloud, offerOf, Refusal, reviewOf, type Routes } from './hand-off-fixtures';
+import { fakeCloud } from './fake-cloud';
+import { devicePeer, offerOf, Refusal, reviewOf, type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 import { heldChat, recipientWorker } from './person-worker';
 
@@ -213,7 +214,7 @@ it('drops the copy when the sender takes the chat back during the transfer', asy
   expect(await screen.findByText(/Copying the conversation and files to This Mac/)).toBeVisible();
   cloud.state.offers = [inbound({ status: 'withdrawn' })];
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
-  expect(await screen.findByText('Olivia took this chat back.')).toBeVisible();
+  expect(await screen.findByText('Olivia withdrew this offer.')).toBeVisible();
   await waitFor(() => expect(steps('worker discard')).toHaveLength(1));
   expect(steps('worker take-over', 'cloud complete', 'worker activate')).toEqual([]);
 });
@@ -223,7 +224,7 @@ it('drops the copy and activates nothing when the sender takes the chat back dur
   await screen.findByTestId('take-over-review');
   cloud.state.offers = [inbound({ status: 'withdrawn' })];
   press('Take over');
-  expect(await screen.findByText('Olivia took this chat back.')).toBeVisible();
+  expect(await screen.findByText('Olivia withdrew this offer.')).toBeVisible();
   expect(screen.queryByTestId('take-over-review')).toBeNull();
   await waitFor(() => expect(steps('worker discard')).toHaveLength(1));
   expect(steps('worker activate')).toEqual([]);

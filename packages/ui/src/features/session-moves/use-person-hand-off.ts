@@ -10,7 +10,7 @@ import { refreshOffers } from './offers';
 import { rememberHolder } from './outgoing-offers';
 import { activeHandoffs } from './person-transfer';
 import { describeProblem, type Problem } from './review-rules';
-import { createOffer, keepFiles, OfferRefused, type NewOffer } from './send-offer';
+import { createOffer, noteAgreed, OfferRefused, type NewOffer } from './send-offer';
 import { requireWorker, sourceMoves } from './status';
 
 export interface PersonPlan extends NewOffer {
@@ -24,7 +24,7 @@ function accessTo(localId: string) {
   return access;
 }
 
-/** Cloud's name for the files kept for a plan, so a retry after a lost answer doesn't take them again. */
+/** Cloud's name for the chat once a plan is noted, so a retry after a lost answer doesn't note it again. */
 function useKept() {
   const kept = useRef(new Map<string, string>());
   return {
@@ -68,10 +68,12 @@ export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest
       setPlan({ chatId, title, rows, member, recipientId, review: reviewed, requestId: crypto.randomUUID() });
     });
 
-  const send = (offered: PersonPlan) =>
+  /** `replaces` is the open offer the owner was told this ends. */
+  const send = (plan: PersonPlan, replaces?: string) =>
     attempt(async () => {
+      const offered = { ...plan, replaces };
       const { account, project } = accessTo(localId);
-      const sourceId = await kept.of(offered, () => keepFiles(account, project, offered));
+      const sourceId = await kept.of(offered, () => noteAgreed(account, project, offered));
       const offer = await createOffer(account, project, offered, sourceId).catch((e: unknown) => {
         if (e instanceof OfferRefused) kept.forget(offered);
         throw e;

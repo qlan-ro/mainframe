@@ -1,4 +1,4 @@
-//! Chats handed from one member to another (migrations 78 and 80). The source keeps
+//! Chats handed from one member to another (migrations 78, 80, 84 and 85). The source keeps
 //! a row while its offer is open, also after the chat is deleted, so the offer can
 //! be withdrawn. The destination marks the continuation it made.
 
@@ -17,8 +17,12 @@ pub struct Outgoing {
     pub owner_id: String,
     pub recipient_id: String,
     pub fingerprint: String,
+    /// What the owner agreed to send, as the worker wrote it. An offer from before migration 84 has none.
+    pub agreed: Option<String>,
     /// Unknown until Cloud created the offer.
     pub offer_id: Option<String>,
+    /// The copy for the recipient is final, so the chat takes no input until the offer ends.
+    pub prepared: bool,
     /// Nothing may be sent any more. Read only, never stored.
     pub chat_deleted: bool,
 }
@@ -38,6 +42,7 @@ pub struct Incoming {
 }
 
 const OUTGOING: &str = "SELECT chat_id,project_id,owner_id,recipient_id,fingerprint,offer_id,
+        agreed,prepared_at IS NOT NULL,
         NOT EXISTS (SELECT 1 FROM chats WHERE id=chat_id AND deleted_at IS NULL)
      FROM outgoing_handoffs";
 
@@ -49,7 +54,9 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Outgoing> {
         recipient_id: row.get(3)?,
         fingerprint: row.get(4)?,
         offer_id: row.get(5)?,
-        chat_deleted: row.get(6)?,
+        agreed: row.get(6)?,
+        prepared: row.get(7)?,
+        chat_deleted: row.get(8)?,
     })
 }
 
@@ -68,11 +75,12 @@ pub fn of_chat(db: &Connection, chat: &str) -> Result<Option<Outgoing>, DbError>
 pub fn keep(db: &Connection, record: &Outgoing) -> Result<bool, DbError> {
     let kept = db.execute(
         "INSERT INTO outgoing_handoffs
-            (chat_id,project_id,owner_id,recipient_id,fingerprint,created_at)
-         VALUES (?1,?2,?3,?4,?5,?6)
+            (chat_id,project_id,owner_id,recipient_id,fingerprint,created_at,agreed)
+         VALUES (?1,?2,?3,?4,?5,?6,?7)
          ON CONFLICT(chat_id) DO UPDATE SET project_id=excluded.project_id,
             owner_id=excluded.owner_id, recipient_id=excluded.recipient_id,
-            fingerprint=excluded.fingerprint, created_at=excluded.created_at
+            fingerprint=excluded.fingerprint, created_at=excluded.created_at,
+            agreed=excluded.agreed, prepared_at=NULL
          WHERE offer_id IS NULL",
         params![
             record.chat_id,
@@ -80,7 +88,8 @@ pub fn keep(db: &Connection, record: &Outgoing) -> Result<bool, DbError> {
             record.owner_id,
             record.recipient_id,
             record.fingerprint,
-            now_iso8601()
+            now_iso8601(),
+            record.agreed
         ],
     )?;
     Ok(kept == 1)
@@ -93,6 +102,27 @@ pub fn sent(db: &Connection, chat: &str, offer: &str) -> Result<bool, DbError> {
          WHERE chat_id=?1 AND (offer_id IS NULL OR offer_id=?2)",
         [chat, offer],
     )? == 1)
+}
+
+/// The copy of an accepted chat is final from here on. False when the offer ended meanwhile.
+pub fn prepare(
+    db: &Connection,
+    chat: &str,
+    offer: &str,
+    fingerprint: &str,
+    agreed: &str,
+) -> Result<bool, DbError> {
+    Ok(db.execute(
+        "UPDATE outgoing_handoffs SET fingerprint=?3,agreed=?4,prepared_at=?5
+         WHERE chat_id=?1 AND offer_id=?2",
+        params![chat, offer, fingerprint, agreed, now_iso8601()],
+    )? == 1)
+}
+
+/// Whether the chat rests because its copy is on its way to another member.
+pub fn is_prepared(db: &Connection, chat: &str) -> Result<bool, DbError> {
+    let sql = "SELECT 1 FROM outgoing_handoffs WHERE chat_id=?1 AND prepared_at IS NOT NULL";
+    Ok(db.prepare_cached(sql)?.exists([chat])?)
 }
 
 pub fn release(db: &Connection, chat: &str, offer: Option<&str>) -> Result<bool, DbError> {

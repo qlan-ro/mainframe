@@ -19,9 +19,9 @@ use std::path::PathBuf;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Check {
-    advert: DestinationAdvert,
+    pub(super) advert: DestinationAdvert,
     pub(super) fingerprint: String,
-    updated_at: String,
+    pub(super) updated_at: String,
 }
 
 #[derive(Deserialize)]

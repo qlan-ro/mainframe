@@ -39,6 +39,7 @@ const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   offer: ArrowRightLeft,
   taken: ArrowRightLeft,
   device: MonitorSmartphone,
+  held: ArrowRightLeft,
   conflict: FileClock,
   assigned: CircleUserRound,
   invitation: Link,

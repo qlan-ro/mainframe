@@ -35,6 +35,28 @@ fn remove_bot(deps: &FakeDeps) {
     .unwrap();
 }
 
+fn record_hand_over(deps: &FakeDeps) {
+    use mainframe_db::person_handoffs::{Outgoing, keep, prepare, sent};
+    let record = Outgoing {
+        chat_id: "c".into(),
+        project_id: "north".into(),
+        owner_id: "ana".into(),
+        recipient_id: "bo".into(),
+        fingerprint: "f".into(),
+        agreed: None,
+        prepared: false,
+        offer_id: None,
+        chat_deleted: false,
+    };
+    let db = deps.store.idle_db.get().unwrap();
+    db.call_blocking(move |d| {
+        keep(d.connection(), &record)?;
+        sent(d.connection(), "c", "offer")?;
+        prepare(d.connection(), "c", "offer", "f", "{}")
+    })
+    .unwrap();
+}
+
 fn refused_as_moved<T: std::fmt::Debug>(result: Result<T, SendError>) -> bool {
     result.is_err_and(|error| error.to_string().contains("moved to another worker"))
 }
@@ -223,8 +245,9 @@ async fn a_committed_move_ends_the_source_session_and_keeps_its_history() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_turn_the_agent_starts_itself_is_refused_once_the_chat_is_read_only() {
     type Prepare = fn(&ChatManager, &FakeDeps);
-    let cases: [(&str, Prepare, bool); 4] = [
+    let cases: [(&str, Prepare, bool); 5] = [
         ("moved", |_, deps| record_move(deps), true),
+        ("handed over", |_, deps| record_hand_over(deps), true),
         ("removed bot", |_, deps| remove_bot(deps), true),
         ("open", |_, _| {}, false),
         (
@@ -250,3 +273,6 @@ async fn a_turn_the_agent_starts_itself_is_refused_once_the_chat_is_read_only() 
         assert_eq!(stopped.is_ok(), refused, "{case}");
     }
 }
+
+#[path = "source_move_rest_tests.rs"]
+mod rest;

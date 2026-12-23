@@ -3,7 +3,8 @@ import { act } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useNeedsYouOnScreen } from '../../needs-you/on-screen';
 import { rememberWorkspace } from '../../project-workers/known-workspaces';
-import { cloudProject, fakeCloud, grantOf, offerOf, untrusted } from './hand-off-fixtures';
+import { fakeCloud } from './fake-cloud';
+import { cloudProject, grantOf, offerOf, untrusted } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 import { senderWorker } from './person-worker';
 
@@ -44,7 +45,7 @@ async function start(cloud: ReturnType<typeof fakeCloud>, studio = senderWorker(
 it('gives a waiting stream to the worker that has the files, and to no other', async () => {
   const cloud = fakeCloud([offerOf()]);
   const { to, polls } = await start(cloud);
-  expect(polls().map((call) => call.body)).toEqual([{ publicKey: `key of ${STUDIO}` }]);
+  expect(polls().map((call) => call.body)).toEqual([{ publicKey: `key of ${STUDIO}`, state: 'waiting' }]);
   expect(to('/offer/serve')).toEqual([]);
 
   const accepted = offerOf({ status: 'accepted', decidedAt: '2026-12-23T10:00:00.000Z' });
@@ -152,7 +153,7 @@ it('keeps a project worker online for the recipient after its owner went back to
   show(<OfferSync />);
   await pass(16_000);
   const polls = cloud.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/source'));
-  expect(polls.map((call) => call.body)).toEqual(Array(4).fill({ publicKey: `key of ${TEAM}` }));
+  expect(polls.map((call) => call.body)).toEqual(Array(4).fill({ publicKey: `key of ${TEAM}`, state: 'waiting' }));
   expect(cloud.calls.filter(({ path }) => path.endsWith('/access'))).toHaveLength(1);
 });
 

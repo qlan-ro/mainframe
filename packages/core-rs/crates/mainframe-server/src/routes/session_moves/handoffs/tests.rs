@@ -2,6 +2,8 @@
 
 mod endings;
 mod failures;
+mod latest;
+mod races;
 mod support;
 mod trust;
 
@@ -12,7 +14,7 @@ use std::sync::atomic::Ordering;
 use support::{DONE, World};
 
 #[tokio::test]
-async fn a_reviewed_chat_reaches_its_recipient_and_leaves_its_owner_read_only() {
+async fn an_offered_chat_reaches_its_recipient_and_leaves_its_owner_read_only() {
     let world = World::trusted().await;
     let offer = world.offer().await;
     assert!(!world.online(&offer).await);
@@ -20,6 +22,11 @@ async fn a_reviewed_chat_reaches_its_recipient_and_leaves_its_owner_read_only() 
     assert!(world.online(&offer).await, "the source answered");
     std::fs::write(world.mac.join("file.txt"), "after the offer").unwrap();
 
+    assert_eq!(
+        world.kept_files(),
+        0,
+        "nothing is kept before it is accepted"
+    );
     world.accept(&offer).await;
     let arrival = world.transfer(&offer).await;
     assert_eq!(arrival["state"], "arrived");
@@ -29,7 +36,7 @@ async fn a_reviewed_chat_reaches_its_recipient_and_leaves_its_owner_read_only() 
     let checkout = world.checkout(&taken).await;
     let copy = std::path::PathBuf::from(checkout["path"].as_str().unwrap());
     let text = std::fs::read_to_string(copy.join("file.txt")).unwrap();
-    assert_eq!(text, "fourth", "what was reviewed, not what came later");
+    assert_eq!(text, "after the offer", "as it was when it was accepted");
     assert_eq!(checkout["git"]["staged"]["total"], 1);
     assert!(!copy.join("secret.txt").exists(), "ignored files stay");
 
@@ -98,6 +105,11 @@ async fn the_review_names_a_bot_answer_that_stays_behind() {
     record(&world.owner, chat, vec![deleted("Is it live?", Some("2"))]).await;
     let review = format!("POST {origin}/offer-review");
     let review = world.owner.data(&review, "").await;
+    assert_eq!(
+        review["unseen"]["losses"],
+        json!([]),
+        "nothing was agreed yet"
+    );
     let loss =
         json!({"kind":"botAnswer","bot":"Finch","question":"Is it live?","reason":"unavailable"});
     assert_eq!(review["losses"], json!([loss]));
@@ -109,6 +121,7 @@ async fn completing_a_hand_off_ends_the_owners_session_also_on_a_later_try() {
     let offer = world.offer().await;
     let adapter = world.start_session().await;
     let live = adapter.live.as_ref().unwrap();
+    live.refuse_kill.store(true, Ordering::SeqCst);
     world.accept(&offer).await;
     world.transfer(&offer).await;
     world.take_over(&offer).await;
@@ -116,10 +129,10 @@ async fn completing_a_hand_off_ends_the_owners_session_also_on_a_later_try() {
     let complete = json!({"offerId": offer.id()});
     let route = world.at("complete");
 
-    live.refuse_kill.store(true, Ordering::SeqCst);
+    let before = adapter.kills.load(Ordering::SeqCst);
     let link = world.owner.data(&route, &complete).await;
-    assert_eq!(adapter.kills.load(Ordering::SeqCst), 1);
+    assert_eq!(adapter.kills.load(Ordering::SeqCst), before + 1);
     live.refuse_kill.store(false, Ordering::SeqCst);
     assert_eq!(world.owner.data(&route, &complete).await, link);
-    assert_eq!(adapter.kills.load(Ordering::SeqCst), 2);
+    assert_eq!(adapter.kills.load(Ordering::SeqCst), before + 2);
 }

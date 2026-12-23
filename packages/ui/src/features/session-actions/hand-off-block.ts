@@ -7,8 +7,8 @@ export interface HandOffFacts {
   temporary: boolean;
   projectless: boolean;
   automation: boolean;
-  /** The open offer's recipient, and whether they accepted. */
-  offered?: { to: string; accepted: boolean };
+  /** Who accepted the chat. An offer nobody accepted makes way for another hand-off. */
+  takingOver?: string;
   waiting: boolean;
   running: boolean;
   /** Another worker or person exists, or isn't ruled out yet. */
@@ -24,10 +24,7 @@ export function handOffBlock(facts: HandOffFacts): string | undefined {
   if (facts.projectless) return 'Only chats in a project can be handed off';
   if (facts.handedTo) return `Already handed off to ${facts.handedTo}`;
   if (!facts.connected) return 'Hand off when its worker is online';
-  if (facts.offered)
-    return facts.offered.accepted
-      ? `${facts.offered.to} is taking over`
-      : `Waiting for ${facts.offered.to} to take over`;
+  if (facts.takingOver) return `${facts.takingOver} is taking over`;
   if (facts.waiting) return 'Answer the agent, then hand off';
   if (facts.running) return 'Hand off when the agent is idle';
   if (!facts.hasTarget)
