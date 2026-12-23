@@ -96,7 +96,11 @@ fn missing() -> ApiError {
     ApiError::not_found("handoff_not_found", "This hand-off is unavailable.")
 }
 
-fn get(tx: &Transaction<'_>, access: &Access, id: &str) -> Result<HandoffOffer, ApiError> {
+pub(crate) fn get(
+    tx: &Transaction<'_>,
+    access: &Access,
+    id: &str,
+) -> Result<HandoffOffer, ApiError> {
     tx.query_row(
         &format!("{SELECT} AND id=?3"),
         params![access.project.id, access.membership_id(), id],

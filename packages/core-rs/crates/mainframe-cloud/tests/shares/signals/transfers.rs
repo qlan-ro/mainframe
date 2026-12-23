@@ -1,0 +1,120 @@
+use super::*;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::{
+    pin::Pin,
+    task::{Context, Poll},
+};
+use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
+
+struct Counted<R>(R, Arc<AtomicU64>);
+
+impl<R: AsyncRead + Unpin> AsyncRead for Counted<R> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<std::io::Result<()>> {
+        let before = buf.filled().len();
+        let result = Pin::new(&mut self.0).poll_read(cx, buf);
+        self.1
+            .fetch_add((buf.filled().len() - before) as u64, Ordering::Relaxed);
+        result
+    }
+}
+
+async fn transfer(live: &Live) -> (Channel, Channel) {
+    let t = &live.team;
+    let base = format!("{NORTHWIND}/handoffs");
+    let body = json!({"requestId":"move","sourceId":"work","recipientId":t.olivia_membership,"title":"Fix"});
+    let created = t.james.post(&base, body).await;
+    let id = created.str("id");
+    let offer = format!("{base}/{id}");
+    let viewer = json!({"publicKey":live.viewer.public_key()});
+    let source = json!({"publicKey":live.owner.public_key()});
+    let relay = format!("{offer}/relay");
+    let poll = format!("{offer}/source");
+    if created.str("status") == "pending" {
+        t.olivia
+            .post(&relay, viewer.clone())
+            .await
+            .fails(StatusCode::NOT_FOUND, "connection_not_found");
+        t.olivia
+            .post(&format!("{offer}/accept"), json!({}))
+            .await
+            .data();
+    }
+    t.james.post(&poll, source.clone()).await.data();
+    let grant: Grant =
+        serde_json::from_value(t.olivia.post(&relay, viewer).await.data().clone()).unwrap();
+    let worker = async {
+        live.ready.notified().await;
+        let reply = t.james.post(&poll, source.clone()).await;
+        let g = serde_json::from_value(reply.data()[0].clone()).unwrap();
+        live.owner
+            .connect(&live.endpoint, &g, Side::Owner)
+            .await
+            .unwrap()
+    };
+    let (a, b) = tokio::join!(
+        timeout(Duration::from_secs(5), worker),
+        live.viewer.connect(&live.endpoint, &grant, Side::Viewer)
+    );
+    (a.unwrap(), b.unwrap())
+}
+
+#[tokio::test]
+async fn large_transfer_stops_reading_when_the_destination_stalls_then_finishes() {
+    let live = Live::new().await;
+    let (a, b) = transfer(&live).await;
+    let read = Arc::new(AtomicU64::default());
+    let mut source = Counted(tokio::io::repeat(73).take(49_000_000), read.clone());
+    let mut output = Vec::new();
+    let mut send = Box::pin(a.send_transfer(&mut source, 49_000_000));
+    assert!(
+        timeout(Duration::from_millis(200), &mut send)
+            .await
+            .is_err()
+    );
+    assert!((1..=256 * 1024).contains(&read.load(Ordering::Relaxed)));
+    let (sent, received) = tokio::join!(send, b.receive_transfer(&mut output));
+    sent.unwrap();
+    assert_eq!(received.unwrap(), 49_000_000);
+    assert_eq!(output.len(), 49_000_000);
+    assert!(output.iter().all(|n| *n == 73));
+}
+
+#[tokio::test]
+async fn oversized_transfer_is_refused_before_any_file_bytes_are_read() {
+    let live = Live::new().await;
+    let (a, b) = transfer(&live).await;
+    let mut source = tokio::io::repeat(1).take(51_000_000);
+    assert!(matches!(
+        a.send_transfer(&mut source, 51_000_000).await,
+        Err(Error::Size)
+    ));
+    assert_eq!(source.limit(), 51_000_000);
+    let mut out = Vec::new();
+    assert!(b.receive_transfer(&mut out).await.is_err());
+    assert!(out.is_empty());
+}
+
+#[tokio::test]
+async fn a_short_read_requires_a_fresh_stream_on_the_same_offer() {
+    let live = Live::new().await;
+    let (a, b) = transfer(&live).await;
+    let mut output = Vec::new();
+    let (sent, received) = tokio::join!(
+        a.send_transfer(&b"part"[..], 8),
+        b.receive_transfer(&mut output)
+    );
+    assert!(sent.is_err() && received.is_err());
+    let (a, b) = transfer(&live).await;
+    let mut fresh = Vec::new();
+    let (sent, received) = tokio::join!(
+        a.send_transfer(&b"complete"[..], 8),
+        b.receive_transfer(&mut fresh)
+    );
+    sent.unwrap();
+    assert_eq!(received.unwrap(), 8);
+    assert_eq!(fresh, b"complete");
+}

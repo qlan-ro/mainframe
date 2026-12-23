@@ -2,18 +2,19 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { setSessionNavigator } from '@/lib/session-nav';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
-import { makeDetail, makeFrame, makeShare, MEMBERS } from '../../shared-sessions/__tests__/fixtures';
-import type { Frame } from '../frames';
+import { makeFrame, makeShare } from '../../shared-sessions/__tests__/fixtures';
 import { followShare, stopFollowing, useFollowedShare } from '../navigation';
 import { SharedSessionPane } from '../SharedSessionPane';
+import { fakeDaemon, RELAY_PORT } from './fake-daemon';
 
 const world = vi.hoisted(() => ({
   account: null as unknown,
   member: true,
   threads: [] as unknown[],
-  link: undefined as undefined | { send: (frame: Frame) => void; drop: () => void },
 }));
 vi.mock('@assistant-ui/react', async (original) => ({
   ...(await original<typeof import('@assistant-ui/react')>()),
@@ -27,13 +28,6 @@ vi.mock('../../cloud/workspace', () => {
     useSharedWork: () => ({ account: world.account, project: seat() }),
   };
 });
-vi.mock('../connection', () => ({
-  follow: (_api: unknown, _viewer: string, send: (frame: Frame) => void, drop: () => void) => {
-    world.link = { send, drop };
-    return () => undefined;
-  },
-}));
-
 function Column() {
   const followed = useFollowedShare((s) => s.followed);
   return followed && <SharedSessionPane {...followed} />;
@@ -49,30 +43,37 @@ function App() {
   );
 }
 
+let daemon: ReturnType<typeof fakeDaemon>;
+
 async function connect() {
-  await waitFor(() => expect(world.link).toBeDefined());
-  act(() => world.link!.send(makeFrame()));
+  await waitFor(() => expect(daemon.connected()).toBe(true));
+  daemon.send(makeFrame());
+  await screen.findByTestId('shared-transcript');
 }
 
 const open = vi.fn();
 
 beforeEach(() => {
   localStorage.clear();
-  Object.assign(world, { member: true, threads: [], link: undefined });
+  Object.assign(world, { member: true, threads: [] });
+  daemon = fakeDaemon();
+  setHostForTesting(new FakeHostBridge({ daemon: { port: RELAY_PORT } }));
   world.account = {
     profile: { id: 'acc-olivia' },
     signal: new AbortController().signal,
-    transport: async ({ path }: { path: string }) => {
-      const data = path.endsWith('/members') ? MEMBERS : path.endsWith('/shares') ? [makeShare()] : makeDetail();
-      return { status: 200, body: { data } };
-    },
+    transport: daemon.transport,
   };
-  vi.stubGlobal('fetch', async () => Response.json({ success: true, data: { id: 'my-fork', projectId: 'local-p' } }));
+  vi.stubGlobal(
+    'fetch',
+    async (url: string, init?: RequestInit) =>
+      daemon.fetch(url, init) ?? Response.json({ success: true, data: { id: 'my-fork', projectId: 'local-p' } }),
+  );
   setSessionNavigator(open);
 });
 afterEach(() => {
   act(() => stopFollowing());
   setSessionNavigator(null);
+  resetHostForTesting();
   open.mockClear();
   vi.unstubAllGlobals();
 });
@@ -101,7 +102,21 @@ it('stays to say that access was removed when the project disappears', async () 
   await connect();
   world.member = false;
   rerender(<App />);
-  act(() => world.link!.drop());
+  act(() => daemon.drop());
   expect(await screen.findByTestId('shared-session-removed')).toBeVisible();
   expect(screen.queryByText('Launch copy')).toBeNull();
+});
+
+it('opens the encrypted stream with this device’s own grant, and stops for good when the key changed', async () => {
+  daemon.refuse(409);
+  followShare({ localId: 'local-p', share: makeShare() });
+  render(<App />);
+  expect(await screen.findByTestId('shared-session-key-changed')).toBeVisible();
+  expect(daemon.opened).toEqual([]);
+
+  daemon.refuse(undefined);
+  act(() => stopFollowing());
+  act(() => followShare({ localId: 'local-p', share: makeShare() }));
+  await connect();
+  expect(daemon.opened).toEqual([daemon.grant]);
 });

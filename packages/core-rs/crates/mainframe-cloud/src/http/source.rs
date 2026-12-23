@@ -3,14 +3,12 @@ use axum::{
     extract::{DefaultBodyLimit, Path, State},
     routing::post,
 };
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use mainframe_branch_channel::Kind;
+use serde::Deserialize;
+use serde_json::{Value, json};
 
-use crate::shares::{
-    signals::{Description, Session},
-    source::{self, Credential},
-};
-use crate::{ApiError, ApiResult, Body, Caller, CloudStore, Data};
+use crate::shares::source::{self, Credential};
+use crate::{ApiResult, Body, Caller, CloudStore, Data};
 
 pub(super) fn callback() -> Router<CloudStore> {
     Router::new()
@@ -37,17 +35,8 @@ pub(super) async fn issue(
     deny_unknown_fields
 )]
 enum Action {
-    Pending {},
-    Answer {
-        connection_id: String,
-        description: Description,
-    },
-    Check {
-        connection_id: String,
-    },
-    Close {
-        connection_id: String,
-    },
+    Pending { public_key: String },
+    Check { connection_id: String },
     End {},
 }
 
@@ -60,43 +49,26 @@ struct Signal {
     action: Action,
 }
 
-fn json(data: impl Serialize) -> Result<Value, ApiError> {
-    serde_json::to_value(data).map_err(|_| ApiError::internal())
-}
-
-impl Action {
-    fn apply(self, session: &mut Session<'_>) -> Result<Value, ApiError> {
-        match self {
-            Self::Pending {} => json(session.pending()?),
-            Self::Answer {
-                connection_id,
-                description,
-            } => {
-                session.answer(&connection_id, description)?;
-                Ok(Value::Null)
-            }
-            Self::Check { connection_id } => json(session.check(&connection_id, true)?),
-            Self::Close { connection_id } => {
-                session.close(&connection_id)?;
-                Ok(Value::Null)
-            }
-            Self::End {} => {
-                session.end()?;
-                Ok(Value::Null)
-            }
-        }
-    }
-}
-
-async fn signal(
-    State(store): State<CloudStore>,
-    axum::Extension(signals): axum::Extension<std::sync::Arc<crate::shares::signals::Signals>>,
-    Body(input): Body<Signal>,
-) -> ApiResult<Value> {
+async fn signal(State(store): State<CloudStore>, Body(input): Body<Signal>) -> ApiResult<Value> {
+    let relay = store.relay.clone();
     store
         .transact(move |tx| {
             let (access, id) = source::lookup(tx, &input.ticket, &input.source_id)?;
-            signals.with_share(tx, &access, &id, |session| input.action.apply(session))
+            crate::shares::read::get(tx, &access, &id)?;
+            match input.action {
+                Action::Pending { public_key } => {
+                    let owner = source::register(tx, &access, &id, &public_key)?;
+                    let grants = relay.pending(tx, &access, Kind::Share, &id, owner)?;
+                    Ok(json!(grants))
+                }
+                Action::Check { connection_id } => {
+                    Ok(json!(relay.check(tx, &connection_id, &id)?))
+                }
+                Action::End {} => {
+                    crate::shares::revoke(tx, &access, &id)?;
+                    Ok(Value::Null)
+                }
+            }
         })
         .await
         .map(Data)

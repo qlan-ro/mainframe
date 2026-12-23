@@ -104,6 +104,7 @@ it('shows who has access, changes it and stops sharing from the same dialog', as
   await user.click(await screen.findByTestId('share-stop'));
   await closed();
   expect(cloud.shares[0]!.revoked).toBe(true);
+  expect(cloud.worker.stopped).toEqual([cloud.shares[0]!.sourceId]);
   expect(screen.getByRole('button', { name: 'Share…', pressed: false })).toBeVisible();
 });
 
@@ -169,4 +170,15 @@ it('stops a share whose chat this device no longer knows, and follows a teammate
   await user.click(await screen.findByTestId('share-stop'));
   await waitFor(() => expect(screen.queryByTestId('shared-session-row-mine')).toBeNull());
   expect(screen.getByTestId('shared-session-row-theirs')).toBeVisible();
+});
+
+it('counts sharing as stopped when the worker told Cloud first', async () => {
+  const cloud = fakeCloud([makeShare({ id: 'mine', audience: 'project' })]);
+  const user = open(cloud);
+  await user.click(await screen.findByRole('button', { name: /Your session/ }));
+  await screen.findByTestId('share-stop');
+  cloud.shares[0]!.revoked = true;
+  await user.click(screen.getByTestId('share-stop'));
+  await closed();
+  expect(cloud.worker.stopped).toEqual([cloud.shares[0]!.sourceId]);
 });

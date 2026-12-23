@@ -1,6 +1,6 @@
-import { createCloudSignalsApi } from '@qlan-ro/mainframe-client-core/api/cloud-signals';
 import type { CloudShareDetail } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { Account } from '../cloud/account';
+import { KeyChanged } from '../cloud/relay-device';
 import type { SharedFrame } from '../shared-sessions';
 import { follow } from './connection';
 
@@ -22,9 +22,9 @@ export interface ShareTransport {
 
 export function shareTransport(account: Account): ShareTransport {
   return {
-    open(share, receiver) {
-      const signals = createCloudSignalsApi(account.transport, share.projectId, share.id);
-      return follow(signals, share.viewerMembershipId, receiver.frame, () => receiver.closed('lost'));
-    },
+    open: (share, receiver) =>
+      follow(account, share, receiver.frame, (error) =>
+        receiver.closed(error instanceof KeyChanged ? 'key-changed' : 'lost'),
+      ),
   };
 }

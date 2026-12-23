@@ -296,3 +296,5 @@ async fn an_unreadable_history_neither_ends_nor_offers_the_share() {
         .unwrap();
     assert_eq!(stub.actions(), ["end"]);
 }
+
+mod stop;

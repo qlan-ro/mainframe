@@ -13,7 +13,7 @@ const gone = refused(404, 'share_not_found', 'This share is unavailable.');
 export function fakeCloud(existing: Stored[] = []) {
   const shares: Stored[] = [...existing];
   const requests: CloudRequest[] = [];
-  const worker = { published: [] as string[], refusals: [] as number[], reading: 0 };
+  const worker = { published: [] as string[], stopped: [] as string[], refusals: [] as number[], reading: 0 };
   let down = false;
 
   function create({ requestId, ...input }: Stored) {
@@ -46,6 +46,11 @@ export function fakeCloud(existing: Stored[] = []) {
   };
 
   async function fetchWorker(url: string, init?: RequestInit) {
+    const view = /\/shared-views\/([^/]+)$/.exec(url)?.[1];
+    if (view && init?.method === 'DELETE') {
+      worker.stopped.push(view);
+      return Response.json({ success: true, data: true });
+    }
     if (!url.includes('/branch-sources/')) return Response.json({ success: true, data: null });
     if (init?.method !== 'POST')
       return Response.json({ success: true, data: makeFrame({ revision: `rev-${++worker.reading}` }) });
