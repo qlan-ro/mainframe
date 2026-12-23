@@ -34,6 +34,8 @@ interface Props {
   todos: Todo[];
   shared?: readonly SharedTask[];
   filtersActive?: boolean;
+  /** Some tasks did not load, so neither a count nor "Nothing here" would be true. */
+  incomplete?: boolean;
   /** Only needed when `multi` is true — resolves each card's project avatar. */
   projects?: Project[];
   multi?: boolean;
@@ -49,6 +51,7 @@ export function TaskColumn({
   todos,
   shared = [],
   filtersActive,
+  incomplete,
   projects = [],
   multi = false,
   onDrop,
@@ -88,7 +91,7 @@ export function TaskColumn({
           right-aligned (design: 12-todos.jsx:617, finding 9.15). */}
       <div className="flex shrink-0 items-center gap-[7px] px-3.5 pb-4 pt-2.5">
         <span className="text-xs font-medium text-muted-foreground">{STATUS_LABEL[status]}</span>
-        <CountBadge count={shared.length + todos.length} variant="info" />
+        {!incomplete && <CountBadge count={shared.length + todos.length} variant="info" />}
       </div>
 
       {/* Cards — 9px gap per design (12-todos.jsx:621, finding 9.14). Grid's
@@ -109,7 +112,7 @@ export function TaskColumn({
             onStartSession={onStartSession}
           />
         ))}
-        {shared.length + todos.length === 0 && (
+        {shared.length + todos.length === 0 && (dragOver || !incomplete) && (
           <div
             data-testid={`tasks-column-${status}-empty`}
             className="flex-1 flex items-center justify-center text-xs text-muted-foreground py-6 border border-dashed border-border rounded-md min-h-[72px]"

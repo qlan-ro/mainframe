@@ -97,3 +97,16 @@ it('keeps a live command visible and retries when a refresh fails', async () => 
   await act(() => vi.advanceTimersByTimeAsync(10000));
   expect(data.list).toHaveBeenCalledTimes(3);
 });
+
+it('knows nothing until the first read answers, and reads again when asked after a failure', async () => {
+  data.list.mockRejectedValueOnce(new Error('offline'));
+  const view = renderHook(useActivityEntries);
+  expect(view.result.current).toMatchObject({ known: false, loadError: null });
+  await act(async () => {});
+  expect(view.result.current).toMatchObject({ known: false, loadError: 'offline' });
+  act(() => view.result.current.retry());
+  expect(view.result.current.loadError).toBeNull();
+  await act(async () => {});
+  expect(view.result.current).toMatchObject({ known: true, loadError: null });
+  expect(data.list).toHaveBeenCalledTimes(2);
+});

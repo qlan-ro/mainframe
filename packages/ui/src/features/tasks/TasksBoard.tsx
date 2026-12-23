@@ -15,11 +15,13 @@
  * data-testid="tasks-board".
  */
 import React from 'react';
+import { LoadError } from '@/features/settings/panes/shared/LoadState';
 import { useProjects } from '@/features/sessions/use-projects';
 import { useMergedTodos, useTodosStore } from './use-todos-store';
 import { extractAllLabels, hasActiveFilters, inProjects, matchesFilters, sortTodos } from './todos-filters';
 import { SharedTaskDialog } from './shared/SharedTaskDialog';
 import { filterShared, useSharedTasks, type SharedTask } from './shared/use-shared-tasks';
+import { refreshCloud } from '../cloud/workspace';
 import { TasksLoadError } from './TasksLoadError';
 import { projectOptions } from './project-options';
 import { TasksFilterBar } from './TasksFilterBar';
@@ -64,6 +66,11 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
   }, [port, projectIds, load]);
   React.useEffect(reload, [reload]);
 
+  function retryAll() {
+    reload();
+    if (shared.failed) void refreshCloud();
+  }
+
   React.useEffect(() => {
     if (singleProjectId == null) return;
     initSync(port, singleProjectId);
@@ -78,6 +85,8 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
     sort,
   );
   const empty = todos.length === 0 && !shared.tasks.some((t) => inProjects(t.projectId, filters));
+
+  const nothingLoaded = error !== null && empty;
 
   function handleEdit(todo: Todo) {
     openEdit({ projectId: todo.project_id, todoId: todo.id });
@@ -117,7 +126,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
       >
         {singleProjectId != null && <GitHubSyncControl />}
       </TasksFilterBar>
-      <TasksLoadError own={error !== null} shared={shared.failed} retry={reload} />
+      {!nothingLoaded && <TasksLoadError own={error !== null} shared={shared.failed} retry={reload} />}
 
       {/* Body — only blank to the loading state on the first load (no todos
           yet for ANY project in scope); a refetch (e.g. reopening the modal)
@@ -129,12 +138,17 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
         >
           Loading tasks…
         </div>
+      ) : nothingLoaded ? (
+        <div className="flex flex-1 items-center justify-center">
+          <LoadError message="Couldn’t load tasks." onRetry={retryAll} testId="tasks-board-retry" />
+        </div>
       ) : (
         <TaskBoardView
           port={port}
           todos={filtered}
           shared={filterShared(shared.tasks, filters)}
           filtersActive={hasActiveFilters(filters)}
+          incomplete={error !== null || shared.failed}
           projects={projects}
           multi={options.length > 1 && filters.projects.length !== 1}
           onEdit={handleEdit}

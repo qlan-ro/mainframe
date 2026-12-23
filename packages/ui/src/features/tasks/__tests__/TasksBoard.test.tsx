@@ -121,6 +121,26 @@ describe('TasksBoard — loading', () => {
   });
 });
 
+describe('TasksBoard — tasks that did not load', () => {
+  it('shows the error in place of the columns when nothing loaded', async () => {
+    mockError = 'offline';
+    renderBoard(['proj-1']);
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
+    expect(screen.queryByText('Nothing here')).toBeNull();
+    mockLoad.mockClear();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(mockLoad).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1');
+  });
+
+  it('gives no counts and calls no column empty when only some loaded', () => {
+    mockError = 'offline';
+    mockTodos = [TODO_A];
+    renderBoard(['proj-1', 'proj-2']);
+    expect(screen.getByTestId('tasks-card-1')).toBeVisible();
+    expect(screen.getByTestId('tasks-column-done')).toHaveTextContent(/^Done$/);
+  });
+});
+
 describe('TasksBoard — project scope', () => {
   it('one filtered project shows the GitHub control and no card avatars', () => {
     mockTodos = [TODO_A, TODO_B];
