@@ -102,7 +102,9 @@ import Testing
             #expect(try await rig.answer(id) == .notRunning)
         }
         #expect(!rig.sign.isShown)
-        rig.apps.opened = shop
+        rig.apps.opened = MacApp(
+            name: shop.name, bundleId: shop.bundleId, path: shop.path, signer: shop.signer, codeHash: Data([3]),
+            fileHash: shop.codeHash, process: shop.process)
         _ = try await rig.grant()
     }
 

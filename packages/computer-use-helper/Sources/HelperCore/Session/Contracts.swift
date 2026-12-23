@@ -64,8 +64,10 @@ public struct MacApp: Equatable, Sendable {
     public let path: String
     /// `nil` when nobody macOS knows signed it.
     public let signer: String?
-    /// Of the code that was signed, so another build is another app.
+    /// Of the code that was signed, so another build is another app. Of the running slice once it runs.
     public let codeHash: Data?
+    /// Of the app's file, which can hold several slices: it stays the same whichever of them runs.
+    public let fileHash: Data?
     /// Who signed it, in a form that stays the same in the next version of the app. The code's own
     /// hash when no team did, and `nil` for an app without a signature.
     public let identity: String?
@@ -73,14 +75,15 @@ public struct MacApp: Equatable, Sendable {
     public let process: ProcessName?
 
     public init(
-        name: String, bundleId: String, path: String, signer: String?, codeHash: Data?, identity: String? = nil,
-        isBrowser: Bool = false, process: ProcessName?
+        name: String, bundleId: String, path: String, signer: String?, codeHash: Data?, fileHash: Data? = nil,
+        identity: String? = nil, isBrowser: Bool = false, process: ProcessName?
     ) {
         self.name = name
         self.bundleId = bundleId
         self.path = path
         self.signer = signer
         self.codeHash = codeHash
+        self.fileHash = fileHash ?? codeHash
         self.identity = identity
         self.isBrowser = isBrowser
         self.process = process

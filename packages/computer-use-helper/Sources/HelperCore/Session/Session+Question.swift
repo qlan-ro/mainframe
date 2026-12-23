@@ -171,6 +171,8 @@ extension Session {
 
 extension MacApp {
     func isSameCode(as other: MacApp) -> Bool {
-        bundleId == other.bundleId && path == other.path && codeHash == other.codeHash
+        // Without a hash of its own, a running app doesn't match its file.
+        bundleId == other.bundleId && path == other.path && fileHash == other.fileHash
+            && (codeHash == nil) == (other.codeHash == nil)
     }
 }

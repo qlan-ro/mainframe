@@ -1,8 +1,7 @@
-import CoreGraphics
-import Foundation
-import HelperCore
+import AppKit
 import Testing
 
+@testable import HelperCore
 @testable import HelperMac
 
 struct SystemTests {
@@ -122,6 +121,19 @@ struct SystemTests {
         let first = try #require(try identity("1"))
         #expect(first.hasPrefix("code:"))
         #expect(try identity("2") != first)
+    }
+
+    @Test func aRunningAppIsTheOneInItsFileWhicheverSliceRuns() throws {
+        let finder = try #require(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first)
+        let url = try #require(finder.bundleURL)
+        let process = ProcessName(pid: finder.processIdentifier, startedAt: 0)
+        guard case .app(let closed) = MacApps.describe(url, process: nil, webApps: []),
+            case .app(let running) = MacApps.describe(url, process: process, webApps: [])
+        else {
+            Issue.record("Finder can be asked for")
+            return
+        }
+        #expect(running.isSameCode(as: closed))
     }
 
     @Test func aProcessIsNamedByItsStartToo() throws {

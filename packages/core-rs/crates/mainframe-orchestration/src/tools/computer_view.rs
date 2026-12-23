@@ -143,7 +143,7 @@ pub(super) fn report(acted: &Acted) -> String {
     if acted
         .outcomes
         .iter()
-        .any(|o| o.status == OutcomeStatus::Unknown)
+        .any(|o| o.status == OutcomeStatus::Unknown && o.reason != Some(Reason::NothingChanged))
     {
         text.push_str(
             "An unknown action may or may not have happened. Check the view before you decide what \
@@ -199,7 +199,9 @@ const fn advice(reason: Reason) -> Option<&'static str> {
         Reason::SavePanel => {
             "A save panel is open, and only the person can choose where to save. Ask them to."
         }
-        Reason::NothingChanged => "It was tried and had no visible effect.",
+        Reason::NothingChanged => {
+            "It was tried and had no visible effect. Don't just repeat it. The actions after it didn't happen. If the view already shows what it was for, such as 0 after Clear, send those now."
+        }
         Reason::AppHidden => "The person has to show the app's window first. Ask them to.",
         Reason::PersonTookOver => {
             "The person is using the app. Wait a few seconds, then look again."

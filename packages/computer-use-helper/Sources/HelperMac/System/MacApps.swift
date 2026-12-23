@@ -107,7 +107,8 @@ public final class MacApps: Apps {
     nonisolated static func describe(_ url: URL, process: ProcessName?, webApps: Set<String>) -> Found {
         let path = url.resolvingSymlinksInPath().path
         guard let bundle = Bundle(path: path), let bundleId = bundle.bundleIdentifier else { return .notFound }
-        let code = process.map { CodeIdentity(pid: $0.pid) } ?? CodeIdentity(path: path)
+        let file = CodeIdentity(path: path)
+        let code = process.map { CodeIdentity(pid: $0.pid) } ?? file
         let claimed = code.bundleIds.union([bundleId]).union(surroundingIds(of: url, bundleId))
         let kind = AppKind(bundle, webApps: webApps)
         if claimed.contains(where: Blocked.contains) || kind.isBlocked || isPartOfMacOS(path) { return .blocked }
@@ -119,8 +120,8 @@ public final class MacApps: Apps {
         return .app(
             MacApp(
                 name: name ?? url.deletingPathExtension().lastPathComponent, bundleId: bundleId, path: path,
-                signer: code.signer, codeHash: code.codeHash, identity: code.identity, isBrowser: kind.isBrowser,
-                process: process))
+                signer: code.signer, codeHash: code.codeHash, fileHash: file.codeHash, identity: code.identity,
+                isBrowser: kind.isBrowser, process: process))
     }
 
     /// The Dock, the installer and everything else that acts for macOS itself. Finder is an app for people.

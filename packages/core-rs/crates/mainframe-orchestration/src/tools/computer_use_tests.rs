@@ -116,6 +116,34 @@ async fn an_act_shows_what_changed_after_actions_that_failed_too() {
 }
 
 #[tokio::test]
+async fn an_action_that_changed_nothing_doesnt_end_the_task() {
+    let c = Computer::start().await;
+    c.approve("seeAndControl").await;
+    let look = c.look().await;
+    c.helper.script(|message| match message {
+        ToHelper::Act { id, .. } => {
+            let outcome = |status, reason| Outcome { status, reason };
+            Some(FromHelper::Acted {
+                id: *id,
+                outcomes: vec![
+                    outcome(OutcomeStatus::Unknown, Some(Reason::NothingChanged)),
+                    outcome(OutcomeStatus::Cancelled, None),
+                ],
+                observation: Some(window("v1")),
+                no_view: None,
+            })
+        }
+        other => agreeable(other),
+    });
+    let press = json!({ "kind": "press", "element": "e1" });
+    let args = json!({ "observationId": look, "actions": [press, press] });
+    let acted = c.call("chat", "computer_act", args).await;
+    let text = first_text(&acted);
+    assert!(text.contains("If the view already shows what it was for"));
+    assert!(!text.contains("may or may not have happened"), "{text}");
+}
+
+#[tokio::test]
 async fn a_long_list_stays_within_the_result_budget_and_says_so() {
     let c = Computer::start().await;
     c.approve("seeOnly").await;
