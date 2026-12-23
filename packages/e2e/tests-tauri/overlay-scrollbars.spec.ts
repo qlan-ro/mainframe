@@ -7,9 +7,11 @@
  */
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
-import { daemonFetch } from '../fixtures/daemon.js';
+import { seedChat } from '../helpers/tauri/chats.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { createTauriChat, createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
+import { openChats, openView } from '../helpers/tauri/navigation.js';
 
 const thumb = (page: Page): Locator => page.locator('.mf-scrollbar[data-axis="y"][data-visible]:not([hidden])');
 
@@ -39,7 +41,7 @@ test.describe('§overlay-scrollbars', () => {
 
   test('a scrolling pane keeps its full width, shows a thumb under the pointer and scrolls by dragging it', async () => {
     const { page } = app;
-    await page.getByTestId('shell-rail-settings').click();
+    await openView(page, 'settings');
     const pane = page.getByTestId('settings-pane-general');
     await pane.waitFor({ timeout: 10_000 });
     const area = await scroller(pane);
@@ -63,7 +65,7 @@ test.describe('§overlay-scrollbars', () => {
 
   test('dragging the thumb of a dialog keeps the dialog open', async () => {
     const { page } = app;
-    await page.getByTestId('shell-rail-tasks').click();
+    await openView(page, 'tasks');
     await page.getByTestId('tasks-sidebar-new').click();
     const title = page.getByTestId('tasks-edit-title');
     await title.hover();
@@ -81,23 +83,17 @@ test.describe('§overlay-scrollbars', () => {
 
   test('the sidebar shows a thumb on its resize edge; the thumb scrolls and the edge still resizes', async () => {
     const { page } = app;
-    for (let i = 0; i < 20; i++) {
-      const res = await daemonFetch('/api/chats', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId: project.projectId, adapterId: 'mock-cli', permissionMode: 'default' }),
-      });
-      expect(res.ok).toBe(true);
-    }
+    for (let i = 0; i < 20; i++) await seedChat(project.projectId);
     await page.reload();
     await waitConnected(page);
-    await page.getByTestId('shell-rail-chats').click();
+    await openChats(page);
+    await unfoldProject(page, project.projectId);
     const row = page.getByTestId('sessions-row').nth(3);
     await row.hover();
     await expect(thumb(page)).toHaveCount(1);
 
     const area = await scroller(row);
-    const sidebar = page.locator('[data-slot="sidebar"]');
+    const sidebar = page.locator('[data-slot="sidebar"][data-side="left"]');
     const width = async (): Promise<number> => (await sidebar.boundingBox())!.width;
     const startWidth = await width();
     const box = (await thumb(page).boundingBox())!;

@@ -198,8 +198,8 @@ test.describe('§spotlight', () => {
     await expect(page.getByTestId('show-sidebar-button')).toBeVisible({ timeout: 5_000 });
     await expect(page.locator('[data-slot="sidebar"]')).toHaveAttribute('data-state', 'collapsed');
 
-    // Restore sidebar visibility for the remaining tests in this describe.
-    await openPalette(page);
+    // Its search button went with the sidebar, so the shortcut is the way back in.
+    await page.keyboard.press('ControlOrMeta+k');
     await page.getByTestId('search-palette-input').fill('>sidebar');
     await page.getByTestId('search-palette-command-row-sidebar').click();
     await expect(page.getByTestId('show-sidebar-button')).toHaveCount(0, { timeout: 5_000 });

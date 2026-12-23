@@ -135,3 +135,8 @@ it('leaves room for the parked project name above the list’s fade', async () =
   );
   rect.mockRestore();
 });
+
+it('keeps the list as tall as its rows, so a parked project name never leaves the top', async () => {
+  await show({ chats: { alpha: WEB } });
+  expect(document.querySelector('[data-virtuoso-scroller]')).toHaveClass('shrink-0');
+});

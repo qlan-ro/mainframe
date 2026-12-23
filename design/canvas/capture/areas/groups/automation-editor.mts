@@ -1,3 +1,4 @@
+import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
 import { parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 
@@ -8,7 +9,7 @@ const add = 'recipe-root-add';
 
 async function seed({ page }: CaptureContext) {
   await seedWorkbench(page);
-  await page.getByTestId('shell-rail-automations').click();
+  await openView(page, 'automations');
   await click(page, 'sidebar-new');
   await page.getByTestId('automations-editor-name').fill('Review new releases');
 }

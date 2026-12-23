@@ -487,6 +487,7 @@ const CHECKED = {
   'packages/e2e/helpers/tauri/raw-ws-client.ts': ['assertOwnDaemon();'],
   'packages/e2e/helpers/tauri/ws-control.ts': ['assertOwnDaemon();'],
   'packages/e2e/helpers/tauri/windowed-history.ts': ['assertOwnDaemon();'],
+  'packages/e2e/tests-tauri/sessions-list.spec.ts': ['assertOwnDaemon();'],
   'design/canvas/capture/areas/sidebar.mts': ['assertOwnDaemon();'],
 };
 /** Requests of the page itself, to a server of the test's own or to a URL of the page. */

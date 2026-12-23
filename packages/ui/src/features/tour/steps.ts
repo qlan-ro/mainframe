@@ -7,17 +7,11 @@
  * target isn't on screen, and the label counts what survives. A step the tour
  * can't point at is never counted, which is what kept the old 4-step tour
  * saying "Step 1 of 4" and then jumping to "Step 4 of 4".
- *
- * `also` marks secondary locations for the same affordance. They get a ring but
- * no scrim cut-out: the scrim IS the primary spotlight's box-shadow, so a second
- * one would paint over the first hole.
  */
 
 export interface TourStep {
   /** `data-tut` value of the element the spotlight rings. */
   target: string;
-  /** Further `data-tut` values to ring without cutting the scrim. */
-  also?: readonly string[];
   side: 'left' | 'right' | 'above' | 'below';
   title: string;
   body: string;
@@ -32,17 +26,15 @@ const TOUR_STEPS: readonly TourStep[] = [
   },
   {
     target: 'new-session',
-    also: ['new-session-tab'],
     side: 'right',
     title: 'Start a session',
-    body: 'Two ways in, both the same: this New session row, or the + on the tab strip. Each session gets its own conversation and worktree.',
+    body: 'Opens an empty chat. Choose a project, send your first message, and the session joins that project in the list.',
   },
   {
     target: 'sessions-list',
-    also: ['session-tabs'],
     side: 'right',
-    title: 'Sessions and their tabs',
-    body: 'Every session lives in this list and opens as a tab up top. Right-click either one to pin it — or to open a second session beside the first, in the workspace.',
+    title: 'Projects and their sessions',
+    body: 'A project opens its own page and folds out to its sessions. Right-click a session to pin it, or to open it beside the current one in the workspace.',
   },
   {
     target: 'session-rail',
@@ -66,19 +58,19 @@ const TOUR_STEPS: readonly TourStep[] = [
     target: 'kanban',
     side: 'right',
     title: 'Tasks',
-    body: 'Open the Tasks list: the project’s todos — what’s open, in progress and done — with the full board one click away.',
+    body: 'Every project’s tasks in one list: what’s open, in progress and done, with the full board one click away.',
   },
   {
     target: 'automations',
-    side: 'right',
+    side: 'below',
     title: 'Automations',
-    body: 'The Automations list: agent runs that fire on their own. Build an automation once, then put it on a schedule.',
+    body: 'Agent runs that fire on their own. This menu opens the list: build an automation once, then put it on a schedule.',
   },
   {
     target: 'daemon',
     side: 'above',
-    title: 'Which machine you’re on',
-    body: 'Sessions run on a daemon, and this is the one you’re pointed at. Add a remote here to drive another machine’s sessions — or pair your phone with this one.',
+    title: 'Account and workers',
+    body: 'Sessions run on a worker: this computer, or another machine you add. Open your account here to add a worker or choose which one you see.',
   },
 ];
 

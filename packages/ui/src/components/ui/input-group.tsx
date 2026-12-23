@@ -57,6 +57,8 @@ function InputGroupAddon({
       data-align={align}
       className={cn(inputGroupAddonVariants({ align }), className)}
       onClick={(e) => {
+        // A click in a menu opened from here bubbles through React, not the DOM.
+        if (!e.currentTarget.contains(e.target as Node)) return;
         if ((e.target as HTMLElement).closest('button, a, input, textarea, [role=button], [contenteditable=true]')) {
           return;
         }

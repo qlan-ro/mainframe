@@ -108,6 +108,7 @@ export async function createCaptureChat(
 ): Promise<string> {
   const id = await createTauriChat(page, projectId, permissionMode);
   await page.locator(`[data-chat-column][data-conversation="${id}"]`).getByTestId('chat-composer-input').waitFor();
+  await page.mouse.move(1, 1);
   const stableId = createHash('sha256')
     .update(JSON.stringify([projectId, key, fixture().aliases.size]))
     .digest('hex');
@@ -156,11 +157,11 @@ export async function parkPointer(page: Page): Promise<void> {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
 }
 
-/** Opens a session from the sidebar and keeps its tab, so the next one opens beside it. */
-export async function openTab(page: Page, chatId: string): Promise<void> {
+/** Opens a session from the sidebar. */
+export async function openSession(page: Page, chatId: string): Promise<void> {
   await page.locator(`[data-testid="sessions-row"][data-chat-id="${chatId}"]`).click();
-  await page.getByTestId(`session-tab-${chatId}`).dblclick();
-  await page.getByTestId('chat-composer-input').first().waitFor();
+  await page.mouse.move(1, 1);
+  await page.locator(`[data-chat-column][data-conversation="${chatId}"]`).getByTestId('chat-composer-input').waitFor();
 }
 
 /** Closes whatever menu, popover or dialog the previous state left open. */

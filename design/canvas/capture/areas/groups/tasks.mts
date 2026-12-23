@@ -1,12 +1,12 @@
+import { openView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
 import { escape, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 type Page = CaptureContext['page'];
 const click = (p: Page, id: string) => p.getByTestId('tasks-' + id).click();
 
 async function open({ page }: CaptureContext) {
-  const { atlas } = await seedWorkbench(page);
-  await page.getByTestId('sessions-scope-avatar-' + atlas).click({ modifiers: ['Alt'] });
-  await page.getByTestId('shell-rail-tasks').click();
+  await seedWorkbench(page);
+  await openView(page, 'tasks');
   await page.getByTestId('tasks-board').waitFor();
 }
 async function create(page: Page, title: string) {
@@ -41,6 +41,7 @@ const details = [
   ),
   shot('label-autocomplete', 'Complete a label', async (p) => {
     await p.keyboard.press('Escape');
+    await p.locator('[data-testid="tasks-edit-status"]:focus').waitFor();
     await p.getByTestId('tasks-label-input').fill('auth');
   }),
   shot('dependency-picker', 'Choose a dependency', async (p) => {

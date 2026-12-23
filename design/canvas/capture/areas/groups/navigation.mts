@@ -1,4 +1,5 @@
-import { openTab, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
+import { openChats, openView, type SidebarView } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
+import { openSession, parkPointer, seedWorkbench, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 
 export function addFlow(
@@ -30,7 +31,7 @@ export function addSettingsFlow(area: CaptureArea) {
     'Settings navigation',
     async ({ page }) => {
       await seedWorkbench(page);
-      await page.getByTestId('shell-rail-settings').click();
+      await openView(page, 'settings');
     },
     panes.map((p) => ({
       id: p.replaceAll('-', ''),
@@ -46,19 +47,46 @@ export function addSettingsFlow(area: CaptureArea) {
 
 export function addShellFlow(area: CaptureArea) {
   const links: Record<string, string> = {
-    '[data-testid=shell-rail-chats]': 'chatB',
-    '[data-testid=shell-rail-tasks]': 'tasks',
-    '[data-testid=shell-rail-automations]': 'automations',
-    '[data-testid=shell-rail-settings]': 'settings',
+    '[data-testid=sidebar-back]': 'chatB',
+    '[data-testid=sidebar-action-tasks]': 'tasks',
+    '[data-testid=title-bar-more]': 'more',
+    '[data-testid=title-bar-more-automations]': 'automations',
+    '[data-testid=sidebar-settings]': 'settings',
   };
-  const states: CaptureState[] = ['chatA', 'chatB', 'tasks', 'automations', 'settings'].map((id) => ({
+  const chat = (id: string): CaptureState => ({
     id,
     links,
     setup: async ({ page, vars }) => {
-      await page.getByTestId(vars[id] ? 'session-tab-' + vars[id] : 'shell-rail-' + id).click();
+      await openChats(page);
+      await openSession(page, vars[id]!);
       await parkPointer(page);
     },
-  }));
+  });
+  const view = (id: SidebarView, open: (page: CaptureContext['page']) => Promise<void>): CaptureState => ({
+    id,
+    links,
+    setup: async ({ page }) => {
+      await open(page);
+      await parkPointer(page);
+    },
+  });
+  const more: CaptureState = {
+    id: 'more',
+    links,
+    setup: async ({ page }) => {
+      await openChats(page);
+      await page.getByTestId('title-bar-more').click();
+      await page.getByTestId('title-bar-more-automations').waitFor();
+    },
+  };
+  const states = [
+    chat('chatA'),
+    chat('chatB'),
+    view('tasks', (page) => openView(page, 'tasks')),
+    more,
+    view('automations', (page) => page.getByTestId('title-bar-more-automations').click()),
+    view('settings', (page) => openView(page, 'settings')),
+  ];
   addFlow(
     area,
     'Shell-Flow',
@@ -69,9 +97,8 @@ export function addShellFlow(area: CaptureArea) {
         ['chatA', chats.at(-1)!],
         ['chatB', chats.at(-2)!],
       ] as const) {
-        await openTab(page, id);
         vars[name] = id;
-        links['[data-testid="session-tab-' + id + '"], [data-testid=sessions-row][data-chat-id="' + id + '"]'] = name;
+        links['[data-testid=sessions-row][data-chat-id="' + id + '"]'] = name;
       }
     },
     states,

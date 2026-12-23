@@ -5,7 +5,7 @@
  * All tests run in E2E_MODE=mock against the recordings in fixtures/recordings/.
  *
  * Testid reference:
- *   chat-thread-running          — present while AI is working; absent/hidden when idle
+ *   chat-turn-progress           — present while AI is working; absent/hidden when idle
  *   chat-user-message            — user turn bubble
  *   chat-assistant-message       — assistant reply bubble
  *   [data-tool="Bash"]           — a Bash step, inside its turn's work row
@@ -30,7 +30,7 @@ import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
-import { openWork, toolRow } from '../helpers/tauri/transcript.js';
+import { openRow, openWork, toolRow } from '../helpers/tauri/transcript.js';
 
 // ─── §5 Messaging ─────────────────────────────────────────────────────────────
 
@@ -68,7 +68,10 @@ test.describe('§messaging', () => {
     await waitForIdle(page, 90_000);
     // Recording: the AI calls Bash("ls -la").
     await openWork(page);
-    await expect(toolRow(page, 'Bash').first()).toContainText('ls -la');
+    const row = toolRow(page, 'Bash').first();
+    await expect(row).toContainText('List files in the project directory');
+    await openRow(row);
+    await expect(row.getByTestId('chat-bash-output')).toContainText('ls -la');
   });
 });
 
@@ -100,7 +103,7 @@ test.describe('§permissions interactive', () => {
     const { page } = app;
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
     await waitForIdle(page, 60_000);
-    await expect(page.locator('[data-testid="chat-thread-running"]')).toBeHidden();
+    await expect(page.getByTestId('chat-turn-progress')).toHaveCount(0);
   });
 
   test('Allow Once permits the tool; next identical request shows the gate again', async () => {

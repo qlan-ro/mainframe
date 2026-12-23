@@ -238,7 +238,6 @@ function UnlistedTask({ tab, chatId }: ChatTabBodyProps) {
           toolCallId={tab.id}
           outcome="done"
           fullTranscript
-          bare
         />
       </div>
     </>

@@ -11,9 +11,9 @@
  *   sessions-row                  — each session row (data-chat-id attr)
  *   sidebar-action-new-thread     — the sidebar header's "New session" row (the shell
  *                                   redesign retired the standalone sessions-new-button pill)
- *   sessions-more-button          — ⋯ overflow menu trigger
- *   sessions-more-archived        — dropdown item: Archived sessions
- *   sessions-more-import          — dropdown item: Import external sessions
+ *   sidebar-view                  — the View menu's trigger, on the Projects line
+ *   sessions-more-archived        — View menu row: Archived sessions
+ *   sessions-more-import          — View menu row: Import external sessions
  *   sessions-row-action-pin/-tags/-archive — hover actions, mounted on row hover
  *                                   (SessionRowHoverActions.tsx). There is no
  *                                   `sessions-row-action-rename`: Rename is
@@ -31,7 +31,6 @@
  *   import-session-btn            — Import button on each external-session row
  *   sessions-welcome / welcome-project — the projectless draft's welcome screen and
  *                                   its project picker (see the note below)
- *   shell-rail-daemon             — nav rail daemon status (used for readiness waits)
  *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Keep worktree" button
  *   sessions-archive-delete-worktree — ArchiveWorktreeDialog "Delete worktree" button
  *   sessions-import-load-more     — ImportSessionList paging sentinel (IntersectionObserver),
@@ -59,6 +58,7 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { closeMenus, waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
+import { openViewMenu, unfoldProject } from '../helpers/tauri/projects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 
@@ -107,7 +107,7 @@ function uuidForIndex(n: number): string {
  *
  * With no project filter active `ImportSessionsDialog` always renders the project
  * picker first, so the pick is unconditional. The two waits before it are the
- * layers that otherwise eat these clicks: a ⋯ menu still mounted through its exit
+ * layers that otherwise eat these clicks: a View menu still mounted through its exit
  * animation swallows the trigger click that reopens it, and a dialog's overlay
  * outlives its content's unmount, so a dialog reopened under the previous one's
  * fading scrim has every click inside it intercepted.
@@ -147,35 +147,19 @@ test.describe('§45 Sessions panel', () => {
     await closeTauriApp(app);
   });
 
-  // SP1: new-session button behaviour.
-  //
-  // The anchored "NEW SESSION IN…" popover is gone: the "+" is ONE CLICK, and
-  // its WELCOME SCREEN owns the project choice (`welcome-project` →
-  // `welcome-project-<id>`) whenever neither an active filter pill nor the
-  // session active at click time resolves one. Here `beforeAll` seeds and
-  // selects a chat in `project`, so that session IS the signal: the resolver
-  // inherits its project directly, and the draft row + composer are live
-  // immediately — no choose-project dead-end. The D3 invariant this test
-  // really guards still holds regardless: no chat and no new `sessions-row`
-  // exists until the first send.
-  test("SP1: new-session button inherits the active session's project (no filter pill)", async () => {
+  // SP1: nothing is created until the first send.
+  test('SP1: New session asks for a project and creates nothing', async () => {
     const { page } = app;
-    const sidebar = sessionsSidebar(page);
-    const rowsBefore = await page.getByTestId('sessions-row').count();
+    const rows = page.getByTestId('sessions-row');
+    const rowsBefore = await rows.count();
+    await sessionsSidebar(page).newButton().click();
 
-    await sidebar.newButton().click();
-
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('welcome-project')).toContainText(path.basename(project.projectPath), {
-      timeout: 10_000,
-    });
-    // The resolved project makes the composer and the draft row live right away.
-    await expect(page.getByTestId('chat-composer-input')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
-
-    // Still no new session: the chat itself is created on first send only.
-    const rowsAfter = await page.getByTestId('sessions-row').count();
-    expect(rowsAfter).toBe(rowsBefore);
+    await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
+    await page.getByTestId('welcome-project').click();
+    await page.getByTestId(`welcome-project-${project.projectId}`).click();
+    await expect(page.getByTestId('chat-composer-input')).toBeVisible();
+    await expect(page.getByTestId('sessions-draft-row')).toBeVisible();
+    await expect(rows).toHaveCount(rowsBefore);
   });
 
   // SP6: rename a session.
@@ -229,7 +213,7 @@ test.describe('§45 Sessions panel', () => {
     await page.reload();
     await waitConnected(page);
 
-    // Open archived sessions via the ⋯ more menu.
+    // Open archived sessions via the View menu.
     await sidebar.openArchived();
 
     const archivedDialog = page.getByTestId('sessions-archived-dialog');
@@ -353,6 +337,7 @@ test.describe('§35 External session import', () => {
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
+    await unfoldProject(app.page, project.projectId);
 
     // Session ids must be UUID-shaped: the daemon's scanner (external-session-paths.ts
     // isUuidJsonl, matching real Claude CLI session file naming) filters out any <uuid>.jsonl
@@ -392,14 +377,10 @@ test.describe('§35 External session import', () => {
 
   test('import button is enabled when external sessions exist', async () => {
     const { page } = app;
-    const sidebar = sessionsSidebar(page);
-    // The more button must be visible and enabled first.
-    await expect(page.getByTestId('sessions-more-button')).toBeVisible({ timeout: 10_000 });
-    // Open the more menu to verify the import item is not disabled.
-    await sidebar.openMore();
+    await openViewMenu(page);
     const importItem = page.getByTestId('sessions-more-import');
     await expect(importItem).toBeVisible({ timeout: 5_000 });
-    await expect(importItem).not.toHaveAttribute('data-disabled', 'true');
+    await expect(importItem).toBeEnabled();
     await closeMenus(page);
   });
 
@@ -424,7 +405,7 @@ test.describe('§35 External session import', () => {
     const items = page.getByTestId('external-session-item');
     await expect(items.first()).toBeVisible({ timeout: 10_000 });
 
-    const rowsBefore = await page.getByTestId('sessions-row').count();
+    await expect(page.getByTestId('sessions-row')).toHaveCount(0);
 
     await items.first().getByTestId('import-session-btn').click();
 
@@ -432,7 +413,7 @@ test.describe('§35 External session import', () => {
     await expect(page.getByTestId('sessions-import-dialog')).toHaveCount(0, { timeout: 10_000 });
 
     // Sessions list gains one row.
-    await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore + 1, { timeout: 10_000 });
+    await expect(page.getByTestId('sessions-row')).toHaveCount(1, { timeout: 10_000 });
   });
 
   test('imported session has a title', async () => {

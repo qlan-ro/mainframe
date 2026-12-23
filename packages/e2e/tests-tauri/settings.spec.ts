@@ -1,15 +1,9 @@
 /**
- * §settings — the Settings rail view (5 panes: General/Providers/Notifications/Remote Access/About).
+ * §settings — the Settings view of the sidebar and its panes.
  *
  * Spec: docs/plans/2026-07-03-tauri-e2e-test-plan.md #26 (Cluster D).
  * UI-only for chrome/general/notifications/providers/about/remote-access (no agent turn). The
  * tuning-inheritance scenario needs one mock-cli chat (skips gracefully if the adapter is absent).
- *
- * D2 update: Settings is a rail view now, not a dialog — `shell-rail-settings` sets
- * `sidebarView` to 'settings' (SidebarInset renders `SettingsSurface`; the sidebar renders
- * `SettingsSidebar`'s category rows); there is no overlay, no `settings-dialog-close` button,
- * and Esc does not close anything. "Closing" settings now just means picking another rail view
- * (`shell-rail-chats`).
  *
  * Source: packages/ui/src/features/settings/{SettingsSurface,SettingsSidebar,SettingsContent,
  * settings-tabs}, panes/general/{GeneralPane,AppearanceControls}, panes/notifications/NotificationsPane,
@@ -18,12 +12,8 @@
  * QuickTunnelSection,NamedTunnelSection,DevicesSection,PairingSection}.
  *
  * Testid reference (verified against source):
- *   shell-rail-settings                  — layout/NavRail.tsx view button, same selected/
- *                                           aria-pressed treatment as Chats/Tasks/Automations/
- *                                           Setup Advisor (the sidebar header's own
- *                                           `sidebar-settings` row is gone with the redesign —
- *                                           Settings lives on the nav rail now)
- *   settings-surface                     — the body root (was `settings-dialog`)
+ *   sidebar-settings                     — the sidebar footer's button
+ *   settings-surface                     — the body root
  *   settings-nav-<tab>                   — tab ids: general/providers/notifications/remote-access/about
  *                                           (no `settings-nav-keybindings` — S4 dropped the pane)
  *   settings-nav-provider-<adapterId>    — SettingsSidebar ProviderSubItems (providers tab only)
@@ -74,7 +64,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { closeMenus, waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
+import { waitConnected } from '../helpers/tauri/wait.js';
 import { daemonFetch } from '../fixtures/daemon.js';
+import { openChats, openView } from '../helpers/tauri/navigation.js';
 
 type SettingsTab = 'general' | 'providers' | 'keybindings' | 'notifications' | 'remote-access' | 'about';
 
@@ -84,15 +76,14 @@ async function providerSetting(adapterId: string, key: string): Promise<unknown>
   return body.data?.[adapterId]?.[key];
 }
 
-/** Shows the Settings rail view via the deterministic rail-button path (⌘, covered separately). */
+/** Shows Settings from the sidebar's footer (⌘, covered separately). */
 async function openSettings(page: Page): Promise<void> {
   await waitForDialogScrimsGone(page);
-  await page.getByTestId('shell-rail-settings').click();
+  await openView(page, 'settings');
   await page.getByTestId('settings-surface').waitFor({ timeout: 10_000 });
 }
 
-/** Leaves Settings for Chats — a rail view has no "close", just another pick. Each
- *  test starts the next one clean by returning to the rail's default view. */
+/** Leaves Settings for the projects, so the next test starts clean. */
 async function closeSettings(page: Page): Promise<void> {
   if (
     await page
@@ -100,14 +91,12 @@ async function closeSettings(page: Page): Promise<void> {
       .isVisible()
       .catch(() => false)
   ) {
-    await page.getByTestId('shell-rail-chats').click();
+    await openChats(page);
     await expect(page.getByTestId('settings-surface')).toHaveCount(0, { timeout: 5_000 });
   }
 }
 
-/** Shows Settings and navigates to a tab. The rail view keeps whichever tab was last
- *  picked (the settings store's `activeTab` outlives the view), so General is clicked
- *  too — a previous test that ended on About would otherwise leave the pane missing. */
+/** Shows Settings on a tab. The view keeps the tab picked last, so General is clicked too. */
 async function openTab(page: Page, tab: SettingsTab): Promise<void> {
   await openSettings(page);
   await page.getByTestId(`settings-nav-${tab}`).click();
@@ -136,7 +125,7 @@ test.describe('§settings', () => {
 
   // ─── Chrome: show/leave, tab nav ──────────────────────────────────────────────
 
-  test('shell-rail-settings shows the surface; picking Chats leaves it', async () => {
+  test('the footer button shows the surface; All projects leaves it', async () => {
     const { page } = app;
     await openSettings(page);
     await expect(page.getByTestId('settings-surface')).toBeVisible();
@@ -190,7 +179,7 @@ test.describe('§settings', () => {
     await closeSettings(page);
     // Full reload proves localStorage persistence, not just in-memory zustand state.
     await page.reload();
-    await page.getByTestId('shell-rail-settings').waitFor({ timeout: 20_000 });
+    await waitConnected(page);
 
     await expect(page.locator('html')).toHaveClass(/dark/);
 
