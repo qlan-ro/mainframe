@@ -23,9 +23,7 @@ const MAX_ID: usize = 64;
 pub fn credential_signer_check(app: AppHandle, worker_id: String) -> Result<(), Failure> {
     supported()?;
     let worker = workers::find(&app, &worker_id)?;
-    app.state::<Desk>()
-        .connect(worker.daemon.as_ref())
-        .map(|_| ())
+    app.state::<Desk>().connect(&worker).map(|_| ())
 }
 
 #[tauri::command(async)]
@@ -39,11 +37,8 @@ pub fn credential_request_open(
         return Err(Failure::NotShowable);
     }
     let worker = workers::find(&app, &worker_id)?;
-    let this_mac = (worker_id != workers::LOCAL)
-        .then(workers::local_worker_id)
-        .flatten();
     let desk = app.state::<Desk>();
-    match desk.open(worker, &request_id, this_mac.as_deref()) {
+    match desk.open(worker, &request_id) {
         Ok(Shown::Already) => window::focus(&app),
         Ok(Shown::Now) => window::show(&app).inspect_err(|_| drop(desk.close())),
         Err(Failure::AlreadyOpen) => {

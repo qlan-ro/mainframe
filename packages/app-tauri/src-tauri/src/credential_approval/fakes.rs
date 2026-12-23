@@ -11,6 +11,7 @@ use super::canonical::approval_bytes;
 use super::daemon::{Approval, Daemon};
 use super::failure::Failure;
 use super::keys::{key_id, KeyStore, Seed};
+use super::known::{Entries, KnownWorkers, Records};
 use super::view::Worker;
 use super::wire::{RegisteredKey, Request, Rules, Status};
 
@@ -53,12 +54,33 @@ impl KeyStore for FakeKeys {
     }
 }
 
+/// Remembers workers for as long as the test runs.
+#[derive(Default)]
+struct FakeRecords(Mutex<Entries>);
+
+impl Records for FakeRecords {
+    fn load(&self) -> Result<Entries, Failure> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+
+    fn save(&self, entries: &Entries) -> Result<(), Failure> {
+        *self.0.lock().unwrap() = entries.clone();
+        Ok(())
+    }
+}
+
+pub fn no_known_workers() -> KnownWorkers {
+    KnownWorkers::new(Box::<FakeRecords>::default())
+}
+
 pub struct FakeDaemon {
     pub state: Mutex<State>,
 }
 
 pub struct State {
     pub worker_id: String,
+    /// What it calls itself once it has a key.
+    pub worker_id_with_key: Option<String>,
     pub public_key: Option<String>,
     pub request: Request,
     /// Why the request can no longer be fetched or approved.
@@ -77,6 +99,7 @@ impl FakeDaemon {
         Arc::new(Self {
             state: Mutex::new(State {
                 worker_id: "worker-1".into(),
+                worker_id_with_key: None,
                 public_key: Some(PUBLIC_KEY.into()),
                 request,
                 ended: None,
@@ -102,6 +125,15 @@ impl FakeDaemon {
         }
     }
 
+    pub fn paired_as(self: &Arc<Self>, id: &str) -> Worker {
+        Worker {
+            id: id.into(),
+            name: id.into(),
+            host: Some("studio.example.com".into()),
+            daemon: self.clone(),
+        }
+    }
+
     pub fn signatures(&self) -> usize {
         self.state.lock().unwrap().signatures.len()
     }
@@ -123,7 +155,12 @@ impl Daemon for FakeDaemon {
     }
 
     fn register_key(&self, public_key: &str) -> Result<Status, Failure> {
-        self.state.lock().unwrap().public_key = Some(public_key.into());
+        self.change(|state| {
+            state.public_key = Some(public_key.into());
+            if let Some(id) = state.worker_id_with_key.take() {
+                state.worker_id = id;
+            }
+        });
         self.status()
     }
 

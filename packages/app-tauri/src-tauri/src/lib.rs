@@ -7,6 +7,7 @@ mod daemon_binary;
 mod daemon_launch;
 mod env_boot;
 mod graphite;
+mod ipc;
 mod log_sink;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
@@ -29,18 +30,9 @@ use std::path::PathBuf;
 
 use tauri::{Emitter, Manager};
 
-// Re-export commands at crate root so generate_handler! can find them.
-use commands::{
-    daemon_token_get, daemon_token_set, daemons_list, daemons_remove, daemons_upsert, get_app_info,
-    get_homedir, get_local_voice_token, get_platform, open_path, read_file, read_file_base64,
-    set_ui_zoom, show_item_in_folder,
-};
-use presence::{report_activity, DaemonPort};
-use preview::{
-    preview_capture, preview_create, preview_destroy, preview_eval, preview_navigate,
-    preview_set_bounds, preview_set_visible, PreviewManager,
-};
-use terminal::{terminal_create, terminal_kill, terminal_resize, terminal_write, TerminalManager};
+use presence::DaemonPort;
+use preview::PreviewManager;
+use terminal::TerminalManager;
 
 /// Retains ownership of the sidecar for shutdown and memory sampling. Filled by the
 /// background launch once the daemon env is ready (see `launch_daemon`).
@@ -110,7 +102,7 @@ pub fn run() {
         .on_menu_event(|app, event| {
             menu::handle_menu_event(app, event.id().as_ref());
         })
-        .invoke_handler(ipc_handler())
+        .invoke_handler(ipc::ipc_handler())
         .on_permission_request(|webview, kind| media_permission::decide(webview.label(), kind))
         .setup(move |app| app_setup::setup(app, env_boot))
         .on_page_load(|webview, payload| {
@@ -134,76 +126,6 @@ pub fn run() {
 /// The macro embeds `Info.plist` as a symbol, so it can stand only once.
 fn context<R: tauri::Runtime>() -> tauri::Context<R> {
     tauri::generate_context!()
-}
-
-fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    let handler = app_commands();
-    move |invoke| {
-        // App commands are open to every local window, so the approval window,
-        // which needs none of them, is kept out here.
-        if invoke.message.webview_ref().window_ref().label() == credential_approval::WINDOW_LABEL {
-            invoke.resolver.reject("not available in this window");
-            return true;
-        }
-        handler(invoke)
-    }
-}
-
-fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![
-        graphite::set_sidebar_material,
-        get_app_info,
-        credential_approval::commands::credential_signer_check,
-        credential_approval::commands::credential_request_open,
-        get_local_voice_token,
-        get_homedir,
-        set_ui_zoom,
-        get_daemon_port,
-        get_daemon_status,
-        show_item_in_folder,
-        open_path,
-        read_file,
-        read_file_base64,
-        get_platform,
-        terminal_create,
-        terminal_write,
-        terminal_resize,
-        terminal_kill,
-        log_sink::host_log,
-        report_activity,
-        preview_create,
-        preview_navigate,
-        preview_set_bounds,
-        preview_set_visible,
-        preview_capture,
-        preview_destroy,
-        preview_eval,
-        updater::updater_check,
-        updater::updater_download,
-        updater::updater_install,
-        daemons_list,
-        daemons_upsert,
-        daemons_remove,
-        daemon_token_get,
-        daemon_token_set,
-        cloud_session::cloud_session_get,
-        cloud_session::cloud_session_set,
-        cloud_session::cloud_session_delete,
-        cloud_session::cloud_session_lock,
-        cloud_session::cloud_session_unlock,
-        app_links::take_opened_link,
-        personal_worker::commands::personal_worker_check_server,
-        personal_worker::commands::personal_worker_install,
-        personal_worker::commands::personal_worker_start,
-        personal_worker::commands::personal_worker_start_workspace,
-        personal_worker::commands::personal_worker_reconnect,
-        personal_worker::commands::personal_worker_disconnect,
-        personal_worker::commands::personal_worker_stop,
-        personal_worker::commands::personal_worker_list,
-        personal_worker::commands::personal_worker_providers,
-        personal_worker::commands::personal_worker_install_provider,
-        personal_worker::commands::personal_worker_sign_in,
-    ]
 }
 
 /// Launch the daemon on a background thread, then report it to the renderer.
@@ -304,15 +226,3 @@ fn boot_rust_daemon(
 
 #[cfg(test)]
 mod daemon_port_tests;
-
-// ── Commands exposed to the renderer ─────────────────────────────────────────
-
-#[tauri::command]
-fn get_daemon_port() -> u16 {
-    daemon_port()
-}
-
-#[tauri::command]
-fn get_daemon_status() -> String {
-    DAEMON.status()
-}

@@ -6,7 +6,7 @@ use tauri::webview::InvokeRequest;
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 use super::desk::Desk;
-use super::fakes::{grant_request, FakeDaemon, FakeKeys};
+use super::fakes::{grant_request, no_known_workers, FakeDaemon, FakeKeys};
 use super::WINDOW_LABEL;
 
 fn call(command: &str, body: serde_json::Value) -> InvokeRequest {
@@ -30,8 +30,8 @@ fn call(command: &str, body: serde_json::Value) -> InvokeRequest {
 #[test]
 fn only_the_approval_window_can_see_or_decide_a_request() {
     let daemon = FakeDaemon::new(grant_request());
-    let desk = Desk::new(Box::new(FakeKeys::documented()));
-    desk.open(daemon.as_worker(), "req-1", None).unwrap();
+    let desk = Desk::new(Box::new(FakeKeys::documented()), no_known_workers());
+    desk.open(daemon.as_worker(), "req-1").unwrap();
     let app = mock_builder()
         .plugin(super::init())
         .manage(desk)

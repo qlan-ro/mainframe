@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 
 use super::canonical::approval_bytes;
-use super::daemon::{Approval, Daemon};
+use super::daemon::Approval;
 use super::failure::Failure;
 use super::keys::{self, ApprovalKey, KeyStore};
+use super::known::KnownWorkers;
 use super::secret::Secret;
 use super::view::{View, Worker};
 use super::wire::{Request, Status, ValueSource};
@@ -43,14 +44,16 @@ pub struct Subject {
 
 pub struct Desk {
     keys: Box<dyn KeyStore>,
+    known: KnownWorkers,
     open: Mutex<Option<Open>>,
     turn: Mutex<()>,
 }
 
 impl Desk {
-    pub fn new(keys: Box<dyn KeyStore>) -> Self {
+    pub fn new(keys: Box<dyn KeyStore>, known: KnownWorkers) -> Self {
         Self {
             keys,
+            known,
             open: Mutex::new(None),
             turn: Mutex::new(()),
         }
@@ -61,9 +64,12 @@ impl Desk {
     }
 
     /// Gives a worker without a key this Mac's, and refuses one that another
-    /// key controls.
-    pub fn connect(&self, daemon: &dyn Daemon) -> Result<Status, Failure> {
+    /// key controls or that is not the one this Mac knows. No key goes to a
+    /// worker whose id is not remembered first.
+    pub fn connect(&self, worker: &Worker) -> Result<Status, Failure> {
+        let daemon = worker.daemon.as_ref();
         let status = daemon.status()?;
+        self.known.confirm(&worker.id, &status.worker_id)?;
         if status.signing_key.is_some() {
             self.key_for(&status)?;
             return Ok(status);
@@ -75,6 +81,7 @@ impl Desk {
             Err(Failure::Refused(code)) if code == "signing_key_registered" => daemon.status()?,
             answer => answer?,
         };
+        self.known.confirm(&worker.id, &status.worker_id)?;
         self.key_for(&status)?;
         Ok(status)
     }
@@ -89,21 +96,11 @@ impl Desk {
 
     /// Fetches the request and puts it on screen. One that is already there
     /// stays: a request that took its place could be approved by mistake.
-    /// `this_mac` is the id of this Mac's own worker, which no other may claim:
-    /// a false worker could otherwise pass on a request made here.
-    pub fn open(
-        &self,
-        worker: Worker,
-        request_id: &str,
-        this_mac: Option<&str>,
-    ) -> Result<Shown, Failure> {
+    pub fn open(&self, worker: Worker, request_id: &str) -> Result<Shown, Failure> {
         if let Some(shown) = blocked(self.slot().as_ref(), &worker, request_id)? {
             return Ok(shown);
         }
-        let status = self.connect(worker.daemon.as_ref())?;
-        if this_mac == Some(status.worker_id.as_str()) {
-            return Err(Failure::OtherWorker);
-        }
+        let status = self.connect(&worker)?;
         let request = worker.daemon.request(request_id)?;
         if request.id != request_id || request.worker_id != status.worker_id {
             return Err(Failure::OtherWorker);

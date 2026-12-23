@@ -18,7 +18,7 @@ The signature guards the API, not the files. What follows from that:
 - An agent can use a bot's granted credential without being that bot: it can send the bot a message through the API and ask it to make the request. Grant a bot only what any local agent may cause it to do.
 - A process of the same user can change which keychain is the default one. Values then seem to be missing, new ones go to the other keychain, and a deletion looks for the entry only there. On a Mac the daemon never falls back to a file because of it.
 - The first key decides from then on, so the daemon takes it only from the Mac app: it needs the [app token](#app-token). A paired device's token counts only on a worker with strict auth, where pairing needs the owner's key. A web page never can register one, not even one on `localhost`, and neither can a process that has no more than the port, whatever forwarding headers it sends.
-- The app token does not stop a process that can read `config.json` in the data directory. That is any process of the same user that is not sandboxed: it can compute the token as the app does. Closing that needs a secret bound to the signed app. Until then the app notices a foreign key when it compares key ids, and a [reset](#recovery) removes what that key approved.
+- The app token does not stop a process that can read `config.json` in the data directory. That is any process of the same user that is not sandboxed: it can compute the token as the app does. Closing that needs a secret bound to the signed app. Until then the app notices a foreign key when it compares key ids, and a [reset](#recovery) removes what that key approved. It does not notice a key that such a process put into the app's own keychain entry before the app made one. Delete that entry before a reset.
 - The name of the device that sent a value is what the device was paired as. A local process can pair itself under any name. Ask the person whether they just sent a value from that device.
 
 ## Records
@@ -150,8 +150,9 @@ For the secret `example-auth-secret-of-at-least-32-chars` the token is:
 If the private key is lost, or step 3 finds a key nobody knows, the API offers no way back. The user needs access to the daemon's data directory:
 
 1. Quit Mainframe.
-2. Create an empty file named `reset-credential-signing-key` in the data directory, `~/.mainframe` by default.
-3. Start Mainframe. The daemon removes the file, forgets the key and every grant, and the app registers its own.
+2. If another program may have made the app's key, delete the entry `ro.qlan.mainframe.credential-approval` in Keychain Access, in the login keychain. The app makes a new key when it starts. Other workers still obey the old key, so do the steps below on each of them too.
+3. Create an empty file named `reset-credential-signing-key` in the data directory, `~/.mainframe` by default.
+4. Start Mainframe. The daemon removes the file, forgets the key and every grant, and the app registers its own.
 
 Credentials stay with their values, hosts and access. Approve the grants again. If the unknown key may have approved something, review the credentials first.
 
@@ -162,6 +163,7 @@ The code is in `packages/app-tauri/src-tauri/src/credential_approval`, the page 
 - The private key is in the login keychain under the service `ro.qlan.mainframe.credential-approval`. Debug and QA builds use another entry, so they never touch the released app's key.
 - The main window can say which request to open, by worker and request id, and ask whether this Mac's key controls a worker. While one waits in the window, asking for another brings that window to the front and answers `already_open`. The main window cannot see the token or the key, sign or approve. Only the window `credential-approval` may call the commands that do, through its own capability file.
 - The app fetches the request itself, and again right before it signs. A different worker, key or field ends it without a signature.
+- The app remembers the worker id each paired entry gave first, in `credential-workers.json` in the data directory. It refuses with `other_worker` an id that changed or belongs to another entry, so a worker cannot show another one's request as its own. Pairing an entry again lets its id change once; until then the old id stays taken. The same computer paired twice can approve through one of the two entries only.
 - A worker reached over SSH or HTTPS can be approved for. One paired over plain HTTP cannot. A worker without strict auth takes its first key only from the app on that computer, so its changes are approved there.
 - A waiting request shows as a notification and stays under **Needs you** until it is decided. A project's page lists only the grants asked for that project.
 - On Linux and Windows the app has no approval window yet. Settings lists credentials there and can remove them, decline requests and take grants away.

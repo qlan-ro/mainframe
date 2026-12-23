@@ -54,11 +54,6 @@ pub fn local() -> Result<Worker, Failure> {
     })
 }
 
-pub fn local_worker_id() -> Option<String> {
-    let status = local().and_then(|worker| worker.daemon.status());
-    status.ok().map(|status| status.worker_id)
-}
-
 /// The forward ends on this computer and SSH encrypts the rest of the way.
 fn over_ssh(app: &AppHandle, ssh_id: &str) -> Result<(String, String, String), Failure> {
     let workers = app.state::<PersonalWorkers>();

@@ -3,7 +3,9 @@ use std::time::{Duration, Instant};
 
 use super::desk::{Desk, Shown};
 use super::failure::Failure;
-use super::fakes::{create_request, grant_request, request_with, FakeDaemon, FakeKeys};
+use super::fakes::{
+    create_request, grant_request, no_known_workers, request_with, FakeDaemon, FakeKeys,
+};
 use super::keys::KeyStore;
 use super::secret::Secret;
 use super::wire::{Request, Rules};
@@ -11,7 +13,7 @@ use super::wire::{Request, Rules};
 const LATER: Duration = Duration::from_secs(5);
 
 fn desk(keys: &FakeKeys) -> Desk {
-    Desk::new(Box::new(keys.clone()))
+    Desk::new(Box::new(keys.clone()), no_known_workers())
 }
 
 fn typed(value: &str) -> Option<Secret> {
@@ -24,7 +26,7 @@ fn on_screen(request: Request) -> (Desk, Arc<FakeDaemon>, Instant) {
     let desk = desk(&FakeKeys::documented());
     let start = Instant::now();
     let id = daemon.state.lock().unwrap().request.id.clone();
-    assert_eq!(desk.open(daemon.as_worker(), &id, None), Ok(Shown::Now));
+    assert_eq!(desk.open(daemon.as_worker(), &id), Ok(Shown::Now));
     desk.show(start).unwrap();
     (desk, daemon, start + LATER)
 }
@@ -53,7 +55,7 @@ fn a_request_that_was_just_shown_or_never_shown_is_not_approved() {
     let daemon = FakeDaemon::new(grant_request());
     let desk = desk(&FakeKeys::documented());
     let start = Instant::now();
-    desk.open(daemon.as_worker(), "req-1", None).unwrap();
+    desk.open(daemon.as_worker(), "req-1").unwrap();
     assert_eq!(
         desk.approve("req-1", None, start + LATER),
         Err(Failure::TooSoon)
@@ -71,7 +73,7 @@ fn another_key_on_the_worker_signs_nothing() {
     let daemon = FakeDaemon::new(grant_request());
     daemon.change(|state| state.public_key = Some(OTHER.into()));
     let keys = FakeKeys::default();
-    let opened = desk(&keys).open(daemon.as_worker(), "req-1", None);
+    let opened = desk(&keys).open(daemon.as_worker(), "req-1");
     assert_eq!(opened, Err(Failure::OtherKey));
     assert!(keys.seed.lock().unwrap().is_none(), "no key was needed");
 
@@ -87,18 +89,35 @@ fn another_key_on_the_worker_signs_nothing() {
 fn a_request_of_another_worker_signs_nothing() {
     let daemon = FakeDaemon::new(request_with(serde_json::json!({ "workerId": "worker-2" })));
     let desk = desk(&FakeKeys::documented());
-    let opened = desk.open(daemon.as_worker(), "req-1", None);
-    assert_eq!(opened, Err(Failure::OtherWorker));
-
-    // A paired worker that claims to be this Mac could pass its requests on.
-    let daemon = FakeDaemon::new(grant_request());
-    let opened = desk.open(daemon.as_worker(), "req-1", Some("worker-1"));
+    let opened = desk.open(daemon.as_worker(), "req-1");
     assert_eq!(opened, Err(Failure::OtherWorker));
 
     let (desk, daemon, now) = on_screen(grant_request());
     daemon.change(|state| state.worker_id = "worker-2".into());
     assert_eq!(desk.approve("req-1", None, now), Err(Failure::OtherWorker));
     assert_eq!(daemon.signatures(), 0);
+}
+
+/// It could pass the signature on to the worker whose id it gives.
+#[test]
+fn a_worker_that_gives_the_id_of_another_one_is_refused() {
+    for entry in ["local", "studio"] {
+        let desk = desk(&FakeKeys::documented());
+        let real = FakeDaemon::new(grant_request());
+        desk.connect(&real.paired_as(entry)).unwrap();
+
+        let liar = FakeDaemon::new(grant_request());
+        let opened = desk.open(liar.paired_as("laptop"), "req-1");
+        assert_eq!(opened, Err(Failure::OtherWorker), "{entry}");
+
+        liar.change(|state| {
+            state.public_key = None;
+            state.worker_id = "worker-2".into();
+            state.worker_id_with_key = Some("worker-1".into());
+        });
+        let opened = desk.open(liar.paired_as("laptop"), "req-1");
+        assert_eq!(opened, Err(Failure::OtherWorker), "{entry}, with a key");
+    }
 }
 
 #[test]
@@ -142,15 +161,15 @@ fn a_refusal_that_can_be_fixed_keeps_the_request() {
 fn a_request_on_screen_is_not_replaced_and_closing_leaves_it_waiting() {
     let (desk, daemon, now) = on_screen(grant_request());
     let other = FakeDaemon::new(request_with(serde_json::json!({ "id": "req-2" })));
-    let opened = desk.open(other.as_worker(), "req-2", None);
+    let opened = desk.open(other.as_worker(), "req-2");
     assert_eq!(opened, Err(Failure::AlreadyOpen));
-    let again = desk.open(daemon.as_worker(), "req-1", None);
+    let again = desk.open(daemon.as_worker(), "req-1");
     assert_eq!(again, Ok(Shown::Already));
 
     assert_eq!(desk.close().unwrap().request_id, "req-1");
     assert_eq!(desk.approve("req-1", None, now), Err(Failure::NotOpen));
     assert!(daemon.state.lock().unwrap().ended.is_none());
-    assert_eq!(desk.open(other.as_worker(), "req-2", None), Ok(Shown::Now));
+    assert_eq!(desk.open(other.as_worker(), "req-2"), Ok(Shown::Now));
 }
 
 #[test]
@@ -159,13 +178,13 @@ fn a_worker_without_a_key_gets_one_that_is_made_once() {
     let daemon = FakeDaemon::new(grant_request());
     for _ in 0..2 {
         daemon.change(|state| state.public_key = None);
-        desk(&keys).connect(daemon.as_ref()).unwrap();
+        desk(&keys).connect(&daemon.as_worker()).unwrap();
         let registered = daemon.state.lock().unwrap().public_key.clone();
         let own = super::keys::existing(&keys).unwrap().unwrap().public_key();
         assert_eq!(registered, Some(own));
     }
     let seed = *keys.load().unwrap().unwrap();
-    desk(&keys).connect(daemon.as_ref()).unwrap();
+    desk(&keys).connect(&daemon.as_worker()).unwrap();
     assert_eq!(*keys.load().unwrap().unwrap(), seed);
 
     let locked = FakeKeys {
@@ -173,7 +192,7 @@ fn a_worker_without_a_key_gets_one_that_is_made_once() {
         ..keys.clone()
     };
     daemon.change(|state| state.public_key = None);
-    let refused = desk(&locked).connect(daemon.as_ref()).unwrap_err();
+    let refused = desk(&locked).connect(&daemon.as_worker()).unwrap_err();
     assert_eq!(refused, Failure::Keychain);
     assert_eq!(*keys.load().unwrap().unwrap(), seed, "never replaced");
 }
@@ -195,12 +214,13 @@ fn text_that_cannot_be_seen_and_fields_that_are_not_shown_are_refused() {
         ("reversed", named("Fin\u{202e}hc")),
         ("zero width", named("Fin\u{200b}ch")),
         ("blank", named("  ")),
+        ("blank braille", named("Fin\u{2800}ch")),
         ("host in another script", lookalike),
         ("grant inside a create", two_changes),
         ("chat grant without a chat", hidden_chat),
     ] {
         let daemon = FakeDaemon::new(request);
-        let opened = desk(&FakeKeys::documented()).open(daemon.as_worker(), "req-1", None);
+        let opened = desk(&FakeKeys::documented()).open(daemon.as_worker(), "req-1");
         assert_eq!(opened, Err(Failure::NotShowable), "{case}");
     }
 }
@@ -219,14 +239,14 @@ fn the_window_gets_the_old_rules_and_the_chat_title_without_what_is_unseen() {
     };
     daemon.change(|state| state.rules = vec![old.clone()]);
     let desk = desk(&FakeKeys::documented());
-    desk.open(daemon.as_worker(), "req-1", None).unwrap();
+    desk.open(daemon.as_worker(), "req-1").unwrap();
     assert_eq!(desk.show(Instant::now()).unwrap().before, Some(old));
 
     let (desk, daemon, _) = on_screen(grant_request());
     assert_eq!(desk.show(Instant::now()).unwrap().chat_title, None);
     desk.close();
     daemon.change(|state| state.chat_title = Some("Fix\u{202e} login\n".into()));
-    desk.open(daemon.as_worker(), "req-1", None).unwrap();
+    desk.open(daemon.as_worker(), "req-1").unwrap();
     let title = desk.show(Instant::now()).unwrap().chat_title;
     assert_eq!(title.as_deref(), Some("Fix login"));
 }

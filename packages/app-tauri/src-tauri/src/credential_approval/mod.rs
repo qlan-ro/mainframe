@@ -12,6 +12,7 @@ mod daemon;
 mod desk;
 mod failure;
 mod keys;
+mod known;
 mod plugin;
 mod secret;
 mod text;
@@ -29,11 +30,15 @@ use tauri::{AppHandle, Manager};
 
 use desk::Desk;
 use failure::Failure;
+pub use known::KnownWorkers;
+
+use crate::commands::daemons;
 
 const START_ATTEMPTS: usize = 60;
 
 pub fn desk() -> Desk {
-    Desk::new(Box::new(keys::SystemKeys))
+    let known = KnownWorkers::beside(&daemons::resolve_registry_path(None));
+    Desk::new(Box::new(keys::SystemKeys), known)
 }
 
 /// Gives this Mac's daemon its key as soon as it answers, before anyone else
@@ -44,8 +49,7 @@ pub fn register_on_start(app: &AppHandle) {
         return;
     }
     for _ in 0..START_ATTEMPTS {
-        let connected =
-            workers::local().and_then(|worker| app.state::<Desk>().connect(worker.daemon.as_ref()));
+        let connected = workers::local().and_then(|worker| app.state::<Desk>().connect(&worker));
         match connected {
             Err(Failure::Unreachable) => std::thread::sleep(Duration::from_secs(1)),
             Err(failure) => {

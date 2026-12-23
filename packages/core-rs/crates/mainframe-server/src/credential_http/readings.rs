@@ -52,7 +52,7 @@ pub(super) fn readings(text: &[u8]) -> impl Iterator<Item = Reading> {
 }
 
 fn hex_byte(digits: &[u8]) -> Option<u8> {
-    Some(u8::try_from(number(digits, 16)?).ok()?)
+    u8::try_from(number(digits, 16)?).ok()
 }
 
 fn number(digits: &[u8], radix: u32) -> Option<u32> {

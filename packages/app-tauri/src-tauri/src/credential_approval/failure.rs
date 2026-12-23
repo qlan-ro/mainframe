@@ -28,6 +28,8 @@ pub enum Failure {
     Changed,
     #[error("The signing key could not be read from the keychain.")]
     Keychain,
+    #[error("The record of this Mac's workers could not be used.")]
+    Records,
     #[error("Requests are approved in Mainframe on a Mac.")]
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     MacOnly,
@@ -58,6 +60,7 @@ impl Failure {
             Self::NotShowable => "not_showable",
             Self::Changed => "request_changed",
             Self::Keychain => "app_keychain_unavailable",
+            Self::Records => "worker_records_unavailable",
             Self::MacOnly => "mac_only",
             Self::AlreadyOpen => "already_open",
             Self::NotOpen => "not_open",
