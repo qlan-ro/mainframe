@@ -15,8 +15,7 @@ impl IdleCompactor {
 
     fn read_only(&self, chat_id: &str) -> bool {
         self.shared.maintenance.moving(chat_id)
-            || !matches!(self.shared.deps.session_move(chat_id), Ok(None))
-            || !matches!(self.shared.deps.removed_bot(chat_id), Ok(None))
+            || !matches!(self.shared.deps.read_only(chat_id), Ok(None))
     }
 
     pub(super) fn eligible_for_claim(

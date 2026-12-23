@@ -2,7 +2,7 @@ use super::*;
 use mainframe_types::seam_error::SeamError;
 
 mod chat_store;
-pub use chat_store::ChatStore;
+pub use chat_store::{ChatStore, ReadOnly};
 mod project_paths;
 pub use project_paths::ProjectPaths;
 mod event_emitter;
