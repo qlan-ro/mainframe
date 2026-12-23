@@ -16,11 +16,16 @@ type Entry = ReturnType<Threads['getState']>['threadItems'][number];
 function withKept(chat: Chat, entry: Entry | undefined): Chat {
   const row = entry?.custom as unknown as SessionCustom | undefined;
   if (!row) return chat;
+  const incoming = chat.detectedPrs ?? [];
+  const created = new Map(incoming.filter((pr) => pr.source === 'created').map((pr) => [pr.url, pr]));
   const known = new Set(row.detectedPrs.map((pr) => pr.url));
   return {
     ...chat,
     delegation: chat.delegation ?? row.delegation,
-    detectedPrs: [...row.detectedPrs, ...(chat.detectedPrs ?? []).filter((pr) => !known.has(pr.url))],
+    detectedPrs: [
+      ...row.detectedPrs.map((pr) => created.get(pr.url) ?? pr),
+      ...incoming.filter((pr) => !known.has(pr.url)),
+    ],
   };
 }
 

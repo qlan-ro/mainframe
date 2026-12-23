@@ -148,13 +148,21 @@ it('keeps a delegated child inside its parent and leaves side chats and automati
   expect(fullLists()).toBe(1);
 });
 
-it('shows a new pull request, and an update from a session that does not know it keeps it', async () => {
-  const pr = { url: 'https://example.test/pull/1', number: 1 } as DetectedPr;
+it('shows a new pull request, keeps it through an update that does not know it, and says once it was created here', async () => {
+  const pr = { url: 'https://example.test/pull/1', number: 1, source: 'mentioned' } as DetectedPr;
   stored.set('c4', chat('c4', { detectedPrs: [pr] }));
   await emit({ type: 'chat.prDetected', chatId: 'c4', pr });
   await waitFor(() => expect(row('c4')?.custom?.detectedPrs).toEqual([pr]));
   await emit({ type: 'chat.updated', chat: chat('c4', { displayStatus: 'working', detectedPrs: [] }) });
   expect(row('c4')?.custom).toMatchObject({ displayStatus: 'working', detectedPrs: [pr] });
+  await settle();
+
+  const created: DetectedPr = { ...pr, source: 'created' };
+  stored.set('c4', chat('c4', { detectedPrs: [created] }));
+  await emit({ type: 'chat.prDetected', chatId: 'c4', pr: created });
+  await waitFor(() => expect(row('c4')?.custom?.detectedPrs).toEqual([created]));
+  await emit({ type: 'chat.updated', chat: chat('c4', { detectedPrs: [pr] }) });
+  expect(row('c4')?.custom?.detectedPrs).toEqual([created]);
 });
 
 it('does not let an older answer undo an update that came after it was asked', async () => {
