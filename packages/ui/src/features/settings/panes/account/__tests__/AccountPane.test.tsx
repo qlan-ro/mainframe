@@ -8,7 +8,7 @@ import { useCloudAccount, type Account } from '@/features/cloud/account';
 import { useKnownCloud, type KnownCloud } from '@/features/cloud/known';
 import { ASSISTANT, usePlacement } from '@/features/projects/placement/placement-store';
 import { useUnreadStore } from '@/store/unread-store';
-import { OLD_TOKEN, LOCAL, QA, FakeSocket, network, host, app, click, openMenu, pick } from './account-harness';
+import { OLD_TOKEN, LOCAL, FakeSocket, network, host, app, click, openMenu, pick } from './account-harness';
 
 describe('Personal workers', () => {
   it('shows another worker’s sessions and goes back, moving the socket and dropping the old state', async () => {

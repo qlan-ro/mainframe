@@ -1,5 +1,5 @@
 /** The account page on the real registry, active-daemon singleton and socket client. Only the network and the host are fakes. */
-import { beforeEach, it, vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
 import { act, fireEvent, screen } from '@testing-library/react';
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
