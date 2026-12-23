@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+pub use super::voice_provider::Ending;
+use super::voice_provider::OpenAiFront;
 use super::{TestServer, TestServerOptions, spawn_test_server_with};
 
 pub const SECRET: &str = "voice-secret-key-at-least-32-chars-long";
@@ -20,13 +22,7 @@ pub const OFFER: &str = "v=0\r\no=- offer\r\n";
 pub struct VoiceHarness {
     pub openai: MockServer,
     pub server: TestServer,
-}
-
-pub fn config(openai: &MockServer) -> VoiceConfig {
-    VoiceConfig {
-        base_url: openai.uri(),
-        ..VoiceConfig::default()
-    }
+    front: OpenAiFront,
 }
 
 pub fn created(id: &str) -> ResponseTemplate {
@@ -42,17 +38,31 @@ impl VoiceHarness {
     }
 
     pub async fn with(tune: impl FnOnce(&mut VoiceConfig)) -> Self {
+        Self::on_worker(true, tune).await
+    }
+
+    pub async fn on_worker(personal: bool, tune: impl FnOnce(&mut VoiceConfig)) -> Self {
         let openai = MockServer::start().await;
-        let mut config = config(&openai);
+        let front = OpenAiFront::spawn(openai.uri()).await;
+        let mut config = VoiceConfig {
+            base_url: front.url.clone(),
+            end_retry: Duration::from_millis(20),
+            ..VoiceConfig::default()
+        };
         tune(&mut config);
         let voice = VoiceService::new(config, Arc::new(MemoryKeyStore::default()));
         let server = spawn_test_server_with(TestServerOptions {
             auth_secret: Some(SECRET.into()),
             voice: Arc::new(voice),
+            personal_worker: personal,
             ..TestServerOptions::default()
         })
         .await;
-        Self { openai, server }
+        Self {
+            openai,
+            server,
+            front,
+        }
     }
 
     pub async fn with_key() -> Self {
@@ -103,11 +113,27 @@ impl VoiceHarness {
 
     /// `(path, body)` of every request the stand-in received.
     pub async fn sent(&self) -> Vec<(String, Vec<u8>)> {
-        let requests = self.openai.received_requests().await.unwrap();
-        requests
-            .into_iter()
-            .map(|request| (request.url.path().to_owned(), request.body))
-            .collect()
+        self.front.seen()
+    }
+
+    /// How the stand-in answers a sideband from now on.
+    pub fn on_end(&self, ending: Ending) {
+        self.front.set_ending(ending);
+    }
+
+    pub async fn active(&self) -> Value {
+        let (_, status) = self.call(Method::GET, "/status", None).await;
+        status["data"]["activeSessionId"].clone()
+    }
+
+    pub async fn wait_for_active(&self, expected: Value) {
+        let reached = mainframe_runtime::test_support::poll_until(
+            Duration::from_secs(5),
+            Duration::from_millis(10),
+            async || self.active().await == expected,
+        )
+        .await;
+        assert!(reached.is_ok(), "activeSessionId never became {expected}");
     }
 
     pub async fn wait_for(&self, at: &str) {

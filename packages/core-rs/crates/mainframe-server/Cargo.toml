@@ -72,6 +72,8 @@ mainframe-plugins = { workspace = true }
 mainframe-lsp = { workspace = true }
 reqwest = { workspace = true }
 zeroize = { workspace = true }
+futures-util = "0.3"
+tokio-tungstenite = { workspace = true }
 ignore = { workspace = true }
 grep-searcher = { workspace = true }
 grep-regex = { workspace = true }

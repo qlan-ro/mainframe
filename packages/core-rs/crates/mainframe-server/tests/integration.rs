@@ -198,6 +198,8 @@ mod routes_tunnel_port_scheme;
 mod routes_tunnel_ports;
 #[path = "routes_voice.rs"]
 mod routes_voice;
+#[path = "routes_voice_ending.rs"]
+mod routes_voice_ending;
 #[path = "routes_voice_recordings.rs"]
 mod routes_voice_recordings;
 mod routes_workspace_html;

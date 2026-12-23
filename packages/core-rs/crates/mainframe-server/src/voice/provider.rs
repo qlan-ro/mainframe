@@ -4,14 +4,14 @@
 use std::time::Duration;
 
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
-use reqwest::{Client, RequestBuilder, Response, StatusCode};
+use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
 use zeroize::Zeroizing;
 
 use super::error::VoiceError;
 use super::key::VoiceKey;
 use super::recording::Recording;
-use super::wire;
+use super::{sideband, wire};
 
 const MAX_REPLY_BYTES: usize = 1024 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -20,7 +20,9 @@ pub struct VoiceConfig {
     pub base_url: String,
     pub live_timeout: Duration,
     pub transcribe_timeout: Duration,
-    pub hang_up_timeout: Duration,
+    pub end_timeout: Duration,
+    /// The first wait before an unconfirmed end is tried again. It doubles.
+    pub end_retry: Duration,
     /// How long one Live session may run.
     pub live_limit: Duration,
 }
@@ -31,7 +33,8 @@ impl Default for VoiceConfig {
             base_url: "https://api.openai.com".into(),
             live_timeout: Duration::from_secs(20),
             transcribe_timeout: Duration::from_secs(90),
-            hang_up_timeout: Duration::from_secs(5),
+            end_timeout: Duration::from_secs(10),
+            end_retry: Duration::from_secs(1),
             live_limit: Duration::from_secs(30 * 60),
         }
     }
@@ -54,6 +57,8 @@ impl Provider {
         let http = Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
+            // The sideband is a WebSocket upgrade, which HTTP/2 does not have.
+            .http1_only()
             .build()
             .inspect_err(|error| tracing::error!(%error, "voice HTTP client unavailable"))
             .ok();
@@ -99,10 +104,16 @@ impl Provider {
         })
     }
 
-    pub(super) async fn hang_up(&self, key: &VoiceKey, session_id: &str) -> Result<(), VoiceError> {
-        let path = wire::hang_up_path(session_id);
-        send(self.post(key, &path, self.config.hang_up_timeout)?).await?;
-        Ok(())
+    pub(super) async fn end_live(
+        &self,
+        key: &VoiceKey,
+        session_id: &str,
+    ) -> Result<(), VoiceError> {
+        let limit = self.config.end_timeout;
+        let attach = self.request(Method::GET, key, &wire::attach_path(session_id), limit)?;
+        tokio::time::timeout(limit, sideband::end_session(attach))
+            .await
+            .unwrap_or(Err(VoiceError::ProviderTimeout))
     }
 
     pub(super) async fn transcribe(
@@ -139,12 +150,22 @@ impl Provider {
         path: &str,
         timeout: Duration,
     ) -> Result<RequestBuilder, VoiceError> {
+        self.request(Method::POST, key, path, timeout)
+    }
+
+    fn request(
+        &self,
+        method: Method,
+        key: &VoiceKey,
+        path: &str,
+        timeout: Duration,
+    ) -> Result<RequestBuilder, VoiceError> {
         let http = self.http.as_ref().ok_or(VoiceError::ProviderUnavailable)?;
         let bearer = Zeroizing::new(format!("Bearer {}", key.expose()));
         let mut header = HeaderValue::from_str(&bearer).map_err(|_| VoiceError::KeyRejected)?;
         header.set_sensitive(true);
         Ok(http
-            .post(format!("{}{path}", self.config.base_url))
+            .request(method, format!("{}{path}", self.config.base_url))
             .timeout(timeout)
             .header(AUTHORIZATION, header))
     }
@@ -152,21 +173,25 @@ impl Provider {
 
 async fn send(request: RequestBuilder) -> Result<Response, VoiceError> {
     let response = request.send().await.map_err(transport)?;
-    let status = response.status();
-    if status.is_success() {
+    if response.status().is_success() {
         return Ok(response);
     }
+    Err(refused(response).await)
+}
+
+pub(super) async fn refused(response: Response) -> VoiceError {
+    let status = response.status();
     let failure: wire::Failure = parse(response).await.unwrap_or_default();
-    let error = refusal(status, failure.error.code.as_deref());
+    let error = refusal(status, &failure.error);
     tracing::warn!(
         status = status.as_u16(),
         code = error.code(),
         "voice provider refused"
     );
-    Err(error)
+    error
 }
 
-fn transport(error: reqwest::Error) -> VoiceError {
+pub(super) fn transport(error: reqwest::Error) -> VoiceError {
     if error.is_timeout() {
         return VoiceError::ProviderTimeout;
     }
@@ -174,10 +199,12 @@ fn transport(error: reqwest::Error) -> VoiceError {
     VoiceError::ProviderUnavailable
 }
 
-fn refusal(status: StatusCode, code: Option<&str>) -> VoiceError {
-    match (status, code) {
+fn refusal(status: StatusCode, failure: &wire::FailureCode) -> VoiceError {
+    if failure.is_out_of_credit() {
+        return VoiceError::QuotaExceeded;
+    }
+    match (status, failure.code.as_deref()) {
         (_, Some("model_not_found")) => VoiceError::ModelUnavailable,
-        (_, Some("insufficient_quota")) => VoiceError::QuotaExceeded,
         (StatusCode::UNAUTHORIZED, _) => VoiceError::KeyRejected,
         (StatusCode::NOT_FOUND, _) => VoiceError::ModelUnavailable,
         (StatusCode::TOO_MANY_REQUESTS, _) => VoiceError::RateLimited,

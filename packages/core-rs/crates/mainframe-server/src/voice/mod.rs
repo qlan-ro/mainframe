@@ -7,6 +7,8 @@ pub(crate) mod gate;
 mod key;
 mod provider;
 mod recording;
+mod sessions;
+mod sideband;
 mod wire;
 
 use std::sync::{Arc, Weak};
@@ -21,22 +23,20 @@ pub(crate) use recording::{MAX_RECORDING_BYTES, MAX_RECORDING_MS, Recording, Rec
 
 pub(crate) use provider::LiveAnswer;
 use provider::Provider;
+use sessions::Sessions;
 
 /// `voice-webrtc` offers are a few kilobytes.
 const MAX_SDP_BYTES: usize = 64 * 1024;
-
-struct ActiveSession {
-    id: String,
-    /// The key it was started with, so replacing the key cannot strand it.
-    key: VoiceKey,
-}
+const MAX_END_RETRY: Duration = Duration::from_secs(5 * 60);
 
 pub struct VoiceService {
     keys: Arc<dyn VoiceKeyStore>,
     provider: Provider,
     live_limit: Duration,
-    /// Held while a session starts or ends, so there is never more than one.
-    active: Mutex<Option<ActiveSession>>,
+    end_retry: Duration,
+    sessions: Sessions,
+    /// Held while a session starts, so each one ends its predecessor.
+    turn: Mutex<()>,
 }
 
 impl Default for VoiceService {
@@ -50,8 +50,10 @@ impl VoiceService {
         Self {
             keys,
             live_limit: config.live_limit,
+            end_retry: config.end_retry,
             provider: Provider::new(config),
-            active: Mutex::default(),
+            sessions: Sessions::default(),
+            turn: Mutex::default(),
         }
     }
 
@@ -64,52 +66,53 @@ impl VoiceService {
     }
 
     /// Forgets the key and ends the session it is paying for.
-    pub(crate) async fn clear_key(&self) -> Result<(), VoiceError> {
+    pub(crate) async fn clear_key(self: &Arc<Self>) -> Result<(), VoiceError> {
         self.with_keys(|keys| keys.clear()).await?;
-        let mut active = self.active.lock().await;
-        self.end_active(&mut active).await;
-        Ok(())
+        let service = Arc::clone(self);
+        detached(async move {
+            let _turn = service.turn.lock().await;
+            service.end_running().await;
+            Ok(())
+        })
+        .await
     }
 
-    pub(crate) async fn active_session(&self) -> Option<String> {
-        self.active.lock().await.as_ref().map(|s| s.id.clone())
+    /// The last session started, unless its end is confirmed.
+    pub(crate) fn active_session(&self) -> Option<String> {
+        self.sessions.latest()
     }
 
     /// Ends the running session, if any, then starts one for `offer`.
     pub(crate) async fn start_live(
         self: &Arc<Self>,
-        offer: &str,
+        offer: String,
     ) -> Result<LiveAnswer, VoiceError> {
         if !offer.starts_with("v=0") || offer.len() > MAX_SDP_BYTES {
             return Err(VoiceError::InvalidRequest);
         }
+        let service = Arc::clone(self);
+        detached(async move { service.replace_live(&offer).await }).await
+    }
+
+    async fn replace_live(self: &Arc<Self>, offer: &str) -> Result<LiveAnswer, VoiceError> {
+        let _turn = self.turn.lock().await;
         let key = self.require_key().await?;
-        let mut active = self.active.lock().await;
-        self.end_active(&mut active).await;
+        self.end_running().await;
         let answer = self.provider.start_live(&key, offer).await?;
         tracing::info!(
             session_id = answer.session_id,
             model = answer.model,
             "voice session started"
         );
-        *active = Some(ActiveSession {
-            id: answer.session_id.clone(),
-            key,
-        });
+        self.sessions.add(answer.session_id.clone(), key);
         self.end_at_limit(answer.session_id.clone());
         Ok(answer)
     }
 
-    pub(crate) async fn end_live(&self, session_id: &str) -> Result<(), VoiceError> {
-        let mut active = self.active.lock().await;
-        if active
-            .as_ref()
-            .is_none_or(|session| session.id != session_id)
-        {
-            return Err(VoiceError::SessionNotFound);
-        }
-        self.end_active(&mut active).await;
-        Ok(())
+    /// An error means the end is not confirmed. The service keeps trying.
+    pub(crate) async fn end_live(self: &Arc<Self>, session_id: String) -> Result<(), VoiceError> {
+        let service = Arc::clone(self);
+        detached(async move { service.end(&session_id).await }).await
     }
 
     pub(crate) async fn transcribe(&self, recording: Recording) -> Result<String, VoiceError> {
@@ -139,21 +142,54 @@ impl VoiceService {
             .map_err(|_| VoiceError::KeyStore)
     }
 
-    async fn end_active(&self, active: &mut Option<ActiveSession>) {
-        let Some(session) = active.take() else {
-            return;
-        };
-        // The device also closes its own connection, so a refusal here is not the caller's failure.
-        match self.provider.hang_up(&session.key, &session.id).await {
-            Ok(()) => tracing::info!(session_id = session.id, "voice session ended"),
-            Err(error) => {
-                tracing::warn!(
-                    session_id = session.id,
-                    code = error.code(),
-                    "voice hang-up refused"
-                );
+    async fn end_running(self: &Arc<Self>) {
+        for session_id in self.sessions.running() {
+            if let Err(error) = self.end(&session_id).await {
+                // `end` keeps retrying it, and a new session need not wait for that.
+                tracing::debug!(session_id, code = error.code(), "voice goes on meanwhile");
             }
         }
+    }
+
+    async fn end(self: &Arc<Self>, session_id: &str) -> Result<(), VoiceError> {
+        let ended = self.try_end(session_id).await;
+        if ended.is_err() && self.sessions.claim_retry(session_id) {
+            self.keep_ending(session_id.to_owned());
+        }
+        ended
+    }
+
+    async fn try_end(&self, session_id: &str) -> Result<(), VoiceError> {
+        let key = self
+            .sessions
+            .key_of(session_id)
+            .ok_or(VoiceError::SessionNotFound)?;
+        self.provider
+            .end_live(&key, session_id)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(session_id, code = error.code(), "voice session not ended");
+            })?;
+        self.sessions.remove(session_id);
+        tracing::info!(session_id, "voice session ended");
+        Ok(())
+    }
+
+    fn keep_ending(self: &Arc<Self>, session_id: String) {
+        let service: Weak<Self> = Arc::downgrade(self);
+        let mut wait = self.end_retry;
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(wait).await;
+                let Some(service) = service.upgrade() else {
+                    return;
+                };
+                match service.try_end(&session_id).await {
+                    Ok(()) | Err(VoiceError::SessionNotFound) => return,
+                    Err(_) => wait = (wait * 2).min(MAX_END_RETRY),
+                }
+            }
+        });
     }
 
     /// The client ends its session at the limit; this covers one that is gone.
@@ -165,9 +201,18 @@ impl VoiceService {
             let Some(service) = service.upgrade() else {
                 return;
             };
-            if service.end_live(&session_id).await.is_ok() {
+            if service.end(&session_id).await.is_ok() {
                 tracing::info!(session_id, "voice session reached its limit");
             }
         });
     }
+}
+
+/// Runs to the end even when the caller hangs up, so no paid session is started and then lost.
+async fn detached<T: Send + 'static>(
+    work: impl Future<Output = Result<T, VoiceError>> + Send + 'static,
+) -> Result<T, VoiceError> {
+    tokio::spawn(work)
+        .await
+        .unwrap_or(Err(VoiceError::ProviderUnavailable))
 }
