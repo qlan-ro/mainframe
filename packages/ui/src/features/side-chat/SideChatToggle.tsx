@@ -34,7 +34,8 @@ const STATUS_TONE: Record<Status, string> = {
 };
 
 export function SideChatToggle() {
-  const parentChatId = useAuiState((s) => s.threadListItem?.id ?? null);
+  // A session started in this run keeps its local id as the item's id; the daemon knows it by `remoteId`.
+  const parentChatId = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id ?? null);
   const itemStatus = useAuiState((s) => s.threadListItem?.status);
   const sideChatId = useAuiState(
     (s) => activeSessionCustom(s.threadListItem, s.threads.threadItems)?.sideChatId ?? null,
