@@ -1,7 +1,7 @@
 /**
  * BranchRow — one branch as a native DropdownMenuSub: the SubTrigger row shows
  * checkmark gutter (current marker), status dot, name, ahead/behind divergence
- * (the primitive appends the chevron); the flyout is BranchSubmenu.
+ * or "not pushed" (the primitive appends the chevron); the flyout is BranchSubmenu.
  */
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
@@ -17,10 +17,9 @@ export interface BranchRowProps {
   actions: BranchRowActions;
 }
 
-function BranchDivergence({ ahead, behind }: { ahead?: number; behind?: number }) {
-  if (!ahead && !behind) {
-    return <span className="shrink-0 text-xs text-muted-foreground">up to date</span>;
-  }
+function BranchDivergence({ tracking, ahead, behind }: Pick<BranchInfo, 'tracking' | 'ahead' | 'behind'>) {
+  if (!tracking) return <span className="shrink-0 text-xs text-muted-foreground">not pushed</span>;
+  if (!ahead && !behind) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-2 font-mono text-xs text-foreground">
       {(ahead ?? 0) > 0 && (
@@ -41,7 +40,7 @@ function BranchDivergence({ ahead, behind }: { ahead?: number; behind?: number }
 }
 
 export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false, actions }: BranchRowProps) {
-  const { name, ahead, behind } = branch;
+  const { name, tracking, ahead, behind } = branch;
   const displayName = grouped && name.includes('/') ? name.slice(name.indexOf('/') + 1) : name;
 
   return (
@@ -58,7 +57,7 @@ export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false
         >
           {displayName}
         </span>
-        {!isRemote && <BranchDivergence ahead={ahead} behind={behind} />}
+        {!isRemote && <BranchDivergence tracking={tracking} ahead={ahead} behind={behind} />}
       </DropdownMenuSubTrigger>
       <BranchSubmenu
         branch={name}

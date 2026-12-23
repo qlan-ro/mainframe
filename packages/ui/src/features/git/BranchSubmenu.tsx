@@ -4,6 +4,7 @@
  * plus worktree affordances. Must render inside a DropdownMenuSub (BranchRow
  * owns the Sub + SubTrigger).
  */
+import { cn } from '@/lib/utils';
 import { ArrowDown, ArrowUp, Check, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSubContent } from '@/components/ui/dropdown-menu';
 
@@ -43,6 +44,8 @@ interface MenuItemDef {
   testid: string;
   action: () => void;
   disabled?: boolean;
+  /** Why a disabled action is unavailable. */
+  reason?: string;
   destructive?: boolean;
 }
 
@@ -99,6 +102,9 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
     ];
   }
 
+  const current = isCurrent ? 'This is the current branch' : undefined;
+  const inWorktree = isWorktree ? `Checked out in worktree ${worktree}` : undefined;
+
   const items: MenuEntry[] = [
     {
       label: `New Branch from '${label}'...`,
@@ -113,6 +119,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       testid: 'git-submenu-checkout',
       action: () => onCheckout(branch),
       disabled: isCurrent || isWorktree || busy,
+      reason: current ?? inWorktree,
     },
     {
       label: 'Pull',
@@ -120,6 +127,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       testid: 'git-submenu-pull',
       action: () => onPull(branch),
       disabled: isWorktree || busy,
+      reason: inWorktree,
     },
     { label: 'Push', icon: <ArrowUp />, testid: 'git-submenu-push', action: () => onPush(branch), disabled: busy },
     { separator: true },
@@ -129,6 +137,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       testid: 'git-submenu-merge',
       action: () => onMerge(branch),
       disabled: isCurrent || busy,
+      reason: current,
     },
     {
       label: 'Rebase Current onto This',
@@ -136,6 +145,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       testid: 'git-submenu-rebase',
       action: () => onRebase(branch),
       disabled: isCurrent || busy,
+      reason: current,
     },
     { separator: true },
     {
@@ -144,6 +154,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       testid: 'git-submenu-rename',
       action: () => onRename(branch),
       disabled: isWorktree || busy,
+      reason: inWorktree,
     },
     {
       label: 'Delete Branch',
@@ -151,6 +162,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       testid: 'git-submenu-delete',
       action: () => onDelete(branch, false),
       disabled: isCurrent || isWorktree || busy,
+      reason: current ?? inWorktree,
       destructive: true,
     },
   ];
@@ -193,9 +205,13 @@ export function BranchSubmenu(props: BranchSubmenuProps) {
             variant={item.destructive ? 'destructive' : 'default'}
             disabled={item.disabled}
             onSelect={item.action}
+            className={item.reason && 'data-disabled:opacity-100 data-disabled:*:[svg]:opacity-50'}
           >
             {item.icon}
-            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span className="min-w-0 flex-1">
+              <span className={cn('block truncate', item.reason && 'opacity-50')}>{item.label}</span>
+              {item.reason && <span className="block text-meta font-normal text-muted-foreground">{item.reason}</span>}
+            </span>
           </DropdownMenuItem>
         );
       })}

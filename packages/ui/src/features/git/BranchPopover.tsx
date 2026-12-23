@@ -16,7 +16,7 @@
  * drop the ref/aria-expanded/data-state Radix's Slot needs on the real
  * trigger DOM node (the Hint-inside-asChild-trigger trap).
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
@@ -42,6 +42,12 @@ export interface BranchPopoverProps {
   children?: React.ReactElement;
   /** Optional tooltip label for the trigger; wraps `DropdownMenuTrigger` in `Hint`. */
   triggerLabel?: string;
+}
+
+/** Focuses the dialog itself, so Enter cannot press the abort. */
+function focusDialog(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
 }
 
 export function BranchPopover({
@@ -84,7 +90,6 @@ export function BranchPopover({
   const [dialog, setDialog] = useState<DialogState>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const hasConflict = conflictFiles.length > 0 || !!branches?.activeOperation;
 
@@ -187,7 +192,6 @@ export function BranchPopover({
             rowActions={rowActions}
             busy={busy}
             busyAction={busyAction}
-            searchRef={searchRef}
           />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -222,7 +226,7 @@ export function BranchPopover({
           if (!o) setConflictOpen(false);
         }}
       >
-        <DialogContent className="gap-0 p-0 sm:max-w-sm" closeButtonClassName="top-2.5">
+        <DialogContent className="gap-0 p-0 sm:max-w-sm" closeButtonClassName="top-2.5" onOpenAutoFocus={focusDialog}>
           <DialogTitle className="sr-only">Merge / Rebase Conflicts</DialogTitle>
           <DialogDescription className="sr-only">Resolve or abort the git operation in progress.</DialogDescription>
           <ConflictView

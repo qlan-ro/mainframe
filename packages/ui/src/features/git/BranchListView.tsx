@@ -5,7 +5,7 @@
  */
 import { ArrowUp, Loader2, Plus, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu';
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
@@ -30,7 +30,12 @@ export interface BranchListViewProps {
   rowActions: BranchRowActions;
   busy: boolean;
   busyAction: string | null;
-  searchRef?: React.RefObject<HTMLInputElement | null>;
+}
+
+function focusFirstItem(event: React.KeyboardEvent<HTMLElement>) {
+  event.preventDefault();
+  const menu = event.currentTarget.closest('[role=menu]');
+  menu?.querySelector<HTMLElement>('[role=menuitem]:not([data-disabled])')?.focus();
 }
 
 export function BranchListView({
@@ -45,17 +50,18 @@ export function BranchListView({
   rowActions,
   busy,
   busyAction,
-  searchRef,
 }: BranchListViewProps) {
   return (
     <>
       {/* Search + Fetch. Keystrokes stay in the input — without stopPropagation
           the menu's typeahead would eat them as item navigation. Escape passes
-          through so the menu still closes. */}
+          through so the menu still closes, and Down moves on to the items. */}
       <div
         className="flex items-center gap-1.5 p-1 pb-1.5"
         onKeyDown={(e) => {
-          if (e.key !== 'Escape') e.stopPropagation();
+          if (e.key === 'Escape') return;
+          e.stopPropagation();
+          if (e.key === 'ArrowDown') focusFirstItem(e);
         }}
       >
         <InputGroup className="h-8 flex-1">
@@ -65,7 +71,7 @@ export function BranchListView({
           <InputGroupInput
             data-testid="git-branch-search"
             data-noring
-            ref={searchRef}
+            autoFocus
             value={search}
             onChange={(e) => onSearch(e.target.value)}
             placeholder="Search branches..."
@@ -111,7 +117,6 @@ export function BranchListView({
           <RefreshCw className="size-3.5" />
         )}
         <span className="min-w-0 flex-1 truncate">Update all</span>
-        <DropdownMenuShortcut>⤓</DropdownMenuShortcut>
       </DropdownMenuItem>
       <DropdownMenuItem
         data-testid="git-push-current"
