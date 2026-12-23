@@ -61,6 +61,12 @@ export interface ComputerHost {
   state: ComputerState;
 }
 
+/** The CLIs whose chats can use an app (mirrors `COMPUTER_USE_ADAPTERS`). */
+export const COMPUTER_USE_ADAPTERS: readonly string[] = ['claude', 'codex'];
+
+/** Gives one goal in one app to the model chosen in Settings, as a delegated task. */
+export const COMPUTER_RUN_TOOL = 'mcp__mainframe__computer_run';
+
 /** The tools whose calls and results a transcript keeps only one line of. */
 const PRIVATE_TOOLS: ReadonlySet<string> = new Set([
   'mcp__mainframe__computer_observe',

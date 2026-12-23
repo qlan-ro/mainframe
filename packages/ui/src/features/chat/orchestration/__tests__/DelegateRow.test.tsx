@@ -86,7 +86,10 @@ const delivered = (status: TaskStatus, body: string) =>
 
 let rows = 0;
 let key = '';
-function row(props: { result?: unknown; isError?: boolean } = { result: returned() }, live = true) {
+function row(
+  props: Partial<Pick<ToolPart, 'toolName' | 'args' | 'result' | 'isError'>> = { result: returned() },
+  live = true,
+) {
   const part = {
     type: 'tool-call',
     toolCallId: 'tu-1',
@@ -275,4 +278,27 @@ it('opens itself each time it starts waiting on you, also after you closed it', 
   act(() => rerender(row()));
   expect(card()).toHaveAttribute('data-state', 'open');
   expect(status()).toHaveAttribute('data-status', 'needs-you');
+});
+
+const GOAL = {
+  toolName: 'mcp__mainframe__computer_run',
+  args: { app: '/Applications/Notes.app', goal: 'Read the title', mode: 'seeOnly' },
+};
+it('shows a goal in a Mac app as the task it is, with its chat to open', () => {
+  list(listed('completed'));
+  render(row({ ...GOAL, result: returned({ status: 'completed', summary: 'It is Draft.' }) }));
+  expect(card()).toHaveTextContent('Delegated');
+  expect(openButton()).toBeInTheDocument();
+});
+
+it.each<[string, Partial<ToolPart>, string]>([
+  ['not answered', { result: '{"state":"waitingForApproval","app":{"name":"Notes"}}' }, 'not answered yet'],
+  ['refused', { result: 'The person said no. Stop.', isError: true }, 'you said no'],
+])('shows a goal whose app is %s as the question it was', (_name, over, receipt) => {
+  list();
+  render(row({ ...GOAL, ...over }));
+  expect(card()).toHaveTextContent('Asked to see');
+  expect(card()).toHaveTextContent('Notes');
+  expect(card()).toHaveTextContent(receipt);
+  expect(card()).not.toHaveTextContent('Delegated');
 });

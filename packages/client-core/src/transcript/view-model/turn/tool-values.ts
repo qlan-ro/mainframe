@@ -79,7 +79,7 @@ export function toolTarget(part: ToolPart): ToolTarget {
     case 'subagent':
       return prose(displayText(args.description) || displayText(args.prompt));
     case 'delegate':
-      return prose(displayText(args.title) || displayText(args.task));
+      return prose(displayText(args.title) || displayText(args.task) || displayText(args.goal));
     case 'workflow':
       return mono(displayText(args.name ?? args.workflow));
     case 'artifact':

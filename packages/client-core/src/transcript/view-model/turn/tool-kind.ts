@@ -2,6 +2,7 @@
 import {
   ARTIFACT_CREATE_TOOL,
   CHAT_MOVE_PROPOSE_TOOL,
+  COMPUTER_RUN_TOOL,
   HTML_RENDER_TOOL,
   IMPORTED_STEP_TOOL,
 } from '@qlan-ro/mainframe-types';
@@ -42,6 +43,7 @@ const kinds = new Map<string, ToolKind>([
   ['Task', 'subagent'],
   ['CollabAgent', 'subagent'],
   ['mcp__mainframe__delegate_task', 'delegate'],
+  [COMPUTER_RUN_TOOL, 'delegate'],
   ['Workflow', 'workflow'],
   ['RunWorkflow', 'workflow'],
   ['Artifact', 'artifact'],

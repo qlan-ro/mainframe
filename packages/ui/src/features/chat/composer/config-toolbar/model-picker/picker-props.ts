@@ -47,10 +47,14 @@ export interface ModelMenuProps {
   permissions: PermissionControl;
 }
 
-export interface ModelPickerProps extends ModelMenuProps {
+export interface ModelPickerProps extends Omit<ModelMenuProps, 'permissions'> {
+  /** Absent in Settings, where no chat has any. */
+  permissions?: PermissionControl;
   /** The narrow composer's chip: permissions sit in the menu, not behind the footer chip. */
   combined?: boolean;
   /** A turn is running: only the permissions can change. */
   modelLocked?: boolean;
+  /** Says what a pick does while no model is in use, or one of `provider` is browsed; the chat's words by default. */
+  note?: (provider?: string) => string;
   onClose: () => void;
 }
