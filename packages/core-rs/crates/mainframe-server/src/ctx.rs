@@ -126,6 +126,8 @@ pub struct ServicesCtx {
     pub push: Arc<PushService>,
     pub watcher: Arc<FileWatcherService>,
     pub automations: Option<Arc<AutomationsEngine>>,
+    /// Always there in a daemon; a test sets it when it needs credentials.
+    pub credentials: Option<Arc<crate::credentials::CredentialService>>,
     pub quota: Arc<dyn QuotaService>,
     pub cli_updates: Arc<crate::cli_update::CliUpdateManager>,
 }

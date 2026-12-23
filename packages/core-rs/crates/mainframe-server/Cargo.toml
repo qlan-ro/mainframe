@@ -28,7 +28,9 @@ test-support = []
 cssparser.workspace = true
 html5ever.workspace = true
 percent-encoding.workspace = true
+aws-lc-rs = { workspace = true }
 base64 = { workspace = true }
+hex = { workspace = true }
 rand = { workspace = true }
 sha2 = { workspace = true }
 axum = { workspace = true }
@@ -83,7 +85,6 @@ mainframe-automations = { workspace = true, features = ["testkit"] }
 tempfile = { workspace = true }
 hmac = { workspace = true }
 sha2 = { workspace = true }
-hex = { workspace = true }
 flate2 = { workspace = true }
 brotli = { workspace = true }
 tracing-subscriber = { workspace = true }

@@ -17,6 +17,7 @@ use mainframe_automations::ports::to_interaction_summary;
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::credentials::storage_status;
 use crate::ctx::AppCtx;
 use crate::respond::{fail, fail_code, ok, ok_empty};
 use crate::routes::automations::{engine, engine_error, unavailable};
@@ -86,14 +87,11 @@ pub(crate) fn storage_failed(
     err: &CredentialError,
     message: &str,
 ) -> Response {
-    let status = match err {
-        CredentialError::Locked | CredentialError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-        CredentialError::PlaintextNotAccepted => StatusCode::CONFLICT,
-        _ => {
-            let context = format!("{action} credential failed label={label}");
-            return crate::respond::fail_internal(context, err, message);
-        }
-    };
+    let status = storage_status(err);
+    if status == StatusCode::INTERNAL_SERVER_ERROR {
+        let context = format!("{action} credential failed label={label}");
+        return crate::respond::fail_internal(context, err, message);
+    }
     fail_code(status, err.code(), err)
 }
 

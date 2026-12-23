@@ -38,6 +38,7 @@ pub mod cleanup;
 pub mod cli_update;
 pub mod commands;
 pub mod context;
+pub mod credentials;
 pub mod delegated_tasks;
 pub mod device;
 pub mod external_sessions;

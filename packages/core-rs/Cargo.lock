@@ -2277,6 +2277,7 @@ dependencies = [
 name = "mainframe-server"
 version = "0.0.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "base64 0.23.1",
  "brotli",

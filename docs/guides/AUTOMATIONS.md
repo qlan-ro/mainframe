@@ -44,12 +44,13 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
   Deleting an automation cancels its runs and removes their chats and delegates.
   Provider transcripts, files and worktrees stay on disk.
 - Action credentials and webhook signing secrets (reserved label
-  `webhook:<hookId>`) live in the OS keychain when one is available — the
-  daemon logs which backend won at boot. `<dataDir>/automation-credentials.json`
-  (mode 0600) is the fallback for a machine with no usable keychain (headless
-  Linux, no secret service running); an existing plaintext file migrates into
-  the keychain automatically the first time a usable one is found, and is
-  deleted once every credential has moved across.
+  `webhook:<hookId>`) live in the OS keychain. On a machine with no usable
+  keychain (headless Linux, no secret service running), a new value is refused
+  with `plaintext_not_accepted` until the user accepts
+  `<dataDir>/automation-credentials.json` (mode 0600). Values already in that
+  file keep working. They move into the keychain at the first start that finds
+  a usable one. A locked keychain is an error of its own, never a missing
+  credential. See [credentials](../projects/CREDENTIALS.md#storage).
 - A run's `wakeAt` is resolved by a 30-second sweep, which is why it is also a
   `wait` step's resolution — a wait resumes on the first sweep at or after its
   deadline, so short waits round up. The same sweep enforces `ask_agent`'s

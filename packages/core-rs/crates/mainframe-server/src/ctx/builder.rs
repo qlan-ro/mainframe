@@ -21,6 +21,7 @@ pub struct AppCtxBuilder {
     lsp_manager: Option<Arc<LspManager>>,
     plugin_manager: Option<Arc<PluginManager>>,
     automations: Option<Option<Arc<AutomationsEngine>>>,
+    credentials: Option<Arc<crate::credentials::CredentialService>>,
     orchestration: Option<Arc<OrchestrationService>>,
     quota: Option<Arc<dyn QuotaService>>,
     version: Option<String>,
@@ -55,6 +56,7 @@ impl AppCtxBuilder {
             lsp_manager: None,
             plugin_manager: None,
             automations: None,
+            credentials: None,
             orchestration: None,
             quota: None,
             version: None,
@@ -128,6 +130,10 @@ impl AppCtxBuilder {
     }
     pub fn automations(mut self, value: Option<Arc<AutomationsEngine>>) -> Self {
         self.automations = Some(value);
+        self
+    }
+    pub fn credentials(mut self, value: Arc<crate::credentials::CredentialService>) -> Self {
+        self.credentials = Some(value);
         self
     }
     pub fn orchestration(mut self, value: Arc<OrchestrationService>) -> Self {

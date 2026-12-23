@@ -60,6 +60,8 @@ brotli = "9"
 base64 = "0.23"
 # Wipes secrets from memory on drop; already in the tree through the TLS stack.
 zeroize = "1"
+# Ed25519 signatures of credential approvals; the same library TLS already links.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
 cssparser = "0.38"
 html5ever = "0.40"
 percent-encoding = "2"

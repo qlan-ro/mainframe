@@ -34,8 +34,16 @@ impl AppCtxBuilder {
                 .personal_worker
                 .unwrap_or_else(crate::worker_role::personal_worker_from_env),
         };
-        let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(&core);
         Ok(AppCtx {
+            services: ServicesCtx {
+                attachments: services.attachments,
+                push: services.push,
+                watcher: services.watcher,
+                quota: required!(self, quota),
+                cli_updates: crate::cli_update::CliUpdateManager::for_daemon(&core),
+                automations: required!(self, automations),
+                credentials: Some(required!(self, credentials)),
+            },
             core,
             infra: InfraCtx {
                 tunnel_boot: Default::default(),
@@ -46,14 +54,6 @@ impl AppCtxBuilder {
                 lsp_manager: required!(self, lsp_manager),
                 ws_clients: required!(self, ws_clients),
                 tunnel_url: required!(self, tunnel_url),
-            },
-            services: ServicesCtx {
-                attachments: services.attachments,
-                push: services.push,
-                watcher: services.watcher,
-                quota: required!(self, quota),
-                cli_updates,
-                automations: required!(self, automations),
             },
             chat: ChatCtx::new(
                 required!(self, chat_manager),

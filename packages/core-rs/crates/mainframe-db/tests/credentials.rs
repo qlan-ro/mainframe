@@ -1,5 +1,6 @@
 //! Credential metadata and grants: the upgrade of an existing database, label sync, and who a
 //! stored chat counts as.
+#![allow(clippy::unwrap_used, reason = "Test assertions and scenarios")]
 
 use mainframe_db::credential_grants::{self as grants, ChatIdentity, NewGrant};
 use mainframe_db::credentials::{self, NewCredential};
@@ -126,20 +127,26 @@ fn automation_labels_join_once_and_leave_with_their_value() {
     );
 }
 
-#[test]
-fn a_chat_is_its_bots_only_while_the_bot_exists_and_nobody_delegated_it() {
-    let (db, project) = memory_db();
-    let conn = db.connection();
-    let bot = specialist(&db, &project);
-    let coordinator = db.project_bots.directory(&project).unwrap().bots[0]
-        .id
-        .clone();
+struct Chats {
+    bot: String,
+    coordinator: String,
+    home: String,
+    direct: String,
+    consult: String,
+    /// A consult that is also a delegated child of `direct`.
+    child: String,
+    plain: String,
+}
+
+fn bot_chats(db: &DatabaseManager, project: &str) -> Chats {
+    let bot = specialist(db, project);
+    let directory = db.project_bots.directory(project).unwrap();
+    let coordinator = directory.bots[0].id.clone();
     let [home, direct, consult, child, plain] =
-        std::array::from_fn(|_| chat_on(&db, &project, "claude").id);
-    db.project_bots
-        .bind_conversation(&coordinator, &home)
-        .unwrap();
-    db.project_bots.bind_conversation(&bot, &direct).unwrap();
+        std::array::from_fn(|_| chat_on(db, project, "claude").id);
+    let bots = &db.project_bots;
+    bots.bind_conversation(&coordinator, &home).unwrap();
+    bots.bind_conversation(&bot, &direct).unwrap();
     let asked = ConsultQuestion {
         home: &home,
         message_id: None,
@@ -147,49 +154,72 @@ fn a_chat_is_its_bots_only_while_the_bot_exists_and_nobody_delegated_it() {
         draft: None,
     };
     for (request, chat) in [("r1", &consult), ("r2", &child)] {
-        db.project_bots
-            .reserve_consult(&bot, request, &asked)
-            .unwrap();
-        db.project_bots.bind_consult(&bot, request, chat).unwrap();
+        bots.reserve_consult(&bot, request, &asked).unwrap();
+        bots.bind_consult(&bot, request, chat).unwrap();
     }
-    conn.execute(
-        "INSERT INTO delegated_tasks (id, parent_chat_id, child_chat_id, status, depth, created_at,
-         updated_at) VALUES ('t1', ?1, ?2, 'running', 1, 'now', 'now')",
-        [&direct, &child],
-    )
-    .unwrap();
+    db.connection()
+        .execute(
+            "INSERT INTO delegated_tasks (id, parent_chat_id, child_chat_id, status, depth,
+             created_at, updated_at) VALUES ('t1', ?1, ?2, 'running', 1, 'now', 'now')",
+            [&direct, &child],
+        )
+        .unwrap();
+    Chats {
+        bot,
+        coordinator,
+        home,
+        direct,
+        consult,
+        child,
+        plain,
+    }
+}
 
+#[test]
+fn a_chat_is_its_bots_unless_somebody_delegated_it() {
+    let (db, project) = memory_db();
+    let chats = bot_chats(&db, &project);
     for (chat, expected) in [
-        (&home, Some(&coordinator)),
-        (&direct, Some(&bot)),
-        (&consult, Some(&bot)),
-        (&child, None),
-        (&plain, None),
+        (&chats.home, Some(&chats.coordinator)),
+        (&chats.direct, Some(&chats.bot)),
+        (&chats.consult, Some(&chats.bot)),
+        (&chats.child, None),
+        (&chats.plain, None),
     ] {
         assert_eq!(identity(&db, chat).bot_id.as_ref(), expected);
     }
+    db.chats.mark_deleted(&chats.plain).unwrap();
+    let deleted = grants::chat_identity(db.connection(), &chats.plain).unwrap();
+    assert_eq!(deleted, None);
+}
 
+#[test]
+fn a_bots_grant_reaches_its_own_chats_until_the_bot_is_removed() {
+    let (db, project) = memory_db();
+    let conn = db.connection();
+    let chats = bot_chats(&db, &project);
     agent_credential(conn, "c1");
-    grant(conn, GranteeKind::Bot, &bot, None);
-    let usable = |chat: &str| {
+    grant(conn, GranteeKind::Bot, &chats.bot, None);
+    let usable = |chat: &String| {
         let chat = identity(&db, chat);
         grants::usable_by(conn, "c1", &chat).unwrap().len()
     };
-    let counts = [&home, &direct, &consult, &child, &plain].map(|chat| usable(chat));
-    assert_eq!(counts, [0, 1, 1, 0, 0]);
+    let all = [
+        &chats.home,
+        &chats.direct,
+        &chats.consult,
+        &chats.child,
+        &chats.plain,
+    ];
+    assert_eq!(all.map(usable), [0, 1, 1, 0, 0]);
 
-    conn.execute(
-        "UPDATE project_bots SET removed_at = 'now' WHERE id = ?",
-        [&bot],
-    )
-    .unwrap();
+    let remove = "UPDATE project_bots SET removed_at = 'now' WHERE id = ?";
+    conn.execute(remove, [&chats.bot]).unwrap();
     assert_eq!(
-        usable(&direct),
+        usable(&chats.direct),
         0,
-        "a removed bot keeps its row, not its access"
+        "the row stays, the access does not"
     );
-    db.chats.mark_deleted(&plain).unwrap();
-    assert_eq!(grants::chat_identity(conn, &plain).unwrap(), None);
 }
 
 #[test]

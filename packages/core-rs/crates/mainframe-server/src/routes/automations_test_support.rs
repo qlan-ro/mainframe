@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use mainframe_automations::credentials::FileCredentialStore;
+use mainframe_automations::credentials::{CredentialStore, FileCredentialStore};
 use mainframe_automations::ports::SystemClock;
 use mainframe_automations::testkit::{FakeAgentPort, FakeNotifier, FixedProjects};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
@@ -25,9 +25,16 @@ pub(crate) struct AutomationsHarness {
 /// Events flow into `ctx.core.broadcast` via the production `DaemonEventSink`.
 pub(crate) async fn automations_ctx() -> AutomationsHarness {
     let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("automation-credentials.json");
+    automations_over(Arc::new(FileCredentialStore::load(file).await), dir).await
+}
+
+/// The same harness over a credential store the test controls.
+pub(crate) async fn automations_over(
+    credentials: Arc<dyn CredentialStore>,
+    dir: TempDir,
+) -> AutomationsHarness {
     let base = AppCtx::test_ctx();
-    let credentials =
-        Arc::new(FileCredentialStore::load(dir.path().join("automation-credentials.json")).await);
     let engine = AutomationsEngine::new(
         AutomationsConfig {
             db_path: dir.path().join("automations.db"),

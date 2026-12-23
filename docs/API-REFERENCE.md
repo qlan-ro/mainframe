@@ -600,6 +600,12 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 Credential labels are restricted to `^[a-zA-Z0-9_-]+$` on purpose: it keeps
 the reserved `webhook:<hookId>` labels (colon-containing, provisioned only by
 the register-webhook route) out of reach of the user-facing credential CRUD.
+A keychain that cannot be used answers with a `code`: `503 keychain_locked`,
+`503 keychain_unavailable` or `409 plaintext_not_accepted`.
+
+`/api/credentials` manages the credentials agents may use, their grants and the
+signed decisions behind them. Routes and codes:
+[credentials](projects/CREDENTIALS.md#routes).
 
 **No HTTP surface exists for the older Claude-CLI `/workflows` feature** —
 `chat_workflow_runs.rs` is an internal disk-backfill helper `chats.rs` calls

@@ -9,9 +9,9 @@ mod bridges;
 mod chat_port;
 
 use mainframe_automations::ports::projects::ProjectRootError;
-use std::path::Path;
 use std::sync::Arc;
 
+use mainframe_automations::credentials::CredentialStore;
 use mainframe_automations::ports::{ProjectRegistry, SystemClock};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
 use mainframe_chat::chat_manager::ChatManager;
@@ -63,7 +63,7 @@ impl ProjectRegistry for DbProjectRegistry {
 
 /// Assemble the production engine from the daemon's live collaborators.
 /// Called once at boot, after `build_chat_manager`. A construction failure
-/// (unwritable data dir) logs and returns `None` — the daemon serves
+/// (unusable database) logs and returns `None` — the daemon serves
 /// everything else and the automation routes answer 503.
 pub async fn build_automations_engine(
     db: Db,
@@ -71,7 +71,7 @@ pub async fn build_automations_engine(
     broadcast: broadcast::Sender<DaemonEvent>,
     push: Arc<PushService>,
     git: GitFactory,
-    data_dir: &Path,
+    credentials: Arc<dyn CredentialStore>,
 ) -> Option<Arc<AutomationsEngine>> {
     let db_path = db
         .call(|db| db.file_path())
@@ -94,7 +94,6 @@ pub async fn build_automations_engine(
         event_source: Some(DaemonEventSource::spawn(broadcast.subscribe())),
         registry: None,
     };
-    let credentials = mainframe_automations::credentials::build_credential_store(data_dir).await;
     let config = AutomationsConfig {
         db_path,
         credentials,

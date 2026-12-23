@@ -1,5 +1,7 @@
 use super::*;
+use crate::credentials::CredentialService;
 use mainframe_automations::AutomationsEngine;
+use mainframe_automations::credentials::build_credential_store;
 use mainframe_chat::chat_manager::ChatManager;
 use resources::Resources;
 
@@ -27,7 +29,8 @@ pub(super) async fn assemble(
         bound.input.config.port,
     );
     let orchestration_events = orchestration.spawn_event_loop();
-    let automations = automations(&bound, &resources, &chats).await;
+    let credentials = credentials(&bound).await;
+    let automations = automations(&bound, &resources, &chats, &credentials).await;
     let plugins = plugins(&bound, &resources, &automations).await;
     let builder = context_builder(&bound, &resources)
         .ws_clients(ws_clients)
@@ -35,6 +38,7 @@ pub(super) async fn assemble(
         .chat_manager(chats)
         .orchestration(orchestration)
         .automations(automations)
+        .credentials(credentials)
         .plugin_manager(plugins)
         .quota(quota.clone());
     let ctx = Arc::new(builder.build()?);
@@ -117,10 +121,16 @@ fn chats(
     })
 }
 
+async fn credentials(bound: &BoundBootstrap) -> Arc<CredentialService> {
+    let store = build_credential_store(&bound.input.paths.data_dir).await;
+    CredentialService::start(bound.db.clone(), store).await
+}
+
 async fn automations(
     bound: &BoundBootstrap,
     r: &Resources,
     chats: &Arc<ChatManager>,
+    credentials: &CredentialService,
 ) -> Option<Arc<AutomationsEngine>> {
     let engine = build_automations_engine(
         bound.db.clone(),
@@ -128,7 +138,7 @@ async fn automations(
         r.broadcast.clone(),
         r.services.push.clone(),
         GitFactory,
-        &bound.input.paths.data_dir,
+        credentials.for_automations(),
     )
     .await;
     if let Some(engine) = &engine
