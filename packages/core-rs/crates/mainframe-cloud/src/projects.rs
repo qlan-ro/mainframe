@@ -4,6 +4,7 @@ use crate::access::{
     Access, PROJECT_COLUMNS, is_live_membership, project_not_found, project_row, project_view,
     require_member,
 };
+use crate::bots::tickets::BotTickets;
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::model::{Member, Profile, Project};
@@ -171,6 +172,7 @@ pub(crate) fn transfer(
     tx: &Transaction<'_>,
     member: &VerifiedMember,
     limits: &StorageLimits,
+    tickets: &BotTickets,
     project_id: &str,
     membership_id: &str,
 ) -> Result<Project, ApiError> {
@@ -197,12 +199,7 @@ pub(crate) fn transfer(
         "UPDATE memberships SET role = 'owner' WHERE id = ?1",
         [membership_id],
     )?;
-    // The owner always belongs to a selected audience, so it just changed.
-    tx.execute(
-        "UPDATE shared_bots SET audience_changes = audience_changes + 1
-         WHERE project_id = ?1 AND audience = 'selected'",
-        [project_id],
-    )?;
+    crate::bots::edit::follow_owner(tx, tickets, project_id)?;
     Ok(Project {
         role: "member".into(),
         ..access.project
