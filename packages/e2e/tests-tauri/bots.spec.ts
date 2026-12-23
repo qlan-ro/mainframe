@@ -68,14 +68,14 @@ test.describe('§bots', () => {
     await expect(page.getByTestId('sessions-row')).toHaveCount(0);
   });
 
-  test('project settings list both bots with their model and audience', async () => {
+  test('project settings list both bots with their audience', async () => {
     const { page } = app;
     await openProjectPage(page, project.projectId);
     await page.getByTestId('chat-header-project-settings').click();
     await page.getByTestId('project-settings-bots').click();
-    const table = page.getByRole('table', { name: 'Bots' });
-    await expect(table.locator('[data-testid^="bot-row-"]')).toHaveCount(2);
-    await expect(table.locator('[data-testid^="bot-row-"]').filter({ hasText: 'Librarian' })).toContainText('Only you');
+    const rows = page.getByTestId('project-settings-page').getByTestId(/^bot-row-(?!.*-open$)/);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: 'Librarian' })).toContainText('Only you');
     await page.getByTestId('project-settings-back').click();
     await expect(page.getByTestId('project-settings-page')).toHaveCount(0);
   });
