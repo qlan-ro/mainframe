@@ -45,10 +45,11 @@ describe('AgentMessageCard', () => {
     ['chat_2', 'another chat'],
     ['c1', '“Review PR 12853”'],
   ])('draws a send dropped on its way to %s as a notice that names the chat, never its id', (fromChatId, name) => {
-    const body = (chat: string) =>
-      `Your queued message to ${chat} was not delivered: ${chat}'s permission mode changed.`;
-    showMessage({ kind: 'dropped', fromChatId, body: body(fromChatId) });
-    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(`Message not delivered${body(name)}`);
+    const body = `Your queued message to ${fromChatId} was not delivered: ${fromChatId}'s permission mode changed.`;
+    showMessage({ kind: 'dropped', fromChatId, body });
+    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(
+      `Message not deliveredYour queued message to ${name} was not delivered: that chat's permission mode changed.`,
+    );
     expect(screen.queryByTestId('chat-agent-message-attribution')).toBeNull();
     expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
   });

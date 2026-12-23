@@ -258,6 +258,7 @@ export function WorktreePopover({
           <WorktreeLoading />
         ) : (
           <>
+            <WorktreeSectionLabel>Move to a worktree</WorktreeSectionLabel>
             {busy ? (
               <WorktreeNotice testId="composer-worktree-busy">{BUSY_NOTE}</WorktreeNotice>
             ) : (
@@ -267,7 +268,6 @@ export function WorktreePopover({
                 </WorktreeNotice>
               )
             )}
-            <WorktreeSectionLabel>Move to a worktree</WorktreeSectionLabel>
             <WorktreeTabBar active={tab} onChange={setTab} />
             {tab === 'new' ? (
               <WorktreeNewForm
