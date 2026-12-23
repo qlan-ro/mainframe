@@ -326,7 +326,7 @@ type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, it
 - **Polling.** Send the `revision` of the snapshot you hold. While nothing in it changed and you have read every notice, the answer is `unchanged` and Cloud reads no issues.
 - **Notices.** Send the last `noticesCursor` as `since` and store the new one for that account on the device. Without `since` there are no notices, so a new device starts with the current cursor and no backlog. Up to 100 arrive at once, oldest first. The next request continues from the returned cursor. Numbers count only this person's notices, so they say nothing about projects the person can't see.
 - **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
-- **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. Getting access to a project worker creates no notice for sessions shared there earlier.
+- **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. An item has one notice per person, so adding someone to an audience again replaces the earlier one. Getting access to a project worker creates no notice for sessions shared there earlier.
 
 - **Project revisions.** `projectRevisions` has one entry per joined project, also when the workspace is unchanged. It changes with the project's members, shares, artifacts, reviews, shared bots, workers or hand-offs, and never says which. Read those lists again only when it does. Issues have their own revision inside `revision`. The desktop asks for the workspace every 10 seconds while a shared project is on screen and every 15 seconds otherwise. A changed project that nobody is looking at may wait a minute, except for its hand-offs.
 
@@ -339,6 +339,10 @@ Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT
 **Which instructions a bot follows.** In a shared project the team instructions win, also while they are empty. The instructions stored on a worker apply only to a project that isn't shared. This covers every turn of a person's own bots: Home, a specialist's conversation, a consult, an approved proposal and a hand-off from My Work. The worker holds no Cloud account and can't tell whether a project is shared, so the client says so. For a shared project it sends `projectInstructions` with every turn and consult, as an empty string when the team has saved none. A project matched to a shared one through Run on counts as shared, and its settings say so instead of showing the instructions stored there. Without that field the worker uses its stored instructions. They stay stored, unread, and apply again once access to the shared project has ended.
 
 My instructions, memory and private notes are separate. They reach only the person's own bots, never a shared bot. A consult reads the private notes, but not My instructions or memory. A shared bot gets the team instructions from Cloud.
+
+**From the phone.** The phone follows the same rules for a turn, a voice message and an approved proposal. Memory and private notes stay on the device where they were written, so a message from the phone carries none of them. My instructions stay on the worker, which adds them to the coordinator's turns whichever device sends them.
+
+Which local project is a copy of which shared one is known only to the desktop that linked them. The desktop tells its worker at PUT `/api/projects/{localProject}/cloud-link` with `{cloudProjectId}`, and the phone reads it with GET. The ID gives no access. The phone uses it only while its own account is a member of that project. Until a current desktop has connected to a worker, the phone recognizes only the project that was shared first, which has the same ID in Cloud.
 
 A member can add a single line of up to 500 characters at `POST /v1/projects/{id}/knowledge/entries`. The author or owner may delete it. Author identity and retry IDs belong to one membership. Rejoining creates a fresh membership and does not restore author privileges. The owner can still remove older entries. Keep private prompts, memory and draft contents out of this API.
 
@@ -357,7 +361,7 @@ A direct mention sends the selected question to a separate consult. Show the aud
 A connection outlives the ticket that opened it for as long as the access behind it lasts. New requests always need a live ticket.
 
 1. `POST /v1/worker-access/check` with a live ticket returns `{active:true, stream}`. The gateway keeps `stream` and never shows it to the client.
-2. While the connection is open, the gateway sends `POST /v1/worker-access/stream` with `{stream, projectId, workerId, workspaceId}` every 15 seconds. The answer is `{active}`. A stream name never admits a new request.
+2. While the connection is open, the gateway sends `POST /v1/worker-access/stream` with `{stream, projectId, workerId, workspaceId}` every 15 seconds. The answer is `{active}`. A stream name never admits a new request. This also covers a slow upload and a request whose answer takes long: both end with the access.
 3. A client renews with `POST …/workers/{id}/access` and `{renews: <old ticket>}`, then releases the old ticket with `{ticket, renewed: true}`. The new ticket continues the same stream. Only the sign-in that opened a stream can continue it.
 4. Releasing a ticket without `renewed` means the person left the worker, signed out or switched accounts. It ends the stream and every ticket that continues it.
 
@@ -464,7 +468,9 @@ For a live share the worker asks Cloud once, with the share's own ticket and `ac
 
 The shared bot directory includes `workerName` and `audienceRevision`. Each message carries the reviewed revision. Cloud returns the worker’s current revision to the bot during its ticket check, including for a ticket issued before a membership change. A different revision returns 409 before the worker creates a chat or runs a provider. The client keeps the unsent text.
 
-A shared bot answers one message at a time in a conversation. Another message while it works returns 409 and is never queued, so nothing is left to run after a member loses access. Repeating a request that was already accepted still returns its conversation.
+A shared bot answers one message at a time in a conversation. Another message while it works returns 409 and is never queued, so nothing is left to run after a member loses access. Repeating a request that was already accepted still returns its conversation. A member can have eight questions running with one bot. A ninth returns 409, because all of them run on the server the audience shares.
+
+The bot reads the whole request before it checks the ticket. A message that waited for the member's earlier one is checked again when its turn comes.
 
 ## Editing and removing a shared bot
 
@@ -478,7 +484,7 @@ The routes are under `/v1/projects/{id}/shared-bots`. Only the current project o
 | GET `?removed=true` | The removed bots whose conversations the caller can still read. The plain list leaves them out. |
 
 - **Revision.** A bot starts at `revision` 1. An edit or removal based on an older one returns 409 `stale_revision` and saves nothing. Editing a removed bot returns 409 `bot_removed`.
-- **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience.
+- **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience, and ends the former owner's tickets unless they are in it.
 - **Earlier conversations.** Whoever joins the audience can read every conversation with the bot, including those from before they joined, so the client says so before the owner saves and in the bot's message box.
 - **Next turn.** The worker reads name, instructions, model and audience from Cloud with every message, so an edit applies to the next turn of open conversations too. A running turn keeps what it started with. `model: null` means the worker's default for that provider.
 - **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish, and its author can stop it or answer its requests. Keep the bot's environment while people need its conversations.
@@ -523,4 +529,4 @@ Cloud schema 9 records `projectWide` on each worker. The desktop selects it by d
 
 Registering with `projectWide: true` gives each current member a separate workspace in the registration transaction. Joining later creates one for that membership on each active project-wide worker. The worker revision changes on admission, so a pending shared bot mention needs a fresh audience check. Individual revocations stand for that membership. Rejoining gives the person a new workspace without the previous membership’s files, private sessions or individual shares.
 
-In Project settings, **Workers → Check setup** requests a ticket for the current member’s workspace, reads installed providers from that worker and releases the ticket. This confirms reachability and CLI installation only. Provider sign-in and billing remain separate.
+The Workers tab of the project’s settings requests a ticket for the current member’s workspace when it opens, reads installed providers from that worker and releases the ticket. **Check connection** in the worker’s menu asks again and names the providers. This confirms reachability and CLI installation only. Provider sign-in and billing remain separate.

@@ -11,6 +11,8 @@ export interface Server {
   label: string;
   host: string;
   pairedAt: number;
+  /** The id this worker names itself by, in a push or a move link. Learned from it. */
+  workerId?: string;
 }
 
 interface ServersState {
@@ -22,6 +24,7 @@ interface ServersState {
   status: Record<string, ServerStatus>;
   addServer: (input: { label: string; host: string; id?: string }) => string;
   renameServer: (id: string, label: string) => void;
+  setWorkerId: (id: string, workerId: string) => void;
   removeServer: (id: string) => void;
   setActive: (id: string | null) => void;
   setStatus: (id: string, status: ServerStatus) => void;
@@ -75,6 +78,9 @@ export const useServersStore = create<ServersState>()(
         set((s) => ({
           servers: s.servers.map((srv) => (srv.id === id ? { ...srv, label } : srv)),
         })),
+
+      setWorkerId: (id, workerId) =>
+        set((s) => ({ servers: s.servers.map((srv) => (srv.id === id ? { ...srv, workerId } : srv)) })),
 
       removeServer: (id) => {
         clearToken(id).catch(() => {

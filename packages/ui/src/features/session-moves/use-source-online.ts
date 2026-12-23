@@ -5,8 +5,11 @@ import { handoffsApi } from './offers';
 
 const PRESENCE_MS = 15_000;
 
-/** Whether the sender's worker answers. Undefined until Cloud says, which blocks nothing. */
-export function useSourceOnline(account: Account | undefined, { id, projectId }: CloudHandoffOffer) {
+/**
+ * Whether the sender's worker answers. Undefined until Cloud says, which blocks nothing. A change of `waiting`
+ * asks again at once.
+ */
+export function useSourceOnline(account: Account | undefined, { id, projectId }: CloudHandoffOffer, waiting: boolean) {
   const [online, setOnline] = useState<boolean>();
   useEffect(() => {
     if (!account) return;
@@ -24,7 +27,7 @@ export function useSourceOnline(account: Account | undefined, { id, projectId }:
       current = false;
       clearInterval(timer);
     };
-  }, [account, id, projectId]);
+  }, [account, id, projectId, waiting]);
   return online;
 }
 

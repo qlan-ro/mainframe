@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetHostForTesting } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
 import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useRecentChats } from '../../recent-chats/recent-chats';
@@ -196,6 +197,24 @@ it('opens nothing when the worker no longer has the session in that project', as
   fireEvent.click(await rowOf('studio', 'c1'));
   await pass(2000);
   expect(onScreen()).toBe('local/own');
+});
+
+it('gives a session on an offline worker its page, and opens the session when the worker is back', async () => {
+  const said = vi.spyOn(mfToast, 'error');
+  await ready();
+  act(() => den.goOffline());
+  await waitFor(async () => expect(statusOf(await rowOf('den', 'c1'))).toBe('offline'));
+  fireEvent.click(await rowOf('den', 'c1'));
+  expect(await screen.findByTestId('away-session')).toHaveTextContent(
+    'Den is offlineThis session stays there and opens again when Den is back.',
+  );
+  expect(selected()).toHaveTextContent('Den research');
+  expect(getActiveDaemon().id).toBe('local');
+  den.online = true;
+  await pass(60_000);
+  await waitFor(() => expect(onScreen()).toBe('den/c1'));
+  expect(screen.queryByTestId('away-session')).toBeNull();
+  expect(said).not.toHaveBeenCalled();
 });
 
 it('goes back across workers with ⌃⇥', async () => {

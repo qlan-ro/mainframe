@@ -156,7 +156,7 @@ it.each([
     'Handed off by Olivia Hartsrc/cart.ts came along. Later edits to the original stay separate.',
   ],
 ])('says that a chat came from %s', async (_from, moved, text) => {
-  await workerLink({ identity: async () => ({ id: STUDIO }) }, { id: 'r', label: 'Studio' });
+  await workerLink({ identity: async () => ({ id: STUDIO }) }, 'Studio');
   show(switched({ moved }));
   expect(screen.getByTestId('chat-moved-note-seg_1')).toHaveTextContent(text);
   expect(screen.queryByText(/Switched to/)).toBeNull();

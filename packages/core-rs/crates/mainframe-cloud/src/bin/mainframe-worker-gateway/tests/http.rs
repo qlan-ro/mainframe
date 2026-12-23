@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use mainframe_runtime::auth::gateway_key::GATEWAY_KEY_HEADER;
+use mainframe_runtime::test_support::poll_until;
 use reqwest::{Client, Method, StatusCode};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -151,6 +152,28 @@ async fn ends_a_long_response_once_access_ends() {
     })
     .await;
     assert!(ended.is_ok(), "the stream outlived its access");
+}
+
+#[tokio::test]
+async fn a_request_ends_with_its_access_while_it_is_sent_and_while_it_waits_for_an_answer() {
+    let upload = "PUT /api/projects/p1/continuations/move_1/bundle";
+    for (request, length, sent) in [(upload, 8, "half"), ("GET /api/chats/silent", 0, "")] {
+        let h = harness().await;
+        let mut stream = TcpStream::connect(h.address).await.unwrap();
+        let head = format!(
+            "{request} HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {TICKET}\r\nContent-Length: {length}\r\n\r\n{sent}",
+            h.address,
+        );
+        stream.write_all(head.as_bytes()).await.unwrap();
+        let admitted = async || !h.cloud.lock().unwrap().checks.is_empty();
+        let (wait, step) = (Duration::from_secs(5), Duration::from_millis(5));
+        poll_until(wait, step, admitted).await.unwrap();
+        h.revoke();
+        let mut status = [0_u8; 12];
+        let answered = tokio::time::timeout(wait, stream.read_exact(&mut status)).await;
+        assert!(answered.is_ok(), "{request} outlived its access");
+        assert_eq!(&status, b"HTTP/1.1 401", "{request}");
+    }
 }
 
 #[tokio::test]

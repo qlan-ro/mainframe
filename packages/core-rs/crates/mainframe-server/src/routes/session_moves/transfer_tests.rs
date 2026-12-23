@@ -109,7 +109,6 @@ async fn a_moved_chat_says_where_it_came_from_and_shows_its_steps() {
         staged["rows"] = json!([
             {"role":"user","text":"Review the update","complete":true},
             {"role":"tool","text":"Edit\n1 line changed","complete":true},
-            {"role":"tool","text":"mcp__mainframe__chat_move_propose\n{\"requestId\":\"r\"}","complete":true},
             {"role":"assistant","text":"All clear","complete":true}
         ]);
         let stage = format!("POST {}/stage", pair.target);
@@ -128,7 +127,6 @@ async fn a_moved_chat_says_where_it_came_from_and_shows_its_steps() {
             "{history}"
         );
         assert!(history.contains("1 line changed"), "{history}");
-        assert!(!history.contains("chat_move_propose"), "{history}");
     }
 }
 

@@ -73,18 +73,35 @@ function usePublisher({ access, source, draft, onUpdate }: Props) {
   return { scope, linking, review, setReview, open, check, published };
 }
 
+interface ButtonProps {
+  disabled: boolean;
+  /** Why it is greyed. */
+  hint?: string;
+  onClick?: () => void;
+}
+
+export function PublishButton({ disabled, hint, onClick }: ButtonProps) {
+  return (
+    <Hint label={hint}>
+      <span className="inline-flex">
+        <Button size="xs" data-testid="draft-publish" disabled={disabled} onClick={onClick}>
+          Publish…
+        </Button>
+      </span>
+    </Hint>
+  );
+}
+
 export function PublishDraft(props: Props) {
   const { scope, linking, review, setReview, open, check, published } = usePublisher(props);
   const { disabled, draft, access } = props;
   return (
     <>
-      <Hint label={disabled ? 'Save your edits before publishing' : undefined}>
-        <span className="inline-flex">
-          <Button size="xs" data-testid="draft-publish" disabled={disabled || linking} onClick={() => void open()}>
-            Publish…
-          </Button>
-        </span>
-      </Hint>
+      <PublishButton
+        disabled={disabled || linking}
+        hint={disabled ? 'Save your edits before publishing' : undefined}
+        onClick={() => void open()}
+      />
       {review && (
         <PublishDialog
           draft={draft}

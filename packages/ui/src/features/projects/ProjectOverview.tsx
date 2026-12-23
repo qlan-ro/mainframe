@@ -4,7 +4,7 @@ import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { BranchList } from '../branch-view';
 import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { SharedIssues } from '../cloud/SharedWork';
-import { InstructionNotice } from '../cloud/TeamInstructions';
+import { InstructionNotice } from '../cloud/InstructionNotice';
 import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { useSharedWork } from '../cloud/workspace';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';

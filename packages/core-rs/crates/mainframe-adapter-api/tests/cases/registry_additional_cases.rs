@@ -215,3 +215,36 @@ async fn a_configured_path_that_does_not_work_is_reported_despite_a_working_cli_
     assert_eq!(announced(), verdict());
     assert_eq!(a.probe_args(), vec![Some("/custom/claude".to_string())]);
 }
+
+#[tokio::test]
+async fn lists_adapters_as_registered_and_defaults_to_the_first_installed() {
+    let ids = [
+        "claude",
+        "codex",
+        "antigravity",
+        "mock-a",
+        "mock-b",
+        "mock-c",
+    ];
+    let reg = AdapterRegistry::new();
+    for id in ids {
+        let mut adapter = FakeAdapter::new();
+        adapter.id = id.into();
+        adapter.installed = id != "claude";
+        reg.register(Arc::new(adapter));
+    }
+    reg.seed_static_snapshots();
+    assert_eq!(reg.first_installed(), None);
+    reg.configure_refresh(Arc::new(FakeDeps {
+        resolve_path: None,
+        run_result: RunResult {
+            ok: false,
+            stdout: String::new(),
+        },
+        events: Arc::default(),
+    }));
+    reg.allow_refresh();
+    let listed: Vec<_> = reg.list().await.into_iter().map(|info| info.id).collect();
+    assert_eq!(listed, ids);
+    assert_eq!(reg.first_installed().as_deref(), Some("codex"));
+}

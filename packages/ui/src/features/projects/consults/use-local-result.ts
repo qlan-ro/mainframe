@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import type { ChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { buildTurns } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/build-turns';
+import { messageMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '../../chat/controller/acp-chat-controller';
 import { isRunningFromState } from '../../chat/runtime/chat-extras';
 import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
@@ -19,7 +20,8 @@ function useFirstTurn(chatId: string, state: ChatThreadState, running: boolean) 
       .filter((slice) => slice.turnKey === first?.key)
       .flatMap((slice) => slice.answer.flatMap(({ part }) => (part.type === 'text' ? [part.text] : [])))
       .join('\n\n');
-    return { answer, ended: first?.ended };
+    const brokeOff = !first && messages.some((message) => messageMeta(message)?.errorText !== undefined);
+    return { answer, ended: brokeOff ? 'error' : first?.ended };
   }, [messages, running, chatId]);
 }
 

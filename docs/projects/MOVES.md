@@ -27,13 +27,13 @@ A client that still puts the bundle in JSON is limited to 16 MB.
 
 ## Cloning a missing project
 
-When the destination lacks the project, `GET /api/chats/{chat}/move/remote` gives the address of the source’s Git remote. `GET /api/projects/{project}/clone-source` answers the same for a project without a chosen session, which Run on uses. Only https and ssh addresses qualify, and credentials are removed first. The member names a folder and starts the clone as a separate step with `POST /api/projects/clones`. The destination uses its own Git sign-in. Poll `GET /api/projects/clones/{id}` for progress and cancel with `POST …/{id}/cancel`. A failed or cancelled clone leaves the folder as it was. The worker keeps these jobs in memory, so a restart forgets them.
+When the destination lacks the project, `GET /api/chats/{chat}/move/remote` gives the address of the source’s Git remote. `GET /api/projects/{project}/clone-source` answers the same for a project without a chosen session, which Run on uses. Only https and ssh addresses qualify, and credentials are removed first. The member names a folder and starts the clone as a separate step with `POST /api/projects/clones`. With `projectId` the clone becomes the first folder of that named project, as with a shared project someone joined without its code. Otherwise it becomes a project of its own. The destination uses its own Git sign-in. Poll `GET /api/projects/clones/{id}` for progress and cancel with `POST …/{id}/cancel`. A failed or cancelled clone leaves the folder as it was. The worker keeps these jobs in memory, so a restart forgets them.
 
 ## What the moved chat shows
 
 Staging takes `source`, the link of the owner’s own worker the chat leaves, and activation takes `person`, who handed it over. The destination keeps one of them with the commits and files that came along, and with the branch name when it had to differ. The divider between the copied messages and the new ones shows them as `moved`, so the chat says “Moved from Studio” or “Handed off by Olivia”.
 
-A copied tool step has only its tool’s name and output. The transcript shows it as an `imported_step`, which no client or provider acts on. The request that moved the chat is left out. Messages carry no sender, so the copy can’t name who wrote each one.
+A copied tool step has only its tool’s name and output. The transcript shows it as an `imported_step`, which no client or provider acts on. Messages carry no sender, so the copy can’t name who wrote each one.
 
 ## Next step
 
@@ -69,7 +69,7 @@ When Cloud's list lacks an offer that a worker still holds, the desktop asks for
 
 The Git library owns review, bundle validation, import and status. Worker schema 62 records the source link. Schema 63 stores the destination import. The desktop orchestrates the two private connections. Neither the conversation nor the Git bundle passes through Mainframe Cloud.
 
-A user mention or a model suggestion cannot authorize a move. Omit automation sessions, scratch sessions, temporary side chats, bot conversations and busy sessions. Forks can move. A delegated session can move once its task has finished. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision. The review’s `secrets` names every file in the bundle that looks like an environment file or a private key. It reads the commits that travel, so a staged file, one in an unpushed commit and one a later commit deleted all count. A list cut short keeps its full count.
+A user mention or a model suggestion cannot authorize a move. The conversation that moves leaves out the suggestion itself, which would still say that nothing has moved. Omit automation sessions, scratch sessions, temporary side chats, bot conversations and busy sessions. Forks can move. A delegated session can move once its task has finished. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision. The review’s `secrets` names every file in the bundle that looks like an environment file or a private key. It reads the commits that travel, so a staged file, one in an unpushed commit and one a later commit deleted all count. A list cut short keeps its full count.
 
 ## Recovery
 

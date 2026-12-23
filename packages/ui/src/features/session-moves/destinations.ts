@@ -121,7 +121,7 @@ export async function connectDestination(dest: MoveDestination): Promise<Destina
   const moves = createSessionMovesApi(http, 0);
   return {
     id: dest.id,
-    linkId: isWorkspace(dest.id) ? dest.id : await workerLink(moves, dest),
+    linkId: isWorkspace(dest.id) ? dest.id : await workerLink(moves, dest.label),
     label: dest.label,
     target,
     handoffs: handoffClient(access, send),

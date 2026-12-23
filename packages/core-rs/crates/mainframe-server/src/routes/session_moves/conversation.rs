@@ -3,12 +3,13 @@
 
 use super::bot_exchanges::{self, Exchange, weave};
 use super::*;
-use crate::routes::branch_sources::project_rows;
+use crate::routes::branch_sources::{Row, project_rows};
 use axum::extract::Path;
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::private_fork::{ForkRole, ForkRow, MAX_FORK_BODY_BYTES, MAX_FORK_ROWS};
 
 const MAX_TITLE_CHARS: usize = 200;
+const MOVE_SUGGESTION: &str = "chat_move_propose";
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -48,6 +49,12 @@ pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiErro
     })
 }
 
+/// The move answers it, so its "Nothing has moved" is no longer true.
+fn is_move_suggestion(row: &Row) -> bool {
+    let tool = row.text.split_whitespace().next();
+    row.role == ForkRole::Tool && tool.is_some_and(|name| name.ends_with(MOVE_SUGGESTION))
+}
+
 /// Every row, or why the conversation cannot move as it is. Never a part of it.
 fn completed(messages: &[ChatMessage], exchanges: &[Exchange]) -> Result<Vec<ForkRow>, ApiError> {
     let projection = project_rows(messages, false);
@@ -62,7 +69,9 @@ fn completed(messages: &[ChatMessage], exchanges: &[Exchange]) -> Result<Vec<For
             "The last reply didn’t finish. Send a follow-up and get a complete reply before moving this session.",
         ));
     }
-    let rows: Vec<ForkRow> = weave(projection.rows, messages, exchanges)
+    let mut kept = projection.rows;
+    kept.retain(|row| !is_move_suggestion(row));
+    let rows: Vec<ForkRow> = weave(kept, messages, exchanges)
         .into_iter()
         .map(|(role, text)| ForkRow {
             role,
@@ -100,6 +109,32 @@ mod tests {
 
     fn refusal(messages: &[ChatMessage]) -> String {
         completed(messages, &[]).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn the_suggestion_a_move_answers_stays_behind() {
+        let used = |id: &str, name: &str| json!({"type":"tool_use","id":id,"name":name,"input":{}});
+        let told = |id: &str| json!({"type":"tool_result","toolUseId":id,"content":"Nothing has moved.","isError":false});
+        let suggestion = "mcp__mainframe__chat_move_propose";
+        let messages = [
+            said("user", "Build the shop"),
+            message(
+                "assistant",
+                json!([used("a", "Bash"), used("b", suggestion)]),
+            ),
+            message("tool_result", json!([told("a"), told("b")])),
+            said("assistant", "I asked to continue on the studio."),
+        ];
+        let rows = completed(&messages, &[]).unwrap();
+        let texts: Vec<&str> = rows.iter().map(|row| row.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            [
+                "Build the shop",
+                "Bash\nNothing has moved.",
+                "I asked to continue on the studio."
+            ]
+        );
     }
 
     #[test]

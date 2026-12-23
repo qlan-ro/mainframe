@@ -136,7 +136,7 @@ export function ConflictBanner({
   return (
     <Alert variant="fail" data-testid="cloud-issues-conflict">
       <AlertTriangleIcon />
-      <AlertTitle>This issue changed while you were editing</AlertTitle>
+      <AlertTitle>This task changed while you were editing</AlertTitle>
       <AlertDescription className="grid gap-2">
         <p>
           Latest revision ({latest.revision}): “{latest.title}” · {ISSUE_STATUS_LABELS[latest.status]} ·{' '}

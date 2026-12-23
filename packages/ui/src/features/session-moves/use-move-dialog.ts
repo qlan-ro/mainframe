@@ -34,7 +34,7 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
   // Ends before the connection below closes, so a running clone can still be cancelled.
   const life = useLifetime();
   const { clone, progress } = useClone();
-  const { client, connect } = useWorkerConnection(setError);
+  const { client, connect, failed } = useWorkerConnection(() => setError(undefined));
   const [sourceId] = useState(() => getActiveDaemon().id);
   const { confirm, open, recheck, stop } = useMoveRun({ request, sourceId, client, setStep, setError, onClose });
 
@@ -53,7 +53,7 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
         link: (id) => linkCopy(client.id, here, id),
       });
       const nextStep = suggestion?.nextStep ?? undefined;
-      const source = await workerLink(sourceMoves(), getActiveDaemon());
+      const source = await workerLink(sourceMoves(), getActiveDaemon().label);
       requireWorker(sourceId);
       const target = { sourceId, source, chatId, workerId: client.linkId, projectId, adapterId, nextStep };
       const plan = await planMove(target, sourceMoves(), client.moves);
@@ -70,5 +70,5 @@ export function useMoveDialog(request: HandOffRequest, onClose: () => void) {
   }
 
   const back = () => setStep({ kind: 'choose' });
-  return { step, error, client, cloning: progress, connect, review, confirm, cancel, open, recheck, back };
+  return { step, error, client, failed, cloning: progress, connect, review, confirm, cancel, open, recheck, back };
 }

@@ -107,6 +107,10 @@ async fn size(body: Bytes) -> String {
     body.len().to_string()
 }
 
+async fn silent() {
+    std::future::pending().await
+}
+
 async fn stream() -> Response {
     let every = tokio::time::interval(Duration::from_millis(20));
     let ticks = futures_util::stream::unfold((every, 0_u32), |(mut every, n)| async move {
@@ -182,6 +186,7 @@ pub(super) async fn harness_with(change: impl FnOnce(&mut Config)) -> Harness {
     let router = Router::new()
         .route("/", any(socket_echo))
         .route("/api/chats/stream", get(stream))
+        .route("/api/chats/silent", get(silent))
         .route("/api/html-preview-document/{id}", get(document::page))
         .route(MOVE_ROUTE, any(size).layer(DefaultBodyLimit::disable()))
         .fallback(echo)

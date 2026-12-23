@@ -114,9 +114,11 @@ pub(super) async fn transfer(
     Path(id): Path<String>,
     Body(input): Body<Transfer>,
 ) -> ApiResult<Project> {
-    let limits = store.storage;
+    let (limits, tickets) = (store.storage, store.bot_tickets.clone());
     store
-        .transact(move |tx| projects::transfer(tx, &member, &limits, &id, &input.membership_id))
+        .transact(move |tx| {
+            projects::transfer(tx, &member, &limits, &tickets, &id, &input.membership_id)
+        })
         .await
         .map(Data)
 }

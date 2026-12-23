@@ -60,7 +60,27 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('keeps unsaved local edits through a temporary Cloud outage without offering publication', async () => {
+async function publishHint(text: string) {
+  await userEvent.hover(screen.getByTestId('draft-publish').parentElement!);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent(text);
+}
+
+it.each([
+  ['Sign in to publish', false],
+  ['Invite people to this project to publish', true],
+])('shows Publish greyed on a draft of a private project: %s', async (hint, signedIn) => {
+  const api = createMockCloudApi({ workspace: vi.fn().mockResolvedValue({ ...initial, projects: [] }) });
+  const signal = new AbortController().signal;
+  if (signedIn) useCloudAccount.setState({ account: { api, profile: jamesMember, signal, transport: vi.fn() } });
+  const mine = { ...imported, base: undefined };
+  vi.mocked(getArtifactDraft).mockResolvedValue(mine);
+  vi.mocked(listArtifactDrafts).mockResolvedValue([mine]);
+  render(<ArtifactLibrary projectId="local" initialDraftId="copy" onClose={vi.fn()} onChanged={vi.fn()} />);
+  expect(await screen.findByTestId('draft-publish')).toBeDisabled();
+  await publishHint(hint);
+});
+
+it('keeps unsaved local edits through a temporary Cloud outage, with Publish greyed meanwhile', async () => {
   const { workspace } = setup();
   const user = userEvent.setup();
   await user.click(await screen.findByTestId('artifact-view-edit'));
@@ -68,8 +88,9 @@ it('keeps unsaved local edits through a temporary Cloud outage without offering 
   fireEvent.change(editor(), { target: { value: 'Not saved yet' } });
   workspace.mockRejectedValueOnce(new TypeError('offline'));
   await act(refreshCloud);
-  expect(screen.queryByTestId('draft-publish')).toBeNull();
+  expect(screen.getByTestId('draft-publish')).toBeDisabled();
   expect(editor()).toHaveValue('Not saved yet');
+  await publishHint('This shared project isn’t available right now');
   fireEvent.change(editor(), { target: { value: 'Edited offline' } });
   await act(refreshCloud);
   expect(editor()).toHaveValue('Edited offline');

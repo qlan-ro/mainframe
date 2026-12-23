@@ -56,13 +56,14 @@ describe('move link destinations', () => {
     await expect(linkDestination(workerId, 'p1')).rejects.toThrow(refusal);
   });
 
-  it('says that a worker it has seen is off, and asks to pair one it has not', async () => {
+  it('says a worker it knows is offline instead of asking to pair it', async () => {
     await linkDestination(`worker:${SERVER}`, 'p1');
-    fetch.mockImplementation(async () => Promise.reject(new TypeError('Failed to fetch')));
-    await expect(linkDestination(`worker:${SERVER}`, 'p1')).rejects.toThrow(
-      'Server is offline. Open the chat when it’s back.',
-    );
-    await expect(linkDestination(`worker:${'c'.repeat(32)}`, 'p1')).rejects.toThrow(/^Pair the worker/);
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.startsWith('http://new-pairing')) throw new TypeError('Failed to fetch');
+      return fetch(url);
+    });
+    await expect(linkDestination(`worker:${SERVER}`, 'p1')).rejects.toThrow('Server is offline or unreachable.');
+    await expect(linkDestination(`worker:${'c'.repeat(32)}`, 'p1')).rejects.toThrow(/^Server didn’t answer/);
   });
 
   it('refuses a legacy link without asking any worker', async () => {

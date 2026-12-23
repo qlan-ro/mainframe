@@ -27,11 +27,13 @@ import {
   type Targets,
 } from './use-hand-off-targets';
 import type { MoveChoice } from './use-move-dialog';
-import { Field, WorkerFields, workerChoice, type Picked } from './WorkerFields';
+import { Field, WorkerFailed, WorkerFields, workerChoice, type Picked } from './WorkerFields';
 
 interface MoveChooseProps {
   request: HandOffRequest;
   client?: DestinationClient;
+  /** Why the chosen worker can't be used. */
+  failed?: string;
   busy: boolean;
   cloning?: CloneProgress;
   connect: (dest: MoveDestination | undefined) => Promise<unknown>;
@@ -87,7 +89,7 @@ function useTarget(request: HandOffRequest, targets: Targets, connect: MoveChoos
 }
 
 /** Who gets the chat, where it lands there, and whether that is enough to review it. */
-function useChoice({ request, client, connect, reviewMove, reviewPerson }: MoveChooseProps) {
+function useChoice({ request, client, failed: lost, connect, reviewMove, reviewPerson }: MoveChooseProps) {
   const targets = useHandOffTargets(request.localId);
   const { target, choose } = useTarget(request, targets, connect, client?.id);
   const local = useProjectsStore((s) => s.projects.find((p) => p.id === request.localId));
@@ -110,7 +112,17 @@ function useChoice({ request, client, connect, reviewMove, reviewPerson }: MoveC
   }
   const fields = { name, options, ...shown, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };
   const ready = target?.kind === 'member' || !!chosen;
-  return { targets, target, retarget, fields, failed, working, ready, submit, clones: !!chosen && 'clone' in chosen };
+  return {
+    targets,
+    target,
+    retarget,
+    fields,
+    failed: lost ?? failed,
+    working,
+    ready,
+    submit,
+    clones: !!chosen && 'clone' in chosen,
+  };
 }
 
 export function MoveChoose(props: MoveChooseProps) {
@@ -126,12 +138,10 @@ export function MoveChoose(props: MoveChooseProps) {
             The agent suggested {wanted}, which isn’t available. Choose where the chat goes.
           </p>
         )}
-        {failed && (
-          <p role="alert" className="text-sm text-fail">
-            {failed}
-          </p>
+        {target?.kind === 'worker' && failed && (
+          <WorkerFailed text={failed} retry={() => void props.connect(target.worker)} />
         )}
-        {target?.kind === 'worker' && (
+        {target?.kind === 'worker' && !failed && (
           <WorkerFields worker={target.worker.label} {...fields} cloning={props.cloning} disabled={busy} />
         )}
         {target?.kind === 'member' && (

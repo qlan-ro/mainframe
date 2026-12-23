@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::routes::body::RequestJson;
+use crate::routes::projects_named::refuse_moving_running_chats;
 use axum::extract::Path;
 use mainframe_db::DbError;
 use mainframe_git::{CloneOutcome, CloneRequest, RemoteAddress, clone_folder, clone_repository};
@@ -92,6 +93,9 @@ pub(super) async fn start(
     check_move_id(&body.clone_id)?;
     if let Some(project) = &body.project_id {
         check_project(&ctx, project).await?;
+        if let Err(refusal) = refuse_moving_running_chats(&ctx, project).await {
+            return Ok(refusal);
+        }
     }
     let bad = |error: ContinuationError| invalid(&error.to_string());
     let request = CloneRequest {

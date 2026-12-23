@@ -3,10 +3,13 @@ import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud
 import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { TakeOverReceipt } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { reloadProjects } from '@/store/projects';
 import type { Account } from '../cloud/account';
 import { RelayRefused } from '../cloud/relay-device';
 import { bindLocalProject, boundProject } from '../cloud/workspace';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
+import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { rememberWorkspace } from '../project-workers/known-workspaces';
 import { useClone } from './clone-project';
 import type { DestinationClient, MoveDestination } from './destinations';
@@ -111,6 +114,7 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
   const [arrived, setArrived] = useState<Arrived>();
   const [here, setHere] = useState(false);
   const { clone, progress } = useClone();
+  const port = useDaemonPort();
   const { attempt, reach } = state;
 
   async function look({ moves, handoffs }: DestinationClient, receipt: TakeOverReceipt) {
@@ -121,9 +125,9 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
     setArrived({ receipt, checkout, publicKey });
   }
 
-  function landing(client: DestinationClient, { remote }: Arrival, choice: MoveChoice, account: Account) {
+  async function landing(client: DestinationClient, { remote }: Arrival, choice: MoveChoice, account: Account) {
     const shared = { id: offer.projectId, membershipId: offer.recipientId };
-    return land(choice, client, {
+    const landed = await land(choice, client, {
       clone,
       async url() {
         if (remote) return remote.url;
@@ -133,6 +137,8 @@ function useCopy(offer: CloudHandoffOffer, state: ReturnType<typeof useAttempt>,
       linked: boundProject(account, shared, client.id),
       link: (id) => bindLocalProject(account, shared, id, client.id),
     });
+    if ('clone' in choice && client.id === getActiveDaemon().id) await reloadProjects(port);
+    return landed;
   }
 
   /** Picks up what an earlier try left on the worker. */
@@ -188,7 +194,7 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
   const state = useAttempt(offer, account, life.signal);
   const { step, error, refusal, attempt } = state;
   const { arrived, setArrived, here, cloning, resume, ...copying } = useCopy(offer, state, life);
-  const link = useWorkerConnection(state.setError);
+  const link = useWorkerConnection(() => state.setError(undefined));
   const { client } = link;
   useDiscard(offer, { client, arrived, stop: life.end });
 
@@ -232,5 +238,5 @@ export function useTakeOver(offer: CloudHandoffOffer, account: Account | undefin
     if (client && refusal) await client.trust(refusal.peer).then(retry);
   };
   const device = refusal && { refusal, trust, retry };
-  return { dest, client, arrived, here, step, cloning, error, device, connect, copy, finish };
+  return { dest, client, failed: link.failed, arrived, here, step, cloning, error, device, connect, copy, finish };
 }

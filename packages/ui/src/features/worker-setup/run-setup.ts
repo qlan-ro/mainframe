@@ -8,7 +8,7 @@ import { setupOnScreen, showSetup } from './view';
 
 export type SetupRun =
   | { state: 'running' | 'waiting' | 'paused'; step: SetupStep }
-  | { state: 'failed'; step: SetupStep; message: string; without?: WorkerProvider }
+  | { state: 'failed'; step: SetupStep; message: string; without?: WorkerProvider; address?: string }
   | { state: 'finished'; setup: WorkerSetup };
 
 /** Lives outside React: a step goes on when the wizard closes or the active worker changes. */
@@ -49,8 +49,8 @@ async function advance(setup: WorkerSetup, step: SetupStep) {
     }
     put(id, { state: 'waiting', step });
   } catch (error) {
-    const without = error instanceof SetupError ? error.without : undefined;
-    put(id, { state: 'failed', step, message: stepError(step, error), without });
+    const { without, address } = error instanceof SetupError ? error : {};
+    put(id, { state: 'failed', step, message: stepError(step, error), without, address });
   }
   return false;
 }

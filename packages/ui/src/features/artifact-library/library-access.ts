@@ -7,7 +7,8 @@ import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { importArtifactDraft, type ArtifactDraftBase } from '@/lib/api/artifacts';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
-import { useSharedWork } from '../cloud/workspace';
+import { useCloudView } from '../cloud/view';
+import { boundProject, hasLocalBinding, useSharedWork } from '../cloud/workspace';
 
 const clients = new WeakMap<Account, Map<string, CloudArtifactsApi>>();
 
@@ -25,6 +26,25 @@ export function useLibraryAccess(projectId: string) {
   const { account, project, snapshot } = work;
   const issues = snapshot.issues.filter((i) => i.projectId === project.id);
   return { account, project, issues, api: client(account, project) };
+}
+
+/** Why nobody can publish from this project right now; undefined once they can. */
+export function usePublishBlock(projectId: string) {
+  const work = useSharedWork(projectId);
+  if (!work) return 'Sign in to publish';
+  if (work.project) return undefined;
+  return hasLocalBinding(projectId) ? PROJECT_AWAY : 'Invite people to this project to publish';
+}
+
+export const PROJECT_AWAY = 'This shared project isn’t available right now';
+
+/** Why a shared project's published artifacts are missing for now, when the person still has a seat in it. */
+export function useWaitingForCloud(projectId: string) {
+  const view = useCloudView();
+  if (view.state !== 'saved' || !view.known.projects.some((p) => boundProject(view.known, p) === projectId)) return;
+  return view.reason === 'offline'
+    ? 'Couldn’t reach Mainframe Cloud. Published artifacts are back when it answers.'
+    : 'Sign in again to see the published artifacts.';
 }
 
 export type LibraryAccess = NonNullable<ReturnType<typeof useLibraryAccess>>;

@@ -16,7 +16,6 @@ pub const IMPORTED_HISTORY_NAME: &str = "Shared conversation";
 /// The tool every copied step is shown as. No provider or client acts on it, so
 /// a copied step can't pass for a call that ran here.
 pub const IMPORTED_STEP_TOOL: &str = "imported_step";
-const MOVE_REQUEST_TOOL: &str = "mcp__mainframe__chat_move_propose";
 pub const MAX_FORK_ROWS: usize = 5000;
 pub const MAX_FORK_BODY_BYTES: usize = 2 * 1024 * 1024;
 
@@ -114,7 +113,6 @@ pub fn imported_messages(
 ) -> Vec<ChatMessage> {
     rows.iter()
         .enumerate()
-        .filter(|(_, row)| !is_move_request(row))
         .map(|(index, row)| {
             let id = format!("{import_id}-{index}");
             ChatMessage {
@@ -133,10 +131,6 @@ pub fn imported_messages(
             }
         })
         .collect()
-}
-
-fn is_move_request(row: &ImportedRow) -> bool {
-    row.role == ForkRole::Tool && row.text.lines().next() == Some(MOVE_REQUEST_TOOL)
 }
 
 fn said(row: &ImportedRow, next: Option<&ImportedRow>) -> MessageContent {

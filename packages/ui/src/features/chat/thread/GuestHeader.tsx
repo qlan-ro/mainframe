@@ -17,21 +17,23 @@ export function GuestHeaderSlot() {
 
 interface GuestHeaderProps extends Pick<ConversationTitle, 'kind' | 'name'> {
   projectId: string;
+  /** For a project the active worker doesn't have. */
+  projectName?: string;
   /** Whose it is and what the reader may do. */
   note?: string;
   /** Its state and actions. */
   children?: ReactNode;
 }
 
-/** Names a teammate's session or a shared bot in the window header, from wherever its view is mounted. */
-export function GuestHeader({ kind, name, projectId, note, children }: GuestHeaderProps) {
+/** Names a teammate's session, a shared bot or a session on an offline worker in the window header, from wherever its view is mounted. */
+export function GuestHeader({ kind, name, projectId, projectName, note, children }: GuestHeaderProps) {
   const slot = useSlot((s) => s.slot);
-  const projectName = useShownProjects(useProjects().projects).find((project) => project.id === projectId)?.name;
+  const listed = useShownProjects(useProjects().projects).find((project) => project.id === projectId)?.name;
   if (!slot) return null;
   return createPortal(
     <>
       <div className="flex min-w-0 flex-1 items-center gap-1">
-        <ConversationTitleButton title={{ kind, name, projectName }} />
+        <ConversationTitleButton title={{ kind, name, projectName: projectName ?? listed }} />
         {note && (
           <FadeLabel
             tooltipDelay={600}

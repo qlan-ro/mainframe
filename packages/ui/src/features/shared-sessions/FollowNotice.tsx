@@ -1,12 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { CloudOffIcon, EyeOffIcon, LockIcon, MonitorSmartphoneIcon, WifiOffIcon } from 'lucide-react';
 import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { GuestNotice, type Notice } from '../chat/thread/GuestNotice';
 import { DeviceCode, TrustDeviceDialog } from '../device-trust';
 import type { FollowStatus } from './types';
-
-type Notice = { icon: ReactNode; title: string; text: string };
 
 function noticeOf(status: FollowStatus, owner: string | undefined): Notice {
   const worker = owner ? `${owner}’s worker` : 'The other worker';
@@ -46,31 +45,9 @@ function noticeOf(status: FollowStatus, owner: string | undefined): Notice {
   }
 }
 
-interface PlaceholderProps extends Notice {
-  testId: string;
-  children?: ReactNode;
-}
-
-function Placeholder({ icon, title, text, testId, children }: PlaceholderProps) {
-  return (
-    <div
-      role="status"
-      data-testid={testId}
-      className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 overflow-auto p-6 text-center"
-    >
-      <span aria-hidden="true" className="mb-2 text-muted-foreground [&_svg]:size-5">
-        {icon}
-      </span>
-      <p className="font-medium">{title}</p>
-      <p className="max-w-sm text-sm text-balance text-muted-foreground">{text}</p>
-      {children && <div className="mt-3">{children}</div>}
-    </div>
-  );
-}
-
 /** What stands in for the conversation while there is none to show. */
 export function FollowNotice({ status, owner }: { status: FollowStatus; owner?: string }) {
-  return <Placeholder {...noticeOf(status, owner)} testId={`shared-session-${status}`} />;
+  return <GuestNotice {...noticeOf(status, owner)} testId={`shared-session-${status}`} />;
 }
 
 interface DeviceNoticeProps {
@@ -85,16 +62,16 @@ export function DeviceNotice({ refusal, owner = 'your teammate', onTrust }: Devi
   const shared = { icon: <MonitorSmartphoneIcon />, testId: `shared-session-${refusal.reason}` };
   if (refusal.reason === 'waiting-for-owner')
     return (
-      <Placeholder
+      <GuestNotice
         {...shared}
         title={`Waiting for ${owner} to trust your device`}
         text={`Ask ${owner} to open Share on this session and compare this code with you. It opens within a minute after that.`}
       >
         <DeviceCode code={refusal.code} />
-      </Placeholder>
+      </GuestNotice>
     );
   return (
-    <Placeholder
+    <GuestNotice
       {...shared}
       title={`Check ${owner}’s device`}
       text="This session is on a device you haven’t opened anything from before. Compare a code first."
@@ -105,6 +82,6 @@ export function DeviceNotice({ refusal, owner = 'your teammate', onTrust }: Devi
       {checking && (
         <TrustDeviceDialog name={owner} code={refusal.code} onTrust={onTrust} onClose={() => setChecking(false)} />
       )}
-    </Placeholder>
+    </GuestNotice>
   );
 }

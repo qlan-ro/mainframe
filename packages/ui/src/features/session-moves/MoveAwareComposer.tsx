@@ -81,9 +81,8 @@ function ProjectWorkerLabel({ localId, workerId }: { localId: string; workerId: 
   return granted?.workers.find((worker) => 'workspace:' + worker.workspaceId === workerId)?.name ?? 'a project worker';
 }
 
-const PersonalWorkerLabel = ({ link }: { link: string }) => <>{useKnownLabel(link) ?? 'another worker'}</>;
-
 function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
+  const label = useKnownLabel(link.workerId);
   const { ready, busy, changed, dismiss, open, confirm } = useOpenChat<MoveLink>((moved, change, reviewed) =>
     openContinuation(moved, localId, change, reviewed),
   );
@@ -98,7 +97,7 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
         {isWorkspace(link.workerId) ? (
           <ProjectWorkerLabel localId={localId} workerId={link.workerId} />
         ) : (
-          <PersonalWorkerLabel link={link.workerId} />
+          (label ?? 'another worker')
         )}{' '}
         · This original is read-only
       </span>

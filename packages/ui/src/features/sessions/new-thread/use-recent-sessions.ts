@@ -14,7 +14,7 @@ const SHOWN = 3;
 
 export function recentSessions(items: readonly SessionItem[], projectId: string): SessionItem[] {
   return items
-    .filter((item) => item.custom.projectId === projectId)
+    .filter((item) => item.custom.projectId === projectId && !item.custom.moved)
     .sort((a, b) => b.custom.updatedAt - a.custom.updatedAt)
     .slice(0, SHOWN);
 }
@@ -30,7 +30,10 @@ export function useRecentSessions(projectId: string | null): RecentSessions {
   const loading = useAuiState((s) => s.threads.isLoading);
   const { loaded, failed } = useSessionListLoadState();
   const sessions = useStableList(
-    useMemo(() => (projectId == null ? [] : recentSessions(listed, projectId)), [listed, projectId]),
+    useMemo(() => {
+      if (projectId == null) return [];
+      return recentSessions(listed, projectId);
+    }, [listed, projectId]),
   );
   if (sessions.length > 0) return { sessions, state: 'ready' };
   return { sessions, state: loading && !loaded ? 'loading' : failed ? 'failed' : 'ready' };

@@ -9,11 +9,10 @@ import { tryWorker } from './try-worker';
 
 function audience({ project, target, projectWide }: WorkerSetup) {
   if (!project) return 'Only you can use it, in any project.';
-  if (target)
-    return `Only you can run work on it, in ${project.name}. This setup doesn’t create workspaces for other members.`;
+  if (target) return `Only you can use it, in ${project.name}. This setup doesn’t create workspaces for other members.`;
   return projectWide
-    ? `Everyone in ${project.name} can run work on it, each in a private workspace.`
-    : `Only you can run work on it until you grant access in the settings of ${project.name}.`;
+    ? `Everyone in ${project.name} has access. Each of them can start once their own workspace is running on the server.`
+    : `Only you can use it until you allow others on the Workers tab of ${project.name}.`;
 }
 
 export function ReadyPage({ setup, close }: { setup: WorkerSetup; close: () => void }) {

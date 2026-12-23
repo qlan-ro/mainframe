@@ -4,7 +4,7 @@ import { useChatsStore } from '../store/chats';
 import { useServersStore, type Server } from '../store/servers';
 import { ensureAuthReady } from './auth';
 import { switchServer } from './switch-server';
-import { workerHasChat } from './worker-projects';
+import { workerHasChat, workerIdentity } from './worker-projects';
 
 type Answer = { server: Server; has: boolean | 'unknown' };
 
@@ -21,13 +21,11 @@ async function ask(server: Server, chatId: string): Promise<Answer> {
 }
 
 /** The worker in use first: with one worker, or most of the time, nobody else is asked. */
-async function findWorker(chatId: string): Promise<{ found?: Server; unknown: Server[] }> {
-  const { servers, activeId, disconnected } = useServersStore.getState();
-  const reachable = servers.filter(({ id }) => !disconnected.includes(id));
-  const active = reachable.find(({ id }) => id === activeId);
+async function findWorker(chatId: string, servers: Server[]): Promise<{ found?: Server; unknown: Server[] }> {
+  const active = servers.find(({ id }) => id === useServersStore.getState().activeId);
   const first = active && (await ask(active, chatId));
   if (first?.has === true) return { found: active, unknown: [] };
-  const others = await Promise.all(reachable.filter((s) => s !== active).map((server) => ask(server, chatId)));
+  const others = await Promise.all(servers.filter((s) => s !== active).map((server) => ask(server, chatId)));
   const answers = first ? [first, ...others] : others;
   return {
     found: answers.find(({ has }) => has === true)?.server,
@@ -35,21 +33,57 @@ async function findWorker(chatId: string): Promise<{ found?: Server; unknown: Se
   };
 }
 
+const connected = () => {
+  const { servers, disconnected } = useServersStore.getState();
+  return servers.filter(({ id }) => !disconnected.includes(id));
+};
+const sentBy = (workerId: string) => useServersStore.getState().servers.find((server) => server.workerId === workerId);
+
+/** The paired worker that calls itself `workerId`. When none is known to, each says again who it is. */
+async function namedWorker(workerId: string): Promise<Server | undefined> {
+  const known = sentBy(workerId);
+  if (known) return known;
+  await Promise.all(
+    connected().map((server) => workerIdentity(server, new AbortController().signal).catch(() => null)),
+  );
+  return sentBy(workerId);
+}
+
+const refuse = (message: string) => Alert.alert('Couldn’t open this chat', message);
 let latest = 0;
 
-/** Opens the chat a push is about on the worker that has it. The push itself doesn't name its worker. */
-export async function openPushedChat(chatId: string): Promise<void> {
+async function openOn(server: Server, chatId: string) {
+  const { activeId, disconnected } = useServersStore.getState();
+  if (disconnected.includes(server.id))
+    return refuse(`It is on ${server.label}, which is disconnected from this phone. Connect it in Projects first.`);
+  const tap = latest;
+  if (server.id !== activeId) {
+    const switched = await switchServer(server.id).then(
+      () => true,
+      () => false,
+    );
+    if (tap !== latest) return;
+    if (!switched) return refuse(`It is on ${server.label}, which can’t be reached now. Try again from Projects.`);
+  }
+  show(chatId);
+}
+
+/** Opens the chat a push is about on the worker that sent it, or on the one that has it when the push doesn't say. */
+export async function openPushedChat(chatId: string, workerId?: string): Promise<void> {
   const tap = ++latest;
   await ensureAuthReady();
-  if (useChatsStore.getState().chats.some((chat) => chat.id === chatId)) return show(chatId);
-  const { found, unknown } = await findWorker(chatId);
+  const named = workerId === undefined ? undefined : await namedWorker(workerId);
   if (tap !== latest) return;
-  if (found) {
-    if (found.id !== useServersStore.getState().activeId) await switchServer(found.id);
-    return show(chatId);
-  }
-  const message = unknown.length
-    ? `It may be on ${unknown.map(({ label }) => label).join(' or ')}, which can’t be reached now. Try again from Projects.`
-    : 'None of your connected workers has it any more.';
-  Alert.alert('Couldn’t open this chat', message);
+  if (named) return openOn(named, chatId);
+  if (!workerId && useChatsStore.getState().chats.some((chat) => chat.id === chatId)) return show(chatId);
+  // A worker that calls itself something else didn't send it, even when it has a copy of the chat.
+  const candidates = connected().filter((server) => !workerId || !server.workerId);
+  const { found, unknown } = await findWorker(chatId, candidates);
+  if (tap !== latest) return;
+  if (found) return openOn(found, chatId);
+  refuse(
+    unknown.length
+      ? `It may be on ${unknown.map(({ label }) => label).join(' or ')}, which can’t be reached now. Try again from Projects.`
+      : 'None of your connected workers has it any more.',
+  );
 }

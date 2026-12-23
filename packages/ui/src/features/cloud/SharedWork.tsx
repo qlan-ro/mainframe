@@ -9,7 +9,8 @@ import { useWaitingDevices } from '../device-trust';
 import { keepOwnNotes, ownNotes } from '../projects/knowledge-command';
 import { keepOwnMemory } from '../projects/PrivateMemory';
 import { OverviewRow } from '../projects/page/OverviewRow';
-import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { OverviewError, OverviewList, OverviewSection, SectionLink } from '../projects/page/OverviewSection';
+import { TabAction } from '../projects/settings/tab-action';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { JoinProject } from './JoinProject';
 import { rememberProject, type Ended } from './known';
@@ -40,17 +41,26 @@ function SyncStatus({ failed }: { failed: boolean }) {
   );
 }
 
-function SignInFirst() {
+function SignInFirst({ localId }: { localId: string }) {
   const [login, setLogin] = useState(false);
   const close = useCallback(() => setLogin(false), []);
+  const linked = hasBinding(null, localId);
   return (
-    <div className="py-2">
-      <Button size="sm" variant="outline" data-testid="project-sign-in" onClick={() => setLogin(true)}>
-        <Cloud />
-        Sign in to invite people
-      </Button>
+    <>
+      <TabAction>
+        <Button size="sm" data-testid="project-sign-in" onClick={() => setLogin(true)}>
+          <Cloud />
+          {linked ? 'Sign in…' : 'Sign in to invite people…'}
+        </Button>
+      </TabAction>
+      <p className="text-xs text-muted-foreground">
+        {linked
+          ? 'Sign in to Mainframe Cloud to see who is in this project.'
+          : 'Only you can see this project. Inviting someone needs a Mainframe Cloud account.'}{' '}
+        Your local projects keep working either way.
+      </p>
       {login && <CloudSignIn close={close} />}
-    </div>
+    </>
   );
 }
 
@@ -62,7 +72,7 @@ export function People({ local, instructions = '' }: { local: Pick<Project, 'id'
   const shared =
     view.state === 'live' ? view.known.projects.find((p) => boundProject(view.known, p) === local.id) : null;
   const devices = useWaitingDevices(port, shared?.id);
-  if (view.state === 'signed-out') return <SignInFirst />;
+  if (view.state === 'signed-out') return <SignInFirst localId={local.id} />;
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
   const project = known.projects.find((p) => boundProject(known, p) === local.id) ?? null;
@@ -116,8 +126,8 @@ function AccessEnded({ how = 'lost' }: { how?: Ended | 'lost' }) {
     <div role="status" className="grid gap-1 py-2 text-sm" data-testid="cloud-access-ended">
       <p className="font-medium">{ENDED[how].title}</p>
       <p className="text-muted-foreground">
-        Its issues, artifacts and shared sessions are gone from this app. Your forks move to No project, and your
-        private sessions and local files are still here. {ENDED[how].next}
+        Its tasks, artifacts and shared sessions are gone from this app. Your forks move to No project, and your private
+        sessions and local files are still here. {ENDED[how].next}
       </p>
     </div>
   );
@@ -158,53 +168,58 @@ export function SharedIssues({
 }
 
 function unopenedState(view: CloudView) {
-  if (view.state !== 'saved') return 'Not opened on this worker yet';
+  if (view.state !== 'saved') return 'Not set up here';
   return view.reason === 'expired' ? 'Sign in again to open it' : 'Opens when Mainframe Cloud is reachable';
 }
 
-function sharedProjectsNote(view: CloudView, some: boolean) {
-  if (view.state === 'loading') return 'Loading shared projects…';
-  if (view.state === 'failed') return 'Couldn’t load your shared projects.';
-  if (some) return 'Your shared projects are in the sidebar.';
-  return 'When someone invites you to a project, they send you a link to join it.';
-}
-
-/** Shared projects this worker has no page for yet, and the way into another. Once opened, they are in the sidebar. */
+/** Shared projects this worker has no page for yet. Once opened, they are in the sidebar. */
 export function SharedProjects() {
   const view = useCloudView();
   const visit = useVisitSharedProject();
+  const [joining, setJoining] = useState(false);
   const local = useProjectsStore((s) => s.projects);
   const known = 'known' in view ? view.known : undefined;
-  const shared = known?.projects ?? [];
-  const unopened = shared.filter((p) => !local.some(({ id }) => known && id === boundProject(known, p)));
+  const unopened = (known?.projects ?? []).filter(
+    (p) => !local.some(({ id }) => known && id === boundProject(known, p)),
+  );
   const account = view.state === 'live' ? view.account : undefined;
+  const failed = view.state === 'failed';
   return (
-    <OverviewSection
-      title="Shared projects"
-      testId="shared-projects"
-      action={
-        <JoinProject
-          disabled={view.state === 'saved' && view.reason === 'offline'}
-          onJoined={(joiner, project) => {
-            void refreshCloud();
-            void visit(joiner, project);
-          }}
-        />
-      }
-    >
-      {unopened.length === 0 && <OverviewNote>{sharedProjectsNote(view, shared.length > 0)}</OverviewNote>}
-      <OverviewList label="Shared projects" testId="shared-projects" items={unopened}>
-        {(project) => (
-          <OverviewRow
-            key={project.membershipId}
-            testId={`shared-home-${project.id}`}
-            icon={<Cloud aria-hidden />}
-            title={project.name}
-            lanes={[{ id: 'state', text: unopenedState(view), className: '' }]}
-            onOpen={account && (() => void visit(account, project))}
-          />
-        )}
-      </OverviewList>
-    </OverviewSection>
+    <>
+      {(unopened.length > 0 || failed) && (
+        <OverviewSection
+          title="Shared projects"
+          testId="shared-projects"
+          action={
+            <SectionLink
+              disabled={view.state === 'saved' && view.reason === 'offline'}
+              testId="cloud-join-open"
+              onClick={() => setJoining(true)}
+            >
+              Join with a link…
+            </SectionLink>
+          }
+        >
+          {failed && (
+            <OverviewError testId="shared-projects-retry" retry={() => void refreshCloud()}>
+              Couldn’t load your shared projects.
+            </OverviewError>
+          )}
+          <OverviewList label="Shared projects" testId="shared-projects" items={unopened}>
+            {(project) => (
+              <OverviewRow
+                key={project.membershipId}
+                testId={`shared-home-${project.id}`}
+                icon={<Cloud aria-hidden />}
+                title={project.name}
+                lanes={[{ id: 'state', text: unopenedState(view), className: '' }]}
+                onOpen={account && (() => void visit(account, project))}
+              />
+            )}
+          </OverviewList>
+        </OverviewSection>
+      )}
+      {joining && <JoinProject close={() => setJoining(false)} />}
+    </>
   );
 }

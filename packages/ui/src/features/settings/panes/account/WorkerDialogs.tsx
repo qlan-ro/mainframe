@@ -24,8 +24,7 @@ export function WorkerDialogs({ registry, dialog, show }: WorkerDialogsProps) {
     case 'ssh':
       return <PersonalWorkerDialog registry={registry} repair={dialog.repair} close={close} />;
     case 'pair':
-      // onDone stays a no-op: the dialog closes itself once its "Paired" notice has been readable.
-      return <AddRemoteDialog open mode="repair" target={dialog.repair} onClose={close} onDone={() => undefined} />;
+      return <AddRemoteDialog mode="repair" target={dialog.repair} onClose={close} />;
     case 'providers': {
       const worker = registry.daemons.find((d) => d.id === dialog.id);
       return worker ? <WorkerProvidersDialog worker={worker} close={close} /> : null;

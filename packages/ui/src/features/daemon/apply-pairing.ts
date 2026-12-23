@@ -17,6 +17,8 @@ export interface ApplyPairingArgs {
   mode: DialogMode;
   target?: DaemonMeta;
   targetUrl: string;
+  /** What the person calls a new worker. Empty names it after its address. */
+  name: string;
   device: string;
   token: string;
   registry: Pick<UseDaemonRegistryResult, 'add' | 'retoken'>;
@@ -26,6 +28,7 @@ export async function applyPairing({
   mode,
   target,
   targetUrl,
+  name,
   device,
   token,
   registry,
@@ -33,11 +36,11 @@ export async function applyPairing({
   if (mode === 'add') {
     const parts = parseRemoteUrl(targetUrl);
     const host = loopbackCanonicalHost(parts);
-    const label = host.includes(':') || /^\d+\./.test(host) ? host : (host.split('.')[0] ?? host);
+    const address = host.includes(':') || /^\d+\./.test(host) ? host : (host.split('.')[0] ?? host);
     const meta: DaemonMeta = {
       id: crypto.randomUUID(),
       kind: 'remote',
-      label,
+      label: name || address,
       host,
       scheme: parts.scheme,
       device,

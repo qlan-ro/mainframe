@@ -222,6 +222,7 @@ it('offers the project’s three most recent sessions, with their status or time
     session('waiting', {}, { updatedAt: now, displayStatus: 'waiting', hasPending: true }),
     session('task', {}, { updatedAt: now, delegation: { taskId: 't' }, parentChatId: 'idle' }),
     session('other', {}, { projectId: 'p2', updatedAt: now - DAY }),
+    session('moved', {}, { updatedAt: now, moved: true }),
     session('archived', { status: 'archived' }, { updatedAt: now }),
     { id: 'local-1', status: 'new' },
   ];

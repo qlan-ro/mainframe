@@ -10,11 +10,13 @@
  * are parked in the nav store and picked up when it returns.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
 import type { AutomationSummary } from '../contract';
 import { useAutomationsNav, type ParkedEditor } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import type { ValidationIssue } from '../domain/validate';
+import { resolveDefaultTaskProject } from '../../tasks/resolve-default-project';
 import { draftFrom, EMPTY_DRAFT, type DraftState } from './draft';
 
 function useMirroredScope(projectId: string | null): void {
@@ -39,12 +41,18 @@ export function useEditorDraft() {
   const existing: AutomationSummary | undefined = useAutomationsStore(selectAutomationById(editKey));
 
   const { projects } = useProjects();
+  const activeProjectId = useActiveIdentity().projectId ?? null;
 
   function openingState(): ParkedEditor['state'] {
     const source = existing ?? (editorTarget?.mode === 'new' ? editorTarget.draft : undefined);
     return {
       draft: source ? draftFrom(source, catalog) : EMPTY_DRAFT,
-      projectId: existing ? existing.projectId : (projects[0]?.id ?? null),
+      projectId: existing
+        ? existing.projectId
+        : resolveDefaultTaskProject(
+            projects.map((p) => p.id),
+            activeProjectId,
+          ),
     };
   }
 

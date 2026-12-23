@@ -84,6 +84,10 @@ macro_rules! idle_store_methods {
                 mainframe_db::session_move_requests::withdraw(d.connection(), &chat_id)
             })
         }
+        fn chats_awaiting_decision(&self) -> Result<std::collections::HashSet<String>, SeamError> {
+            crate::test_support::storage_call("chats_awaiting_decision");
+            self.idle_call(|d| mainframe_db::orchestration::chats_awaiting_decision(d.connection()))
+        }
         fn idle_queue_put(
             &self,
             chat_id: &str,

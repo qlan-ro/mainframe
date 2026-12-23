@@ -75,6 +75,14 @@ it('says which bot waits: a request in its chat, or a proposal its coordinator m
   expect(await screen.findByRole('button', { name: /Garden north, Iris, Needs you · north/ })).toBeVisible();
   expect(screen.getByRole('button', { name: /Home · Atlas, north/ })).toBeVisible();
   view.unmount();
+  world.homeWaits = true;
+  render(<ProjectsScreen />);
+  expect(await screen.findByRole('button', { name: /Home · Atlas, Needs you · north/ })).toBeVisible();
+});
+
+it('still says that a coordinator waits when its chat is too old for the session list', async () => {
+  world.offline = 'south';
+  world.home = 'unlisted';
   world.proposals = [{ id: 'h1', status: 'pending', chatId: null }];
   render(<ProjectsScreen />);
   expect(await screen.findByRole('button', { name: /Home · Atlas, Needs you · north/ })).toBeVisible();

@@ -1,6 +1,7 @@
 /** Which project and provider a chat continues with on a worker. The hand-off and take-over dialogs share it. */
 import type { ReactNode } from 'react';
 import type { CloneProgress } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -102,6 +103,20 @@ function CloneFolder(props: WorkerFieldsProps & { folder: string }) {
   );
 }
 
+/** In place of the fields while the worker can't be read. */
+export function WorkerFailed({ text, retry }: { text: string; retry: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p role="alert" className="text-sm text-fail">
+        {text}
+      </p>
+      <Button variant="outline" size="sm" onClick={retry} data-testid="hand-off-reconnect">
+        Try again
+      </Button>
+    </div>
+  );
+}
+
 interface WorkerFieldsProps {
   worker: string;
   name: string;
@@ -133,7 +148,7 @@ export function WorkerFields(props: WorkerFieldsProps) {
         >
           {options?.projects.map((p) => (
             <SelectItem key={p.id} value={p.id} data-testid={`hand-off-project-${p.id}`}>
-              <span className="truncate">{p.name}</span>
+              <span className="max-w-2/3 shrink-0 truncate">{p.name}</span>
               <span className="truncate font-mono text-muted-foreground">{p.path}</span>
             </SelectItem>
           ))}

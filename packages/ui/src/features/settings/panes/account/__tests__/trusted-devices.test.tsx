@@ -1,6 +1,6 @@
 /** The devices of other people this person confirmed, on each of their workers. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { useCloudAccount, type Account } from '@/features/cloud/account';
 import { useKnownCloud } from '@/features/cloud/known';
@@ -42,7 +42,6 @@ afterEach(() => {
     useKnownCloud.setState({ known: null });
   });
 });
-const section = () => within(screen.getByRole('region', { name: 'Trusted devices' }));
 const openMenu = async (id: string) => fireEvent.keyDown(await screen.findByTestId(`${id}-menu`), { key: 'Enter' });
 
 it('names whose device it is, and removes it once that is confirmed', async () => {
@@ -57,7 +56,7 @@ it('names whose device it is, and removes it once that is confirmed', async () =
   local.trusted.mockResolvedValue([]);
   await click('trusted-device-remove-confirm');
   expect(local.distrust).toHaveBeenCalledWith(peer());
-  expect(await section().findByText(/^None yet/)).toBeVisible();
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Trusted devices' })).toBeNull());
 });
 
 it('keeps the device and says why when it couldn’t be removed', async () => {

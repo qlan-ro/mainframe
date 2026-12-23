@@ -102,6 +102,17 @@ it('waits for the sender’s worker, and copies once it is back', async () => {
   expect(await screen.findByTestId('take-over-review', {}, { timeout: 7000 })).toBeVisible();
 }, 10_000);
 
+it('doesn’t call a sender offline who only has yet to send', async () => {
+  const { cloud } = await open();
+  await chooseThisMac();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
+  cloud.state.unbound = true;
+  press('Accept and copy');
+  expect(await screen.findByTestId('take-over-waiting')).toHaveTextContent(
+    'Waiting for Olivia’s worker to send the chat',
+  );
+});
+
 it('says when the files didn’t arrive, and tries again with a new grant', async () => {
   const mine = recipientWorker({ arrives: { state: 'failed', error: 'The connection closed.' } as never });
   await copy(mine);
@@ -129,8 +140,9 @@ it('clones the project the sender named when this worker lacks it, and shares it
 
 it('puts the code into the project a member joined with, instead of beside it', async () => {
   const joined = { id: 'p1', name: 'North', path: '/home/ana/Mainframe/Projects/north-p1', kind: 'named', git: false };
+  const other = { id: 'p2', name: 'Notes', path: '/home/ana/projects/notes', kind: 'path', git: true };
   const { network } = await open(recipientWorker(), inbound(), {
-    'GET /api/projects': [joined],
+    'GET /api/projects': [joined, other],
     'POST /api/projects/clones': { id: 'x', url: 'u', folder: 'f', status: 'done', projectId: 'p1' },
   });
   await chooseThisMac();
@@ -140,7 +152,7 @@ it('puts the code into the project a member joined with, instead of beside it', 
   press('Accept and copy');
   expect(await screen.findByTestId('take-over-review')).toBeVisible();
   const cloned = network.calls.find((call) => call.key === 'POST /api/projects/clones')!.body;
-  expect(cloned).toMatchObject({ url: 'https://example.com/north.git', projectId: 'p1' });
+  expect(cloned).toMatchObject({ folder: '/home/ana/Mainframe/Projects/North', projectId: 'p1' });
 });
 
 it('continues where it stopped: files that arrived are not sent for again', async () => {

@@ -44,8 +44,6 @@ export const DEBT: Record<string, Record<string, number>> = {
     'features/shortcuts/ShortcutsCheatSheet.tsx: bg-black': 1,
     'features/tasks/QuickTaskForm.tsx: bg-black': 1,
     'features/tasks/QuickTaskForm.tsx: text-white': 1,
-    'features/tasks/TaskAttachments.tsx: bg-black': 2,
-    'features/tasks/TaskAttachments.tsx: text-white': 2,
     'features/tasks/task-palettes.ts: bg-blue-100': 1,
     'features/tasks/task-palettes.ts: text-blue-700': 1,
     'features/tasks/task-palettes.ts: bg-blue-900': 1,

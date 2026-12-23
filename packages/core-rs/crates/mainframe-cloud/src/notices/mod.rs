@@ -72,8 +72,14 @@ fn add(
          (user_id, seq, project_id, recipient_id, actor_id, kind, item_id, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?;
+    // One notice per item, so taking someone out and adding them again can't fill the disk.
+    let mut replace = tx.prepare_cached(
+        "DELETE FROM notices WHERE user_id = (SELECT user_id FROM memberships WHERE id = ?1)
+         AND recipient_id = ?1 AND kind = ?2 AND item_id = ?3",
+    )?;
     let (project, actor, created) = (&access.project.id, access.membership_id(), now());
     for recipient in recipients {
+        replace.execute([recipient, kind.as_str(), item])?;
         let (user, seq): (String, i64) =
             count.query_row([recipient], |row| Ok((row.get(0)?, row.get(1)?)))?;
         insert.execute(params![

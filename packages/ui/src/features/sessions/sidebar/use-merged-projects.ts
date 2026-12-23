@@ -19,7 +19,7 @@ function useLinks(projects: readonly SidebarProject[]) {
   return useMemo(() => {
     // Linking a project reloads the list, so the list says when to read the links again.
     void projects;
-    const copies = work?.snapshot ? linkedCopies(work.account) : new Map<string, string>();
+    const copies = work?.snapshot ? linkedCopies(work.account, work.snapshot.projects) : new Map<string, string>();
     const pairs = new Set(
       (JSON.parse(bindings) as ReturnType<typeof listWorkerBindings>).map((b) =>
         [placeKey(b.originWorkerId, b.originProjectId), placeKey(b.workerId, b.workerProjectId)].join('\n'),

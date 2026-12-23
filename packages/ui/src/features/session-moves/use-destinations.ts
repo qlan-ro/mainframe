@@ -5,7 +5,7 @@ import { useRemoteDaemons } from '../daemon/use-daemon-registry';
 import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { useGranted } from '../project-workers/use-workspaces';
 import { linkedCopy } from '../cloud/linked-copy';
-import { getWorkerBinding } from '../sessions/run-on/worker-bindings';
+import { getBindingBack, getWorkerBinding } from '../sessions/run-on/worker-bindings';
 import type { DestinationClient, MoveDestination } from './destinations';
 
 /** This Mac, paired personal workers and granted project workspaces, the one in use among them. */
@@ -44,7 +44,8 @@ export function useDestinationOptions(client: DestinationClient | undefined, loc
         const options = {
           projects: projects.filter((p) => p.available !== false && !p.parentProjectId),
           adapters: adapters.filter((a) => a.installed),
-          bound: getWorkerBinding(key) ?? linkedCopy(client.id, { workerId: here, projectId: localId }),
+          bound:
+            getWorkerBinding(key) ?? getBindingBack(key) ?? linkedCopy(client.id, { workerId: here, projectId: localId }),
         };
         setLoaded({ client, options });
       },
