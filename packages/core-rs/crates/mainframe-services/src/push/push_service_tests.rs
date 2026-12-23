@@ -1,7 +1,9 @@
 use super::*;
 use serde_json::json;
+use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::mpsc;
 
 fn msg(priority: PushPriority) -> PushMessage {
     PushMessage {
@@ -68,7 +70,7 @@ async fn every_push_names_its_worker_beside_its_own_data() {
 /// repeated report restarts the staleness timer.
 #[tokio::test(start_paused = true)]
 async fn desktop_activity_suppresses_pushes_until_idle_or_stale() {
-    let service = PushService::new();
+    let service = Arc::new(PushService::new());
     service.register_device("device-1", "ExponentPushToken[aaa]");
     service.set_desktop_active(true);
     assert!(recipients(&service).is_empty(), "active suppresses");
@@ -146,14 +148,71 @@ async fn expo_stub(dead: &'static [&'static str]) -> String {
                 }
             })
             .collect();
-        let body = json!({ "data": tickets }).to_string();
-        let response = format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        stream.write_all(response.as_bytes()).await.unwrap();
+        answer(&mut stream, &tickets).await;
     });
     url
+}
+
+async fn answer(stream: &mut tokio::net::TcpStream, tickets: &[serde_json::Value]) {
+    let body = json!({ "data": tickets }).to_string();
+    let response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(response.as_bytes()).await.unwrap();
+}
+
+/// A service whose desktop is active and holds a push for an answered request
+/// and one for an open request, with the titles Expo receives.
+async fn holding_an_answered_and_an_open_request()
+-> (Arc<PushService>, mpsc::UnboundedReceiver<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", listener.local_addr().unwrap());
+    let (titles, received) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let request = read_request(&mut stream).await;
+            let title = request[0]["title"].as_str().unwrap().to_string();
+            titles.send(title).unwrap();
+            answer(&mut stream, &[json!({ "status": "ok", "id": "ticket" })]).await;
+        }
+    });
+    let service = Arc::new(PushService::with_url(url));
+    service.register_device("phone", "ExponentPushToken[a]");
+    service.set_desktop_active(true);
+    for (title, open) in [("answered", false), ("open", true)] {
+        let message = PushMessage {
+            title: title.to_string(),
+            ..msg(PushPriority::High)
+        };
+        service
+            .send_push_while_waiting(message, Box::new(move || open))
+            .await;
+    }
+    (service, received)
+}
+
+#[tokio::test]
+async fn an_open_request_reaches_the_phone_once_the_desktop_is_idle() {
+    let (service, mut received) = holding_an_answered_and_an_open_request().await;
+    assert!(received.try_recv().is_err(), "active holds it back");
+
+    service.set_desktop_active(false);
+
+    assert_eq!(received.recv().await.as_deref(), Some("open"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_request_reaches_the_phone_once_the_desktop_report_is_stale() {
+    let (_service, mut received) = holding_an_answered_and_an_open_request().await;
+    tokio::task::yield_now().await;
+
+    tokio::time::advance(STALENESS + Duration::from_millis(100)).await;
+    // The request below crosses a real socket, which the paused clock would time out.
+    tokio::time::resume();
+
+    assert_eq!(received.recv().await.as_deref(), Some("open"));
 }
 
 #[tokio::test]
@@ -216,7 +275,7 @@ async fn a_stalled_expo_request_gives_up_at_the_deadline() {
 /// must not end that report's suppression.
 #[tokio::test(start_paused = true)]
 async fn a_replaced_staleness_timer_leaves_the_desktop_active() {
-    let service = PushService::new();
+    let service = Arc::new(PushService::new());
     service.register_device("device-1", "ExponentPushToken[aaa]");
     service.set_desktop_active(true);
     tokio::task::yield_now().await;

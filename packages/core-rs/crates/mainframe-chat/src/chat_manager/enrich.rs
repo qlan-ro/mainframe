@@ -36,7 +36,7 @@ impl ChatShared {
             .unwrap_or_default()
     }
 
-    fn credential_chats(&self) -> HashSet<String> {
+    pub(super) fn credential_chats(&self) -> HashSet<String> {
         let waits = self.credential_waits.get();
         waits.map(|waits| waits.waiting_chats()).unwrap_or_default()
     }

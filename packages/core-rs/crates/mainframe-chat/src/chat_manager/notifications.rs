@@ -1,5 +1,8 @@
 use super::ChatShared;
+use mainframe_services::push::StillWaiting;
+use mainframe_types::adapter::ControlRequest;
 use mainframe_types::events::{ChatNotificationKind, ChatNotificationLevel, DaemonEvent};
+use mainframe_types::sync::LockExt as _;
 use std::sync::Arc;
 
 pub(crate) enum NotificationGate {
@@ -26,19 +29,40 @@ impl ChatShared {
         }
     }
 
-    pub(crate) fn permission_push(self: &Arc<Self>, chat_id: &str, tool: &str) {
+    pub(crate) fn permission_push(self: &Arc<Self>, chat_id: &str, request: &ControlRequest) {
         let shared = self.clone();
-        let chat_id = chat_id.to_string();
-        let tool = tool.to_string();
-        self.when_notification_enabled(NotificationGate::Permission(tool.clone()), move || {
-            shared.deps.send_push(crate::event_handler::PushOut {
-                chat_id,
-                title: "Permission Required".into(),
-                body: format!("Agent wants to run: {tool}"),
-                push_type: "permission".into(),
-                priority: "high".into(),
-            });
+        let push = crate::event_handler::PushOut {
+            chat_id: chat_id.into(),
+            title: "Permission Required".into(),
+            body: format!("Agent wants to run: {}", request.tool_name),
+            push_type: "permission".into(),
+            priority: "high".into(),
+        };
+        let request_id = request.request_id.clone();
+        let still_waiting = self.still_waiting(chat_id, move |shared, chat_id| {
+            let permissions = shared.permissions.lock_recover();
+            permissions.is_raised(chat_id, &request_id)
         });
+        let gate = NotificationGate::Permission(request.tool_name.clone());
+        self.when_notification_enabled(gate, move || {
+            shared.deps.send_push_while_waiting(push, still_waiting);
+        });
+    }
+
+    /// `check` on this chat for a push that may be held. Weak, because the
+    /// push service that holds it belongs to `deps`.
+    fn still_waiting(
+        self: &Arc<Self>,
+        chat_id: &str,
+        check: impl Fn(&Self, &str) -> bool + Send + Sync + 'static,
+    ) -> StillWaiting {
+        let shared = Arc::downgrade(self);
+        let chat_id = chat_id.to_string();
+        Box::new(move || {
+            shared
+                .upgrade()
+                .is_some_and(|shared| check(&shared, &chat_id))
+        })
     }
 }
 
@@ -70,6 +94,9 @@ impl super::ChatManager {
         self.emit_chat_updated(chat_id);
         let (shared, chat_id) = (self.shared.clone(), chat_id.to_string());
         let gate = NotificationGate::Permission(TOOL.into());
+        let still_waiting = self.shared.still_waiting(&chat_id, |shared, chat_id| {
+            shared.credential_chats().contains(chat_id)
+        });
         self.shared.when_notification_enabled(gate, move || {
             shared.emit(DaemonEvent::ChatNotification {
                 chat_id: chat_id.clone(),
@@ -78,13 +105,14 @@ impl super::ChatManager {
                 level: ChatNotificationLevel::Success,
                 kind: Some(ChatNotificationKind::AttentionRequest),
             });
-            shared.deps.send_push(crate::event_handler::PushOut {
+            let push = crate::event_handler::PushOut {
                 chat_id,
                 title: TITLE.into(),
                 body: BODY.into(),
                 push_type: TOOL.into(),
                 priority: "high".into(),
-            });
+            };
+            shared.deps.send_push_while_waiting(push, still_waiting);
         });
     }
 

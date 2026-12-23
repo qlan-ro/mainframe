@@ -46,7 +46,7 @@ impl ChatShared {
         };
         due.into_iter()
             .map(|request| {
-                self.permission_push(chat_id, &request.tool_name);
+                self.permission_push(chat_id, &request);
                 ChatSurfaceEvent::GateRaised {
                     chat_id: chat_id.to_owned(),
                     background: lanes.contains_key(&request.request_id),
