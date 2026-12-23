@@ -54,7 +54,6 @@ vi.stubGlobal(
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { heldConversation } from '@/lib/conversation-focus';
-import { useSessionFilters } from '@/store/session-filters';
 import { onSurfaceIntent } from '@/store/surface-intents';
 import { setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady, type DraftInitialization } from '../../runtime/new-thread-ready-store';
@@ -66,10 +65,9 @@ const initialization = (value: DraftInitialization) =>
     readyIds: new Set(value.status === 'ready' ? [DRAFT] : []),
     initializations: new Map([[DRAFT, value]]),
   });
-const unseeded = (...scope: string[]) => {
+const unseeded = () => {
   useDraftConfigStore.setState({ drafts: new Map() });
   initialization({ status: 'idle' });
-  useSessionFilters.setState({ filterProjectIds: new Set(scope) });
 };
 const sentChat = () => (fake.thread = { id: 'chat-123', remoteId: 'chat-123', status: 'regular', messages: 4 });
 const column = () => document.querySelector<HTMLElement>('[data-chat-column]')!;
@@ -91,8 +89,6 @@ const INITIALIZING = ['Initializing session…'];
 it.each<[string, string[], () => void]>([
   ['a draft with a project', NEW_SESSION, () => {}],
   ['a draft whose project nothing has chosen', NEW_SESSION, () => unseeded()],
-  ['a scope of several projects, which chooses none', NEW_SESSION, () => unseeded('proj-a', 'proj-b')],
-  ['a scope of one project, which still chooses none', NEW_SESSION, () => unseeded('proj-a')],
   ['a draft still initializing', INITIALIZING, () => initialization({ status: 'initializing' })],
   ['a draft that failed to', ['Couldn’t initialize session'], () => initialization({ status: 'error' })],
   ['no projects', ['first-run'], () => (fake.projects = [])],

@@ -67,7 +67,7 @@ function show(state: DocumentVisibilityState) {
   document.dispatchEvent(new Event('visibilitychange'));
 }
 
-it('reports a misconfigured bot and hides a failed list until its worker answers again', async () => {
+it('reports a misconfigured bot, and marks a list as offline until its worker answers again', async () => {
   fetcher.mockImplementation(async () => ok());
   const bots = [designer, misconfigured];
   const { result } = renderHook(() => useBotSessions(scope, bots));
@@ -77,12 +77,12 @@ it('reports a misconfigured bot and hides a failed list until its worker answers
 
   fetcher.mockRejectedValue(new TypeError('Failed to fetch'));
   await act(() => vi.advanceTimersByTimeAsync(10_000));
-  expect(result.current.entries).toEqual([]);
+  expect(result.current.entries).toMatchObject([{ id: 's1', offline: true }]);
   expect(result.current.issues).toContainEqual({ bot: designer, status: 'offline' });
 
   fetcher.mockImplementation(async () => ok());
   await act(() => vi.advanceTimersByTimeAsync(10_000));
-  expect(result.current.entries.map((e) => e.id)).toEqual(['s1']);
+  expect(result.current.entries).toMatchObject([{ id: 's1', offline: false }]);
   expect(result.current.issues).toEqual([{ bot: misconfigured, status: 'unavailable' }]);
 });
 

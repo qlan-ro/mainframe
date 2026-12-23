@@ -70,7 +70,7 @@ async function send() {
   return { sent };
 }
 function mount() {
-  const { rerender, result } = renderHook(() => useDraftRow([], new Set()));
+  const { rerender, result } = renderHook(() => useDraftRow([]));
   return {
     row: result,
     select: (mainThreadId: string, newThreadId = aui.state.newThreadId) => {
@@ -219,7 +219,7 @@ it('leaves a draft alone that another effect commits in the render that leaves i
     useEffect(() => {
       if (mainThreadId === 'chat-created') useDraftConfigStore.getState().clearDraft(DRAFT);
     }, [mainThreadId]);
-    return useDraftRow([], new Set());
+    return useDraftRow([]);
   });
   aui.state = { ...aui.state, mainThreadId: 'chat-created' };
   rerender();

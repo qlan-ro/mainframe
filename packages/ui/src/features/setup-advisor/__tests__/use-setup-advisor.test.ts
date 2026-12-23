@@ -12,11 +12,12 @@ it.each<[string, AdvisorSection, unknown, AdvisorSection]>([
   ['a click event is not a section', 'skills', CLICK_EVENT, 'recommendations'],
   ['an unknown name is not a section', 'skills', 'nonsense', 'recommendations'],
 ])('openSheet shows the advisor rail view — %s', (_case, last, asked, section) => {
-  useSetupAdvisor.setState({ section: last });
+  useSetupAdvisor.setState({ section: last, projectId: 'picked-before' });
   useUiPrefs.setState({ sidebarView: 'chats' });
 
   useSetupAdvisor.getState().openSheet(asked);
 
   expect(useUiPrefs.getState().sidebarView).toBe('advisor');
-  expect(useSetupAdvisor.getState().section).toBe(section);
+  // Opened from a session, so back to that session's project.
+  expect(useSetupAdvisor.getState()).toMatchObject({ section, projectId: null });
 });

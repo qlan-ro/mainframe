@@ -14,8 +14,8 @@ import { isCreatePending } from '../runtime/new-thread-coordinator';
 import { markDraftDiscarded } from './discarded-drafts';
 import { beginNewThreadSwitch, isNewThreadSwitchPending, UNPICKED_PROJECT } from './new-thread-switch-pending';
 export interface OpenNewThreadDraftDeps {
-  filterProjectIds: ReadonlySet<string>;
-  clearProjectFilter: () => void;
+  /** Brings a project back to the sidebar, so the session started in it is listed. */
+  showProject: (projectId: string) => void;
   /**
    * Widened to accept the aui `threads` scope as-is: it declares `newThreadId`
    * as `string | null`, `mainThreadId` as `string`, and `switchToNewThread()`
@@ -85,11 +85,9 @@ function prepareDraftSwitch({ runtimeThreads, setReturnTarget, resetNewThreadDra
 
 export async function openNewThreadDraft(args: OpenNewThreadDraftArgs, deps: OpenNewThreadDraftDeps): Promise<void> {
   const { projectId, adapterId, prefill } = args;
-  const { filterProjectIds, clearProjectFilter, runtimeThreads, initializeDraft, setText, mfToastError } = deps;
+  const { showProject, runtimeThreads, initializeDraft, setText, mfToastError } = deps;
 
-  if (projectId != null && filterProjectIds.size > 0 && !filterProjectIds.has(projectId)) {
-    clearProjectFilter();
-  }
+  if (projectId != null) showProject(projectId);
 
   prepareDraftSwitch(deps);
   const { isCurrent, release } = beginNewThreadSwitch(projectId === undefined ? UNPICKED_PROJECT : projectId);

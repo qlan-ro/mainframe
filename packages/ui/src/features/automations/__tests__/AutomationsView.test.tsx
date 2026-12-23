@@ -1,7 +1,6 @@
 import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useSessionFilters } from '@/store/session-filters';
 import { AutomationsView } from '../AutomationsView';
 import { EMPTY_LIBRARY } from '../data/library-cache';
 import { useAutomationsNav } from '../data/use-automations-nav';
@@ -29,7 +28,6 @@ const DEFINITION: AutomationSummary = {
 };
 
 beforeEach(() => {
-  useSessionFilters.setState({ filterProjectIds: new Set() });
   useAutomationsNav.setState({
     editorTarget: null,
     describeOpen: false,

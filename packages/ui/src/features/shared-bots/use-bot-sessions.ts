@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createCloudBotsApi, type SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { Scope } from './audience';
 import { botOrigin } from './endpoint';
 import { accessLost, connectBot, type BotLink } from './gateway';
 import type { BotSessionSummary } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
-export type BotSessionEntry = BotSessionSummary & { bot: SharedBot };
+export type BotSessionEntry = BotSessionSummary & { bot: SharedBot; offline: boolean };
 type ListState = { status: 'ready'; entries: BotSessionEntry[] } | { status: 'offline' | 'unavailable' };
+type Known = { bot: SharedBot; status: ListState['status']; entries: BotSessionEntry[] };
 export type BotListIssue = { bot: SharedBot; status: 'offline' | 'unavailable' };
 
 const POLL = 10_000;
@@ -22,7 +23,7 @@ function follow(link: BotLink, bot: SharedBot, apply: (state: ListState) => void
     running = true;
     try {
       const sessions = await link.sessions();
-      if (!stopped) apply({ status: 'ready', entries: sessions.map((s) => ({ ...s, bot })) });
+      if (!stopped) apply({ status: 'ready', entries: sessions.map((s) => ({ ...s, bot, offline: false })) });
     } catch (error) {
       if (!stopped) apply(accessLost(error) ? { status: 'ready', entries: [] } : { status: 'offline' });
     } finally {
@@ -53,26 +54,32 @@ function start(scope: Scope, bots: readonly SharedBot[], set: (bot: SharedBot, s
   });
 }
 
-/** Lists every bot's sessions; a bot whose list can't be confirmed shows no rows, only its issue. */
+function known(bot: SharedBot, state: ListState, prior?: Known): Known {
+  if (state.status === 'ready') return { bot, ...state };
+  const kept = state.status === 'offline' ? (prior?.entries ?? []) : [];
+  return { bot, status: state.status, entries: kept.map((entry) => ({ ...entry, offline: true })) };
+}
+
+/** Lists every bot's sessions. The ones last read from a worker that went offline stay, marked as offline. */
 export function useBotSessions(scope: Scope | undefined, bots: readonly SharedBot[]) {
-  const [byBot, setByBot] = useState<Record<string, { bot: SharedBot; state: ListState }>>({});
+  const [byBot, setByBot] = useState<Record<string, Known>>({});
   const ids = bots.map((b) => `${b.id}\n${b.name}`).join('\0');
   useEffect(() => {
     if (!scope) return;
-    const stops = start(scope, bots, (bot, state) => setByBot((all) => ({ ...all, [bot.id]: { bot, state } })));
+    const stops = start(scope, bots, (bot, state) =>
+      setByBot((all) => ({ ...all, [bot.id]: known(bot, state, all[bot.id]) })),
+    );
     return () => {
       stops.forEach((stop) => stop());
       setByBot({});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ids covers the bots read
   }, [scope?.account, scope?.project.id, scope?.project.membershipId, ids]);
-  const lists = Object.values(byBot);
-  return {
-    entries: lists
-      .flatMap(({ state }) => (state.status === 'ready' ? state.entries : []))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-    issues: lists.flatMap(({ bot, state }): BotListIssue[] =>
-      state.status === 'ready' ? [] : [{ bot, status: state.status }],
-    ),
-  };
+  return useMemo(() => {
+    const lists = Object.values(byBot);
+    return {
+      entries: lists.flatMap((list) => list.entries).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      issues: lists.flatMap(({ bot, status }): BotListIssue[] => (status === 'ready' ? [] : [{ bot, status }])),
+    };
+  }, [byBot]);
 }
