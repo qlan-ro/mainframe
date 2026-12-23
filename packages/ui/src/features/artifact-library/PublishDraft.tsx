@@ -12,6 +12,8 @@ import type { DraftSource } from './draft-source';
 import { publishedBase, type LibraryAccess } from './library-access';
 import { linkPublication } from './publication-link';
 
+export type PublishedVersion = Pick<CloudArtifactVersion, 'artifactId' | 'version'>;
+
 interface Props {
   access: LibraryAccess;
   source: DraftSource;
@@ -19,13 +21,14 @@ interface Props {
   /** The draft has unsaved edits, which publishing would leave out. */
   disabled: boolean;
   onUpdate: (draft: ArtifactDraft) => void;
+  onPublished: (version: PublishedVersion) => void;
 }
 
 function sameContent(a: ArtifactDraft, b: ArtifactDraft) {
   return a.revision === b.revision && a.base?.artifactId === b.base?.artifactId && a.base?.version === b.base?.version;
 }
 
-function usePublisher({ access, source, draft, onUpdate }: Props) {
+function usePublisher({ access, source, draft, onUpdate, onPublished }: Props) {
   const [review, setReview] = useState(false);
   const [linking, setLinking] = useState(false);
   const { account, project } = access;
@@ -44,19 +47,20 @@ function usePublisher({ access, source, draft, onUpdate }: Props) {
   }
   async function link(receipt: PublicationReceipt) {
     const updated = await linkPublication({ source, draft, scope, receipt, signal: account.signal });
-    if (account.signal.aborted || !source.reachesWorker()) return false;
+    if (account.signal.aborted || !source.reachesWorker()) return;
     onUpdate(updated);
     const newer = updated.revision !== receipt.revision;
     mfToast.success(`Published ${draft.title} · v${receipt.base.version}`, {
       description: newer ? 'Your newer edits stay in the draft. Publish them after a fresh review.' : undefined,
     });
-    return true;
+    setReview(false);
+    onPublished(receipt.base);
   }
   async function published({ artifactId, version }: CloudArtifactVersion, revision: number) {
     const receipt = { base: publishedBase(project, artifactId, version), revision };
     saveReceipt(scope, receipt);
     if (!source.reachesWorker()) throw new Error('Published. Return to the original worker to update your draft.');
-    if (await link(receipt)) setReview(false);
+    await link(receipt);
   }
   async function open() {
     const receipt = readReceipt(scope);

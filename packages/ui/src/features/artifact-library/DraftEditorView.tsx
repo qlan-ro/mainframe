@@ -14,7 +14,7 @@ import { DraftPreview } from './DraftPreview';
 import type { DraftSource } from './draft-source';
 import { PROJECT_AWAY, type LibraryAccess } from './library-access';
 import type { PageRun } from './RunningPage';
-import { PublishButton, PublishDraft } from './PublishDraft';
+import { PublishButton, PublishDraft, type PublishedVersion } from './PublishDraft';
 import { StaleConflictBanner } from './StaleConflictBanner';
 import { type DraftEditor, type PendingEdits, useDraftEditor } from './use-draft-editor';
 import { InteractiveToggle, useInteractive } from './use-interactive';
@@ -39,6 +39,7 @@ interface Props {
   initialView: DraftViewName;
   onEditsChange: (edits: PendingEdits | null) => void;
   onUpdated: (draft: ArtifactDraft) => void;
+  onPublished: (version: PublishedVersion) => void;
   onReload: () => void;
   /** Reads the latest revision without leaving this one. */
   onRefresh: () => void;
@@ -167,6 +168,7 @@ export function DraftEditorView(props: Props) {
             draft={draft}
             disabled={editor.dirty}
             onUpdate={props.onUpdated}
+            onPublished={props.onPublished}
           />
         ) : (
           <PublishButton disabled hint={props.publishBlock ?? PROJECT_AWAY} />
