@@ -35,16 +35,17 @@ export async function sendSharedConsult(localId: string, selected: SharedBot, qu
   account.signal.throwIfAborted();
   sameAccess(localId, project.membershipId);
   if (!bot) throw new Error('You no longer have access to this shared bot.');
-  const changed = () =>
-    new ConsultRefused('Worker access changed. Choose the shared bot again to review who can read your question.');
-  if (bot.workerId !== selected.workerId || bot.audienceRevision !== selected.audienceRevision) throw changed();
+  if (bot.workerId !== selected.workerId || bot.audienceRevision !== selected.audienceRevision)
+    throw new ConsultRefused(
+      'Worker access changed. Choose the shared bot again to review who can read your question.',
+    );
   const link = shareLink(account, project, bot.id);
   try {
     const sent = await link.send({ kind: 'consult', audienceRevision: selected.audienceRevision, requestId, question });
     sameAccess(localId, project.membershipId);
     return sent;
   } catch (error) {
-    if (error instanceof CloudError && error.status === 409) throw changed();
+    if (error instanceof CloudError && error.status === 409) throw new ConsultRefused(error.message);
     throw error;
   } finally {
     link.close();

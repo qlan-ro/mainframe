@@ -26,6 +26,7 @@ import { useRunProject } from './use-run-project';
 
 const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   session: MessageCircleMore,
+  bot: MessageCircleMore,
   automation: Zap,
   proposal: BotMessageSquare,
   shared: Eye,

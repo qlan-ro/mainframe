@@ -50,6 +50,8 @@ export function useOpenNeed() {
       case 'session':
         if (item.elsewhere) return openElsewhere(sessionRef(item.elsewhere.workerId, item.session));
         return void aui.threads.switchToThread(item.session.id);
+      case 'bot':
+        return item.open();
       case 'automation':
         return openRun(item.interaction.runId);
       case 'proposal':

@@ -34,6 +34,8 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
         project: noProject ? 'No project' : project,
       };
     }
+    case 'bot':
+      return { title: item.title, ask: 'Waiting for your answer', project: names.local(item.localId) };
     case 'automation': {
       const projectId = names.run(item.interaction.runId);
       const project = projectId && names.local(projectId);

@@ -5,6 +5,7 @@ import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
 import type { WaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import type { Proposal } from '../projects/consults/use-pending-proposals';
+import type { LinkedTreeRow } from '../projects/project-tree';
 import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../sessions/view-model/session-status';
@@ -18,8 +19,19 @@ interface WaitingSession {
   elsewhere?: { workerId: string; project?: string };
 }
 
+/** The person's own chat with a shared bot. */
+interface WaitingBotChat {
+  kind: 'bot';
+  id: string;
+  /** The project on the active worker that lists it. */
+  localId: string;
+  title: string;
+  open: () => void;
+}
+
 export type NeedsYouItem =
   | WaitingSession
+  | WaitingBotChat
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
   | ({ kind: 'proposal'; id: string } & Proposal)
   | NoticeItem
@@ -36,6 +48,7 @@ export type NeedsYouItem =
 export interface NeedsYouSources {
   sessions: readonly SessionItem[];
   elsewhere?: readonly WaitingSession[];
+  bots?: readonly WaitingBotChat[];
   interactions: readonly AutomationInteractionSummary[];
   projects?: readonly CloudProject[];
   issues?: readonly CloudIssue[];
@@ -60,6 +73,15 @@ export function waitingElsewhere(workers: Readonly<Record<string, WorkerEntry>>,
           const project = projects.find((p) => p.id === item.session.custom.projectId)?.name;
           return { ...item, id: `${workerId}:${item.id}`, elsewhere: { workerId, project } };
         }),
+  );
+}
+
+/** Of the linked chats beside the person's own sessions, only those with a shared bot ever wait for them. */
+export function waitingBotChats(linked: ReadonlyMap<string, readonly LinkedTreeRow[]>): WaitingBotChat[] {
+  return [...linked].flatMap(([localId, rows]) =>
+    rows
+      .filter((row) => row.state === 'needs-you' && !row.offline && !row.session)
+      .map(({ key, title, open }) => ({ kind: 'bot', id: key, localId, title, open })),
   );
 }
 
@@ -103,10 +125,11 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
 /** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
-  const { handOffs, proposals = [], notices = [] } = sources;
+  const { bots = [], handOffs, proposals = [], notices = [] } = sources;
   return [
     ...waitingSessions(sessions),
     ...elsewhere,
+    ...bots,
     ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
     ...requestedReviews(libraries),
@@ -137,6 +160,7 @@ export function neededIn(
       const { noProject, projectId } = item.session.custom;
       return !item.elsewhere && !noProject && projectId === localId;
     }
+    if (item.kind === 'bot') return item.localId === localId;
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
     if (item.kind === 'taken') return item.held.projectId === sharedId;
     if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;
