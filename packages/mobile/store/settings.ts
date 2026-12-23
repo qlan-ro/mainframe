@@ -23,7 +23,7 @@ export const settingsHydrated = new Promise<void>((resolve) => {
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      appearance: 'dark',
+      appearance: 'system',
       showRunningSteps: SHOW_RUNNING_STEPS_DEFAULT,
       showMentionedFiles: false,
       setAppearance: (appearance) => set({ appearance }),

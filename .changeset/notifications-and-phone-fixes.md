@@ -10,3 +10,5 @@ The phone keeps unsent text when you leave a chat or close the app, and unsent p
 A new session on the phone starts on the provider set on its worker, or on the first one installed there. If a worker can't be reached while pairing, the phone says why in plain words. VoiceOver can reach the pairing code, sessions with the same name show their project, and the tab bar fits with larger text.
 
 Every worker paired with the phone can now send it notifications, from the moment you pair it. Before, only the worker in use when the app started could. The phone asks for permission once, after your first worker connects.
+
+The phone app now follows the phone's light or dark setting, unless you chose a look in Settings.

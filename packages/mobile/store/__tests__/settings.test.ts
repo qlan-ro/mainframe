@@ -42,3 +42,10 @@ it.each([
   getState()[choose](true);
   expect((await restore(JSON.parse(saved.value!).state)).getState()[key]).toBe(true);
 });
+
+it.each([
+  ['a fresh install', undefined, 'system'],
+  ['a look chosen earlier', { appearance: 'dark' }, 'dark'],
+])("follows the phone's light or dark setting until a look is chosen: %s", async (_what, state, appearance) => {
+  expect((await restore(state)).getState().appearance).toBe(appearance);
+});
