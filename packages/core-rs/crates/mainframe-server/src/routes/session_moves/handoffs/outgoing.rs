@@ -238,7 +238,11 @@ pub(super) async fn complete(
         checkout::stop_moved(&ctx, &id).await;
         return Ok(ok(link));
     }
-    let guard = checkout::lock(&ctx, &id).await?;
+    // A chat that already rests was idle then, and an undelivered result can't end its rest.
+    let guard = match row(&ctx, &id).await?.1 {
+        Some(row) if row.prepared => ctx.chat.chat_manager.lock_moved_source(&id).await,
+        _ => checkout::lock(&ctx, &id).await?,
+    };
     let (source, row) = row(&ctx, &id).await?;
     let row = row
         .filter(|row| row.offer_id.as_deref() == Some(offer.as_str()))
