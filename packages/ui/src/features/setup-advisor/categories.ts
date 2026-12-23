@@ -5,14 +5,14 @@
  * user is `payload.ts`'s job — that varies per recommendation, not per
  * category.
  */
-import { Plug, Sparkles, Webhook, Bot, Puzzle, type LucideIcon } from 'lucide-react';
+import { BookOpen, Plug, Webhook, Bot, Puzzle, type LucideIcon } from 'lucide-react';
 import type { AutomationRecommendation, RecommendationCategory } from '@qlan-ro/mainframe-types';
 
 export const CATEGORY_ORDER: RecommendationCategory[] = ['mcp', 'skills', 'hooks', 'subagents', 'plugins'];
 
 export const CATEGORY_ICON: Record<RecommendationCategory, LucideIcon> = {
   mcp: Plug,
-  skills: Sparkles,
+  skills: BookOpen,
   hooks: Webhook,
   subagents: Bot,
   plugins: Puzzle,

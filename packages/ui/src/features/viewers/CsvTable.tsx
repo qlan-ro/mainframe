@@ -14,7 +14,7 @@
  * the note records — never the row's position in the sorted/filtered view.
  */
 import { Fragment, useState } from 'react';
-import { ChevronsUpDown, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { ChevronsUpDown, MessageSquare, MessageSquarePlus } from 'lucide-react';
 import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
 import type { UseFileNotesResult } from '@/features/editor/inline-comments/use-file-notes';
 import { sliceCsvRowSource, type CsvRow } from './csv-parser';
@@ -62,7 +62,7 @@ function RowNoteAction({
         className="flex size-4 items-center justify-center text-accent-ink"
         onClick={() => onOpen(existing.id)}
       >
-        <Sparkles className="size-3" aria-hidden />
+        <MessageSquare className="size-3" aria-hidden />
       </button>
     );
   }

@@ -7,7 +7,7 @@
  * select: a pick always names its provider, so `adapterId` and `model` can't
  * drift apart, and the toolbar spends one chip instead of two.
  */
-import { Sparkles } from 'lucide-react';
+import { Bot } from 'lucide-react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import {
   DropdownMenu,
@@ -44,7 +44,7 @@ export function ModelMenu({ adapterId, model, onChange, testId }: ModelMenuProps
     return (
       <Hint label="No agent providers installed">
         <span className="inline-flex shrink-0">
-          <ChipButton icon={Sparkles} label="No agent providers installed" testId={`${testId}-model`} disabled>
+          <ChipButton icon={Bot} label="No agent providers installed" testId={`${testId}-model`} disabled>
             No agents
           </ChipButton>
         </span>
@@ -61,7 +61,7 @@ export function ModelMenu({ adapterId, model, onChange, testId }: ModelMenuProps
       <Hint label={label}>
         <DropdownMenuTrigger asChild>
           <ChipButton
-            icon={Sparkles}
+            icon={Bot}
             label={label}
             testId={`${testId}-model`}
             chevron

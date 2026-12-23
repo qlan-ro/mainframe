@@ -5,7 +5,6 @@
  * supplies the style object with {top, left, transform?}.
  */
 import type { CSSProperties } from 'react';
-import { Sparkles } from 'lucide-react';
 import type { TourStep } from './steps';
 
 interface WsTourLabelProps {
@@ -27,13 +26,8 @@ export function WsTourLabel({ step, idx, total, onBack, onNext, style }: WsTourL
         style={{ padding: '14px 15px 13px' }}
       >
         {/* Header row */}
-        <div className="flex items-center gap-[7px] mb-[8px]">
-          <span className="inline-flex w-[20px] h-[20px] rounded-[6px] bg-primary/12 text-accent-ink items-center justify-center">
-            <Sparkles size={12} />
-          </span>
-          <span className="text-xs font-medium text-muted-foreground">
-            Step {idx + 1} of {total}
-          </span>
+        <div className="mb-[8px] text-xs font-medium text-muted-foreground">
+          Step {idx + 1} of {total}
         </div>
 
         {/* Title */}

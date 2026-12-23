@@ -7,7 +7,7 @@
  * useInlineComments.
  *
  * Anatomy:
- *   Header row: Sparkles icon (text-primary) + "Review comment" + range label
+ *   Header row: "Review comment" + range label
  *     (mono) + close button
  *   Snippet block (when lineContent provided): a standalone Code Block of SnippetLines
  *   Card: shadow-md, focus line when editing (focus-within:focus-line-inset)
@@ -27,7 +27,7 @@
  *   onSend        — if provided, shows a Send button that fires when text is non-empty
  */
 import { useEffect, useRef } from 'react';
-import { Send, Sparkles, X } from 'lucide-react';
+import { Send, X } from 'lucide-react';
 import { SnippetLines, rangeLabel } from '@/features/chat/messages/code-snippet';
 import { CodeBlock } from '@/components/ui/code-block';
 import { Button } from '@/components/ui/button';
@@ -96,12 +96,6 @@ export function InlineCommentWidget({
       data-note-editor
       className="flex whitespace-normal py-[5px] pl-[14px] pr-[14px] font-sans"
     >
-      {/* Sparkles gutter indicator */}
-      <div className="mr-[10px] flex w-[12px] shrink-0 items-start pt-[9px]">
-        <Sparkles size={12} className="text-accent-ink" aria-hidden />
-      </div>
-
-      {/* Card */}
       <div className="flex-1 overflow-hidden rounded-md border border-border bg-card shadow-md focus-within:focus-line-inset">
         {/* Header */}
         <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-1.5">

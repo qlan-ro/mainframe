@@ -4,7 +4,7 @@
  * "Describe it".
  */
 import React from 'react';
-import { ChevronRight, SlidersHorizontal, Wand2, Zap } from 'lucide-react';
+import { ChevronRight, MessageSquareText, SlidersHorizontal, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface CreationCardProps {
@@ -74,7 +74,7 @@ export function BlankState({ onDescribe, onBuild, describeEnabled }: BlankStateP
         {describeEnabled && (
           <CreationCard
             testId="automations-blank-describe"
-            icon={Wand2}
+            icon={MessageSquareText}
             accent="primary"
             title="Describe it"
             body="Say what you want in plain English. I'll draft the When and Do steps — you tweak from there."
