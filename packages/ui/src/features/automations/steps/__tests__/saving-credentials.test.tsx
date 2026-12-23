@@ -6,8 +6,7 @@ import { credentialsApi } from '@/lib/api/credentials';
 import { ApiRequestError } from '@/lib/api/http';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import { WebhookTriggerCard } from '../../editor/WebhookTriggerCard';
-import { EMPTY_LIBRARY } from '../../data/library-cache';
+import { WebhookConnection } from '../../webhook/WebhookConnection';
 import type { AutomationSummary, WebhookRegistration, WebhookTrigger } from '../../contract';
 import { GithubDeviceConnect } from '../GithubDeviceConnect';
 import { TokenCredentialField } from '../TokenCredentialField';
@@ -60,17 +59,14 @@ it.each([true, false])('arms a webhook only once the person accepts the file (ac
     .mockResolvedValue(registration);
   const saved = { id: 'auto-1', definition: { triggers: [trigger], steps: [] } } as unknown as AutomationSummary;
   useAutomationsStore.setState({
-    gateway: createFakeGateway({ registerWebhook }),
-    libraries: { all: { ...EMPTY_LIBRARY, definitions: [saved] } },
+    gateway: createFakeGateway({ registerWebhook, getAutomation: async () => saved }),
   });
-  const onChange = vi.fn();
-  render(<WebhookTriggerCard trigger={trigger} onChange={onChange} automationId="auto-1" testId="trig" />);
-  fireEvent.click(screen.getByTestId('trig-webhook-register'));
+  render(<WebhookConnection automationId="auto-1" triggerId="t1" testId="hook" />);
+  fireEvent.click(await screen.findByTestId('hook-retry'));
   fireEvent.click(await screen.findByTestId(`plaintext-consent-${accepted ? 'confirm' : 'cancel'}`));
-  await waitFor(() => expect(screen.getByTestId('trig-webhook-register')).toBeEnabled());
+  expect(await screen.findByTestId(accepted ? 'hook-url' : 'hook-retry')).toBeInTheDocument();
   expect(registerWebhook).toHaveBeenCalledTimes(accepted ? 2 : 1);
   expect(accept).toHaveBeenCalledTimes(accepted ? 1 : 0);
-  expect(onChange.mock.calls).toEqual(accepted ? [[{ ...trigger, registration }]] : []);
 });
 
 it('saves nothing when the person refuses the file, and keeps the typed token', async () => {

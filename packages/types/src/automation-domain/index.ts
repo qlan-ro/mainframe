@@ -16,5 +16,7 @@ export * from './step-chip-text.js';
 export * from './chip-text-convert.js';
 export * from './resolve.js';
 export * from './validate.js';
+export * from './missing-parts.js';
+export * from './step-bodies.js';
 export * from './command-preview.js';
 export * from './trigger-summary.js';

@@ -14,7 +14,7 @@
  * catalog list never drift apart.
  *
  * Picking (fresh or via "Change") always replaces the step with a bare
- * `{id, kind, actionId, params: {}}` — a deliberate improvement over ts153,
+ * `{id, kind, actionId, params}` holding only the new action's defaults — a deliberate improvement over ts153,
  * which kept `args` across a re-pick even though the new action's field
  * keys don't match the old one's.
  */
@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, RunActionStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import { actionAccent, actionIcon, ActionCatalog } from './ActionCatalog';
-import { asActionParamsSchema } from './action-fields';
+import { asActionParamsSchema, startingParams } from './action-fields';
 import { AutoForm } from './AutoForm';
 import { CommandPreview } from './CommandPreview';
 import { CredentialConnect } from './CredentialConnect';
@@ -49,7 +49,7 @@ export function ActionConfig({ step, onChange, tokens, catalog, testId }: Action
   const [picking, setPicking] = useState(false);
 
   function pick(next: ActionCatalogEntry) {
-    onChange({ id: step.id, kind: 'run_action', actionId: next.id, params: {} });
+    onChange({ id: step.id, kind: 'run_action', actionId: next.id, params: startingParams(catalog, next.id) });
     setPicking(false);
   }
 

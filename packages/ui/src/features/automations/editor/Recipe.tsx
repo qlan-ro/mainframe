@@ -14,6 +14,7 @@ import type { ActionCatalogEntry, AutomationStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import { stepProduces } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
+import { startingParams } from '../steps/action-fields';
 import { AddStepMenu } from './AddStepMenu';
 import { BlockCard } from './BlockCard';
 import { StepCard } from './StepCard';
@@ -82,10 +83,21 @@ export interface RecipeProps {
   catalog: ActionCatalogEntry[];
   issues: ValidationIssue[];
   depth?: number;
+  /** The block around this list cannot do without a step here. */
+  needsStep?: boolean;
   testId: string;
 }
 
-export function Recipe({ steps, onChange, tokens, catalog, issues, depth = 0, testId }: RecipeProps) {
+export function Recipe({
+  steps,
+  onChange,
+  tokens,
+  catalog,
+  issues,
+  depth = 0,
+  needsStep = false,
+  testId,
+}: RecipeProps) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   function setAt(index: number, next: AutomationStep | null) {
@@ -157,9 +169,13 @@ export function Recipe({ steps, onChange, tokens, catalog, issues, depth = 0, te
       ))}
       <AddStepMenu
         catalog={catalog}
+        missing={needsStep && steps.length === 0}
         onAdd={(kind) => onChange([...steps, newStep(kind, running)])}
         onAddAction={(actionId) =>
-          onChange([...steps, { id: crypto.randomUUID(), kind: 'run_action', actionId, params: {} }])
+          onChange([
+            ...steps,
+            { id: crypto.randomUUID(), kind: 'run_action', actionId, params: startingParams(catalog, actionId) },
+          ])
         }
         testId={`${testId}-add`}
       />

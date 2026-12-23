@@ -22,7 +22,8 @@
  * `CredentialConnect` directly from those two real fields, patching the
  * step's top-level `credential`, never a params entry.
  */
-import type { ChipText } from '../contract';
+import type { ActionCatalogEntry, ChipText } from '../contract';
+import { requiredParams } from '../domain/validate';
 
 export type ActionFieldControl = 'text' | 'select' | 'chip' | 'chiparea' | 'code' | 'columns';
 
@@ -35,6 +36,8 @@ export interface ActionFieldSchema {
   placeholder?: string;
   /** Field only renders when a sibling `select`/`text` field equals this value. */
   showWhen?: { key: string; equals: string };
+  /** The action cannot run without it. */
+  required?: boolean;
   /** `columns` control only: which sibling field's value picks the column set. */
   columnsSourceKey?: string;
   /** `columns` control only: sibling field value -> the column names it renders as rows. */
@@ -62,10 +65,23 @@ export function asActionParamsSchema(entry: unknown): ActionParamsSchema {
   if (typeof entry !== 'object' || entry === null) return { fields: [] };
   const fields = (entry as { fields?: unknown }).fields;
   if (!Array.isArray(fields)) return { fields: [] };
+  const required = requiredParams(entry as ActionCatalogEntry);
   return {
-    fields: fields.filter(isFieldSchema),
+    fields: fields
+      .filter(isFieldSchema)
+      .map((field) => (field.showWhen || required.includes(field.key) ? { ...field, required: true } : field)),
     hasOutputAs: (entry as { hasOutputAs?: unknown }).hasOutputAs === true,
   };
+}
+
+/** What a freshly picked action starts with: the first option of each choice it needs. */
+export function startingParams(catalog: ActionCatalogEntry[], actionId: string): Record<string, ChipText> {
+  const { fields } = asActionParamsSchema(catalog.find((action) => action.id === actionId));
+  return Object.fromEntries(
+    fields.flatMap(({ key, control, required, options }) =>
+      control === 'select' && required && options?.[0] ? [[key, [options[0]]]] : [],
+    ),
+  );
 }
 
 export function singlePart(value: ChipText): string {

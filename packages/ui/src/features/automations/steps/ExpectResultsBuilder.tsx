@@ -52,6 +52,8 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
           <div className="flex items-center gap-2">
             <Input
               data-testid={`${testId}-key-${i}`}
+              aria-label="Result name"
+              aria-required
               value={row.key}
               onChange={(e) => setRow(i, { key: e.target.value })}
               placeholder="key"

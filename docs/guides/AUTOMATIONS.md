@@ -38,6 +38,27 @@ references — substituted literally at run time (no filters, no functions).
 Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 `current` (the Repeat item).
 
+## What has to be filled in
+
+`POST` and `PUT /api/automations` refuse a definition with an empty part, such
+as an agent without a prompt, an `if` without a condition, a condition without a
+value, an action without a required field, a block without steps, or a schedule
+without a time. The editor checks the same rules before it offers Create.
+
+On `PUT`, a step that was already stored with the same part empty, and that the
+edit leaves alone, is allowed. Output names, the project and `$name` text turned
+into tokens do not count as a change to a step. So an automation from before
+these rules keeps running and can still be renamed or rescheduled. Adding an
+empty step, or changing an unfinished one without finishing it, is refused.
+
+A refusal is a 400 with `errors: [{ level, stepId, message }]`. A problem with a
+trigger has `stepId: null` and a `triggerId`.
+
+The rules live in `mainframe-automations/src/domain/missing_parts.rs` and
+`packages/types/src/automation-domain/missing-parts.ts`. Change both, and the
+cases in `packages/types/fixtures/automations/missing-parts.json`, which the
+tests of each side run.
+
 ## Storage
 
 - `<dataDir>/mainframe.db` holds automations, runs, interactions and webhook state.
@@ -87,6 +108,7 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `PUT` | `/api/automations/:id` | Update an automation |
 | `DELETE` | `/api/automations/:id` | Delete an automation |
 | `PATCH` | `/api/automations/:id/enabled` | Arm/disarm triggers (`{ enabled }`); manual runs stay allowed either way |
+| `POST` | `/api/automations/:id/webhooks/:triggerId/register` | Connect a webhook trigger: stores its signing secret the first time and answers with the address and the secret. Calling it again answers with the same secret |
 | `POST` | `/api/automations/:id/runs` | Start a manual run (202 Accepted) |
 | `GET` | `/api/automations/:id/runs` | List runs for an automation |
 | `GET` | `/api/automation-runs/:id` | Run detail — status + step timeline |
@@ -139,6 +161,14 @@ sha256=<lowercase-hex of HMAC-SHA256(secret, rawBody)>
 Send it in `X-Signature` or GitHub's `X-Hub-Signature-256` header; the
 comparison uses `crypto.timingSafeEqual`. The per-hook secret is stored
 under the reserved credential label `webhook:<hookId>`.
+
+A webhook answers only once it is connected. The app does that right after
+Create, or after Save for a webhook added later: it opens the automation's page,
+calls the register route and shows the address and secret with Copy. If that
+fails, the automation stays, and its page says the webhook isn't connected yet
+and offers Try again. Only the register answer carries the secret. `GET
+/api/automations/:id` adds `registration` (address and last delivery) to a
+connected trigger.
 
 GitHub "PR opened"/"PR merged" triggers ship as webhook presets: the route
 matches the preset's predicate (event + action, e.g. `pull_request` +

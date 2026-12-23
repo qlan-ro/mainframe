@@ -6,6 +6,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { AutomationSummary, AutomationTrigger } from '../../contract';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
+import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { WhenCard } from '../WhenCard';
 
@@ -34,6 +35,7 @@ function setup(initial: AutomationTrigger[], automationId?: string) {
           setTriggers(next);
         }}
         automationId={automationId}
+        issues={[]}
       />
     );
   }
@@ -49,7 +51,12 @@ async function openOptions(id: string) {
 
 beforeEach(() => {
   const definitions = [automation('auto-1', 'Nightly digest', [HOOK]), automation('auto-2', 'Triage')];
-  useAutomationsStore.setState({ scopeProjectId: null, libraries: { all: { ...EMPTY_LIBRARY, definitions } } });
+  const gateway = createFakeGateway({ getAutomation: async () => definitions[0]! });
+  useAutomationsStore.setState({
+    gateway,
+    scopeProjectId: null,
+    libraries: { all: { ...EMPTY_LIBRARY, definitions } },
+  });
 });
 
 it('adds a schedule, an event or a webhook, and nothing else', async () => {
@@ -87,8 +94,8 @@ it("shows each trigger's own editor, and removes only the one asked for", async 
   };
   const triggers = setup([daily, HOOK], 'auto-1');
   expect(screen.getByTestId('automations-trigger-t1-schedule-preset')).toBeInTheDocument();
-  // Enabled only because the owning automation's id reaches the webhook card.
-  expect(screen.getByTestId('automations-trigger-t2-webhook-register')).toBeEnabled();
+  // Offered only because the owning automation's id reaches the webhook card.
+  expect(await screen.findByTestId('automations-trigger-t2-webhook-retry')).toBeEnabled();
 
   await click('trigger-t1-remove');
   expect(triggers()).toEqual([HOOK]);

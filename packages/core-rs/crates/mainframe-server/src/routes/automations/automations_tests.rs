@@ -100,6 +100,19 @@ async fn a_request_that_cannot_be_served_names_the_reason() {
     assert_eq!(refused["success"], false);
     let error = json!({ "level": "error", "stepId": null, "message": "Add at least one step." });
     assert_eq!(refused["errors"], json!([error]));
+
+    let once = json!({ "id": "t1", "kind": "schedule", "onMissed": "skip",
+        "schedule": { "type": "once", "at": "" } });
+    let mut empty = notify_body("Empty", json!([once]));
+    empty["definition"]["steps"][0]["message"] = json!([]);
+    let (status, refused) = h.client.send("POST /api/automations", empty).await;
+    assert_eq!(status, 400);
+    let errors = json!([
+        { "level": "error", "stepId": null, "triggerId": "t1",
+          "message": "Pick a date and time for the one-off run." },
+        { "level": "error", "stepId": "n1", "message": "Write the message to send." },
+    ]);
+    assert_eq!(refused["errors"], errors);
 }
 
 #[tokio::test]

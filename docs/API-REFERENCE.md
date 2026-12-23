@@ -610,12 +610,12 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/automations` | List automations | `?projectId=` (scopes to that project plus unscoped/global automations; omitted returns everything) | Automation list |
-| `POST /api/automations` | Create an automation | Automation definition | Created automation |
+| `POST /api/automations` | Create an automation. [Every part has to be filled in](guides/AUTOMATIONS.md#what-has-to-be-filled-in) | Automation definition | Created automation |
 | `GET /api/automations/{id}` | Get one automation | — | Automation |
 | `PUT /api/automations/{id}` | Update an automation | Automation definition | Updated automation |
 | `DELETE /api/automations/{id}` | Delete an automation | — | `ok_empty` |
 | `PATCH /api/automations/{id}/enabled` | Enable/disable an automation | `{ enabled }` | `ok_empty` |
-| `POST /api/automations/{id}/webhooks/{triggerId}/register` | Provision (or rotate) a webhook trigger's HMAC secret and hook id | — | Webhook credentials |
+| `POST /api/automations/{id}/webhooks/{triggerId}/register` | Connect a webhook trigger. Stores its HMAC secret the first time, then answers with the same one | — | Webhook credentials |
 | `POST /api/automations/{id}/runs` | Start a run manually | Optional run inputs | `202 Accepted`, run summary |
 | `GET /api/automations/{id}/runs` | List an automation's runs | — | Run summaries |
 | `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step |

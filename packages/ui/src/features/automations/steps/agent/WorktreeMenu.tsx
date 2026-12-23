@@ -19,6 +19,7 @@ import { BranchSelect } from '@/features/git/BranchSelect';
 import type { AskAgentStep } from '../../contract';
 import { textToChipText } from '../../domain/chip-text-convert';
 import { useAutomationsStore } from '../../data/use-automations-store';
+import { gap } from '../../editor/issue-focus';
 import { TriggerTextField } from '../../fields/TriggerTextField';
 import { singlePart } from '../action-fields';
 import { useProjectBranches } from '../use-project-branches';
@@ -47,7 +48,13 @@ export function WorktreeMenu({ worktree, onChange, tokens, testId }: WorktreeMen
           swallow the popover's own ref and onClick. */}
       <Hint label={`Worktree: ${summary}`}>
         <PopoverTrigger asChild>
-          <ChipButton icon={GitBranch} label={`Worktree: ${summary}`} testId={`${testId}-worktree`} className="min-w-0">
+          <ChipButton
+            icon={GitBranch}
+            label={`Worktree: ${summary}`}
+            testId={`${testId}-worktree`}
+            className="min-w-0"
+            {...gap(!!worktree && !branchName.trim())}
+          >
             <span className={branchName ? 'max-w-40 truncate font-mono text-xs' : 'max-w-40 truncate'}>{summary}</span>
           </ChipButton>
         </PopoverTrigger>
@@ -75,6 +82,7 @@ export function WorktreeMenu({ worktree, onChange, tokens, testId }: WorktreeMen
               scope={tokens}
               placeholder="branch name"
               triggers="variables-only"
+              required
               testId={`${testId}-worktree-branch`}
             />
             <div className="flex items-center gap-2.5">

@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import type { AutomationTrigger } from '../contract';
+import type { ValidationIssue } from '../domain/validate';
 import { TriggerRow } from './TriggerRow';
 
 interface TriggerAddOption {
@@ -46,9 +47,10 @@ export interface WhenCardProps {
   onChange: (next: AutomationTrigger[]) => void;
   /** The owning automation, absent until it is saved — the webhook card registers against it. */
   automationId?: string;
+  issues: ValidationIssue[];
 }
 
-export function WhenCard({ triggers, onChange, automationId }: WhenCardProps) {
+export function WhenCard({ triggers, onChange, automationId, issues }: WhenCardProps) {
   function setAt(index: number, next: AutomationTrigger | null) {
     const arr = triggers.slice();
     if (next === null) arr.splice(index, 1);
@@ -68,6 +70,7 @@ export function WhenCard({ triggers, onChange, automationId }: WhenCardProps) {
           trigger={trigger}
           onChange={(next) => setAt(i, next)}
           automationId={automationId}
+          issues={issues}
           testId={`automations-trigger-${trigger.id}`}
         />
       ))}
