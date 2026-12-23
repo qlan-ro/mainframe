@@ -11,6 +11,8 @@ import { LabelAutocomplete } from './LabelAutocomplete';
 interface TaskMetaFieldsProps {
   labelList: string[];
   onLabelChange: (value: string[]) => void;
+  labelDraft: string;
+  onLabelDraftChange: (value: string) => void;
   allLabels: string[];
   assignees: string;
   onAssigneesChange: (value: string) => void;
@@ -25,6 +27,8 @@ interface TaskMetaFieldsProps {
 export function TaskMetaFields({
   labelList,
   onLabelChange,
+  labelDraft,
+  onLabelDraftChange,
   allLabels,
   assignees,
   onAssigneesChange,
@@ -38,8 +42,14 @@ export function TaskMetaFields({
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="tasks-edit-labels">Labels</Label>
-        <LabelAutocomplete value={labelList} onChange={onLabelChange} allLabels={allLabels} />
+        <Label>Labels</Label>
+        <LabelAutocomplete
+          value={labelList}
+          onChange={onLabelChange}
+          draft={labelDraft}
+          onDraftChange={onLabelDraftChange}
+          allLabels={allLabels}
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">

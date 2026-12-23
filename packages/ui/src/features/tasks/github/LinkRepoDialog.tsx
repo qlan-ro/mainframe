@@ -210,7 +210,7 @@ export function LinkRepoDialog(): React.ReactElement {
               {missing}
             </p>
           )}
-          <Button data-testid="tasks-github-link-cancel" variant="ghost" onClick={closeDialog}>
+          <Button data-testid="tasks-github-link-cancel" variant="outline" onClick={closeDialog}>
             Cancel
           </Button>
           <Button data-testid="tasks-github-link-confirm" disabled={!canConfirm} onClick={() => void confirm()}>

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { createCloudArtifactsApi } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
@@ -65,7 +65,8 @@ it('retries the reviewed bundle, folder and request ID after a lost response and
   const onPublished = vi.fn();
   const element = <PublishDialog api={api} scope={scope} draft={draft} onClose={vi.fn()} onPublished={onPublished} />;
   const first = render(element);
-  await user.selectOptions(await screen.findByLabelText('Destination'), 'folder');
+  fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Destination' }), { key: 'Enter' });
+  await user.click(await screen.findByRole('option', { name: /^(?!No folder)/ }));
   await user.type(screen.getByTestId('published-note'), 'Ready');
   await user.click(screen.getByRole('button', { name: /^Publish$/ }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost');

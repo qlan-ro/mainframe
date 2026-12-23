@@ -96,9 +96,11 @@ export function useMergedTodos(projectIds: readonly string[]): TodosEntry {
     let error: string | null = null;
     const todos: Todo[] = [];
     for (const id of projectIds) {
-      const entry = entries[projectTodosKey(id, daemonId)] ?? EMPTY_ENTRY;
+      const entry = entries[projectTodosKey(id, daemonId)];
+      // A project nobody asked for yet may have tasks: an empty list is no answer.
+      if (!entry || entry.loading) loading = true;
+      if (!entry) continue;
       todos.push(...entry.todos);
-      if (entry.loading) loading = true;
       if (entry.error != null && error === null) error = entry.error;
     }
     return { todos, loading, error };

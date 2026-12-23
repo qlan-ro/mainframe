@@ -21,7 +21,7 @@ import { parseCsv, isNumericColumn, type CsvRow } from './csv-parser';
 import { CsvTable, type SortState } from './CsvTable';
 import { CsvSource } from './CsvSource';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from './Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { splitCsvStatus } from './viewer-status';
 import { useFileTabNotes } from '@/features/editor/inline-comments/use-file-notes';
 
@@ -112,8 +112,9 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
 
   const toggle = (
     <Segmented
+      size="sm"
       value={mode}
-      onChange={(id) => setMode(id as CsvMode)}
+      onChange={setMode}
       options={[
         { id: 'preview', label: 'Preview', testId: 'viewer-csv-preview-toggle' },
         { id: 'source', label: 'Source', testId: 'viewer-csv-source-toggle' },

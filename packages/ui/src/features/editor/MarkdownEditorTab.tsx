@@ -12,7 +12,7 @@ import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
 import { useFileTabNotes } from './inline-comments/use-file-notes';
 import { MarkdownPreview } from './MarkdownPreview';
 import { ViewerShell } from '@/features/viewers/ViewerShell';
-import { Segmented } from '@/features/viewers/Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { SaveStatusChip } from './SaveStatusChip';
 import { splitMarkdownStatus } from '@/features/viewers/viewer-status';
 
@@ -44,8 +44,9 @@ function HeaderActions({ mode, onMode, dirty }: { mode: Mode; onMode: (mode: Mod
     <>
       <SaveStatusChip dirty={dirty} />
       <Segmented
+        size="sm"
         value={mode}
-        onChange={(id) => onMode(id as Mode)}
+        onChange={onMode}
         options={[
           { id: 'preview', label: 'Preview', testId: 'markdown-mode-preview' },
           { id: 'edit', label: 'Source', testId: 'markdown-mode-edit' },

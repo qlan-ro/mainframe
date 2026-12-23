@@ -3,10 +3,10 @@
  * actions (New branch, Update all, Push), and the grouped BranchList. Renders
  * inside BranchPopover's DropdownMenuContent.
  */
-import { ArrowUp, Loader2, Plus, RefreshCw, Search } from 'lucide-react';
+import { ArrowUp, Loader2, Plus, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import type { BranchRowActions } from './BranchSubmenu';
@@ -64,20 +64,16 @@ export function BranchListView({
           if (e.key === 'ArrowDown') focusFirstItem(e);
         }}
       >
-        <InputGroup className="h-8 flex-1">
-          <InputGroupAddon>
-            <Search className="size-3.5" />
-          </InputGroupAddon>
-          <InputGroupInput
+        <MenuSearchField className="min-w-0 flex-1">
+          <MenuSearchInput
             data-testid="git-branch-search"
             data-noring
             autoFocus
             value={search}
             onChange={(e) => onSearch(e.target.value)}
             placeholder="Search branches..."
-            className="h-full text-sm"
           />
-        </InputGroup>
+        </MenuSearchField>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -87,7 +83,7 @@ export function BranchListView({
               onClick={() => void actions.handleFetch()}
               disabled={busy}
               aria-label="Fetch"
-              className="text-muted-foreground"
+              className="size-7.5 text-muted-foreground"
             >
               <RefreshCw className={busyAction === 'fetch' ? 'size-3.5 animate-spin' : 'size-3.5'} />
             </Button>

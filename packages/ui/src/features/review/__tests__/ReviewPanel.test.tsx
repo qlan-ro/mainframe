@@ -88,8 +88,8 @@ it('reads nothing until it opens, then shows the working tree against HEAD, firs
   ]);
   expect(screen.getByText('Changed files')).toBeInTheDocument();
   expect(rows()).toEqual(['Ma.tssrc', 'AREADME.md']);
-  expect(byId('file-row-src/a.ts')).toHaveClass('bg-sidebar-selection');
-  expect(byId('file-row-README.md')).not.toHaveClass('bg-sidebar-selection');
+  expect(byId('file-row-src/a.ts')).toHaveClass('bg-chrome-selected');
+  expect(byId('file-row-README.md')).not.toHaveClass('bg-chrome-selected');
   expect(byId('file-counts').textContent).toBe('2 files · +18 −7');
   expect(byId('file-toolbar-stat').textContent).toBe('+18−7');
   expect(screen.getAllByTestId(/^review-file-stat-/)).toHaveLength(2);

@@ -21,13 +21,8 @@ import { CountBadge } from '@/components/ui/count-badge';
 import { SharedTaskCard } from './shared/SharedTaskCard';
 import type { SharedTask } from './shared/use-shared-tasks';
 import { TaskCard } from './TaskCard';
+import { STATUS_NAMES } from './task-names';
 import type { Todo, TodoStatus } from '@/lib/api/todos';
-
-const STATUS_LABEL: Record<TodoStatus, string> = {
-  open: 'Open',
-  in_progress: 'In Progress',
-  done: 'Done',
-};
 
 interface Props {
   status: TodoStatus;
@@ -90,7 +85,7 @@ export function TaskColumn({
       {/* Column header — chip sits adjacent to the label at a 7px gap, not
           right-aligned (design: 12-todos.jsx:617, finding 9.15). */}
       <div className="flex shrink-0 items-center gap-[7px] px-3.5 pb-4 pt-2.5">
-        <span className="text-xs font-medium text-muted-foreground">{STATUS_LABEL[status]}</span>
+        <span className="text-xs font-medium text-muted-foreground">{STATUS_NAMES[status]}</span>
         {!incomplete && <CountBadge count={shared.length + todos.length} variant="info" />}
       </div>
 

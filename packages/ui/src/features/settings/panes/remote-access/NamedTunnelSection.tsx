@@ -59,7 +59,7 @@ export function NamedTunnelSection({
     const confirmed = await requestConfirm({
       title: savedUrl ? `Clear the configuration for ${savedUrl}?` : 'Clear the tunnel configuration?',
       body: 'The tunnel stops and its saved token is deleted. To use it again you need the token from Cloudflare.',
-      confirmLabel: 'Clear Configuration',
+      confirmLabel: 'Clear configuration',
       destructive: true,
       testid: 'named-tunnel-clear-confirm',
     });
@@ -181,7 +181,7 @@ function NamedTunnelConfigured({
           disabled={tunnel.togglingAction === 'stop'}
           className="text-muted-foreground"
         >
-          Clear Configuration
+          Clear configuration
         </Button>
       </div>
     </div>

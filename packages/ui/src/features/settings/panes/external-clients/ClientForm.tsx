@@ -4,17 +4,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import { PERMISSION_MODES } from '@/features/chat/composer/config-toolbar/permission-modes';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-
-const MODES: { id: ExecutionMode; label: string }[] = [
-  { id: 'default', label: 'Interactive' },
-  { id: 'acceptEdits', label: 'Auto-Accept Edits' },
-  { id: 'auto', label: 'Auto' },
-  { id: 'yolo', label: 'Unattended' },
-];
-export function modeLabel(mode: ExecutionMode) {
-  return MODES.find((m) => m.id === mode)?.label ?? mode;
-}
 
 interface Props {
   projects: Project[];
@@ -175,7 +166,7 @@ function PermissionCeiling({ mode, setMode, busy }: Pick<PermissionProps, 'mode'
       <Select
         value={mode}
         onValueChange={(v) => {
-          const m = MODES.find((m) => m.id === v);
+          const m = PERMISSION_MODES.find((m) => m.id === v);
           if (m) setMode(m.id);
         }}
         disabled={busy}
@@ -184,7 +175,7 @@ function PermissionCeiling({ mode, setMode, busy }: Pick<PermissionProps, 'mode'
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {MODES.map((m) => (
+          {PERMISSION_MODES.map((m) => (
             <SelectItem key={m.id} value={m.id}>
               {m.label}
             </SelectItem>

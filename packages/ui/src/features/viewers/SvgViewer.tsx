@@ -24,7 +24,7 @@
  */
 import { useEffect, useState } from 'react';
 import { ViewerShell } from './ViewerShell';
-import { Segmented } from './Segmented';
+import { Segmented } from '@/components/ui/segmented';
 import { checkerStyle } from './viewer-checker';
 import { splitSvgStatus } from './viewer-status';
 import { CmEditorWithComments } from '@/features/editor/inline-comments/CmEditorWithComments';
@@ -87,8 +87,9 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
   // Preview/Source segmented toggle — lives in the ViewerShell breadcrumb header.
   const seg = (
     <Segmented
+      size="sm"
       value={mode}
-      onChange={(id) => setMode(id as SvgMode)}
+      onChange={setMode}
       options={[
         { id: 'preview', label: 'Preview', testId: 'viewer-svg-preview-toggle' },
         { id: 'source', label: 'Source', testId: 'viewer-svg-source-toggle' },

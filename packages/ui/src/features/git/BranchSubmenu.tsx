@@ -70,21 +70,21 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
         disabled: busy,
       },
       {
-        label: `New Branch from '${label}'...`,
+        label: `New branch from '${label}'…`,
         icon: <GitBranch />,
         testid: 'git-submenu-new-branch-from',
         action: () => onNewBranchFrom(branch),
       },
       { separator: true },
       {
-        label: 'Merge into Current Branch',
+        label: 'Merge into current branch',
         icon: <ArrowDown />,
         testid: 'git-submenu-merge',
         action: () => onMerge(branch),
         disabled: busy,
       },
       {
-        label: 'Rebase Current onto This',
+        label: 'Rebase current onto this',
         icon: <ArrowUp />,
         testid: 'git-submenu-rebase',
         action: () => onRebase(branch),
@@ -92,7 +92,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       },
       { separator: true },
       {
-        label: 'Delete Remote Branch',
+        label: 'Delete remote branch',
         icon: <Trash2 />,
         testid: 'git-submenu-delete',
         action: () => onDelete(branch, true),
@@ -107,7 +107,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
 
   const items: MenuEntry[] = [
     {
-      label: `New Branch from '${label}'...`,
+      label: `New branch from '${label}'…`,
       icon: <GitBranch />,
       testid: 'git-submenu-new-branch-from',
       action: () => onNewBranchFrom(branch),
@@ -132,7 +132,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
     { label: 'Push', icon: <ArrowUp />, testid: 'git-submenu-push', action: () => onPush(branch), disabled: busy },
     { separator: true },
     {
-      label: 'Merge into Current Branch',
+      label: 'Merge into current branch',
       icon: <ArrowDown />,
       testid: 'git-submenu-merge',
       action: () => onMerge(branch),
@@ -140,7 +140,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       reason: current,
     },
     {
-      label: 'Rebase Current onto This',
+      label: 'Rebase current onto this',
       icon: <ArrowUp />,
       testid: 'git-submenu-rebase',
       action: () => onRebase(branch),
@@ -149,7 +149,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
     },
     { separator: true },
     {
-      label: 'Rename...',
+      label: 'Rename…',
       icon: <Pencil />,
       testid: 'git-submenu-rename',
       action: () => onRename(branch),
@@ -157,7 +157,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
       reason: inWorktree,
     },
     {
-      label: 'Delete Branch',
+      label: 'Delete branch',
       icon: <Trash2 />,
       testid: 'git-submenu-delete',
       action: () => onDelete(branch, false),
@@ -171,7 +171,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
     items.push({ separator: true });
     if (actions.onNewSession) {
       items.push({
-        label: 'New Session on Worktree',
+        label: 'New session on worktree',
         icon: <Plus />,
         testid: 'git-submenu-new-session',
         action: () => actions.onNewSession!(worktree, branch),
@@ -179,7 +179,7 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
     }
     if (actions.onDeleteWorktree) {
       items.push({
-        label: 'Delete Worktree',
+        label: 'Delete worktree',
         icon: <Trash2 />,
         testid: 'git-submenu-delete-worktree',
         action: () => actions.onDeleteWorktree!(worktree, worktreePath, branch),

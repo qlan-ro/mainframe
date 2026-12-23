@@ -2,9 +2,9 @@ import { z } from 'zod';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export const gateKinds = {
-  tool: 'Tool Request',
-  question: 'User Question',
-  plan: 'Plan Approval',
+  tool: 'Tool request',
+  question: 'User question',
+  plan: 'Plan approval',
 } as const;
 
 export type GateKind = keyof typeof gateKinds;

@@ -66,8 +66,8 @@ export function AutomationSidebarRow({
       aria-pressed={selected}
       onClick={onOpen}
       className={cn(
-        'flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-sidebar-accent',
-        selected && 'bg-sidebar-selection',
+        'flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
+        selected ? 'bg-chrome-selected' : 'hover:bg-sidebar-accent',
         row.status === 'disabled' && 'text-muted-foreground',
       )}
     >

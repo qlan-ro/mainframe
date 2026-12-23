@@ -50,7 +50,7 @@ export function AppearanceControls() {
   return (
     <div className="flex flex-col">
       <PickerRow
-        label="UI Size"
+        label="UI size"
         description="Scales text and controls across the app."
         options={UI_SIZES}
         current={uiScale}

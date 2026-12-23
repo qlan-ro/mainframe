@@ -8,14 +8,9 @@
  * the file tree (`file-tree-row-${path}`) after revealing the Inspector
  * (`showFilesTree`), same as editor.spec.ts.
  *
- * SEGMENTED TOGGLES ARE RADIX TABS NOW (2026-08-05 tab-body chrome pass). All three
- * viewer toggles share `features/viewers/Segmented.tsx`, which renders a Radix
- * `Tabs` List+Trigger pair (no TabsContent — the viewer body is the panel). A segment
- * is therefore a `role="tab"` carrying `aria-selected` and `data-state`
- * ("active"/"inactive"); the old `aria-pressed` button pair is gone, and so is the
- * per-option `Hint` (every segment has a visible label, and `TooltipTrigger asChild`
- * would have clobbered `data-state`) — so never assert a tooltip on one. Radix
- * activates a trigger on mouse-DOWN, which a real-browser `.click()` delivers.
+ * Segmented toggles: all three viewer toggles share `components/ui/segmented.tsx`, a
+ * radio group. An option is a `role="radio"` carrying `aria-checked`. Every option has
+ * a visible label and no `Hint`, so never assert a tooltip on one.
  *
  * Testid reference (verified against packages/ui/src/features/viewers/):
  *                                  tree since T5.3 (no `inspector-tab-files` any more)
@@ -26,9 +21,9 @@
  *   viewer-shell-reveal          — header "Reveal in file tree" button
  *   viewer-image                 — ImageViewer root
  *   viewer-image-zoom-in / -out  — zoom buttons (disabled in Fit mode)
- *   viewer-image-fit-toggle / viewer-image-actual-toggle — Segmented Fit/100% (data-state)
+ *   viewer-image-fit-toggle / viewer-image-actual-toggle — Segmented Fit/100% (aria-checked)
  *   viewer-svg                   — SvgViewer root
- *   viewer-svg-preview-toggle / viewer-svg-source-toggle — Segmented Preview/Code (data-state)
+ *   viewer-svg-preview-toggle / viewer-svg-source-toggle — Segmented Preview/Code (aria-checked)
  *   viewer-svg-source            — raw <pre> source (Code mode only)
  *   viewer-csv                   — CsvViewer root
  *   viewer-csv-filter            — filter input
@@ -138,8 +133,8 @@ test.describe('§viewers', () => {
     await expect(tabByTitle(page, 'image.png')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('viewer-image')).toBeVisible({ timeout: 10_000 });
 
-    await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('viewer-image-actual-toggle')).toHaveAttribute('data-state', 'inactive');
+    await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('viewer-image-actual-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('viewer-image-zoom-in')).toBeDisabled();
     await expect(page.getByTestId('viewer-image-zoom-out')).toBeDisabled();
 
@@ -153,8 +148,8 @@ test.describe('§viewers', () => {
     await expect(tabByTitle(page, 'image.png')).toHaveAttribute('aria-selected', 'true');
 
     await page.getByTestId('viewer-image-actual-toggle').click();
-    await expect(page.getByTestId('viewer-image-actual-toggle')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('data-state', 'inactive');
+    await expect(page.getByTestId('viewer-image-actual-toggle')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('viewer-image-fit-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('viewer-image-zoom-in')).toBeEnabled();
     await expect(page.getByTestId('viewer-image-zoom-out')).toBeEnabled();
     await expect(viewerFooter(page)).toContainText('0.1 KB · 100%');
@@ -176,8 +171,8 @@ test.describe('§viewers', () => {
     await expect(tabByTitle(page, 'shape.svg')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('viewer-svg')).toBeVisible({ timeout: 10_000 });
 
-    await expect(page.getByTestId('viewer-svg-preview-toggle')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('viewer-svg-source-toggle')).toHaveAttribute('data-state', 'inactive');
+    await expect(page.getByTestId('viewer-svg-preview-toggle')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('viewer-svg-source-toggle')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('viewer-svg-source')).toHaveCount(0);
     // Preview mode renders the SVG via an <img src="blob:...">.
     await expect(page.locator('[data-testid="viewer-svg"] img[alt="SVG preview"]')).toBeVisible();
@@ -186,7 +181,7 @@ test.describe('§viewers', () => {
     await expect(viewerFooter(page)).toContainText('100×50 · 0.1 KB');
 
     await page.getByTestId('viewer-svg-source-toggle').click();
-    await expect(page.getByTestId('viewer-svg-source-toggle')).toHaveAttribute('data-state', 'active');
+    await expect(page.getByTestId('viewer-svg-source-toggle')).toHaveAttribute('aria-checked', 'true');
     const source = page.getByTestId('viewer-svg-source');
     await expect(source).toBeVisible();
     await expect(source).toContainText('<rect width="100" height="50" fill="red"/>');
@@ -323,7 +318,7 @@ test.describe('§viewers', () => {
     await page.getByTestId('file-tree-row-notes.md').click();
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
 
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('data-state', 'active');
+    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('markdown-preview')).toBeVisible();
     await expect(page.getByTestId('markdown-preview')).toContainText('Hello world.');
     await expect(page.getByTestId('editor-code')).toHaveCount(0);
