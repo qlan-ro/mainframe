@@ -88,7 +88,10 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
       const saving = store.getBuffer(bufferKey);
       try {
         await saveProjectFile(port, projectId, path, value, chatId);
-        if (!saving || store.getBuffer(bufferKey) !== saving) return;
+        if (!saving || store.getBuffer(bufferKey) !== saving) {
+          store.rebaseBuffer(bufferKey, value);
+          return;
+        }
         setBuffer(bufferKey, value, false);
         setSaveError(null);
       } catch (error) {

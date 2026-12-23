@@ -35,6 +35,8 @@ export interface EditorViewState {
 export interface EditorBufferState {
   value: string;
   dirty: boolean;
+  /** The file's content that `value` started from. */
+  base?: string;
 }
 
 /**
@@ -76,6 +78,8 @@ interface EditorStore {
   getViewState: (path: string) => EditorViewState | undefined;
 
   setBuffer: (path: string, value: string, dirty?: boolean) => void;
+  /** Keeps the unsaved edit as one made to `base`. */
+  rebaseBuffer: (path: string, base: string) => void;
   getBuffer: (path: string) => EditorBufferState | undefined;
   clearBuffer: (path: string) => void;
 
@@ -107,8 +111,15 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   setBuffer(path, value, dirty = false) {
     set((prev) => {
       const draft = new Map(prev.buffers);
-      draft.set(path, { value, dirty });
+      draft.set(path, { value, dirty, base: dirty ? prev.buffers.get(path)?.base : value });
       return { buffers: evictOldest(draft) };
+    });
+  },
+
+  rebaseBuffer(path, base) {
+    set((prev) => {
+      const buffer = prev.buffers.get(path);
+      return buffer ? { buffers: new Map(prev.buffers).set(path, { ...buffer, base }) } : prev;
     });
   },
 

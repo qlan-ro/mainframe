@@ -1,9 +1,7 @@
 /**
- * useFileWatchReload — subscribes to disk changes for a project file and
- * applies the new content either silently (clean buffer) or via a conflict
- * banner (dirty buffer).
- *
- * Extracted from EditorTab to keep that file under the 300-line limit.
+ * Applies disk changes of an open project file: silently to a clean buffer,
+ * through a conflict banner to an unsaved edit of another version. An unsaved
+ * edit is also checked when its file opens, for changes made in between.
  */
 import { useEffect, useState } from 'react';
 import type { MutableRefObject } from 'react';
@@ -63,17 +61,17 @@ export function useFileWatchReload({
     const fileContext = projectId ? { projectId, chatId } : undefined;
     daemonWs.subscribeFile(path, fileContext);
 
-    const unregister = daemonWs.onFileChange(path, () => {
+    const buffer = () => useEditorStore.getState().getBuffer(bufferKey);
+    const readDisk = () => {
       if (!projectId) return;
       getProjectFile(port, projectId, path, chatId)
         .then((content) => {
           if (cancelled) return;
-          const buf = useEditorStore.getState().getBuffer(bufferKey);
-          if (buf?.dirty) {
-            // Dirty buffer: surface the conflict banner.
-            setDiskConflict({ diskContent: content });
+          const buf = buffer();
+          if (buf?.dirty && buf.value !== content) {
+            setDiskConflict(buf.base === content ? null : { diskContent: content });
           } else {
-            // Clean buffer: apply silently.
+            setDiskConflict(null);
             onSilentReload(content);
             if (viewRef.current) {
               applyValueUpdate(viewRef.current, content);
@@ -81,9 +79,11 @@ export function useFileWatchReload({
           }
         })
         .catch((err: unknown) => {
-          console.warn('[useFileWatchReload] failed to re-fetch after disk change', err);
+          console.warn('[useFileWatchReload] failed to read the file on disk', err);
         });
-    });
+    };
+    const unregister = daemonWs.onFileChange(path, readDisk);
+    if (buffer()?.dirty) readDisk();
 
     return () => {
       cancelled = true;
@@ -103,6 +103,7 @@ export function useFileWatchReload({
   };
 
   const keepMine = () => {
+    if (diskConflict) useEditorStore.getState().rebaseBuffer(bufferKey, diskConflict.diskContent);
     setDiskConflict(null);
   };
 
