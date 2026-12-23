@@ -99,6 +99,15 @@ it('keeps the ordinary compaction’s own label', () => {
   expect(screen.queryByText('Compacted while idle')).toBeNull();
 });
 
+it('draws both compactions in one style', () => {
+  show({ isCompacted: true });
+  const ordinary = screen.getByTestId('chat-compaction-pill');
+  show(idle({}));
+  const line = screen.getByTestId('idle-compaction-m');
+  expect(line.className).toBe(ordinary.className);
+  expect(line.querySelector('svg')?.outerHTML).toBe(ordinary.querySelector('svg')?.outerHTML);
+});
+
 it.each<[Partial<ProviderSwitchMarker>, string]>([
   [{}, 'Switched to Codex · context hands off with your next message'],
   [{ handoff: handoff(12, 3) }, 'Switched to Codex · context handed off (12 items, 3 omitted)'],

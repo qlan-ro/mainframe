@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Paperclip, Plus, X } from 'lucide-react';
+import { Hint } from '@/components/ui/hint';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useTodosStore, selectProjectTodos } from '@/features/tasks/use-todos-store';
@@ -119,13 +120,14 @@ export function TasksSection() {
             <PanelEmpty data-testid="session-panel-tasks-empty">No open project tasks</PanelEmpty>
           )}
           {(all ? active : active.slice(0, TASKS_SHOWN)).map((todo) => (
-            <PanelRow
-              key={todo.id}
-              data-testid={`session-panel-task-row-${todo.number}`}
-              onClick={() => openEdit({ projectId, todoId: todo.id })}
-              label={todo.title}
-              value={`#${todo.number}`}
-            />
+            <Hint key={todo.id} label={todo.title}>
+              <PanelRow
+                data-testid={`session-panel-task-row-${todo.number}`}
+                onClick={() => openEdit({ projectId, todoId: todo.id })}
+                label={todo.title}
+                value={`#${todo.number}`}
+              />
+            </Hint>
           ))}
           {active.length > TASKS_SHOWN && (
             <ShowAllRow
