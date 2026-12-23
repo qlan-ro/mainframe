@@ -152,8 +152,6 @@ async fn checkout_local_branch() {
         &["checkout", "main", "--"],
         GitTimeout::Default
     ));
-    let refused = svc.checkout("--force").await;
-    assert!(matches!(refused, Err(GitServiceError::InvalidRef(_))));
 }
 
 #[tokio::test]
@@ -225,14 +223,14 @@ async fn checkout_returns_other_errors_for_remote_ref() {
 }
 
 #[tokio::test]
-async fn checkout_treats_an_option_shaped_branch_as_a_ref() {
+async fn checkout_refuses_an_option_shaped_branch() {
     let tmp = tempfile::tempdir().unwrap();
     init_repo(tmp.path()).await;
     let svc = real_service(tmp.path());
 
     let err = svc.checkout("--orphan=injected").await.unwrap_err();
 
-    assert!(err.to_string().contains("did not match"), "{err}");
+    assert!(matches!(err, GitServiceError::InvalidRef(_)), "{err}");
     assert_eq!(git(tmp.path(), &["branch", "--show-current"]).await, "main");
 }
 
