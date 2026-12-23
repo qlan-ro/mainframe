@@ -35,6 +35,7 @@ fn row_to_project(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
         // tri-state field is Some(None) for NULL, Some(Some(_)) for a value.
         parent_project_id: Some(row.get::<_, Option<String>>("parentProjectId")?),
         available: None,
+        git: None,
     })
 }
 
@@ -108,6 +109,7 @@ impl ProjectsRepository {
             last_opened_at: now,
             parent_project_id: Some(None),
             available: None,
+            git: None,
         })
     }
 

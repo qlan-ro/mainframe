@@ -49,4 +49,7 @@ pub struct Project {
     /// do not derive it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub available: Option<bool>,
+    /// Whether `path` is the top level of a Git checkout. Derived like `available`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git: Option<bool>,
 }

@@ -41,6 +41,9 @@ impl ChatManager {
     /// input lock. A session that will not stop keeps its handle, so a later
     /// call tries again.
     pub async fn stop_moved_source(&self, chat_id: &str, _held: &tokio::sync::OwnedMutexGuard<()>) {
+        if let Some(cell) = self.get_active(chat_id) {
+            cell.lock_recover().chat.moved = true;
+        }
         self.lifecycle.orchestration().stopping(chat_id).await;
         if let Err(error) = self.lifecycle.stop_with_tasks(chat_id).await {
             tracing::warn!(chat_id, %error, "a moved session did not stop");

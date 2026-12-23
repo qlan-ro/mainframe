@@ -53,6 +53,9 @@ async fn a_worker_without_the_project_clones_it_and_receives_the_move() {
     let review = pair.source.data(&review, &advert).await;
     assert_eq!(review["git"]["commits"]["total"], 0);
 
+    let listed = pair.dest.data("GET /api/projects", "").await;
+    assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
+
     let mut other = body.clone();
     other["folder"] = json!("/somewhere/else");
     assert_eq!(dest.send(start, other).await.0, 409);
@@ -91,4 +94,39 @@ async fn a_clone_explains_what_went_wrong_and_can_be_cancelled() {
     dest.data(&cancel, "").await;
     assert_eq!(settled(&dest).await["status"], "cancelled");
     assert!(!folder.exists());
+}
+
+#[tokio::test]
+async fn a_clone_adds_its_folder_to_the_project_that_had_no_code() {
+    let pair = Pair::start().await;
+    let published = format!("url.file://{}.insteadOf={ADDRESS}", pair.mac.display());
+    let allow = "protocol.file.allow=always".to_owned();
+    let dest = reaching(&pair, vec![published, allow]).await;
+    let named = json!({"name":"Storefront"});
+    let project = pair.dest.data("POST /api/projects/named", named).await["id"].clone();
+    let read = format!("GET /api/projects/{}", project.as_str().unwrap());
+    assert_eq!(pair.dest.data(&read, "").await["git"], false);
+
+    let folder = pair.server.with_file_name("cloned");
+    let start = "POST /api/projects/clones";
+    let mut body =
+        json!({"cloneId":CLONE_ID,"url":ADDRESS,"folder":folder,"projectId":pair.project});
+    assert_eq!(
+        dest.send(start, &body).await.0,
+        409,
+        "a folder's own project"
+    );
+    body["projectId"] = project.clone();
+    dest.data(start, &body).await;
+    let done = settled(&dest).await;
+    assert_eq!(done["projectId"], project, "{done}");
+
+    let after = pair.dest.data(&read, "").await;
+    assert_eq!(
+        (&after["git"], &after["path"]),
+        (&json!(true), &json!(folder))
+    );
+    assert_eq!(after["name"], "Storefront");
+    let listed = pair.dest.data("GET /api/projects", "").await;
+    assert_eq!(listed.as_array().unwrap().len(), 2, "{listed}");
 }

@@ -146,6 +146,8 @@ export interface Chat {
    * the parent's badge (todo #344).
    */
   sideChatWaiting?: boolean;
+  /** The chat carries on elsewhere and this original takes no more input. Absent when it didn't move. */
+  moved?: boolean;
   /**
    * The chat whose agent created this one through the orchestration MCP
    * server (`chat_launch` or `delegate_task`). Stored; absent for a chat the
@@ -189,6 +191,8 @@ export interface Project {
   parentProjectId?: string | null;
   /** Derived on read by stat-ing `path`; never persisted, absent on responses that do not derive it. */
   available?: boolean;
+  /** Whether `path` is the top level of a Git checkout. Derived like `available`. */
+  git?: boolean;
 }
 
 export interface ChatMessage {
