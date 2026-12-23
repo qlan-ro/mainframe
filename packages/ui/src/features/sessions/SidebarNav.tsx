@@ -8,8 +8,10 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useUiPrefs } from '@/store/ui-prefs';
-import { useBotDirectory, useOpenBot } from '../projects/bot-directory';
+import { useBotDirectory } from '../projects/bot-directory';
+import { useOpenProjectHome } from '../projects/open-elsewhere';
 import { isWorkspace } from '../project-workers/workspace-access';
+import { takeTurn, useIsSelectionElsewhere } from './navigation-turn';
 import { useStartNewSession } from './new-thread/use-start-new-session';
 import { useWaitingCount } from './sidebar/use-waiting-count';
 
@@ -35,17 +37,18 @@ function NavRow({ icon: Icon, label, trailing, ...props }: NavRowProps) {
 }
 
 function HomeRow() {
-  const open = useOpenBot();
+  const open = useOpenProjectHome();
   const active = useAuiState((s) => s.threadListItem?.remoteId);
   const { data } = useBotDirectory(MY_WORK);
   const waiting = useWaitingCount();
+  const elsewhere = useIsSelectionElsewhere(active);
   return (
     <NavRow
       icon={House}
       label="Home"
       data-testid="sidebar-action-home"
-      isActive={!!active && !!data?.bots.some((bot) => bot.chatId === active)}
-      onClick={() => void open(MY_WORK)}
+      isActive={!elsewhere && !!active && !!data?.bots.some((bot) => bot.chatId === active)}
+      onClick={() => void open()}
       trailing={
         waiting > 0 && (
           <span data-testid="sidebar-home-waiting" className="shrink-0 text-meta text-warning tabular-nums">
@@ -73,10 +76,14 @@ export function NewSessionRow() {
 
 export function SidebarNav() {
   const setView = useUiPrefs((s) => s.setSidebarView);
+  const openTasks = () => {
+    takeTurn();
+    setView('tasks');
+  };
   return (
     <SidebarMenu className="gap-0">
       {!isWorkspace(getActiveDaemon().id) && <HomeRow />}
-      <NavRow icon={ListChecks} label="Tasks" data-testid="sidebar-action-tasks" onClick={() => setView('tasks')} />
+      <NavRow icon={ListChecks} label="Tasks" data-testid="sidebar-action-tasks" onClick={openTasks} />
       <NewSessionRow />
     </SidebarMenu>
   );

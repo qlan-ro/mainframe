@@ -1,7 +1,6 @@
 /** The sidebar's projects under their own title line, or one project's bots in their place. */
 import { useState } from 'react';
 import { FolderPlus, Plus } from 'lucide-react';
-import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
@@ -15,6 +14,9 @@ import { BotList } from '../projects/BotList';
 import { CreateProjectDialog } from '../projects/CreateProjectDialog';
 import { ProjectTree } from '../projects/ProjectTree';
 import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
+import { useLinkedChats } from './sidebar/linked-chats';
+import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
+import { SharedProjectRows } from './SharedProjectRows';
 import { DraftSessionRow } from './DraftSessionRow';
 import { useSessionsFiltered, type TagChoices } from './view-menu/SessionOptions';
 import { ViewMenu } from './view-menu/ViewMenu';
@@ -23,7 +25,7 @@ import { ViewMenu } from './view-menu/ViewMenu';
 const HEAD = 42;
 
 interface SessionsSectionProps {
-  projects: readonly Project[];
+  projects: readonly SidebarProject[];
   groups: SessionGroupResult[];
   draft: DraftRowState;
   tags: TagChoices;
@@ -101,7 +103,9 @@ export function SessionsSection({ projects, groups, draft, tags }: SessionsSecti
   const [creating, setCreating] = useState(false);
   const [bots, setBots] = useState<string>();
   const create = () => setCreating(true);
-  if (bots && projects.some((p) => p.id === bots)) return <BotList id={bots} close={() => setBots(undefined)} />;
+  const elsewhere = useLinkedChats((s) => Object.values(s.sources).some(({ rows }) => rows.some((r) => r.session)));
+  if (bots && projects.some((p) => p.id === bots && isHere(p)))
+    return <BotList id={bots} close={() => setBots(undefined)} />;
   return (
     <>
       <ProjectsLine projects={projects} tags={tags} create={create} />
@@ -109,8 +113,8 @@ export function SessionsSection({ projects, groups, draft, tags }: SessionsSecti
       <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
         {listed && projects.length === 0 && <FirstProjectRow create={create} />}
         <DraftRow draft={draft} projects={projects} />
-        {filtered && groups.every((group) => group.items.length === 0) && <NoMatches />}
-        {listed && (
+        {filtered && !elsewhere && groups.every((group) => group.items.length === 0) && <NoMatches />}
+        {(listed || projects.length > 0) && (
           <ProjectTree
             projects={projects}
             groups={groups}
@@ -120,6 +124,7 @@ export function SessionsSection({ projects, groups, draft, tags }: SessionsSecti
             showBots={setBots}
           />
         )}
+        {listed && !filtered && <SharedProjectRows projects={projects} />}
       </SidebarScrollRegion>
     </>
   );

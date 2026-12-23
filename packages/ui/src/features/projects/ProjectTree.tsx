@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, type ComponentPropsWithoutRef } from '
 import { useAui } from '@assistant-ui/react';
 import { ChevronRight } from 'lucide-react';
 import { GroupedVirtuoso, type TopItemListProps } from 'react-virtuoso';
-import type { Project, TagColor } from '@qlan-ro/mainframe-types';
+import type { TagColor } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { useScrollRegion } from '../shared/SidebarScrollRegion';
 import type { SessionGroupResult, SortMode } from '../sessions/view-model/group-sessions';
@@ -12,7 +12,9 @@ import { useStartProjectSession } from '../sessions/new-thread/use-start-new-ses
 import { useRowShortcuts } from '../sessions/sidebar/row-order';
 import { useNudgeViewport } from '../sessions/use-nudge-viewport';
 import { useProjectRemoval } from '../sessions/use-remove-project';
-import { useOpenBot } from './bot-directory';
+import { isHere, type SidebarProject } from '../sessions/sidebar/sidebar-projects';
+import { takeTurn } from '../sessions/navigation-turn';
+import { useOpenProjectHome, useStartElsewhere } from './open-elsewhere';
 import { ChatTreeRow } from './ChatTreeRow';
 import { ProjectHeader } from './ProjectHeader';
 import { chatRows, NO_PROJECT, type ChatRow, type ProjectGroup } from './project-tree';
@@ -20,7 +22,7 @@ import { useParkedHeads } from './use-parked-heads';
 import { useProjectTree } from './use-project-tree';
 
 interface Props {
-  projects: readonly Project[];
+  projects: readonly SidebarProject[];
   groups: SessionGroupResult[];
   sort: SortMode;
   /** A session filter is on: every match shows, whatever is folded. */
@@ -47,21 +49,30 @@ function linesOf(group: ProjectGroup): Line[] {
 
 function useTreeActions(showBots: Props['showBots']) {
   const { threads } = useAui();
-  const openHome = useOpenBot();
+  const openHome = useOpenProjectHome();
+  const startElsewhere = useStartElsewhere();
   const startSession = useStartProjectSession();
   const openDraft = useOpenNewThreadDraft();
   const remove = useProjectRemoval();
   const openChat = useCallback(
-    (row: ChatRow) => (row.kind === 'linked' ? row.open() : threads.switchToThread(row.item.id)),
+    (row: ChatRow) => {
+      if (row.kind === 'linked') return row.open();
+      takeTurn();
+      threads.switchToThread(row.item.id);
+    },
     [threads],
   );
   return {
     openChat,
     remove,
     showBots,
-    openHome: (id: string) => void openHome(id),
-    startSession: (id: string) =>
-      id === NO_PROJECT ? void openDraft({ projectId: null }).catch(() => undefined) : startSession(id),
+    openHome: ({ project }: ProjectGroup) => void openHome(project),
+    startSession({ id, project }: ProjectGroup) {
+      if (project && !isHere(project)) return void startElsewhere(project);
+      if (id !== NO_PROJECT) return startSession(id);
+      takeTurn();
+      void openDraft({ projectId: null }).catch(() => undefined);
+    },
   };
 }
 
@@ -98,7 +109,7 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
             {line.row ? (
               <ChatTreeRow row={line.row} projectName={line.group.project?.name} colorOf={colorOf} />
             ) : (
-              <EmptyProject id={line.group.id} showBots={showBots} />
+              <EmptyProject group={line.group} showBots={showBots} />
             )}
           </div>
         );
@@ -107,7 +118,10 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
   );
 }
 
-function EmptyProject({ id, showBots }: { id: string; showBots: Props['showBots'] }) {
+function EmptyProject({ group, showBots }: { group: ProjectGroup; showBots: Props['showBots'] }) {
+  const { id, project } = group;
+  if (project && !isHere(project))
+    return <p className="ml-8.5 py-1 text-meta text-muted-foreground">No sessions yet.</p>;
   return (
     <Button
       variant="ghost"
