@@ -99,6 +99,20 @@ it.each([
   expect(raised).toEqual(['success: Aborted']);
 });
 
+it.each([
+  ['git refuses to abort', new Error('index.lock exists'), 'error: index.lock exists', true],
+  ['nothing was left to abort', { aborted: false }, 'info: No merge or rebase in progress', false],
+])('does not claim an abort when %s', async (_name, reply, toast, stays) => {
+  if (reply instanceof Error) git.gitAbort.mockRejectedValue(reply);
+  else git.gitAbort.mockResolvedValue(reply);
+  git.getGitBranches.mockResolvedValueOnce({ ...BRANCHES, activeOperation: 'merge' });
+  render(popover());
+  await screen.findByTestId('git-conflict-view');
+  click('conflict-abort');
+  await waitFor(() => expect(raised).toEqual([toast]));
+  await waitFor(() => expect(Boolean(query('conflict-view'))).toBe(stays));
+});
+
 it('refuses a second abort while one is running', () => {
   render(<ConflictView conflictFiles={[]} activeOperation="merge" onAbort={vi.fn()} aborting />);
   expect(get('conflict-abort')).toBeDisabled();

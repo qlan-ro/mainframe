@@ -24,12 +24,12 @@ impl<E: GitExec> GitService<E> {
 
     /// Paths left unmerged by a failed merge, pull, or rebase; empty when the
     /// failure was not a conflict.
-    async fn unmerged_paths(&self) -> Result<Vec<String>, GitExecError> {
+    pub(super) async fn unmerged_paths(&self) -> Result<Vec<String>, GitExecError> {
         Ok(self
-            .git(argv!["diff", "--name-only", "--diff-filter=U"])
+            .git(argv!["diff", "--name-only", "-z", "--diff-filter=U"])
             .await?
-            .lines()
-            .filter(|l| !l.is_empty())
+            .split('\0')
+            .filter(|path| !path.is_empty())
             .map(String::from)
             .collect())
     }
@@ -102,7 +102,7 @@ impl<E: GitExec> GitService<E> {
     }
 
     /// Aborts the merge or rebase in progress. `aborted` is false when there
-    /// was none, or when git refused to abort it.
+    /// was none; git's refusal to abort one is an error.
     pub async fn abort(&self) -> Result<AbortResult, GitServiceError> {
         let _guard = acquire_project_lock(&self.project_path).await;
         let git_dir = self.git_dir().await?;
@@ -111,14 +111,8 @@ impl<E: GitExec> GitService<E> {
             Some(ActiveOperation::Rebase) => argv!["rebase", "--abort"],
             None => return Ok(AbortResult { aborted: false }),
         };
-        let aborted = match self.git(args).await {
-            Ok(_) => true,
-            Err(err) => {
-                tracing::warn!(error = %err, "git abort failed");
-                false
-            }
-        };
-        Ok(AbortResult { aborted })
+        self.git(args).await?;
+        Ok(AbortResult { aborted: true })
     }
 }
 

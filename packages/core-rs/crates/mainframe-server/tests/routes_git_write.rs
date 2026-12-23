@@ -208,3 +208,28 @@ async fn create_branch_rejects_invalid_name() {
     assert_eq!(res.status(), StatusCode::BAD_REQUEST);
     assert_eq!(res.json::<Value>().await.unwrap()["success"], false);
 }
+
+// ── POST /api/projects/:id/git/abort ─────────────────────────────────────────
+
+#[tokio::test]
+async fn abort_returns_gits_reason_when_it_refuses() {
+    if git_fixture::ran_in_git_fixture(module_path!(), "abort_returns_gits_reason_when_it_refuses")
+    {
+        return;
+    }
+    let server = spawn_test_server(None).await;
+    let repo = init_repo();
+    let git_dir = repo.path().join(".git");
+    std::fs::copy(git_dir.join("refs/heads/main"), git_dir.join("MERGE_HEAD")).unwrap();
+    std::fs::write(git_dir.join("index.lock"), "").unwrap();
+    let id = server.create_project(repo.path().to_str().unwrap()).await;
+
+    let res = post(&server, &format!("/api/projects/{id}/git/abort"), json!({})).await;
+    assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    let body: Value = res.json().await.unwrap();
+    assert_eq!(body["success"], false);
+    assert!(
+        body["error"].as_str().unwrap().contains("index.lock"),
+        "{body}"
+    );
+}

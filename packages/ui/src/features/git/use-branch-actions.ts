@@ -119,17 +119,15 @@ export function useBranchActions({ port, projectId, chatId }: BranchActionsProps
   const handlePush = useCallback(
     async (branch: string) =>
       withBusy(async () => {
-        const info = branches?.local.find((b) => b.name === branch);
-        const slashIdx = info?.tracking?.indexOf('/') ?? -1;
-        const remote = slashIdx > 0 ? info!.tracking!.slice(0, slashIdx) : undefined;
-        const result = await gitPush(port, projectId, { branch, remote, chatId });
+        const result = await gitPush(port, projectId, { branch, chatId });
         if (result.status === 'rejected') {
           mfToast.error(`Push rejected: ${result.message}`);
         } else {
-          mfToast.success(`Pushed to ${result.remote}/${result.branch}`);
+          mfToast.success(`Pushed to ${result.remote}/${result.remoteBranch}`);
+          await loadBranches();
         }
       }),
-    [port, projectId, chatId, branches, withBusy],
+    [port, projectId, chatId, loadBranches, withBusy],
   );
 
   const handleMerge = useCallback(
@@ -235,8 +233,9 @@ export function useBranchActions({ port, projectId, chatId }: BranchActionsProps
   const handleAbort = useCallback(
     async () =>
       withBusy(async () => {
-        await gitAbort(port, projectId, chatId);
-        mfToast.success('Aborted');
+        const { aborted } = await gitAbort(port, projectId, chatId);
+        if (aborted) mfToast.success('Aborted');
+        else mfToast.info('No merge or rebase in progress');
         await loadBranches();
       }),
     [port, projectId, chatId, loadBranches, withBusy],

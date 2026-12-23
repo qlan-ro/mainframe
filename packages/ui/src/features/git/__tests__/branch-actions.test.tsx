@@ -21,7 +21,7 @@ const summary = { changes: 3, commits: 2, insertions: 10, deletions: 3 };
 
 beforeEach(() => {
   git.gitPull.mockResolvedValue({ status: 'success', summary });
-  git.gitPush.mockResolvedValue({ status: 'success', remote: 'origin', branch: 'main' });
+  git.gitPush.mockResolvedValue({ status: 'success', remote: 'origin', branch: 'main', remoteBranch: 'team/main' });
   git.gitMerge.mockResolvedValue({ status: 'success', summary });
   git.gitRebase.mockResolvedValue({ status: 'success' });
   git.gitDeleteBranch.mockResolvedValue({ status: 'success' });
@@ -53,8 +53,8 @@ function run(action: string) {
 it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, loads: number, announced: number]>([
   ['checkout', 'gitCheckout', ['feat/login', chatId], 'Switched to feat/login', 2, 1],
   ['pull', 'gitPull', [tracked], 'Pulled 3 changes', 2, 0],
-  ['push', 'gitPush', [{ branch: 'feat/login', remote: 'upstream', chatId }], 'Pushed to origin/main', 1, 0],
-  ['push-current', 'gitPush', [{ branch: 'main', remote: undefined, chatId }], 'Pushed to origin/main', 1, 0],
+  ['push', 'gitPush', [{ branch: 'feat/login', chatId }], 'Pushed to origin/team/main', 2, 0],
+  ['push-current', 'gitPush', [{ branch: 'main', chatId }], 'Pushed to origin/team/main', 2, 0],
   ['merge', 'gitMerge', ['feat/login', chatId], 'Merged feat/login (+10 -3)', 2, 1],
   ['rebase', 'gitRebase', ['feat/login', chatId], 'Rebase complete', 2, 1],
   ['delete', 'gitDeleteBranch', ['feat/login', { remote: false, chatId }], "Deleted branch 'feat/login'", 2, 1],

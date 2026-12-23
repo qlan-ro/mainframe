@@ -217,3 +217,26 @@ async fn status_raw_buckets_spaced_paths_unquoted() {
         vec!["draft notes.md".to_string(), "staged file.ts".to_string()]
     );
 }
+
+#[tokio::test]
+async fn working_stat_counts_new_files_before_the_first_commit() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    git(dir, &["init", "-b", "main"]).await;
+    tokio::fs::write(dir.join("staged.ts"), "a\nb\n")
+        .await
+        .unwrap();
+    git(dir, &["add", "staged.ts"]).await;
+    tokio::fs::write(dir.join("untracked.ts"), "c\n")
+        .await
+        .unwrap();
+
+    let result = real_service(dir).working_stat().await.unwrap();
+    let files: Vec<(&str, i64)> = result
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.additions))
+        .collect();
+    assert_eq!(files, [("staged.ts", 2), ("untracked.ts", 1)]);
+    assert_eq!(result.total_additions, 3);
+}

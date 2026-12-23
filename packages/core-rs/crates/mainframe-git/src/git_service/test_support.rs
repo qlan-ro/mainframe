@@ -106,6 +106,15 @@ pub(super) async fn clone_repo(origin: &Path) -> std::path::PathBuf {
     clone
 }
 
+/// `<parent>/origin` on `main` with one commit, and a clone of it.
+pub(super) async fn origin_and_clone(parent: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
+    let origin = parent.join("origin");
+    tokio::fs::create_dir(&origin).await.unwrap();
+    init_repo(&origin).await;
+    let clone = clone_repo(&origin).await;
+    (origin, clone)
+}
+
 async fn configure_identity(dir: &Path) {
     git(dir, &["config", "user.email", "test@test.com"]).await;
     git(dir, &["config", "user.name", "Test"]).await;

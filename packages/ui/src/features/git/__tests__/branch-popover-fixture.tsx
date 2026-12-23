@@ -42,6 +42,7 @@ beforeEach(() => {
   git.getGitStatus.mockResolvedValue([]);
   git.getProjectWorktrees.mockResolvedValue([{ path: '/wt/wt-dir', branch: 'topic' }]);
   git.deleteWorktree.mockResolvedValue({ branchKept: false });
+  git.gitAbort.mockResolvedValue({ aborted: true });
   confirm.mockResolvedValue(true);
 });
 
