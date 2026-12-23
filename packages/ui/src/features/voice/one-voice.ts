@@ -1,7 +1,7 @@
 import type { VoiceEngine } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import { beforeReading, stopReading, useReadAloud } from './read-aloud';
 
-type Engine = Pick<VoiceEngine, 'getSnapshot' | 'subscribe' | 'interrupt' | 'setMuted' | 'cancelRecording'>;
+type Engine = Pick<VoiceEngine, 'getSnapshot' | 'subscribe' | 'pause' | 'unpause' | 'setMuted' | 'cancelRecording'>;
 
 /**
  * Keeps a voice session and Read aloud from sounding, or listening, at once. Reading quiets the session and
@@ -21,14 +21,16 @@ export function keepOneVoice(engine: Engine): void {
   });
   beforeReading(async () => {
     const { mode, microphoneOn } = engine.getSnapshot();
-    engine.interrupt();
+    engine.pause('reading');
     if (!microphoneOn) return;
     if (mode === 'exact') return engine.cancelRecording();
     mutedHere = true;
     engine.setMuted(true);
   });
   useReadAloud.subscribe(({ reading }) => {
-    if (reading || !mutedHere) return;
+    if (reading) return;
+    engine.unpause('reading');
+    if (!mutedHere) return;
     mutedHere = false;
     engine.setMuted(false);
   });

@@ -63,6 +63,24 @@ describe('exact mode', () => {
     expect(reads(log)).toEqual(['One.', 'Four.']);
   });
 
+  it('reads on after a pause of the device, unless the person had cut the answer off', async () => {
+    const { engine, target, log, say } = await startExact();
+    await say('first');
+    engine.pause('call');
+    target.reply('One.\n\nTw', { done: false });
+    engine.unpause('call');
+    target.reply('One.\n\nTwo.');
+    await settle();
+    expect(reads(log)).toEqual(['Two.']);
+
+    engine.interrupt();
+    engine.pause('call');
+    engine.unpause();
+    target.reply('Three.', { id: 'part-2' });
+    await settle();
+    expect(reads(log)).toEqual(['Two.']);
+  });
+
   it('drops the rest of an answer the person talks over', async () => {
     const { target, speech, log, say } = await startExact();
     await say('first');

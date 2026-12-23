@@ -1,4 +1,5 @@
 import { createHarness, settle, startLive } from '@qlan-ro/mainframe-client-core/test/voice-fakes';
+import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import { expect, it } from 'vitest';
 import { BACKGROUND_LIMIT_MS, guardVoice, type VoiceHold } from '../voice-guards';
 
@@ -150,3 +151,50 @@ it('stops listening to the phone once the session is over', async () => {
   stop();
   expect([interruption, route, away].map(({ count }) => count())).toEqual([0, 0, 0]);
 });
+
+const spokenIn = {
+  live: ({ media }: ReturnType<typeof createHarness>) => media.live.contents('commentary'),
+  exact: ({ log }: ReturnType<typeof createHarness>) =>
+    log.filter((line) => line.startsWith('read: ')).map((line) => line.slice(6)),
+};
+
+it.each<[string, VoiceMode, (on: ReturnType<typeof phone>, engine: Harness['engine']) => void]>([
+  ['a glance at another app', 'exact', ({ away }) => (away.emit(true), away.emit(false))],
+  ['a glance at another app', 'live', ({ away }) => (away.emit(true), away.emit(false))],
+  ['a call', 'exact', ({ interruption }) => (interruption.emit(true), interruption.emit(false))],
+  ['a call and an unmute', 'live', ({ interruption }, engine) => (interruption.emit(true), engine.setMuted(false))],
+  [
+    'a sound that never gave the phone back',
+    'exact',
+    ({ interruption, away }) => (interruption.emit(true), away.emit(true), away.emit(false)),
+  ],
+  ['a lost headset', 'exact', ({ route }) => route.emit(true)],
+  ['a lost headset and an unmute', 'live', ({ route }, engine) => (route.emit(true), engine.setMuted(false))],
+])('speaks the awaited answer after %s in %s mode', async (_, mode, interrupt) => {
+  const harness = createHarness();
+  await harness.engine.start(mode, harness.target);
+  const signals = phone(harness);
+  harness.engine.sendDraft('Run the tests');
+
+  interrupt(signals, harness.engine);
+  harness.target.reply('They pass.');
+  await settle();
+
+  expect(spokenIn[mode](harness)).toEqual(['They pass.']);
+});
+
+it.each<VoiceMode>(['live', 'exact'])(
+  'keeps an answer cut off that the person had stopped before leaving in %s mode',
+  async (mode) => {
+    const harness = createHarness();
+    await harness.engine.start(mode, harness.target);
+    const { away } = phone(harness);
+    harness.engine.sendDraft('Run the tests');
+    harness.engine.interrupt();
+    away.emit(true);
+    away.emit(false);
+    harness.target.reply('They pass.');
+    await settle();
+    expect(spokenIn[mode](harness)).toEqual([]);
+  },
+);

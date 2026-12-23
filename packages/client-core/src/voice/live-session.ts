@@ -1,4 +1,5 @@
 import { NEEDS_YOU, NOT_SENT, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
+import { Hush, type VoicePause } from './hush';
 import { LATE_WORDS_MS, LIVE_LIMIT_MS, QUIET_IDLE_MS, QUIET_WORKING_MS } from './limits';
 import { connectLive, endUpstream, type LiveLine } from './live-connect';
 import { LiveRequests } from './live-requests';
@@ -24,8 +25,8 @@ export class LiveSession implements VoiceDriver {
   private connecting: AbortController | null = null;
   private speaking = false;
   private muted = false;
-  /** The person cut the voice off: until they ask for something, replies reach it as silent context. */
-  private hushed = false;
+  /** While it is on, replies reach the voice as silent context. */
+  private readonly hush = new Hush();
   /** Finished paragraphs that arrived without a connection. */
   private backlog: { readonly text: string; readonly sentKey: string }[] = [];
   /** The words of a request the agent's question overtook, until the last of them are transcribed. */
@@ -109,6 +110,7 @@ export class LiveSession implements VoiceDriver {
   }
 
   setMuted(muted: boolean): void {
+    if (!muted) this.unpause();
     if (this.muted === muted) return;
     this.muted = muted;
     this.applyMicrophone();
@@ -117,13 +119,21 @@ export class LiveSession implements VoiceDriver {
   }
 
   interrupt(): void {
-    this.hushed = true;
-    this.link?.connection.stopPlayback();
-    this.setSpeaking(false);
+    this.hush.cut();
+    this.silence();
+  }
+
+  pause(reason: VoicePause): void {
+    this.hush.pause(reason);
+    this.silence();
+  }
+
+  unpause(reason?: VoicePause): void {
+    this.hush.unpause(reason);
   }
 
   resumeReading(): void {
-    this.hushed = false;
+    this.hush.end();
   }
 
   async close(keepAll: boolean): Promise<void> {
@@ -132,6 +142,11 @@ export class LiveSession implements VoiceDriver {
     this.disconnect(keepAll);
     this.stage = 'closed';
     await this.ending;
+  }
+
+  private silence(): void {
+    this.link?.connection.stopPlayback();
+    this.setSpeaking(false);
   }
 
   private opened(line: LiveLine): void {
@@ -206,7 +221,7 @@ export class LiveSession implements VoiceDriver {
   private append(text: string, sentKey: string): void {
     if (!this.link) return;
     const delegationId = this.link.delegations.get(sentKey) ?? null;
-    const event = this.hushed ? contextEvent : sayEvent;
+    const event = this.hush.on ? contextEvent : sayEvent;
     for (const piece of voicePieces(text)) this.link.connection.send(event(piece, delegationId));
   }
 
