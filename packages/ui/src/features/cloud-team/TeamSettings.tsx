@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import type { SavedMembers } from '../cloud/known';
 import type { DeviceTrust } from '../device-trust';
 import { TabAction } from '../projects/settings/tab-action';
+import type { ProjectSetup } from './ExistingSetup';
 import { InviteDialog } from './InviteDialog';
 import { TeamActionDialog } from './TeamActionDialog';
 import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
@@ -18,11 +19,13 @@ export interface TeamSettingsProps {
   project: CloudProject | null;
   /** Members' devices that this worker doesn't trust yet. */
   devices?: DeviceTrust;
+  setup?: ProjectSetup;
   onChanged: () => void;
   onPromoted: (project: CloudProject) => void;
 }
 
-export function TeamSettings({ api, saved, local, project, devices, onChanged, onPromoted }: TeamSettingsProps) {
+export function TeamSettings(props: TeamSettingsProps) {
+  const { api, saved, local, project, devices, setup, onChanged, onPromoted } = props;
   const [inviting, setInviting] = useState(false);
   const [created, setCreated] = useState(0);
   return (
@@ -46,6 +49,7 @@ export function TeamSettings({ api, saved, local, project, devices, onChanged, o
         api={api}
         local={local}
         project={project}
+        setup={setup}
         onPromoted={onPromoted}
         onCreated={() => {
           setCreated((n) => n + 1);

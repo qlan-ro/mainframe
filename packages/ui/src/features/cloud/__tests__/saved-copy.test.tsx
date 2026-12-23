@@ -9,6 +9,7 @@ import {
   memberProject,
   oliviaMember,
   ownerProject,
+  workspaceAnswer,
 } from '../../cloud-team/__tests__/fixtures';
 import { mfToast } from '@/lib/toast';
 import { useCloudAccount, type Account } from '../account';
@@ -120,10 +121,10 @@ it('clears saved shared content on sign-out, even without a live session', async
 it('tells a removed member once, hides the members and says their forks stay', async () => {
   const told = vi.spyOn(mfToast, 'info').mockImplementation(() => undefined);
   const account = await openMembers(memberProject);
-  vi.mocked(account.api.workspace).mockResolvedValue({ projects: [], issues: [] });
+  vi.mocked(account.api.workspace).mockResolvedValue(workspaceAnswer());
   await act(refreshCloud);
   await act(refreshCloud);
-  expect(screen.getByTestId('cloud-access-ended')).toHaveTextContent(/Your forks.*still yours/);
+  expect(screen.getByTestId('cloud-access-ended')).toHaveTextContent(/Your forks move to No project/);
   expect(screen.queryByTestId('cloud-team-member-mem-james')).toBeNull();
   expect(screen.queryByTestId('cloud-team-invite-open')).toBeNull();
   expect(told).toHaveBeenCalledOnce();
@@ -135,7 +136,7 @@ it('does not report lost access to someone who chose to leave', async () => {
   const told = vi.spyOn(mfToast, 'info').mockImplementation(() => undefined);
   const user = userEvent.setup();
   const account = await openMembers(memberProject);
-  vi.mocked(account.api.workspace).mockResolvedValue({ projects: [], issues: [] });
+  vi.mocked(account.api.workspace).mockResolvedValue(workspaceAnswer());
   await user.click(screen.getByTestId('cloud-team-leave'));
   await user.click(screen.getByTestId('cloud-team-action-confirm'));
   expect(await screen.findByTestId('cloud-access-ended')).toBeVisible();

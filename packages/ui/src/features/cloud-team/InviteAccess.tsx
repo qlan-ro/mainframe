@@ -1,6 +1,14 @@
+import type { ReactNode } from 'react';
 import { EyeIcon, LockIcon } from 'lucide-react';
 
-export function InviteAccess({ project, first }: { first: boolean; project: { name: string } }) {
+interface InviteAccessProps {
+  first: boolean;
+  project: { name: string };
+  /** What the project already has, while it isn't shared yet. */
+  children?: ReactNode;
+}
+
+export function InviteAccess({ project, first, children }: InviteAccessProps) {
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -24,11 +32,12 @@ export function InviteAccess({ project, first }: { first: boolean; project: { na
           <ul className="list-disc space-y-1 pl-4 text-meta text-muted-foreground">
             <li>All existing local files</li>
             <li>Existing local tasks</li>
-            <li>Private drafts and instructions</li>
+            <li>Private drafts, project notes and memory</li>
             <li>Private sessions and provider credentials</li>
           </ul>
         </div>
       </div>
+      {children}
       <p className="text-meta text-muted-foreground">
         New members automatically get access to project-wide workers and their shared bot conversations. Other workers
         require separate access.

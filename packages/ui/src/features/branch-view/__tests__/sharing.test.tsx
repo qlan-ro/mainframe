@@ -20,9 +20,14 @@ vi.mock('@assistant-ui/react', async (original) => ({
 vi.mock('../../cloud/workspace', () => {
   const project = { id: 'proj-northwind', name: 'Northwind', membershipId: 'mem-james' };
   return {
-    projectAccess: () => ({ account: world.account, project }),
-    useSharedWork: (id?: string) => ({ account: world.account, project: id === 'local-p' ? project : undefined }),
+    holdsSeat: () => true,
+    useSharedWork: (id?: string) => ({
+      account: world.account,
+      snapshot: { projects: [project], issues: [] },
+      project: id === 'local-p' ? project : undefined,
+    }),
     hasLocalBinding: () => false,
+    linkedCopies: () => new Map(),
   };
 });
 
@@ -157,6 +162,17 @@ it('offers another try when Cloud can’t say who has access', async () => {
   cloud.setDown(false);
   await user.click(screen.getByTestId('share-load-retry'));
   expect(await screen.findByTestId('share-access')).toBeVisible();
+});
+
+it('shows a session shared from another device as shared, and stops it', async () => {
+  const cloud = fakeCloud([makeShare({ id: 'mine', sourceId: 'elsewhere', audience: 'project' })]);
+  cloud.worker.published.push('elsewhere');
+  const user = open(cloud);
+  await user.click(await screen.findByRole('button', { name: 'Shared with the whole project', pressed: true }));
+  await user.click(await screen.findByTestId('share-stop'));
+  await closed();
+  expect(cloud.shares[0]!.revoked).toBe(true);
+  expect(await screen.findByRole('button', { name: 'Share…', pressed: false })).toBeVisible();
 });
 
 it('stops a share whose chat this device no longer knows, and follows a teammate’s', async () => {

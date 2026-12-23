@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { createCloudWorkersApi, type CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import type { Account } from '../cloud/account';
+import { listNames, memberName } from '../shared-sessions/types';
 
 export type Scope = { account: Account; project: CloudProject };
 export type Audience = { members: CloudMember[]; workers: CloudWorker[] };
+/** Who a shared bot is for. Without `audience`, everyone with access to its worker. */
+export type BotAudience = Pick<SharedBot, 'workerId' | 'audience' | 'membershipIds'>;
 
 const NONE: Audience = { members: [], workers: [] };
 
@@ -35,11 +39,28 @@ export function workerName(audience: Audience, workerId: string) {
   return audience.workers.find((w) => w.id === workerId)?.name ?? 'its project worker';
 }
 
-export function audienceText(audience: Audience, workerId: string) {
-  const worker = audience.workers.find((w) => w.id === workerId);
-  const ids = worker?.grantedMembershipIds;
-  const base = `Everyone with access to ${workerName(audience, workerId)}`;
-  if (!ids) return base;
-  const names = ids.map((id) => audience.members.find((m) => m.membershipId === id)?.name ?? 'Project member');
-  return names.length ? `${base}: ${names.join(', ')}` : base;
+/** Everyone who can use the bot's worker, the project owner included. Undefined while that isn't known. */
+export function workerMembers({ members, workers }: Audience, workerId: string): string[] | undefined {
+  const worker = workers.find((w) => w.id === workerId);
+  const owner = members.filter((m) => m.role === 'owner').map((m) => m.membershipId);
+  if (worker?.projectWide) return members.map((m) => m.membershipId);
+  return worker?.grantedMembershipIds && [...new Set([...owner, ...worker.grantedMembershipIds])];
+}
+
+/** Everyone who can use the bot, and so read all its conversations. */
+export function readersOf(audience: Audience, bot: BotAudience): string[] | undefined {
+  if (bot.audience !== 'selected') return workerMembers(audience, bot.workerId);
+  const owner = audience.members.filter((m) => m.role === 'owner').map((m) => m.membershipId);
+  return [...new Set([...owner, ...(bot.membershipIds ?? [])])];
+}
+
+export function nameList(audience: Audience, ids: readonly string[]) {
+  return listNames(ids.map((id) => memberName(audience.members, id) ?? 'Project member'));
+}
+
+export function audienceText(audience: Audience, bot: BotAudience) {
+  const readers = readersOf(audience, bot);
+  if (bot.audience === 'selected') return nameList(audience, readers ?? []) || 'The people the owner chose';
+  const base = `Everyone with access to ${workerName(audience, bot.workerId)}`;
+  return readers?.length ? `${base}: ${nameList(audience, readers)}` : base;
 }

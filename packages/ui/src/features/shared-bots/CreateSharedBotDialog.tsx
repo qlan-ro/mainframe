@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import type { CloudBotTemplate } from '@qlan-ro/mainframe-client-core/api/cloud-templates';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -18,7 +19,14 @@ import { DELEGATION_LABELS, formatProviderSummary } from '../bot-templates/helpe
 import { audienceText, useAudience, type Scope } from './audience';
 import { useCreateBot } from './use-create-bot';
 
-type Props = { scope: Scope; onClose: () => void; onCreated: (bot: SharedBot) => void };
+/** Where the owner goes for what a shared bot needs first. */
+export interface Prepare {
+  /** Shares a private bot as a template. Undefined while there is no private bot to share. */
+  template?: () => void;
+  privateBot: () => void;
+  worker: () => void;
+}
+type Props = { scope: Scope; prepare: Prepare; onClose: () => void; onCreated: (bot: SharedBot) => void };
 type Item = { id: string; name: string };
 
 function Picker({
@@ -34,11 +42,11 @@ function Picker({
 }) {
   const slug = label.toLowerCase().replace(/\W+/g, '-');
   return (
-    <Label className="grid gap-1.5">
+    <Label className="grid content-start gap-1.5">
       <span>{label}</span>
       <Select value={value} onValueChange={onChange} disabled={items.length === 0}>
         <SelectTrigger aria-label={label} data-testid={`shared-bot-create-${slug}`}>
-          <SelectValue placeholder={items.length ? `Choose a ${label.toLowerCase()}` : 'None available'} />
+          <SelectValue placeholder={items.length ? `Choose a ${label.toLowerCase()}` : 'Loading…'} />
         </SelectTrigger>
         <SelectContent>
           {items.map((item) => (
@@ -68,13 +76,15 @@ function Review({ template }: { template: CloudBotTemplate }) {
 }
 
 type Form = ReturnType<typeof useCreateBot>;
+type MissingProps = { title: string; action: string; testId: string; onAction: () => void; children: ReactNode };
 
 function Confirm({ form, audience }: { form: Form; audience: ReturnType<typeof useAudience> }) {
   return (
     <>
       {form.worker && (
         <p className="text-sm text-muted-foreground" data-testid="shared-bot-create-audience">
-          {audienceText(audience, form.worker.id)} will read every conversation with this bot.
+          {audienceText(audience, { workerId: form.worker.id })} will read every conversation with this bot, and so will
+          people who get access later.
         </p>
       )}
       <Label className="flex items-start gap-2 text-sm font-normal">
@@ -95,7 +105,72 @@ function Confirm({ form, audience }: { form: Form; audience: ReturnType<typeof u
   );
 }
 
-function Fields({ form }: { form: Form }) {
+function Missing({ title, action, testId, onAction, children }: MissingProps) {
+  return (
+    <div className="grid content-start justify-items-start gap-1.5 text-sm" data-testid={testId}>
+      <p className="font-medium">{title}</p>
+      <p className="text-muted-foreground">{children}</p>
+      <Button size="sm" variant="outline" data-testid={`${testId}-action`} onClick={onAction}>
+        {action}
+      </Button>
+    </div>
+  );
+}
+
+function NoTemplate({ prepare }: { prepare: Prepare }) {
+  const { template, privateBot } = prepare;
+  return (
+    <Missing
+      title="Template"
+      testId="shared-bot-create-no-template"
+      action={template ? 'Share a bot as a template…' : 'Create a private bot'}
+      onAction={template ?? privateBot}
+    >
+      A shared bot starts from a template, and this project has none yet.{' '}
+      {template
+        ? 'Share one of your own bots as a template first.'
+        : 'Create a private bot, then share it as a template from its menu in Bots.'}
+    </Missing>
+  );
+}
+
+function Starts({ form, prepare }: { form: Form; prepare: Prepare }) {
+  const { options, choice } = form;
+  const ready = options.status === 'ready';
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {ready && !options.templates.length ? (
+        <NoTemplate prepare={prepare} />
+      ) : (
+        <Picker
+          label="Template"
+          value={choice.templateId}
+          items={options.templates}
+          onChange={(templateId) => form.choose({ templateId })}
+        />
+      )}
+      {ready && !options.workers.length ? (
+        <Missing
+          title="Project worker"
+          testId="shared-bot-create-no-worker"
+          action="Open Workers"
+          onAction={prepare.worker}
+        >
+          A shared bot runs on a project worker, and this project has none that can run bots yet.
+        </Missing>
+      ) : (
+        <Picker
+          label="Project worker"
+          value={choice.workerId}
+          items={options.workers}
+          onChange={(workerId) => form.choose({ workerId })}
+        />
+      )}
+    </div>
+  );
+}
+
+function Fields({ form, prepare }: { form: Form; prepare: Prepare }) {
   const { options, choice, template } = form;
   return (
     <>
@@ -105,20 +180,7 @@ function Fields({ form }: { form: Form }) {
           <AlertDescription>Couldn’t load templates and workers. Close and try again.</AlertDescription>
         </Alert>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Picker
-          label="Template"
-          value={choice.templateId}
-          items={options.templates}
-          onChange={(templateId) => form.choose({ templateId })}
-        />
-        <Picker
-          label="Project worker"
-          value={choice.workerId}
-          items={options.workers}
-          onChange={(workerId) => form.choose({ workerId })}
-        />
-      </div>
+      <Starts form={form} prepare={prepare} />
       {template && <Review template={template} />}
       <Label className="grid gap-1.5">
         <span>Name</span>
@@ -133,7 +195,7 @@ function Fields({ form }: { form: Form }) {
   );
 }
 
-export function CreateSharedBotDialog({ scope, onClose, onCreated }: Props) {
+export function CreateSharedBotDialog({ scope, prepare, onClose, onCreated }: Props) {
   const audience = useAudience(scope);
   const form = useCreateBot(scope, onCreated);
   return (
@@ -145,7 +207,7 @@ export function CreateSharedBotDialog({ scope, onClose, onCreated }: Props) {
             A shared bot runs on a project worker. Everyone with access to that worker can read all its conversations.
           </DialogDescription>
         </DialogHeader>
-        <Fields form={form} />
+        <Fields form={form} prepare={prepare} />
         <Confirm form={form} audience={audience} />
         <DialogFooter>
           <Button

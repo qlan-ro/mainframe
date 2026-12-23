@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import type { HandoffProposal } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectBots } from '@/lib/api/project-bots';
 import { useChatController } from '../../sessions/runtime/use-chat-controller';
 import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
 import { isRunningFromState } from '../../chat/runtime/chat-extras';
 import type { HomeRef } from '../placement/consult-links';
+import { putDecision, putHandoffs, useHandoffRows } from './pending-handoffs';
 
 /** Home's handoff proposals, reread whenever the coordinator's turn ends. */
 export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeRef) {
-  const [rows, setRows] = useState<HandoffProposal[]>([]);
+  const rows = useHandoffRows({ workerId, projectId, chatId });
   const [busy, setBusy] = useState<string>();
   const [refresh, reload] = useState(0);
   const running = isRunningFromState(useControllerState(useChatController(chatId, port)));
@@ -19,7 +19,7 @@ export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeR
     let active = true;
     void projectBots.handoffs(port, projectId, chatId).then(
       (list) => {
-        if (active && getActiveDaemon().id === workerId) setRows(list);
+        if (active && getActiveDaemon().id === workerId) putHandoffs({ workerId, projectId, chatId }, list);
       },
       () => undefined,
     );
@@ -34,7 +34,7 @@ export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeR
     try {
       const row = await projectBots.decideHandoff(port, projectId, id, decision, chatId);
       if (getActiveDaemon().id !== workerId) return;
-      setRows((list) => list.map((r) => (r.id === row.id ? row : r)));
+      putDecision({ workerId, projectId, chatId }, row);
       return row;
     } catch (error) {
       reload((n) => n + 1);

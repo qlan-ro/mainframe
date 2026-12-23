@@ -6,6 +6,7 @@ import { useSharedWork } from '../cloud/workspace';
 import { useWaitingDevices } from '../device-trust';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { ShareDialog, type ShareOutcome } from '../shared-sessions';
+import { useChatShareStatus } from './chat-status';
 import { closeShareDialog, useShareRequest, type ShareRequest } from './navigation';
 import { shareControls } from './publish';
 import { refreshShares, shareOfChat, useProjectShares } from './shares';
@@ -22,7 +23,8 @@ function RequestedShare({ request }: { request: ShareRequest }) {
   const { status, shares, members, error } = useProjectShares(scope);
   const controls = useMemo(() => shareControls(scope, port), [scope, port]);
   const title = useChatTitle(chatId ?? '');
-  const share = chatId === undefined ? request.share : shareOfChat(shares, scope, chatId);
+  const sharing = useChatShareStatus(scope.localId, chatId);
+  const share = chatId === undefined ? request.share : shareOfChat(shares, scope, chatId, sharing.status);
   const devices = useWaitingDevices(port, scope.project, share?.sourceId);
   return (
     <ShareDialog
@@ -40,6 +42,7 @@ function RequestedShare({ request }: { request: ShareRequest }) {
       onClose={closeShareDialog}
       onDone={(outcome) => {
         closeShareDialog();
+        sharing.reload();
         mfToast.success(DONE[outcome]);
       }}
     />
@@ -50,8 +53,8 @@ function RequestedShare({ request }: { request: ShareRequest }) {
 export function BranchHost() {
   const account = useCloudAccount((s) => s.account);
   const request = useShareRequest((s) => s.request);
-  const work = useSharedWork(request?.scope.localId);
-  if (!request || request.scope.account !== account || work?.project?.membershipId !== request.scope.member)
-    return null;
+  const projects = useSharedWork()?.snapshot?.projects;
+  const seated = projects?.some(({ membershipId }) => membershipId === request?.scope.member);
+  if (!request || request.scope.account !== account || !seated) return null;
   return <RequestedShare key={request.chatId ?? request.share.id} request={request} />;
 }

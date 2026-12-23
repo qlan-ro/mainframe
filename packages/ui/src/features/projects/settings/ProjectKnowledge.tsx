@@ -15,6 +15,8 @@ interface Note {
   text: string;
   /** Members remove their own notes. The owner removes any. */
   mine: boolean;
+  /** Kept on this Mac, in a project whose other notes everyone reads. */
+  own?: boolean;
 }
 
 interface Props {
@@ -35,7 +37,7 @@ function useNotes({ projectId, access }: Props) {
     setLocal(readLocalKnowledge(projectId));
   }
   async function remove(note: Note) {
-    if (access) {
+    if (access && !note.own) {
       const api = createCloudKnowledgeApi(access.account.transport, access.project.id);
       rememberKnowledge(access, await api.remove(note.id));
       return;
@@ -44,7 +46,8 @@ function useNotes({ projectId, access }: Props) {
     setLocal(readLocalKnowledge(projectId));
   }
   const notes: Note[] | undefined = access ? shared : local.map((text) => ({ id: text, text, mine: true }));
-  return { notes, add, remove };
+  const own: Note[] = access ? local.map((text) => ({ id: `own:${text}`, text, mine: true, own: true })) : [];
+  return { notes, own, add, remove };
 }
 
 function AddNote({ add }: { add: (text: string) => Promise<void> }) {
@@ -97,10 +100,10 @@ function AddNote({ add }: { add: (text: string) => Promise<void> }) {
   );
 }
 
-function NoteList({ notes, ask }: { notes: Note[]; ask: (note: Note) => void }) {
+function NoteList({ label, notes, ask }: { label: string; notes: Note[]; ask: (note: Note) => void }) {
   if (!notes.length) return <p className="text-sm text-muted-foreground">No notes yet.</p>;
   return (
-    <ul aria-label="Project knowledge" className="divide-y divide-border">
+    <ul aria-label={label} className="divide-y divide-border">
       {notes.map((note) => (
         <li key={note.id} className="group/row flex items-start justify-between gap-4 py-2">
           <span className="min-w-0 py-0.5 text-sm break-words">{note.text}</span>
@@ -122,9 +125,22 @@ function NoteList({ notes, ask }: { notes: Note[]; ask: (note: Note) => void }) 
   );
 }
 
+function OwnNotes({ notes, ask }: { notes: Note[]; ask: (note: Note) => void }) {
+  if (!notes.length) return null;
+  return (
+    <div className="mt-3 grid gap-1" data-testid="project-knowledge-own">
+      <p className="text-sm font-medium">Only you</p>
+      <p className="text-xs text-muted-foreground">
+        Your notes from before this project was shared. Only your own bots read them.
+      </p>
+      <NoteList label="Your own notes" notes={notes} ask={ask} />
+    </div>
+  );
+}
+
 export function ProjectKnowledge(props: Props) {
   const { access } = props;
-  const { notes, add, remove } = useNotes(props);
+  const { notes, own, add, remove } = useNotes(props);
   const [removing, ask] = useState<Note>();
   const elsewhere = !access && getActiveDaemon().kind !== 'local';
   return (
@@ -144,8 +160,9 @@ export function ProjectKnowledge(props: Props) {
         </p>
       ) : notes ? (
         <>
-          <NoteList notes={notes} ask={ask} />
+          <NoteList label="Project knowledge" notes={notes} ask={ask} />
           <AddNote add={add} />
+          <OwnNotes notes={own} ask={ask} />
         </>
       ) : (
         <p role="status" className="text-sm text-muted-foreground">

@@ -38,7 +38,8 @@ function Share({ chatId }: { chatId: string }) {
     <ActionIcon
       label={label}
       reason={state.kind === 'unavailable' ? state.reason : undefined}
-      lit={state.kind === 'shared'}
+      hint={state.kind === 'shared' ? state.note : undefined}
+      lit={state.kind === 'shared' || (state.kind === 'unavailable' && state.shared)}
       testId="session-action-share"
       onClick={run}
     >

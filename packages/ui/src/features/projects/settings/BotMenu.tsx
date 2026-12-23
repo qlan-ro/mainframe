@@ -29,7 +29,7 @@ const NOT_NOW = {
 };
 
 export function BotMenu({ row, role, ask, share }: MenuProps) {
-  if (row.kind === 'shared') return null;
+  if (row.kind === 'shared' && role !== 'owner') return null;
   const { bot, blocked } = row;
   const fixed = (role && NOT_NOW[role]) ?? row.fixed;
   return (
