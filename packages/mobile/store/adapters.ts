@@ -6,7 +6,13 @@ export type ComposerAdapter = Pick<DaemonAdapter, 'id' | 'name'> &
   Partial<
     Pick<
       DaemonAdapter,
-      'capabilities' | 'installed' | 'models' | 'modelsRevision' | 'catalogSource' | 'forkUnavailableReason'
+      | 'capabilities'
+      | 'installed'
+      | 'models'
+      | 'modelsRevision'
+      | 'catalogSource'
+      | 'forkUnavailableReason'
+      | 'executableSource'
     >
   >;
 

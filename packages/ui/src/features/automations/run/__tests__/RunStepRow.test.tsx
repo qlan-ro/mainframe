@@ -1,10 +1,6 @@
-/**
- * RunStepRow — one timeline row. The wire entry carries no title, kept-going or progress flag, so
- * each is derived from the run's automation definition (`run-timeline.ts`) and shown here.
- */
-import type { ComponentProps } from 'react';
+/** RunStepRow — one recorded step. Its record carries no title or kept-going flag; both come from the automation's step. */
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationInteractionSummary, AutomationStep, AutomationTimelineEntry } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
@@ -15,7 +11,10 @@ const TEST_ID = 'automations-run-step-s1';
 
 function renderRow(
   entry: Partial<AutomationTimelineEntry>,
-  { timeline = [], ...props }: Partial<Omit<ComponentProps<typeof RunStepRow>, 'entry'>> = {},
+  {
+    step = null,
+    interactions = [],
+  }: { step?: AutomationStep | null; interactions?: AutomationInteractionSummary[] } = {},
 ) {
   const own: AutomationTimelineEntry = {
     stepRef: 's1',
@@ -27,13 +26,8 @@ function renderRow(
   const handlers = { onOpenChat: vi.fn(), onInteractionSubmitted: vi.fn() };
   render(
     <RunStepRow
-      entry={own}
-      timeline={[own, ...timeline]}
-      steps={[]}
-      catalog={[]}
-      interactions={[]}
-      {...handlers}
-      {...props}
+      node={{ type: 'step', ref: 's1', entry: own, step }}
+      context={{ catalog: [], interactions, ...handlers }}
     />,
   );
   return handlers;
@@ -44,46 +38,34 @@ describe('header', () => {
   const NOTIFY: AutomationStep = { id: 's1', kind: 'notify', message: [] };
   const KEEP_GOING: AutomationStep = { ...NOTIFY, keepGoing: true };
 
-  it.each<[string, Partial<AutomationTimelineEntry>, AutomationStep[], string]>([
-    ['step title, sub-second run', { kind: 'ask_me', startedAt: 0, finishedAt: 600 }, [ASK], 'Health check-in0.6s'],
-    ['verb label when the definition is gone', { kind: 'notify' }, [], 'Notify me'],
-    ['whole seconds from a second up', { startedAt: 0, finishedAt: 1000 }, [], 'Ask agent1s'],
-    ['whole seconds under a minute', { startedAt: 500, finishedAt: 22_500 }, [], 'Ask agent22s'],
-    ['minutes from a minute up', { startedAt: 0, finishedAt: 60_000 }, [], 'Ask agent1m 0s'],
-    ['minutes and seconds', { startedAt: 0, finishedAt: 100_000 }, [], 'Ask agent1m 40s'],
-    ['no duration without an end', { status: 'running', startedAt: 0 }, [], 'Ask agent'],
-    ['no duration without a start', { finishedAt: 1000 }, [], 'Ask agent'],
-    ['kept going after a failure', { kind: 'notify', status: 'failed' }, [KEEP_GOING], 'Notify meKept going'],
-    ['a failure that stopped the run', { kind: 'notify', status: 'failed' }, [NOTIFY], 'Notify me'],
-    ['a failure with its definition gone', { kind: 'notify', status: 'failed' }, [], 'Notify me'],
-    ['keepGoing on a step that succeeded', { kind: 'notify' }, [KEEP_GOING], 'Notify me'],
-  ])('%s', (_name, entry, steps, text) => {
-    renderRow(entry, { steps });
+  it.each<[string, Partial<AutomationTimelineEntry>, AutomationStep | null, string]>([
+    ['step title, sub-second run', { kind: 'ask_me', startedAt: 0, finishedAt: 600 }, ASK, 'Health check-in0.6s'],
+    ['verb label when the definition is gone', { kind: 'notify' }, null, 'Notify me'],
+    ['whole seconds from a second up', { startedAt: 0, finishedAt: 1000 }, null, 'Ask agent1s'],
+    ['whole seconds under a minute', { startedAt: 500, finishedAt: 22_500 }, null, 'Ask agent22s'],
+    ['minutes from a minute up', { startedAt: 0, finishedAt: 60_000 }, null, 'Ask agent1m 0s'],
+    ['minutes and seconds', { startedAt: 0, finishedAt: 100_000 }, null, 'Ask agent1m 40s'],
+    ['no duration without an end', { status: 'running', startedAt: 0 }, null, 'Ask agent'],
+    ['no duration without a start', { finishedAt: 1000 }, null, 'Ask agent'],
+    ['kept going after a failure', { kind: 'notify', status: 'failed' }, KEEP_GOING, 'Notify meKept going'],
+    ['a failure that stopped the run', { kind: 'notify', status: 'failed' }, NOTIFY, 'Notify me'],
+    ['a failure with its definition gone', { kind: 'notify', status: 'failed' }, null, 'Notify me'],
+    ['keepGoing on a step that succeeded', { kind: 'notify' }, KEEP_GOING, 'Notify me'],
+  ])('%s', (_name, entry, step, text) => {
+    renderRow(entry, { step });
     expect(screen.getByTestId(TEST_ID).textContent).toBe(text);
     expect(screen.queryByTestId(`${TEST_ID}-toggle`)).not.toBeInTheDocument();
   });
 
   it.each([
-    ['running', [], 'Repeat for each'],
-    ['running', [1, 2], 'Repeat for each · Iteration 2'],
-    ['succeeded', [1], 'Repeat for each · 1 iteration'],
-    ['succeeded', [1, 2, 3], 'Repeat for each · 3 iterations'],
-  ] as const)('a %s repeat after iterations %j reads its progress', (status, iterations, label) => {
-    const repeat: AutomationStep = {
-      id: 's1',
-      kind: 'repeat',
-      items: { stepId: 'list', output: 'prs' },
-      steps: [{ id: 'review', kind: 'ask_agent', prompt: [] }],
-    };
-    const timeline = iterations.map((n): AutomationTimelineEntry => ({
-      stepRef: `review#${n}`,
-      stepId: 'review',
-      kind: 'ask_agent',
-      status: 'succeeded',
-    }));
-    renderRow({ kind: 'repeat', status }, { steps: [repeat], timeline });
-    expect(screen.getByText(label)).toBeInTheDocument();
-    expect(screen.queryAllByText('No iterations yet.')).toHaveLength(iterations.length ? 0 : 1);
+    ['running', 'Running'],
+    ['waiting', 'Waiting'],
+    ['succeeded', 'Succeeded'],
+    ['failed', 'Failed'],
+    ['skipped', 'Skipped'],
+  ] as const)('a %s step is marked %s', (status, name) => {
+    renderRow({ status });
+    expect(screen.getByRole('img', { name })).toBeInTheDocument();
   });
 });
 
@@ -156,5 +138,16 @@ describe('waiting on an answer', () => {
     expect(respondInteraction).toHaveBeenCalledExactlyOnceWith('ix-1', { action: 'skip', tags: ['urgent'] });
     expect(useAutomationsStore.getState().interactions).toEqual([]);
     expect(onInteractionSubmitted).toHaveBeenCalledOnce();
+  });
+
+  it('names each field by its label, and says which options are picked', async () => {
+    renderRow({ kind: 'ask_me', status: 'waiting', interactionId: 'ix-1' }, { interactions: [INTERACTION] });
+    const form = within(screen.getByRole('group', { name: 'Link an ADO item?' }));
+    const action = within(form.getByRole('group', { name: 'Action' }));
+    await userEvent.click(action.getByRole('button', { name: 'link existing' }));
+    expect(action.getByRole('button', { name: 'link existing' })).toHaveAttribute('aria-pressed', 'true');
+    expect(action.getByRole('button', { name: 'skip' })).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.type(form.getByRole('textbox', { name: 'ADO item ID' }), '42');
+    expect(form.getByLabelText('ADO item ID')).toHaveValue('42');
   });
 });

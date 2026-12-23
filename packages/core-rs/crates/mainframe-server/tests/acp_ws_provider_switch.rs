@@ -13,6 +13,7 @@ use crate::support;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mainframe_adapter_api::resolve_executable::{ResolvedExecutable, not_on_path};
 use mainframe_adapter_api::{BoxFuture, RefreshDeps, RunResult, Runner};
 use mainframe_adapter_mock::MockCliAdapter;
 use mainframe_chat::chat_surface::ChatSurface;
@@ -46,8 +47,8 @@ impl Runner for NoProbe {
 }
 
 impl RefreshDeps for NoProbe {
-    fn resolve_executable_path(&self, _adapter_id: String) -> BoxFuture<'_, Option<String>> {
-        Box::pin(async { None })
+    fn resolve_executable(&self, adapter_id: String) -> BoxFuture<'_, ResolvedExecutable> {
+        Box::pin(async move { not_on_path(&adapter_id) })
     }
 
     fn emit_event(&self, _event: DaemonEvent) {}

@@ -163,3 +163,13 @@ fn timings_go_with_their_chat_and_an_evicted_snapshot_keeps_its_merged_ones() {
     cache.set("2", vec![incoming]);
     assert_eq!(timings(&cache, "2"), [running]);
 }
+
+#[test]
+fn a_list_another_holder_shares_gets_its_timings_without_changing_theirs() {
+    let (mut cache, _) = clocked(1000);
+    live(&mut cache, "c", "s", vec![tool("a")]);
+    let held = Arc::new(vec![message(&cache, "c", vec![tool("a")])]);
+    let settled = cache.set_and_snapshot("c", held.clone());
+    assert_eq!(timings_of(&settled), [json!({"startedAt":1000})]);
+    assert_eq!(timings_of(&held), [Value::Null]);
+}

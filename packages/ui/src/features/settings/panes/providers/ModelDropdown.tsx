@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
+import { SaveError } from '../shared/SaveError';
 
 type ModelOption = { id: string; label: string; description?: string };
 
@@ -25,11 +26,12 @@ interface ModelDropdownProps {
   adapterId: string;
   value: string;
   options: ModelOption[];
+  error: string | undefined;
   onChange: (id: string) => void;
 }
 
 /** Provider default-model picker built on the shadcn DropdownMenu primitive. */
-export function ModelDropdown({ adapterId, value, options, onChange }: ModelDropdownProps) {
+export function ModelDropdown({ adapterId, value, options, error, onChange }: ModelDropdownProps) {
   const selected = options.find((o) => o.id === value);
 
   return (
@@ -59,6 +61,7 @@ export function ModelDropdown({ adapterId, value, options, onChange }: ModelDrop
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      <SaveError message={error} />
     </div>
   );
 }

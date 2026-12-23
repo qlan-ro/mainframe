@@ -1,5 +1,7 @@
 import type { AdapterModel, ProviderConfig, ProviderConfigUpdate } from '@qlan-ro/mainframe-types';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { SaveError } from '../shared/SaveError';
+import type { ProviderSaveErrors } from './use-provider-config';
 
 const SUMMARY_OPTIONS = ['auto', 'concise', 'detailed', 'none'] as const;
 const PERSONALITY_OPTIONS = ['none', 'friendly', 'pragmatic'] as const;
@@ -41,11 +43,12 @@ interface CodexTuningDefaultsProps {
    *  (model-agnostic) still renders; personality is gated on the model's capability. */
   model?: AdapterModel;
   config: ProviderConfig;
+  errors: ProviderSaveErrors;
   onChange: (partial: ProviderConfigUpdate) => void;
 }
 
 /** Codex-specific tuning: personality (model-gated) and reasoning summary (always). */
-export function CodexTuningDefaults({ adapterId, model, config, onChange }: CodexTuningDefaultsProps) {
+export function CodexTuningDefaults({ adapterId, model, config, errors, onChange }: CodexTuningDefaultsProps) {
   return (
     <div className="flex flex-col gap-3">
       {model?.supportsPersonality && (
@@ -57,6 +60,7 @@ export function CodexTuningDefaults({ adapterId, model, config, onChange }: Code
             options={PERSONALITY_OPTIONS}
             onChange={(v) => onChange({ personality: v as ProviderConfigUpdate['personality'] })}
           />
+          <SaveError message={errors.personality} />
         </label>
       )}
       <label className="flex flex-col gap-1.5">
@@ -67,6 +71,7 @@ export function CodexTuningDefaults({ adapterId, model, config, onChange }: Code
           options={SUMMARY_OPTIONS}
           onChange={(v) => onChange({ reasoningSummary: v as ProviderConfigUpdate['reasoningSummary'] })}
         />
+        <SaveError message={errors.reasoningSummary} />
       </label>
     </div>
   );

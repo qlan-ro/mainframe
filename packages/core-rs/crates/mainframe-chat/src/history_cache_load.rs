@@ -1,10 +1,11 @@
 use super::*;
+use crate::chat_manager::remap_history_for;
 use mainframe_adapter_api::{AdapterError, AdapterSession};
 use mainframe_types::sync::LockExt as _;
 
 /// A fresh parse whose stamps held still across the read, ready to persist.
 pub(crate) struct ParsedHistory {
-    pub(crate) messages: Vec<ChatMessage>,
+    pub(crate) messages: SharedHistory,
     pub(crate) validation: crate::HistoryValidation,
 }
 
@@ -31,7 +32,7 @@ impl HistorySnapshotCache {
         chat_id: &str,
         session: &dyn AdapterSession,
         context: Option<&str>,
-    ) -> Result<Vec<ChatMessage>, AdapterError> {
+    ) -> Result<SharedHistory, AdapterError> {
         mainframe_adapter_api::transcript_lookup::scope_if_needed(
             self.load_inner(chat_id, session, context),
         )
@@ -43,7 +44,7 @@ impl HistorySnapshotCache {
         chat_id: &str,
         session: &dyn AdapterSession,
         context: Option<&str>,
-    ) -> Result<Vec<ChatMessage>, AdapterError> {
+    ) -> Result<SharedHistory, AdapterError> {
         self.validated.lock_recover().remove(chat_id);
         let before = Self::fingerprint(session, context).await;
         if let Some(fingerprint) = &before
@@ -64,12 +65,14 @@ impl HistorySnapshotCache {
             }
             self.remember(chat_id, validation);
             tracing::debug!(chat_id, "restored history snapshot");
-            return Ok(snapshot.messages);
+            let messages = Arc::unwrap_or_clone(snapshot.messages);
+            return Ok(Arc::new(remap_history_for(messages, chat_id)));
         }
-        let messages = session.load_history().await?;
+        let messages = remap_history_for(session.load_history().await?, chat_id);
+        let messages = Arc::new(messages);
         if let Some(fingerprint) = before
             && let Some((validation, snapshot)) =
-                Self::settled(session, context, fingerprint, messages.clone()).await
+                Self::settled(session, context, fingerprint, Arc::clone(&messages)).await
         {
             self.remember(chat_id, validation);
             self.write_in_background(chat_id.to_owned(), snapshot);
@@ -96,18 +99,20 @@ impl HistorySnapshotCache {
             session.load_history().await
         };
         let messages = match read {
-            Ok(messages) => messages,
+            Ok(messages) => Arc::new(remap_history_for(messages, chat_id)),
             Err(_) => {
                 tracing::warn!(chat_id, "history refresh read failed");
                 return None;
             }
         };
-        let (validation, snapshot) = Self::settled(session, context, before, messages).await?;
-        let messages = self.write_logged(chat_id, snapshot).await?;
-        Some(ParsedHistory {
-            messages,
-            validation,
-        })
+        let (validation, snapshot) =
+            Self::settled(session, context, before, Arc::clone(&messages)).await?;
+        self.write_logged(chat_id, snapshot)
+            .await
+            .then_some(ParsedHistory {
+                messages,
+                validation,
+            })
     }
 
     /// The validation and snapshot for `messages` when every stamp the load
@@ -116,7 +121,7 @@ impl HistorySnapshotCache {
         session: &dyn AdapterSession,
         context: Option<&str>,
         fingerprint: HistoryFingerprint,
-        messages: Vec<ChatMessage>,
+        messages: SharedHistory,
     ) -> Option<(crate::HistoryValidation, Snapshot)> {
         if messages.is_empty()
             || Self::fingerprint(session, context).await.as_ref() != Some(&fingerprint)

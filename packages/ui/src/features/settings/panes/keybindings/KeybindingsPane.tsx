@@ -58,7 +58,8 @@ export function KeybindingsPane() {
     <div data-testid="settings-pane-keybindings" className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
-          Shortcuts are stored on this Mac. Recording a chord another action holds offers to take it.
+          Click a shortcut to change it. Shortcuts are stored on this Mac. Recording a chord another action holds offers
+          to take it.
         </p>
         <Button
           data-testid="settings-keybindings-reset-all"

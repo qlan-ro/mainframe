@@ -51,3 +51,10 @@ export function useAutomationsLibraryView(): LibraryEntry {
   const entry = useAutomationsStore(selectModalLibrary);
   return { ...entry, definitions: filterByScope(entry.definitions, scope) };
 }
+
+/** Loads the entry `useAutomationsLibraryView` reads again, for a Retry. */
+export function useReloadLibrary(): () => void {
+  const loadLibrary = useAutomationsStore((s) => s.loadLibrary);
+  const scopeProjectId = useAutomationsStore((s) => s.scopeProjectId);
+  return () => void loadLibrary(scopeProjectId);
+}

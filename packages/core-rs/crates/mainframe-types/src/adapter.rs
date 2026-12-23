@@ -244,13 +244,12 @@ pub struct AdapterInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub catalog_source: Option<CatalogSource>,
     pub capabilities: AdapterCapabilities,
-    /// Why `capabilities.fork` is currently `false`, e.g. a CLI
-    /// below the version that introduced the fork RPC. `None` when fork is
-    /// available or the adapter has no version-gated fork story. Absent on the
-    /// wire (older daemon, or an adapter/state with no reason) deserializes to
-    /// `None`.
+    /// Why `capabilities.fork` is `false`, e.g. a CLI older than the fork RPC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fork_unavailable_reason: Option<String>,
+    /// Where the last check looked for the CLI; `None` before the first one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executable_source: Option<crate::settings::ResolvedExecutableSource>,
 }
 
 /// Full union across both CLIs. Codex ReasoningEffort = none..xhigh, plus
