@@ -24,6 +24,11 @@ vi.mock('react-native-safe-area-context', () => ({
 }));
 vi.mock('react-native', async (original) => ({ ...(await original<object>()), RefreshControl: () => null }));
 vi.mock('react-native-reanimated', () => ({ default: {} }));
+vi.mock('expo-clipboard', () => ({ setStringAsync: vi.fn(async () => true) }));
+vi.mock('expo-haptics', () => ({
+  notificationAsync: vi.fn(async () => undefined),
+  NotificationFeedbackType: { Success: 'success' },
+}));
 vi.mock('expo-crypto', () => ({ randomUUID: () => `req-${Math.random().toString(36).slice(2, 10)}` }));
 vi.mock('expo/fetch', () => ({ fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) }));
 vi.mock('expo-secure-store', () => ({
@@ -141,6 +146,34 @@ it('sends in your own direct chat behind the audience notice and retries with th
   expect(sends.every((c) => c.body?.kind === 'direct' && c.auth?.startsWith('Bearer ticket-'))).toBe(true);
   const transcript = await screen.findByTestId('shared-bot-transcript');
   expect(within(transcript).getAllByText('Check the build')).toHaveLength(1);
+});
+
+it('does not offer to start a conversation on a worker that did not answer', async () => {
+  cloud.state.botOffline = true;
+  await signIn();
+  expect(await screen.findByRole('button', { name: /^Garden, Atlas, Offline · Shared bot$/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Start your conversation/ })).toBeNull();
+});
+
+it('copies any finished message of the conversation', async () => {
+  const setString = vi.spyOn(await import('expo-clipboard'), 'setStringAsync');
+  cloud.state.sessions.push({
+    id: 'mine',
+    membershipId: 'm-james',
+    kind: 'direct',
+    updatedAt: '2026-12-19T09:00:00Z',
+    running: true,
+    waiting: false,
+    rows: [
+      { role: 'user', text: 'Deploy staging', complete: true },
+      { role: 'assistant', text: 'On it', complete: false },
+    ],
+  });
+  const view = await signIn();
+  await openRow(/Shared bot · Your conversation/);
+  view.rerender(<Stack />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Copy message' }));
+  await waitFor(() => expect(setString).toHaveBeenCalledWith('Deploy staging'));
 });
 
 it('shows a peer’s run read-only without send, stop or approval controls', async () => {

@@ -48,6 +48,8 @@ function initial() {
     auth: authState(),
     member: true,
     botAccess: true,
+    /** The bot's worker doesn't answer. */
+    botOffline: false,
     bot: {} as object,
     removed: false,
     offers: [] as { id: string; status: string }[],
@@ -98,6 +100,7 @@ function send(state: State, body: Body, url: string) {
 }
 
 async function gateway(state: State, path: string, url: string, auth: string | undefined, body?: Body) {
+  if (state.botOffline) throw new Error('Network request failed');
   if (!state.botAccess || auth !== `Bearer ticket-${state.tickets}`) return denied(url);
   if (path === '/shared-bot/sessions')
     return ok(
