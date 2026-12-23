@@ -37,6 +37,8 @@ export type CloudArtifactSnapshot = {
   bundle: CloudArtifactBundle;
   issueIds: string[];
   comments: CloudArtifactComment[];
+  /** Versions before this one that have comments, newest first. An older Cloud leaves it out. */
+  earlierComments?: { version: number; count: number }[];
   reviews: CloudArtifactReview[];
 };
 

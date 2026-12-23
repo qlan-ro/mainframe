@@ -222,6 +222,7 @@ JSON uses camelCase. Success returns `{data: T}`. Errors return `{error: string,
 - DELETE /v1/projects/{id}/members/{membershipId} removes a member or allows them to leave. POST /v1/projects/{id}/transfer accepts `{membershipId}` and returns Project. Only the owner can DELETE /v1/projects/{id}. A removed or deleted project must disappear from the caller’s accessible set immediately.
 - GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction. Finished issues keep their former assignee until reopened.
 - POST /v1/projects/{id}/artifacts/{artifactId}/versions/{version}/comments/{commentId}/resolve closes a comment on that version, and `/reopen` clears who resolved it and when. Any member can do either. Both return the comment and are safe to repeat.
+- An artifact snapshot has the comments on its own version. `earlierComments` lists `{version,count}` for each older version that has comments, newest first. Read that version to get their text.
 
 Cloud retires deleted project IDs so old URLs cannot open a different project.
 

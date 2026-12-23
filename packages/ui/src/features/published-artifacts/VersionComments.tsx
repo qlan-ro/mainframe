@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatCompactTime } from '../sessions/compact-time';
 import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
+import { EarlierComments } from './EarlierComments';
 import { ActionError } from './Fields';
 import { LinkedIssues } from './LinkedIssues';
 import { memberName } from './members';
@@ -128,11 +129,12 @@ function Reviews({ snapshot, members }: Pick<VersionProps, 'snapshot' | 'members
   );
 }
 
-export function VersionComments(props: VersionProps) {
+export function VersionComments(props: VersionProps & { onVersion: (version: number) => void }) {
   return (
     <div className="min-h-0 flex-1 overflow-auto px-6 py-4 text-sm">
       <div className="mx-auto flex max-w-[72ch] flex-col gap-6">
         <Comments {...props} />
+        <EarlierComments versions={props.snapshot.earlierComments} onOpen={props.onVersion} />
         <Reviews {...props} />
         <LinkedIssues {...props} />
       </div>

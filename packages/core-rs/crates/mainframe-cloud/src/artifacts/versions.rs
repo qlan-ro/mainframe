@@ -198,6 +198,7 @@ pub(crate) fn snapshot(
         bundle: serde_json::from_str(&encoded).map_err(|_| ApiError::internal())?,
         issue_ids,
         comments: discussion::comments(tx, id, n)?,
+        earlier_comments: discussion::earlier(tx, id, n)?,
         reviews: discussion::reviews(tx, access, Some((id, n)))?,
     })
 }
