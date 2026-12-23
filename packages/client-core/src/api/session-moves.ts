@@ -53,11 +53,9 @@ export interface MoveReview {
   };
 }
 export type MoveCheck = { advert: DestinationAdvert; fingerprint: string; updatedAt: string };
-type Export = { manifest: Manifest; bundle: string };
 type Stage = {
   manifest: Manifest;
   /** Leave out after `uploadBundle`. Inline base64 is limited to 16 MB. */
-  bundle?: string;
   moveId: string;
   adapterId: string;
   title: string;
@@ -101,7 +99,7 @@ export function createMoveTransferApi(
   return {
     /** The bundle and its manifest as one opaque stream for `uploadBundle`. */
     exportBundle: (chatId: string, check: MoveCheck) => http.requestBytes(origin(chatId) + '/export-stream', check),
-    /** Stores the files `stage` uses when it has no inline `bundle`. Sending them again replaces them. */
+    /** Stores the files `stage` uses. Sending them again replaces them. */
     uploadBundle: (projectId: string, moveId: string, bundle: ArrayBuffer) =>
       http.sendBytes<UploadedBundle>(
         'PUT',
@@ -135,7 +133,6 @@ export function createSessionMovesApi(
     advertise: (projectId: string) => http.request<FetchedAdvert>('GET', target(projectId)),
     review: (chatId: string, advert: DestinationAdvert) =>
       http.request<MoveReview>('POST', origin(chatId) + '/review', advert),
-    export: (chatId: string, check: MoveCheck) => http.request<Export>('POST', origin(chatId) + '/export', check),
     conversation: (chatId: string) => http.request<MoveConversation>('GET', origin(chatId) + '/conversation'),
     remote: (chatId: string) => http.request<MoveRemote>('GET', origin(chatId) + '/remote'),
     /** `remote` for a project, when no session of it is chosen yet. */

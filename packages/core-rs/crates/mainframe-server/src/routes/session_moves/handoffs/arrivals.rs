@@ -101,7 +101,6 @@ fn stage(
         title: parcel.title,
         rows: parcel.rows,
         manifest: files.manifest,
-        bundle: None,
         branch: parcel.branch,
         // The recipient decides when their agent starts.
         next_step: None,

@@ -1,7 +1,6 @@
 use super::*;
 use crate::chat_test_support::LiveStub;
 use rand::Rng as _;
-use reqwest::StatusCode;
 use std::sync::Arc;
 
 /// Replaces the destination's provider with one whose messages a test can read.
@@ -12,30 +11,8 @@ fn listen(dest: &RouteClient) -> Arc<LiveStub> {
     live
 }
 
-async fn download(pair: &Pair) -> Vec<u8> {
-    let route = format!("POST {}/export-stream", pair.origin);
-    let request = pair.source.request(&route).body(pair.check.to_string());
-    let response = request
-        .header("accept-encoding", "gzip, br")
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert!(response.headers().get("content-encoding").is_none());
-    let length = response.content_length().unwrap();
-    let bytes = response.bytes().await.unwrap().to_vec();
-    assert_eq!(bytes.len() as u64, length);
-    bytes
-}
-
-async fn upload(pair: &Pair, bytes: Vec<u8>) -> (StatusCode, Value) {
-    let route = format!("PUT {}/{MOVE_ID}/bundle", pair.target);
-    crate::routes::route_test_support::answer(pair.dest.request(&route).body(bytes)).await
-}
-
 fn metadata(pair: &Pair) -> Value {
     let mut staged = pair.staged.clone();
-    staged.as_object_mut().unwrap().remove("bundle");
     staged["branch"] = json!("feat/review");
     staged["nextStep"] = json!("Run the tests");
     staged

@@ -7,8 +7,8 @@ import { createMockCloudApi, memberProject, oliviaMember } from '@/features/clou
 import { useCloudAccount, type Account } from '@/features/cloud/account';
 import { bindLocalProject, boundProject } from '@/features/cloud/workspace';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
-import { openHome } from '../open-placed';
-import { readPlacement, usePlacement } from '../placement-store';
+import { createOnWorker, openHome } from '../open-placed';
+import { originKey, readPlacement, usePlacement } from '../placement-store';
 import { WorkerProjectDialog } from '../WorkerProjectDialog';
 
 const MAC: DaemonTarget = { id: 'local', kind: 'local', label: 'This Mac', baseUrl: 'http://127.0.0.1:1', token: null };
@@ -28,6 +28,7 @@ function answer(path: string, body?: BodyInit | null) {
     mac.created.push(JSON.parse(String(body)).name);
     return { id: 'made' };
   }
+  if (path.endsWith('/bots') && body) return { id: 'finch', name: JSON.parse(String(body)).name };
   if (path.endsWith('/bots')) return { bots: [{ id: 'atlas', coordinator: true, adapterId: 'claude' }] };
   if (path.endsWith('/conversation')) return { id: 'home' };
   return { id: 'home', projectId: mac.created.length ? 'made' : 'on-mac', totalTokensInput: 0 };
@@ -76,6 +77,22 @@ it('runs the coordinator on the open server when the person says so, and doesnâ€
   const again = open();
   await again.opened;
   expect(again.openHere).toHaveBeenCalledOnce();
+});
+
+it('makes the project on a worker without any for a new bot, and creates the bot in it', async () => {
+  from('studio');
+  render(<WorkerProjectDialog />);
+  const origin = { workerId: 'studio', projectId: 'p' };
+  const input = { name: 'Finch', instructions: '', adapterId: 'claude' };
+  const created = createOnWorker('local', origin, 'Northwind', input);
+  expect(await screen.findByText('This Mac has no projects yet.')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Create it on This Mac' }));
+  await created;
+  expect(mac.created).toEqual(['Northwind']);
+  expect(usePlacement.getState().remoteBots[originKey(origin)]).toEqual([
+    { workerId: 'local', projectId: 'made', botId: 'finch', name: 'Finch' },
+  ]);
+  expect(getActiveDaemon().id).toBe('studio');
 });
 
 it('opens nothing when the person cancels', async () => {
