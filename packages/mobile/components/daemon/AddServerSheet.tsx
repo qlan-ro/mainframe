@@ -1,13 +1,12 @@
-import { confirmDevicePairing, fetchDaemonHealth } from '@qlan-ro/mainframe-client-core/api/device-auth';
 import { useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
 import { ChevronLeft, Server, Shield } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useServersStore } from '../../store/servers';
 import { setToken } from '../../lib/auth';
-import { getDeviceUuid } from '../../lib/device-id';
+import { checkWorker, pairWorker } from '../../lib/pairing';
 import { switchServer } from '../../lib/switch-server';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
@@ -64,8 +63,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
     setLoading(true);
     setError('');
     try {
-      const res = await fetchDaemonHealth(trimmedUrl, fetch);
-      if (!res.ok) throw new Error('Worker not reachable — check the tunnel is running');
+      await checkWorker(trimmedUrl);
       setUrl(trimmedUrl);
       setStep('code');
     } catch (err) {
@@ -87,18 +85,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
     setLoading(true);
     setError('');
     try {
-      const clientDeviceId = await getDeviceUuid();
-      const { token } = await confirmDevicePairing(
-        url,
-        {
-          pairingCode: trimmedCode,
-          deviceName: `${Platform.OS} device`,
-          clientDeviceId,
-        },
-        fetch,
-      );
-      if (!token) throw new Error('No token received');
-
+      const { token } = await pairWorker(url, trimmedCode);
       const id = useServersStore.getState().addServer({ label: hostLabel(url), host: url });
       await setToken(id, token);
       await switchServer(id);
@@ -153,8 +140,8 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
             <Server size={16} color={t.text4} />
           </View>
           <Text className="px-1 pt-2 text-[13px] leading-[18px] text-mv-text-3">
-            Use the <Text className="font-semibold text-mv-text-2">named tunnel</Text> URL from the worker's Remote
-            Access settings — quick tunnels rotate on restart.
+            Copy the permanent URL from Remote access in the worker’s settings. A temporary one changes when the worker
+            restarts.
           </Text>
           <View className="flex-row items-center gap-1.5 px-1 pt-4">
             <Shield size={13} color={t.text4} />

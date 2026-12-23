@@ -13,8 +13,8 @@ const KINDS: Conversation['kind'][] = ['assistant', 'coordinator', 'bot', 'sessi
 const fold = (name: string) => name.trim().toLocaleLowerCase();
 
 /**
- * Two workers give the same project different ids. The same id always joins them, and so
- * does the same name unless one worker uses it twice. Joining only affects the list: a row always opens on its own worker.
+ * Two workers give the same project different ids. The same id, or the shared project both are copies of, always joins
+ * them, and so does the same name unless one worker uses it twice. Joining only affects the list: a row always opens on its own worker.
  */
 function groupKeys(workers: Worker[]) {
   const repeated = new Set<string>();
@@ -49,10 +49,11 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   for (const worker of workers) {
     const { projects, bots, sessions } = worker.listing ?? { projects: [], bots: {}, sessions: [] };
     const own = new Map(
-      projects.map((project) => {
-        const key = keyById.get(project.id) ?? keyOf(project);
-        keyById.set(project.id, key);
-        return [project.id, group(key, project.name)];
+      projects.map(({ id, name, cloudProjectId }) => {
+        const identity = cloudProjectId ?? id;
+        const key = keyById.get(identity) ?? keyOf({ id: identity, name });
+        keyById.set(identity, key);
+        return [id, group(key, name)];
       }),
     );
     const conversations = Object.values(bots).flat();

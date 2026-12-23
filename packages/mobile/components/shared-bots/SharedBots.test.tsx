@@ -1,3 +1,4 @@
+import { setStringAsync } from 'expo-clipboard';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Alert, AppState, Linking } from 'react-native';
@@ -105,7 +106,8 @@ it('connects Cloud through device sign-in without touching personal workers, and
   expect(cloud.state.calls).toHaveLength(0);
   fireEvent.click(screen.getByText('Sign in to Mainframe Cloud'));
   fireEvent.click(await screen.findByRole('button', { name: 'Open sign-in page' }));
-  expect(open).toHaveBeenCalledWith(`${CLOUD}/device`);
+  await waitFor(() => expect(open).toHaveBeenCalledWith(`${CLOUD}/device`));
+  expect(setStringAsync).toHaveBeenCalledWith(screen.getByTestId('cloud-sign-in-code').textContent);
   expect(
     await screen.findByRole(
       'button',

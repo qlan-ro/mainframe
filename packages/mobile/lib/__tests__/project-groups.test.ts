@@ -67,4 +67,13 @@ describe('projectGroups', () => {
       { name: 'Garden', chats: [], cloud: 1 },
     ]);
   });
+
+  it('puts a joined project’s own copies under the shared one, whatever each worker calls them', () => {
+    const north = worker('north', { a: 'Garden' });
+    const south = worker('south', { b: 'My copy' });
+    for (const { listing } of [north, south]) listing!.projects[0]!.cloudProjectId = 'z';
+    expect(outline([north, south], [shared('z', 'Garden')])).toEqual([
+      { name: 'Garden', chats: ['north a', 'south b'], cloud: 1 },
+    ]);
+  });
 });

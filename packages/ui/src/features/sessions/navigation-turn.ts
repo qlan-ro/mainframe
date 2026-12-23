@@ -41,6 +41,20 @@ export function endTurn(): void {
   endOpening();
 }
 
+let reopening: { threadId: string; nothingPicked: () => boolean } | null = null;
+
+/** The app opens a worker's last session by itself, which is not a pick. */
+export function markReopening(threadId: string): void {
+  reopening = { threadId, nothingPicked: watchTurn() };
+}
+
+/** Whether the app opened this session by itself. Asked once per session that opens. */
+export function wasReopened(threadId: string | null): boolean {
+  const last = reopening;
+  reopening = null;
+  return last != null && last.threadId === threadId && last.nothingPicked();
+}
+
 /** The pick arrived, or it failed. */
 export const endOpening = () => useOpening.setState({ session: null });
 

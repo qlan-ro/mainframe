@@ -533,7 +533,9 @@ test.describe('§tasks', () => {
 
   test('start-session CTA creates a chat prefilled with the task message', async () => {
     const { page } = app;
-    const rowsBefore = await page.getByTestId('sessions-row').count();
+    const rows = page.getByTestId('sessions-row');
+    await expect(rows.first()).toBeVisible();
+    const rowsBefore = await rows.count();
 
     await openBoard(page);
     await page.getByTestId('tasks-card-3').hover();
@@ -543,7 +545,7 @@ test.describe('§tasks', () => {
     // (useStartTodoSession: create -> reload threads -> switchToThread ->
     // composer().setText(initialMessage)); the D3 seam then brings Chats back
     // on its own once the new session activates — no explicit rail click.
-    await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore + 1, { timeout: 20_000 });
+    await expect(rows).toHaveCount(rowsBefore + 1, { timeout: 20_000 });
 
     const composerInput = page.getByTestId('chat-composer-input');
     await expect(composerInput).toHaveValue(/#3 Alpha bug report/, { timeout: 15_000 });

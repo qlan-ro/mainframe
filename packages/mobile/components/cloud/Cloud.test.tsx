@@ -18,6 +18,11 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 vi.mock('expo/fetch', () => ({ fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args) }));
+vi.mock('expo-clipboard', () => ({ setStringAsync: async () => true }));
+vi.mock('expo-haptics', () => ({
+  notificationAsync: async () => {},
+  NotificationFeedbackType: { Success: 'success' },
+}));
 vi.mock('expo-crypto', () => ({}));
 vi.mock('../welcome/BrandMark', () => ({ BrandMark: () => null }));
 vi.mock('react-native-reanimated', () => ({ default: {} }));
@@ -65,7 +70,7 @@ it('shows the code, keeps waiting when the screen closes, and signs in by name',
   click('Sign in to Mainframe Cloud');
   expect(await screen.findByText('WXYZ-1234')).toBeVisible();
   click('Open sign-in page');
-  expect(open).toHaveBeenCalledWith(`${CLOUD}/device`);
+  await waitFor(() => expect(open).toHaveBeenCalledWith(`${CLOUD}/device`));
   first.unmount();
   render(<CloudScreen />);
   expect(await signedIn()).toBeVisible();

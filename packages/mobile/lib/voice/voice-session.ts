@@ -19,6 +19,8 @@ import { ENDINGS } from './voice-view';
 export interface VoiceSubject {
   readonly id: string;
   readonly name: string;
+  /** Who answers there, when `name` is a session's title. */
+  readonly speaker?: string;
   /** The paired worker the chat runs on. None for a shared bot. */
   readonly workerId: string | null;
   readonly workerName: string;

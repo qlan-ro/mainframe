@@ -11,7 +11,8 @@ vi.mock('lucide-react-native', () => {
   const Icon = () => null;
   return { ChevronLeft: Icon, Search: Icon };
 });
-vi.mock('expo-router', () => ({ router: { push: vi.fn(), dismissTo: vi.fn() } }));
+const nav = vi.hoisted(() => ({ back: vi.fn(), canGoBack: () => true, dismissTo: vi.fn() }));
+vi.mock('expo-router', () => ({ router: nav }));
 vi.mock('../ChatWorktreeLine', () => ({ ChatWorktreeLine: () => null }));
 vi.mock('../../ui/spin', () => ({ Spin: () => null }));
 
@@ -27,6 +28,16 @@ describe('ChatHeader', () => {
     const title = getByTestId('chat-header-title');
     expect(title.previousElementSibling).toHaveStyle({ width: '44px' });
     expect(title.nextElementSibling).toHaveStyle({ width: '44px' });
+  });
+
+  it('goes back to the conversation a session was opened from, and to the list otherwise', () => {
+    const { rerender } = render(<ChatHeader chat={chat} isWorking={false} fromChat />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(nav.back).toHaveBeenCalledOnce();
+    expect(nav.dismissTo).not.toHaveBeenCalled();
+    rerender(<ChatHeader chat={chat} isWorking={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(nav.dismissTo).toHaveBeenCalledExactlyOnceWith('/(tabs)/sessions');
   });
 
   it('offers find in chat in place of the sandbox shortcut', () => {

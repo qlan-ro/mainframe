@@ -30,7 +30,7 @@ import { isCreateInFlight } from '../runtime/new-thread-coordinator';
 import { isReopenedDraft } from '../new-thread/draft-carry';
 import { isDraftArriving } from '../new-thread/arriving-draft';
 import { hasColumnGuest } from '../new-thread/column-guest';
-import { useOpening } from '../navigation-turn';
+import { markReopening, useOpening } from '../navigation-turn';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { pickInitialSession } from '../view-model/initial-session';
 
@@ -77,6 +77,7 @@ export function useBootAutoSelect(
     settleBootPrewarm(opened(target), listedChatIds(items));
     decideBootRestore(opened(target));
     if (target != null && target !== mainThreadId) {
+      markReopening(target);
       threads.switchToThread(target);
     }
   }, [items, mainThreadId, threads, newThreadSwitchPending]);

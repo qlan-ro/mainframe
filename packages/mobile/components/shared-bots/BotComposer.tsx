@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { attemptId, clearDraft, setDraft, useDraft } from '../../lib/shared-bots/drafts';
 import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { useUniwind } from 'uniwind';
+import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { Btn } from '../ui/btn';
 import { Divider } from '../ui/group';
 import { Text, TextInput } from '../ui/text';
@@ -40,6 +42,7 @@ function useSubmit(draft: string, blocked: boolean, send: Props['send']) {
 
 export function BotComposer({ draft, botName, audience, busy, send, voice }: Props) {
   const text = useDraft(draft);
+  const placeholder = (useUniwind().theme === 'dark' ? MV_DARK : MV_LIGHT).text3;
   const { audience: spokenAudience } = useVoiceSnapshot();
   const panelNamesReaders = useVoiceIsHere(voice.id) && spokenAudience !== null;
   const { sending, error, submit } = useSubmit(draft, busy || !text.trim(), send);
@@ -66,6 +69,7 @@ export function BotComposer({ draft, botName, audience, busy, send, voice }: Pro
           value={text}
           accessibilityLabel={`Message ${botName}`}
           placeholder={`Message ${botName}`}
+          placeholderTextColor={placeholder}
           testID="shared-bot-input"
           className="max-h-40 min-h-11 rounded-xl border-hairline border-mv-border bg-mv-window-bg px-3 py-2 text-mv-16 text-mv-text"
           onChangeText={(value) => setDraft(draft, value)}
