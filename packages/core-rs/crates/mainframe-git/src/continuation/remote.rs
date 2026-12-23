@@ -121,22 +121,26 @@ pub async fn source_remote(root: &Path) -> ContinuationResult<Option<SourceRemot
     let scratch = Scratch::new()?;
     let git = MoveGit::new(root, &scratch.hooks());
     super::repo::inspect(&git, root).await?;
+    let Some(name) = remote_name(&git).await? else {
+        return Ok(None);
+    };
+    let url = git.text(&["remote", "get-url", "--", &name]).await?;
+    Ok(Some(SourceRemote {
+        name,
+        address: RemoteAddress::parse(url.lines().next().unwrap_or_default())?,
+    }))
+}
+
+pub(super) async fn remote_name(git: &MoveGit) -> ContinuationResult<Option<String>> {
     let listed = git.text(&["remote"]).await?;
     let names: Vec<&str> = listed.lines().collect();
-    let tracked = tracked_remote(&git).await?;
+    let tracked = tracked_remote(git).await?;
     let name = tracked
         .as_deref()
         .filter(|name| names.contains(name))
         .or_else(|| names.iter().copied().find(|name| *name == "origin"))
         .or_else(|| (names.len() == 1).then(|| names[0]));
-    let Some(name) = name else {
-        return Ok(None);
-    };
-    let url = git.text(&["remote", "get-url", "--", name]).await?;
-    Ok(Some(SourceRemote {
-        name: name.to_owned(),
-        address: RemoteAddress::parse(url.lines().next().unwrap_or_default())?,
-    }))
+    Ok(name.map(str::to_owned))
 }
 
 async fn tracked_remote(git: &MoveGit) -> ContinuationResult<Option<String>> {

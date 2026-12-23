@@ -18,31 +18,21 @@ use super::{
 
 /// Lists the destination checkout's branch and remote-tracking tips, newest first.
 pub async fn advertise_destination(dest_root: &Path) -> ContinuationResult<DestinationAdvert> {
-    advertise(dest_root, &["refs/heads", "refs/remotes"]).await
-}
-
-/// Lists what the Git remote is known to have, for a destination that cannot be asked yet.
-pub async fn advertise_remote(root: &Path) -> ContinuationResult<DestinationAdvert> {
-    advertise(root, &["refs/remotes"]).await
-}
-
-async fn advertise(root: &Path, refs: &[&str]) -> ContinuationResult<DestinationAdvert> {
     let scratch = Scratch::new()?;
-    let git = MoveGit::new(root, &scratch.hooks());
-    let layout = inspect(&git, root).await?;
+    let git = MoveGit::new(dest_root, &scratch.hooks());
+    let layout = inspect(&git, dest_root).await?;
     let count = format!("--count={MAX_ADVERTISED_TIPS}");
-    let mut args = vec![
-        "for-each-ref",
-        "--sort=-committerdate",
-        &count,
-        "--format=%(objectname)",
-    ];
-    args.extend(refs);
-    let found = git.text(&args).await?;
-    let mut tips = Vec::new();
-    if refs.contains(&"refs/heads") {
-        tips.extend(head_commit(&git).await.ok());
-    }
+    let found = git
+        .text(&[
+            "for-each-ref",
+            "--sort=-committerdate",
+            &count,
+            "--format=%(objectname)",
+            "refs/heads",
+            "refs/remotes",
+        ])
+        .await?;
+    let mut tips: Vec<String> = head_commit(&git).await.ok().into_iter().collect();
     for tip in found.lines() {
         if tips.len() < MAX_ADVERTISED_TIPS && !tips.iter().any(|known| known == tip) {
             tips.push(tip.to_string());
@@ -103,13 +93,14 @@ async fn capture(source_root: &Path, advert: &DestinationAdvert) -> Continuation
     })
 }
 
-/// The best common ancestor of `head` and the advertised tips the source has.
-async fn common_base(git: &MoveGit, head: &str, tips: &[String]) -> ContinuationResult<String> {
+/// Those of `tips` that are commits in this repository.
+pub(super) async fn present_commits(
+    git: &MoveGit,
+    tips: impl Iterator<Item = &str>,
+) -> ContinuationResult<Vec<String>> {
     let valid =
-        |tip: &&String| matches!(tip.len(), 40 | 64) && tip.bytes().all(|b| b.is_ascii_hexdigit());
+        |tip: &&str| matches!(tip.len(), 40 | 64) && tip.bytes().all(|b| b.is_ascii_hexdigit());
     let stdin: Vec<u8> = tips
-        .iter()
-        .take(MAX_ADVERTISED_TIPS)
         .filter(valid)
         .flat_map(|tip| tip.bytes().chain(*b"\n"))
         .collect();
@@ -119,10 +110,16 @@ async fn common_base(git: &MoveGit, head: &str, tips: &[String]) -> Continuation
             Some(stdin),
         )
         .await?;
-    let present: Vec<String> = String::from_utf8_lossy(&checked)
+    Ok(String::from_utf8_lossy(&checked)
         .lines()
         .filter_map(|line| line.strip_suffix(" commit").map(str::to_string))
-        .collect();
+        .collect())
+}
+
+/// The best common ancestor of `head` and the advertised tips the source has.
+async fn common_base(git: &MoveGit, head: &str, tips: &[String]) -> ContinuationResult<String> {
+    let tips = tips.iter().take(MAX_ADVERTISED_TIPS).map(String::as_str);
+    let present = present_commits(git, tips).await?;
     if present.is_empty() {
         return Err(ContinuationError::NoCommonAncestor);
     }

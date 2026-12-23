@@ -100,7 +100,7 @@ async fn pack(ctx: &AppCtx, id: &str) -> Result<Parcel, ApiError> {
     })
 }
 
-/// Compares the checkout with what the Git remote has: the recipient's worker
+/// Compares the checkout with what the Git remote has now: the recipient's worker
 /// cannot be asked before they accept.
 pub(super) async fn review(
     State(ctx): State<Arc<AppCtx>>,
@@ -111,7 +111,9 @@ pub(super) async fn review(
     fetch_destination(&path, &services.network)
         .await
         .map_err(git_error)?;
-    let advert = advertise_remote(&path).await.map_err(git_error)?;
+    let advert = advertise_remote(&path, &services.network)
+        .await
+        .map_err(git_error)?;
     if advert.tips.is_empty() {
         return Err(conflict(
             "This project has no branch on a Git remote. Push it to one first, then hand off again.",

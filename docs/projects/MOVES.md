@@ -31,7 +31,7 @@ A project member accepts the offer in Cloud and picks one of their own workers. 
 
 On the source worker, under `/api/chats/{chat}/move`:
 
-- `POST /offer-review` compares the chat with what its Git remote has, because nobody knows the recipient's worker yet. A project without a remote branch is refused.
+- `POST /offer-review` compares the chat with the live branches of its Git remote, because nobody knows the recipient's worker yet. It reads the one remote the recipient would clone. It refuses a project whose remote has no branch or can't be read.
 - `POST /offer` keeps a copy of exactly what was reviewed. The owner can keep working, but later changes stay with the original. `POST /offer/sent` ties the copy to Cloud's offer.
 - `POST /offer/serve` sends the copy to the chosen recipient and nobody else.
 - `POST /offer/complete` makes the original read-only, with `member:<membership>` as its destination. `POST /offer/release` drops the copy of an offer that ended.
