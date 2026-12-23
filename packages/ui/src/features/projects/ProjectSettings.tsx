@@ -5,7 +5,7 @@ import { TeamInstructions } from '../cloud/TeamInstructions';
 import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { useSharedWork } from '../cloud/workspace';
 import { People } from '../cloud/SharedWork';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { reloadProjects } from '@/store/projects';
 import type { Project, BotDirectory } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -88,9 +88,19 @@ export function ProjectSettings({ project, directory }: { project: Project; dire
   const key = memoryKey(work?.account.profile.id ?? null, project.id);
   const { projectId, close } = useProjectSettings();
   useEffect(() => close, [close]);
+  const opener = useRef<Element>(null);
   return (
     <Dialog key={project.id} open={projectId === project.id} onOpenChange={(next) => !next && close()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent
+        className="sm:max-w-xl"
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (opener.current instanceof HTMLElement) opener.current.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>Project settings</DialogTitle>
           <DialogDescription className="sr-only">Manage instructions and folders for this project.</DialogDescription>

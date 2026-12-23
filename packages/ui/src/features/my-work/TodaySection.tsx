@@ -11,13 +11,14 @@ interface Props {
   today: ReturnType<typeof useToday>;
   /** The shared task behind an item, while this person can open it. */
   taskOf: (id: string) => Assignment | undefined;
-  waiting: boolean;
+  /** What to say for a shared task that can't be shown. */
+  missingTask: string;
   openTask: (task: Assignment) => void;
 }
 
 const sameItem = (a: TodayItem, b: TodayItem) => a.kind === b.kind && a.id === b.id;
 
-export function TodaySection({ today, taskOf, waiting, openTask }: Props) {
+export function TodaySection({ today, taskOf, missingTask, openTask }: Props) {
   const { items, failed, save } = today;
   const { projects } = useProjects();
   const [added, setAdded] = useState<string>();
@@ -42,7 +43,7 @@ export function TodaySection({ today, taskOf, waiting, openTask }: Props) {
             item={item}
             projects={projects}
             task={item.kind === 'assignment' ? taskOf(item.id) : undefined}
-            waiting={waiting}
+            missingTask={missingTask}
             openTask={openTask}
             update={(next) => save(items.map((entry) => (sameItem(entry, item) ? next : entry)))}
             remove={() => save(items.filter((entry) => !sameItem(entry, item)))}

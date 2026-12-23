@@ -129,10 +129,12 @@ it('lists a shared project until this worker has a page for it, and always offer
 it('keeps the day and names unopened projects after the sign-in ends, and asks for a new one', async () => {
   const user = userEvent.setup();
   renderHome();
-  await share({});
+  await share({ issues: [mine()] });
+  await user.click(await screen.findByRole('button', { name: 'Add Finalize launch brief to Today' }));
   await writeItem(user, 'Call the printer');
   await act(async () => useCloudAccount.setState({ account: null }));
-  expect(screen.getByText('Call the printer')).toBeVisible();
+  expect(today().getByText('Call the printer')).toBeVisible();
+  expect(today().getByText('Sign in to see this task')).toBeVisible();
   expect(screen.getByTestId('assigned')).toHaveTextContent('Your sign-in ended. Sign in again to see tasks');
   expect(list('Shared projects').getByText('Northwind')).toBeVisible();
   expect(list('Shared projects').queryByRole('button', { name: 'Northwind' })).toBeNull();

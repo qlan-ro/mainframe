@@ -130,6 +130,13 @@ function unopenedState(view: CloudView) {
   return view.reason === 'expired' ? 'Sign in again to open it' : 'Opens when Mainframe Cloud is reachable';
 }
 
+function sharedProjectsNote(view: CloudView, some: boolean) {
+  if (view.state === 'loading') return 'Loading shared projects…';
+  if (view.state === 'failed') return 'Couldn’t load your shared projects.';
+  if (some) return 'Your shared projects are in the sidebar.';
+  return 'When someone invites you to a project, they send you a link to join it.';
+}
+
 /** Shared projects this worker has no page for yet, and the way into another. Once opened, they are in the sidebar. */
 export function SharedProjects() {
   const view = useCloudView();
@@ -153,13 +160,7 @@ export function SharedProjects() {
         />
       }
     >
-      {unopened.length === 0 && (
-        <OverviewNote>
-          {shared.length > 0
-            ? 'Your shared projects are in the sidebar.'
-            : 'When someone invites you to a project, they send you a link to join it.'}
-        </OverviewNote>
-      )}
+      {unopened.length === 0 && <OverviewNote>{sharedProjectsNote(view, shared.length > 0)}</OverviewNote>}
       <OverviewList label="Shared projects" testId="shared-projects" items={unopened}>
         {(project) => (
           <OverviewRow

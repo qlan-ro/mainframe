@@ -34,26 +34,23 @@ interface Props {
   projects: Project[];
   /** The shared task an item stands for. */
   task?: Assignment;
-  /** Shared work hasn't answered yet, so a missing task may still turn up. */
-  waiting: boolean;
+  /** Stands in for the title of a shared task this person can't see now. */
+  missingTask: string;
   openTask: (task: Assignment) => void;
   update: (next: TodayItem) => void;
   remove: () => void;
 }
 
-function textOf({ item, projects, task, waiting }: Pick<Props, 'item' | 'projects' | 'task' | 'waiting'>) {
-  if (item.kind === 'assignment') {
-    const missing = waiting ? 'Loading…' : 'Task unavailable';
-    return { title: task?.issue.title ?? missing, project: task?.project.name };
-  }
+function textOf({ item, projects, task, missingTask }: Pick<Props, 'item' | 'projects' | 'task' | 'missingTask'>) {
+  if (item.kind === 'assignment') return { title: task?.issue.title ?? missingTask, project: task?.project.name };
   return { title: item.title, project: projects.find((p) => p.id === item.projectId)?.name };
 }
 
-export function TodayRow({ item, projects, task, waiting, openTask, update, remove }: Props) {
+export function TodayRow({ item, projects, task, missingTask, openTask, update, remove }: Props) {
   const checkbox = useId();
   const [editing, setEditing] = useState(false);
   const testId = `my-work-today-${item.id}`;
-  const { title, project = '' } = textOf({ item, projects, task, waiting });
+  const { title, project = '' } = textOf({ item, projects, task, missingTask });
   if (editing && item.kind === 'personal')
     return (
       <li data-testid={testId}>

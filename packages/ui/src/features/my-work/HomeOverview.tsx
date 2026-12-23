@@ -1,7 +1,7 @@
 import { SharedProjects } from '../cloud/SharedWork';
 import { useVisitProject } from '../cloud/use-visit-project';
 import { useKnownCloud } from '../cloud/known';
-import { useCloudView } from '../cloud/view';
+import { useCloudView, type CloudView } from '../cloud/view';
 import { useSharedWork } from '../cloud/workspace';
 import { assignedIssues } from '../needs-you/needs-you';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
@@ -18,6 +18,13 @@ import type { Assignment } from './assignments';
 import { TodaySection } from './TodaySection';
 import { useToday } from './use-today';
 
+function missingTask(view: CloudView) {
+  if (view.state === 'loading') return 'Loading…';
+  if (view.state === 'live') return 'Task unavailable';
+  const signedOut = view.state === 'signed-out' || (view.state === 'saved' && view.reason === 'expired');
+  return signedOut ? 'Sign in to see this task' : 'Couldn’t load this task';
+}
+
 function Plan({ accountId }: { accountId: string | null }) {
   const today = useToday(accountId);
   const work = useSharedWork();
@@ -33,7 +40,7 @@ function Plan({ accountId }: { accountId: string | null }) {
   }
   return (
     <>
-      <TodaySection today={today} taskOf={taskOf} waiting={view.state === 'loading'} openTask={open} />
+      <TodaySection today={today} taskOf={taskOf} missingTask={missingTask(view)} openTask={open} />
       <AssignedSection
         signIn={work || view.state === 'loading' ? undefined : view.state === 'saved' ? 'again' : 'first'}
         assignments={snapshot && assignedIssues(snapshot.projects, snapshot.issues)}

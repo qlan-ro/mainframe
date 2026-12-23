@@ -59,8 +59,11 @@ it('shows the conversation while Find is open and returns to the chosen tab afte
 it('opens Home on Overview and leads its assistant’s icon to memory, a coordinator’s to its bots', async () => {
   const user = userEvent.setup();
   const { unmount } = render(app());
-  await user.click(await screen.findByRole('button', { name: 'Atlas memory and settings' }));
+  const icon = await screen.findByRole('button', { name: 'Atlas memory and settings' });
+  await user.click(icon);
   expect(await screen.findByRole('tab', { name: 'Bots', selected: true })).toBeVisible();
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(icon).toHaveFocus());
   unmount();
 
   fake.chat = 'scratch-assistant';
