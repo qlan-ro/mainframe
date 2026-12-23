@@ -2,7 +2,7 @@
 
 /**
  * The composer's Stop (C8): it ends everything running in the session — the
- * turn and every sub-agent, sub-agents waiting on a gate included — with no
+ * turn and every sub-agent, whichever of them waits on a gate — with no
  * confirmation.
  *
  * Counted as sub-agents: background agents and workflows on an adapter whose
@@ -11,13 +11,12 @@
  * The turn's `session/cancel` stops the turn alone, so each sub-agent gets its
  * own stop, and the toast counts only those seen to stop.
  */
-import { useAuiState } from '@assistant-ui/react';
 import { cancelDelegatedTask } from '@/lib/api/background-tasks';
 import { mfToast } from '@/lib/toast';
 import { TASK_STOP_ADAPTER } from '@/features/session-panel/task-stop';
 import { delegatedTasksOf, type DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
 import { useSessionItems } from '../../orchestration/use-session-items';
-import { useChatExtras } from '../../runtime/chat-extras';
+import { isTurnOpen, useChatExtras } from '../../runtime/chat-extras';
 import { useHeldQueue } from '../queue/held-queue-store';
 import { focusComposerOf } from '../focus-composer';
 import { stopAgentTasks } from './stop-agent-tasks';
@@ -25,7 +24,7 @@ import { stopAgentTasks } from './stop-agent-tasks';
 export interface ComposerStop {
   /** Something is running that Stop would end. */
   available: boolean;
-  /** The turn runs, sub-agents aside. */
+  /** The turn runs or waits on the user, sub-agents aside. */
   running: boolean;
   stopping: boolean;
   /** "the turn and 3 sub-agents". */
@@ -50,7 +49,7 @@ function stopTarget(running: boolean, agents: number): string {
 
 export function useComposerStop(): ComposerStop {
   const extras = useChatExtras();
-  const running = useAuiState((s) => s.thread.isRunning);
+  const running = extras != null && isTurnOpen(extras.state);
   const items = useSessionItems();
   const chatId = extras?.state.chatId ?? null;
   const adapterId = extras?.state.chatConfig?.adapterId;

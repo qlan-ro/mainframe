@@ -32,7 +32,8 @@ export const groups: CaptureGroup[] = [
       },
       {
         id: 'permission',
-        caption: '**Permission** (G2): allow once is the default answer; the composer below stays usable.',
+        caption:
+          '**Permission** (G2): allow once is the default answer; the composer below stays usable, and its Stop ends the turn (C8).',
         crop: around(40),
         setup: async ({ page }) => {
           await field(page).fill('');
