@@ -45,7 +45,10 @@ mod transfer_tests;
 
 pub use branch::{check_out_branch, is_branch_name};
 pub use clone::{CloneOutcome, CloneRequest, clone_folder, clone_repository};
-pub use export::{advertise_destination, prepare_continuation, recheck_source, review_checkout};
+pub use export::{
+    advertise_destination, advertise_remote, has_commit, prepare_continuation, recheck_source,
+    review_checkout,
+};
 pub use import::{continuation_status, discard_continuation, import_continuation};
 pub use network::{GitNetwork, fetch_destination};
 pub use remote::{RemoteAddress, SourceRemote, source_remote};
@@ -192,8 +195,8 @@ pub enum ContinuationError {
     OperationInProgress(&'static str),
     #[error("Resolve conflicted paths before moving")]
     UnmergedPaths,
-    #[error("Unsupported entry {path}: {reason}")]
-    UnsupportedEntry { path: String, reason: &'static str },
+    #[error("Unsupported entry {path}: {kind}")]
+    UnsupportedEntry { path: String, kind: UnsupportedKind },
     #[error(
         "Uncommitted files are over the {} MB limit. Commit them and push the branch first, then move the session.",
         .limit / MEGABYTE
@@ -224,6 +227,17 @@ pub enum ContinuationError {
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Git(#[from] GitExecError),
+}
+
+/// What a move cannot carry yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum UnsupportedKind {
+    #[error("symbolic links are not moved")]
+    Symlink,
+    #[error("submodules and nested repositories are not moved")]
+    Submodule,
+    #[error("paths with a Git filter (such as LFS) are not moved")]
+    Filtered,
 }
 
 pub type ContinuationResult<T> = Result<T, ContinuationError>;

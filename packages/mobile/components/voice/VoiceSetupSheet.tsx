@@ -70,7 +70,7 @@ export function VoiceSetupSheet() {
   const subject = useVoiceUi((s) => s.setup);
   const close = () => useVoiceUi.setState({ setup: null });
   return (
-    <Sheet visible={subject !== null} onClose={close} testID="voice-setup">
+    <Sheet visible={subject !== null} onClose={close} testID="voice-setup" scroll>
       {subject && (
         <>
           <SheetTitle title={`Talk to ${subject.name}`} onClose={close} testID="voice-setup" />

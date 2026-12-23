@@ -2305,6 +2305,7 @@ dependencies = [
  "mainframe-branch-channel",
  "mainframe-chat",
  "mainframe-claude-workflows",
+ "mainframe-cloud",
  "mainframe-db",
  "mainframe-display",
  "mainframe-git",

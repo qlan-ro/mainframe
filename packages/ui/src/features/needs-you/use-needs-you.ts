@@ -4,6 +4,7 @@ import { useAutomationsStore } from '../automations/data/use-automations-store';
 import { boundProject, useSharedWork } from '../cloud/workspace';
 import { useOwnDrafts } from '../projects/page/drafts';
 import { useSharedLibraries } from '../projects/page/shared-library';
+import { useWaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
@@ -16,10 +17,12 @@ export function useNeedsYou(): NeedsYouItem[] {
   const interactions = useAutomationsStore((s) => s.interactions);
   const work = useSharedWork();
   const { libraries } = useSharedLibraries();
+  const handOffs = useWaitingHandOffs();
   const projects = work?.snapshot?.projects ?? [];
   // Only a draft taken from a shared project can fall behind it.
   const { drafts } = useOwnDrafts(projects.flatMap((p) => (work && boundProject(work.account, p)) ?? []));
   const sessions = useMemo(() => listedThreadItemsToSessionItems(threads), [threads]);
   const elsewhere = waitingElsewhere(workers, getActiveDaemon().id);
-  return needsYou({ sessions, elsewhere, interactions, projects, issues: work?.snapshot?.issues, libraries, drafts });
+  const issues = work?.snapshot?.issues;
+  return needsYou({ sessions, elsewhere, interactions, projects, issues, libraries, handOffs, drafts });
 }

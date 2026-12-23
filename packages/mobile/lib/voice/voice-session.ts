@@ -38,7 +38,7 @@ interface VoiceUi {
   readonly route: VoiceRoute | null;
   /** The conversation the first-use sheet asks about. */
   readonly setup: VoiceSubject | null;
-  /** How many panels are on screen. The bar stands in while there is none. */
+  /** How many message boxes on screen show voice. The floating bar stands in while there is none. */
   readonly panels: number;
 }
 

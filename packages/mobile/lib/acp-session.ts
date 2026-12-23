@@ -13,11 +13,16 @@ import { useProjectsStore } from '../store/projects';
 import { getChat, getProjects } from './api';
 import { getActiveBaseUrl, getToken } from './auth';
 
-export function facadeClient(url: string): AcpFacadeClient {
+/** `onClose` hears each socket end, also one the client closed. */
+export function facadeClient(url: string, onClose?: () => void): AcpFacadeClient {
   return new AcpFacadeClient(
     {
       url: () => url,
-      createSocket: (address) => new WebSocket(address) as unknown as ClientSocket,
+      createSocket: (address) => {
+        const socket = new WebSocket(address);
+        if (onClose) socket.addEventListener('close', onClose);
+        return socket as unknown as ClientSocket;
+      },
       clientInfo: { name: 'mainframe-mobile', version: '1' },
     },
     {

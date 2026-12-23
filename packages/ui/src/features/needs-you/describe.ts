@@ -1,4 +1,5 @@
 import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
+import type { IncomingOffer } from '../session-moves/offers';
 import type { NeedsYouItem } from './needs-you';
 
 export interface Names {
@@ -15,6 +16,9 @@ export interface NeedsYouText {
   ask: string;
   project?: string;
 }
+
+const offerAsk = ({ offer, from }: IncomingOffer) =>
+  offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
 
 export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
   switch (item.kind) {
@@ -42,6 +46,12 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
         project: library.project.name,
       };
     }
+    case 'offer':
+      return { title: item.offer.title, ask: offerAsk(item), project: item.project.name };
+    case 'taken':
+      return { title: item.held.title, ask: 'Yours now, not opened yet', project: item.project?.name };
+    case 'device':
+      return { title: item.offer.title, ask: `Check ${item.to}’s new device`, project: item.project.name };
     case 'conflict':
       return {
         title: item.own.draft.title,

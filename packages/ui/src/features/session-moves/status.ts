@@ -11,18 +11,24 @@ import { moveRecords } from './recovery';
 
 export const sourceMoves = () => createSessionMovesApi({ apiBase, request }, 0);
 
+/** The source calls go to the worker in use, which has to stay the one that holds the chat. */
+export function requireWorker(id: string) {
+  if (getActiveDaemon().id !== id) throw new Error('Reopen the original chat to continue.');
+}
+
 const links = new Map<string, MoveLink | null>();
 const listeners = new Set<() => void>();
-const keyOf = (chatId: string) => JSON.stringify([getActiveDaemon().id, chatId]);
+const keyOf = (chatId: string, workerId = getActiveDaemon().id) => JSON.stringify([workerId, chatId]);
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-export function rememberMove(chatId: string, link: MoveLink | null) {
-  if (!link && links.get(keyOf(chatId))) return;
-  links.set(keyOf(chatId), link);
+export function rememberMove(chatId: string, link: MoveLink | null, workerId?: string) {
+  const key = keyOf(chatId, workerId);
+  if (!link && links.get(key)) return;
+  links.set(key, link);
   for (const listener of listeners) listener();
 }
 
