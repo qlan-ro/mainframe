@@ -47,8 +47,17 @@ impl Timing {
     }
 }
 
-/// Told which chat's state changed, or `None` when every chat's may have.
-pub type OnChange = Box<dyn Fn(Option<&str>) + Send + Sync>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Change {
+    /// Every chat's state, or the always allowed apps.
+    All,
+    /// This chat's state.
+    Chat(String),
+    /// Whether a panel for this chat waits for the person.
+    Waiting(String),
+}
+
+pub type OnChange = Box<dyn Fn(Change) + Send + Sync>;
 
 pub struct ComputerConfig {
     pub socket: PathBuf,

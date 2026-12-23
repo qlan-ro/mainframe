@@ -12,7 +12,7 @@ pub(crate) fn is_working(chat: &Chat) -> bool {
 
 /// `enrichChat` — set displayStatus/isRunning/backgroundActivity/directory signals.
 /// Mutates in place. `live_tasks` is `tracker.listLive(chat.id)`. `side_chat_waiting`
-/// is `permissions.has_pending(side_id)` when this chat has a side chat, else `None`
+/// is `waits_for_person(side_id)` when this chat has a side chat, else `None`
 /// — `display_status`/`is_running` stay this chat's own so the fork-availability gate
 /// (which reads `hasPending`) is unaffected.
 pub(super) fn enrich_chat(

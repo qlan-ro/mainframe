@@ -2,7 +2,8 @@
  * Computer Use (mirrors `mainframe-types/src/computer.rs`): an agent sees and
  * controls one Mac app a person approved in the signed helper.
  *
- * `GET /api/chats/:chatId/computer` returns a `ComputerState`, and
+ * `GET /api/computer` returns the `ComputerHost`,
+ * `GET /api/chats/:chatId/computer` a chat's `ComputerState`, and
  * `POST /api/chats/:chatId/computer/stop` ends it. No route approves anything.
  *
  * `GET /api/computer/always-allowed` returns `AlwaysAllowedApp[]`, and
@@ -47,6 +48,14 @@ export type ComputerState =
   | { state: 'stopped'; reason: ComputerStopReason }
   /** The helper went away while this chat was using it. */
   | { state: 'disconnected' };
+
+/** Where Computer Use stands on a worker, whatever its chats do with it. */
+export interface ComputerHost {
+  /** Whether the worker can have it: a person's own Mac. */
+  supported: boolean;
+  /** Never a state of one chat's own app or question. */
+  state: ComputerState;
+}
 
 /** The tools whose calls and results a transcript keeps only one line of. */
 const PRIVATE_TOOLS: ReadonlySet<string> = new Set([

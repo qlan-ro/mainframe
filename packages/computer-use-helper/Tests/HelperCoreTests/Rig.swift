@@ -68,6 +68,11 @@ final class ManualClock: Clock {
         return try #require(found)
     }
 
+    /// What the daemon heard about open panels, in order.
+    var waits: [Bool] {
+        sent.compactMap { if case .waitingForPerson("chat", let waits) = $0 { waits } else { nil } }
+    }
+
     // MARK: Requests
 
     @discardableResult func ask(

@@ -17,6 +17,11 @@ impl ChatShared {
         self.permissions.lock_recover().has_pending(chat_id)
     }
 
+    /// A gate in the chat, or a panel on the Mac's screen.
+    fn waits_for_person(&self, chat_id: &str) -> bool {
+        self.has_pending(chat_id) || self.orchestration.computer_waiting(chat_id)
+    }
+
     pub(crate) fn enrich_cache(&self) -> EnrichCache {
         EnrichCache {
             project_paths: HashMap::new(),
@@ -51,7 +56,15 @@ impl ChatShared {
         chat.session_effort = session.and_then(|session| session.effort().next);
         let has_pending = self.has_pending(&chat.id);
         // The side chat's gate shows on its parent.
-        let side_chat_waiting = chat.side_chat_id.as_deref().map(|id| self.has_pending(id));
+        let side_chat_waiting = chat
+            .side_chat_id
+            .as_deref()
+            .map(|id| self.waits_for_person(id));
+        // Apart from `display_status`: no client can answer that panel.
+        chat.computer_waiting = self
+            .orchestration
+            .computer_waiting(&chat.id)
+            .then_some(true);
         let live = self.deps.tracker_list_live(&chat.id);
         let project_path = cache
             .project_paths
@@ -86,7 +99,7 @@ impl ChatShared {
             lineage
                 .active_child_ids
                 .iter()
-                .any(|id| self.has_pending(id))
+                .any(|id| self.waits_for_person(id))
         });
         let mut outbox = self.orchestration.agent_outbox(&chat.id);
         if queued && let Ok(queue) = self.deps.idle_queue_list(&chat.id) {

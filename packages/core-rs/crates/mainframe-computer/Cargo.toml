@@ -33,5 +33,6 @@ nix = { workspace = true }
 security-framework = { workspace = true }
 
 [dev-dependencies]
+mainframe-runtime = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }

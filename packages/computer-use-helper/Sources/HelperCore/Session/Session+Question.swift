@@ -50,8 +50,10 @@ extension Session {
     private func show(_ app: MacApp, for request: AppRequest) {
         let canBeAlways = app.identity != nil && alwaysAllowed.isAvailable
         let asked = Question(chatTitle: request.chatTitle, app: app, mode: request.mode, canBeAlways: canBeAlways)
+        waits(request.chatId)
         parts.panels.ask(asked) { [weak self] answer in
             guard let self, question?.request.id == request.id, question?.allowed == nil else { return }
+            waitIsOver()
             guard let answer else {
                 coolDown()
                 return close(with: .denied)
@@ -110,8 +112,9 @@ extension Session {
     }
 
     private func waitForMacOS(_ asked: Question, _ id: UInt64) {
-        guard question?.isWaitingForMacOS == false else { return }
+        guard let chatId = question?.request.chatId, question?.isWaitingForMacOS == false else { return }
         question?.isWaitingForMacOS = true
+        waits(chatId)
         parts.panels.waitForMacOS(asked) { [weak self] in
             guard let self, question?.request.id == id else { return }
             coolDown()
@@ -155,7 +158,7 @@ extension Session {
         guard let ended = question else { return }
         ended.expiry?.cancel()
         question = nil
-        parts.panels.takeDown()
+        takeDownPanel()
         if let reason { reply(.failed(id: ended.request.id, reason)) }
     }
 }

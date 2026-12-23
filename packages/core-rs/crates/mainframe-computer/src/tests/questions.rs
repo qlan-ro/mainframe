@@ -180,11 +180,52 @@ async fn after_a_stop_the_chat_may_ask_again_only_once_the_person_wrote() {
     assert_eq!(poll(&rig).await, Err(ComputerError::StoppedByPerson));
     rig.grant("other", ComputerMode::SeeOnly).await;
     rig.computer.release("other");
+    let told = rig.changes.borrow().len();
     rig.computer.person_spoke("chat");
+    assert_eq!(rig.computer.state_of("chat").await, ComputerState::Ready);
+    assert_eq!(rig.changes.borrow()[told..], [Change::Chat("chat".into())]);
     rig.grant("chat", ComputerMode::SeeOnly).await;
 
     // A Stop with nothing to end counts as well, an app that quit doesn't.
     rig.computer.release("chat");
     rig.computer.stop("chat");
     assert_eq!(poll(&rig).await, Err(ComputerError::StoppedByPerson));
+}
+
+/// The helper says that a panel opened or closed. Woken only by what the
+/// daemon announces.
+async fn panel(rig: &Rig, chat: &str, waiting: bool) {
+    let mut changes = rig.changes.clone();
+    let chat_id = chat.to_owned();
+    rig.helper
+        .event(FromHelper::WaitingForPerson { chat_id, waiting });
+    soon(async {
+        while rig.computer.is_waiting(chat) != waiting {
+            changes.changed().await.unwrap();
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_chat_waits_for_the_person_only_while_the_helper_shows_a_panel() {
+    let rig = Rig::start().await;
+    no_answer(&rig);
+    assert_eq!(poll(&rig).await, Ok(ComputerState::WaitingForApproval));
+    // An always allowed app opens no panel.
+    assert!(!rig.computer.is_waiting("chat"));
+    panel(&rig, "chat", true).await;
+    assert!(!rig.computer.is_waiting("other"));
+    rig.computer.stop("chat");
+    assert!(!rig.computer.is_waiting("chat"));
+    let ended = Change::Waiting("chat".into());
+    assert_eq!(rig.changes.borrow().last(), Some(&ended));
+
+    // A risky button, with the app already approved.
+    rig.helper.script(agreeable);
+    rig.grant("other", ComputerMode::SeeAndControl).await;
+    panel(&rig, "other", true).await;
+    let state = rig.computer.state_of("other").await;
+    assert!(matches!(state, ComputerState::Active { .. }));
+    panel(&rig, "other", false).await;
 }

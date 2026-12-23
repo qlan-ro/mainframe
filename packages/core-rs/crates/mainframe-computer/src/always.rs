@@ -3,6 +3,7 @@
 
 use mainframe_types::computer::AlwaysAllowedApp;
 
+use crate::config::Change;
 use crate::error::ComputerError;
 use crate::protocol::{FromHelper, ToHelper};
 use crate::service::ComputerUse;
@@ -23,7 +24,7 @@ impl ComputerUse {
         let left = self
             .ask_for_list(|id| ToHelper::RevokeAlwaysAllowed { id, entry_id })
             .await?;
-        (self.config().on_change)(None);
+        (self.config().on_change)(Change::All);
         Ok(left)
     }
 

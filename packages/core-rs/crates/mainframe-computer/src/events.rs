@@ -1,11 +1,12 @@
 //! What the connection and the helper report, and the state it leads to.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use mainframe_types::computer::{ComputerPermission, StopReason};
 use mainframe_types::sync::LockExt as _;
 
-use crate::config::{ComputerConfig, SETTING_CATEGORY, SETTING_KEY, Timing};
+use crate::config::{Change, ComputerConfig, SETTING_CATEGORY, SETTING_KEY, Timing};
 use crate::error::ComputerError;
 use crate::link::Link;
 use crate::protocol::{FromHelper, TargetChange};
@@ -68,7 +69,7 @@ impl ComputerUse {
             state.missing = missing;
             state.incompatible = None;
         }
-        (self.config.on_change)(None);
+        (self.config.on_change)(Change::All);
     }
 
     /// The helper speaks another version. Told and logged once, however often
@@ -77,7 +78,7 @@ impl ComputerUse {
         let known = self.state.lock_recover().incompatible.replace(protocol);
         if known != Some(protocol) {
             tracing::warn!(protocol, "the computer helper speaks another version");
-            (self.config.on_change)(None);
+            (self.config.on_change)(Change::All);
         }
     }
 
@@ -92,7 +93,7 @@ impl ComputerUse {
         if let Some(session) = session {
             self.end(&session, End::Disconnected);
         }
-        (self.config.on_change)(None);
+        (self.config.on_change)(Change::All);
     }
 
     pub(crate) fn set_missing(&self, missing: Vec<ComputerPermission>) {
@@ -103,7 +104,7 @@ impl ComputerUse {
             }
             state.missing = missing;
         }
-        (self.config.on_change)(None);
+        (self.config.on_change)(Change::All);
     }
 
     pub(crate) fn on_event(&self, event: FromHelper) {
@@ -136,9 +137,23 @@ impl ComputerUse {
             FromHelper::PermissionsChanged {
                 missing_permissions,
             } => self.set_missing(missing_permissions),
-            FromHelper::AlwaysAllowedChanged => (self.config.on_change)(None),
+            FromHelper::AlwaysAllowedChanged => (self.config.on_change)(Change::All),
+            FromHelper::WaitingForPerson { chat_id, waiting } => {
+                if let Some(session) = self.session_of(&chat_id)
+                    && session.waiting.swap(waiting, Ordering::Relaxed) != waiting
+                {
+                    (self.config.on_change)(Change::Waiting(chat_id));
+                }
+            }
             _ => {}
         }
+    }
+
+    /// Whether a panel for `chat_id` waits for the person.
+    #[must_use]
+    pub fn is_waiting(&self, chat_id: &str) -> bool {
+        let session = self.session_of(chat_id);
+        session.is_some_and(|session| session.waiting.load(Ordering::Relaxed))
     }
 
     /// The session with exactly this grant. An event about an earlier one is

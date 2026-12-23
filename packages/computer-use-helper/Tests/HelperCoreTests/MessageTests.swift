@@ -61,6 +61,13 @@ struct MessageTests {
             json == #"{"apps":[{"allowedAt":5,"bundleId":"com.example.Shop","entryId":"a_1","mode":"seeOnly","name":"Shop"}],"id":5,"type":"alwaysAllowed"}"#)
     }
 
+    @Test func aWaitingPanelNamesItsChat() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let json = String(decoding: try encoder.encode(Outgoing.waitingForPerson(chatId: "c", true)), as: UTF8.self)
+        #expect(json == #"{"chatId":"c","type":"waitingForPerson","waiting":true}"#)
+    }
+
     @Test func aFrameIsBigEndianAndABadOneNamesItsFaultOnly() throws {
         #expect(try Frame.encode(Outgoing.ping).prefix(4) == Data([0, 0, 0, 15]))
         func read(_ wire: Data) throws -> Incoming {

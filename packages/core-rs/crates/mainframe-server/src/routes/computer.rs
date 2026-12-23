@@ -1,5 +1,8 @@
-//! Computer Use for the interface: of one chat, and the always allowed apps.
+//! Computer Use for the interface: of this computer, of one chat, and the
+//! always allowed apps.
 //!
+//! - `GET /api/computer` tells whether this computer can have it and where its
+//!   helper stands.
 //! - `GET /api/chats/{id}/computer` tells where it stands.
 //! - `POST /api/chats/{id}/computer/stop` ends the running action, the open
 //!   question and the approval.
@@ -18,10 +21,20 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{delete, get, post};
 use mainframe_computer::ComputerError;
-use mainframe_types::computer::AlwaysAllowedApp;
+use mainframe_types::computer::{AlwaysAllowedApp, ComputerHost, ComputerState};
 
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, fail, ok, ok_empty};
+
+async fn host(State(ctx): State<Arc<AppCtx>>) -> Response {
+    match ctx.chat.orchestration.computer() {
+        Some(computer) => ok(computer.host().await),
+        None => ok(ComputerHost {
+            supported: false,
+            state: ComputerState::Off,
+        }),
+    }
+}
 
 async fn state(
     State(ctx): State<Arc<AppCtx>>,
@@ -69,6 +82,7 @@ fn list(apps: Result<Vec<AlwaysAllowedApp>, ComputerError>) -> Response {
 
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
+        .route("/api/computer", get(host))
         .route("/api/chats/{id}/computer", get(state))
         .route("/api/chats/{id}/computer/stop", post(stop))
         .route("/api/computer/always-allowed", get(always_allowed))
@@ -86,3 +100,7 @@ mod lifecycle_tests;
 #[cfg(test)]
 #[path = "computer_privacy_tests.rs"]
 mod privacy_tests;
+
+#[cfg(test)]
+#[path = "computer_waiting_tests.rs"]
+mod waiting_tests;

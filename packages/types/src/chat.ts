@@ -171,7 +171,10 @@ export interface Chat {
    * proposed, or a move its agent suggested. Absent when nothing waits.
    */
   decisionWaiting?: boolean;
-  /** The chat asks for a Mac app and nobody has answered in the Computer Use helper. Absent when nothing waits. */
+  /**
+   * A Computer Use panel for this chat waits on the Mac's screen: for an app, or for one risky button.
+   * No client can answer it. Absent when nothing waits.
+   */
   computerWaiting?: boolean;
   /** Messages Mainframe holds for this chat until it is idle, oldest first. Absent when none. */
   agentOutbox?: AgentOutboxEntry[];

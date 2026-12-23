@@ -61,6 +61,8 @@ import Foundation
     var takeover: Timer?
     var cooledDownAt = -Double.infinity
     var isLocked = false
+    /// The chat whose panel is open and unanswered.
+    private var waitingChat: String?
     /// Bundle IDs of apps the person stopped an agent in. The next request for one is asked in any case.
     var stoppedApps: Set<String> = []
     private var send: ((Outgoing) -> Void)?
@@ -103,6 +105,26 @@ import Foundation
     var alwaysAllowed: AlwaysAllowed { AlwaysAllowed(vault: parts.vault) }
 
     func reply(_ message: Outgoing) { send?(message) }
+
+    // MARK: Panels
+
+    /// Says that a panel for `chatId` now waits for the person.
+    func waits(_ chatId: String) {
+        guard waitingChat != chatId else { return }
+        waitingChat = chatId
+        reply(.waitingForPerson(chatId: chatId, true))
+    }
+
+    func waitIsOver() {
+        guard let chatId = waitingChat else { return }
+        waitingChat = nil
+        reply(.waitingForPerson(chatId: chatId, false))
+    }
+
+    func takeDownPanel() {
+        parts.panels.takeDown()
+        waitIsOver()
+    }
 
     // MARK: Permissions
 

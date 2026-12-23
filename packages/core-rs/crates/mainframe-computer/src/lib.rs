@@ -31,12 +31,15 @@ pub mod protocol;
 mod rows;
 mod service;
 mod session;
-#[cfg(target_os = "macos")]
+#[cfg(all(
+    target_os = "macos",
+    any(test, not(feature = "development-accepts-any-helper"))
+))]
 mod signature;
 mod state;
 mod view;
 
-pub use config::{ComputerConfig, OnChange, SETTING_CATEGORY, SETTING_KEY, Timing};
+pub use config::{Change, ComputerConfig, OnChange, SETTING_CATEGORY, SETTING_KEY, Timing};
 pub use error::ComputerError;
 pub use service::ComputerUse;
 pub use session::AppRequest;

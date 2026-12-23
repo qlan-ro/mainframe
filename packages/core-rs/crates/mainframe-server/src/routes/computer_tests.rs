@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use mainframe_computer::fake::{AcceptAnyPeer, FakeHelper};
-use mainframe_computer::protocol::{AppTarget, ToHelper};
+use mainframe_computer::protocol::{AppTarget, FromHelper, ToHelper};
 use mainframe_computer::{AppRequest, ComputerConfig, ComputerError, ComputerUse, Timing};
-use mainframe_types::computer::{ComputerMode, ComputerState, ComputerUpdate};
+use mainframe_types::computer::{ComputerMode, ComputerPermission, ComputerState, ComputerUpdate};
 use mainframe_types::events::DaemonEvent;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
@@ -22,7 +22,7 @@ pub(in crate::routes) struct Daemon {
     pub project: String,
     pub helper: FakeHelper,
     pub computer: Arc<ComputerUse>,
-    events: broadcast::Receiver<DaemonEvent>,
+    pub events: broadcast::Receiver<DaemonEvent>,
     _dir: tempfile::TempDir,
 }
 
@@ -39,7 +39,10 @@ impl Daemon {
             settings: Arc::new(ctx.core.db.clone()),
             peer: Arc::new(AcceptAnyPeer),
             timing: Timing::default(),
-            on_change: crate::wiring::computer::announce(ctx.core.broadcast.clone()),
+            on_change: crate::wiring::computer::announce(
+                ctx.core.broadcast.clone(),
+                &ctx.chat.chat_manager,
+            ),
         });
         computer.start().unwrap();
         ctx.chat.orchestration.attach_computer(computer.clone());
@@ -74,7 +77,7 @@ impl Daemon {
     }
 
     /// Reads the state again whenever the WebSocket event says to.
-    async fn until(&mut self, chat_id: Option<String>, wanted: &str) {
+    pub(in crate::routes) async fn until(&mut self, chat_id: Option<String>, wanted: &str) {
         let update = DaemonEvent::ComputerUpdated(ComputerUpdate { chat_id });
         let wait = async {
             loop {
@@ -232,4 +235,28 @@ async fn the_setting_is_off_by_default_and_switching_it_off_ends_everything() {
     let missing = "GET /api/chats/nope/computer | | Chat not found
         POST /api/chats/nope/computer/stop | | Chat not found";
     fresh.assert_refused(404, missing).await;
+}
+
+#[tokio::test]
+async fn the_host_route_tells_the_helper_and_no_chats_app() {
+    let mut daemon = Daemon::start(AppCtx::test_ctx()).await;
+    let route = "GET /api/computer";
+    let ready = json!({ "supported": true, "state": { "state": "ready" } });
+    daemon.approve_looking().await;
+    assert_eq!(daemon.client.data(route, "").await, ready);
+
+    daemon.computer.release(&daemon.chat);
+    daemon.helper.event(FromHelper::PermissionsChanged {
+        missing_permissions: vec![ComputerPermission::Accessibility],
+    });
+    daemon.until(None, "permissionMissing").await;
+    let state = json!({ "state": "permissionMissing", "missing": ["accessibility"] });
+    assert_eq!(daemon.client.data(route, "").await["state"], state);
+
+    daemon.switch(false).await;
+    let off = json!({ "supported": true, "state": { "state": "off" } });
+    assert_eq!(daemon.client.data(route, "").await, off);
+    let fresh = RouteClient::start(AppCtx::test_ctx()).await;
+    let elsewhere = json!({ "supported": false, "state": { "state": "off" } });
+    assert_eq!(fresh.data(route, "").await, elsewhere);
 }

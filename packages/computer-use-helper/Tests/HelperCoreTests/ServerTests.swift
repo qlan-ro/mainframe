@@ -54,15 +54,22 @@ final class Client: @unchecked Sendable {
     }
 }
 
+/// In `/tmp`, because macOS limits a socket's path to 103 bytes.
+private final class ShortFolder: Sendable {
+    let path = "/tmp/cu-\(UUID().uuidString.prefix(8))"
+
+    init() throws { try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false) }
+
+    deinit { try? FileManager.default.removeItem(atPath: path) }
+}
+
 @MainActor struct ServerTests {
     let rig = Rig()
-    let data: String
+    private let short: ShortFolder
+    var data: String { short.path }
     var hello: String { #"{ "type": "hello", "protocol": 1, "daemonVersion": "t" }"# }
 
-    init() throws {
-        data = "/tmp/cu-\(UUID().uuidString.prefix(8))"
-        try FileManager.default.createDirectory(atPath: data, withIntermediateDirectories: false)
-    }
+    init() throws { short = try ShortFolder() }
 
     private struct Nobody: PeerCheck {
         func accepts(_: Int32) -> Bool { false }
@@ -143,7 +150,7 @@ final class Client: @unchecked Sendable {
 
         chmod(folder.path, 0o755)
         #expect(throws: FolderError.notPrivate) { try DataFolder(in: data) }
-        let link = data + "-link"
+        let link = data + "/link"
         try FileManager.default.createDirectory(atPath: link, withIntermediateDirectories: false)
         try FileManager.default.createSymbolicLink(atPath: link + "/computer", withDestinationPath: folder.path)
         #expect(throws: FolderError.notPrivate) { try DataFolder(in: link) }

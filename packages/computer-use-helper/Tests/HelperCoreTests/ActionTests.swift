@@ -98,11 +98,12 @@ import Testing
         let refused = [Outcome(.done), Outcome(.refused, .needsApproval), Outcome(.cancelled)]
         #expect(try await rig.outcomes(rig.act(grant, on: look, .save, .delete, .save)) == refused)
         #expect(rig.panels.shown == .confirmation(Subject(label: "Delete account", window: "Fake")))
+        #expect(rig.waits.last == true)
         // While the panel is open nothing else happens in the app.
         look = try await rig.look(grant)
         #expect(try await rig.failure(rig.act(grant, on: look, .save)) == .needsApproval)
         rig.panels.press(.seeAndControl)
-        #expect(rig.panels.shown == nil)
+        #expect(rig.panels.shown == nil && rig.waits.last == false)
 
         #expect(try await rig.outcomes(rig.act(grant, on: look, .delete)) == [.init(.done)])
         #expect(rig.engine.posted == [.save, .delete])

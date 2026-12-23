@@ -33,6 +33,10 @@ pub trait OrchestrationHooks: Send + Sync {
 
     /// Messages Mainframe holds for `chat_id` until it is idle, oldest first.
     fn agent_outbox(&self, chat_id: &str) -> Vec<AgentOutboxEntry>;
+    /// Whether a Computer Use panel for `chat_id` waits for the person.
+    fn computer_waiting(&self, _chat_id: &str) -> bool {
+        false
+    }
 }
 
 /// Shared between the `ChatManager` facade and its lifecycle manager.
@@ -79,6 +83,12 @@ impl OrchestrationSlot {
             Some(hooks) => hooks.reserve_idle_close(chat_id).await,
             None => Some(Box::new(())),
         }
+    }
+
+    #[must_use]
+    pub fn computer_waiting(&self, chat_id: &str) -> bool {
+        let hooks = self.0.get();
+        hooks.is_some_and(|hooks| hooks.computer_waiting(chat_id))
     }
 
     #[must_use]

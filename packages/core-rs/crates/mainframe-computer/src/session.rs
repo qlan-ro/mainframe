@@ -1,5 +1,6 @@
 //! One chat's open question or grant. There is at most one at a time.
 
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use mainframe_types::computer::{
@@ -57,6 +58,8 @@ pub(crate) struct Session {
     /// `None` while the question is open.
     pub granted: watch::Sender<Option<Grant>>,
     pub look: Mutex<Option<Look>>,
+    /// A panel for this chat is open in the helper.
+    pub waiting: AtomicBool,
     running: Mutex<Option<Call>>,
     over: CancellationToken,
     how: OnceLock<End>,
@@ -90,6 +93,7 @@ impl Session {
             link,
             granted: watch::Sender::new(None),
             look: Mutex::new(None),
+            waiting: AtomicBool::new(false),
             running: Mutex::new(None),
             over: CancellationToken::new(),
             how: OnceLock::new(),

@@ -97,9 +97,10 @@ async fn forgotten(daemon: &Daemon) {
 
 #[tokio::test]
 async fn only_the_persons_message_lifts_a_stop() {
-    let (daemon, live) = start().await;
+    let (mut daemon, live) = start().await;
     approve(&daemon).await;
-    let chats = &daemon.client.ctx.chat.chat_manager;
+    let ctx = daemon.client.ctx.clone();
+    let chats = &ctx.chat.chat_manager;
     chats.interrupt_chat(&daemon.chat).await.unwrap();
     daemon.assert_released(&daemon.chat).await;
     let ask = async || daemon.ask(&daemon.chat, CancellationToken::new()).await;
@@ -110,7 +111,12 @@ async fn only_the_persons_message_lifts_a_stop() {
     sent.await.unwrap();
     assert_eq!(ask().await, Err(ComputerError::StoppedByPerson));
 
+    assert_eq!(daemon.state().await["state"], "stopped");
+
     write(&daemon, "Try once more").await;
-    assert!(matches!(ask().await, Ok(ComputerState::Active { .. })));
+    let chat = daemon.chat.clone();
+    daemon.until(Some(chat), "ready").await;
+    let ask = daemon.ask(&daemon.chat, CancellationToken::new());
+    assert!(matches!(ask.await, Ok(ComputerState::Active { .. })));
     assert!(live.has_sink(&daemon.chat));
 }

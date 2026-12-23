@@ -11,11 +11,12 @@
 use std::future::Future;
 use std::process::Stdio;
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use mainframe_computer::peer::{PeerCheck, PeerError};
 use mainframe_computer::protocol::{Action, AppTarget, Outcome, OutcomeStatus, Reason, Target};
 use mainframe_computer::{AppRequest, ComputerConfig, ComputerError, ComputerUse, Timing};
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::computer::{ComputerMode, ComputerPermission, ComputerState, StopReason};
 use mainframe_types::settings_kv::MemorySettings;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
@@ -46,6 +47,11 @@ async fn soon<T>(what: impl Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(20), what)
         .await
         .expect("took too long")
+}
+
+async fn poll(condition: impl AsyncFnMut() -> bool) {
+    let (limit, pause) = (Duration::from_secs(10), Duration::from_millis(20));
+    poll_until(limit, pause, condition).await.unwrap();
 }
 
 impl Rig {
@@ -87,12 +93,7 @@ impl Rig {
     }
 
     async fn until(&self, wanted: ComputerState) {
-        soon(async {
-            while self.computer.state_of(CHAT).await != wanted {
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await;
+        poll(async || self.computer.state_of(CHAT).await == wanted).await;
     }
 
     /// Gives the helper a command and returns its report.
@@ -103,13 +104,7 @@ impl Rig {
     }
 
     async fn until_report(&mut self, part: &str) {
-        for _ in 0..500 {
-            if self.tell("report").await.contains(part) {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("the helper never reported {part}");
+        poll(async || self.tell("report").await.contains(part)).await;
     }
 
     async fn ask(&self, chat: &str) -> Result<ComputerState, ComputerError> {
@@ -178,6 +173,7 @@ async fn a_chat_is_approved_acts_and_gives_the_app_back() {
     rig.tell("silent").await;
     assert_eq!(rig.press(&["e4"]).await, [ASKED]);
     rig.until_report("panel=true posted=3").await;
+    poll(async || rig.computer.is_waiting(CHAT)).await;
     rig.computer.release(CHAT);
     rig.until_report("sign=false panel=false posted=3").await;
 }
@@ -220,14 +216,15 @@ async fn a_cancelled_act_stops_the_engine_within_a_quarter_second() {
     let look = rig.look().await.unwrap();
     rig.tell("hang").await;
     let cancel = CancellationToken::new();
-    let act = rig.computer.act(CHAT, &look, press(&["e1"]), &cancel);
+    let computer = Arc::clone(&rig.computer);
+    let act = computer.act(CHAT, &look, press(&["e1"]), &cancel);
     let (acted, cancelled_at) = tokio::join!(soon(act), async {
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        rig.until_report("posted=1").await;
         cancel.cancel();
         SystemTime::now().duration_since(UNIX_EPOCH).unwrap()
     });
     assert_eq!(acted.unwrap().outcomes[0].status, OutcomeStatus::Unknown);
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    poll(async || !rig.tell("report").await.contains("stopped=never")).await;
     let report = rig.tell("report").await;
     let stopped = report.rsplit('=').next().unwrap().parse::<u128>().unwrap();
     let took = stopped.saturating_sub(cancelled_at.as_millis());
@@ -242,8 +239,8 @@ async fn what_happens_at_the_mac_reaches_the_daemon() {
     rig.grant().await;
     rig.tell("take-over").await;
     assert_eq!(rig.look().await, Err(ComputerError::PersonTookOver));
-    tokio::time::sleep(Duration::from_millis(2_300)).await;
-    rig.look().await.unwrap();
+    // The takeover runs out by itself.
+    poll(async || rig.look().await.is_ok()).await;
 
     for (command, reason) in [
         ("quit-app", StopReason::AppQuit),
@@ -267,11 +264,9 @@ async fn the_grant_lives_on_heartbeats_and_ends_with_the_chats_process() {
     let mut rig = Rig::start().await;
     rig.grant().await;
     // Longer than the silence either side bears.
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(7) {
-        rig.look().await.unwrap();
-        tokio::time::sleep(Duration::from_secs(1)).await;
-    }
+    let (seven, one) = (Duration::from_secs(7), Duration::from_secs(1));
+    let looks = poll_until(seven, one, async || rig.look().await.is_err());
+    looks.await.expect_err("the grant ended");
     rig.process.cancel();
     rig.until_report("sign=false").await;
     let reason = StopReason::ProcessEnded;

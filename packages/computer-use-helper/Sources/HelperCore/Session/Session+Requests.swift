@@ -89,19 +89,20 @@ extension Session {
             guard let self, self.grant?.name == name else { return }
             closeConfirmation(of: id)
         }
+        waits(name.chatId)
         parts.panels.confirm(subject, grant.question) { [weak self] yes in
             expiry.cancel()
             guard let self, self.grant?.name == name, self.grant?.consent.open?.requestId == id else { return }
             if !yes { coolDown() }
             self.grant?.consent.answer(yes, until: parts.clock.now + parts.timing.permit)
-            parts.panels.takeDown()
+            takeDownPanel()
         }
     }
 
     func closeConfirmation(of requestId: UInt64) {
         guard grant?.consent.open?.requestId == requestId else { return }
         grant?.consent.close()
-        parts.panels.takeDown()
+        takeDownPanel()
     }
 
     private func noteAccess(_ error: any Error) {

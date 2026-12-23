@@ -13,7 +13,7 @@ const UNTITLED: &str = "Untitled session";
 
 /// Task depth is capped well below this; the bound only guards a corrupt
 /// lineage cycle.
-const MAX_ANCESTORS: usize = 16;
+pub(crate) const MAX_ANCESTORS: usize = 16;
 
 /// What a delegated child's permission push says and where it leads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,7 +64,7 @@ pub(crate) async fn delegated_permission_push(db: &Db, chat_id: &str) -> Option<
 }
 
 /// The parent a task chat nests under; `None` for a chat no agent delegated.
-fn task_parent(chat: &Chat) -> Option<String> {
+pub(crate) fn task_parent(chat: &Chat) -> Option<String> {
     chat.orchestration.delegation.as_ref()?;
     chat.parent_chat_id.clone().flatten()
 }

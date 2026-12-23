@@ -23,7 +23,7 @@ pub(crate) struct State {
 /// What the end of a chat's session leaves behind.
 #[derive(Default, PartialEq)]
 pub(crate) struct Past {
-    /// Shown until the chat asks again.
+    /// Shown until the chat asks again or the person writes to it.
     ended: Option<ComputerState>,
     /// No call has heard it yet.
     answer: Option<Answer>,
@@ -48,6 +48,11 @@ impl State {
         if let Some(ended) = self.chats.get(chat_id).and_then(|past| past.ended.clone()) {
             return ended;
         }
+        self.helper()
+    }
+
+    /// Where the helper stands, whatever the chats do.
+    pub(crate) fn helper(&self) -> ComputerState {
         if self.link.is_none() {
             return match self.incompatible {
                 Some(_) => ComputerState::HelperIncompatible,
@@ -109,8 +114,14 @@ impl State {
         });
     }
 
-    pub(crate) fn person_spoke(&mut self, chat_id: &str) {
-        self.change(chat_id, |past| past.stopped_by_person = false);
+    /// Whether that changed what the chat shows.
+    pub(crate) fn person_spoke(&mut self, chat_id: &str) -> bool {
+        let mut shown = false;
+        self.change(chat_id, |past| {
+            past.stopped_by_person = false;
+            shown = past.ended.take().is_some();
+        });
+        shown
     }
 
     /// Keeps an entry only while it says something.

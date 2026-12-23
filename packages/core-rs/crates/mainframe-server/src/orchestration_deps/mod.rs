@@ -161,4 +161,10 @@ impl OrchestrationHooks for ChatOrchestrationHooks {
             .map(|service| service.agent_outbox(chat_id))
             .unwrap_or_default()
     }
+
+    fn computer_waiting(&self, chat_id: &str) -> bool {
+        let service = self.service.upgrade();
+        let computer = service.as_ref().and_then(|service| service.computer());
+        computer.is_some_and(|computer| computer.is_waiting(chat_id))
+    }
 }

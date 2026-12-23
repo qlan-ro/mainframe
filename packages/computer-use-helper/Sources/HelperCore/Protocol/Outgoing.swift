@@ -72,6 +72,8 @@ public enum Outgoing: Equatable, Sendable {
     case alwaysAllowed(id: UInt64, [AlwaysAllowedApp])
     /// The person allowed an app for good.
     case alwaysAllowedChanged
+    /// Whether a panel for this chat is open and unanswered.
+    case waitingForPerson(chatId: String, Bool)
     case stopped(GrantName)
     case targetChanged(GrantName, TargetChange)
     case screenLocked
@@ -82,7 +84,7 @@ public enum Outgoing: Equatable, Sendable {
 extension Outgoing: Encodable {
     private enum Key: String, CodingKey {
         case type, id, helperVersion, missingPermissions, answer, observation, outcomes, reason
-        case chatId, grantId, change, apps
+        case chatId, grantId, change, apps, waiting
         case `protocol`
     }
 
@@ -124,6 +126,10 @@ extension Outgoing: Encodable {
             try message.encode(apps.map(ListedApp.init), forKey: .apps)
         case .alwaysAllowedChanged:
             try type("alwaysAllowedChanged")
+        case .waitingForPerson(let chatId, let waiting):
+            try type("waitingForPerson")
+            try message.encode(chatId, forKey: .chatId)
+            try message.encode(waiting, forKey: .waiting)
         case .stopped(let name):
             try type("stopped")
             try grant(name)

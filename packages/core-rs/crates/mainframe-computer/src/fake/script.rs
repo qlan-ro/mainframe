@@ -92,10 +92,7 @@ pub fn agreeable(message: &ToHelper) -> Option<FromHelper> {
         },
         ToHelper::RevokeAlwaysAllowed { id, entry_id } => FromHelper::AlwaysAllowed {
             id: *id,
-            apps: [always_allowed()]
-                .into_iter()
-                .filter(|app| app.entry_id != *entry_id)
-                .collect(),
+            apps: Vec::from_iter(Some(always_allowed()).filter(|app| app.entry_id != *entry_id)),
         },
         ToHelper::Observe { id, .. } => FromHelper::Observed {
             id: *id,

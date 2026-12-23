@@ -1,15 +1,7 @@
-import type { AlwaysAllowedApp, ComputerState } from '@qlan-ro/mainframe-types';
+import type { AlwaysAllowedApp, ComputerHost, ComputerState } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 
 type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
-
-/** Where Computer Use stands on a worker, whatever its chats do with it. */
-export interface ComputerHost {
-  /** Whether the worker can have it: a person's own Mac. */
-  supported: boolean;
-  /** Never a state of one chat's own app or question. */
-  state: ComputerState;
-}
 
 /** Nothing here asks for an app or allows one: only the helper's own panel does. */
 export function createComputerApi(http: Http) {

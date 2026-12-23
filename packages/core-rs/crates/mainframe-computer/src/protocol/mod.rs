@@ -150,6 +150,11 @@ pub enum FromHelper {
         apps: Vec<AlwaysAllowedApp>,
     },
     AlwaysAllowedChanged,
+    /// Whether a panel for this chat is open and unanswered.
+    WaitingForPerson {
+        chat_id: String,
+        waiting: bool,
+    },
     ScreenLocked,
     PersonTookOver {
         chat_id: String,

@@ -13,14 +13,14 @@ async fn the_list_is_read_shortened_and_announced() {
     let entry = &listed[0].entry_id;
     let left = rig.computer.revoke_always_allowed(entry).await.unwrap();
     assert_eq!(left, []);
-    assert_eq!(rig.changes.borrow()[told..], [None]);
+    assert_eq!(rig.changes.borrow()[told..], [Change::All]);
 
     // The person allowed one in the panel.
     let mut changes = rig.changes.clone();
     changes.mark_unchanged();
     rig.helper.event(FromHelper::AlwaysAllowedChanged);
     soon(changes.changed()).await.unwrap();
-    assert_eq!(changes.borrow().last(), Some(&None));
+    assert_eq!(changes.borrow().last(), Some(&Change::All));
 }
 
 #[tokio::test]

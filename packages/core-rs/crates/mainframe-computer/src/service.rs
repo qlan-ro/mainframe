@@ -1,15 +1,16 @@
 //! [`ComputerUse`]: the one connection and the one chat that may hold an app.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use mainframe_types::computer::{ComputerState, StopReason, computer_row_text};
+use mainframe_types::computer::{ComputerHost, ComputerState, StopReason, computer_row_text};
 use mainframe_types::sync::LockExt as _;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use crate::blocked::is_blocked;
-use crate::config::ComputerConfig;
+use crate::config::{Change, ComputerConfig};
 use crate::error::ComputerError;
 use crate::link::{Link, NoReply};
 use crate::protocol::{AppTarget, FromHelper, Reason, ToHelper};
@@ -50,7 +51,7 @@ impl ComputerUse {
             self.disconnected(&link);
         }
         self.wake.notify_one();
-        (self.config.on_change)(None);
+        (self.config.on_change)(Change::All);
     }
 
     /// Whether chats get the tools: also while the helper is away, because the
@@ -64,6 +65,18 @@ impl ComputerUse {
             return ComputerState::Off;
         }
         self.state.lock_recover().of(chat_id)
+    }
+
+    pub async fn host(&self) -> ComputerHost {
+        let state = if self.enabled().await {
+            self.state.lock_recover().helper()
+        } else {
+            ComputerState::Off
+        };
+        ComputerHost {
+            supported: self.config.supported,
+            state,
+        }
     }
 
     /// Asks the helper which permissions it has, then answers [`Self::state_of`].
@@ -143,9 +156,13 @@ impl ComputerUse {
         self.end_chat(chat_id, End::Stopped(StopReason::Person));
     }
 
-    /// The person wrote to the chat, so it may ask again.
+    /// The person wrote to the chat, so it may ask again, and how its last
+    /// approval ended is old news.
     pub fn person_spoke(&self, chat_id: &str) {
-        self.state.lock_recover().person_spoke(chat_id);
+        let shown = self.state.lock_recover().person_spoke(chat_id);
+        if shown {
+            (self.config.on_change)(Change::Chat(chat_id.to_owned()));
+        }
     }
 
     /// The chat is gone.
@@ -176,7 +193,7 @@ impl ComputerUse {
         }
         let session = Arc::new(Session::new(&request, link));
         self.state.lock_recover().begin(&session)?;
-        (self.config.on_change)(Some(&session.chat_id));
+        (self.config.on_change)(Change::Chat(session.chat_id.clone()));
         tokio::spawn(Arc::clone(self).follow(Arc::clone(&session), request));
         Ok(session)
     }
@@ -214,7 +231,7 @@ impl ComputerUse {
                 return self.end(&session, End::Answered(answer));
             }
         };
-        (self.config.on_change)(Some(&session.chat_id));
+        (self.config.on_change)(Change::Chat(session.chat_id.clone()));
         tokio::select! {
             () = session.finished() => {}
             () = process.cancelled() => {
@@ -237,6 +254,9 @@ impl ComputerUse {
             state.note(&session.chat_id, how.clone());
         }
         session.finish(how);
-        (self.config.on_change)(Some(&session.chat_id));
+        (self.config.on_change)(Change::Chat(session.chat_id.clone()));
+        if session.waiting.load(Ordering::Relaxed) {
+            (self.config.on_change)(Change::Waiting(session.chat_id.clone()));
+        }
     }
 }

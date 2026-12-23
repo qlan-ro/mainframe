@@ -119,6 +119,20 @@ import Testing
         #expect(rig.sent.contains(.permissionsChanged([])))
     }
 
+    @Test func theDaemonHearsHowLongEachPanelWaits() async throws {
+        rig.engine.setAccess(false)
+        let id = rig.ask()
+        #expect(rig.waits.isEmpty)
+        try await rig.untilPanel()
+        #expect(rig.waits == [true])
+        rig.panels.press(.seeAndControl)
+        #expect(rig.waits == [true, false])
+        try await rig.until("the wait for macOS") { rig.panels.shown == .waiting }
+        #expect(rig.waits == [true, false, true])
+        rig.session.handle(.cancel(chatId: "chat", requestId: id))
+        #expect(rig.waits == [true, false, true, false])
+    }
+
     @Test func aCancelledQuestionTakesItsPanelAndALateYesWithIt() async throws {
         let open = rig.ask()
         try await rig.untilPanel()

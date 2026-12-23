@@ -74,7 +74,7 @@ fn orchestration(
         &bound.db,
         &input.paths.data_dir,
         &input.version,
-        &r.broadcast,
+        crate::wiring::computer::announce(r.broadcast.clone(), chats),
     );
     service
 }

@@ -97,6 +97,16 @@ pub struct AlwaysAllowedApp {
     pub allowed_at: i64,
 }
 
+/// Where Computer Use stands on this computer, whatever a chat does with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComputerHost {
+    /// Whether this computer can have it: a person's own Mac.
+    pub supported: bool,
+    /// Never a state of one chat's own app or question.
+    pub state: ComputerState,
+}
+
 /// `computer.updated`: whose state to read again. Without a chat, everyone's:
 /// the setting, the helper, its permissions or the always allowed apps changed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

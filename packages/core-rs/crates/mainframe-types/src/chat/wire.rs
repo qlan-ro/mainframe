@@ -156,7 +156,12 @@ pub struct Chat {
     /// have side chats).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_chat_id: Option<String>,
-    /// Whether this chat's side chat has a pending permission or question.
+    /// Whether a Computer Use panel for this chat waits for the person on the
+    /// Mac's screen. Derived on every read, never a stored column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub computer_waiting: Option<bool>,
+    /// Whether this chat's side chat has a pending permission or question, a
+    /// Computer Use panel included.
     /// Derived alongside `side_chat_id`; set only when `side_chat_id` is
     /// `Some`. Never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]

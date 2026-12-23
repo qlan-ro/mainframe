@@ -39,7 +39,7 @@ extension Session {
         takeover?.cancel()
         takeover = nil
         parts.apps.unwatch()
-        parts.panels.takeDown()
+        takeDownPanel()
         parts.sign.hide()
     }
 

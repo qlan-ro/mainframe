@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use crate::fake::{AcceptAnyPeer, FakeHelper};
 use crate::peer::PeerCheck;
 use crate::protocol::{Action, AppTarget, FromHelper, Target, ToHelper};
-use crate::{AppRequest, ComputerConfig, ComputerError, ComputerUse, Timing};
+use crate::{AppRequest, Change, ComputerConfig, ComputerError, ComputerUse, Timing};
 
 mod actions;
 mod always;
@@ -40,7 +40,7 @@ pub(super) struct Rig {
     pub settings: Arc<MemorySettings>,
     /// The process of every chat in the test, until it is stopped.
     pub process: CancellationToken,
-    changes: watch::Receiver<Vec<Option<String>>>,
+    changes: watch::Receiver<Vec<Change>>,
     socket: PathBuf,
     _dir: tempfile::TempDir,
 }
@@ -73,9 +73,7 @@ impl Rig {
             settings: settings.clone(),
             peer,
             timing,
-            on_change: Box::new(move |chat| {
-                sender.send_modify(|all| all.push(chat.map(str::to_owned)));
-            }),
+            on_change: Box::new(move |change| sender.send_modify(|all| all.push(change))),
         });
         computer.start().unwrap();
         Self {
