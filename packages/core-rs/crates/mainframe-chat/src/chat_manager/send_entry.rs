@@ -129,9 +129,9 @@ impl ChatManager {
         Ok(Some((self.require_live_session(chat_id)?, handoff)))
     }
 
-    /// Refuses input to a chat being archived, removed or moved away, before it is queued.
+    /// Refuses input to a read-only chat or one being archived or removed, before it is queued.
     pub(super) fn refuse_input(&self, chat_id: &str) -> Result<(), SendError> {
-        self.refuse_if_moved(chat_id)?;
+        self.refuse_if_read_only(chat_id)?;
         if !self.lifecycle.is_closing(chat_id) {
             return Ok(());
         }

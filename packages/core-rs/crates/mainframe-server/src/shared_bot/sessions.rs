@@ -25,6 +25,15 @@ pub(super) struct Row {
     complete: bool,
 }
 
+/// One conversation in the list, with what its run is doing.
+#[derive(Serialize)]
+struct Listed {
+    #[serde(flatten)]
+    session: SharedSession,
+    running: bool,
+    waiting: bool,
+}
+
 #[derive(Serialize)]
 struct Detail {
     #[serde(flatten)]
@@ -34,6 +43,11 @@ struct Detail {
     #[serde(skip_serializing_if = "Option::is_none")]
     permission: Option<Ask>,
     rows: Vec<Row>,
+}
+
+fn is_running(ctx: &AppCtx, chat_id: &str) -> bool {
+    let manager = &ctx.chat.chat_manager;
+    manager.is_chat_working(chat_id) || !manager.get_queued_for_chat(chat_id).is_empty()
 }
 
 pub(super) async fn list(
@@ -46,7 +60,15 @@ pub(super) async fn list(
         .db
         .call(move |db| shared_bots::sessions(db.connection(), &bot))
         .await?;
-    Ok(ok(sessions))
+    let listed: Vec<Listed> = sessions
+        .into_iter()
+        .map(|(session, chat_id)| Listed {
+            session,
+            running: is_running(&ctx, &chat_id),
+            waiting: control::pending(&ctx, &chat_id, false).0,
+        })
+        .collect();
+    Ok(ok(listed))
 }
 
 pub(super) async fn read(
@@ -62,8 +84,7 @@ pub(super) async fn read(
         .await?
         .ok_or_else(|| ApiError::NotFound("Conversation not found".into()))?;
     let manager = &ctx.chat.chat_manager;
-    let running =
-        manager.is_chat_working(&chat_id) || !manager.get_queued_for_chat(&chat_id).is_empty();
+    let running = is_running(&ctx, &chat_id);
     let messages = manager.get_messages(&chat_id).await;
     let initiator = session.membership_id == access.membership_id;
     let (waiting, permission) = control::pending(&ctx, &chat_id, initiator);

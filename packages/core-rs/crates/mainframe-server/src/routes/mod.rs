@@ -55,6 +55,7 @@ pub mod mcp;
 pub mod notifications;
 pub(crate) mod private_forks;
 mod project_bot_chats;
+pub mod project_bot_edits;
 pub(crate) mod project_bot_skills;
 pub mod project_bots;
 pub(crate) mod project_folders;

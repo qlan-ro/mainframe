@@ -185,8 +185,8 @@ async fn a_personal_specialist_never_shares_a_name_with_another_bot() {
     assert_eq!(names, ["Atlas", "Finch", "Wren"]);
 }
 
-#[tokio::test]
-async fn project_workspace_and_shared_bot_daemons_refuse_personal_specialists() {
+/// A daemon on a worker other people use, with the stub provider.
+pub(super) async fn project_worker() -> RouteClient {
     let db = mainframe_db_handle();
     let ctx = AppCtx::test_builder(
         db,
@@ -201,6 +201,12 @@ async fn project_workspace_and_shared_bot_daemons_refuse_personal_specialists() 
         .core
         .adapter_registry
         .register(StubAdapter::live("claude"));
+    client
+}
+
+#[tokio::test]
+async fn project_workspace_and_shared_bot_daemons_refuse_personal_specialists() {
+    let client = project_worker().await;
     let project = create_project(&client.ctx, "personal-workspace").await;
     let base = format!("/api/projects/{}/bots", project.id);
     let body =
