@@ -1,18 +1,32 @@
 use crate::{
     ctx::AppCtx,
     respond::{ApiError, ok},
+    routes::branch_sources::Cloud,
 };
-use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use axum::routing::{get, post};
-use mainframe_git::ContinuationError;
+use axum::routing::{get, post, put};
+use axum::{Extension, Router};
+use mainframe_git::{ContinuationError, GitNetwork};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod clones;
+mod conversation;
 mod destination;
+mod next_step;
 mod source;
+mod transfer;
+pub(crate) use transfer::MOVE_CONTENT_TYPE;
+
+/// What the move routes reach outside this worker, and the clones in progress.
+#[derive(Default)]
+struct Services {
+    cloud: Option<Cloud>,
+    network: GitNetwork,
+    clones: clones::Clones,
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -23,18 +37,21 @@ struct Receipt {
 
 impl Receipt {
     fn check(&self) -> Result<(), ApiError> {
-        if !(21..=64).contains(&self.move_id.len())
-            || !self
-                .move_id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-            || self.fingerprint.len() != 64
-            || !self.fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
+        check_move_id(&self.move_id)?;
+        if self.fingerprint.len() != 64 || !self.fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return Err(invalid("Invalid move reference."));
         }
         Ok(())
     }
+}
+
+fn check_move_id(id: &str) -> Result<(), ApiError> {
+    let safe = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
+    if !(21..=64).contains(&id.len()) || !id.bytes().all(safe) {
+        return Err(invalid("Invalid move reference."));
+    }
+    Ok(())
 }
 
 fn invalid(text: &str) -> ApiError {
@@ -66,13 +83,56 @@ async fn worker_id(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError>
 }
 
 pub(crate) fn router() -> Router<Arc<AppCtx>> {
+    router_with(Services {
+        cloud: Cloud::configured(),
+        ..Services::default()
+    })
+}
+
+/// The one route whose body may pass the app's JSON limit. The reader bounds it.
+pub(crate) fn upload_router() -> Router<Arc<AppCtx>> {
     Router::new()
-        .route("/api/projects/continuation-worker-id", get(worker_id))
+        .route(
+            "/api/projects/{project}/continuations/{move_id}/bundle",
+            put(transfer::upload).layer(DefaultBodyLimit::disable()),
+        )
+        .layer(axum::middleware::from_fn(crate::middleware::private))
+}
+
+fn router_with(services: Services) -> Router<Arc<AppCtx>> {
+    source_routes()
+        .merge(destination_routes())
+        .layer(Extension(Arc::new(services)))
+        .layer(axum::middleware::from_fn(crate::middleware::private))
+}
+
+fn source_routes() -> Router<Arc<AppCtx>> {
+    Router::new()
         .route("/api/chats/{chat}/move", get(source::status))
         .route("/api/chats/{chat}/move/review", post(source::review))
         .route("/api/chats/{chat}/move/export", post(source::export))
+        .route(
+            "/api/chats/{chat}/move/export-stream",
+            post(transfer::export),
+        )
+        .route(
+            "/api/chats/{chat}/move/conversation",
+            get(conversation::read),
+        )
+        .route("/api/chats/{chat}/move/remote", get(source::remote))
         .route("/api/chats/{chat}/move/commit", post(source::commit))
         .route("/api/chats/{chat}/move/resolve", post(source::resolve))
+}
+
+fn destination_routes() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .route("/api/projects/continuation-worker-id", get(worker_id))
+        .route("/api/projects/clones", post(clones::start))
+        .route("/api/projects/clones/{clone_id}", get(clones::status))
+        .route(
+            "/api/projects/clones/{clone_id}/cancel",
+            post(clones::cancel),
+        )
         .route(
             "/api/projects/{project}/continuations/review",
             post(destination::review),
@@ -93,7 +153,6 @@ pub(crate) fn router() -> Router<Arc<AppCtx>> {
             "/api/projects/{project}/continuations/discard",
             post(destination::discard),
         )
-        .layer(axum::middleware::from_fn(crate::middleware::private))
 }
 
 #[cfg(test)]

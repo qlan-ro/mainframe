@@ -46,6 +46,15 @@ pub fn resolve(
     get(conn, chat_id)
 }
 
+/// Whether `move_id` was ruled out for this chat, so it can never commit.
+pub fn is_cancelled(conn: &Connection, chat_id: &str, move_id: &str) -> Result<bool, DbError> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM cancelled_session_moves WHERE chat_id=?1 AND move_id=?2)",
+        [chat_id, move_id],
+        |row| row.get(0),
+    )?)
+}
+
 /// Records the move once. Repeating the same record succeeds; any other
 /// record for an already moved chat is refused and the first one stays.
 pub fn commit(conn: &Connection, chat_id: &str, record: &SourceMove) -> Result<(), DbError> {

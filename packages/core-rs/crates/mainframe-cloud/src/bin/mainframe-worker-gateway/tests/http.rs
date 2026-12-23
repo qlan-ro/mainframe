@@ -168,3 +168,28 @@ async fn exposes_truncated_background_task_output_to_the_browser() {
         "X-Output-Truncated"
     );
 }
+
+#[tokio::test]
+async fn only_a_moved_sessions_files_may_pass_the_ordinary_body_limit() {
+    let h = harness().await;
+    let files = "/api/projects/p1/continuations/move_1/bundle";
+    let megabyte = 1024 * 1024;
+    for (path, megabytes, expected) in [
+        (files, 31, StatusCode::OK),
+        (files, 52, StatusCode::PAYLOAD_TOO_LARGE),
+        (
+            "/api/projects/p1/continuations/stage",
+            31,
+            StatusCode::PAYLOAD_TOO_LARGE,
+        ),
+    ] {
+        let request = Client::new()
+            .put(format!("{}{path}", h.url))
+            .bearer_auth(TICKET)
+            .body(vec![0_u8; megabytes * megabyte]);
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status(), expected, "{path} {megabytes}");
+    }
+    let refused = Client::new().put(format!("{}{files}", h.url)).send().await;
+    assert_eq!(refused.unwrap().status(), StatusCode::UNAUTHORIZED);
+}

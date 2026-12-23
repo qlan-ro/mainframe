@@ -52,6 +52,14 @@ pub fn ending(conn: &Connection) -> Result<Vec<Source>, DbError> {
     select(conn, true)
 }
 
+/// Every share of `chat`, also one whose end Cloud has not confirmed.
+pub fn of_chat(conn: &Connection, chat: &str) -> Result<Vec<Source>, DbError> {
+    let mut all = list(conn)?;
+    all.extend(ending(conn)?);
+    all.retain(|source| source.chat_id == chat);
+    Ok(all)
+}
+
 fn select(conn: &Connection, ended: bool) -> Result<Vec<Source>, DbError> {
     let mut statement = conn.prepare(
         "SELECT source_id,chat_id,title,endpoint,ticket,prefix,row_count FROM branch_sources

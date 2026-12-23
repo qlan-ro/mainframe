@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 #[derive(Clone)]
-pub(super) struct Cloud {
+pub(crate) struct Cloud {
     client: Client,
     pub endpoint: String,
 }
@@ -42,7 +42,6 @@ impl Cloud {
             .ok()?;
         Some(Self {
             client,
-
             endpoint: format!("{}/v1/branch-source", url.as_str().trim_end_matches('/')),
         })
     }
@@ -101,7 +100,7 @@ impl Cloud {
         Ok(())
     }
 
-    pub async fn end(&self, s: &Source) -> Result<(), Failure> {
+    pub(super) async fn end(&self, s: &Source) -> Result<(), Failure> {
         self.call(s, json!({"action":"end"})).await?;
         Ok(())
     }

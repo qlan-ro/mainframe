@@ -17,12 +17,16 @@ use serde::Deserialize;
 use std::sync::Arc;
 
 mod cloud;
+mod end;
 mod frame;
 mod health;
+mod rows;
 mod sender;
 mod viewer;
 
-use cloud::Cloud;
+pub(crate) use cloud::Cloud;
+pub(crate) use end::end_shares;
+pub(crate) use rows::project_rows;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
