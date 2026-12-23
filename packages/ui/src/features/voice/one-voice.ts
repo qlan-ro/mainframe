@@ -1,0 +1,35 @@
+import type { VoiceEngine } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
+import { beforeReading, stopReading, useReadAloud } from './read-aloud';
+
+type Engine = Pick<VoiceEngine, 'getSnapshot' | 'subscribe' | 'interrupt' | 'setMuted' | 'cancelRecording'>;
+
+/**
+ * Keeps a voice session and Read aloud from sounding, or listening, at once. Reading quiets the session and
+ * turns its microphone off, which would hear it. The session speaking up or listening again stops the reading.
+ */
+export function keepOneVoice(engine: Engine): void {
+  let mutedHere = false;
+  const busy = () => {
+    const { phase, microphoneOn } = engine.getSnapshot();
+    return phase === 'speaking' || microphoneOn;
+  };
+  let wasBusy = busy();
+  engine.subscribe(() => {
+    const isBusy = busy();
+    if (isBusy && !wasBusy) stopReading();
+    wasBusy = isBusy;
+  });
+  beforeReading(async () => {
+    const { mode, microphoneOn } = engine.getSnapshot();
+    engine.interrupt();
+    if (!microphoneOn) return;
+    if (mode === 'exact') return engine.cancelRecording();
+    mutedHere = true;
+    engine.setMuted(true);
+  });
+  useReadAloud.subscribe(({ reading }) => {
+    if (reading || !mutedHere) return;
+    mutedHere = false;
+    engine.setMuted(false);
+  });
+}

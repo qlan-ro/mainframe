@@ -81,6 +81,29 @@ it('copies the whole answer of a finished turn, without its steps, and the viewe
   expect(writeText.mock.calls).toEqual([['First 🛠️ half.\n\nSecond half é.'], ['Hi there']]);
 });
 
+it('reads the whole answer aloud, stops, and offers it on the agent’s reply only', async () => {
+  const spoken: string[] = [];
+  const cancel = vi.fn();
+  vi.stubGlobal('SpeechSynthesisUtterance', function (this: { text: string }, words: string) {
+    this.text = words;
+  });
+  vi.stubGlobal('speechSynthesis', {
+    speak: (one: { text: string }) => spoken.push(one.text),
+    cancel,
+    getVoices: () => [],
+  });
+  show([
+    prompt('Go', 'u1'),
+    assistant([bash('a', 'ls'), text('All **done**.')], 'a1', { stamps: stamps('u1', ['work', 'answer']) }),
+  ]);
+  await act(async () => screen.getByTestId('chat-message-read').click());
+  expect(spoken).toEqual(['All done.']);
+  await act(async () => screen.getByTestId('chat-message-read-stop').click());
+  expect(cancel).toHaveBeenCalled();
+  expect(screen.getAllByTestId('chat-message-read')).toHaveLength(1);
+  vi.unstubAllGlobals();
+});
+
 it('forks at the end of a turn, though it ends with a tool message, or before the message after all of it', () => {
   const view = show(ended);
   const forkTurn = () => footerOf('a1').getByTestId('chat-assistant-message-fork').click();
