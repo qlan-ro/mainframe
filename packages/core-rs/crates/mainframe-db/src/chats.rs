@@ -203,6 +203,7 @@ impl ChatsRepository {
             )?,
             None => chat_segments::ensure_seeded(&tx, &id)?,
         }
+        crate::idle_compaction::inherit(&tx, insert.parent_chat_id, &id)?;
         let chat = self.get_inserted(&id)?;
         tx.commit()?;
         Ok(chat)

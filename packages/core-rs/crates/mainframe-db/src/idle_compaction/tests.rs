@@ -1,5 +1,6 @@
 use super::*;
-use crate::DatabaseManager;
+use crate::{DatabaseManager, ForkInsert, PendingFork};
+use mainframe_types::adapter::ForkSource;
 use mainframe_types::compaction::CompactionOrigin;
 
 fn request() -> NativeCompactionRequest {
@@ -79,6 +80,71 @@ fn provenance_requires_matching_claim_and_deduplicates() {
     assert!(record(db.connection(), "c", &metadata).unwrap());
     assert!(!record(db.connection(), "c", &metadata).unwrap());
     assert_eq!(provenance(db.connection(), "c").unwrap(), vec![metadata]);
+}
+
+fn fork(db: &DatabaseManager, parent: &str) -> String {
+    let pending = PendingFork {
+        fork_source: ForkSource {
+            source_session_id: "session".into(),
+            resume_path: None,
+            last_turn_id: None,
+        },
+        snapshot_dir: "/tmp/fork".into(),
+        provisional_title: "Fork".into(),
+    };
+    let insert = ForkInsert {
+        parent_chat_id: parent,
+        project_id: "p",
+        adapter_id: "claude",
+        model: None,
+        permission_mode: None,
+        plan_mode: false,
+        effort: None,
+        fast: None,
+        ultracode: None,
+        adaptive_thinking: None,
+        worktree_path: None,
+        branch_name: None,
+        base_branch: None,
+        title: None,
+        pending_fork: &pending,
+        segments: None,
+    };
+    db.chats.create_fork(&insert).unwrap().id
+}
+
+#[test]
+fn forks_keep_the_records_of_the_compactions_in_their_copied_transcript() {
+    let db = DatabaseManager::open(std::path::Path::new(":memory:")).unwrap();
+    seed(db.connection());
+    let request = request();
+    let metadata = request.metadata(Some("boundary"));
+    begin(db.connection(), "c", "run-1").unwrap();
+    complete(db.connection(), "c", "run-1", Some(42)).unwrap();
+    assert!(claim(db.connection(), "c", "run-1", &request).unwrap());
+    assert!(record(db.connection(), "c", &metadata).unwrap());
+
+    let child = fork(&db, "c");
+    let grandchild = fork(&db, &child);
+    assert_eq!(commands(db.connection(), "c").unwrap(), [request]);
+    assert_eq!(provenance(db.connection(), "c").unwrap(), [metadata]);
+    db.connection()
+        .execute("DELETE FROM chats WHERE id='c'", [])
+        .unwrap();
+
+    for id in [&child, &grandchild] {
+        let commands = commands(db.connection(), id).unwrap();
+        assert_eq!(commands.len(), 1);
+        assert_eq!(commands[0].command_uuid, "command");
+        let provenance = provenance(db.connection(), id).unwrap();
+        assert_eq!(provenance.len(), 1);
+        assert_eq!(provenance[0].vendor_id.as_deref(), Some("boundary"));
+        assert_eq!(provenance[0].request_id, commands[0].id);
+        assert!(
+            markers(db.connection(), id).unwrap().is_empty(),
+            "a boundary the fork's transcript lacks must not be added to it"
+        );
+    }
 }
 
 #[test]
