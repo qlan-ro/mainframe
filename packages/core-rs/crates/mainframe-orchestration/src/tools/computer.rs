@@ -79,7 +79,7 @@ pub(super) fn release_definition() -> ToolDef {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct NoInput {}
+struct NoInput {}
 
 impl Validate for NoInput {
     fn validate(&self) -> Result<(), ToolError> {

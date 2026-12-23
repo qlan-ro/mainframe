@@ -145,18 +145,19 @@ async fn neither_the_screen_nor_typed_text_is_kept_or_passed_on() {
     let asked = daemon.tool(token.expose(), "computer_request_app", app);
     assert_eq!(asked.await["structuredContent"]["state"], "active");
     let look = daemon
-        .tool(token.expose(), "computer_observe", json!({}))
+        .tool(token.expose(), "computer_observe", json!({ "image": true }))
         .await;
     assert_eq!(look["content"][1]["data"], image_base64());
     let text = look["content"][0]["text"].as_str().unwrap();
     let observation = text.split_once("observationId: ").unwrap().1;
     let args = json!({ "observationId": observation.lines().next(), "actions": [
         { "kind": "setText", "element": "e2", "text": TYPED },
-        { "kind": "press", "target": { "element": "e1" } },
-    ] });
+        { "kind": "press", "element": "e1" },
+    ], "image": true });
     let acted = daemon
         .tool(token.expose(), "computer_act", args.clone())
         .await;
+    assert_eq!(acted["content"][1]["data"], image_base64());
     let invalid = json!({ "observationId": "o1", "actions": [{ "kind": TYPED }] });
     daemon.tool(token.expose(), "computer_act", invalid).await;
 

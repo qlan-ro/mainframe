@@ -157,7 +157,7 @@ async fn plan_mode_is_refused_in_words_and_a_mode_without_approvals_still_asks()
     c.approve("seeAndControl").await;
     let look = c.look().await;
     c.port.update("chat", |chat| chat.plan_mode = true);
-    let action = json!({ "kind": "press", "target": { "element": "e1" } });
+    let action = json!({ "kind": "press", "element": "e1" });
     let act = json!({ "observationId": look, "actions": [action] });
     for (tool, args) in [
         ("computer_observe", json!({})),
