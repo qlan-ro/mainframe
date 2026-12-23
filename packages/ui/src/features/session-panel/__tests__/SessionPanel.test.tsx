@@ -37,15 +37,17 @@ import { SessionPanel } from '../SessionPanel';
 import { SessionPanelToggle } from '../SessionPanelToggle';
 import { useSessionPanelState } from '../use-session-panel-state';
 
-/** The chat column, or what stands in its place while the app starts. */
+/** The chat column under its header, or what stands in its place while the app starts. */
 function Column({ starting = false }: { starting?: boolean }) {
   const state = useSessionPanelState('main');
   if (starting) return null;
   return (
-    <div ref={state.hostRef} data-testid="column" data-chat-column>
+    <div data-surface="chat">
       <SessionPanelToggle columnId="main" testId="toggle" tourAnchor />
-      <SessionPanel state={state} />
-      <div data-testid="composer" data-chat-footer />
+      <div ref={state.hostRef} data-testid="column" data-chat-column>
+        <SessionPanel state={state} />
+        <div data-testid="composer" data-chat-footer />
+      </div>
     </div>
   );
 }
