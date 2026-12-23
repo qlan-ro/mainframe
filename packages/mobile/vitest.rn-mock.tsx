@@ -193,6 +193,7 @@ type FlatListProps = BaseProps & {
   keyExtractor?: (item: unknown, index: number) => string;
   ListHeaderComponent?: React.ReactNode;
   ListFooterComponent?: React.ReactNode;
+  ListEmptyComponent?: React.ReactNode;
   ref?: React.Ref<unknown>;
 };
 
@@ -210,6 +211,7 @@ function FlatListImpl(props: FlatListProps) {
   return (
     <div data-testid={testID}>
       {ListHeaderComponent}
+      {data.length === 0 && props.ListEmptyComponent}
       {data.map((item, index) => (
         <div key={keyExtractor ? keyExtractor(item, index) : index}>{renderItem?.({ item, index })}</div>
       ))}

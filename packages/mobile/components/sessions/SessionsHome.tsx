@@ -6,11 +6,11 @@ import { useUniwind } from 'uniwind';
 import { Search, Plus, PlayCircle, Archive, FileText } from 'lucide-react-native';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 import { NavBar } from '../ui/nav-bar';
-import { Spin } from '../ui/spin';
 import { Menu } from '../ui/menu';
 import type { SessionRowVM } from '../SessionRow';
 import { FilterPills } from '../FilterPills';
 import { DaemonSelectorCard } from '../daemon/DaemonSelectorCard';
+import { SessionsEmpty } from './SessionsEmpty';
 import { SessionListRow } from './SessionListRow';
 import { SessionListControls, type SessionListControlProps } from './SessionListControls';
 import type { MobileSessionGroup } from '../../lib/session-list';
@@ -26,6 +26,9 @@ export interface SessionsHomeProps {
   search: string;
   onSearchChange: (value: string) => void;
   loading?: boolean;
+  failed?: boolean;
+  filtered?: boolean;
+  onClearFilters?: () => void;
   refreshing: boolean;
   onRefresh: () => void;
   onOlder?: (() => void) | undefined;
@@ -36,6 +39,7 @@ export interface SessionsHomeProps {
   onRename?: (id: string) => void;
   onOpenDaemonSheet?: () => void;
   canCreate: boolean;
+  paired?: boolean;
   testID?: string;
 }
 
@@ -64,6 +68,9 @@ export function SessionsHome({
   search,
   onSearchChange,
   loading,
+  failed,
+  filtered,
+  onClearFilters,
   refreshing,
   onRefresh,
   onOlder,
@@ -74,12 +81,18 @@ export function SessionsHome({
   onRename,
   onOpenDaemonSheet,
   canCreate,
+  paired = true,
   testID = 'sessions-home',
 }: SessionsHomeProps) {
   const insets = useSafeAreaInsets();
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const [searchOpen, setSearchOpen] = useState(false);
+  const toggleSearch = () => {
+    // A closed box that still searched would hide sessions with nothing to say why.
+    if (searchOpen) onSearchChange('');
+    setSearchOpen(!searchOpen);
+  };
   const [menu, setMenu] = useState<{ id: string; pageY: number; temporary?: boolean } | null>(null);
   const openMenu = useCallback(
     (id: string, pageY: number, temporary?: boolean) => setMenu({ id, pageY, temporary }),
@@ -121,7 +134,10 @@ export function SessionsHome({
       >
         <Pressable
           testID={`${testID}-search-btn`}
-          onPress={() => setSearchOpen((v) => !v)}
+          accessibilityRole="button"
+          accessibilityLabel={searchOpen ? 'Close search' : 'Search sessions'}
+          accessibilityState={{ expanded: searchOpen }}
+          onPress={toggleSearch}
           hitSlop={7}
           style={{
             width: CHROME_BTN,
@@ -137,6 +153,8 @@ export function SessionsHome({
         {canCreate ? (
           <Pressable
             testID={`${testID}-new-btn`}
+            accessibilityRole="button"
+            accessibilityLabel="New session"
             onPress={onNewSession}
             hitSlop={7}
             style={{ width: CHROME_BTN, height: CHROME_BTN, borderRadius: CHROME_BTN / 2, backgroundColor: t.accent }}
@@ -163,7 +181,11 @@ export function SessionsHome({
               autoFocus
               className="flex-1 text-mv-text"
               style={{ fontSize: 16, paddingVertical: 9 }}
-              placeholder="Search sessions..."
+              accessibilityLabel="Search sessions"
+              autoCorrect={false}
+              returnKeyType="search"
+              clearButtonMode="while-editing"
+              placeholder="Search sessions…"
               placeholderTextColor={t.text3}
               value={search}
               onChangeText={onSearchChange}
@@ -184,6 +206,8 @@ export function SessionsHome({
         data={rows}
         keyExtractor={rowKey}
         renderItem={renderRow}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingTop: 12, paddingBottom: MV_TAB_BAR_CLEARANCE }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={t.accent} />}
         ListFooterComponent={
@@ -193,25 +217,17 @@ export function SessionsHome({
               disabled={refreshing}
               testID="sessions-load-more"
               onPress={onOlder}
-              className="items-center py-4"
+              className="min-h-11 items-center py-4"
             >
-              <Text className="text-mv-16 text-mv-text">Load older sessions</Text>
+              <Text className="text-mv-16 text-mv-text">{refreshing ? 'Loading…' : 'Load older sessions'}</Text>
             </Pressable>
           ) : undefined
         }
         ListEmptyComponent={
-          loading ? (
-            <View testID={`${testID}-loading`} className="items-center justify-center" style={{ paddingTop: 96 }}>
-              <Spin size={22} testID={`${testID}-loading-spinner`} />
-            </View>
-          ) : (
-            <View testID={`${testID}-empty`} className="items-center justify-center" style={{ paddingTop: 96, gap: 6 }}>
-              <Text className="text-mv-16 font-semibold text-mv-text">No sessions yet</Text>
-              <Text className="text-mv-14 text-mv-text-3">
-                {canCreate ? 'Tap + to start one.' : 'Add a project to get started.'}
-              </Text>
-            </View>
-          )
+          <SessionsEmpty
+            {...{ loading, failed, filtered, canCreate, paired, onClearFilters, testID }}
+            onRetry={onRefresh}
+          />
         }
       />
 
@@ -233,7 +249,7 @@ export function SessionsHome({
               ]
             : []),
           {
-            label: 'Open in Sandbox',
+            label: 'Open in sandbox',
             icon: <PlayCircle size={18} color={t.text3} />,
             onPress: () => {
               if (menu) onOpenSandbox(menu.id);

@@ -1,5 +1,6 @@
 import { daemonClient } from './daemon-client';
 import { refreshChatWindow } from './chat-window';
+import { removePairedServer } from './auth';
 import { getProjects, getAdapters, getProviderSettings } from './api';
 import { activeServer, isDisconnected, useServersStore } from '../store/servers';
 import { workerIdentity } from './worker-projects';
@@ -9,6 +10,8 @@ import { useAdaptersStore } from '../store/adapters';
 import { useProviderSettingsStore } from '../store/provider-settings';
 import { loadProviderInfo, resetProviderInfo } from './provider-info';
 
+const listFailed = () => useChatsStore.setState((s) => ({ chatsLoaded: true, chatsFailed: s.chats.length === 0 }));
+
 /** Load projects, chats, and adapters for the active server. A chat's open gate shows through `displayStatus`. */
 export function loadInitialData(): void {
   if (isDisconnected(useServersStore.getState().activeId)) {
@@ -16,6 +19,8 @@ export function loadInitialData(): void {
     return;
   }
   const server = activeServer();
+  // Tried again after a failure: loading, no longer failed.
+  if (useChatsStore.getState().chatsFailed) useChatsStore.setState({ chatsLoaded: false, chatsFailed: false });
   // A push names its worker by the id this keeps.
   if (server)
     workerIdentity(server, new AbortController().signal).catch((err) =>
@@ -28,8 +33,9 @@ export function loadInitialData(): void {
       return refreshChatWindow();
     })
     .catch((err) => {
-      useChatsStore.setState({ chatsLoaded: true });
       console.warn('[loadInitialData] projects/chats failed:', err);
+      // A worker switched away from says nothing about the one in use now.
+      if (activeServer()?.id === server?.id) listFailed();
     });
 
   getAdapters()
@@ -43,6 +49,16 @@ export function loadInitialData(): void {
   loadProviderInfo();
 }
 
+/** Hangs up and drops everything the worker in use had listed. */
+function leaveServer() {
+  daemonClient.disconnect();
+  useChatsStore.setState(emptyChatsState());
+  useProjectsStore.setState({ projects: [] });
+  useAdaptersStore.setState({ adapters: [] });
+  useProviderSettingsStore.setState({ settings: {} });
+  resetProviderInfo();
+}
+
 /** Switch the connected server: teardown, clear stores, reconnect, refetch. Picking a disconnected one connects it. */
 export async function switchServer(id: string): Promise<void> {
   const store = useServersStore.getState();
@@ -53,23 +69,34 @@ export async function switchServer(id: string): Promise<void> {
   store.setActive(id);
   store.setStatus(id, 'connecting');
 
-  daemonClient.disconnect();
-
-  useChatsStore.setState(emptyChatsState());
-  useProjectsStore.setState({ projects: [] });
-  useAdaptersStore.setState({ adapters: [] });
-  useProviderSettingsStore.setState({ settings: {} });
-  resetProviderInfo();
+  leaveServer();
 
   try {
     await daemonClient.connectTo({ id: target.id, host: target.host });
   } catch (error) {
     if (useServersStore.getState().activeId === id) {
-      useChatsStore.setState({ chatsLoaded: true });
+      listFailed();
     }
     throw error;
   }
   loadInitialData();
+}
+
+/**
+ * Unpairs a worker. When it was the one in use, its sessions go with it and the next connected worker takes over.
+ * Resolves false when no worker is left.
+ */
+export async function removeWorker(id: string): Promise<boolean> {
+  const active = useServersStore.getState().activeId === id;
+  if (active) leaveServer();
+  await removePairedServer(id);
+  const { servers, disconnected } = useServersStore.getState();
+  const next = servers.find((server) => !disconnected.includes(server.id)) ?? servers[0];
+  if (active && next) {
+    if (disconnected.includes(next.id)) useServersStore.getState().setActive(next.id);
+    else await switchServer(next.id).catch(() => {});
+  } else if (active) useChatsStore.setState({ chatsLoaded: true });
+  return servers.length > 0;
 }
 
 /** Stops using a worker on this phone without unpairing it. */
