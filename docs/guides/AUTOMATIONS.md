@@ -119,9 +119,9 @@ it deep-links back to the chat. A bare POST carries no identity and cannot,
 which makes the existing path strictly better wherever it applies.
 
 Like the webhook route, a loopback caller reaches this with no token
-(`middleware/auth.rs` — loopback is never rejected); unlike the webhook
-route, it needs no path exemption because it isn't auth-exempt for anyone
-else. `title` is required and rejected if empty; `body` and `links` are
+(`middleware/auth.rs`); unlike the webhook route, it needs no path exemption
+because it isn't auth-exempt for anyone else. The request must send
+`Content-Type: application/json`. `title` is required and rejected if empty; `body` and `links` are
 optional.
 
 ## Webhooks

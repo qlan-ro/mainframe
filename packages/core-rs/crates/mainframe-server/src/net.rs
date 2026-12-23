@@ -1,11 +1,12 @@
 //! Loopback classification + trust-proxy client-IP derivation, shared by the
-//! HTTP auth middleware (`middleware/auth.rs`) and the WS upgrade
-//! (`websocket.rs`). Both follow the same trust-loopback-proxies rule; the WS
-//! upgrade does not use a first-hop rule, which a forged header could spoof.
+//! middleware (`middleware/source.rs`, `middleware/auth.rs`), the external MCP
+//! endpoint and the WS upgrade (`websocket.rs`). All follow the same
+//! trust-loopback-proxies rule.
 
 use std::net::SocketAddr;
 
 use axum::http::HeaderMap;
+use axum::http::header::HOST;
 
 pub(crate) fn is_loopback_request(peer: SocketAddr, headers: &HeaderMap) -> bool {
     let ip = peer.ip().to_string();
@@ -17,11 +18,24 @@ pub(crate) fn is_loopback_request(peer: SocketAddr, headers: &HeaderMap) -> bool
         })
 }
 
+/// True when `Host` names this machine.
+pub(crate) fn has_local_host(headers: &HeaderMap) -> bool {
+    let host = headers.get(HOST).and_then(|value| value.to_str().ok());
+    host.is_some_and(|host| {
+        LOCAL_HOSTS.iter().any(|name| {
+            host.strip_prefix(name)
+                .is_some_and(|port| port.is_empty() || port.starts_with(':'))
+        })
+    })
+}
+
+const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
+
 /// The loopback peers trusted as proxies (note the IPv4-mapped IPv6 form).
 pub const LOCALHOST_IPS: [&str; 3] = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
 
 /// True when `ip` is one of the trusted loopback addresses.
-pub(crate) fn is_localhost(ip: &str) -> bool {
+fn is_localhost(ip: &str) -> bool {
     LOCALHOST_IPS.contains(&ip)
 }
 

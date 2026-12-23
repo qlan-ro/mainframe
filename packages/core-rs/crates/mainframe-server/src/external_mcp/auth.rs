@@ -16,20 +16,11 @@ pub fn local_request(peer: SocketAddr, headers: &HeaderMap, browser: bool) -> bo
     {
         return false;
     }
-    let host = headers.get("host").and_then(|v| v.to_str().ok());
-    let host_ok = host.is_some_and(|h| {
-        h == "localhost"
-            || h.starts_with("localhost:")
-            || h == "127.0.0.1"
-            || h.starts_with("127.0.0.1:")
-            || h == "[::1]"
-            || h.starts_with("[::1]:")
-    });
     let origin_ok = match headers.get("origin") {
         None => true,
         Some(origin) => browser && crate::cors_origin::is_allowed_origin(origin.to_str().ok()),
     };
-    host_ok && origin_ok
+    crate::net::has_local_host(headers) && origin_ok
 }
 
 pub fn token_hash(token: &str) -> [u8; 32] {

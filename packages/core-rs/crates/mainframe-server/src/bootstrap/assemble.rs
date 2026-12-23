@@ -174,6 +174,7 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
     let input = &bound.input;
     let lsp = LspRegistry::new().with_resolved_path(input.resolved_path.clone());
     AppCtx::builder(bound.db.clone(), input.paths.data_dir.clone())
+        .config_dir(input.paths.config_dir.clone())
         .git(GitFactory)
         .services(r.services.clone())
         .broadcast(r.broadcast.clone())

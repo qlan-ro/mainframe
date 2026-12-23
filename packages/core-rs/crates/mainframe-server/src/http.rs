@@ -25,6 +25,8 @@ use crate::ctx::AppCtx;
 use crate::lsp_websocket::lsp_ws_handler;
 use crate::middleware::auth::auth_middleware;
 use crate::middleware::compression::compression_layer;
+use crate::middleware::json_body::require_json_body;
+use crate::middleware::source::check_source;
 use crate::routes;
 use crate::websocket::ws_handler;
 
@@ -33,8 +35,9 @@ use crate::websocket::ws_handler;
 pub const BODY_LIMIT_BYTES: usize = 30 * 1024 * 1024;
 
 /// Builds the axum app: the HTTP routes (health + the route modules) sit behind
-/// the auth middleware; the WS upgrade at `/` authenticates itself; CORS and the
-/// body limit wrap everything.
+/// the source check, the auth middleware and the JSON body check. The WS upgrades
+/// share the source check and authenticate themselves. CORS and the body limit
+/// wrap everything.
 pub fn build_app(ctx: Arc<AppCtx>) -> Router {
     let mut http = http_routes().merge(routes::artifact_preview::router());
 
@@ -50,6 +53,7 @@ pub fn build_app(ctx: Arc<AppCtx>) -> Router {
         // Explicit 404 fallback so the auth layer also covers unmatched paths: a
         // non-loopback caller without a token gets 401 (not 404) on any path.
         .fallback(not_found)
+        .layer(from_fn(require_json_body))
         .layer(from_fn_with_state(Arc::clone(&ctx), auth_middleware))
         // Outermost layer of the HTTP router only: the WS upgrades merged below
         // must never pass through the compressor.
@@ -57,15 +61,8 @@ pub fn build_app(ctx: Arc<AppCtx>) -> Router {
 
     Router::new()
         .merge(http)
-        // WS upgrade — authenticates via the token query param (never the auth
-        // layer, which reads the Authorization header).
-        .route("/", any(ws_handler))
-        // LSP WS upgrade (`/lsp/:projectId/:language`) — self-authenticates like
-        // the generic WS route, then proxies to the spawned language server.
-        .route("/lsp/{project_id}/{language}", any(lsp_ws_handler))
-        // ACP v2 chat-facade WS upgrade — self-authenticates like
-        // the routes above; `{profile}` must name a registered adapter.
-        .route("/acp/{profile}", any(acp_ws_handler))
+        .merge(socket_routes())
+        .layer(from_fn_with_state(Arc::clone(&ctx), check_source))
         // Orchestration MCP endpoint — authenticates itself with per-spawn
         // bearer tokens; outside the auth layer (its loopback bypass would
         // admit any local process) and outside the compressor.
@@ -80,6 +77,17 @@ pub fn build_app(ctx: Arc<AppCtx>) -> Router {
         // CORS is the outermost layer so `OPTIONS` is answered (204) before auth.
         .layer(from_fn(cors_middleware))
         .with_state(ctx)
+}
+
+/// The WS upgrades. Each reads its token from the query, never from the
+/// `Authorization` header that the auth layer checks.
+fn socket_routes() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .route("/", any(ws_handler))
+        // Proxies to the spawned language server.
+        .route("/lsp/{project_id}/{language}", any(lsp_ws_handler))
+        // ACP v2 chat facade; `{profile}` must name a registered adapter.
+        .route("/acp/{profile}", any(acp_ws_handler))
 }
 
 /// Terminal 404 for any unmatched path. It runs after auth, so a non-loopback
@@ -198,7 +206,6 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::automation_webhook::router())
         // Standalone notifications for work launched outside a chat/run (e.g.
         // an ask_agent-spawned CLI session). Behind auth like everything
-        // above, but loopback callers reach it with no token regardless
-        // (middleware/auth.rs — loopback is never rejected).
+        // above, but loopback callers reach it with no token (middleware/auth.rs).
         .merge(routes::notifications::router())
 }

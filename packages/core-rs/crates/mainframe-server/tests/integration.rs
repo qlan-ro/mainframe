@@ -147,6 +147,8 @@ mod routes_commands;
 mod routes_device;
 #[path = "routes_files.rs"]
 mod routes_files;
+#[path = "routes_files_external.rs"]
+mod routes_files_external;
 #[path = "routes_git.rs"]
 mod routes_git;
 #[path = "routes_git_chat.rs"]
@@ -159,6 +161,8 @@ mod routes_git_remotes;
 mod routes_git_write;
 #[path = "routes_projects.rs"]
 mod routes_projects;
+#[path = "routes_request_source.rs"]
+mod routes_request_source;
 #[path = "routes_search.rs"]
 mod routes_search;
 #[path = "routes_settings.rs"]
@@ -222,3 +226,5 @@ mod worktree_delete_order;
 mod worktree_teardown_shared_port_tunnel;
 #[path = "ws_integration.rs"]
 mod ws_integration;
+#[path = "ws_request_source.rs"]
+mod ws_request_source;

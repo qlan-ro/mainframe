@@ -20,7 +20,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use crate::ctx::AppCtx;
 use crate::net::is_loopback_request;
 use crate::respond::{ApiError, fail, ok};
-use crate::routes::files::is_html;
+use crate::routes::files::{in_data_folder, is_html};
 
 mod assets;
 mod css;
@@ -151,6 +151,19 @@ impl Request {
     }
 }
 
+fn open(
+    ctx: &AppCtx,
+    request: &Request,
+    scope: Option<mainframe_services::workspace::ScopePath>,
+) -> Result<(paths::Target, std::fs::File), ApiError> {
+    let (target, file) = paths::Target::open(request, scope)?;
+    let external = target.access == paths::Access::External;
+    if external && in_data_folder(&ctx.core, &target.path) {
+        return Err(paths::denied());
+    }
+    Ok((target, file))
+}
+
 async fn select(
     State(ctx): State<Arc<AppCtx>>,
     Extension(service): Extension<Arc<Service>>,
@@ -160,7 +173,7 @@ async fn select(
     let Json(Object(request)) = body.map_err(|_| invalid())?;
     let scope = request.scope(&ctx).await?;
     tokio::task::spawn_blocking(move || {
-        let (target, file) = paths::Target::open(&request, scope)?;
+        let (target, file) = open(&ctx, &request, scope)?;
         let mut result = json!({"absolutePath":target.path, "access":target.access});
         match request.purpose {
             Purpose::Source => result["content"] = json!(target.read(file)?),
@@ -190,7 +203,7 @@ async fn redeem(
     let permit = service.build_permit().await?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let (target, file) = paths::Target::open(&request, scope)?;
+        let (target, file) = open(&ctx, &request, scope)?;
         if target != expected {
             return Err(ApiError::Conflict("HTML file or workspace changed".into()));
         }
