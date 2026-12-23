@@ -66,7 +66,7 @@ describe('PreviewPage', () => {
     expect(getByTestId('preview-page-tunnel-error').textContent).not.toContain('https://');
   });
 
-  it('fires retry when the Retry Now button is pressed', () => {
+  it('fires retry when the Retry now button is pressed', () => {
     useSandboxStore.getState().setProcessStatus('p1', 'web', 'running');
     useSandboxStore.getState().setTunnelUrl('p1', 'web', 'https://foo-bar.tunnel.dev');
     const { getByTestId } = render(<PreviewPage projectId="p1" configName="web" />);

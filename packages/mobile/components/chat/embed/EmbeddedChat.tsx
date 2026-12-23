@@ -27,7 +27,7 @@ const failureMessages = {
   assets: 'The bundled transcript could not be prepared.',
   document: 'The transcript page could not load.',
   'startup-timeout': 'The transcript page took too long to start.',
-  'connection-settings': 'Check your paired server in Settings.',
+  'connection-settings': 'Check your paired worker in Settings.',
   'archive-outdated': 'Rebuild the transcript archive with pnpm prepare:embed, then rebuild the app.',
   'init-rejected': 'The transcript page rejected the startup request.',
   'init-timeout': 'The transcript page took too long to answer the startup request.',

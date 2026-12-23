@@ -1,4 +1,4 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronLeft } from 'lucide-react-native';
@@ -34,7 +34,16 @@ export function CodeStep({ code, onChangeCode, error, loading, onPair, onBack }:
           </Text>
         </Pressable>
       </View>
-      <View className="-mt-11 flex-1 items-center justify-center px-7">
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          flexGrow: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 28,
+          paddingBottom: 44,
+        }}
+      >
         <BrandMark />
         <Text
           className="mb-[18px] max-w-[260px] text-center text-mv-15 leading-[21px]"
@@ -44,16 +53,27 @@ export function CodeStep({ code, onChangeCode, error, loading, onPair, onBack }:
         </Text>
         <PairCodeInput value={code} onChange={onChangeCode} onComplete={onPair} />
         {error ? (
-          <Text testID="welcome-code-error" className="mt-3 text-center text-mv-13" style={{ color: MV_LIGHT.red }}>
+          <Text
+            testID="welcome-code-error"
+            accessibilityRole="alert"
+            className="mt-3 text-center text-mv-13"
+            style={{ color: MV_LIGHT.red }}
+          >
             {error}
           </Text>
         ) : null}
         <View className="mt-6 w-full">
-          <Btn testID="welcome-pair-button" kind="primary" onPress={onPair} disabled={loading}>
+          <Btn
+            testID="welcome-pair-button"
+            kind="primary"
+            accessibilityLabel="Pair"
+            onPress={onPair}
+            disabled={loading}
+          >
             {loading ? <Spin testID="welcome-pair-spin" color={MV_LIGHT.onAccent} size={18} /> : 'Pair'}
           </Btn>
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
