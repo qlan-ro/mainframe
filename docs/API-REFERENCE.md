@@ -760,8 +760,8 @@ the helper approves.
 |---|---|
 | `computer_status` | The chat's state, with the permissions the helper has now |
 | `computer_request_app` | Asks the person for one app, by bundle ID or path, `seeOnly` or `seeAndControl`. Waits up to 45 seconds; the same call again waits on, or gets the answer that came in between. Never for [blocked apps](guides/computer-use-protocol.md#blocked-apps) |
-| `computer_observe` | The window as an image, and its elements as text marked as untrusted |
-| `computer_act` | 1 to 5 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown`. One that was sent and then interrupted is `unknown` |
+| `computer_observe` | The window's elements as text marked as untrusted, with an image when `image` is true or the list isn't enough |
+| `computer_act` | 1 to 20 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown`, and what changed in the window. One that was sent and then interrupted is `unknown` |
 | `computer_release` | Gives the app back |
 
 They are listed while `computerUse.enabled` is on and this is a person's own Mac, also

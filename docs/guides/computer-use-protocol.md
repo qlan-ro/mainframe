@@ -44,7 +44,7 @@ Any other app may be asked for, Finder and browsers included. For a browser, whi
 
 ### Frames
 
-A frame is a 4-byte big-endian length and that many bytes of UTF-8 JSON, one message each. From the daemon at most 64 KiB, from the helper at most 4 MiB. A longer or unreadable frame ends the connection. Every message has a `type`.
+A frame is a 4-byte big-endian length and that many bytes of UTF-8 JSON, one message each. From the daemon at most 256 KiB, from the helper at most 4 MiB. A longer or unreadable frame ends the connection. Every message has a `type`.
 
 New types, fields and enum values may appear without a new `protocol` number, so neither side may end the connection over one:
 
@@ -91,7 +91,7 @@ Any request may be answered with `failed` instead of its own reply. It means the
 { "type": "failed", "id": 3, "reason": "noWindow" }
 ```
 
-The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action plus 2 for `act`, and 5 minutes and 10 seconds for `requestApp`.
+The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action but no more than 30 altogether, plus 5 for the view and the way back, for `act`, and 5 minutes and 10 seconds for `requestApp`.
 
 ### status
 
@@ -169,13 +169,14 @@ Both requests are answered with `alwaysAllowed` and the list as it is then. Revo
 ### observe
 
 ```json
-{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0" }
+{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0", "image": true }
 { "type": "observed", "id": 3, "observation": {
   "observationId": "o_5", "truncated": false,
   "image": { "mimeType": "image/png", "width": 1280, "height": 800, "data": "<base64>" },
   "elements": [
     { "id": "e1", "role": "button", "label": "Save", "frame": [1180, 740, 80, 28], "enabled": true },
-    { "id": "e2", "role": "textField", "label": "Title", "value": "Draft", "frame": [20, 60, 400, 24], "enabled": true }
+    { "id": "e2", "role": "textField", "label": "Title", "value": "Draft", "frame": [20, 60, 400, 24], "enabled": true,
+      "focused": true }
   ] } }
 ```
 
@@ -188,11 +189,14 @@ Both requests are answered with `alwaysAllowed` and the list as it is then. Revo
 
 **The answer**
 
-- The image is PNG or JPEG, at most 1568 pixels on its longer edge and 2 MiB as base64.
+- The list of elements comes first, because it is quick to take and to read. An image comes when the request says `"image": true`, and by itself when the list can't carry the window: nothing to operate in it, or a large part that doesn't say what it shows, such as a canvas.
+- The image is PNG or JPEG, one pixel per point, at most 1280 pixels on its longer edge and 2 MiB as base64.
 - At most 300 elements, `truncated: true` when there are more. Label and value are cut to 200 characters. IDs and roles match the pattern of `grantId` and IDs are unique within one observation.
+- **An element keeps its ID** from look to look for as long as it is there, and no other element gets it during the grant.
+- `focused` and `selected` are there only when true. Texts that repeat the name of the control beside or around them are left out.
 - Never send the value of a secure text field.
 - Roles are camelCase: `button`, `checkBox`, `link`, `menuButton`, `menuItem`, `popUpButton`, `radioButton`, `tab`, `textField`, `row` and so on. For the first eight the transcript shows the label ("Pressed Save"), so use them only where the label is the app's own wording and not something a person typed.
-- All coordinates are pixels of this image, from its top left corner. `frame` is x, y, width and height, **rounded to integers**. A fraction makes the frame unreadable and ends the connection.
+- All coordinates are pixels of the image, or of the one that would have come, from its top left corner. `frame` is x, y, width and height, **rounded to integers**. A fraction makes the frame unreadable and ends the connection.
 
 An observation that breaks a limit is thrown away.
 
@@ -203,16 +207,27 @@ An observation that breaks a limit is thrown away.
   { "kind": "setText", "element": "e2", "text": "Hello" },
   { "kind": "press", "target": { "element": "e1" } },
   { "kind": "key", "key": "b", "modifiers": ["command"] },
-  { "kind": "scroll", "target": { "element": "e2" }, "dx": 0, "dy": 240 } ] }
+  { "kind": "scroll", "target": { "element": "e2" }, "dx": 0, "dy": 240 } ], "image": false }
 { "type": "acted", "id": 4, "outcomes": [ { "status": "done" }, { "status": "refused", "reason": "elementGone" },
-  { "status": "cancelled" }, { "status": "cancelled" } ] }
+  { "status": "cancelled" }, { "status": "cancelled" } ],
+  "observation": { "observationId": "o_6", "truncated": false, "since": "o_5", "removed": ["e7"], "elements": [
+    { "id": "e2", "role": "textField", "label": "Title", "value": "Hello", "frame": [20, 60, 400, 24], "enabled": true },
+    { "id": "e9", "role": "staticText", "label": "", "value": "Edited", "frame": [20, 90, 60, 16], "enabled": true,
+      "after": "e2" } ] } }
 ```
 
-- 1 to 5 actions, in order, each at most 5 seconds. The first that doesn't end as `done` stops the rest, which end as `cancelled`.
-- Actions refer to the latest observation. Refuse any other with `windowChanged`, and an element that is gone or changed with `elementGone`.
+- 1 to 20 actions, in order, each at most 5 seconds and all together at most 30. The first that doesn't end as `done` stops the rest, which end as `cancelled`.
+- Actions refer to the latest observation, which is the view of the last `act` once there was one. Refuse any other with `windowChanged`, and an element that is gone or changed with `elementGone`.
 - **When the window moved, was resized or was replaced since the look, refuse with `windowChanged`.** Check right before each action. What an action of the same batch did to the window counts too.
 - **Only elements can be a target.** The helper uses the controls an app describes to macOS. It doesn't click at a position, turn the mouse wheel or drag, because an app in the background ignores all three.
-- **`done` means the helper saw the effect.** macOS reports success for actions that did nothing. An action that was posted without a visible effect ends as `unknown` with `nothingChanged`. The focus moving to a pressed button is no effect, and a save counts once the document's file is a new one.
+- **`done` means the helper saw the effect.** It asks the app first, whose own notifications and controls mostly tell within milliseconds, and compares pictures when they don't. macOS reports success for actions that did nothing. An action that was posted without a visible effect ends as `unknown` with `nothingChanged`. The focus moving to a pressed button is no effect, and a save counts once the document's file is a new one.
+
+**The view afterwards**
+
+- `acted` carries the window as it is after the last action, also when one was refused or ended as `unknown`. So the agent needs no `observe` between two calls. `image` in the request asks for a picture with it.
+- The helper takes it once the app has come to rest: nothing heard from it for a moment, and something new to see after a press or a key. It waits at most 3 seconds.
+- **With `since`** the list holds only what is new or different since that observation, always the one the actions referred to, and `removed` what is gone. `after` says which element a new one comes right after, with an empty string for the first of all. It is missing right after another new one. A frame that moved counts as different only next to an image. Without `since` the list is whole, which it is when that is shorter.
+- `noView` with a `reason` stands in its place when the window couldn't be read. After a stop, a takeover or the end of the grant nobody looks, and both are missing. Then the next `act` needs an `observe` first.
 
 **Input**
 
@@ -221,7 +236,7 @@ An observation that breaks a limit is thrown away.
 - `scroll` moves by about that many pixels of the image, at most 2000 per axis: by the scroll bars, or else by bringing the item into view that is nearest to that distance. A positive `dy` shows what is further down, a positive `dx` what is further right, whatever the person's own scroll direction is.
 - `key` is one printable ASCII character or `return`, `tab`, `space`, `escape`, `delete`, `forwardDelete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown` or `help`. `modifiers` are `command`, `shift`, `option` and `control`.
 - A character means itself, not a place on the keyboard. The helper finds its key in the current layout and adds the Shift or Option the layout needs: `A` is Shift and the A key, and so is `a` with `shift`. A character the layout doesn't have is refused with `notAllowed`.
-- Post keys to the app's process, never to the system. Before a key or a text the focus has to rest for 0.2 seconds, and before every character it has to be where it was.
+- Post keys to the app's process, never to the system. Before a key the focus has to have rested for 0.2 seconds, which it mostly has already when the agent took its time. A field that gets a text has to keep the focus for 0.2 seconds in WebKit and shortly after a press, and for 0.04 elsewhere. Before every typed character the focus has to be where it was.
 - **A shortcut that belongs to a menu item** is tried as a key first. If that has no visible effect and the item was switched off, or it is Select All, Undo or Redo, the item is pressed with the app in front for a moment. Any other command may have worked unseen, so it is not repeated. A risky one is tried once.
 - **Risky actions need their own yes.** When the label of what an action presses says that it may send, delete, publish or buy something, the helper refuses it with `needsApproval`, answers the request, and shows a panel that names the button and the app. The person's yes allows that one button once, within a minute. Until they answer, every `act` is refused with `needsApproval`. After a no that button stays `notAllowed` for as long as the grant lasts, and the 30 seconds without a panel apply. The agent has to look and act again; nothing is pressed by itself. It works by the label, so a button without one isn't caught.
 - **Nothing goes into a secure text field**: neither `setText`, nor a `key` while one has the focus, except Tab and Escape. Refuse with `secureField`.
