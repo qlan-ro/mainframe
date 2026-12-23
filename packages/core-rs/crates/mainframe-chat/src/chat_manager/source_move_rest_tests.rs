@@ -25,7 +25,10 @@ async fn a_chat_on_its_way_to_a_teammate_rests_until_the_offer_ends() {
     assert!(sent(&session).is_empty());
     assert!(deps.idle_queue_list("c").unwrap().is_empty());
     assert_eq!(session.inner.kill_count.load(Ordering::SeqCst), 1);
-    assert!(!manager.get_chat("c").unwrap().moved, "it may come back");
+    assert!(
+        manager.get_chat("c").unwrap().moved.is_none(),
+        "it may come back"
+    );
 
     end_hand_over(&deps);
     assert!(manager.refuse_if_read_only("c").is_ok());
