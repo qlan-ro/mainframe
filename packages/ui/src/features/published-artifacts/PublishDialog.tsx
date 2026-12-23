@@ -32,7 +32,7 @@ function InspectBundle({ bundle }: { bundle: CloudPublication['bundle'] }) {
         data-testid="published-inspect-bundle"
         onClick={() => setInspect(!inspect)}
       >
-        {inspect ? 'Hide file preview' : 'Inspect files'}
+        {inspect ? 'Hide preview' : 'Preview files'}
       </Button>
       {inspect && <BundlePreview bundle={bundle} />}
     </>
@@ -43,12 +43,12 @@ function DestinationField({ publication, existing }: { publication: PublicationR
   const { destination, folder, folders, latest, pending, setFolder } = publication;
   if (!destination.value) return <ReadState {...destination} />;
   return existing ? (
-    <p>Destination · {folders?.find(({ id }) => id === latest?.artifact.folderId)?.name ?? 'No folder'}</p>
+    <p>Folder · {folders?.find(({ id }) => id === latest?.artifact.folderId)?.name ?? 'No folder'}</p>
   ) : (
     <label className="flex flex-wrap items-center gap-2">
-      Destination
+      Folder
       <Choice
-        label="Destination"
+        label="Folder"
         testId="published-destination"
         options={folderOptions(folders ?? [])}
         value={folder}
@@ -62,10 +62,10 @@ function DestinationField({ publication, existing }: { publication: PublicationR
 function ReviewBody({ publication, base }: { publication: PublicationReview; base: Props['base'] }) {
   const { action, archived, bundle, conflict, landed, note, pending, published, setNote, unconfirmed } = publication;
   return (
-    <div className="min-h-0 space-y-4 overflow-auto pr-1 text-sm">
+    <div className="-mx-6 min-h-0 space-y-4 overflow-auto px-6 text-sm">
       <InspectBundle bundle={bundle} />
       {pending && !landed && !action.busy && !published && (
-        <p role="status">Publication is unconfirmed. Retry sends the same reviewed bundle and destination.</p>
+        <p role="status">Mainframe can’t tell yet whether this was published. Retry sends the same files again.</p>
       )}
       {unconfirmed && (
         <p role="status">
@@ -104,7 +104,7 @@ function PublishReview(props: Props) {
     : landed
       ? 'Retry link'
       : pending
-        ? 'Retry publication'
+        ? 'Retry'
         : conflict
           ? `Overwrite v${conflict.version.version}`
           : 'Publish';
@@ -120,8 +120,8 @@ function PublishReview(props: Props) {
         className="max-h-[90vh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 sm:max-w-xl"
       >
         <DialogHeader>
-          <DialogTitle>Review publication</DialogTitle>
-          <DialogDescription>Everyone in this project can open the published bundle and its history.</DialogDescription>
+          <DialogTitle>Publish</DialogTitle>
+          <DialogDescription>Everyone in this project can open it, with its earlier versions.</DialogDescription>
         </DialogHeader>
         <ReviewBody publication={publication} base={base} />
         <DialogFooter>

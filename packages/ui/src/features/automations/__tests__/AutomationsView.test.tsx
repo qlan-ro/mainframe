@@ -14,6 +14,8 @@ vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'proj-1', name: 'Mainframe' }] }),
 }));
 
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({}) }));
+
 const render = () => rtlRender(<AutomationsView />, { wrapper: TooltipProvider });
 // The sections are lazy chunks: the default 1 s findBy timeout is too tight in a parallel full-suite run.
 const findSection = (name: string) => screen.findByTestId(`automations-section-${name}`, {}, { timeout: 5000 });

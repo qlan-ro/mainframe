@@ -65,14 +65,14 @@ it('retries the reviewed bundle, folder and request ID after a lost response and
   const onPublished = vi.fn();
   const element = <PublishDialog api={api} scope={scope} draft={draft} onClose={vi.fn()} onPublished={onPublished} />;
   const first = render(element);
-  fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Destination' }), { key: 'Enter' });
+  fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Folder' }), { key: 'Enter' });
   await user.click(await screen.findByRole('option', { name: /^(?!No folder)/ }));
   await user.type(screen.getByTestId('published-note'), 'Ready');
   await user.click(screen.getByRole('button', { name: /^Publish$/ }));
   expect(await screen.findByRole('alert')).toHaveTextContent('Connection lost');
   first.unmount();
   render(element);
-  await user.click(screen.getByRole('button', { name: 'Retry publication' }));
+  await user.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(onPublished).toHaveBeenCalledWith(snapshot(1).version, draft.revision));
   expect(posts).toHaveLength(2);
   expect(posts[0]?.body).toEqual(
@@ -110,7 +110,7 @@ it('stops when the worker draft changes during publication review', async () => 
       }}
     />,
   );
-  await screen.findByLabelText('Destination');
+  await screen.findByLabelText('Folder');
   await user.click(screen.getByTestId('published-submit'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Review the changed draft.');
   expect(posts).toHaveLength(0);

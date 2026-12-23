@@ -41,7 +41,7 @@ export function BundleCompare({ before, after }: { before: CloudArtifactBundle; 
       )}
       {before.entrypoint !== after.entrypoint && (
         <p className="break-all">
-          Entry point changed from {before.entrypoint} to {after.entrypoint}.
+          {after.entrypoint} opens first instead of {before.entrypoint}.
         </p>
       )}
       {change ? (

@@ -135,9 +135,9 @@ it('attaches a review request, a comment and an issue to the version on screen',
   expect(await screen.findByText('This version needs a title', { selector: 'p' })).toBeVisible();
   expect(screen.getByTestId('artifact-view-comments')).toHaveTextContent('1');
 
-  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Issue' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Task' }), { key: 'Enter' });
   await user.click(await screen.findByRole('option', { name: sampleIssue.title }));
-  await user.click(screen.getByRole('button', { name: 'Link issue' }));
+  await user.click(screen.getByRole('button', { name: 'Link task' }));
   expect(await screen.findByText(sampleIssue.title, { selector: 'li' })).toBeVisible();
 
   await user.click(screen.getByRole('button', { name: 'Resolve' }));

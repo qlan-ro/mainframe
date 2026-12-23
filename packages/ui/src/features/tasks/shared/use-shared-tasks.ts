@@ -2,6 +2,7 @@ import type { CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/ap
 import type { TodoStatus } from '@/lib/api/todos';
 import { mfToast } from '@/lib/toast';
 import { formatCloudError } from '../../cloud-team/cloud-errors';
+import type { Account } from '../../cloud/account';
 import { boundProject, refreshCloud, useSharedWork } from '../../cloud/workspace';
 import { issueAssignee } from '../../projects/page/project-tasks';
 import { useSharedLibraries } from '../../projects/page/shared-library';
@@ -11,19 +12,24 @@ import { hasActiveFilters, inProjects, matchesSearch, type TodoFilters } from '.
 export interface SharedTask {
   issue: CloudIssue;
   project: CloudProject;
-  /** The project's id in the page's filter: the local one once this worker has a page for it. */
+  /** See `pageProjectId`. */
   projectId: string;
   assignee: string;
 }
+
+/** A shared project's id on the Tasks page: the local one once this worker has a page for it. */
+export const pageProjectId = (account: Account, project: CloudProject) => boundProject(account, project) ?? project.id;
 
 export function useSharedTasks() {
   const work = useSharedWork();
   const { libraries } = useSharedLibraries();
   const account = work?.account;
   const snapshot = work?.snapshot;
-  const tasks = (snapshot?.projects ?? []).flatMap((project): SharedTask[] => {
+  const projects = snapshot?.projects ?? [];
+  const tasks = projects.flatMap((project): SharedTask[] => {
+    if (!account) return [];
     const members = libraries.find((l) => l.project.id === project.id)?.members ?? [];
-    const projectId = (account && boundProject(account, project)) ?? project.id;
+    const projectId = pageProjectId(account, project);
     return (snapshot?.issues ?? [])
       .filter((issue) => issue.projectId === project.id)
       .map((issue) => ({ issue, project, projectId, assignee: issueAssignee(project, members, issue) }));

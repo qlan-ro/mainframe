@@ -131,6 +131,21 @@ it('"Run now" starts a run of this automation and selects it in the column', asy
   expect(await screen.findByTestId('automations-runs-row-run-new')).toHaveAttribute('aria-pressed', 'true');
 });
 
+// The answer to "Run now" is a snapshot from before the run's first step.
+it('a run that already stopped to ask stays "Waiting" when the answer to "Run now" lands after its update', async () => {
+  const waiting = { ...run('run-new', Date.now()), status: 'waiting' as const, finishedAt: null };
+  open({
+    startRun: async () => {
+      useAutomationsStore.getState().patchRun(waiting);
+      return { ...waiting, status: 'running' };
+    },
+  });
+  await click('details-run');
+  const row = await screen.findByTestId('automations-runs-row-run-new');
+  await waitFor(() => expect(row).toHaveAttribute('aria-pressed', 'true'));
+  expect(row).toHaveTextContent('Waiting');
+});
+
 it('the switch disables an enabled automation', async () => {
   open({ setEnabled: async (id, enabled) => ({ ...AUTOMATION, id, enabled }) });
   await click('details-toggle');

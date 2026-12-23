@@ -16,6 +16,7 @@ vi.mock('@/lib/api/todos', () => ({
   updateTodo: vi.fn().mockResolvedValue(undefined),
   deleteTodo: vi.fn().mockResolvedValue(undefined),
   listAttachments: vi.fn().mockResolvedValue([]),
+  uploadAttachment: vi.fn().mockResolvedValue(undefined),
 }));
 
 const PROJECTS: Project[] = [
@@ -142,6 +143,29 @@ describe('TaskEditModal — long description', () => {
       assertSaved();
       expect(onClose).toHaveBeenCalledOnce();
     });
+  });
+});
+
+describe('TaskEditModal — pasted images', () => {
+  it.each([
+    ['an existing task', TODO, 'task-1'],
+    ['a new task', null, 'new-task'],
+  ])('uploads an image pasted into the description of %s on save', async (_, todo, id) => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    renderModal({ todo, onClose });
+    if (!todo) await user.type(screen.getByTestId('tasks-edit-title'), 'With a picture');
+    const file = new File(['picture'], 'shot.png', { type: 'image/png' });
+    const clipboardData = { items: [{ type: file.type, getAsFile: () => file }] };
+    fireEvent.paste(screen.getByTestId('tasks-edit-body'), { clipboardData });
+    await screen.findByText('shot.png');
+    await user.click(screen.getByTestId('tasks-edit-save'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(todosApi.uploadAttachment).toHaveBeenCalledExactlyOnceWith(
+      31415,
+      id,
+      expect.objectContaining({ filename: 'shot.png', data: btoa('picture') }),
+    );
   });
 });
 

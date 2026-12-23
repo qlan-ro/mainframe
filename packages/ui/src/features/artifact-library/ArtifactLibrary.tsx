@@ -12,7 +12,7 @@ import { DirtyGuardBanner } from './DraftParts';
 import type { DraftSource } from './draft-source';
 import { dropKeptEdits } from './kept-edits';
 import { LibraryList } from './LibraryList';
-import { startDraft, useLibraryAccess } from './library-access';
+import { startDraft, useLibraryAccess, usePublishBlock } from './library-access';
 import { type DraftEntry, useDrafts } from './use-drafts';
 
 export interface ArtifactLibraryProps {
@@ -77,6 +77,7 @@ function useLibrary(props: ArtifactLibraryProps) {
   const { projectId, onChanged } = props;
   const drafts = useDrafts(projectId);
   const access = useLibraryAccess(projectId);
+  const publishBlock = usePublishBlock(projectId);
   const shelf = useShelf(access);
   const pages = usePages(props, drafts);
   const changed = () => {
@@ -90,7 +91,7 @@ function useLibrary(props: ArtifactLibraryProps) {
   };
   const openDraft = ({ source, draft }: DraftEntry, view?: DraftViewName) =>
     pages.request({ kind: 'draft', source, draftId: draft.id, title: draft.title, view });
-  return { drafts, access, shelf, pages, changed, openNew, openDraft };
+  return { drafts, access, publishBlock, shelf, pages, changed, openNew, openDraft };
 }
 
 type Library = ReturnType<typeof useLibrary>;
@@ -163,6 +164,7 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       title={page.title}
       initialView={page.view}
       access={access}
+      publishBlock={library.publishBlock}
       visible={drafts.visible}
       listed={
         drafts.drafts.find((d) => d.source.workerId === page.source.workerId && d.draft.id === page.draftId)?.draft
@@ -195,6 +197,7 @@ export function ArtifactLibrary(props: ArtifactLibraryProps) {
       {/* Kept mounted so going back finds the same search and scroll position. */}
       <div hidden={page !== null} className="flex min-h-0 flex-1 flex-col">
         <LibraryList
+          projectId={props.projectId}
           access={access}
           shelf={shelf}
           drafts={drafts}
