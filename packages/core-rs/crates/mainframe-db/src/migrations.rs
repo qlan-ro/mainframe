@@ -211,6 +211,8 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(72, v72_consult_messages::up),
     Migration::new(73, v73_move_requests::up),
     Migration::new(74, v74_continuation_branch::up),
+    // The move that carried out an accepted request, so a retried accept is recognised.
+    column!(75, "session_move_requests", "move_id", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS
