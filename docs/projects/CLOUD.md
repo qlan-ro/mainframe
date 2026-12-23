@@ -232,6 +232,24 @@ The shared bot directory includes `workerName` and `audienceRevision`. Each mess
 
 A shared bot answers one message at a time in a conversation. Another message while it works returns 409 and is never queued, so nothing is left to run after a member loses access. Repeating a request that was already accepted still returns its conversation.
 
+## Editing and removing a shared bot
+
+The routes are under `/v1/projects/{id}/shared-bots`. Only the current project owner can read the settings, edit or remove, with or without access to the bot's worker. Use `createCloudBotsApi`.
+
+| Route | Result |
+| --- | --- |
+| GET `/{botId}` | The bot plus its `instructions`. |
+| PUT `/{botId}` | Takes `{revision,name,instructions,model,audience,membershipIds?}`, replaces all of them and returns the same shape as GET. |
+| DELETE `/{botId}?revision=N` | Removes the bot and returns it. Removing it again returns it unchanged. |
+| GET `?removed=true` | The removed bots whose conversations the caller can still read. The plain list leaves them out. |
+
+- **Revision.** A bot starts at `revision` 1. An edit or removal based on an older one returns 409 `stale_revision` and saves nothing. Editing a removed bot returns 409 `bot_removed`.
+- **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience.
+- **Next turn.** The worker reads name, instructions, model and audience from Cloud with every message, so an edit applies to the next turn of open conversations too. A running turn keeps what it started with. `model: null` means the worker's default for that provider.
+- **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish, and its author can stop it or answer its requests. Keep the bot's environment while people need its conversations.
+
+The template a bot came from doesn't change with it. Provider and skills are fixed at creation. Cloud schema 20 stores these fields.
+
 ## Worker drafts and publication
 
 Worker schema 67 records the origin of each draft. Capturing local files sets `locallyCreated`. Importing a published bundle clears it. Later edits and publication leave the origin intact. For a draft that predates the migration, an existing base means the worker cannot prove local authorship.

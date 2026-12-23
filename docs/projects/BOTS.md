@@ -45,6 +45,10 @@ Cloud's `coordinatorName` and `coordinatorRevision` reach every member. The owne
 
 Project instructions and the bot's own instructions, skills and memory apply to its own turns, consults included. No other bot's turn carries its memory. My instructions apply to the user's coordinator only. Never copy provider secrets, unrelated transcripts or memory into consults. Only a selected bot with an explicit request initiates a direct consult. Sending text that happens to contain a name is ordinary chat.
 
+## Shared bots
+
+A shared bot's definition lives in Cloud, so these routes don't edit it. The project owner changes or removes it through [Cloud](CLOUD.md#editing-and-removing-a-shared-bot), with the same rules as a private bot: a stale edit returns 409, the next turn uses the new settings in the existing conversation, and a removed bot's conversations stay readable but take no message.
+
 ## Personal assistant
 
 GET /api/my-work returns the private assistant directory on a personal worker. POST /api/my-work/{id}/conversation returns the sole live assistant chat, scoped to a scratch directory. A project bot cannot be used on this route. Ordinary scratch chats never display Today. The account on this computer owns Today and personal memory. A Cloud project has no access to either.

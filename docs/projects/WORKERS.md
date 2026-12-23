@@ -39,7 +39,7 @@ WHERE b.project_id = :project AND w.public_id = :public_id
   AND w.retired_at IS NULL;
 ```
 
-Each row needs a separate environment. Use the workspace ID or sandbox ID as its durable storage key. Repeat the inventory after invitations, bot creation and grant changes. An absent row never authorizes deleting a disk. Restoration of an individual grant should reconnect the same workspace. Rejoining the project creates a new membership and workspace.
+Each row needs a separate environment, including a bot with `removed_at` set, whose conversations stay readable. Use the workspace ID or sandbox ID as its durable storage key. Repeat the inventory after invitations, bot creation and grant changes. An absent row never authorizes deleting a disk. Restoration of an individual grant should reconnect the same workspace. Rejoining the project creates a new membership and workspace.
 
 Build desktop with `VITE_MAINFRAME_CLOUD_URL` and `VITE_MAINFRAME_WORKER_DOMAIN`. For Pocket shared bots use `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN`. The domain is a lowercase DNS suffix without a scheme, port or path. Each origin is `https://<host_label>.<domain>`. Serve only known names. Never redirect a request carrying a ticket or record authorization headers, query strings, request bodies or signal contents in access logs.
 
