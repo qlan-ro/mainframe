@@ -73,6 +73,16 @@ const HEALTH = {
   ),
 };
 
+/** The first load after `clean` waits for Vite to bundle its dependencies. */
+async function drawn({ key }) {
+  const name = `browser-${key}`;
+  while (running(name)) {
+    if (existsSync(path.join(RUN, `drawn-${key}`))) return;
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  throw new Error(`${name} never showed the app. See ${path.join(RUN, 'logs', `${name}.log`)}`);
+}
+
 async function bringUp(names) {
   await Promise.all(names.filter((name) => !running(name)).map((name) => START[name]()));
   await Promise.all(names.map((name) => ready(name, HEALTH[name])));
@@ -90,6 +100,7 @@ async function up() {
     await bringUp(['front', 'cloud', ...MACS.map(({ key }) => key)]);
     await bringUp(PEOPLE.map(({ key }) => `ui-${key}`));
     await bringUp(PEOPLE.map(({ key }) => `browser-${key}`));
+    await Promise.all(PEOPLE.map(drawn));
     await sync();
   } catch (error) {
     await stop();

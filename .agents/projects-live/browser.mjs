@@ -1,5 +1,5 @@
 /** Opens a person's window in headless Chromium and keeps it, so scripts can attach to it again and again. */
-import { readdirSync } from 'node:fs';
+import { readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -39,6 +39,10 @@ context.on('console', (message) => {
 context.on('response', (response) => {
   if (response.status() >= 400) note(response.status(), response.request().method(), response.url());
 });
+const drawn = path.join(RUN, `drawn-${person.key}`);
+rmSync(drawn, { force: true });
 const page = context.pages()[0] ?? (await context.newPage());
 await page.goto(`http://localhost:${person.ui}`);
+await page.locator('#root button').first().waitFor({ timeout: 120_000 });
+writeFileSync(drawn, '');
 context.on('close', () => process.exit(0));

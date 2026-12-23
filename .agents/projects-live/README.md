@@ -16,7 +16,7 @@ CARGO_BUILD_JOBS=4 cargo build -p mainframe-daemon
 ## Run
 
 ```sh
-node .agents/projects-live/run.mjs up      # start everything, about 30 seconds
+node .agents/projects-live/run.mjs up      # start everything, under a minute
 node .agents/projects-live/run.mjs status
 node .agents/projects-live/run.mjs stop james-studio    # take one worker offline
 node .agents/projects-live/run.mjs start james-studio
@@ -42,7 +42,7 @@ Attach Playwright to a window with `chromium.connectOverCDP` and the DevTools ad
 
 To sign in, open `https://github.com/login/device` in that browser, enter the code from the app and choose a person. `POST http://127.0.0.1:<port + 2>/login/device` with `user_code` and `person=olivia` does the same.
 
-Two mock providers answer every message. **Mock CLI** replies with text. **Mock CLI B** uses the daemon's tools: the first message renders a page, the second saves an artifact draft, the third proposes a question for a bot named Reviewer.
+Two mock providers answer every message. **Mock CLI** replies with text. **Mock CLI B** uses the daemon's tools: the first message renders a page, the second saves an artifact draft, the third proposes a question for a bot named Reviewer. A mock keeps no history: after its daemon restarts, a chat shows the whole recording without the person's messages, and a live share of it ends because its history changed.
 
 ## What keeps it apart from the installed app
 
