@@ -10,6 +10,7 @@ use mainframe_runtime::test_support::poll_until;
 use serde_json::json;
 
 use crate::harness::{Rig, answers, wait_action};
+use mainframe_automations::EngineError;
 use mainframe_automations::ports::AgentOutcome;
 use mainframe_automations::store::RunStatus;
 
@@ -128,4 +129,29 @@ async fn deleting_a_cancelled_automation_waits_for_a_chat_that_is_still_starting
     let (deleted, ()) = tokio::join!(delete, release);
     deleted.unwrap();
     rig.wait_chat_cancel("chat-1").await;
+}
+
+#[tokio::test]
+async fn a_delete_stops_every_run_and_gives_up_on_a_start_that_hangs() {
+    let rig = Rig::manual_agent().await;
+    rig.agent.hold_starts(true);
+    let first = rig.start("daily-standup").await;
+    let first = rig.engine.get_run(&first).await.unwrap().unwrap();
+    let automation = &first.automation_id;
+    let second = rig.engine.run_manually(automation).await.unwrap();
+    let (limit, step) = (Duration::from_secs(10), Duration::from_millis(5));
+    let starting = poll_until(limit, step, async || rig.agent.start_count() == 2);
+    starting.await.unwrap();
+
+    tokio::time::pause();
+    let refused = rig.engine.delete(automation, async |_| Ok(())).await;
+    tokio::time::resume();
+    assert!(matches!(refused, Err(EngineError::ChatCleanup)));
+    for run_id in [&first.id, &second.id] {
+        rig.wait(run_id, RunStatus::Cancelled).await;
+    }
+
+    rig.agent.hold_starts(false);
+    let retried = rig.engine.delete(automation, async |_| Ok(()));
+    retried.await.unwrap();
 }

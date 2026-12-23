@@ -43,9 +43,9 @@ deeply the block is nested. Nothing a `repeat`, `loop`, `retry` or `parallel`
 body produces is visible after the block. A `loop`'s conditions are read after
 each pass, so they can also use the values its own body produces directly. `<`
 and `>` compare two numbers, or else two dates. A date without a time zone is
-read in the daemon's local zone. Once an `if` arm or a loop pass has begun, the
-run finishes it, even if a condition about `now` gives another answer after a
-wait.
+read in the daemon's local zone. A run that resumes after a wait keeps the
+decisions it already made, even if a condition about `now` would give another
+answer.
 
 ## Event triggers
 
@@ -213,7 +213,7 @@ the wire; a no-output action has an empty outputs list.
 `http.request` takes its `headers` param as a JSON object and `timeoutMs` as a
 number; a saved step carries both as text. A body that is a JSON object or array
 is sent as `application/json` unless `headers` sets a `Content-Type`. Its errors
-leave out the URL's query string and userinfo, where API keys travel.
+name only the server, because the rest of a URL can hold a key.
 `github.list_prs` returns at most 500 pull requests, the longest list a `repeat`
 accepts.
 

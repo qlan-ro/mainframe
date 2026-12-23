@@ -1,5 +1,7 @@
 //! The run half of the facade: manual starts, listing, and cancellation.
 
+use std::time::Duration;
+
 use crate::error::StoreError;
 use crate::ports::{RunSummary, to_run_summary};
 use crate::store::{RunRecord, RunTriggerContext};
@@ -8,6 +10,10 @@ use super::{AutomationsEngine, EngineError};
 
 /// The runs page every list route serves.
 const RUNS_PAGE: u32 = 50;
+
+/// How long a delete waits for chats that are still starting. The runs stay
+/// cancelled and stored after it, so the delete can be tried again.
+const DRAIN_LIMIT: Duration = Duration::from_secs(30);
 
 impl AutomationsEngine {
     pub async fn delete(
@@ -23,16 +29,23 @@ impl AutomationsEngine {
             .into());
         }
         let runs = self.automations.runs_for_deletion(id).await?;
-        let count = runs.len();
-        let mut ids = Vec::with_capacity(count);
-        for (run_id, live) in runs {
-            if live {
-                self.interpreter.cancel_run(&run_id).await?;
+        // Every run is stopped before any is waited for: one slow start must not
+        // leave the others working.
+        for (run_id, live) in &runs {
+            if *live {
+                self.interpreter.cancel_run(run_id).await?;
             }
-            // Also for a run that already ended: its chat may still be starting.
-            self.interpreter.drain(&run_id).await;
-            ids.push(run_id);
         }
+        let ids: Vec<String> = runs.into_iter().map(|(run_id, _)| run_id).collect();
+        // Also for a run that already ended: its chat may still be starting.
+        let drained = async {
+            for run_id in &ids {
+                self.interpreter.drain(run_id).await;
+            }
+        };
+        tokio::time::timeout(DRAIN_LIMIT, drained)
+            .await
+            .map_err(|_| EngineError::ChatCleanup)?;
         // Keep the run IDs available for retry until every chat has stopped.
         cleanup(ids.clone()).await?;
         if !self.automations.delete(id, ids).await? {

@@ -12,7 +12,7 @@ use crate::tokens::{Scope, TokenValue, evaluate};
 
 use super::WalkResult;
 use super::blocks_concurrent_repeat;
-use super::checkpoint::{WalkFrame, build_scope, has_begun};
+use super::checkpoint::{WalkFrame, build_scope, has_begun, last_begun_pass};
 use super::markers::mark_outcome;
 use super::walk::{StepsResult, WalkCtx, walk_frame};
 
@@ -167,9 +167,11 @@ pub(crate) async fn run_loop(
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
+    let begun = last_begun_pass(&checkpoint, &block.steps, &frame.ref_suffix);
+    let begun = begun.and_then(|pass| u32::try_from(pass).ok());
     let mut current = checkpoint;
-    for index in 0..block.max_iterations {
-        if !loop_continues(block, &current, ctx, frame, index) {
+    for index in begun.unwrap_or(0)..block.max_iterations {
+        if begun != Some(index) && !loop_continues(block, &current, ctx, frame, index) {
             return Ok(StepsResult::new(WalkResult::Done, current));
         }
 
@@ -204,10 +206,6 @@ fn loop_continues(
     frame: &WalkFrame,
     index: u32,
 ) -> bool {
-    let pass = frame.iteration_suffix(index as usize);
-    if has_begun(checkpoint, &block.steps, &pass) {
-        return true;
-    }
     // The test reads the previous pass's outputs, so it is built in that pass's
     // frame: a body step writes `probe#0`, which the block's own frame cannot see.
     let Some(previous) = index.checked_sub(1) else {
@@ -249,8 +247,9 @@ async fn repeat_sequential(
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
 ) -> Result<StepsResult, StoreError> {
+    let begun = last_begun_pass(&checkpoint, &block.steps, &frame.ref_suffix).unwrap_or(0);
     let mut current = checkpoint;
-    for (index, item) in items.into_iter().enumerate() {
+    for (index, item) in items.into_iter().enumerate().skip(begun) {
         let iter_frame = frame.iteration(index, item);
         let StepsResult { result, checkpoint } =
             walk_frame(&block.steps, current, ctx, iter_frame).await?;

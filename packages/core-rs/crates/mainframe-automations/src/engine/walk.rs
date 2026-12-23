@@ -3,6 +3,7 @@
 //! their own id — only leaf verbs do — so re-entering a block on resume is
 //! always safe.
 
+use std::slice::from_ref;
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
@@ -15,7 +16,7 @@ use crate::store::{
 };
 use crate::tokens::{NameIndex, NameMap, render};
 
-use super::checkpoint::{WalkFrame, build_scope};
+use super::checkpoint::{WalkFrame, build_scope, has_begun};
 use super::{BoxFuture, StepOutcome, VerbContext, VerbPorts, WalkResult, blocks, blocks_parallel};
 
 pub(crate) struct WalkCtx<'a> {
@@ -60,7 +61,11 @@ pub(crate) fn walk_frame<'a>(
 ) -> BoxFuture<'a, Result<StepsResult, StoreError>> {
     Box::pin(async move {
         let mut current = checkpoint;
-        for step in steps {
+        // Steps run in order, so the ones before the last that began are finished.
+        // A block may have left no entry, and asking it again could change its mind.
+        let begun = |step: &Step| has_begun(&current, from_ref(step), &frame.ref_suffix);
+        let resume_at = steps.iter().rposition(begun).unwrap_or(0);
+        for step in &steps[resume_at..] {
             let step_ref = format!("{}{}", step.id(), frame.ref_suffix);
             let entry = current.steps.get(&step_ref);
             match entry.map(|e| e.status) {

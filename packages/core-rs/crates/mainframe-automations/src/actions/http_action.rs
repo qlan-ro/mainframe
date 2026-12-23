@@ -150,7 +150,8 @@ impl Action for HttpRequestAction {
             // The text itself stays out of the error: it can carry a password.
             let url = reqwest::Url::parse(&input.url)
                 .map_err(|err| invalid(format!("url is not a valid URL ({err})")))?;
-            let shown_url = without_secrets(&url);
+            // Only the origin: a path can be a secret too, as in a Slack webhook.
+            let origin = url.origin().ascii_serialization();
             let timeout_ms = input.timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS);
             if timeout_ms == 0 || timeout_ms > MAX_TIMEOUT_MS {
                 return Err(invalid(format!(
@@ -176,7 +177,7 @@ impl Action for HttpRequestAction {
 
             let failed = |err: reqwest::Error| {
                 let err = err.without_url();
-                ActionError(format!("HTTP request to {shown_url} failed: {err}"))
+                ActionError(format!("HTTP request to {origin} failed: {err}"))
             };
             let response = request.headers(headers).send().await.map_err(failed)?;
             let status = response.status().as_u16();
@@ -184,25 +185,13 @@ impl Action for HttpRequestAction {
             if status >= 400 {
                 let snippet = body_snippet(&body);
                 return Err(ActionError(format!(
-                    "HTTP {status} from {shown_url}: {snippet}"
+                    "HTTP {status} from {origin}: {snippet}"
                 )));
             }
 
             Ok(response_outputs(status, body))
         })
     }
-}
-
-/// The URL as an error may show it: a step error is stored and displayed, and
-/// query strings and userinfo are where API keys travel.
-fn without_secrets(url: &reqwest::Url) -> String {
-    let mut shown = url.clone();
-    shown.set_query(None);
-    shown.set_fragment(None);
-    // Both fail only on a URL that cannot carry userinfo in the first place.
-    shown.set_username("").ok();
-    shown.set_password(None).ok();
-    shown.to_string()
 }
 
 /// The body text, and whether it is a JSON object or array.

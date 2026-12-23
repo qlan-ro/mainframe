@@ -65,6 +65,16 @@ const extras = [
   shot('trigger-preset', 'Daily schedule', (p) => trigger(p, 'schedule')),
   shot('trigger-once', 'Run once', (p) => suffix(p, 'schedule-mode-once').click()),
   shot('trigger-menu', 'Add a trigger', (p) => click(p, 'when-add')),
+  shot('loop-condition', 'A loop condition uses the steps it repeats', async (p) => {
+    await p.keyboard.press('Escape');
+    await click(p, add);
+    await click(p, add + '-verb-loop');
+    const loop = (end: string) => p.locator('[data-testid^="automations-loop-recipe-"][data-testid$="-' + end + '"]');
+    await loop('add').click();
+    await loop('add-verb-ask_agent').click();
+    await p.locator('[data-testid^="automations-condition-add-"]').click();
+    await suffix(p, 'token-picker').click();
+  }),
 ];
 const steps = [
   shot('steps', 'Automation steps', async (p) => {

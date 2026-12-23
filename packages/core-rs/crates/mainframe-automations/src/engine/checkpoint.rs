@@ -56,12 +56,38 @@ pub(crate) fn has_begun(
     steps: &[Step],
     ref_suffix: &str,
 ) -> bool {
-    checkpoint.steps.iter().any(|(step_ref, entry)| {
-        let at = step_ref.find('#').unwrap_or(step_ref.len());
-        let inside = step_ref[at..].strip_prefix(ref_suffix);
-        inside.is_some_and(|deeper| deeper.is_empty() || deeper.starts_with('#'))
-            && find_step_by_id(steps, &entry.step_id).is_some()
-    })
+    entries_within(checkpoint, steps, ref_suffix)
+        .next()
+        .is_some()
+}
+
+/// The last pass of a loop over `steps` that left an entry. Passes run in order,
+/// so every pass before it is finished.
+pub(crate) fn last_begun_pass(
+    checkpoint: &AutomationCheckpoint,
+    steps: &[Step],
+    ref_suffix: &str,
+) -> Option<usize> {
+    entries_within(checkpoint, steps, ref_suffix)
+        .filter_map(|deeper| deeper.split('#').nth(1)?.parse().ok())
+        .max()
+}
+
+/// How much deeper than `ref_suffix` each entry of `steps` sits: empty, or `#<i>…`.
+fn entries_within<'c>(
+    checkpoint: &'c AutomationCheckpoint,
+    steps: &'c [Step],
+    ref_suffix: &'c str,
+) -> impl Iterator<Item = &'c str> {
+    checkpoint
+        .steps
+        .iter()
+        .filter_map(move |(step_ref, entry)| {
+            let at = step_ref.find('#').unwrap_or(step_ref.len());
+            let deeper = step_ref[at..].strip_prefix(ref_suffix)?;
+            let inside = deeper.is_empty() || deeper.starts_with('#');
+            (inside && find_step_by_id(steps, &entry.step_id).is_some()).then_some(deeper)
+        })
 }
 
 /// Builds the frame's flat token scope: trigger payload keys, every plain-ref

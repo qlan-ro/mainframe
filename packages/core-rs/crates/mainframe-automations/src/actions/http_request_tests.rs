@@ -69,7 +69,7 @@ async fn a_text_timeout_cuts_a_slow_answer_short() {
     assert!(error.starts_with("HTTP request to "), "{error}");
 }
 
-/// A step error is stored with the run and shown, and keys travel in query strings and userinfo.
+/// A step error is stored with the run and shown, and any part of a URL past its host can be a key.
 #[tokio::test]
 async fn a_failed_request_never_repeats_the_secrets_in_its_url() {
     let server = MockServer::start().await;
@@ -80,15 +80,15 @@ async fn a_failed_request_never_repeats_the_secrets_in_its_url() {
         .await;
     let with_user = server.uri().replace("http://", "http://user:s3cret@");
     for url in [
-        format!("{with_user}/hook?key=s3cret#s3cret"),
-        "http://user:s3cret@127.0.0.1:1/hook?key=s3cret".to_string(),
-        "https://user:s3cret@example.com:bad/hook?key=s3cret".to_string(),
+        format!("{with_user}/hook/s3cret?key=s3cret#s3cret"),
+        "http://user:s3cret@127.0.0.1:1/hook/s3cret?key=s3cret".to_string(),
+        "https://user:s3cret@example.com:bad/hook/s3cret?key=s3cret".to_string(),
     ] {
         let error = execute("http.request", "", json!({"url": url})).await;
         let error = error.unwrap_err();
         assert!(!error.contains("s3cret"), "{error}");
         assert!(
-            error.contains("/hook") || error.contains("not a valid URL"),
+            error.contains("http://127.0.0.1:") || error.contains("not a valid URL"),
             "{error}"
         );
     }
