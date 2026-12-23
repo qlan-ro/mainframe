@@ -101,8 +101,8 @@ export function HistoryCleanup({ port }: { port: number }) {
     <section className="flex flex-col gap-3 border-t border-border py-5">
       <h3 className="text-sm font-semibold text-foreground">Clean up history</h3>
       <p className="text-xs text-muted-foreground">
-        Preview old records across all projects on this server. Open, busy and pinned chats stay, along with tasks
-        linked to issues or dependencies. Files, worktrees and provider transcripts stay on disk.
+        Preview old records across all projects on {getActiveDaemon().label}. Open, busy and pinned chats stay, along
+        with tasks linked to issues or dependencies. Files, worktrees and provider transcripts stay on disk.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <Choice
