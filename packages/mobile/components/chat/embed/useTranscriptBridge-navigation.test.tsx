@@ -70,3 +70,15 @@ it('keeps the parked chat current, so reopening it shows what another device cha
   expect(useSessionCommandsStore.getState()).toMatchObject({ chatId: 'first', commands: [{ name: 'review' }] });
   expect(page.injectJavaScript).toHaveBeenCalledOnce();
 });
+
+it('leads a shared artifact’s link to the screen that says where it opens', async () => {
+  vi.mocked(router.push).mockClear();
+  const page = renderTranscriptPage();
+  await page.emit({ type: 'ready' });
+  await page.emit({ type: 'result', requestId: '1', ok: true });
+  const link = 'mainframe://projects/garden/artifacts/plan';
+  page.receive({ type: 'open-link', url: 'mainframe://invite#secret' });
+  expect(router.push).not.toHaveBeenCalled();
+  page.receive({ type: 'open-link', url: link });
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/artifact', params: { link } });
+});

@@ -2,9 +2,9 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
 import { registerPushToken } from './api';
 import { getDeviceId } from './auth';
+import { openPushedChat } from './open-push';
 import { pushTargetChatId } from './push-target';
 
 Notifications.setNotificationHandler({
@@ -64,17 +64,18 @@ export async function registerForPushNotifications(): Promise<string | null> {
   return tokenData.data;
 }
 
+/** Call it once the screens are up: a tap that started the app is waiting by then. */
 export function setupNotificationHandlers(): () => void {
-  const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-    const data = response.notification.request.content.data;
-    const chatId = pushTargetChatId(data);
-    if (!chatId) return;
-
-    // Reset any pushed chat screens so the back stack stays
-    // sessions → chat (rather than chat → chat → ... → chat).
-    if (router.canDismiss()) router.dismissAll();
-    router.push(`/chat/${chatId}`);
-  });
-
+  const handled = new Set<string>();
+  const open = ({ notification: { request } }: Notifications.NotificationResponse) => {
+    if (handled.has(request.identifier)) return;
+    handled.add(request.identifier);
+    Notifications.clearLastNotificationResponse();
+    const chatId = pushTargetChatId(request.content.data);
+    if (chatId) void openPushedChat(chatId).catch((e) => console.warn('[push] Could not open the chat:', e));
+  };
+  const subscription = Notifications.addNotificationResponseReceivedListener(open);
+  const waiting = Notifications.getLastNotificationResponse();
+  if (waiting) open(waiting);
   return () => subscription.remove();
 }

@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectBots } from '@/lib/api/project-bots';
-import { useChatController } from '../../sessions/runtime/use-chat-controller';
-import { useControllerState } from '../../chat/runtime/use-chat-thread-runtime';
-import { isRunningFromState } from '../../chat/runtime/chat-extras';
+import { isRunningFromState, useChatExtrasSelector } from '../../chat/runtime/chat-extras';
 import type { HomeRef } from '../placement/consult-links';
 import { questionContext } from '../turn-context';
 import { putDecision, putHandoffs, useHandoffRows } from './pending-handoffs';
@@ -13,7 +11,7 @@ export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeR
   const rows = useHandoffRows({ workerId, projectId, chatId });
   const [busy, setBusy] = useState<string>();
   const [refresh, reload] = useState(0);
-  const running = isRunningFromState(useControllerState(useChatController(chatId, port)));
+  const running = useChatExtrasSelector((extras) => extras !== undefined && isRunningFromState(extras.state));
   const deciding = useRef(false);
   useEffect(() => {
     if (running) return;
@@ -28,13 +26,13 @@ export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeR
       active = false;
     };
   }, [port, workerId, projectId, chatId, running, refresh]);
-  async function decide(id: string, decision: 'approve' | 'decline') {
+  async function decide(id: string, decision: 'approve' | 'decline', messageId?: string) {
     if (deciding.current) return;
     deciding.current = true;
     setBusy(id);
     try {
       const context = decision === 'approve' ? await questionContext({ workerId, projectId }) : {};
-      const input = { homeChatId: chatId, ...context };
+      const input = { homeChatId: chatId, messageId, ...context };
       const row = await projectBots.decideHandoff(port, projectId, id, decision, input);
       if (getActiveDaemon().id !== workerId) return;
       putDecision({ workerId, projectId, chatId }, row);

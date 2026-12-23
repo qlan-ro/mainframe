@@ -34,6 +34,8 @@ vi.mock('../../../store/chats', () => ({
   useChatsStore: () => undefined,
 }));
 vi.mock('../ActiveTasksStrip', () => ({ ActiveTasksStrip: () => <p>Open tasks</p> }));
+vi.mock('../../../hooks/useChatStanding', () => ({ useChatStanding: () => ({}) }));
+vi.mock('./ReadOnlyChat', () => ({ ReadOnlyChat: () => null }));
 vi.mock('../../../hooks/useTaskResultToasts', () => ({ useTaskResultToasts: () => undefined }));
 vi.mock('../AgentOutboxChip', () => ({ AgentOutboxChip: () => <p>Held messages</p> }));
 vi.mock('../ChatQuotaPill', () => ({ ChatQuotaPill: () => null }));

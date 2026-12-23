@@ -93,7 +93,7 @@ export async function getActiveDaemonTarget() {
   const { activeId: serverId, servers } = useServersStore.getState();
   const server = servers.find(({ id }) => id === serverId);
   if (!server) throw new Error('No active server configured');
-  return { serverId, baseUrl: normalizeUrl(server.host), token: await getToken(server.id) };
+  return { serverId, label: server.label, baseUrl: normalizeUrl(server.host), token: await getToken(server.id) };
 }
 
 // ── Compat shims: welcome.tsx / _layout.tsx / settings still call these ────────

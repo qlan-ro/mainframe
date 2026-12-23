@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AppState, Linking } from 'react-native';
+import { Alert, AppState, Linking } from 'react-native';
 import ProjectsScreen from '../../app/(tabs)/projects';
 import CloudScreen from '../../app/cloud';
 import SharedBotScreen from '../../app/shared-bot';
@@ -125,7 +125,7 @@ it('sends in your own direct chat behind the audience notice and retries with th
   await openRow(/^Garden, Atlas, Shared bot · Start your conversation/);
   view.rerender(<Stack />);
   expect(
-    await screen.findByText('Everyone with access to Studio worker: James, Olivia can read this conversation.'),
+    await screen.findByText('Everyone with access to Studio worker: Olivia and James can read this conversation.'),
   ).toBeVisible();
   fireEvent.change(screen.getByLabelText('Message Atlas'), { target: { value: 'Check the build' } });
   cloud.state.dropReplies = 2;
@@ -181,6 +181,7 @@ it('lets the initiator allow only after the exact tool input loads, and stop the
   const view = await signIn();
   await openRow(/Consult · Started by you/);
   view.rerender(<Stack />);
+  expect(await screen.findByText('You asked Atlas this from a session.')).toBeVisible();
   expect(await screen.findByText('Loading tool input…')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Allow once' })).toBeDisabled();
   release();
@@ -206,4 +207,60 @@ it('closes the conversation and drops its draft when access to the bot ends', as
   cloud.state.botAccess = true;
   await act(async () => (AppState as unknown as { emit: (s: string) => void }).emit('active'));
   expect(await screen.findByLabelText('Message Atlas')).toHaveValue('');
+});
+
+it('names only the chosen people as readers of a bot meant for them', async () => {
+  cloud.state.bot = { audience: 'selected', membershipIds: ['m-james'] };
+  const view = await signIn();
+  await openRow(/^Garden, Atlas, Shared bot/);
+  view.rerender(<Stack />);
+  expect(await screen.findByText('Olivia and James can read this conversation.')).toBeVisible();
+});
+
+it('keeps a removed bot’s conversation open to read, and lists it under Projects', async () => {
+  const updatedAt = '2026-12-19T09:00:00Z';
+  const rows = [{ role: 'user' as const, text: 'Deploy staging', complete: true }];
+  cloud.state.sessions.push({
+    id: 'mine',
+    membershipId: 'm-james',
+    kind: 'direct',
+    updatedAt,
+    running: false,
+    waiting: false,
+    rows,
+  });
+  const view = await signIn();
+  await openRow(/^Garden, Atlas, Shared bot/);
+  view.rerender(<Stack />);
+  expect(await screen.findByLabelText('Message Atlas')).toBeVisible();
+  cloud.state.removed = true;
+  await act(async () => (AppState as unknown as { emit: (s: string) => void }).emit('active'));
+  expect(
+    await screen.findByText('The project owner removed Atlas. You can still read this conversation.'),
+  ).toBeVisible();
+  expect(await screen.findByText('Deploy staging')).toBeVisible();
+  expect(screen.queryByLabelText('Message Atlas')).toBeNull();
+  expect(await screen.findByRole('button', { name: /Atlas, Removed · Conversation · Started by you/ })).toBeVisible();
+});
+
+it('shows a chat someone handed over, and declines it', async () => {
+  const offer = { projectId: 'garden', ownerId: 'm-olivia', recipientId: 'm-james', title: 'Fix the pump' };
+  cloud.state.offers = [
+    { ...offer, id: 'o1', status: 'pending' },
+    { ...offer, id: 'o2', status: 'pending', title: 'Not mine', recipientId: 'm-olivia' },
+  ] as typeof cloud.state.offers;
+  const alert = vi.spyOn(Alert, 'alert');
+  await signIn();
+  await openRow(/Garden, Fix the pump, Olivia handed you this chat/);
+  expect(screen.queryByText('Not mine')).toBeNull();
+  const [title, message, buttons] = alert.mock.lastCall as unknown as [
+    string,
+    string,
+    { text: string; onPress?: () => void }[],
+  ];
+  expect(title).toBe('Fix the pump');
+  expect(message).toBe('Olivia handed you this chat. To take it over, open Mainframe on your computer.');
+  buttons.find(({ text }) => text === 'Decline')?.onPress?.();
+  await waitFor(() => expect(screen.queryByText('Fix the pump')).toBeNull());
+  expect(cloud.state.offers[0]?.status).toBe('declined');
 });

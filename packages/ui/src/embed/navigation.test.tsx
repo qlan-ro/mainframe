@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { restrictNavigation } from './navigation';
 
-it('sets the connection policy and forwards only outside HTTP links', () => {
+it('sets the connection policy and forwards only outside links and shared artifacts', () => {
   const open = window.open;
   const forward = vi.fn();
   try {
@@ -11,8 +11,13 @@ it('sets the connection policy and forwards only outside HTTP links', () => {
     );
     expect(window.open('https://docs.example/page')).toBeNull();
     window.open('file:///tmp/fixture');
+    window.open('mainframe://projects/p1/artifacts/a1?version=2');
+    window.open('mainframe://invite#secret');
     window.open('https://daemon.example:31415/page');
-    expect(forward.mock.calls).toEqual([['https://docs.example/page']]);
+    expect(forward.mock.calls).toEqual([
+      ['https://docs.example/page'],
+      ['mainframe://projects/p1/artifacts/a1?version=2'],
+    ]);
   } finally {
     window.open = open;
   }

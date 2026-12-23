@@ -5,15 +5,19 @@ import { NavBar } from '../ui/nav-bar';
 import { Text } from '../ui/text';
 
 interface Props {
+  title?: string;
   message: string;
   action?: string;
   onAction?: () => void;
 }
 
-export function ConversationNotice({ message, action = 'Retry', onAction }: Props) {
+/** A link that started the app left nothing to go back to. */
+const leave = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/projects'));
+
+export function ConversationNotice({ title = 'Conversation', message, action = 'Retry', onAction }: Props) {
   return (
     <View className="flex-1 bg-mv-window-bg">
-      <NavBar back title="Conversation" testID="conversation-nav" onBackPress={() => router.back()} />
+      <NavBar back title={title} testID="conversation-nav" onBackPress={leave} />
       <View className="flex-1 items-center justify-center gap-4 px-6">
         <Text accessibilityRole="alert" className="text-center text-mv-16 text-mv-text">
           {message}

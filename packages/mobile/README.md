@@ -191,6 +191,18 @@ Projects lists Cloud projects and their shared bots next to those of paired work
 
 The refresh token is kept in the device keychain. Access tokens and bot access tickets stay in memory. An invitation link opens the app through the `mainframe://` scheme and can be pasted under Projects → Mainframe Cloud → Open an invitation, or from the welcome screen. The phone shows and declines invitations. Joining needs Mainframe on a computer, whose worker proves the link with its own key and accepts that request only from the computer itself. The part of the link after the dot never goes to Cloud.
 
+## Projects, bots and hand-offs
+
+The phone follows these and answers what waits. It has no management screens.
+
+- **Projects** marks a bot or session that waits for the person, also when a coordinator's proposal waits. A chat someone hands over is listed under its project. It can be declined there and taken over in Mainframe on a computer.
+- A chat that moved to another worker or person, or belongs to a removed bot, stays readable. `lib/chat-standing.ts` asks the chat's worker, and the reason replaces the composer. A chat shared live says who reads it.
+- The transcript shows what was asked of the project's bots, their answers and the coordinator's proposals. An agent's suggestion to hand the chat off can be declined. Accepting it needs a computer. An agent's private draft opens read-only, without its scripts.
+- The phone can't ask a bot from another chat. The composer says so when a bot's name is mentioned.
+- A push doesn't name its worker. `lib/open-push.ts` asks the worker in use first, then the other connected ones, and switches to the one that has the chat.
+- A `mainframe://projects/…/artifacts/…` link leads to a screen that says to open it on a computer.
+- A turn sent from the phone carries no team instructions or project knowledge from Cloud. The worker uses its own copy of the instructions.
+
 ## Voice
 
 The voice button in a chat talks to that agent through OpenAI, on the person's own key. The key stays on a paired worker: the phone asks the chat's worker first, then the others, and uses the first one that has a key. The key is added in Mainframe on the computer.
