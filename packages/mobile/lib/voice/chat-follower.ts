@@ -11,6 +11,7 @@ import {
 } from '@qlan-ro/mainframe-client-core/controller/acp-prompt-submissions';
 import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/acp-resume-cursor';
 import { readResumeMeta } from '@qlan-ro/mainframe-client-core/controller/acp-resume-request';
+import { TranscriptConverter } from '@qlan-ro/mainframe-client-core/transcript/view-model/convert-acp-item';
 import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import type { VoiceChatSource, VoiceChatState } from '@qlan-ro/mainframe-client-core/voice/chat-target';
 import {
@@ -23,9 +24,10 @@ import {
 import { facadeClient } from '../acp-session';
 import { getToken, normalizeUrl } from '../auth';
 import type { Server } from '../../store/servers';
-import { voiceMessages } from './chat-messages';
 
 const RETRY_MS = 3_000;
+/** A worker that drops every line at once is not called back in a tight loop. */
+const REDIAL_MS = 1_000;
 
 interface FollowedChat {
   readonly server: Server;
@@ -37,14 +39,18 @@ interface FollowedChat {
 
 /**
  * This phone's own line to one chat, apart from the transcript on screen, which follows whatever chat is
- * open. It holds only what came since voice started, and it leaves approvals to the screen.
+ * open. It holds little more than what came since voice started, and it leaves approvals to the screen.
  */
 export class ChatFollower implements VoiceChatSource {
   readonly chatId: string;
   private client: AcpFacadeClient | null = null;
   private attached: Promise<AcpFacadeClient> | null = null;
   private items = new AcpItemAccumulator();
+  /** The screen's reading of the items: a subagent, a system line or an error is not the agent's reply. */
+  private readonly transcript = new TranscriptConverter(() => []);
   private readonly cursor = new ResumeCursorTracker();
+  private begun = false;
+  private live = false;
   /** Frames of a resume under way: only its reply says whether they are news or the whole history. */
   private resuming: SessionUpdate[] | null = null;
   private running = false;
@@ -61,7 +67,8 @@ export class ChatFollower implements VoiceChatSource {
   }
 
   getState(): VoiceChatState {
-    return { messages: voiceMessages(this.items.itemsInOrder), running: this.running, waiting: this.waiting };
+    const messages = this.transcript.convert(this.items.itemsInOrder, () => new Date(0));
+    return { messages, running: this.running, waiting: this.waiting };
   }
 
   subscribe(listener: () => void): () => void {
@@ -90,35 +97,50 @@ export class ChatFollower implements VoiceChatSource {
   }
 
   private attach(): Promise<AcpFacadeClient> {
-    this.attached ??= this.open().catch((error: unknown) => {
-      this.disconnect();
+    if (this.attached) return this.attached;
+    const opening: Promise<AcpFacadeClient> = this.open(() => this.attached === opening).catch((error: unknown) => {
+      if (this.attached === opening) this.unreachable();
       throw error;
     });
-    return this.attached;
+    this.attached = opening;
+    return opening;
   }
 
   /** Keeps trying while voice is on: the worker may come back. */
-  private reattach(): void {
-    clearTimeout(this.retry);
-    this.attach().then(
-      () => this.followed.onOnline(true),
-      () => {
-        if (this.listeners.size === 0) return;
-        this.followed.onOnline(false);
-        this.retry = setTimeout(() => this.reattach(), RETRY_MS);
-      },
-    );
+  private unreachable(): void {
+    this.disconnect();
+    if (this.listeners.size === 0) return;
+    this.followed.onOnline(false);
+    this.reattach(RETRY_MS);
   }
 
-  private async open(): Promise<AcpFacadeClient> {
+  private reattach(delayMs = 0): void {
+    const attach = () => void this.attach().catch(() => undefined);
+    if (delayMs === 0) attach();
+    else this.retry = setTimeout(attach, delayMs);
+  }
+
+  private async open(wanted: () => boolean): Promise<AcpFacadeClient> {
     const { server, chat } = this.followed;
     const token = await getToken(server.id);
-    const client = facadeClient(acpSocketUrl(normalizeUrl(server.host), chat.adapterId, token));
+    if (!wanted()) throw new NotSentError('Voice left this chat.');
+    const client = facadeClient(acpSocketUrl(normalizeUrl(server.host), chat.adapterId, token), () =>
+      this.dropped(client),
+    );
     this.client = client;
     this.listen(client);
     await client.ensureConnected();
     await this.resume(client);
+    this.live = true;
+    if (this.listeners.size > 0) this.followed.onOnline(true);
     return client;
+  }
+
+  /** The worker hung up. The client would redial without telling anyone that the worker is gone. */
+  private dropped(client: AcpFacadeClient): void {
+    if (client !== this.client || !this.live) return;
+    this.disconnect();
+    if (this.listeners.size > 0) this.reattach(REDIAL_MS);
   }
 
   private listen(client: AcpFacadeClient): void {
@@ -134,27 +156,38 @@ export class ChatFollower implements VoiceChatSource {
       this.items = new AcpItemAccumulator();
       this.cursor.clearDurableCursor();
     });
-    // The socket went quiet, or was replaced: a new line catches up from the last cursor.
-    client.onGap(() => {
-      if (client !== this.client) return;
-      this.disconnect();
-      if (this.listeners.size > 0) this.reattach();
+    // The daemon's view changed under this line, which may stay silent until it is resumed.
+    client.onResync((sessionId) => {
+      if (!mine(sessionId)) return;
+      this.cursor.clearDurableCursor();
+      if (!this.resuming) this.resume(client).catch(() => this.renew(client));
     });
+    client.onGap(() => this.renew(client));
   }
 
+  /** The socket went quiet: a new line catches up from the last cursor. */
+  private renew(client: AcpFacadeClient): void {
+    if (client !== this.client) return;
+    this.disconnect();
+    if (this.listeners.size > 0) this.reattach();
+  }
+
+  /** Only a resume that asks for history is given a cursor, so the first one asks for the least there is. */
   private async resume(client: AcpFacadeClient): Promise<void> {
     const durable = this.cursor.getDurableCursor();
-    const replayFrom: ReplayCursor | undefined = durable ? { type: REVISION_REPLAY_CURSOR, ...durable } : undefined;
+    const replayFrom: ReplayCursor = durable ? { type: REVISION_REPLAY_CURSOR, ...durable } : { type: 'start' };
     this.resuming = [];
     await client.resume({
       sessionId: this.chatId,
       cwd: this.followed.cwd,
-      ...(replayFrom && { replayFrom }),
+      replayFrom,
+      ...(!this.begun && { window: { containers: 1 } }),
       onReply: (response) => {
         const { fullReplay, cursor } = readResumeMeta(response);
         const frames = this.resuming ?? [];
         this.resuming = null;
-        if (fullReplay) this.items = new AcpItemAccumulator();
+        this.begun = true;
+        if (fullReplay || !durable) this.items = new AcpItemAccumulator();
         this.cursor.commitReplyCursor(cursor);
         this.take(frames);
       },
@@ -176,6 +209,7 @@ export class ChatFollower implements VoiceChatSource {
     clearTimeout(this.retry);
     this.attached = null;
     this.resuming = null;
+    this.live = false;
     const { client } = this;
     this.client = null;
     client?.disconnect();
