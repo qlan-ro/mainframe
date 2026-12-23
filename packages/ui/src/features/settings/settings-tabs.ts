@@ -3,6 +3,7 @@ import {
   SlidersHorizontal,
   Cpu,
   Keyboard,
+  KeyRound,
   Bell,
   Globe,
   Info,
@@ -22,6 +23,7 @@ export const SETTINGS_TABS: { id: SettingsTab; label: string; icon: React.Elemen
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'remote-access', label: 'Remote Access', icon: Globe },
   { id: 'external-clients', label: 'External Clients', icon: Plug },
+  { id: 'credentials', label: 'Credentials', icon: KeyRound },
   { id: 'about', label: 'About', icon: Info },
 ];
 

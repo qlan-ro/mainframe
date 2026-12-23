@@ -52,6 +52,9 @@ const Dialogs = lazy(() => import('./Dialogs'));
 const RequestToasts = lazy(() =>
   import('@/features/request-toasts/RequestToasts').then((m) => ({ default: m.RequestToasts })),
 );
+const CredentialRequestToasts = lazy(() =>
+  import('@/features/credentials/CredentialRequestToasts').then((m) => ({ default: m.CredentialRequestToasts })),
+);
 const TaskResultToasts = lazy(() =>
   import('@/features/chat/orchestration/TaskResultToasts').then((m) => ({ default: m.TaskResultToasts })),
 );
@@ -216,6 +219,7 @@ function RuntimeBody({ port }: { port: number }) {
         <Suspense key={port} fallback={null}>
           <RequestToasts port={port} />
           <TaskResultToasts port={port} />
+          <CredentialRequestToasts />
         </Suspense>
       )}
       <div className="flex min-h-0 flex-1">

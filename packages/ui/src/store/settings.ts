@@ -11,6 +11,7 @@ export type SettingsTab =
   | 'notifications'
   | 'remote-access'
   | 'external-clients'
+  | 'credentials'
   | 'about';
 
 interface SettingsState {

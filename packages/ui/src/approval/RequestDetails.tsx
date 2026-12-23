@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { ApprovalView } from '@/lib/tauri/approval-window';
 import { Facts } from './Facts';
-import { Name } from './Name';
+import { Name } from '@/features/credentials/Name';
 import { RequestIds } from './RequestIds';
 import { Warnings } from './Warnings';
 

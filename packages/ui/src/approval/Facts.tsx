@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { CredentialAccess } from '@qlan-ro/mainframe-types';
 import type { ApprovalView } from '@/lib/tauri/approval-window';
-import { Name } from './Name';
+import { Name } from '@/features/credentials/Name';
 import { ACCESS, durationText, shortKey, workerText } from './request-text';
 
 function Fact({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {

@@ -7,6 +7,7 @@ import { AboutPane } from './panes/about/AboutPane';
 import { ProvidersPane } from './panes/providers/ProvidersPane';
 import { RemoteAccessPane } from './panes/remote-access/RemoteAccessPane';
 import { KeybindingsPane } from './panes/keybindings/KeybindingsPane';
+import { CredentialsPane } from './panes/credentials/CredentialsPane';
 import { ExternalClientsPane } from './panes/external-clients/ExternalClientsPane';
 
 export function SettingsContent({ port }: { port: number }) {
@@ -28,6 +29,8 @@ export function SettingsContent({ port }: { port: number }) {
       return <RemoteAccessPane port={port} />;
     case 'external-clients':
       return <ExternalClientsPane port={port} />;
+    case 'credentials':
+      return <CredentialsPane port={port} />;
     case 'about':
       return <AboutPane />;
   }

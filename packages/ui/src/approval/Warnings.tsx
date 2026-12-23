@@ -1,22 +1,6 @@
-import type { ReactNode } from 'react';
-import { TriangleAlertIcon } from 'lucide-react';
 import type { ApprovalView } from '@/lib/tauri/approval-window';
-import { Name } from './Name';
-
-function Warning({ testId, title, children }: { testId: string; title: ReactNode; children: ReactNode }) {
-  return (
-    <div
-      className="flex gap-2.5 rounded-lg border border-warning-border bg-warning-surface px-3 py-2.5 text-sm"
-      data-testid={testId}
-    >
-      <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
-      <div className="grid min-w-0 gap-0.5">
-        <p className="font-medium text-warning">{title}</p>
-        <p className="text-ink-secondary">{children}</p>
-      </div>
-    </div>
-  );
-}
+import { Name } from '@/features/credentials/Name';
+import { Warning } from '@/features/credentials/Warning';
 
 /** What a person should stop at before approving. */
 export function Warnings({ view }: { view: ApprovalView }) {
