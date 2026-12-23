@@ -19,7 +19,7 @@ impl Network {
         let (widest, longest) = if address.is_ipv4() {
             (8, 32)
         } else {
-            (32, 128)
+            (29, 128)
         };
         let prefix = match prefix {
             Some(prefix) => prefix.parse().ok()?,
@@ -78,10 +78,10 @@ impl Proxies {
     }
 }
 
-/// One home or office usually holds a whole IPv6 /64.
+/// One home or office can hold a whole IPv6 /56.
 pub(crate) fn bucket(address: IpAddr) -> IpAddr {
     match address {
-        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from_bits(v6.to_bits() >> 64 << 64)),
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from_bits(v6.to_bits() >> 72 << 72)),
         v4 @ IpAddr::V4(_) => v4,
     }
 }
