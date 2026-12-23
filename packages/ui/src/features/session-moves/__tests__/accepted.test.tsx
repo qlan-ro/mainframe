@@ -25,6 +25,8 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
 }));
 
 const { MoveAwareComposer } = await import('../MoveAwareComposer');
+// MoveHost loads it on demand, which can outlast a query's one-second wait on a busy machine.
+await import('../CheckDialog');
 const { MoveHost } = await import('../MoveHost');
 
 const MAC = 'http://127.0.0.1:0';
