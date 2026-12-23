@@ -197,7 +197,7 @@ async function addAttachments(chatId: string, attachments: SeedAttachment[]): Pr
 
 /** Re-select a chat row after a reload, which does not preserve the active thread. */
 async function selectChat(page: Page, chatId: string): Promise<void> {
-  await sessionsSidebar(page).row(chatId).click();
+  await sessionsSidebar(page).open(chatId);
   await composer(page).input().waitFor({ timeout: 12_000 });
 }
 

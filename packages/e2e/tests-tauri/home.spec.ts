@@ -61,7 +61,7 @@ test.describe('§home', () => {
     await choosePageTab(page, 'chat');
     await composer(page).expectText('Plan my week');
 
-    await sessionsSidebar(page).row(chatId).click();
+    await sessionsSidebar(page).open(chatId);
     await composer(page).expectText('');
     await openHome(page);
     await composer(page).expectText('Plan my week');

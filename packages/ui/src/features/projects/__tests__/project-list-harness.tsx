@@ -22,6 +22,8 @@ interface Scene {
   filtered?: boolean;
   /** The project a new session is being written for. */
   draft?: string;
+  /** The list measures its own rows, after `measureRows`. */
+  measured?: boolean;
 }
 
 const projects = ['web', 'api'].map((id) => ({ id, name: id === 'web' ? 'Web' : 'Api', path: `/${id}` }) as Project);
@@ -48,8 +50,27 @@ function Linked({ rows }: { rows: LinkedTreeRow[] }) {
   return null;
 }
 
-const scene = ({ chats, linked = NONE, offline = false, filtered = false, draft }: Scene) => (
-  <VirtuosoMockContext.Provider value={{ viewportHeight: 900, itemHeight: 28 }}>
+/** Gives every element a size, so the list measures its rows as it does in a browser. */
+export function measureRows() {
+  class Observer {
+    constructor(private readonly report: ResizeObserverCallback) {}
+    observe(target: Element) {
+      queueMicrotask(() => this.report([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver));
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('ResizeObserver', Observer);
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
+  vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockReturnValue(document.body);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return new DOMRect(0, 0, 300, this.hasAttribute('data-index') ? 28 : 900);
+  });
+}
+
+const LAID_OUT = { viewportHeight: 900, itemHeight: 28 };
+const scene = ({ chats, linked = NONE, offline = false, filtered = false, draft, measured = false }: Scene) => (
+  <VirtuosoMockContext.Provider value={measured ? undefined : LAID_OUT}>
     <ConnectionStatusProvider value={{ state: offline ? 'disconnected' : 'connected', daemonStatus: '' }}>
       <SessionRowProviders>
         <Sender />

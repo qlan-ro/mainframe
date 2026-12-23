@@ -404,7 +404,7 @@ test.describe('§composer worktree-missing degraded card', () => {
     // worktreeMissing:true with no daemon restart needed.
     await page.reload();
     await waitConnected(page);
-    await sessionsSidebar(page).row(chatId).click();
+    await sessionsSidebar(page).open(chatId);
   });
 
   test.afterAll(async () => {

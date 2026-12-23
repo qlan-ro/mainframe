@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react';
 import { GroupedVirtuoso, type TopItemListProps } from 'react-virtuoso';
 import type { TagColor } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { useScrollRegion } from '../shared/SidebarScrollRegion';
 import type { SessionGroupResult, SortMode } from '../sessions/view-model/group-sessions';
 import { useOpenNewThreadDraft } from '../sessions/new-thread/use-open-new-thread-draft';
@@ -42,13 +43,22 @@ function Head({ style, ...props }: ComponentPropsWithoutRef<'div'>) {
 }
 const COMPONENTS = { TopItemList: ParkedHead, Group: Head };
 
-type Line = { group: ProjectGroup; key: string; row?: ChatRow; draft?: boolean };
+type Line = { group: ProjectGroup; key: string; row?: ChatRow; draft?: boolean; blank?: boolean };
 
 /** An open project without chats still takes one line, for its link. */
 function linesOf(group: ProjectGroup): Line[] {
   const lines: Line[] = group.draft ? [{ group, key: 'draft', draft: true }] : [];
   if (group.rows.length > 0) lines.push(...group.rows.map((row) => ({ group, key: row.key, row })));
   else if (!group.folded) lines.push({ group, key: 'empty:' + group.id });
+  return lines;
+}
+
+/** With only names in it, the list would draw them all anew for its first row, and the keyboard would lose its place. */
+function linesOfAll(tree: readonly ProjectGroup[]): Line[][] {
+  const lines = tree.map(linesOf);
+  const last = tree[tree.length - 1];
+  if (last && lines.every((l) => l.length === 0))
+    lines[lines.length - 1] = [{ group: last, key: 'blank', blank: true }];
   return lines;
 }
 
@@ -86,7 +96,7 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
   const tree = useProjectTree(projects, groups, sort, filtered, draft?.model ?? undefined);
   const actions = useTreeActions(showBots);
   const rows = useMemo(() => chatRows(tree), [tree]);
-  const lines = useMemo(() => tree.map(linesOf), [tree]);
+  const lines = useMemo(() => linesOfAll(tree), [tree]);
   const flat = useMemo(() => lines.flat(), [lines]);
   const keys = useMemo(
     () => tree.flatMap((group, i) => ['project:' + group.id, ...lines[i]!.map(({ key }) => key)]),
@@ -100,7 +110,7 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
   return (
     <GroupedVirtuoso
       // Shrunk to the panel by its flex column, it would let a parked name go after one screen.
-      className="shrink-0"
+      className={cn('shrink-0', flat[0]?.blank && '-mb-7')}
       customScrollParent={parent}
       components={COMPONENTS}
       groupCounts={lines.map((l) => l.length)}
@@ -110,6 +120,7 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
       itemContent={(index) => {
         const line = flat[index];
         if (!line) return null;
+        if (line.blank) return <div className="h-7" />;
         return (
           <div className={flat[index + 1]?.group === line.group ? 'px-2' : 'px-2 pb-1'}>
             {line.draft && draft ? (

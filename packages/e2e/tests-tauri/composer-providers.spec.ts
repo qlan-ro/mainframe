@@ -74,7 +74,7 @@ test.describe('§composer provider availability and session lock', () => {
     });
     await page.reload();
     await waitConnected(page);
-    await sessionsSidebar(page).row(chatId).click();
+    await sessionsSidebar(page).open(chatId);
 
     const active = page.getByTestId(`composer-adapter-select-option-${ACTIVE_PROVIDER}`);
     const alternative = page.getByTestId('composer-adapter-select-option-codex');

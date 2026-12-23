@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The sidebar's project list: folds, project tools, states, and what each row opens. */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { useIndexHintsStore } from '@/features/shortcuts/index-hints';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
@@ -13,7 +13,7 @@ vi.mock('../bot-directory', () => ({ useOpenBot: () => openHome, useDirectoryEnt
 import { list, row } from '../../sessions/__tests__/session-rows-fixture';
 import type { SessionCustom } from '../../sessions/view-model/chat-to-thread-custom';
 import { NO_PROJECT, type LinkedTreeRow } from '../project-tree';
-import { listed, sendFirst, show, showBots } from './project-list-harness';
+import { listed, measureRows, sendFirst, show, showBots } from './project-list-harness';
 
 const prefs = useSidebarPrefs.getState;
 const WEB: Partial<SessionCustom> = { projectId: 'web' };
@@ -21,6 +21,10 @@ const API: Partial<SessionCustom> = { projectId: 'api' };
 const LOOSE: Partial<SessionCustom> = { projectId: 'scratch', noProject: true };
 const open = { web: false, api: false };
 
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 beforeEach(() => {
   vi.clearAllMocks();
   useSidebarPrefs.setState({ folded: {}, pinnedProjects: [], hiddenProjects: [], activityInFolded: true });
@@ -40,6 +44,17 @@ it('opens a project from its name, folds only from its chevron, and keeps the fo
   await waitFor(() => expect(listed()).toEqual(['beta', 'alpha']));
   const stored = localStorage.getItem(useSidebarPrefs.persist.getOptions().name!);
   expect(JSON.parse(stored!).state.folded).toEqual({ web: false });
+});
+
+it('keeps the keyboard on the chevron that opens the first project of a list with everything folded', async () => {
+  measureRows();
+  await show({ chats: { alpha: WEB, beta: API }, measured: true });
+  expect(listed()).toEqual([]);
+  const chevron = screen.getByTestId('project-fold-web');
+  chevron.focus();
+  fireEvent.click(chevron);
+  await waitFor(() => expect(listed()).toEqual(['alpha']));
+  expect(chevron).toHaveFocus();
 });
 
 it('goes Home from "No project" without folding or unfolding it', async () => {
