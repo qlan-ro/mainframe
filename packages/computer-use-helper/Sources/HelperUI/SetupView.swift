@@ -12,14 +12,14 @@ enum ControlPermission {
         }
     }
 
-    /// From 27.3 on the person lists the apps the helper may reach, and macOS never offers it itself.
+    /// From 27.3 on the person gives the full override or lists apps, and macOS never offers it itself.
     static func listsApps(on system: OperatingSystemVersion) -> Bool {
         (system.majorVersion, system.minorVersion) >= (27, 3)
     }
 
     static func hint(on system: OperatingSystemVersion) -> String {
         listsApps(on: system)
-            ? "Press +, pick Mainframe Computer Use, then “Choose Apps”, not the full override. Add the apps agents may use."
+            ? "Press +, pick Mainframe Computer Use and choose the full override. macOS warns you several times and asks for your password. Each app still needs your approval in Mainframe. To add single apps instead, pick “Choose Apps”."
             : "Lets it click and type in an app you approve."
     }
 

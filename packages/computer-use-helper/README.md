@@ -62,6 +62,6 @@ Only in a virtual machine you can throw away: it takes over the screen and chang
 1. Build with `--development` and a `SIGN_IDENTITY`. A self-signed one is enough, but signed ad hoc the app loses its permissions with every build. Build the daemon with `development-accepts-any-helper`.
 2. Copy both into the VM. Start the daemon there with its own data folder and switch on Computer Use, then start the helper with `open <app> --args --data-dir <folder> --app-pid <the daemon's process ID>`. Its panel asks whether to turn Computer Use on.
 3. Allow Screen Recording for it and start it again after macOS's "Quit & Reopen".
-4. On macOS 27.3 or later, open Privacy & Security, then System & App Protection Override. Press +, pick the helper under "Recently Requested", choose "Choose Apps", and add each app to try. On older versions switch it on under Accessibility.
+4. On macOS 27.3 or later, open Privacy & Security, then System & App Protection Override. Press +, pick the helper under "Recently Requested", choose the full override, or "Choose Apps" and add each app to try. On older versions switch it on under Accessibility.
 5. Let a chat ask for an app and answer in the panel with the VM's real mouse. The panel ignores posted clicks, also those of remote control tools that post them.
 6. Try at least: a native app, an Electron app and a browser; Stop while it types; typing in the same app yourself; a window of another app over the panel; a keyboard layout other than US; "Always allow", then a restart of the helper; a blocked app such as Terminal.

@@ -155,7 +155,7 @@ The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action but no m
 | `blocked` | A [blocked app](#blocked-apps). |
 | `busy` | Another chat has a question or a grant. |
 | `coolingDown` | Somebody said no less than 30 seconds ago. |
-| `permissionMissing` | macOS permissions are missing. Carries `missingPermissions`. Since macOS 27.3 the person adds the helper to System & App Protection Override and lists there each app it may reach. Until the first app is listed, `accessibility` counts as missing. |
+| `permissionMissing` | macOS permissions are missing. Carries `missingPermissions`. Since macOS 27.3 the person adds the helper to System & App Protection Override. The setup window suggests the full override. Whoever picks “Choose Apps” lists there each app the helper may reach, and until the first app is listed, `accessibility` counts as missing. |
 
 Only `approved`, `denied`, `expired` and `notRunning` come after a panel or an [always allowed](#always-allowed-apps) app, and `permissionMissing` when the person said yes but macOS, which asks about each app itself, still didn't let the helper in.
 
