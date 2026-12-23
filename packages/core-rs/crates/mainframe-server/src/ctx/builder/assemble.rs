@@ -11,11 +11,17 @@ macro_rules! required {
 }
 
 impl AppCtxBuilder {
+    fn is_personal_worker(&self) -> bool {
+        self.personal_worker
+            .unwrap_or_else(crate::worker_role::personal_worker_from_env)
+    }
+
     pub(super) fn assemble(self) -> Result<AppCtx, BuildError> {
         #[cfg(any(test, feature = "test-support"))]
         if self.test_defaults {
             return Ok(self.assemble_test());
         }
+        let personal_worker = self.is_personal_worker();
         let services = required!(self, services);
         let core = CoreCtx {
             db: self.db,
@@ -30,9 +36,7 @@ impl AppCtxBuilder {
             port: required!(self, port),
             auth_secret: required!(self, auth_secret),
             strict_auth: self.strict_auth,
-            personal_worker: self
-                .personal_worker
-                .unwrap_or_else(crate::worker_role::personal_worker_from_env),
+            personal_worker,
         };
         let cli_updates = crate::cli_update::CliUpdateManager::for_daemon(&core);
         Ok(AppCtx {
@@ -53,6 +57,7 @@ impl AppCtxBuilder {
                 watcher: services.watcher,
                 quota: required!(self, quota),
                 cli_updates,
+                voice: self.voice.unwrap_or_default(),
                 automations: required!(self, automations),
             },
             chat: ChatCtx::new(

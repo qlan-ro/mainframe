@@ -18,6 +18,10 @@ path = "tests/chat_model_resume.rs"
 name = "routes_attachments_logging"
 path = "tests/routes_attachments_logging.rs"
 
+[[test]]
+name = "routes_voice_secrets"
+path = "tests/routes_voice_secrets.rs"
+
 [lints]
 workspace = true
 
@@ -67,6 +71,7 @@ mainframe-launch = { workspace = true }
 mainframe-plugins = { workspace = true }
 mainframe-lsp = { workspace = true }
 reqwest = { workspace = true }
+zeroize = { workspace = true }
 ignore = { workspace = true }
 grep-searcher = { workspace = true }
 grep-regex = { workspace = true }

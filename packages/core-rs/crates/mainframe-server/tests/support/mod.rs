@@ -8,10 +8,12 @@
 
 pub mod barrier_adapter;
 pub mod facade;
+mod options;
 pub mod raw_http;
 pub mod settings_http;
 pub mod tool_timing_adapter;
 pub mod tunnel_stub;
+pub mod voice;
 
 use std::net::SocketAddr;
 use std::path::Path;
@@ -27,6 +29,7 @@ use mainframe_services::attachment::AttachmentStore;
 use mainframe_services::files::FileWatcherService;
 use mainframe_services::push::PushService;
 use mainframe_types::events::DaemonEvent;
+pub use options::{TestServerOptions, TunnelStub};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -35,40 +38,6 @@ pub struct TestServer {
     pub addr: SocketAddr,
     pub ctx: Arc<AppCtx>,
     data_dir: TempDir,
-}
-
-/// Which stand-in `cloudflared` a tunnel-enabled harness spawns.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum TunnelStub {
-    /// Prints a distinct URL per invocation and appends to `spawns.log`, so tests
-    /// can count spawns and tell a reused tunnel from a respawned one.
-    Counting,
-    /// Never prints a URL, so the tunnel stays mid-start.
-    Silent,
-}
-
-pub struct TestServerOptions {
-    pub auth_secret: Option<String>,
-    /// `Some` wires a `PortTunnelRegistry` over a `TunnelManager` driving the stub.
-    pub tunnel: Option<TunnelStub>,
-    /// `AppCtx::port`. The tunnel routes gate on it being non-zero and report it
-    /// as `daemonPort`.
-    pub port: u16,
-    /// `AppCtx::facade_heartbeat_interval_ms`. Defaults to the production
-    /// cadence; facade heartbeat tests shrink this so they observe multiple
-    /// ticks inside a bounded timeout.
-    pub facade_heartbeat_interval_ms: u64,
-}
-
-impl Default for TestServerOptions {
-    fn default() -> Self {
-        Self {
-            auth_secret: None,
-            tunnel: None,
-            port: 0,
-            facade_heartbeat_interval_ms: mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS,
-        }
-    }
 }
 
 /// Spawn `build_app` on `127.0.0.1:0` with a fully real AppCtx (in-memory SQLite
@@ -88,6 +57,7 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
         tunnel,
         port,
         facade_heartbeat_interval_ms,
+        voice,
     } = opts;
     let data_dir = tempfile::tempdir().unwrap();
     let db = Db::spawn(|| DatabaseManager::open(Path::new(":memory:"))).unwrap();
@@ -119,6 +89,7 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
                 )))
             }))
             .automations(None)
+            .voice(voice)
             .version("0.0.0-test".to_string())
             .port(port)
             .auth_secret(auth_secret)

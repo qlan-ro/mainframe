@@ -46,7 +46,8 @@ pub fn build_app_with(
 ) -> Router {
     let mut http = http_routes()
         .merge(routes::artifact_preview::router())
-        .merge(routes::branch_sources::router(&ctx));
+        .merge(routes::branch_sources::router(&ctx))
+        .merge(routes::voice::router(&ctx));
 
     // Plugin routes — the PluginManager owns a parent router (listing + per-plugin
     // sub-routers) mounted under `/api/plugins`, behind the auth layer. Its state
