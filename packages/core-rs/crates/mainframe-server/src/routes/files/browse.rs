@@ -5,7 +5,8 @@ use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::Response;
 
-use super::{FsEntry, entry_dir_or_file, qget, sort_entries};
+use super::entries::{FsEntry, entry_dir_or_file, sort_entries};
+use super::qget;
 use crate::fs_utils::{is_ignored_dir, path_resolve};
 use crate::respond::{fail, ok};
 
