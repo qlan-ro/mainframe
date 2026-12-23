@@ -11,6 +11,7 @@ use super::{
     reads,
 };
 use crate::ctx::AppCtx;
+use crate::routes::session_moves::eligible::bot_kind;
 
 pub(super) fn ceiling(
     client: &ExternalMcpClient,
@@ -42,6 +43,24 @@ pub(super) async fn writable(
         return Err(ToolError::new(
             ErrorCode::ChatNotSendable,
             "Restore the archived chat in Mainframe first",
+        ));
+    }
+    Ok(chat)
+}
+
+/// [`writable`], unless the chat is a bot's conversation: only the user drives those.
+async fn drivable(
+    ctx: &AppCtx,
+    client: &ExternalMcpClient,
+    id: &str,
+) -> Result<ChatView, ToolError> {
+    let chat = writable(ctx, client, id).await?;
+    let id = chat.id.clone();
+    let bot = ctx.core.db.call(move |db| bot_kind(db, &id));
+    if bot.await.map_err(ToolError::internal)?.is_some() {
+        return Err(ToolError::new(
+            ErrorCode::ChatNotSendable,
+            "This is a bot’s conversation, so other apps can’t write into or interrupt it. Ask the user to do it in Mainframe",
         ));
     }
     Ok(chat)
@@ -126,7 +145,7 @@ pub async fn send(
     client: &ExternalMcpClient,
     input: SendInput,
 ) -> Result<Value, ToolError> {
-    let chat = writable(ctx, client, &input.chat_id).await?;
+    let chat = drivable(ctx, client, &input.chat_id).await?;
     input::text(&input.text)?;
     ctx.chat
         .chat_manager
@@ -147,7 +166,7 @@ pub async fn interrupt(
     client: &ExternalMcpClient,
     input: ChatInput,
 ) -> Result<Value, ToolError> {
-    let chat = writable(ctx, client, &input.chat_id).await?;
+    let chat = drivable(ctx, client, &input.chat_id).await?;
     let outcome = ctx
         .chat
         .chat_manager

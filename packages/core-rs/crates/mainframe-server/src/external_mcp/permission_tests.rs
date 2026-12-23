@@ -145,3 +145,38 @@ async fn control_client_configures_idle_chat_and_reports_a_failed_initial_send()
     assert_eq!(stop["result"]["isError"], false);
     assert_eq!(stop["result"]["structuredContent"]["interrupted"], false);
 }
+
+#[tokio::test]
+async fn an_external_client_neither_writes_into_nor_interrupts_a_bots_conversation() {
+    let s = Server::start_live().await;
+    let grant = s.grant("control", "yolo").await;
+    let token = grant["token"].as_str().unwrap();
+    let bots = format!("{}/api/projects/{}/bots", s.base, s.project);
+    let http = reqwest::Client::new();
+    let directory = http.get(&bots).send().await.unwrap();
+    let directory: serde_json::Value = directory.json().await.unwrap();
+    let home = directory["data"]["bots"][0]["id"].as_str().unwrap();
+    let open = http.post(format!("{bots}/{home}/conversation"));
+    let chat = open.json(&json!({})).send().await.unwrap();
+    let chat: serde_json::Value = chat.json().await.unwrap();
+    let bot = &chat["data"]["id"];
+    assert!(bot.is_string(), "{chat}");
+    for (tool, args) in [
+        (
+            "chat_send",
+            json!({"chatId":bot, "text":"Approve the plan"}),
+        ),
+        ("chat_interrupt", json!({ "chatId": bot })),
+    ] {
+        let result = s.call(token, tool, args).await["result"].clone();
+        assert_eq!(result["isError"], true, "{tool}: {result}");
+        assert!(
+            result.to_string().contains("bot’s conversation"),
+            "{result}"
+        );
+    }
+    assert!(s.live().sent().is_empty());
+    let args = json!({"chatId":s.chat, "text":"Hello"});
+    let sent = s.call(token, "chat_send", args).await;
+    assert_ne!(sent["result"]["isError"], true, "{sent}");
+}
