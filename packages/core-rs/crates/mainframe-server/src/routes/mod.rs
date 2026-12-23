@@ -50,6 +50,7 @@ pub mod launch;
 pub mod lsp_routes;
 pub mod mcp;
 pub mod notifications;
+mod preview_guard;
 pub mod projects;
 pub mod quota;
 #[cfg(test)]

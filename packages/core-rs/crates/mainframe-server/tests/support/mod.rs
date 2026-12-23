@@ -246,20 +246,23 @@ impl WsClient {
 
     /// Same as `connect`, plus arbitrary extra headers on the upgrade request
     /// (e.g. `Accept-Encoding`, to prove compression never reaches the WS path).
+    /// A `Host` among them replaces the server's address.
     pub async fn connect_with(
         addr: SocketAddr,
         target: &str,
         forwarded_for: Option<&str>,
         extra_headers: &[(&str, &str)],
     ) -> Result<Self, u16> {
-        let stream = TcpStream::connect(addr).await.unwrap();
-        let mut stream = stream;
+        let mut stream = TcpStream::connect(addr).await.unwrap();
         let mut request = format!(
-            "GET {target} HTTP/1.1\r\nHost: {addr}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
+            "GET {target} HTTP/1.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
              Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
         );
         if let Some(xff) = forwarded_for {
             request.push_str(&format!("X-Forwarded-For: {xff}\r\n"));
+        }
+        if !extra_headers.iter().any(|(name, _)| *name == "Host") {
+            request.push_str(&format!("Host: {addr}\r\n"));
         }
         for (name, value) in extra_headers {
             request.push_str(&format!("{name}: {value}\r\n"));
@@ -275,12 +278,9 @@ impl WsClient {
             .nth(1)
             .and_then(|s| s.parse().ok())
             .unwrap_or(0);
-        loop {
-            let mut line = String::new();
-            let n = reader.read_line(&mut line).await.unwrap();
-            if n == 0 || line == "\r\n" {
-                break;
-            }
+        let mut line = String::new();
+        while reader.read_line(&mut line).await.unwrap() > "\r\n".len() {
+            line.clear();
         }
         if code != 101 {
             return Err(code);

@@ -23,7 +23,7 @@ use tokio::sync::{broadcast, mpsc};
 
 use crate::ctx::AppCtx;
 use crate::middleware::auth::validate_device_token;
-use crate::net::{is_localhost, trust_proxy_client_ip};
+use crate::net::is_loopback_request;
 use crate::ws_file_watch::{WsFileWatch, resolve_subscribe_base, validate_relative};
 use crate::ws_schemas::parse_client_event;
 
@@ -46,28 +46,19 @@ pub(crate) struct WsQuery {
     token: Option<String>,
 }
 
-/// Mirrors `isWsAuthRequired(ip, secret)`: auth is required only when a secret is
-/// configured AND the (derived) client IP is non-loopback.
-pub fn is_ws_auth_required(ip: &str, secret: Option<&str>) -> bool {
-    match secret {
-        None => false,
-        Some(_) => !is_localhost(ip),
-    }
-}
-
+/// The token check of an upgrade that passed `middleware/source.rs`. It applies only when
+/// a secret is configured and the client isn't on this machine.
 pub(crate) async fn authenticate_ws_upgrade(
     ctx: &AppCtx,
     peer: &SocketAddr,
     headers: &HeaderMap,
     token: Option<String>,
 ) -> Result<(), Response> {
-    let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
-    let ip = trust_proxy_client_ip(&peer.ip().to_string(), forwarded);
-    let secret = ctx.core.auth_secret.clone();
-    if !is_ws_auth_required(&ip, secret.as_deref()) {
-        return Ok(());
-    }
-    if let (Some(token), Some(secret)) = (token, secret)
+    let secret = match ctx.core.auth_secret.clone() {
+        Some(secret) if !is_loopback_request(*peer, headers) => secret,
+        _ => return Ok(()),
+    };
+    if let Some(token) = token
         && validate_device_token(&ctx.core.db, secret, token)
             .await
             .map_err(|err| crate::middleware::auth::auth_unavailable(&err))?
@@ -75,7 +66,7 @@ pub(crate) async fn authenticate_ws_upgrade(
     {
         return Ok(());
     }
-    tracing::warn!(ip, "WebSocket upgrade rejected");
+    tracing::warn!("WebSocket upgrade rejected");
     Err((StatusCode::UNAUTHORIZED, "Unauthorized").into_response())
 }
 

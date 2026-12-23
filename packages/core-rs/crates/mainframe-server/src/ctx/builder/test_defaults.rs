@@ -20,6 +20,10 @@ impl AppCtxBuilder {
         CoreCtx {
             db: self.db.clone(),
             data_dir: self.data_dir.clone(),
+            config_dir: self
+                .config_dir
+                .take()
+                .unwrap_or_else(|| self.data_dir.clone()),
             broadcast: self
                 .broadcast
                 .take()

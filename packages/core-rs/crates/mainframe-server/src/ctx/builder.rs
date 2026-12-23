@@ -5,6 +5,7 @@ pub struct AppCtxBuilder {
     pub(super) test_defaults: bool,
     db: Db,
     data_dir: PathBuf,
+    config_dir: Option<PathBuf>,
     git: Option<GitFactory>,
     services: Option<Services>,
     broadcast: Option<broadcast::Sender<DaemonEvent>>,
@@ -37,6 +38,7 @@ impl AppCtxBuilder {
             test_defaults: false,
             db,
             data_dir,
+            config_dir: None,
             git: None,
             services: None,
             broadcast: None,
@@ -61,6 +63,10 @@ impl AppCtxBuilder {
             resolved_path: None,
             tunnel_url: None,
         }
+    }
+    pub fn config_dir(mut self, value: PathBuf) -> Self {
+        self.config_dir = Some(value);
+        self
     }
     pub fn git(mut self, value: GitFactory) -> Self {
         self.git = Some(value);
