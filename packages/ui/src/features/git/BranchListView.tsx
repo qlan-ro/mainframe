@@ -67,7 +67,6 @@ export function BranchListView({
         <MenuSearchField className="min-w-0 flex-1">
           <MenuSearchInput
             data-testid="git-branch-search"
-            data-noring
             autoFocus
             value={search}
             onChange={(e) => onSearch(e.target.value)}
