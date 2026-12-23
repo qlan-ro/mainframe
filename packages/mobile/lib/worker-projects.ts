@@ -201,11 +201,26 @@ async function part<T>(read: Promise<T[]>): Promise<T[] | null> {
   }
 }
 
+/** `cloudProjectId` names the shared project this one is a copy of. */
+type ListedProject = { id: string; name: string; cloudProjectId?: string | null };
+
 export type WorkerListing = {
-  projects: { id: string; name: string }[];
+  projects: ListedProject[];
   bots: Record<string, Conversation[]>;
   sessions: Conversation[];
 };
+
+/** An older worker can't say what a project is a copy of. */
+async function listProjects(api: ReturnType<typeof createProjectsApi>, known: WorkerListing | undefined) {
+  const projects = await api.getProjects(0);
+  return Promise.all(
+    projects.map(async ({ id, name }): Promise<ListedProject> => {
+      const last = known?.projects.find((project) => project.id === id)?.cloudProjectId;
+      const link = await api.getCloudLink(0, id).catch(() => null);
+      return { id, name, cloudProjectId: link ? link.cloudProjectId : last };
+    }),
+  );
+}
 
 /** Parts that couldn't be read keep what `known` had. */
 export async function listWorker(
@@ -215,7 +230,7 @@ export async function listWorker(
   signal: AbortSignal,
 ) {
   const { http, fetchChecked, check } = await workerHttp(server, origin, signal);
-  const projects = (await createProjectsApi(http, fetchChecked).getProjects(0)).map(({ id, name }) => ({ id, name }));
+  const projects = await listProjects(createProjectsApi(http, fetchChecked), known);
   const sessions = await part(listSessions(http));
   const api = createProjectBotsApi(http);
   const bots: WorkerListing['bots'] = {};

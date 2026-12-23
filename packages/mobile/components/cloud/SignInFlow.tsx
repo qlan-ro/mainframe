@@ -1,5 +1,6 @@
 import { Linking, View } from 'react-native';
 import { cancelCloudSignIn, startCloudSignIn, useCloudSignIn } from '../../lib/cloud/sign-in';
+import { copyText } from '../../lib/copy';
 import { showToast } from '../../store/toast';
 import { Btn } from '../ui/btn';
 import { Text } from '../ui/text';
@@ -8,7 +9,7 @@ import { MV_MONO } from '../../theme/tokens';
 const STATUS = {
   idle: '',
   starting: 'Requesting a code…',
-  waiting: 'Enter this code on the sign-in page. Waiting for sign-in…',
+  waiting: 'Paste this code on the sign-in page. It is copied when you open the page.',
 };
 
 /** The code, its page and the way out of a sign-in that is under way. */
@@ -16,7 +17,10 @@ export function SignInFlow() {
   const { status, code, url, error } = useCloudSignIn();
   if (status === 'idle') return null;
   const failed = status === 'failed';
-  const open = () => void Linking.openURL(url).catch(() => showToast('Couldn’t open the sign-in page'));
+  const open = async () => {
+    await copyText(code, null);
+    await Linking.openURL(url).catch(() => showToast('Couldn’t open the sign-in page'));
+  };
   return (
     <View testID="cloud-sign-in" className="gap-3 px-4 py-3">
       <Text
@@ -44,7 +48,7 @@ export function SignInFlow() {
             Try again
           </Btn>
         ) : (
-          <Btn small flex kind="primary" disabled={!url} testID="cloud-sign-in-open" onPress={open}>
+          <Btn small flex kind="primary" disabled={!url} testID="cloud-sign-in-open" onPress={() => void open()}>
             Open sign-in page
           </Btn>
         )}

@@ -39,10 +39,12 @@ export function EmbeddedChat({
   chatId,
   readOnly,
   openedTask,
+  fromChat,
 }: {
   chatId: string;
   readOnly: boolean;
   openedTask?: boolean;
+  fromChat?: boolean;
 }) {
   const chat = useChatsStore((s) => s.chats.find((c) => c.id === chatId));
   const { theme } = useUniwind();
@@ -65,6 +67,7 @@ export function EmbeddedChat({
     <SafeAreaView edges={['left', 'right']} style={{ flex: 1, backgroundColor: content }}>
       <ChatHeader
         openedTask={openedTask}
+        fromChat={fromChat}
         chat={chat}
         isWorking={state.chatId === chatId && state.running}
         onSearch={search.available && !search.searching ? search.open : undefined}

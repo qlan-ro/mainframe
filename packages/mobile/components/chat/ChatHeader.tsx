@@ -17,6 +17,8 @@ interface ChatHeaderProps {
   chat: Chat | undefined;
   isWorking: boolean;
   openedTask?: boolean;
+  /** Opened from another conversation, which Back returns to. */
+  fromChat?: boolean;
   /** Overrides the chat title — used for an unsaved draft that has no chat yet. */
   title?: string;
   /** Opens find in chat; the button is hidden when the daemon cannot search the whole transcript. */
@@ -26,7 +28,8 @@ interface ChatHeaderProps {
 const BUTTON_SIZE = 44;
 const SIDE_PADDING = 8;
 
-export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onSearch, openedTask }: ChatHeaderProps) {
+export const ChatHeader = memo(function ChatHeader(props: ChatHeaderProps) {
+  const { chat, isWorking, title, onSearch, openedTask, fromChat } = props;
   const opened = useContext(OpenedConversation);
   const insets = useSafeAreaInsets();
   const { theme: colorScheme } = useUniwind();
@@ -48,7 +51,7 @@ export const ChatHeader = memo(function ChatHeader({ chat, isWorking, title, onS
           <Pressable
             testID="chat-header-back"
             onPress={() => {
-              if ((openedTask || opened) && router.canGoBack()) router.back();
+              if ((fromChat || opened) && router.canGoBack()) router.back();
               else router.dismissTo(back);
             }}
             accessibilityRole="button"

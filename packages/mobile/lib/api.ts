@@ -80,6 +80,8 @@ export const getCliDefaults = (adapterId: string, projectId?: string, chatId?: s
 
 export const getProviderSettings = () => withDaemon((http) => createSettingsApi(http).getProviderSettings(0));
 
+export const getGeneralSettings = () => withDaemon((http) => createSettingsApi(http).getGeneralSettings(0));
+
 export const getCommands = () => withDaemon((http) => createCommandsApi(http).getCommands(0));
 
 export const getSkills = (adapterId: string, projectPath: string) =>

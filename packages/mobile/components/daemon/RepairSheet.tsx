@@ -1,6 +1,5 @@
-import { confirmDevicePairing } from '@qlan-ro/mainframe-client-core/api/device-auth';
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { Text } from '../ui/text';
 import { Check, Lock } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
@@ -10,7 +9,7 @@ import { Spin } from '../ui/spin';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { PairCodeInput } from '../PairCodeInput';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
-import { getDeviceUuid } from '../../lib/device-id';
+import { pairWorker } from '../../lib/pairing';
 import { setToken } from '../../lib/auth';
 import { daemonClient } from '../../lib/daemon-client';
 import { useServersStore, type Server } from '../../store/servers';
@@ -23,18 +22,7 @@ interface RepairSheetProps {
 
 /** Re-pairs a specific server's token directly against its host — never the active-server baseUrl. */
 async function repair(server: Server, code: string): Promise<void> {
-  const clientDeviceId = await getDeviceUuid();
-  const { token } = await confirmDevicePairing(
-    server.host,
-    {
-      pairingCode: code,
-      deviceName: `${Platform.OS} device`,
-      clientDeviceId,
-    },
-    fetch,
-  );
-  if (!token) throw new Error('No token received');
-
+  const { token } = await pairWorker(server.host, code);
   await setToken(server.id, token);
   useServersStore.getState().setStatus(server.id, 'connected');
   useServersStore.getState().setDisconnected(server.id, false);

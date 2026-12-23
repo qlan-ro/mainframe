@@ -60,7 +60,7 @@ export function UrlStep({ url, onChangeUrl, error, loading, onConnect, onInvitat
           </View>
         ) : (
           <Text className="px-4 pt-[7px] text-mv-13 leading-[18px] text-mv-text-3">
-            Paste the URL shown by <Text className="font-mono text-mv-12">mainframe serve</Text> on your desktop.
+            Copy it from Remote access in Mainframe’s settings on your computer.
           </Text>
         )}
         <View className="mt-5">

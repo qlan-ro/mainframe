@@ -9,7 +9,7 @@ import { removeWorker } from '../../lib/switch-server';
 export function confirmRemoveServer(server: Server, onRemoved?: (anyLeft: boolean) => void): void {
   Alert.alert(
     `Remove ${server.label}?`,
-    'This deletes the entry and erases its token from the keychain. The worker keeps running — you can pair it again later.',
+    'This phone will no longer reach it. The worker keeps running, and you can pair it again later.',
     [
       { text: 'Cancel', style: 'cancel' },
       {

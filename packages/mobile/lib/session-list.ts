@@ -35,6 +35,17 @@ export interface MobileSessionGroup {
   rows: SessionRowVM[];
 }
 
+/** Every project's coordinator has the same name, and so do sessions started from one prompt. */
+function titlesInSeveralProjects(items: ReturnType<typeof listedMobileSessions>) {
+  const first = new Map<string | undefined, string>();
+  const repeated = new Set<string | undefined>();
+  for (const { title, custom } of items) {
+    if (!first.has(title)) first.set(title, custom.projectId);
+    else if (first.get(title) !== custom.projectId) repeated.add(title);
+  }
+  return repeated;
+}
+
 export function mobileSessionGroups(
   items: ReturnType<typeof listedMobileSessions>,
   projects: Project[],
@@ -53,6 +64,7 @@ export function mobileSessionGroups(
         value?.toLowerCase().includes(query),
       ),
   );
+  const ambiguous = titlesInSeveralProjects(visible);
   return arrangeSessions(visible, sort, now, projects).map(({ label, items, depths }) => ({
     label,
     rows: items.map(({ id, title, custom }) => {
@@ -60,6 +72,7 @@ export function mobileSessionGroups(
       return {
         id,
         title: title ?? 'Untitled session',
+        project: ambiguous.has(title) ? names.get(custom.projectId) : undefined,
         adapter: custom.adapterId,
         model: custom.model,
         time: formatRelativeTime(custom.updatedAt, now),

@@ -13,6 +13,7 @@ vi.mock('../api', () => ({
   getChats: vi.fn().mockResolvedValue([]),
   getAdapters: vi.fn().mockResolvedValue([]),
   getProviderSettings: vi.fn().mockResolvedValue({}),
+  getGeneralSettings: vi.fn().mockResolvedValue({ defaultAdapterId: null }),
   getProviderCliStatuses: vi.fn().mockResolvedValue([]),
   getProviderQuota: vi.fn().mockResolvedValue(null),
 }));
@@ -28,12 +29,12 @@ vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(() => 'uuid') }));
 
 import { disconnectWorker, loadInitialData, removeWorker, switchServer } from '../switch-server';
 import { daemonClient } from '../daemon-client';
-import { getProjects } from '../api';
+import { getAdapters, getGeneralSettings, getProjects } from '../api';
 import { workerIdentity } from '../worker-projects';
 import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { useChatsStore } from '../../store/chats';
-import { useAdaptersStore } from '../../store/adapters';
+import { newSessionAdapterId, useAdaptersStore } from '../../store/adapters';
 import { useQuotaStore } from '../../store/quota';
 import { useCliUpdateStore } from '../../store/cli-update';
 
@@ -88,6 +89,24 @@ describe('switchServer', () => {
     await switchServer('missing');
     expect(daemonClient.connectTo).not.toHaveBeenCalled();
     expect(useServersStore.getState().activeId).toBe('s1');
+  });
+});
+
+describe('the provider a new session starts on', () => {
+  const adapters = [
+    { id: 'claude', name: 'Claude', installed: false },
+    { id: 'codex', name: 'Codex', installed: true },
+    { id: 'agy', name: 'Antigravity', installed: true },
+  ];
+
+  it.each([
+    { name: 'the first one installed on the worker', defaultAdapterId: null, expected: 'codex' },
+    { name: 'the default set on the worker', defaultAdapterId: 'agy', expected: 'agy' },
+  ])('is $name', async ({ defaultAdapterId, expected }) => {
+    vi.mocked(getAdapters).mockResolvedValueOnce(adapters as never);
+    vi.mocked(getGeneralSettings).mockResolvedValueOnce({ defaultAdapterId } as never);
+    await switchServer('s2');
+    await vi.waitFor(() => expect(newSessionAdapterId()).toBe(expected));
   });
 });
 

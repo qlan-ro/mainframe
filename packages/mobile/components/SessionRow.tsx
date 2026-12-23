@@ -14,6 +14,8 @@ import { Spin } from './ui/spin';
 export interface SessionRowVM {
   id: string;
   title: string;
+  /** Set when the title alone doesn't tell the row from one in another project. */
+  project?: string;
   adapter: string;
   model?: string;
   time: string;
@@ -46,7 +48,7 @@ export function SessionRow({ session, last, onPress, onLongPress, onArchive, tes
   const meta = MV_ADAPTERS[session.adapter];
   const adapterKey = meta ? session.adapter : 'claude';
   const baseLabel = session.attention ? 'Needs you' : session.working ? 'Working' : (meta?.label ?? session.adapter);
-  const statusText = `${baseLabel}${session.model ? ` · ${session.model}` : ''}`;
+  const statusText = [baseLabel, session.project ?? session.model].filter(Boolean).join(' · ');
   const depth = session.depth ?? 0;
   const chipSize = depth > 0 ? 32 : 40;
 

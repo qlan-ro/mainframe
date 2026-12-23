@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { StatusFilter } from '@qlan-ro/mainframe-client-core/sessions/filter/apply-session-filters';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, Project } from '@qlan-ro/mainframe-types';
 import { listedMobileSessions, mobileSessionGroups } from '../session-list';
 
 const now = new Date(2026, 11, 7, 12).getTime();
@@ -80,4 +80,26 @@ it('marks a chat with a proposal or a suggested hand-off like one that asks for 
     ).flatMap((group) => group.rows.map(({ id, attention }) => [id, attention]));
   expect(Object.fromEntries(rows('all'))).toEqual({ Home: true, Asks: true, Quiet: false });
   expect(Object.fromEntries(rows('needs-you'))).toEqual({ Home: true, Asks: true });
+});
+
+it('names the project of a session whose title is used in another project too', () => {
+  const chats = [
+    chat('one', { title: 'Atlas' }),
+    chat('two', { title: 'Atlas', projectId: 'nursery' }),
+    chat('three', { title: 'Plan' }),
+    chat('four', { title: 'Plan' }),
+  ];
+  const projects = [
+    { id: 'orchard', name: 'Orchard' },
+    { id: 'nursery', name: 'Nursery' },
+  ] as Project[];
+  const all = {
+    filterProjectIds: new Set<string>(),
+    statusFilter: 'all' as const,
+    selectedTags: new Set<string>(),
+    selectedSynthetic: new Set<never>(),
+  };
+  const groups = mobileSessionGroups(listedMobileSessions(chats), projects, all, 'recent', '', undefined, now);
+  const named = groups.flatMap(({ rows }) => rows.map(({ id, project }) => [id, project]));
+  expect(Object.fromEntries(named)).toEqual({ one: 'Orchard', two: 'Nursery', three: undefined, four: undefined });
 });

@@ -64,7 +64,7 @@ function retryCopy(workers: Worker[], incomplete: boolean) {
   return incomplete && 'Some conversations couldn’t load. Tap to retry.';
 }
 
-/** The spinner pushes the list down, so only a pull or an empty list shows it. */
+/** The spinner pushes the list down, so only a pull or the first load shows it. */
 function useRefreshControl(loading: boolean, empty: boolean, refresh: () => void) {
   const [pulled, setPulled] = useState(false);
   useEffect(() => {
@@ -89,7 +89,7 @@ export default function ProjectsScreen() {
   const shared = useSharedDirectoryPolling();
   const groups = useMemo(() => projectGroups(workers, shared.projects), [workers, shared.projects]);
   const retry = retryCopy(workers, incomplete);
-  const refreshControl = useRefreshControl(loading, groups.length === 0, () => {
+  const refreshControl = useRefreshControl(loading, groups.length === 0 && !retry, () => {
     refresh();
     void refreshSharedDirectory();
   });

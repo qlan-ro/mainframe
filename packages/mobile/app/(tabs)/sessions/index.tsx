@@ -3,6 +3,7 @@ import { sessionsBenchEnabled, sessionsProbe } from '../../../gallery/sessions-p
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { useChatsStore } from '../../../store/chats';
 import { useSessionScope, EMPTY_PROJECT_SCOPE } from '../../../store/session-scope';
+import { newSessionAdapterId } from '../../../store/adapters';
 import { useProjectsStore } from '../../../store/projects';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
 import { openScreen } from '../../../lib/open-screen';
@@ -87,7 +88,7 @@ export default function SessionsScreen() {
   // Opening a draft creates NO daemon chat — the session persists only on first
   // send (see createAndSend in chat/[chatId]). Abandoned drafts leave nothing behind.
   const openDraft = useCallback((projectId: string) => {
-    useDraftSessionStore.getState().init(projectId, 'claude');
+    useDraftSessionStore.getState().init(projectId, newSessionAdapterId());
     setSheetOpen(false);
     openScreen(`/chat/${DRAFT_CHAT_ID}`);
   }, []);

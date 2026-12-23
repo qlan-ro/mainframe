@@ -73,7 +73,7 @@ export function VoiceSetupSheet() {
     <Sheet visible={subject !== null} onClose={close} testID="voice-setup" scroll>
       {subject && (
         <>
-          <SheetTitle title={`Talk to ${subject.name}`} onClose={close} testID="voice-setup" />
+          <SheetTitle title={`Talk to ${subject.speaker ?? subject.name}`} onClose={close} testID="voice-setup" />
           <Choices key={subject.id} subject={subject} />
         </>
       )}
