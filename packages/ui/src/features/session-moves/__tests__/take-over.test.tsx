@@ -5,7 +5,7 @@ import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud
 import { refreshOffers } from '../offers';
 import { devicePeer, fakeCloud, offerOf, reviewOf, type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
-import { heldChat, recipientWorker } from './person-worker';
+import { recipientWorker } from './person-worker';
 
 const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn() }));
 vi.mock('@/lib/session-nav', () => ({ openSessionOn: fake.opened }));
@@ -18,8 +18,6 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
   daemonTarget: async (id: string) => ({ id, kind: 'local', label: 'This Mac', baseUrl: 'http://mac', token: null }),
 }));
 
-const { IncomingOffers } = await import('../IncomingOffers');
-const { OfferSync } = await import('../OfferSync');
 const { TakeOverDialog } = await import('../TakeOverDialog');
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
@@ -190,50 +188,3 @@ it('shows the code while the sender has yet to trust this device, and copies onc
   mine.state.refuses = undefined;
   expect(await screen.findByTestId('take-over-review', {}, { timeout: 7000 })).toBeVisible();
 }, 10_000);
-
-/** The app as it starts again, with what the worker still holds. */
-async function restart(offers: CloudHandoffOffer[], held = heldChat()) {
-  const cloud = fakeCloud(offers);
-  const mine = recipientWorker({ incoming: [held] });
-  await signIn(cloud, mine.routes);
-  show(
-    <>
-      <OfferSync />
-      <IncomingOffers />
-    </>,
-  );
-  const steps = (...names: string[]) => cloud.log.filter((step) => names.includes(step));
-  return { cloud, mine, steps };
-}
-
-it.each([
-  ['Cloud says it was completed', [inbound({ status: 'completed' })], heldChat()],
-  ['only the worker knows it was completed', [], heldChat({ completed: true })],
-])('offers an unopened chat again after a restart when %s, and only activates it', async (_, offers, held) => {
-  const { cloud } = await restart(offers, held);
-  expect(await screen.findByText('“Fix the checkout total” is yours')).toBeVisible();
-  press('Open chat');
-  await waitFor(() => expect(fake.opened).toHaveBeenCalledWith('local', 'dest-chat'));
-  expect(cloud.log).toEqual(['worker activate']);
-  await waitFor(() => expect(screen.queryByRole('list')).toBeNull());
-});
-
-it('resumes at the review after a restart, on the worker that has the files', async () => {
-  const { steps } = await restart([accepted()]);
-  expect(await screen.findByText(/It’s on This Mac and ready to look through/)).toBeVisible();
-  show(<TakeOverDialog offer={accepted()} close={vi.fn()} />);
-  expect(await screen.findByTestId('take-over-review')).toBeVisible();
-  expect(steps('cloud accept', 'cloud POST relay', 'worker receive', 'worker take-over')).toEqual([]);
-});
-
-it.each(['withdrawn', 'declined', 'expired'] as const)('drops a copy whose offer was %s meanwhile', async (status) => {
-  const { mine } = await restart([inbound({ status })]);
-  await waitFor(() => expect(mine.state.incoming).toEqual([]));
-  expect(screen.queryByRole('list')).toBeNull();
-});
-
-it('keeps a copy while Cloud says nothing about its offer', async () => {
-  const { steps } = await restart([]);
-  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 50))));
-  expect(steps('worker discard')).toEqual([]);
-});

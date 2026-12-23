@@ -82,15 +82,15 @@ function ProjectWorkerLabel({ localId, workerId }: { localId: string; workerId: 
 }
 
 function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
-  const { ready, busy, changed, dismiss, open } = useOpenChat((change, reviewed) =>
-    openContinuation(link, localId, change, reviewed),
+  const { ready, busy, changed, dismiss, open, confirm } = useOpenChat<MoveLink>((moved, change, reviewed) =>
+    openContinuation(moved, localId, change, reviewed),
   );
   return (
     <div
       data-testid="session-moved-note"
       className="flex items-center justify-center gap-3 py-2 text-xs text-muted-foreground"
     >
-      {changed && <ReviewCheckout change={changed} close={dismiss} confirm={open} busy={busy} />}
+      {changed && <ReviewCheckout change={changed} close={dismiss} confirm={confirm} busy={busy} />}
       <span>
         Continued on{' '}
         {isWorkspace(link.workerId) ? (
@@ -104,7 +104,7 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
         size="sm"
         variant="outline"
         disabled={!ready}
-        onClick={() => void open()}
+        onClick={() => void open(link)}
         data-testid="session-moved-open"
       >
         <ArrowRightLeft />

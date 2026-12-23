@@ -6,8 +6,10 @@ import { CloudError } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import type { OutgoingHandoff } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { Account } from '../cloud/account';
+import { RelayRefused } from '../cloud/relay-device';
 import type { Asked } from './known-workers';
 import { handoffsApi, isOpenOffer, knownOffer, refreshOffers, sentOffers, type WatchedProject } from './offers';
+import { refusedDevices } from './refused-devices';
 import { rememberMove } from './status';
 
 const holders = new Map<string, string>();
@@ -36,13 +38,19 @@ async function accepted(account: Account, offer: CloudHandoffOffer) {
   return fresh?.status === 'accepted' ? fresh : undefined;
 }
 
+const isUnknownDevice = (answer: PromiseSettledResult<unknown>) =>
+  answer.status === 'rejected' &&
+  answer.reason instanceof RelayRefused &&
+  answer.reason.refusal?.reason === 'unverified';
+
 /** Asking Cloud also tells the recipient that this worker is online, so only a worker that answered gets here. */
-async function serve(account: Account, offer: CloudHandoffOffer, chatId: string, { client, held }: Asked) {
+async function serve(account: Account, offer: CloudHandoffOffer, chatId: string, { worker, client, held }: Asked) {
   const grants = await handoffsApi(account, offer.projectId).source(offer.id, held.publicKey);
   const current = grants.length ? await accepted(account, offer) : undefined;
   if (!current) return;
-  // A refusal waits for the owner to check the recipient's device, which the chat's banner asks for.
-  await Promise.all(grants.map((grant) => client.source.serve(chatId, current, grant).catch(() => undefined)));
+  const answers = await Promise.allSettled(grants.map((grant) => client.source.serve(chatId, current, grant)));
+  if (answers.some(({ status }) => status === 'fulfilled')) refusedDevices.drop(offer.id);
+  else if (answers.some(isUnknownDevice)) refusedDevices.add(offer.id, { chatId, workerId: worker.id });
 }
 
 async function advance(account: Account, held: OutgoingHandoff, asked: Asked, offer: CloudHandoffOffer) {
@@ -54,6 +62,7 @@ async function advance(account: Account, held: OutgoingHandoff, asked: Asked, of
   if (offer.status === 'completed') rememberMove(chatId, await source.completed(chatId, offer.id), asked.worker.id);
   else await source.release(chatId, offer.id);
   holders.delete(offer.id);
+  refusedDevices.drop(offer.id);
 }
 
 /** Moves every offer this worker keeps files for one step on. What fails is tried again next round. */

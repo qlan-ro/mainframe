@@ -8,6 +8,7 @@ import { useCloudAccount } from '../../cloud/account';
 import { bindLocalProject, refreshCloud } from '../../cloud/workspace';
 import { forgetHeld } from '../held-handoffs';
 import { clearOffers, refreshOffers } from '../offers';
+import { refusedDevices } from '../refused-devices';
 import { fakeCloud, workerFetch, workerRoutes, type Routes } from './hand-off-fixtures';
 
 type Cloud = ReturnType<typeof fakeCloud>;
@@ -16,6 +17,7 @@ export async function signIn(cloud: Cloud, routes: Routes = {}) {
   localStorage.clear();
   clearOffers();
   forgetHeld();
+  refusedDevices.clear();
   const worker = workerFetch({ ...workerRoutes(), ...routes }, cloud.log);
   vi.stubGlobal('fetch', worker.fetch);
   const north = { id: 'p1', name: 'North', path: '~/projects/north' };

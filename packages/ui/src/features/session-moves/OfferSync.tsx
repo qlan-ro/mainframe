@@ -12,6 +12,7 @@ import {
   type ProjectOffers,
   type WatchedProject,
 } from './offers';
+import { refusedDevices } from './refused-devices';
 import { useHandOffRounds } from './use-hand-off-rounds';
 
 function announce(project: WatchedProject, before: ProjectOffers, after: ProjectOffers) {
@@ -47,7 +48,10 @@ export function OfferSync() {
   const scope = JSON.stringify(projects.map(({ id, membershipId }) => ({ id, membershipId })));
   useHandOffRounds({ account, scope, refresh: syncAll });
   useEffect(() => {
-    if (!account) return clearOffers();
+    if (!account) {
+      clearOffers();
+      return refusedDevices.clear();
+    }
     const refresh = () => {
       if (!document.hidden) void syncAll(account, JSON.parse(scope) as WatchedProject[]);
     };

@@ -5,10 +5,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { repositoryFolder } from './clone-project';
 import type { MoveDestination } from './destinations';
-import { sourceOfflineText, useSourceOnline } from './IncomingOffers';
+import { DeclineOffer } from './DeclineOffer';
 import type { OfferFacts } from './TakeOverDialog';
 import { takeOverPlaces } from './take-over-places';
 import { useDestinationOptions, useOwnWorkers } from './use-destinations';
+import { sourceOfflineText, useSourceOnline } from './use-source-online';
 import type { TakeOverStep, useTakeOver } from './use-take-over';
 import { Field, WorkerFields, workerChoice, type Picked } from './WorkerFields';
 
@@ -116,6 +117,7 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
         {dest && <WorkerFields worker={dest.label} {...fields} cloning={takeOver.cloning} disabled={!!step} />}
       </div>
       <DialogFooter>
+        {account && !step && <DeclineOffer offer={offer} account={account} close={close} />}
         <Button variant="outline" onClick={close} data-testid="take-over-cancel">
           {step ? 'Close' : 'Cancel'}
         </Button>

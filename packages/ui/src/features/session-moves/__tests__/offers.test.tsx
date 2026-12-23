@@ -22,7 +22,6 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
 }));
 
 const { MoveAwareComposer } = await import('../MoveAwareComposer');
-const { IncomingOffers } = await import('../IncomingOffers');
 const { TakeOverDialog } = await import('../TakeOverDialog');
 
 const composer = () => screen.queryByRole('textbox', { name: 'Message' });
@@ -62,7 +61,8 @@ it.each([
 it('asks the sender to check the recipient’s device while an accepted chat waits', async () => {
   const peer = { ...devicePeer, role: 'viewer', projectId: 'cloud-north', trusted: false, code: '12345'.repeat(12) };
   const waiting = [
-    { ...peer, sourceId: null, firstSeenAt: '2026-12-23T09:00:00.000Z' },
+    { ...peer, sourceId: null, handoffId: 'o1', firstSeenAt: '2026-12-23T09:00:00.000Z' },
+    { ...peer, publicKey: 'other', sourceId: null, handoffId: 'o2', firstSeenAt: '2026-12-23T09:00:00.000Z' },
     { ...peer, publicKey: 'reader', sourceId: 'another-chat', firstSeenAt: '2026-12-23T09:00:00.000Z' },
   ];
   await signIn(fakeCloud([offerOf({ status: 'accepted' })]), { 'GET /api/relay/unverified': waiting });
@@ -98,25 +98,25 @@ it.each([
   expect(screen.queryByRole('button', { name: 'Open chat' })).toBeNull();
 });
 
-it('lists what others hand over, and declines it', async () => {
-  const cloud = fakeCloud([inbound(), offerOf({ id: 'sent' })]);
+it('lets the recipient decline while the sender is offline, which only stops the copy', async () => {
+  const cloud = fakeCloud([inbound()], 'm-ana', false);
   await signIn(cloud);
-  show(<IncomingOffers localId="p1" />);
-  expect(screen.getAllByRole('listitem')).toHaveLength(1);
-  expect(screen.getByRole('listitem')).toHaveTextContent('Olivia handed you “Fix the checkout total”');
-  press('Decline');
-  await waitFor(() => expect(screen.queryByRole('list')).toBeNull());
-  expect(cloud.state.offers.find((o) => o.id === 'o1')!.status).toBe('declined');
-});
-
-it('keeps an offer from an offline sender and says why it has to wait', async () => {
-  await signIn(fakeCloud([inbound()], 'm-ana', false));
-  show(<IncomingOffers />);
+  const close = vi.fn();
+  show(<TakeOverDialog offer={inbound()} close={close} />);
   expect(
     await screen.findByText(/on Olivia’s worker, which is offline\. You can take it over when it’s back/),
   ).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Take over…' })).toBeDisabled();
-  expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeDisabled();
+  press('Decline');
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(cloud.state.offers[0]!.status).toBe('declined');
+});
+
+it('can’t decline what was accepted', async () => {
+  await signIn(fakeCloud([inbound({ status: 'accepted' })]));
+  show(<TakeOverDialog offer={inbound({ status: 'accepted' })} close={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: 'Continue' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Decline' })).toBeNull();
 });
 
 it('tells the recipient when the sender took the chat back', async () => {

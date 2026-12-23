@@ -14,6 +14,7 @@ import { MoveChoose } from './MoveChoose';
 import { OfferSync } from './OfferSync';
 import { ProblemAlert } from './ProblemAlert';
 import { useMoveStatus } from './status';
+import { TakenOverHost } from './TakenOverHost';
 import { TakeOverDialog } from './TakeOverDialog';
 import { useMoveDialog, type MoveStep } from './use-move-dialog';
 import { usePersonHandOff } from './use-person-hand-off';
@@ -131,6 +132,7 @@ export function MoveHost() {
   return (
     <>
       <OfferSync />
+      <TakenOverHost />
       {open?.kind === 'hand-off' && <HandOffDialog key={open.request.chatId} request={open.request} close={close} />}
       {open?.kind === 'take-over' && <TakeOverDialog key={open.offer.id} offer={open.offer} close={close} />}
     </>
