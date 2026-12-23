@@ -3,6 +3,8 @@ import { SharedBotHost } from '@/features/shared-bots';
 import { SharedArtifactHost } from '@/features/cloud/SharedArtifactHost';
 import { BranchHost } from '@/features/branch-view';
 import { MoveHost } from '@/features/session-moves/MoveDialog';
+import { WorkerSetupHost } from '@/features/worker-setup/WorkerSetupHost';
+import { InvitationLinkHost } from '@/features/cloud/InvitationLinkHost';
 import { CloudSync } from '@/features/cloud/workspace';
 import { lazy, Suspense, useEffect } from 'react';
 import { AssistantRuntimeProvider, useAui } from '@assistant-ui/react';
@@ -214,6 +216,8 @@ function RuntimeBody({ port }: { port: number }) {
       <CloudSync />
       <BranchHost />
       <MoveHost />
+      <WorkerSetupHost />
+      <InvitationLinkHost />
       <SharedArtifactHost />
       <SharedBotHost />
       <ShellRuntime port={port} />

@@ -1,12 +1,20 @@
 set -eu
 umask 077
-ROOT="$HOME/.mainframe-personal-worker"
-# Both official installers put their CLI here.
-PATH="$HOME/.local/bin:$PATH"
-export PATH
 
 say() { printf '%s\n' "$*"; }
 fail() { say "fail $1"; exit 3; }
+
+ROOT="$HOME/.mainframe-personal-worker"
+# A project worker keeps its CLIs and their sign-ins in its own home.
+if [ "${1:-}" = project ]; then
+  case "${2:-}" in ''|*[!0-9a-f]*) fail bad-args ;; esac
+  ROOT="$HOME/.mainframe-project-workers/$2"
+  HOME="$ROOT/home"; export HOME
+  shift 2
+fi
+# Both official installers put their CLI here.
+PATH="$HOME/.local/bin:$PATH"
+export PATH
 
 check_provider() { case "$1" in claude|codex) ;; *) fail bad-args ;; esac; }
 check_login() { [ "$(id -u)" != 0 ] || fail root-login; }

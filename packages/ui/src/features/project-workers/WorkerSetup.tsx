@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { getHost } from '@/lib/host';
+import { nativeMessage } from '../daemon/personal-worker';
+import { AccessRefused, installedAdapters } from './installed-adapters';
 import { obtain, release, workspaceOrigin } from './workspace-access';
 import { workerFailure } from './worker-state';
 
@@ -11,47 +14,35 @@ interface Props {
 const unavailable = 'Couldn’t reach this worker. Check its setup and try again.';
 const denied = 'Access changed. Refresh the worker list.';
 
-function installedNames(body: unknown) {
-  if (!body || typeof body !== 'object' || !('data' in body) || !Array.isArray(body.data)) throw new Error(unavailable);
-  const names: string[] = [];
-  for (const provider of body.data as unknown[]) {
-    if (
-      !provider ||
-      typeof provider !== 'object' ||
-      !('name' in provider) ||
-      typeof provider.name !== 'string' ||
-      !provider.name.trim() ||
-      !('installed' in provider) ||
-      typeof provider.installed !== 'boolean'
-    )
-      throw new Error(unavailable);
-    if (provider.installed) names.push(provider.name);
-  }
-  return names.length
-    ? 'Installed on your workspace · ' + names.join(', ')
-    : 'Connected. No provider CLIs are installed on your workspace.';
+/** After the server restarts nothing runs there, so a worker this Mac installed is started again first. */
+async function wake({ worker }: Props) {
+  const api = getHost().personalWorkers;
+  const installed = (await api?.list().catch(() => []))?.find((w) => w.cloudWorkerId === worker.id);
+  if (api && installed) await api.startWorkspace(installed.workerId);
 }
 
-async function setup({ worker, api }: Props, signal: AbortSignal) {
+async function setup(props: Props, signal: AbortSignal) {
+  const { worker, api } = props;
   if (!worker.workspaceId || worker.retiredAt) return denied;
   const origin = workspaceOrigin(worker.workspaceId);
+  await wake(props);
+  signal.throwIfAborted();
   const ticket = await obtain(api, worker);
   try {
     signal.throwIfAborted();
-    const response = await fetch(origin + '/api/adapters', {
-      headers: { Authorization: 'Bearer ' + ticket.ticket },
-      credentials: 'omit',
-      cache: 'no-store',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-    });
-    if (response.status === 401 || response.status === 403) return denied;
-    if (!response.ok) return unavailable;
-    return installedNames(await response.json());
+    const names = (await installedAdapters(origin, ticket.ticket, signal)).map((a) => a.name);
+    return names.length
+      ? 'Installed on your workspace · ' + names.join(', ')
+      : 'Connected. No provider CLIs are installed on your workspace.';
   } finally {
     release(api, worker, ticket);
   }
+}
+
+function describe(error: unknown) {
+  if (error instanceof AccessRefused) return denied;
+  const failure = workerFailure(error);
+  return failure === 'denied' || failure === 'changed' ? denied : nativeMessage(error, unavailable);
 }
 
 export function WorkerSetup(props: Props) {
@@ -69,8 +60,7 @@ export function WorkerSetup(props: Props) {
       const result = await setup(props, controller.signal);
       if (!controller.signal.aborted) setMessage(result);
     } catch (error) {
-      const failure = workerFailure(error);
-      if (!controller.signal.aborted) setMessage(failure === 'denied' || failure === 'changed' ? denied : unavailable);
+      if (!controller.signal.aborted) setMessage(describe(error));
     } finally {
       active.current = null;
       if (!controller.signal.aborted) setBusy(false);
