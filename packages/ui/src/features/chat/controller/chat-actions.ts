@@ -55,7 +55,7 @@ export interface ChatActionHost {
   announceUserSend(): void;
 }
 
-function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
+export function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
   const chat = host.getState().chatConfig;
   if (chat?.directoryMissing !== true) return false;
   mfToast.error('Can’t send — the working directory is missing', {

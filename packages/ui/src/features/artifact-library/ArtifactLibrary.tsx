@@ -121,6 +121,7 @@ function SharedPage({
       key={access.project.membershipId + artifactId}
       {...nav}
       api={access.api}
+      previews={drafts.sources[0]!.previews}
       artifactId={artifactId}
       version={version}
       issues={access.issues}
@@ -158,8 +159,15 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       initialView={page.view}
       access={access}
       visible={drafts.visible}
+      listed={
+        drafts.drafts.find((d) => d.source.workerId === page.source.workerId && d.draft.id === page.draftId)?.draft
+      }
       onDirtyChange={dirtyChanged}
       onChanged={library.changed}
+      onDiscarded={() => {
+        pages.go(null);
+        library.changed();
+      }}
       onBack={() => pages.request(null)}
       onClose={() => pages.request('close')}
     />

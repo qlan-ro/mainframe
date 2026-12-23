@@ -12,7 +12,7 @@ import { projectColor } from '@/features/sessions/sidebar/project-color';
 import type { Project } from '@qlan-ro/mainframe-types';
 
 interface Props {
-  project: Project;
+  project: Pick<Project, 'id' | 'name'>;
   testId: string;
 }
 

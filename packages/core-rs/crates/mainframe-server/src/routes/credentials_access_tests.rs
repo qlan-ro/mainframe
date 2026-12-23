@@ -28,10 +28,15 @@ struct Daemon {
 
 impl Daemon {
     async fn over(world: &World) -> Self {
+        Self::with(world, false).await
+    }
+
+    async fn with(world: &World, strict: bool) -> Self {
         let mut ctx = AppCtx::test_ctx();
         let ctx_mut = Arc::get_mut(&mut ctx).unwrap();
         ctx_mut.services.credentials = Some(world.service.clone());
         ctx_mut.core.auth_secret = Some(AUTH.into());
+        ctx_mut.core.strict_auth = strict;
         ctx_mut.core.db = world.db.clone();
         let paired = world.db.call(|db| db.devices.add("phone", "Phone"));
         paired.await.unwrap();
@@ -164,14 +169,27 @@ async fn no_page_registers_a_key_or_approves_not_even_the_apps_own() {
 }
 
 #[tokio::test]
-async fn a_remote_key_needs_a_paired_device_and_https() {
+async fn a_device_registers_no_key_however_remote_it_claims_to_be() {
     let world = World::unregistered(KeychainState::Available).await;
     let daemon = Daemon::over(&world).await;
+    let (key, phone) = (public_key(&world.app), Some(&*daemon.phone));
+    for headers in [&[][..], &[HTTPS], &[PHONE, HTTPS]] {
+        let refused = daemon.code(KEY, phone, headers, &key).await;
+        assert_eq!(refused, "app_token_required", "{headers:?}");
+    }
+    assert_eq!(world.service.status().await.unwrap().signing_key, None);
+}
+
+#[tokio::test]
+async fn a_strict_daemon_takes_a_paired_devices_key_over_https() {
+    let world = World::unregistered(KeychainState::Available).await;
+    let daemon = Daemon::with(&world, true).await;
     let (key, phone) = (public_key(&world.app), Some(&*daemon.phone));
     let http = [PHONE, ("x-forwarded-proto", "http")];
     for (token, headers, expected) in [
         (None, &[PHONE, HTTPS][..], "no code"),
         (Some(&*daemon.app), &[PHONE, HTTPS], "no code"),
+        (Some(&*daemon.app), &[], "no code"),
         (phone, &[PHONE], "insecure_transport"),
         (phone, &http, "insecure_transport"),
         (phone, &[PHONE, HTTPS], "ok"),

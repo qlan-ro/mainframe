@@ -1,12 +1,28 @@
 import { useMemo } from 'react';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useAutomationsStore } from '../automations/data/use-automations-store';
+import { boundProject, useSharedWork } from '../cloud/workspace';
+import { useOwnDrafts } from '../projects/page/drafts';
+import { useSharedLibraries } from '../projects/page/shared-library';
+import { useWaitingHandOffs } from '../session-moves/waiting-hand-offs';
 import { useThreadItems } from '../sessions/runtime/use-thread-items';
+import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
-import { needsYou, type NeedsYouItem } from './needs-you';
+import { needsYou, waitingElsewhere, type NeedsYouItem } from './needs-you';
 
-/** What waits for this person across every project on this worker. */
+/** What waits for this person: in every project of this worker, in every shared one, and in sessions on other workers. */
 export function useNeedsYou(): NeedsYouItem[] {
   const threads = useThreadItems();
+  const workers = useWorkerSessions((s) => s.workers);
   const interactions = useAutomationsStore((s) => s.interactions);
-  return useMemo(() => needsYou(listedThreadItemsToSessionItems(threads), interactions), [threads, interactions]);
+  const work = useSharedWork();
+  const { libraries } = useSharedLibraries();
+  const handOffs = useWaitingHandOffs();
+  const projects = work?.snapshot?.projects ?? [];
+  // Only a draft taken from a shared project can fall behind it.
+  const { drafts } = useOwnDrafts(projects.flatMap((p) => (work && boundProject(work.account, p)) ?? []));
+  const sessions = useMemo(() => listedThreadItemsToSessionItems(threads), [threads]);
+  const elsewhere = waitingElsewhere(workers, getActiveDaemon().id);
+  const issues = work?.snapshot?.issues;
+  return needsYou({ sessions, elsewhere, interactions, projects, issues, libraries, handOffs, drafts });
 }

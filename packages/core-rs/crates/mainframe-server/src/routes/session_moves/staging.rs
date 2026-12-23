@@ -1,7 +1,7 @@
 use super::*;
 use mainframe_types::settings::GeneralConfig;
 use std::path::PathBuf;
-pub(super) async fn read(
+pub(in crate::routes::session_moves) async fn read(
     ctx: &AppCtx,
     project: &str,
     receipt: &Receipt,
@@ -23,7 +23,7 @@ pub(super) async fn read(
     Ok(record)
 }
 
-pub(super) fn target(record: &Staging) -> ContinuationTarget {
+pub(in crate::routes::session_moves) fn target(record: &Staging) -> ContinuationTarget {
     ContinuationTarget {
         repo_root: PathBuf::from(&record.root),
         worktree_dir: record.worktree_dir.clone(),
@@ -35,6 +35,7 @@ pub(super) fn target(record: &Staging) -> ContinuationTarget {
 pub(super) struct Arrival {
     pub(super) branch: Option<String>,
     pub(super) next_step: Option<String>,
+    pub(super) offer: Option<Offer>,
 }
 
 pub(super) async fn register(
@@ -50,6 +51,7 @@ pub(super) async fn register(
             || record.contents.as_ref() != Some(&contents)
             || record.branch != arrival.branch
             || record.next_step != arrival.next_step
+            || record.offer != arrival.offer
         {
             return Err(conflict(
                 "This move already exists with different details or has finished.",
@@ -73,6 +75,7 @@ pub(super) async fn register(
         next_step: arrival.next_step,
         contents: Some(contents),
         chat_id: None,
+        offer: arrival.offer,
     };
     let destination = target(&record);
     if !matches!(

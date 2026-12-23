@@ -79,6 +79,39 @@ fn select(conn: &Connection, ended: bool) -> Result<Vec<Source>, DbError> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// A chat's share: the live one, or else one whose end Cloud has not confirmed.
+pub struct ChatShare {
+    pub source: Source,
+    pub ended: bool,
+    pub described: Option<String>,
+}
+
+pub fn shared_chat(conn: &Connection, chat: &str) -> Result<Option<ChatShare>, DbError> {
+    let mut found = of_chat(conn, chat)?;
+    if found.is_empty() {
+        return Ok(None);
+    }
+    let source = found.swap_remove(0);
+    let (ended, described) = conn.query_row(
+        "SELECT ended,described FROM branch_sources WHERE source_id=?1",
+        [&source.source_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(Some(ChatShare {
+        source,
+        ended,
+        described,
+    }))
+}
+
+pub fn describe(conn: &Connection, source: &Source, described: &str) -> Result<(), DbError> {
+    conn.execute(
+        "UPDATE branch_sources SET described=?3 WHERE source_id=?1 AND ticket=?2",
+        params![source.source_id, source.ticket, described],
+    )?;
+    Ok(())
+}
+
 pub fn active(conn: &Connection, chat: &str) -> Result<bool, DbError> {
     Ok(conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM branch_sources WHERE chat_id=?1)",

@@ -98,7 +98,8 @@ pub fn completed_turns(rows: &[ForkRow]) -> Vec<ImportedRow> {
 }
 
 /// The imported history as plain text messages. Tool rows stay text on the
-/// assistant side: nothing in an import is ever a tool call or a result.
+/// assistant side: nothing in an import is ever a tool call or a result. The
+/// transcript joins one turn's texts as they are, so each ends its own paragraph.
 pub fn imported_messages(
     import_id: &str,
     chat_id: &str,
@@ -115,7 +116,14 @@ pub fn imported_messages(
                 ForkRole::Assistant | ForkRole::Tool => ChatMessageType::Assistant,
             },
             content: vec![MessageContent::Leaf(LeafContent::Text {
-                text: row.text.clone(),
+                text: if rows
+                    .get(index + 1)
+                    .is_some_and(|next| replies(row) && replies(next))
+                {
+                    format!("{}\n\n", row.text)
+                } else {
+                    row.text.clone()
+                },
                 parent_tool_use_id: None,
             })],
             timestamp: timestamp.to_string(),
@@ -123,6 +131,10 @@ pub fn imported_messages(
                 .then(|| HashMap::from([("importedRole".to_string(), serde_json::json!("tool"))])),
         })
         .collect()
+}
+
+fn replies(row: &ImportedRow) -> bool {
+    row.role != ForkRole::User
 }
 
 #[cfg(test)]

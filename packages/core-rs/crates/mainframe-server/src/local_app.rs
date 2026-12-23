@@ -6,11 +6,14 @@
 //! local process can pair itself over loopback. It counts for a remote caller,
 //! and on a strict daemon, where pairing itself needs the owner's key.
 //!
-//! What this does not stop: a process running as the same user that means to
-//! get in. It can read the auth secret from the owner-only `config.json`, or
-//! pair itself and forge `X-Forwarded-For`, since a tunnel's connection is
-//! loopback too. Closing that needs a secret the user's own processes cannot
-//! read, such as a keychain item bound to the signed app.
+//! A tunnel's connection is loopback too, so any local process can pair itself
+//! and forge `X-Forwarded-For` to look remote. [`is_app`] therefore does not ask
+//! where a caller is.
+//!
+//! What this does not stop: a process running as the same user that reads the
+//! auth secret from the owner-only `config.json`. Closing that needs a secret
+//! the user's own processes cannot read, such as a keychain item bound to the
+//! signed app.
 
 use std::net::SocketAddr;
 
@@ -30,7 +33,22 @@ pub(crate) fn is_app_or_device(
     has_device_token: bool,
     verify: VerifyToken,
 ) -> bool {
-    if ctx.core.strict_auth || !is_loopback_request(peer, headers) {
+    if is_loopback_request(peer, headers) {
+        is_app(ctx, headers, has_device_token, verify)
+    } else {
+        has_device_token
+    }
+}
+
+/// Whether the caller has the app's token or, on a strict daemon, a paired
+/// device's.
+pub(crate) fn is_app(
+    ctx: &AppCtx,
+    headers: &HeaderMap,
+    has_device_token: bool,
+    verify: VerifyToken,
+) -> bool {
+    if ctx.core.strict_auth {
         return has_device_token;
     }
     let token = headers

@@ -13,8 +13,8 @@ An agent with full shell access runs as the same user on the same computer. It d
 - A local caller can delete a credential, remove a grant, decline a request, or, on a computer without a keychain, accept the plaintext file. None of these hands out a value, and a decision signed for the keychain never saves into the file.
 - An agent can use a bot's granted credential without being that bot: it can send the bot a message through the API and ask it to make the request. Grant a bot only what any local agent may cause it to do.
 - A process of the same user can change which keychain is the default one. Values then seem to be missing, new ones go to the other keychain, and a deletion looks for the entry only there. On a Mac the daemon never falls back to a file because of it.
-- The first key decides from then on, so the daemon takes it only from the Mac app: from this computer with the [app token](#app-token), from elsewhere with a paired device's token over HTTPS. A web page never can, not even one on `localhost`, and neither can a process that has no more than the port.
-- The app token does not stop a process that can read `config.json` in the data directory. That is any process of the same user that is not sandboxed: it can compute the token as the app does. Such a process can also pair itself, forge the headers of a tunnel and so look like a remote device. Closing that needs a secret bound to the signed app. Until then the app notices a foreign key when it compares key ids, and a [reset](#recovery) removes what that key approved.
+- The first key decides from then on, so the daemon takes it only from the Mac app: it needs the [app token](#app-token). A paired device's token counts only on a worker with strict auth, where pairing needs the owner's key. A web page never can register one, not even one on `localhost`, and neither can a process that has no more than the port, whatever forwarding headers it sends.
+- The app token does not stop a process that can read `config.json` in the data directory. That is any process of the same user that is not sandboxed: it can compute the token as the app does. Closing that needs a secret bound to the signed app. Until then the app notices a foreign key when it compares key ids, and a [reset](#recovery) removes what that key approved.
 - The name of the device that sent a value is what the device was paired as. A local process can pair itself under any name. Ask the person whether they just sent a value from that device.
 
 ## Records
@@ -94,7 +94,7 @@ The checked fields are `workerId`, `action`, `credential: {id, name, previousNam
 - `valueFrom` is the paired device that sent a `held` value, otherwise null. Show its name.
 - `grant.delegated` is true when the chat works on a task that another chat delegated to it. Say so.
 
-A credential name with invisible or direction-changing characters is refused with `invalid_name`. The names of bots, projects and devices are chosen elsewhere, so the daemon removes such characters from them here. If nothing is left, the name is the id.
+A credential name with invisible or direction-changing characters, or with any space but the ordinary one (U+0020), is refused with `invalid_name`. The names of bots, projects and devices are chosen elsewhere, so the daemon removes such characters from them here and shows other spaces as ordinary ones. If nothing is left, the name is the id.
 
  `value` says where the secret comes from:
 
@@ -102,7 +102,7 @@ A credential name with invisible or direction-changing characters is refused wit
 - `with_approval`: the app's window asks for it and sends it with the approval.
 - `held`: it came with the request from a paired device, for example the phone. Only a request with a device token may bring a value; any other is refused with `device_token_required`. The daemon keeps the value in memory until the request ends or expires and cannot be made to swap it. An approval that brings another one is refused, and so is one for a device that was unpaired or renamed meanwhile, with `request_stale`.
 
-A request lasts ten minutes, lives in memory only and is approved once. Its value is wiped when it expires. If the credential, its rules, the grantee or the chat changed in between, the approval is refused with `request_stale` or the reason the change is no longer possible. `DELETE /api/credentials/requests/{id}` declines. Declining and removing need no signature.
+A request lasts ten minutes, lives in memory only and is approved once. Its value is wiped when it expires, or within seconds of waking if the computer slept through that. If the credential, its rules, the grantee or the chat changed in between, the approval is refused with `request_stale` or the reason the change is no longer possible. `DELETE /api/credentials/requests/{id}` declines. Declining and removing need no signature.
 
 A value, and a public key, may arrive only from this computer or over HTTPS. Plain HTTP from the network is refused with `insecure_transport`. Behind a proxy on this computer, such as the tunnel, `X-Forwarded-Proto` has to be `https`. The daemon refuses the message after it arrived, so a client must not send a value over plain HTTP in the first place.
 
@@ -112,10 +112,10 @@ The key is Ed25519. `publicKey` is the raw 32 bytes in standard base64 with padd
 
 `POST /api/credentials/key` with `{"publicKey"}` registers the first one. It needs a token:
 
-- From this computer: `Authorization: Bearer <app token>`. Without it: `app_token_required`. A device token does not count here.
-- From elsewhere, or on a worker that trusts no local caller: a paired device's token, over HTTPS.
+- `Authorization: Bearer <app token>`, from this computer. Anything else is `app_token_required`, also a device token and also through the tunnel.
+- On a worker with strict auth (`MAINFRAME_STRICT_AUTH=1`), which trusts no local caller: a paired device's token instead.
 
-This route and the approval refuse every request with an `Origin` header, the app's own web view included. Send both from native code. Sending the same key again succeeds, and another key gets `signing_key_registered`. After that, a new key needs a `replace_key` request signed by the current one. Without a registered key every request is refused with `signing_key_missing`.
+This route and the approval refuse every request with an `Origin` header, the app's own web view included. Send both from native code. Sending the same key again succeeds, and another key gets `signing_key_registered`. After that, a new key needs a `replace_key` request signed by the current one. From then on an approval by the old key is refused with `signing_key_unknown`, even one already on its way. Without a registered key every request is refused with `signing_key_missing`.
 
 The app does this at its first start, and again whenever it connects to a local daemon:
 
@@ -127,7 +127,7 @@ The app does this at its first start, and again whenever it connects to a local 
 
 The app token is HMAC-SHA256 in lowercase hex. The key is the UTF-8 bytes of the daemon's auth secret and the message is `mainframe-local-credential-key-v1`. In Rust it is `local_credential_token` in `mainframe-runtime`.
 
-Native code gets the secret where the voice token's comes from: the `authSecret` field of `config.json` in the data directory, which is `MAINFRAME_DATA_DIR` or `~/.mainframe`. The Tauri shell reads it there in `commands/auth.rs`. The daemon writes it before it answers. Compute the token in native code and keep it out of the web view. There is no Tauri command for it, because the caller is native.
+Native code gets the secret where the voice token's comes from: the `authSecret` field of `config.json` in the data directory, which is `MAINFRAME_DATA_DIR` or `~/.mainframe`. The Tauri shell reads it there in `commands/auth.rs`. The daemon writes it before it answers. If the daemon runs with a non-empty `AUTH_TOKEN_SECRET` in its environment, that is the secret instead: it wins over `config.json`, whose `authSecret` may then be missing or another one. Compute the token in native code and keep it out of the web view. There is no Tauri command for it, because the caller is native.
 
 For the secret `example-auth-secret-of-at-least-32-chars` the token is:
 
@@ -339,7 +339,7 @@ Every request on `/api/credentials` follows three rules:
 | `GET /api/credentials` | | `Credential[]` |
 | `GET /api/credentials/status` | | `CredentialStatus` |
 | `PUT /api/credentials/plaintext` | `{accepted: boolean}` | `CredentialStatus` |
-| `POST /api/credentials/key` | `{publicKey: string}`, with the app token or a remote device's | `CredentialStatus` |
+| `POST /api/credentials/key` | `{publicKey: string}`, with the app token, or a device's on a strict worker | `CredentialStatus` |
 | `GET /api/credentials/requests` | | `CredentialRequest[]`, the waiting ones |
 | `POST /api/credentials/requests` | `{change: CredentialChange, value?: string}`; `value` with a device token only | `CredentialRequest` |
 | `GET /api/credentials/requests/{id}` | | `CredentialRequest` |

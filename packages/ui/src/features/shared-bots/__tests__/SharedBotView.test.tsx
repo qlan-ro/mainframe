@@ -8,13 +8,15 @@ import type { Account } from '../../cloud/account';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { SharedBotView } from '../SharedBotView';
 
+vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [] }) }));
+
 const onAsk = vi.fn();
 
 function show(context = scope(), sessionId?: string) {
   return mount(
     <DaemonPortProvider port={1}>
       <TooltipProvider>
-        <SharedBotView scope={context} bot={bot} sessionId={sessionId} onAsk={onAsk} onClose={() => undefined} />
+        <SharedBotView scope={context} localId="p1" bot={bot} sessionId={sessionId} onAsk={onAsk} />
       </TooltipProvider>
     </DaemonPortProvider>,
   );

@@ -14,7 +14,8 @@ const MAX_VALUE_BYTES: usize = 16 * 1024;
 pub(super) fn name(raw: &str) -> Result<String, CredentialFailure> {
     let name = raw.trim();
     let length = name.chars().count();
-    if length == 0 || length > MAX_CREDENTIAL_NAME_CHARS || name.chars().any(text::is_unseen) {
+    let refused = |c| text::is_unseen(c) || text::is_odd_space(c);
+    if length == 0 || length > MAX_CREDENTIAL_NAME_CHARS || name.chars().any(refused) {
         return Err(CredentialFailure::InvalidName);
     }
     Ok(name.to_string())
@@ -129,6 +130,14 @@ mod tests {
             '\u{feff}',
             '\u{2028}',
             '\u{3164}',
+            '\u{2800}',
+            '\u{a0}',
+            '\u{1680}',
+            '\u{2000}',
+            '\u{200a}',
+            '\u{202f}',
+            '\u{205f}',
+            '\u{3000}',
             '\u{fe0f}',
             '\u{e0041}',
             '\n',

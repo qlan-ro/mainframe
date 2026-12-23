@@ -1,28 +1,13 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
-
-const PROJECTS = [
-  { id: 'proj-1', name: 'Mainframe', path: '/repos/mainframe' },
-  { id: 'proj-2', name: 'Sidecar', path: '/repos/sidecar' },
-  { id: 'proj-3', name: 'Zygote', path: '/repos/zygote' },
-];
+import { useTasksProjects } from '../use-tasks-projects';
 
 vi.mock('@/features/sessions/use-projects', () => ({
-  useProjects: () => ({ projects: PROJECTS, loading: false, reloadProjects: vi.fn(), removeProjectFromList: vi.fn() }),
+  useProjects: () => ({ projects: ['proj-1', 'proj-2', 'proj-3'].map((id) => ({ id, name: id })) }),
 }));
 
-import { useTasksProjects } from '../use-tasks-projects';
-import { useSessionFilters } from '@/store/session-filters';
-
-beforeEach(() => {
-  useSessionFilters.setState({ filterProjectIds: new Set() });
-});
-
-describe('useTasksProjects', () => {
-  it('resolves a scoped set in list order and drops ids the project list no longer knows', () => {
-    useSessionFilters.setState({ filterProjectIds: new Set(['proj-3', 'deleted-project', 'proj-1']) });
-    const { result } = renderHook(() => useTasksProjects());
-    expect(result.current).toEqual(['proj-1', 'proj-3']);
-  });
+it('covers every project on this worker', () => {
+  const { result } = renderHook(() => useTasksProjects());
+  expect(result.current).toEqual(['proj-1', 'proj-2', 'proj-3']);
 });

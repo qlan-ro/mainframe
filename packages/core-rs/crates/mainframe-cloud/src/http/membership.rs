@@ -5,7 +5,7 @@ use crate::error::{ApiResult, Body, Data};
 use crate::identity::Caller;
 use crate::model::{Invitation, Member, Profile, Project};
 use crate::store::CloudStore;
-use crate::{access, invitations, projects};
+use crate::{access, invitations, limits, projects};
 
 #[derive(Deserialize)]
 pub(super) struct CreateProject {
@@ -160,7 +160,7 @@ async fn check_attempt(
     // Commit the attempt even when the subsequent lookup fails.
     store
         .transact(move |tx| {
-            invitations::rate_limit(tx, &caller.0)?;
+            limits::invitation_attempts(tx, &caller.0)?;
             Ok(caller.0)
         })
         .await
@@ -198,30 +198,6 @@ pub(super) async fn decline(
     check_attempt(&store, caller).await?;
     store
         .transact(move |tx| invitations::decline(tx, &input.link))
-        .await
-        .map(Data)
-}
-
-#[derive(serde::Serialize)]
-pub(super) struct Workspace {
-    projects: Vec<Project>,
-    issues: Vec<crate::model::Issue>,
-}
-
-pub(super) async fn workspace(
-    State(store): State<CloudStore>,
-    Caller(member): Caller,
-) -> ApiResult<Workspace> {
-    store
-        .transact(move |tx| {
-            let projects = projects::list(tx, &member)?;
-            let mut issues = Vec::new();
-            for project in &projects {
-                let membership = access::require_member(tx, &member, &project.id)?;
-                issues.extend(crate::issues::list(tx, &membership)?);
-            }
-            Ok(Workspace { projects, issues })
-        })
         .await
         .map(Data)
 }

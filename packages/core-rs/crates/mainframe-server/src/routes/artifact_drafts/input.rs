@@ -8,6 +8,7 @@ use mainframe_runtime::fs::resolve_and_validate_path;
 use serde::{Deserialize, Serialize};
 
 use crate::bounded_read::{self, ReadError};
+use crate::own_files::OwnFiles;
 use crate::respond::ApiError;
 use crate::routes::files::document_error;
 
@@ -159,7 +160,11 @@ impl Capture {
     }
 }
 
-pub(super) async fn capture(base: &str, paths: Vec<String>) -> Result<Vec<DraftFile>, ApiError> {
+pub(super) async fn capture(
+    own: &OwnFiles,
+    base: &str,
+    paths: Vec<String>,
+) -> Result<Vec<DraftFile>, ApiError> {
     let mut remaining = MAX_BYTES;
     let mut files = Vec::with_capacity(paths.len());
     for path in paths {
@@ -169,6 +174,7 @@ pub(super) async fn capture(base: &str, paths: Vec<String>) -> Result<Vec<DraftF
             }
             return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));
         };
+        own.check(&full).await?;
         let content = tokio::task::spawn_blocking(move || {
             let file = bounded_read::open_canonical(Path::new(&full))?;
             bounded_read::read_open(file, remaining)

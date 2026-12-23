@@ -14,13 +14,14 @@ export type Device = {
   /** Drops the secret of a withdrawn invitation, named by the inviter's proof. */
   forget(proof: string): Promise<void>;
 };
-type Grant = {
+/** One use of one encrypted stream. Pass it unread to the worker that opens the stream. */
+export type Grant = {
   ticket: string;
   connectionId: string;
   /** Opaque invitation proof of the other device. The local daemon checks it. */
   introduction?: string;
   binding: {
-    kind: 'share';
+    kind: 'share' | 'handoff';
     projectId: string;
     resourceId: string;
     sourceId: string;

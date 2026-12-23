@@ -76,6 +76,13 @@ export async function getDaemonStatus(): Promise<string> {
 }
 
 /**
+/** The bearer token of the local daemon's voice routes. Null in browser dev mode, where voice has no access. */
+export async function getLocalVoiceToken(): Promise<string | null> {
+  if (!IS_TAURI) return null;
+  return invoke<string | null>('get_local_voice_token');
+}
+
+/**
  * Opens a URL in the system's default browser (or app for custom protocols).
  * Replaces `window.mainframe.openExternal` from the Electron preload.
  * Falls back to `window.open` in browser dev mode.

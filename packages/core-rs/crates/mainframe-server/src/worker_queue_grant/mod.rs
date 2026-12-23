@@ -2,6 +2,7 @@
 //! holds before Mainframe queues or releases a prompt (D22).
 
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,10 +11,14 @@ use mainframe_chat::chat_manager::{QueueGrant, QueueGrantPort};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
+mod credential;
+
 const CHECK_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ANSWER_BYTES: usize = 16 * 1024;
 const MAX_ID: usize = 128;
 const QUEUE_URL: &str = "MAINFRAME_QUEUE_CLOUD_URL";
+/// Set on a worker outside the private network; the gateway fills the file.
+const CREDENTIAL_FILE: &str = "MAINFRAME_QUEUE_CREDENTIAL_FILE";
 const WORKSPACE: &str = "MAINFRAME_WORKSPACE_ID";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +27,7 @@ pub struct QueueGrantConfig {
     worker_id: String,
     workspace_id: String,
     queue_url: Url,
+    credential_file: Option<PathBuf>,
 }
 
 impl QueueGrantConfig {
@@ -40,11 +46,17 @@ impl QueueGrantConfig {
         if shared {
             return Err("MAINFRAME_SHARED_BOT_ID");
         }
+        let credential_file = get(CREDENTIAL_FILE).map(PathBuf::from);
+        let route = match credential_file {
+            Some(_) => "v1/workspace-queue",
+            None => "v1/worker-access/queue",
+        };
         Ok(Some(Self {
             workspace_id: id(&get, WORKSPACE)?,
             project_id: id(&get, "MAINFRAME_WORKER_PROJECT_ID")?,
             worker_id: id(&get, "MAINFRAME_WORKER_ID")?,
-            queue_url: queue_url(&get)?,
+            queue_url: queue_url(&get, route)?,
+            credential_file,
         }))
     }
 }
@@ -62,7 +74,7 @@ fn id(get: &impl Fn(&str) -> Option<String>, name: &'static str) -> Result<Strin
 }
 
 /// HTTPS, or plain HTTP to a literal loopback address for a local test service.
-fn queue_url(get: &impl Fn(&str) -> Option<String>) -> Result<Url, &'static str> {
+fn queue_url(get: &impl Fn(&str) -> Option<String>, route: &str) -> Result<Url, &'static str> {
     let mut base = get(QUEUE_URL)
         .and_then(|value| Url::parse(&value).ok())
         .filter(|url| {
@@ -83,7 +95,7 @@ fn queue_url(get: &impl Fn(&str) -> Option<String>) -> Result<Url, &'static str>
         let path = format!("{}/", base.path());
         base.set_path(&path);
     }
-    base.join("v1/worker-access/queue").map_err(|_| QUEUE_URL)
+    base.join(route).map_err(|_| QUEUE_URL)
 }
 
 /// The guard for this daemon: `None` off a project workspace. An invalid
@@ -147,15 +159,23 @@ impl CloudQueueGrant {
             worker_id: &config.worker_id,
             workspace_id: &config.workspace_id,
         };
-        let Ok(response) = self
-            .http
-            .post(config.queue_url.clone())
-            .json(&body)
-            .send()
-            .await
-        else {
+        let mut request = self.http.post(config.queue_url.clone()).json(&body);
+        let mut credential = None;
+        if let Some(file) = &config.credential_file {
+            let Some(found) = credential::read(file).await else {
+                return QueueGrant::Unavailable;
+            };
+            request = request.bearer_auth(&found);
+            credential = Some((file, found));
+        }
+        let Ok(response) = request.send().await else {
             return QueueGrant::Unavailable;
         };
+        if response.status() == reqwest::StatusCode::UNAUTHORIZED
+            && let Some((file, refused)) = credential
+        {
+            credential::forget(file, refused).await;
+        }
         if response.status() != reqwest::StatusCode::OK
             || response.content_length().unwrap_or(0) > MAX_ANSWER_BYTES as u64
         {

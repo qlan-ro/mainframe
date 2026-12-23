@@ -1,5 +1,6 @@
 use super::*;
 use crate::credentials::CredentialService;
+use crate::own_files::OwnFiles;
 use mainframe_automations::AutomationsEngine;
 use mainframe_automations::credentials::build_credential_store;
 use mainframe_chat::chat_manager::ChatManager;
@@ -27,6 +28,9 @@ pub(super) async fn assemble(
         resources.broadcast.clone(),
         &bound.input.version,
         bound.input.config.port,
+        OwnFiles::new(
+            [&bound.input.paths.data_dir, &bound.input.paths.config_dir].map(Clone::clone),
+        ),
     );
     let orchestration_events = orchestration.spawn_event_loop();
     let credentials = credentials(&bound).await;
@@ -185,6 +189,7 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
     let input = &bound.input;
     let lsp = LspRegistry::new().with_resolved_path(input.resolved_path.clone());
     AppCtx::builder(bound.db.clone(), input.paths.data_dir.clone())
+        .config_dir(input.paths.config_dir.clone())
         .git(GitFactory)
         .services(r.services.clone())
         .broadcast(r.broadcast.clone())
@@ -192,6 +197,7 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
         .port(input.config.port)
         .auth_secret(input.auth_secret.clone())
         .strict_auth(input.strict_auth)
+        .gateway_key(input.gateway_key.clone())
         .resolved_path(input.resolved_path.clone())
         .tunnel_url(Arc::new(RwLock::new(None)))
         .facade_heartbeat_interval_ms(mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS)

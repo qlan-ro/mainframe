@@ -33,19 +33,20 @@ it('routes native choices and invalidates a sheet when the chat changes', () => 
   expect(options.options).toEqual([
     'Copy message',
     'Copy as Markdown',
+    'Read aloud',
     'Quote into composer',
     'Bookmark turn',
     'Cancel',
   ]);
   choose(0);
   choose(1);
-  choose(2);
   choose(3);
+  choose(4);
   expect(copy.mock.calls).toEqual([['Plant basil'], ['**Plant basil**']]);
   expect(useComposerQuoteStore.getState().quote).toBe('**Plant basil**');
   expect(injectJavaScript.mock.calls[0][0]).toContain('mainframeTranscriptAction?.("1", 0)');
   rerender({ chatId: 'second' });
-  choose(3);
+  choose(4);
   expect(injectJavaScript).toHaveBeenCalledTimes(1);
 });
 

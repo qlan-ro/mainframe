@@ -92,7 +92,7 @@ fn optional_id(field: &str, value: Option<String>) -> Result<Option<String>, Api
     }
 }
 
-fn optional_model(value: Option<String>) -> Result<Option<String>, ApiError> {
+pub(crate) fn optional_model(value: Option<String>) -> Result<Option<String>, ApiError> {
     match value {
         None => Ok(None),
         Some(v) if v.trim().is_empty() => Ok(None),

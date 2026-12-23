@@ -10,15 +10,12 @@ const pairedIn = (remotes: DaemonMeta[]) => (workerId: string) =>
   workerId === LOCAL_WORKER || remotes.some((m) => m.id === workerId);
 
 /** The links as confirmed right now; read again before every request. */
-export function currentDraftLinks(activeId: string, projectId: string): DraftLink[] {
-  return resolveDraftLinks(listWorkerBindings(), activeId, projectId, pairedIn(peekRemoteDaemons()));
+export function currentDraftLinks(activeId: string, projectId: string, remotes = peekRemoteDaemons()): DraftLink[] {
+  return resolveDraftLinks(listWorkerBindings(), activeId, projectId, pairedIn(remotes));
 }
 
 export function useDraftLinks(projectId: string): DraftLink[] {
   const activeId = useActiveWorkerId();
   const remotes = useRemoteDaemons();
-  return useMemo(
-    () => resolveDraftLinks(listWorkerBindings(), activeId, projectId, pairedIn(remotes)),
-    [activeId, projectId, remotes],
-  );
+  return useMemo(() => currentDraftLinks(activeId, projectId, remotes), [activeId, projectId, remotes]);
 }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { mfToast } from '@/lib/toast';
+import { GuestHeader } from '../chat/thread/GuestHeader';
 import { closeSharedBot, openDirectConversation, type OpenBot } from './api';
 import { useSharedBotList } from './bots';
 import { SharedBotView } from './SharedBotView';
@@ -14,15 +15,15 @@ export function OpenedBot({ open }: { open: OpenBot }) {
     closeSharedBot();
     mfToast.warning('You no longer have access to this shared bot.');
   }, [gone]);
-  if (!scope || !bot) return null;
+  if (!scope || !bot) return <GuestHeader kind="bot" projectId={open.localId} name="Shared bot" />;
   return (
     <SharedBotView
       key={`${scope.project.membershipId}:${bot.id}:${open.sessionId ?? 'direct'}`}
       scope={scope}
+      localId={open.localId}
       bot={bot}
       sessionId={open.sessionId}
       onAsk={() => openDirectConversation(open.localId, bot.id)}
-      onClose={closeSharedBot}
     />
   );
 }

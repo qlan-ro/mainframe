@@ -1,12 +1,13 @@
 import { AssistantRuntimeProvider, useExternalStoreRuntime, type ThreadMessage } from '@assistant-ui/react';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
+import { GuestHeaderSlot } from '../../chat/thread/GuestHeader';
 import { closeSharedBot, openSharedSession } from '../api';
 import { SharedBotMain } from '../SharedBotMain';
 
+vi.mock('../../sessions/use-projects', () => ({ useProjects: () => ({ projects: [{ id: 'p1', name: 'Garden' }] }) }));
 vi.mock('../bots', () => ({
   useSharedBotList: () => ({
     scope: {
@@ -32,6 +33,7 @@ function Window({ session }: { session: string }) {
     <DaemonPortProvider port={1}>
       <TooltipProvider>
         <AssistantRuntimeProvider runtime={runtime}>
+          <GuestHeaderSlot />
           <SharedBotMain>
             <p>The session</p>
           </SharedBotMain>
@@ -46,13 +48,14 @@ afterEach(() => {
   act(closeSharedBot);
 });
 
-it('shows an opened shared bot in place of the session, and the session again on close', async () => {
+it('shows an opened shared bot in place of the session, and the session again on close', () => {
   render(<Window session="one" />);
   expect(screen.getByText('The session')).toBeVisible();
   act(() => openSharedSession('p1', 'designer', 's1'));
-  expect(screen.getByTestId('shared-bot-view')).toHaveTextContent('Shared Designer');
+  expect(screen.getByTestId('shared-bot-view')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Switch conversation, now in Garden / Shared Designer' })).toBeVisible();
   expect(screen.queryByText('The session')).toBeNull();
-  await userEvent.click(screen.getByTestId('shared-bot-close'));
+  act(closeSharedBot);
   expect(screen.getByText('The session')).toBeVisible();
 });
 

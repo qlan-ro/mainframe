@@ -56,6 +56,26 @@ it('lets only the owner edit the instructions everyone reads', async () => {
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Use titles.');
 });
 
+it.each([
+  ['owner', ['Invite with a link…', 'Add project worker', 'New bot…']],
+  ['member', [undefined, undefined, 'New bot…']],
+] as const)('keeps each tab’s add button on the tab line for the %s', async (role, labels) => {
+  await signIn(role);
+  showSettings();
+  const line = (await screen.findByRole('tablist')).parentElement!;
+  const shown = [];
+  for (const [tab, ready] of [
+    ['members', 'cloud-team-member-mem-olivia'],
+    ['workers', 'project-workers-row-w'],
+    ['bots', 'bot-row-atlas'],
+  ] as const) {
+    act(() => useProjectSettings.getState().open('p', tab));
+    await screen.findByTestId(ready);
+    shown.push(within(line).queryByRole('button')?.textContent);
+  }
+  expect(shown).toEqual(labels);
+});
+
 it('names a new coordinator in Cloud before replacing it here, and only once when the worker fails', async () => {
   await signIn('owner');
   net.answer = ({ path }) => (path.endsWith('/coordinator') ? refuse(500, 'Disk is full.') : undefined);

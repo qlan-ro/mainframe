@@ -2,20 +2,10 @@ import { useMemo, useState } from 'react';
 import { diffLines } from 'diff';
 import type { CloudArtifactBundle } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import { decodeDraftFile } from '@/features/artifact-library/draft-files';
-import { Choice } from './Fields';
+import { bundleChanges, type FileChange } from './bundle-changes';
+import { ChangedFilePicker } from './ChangedFilePicker';
 
-function changes(before: CloudArtifactBundle, after: CloudArtifactBundle) {
-  const prior = new Map(before.files.map((file) => [file.path, file.contentBase64]));
-  const next = new Map(after.files.map((file) => [file.path, file.contentBase64]));
-  return [...new Set([...prior.keys(), ...next.keys()])].sort().flatMap((path) => {
-    const old = prior.get(path);
-    const current = next.get(path);
-    if (old === current) return [];
-    return [{ path, old, current, label: old === undefined ? 'Added' : current === undefined ? 'Removed' : 'Changed' }];
-  });
-}
-
-function FileChanges({ change }: { change: ReturnType<typeof changes>[number] }) {
+function FileChanges({ change }: { change: FileChange }) {
   const { path, old, current } = change;
   const previous = old === undefined ? '' : decodeDraftFile(path, old).text;
   const next = current === undefined ? '' : decodeDraftFile(path, current).text;
@@ -40,7 +30,7 @@ function FileChanges({ change }: { change: ReturnType<typeof changes>[number] })
 
 export function BundleCompare({ before, after }: { before: CloudArtifactBundle; after: CloudArtifactBundle }) {
   const [selected, setSelected] = useState('');
-  const files = useMemo(() => changes(before, after), [before, after]);
+  const files = useMemo(() => bundleChanges(before.files, after.files), [before, after]);
   const change = files.find((item) => item.path === selected) ?? files[0];
   return (
     <div className="min-w-0 space-y-2 text-sm">
@@ -56,20 +46,7 @@ export function BundleCompare({ before, after }: { before: CloudArtifactBundle; 
       )}
       {change ? (
         <>
-          <label className="flex flex-wrap items-center gap-2">
-            Changed files
-            <Choice
-              data-testid="published-compare-file"
-              value={change.path}
-              onChange={(event) => setSelected(event.target.value)}
-            >
-              {files.map(({ path, label }) => (
-                <option key={path} value={path}>
-                  {label} · {path}
-                </option>
-              ))}
-            </Choice>
-          </label>
+          <ChangedFilePicker changes={files} path={change.path} onPath={setSelected} />
           <FileChanges change={change} />
         </>
       ) : (

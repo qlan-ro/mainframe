@@ -133,9 +133,9 @@ impl ChatLifecycleManager {
     ) -> Result<SpawnPlan, LifecycleError> {
         let cwd = chat_cwd(chat, project_path)
             .ok_or_else(|| NotFound::new("Project", chat.project_id.clone()))?;
-        // A non-project chat has no project directory to check — its cwd is
-        // its own scratch path, ensured to exist just below.
-        if chat.worktree_path.is_none() && !chat.no_project {
+        // A chat's scratch directory is ensured to exist just below. A fork
+        // released from its project has none and still runs in the folder it had.
+        if chat.worktree_path.is_none() && chat.scratch_path.is_none() {
             if chat.bound_project_path.is_some() {
                 if !mainframe_services::workspace::worktree::is_directory_present_async(&cwd).await
                 {

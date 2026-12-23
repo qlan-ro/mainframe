@@ -1,5 +1,5 @@
 use serde_json::json;
-use wiremock::matchers::{body_json, method, path};
+use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
@@ -193,4 +193,56 @@ async fn an_unreachable_or_misconfigured_cloud_never_confirms() {
         CloudQueueGrant::new(None).check().await,
         QueueGrant::Unavailable
     );
+}
+
+/// Cloud as an SSH-installed worker sees it: only the public, authenticated route.
+async fn public_cloud(credential: &str) -> MockServer {
+    let cloud = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/workspace-queue"))
+        .and(header("authorization", format!("Bearer {credential}")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"data": {"active": true, "epoch": 3}})),
+        )
+        .mount(&cloud)
+        .await;
+    Mock::given(path("/v1/workspace-queue"))
+        .respond_with(ResponseTemplate::new(401))
+        .with_priority(9)
+        .mount(&cloud)
+        .await;
+    cloud
+}
+
+#[tokio::test]
+async fn a_worker_with_its_own_credential_confirms_grants_over_the_public_route() {
+    let cloud = public_cloud("good").await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("queue.credential");
+    let (uri, path) = (cloud.uri(), file.display().to_string());
+    let get = move |name: &str| match name {
+        "MAINFRAME_QUEUE_CLOUD_URL" => Some(uri.clone()),
+        "MAINFRAME_QUEUE_CREDENTIAL_FILE" => Some(path.clone()),
+        other => vars(None)(other),
+    };
+    let grant = CloudQueueGrant::new(QueueGrantConfig::from_vars(get).unwrap());
+    assert_eq!(grant.check().await, QueueGrant::Unavailable);
+    assert!(cloud.received_requests().await.unwrap().is_empty());
+
+    let save =
+        |text: &'static str| mainframe_runtime::fs::write_atomic(&file, text.as_bytes(), true);
+    save("good").await.unwrap();
+    assert_eq!(grant.check().await, QueueGrant::Active { epoch: 3 });
+    assert!(file.exists());
+
+    save("refused").await.unwrap();
+    assert_eq!(grant.check().await, QueueGrant::Unavailable);
+    assert!(
+        !file.exists(),
+        "the gateway fetches a new one only when it is gone"
+    );
+    credential::forget(&file, "refused".into()).await;
+    save("good").await.unwrap();
+    credential::forget(&file, "refused".into()).await;
+    assert_eq!(grant.check().await, QueueGrant::Active { epoch: 3 });
 }

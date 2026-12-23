@@ -67,7 +67,7 @@ pub fn build_app_with(
         // must never pass through the compressor.
         .layer(compression_layer());
 
-    Router::new()
+    let app = Router::new()
         .merge(http)
         // WS upgrade — authenticates via the token query param (never the auth
         // layer, which reads the Authorization header).
@@ -94,8 +94,8 @@ pub fn build_app_with(
         .layer(RequestBodyLimitLayer::new(BODY_LIMIT_BYTES))
         .merge(move_uploads(&ctx))
         // CORS is the outermost layer so `OPTIONS` is answered (204) before auth.
-        .layer(from_fn(cors_middleware))
-        .with_state(ctx)
+        .layer(from_fn(cors_middleware));
+    crate::middleware::gateway::guard(app, &ctx).with_state(ctx)
 }
 
 /// A moved session's files, which may be larger than the JSON body limit.

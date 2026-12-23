@@ -160,7 +160,7 @@ async fn select(
     let Json(Object(request)) = body.map_err(|_| invalid())?;
     let scope = request.scope(&ctx).await?;
     tokio::task::spawn_blocking(move || {
-        let (target, file) = paths::Target::open(&request, scope)?;
+        let (target, file) = paths::Target::open(&ctx.core.own_files, &request, scope)?;
         let mut result = json!({"absolutePath":target.path, "access":target.access});
         match request.purpose {
             Purpose::Source => result["content"] = json!(target.read(file)?),
@@ -190,7 +190,7 @@ async fn redeem(
     let permit = service.build_permit().await?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let (target, file) = paths::Target::open(&request, scope)?;
+        let (target, file) = paths::Target::open(&ctx.core.own_files, &request, scope)?;
         if target != expected {
             return Err(ApiError::Conflict("HTML file or workspace changed".into()));
         }

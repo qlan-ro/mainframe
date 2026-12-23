@@ -59,3 +59,27 @@ it('requests single-bot access and releases only the supplied ticket', async () 
   ]);
   expect(() => api.access('..')).toThrow('Missing or invalid Cloud ID.');
 });
+
+it('edits every field against the revision the owner read, and removes against it', async () => {
+  const calls: CloudRequest[] = [];
+  const api = createCloudBotsApi(async (request) => {
+    calls.push(request);
+    return { status: 200, body: { data: { revision: 3 } } };
+  }, 'northwind');
+  const edit = { revision: 2, name: ' Designer ', instructions: 'Check the logo.', model: null };
+  await api.settings('b/1');
+  await api.edit('b/1', { ...edit, audience: 'selected', membershipIds: ['m-2'] });
+  await api.edit('b/1', { ...edit, audience: 'project' });
+  await api.remove('b/1', 3);
+  await api.removed();
+  expect(() => api.edit('b/1', { ...edit, name: '/Users/james', audience: 'project' })).toThrow('display name');
+  const path = '/v1/projects/northwind/shared-bots/b%2F1';
+  const body = { ...edit, name: 'Designer' };
+  expect(calls).toEqual([
+    { path, method: 'GET' },
+    { path, method: 'PUT', body: { ...body, audience: 'selected', membershipIds: ['m-2'] } },
+    { path, method: 'PUT', body: { ...body, audience: 'project', membershipIds: [] } },
+    { path: `${path}?revision=3`, method: 'DELETE' },
+    { path: '/v1/projects/northwind/shared-bots?removed=true', method: 'GET' },
+  ]);
+});

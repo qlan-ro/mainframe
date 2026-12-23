@@ -130,6 +130,9 @@ pub(crate) fn publish(
         params![version.artifact_id, version.version, version.author_id, version.created_at,
                 version.note, version.overwrite, input.request_id, input.folder_id, encoded],
     )?;
+    if version.version == 1 {
+        crate::notices::artifact(tx, access, &version.artifact_id)?;
+    }
     Ok(version)
 }
 

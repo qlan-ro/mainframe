@@ -1,8 +1,9 @@
 /** The editor shell, driven through the nav and data stores and judged by what it sends to the gateway. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useProjects } from '@/features/sessions/use-projects';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { ApiRequestError } from '@/lib/api/http';
 import { mfToast } from '@/lib/toast';
 import type { AutomationCreateInput, AutomationStep, AutomationSummary } from '../../contract';
@@ -14,6 +15,7 @@ import { AutomationEditor } from '../AutomationEditor';
 import { action, click } from './recipe-harness';
 
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
+vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 const ALPHA = { id: 'alpha', name: 'Alpha' };
@@ -79,7 +81,8 @@ async function saveAndClose() {
 }
 
 beforeEach(() => {
-  useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null });
+  vi.mocked(requestConfirm).mockReset();
+  useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, editorDirty: false });
   useAutomationsStore.setState({ catalog: CATALOG, scopeProjectId: null });
 });
 
@@ -221,13 +224,79 @@ it.each([
   expect(issues().textContent).toBe(before);
 });
 
-it('Cancel goes back to the run the editor was opened from', async () => {
+it('a one-off is ready with the date it starts with, and cannot be created with an empty one', async () => {
+  const sent = open();
+  await userEvent.type(screen.getByTestId('automations-editor-name'), 'Once');
+  await click('automations-recipe-root-add');
+  await click('automations-recipe-root-add-verb-notify');
+  await click('automations-when-add');
+  await click('automations-when-add-schedule');
+  await userEvent.click(screen.getByRole('tab', { name: 'One-off' }));
+  const date = screen.getByLabelText<HTMLInputElement>('Date and time');
+  const at = date.value;
+  expect(save()).toBeEnabled();
+
+  fireEvent.change(date, { target: { value: '' } });
+  expect(issues()).toHaveTextContent('Pick a date and time for the one-off run.');
+  expect(save()).toBeDisabled();
+
+  fireEvent.change(date, { target: { value: at } });
+  await saveAndClose();
+  expect(sent[0]!.definition.triggers).toMatchObject([{ schedule: { type: 'once', at } }]);
+});
+
+const nav = () => useAutomationsNav.getState();
+const type = (text: string) => userEvent.type(screen.getByTestId('automations-editor-name'), text);
+
+it('Cancel closes an unchanged editor at once, back to the run it was opened from', async () => {
   open([NOTIFY]);
   useAutomationsNav.setState({ detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });
+  // Typing and undoing it leaves nothing to lose.
+  await type('!{Backspace}');
   await click('automations-editor-cancel');
-  expect(useAutomationsNav.getState()).toMatchObject({
-    editorTarget: null,
-    detailsAutomationId: 'auto-1',
-    selectedRunId: 'run-1',
-  });
+  expect(requestConfirm).not.toHaveBeenCalled();
+  expect(nav()).toMatchObject({ editorTarget: null, detailsAutomationId: 'auto-1', selectedRunId: 'run-1' });
+});
+
+it.each([
+  ['a renamed automation', () => type('!')],
+  ['another project', () => click('automations-editor-project-alpha')],
+])('Cancel asks before it drops %s, and keeps the draft when told to', async (_name, change) => {
+  open([NOTIFY]);
+  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await change();
+  await click('automations-editor-cancel');
+  expect(requestConfirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: 'Discard changes?' }));
+  expect(nav().editorTarget).not.toBeNull();
+
+  await click('automations-editor-cancel');
+  await waitFor(() => expect(nav().editorTarget).toBeNull());
+});
+
+it('opening another automation or a new draft asks too, and a new draft starts empty', async () => {
+  open();
+  vi.mocked(requestConfirm).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  await type('Half done');
+  act(() => nav().openDetails('auto-1'));
+  await waitFor(() => expect(requestConfirm).toHaveBeenCalledOnce());
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Half done');
+
+  act(() => nav().openEditor({ mode: 'new' }));
+  await waitFor(() => expect(screen.getByTestId('automations-editor-name')).toHaveValue(''));
+  expect(nav().editorDirty).toBe(false);
+});
+
+it('changes survive a visit to another view, and still count as unsaved', async () => {
+  open([NOTIFY]);
+  vi.mocked(requestConfirm).mockResolvedValueOnce(true);
+  await type('!');
+  cleanup();
+  render(<AutomationEditor />);
+  expect(screen.getByTestId('automations-editor-name')).toHaveValue('Daily standup!');
+
+  cleanup();
+  act(() => nav().openDetails('auto-1'));
+  await waitFor(() => expect(nav().editorTarget).toBeNull());
+  expect(requestConfirm).toHaveBeenCalledOnce();
+  expect(nav().parkedEditor).toBeNull();
 });

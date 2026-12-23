@@ -107,6 +107,11 @@ impl World {
             ["install", ..] => "fail digest-mismatch".into(),
             ["start", _, port] => self.start(port.parse().unwrap()),
             ["workspace", _, port, gateway, ..] => self.start_workspace(port, gateway),
+            ["stop"] => {
+                self.running_port = None;
+                self.gateway_port = None;
+                "ok stopped".into()
+            }
             ["pair", pid] if *pid == DAEMON_PID.to_string() => format!("ok code {PAIRING_CODE}"),
             ["pair", _] => "fail listener-not-owned".into(),
             ["cat", ">", _] => {
@@ -119,13 +124,19 @@ impl World {
 
     fn start(&mut self, port: u16) -> String {
         if let Some(running) = self.running_port {
-            return format!("ok running {DAEMON_PID} {running} {}", self.running_release);
+            return format!(
+                "ok running {DAEMON_PID} {running} {} automatic",
+                self.running_release
+            );
         }
         if self.busy_remote_ports.contains(&port) {
             return "fail port-busy".into();
         }
         self.running_port = Some(port);
-        format!("ok started {DAEMON_PID} {port} {}", self.running_release)
+        format!(
+            "ok started {DAEMON_PID} {port} {} automatic",
+            self.running_release
+        )
     }
 
     fn start_workspace(&mut self, port: &str, gateway: &str) -> String {
@@ -138,7 +149,7 @@ impl World {
         }
         let port = *self.running_port.get_or_insert(port.parse().unwrap());
         let gateway = *self.gateway_port.get_or_insert(gateway);
-        format!("ok workspace {port} {gateway}")
+        format!("ok workspace {port} {gateway} needs-linger")
     }
 
     fn control(&mut self, args: &[String]) -> bool {

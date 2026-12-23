@@ -1,4 +1,5 @@
 use super::{Purpose, Request, document::build, paths::Target};
+use crate::own_files::OwnFiles;
 use std::fs;
 use std::path::Path;
 
@@ -18,9 +19,13 @@ fn request(path: &Path, purpose: Purpose) -> Request {
 fn report(dir: &Path) -> Target {
     let path = dir.join("report.html");
     fs::write(&path, "").unwrap();
-    Target::open(&request(&path, Purpose::Preview), None)
-        .unwrap()
-        .0
+    Target::open(
+        &OwnFiles::default(),
+        &request(&path, Purpose::Preview),
+        None,
+    )
+    .unwrap()
+    .0
 }
 
 #[cfg(unix)]
@@ -68,7 +73,9 @@ fn symlink_substitution_after_validation_blocks_documents_and_omits_assets() {
             assert!(html.contains("ok"));
             assert!(!html.contains("data:image"));
             SWAP.set(Some(parent));
-            assert!(Target::open(&request(&target.path, purpose), None).is_err());
+            assert!(
+                Target::open(&OwnFiles::default(), &request(&target.path, purpose), None).is_err()
+            );
         }
     }
 }
@@ -142,6 +149,21 @@ fn stylesheets_resolve_once_and_reject_traversal_and_aliases() {
     assert_eq!(out.matches("data:image").count(), 1, "{out}");
     assert!(out.contains("td{background:url(data:image/png;base64,iVBORw0KGgo=);color:green;}"));
     assert!(out.contains("<td>Report</td>"));
+}
+
+#[test]
+fn a_page_shows_no_image_from_mainframes_own_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = report(dir.path()).path;
+    fs::create_dir_all(dir.path().join("data/attachments")).unwrap();
+    fs::write(dir.path().join("data/icon.png"), PNG).unwrap();
+    fs::write(dir.path().join("data/attachments/icon.png"), PNG).unwrap();
+    let own = OwnFiles::new([dir.path().join("data")]);
+    let (target, _) = Target::open(&own, &request(&path, Purpose::Preview), None).unwrap();
+    for (image, shown) in [("data/icon.png", 0), ("data/attachments/icon.png", 1)] {
+        let out = build(&target, format!("<img src={image}>")).unwrap();
+        assert_eq!(out.matches("data:image").count(), shown, "{image}");
+    }
 }
 
 #[test]
@@ -219,7 +241,7 @@ fn a_full_grant_table_recovers_after_redemption() {
     let grants = super::tickets::Grants::default();
     let issue = || {
         let request = request(&target.path, Purpose::Preview);
-        let (target, _) = Target::open(&request, None).unwrap();
+        let (target, _) = Target::open(&OwnFiles::default(), &request, None).unwrap();
         grants.issue(None, request, target)
     };
     let (id, ticket) = issue().unwrap();

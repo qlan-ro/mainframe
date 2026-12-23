@@ -7,12 +7,13 @@ import { EmbeddedComposer } from './EmbeddedComposer';
 
 const { request, getQueuedAttachment } = vi.hoisted(() => ({ request: vi.fn(), getQueuedAttachment: vi.fn() }));
 
+vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => undefined }));
 vi.mock('react-native', async (original) => {
   const rn = await original<typeof import('react-native')>();
   return {
     ...rn,
     Alert: { alert: vi.fn() },
-    Keyboard: { addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
+    Keyboard: { isVisible: () => false, addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
     KeyboardAvoidingView: rn.View,
   };
 });

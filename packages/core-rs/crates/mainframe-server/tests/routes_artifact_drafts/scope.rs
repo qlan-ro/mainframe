@@ -19,6 +19,7 @@ async fn separate_projects_and_daemons_cannot_find_or_edit_a_draft() {
         let item = format!("{other}/{id}");
         for request in [
             client.get(&item),
+            client.get(format!("{item}/previous")),
             client.patch(&item).json(&edit("note", "")),
             client.patch(&item).json(&json!({"title":"Taken"})),
             client.delete(&item),
@@ -50,7 +51,8 @@ async fn remote_access_requires_a_paired_device_and_disallows_caching() {
             .get(url)
             .header("X-Forwarded-For", "203.0.113.1")
     };
-    for destination in [&url, &local_url] {
+    let previous = format!("{url}/draft/previous");
+    for destination in [&url, &local_url, &previous] {
         let response = remote(destination).send().await.unwrap();
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     }

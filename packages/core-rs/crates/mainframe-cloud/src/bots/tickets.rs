@@ -5,7 +5,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, SecondsFormat, Utc};
-use rusqlite::{OptionalExtension, Transaction};
+use rusqlite::{OptionalExtension, Row, Transaction};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
@@ -64,6 +64,8 @@ struct Definition {
     adapter_id: Option<String>,
     model: Option<String>,
     skills: Vec<String>,
+    /// The worker still shows the conversations and refuses every message.
+    removed: bool,
 }
 
 #[derive(Clone)]
@@ -126,43 +128,43 @@ impl Session {
             .then_some(revision))
     }
 
+    /// `None` once the audience no longer includes the member.
     fn definition(
         &self,
         tx: &Transaction<'_>,
-        audience_revision: i64,
+        worker_revision: i64,
     ) -> Result<Option<Definition>, ApiError> {
+        let read = |row: &Row<'_>| {
+            let definition = Definition {
+                id: self.bot.clone(),
+                project_id: self.project.clone(),
+                worker_id: self.worker.clone(),
+                sandbox_id: row.get(0)?,
+                name: row.get(1)?,
+                instructions: row.get(2)?,
+                adapter_id: row.get(3)?,
+                model: row.get(4)?,
+                audience_revision: worker_revision + row.get::<_, i64>(5)?,
+                removed: row.get(6)?,
+                skills: Vec::new(),
+            };
+            Ok((definition, row.get::<_, String>(7)?))
+        };
         let found = tx
             .query_row(
-                "SELECT sandbox_id, name, instructions, adapter_id, model, skills FROM shared_bots
-                 WHERE id = ?1 AND project_id = ?2 AND worker_id = ?3",
-                [&self.bot, &self.project, &self.worker],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        row.get::<_, String>(5)?,
-                    ))
-                },
+                "SELECT sandbox_id, name, instructions, adapter_id, model, audience_changes,
+                   removed_at IS NOT NULL, skills FROM shared_bots b
+                 JOIN shared_bot_viewers v ON v.bot_id = b.id AND v.membership_id = ?4
+                 WHERE b.id = ?1 AND b.project_id = ?2 AND b.worker_id = ?3",
+                [&self.bot, &self.project, &self.worker, &self.member],
+                read,
             )
             .optional()?;
-        let Some((sandbox_id, name, instructions, adapter_id, model, skills)) = found else {
+        let Some((mut definition, skills)) = found else {
             return Ok(None);
         };
-        Ok(Some(Definition {
-            id: self.bot.clone(),
-            project_id: self.project.clone(),
-            worker_id: self.worker.clone(),
-            sandbox_id,
-            audience_revision,
-            name,
-            instructions,
-            adapter_id,
-            model,
-            skills: serde_json::from_str(&skills).map_err(|_| ApiError::internal())?,
-        }))
+        definition.skills = serde_json::from_str(&skills).map_err(|_| ApiError::internal())?;
+        Ok(Some(definition))
     }
 
     fn grant(&self, tx: &Transaction<'_>) -> Result<Option<Grant>, ApiError> {
@@ -236,6 +238,13 @@ impl BotTickets {
         };
         tickets.insert(issued.ticket.clone(), session);
         Ok(issued)
+    }
+
+    /// Ends the tickets of members who left the bot's audience, so none revives if they return.
+    pub(crate) fn keep_only(&self, bot: &str, viewers: &[String]) -> Result<(), ApiError> {
+        self.lock()?
+            .retain(|_, s| s.bot != bot || viewers.contains(&s.member));
+        Ok(())
     }
 
     pub(crate) fn release(&self, access: &Access, bot: &str, ticket: &str) -> Result<(), ApiError> {

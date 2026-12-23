@@ -1,6 +1,7 @@
 mod access;
 pub(crate) mod keys;
 mod meter;
+mod presence;
 pub(crate) mod socket;
 
 use crate::{ApiError, access::Access, secret, store::new_id};
@@ -11,7 +12,7 @@ use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
 };
-use tokio::sync::oneshot;
+use tokio::sync::{oneshot, watch};
 
 pub(crate) fn missing() -> ApiError {
     ApiError::not_found("connection_not_found", "This connection is unavailable.")
@@ -49,7 +50,11 @@ impl Link {
 type Links = HashMap<String, Link>;
 
 #[derive(Default)]
-pub(crate) struct Relay(Mutex<Links>);
+pub(crate) struct Relay {
+    links: Mutex<Links>,
+    pub(crate) presence: presence::Presence,
+    stopping: watch::Sender<bool>,
+}
 
 fn capacity(links: &Links, b: &Binding) -> Result<(), ApiError> {
     let viewer = &b.viewer.user_id;
@@ -77,7 +82,13 @@ fn capacity(links: &Links, b: &Binding) -> Result<(), ApiError> {
 
 impl Relay {
     fn lock(&self) -> Result<MutexGuard<'_, Links>, ApiError> {
-        self.0.lock().map_err(|_| ApiError::internal())
+        self.links.lock().map_err(|_| ApiError::internal())
+    }
+
+    /// Says goodbye on every stream and returns once the last one has closed.
+    pub(crate) async fn stop(&self) {
+        self.stopping.send_replace(true);
+        self.stopping.closed().await;
     }
 
     pub(crate) fn recheck(&self, tx: &Transaction<'_>) -> Result<(), ApiError> {
@@ -127,6 +138,7 @@ impl Relay {
             w,
             v,
             until,
+            self.stopping.subscribe(),
         ));
         Ok(Grant {
             connection_id,

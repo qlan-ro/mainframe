@@ -9,12 +9,16 @@ use std::time::Duration;
 use mainframe_automations::credentials::SecretValue;
 use mainframe_types::sync::LockExt as _;
 use serde::Serialize;
+use tokio::time::Instant;
 
 use super::{Change, CheckedFields, CredentialFailure};
 
 const LIFETIME_MS: i64 = 10 * 60 * 1000;
 /// How long a finished request still answers with why it ended.
 const REMEMBERED_MS: i64 = 10 * 60 * 1000;
+/// A timer stands still while the computer sleeps, so an expiry is looked up on
+/// the wall clock this often.
+const CLOCK_CHECK: Duration = Duration::from_secs(5);
 const MAX_WAITING: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -61,14 +65,21 @@ impl PendingRequests {
     }
 
     /// Forgets the value of `request` when it expires, even if nobody asks
-    /// about requests any more.
-    pub(super) fn forget_on_expiry(self: &Arc<Self>, request: &PendingRequest) {
+    /// about requests any more. A clock set back does not prolong it.
+    pub(super) fn forget_on_expiry(
+        self: &Arc<Self>,
+        request: &PendingRequest,
+        clock: impl Fn() -> i64 + Send + 'static,
+    ) {
         let requests = Arc::downgrade(self);
         let expires_at = request.expires_at;
         let left = expires_at.saturating_sub(request.created_at);
         let left = Duration::from_millis(u64::try_from(left).unwrap_or_default());
         tokio::spawn(async move {
-            tokio::time::sleep(left).await;
+            let latest = Instant::now() + left;
+            while clock() < expires_at && Instant::now() < latest {
+                tokio::time::sleep_until(latest.min(Instant::now() + CLOCK_CHECK)).await;
+            }
             if let Some(requests) = requests.upgrade() {
                 drop(requests.current(expires_at));
             }
@@ -163,6 +174,8 @@ impl PendingRequest {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicI64, Ordering};
+
     use super::*;
     use crate::credentials::{Action, ValueSource};
 
@@ -218,18 +231,36 @@ mod tests {
         entries.values().filter(|e| e.held.is_some()).count()
     }
 
+    /// Lets the waiting task run before and after `time` went by.
+    async fn pass(time: Duration) {
+        tokio::task::yield_now().await;
+        tokio::time::advance(time).await;
+        tokio::task::yield_now().await;
+    }
+
     #[tokio::test(start_paused = true)]
     async fn an_expired_value_is_forgotten_without_any_read() {
         let requests = Arc::new(PendingRequests::default());
         let asked = add(&requests, 0).unwrap();
-        requests.forget_on_expiry(&asked);
-        tokio::task::yield_now().await;
+        requests.forget_on_expiry(&asked, || 0);
         let lifetime = Duration::from_millis(LIFETIME_MS as u64);
-        tokio::time::advance(lifetime - Duration::from_secs(1)).await;
-        tokio::task::yield_now().await;
+        pass(lifetime - Duration::from_secs(1)).await;
         assert_eq!(held(&requests), 1);
-        tokio::time::advance(Duration::from_secs(1)).await;
-        tokio::task::yield_now().await;
+        pass(Duration::from_secs(1)).await;
+        assert_eq!(held(&requests), 0);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_value_that_expired_while_the_computer_slept_is_forgotten_soon() {
+        let requests = Arc::new(PendingRequests::default());
+        let asked = add(&requests, 0).unwrap();
+        let clock = Arc::new(AtomicI64::new(0));
+        let read = clock.clone();
+        requests.forget_on_expiry(&asked, move || read.load(Ordering::Relaxed));
+        pass(CLOCK_CHECK).await;
+        assert_eq!(held(&requests), 1);
+        clock.store(LIFETIME_MS, Ordering::Relaxed);
+        pass(CLOCK_CHECK).await;
         assert_eq!(held(&requests), 0);
     }
 

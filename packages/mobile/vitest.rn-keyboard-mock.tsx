@@ -20,6 +20,7 @@ type KeyboardListener = (event: KeyboardEvent) => void;
 const keyboardListeners = new Set<{ event: string; handler: KeyboardListener }>();
 // Tests call `Keyboard.emit('keyboardWillShow', { endCoordinates: ... })` to raise the keyboard.
 export const Keyboard = {
+  isVisible: () => false,
   dismiss: () => {},
   addListener: (event: string, handler: KeyboardListener) => {
     const entry = { event, handler };

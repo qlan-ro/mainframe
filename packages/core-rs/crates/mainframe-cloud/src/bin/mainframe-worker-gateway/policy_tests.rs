@@ -1,7 +1,7 @@
 use super::*;
 
 #[rustfmt::skip]
-const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 28] = [
+const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 32] = [
     ("event socket", "GET", "/", true, Some(Kind::Socket)),
     ("lsp socket", "GET", "/lsp/p1/rust", true, Some(Kind::Socket)),
     ("chat read", "GET", "/api/chats/c1/messages", false, Some(Kind::Http)),
@@ -15,11 +15,15 @@ const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 28] = [
     ("pairing", "POST", "/api/auth/pair", false, None),
     ("devices", "GET", "/api/auth/devices", false, None),
     ("confirm a viewer", "POST", "/api/relay/trust", false, Some(Kind::Http)),
+    ("send a hand-off", "POST", "/api/chats/c1/move/offer/serve", false, Some(Kind::Http)),
+    ("held hand-offs", "GET", "/api/projects/handoffs", false, Some(Kind::Http)),
+    ("follow a share", "POST", "/api/relay/view", false, None),
+    ("trusted devices", "GET", "/api/relay/trusted", false, None),
+    ("remove a device", "POST", "/api/relay/distrust", false, None),
     ("relay invitations", "POST", "/api/relay/invitations", false, None),
     ("tunnel", "POST", "/api/tunnel/start", false, None),
     ("orchestration mcp", "POST", "/mcp", false, None),
     ("external mcp", "GET", "/api/external-mcp/clients", false, None),
-    ("credentials", "GET", "/api/credentials", false, None),
     ("github sign in", "POST", "/api/automation-credentials/github/device/start", false, None),
     ("skills install", "POST", "/api/projects/p1/skills-cli/install", false, None),
     ("acp socket", "GET", "/acp/claude", true, Some(Kind::Socket)),

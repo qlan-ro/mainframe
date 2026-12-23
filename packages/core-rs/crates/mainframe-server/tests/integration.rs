@@ -117,6 +117,8 @@ mod deleted_worktree_launch;
 mod display_projection_scaling;
 #[path = "edit_contents_sharing.rs"]
 mod edit_contents_sharing;
+#[path = "gateway_key.rs"]
+mod gateway_key;
 #[path = "handoff_marker_roundtrip.rs"]
 mod handoff_marker_roundtrip;
 #[path = "hidden_tool_paragraph_boundary.rs"]
@@ -165,6 +167,8 @@ mod routes_git_folders;
 mod routes_git_remotes;
 #[path = "routes_git_write.rs"]
 mod routes_git_write;
+#[path = "routes_own_files.rs"]
+mod routes_own_files;
 #[path = "routes_projects.rs"]
 mod routes_projects;
 #[path = "routes_projects_named.rs"]

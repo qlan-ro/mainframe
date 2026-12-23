@@ -11,7 +11,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import type { CloneProgress } from '@qlan-ro/mainframe-types';
 import { useProjectsStore } from '@/store/projects';
+import { repositoryFolder } from './clone-project';
 import type { DestinationClient, MoveDestination } from './destinations';
 import type { HandOffRequest } from './hand-off-request';
 import { useDestinationOptions } from './use-destinations';
@@ -31,7 +33,8 @@ interface MoveChooseProps {
   request: HandOffRequest;
   client?: DestinationClient;
   busy: boolean;
-  connect: (dest: MoveDestination | undefined) => Promise<void>;
+  cloning?: CloneProgress;
+  connect: (dest: MoveDestination | undefined) => Promise<unknown>;
   reviewMove: (choice: MoveChoice) => Promise<void>;
   reviewPerson: (member: CloudMember) => Promise<void>;
   cancel: () => void;
@@ -87,11 +90,13 @@ function useTarget(request: HandOffRequest, targets: Targets, connect: MoveChoos
 function useChoice({ request, client, connect, reviewMove, reviewPerson }: MoveChooseProps) {
   const targets = useHandOffTargets(request.localId);
   const { target, choose } = useTarget(request, targets, connect, client?.id);
-  const name = useProjectsStore((s) => s.projects.find((p) => p.id === request.localId)?.name ?? 'the project');
+  const local = useProjectsStore((s) => s.projects.find((p) => p.id === request.localId));
+  const name = local?.name ?? 'the project';
   const { options, failed } = useDestinationOptions(client, request.localId);
   const [picked, setPicked] = useState<Picked>({});
   const [working, setWorking] = useState(false);
-  const { project, adapter, choice } = workerChoice(options, picked, { name, adapter: request.adapterId });
+  const defaults = { name, folder: repositoryFolder(name, local?.path), adapter: request.adapterId };
+  const { choice, ...shown } = workerChoice(options, picked, defaults);
   const chosen = target?.kind === 'worker' && client?.id === target.worker.id ? choice : undefined;
   async function submit() {
     setWorking(true);
@@ -103,7 +108,7 @@ function useChoice({ request, client, connect, reviewMove, reviewPerson }: MoveC
     setPicked({});
     choose(id);
   }
-  const fields = { name, options, project, adapter, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };
+  const fields = { name, options, ...shown, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };
   const ready = target?.kind === 'member' || !!chosen;
   return { targets, target, retarget, fields, failed, working, ready, submit, clones: !!chosen && 'clone' in chosen };
 }
@@ -114,7 +119,7 @@ export function MoveChoose(props: MoveChooseProps) {
   const wanted = props.request.suggestion?.target?.name;
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto scroll-fade-y">
         <TargetSelect targets={targets} value={target && targetId(target)} disabled={busy} onChange={retarget} />
         {wanted && !target && targets.settled && (
           <p className="text-xs text-muted-foreground" data-testid="hand-off-unknown-target">
@@ -126,7 +131,9 @@ export function MoveChoose(props: MoveChooseProps) {
             {failed}
           </p>
         )}
-        {target?.kind === 'worker' && <WorkerFields worker={target.worker.label} {...fields} disabled={busy} />}
+        {target?.kind === 'worker' && (
+          <WorkerFields worker={target.worker.label} {...fields} cloning={props.cloning} disabled={busy} />
+        )}
         {target?.kind === 'member' && (
           <p className="text-sm text-muted-foreground" data-testid="hand-off-person-note">
             {target.member.name} has to accept. They continue on their own worker and pay for it from then on.

@@ -1,5 +1,6 @@
 //! Tokens for this Mac's own daemon, derived from its auth secret. Only native
-//! code computes them, and no command returns the secret itself.
+//! code computes them, and no command returns the secret itself or the token
+//! that registers a signing key.
 
 use std::path::PathBuf;
 
@@ -9,6 +10,8 @@ use zeroize::Zeroizing;
 
 /// Must equal `PURPOSE` in `mainframe-runtime/src/auth/local_credentials.rs`.
 const LOCAL_CREDENTIAL_PURPOSE: &[u8] = b"mainframe-local-credential-key-v1";
+/// Must equal `PURPOSE` in `mainframe-runtime/src/auth/local_voice.rs`.
+const LOCAL_VOICE_PURPOSE: &[u8] = b"mainframe-local-voice-v1";
 
 /// The token that lets this app register its signing key with the local daemon.
 pub fn local_credential_token() -> Option<Zeroizing<String>> {
@@ -16,6 +19,21 @@ pub fn local_credential_token() -> Option<Zeroizing<String>> {
         .as_deref()
         .and_then(|secret| local_token(secret, LOCAL_CREDENTIAL_PURPOSE))
         .map(Zeroizing::new)
+}
+
+/// The bearer token this Mac's daemon asks for before it serves voice.
+///
+/// Only the app's own window gets it. Preview tabs show arbitrary pages, and
+/// voice spends the person's money.
+#[tauri::command]
+pub fn get_local_voice_token(webview: tauri::Webview) -> Option<String> {
+    if webview.label() != "main" {
+        tracing::warn!(label = webview.label(), "voice token refused to a webview");
+        return None;
+    }
+    auth_secret()
+        .as_deref()
+        .and_then(|secret| local_token(secret, LOCAL_VOICE_PURPOSE))
 }
 
 /// The daemon prefers `AUTH_TOKEN_SECRET`, and it inherits this process's environment.
@@ -75,6 +93,15 @@ mod tests {
         assert_eq!(
             token,
             "4d22c1a447511b0bdb6451cb255b7e93962b92a89344c5e4769f5988ba4c467f"
+        );
+    }
+
+    /// The daemon's own test pins the same pair.
+    #[test]
+    fn the_voice_token_is_the_one_the_daemon_accepts() {
+        assert_eq!(
+            local_token("test-secret", LOCAL_VOICE_PURPOSE).as_deref(),
+            Some("524046cbdeaf368ac9f869795b84005e389899e15bcc5295db211b060feec5a9")
         );
     }
 }

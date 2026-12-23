@@ -101,14 +101,13 @@ export function CloudSync() {
 
 type Person = { profile: Pick<Account['profile'], 'id'> };
 
-function bindingKey(account: Person, project: Binding) {
-  return (
-    'mf:project-link:' + JSON.stringify([getActiveDaemon().id, account.profile.id, project.id, project.membershipId])
-  );
+function bindingKey(account: Person, project: Binding, workerId = getActiveDaemon().id) {
+  return 'mf:project-link:' + JSON.stringify([workerId, account.profile.id, project.id, project.membershipId]);
 }
 
-export function boundProject(account: Person, project: Binding) {
-  return localStorage.getItem(bindingKey(account, project));
+/** The local copy of a Cloud project, on the active worker unless another is named. */
+export function boundProject(account: Person, project: Binding, workerId?: string) {
+  return localStorage.getItem(bindingKey(account, project, workerId));
 }
 
 export function bindLocalProject(account: Account, project: CloudProject, localId: string) {

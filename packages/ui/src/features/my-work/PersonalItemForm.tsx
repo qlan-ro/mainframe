@@ -12,47 +12,54 @@ interface Props {
   cancel?: () => void;
 }
 
+/** Adds or edits one item. A new item asks for its project only once it has a title. */
 export function PersonalItemForm({ item, projects, save, cancel }: Props) {
   const [title, setTitle] = useState(item?.title ?? '');
   const [projectId, setProjectId] = useState(item?.projectId ?? null);
   const testId = item ? `my-work-edit-${item.id}` : 'my-work-add';
 
+  function submit() {
+    if (!title.trim()) return;
+    const { id, done } = item ?? { id: crypto.randomUUID(), done: false };
+    save({ kind: 'personal', id, done, title: title.trim(), projectId });
+    if (item) return;
+    setTitle('');
+    setProjectId(null);
+  }
+
   return (
     <form
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-center gap-2 py-1"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') cancel?.();
+      }}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!title.trim()) return;
-        save({
-          kind: 'personal',
-          id: item?.id ?? crypto.randomUUID(),
-          done: item?.done ?? false,
-          title: title.trim(),
-          projectId,
-        });
-        if (!item) {
-          setTitle('');
-          setProjectId(null);
-        }
+        submit();
       }}
     >
       <Input
-        className="h-8 min-w-32 flex-1 text-sm"
+        autoFocus={!!item}
+        className="h-8 min-w-48 flex-1 text-body md:text-body"
         aria-label={item ? 'Item title' : 'New item for today'}
-        placeholder="Add an item for today"
+        placeholder="Add an item"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         data-testid={`${testId}-title`}
       />
-      <ProjectSelect projects={projects} projectId={projectId} changeProject={setProjectId} testId={testId} />
-      {cancel && (
-        <Button size="sm" variant="ghost" onClick={cancel} data-testid={`${testId}-cancel`}>
-          Cancel
-        </Button>
+      {(item || title) && (
+        <span className="flex min-w-0 items-center gap-2">
+          <ProjectSelect projects={projects} projectId={projectId} changeProject={setProjectId} testId={testId} />
+          {cancel && (
+            <Button size="sm" variant="ghost" onClick={cancel} data-testid={`${testId}-cancel`}>
+              Cancel
+            </Button>
+          )}
+          <Button type="submit" size="sm" variant="outline" disabled={!title.trim()} data-testid={testId}>
+            {item ? 'Save' : 'Add'}
+          </Button>
+        </span>
       )}
-      <Button type="submit" size="sm" variant="outline" disabled={!title.trim()} data-testid={testId}>
-        {item ? 'Save' : 'Add'}
-      </Button>
     </form>
   );
 }

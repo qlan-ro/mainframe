@@ -1,5 +1,6 @@
 import type {
   ArtifactDraft,
+  ArtifactDraftPrevious,
   ArtifactDraftSummary,
   ArtifactPreview,
   CreateArtifactDraftInput,
@@ -44,6 +45,10 @@ export function createArtifactsApi(
     /** Never touches a published artifact. */
     deleteArtifactDraft(projectId: string, draftId: string) {
       return http.requestEmpty('DELETE', draftsUrl(projectId, draftId));
+    },
+    /** The files the agent's change replaced. Answers 409 `no_agent_change` once it is decided. */
+    getPreviousArtifactDraft(projectId: string, draftId: string) {
+      return http.request<ArtifactDraftPrevious>('GET', `${draftsUrl(projectId, draftId)}/previous`);
     },
     undoAgentChange(projectId: string, draftId: string, input: DecideArtifactDraftInput) {
       return http.request<ArtifactDraft>('POST', `${draftsUrl(projectId, draftId)}/undo`, input);

@@ -191,6 +191,16 @@ Projects lists Cloud projects and their shared bots next to those of paired work
 
 The refresh token is kept in the device keychain. Access tokens and bot access tickets stay in memory. An invitation link opens the app through the `mainframe://` scheme and can be pasted under Projects → Mainframe Cloud → Open an invitation, or from the welcome screen. The phone shows and declines invitations. Joining needs Mainframe on a computer, whose worker proves the link with its own key and accepts that request only from the computer itself. The part of the link after the dot never goes to Cloud.
 
+## Voice
+
+The voice button in a chat talks to that agent through OpenAI, on the person's own key. The key stays on a paired worker: the phone asks the chat's worker first, then the others, and uses the first one that has a key. The key is added in Mainframe on the computer.
+
+- **Live** streams audio between the phone and OpenAI over WebRTC. **Exact** records one message at a time and reads the reply in the phone's own voice. "Read aloud" on a reply needs no key.
+- `lib/voice/platform` holds the audio code behind the ports of `client-core/src/voice`. `modules/voice-audio` is a local Expo module for what no library reports to JavaScript: calls, lost headsets and the speaker.
+- Calls, a lost headset and the background turn the microphone off until the person taps. A Live session ends after 20 seconds in the background.
+- Voice needs a new native build. An app built before it was added cannot start voice, even with newer JavaScript. Expo Go has none of these modules.
+- `/gallery/voice?show=` shows voice without a session: `live`, `exact`, `shared`, `offline`, `bar` or `setup`.
+
 ## Shared transcript
 
 From `packages/mobile`, `pnpm start`, `pnpm android` and the `pnpm ios` launch

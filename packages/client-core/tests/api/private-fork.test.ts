@@ -26,3 +26,13 @@ it('posts the snapshot to the viewer’s own worker and returns the private chat
     ],
   ]);
 });
+
+it('releases the forks of a project this person lost', async () => {
+  const requests: Parameters<ClientFetch>[] = [];
+  const http = createHttpClient({ getBaseUrl: () => 'https://mine.test', getToken: () => null }, async (...args) => {
+    requests.push(args);
+    return Response.json({ success: true, data: { releasedChatIds: ['fork'] } });
+  });
+  expect(await createPrivateForkApi(http).release(42505, 'project a')).toEqual({ releasedChatIds: ['fork'] });
+  expect(requests).toEqual([['https://mine.test/api/projects/project%20a/private-forks/release', { method: 'POST' }]]);
+});

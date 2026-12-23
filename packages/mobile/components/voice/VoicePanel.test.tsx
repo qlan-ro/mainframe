@@ -1,0 +1,160 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { act, useEffect } from 'react';
+import { Linking } from 'react-native';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { FakeTarget, createHarness } from '@qlan-ro/mainframe-client-core/test/voice-fakes';
+import { MicrophoneDenied } from '@qlan-ro/mainframe-client-core/voice/ports';
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
+
+const phone = vi.hoisted(() => ({ media: {} as never, api: {} as never, resumed: 0, focused: true }));
+vi.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => () => void) => useEffect(() => (phone.focused ? effect() : undefined), [effect]),
+}));
+vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
+vi.mock('react-native-reanimated', () => ({ default: {} }));
+vi.mock('../ui/spin', () => ({ Spin: () => null }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => 'id' }));
+vi.mock('expo-secure-store', () => ({}));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: async () => null, setItem: async () => {} },
+}));
+vi.mock('../../lib/voice/voice-api', () => ({
+  createPhoneVoiceApi: () => new Proxy({}, { get: (_, name) => (phone.api as Record<string | symbol, unknown>)[name] }),
+}));
+vi.mock('../../lib/voice/voice-platform', () => ({
+  clock: { now: () => Date.now(), schedule: () => () => {} },
+  media: {
+    connect: (events: never) => (phone.media as { connect(e: never): unknown }).connect(events),
+    record: () => (phone.media as { record(): unknown }).record(),
+  },
+  speech: { read: async () => {}, stop() {} },
+  audioRoute: { resume: async () => void phone.resumed++ },
+  phoneSignals: async () => {
+    const none = () => () => {};
+    return { onInterruption: none, onRoute: none, onAway: none, holdBackground() {}, releaseBackground() {} };
+  },
+}));
+
+const { startVoice, useVoiceUi, voiceEngine } = await import('../../lib/voice/voice-session');
+const { VoiceSlot } = await import('./VoiceSlot');
+const { VoiceBar } = await import('./VoiceBar');
+
+const target = new FakeTarget('chat-1');
+const subject = {
+  id: 'chat-1',
+  name: 'Release notes',
+  workerId: 'studio',
+  workerName: 'Studio',
+  shared: false,
+  target: async () => target,
+  keepDraft() {},
+  open() {},
+};
+
+let far: ReturnType<typeof createHarness>;
+beforeEach(async () => {
+  await voiceEngine.end();
+  far = createHarness();
+  Object.assign(phone, { media: far.media, api: far.api, resumed: 0, focused: true });
+});
+
+async function open(mode: 'live' | 'exact' = 'live') {
+  render(<VoiceSlot subject={subject} />);
+  await act(() => startVoice(subject, mode));
+}
+const state = () => screen.getByTestId('voice-state').textContent;
+const detail = () => screen.getByTestId('voice-detail').textContent;
+
+it('shows captions, thinking and the approval that only the screen can give', async () => {
+  await open();
+  expect(state()).toBe('Listening');
+  act(() => far.media.live.hear('Run the tests', 100));
+  expect(screen.getByTestId('voice-caption')).toHaveTextContent('You Run the tests');
+  act(() => target.activity(true));
+  expect(state()).toBe('Thinking');
+  act(() => target.waiting(true));
+  expect(state()).toBe('Waiting for your approval');
+  expect(far.media.live.microphone).toBe(false);
+  expect(screen.queryByTestId('voice-mute')).toBeNull();
+  act(() => target.waiting(false));
+});
+
+it('explains a held microphone and takes the sound back on Unmute', async () => {
+  await open();
+  act(() => {
+    voiceEngine.setMuted(true);
+    useVoiceUi.setState({ held: 'call' });
+  });
+  expect(detail()).toContain('A call or another app');
+  await act(async () => fireEvent.click(screen.getByTestId('voice-mute')));
+  expect(phone.resumed).toBe(1);
+  expect(state()).toBe('Listening');
+});
+
+it.each([
+  ['no key', () => (far.api.hasKey = false), 'No OpenAI key', 'Add it in Mainframe on your computer', 'voice-retry'],
+  [
+    'no credit',
+    () => (far.api.startError = new ApiRequestError('no', [], 402, 'voice_quota_exceeded')),
+    'Voice stopped',
+    'no credit left',
+    'voice-fix-billing',
+  ],
+  [
+    'no permission',
+    () => (far.media.connectError = new MicrophoneDenied()),
+    'No microphone',
+    'in Settings',
+    'voice-fix-microphone',
+  ],
+])('says what to do with %s', async (_, arrange, label, text, action) => {
+  arrange();
+  const openSettings = vi.fn(async () => {});
+  Object.assign(Linking, { openSettings });
+  await open();
+  expect(state()).toBe(label);
+  expect(detail()).toContain(text);
+  fireEvent.click(screen.getByTestId(action));
+  expect(openSettings).toHaveBeenCalledTimes(action === 'voice-fix-microphone' ? 1 : 0);
+});
+
+it('tells blocked content, a lost line and an offline worker apart', async () => {
+  await open();
+  act(() => useVoiceUi.setState({ workerOnline: false }));
+  expect(detail()).toBe('Studio is offline. What you say waits in the message box.');
+  act(() => useVoiceUi.setState({ workerOnline: true }));
+  act(() => far.media.live.events.lost());
+  expect([state(), detail()]).toEqual(['Connection lost', 'The agent keeps working.']);
+  await act(async () => fireEvent.click(screen.getByTestId('voice-retry')));
+  act(() => far.media.live.events.message({ type: 'session.closed', event_id: 'x', reason: 'content' }));
+  expect(detail()).toContain('safety filter');
+});
+
+it('takes the panel away when the person ends voice, and leaves the agent working', async () => {
+  await open('exact');
+  expect(state()).toBe('Ready');
+  await act(async () => fireEvent.click(screen.getByTestId('voice-end')));
+  expect(screen.queryByTestId('voice-panel')).toBeNull();
+  expect(target.stops).toBe(0);
+});
+
+it('shows a row in the message box of another chat, and no floating bar over its Send', async () => {
+  await startVoice(subject, 'live');
+  render(
+    <>
+      <VoiceSlot subject={{ ...subject, id: 'chat-2' }} />
+      <VoiceBar bottom={0} />
+    </>,
+  );
+  expect(screen.getByTestId('voice-elsewhere')).toHaveTextContent('Release notes');
+  expect(screen.queryByTestId('voice-bar')).toBeNull();
+  await act(async () => fireEvent.click(screen.getByTestId('voice-bar-end')));
+  expect(screen.queryByTestId('voice-elsewhere')).toBeNull();
+});
+
+it('shows the bar on a screen opened over the chat', async () => {
+  phone.focused = false;
+  await open();
+  render(<VoiceBar bottom={0} />);
+  expect(screen.getByTestId('voice-bar')).toHaveTextContent('Listening');
+});

@@ -47,7 +47,7 @@ const ATLAS = { id: 'p1', name: 'atlas' };
 
 it.each<[string, string | null, () => unknown, string, unknown[][]]>([
   [
-    'adds the folder picked, for every reader of the list',
+    'adds the folder picked, for every reader of the list, and starts a session in it',
     '/r/atlas',
     async () => ({ project: ATLAS, alreadyExists: false }),
     'atlas',
@@ -82,6 +82,7 @@ it.each<[string, string | null, () => unknown, string, unknown[][]]>([
   expect(screen.getByTestId('sidebar').textContent).toBe(listed);
   const said = Object.entries(toast).flatMap(([kind, say]) => say.mock.calls.map((call: unknown[]) => [kind, ...call]));
   expect(said).toEqual(toasts);
+  expect(selectProject.mock.calls).toEqual(listed ? [[ATLAS.id]] : []);
 });
 
 it('welcomes, and starts without a project', async () => {

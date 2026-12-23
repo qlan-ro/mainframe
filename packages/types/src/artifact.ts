@@ -25,7 +25,7 @@ export interface ArtifactDraftSummary {
   locallyCreated?: boolean;
   /** Absent until the draft is imported from, or first published as, a Cloud version. */
   base?: ArtifactDraftBase;
-  /** Present until a person undoes the agent's change, keeps it or saves an edit of their own. */
+  /** Present until a person undoes the agent's change or keeps it. */
   agentChange?: ArtifactDraftAgentChange;
 }
 
@@ -36,6 +36,14 @@ export interface ArtifactDraftAgentChange {
   /** The last revision before the agent wrote. Undo restores its files as a new revision. */
   previousRevision: number;
   changedAt: string;
+  /** The person saved an edit after the agent first wrote. Undo drops that edit too. */
+  editedSince: boolean;
+}
+
+/** A draft's files from before the agent's change, which undo restores. */
+export interface ArtifactDraftPrevious {
+  revision: number;
+  files: ArtifactDraftFile[];
 }
 
 export interface ArtifactDraftFile {

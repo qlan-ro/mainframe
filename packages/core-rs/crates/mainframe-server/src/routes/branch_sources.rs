@@ -23,10 +23,12 @@ mod health;
 mod relay;
 mod rows;
 mod sender;
+mod status;
 mod viewer;
 
 pub(crate) use cloud::Cloud;
 pub(crate) use end::end_shares;
+pub(crate) use relay::{device as relay_device, refusal as relay_refusal};
 pub(crate) use rows::project_rows;
 
 #[derive(Deserialize)]
@@ -178,6 +180,10 @@ pub(crate) fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
     if let Some(client) = cloud.clone() {
         sender::start(Arc::downgrade(ctx), client);
     }
+    mounted(cloud)
+}
+
+fn mounted(cloud: Option<Cloud>) -> Router<Arc<AppCtx>> {
     Router::new()
         .route(
             "/api/projects/{project}/shared-views/{source}",
@@ -186,6 +192,10 @@ pub(crate) fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
         .route(
             "/api/projects/{project}/branch-sources/{chat}",
             get(preview).post(publish),
+        )
+        .route(
+            "/api/projects/{project}/branch-sources/{chat}/status",
+            get(status::status),
         )
         .merge(relay::routes())
         .layer(Extension(cloud))

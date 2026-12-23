@@ -1,7 +1,7 @@
-import { UsersIcon, WifiOffIcon, XIcon } from 'lucide-react';
+import { WifiOffIcon } from 'lucide-react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { GuestHeader } from '../chat/thread/GuestHeader';
 import { audienceText, personName, useAudience, type Scope } from './audience';
 import { draftKey } from './drafts';
 import { SharedBotThread } from './SharedBotThread';
@@ -38,34 +38,19 @@ function Notice({ state }: { state: SessionState }) {
   );
 }
 
-function Header({ bot, audience, onClose }: { bot: SharedBot; audience: string; onClose: () => void }) {
-  return (
-    <header className="flex min-w-0 items-center gap-2 border-b border-border py-2 pr-2 pl-4">
-      <UsersIcon className="size-4 shrink-0" aria-hidden />
-      <h2 className="max-w-1/2 shrink-0 truncate text-sm font-medium">{bot.name}</h2>
-      <span className="shrink-0 text-meta text-muted-foreground">Shared</span>
-      <p className="min-w-0 flex-1 truncate text-meta text-muted-foreground" title={audience}>
-        {audience}
-      </p>
-      <Button variant="ghost" size="icon-sm" aria-label="Close" data-testid="shared-bot-close" onClick={onClose}>
-        <XIcon />
-      </Button>
-    </header>
-  );
-}
-
 interface Props {
   scope: Scope;
+  /** The local copy of the project the bot is in. */
+  localId: string;
   bot: SharedBot;
   /** Another session than the reader's own chat with the bot. */
   sessionId?: string;
   /** Opens the reader's own chat with the bot. */
   onAsk: () => void;
-  onClose: () => void;
 }
 
 /** One conversation with a shared bot, filling the main column. */
-export function SharedBotView({ scope, bot, sessionId, onAsk, onClose }: Props) {
+export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) {
   const audience = useAudience(scope, bot.audienceRevision);
   const { state, ...actions } = useBotSession(scope, bot, sessionId);
   const session = state.status === 'ready' ? state.session : undefined;
@@ -77,7 +62,12 @@ export function SharedBotView({ scope, bot, sessionId, onAsk, onClose }: Props) 
       data-testid="shared-bot-view"
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <Header bot={bot} audience={audienceText(audience, bot.workerId)} onClose={onClose} />
+      <GuestHeader
+        kind="bot"
+        projectId={localId}
+        name={bot.name}
+        note={`Shared · ${audienceText(audience, bot.workerId)}`}
+      />
       {state.status === 'ready' ? (
         <div className="min-h-0 flex-1">
           <SharedBotThread

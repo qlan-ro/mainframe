@@ -19,6 +19,7 @@ impl AppCtxBuilder {
     fn core_defaults(&mut self) -> CoreCtx {
         CoreCtx {
             db: self.db.clone(),
+            own_files: self.own_files.clone(),
             data_dir: self.data_dir.clone(),
             broadcast: self
                 .broadcast
@@ -45,6 +46,7 @@ impl AppCtxBuilder {
             port: self.port.unwrap_or(0),
             auth_secret: self.auth_secret.take().flatten(),
             strict_auth: self.strict_auth,
+            gateway_key: self.gateway_key.take(),
             personal_worker: self.personal_worker.unwrap_or(true),
         }
     }
@@ -176,6 +178,7 @@ impl AppCtxBuilder {
                 core.broadcast.clone(),
                 &core.version,
                 core.port,
+                core.own_files.clone(),
             )
         });
         let heartbeat_interval_ms = self

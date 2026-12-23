@@ -5,6 +5,7 @@ pub struct AppCtxBuilder {
     pub(super) test_defaults: bool,
     db: Db,
     data_dir: PathBuf,
+    own_files: OwnFiles,
     git: Option<GitFactory>,
     services: Option<Services>,
     broadcast: Option<broadcast::Sender<DaemonEvent>>,
@@ -29,6 +30,7 @@ pub struct AppCtxBuilder {
     port: Option<u16>,
     auth_secret: Option<Option<String>>,
     strict_auth: bool,
+    gateway_key: Option<GatewayKey>,
     personal_worker: Option<bool>,
     resolved_path: Option<ResolvedPath>,
     tunnel_url: Option<Arc<RwLock<Option<String>>>>,
@@ -40,6 +42,7 @@ impl AppCtxBuilder {
             #[cfg(any(test, feature = "test-support"))]
             test_defaults: false,
             db,
+            own_files: OwnFiles::new([data_dir.clone()]),
             data_dir,
             git: None,
             services: None,
@@ -65,10 +68,16 @@ impl AppCtxBuilder {
             port: None,
             auth_secret: None,
             strict_auth: false,
+            gateway_key: None,
             personal_worker: None,
             resolved_path: None,
             tunnel_url: None,
         }
+    }
+    /// Where `config.json` is, when that is not the data directory.
+    pub fn config_dir(mut self, value: PathBuf) -> Self {
+        self.own_files = OwnFiles::new([self.data_dir.clone(), value]);
+        self
     }
     pub fn git(mut self, value: GitFactory) -> Self {
         self.git = Some(value);
@@ -166,6 +175,10 @@ impl AppCtxBuilder {
         self.strict_auth = value;
         self
     }
+    pub fn gateway_key(mut self, value: Option<GatewayKey>) -> Self {
+        self.gateway_key = value;
+        self
+    }
     pub fn personal_worker(mut self, value: bool) -> Self {
         self.personal_worker = Some(value);
         self
@@ -179,6 +192,10 @@ impl AppCtxBuilder {
         self
     }
     pub fn build(self) -> Result<AppCtx, BuildError> {
+        #[cfg(any(test, feature = "test-support"))]
+        if self.test_defaults {
+            return Ok(self.assemble_test());
+        }
         self.assemble()
     }
 }

@@ -35,8 +35,10 @@ beforeEach(() => {
   roots++;
   stored = pending;
   fake.reason = undefined;
-  fake.request.mockImplementation(async (method: string, _url: string, body?: { status: MoveRequest['status'] }) => {
-    if (method === 'POST') stored = { ...stored, status: body!.status };
+  fake.request.mockImplementation(async (method: string, url: string) => {
+    if (method === 'GET') return [{ ...pending, id: 'req_0', status: 'declined' }, stored];
+    if (!url.endsWith('/api/chats/chat-fixture/move/requests/req_1/decline')) throw new Error(`No route ${url}`);
+    stored = { ...stored, status: 'declined' };
     return stored;
   });
   useUiPrefs.setState({ finishedWork: 'fold' });

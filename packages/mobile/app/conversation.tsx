@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { EmbeddedChat } from '../components/chat/embed/EmbeddedChat';
 import { ConversationNotice } from '../components/conversations/ConversationNotice';
 import { OpenedConversation } from '../components/conversations/OpenedConversation';
@@ -33,6 +33,8 @@ function Thread({
 }: Selection & { onFailure: (failure: OpenFailure) => void }) {
   const [open, setOpen] = useState(false);
   const { chatId, title, kind } = conversation;
+  const params = { workerId: server.id, origin, chatId, project };
+  const reopen = () => router.push({ pathname: '/conversation', params });
   const task = useChatsStore((s) => s.chats.find((chat) => chat.id === chatId)?.delegation != null);
   useEffect(() => {
     const controller = new AbortController();
@@ -66,7 +68,7 @@ function Thread({
   const bot = kind === 'session' ? undefined : conversation;
   const subtitle = [project, server.label, bot?.shared && 'Shared with the project'].filter(Boolean).join(' · ');
   return (
-    <OpenedConversation.Provider value={{ name: bot?.name, title: bot?.title, subtitle }}>
+    <OpenedConversation.Provider value={{ name: bot?.name, title: bot?.title, subtitle, reopen }}>
       <EmbeddedChat chatId={chatId} readOnly={task} />
     </OpenedConversation.Provider>
   );

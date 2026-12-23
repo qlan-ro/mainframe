@@ -11,6 +11,7 @@ use super::connect::Connected;
 use super::error::WorkerError;
 use super::ports::Ports;
 use super::release::validate_version;
+use super::remote::{parse_stopped, AfterReboot};
 use super::session::{ExitHook, Sessions};
 use super::site::valid_project_worker;
 use super::store::{random_hex, random_port, ProjectWorker, Store, WorkerRecord};
@@ -36,6 +37,7 @@ pub struct Connection {
     pub worker_id: String,
     pub label: String,
     pub base_url: String,
+    pub after_reboot: AfterReboot,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -166,6 +168,16 @@ impl<P: Ports> Service<P> {
         self.store.get(worker_id)?;
         self.sessions.stop(worker_id).await;
         Ok(())
+    }
+
+    /// Data, releases and sign-ins stay, so the worker can be started again.
+    pub async fn stop(&self, worker_id: &str) -> Result<(), WorkerError> {
+        ensure_supported()?;
+        let _op = self.ops.lock().await;
+        let record = self.store.get(worker_id)?;
+        self.sessions.stop(worker_id).await;
+        let reply = self.run_script(&record.site()?, &["stop"]).await?;
+        parse_stopped(&reply, &self.version)
     }
 
     pub fn list(&self) -> Result<Vec<WorkerSummary>, WorkerError> {

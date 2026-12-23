@@ -1,12 +1,16 @@
 #![allow(clippy::unwrap_used, reason = "test assertions")]
 
 mod artifacts;
+mod backup;
 mod bots;
 mod handoffs;
 mod invitations;
 mod issues;
 mod knowledge;
 mod membership;
+mod notices;
+mod service;
+mod settings;
 mod shares;
 mod support;
 mod templates;

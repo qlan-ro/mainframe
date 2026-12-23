@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 mod reloaded;
+mod stop;
+mod stranger;
 
 type Change = fn(&mainframe_db::DatabaseManager, &str, &str);
 
@@ -43,11 +45,8 @@ impl Stub {
                 );
             }
         }
-        let data = if action == "pending" {
-            json!([])
-        } else {
-            Value::Null
-        };
+        let pending = action == "pending";
+        let data = if pending { json!([]) } else { Value::Null };
         (StatusCode::OK, Json(json!({ "data": data })))
     }
 }
@@ -275,6 +274,4 @@ async fn a_share_ends_before_any_poll_once_its_session_cannot_be_shared() {
     }
 }
 
-mod stop;
-mod stranger;
 mod unreadable;

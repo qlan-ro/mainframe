@@ -9,16 +9,18 @@ use mainframe_orchestration::ports::{
 };
 
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 use crate::respond::ApiError;
 use crate::routes::artifact_drafts::{AgentRevision, Capture, capture, revise};
 
 pub struct DbDraftCapture {
     db: Db,
+    own_files: OwnFiles,
 }
 
 impl DbDraftCapture {
-    pub fn new(db: Db) -> Self {
-        Self { db }
+    pub fn new(db: Db, own_files: OwnFiles) -> Self {
+        Self { db, own_files }
     }
 }
 
@@ -61,6 +63,7 @@ impl DraftCapture for DbDraftCapture {
         Box::pin(async move {
             let draft = capture(
                 &self.db,
+                &self.own_files,
                 request.project_id,
                 Capture {
                     title: request.title,
@@ -107,7 +110,7 @@ impl DraftCapture for DbDraftCapture {
                 texts: request.texts,
                 remove: request.remove,
             };
-            revise(&self.db, request.project_id, revision)
+            revise(&self.db, &self.own_files, request.project_id, revision)
                 .await
                 .map_err(port_error)?
                 .map(captured)

@@ -1,36 +1,46 @@
 /** An open private draft: its actions bar over the page or its text. */
-import { useState } from 'react';
-import { AlertCircleIcon, Eye, Pencil } from 'lucide-react';
-import type { ArtifactDraft } from '@/lib/api/artifacts';
+import { useMemo, useState } from 'react';
+import { AlertCircleIcon, Eye, FileDiff, Pencil } from 'lucide-react';
+import type { ArtifactDraft, ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { AgentChangeNotice } from './AgentChangeNotice';
 import { ArtifactBar } from './ArtifactBar';
 import { available } from './availability';
+import { DraftChanges } from './DraftChanges';
+import { DraftMenu } from './DraftMenu';
 import { EditorPanel } from './DraftParts';
 import { DraftPreview } from './DraftPreview';
 import type { DraftSource } from './draft-source';
 import type { LibraryAccess } from './library-access';
+import type { PageRun } from './RunningPage';
 import { PublishDraft } from './PublishDraft';
 import { StaleConflictBanner } from './StaleConflictBanner';
 import { type DraftEditor, type PendingEdits, useDraftEditor } from './use-draft-editor';
 import { InteractiveToggle, useInteractive } from './use-interactive';
 
-export type DraftViewName = 'preview' | 'edit';
+export type DraftViewName = 'preview' | 'edit' | 'changes';
 
 const VIEWS = [
   { value: 'preview', label: 'Preview', icon: Eye },
   { value: 'edit', label: 'Edit', icon: Pencil },
 ] as const;
+const CHANGES = { value: 'changes', label: 'Changes', icon: FileDiff } as const;
 
 interface Props {
   source: DraftSource;
   draft: ArtifactDraft;
+  /** The worker's revision, when it is newer than `draft`. */
+  newer?: ArtifactDraftSummary;
   access: LibraryAccess | null;
   initialEdits?: PendingEdits;
   initialView: DraftViewName;
   onEditsChange: (edits: PendingEdits | null) => void;
   onUpdated: (draft: ArtifactDraft) => void;
   onReload: () => void;
+  /** Reads the latest revision without leaving this one. */
+  onRefresh: () => void;
+  onDiscarded: () => void;
   onBack: () => void;
   onClose: () => void;
 }
@@ -88,16 +98,13 @@ function EditorProblems({ editor }: { editor: DraftEditor }) {
 
 function DraftBody({
   editor,
+  source,
   draft,
   view,
-  interactive,
-}: {
-  editor: DraftEditor;
-  draft: ArtifactDraft;
-  view: DraftViewName;
-  interactive: boolean;
-}) {
+  run,
+}: Pick<Props, 'source' | 'draft'> & { editor: DraftEditor; view: DraftViewName; run?: PageRun }) {
   const { file, decoded, edits, change } = editor;
+  if (view === 'changes') return <DraftChanges source={source} draft={draft} />;
   if (!file || !decoded) return <p className="p-4 text-sm text-muted-foreground">This draft has no files.</p>;
   if (view === 'edit')
     return (
@@ -108,19 +115,23 @@ function DraftBody({
         onChange={change}
       />
     );
-  return (
-    <DraftPreview
-      bundle={draft}
-      file={file}
-      decoded={decoded}
-      editedText={edits[file.path]}
-      interactive={interactive}
-    />
-  );
+  return <DraftPreview bundle={draft} file={file} decoded={decoded} editedText={edits[file.path]} run={run} />;
 }
 
-export function DraftEditorView({ source, draft, access, initialView, onReload, onBack, onClose, ...props }: Props) {
-  const [view, setView] = useState<DraftViewName>(initialView);
+function useDraftRun({ source, draft }: Props, editor: DraftEditor) {
+  const running = useInteractive(`${draft.id}@${draft.revision}`, editor.decoded, editor.dirty);
+  const run = useMemo<PageRun>(
+    () => ({ previews: source.previews, target: { kind: 'draft', id: draft.id, version: draft.revision } }),
+    [source.previews, draft.id, draft.revision],
+  );
+  return { ...running, run: running.interactive ? run : undefined };
+}
+
+export function DraftEditorView(props: Props) {
+  const { source, draft, access, onReload, onBack, onClose } = props;
+  const [picked, setView] = useState<DraftViewName>(props.initialView);
+  const comparable = !!draft.agentChange && !props.newer;
+  const view = picked === 'changes' && !comparable ? 'preview' : picked;
   const editor = useDraftEditor({
     source,
     draft,
@@ -128,17 +139,17 @@ export function DraftEditorView({ source, draft, access, initialView, onReload, 
     onEditsChange: props.onEditsChange,
     onSaved: props.onUpdated,
   });
-  const running = useInteractive(`${draft.id}@${draft.revision}`, editor.decoded);
+  const running = useDraftRun(props, editor);
   return (
     <>
       <ArtifactBar
         title={draft.title}
         isPrivate
         files={draft.files.map((f) => f.path)}
-        path={editor.file?.path}
+        path={view === 'changes' ? undefined : editor.file?.path}
         changed={Object.keys(editor.edits)}
         onPath={editor.setPath}
-        views={[...VIEWS]}
+        views={comparable ? [...VIEWS, CHANGES] : [...VIEWS]}
         view={view}
         onView={setView}
         onReload={editor.dirty ? undefined : onReload}
@@ -156,9 +167,20 @@ export function DraftEditorView({ source, draft, access, initialView, onReload, 
             onUpdate={props.onUpdated}
           />
         )}
+        <DraftMenu source={source} draft={draft} onDiscarded={props.onDiscarded} />
       </ArtifactBar>
+      <AgentChangeNotice
+        source={source}
+        draft={draft}
+        newer={props.newer}
+        dirty={editor.dirty}
+        comparing={view === 'changes'}
+        onCompare={() => setView('changes')}
+        onDecided={props.onUpdated}
+        onStale={props.onRefresh}
+      />
       <EditorProblems editor={editor} />
-      <DraftBody editor={editor} draft={draft} view={view} interactive={running.interactive} />
+      <DraftBody editor={editor} source={source} draft={draft} view={view} run={running.run} />
     </>
   );
 }

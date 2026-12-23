@@ -8,12 +8,17 @@ export type UnverifiedPeer = Peer & {
   projectId: string;
   /** The shared session. Null for a hand-off. */
   sourceId: string | null;
+  /** The Cloud offer of a hand-off. */
+  handoffId?: string | null;
   /** True when this daemon already trusts the key and only the other person still has to compare the code. */
   trusted: boolean;
   /** Twelve groups of five digits. Both people must see the same ones. */
   code: string;
   firstSeenAt: string;
 };
+
+/** A device that opens streams with this daemon without being confirmed again. */
+export type TrustedPeer = Peer & { trustedAt: string };
 
 const refusal = z.object({
   reason: z.enum(['unverified', 'waiting-for-owner']),
@@ -52,6 +57,11 @@ export function createRelayDevice(request: RelayRequest) {
     unverified: () => call<UnverifiedPeer[]>('unverified'),
     /** Confirms a listed device. For one already trusted it only clears the entry. */
     trust: ({ userId, membershipId, publicKey }: Peer) => call<void>('trust', { userId, membershipId, publicKey }),
+    /** The devices this daemon trusts. Also answers a paired device of its owner. */
+    trusted: () => call<TrustedPeer[]>('trusted'),
+    /** On this computer only. Ends every stream to the device, which has to be confirmed again. */
+    distrust: ({ userId, membershipId, publicKey }: Peer) =>
+      call<{ removed: boolean }>('distrust', { userId, membershipId, publicKey }),
   };
 }
 export type RelayDevice = ReturnType<typeof createRelayDevice>;

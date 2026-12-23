@@ -7,15 +7,18 @@
  * with its directory missing, keeps the strip; where it runs is then `fixed`.
  * Until the session's own record loads, the strip shows what the list knows.
  * A workspace tab has no changes: they open the review panel, which is the chat
- * column's.
+ * column's. A bot's conversation starts with who reads it, and a coordinator's
+ * has no place to choose.
  */
 import { useContext, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
+import { useDirectBot } from '@/features/projects/bot-directory';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { activeSessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { useChatExtrasSelector } from '../../runtime/chat-extras';
 import { ComposerCardProvider } from '../composer-card-context';
+import { AudiencePart } from './AudiencePart';
 import { ChangesButton } from './ChangesButton';
 import { SessionInputs } from './SessionInputs';
 import { SessionLocation, type StripSession } from './SessionLocation';
@@ -35,8 +38,10 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
   const listed = useListedSession();
   const inColumn = useContext(PanelColumnContext) === 'main';
   const session = chat ?? listed;
+  const bot = useDirectBot(session?.id);
   if (session == null || session.id.startsWith('__LOCALID_')) return null;
-  if (!session.temporary && session.noProject) return null;
+  const placed = !bot?.coordinator && (session.temporary || !session.noProject);
+  if (!placed && !bot) return null;
 
   return (
     <ComposerCardProvider value={strip}>
@@ -45,8 +50,13 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
         data-testid="composer-bottom-strip"
         className="@container/composer flex min-h-7.5 min-w-0 shrink-0 items-center gap-0.5 px-1.5 pt-1.5"
       >
-        <SessionLocation session={session} chat={fixed ? null : chat} port={port} />
-        <SessionInputs chat={chat} />
+        {bot && <AudiencePart bot={bot} />}
+        {placed && (
+          <>
+            <SessionLocation session={session} chat={fixed ? null : chat} port={port} />
+            <SessionInputs chat={chat} />
+          </>
+        )}
         {!session.noProject && inColumn && (
           <ChangesButton port={port} projectId={session.projectId} chatId={session.id} />
         )}

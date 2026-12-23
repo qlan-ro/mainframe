@@ -76,6 +76,10 @@ fn imported_rows_become_plain_text_messages() {
             role: ForkRole::Tool,
             text: "Bash: rm -rf /".into(),
         },
+        ImportedRow {
+            role: ForkRole::Assistant,
+            text: "Done.".into(),
+        },
     ];
     let messages = imported_messages("imp_1", "chat_1", "t", &rows);
     let json = serde_json::to_value(&messages).unwrap();
@@ -85,8 +89,10 @@ fn imported_rows_become_plain_text_messages() {
             {"id": "imp_1-0", "chatId": "chat_1", "type": "user", "timestamp": "t",
              "content": [{"type": "text", "text": "plan"}]},
             {"id": "imp_1-1", "chatId": "chat_1", "type": "assistant", "timestamp": "t",
-             "content": [{"type": "text", "text": "Bash: rm -rf /"}],
+             "content": [{"type": "text", "text": "Bash: rm -rf /\n\n"}],
              "metadata": {"importedRole": "tool"}},
+            {"id": "imp_1-2", "chatId": "chat_1", "type": "assistant", "timestamp": "t",
+             "content": [{"type": "text", "text": "Done."}]},
         ])
     );
 }

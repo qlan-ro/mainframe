@@ -44,12 +44,14 @@ it('sends each draft decision with only the revision or title it is about', asyn
   });
   const api = createArtifactsApi(http);
   await api.renameArtifactDraft('p', 'd', { title: 'New' });
+  await api.getPreviousArtifactDraft('p', 'd');
   await api.undoAgentChange('p', 'd', { expectedRevision: 2 });
   await api.keepAgentChange('p', 'd', { expectedRevision: 2 });
   await api.deleteArtifactDraft('p', 'd');
   const item = '/api/projects/p/artifact-drafts/d';
   expect(calls).toEqual([
     ['PATCH', item, { title: 'New' }],
+    ['GET', item + '/previous', undefined],
     ['POST', item + '/undo', { expectedRevision: 2 }],
     ['POST', item + '/keep', { expectedRevision: 2 }],
     ['DELETE', item, undefined],

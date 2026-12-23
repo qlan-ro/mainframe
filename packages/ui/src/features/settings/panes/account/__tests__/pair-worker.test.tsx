@@ -1,6 +1,6 @@
 /** Pairing a worker by address from the account page, and pairing one again. */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitForElementToBeRemoved } from '@testing-library/react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { hasAuthFailure, markAuthFailure, subscribeAuthFailures } from '@/lib/daemon/auth-failure-store';
@@ -60,24 +60,21 @@ describe('pairing a new daemon', () => {
     ['http://localhost:31500', 'http', '127.0.0.1:31500'],
     // Rewriting this one would break TLS hostname verification.
     ['https://localhost:8443', 'https', 'localhost:8443'],
-  ] as const)('%s is stored as %s %s and opened once the dialog has closed', async (typed, scheme, address) => {
+  ] as const)('%s is stored as %s %s, and the window stays on the worker it was on', async (typed, scheme, address) => {
     render(app());
     await verifyUrl(typed);
     expect(await screen.findByTestId('daemon-add-reachable')).toHaveTextContent('Daemon reachable — v1.2.3');
     await click('daemon-add-continue');
     await submitCode();
 
-    // A switch remounts the shell, so an early one would take this confirmation away.
     expect(await screen.findByText('Paired')).toBeInTheDocument();
-    expect(getActiveDaemon()).toEqual(LOCAL);
     expect(lastRequest()).toEqual({ url: `${new URL(typed).origin}/api/auth/confirm`, body: PAIRING_BODY });
 
-    const baseUrl = `${scheme}://${address}`;
-    await waitFor(() => expect(getActiveDaemon()).toMatchObject({ baseUrl, token: NEW_TOKEN }), { timeout: 3000 });
-    const { id, label } = getActiveDaemon();
-    if (scheme === 'http') expect(label).toBe(address);
-    expect(await host.daemons.list()).toContainEqual(expect.objectContaining({ id, host: address, scheme }));
-    expect(await host.daemons.getToken(id)).toBe(NEW_TOKEN);
+    await waitForElementToBeRemoved(() => screen.queryByText('Paired'), { timeout: 3000 });
+    const added = (await host.daemons.list()).find((d) => !REMOTES.includes(d))!;
+    expect(added).toMatchObject({ host: address, scheme, ...(scheme === 'http' && { label: address }) });
+    expect(await host.daemons.getToken(added.id)).toBe(NEW_TOKEN);
+    expect(getActiveDaemon()).toEqual(LOCAL);
   });
 
   it('tells a refused URL from an unreachable one, and retries only the latter', async () => {

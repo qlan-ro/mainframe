@@ -6,6 +6,7 @@ mod issues;
 mod knowledge;
 mod membership;
 mod relay;
+mod settings;
 mod shares;
 mod source;
 mod templates;
@@ -13,6 +14,7 @@ mod worker_access;
 mod worker_queue;
 pub use worker_queue::queue_router;
 mod workers;
+mod workspace;
 
 use axum::Router;
 use axum::routing::{delete, get, post};
@@ -50,8 +52,12 @@ fn routes() -> Router<CloudStore> {
             "/v1/projects/{id}/coordinator",
             get(coordinator::read).put(coordinator::replace),
         )
+        .route(
+            "/v1/projects/{id}/settings",
+            get(settings::read).put(settings::replace),
+        )
         .route("/v1/me", get(membership::me))
-        .route("/v1/workspace", get(membership::workspace))
+        .route("/v1/workspace", get(workspace::workspace))
         .route(
             "/v1/projects",
             get(membership::list_projects).post(membership::create_project),
@@ -99,6 +105,7 @@ fn invitation_routes() -> Router<CloudStore> {
 /// The worker callbacks authenticate with a ticket instead of a member session.
 fn worker_callback(store: CloudStore) -> Router {
     worker_access::callback()
+        .merge(worker_queue::callback())
         .merge(bots::callback())
         .merge(source::callback())
         .route("/v1/relay", get(crate::relay::socket::upgrade))

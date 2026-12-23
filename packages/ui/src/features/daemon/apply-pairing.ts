@@ -29,7 +29,7 @@ export async function applyPairing({
   device,
   token,
   registry,
-}: ApplyPairingArgs): Promise<{ addedId?: string }> {
+}: ApplyPairingArgs): Promise<void> {
   if (mode === 'add') {
     const parts = parseRemoteUrl(targetUrl);
     const host = loopbackCanonicalHost(parts);
@@ -44,7 +44,7 @@ export async function applyPairing({
       paired: 'Just now',
     };
     await registry.add(meta, token);
-    return { addedId: meta.id };
+    return;
   }
 
   if (target != null) {
@@ -54,5 +54,4 @@ export async function applyPairing({
     // the revoked token until the app restarts.
     await registry.retoken(target.id);
   }
-  return {};
 }

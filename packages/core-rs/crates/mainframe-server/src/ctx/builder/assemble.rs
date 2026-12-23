@@ -24,12 +24,9 @@ pub(super) fn voice_over(
 
 impl AppCtxBuilder {
     pub(super) fn assemble(self) -> Result<AppCtx, BuildError> {
-        #[cfg(any(test, feature = "test-support"))]
-        if self.test_defaults {
-            return Ok(self.assemble_test());
-        }
         let services = required!(self, services);
         let core = CoreCtx {
+            own_files: self.own_files,
             db: self.db,
             data_dir: self.data_dir,
             git: required!(self, git),
@@ -42,6 +39,7 @@ impl AppCtxBuilder {
             port: required!(self, port),
             auth_secret: required!(self, auth_secret),
             strict_auth: self.strict_auth,
+            gateway_key: self.gateway_key,
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
         let credentials = required!(self, credentials);
