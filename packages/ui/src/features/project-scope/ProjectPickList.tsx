@@ -35,7 +35,7 @@ export function ProjectPickList({ surface, projects, onSelect }: ProjectPickList
   }
 
   return (
-    <div data-testid={`${surface}-project-pick`} className="flex flex-col gap-0.5">
+    <div data-testid={`${surface}-project-pick`} className="flex min-w-0 flex-col gap-0.5">
       {sorted.map((project) => (
         <Hint key={project.id} label={project.path} side="right">
           <Button
