@@ -19,7 +19,7 @@ export function MuteButton({ snapshot, testId }: { snapshot: VoiceSnapshot; test
         aria-label={label}
         onClick={() => voiceEngine.setMuted(!muted)}
       >
-        {muted ? <MicOffIcon /> : <MicIcon />}
+        {muted ? <MicOffIcon className="size-4" /> : <MicIcon className="size-4" />}
       </Button>
     </Hint>
   );
@@ -38,7 +38,7 @@ function TalkButton({ phase }: { phase: VoicePhase }) {
             aria-label="Discard the recording"
             onClick={() => void voiceEngine.cancelRecording()}
           >
-            <XIcon />
+            <XIcon className="size-4" />
           </Button>
         </Hint>
         <Button size="xs" data-testid="voice-talk" onClick={() => void voiceEngine.finishRecording()}>
@@ -69,7 +69,7 @@ export function VoiceControls({ snapshot }: { snapshot: VoiceSnapshot }) {
             aria-label="Stop talking"
             onClick={() => voiceEngine.interrupt()}
           >
-            <VolumeXIcon />
+            <VolumeXIcon className="size-4" />
           </Button>
         </Hint>
       )}

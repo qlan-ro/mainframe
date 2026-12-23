@@ -92,9 +92,13 @@ function VoiceRemedies({ view }: { view: VoiceView }) {
   );
 }
 
-function usePanelPresence() {
+function usePanelPresence(name: string) {
   const panel = useRef<HTMLElement>(null);
   const focus = useVoiceUi((s) => s.focus);
+  // A session gets its title after its first message; the bar shows the last one seen here.
+  useEffect(() => {
+    useVoiceUi.setState(({ subject }) => (subject ? { subject: { ...subject, name } } : {}));
+  }, [name]);
   useEffect(() => {
     useVoiceUi.setState((s) => ({ panels: s.panels + 1 }));
     return () => useVoiceUi.setState((s) => ({ panels: s.panels - 1 }));
@@ -113,7 +117,7 @@ export function VoicePanel({ name }: { name: string }) {
   const snapshot = useVoiceSnapshot();
   const view = useVoiceView(snapshot);
   const caption = useVoiceUi((s) => s.caption);
-  const panel = usePanelPresence();
+  const panel = usePanelPresence(name);
   return (
     <section
       ref={panel}

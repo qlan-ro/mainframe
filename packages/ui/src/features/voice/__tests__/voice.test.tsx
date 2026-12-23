@@ -68,11 +68,11 @@ const connection = { send: vi.fn(), setMicrophone: vi.fn(), stopPlayback: vi.fn(
 const asked = { permissions: { p1: {} } } as unknown as ChatThreadState['interactions'];
 
 /** The app with the voice chat's message box on screen or not. */
-function App({ chat, open = true }: { chat: ReturnType<typeof fakeChat>; open?: boolean }) {
+function App({ chat, open = true, title }: { chat: ReturnType<typeof fakeChat>; open?: boolean; title?: string }) {
   const here = useVoiceIsHere(chat.subject.controller);
   return (
     <TooltipProvider>
-      {open && here && <VoicePanel name={chat.subject.name} />}
+      {open && here && <VoicePanel name={title ?? chat.subject.name} />}
       <VoiceHost />
     </TooltipProvider>
   );
@@ -205,8 +205,9 @@ describe('a Live session', () => {
     const app = render(<App chat={chat} />);
     await act(() => startVoice(chat.subject, 'live'));
     expect(screen.queryByTestId('voice-bar')).toBeNull();
+    app.rerender(<App chat={chat} title="Release checklist" />);
     app.rerender(<App chat={chat} open={false} />);
-    expect(screen.getByTestId('voice-bar').textContent).toContain('Release bot');
+    expect(screen.getByTestId('voice-bar').textContent).toContain('Release checklist');
     expect(connection.close).not.toHaveBeenCalled();
     chat.change({ interactions: asked });
     expect(screen.getByRole('status').textContent).toBe('Waiting for your approval');
