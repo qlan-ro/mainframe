@@ -37,9 +37,15 @@ export class FakeWorker {
   dialled: string[] = [];
   prompts: Record<string, unknown>[] = [];
   cancelled = 0;
+  /** Queues prompts behind the running turn: they are answered once `release` inserts them. */
+  busy = false;
+  private readonly queued: (() => void)[] = [];
+  /** Runs once, after the next resume was worked out and before its reply. */
+  beforeReply: (() => void) | null = null;
   /** What the phone answered to the worker's own requests. */
   answers: unknown[] = [];
   private epoch = 'e1';
+  private inserted = 0;
   private log: { revision: number; update: SessionUpdate }[] = [];
   private now = state('idle');
   /** Set by a resync: a line hears nothing until it resumes. */
@@ -98,12 +104,24 @@ export class FakeWorker {
     if (method === 'session/cancel') this.cancelled++;
     if (method === 'session/prompt') {
       this.prompts.push(params!);
-      // As the daemon names them: the message by its item, and its row in the transcript by the container.
-      const containerId = `sent-${this.prompts.length}`;
-      const messageId = `message:0:top:${containerId}`;
-      this.emit(user(messageId, (params!.prompt as { text: string }[])[0]!.text, { containerId }), state('running'));
-      line.receive({ id, result: { messageId } });
+      const insert = () => this.insert(line, id!, params!);
+      if (this.busy) this.queued.push(insert);
+      else insert();
     }
+  }
+
+  /** The running turn is over: what waited behind it goes in. */
+  release(): void {
+    this.busy = false;
+    for (const insert of this.queued.splice(0)) insert();
+  }
+
+  /** As the daemon names them: the message by its item, and its row in the transcript by the container. */
+  private insert(line: FakeSocket, id: number, params: Record<string, unknown>): void {
+    const containerId = `sent-${++this.inserted}`;
+    const messageId = `message:0:top:${containerId}`;
+    this.emit(user(messageId, (params.prompt as { text: string }[])[0]!.text, { containerId }), state('running'));
+    line.receive({ id, result: { messageId } });
   }
 
   private resume(line: FakeSocket, id: number, from: Cursor | undefined): void {
@@ -114,6 +132,9 @@ export class FakeWorker {
     for (const { update } of news) this.update(line, update);
     this.update(line, this.now);
     const meta = { ...(from && { cursor: this.boundary() }), ...(from?.epoch && !known && { fullReplay: true }) };
+    const { beforeReply } = this;
+    this.beforeReply = null;
+    beforeReply?.();
     line.receive({ id, result: { _meta: { [NAMESPACE]: meta } } });
   }
 
