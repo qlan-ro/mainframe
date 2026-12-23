@@ -2,6 +2,7 @@ mod app_links;
 mod app_setup;
 mod cloud_session;
 mod commands;
+mod credential_approval;
 mod daemon_binary;
 mod daemon_launch;
 mod env_boot;
@@ -30,7 +31,7 @@ use tauri::{Emitter, Manager};
 // Re-export commands at crate root so generate_handler! can find them.
 use commands::{
     daemon_token_get, daemon_token_set, daemons_list, daemons_remove, daemons_upsert, get_app_info,
-    get_auth_token, get_homedir, get_platform, open_path, read_file, read_file_base64,
+    get_homedir, get_platform, open_path, read_file, read_file_base64, set_ui_zoom,
     show_item_in_folder,
 };
 use presence::{report_activity, DaemonPort};
@@ -78,7 +79,8 @@ pub fn run() {
 
     let env_boot = env_boot::EnvBoot::start(env_boot::EnvBootConfig::for_app());
 
-    let windows = tauri_plugin_window_state::Builder::new();
+    let windows = tauri_plugin_window_state::Builder::new()
+        .with_denylist(&[credential_approval::WINDOW_LABEL]);
     #[cfg(target_os = "macos")]
     let windows = windows.skip_initial_state("main");
 
@@ -91,7 +93,10 @@ pub fn run() {
         .plugin(windows.build())
         // Child-preview → app callbacks; a plugin so the remote capability
         // (capabilities/preview.json) can grant exactly these four commands.
-        .plugin(preview::bridge_plugin::init());
+        .plugin(preview::bridge_plugin::init())
+        // Approving a credential change; a plugin so that only the approval
+        // window (capabilities/credential-approval.json) can do it.
+        .plugin(credential_approval::init());
 
     // Dev/packaged-QA only: MCP Bridge plugin (webview automation for the Tauri
     // MCP server). Behind the non-default `mcp-bridge` feature (enabled by
@@ -119,17 +124,37 @@ pub fn run() {
                 }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while running tauri application")
         .run(quit::on_run_event);
 }
 
+/// The macro embeds `Info.plist` as a symbol, so it can stand only once.
+fn context<R: tauri::Runtime>() -> tauri::Context<R> {
+    tauri::generate_context!()
+}
+
 fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    let handler = app_commands();
+    move |invoke| {
+        // App commands are open to every local window, so the approval window,
+        // which needs none of them, is kept out here.
+        if invoke.message.webview_ref().window_ref().label() == credential_approval::WINDOW_LABEL {
+            invoke.resolver.reject("not available in this window");
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
+fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         graphite::set_sidebar_material,
         get_app_info,
-        get_auth_token,
+        credential_approval::commands::credential_signer_check,
+        credential_approval::commands::credential_request_open,
         get_homedir,
+        set_ui_zoom,
         get_daemon_port,
         get_daemon_status,
         show_item_in_folder,
@@ -204,7 +229,11 @@ fn launch_daemon(app: tauri::AppHandle, env_boot: env_boot::EnvBoot) {
                 })
             };
             let Some(result) = launched else { return };
+            let started = result.is_ok();
             report_daemon_launch(&app, result);
+            if started {
+                credential_approval::register_on_start(&app);
+            }
         });
     if let Err(err) = spawned {
         tracing::error!(error = %err, "could not start the daemon launch thread");

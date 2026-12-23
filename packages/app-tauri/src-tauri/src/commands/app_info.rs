@@ -24,3 +24,10 @@ pub fn get_homedir() -> String {
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default()
 }
+
+/// Page zoom of the calling webview. Tauri's own command takes any label, so
+/// the main window could enlarge the approval window until it hides a warning.
+#[tauri::command]
+pub fn set_ui_zoom(webview: tauri::Webview, factor: f64) -> Result<(), String> {
+    webview.set_zoom(factor).map_err(|e| e.to_string())
+}

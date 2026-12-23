@@ -59,7 +59,7 @@ export function getUiZoom(): number {
 export async function setUiZoom(factor: number): Promise<void> {
   currentUiZoom = factor;
   if (!IS_TAURI) return;
-  await getCurrentWebview().setZoom(factor);
+  await invoke<void>('set_ui_zoom', { factor });
 }
 
 export async function getDaemonPort(): Promise<number> {
@@ -73,17 +73,6 @@ export async function getDaemonPort(): Promise<number> {
 export async function getDaemonStatus(): Promise<string> {
   if (!IS_TAURI) return 'ready';
   return invoke<string>('get_daemon_status');
-}
-
-/**
- * Reads the daemon auth secret from `~/.mainframe/config.json`.
- * Returns null when the daemon has not started yet or runs without auth.
- * Use this to authenticate WebSocket connections (Bearer token).
- * In browser dev mode returns null — localhost is daemon-trusted.
- */
-export async function getAuthToken(): Promise<string | null> {
-  if (!IS_TAURI) return null;
-  return invoke<string | null>('get_auth_token', { dataDir: null });
 }
 
 /**
