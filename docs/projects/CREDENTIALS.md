@@ -13,8 +13,8 @@ An agent with full shell access runs as the same user on the same computer. It d
 - A local caller can delete a credential, remove a grant, decline a request, or, on a computer without a keychain, accept the plaintext file. None of these hands out a value, and a decision signed for the keychain never saves into the file.
 - An agent can use a bot's granted credential without being that bot: it can send the bot a message through the API and ask it to make the request. Grant a bot only what any local agent may cause it to do.
 - A process of the same user can change which keychain is the default one. Values then seem to be missing, new ones go to the other keychain, and a deletion looks for the entry only there. On a Mac the daemon never falls back to a file because of it.
-- The first key decides from then on, so the daemon takes it only from the Mac app: from this computer with the [app token](#app-token), from elsewhere with a paired device's token over HTTPS. A web page never can, not even one on `localhost`, and neither can a process that has no more than the port.
-- The app token does not stop a process that can read `config.json` in the data directory. That is any process of the same user that is not sandboxed: it can compute the token as the app does. Such a process can also pair itself, forge the headers of a tunnel and so look like a remote device. Closing that needs a secret bound to the signed app. Until then the app notices a foreign key when it compares key ids, and a [reset](#recovery) removes what that key approved.
+- The first key decides from then on, so the daemon takes it only from the Mac app: it needs the [app token](#app-token). A paired device's token counts only on a worker with strict auth, where pairing needs the owner's key. A web page never can register one, not even one on `localhost`, and neither can a process that has no more than the port, whatever forwarding headers it sends.
+- The app token does not stop a process that can read `config.json` in the data directory. That is any process of the same user that is not sandboxed: it can compute the token as the app does. Closing that needs a secret bound to the signed app. Until then the app notices a foreign key when it compares key ids, and a [reset](#recovery) removes what that key approved.
 - The name of the device that sent a value is what the device was paired as. A local process can pair itself under any name. Ask the person whether they just sent a value from that device.
 
 ## Records
@@ -112,8 +112,8 @@ The key is Ed25519. `publicKey` is the raw 32 bytes in standard base64 with padd
 
 `POST /api/credentials/key` with `{"publicKey"}` registers the first one. It needs a token:
 
-- From this computer: `Authorization: Bearer <app token>`. Without it: `app_token_required`. A device token does not count here.
-- From elsewhere, or on a worker that trusts no local caller: a paired device's token, over HTTPS.
+- `Authorization: Bearer <app token>`, from this computer. Anything else is `app_token_required`, also a device token and also through the tunnel.
+- On a worker with strict auth (`MAINFRAME_STRICT_AUTH=1`), which trusts no local caller: a paired device's token instead.
 
 This route and the approval refuse every request with an `Origin` header, the app's own web view included. Send both from native code. Sending the same key again succeeds, and another key gets `signing_key_registered`. After that, a new key needs a `replace_key` request signed by the current one. Without a registered key every request is refused with `signing_key_missing`.
 
@@ -339,7 +339,7 @@ Every request on `/api/credentials` follows three rules:
 | `GET /api/credentials` | | `Credential[]` |
 | `GET /api/credentials/status` | | `CredentialStatus` |
 | `PUT /api/credentials/plaintext` | `{accepted: boolean}` | `CredentialStatus` |
-| `POST /api/credentials/key` | `{publicKey: string}`, with the app token or a remote device's | `CredentialStatus` |
+| `POST /api/credentials/key` | `{publicKey: string}`, with the app token, or a device's on a strict worker | `CredentialStatus` |
 | `GET /api/credentials/requests` | | `CredentialRequest[]`, the waiting ones |
 | `POST /api/credentials/requests` | `{change: CredentialChange, value?: string}`; `value` with a device token only | `CredentialRequest` |
 | `GET /api/credentials/requests/{id}` | | `CredentialRequest` |

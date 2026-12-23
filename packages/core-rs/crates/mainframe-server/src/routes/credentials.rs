@@ -21,7 +21,7 @@ use crate::credentials::{
     is_private_transport,
 };
 use crate::ctx::AppCtx;
-use crate::local_app::is_app_or_device;
+use crate::local_app::is_app;
 use crate::middleware::private;
 use crate::respond::{ok, ok_empty};
 use crate::routes::body::RequestJson;
@@ -85,7 +85,7 @@ async fn register_key(
     check_native(&headers)?;
     check_transport(peer, &headers)?;
     let verify = verify_local_credential_token;
-    if !is_app_or_device(&ctx, peer, &headers, device.is_some(), verify) {
+    if !is_app(&ctx, &headers, device.is_some(), verify) {
         return Err(CredentialFailure::AppTokenRequired);
     }
     let key = body(parsed)?.public_key;
