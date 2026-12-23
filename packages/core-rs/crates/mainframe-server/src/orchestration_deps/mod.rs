@@ -9,6 +9,7 @@ use mainframe_adapter_api::{AdapterRegistry, BoxFuture};
 use mainframe_chat::chat_manager::ChatManager;
 use mainframe_chat::orchestration_hooks::OrchestrationHooks;
 use mainframe_orchestration::OrchestrationService;
+use mainframe_types::computer::ComputerQuestion;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch};
 use tokio::sync::broadcast;
@@ -163,9 +164,7 @@ impl OrchestrationHooks for ChatOrchestrationHooks {
             .unwrap_or_default()
     }
 
-    fn computer_waiting(&self, chat_id: &str) -> bool {
-        let service = self.service.upgrade();
-        let computer = service.as_ref().and_then(|service| service.computer());
-        computer.is_some_and(|computer| computer.is_waiting(chat_id))
+    fn computer_waiting(&self, chat_id: &str) -> Option<ComputerQuestion> {
+        self.service.upgrade()?.computer()?.question(chat_id)
     }
 }

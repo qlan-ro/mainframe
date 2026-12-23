@@ -1,5 +1,6 @@
 /** The Mac app a chat uses or asks for, first in the strip above the composer and never folded away. */
 import { MousePointerClick } from 'lucide-react';
+import { approveText, type ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
 import type { ComputerMode } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -13,17 +14,22 @@ import { STRIP_ACTION, STRIP_COLUMNS, STRIP_ROW, TOP_STRIP } from './strip-chrom
 
 const MODES: Record<ComputerMode, string> = { seeOnly: 'see only', seeAndControl: 'see and control' };
 
-function useScreen(): string {
+function useWhose(): string {
   const worker = useActiveWorkerId();
-  return worker === LOCAL_WORKER ? 'this Mac’s screen' : `${workerLabel(worker)}’s screen`;
+  return worker === LOCAL_WORKER ? 'this Mac’s' : `${workerLabel(worker)}’s`;
+}
+
+function noticeText(notice: ComputerNotice, whose: string): string {
+  if (notice.kind === 'ended') return notice.text;
+  if (notice.kind === 'active') return `Using ${notice.app}`;
+  return approveText(notice.question, whose, notice.app);
 }
 
 export function ComputerRow({ chatId, computer }: { chatId: string; computer: ChatComputer }) {
   const { notice, stop, dismiss } = computer;
-  const screen = useScreen();
+  const whose = useWhose();
   if (!notice) return null;
   const ended = notice.kind === 'ended';
-  const text = ended ? notice.text : notice.kind === 'active' ? `Using ${notice.app}` : `Approve an app on ${screen}`;
   return (
     <div
       role="listitem"
@@ -41,7 +47,7 @@ export function ComputerRow({ chatId, computer }: { chatId: string; computer: Ch
           !ended && 'text-foreground',
         )}
       >
-        {text}
+        {noticeText(notice, whose)}
       </span>
       {ended ? (
         <Button

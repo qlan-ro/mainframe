@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use mainframe_types::computer::{ComputerPermission, StopReason};
+use mainframe_types::computer::{ComputerPermission, ComputerQuestion, StopReason};
 use mainframe_types::sync::LockExt as _;
 
 use crate::config::{Change, ComputerConfig, SETTING_CATEGORY, SETTING_KEY, Timing};
@@ -149,11 +149,10 @@ impl ComputerUse {
         }
     }
 
-    /// Whether a panel for `chat_id` waits for the person.
+    /// What a panel for `chat_id` asks the person.
     #[must_use]
-    pub fn is_waiting(&self, chat_id: &str) -> bool {
-        let session = self.session_of(chat_id);
-        session.is_some_and(|session| session.waiting.load(Ordering::Relaxed))
+    pub fn question(&self, chat_id: &str) -> Option<ComputerQuestion> {
+        self.session_of(chat_id)?.question()
     }
 
     /// The session with exactly this grant. An event about an earlier one is

@@ -51,6 +51,10 @@ it('asks for the approval on the Mac, then says which app is in use and how, alw
   await become(active, mockActivity.chatId!);
   expect(row).toHaveTextContent('Using NotesStopsee and control');
   expect(row).not.toHaveAttribute('data-needs-you');
+
+  await become({ ...active, pressWaiting: true }, mockActivity.chatId!);
+  expect(row).toHaveTextContent('Approve one press in Notes on this Mac’s screenStopneeds you');
+  expect(row).toHaveAttribute('data-needs-you', 'true');
 });
 
 it('stays first while a request or the fold hides the other work', async () => {

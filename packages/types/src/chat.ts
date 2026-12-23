@@ -6,6 +6,7 @@ import type { DetectedPr, ControlRequest, EffortLevel } from './adapter.js';
 import type { ProviderSwitchMarker } from './segment.js';
 import type { ExecutionMode, PermissionMode } from './settings.js';
 import type { LeafContent } from './content.js';
+import type { ComputerQuestion } from './computer.js';
 import type { AgentOutboxEntry, ChatDelegation } from './orchestration.js';
 
 export type VendorSessionId = string;
@@ -182,10 +183,10 @@ export interface Chat {
    */
   decisionWaiting?: boolean;
   /**
-   * A Computer Use panel for this chat waits on the Mac's screen: for an app, or for one risky button.
-   * No client can answer it. Absent when nothing waits.
+   * What a Computer Use panel for this chat asks on the Mac's screen. No client can answer it.
+   * Absent when nothing waits.
    */
-  computerWaiting?: boolean;
+  computerWaiting?: ComputerQuestion;
   /** Messages Mainframe holds for this chat until it is idle, oldest first. Absent when none. */
   agentOutbox?: AgentOutboxEntry[];
 }

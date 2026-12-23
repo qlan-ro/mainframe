@@ -267,7 +267,7 @@ After a person's Stop the daemon refuses new requests from that chat until the p
 | `{ "type": "personTookOver", "chatId", "grantId" }` | The person used the mouse or keyboard in the app. | Forgets the observation; the agent has to look again |
 | `{ "type": "permissionsChanged", "missingPermissions" }` | A macOS permission was given or taken away. | Updates the status |
 | `{ "type": "alwaysAllowedChanged" }` | The person allowed an app for good. | Tells the clients to read the list again |
-| `{ "type": "waitingForPerson", "chatId", "waiting": true }` or `false` | A panel for this chat opened, or was answered or taken down: the question for an app, macOS's own question about it, or a risky action. | Marks the chat as waiting for the person, until `false` or the end of the grant or question |
+| `{ "type": "waitingForPerson", "chatId", "waiting": true }` or `false` | A panel for this chat opened, or was answered or taken down: the question for an app, macOS's own question about it, or a risky action. | Marks the chat as waiting for the person, for one press if it holds a grant and for the app if not, until `false` or the end of the grant or question |
 
 The helper has already ended the grant itself before it sends one of the first three. The daemon ignores a `grantId` that isn't the current one.
 

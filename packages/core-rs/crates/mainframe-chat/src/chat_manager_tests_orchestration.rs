@@ -3,6 +3,7 @@
 //! attached hooks, and the lineage refresh into a loaded cell.
 use super::*;
 
+use mainframe_types::computer::ComputerQuestion;
 use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch};
 
 use crate::orchestration_hooks::OrchestrationHooks;
@@ -53,8 +54,8 @@ impl OrchestrationHooks for OutboxHooks {
             preview: "after this turn".into(),
         }]
     }
-    fn computer_waiting(&self, chat_id: &str) -> bool {
-        chat_id == "asks-for-an-app"
+    fn computer_waiting(&self, chat_id: &str) -> Option<ComputerQuestion> {
+        (chat_id == "asks-for-an-app").then_some(ComputerQuestion::App)
     }
 }
 

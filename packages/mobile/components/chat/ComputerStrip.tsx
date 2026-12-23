@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { MousePointerClick } from 'lucide-react-native';
 import type { ComputerMode } from '@qlan-ro/mainframe-types';
-import type { ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
+import { approveText, type ComputerNotice } from '@qlan-ro/mainframe-client-core/computer/notice';
 import type { ChatComputer } from '../../hooks/useChatComputer';
 import { showToast } from '../../store/toast';
 import { Btn } from '../ui/btn';
@@ -17,7 +17,7 @@ const MODES: Record<ComputerMode, string> = {
 function words(notice: ComputerNotice): { title: string; detail?: string } {
   if (notice.kind === 'ended') return { title: notice.text };
   if (notice.kind === 'active') return { title: `Using ${notice.app} on the Mac`, detail: MODES[notice.mode] };
-  return { title: 'Waiting for approval on the Mac’s screen', detail: 'You can only approve it there.' };
+  return { title: approveText(notice.question, 'the Mac’s', notice.app), detail: 'You can only approve it there.' };
 }
 
 /** Above the composer: the Mac app the chat uses or asks for. The phone can stop it, never approve it. */

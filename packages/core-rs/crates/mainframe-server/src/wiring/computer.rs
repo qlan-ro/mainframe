@@ -47,9 +47,9 @@ pub(crate) fn announce(
             Change::Chat(chat_id) => Some(chat_id),
             Change::Waiting(chat_id) => {
                 if let Some(chats) = chats.upgrade() {
-                    announce_waiting(&chats, chat_id);
+                    announce_waiting(&chats, chat_id.clone());
                 }
-                return;
+                Some(chat_id)
             }
         };
         let event = DaemonEvent::ComputerUpdated(ComputerUpdate { chat_id });

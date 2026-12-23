@@ -53,7 +53,7 @@ pub enum Change {
     All,
     /// This chat's state.
     Chat(String),
-    /// Whether a panel for this chat waits for the person.
+    /// A panel for this chat opened or closed.
     Waiting(String),
 }
 

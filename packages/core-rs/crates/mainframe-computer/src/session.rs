@@ -1,10 +1,10 @@
 //! One chat's open question or grant. There is at most one at a time.
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use mainframe_types::computer::{
-    ComputerApp, ComputerMode, ComputerState, StopReason, computer_row_text,
+    ComputerApp, ComputerMode, ComputerQuestion, ComputerState, StopReason, computer_row_text,
 };
 use mainframe_types::sync::LockExt as _;
 use tokio::sync::watch;
@@ -111,6 +111,15 @@ impl Session {
     pub(crate) fn has_grant(&self, grant_id: &str) -> bool {
         let grant = self.granted.borrow();
         grant.as_ref().is_some_and(|g| g.grant_id == grant_id)
+    }
+
+    /// What the open panel asks. The one for the app is gone before its grant.
+    pub(crate) fn question(&self) -> Option<ComputerQuestion> {
+        let waiting = self.waiting.load(Ordering::Relaxed);
+        waiting.then(|| match self.grant() {
+            Some(_) => ComputerQuestion::Press,
+            None => ComputerQuestion::App,
+        })
     }
 
     pub(crate) fn finish(&self, how: End) {

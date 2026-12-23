@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use mainframe_types::computer::{ComputerPermission, ComputerState, StopReason};
+use mainframe_types::computer::{ComputerPermission, ComputerQuestion, ComputerState, StopReason};
 
 use crate::error::ComputerError;
 use crate::link::Link;
@@ -42,6 +42,7 @@ impl State {
             let active = session.grant().map(|grant| ComputerState::Active {
                 app: grant.app,
                 mode: grant.mode,
+                press_waiting: session.question() == Some(ComputerQuestion::Press),
             });
             return active.unwrap_or(ComputerState::WaitingForApproval);
         }

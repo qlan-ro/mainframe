@@ -22,6 +22,9 @@ export interface ComputerApp {
   bundleId: string;
 }
 
+/** What a panel on the Mac's screen asks for: an app, or one press of a risky button in the app the chat has. */
+export type ComputerQuestion = 'app' | 'press';
+
 /** An app the person always allows, for every chat. Only the helper's panel adds one. */
 export interface AlwaysAllowedApp {
   entryId: string;
@@ -44,7 +47,8 @@ export type ComputerState =
   /** The helper is connected and this chat has no app. */
   | { state: 'ready' }
   | { state: 'waitingForApproval' }
-  | { state: 'active'; app: ComputerApp; mode: ComputerMode }
+  /** `pressWaiting`: one risky button waits for its own approval. */
+  | { state: 'active'; app: ComputerApp; mode: ComputerMode; pressWaiting?: boolean }
   | { state: 'stopped'; reason: ComputerStopReason }
   /** The helper went away while this chat was using it. */
   | { state: 'disconnected' };

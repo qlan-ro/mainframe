@@ -1,9 +1,11 @@
 /** What a chat says of its Mac app, above its composer. Pure. */
-import type { ComputerMode, ComputerState, ComputerStopReason } from '@qlan-ro/mainframe-types';
+import type { ComputerMode, ComputerQuestion, ComputerState, ComputerStopReason } from '@qlan-ro/mainframe-types';
 
 export type ComputerNotice =
-  /** The question is in the helper's own panel, so no client can answer it. */
-  { kind: 'waiting' } | { kind: 'active'; app: string; mode: ComputerMode } | { kind: 'ended'; text: string };
+  /** The question is in the helper's own panel, so no client can answer it. `app` has the button that waits. */
+  | { kind: 'waiting'; question: ComputerQuestion; app?: string }
+  | { kind: 'active'; app: string; mode: ComputerMode }
+  | { kind: 'ended'; text: string };
 
 const STOPPED: Record<ComputerStopReason, string> = {
   person: 'You stopped Computer Use. The agent can ask again after your next message.',
@@ -15,12 +17,19 @@ const STOPPED: Record<ComputerStopReason, string> = {
 
 const DISCONNECTED = 'The helper disconnected, so Computer Use stopped. The agent can ask again once it’s back.';
 
+/** What to approve, and on whose screen ("the Mac’s"). */
+export function approveText(question: ComputerQuestion, whose: string, app?: string): string {
+  const press = app ? `one press in ${app}` : 'one press';
+  return `Approve ${question === 'press' ? press : 'an app'} on ${whose} screen`;
+}
+
 /** Nothing for a chat that has no app and asks for none: the settings say how the helper stands. */
 export function computerNotice(state: ComputerState | undefined): ComputerNotice | null {
   switch (state?.state) {
     case 'waitingForApproval':
-      return { kind: 'waiting' };
+      return { kind: 'waiting', question: 'app' };
     case 'active':
+      if (state.pressWaiting) return { kind: 'waiting', question: 'press', app: state.app.name };
       return { kind: 'active', app: state.app.name, mode: state.mode };
     case 'stopped':
       return { kind: 'ended', text: STOPPED[state.reason] ?? 'Computer Use stopped. The agent can ask again.' };

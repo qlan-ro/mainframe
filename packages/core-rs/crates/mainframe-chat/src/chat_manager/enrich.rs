@@ -62,15 +62,12 @@ impl ChatShared {
             .get_or_insert_with(|| self.credential_chats());
         let gated = |id: &str| self.has_pending(id) || credential_chats.contains(id);
         // Another chat's panel on the Mac's screen counts too.
-        let waits = |id: &str| gated(id) || self.orchestration.computer_waiting(id);
+        let waits = |id: &str| gated(id) || self.orchestration.computer_waiting(id).is_some();
         let has_pending = gated(&chat.id);
         // The side chat's gate shows on its parent.
         let side_chat_waiting = chat.side_chat_id.as_deref().map(&waits);
         // Apart from `display_status`: no client can answer that panel.
-        chat.computer_waiting = self
-            .orchestration
-            .computer_waiting(&chat.id)
-            .then_some(true);
+        chat.computer_waiting = self.orchestration.computer_waiting(&chat.id);
         let live = self.deps.tracker_list_live(&chat.id);
         let project_path = cache
             .project_paths

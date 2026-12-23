@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use mainframe_computer::protocol::FromHelper;
 use mainframe_types::chat::Chat;
-use mainframe_types::computer::ComputerState;
+use mainframe_types::computer::{ComputerQuestion, ComputerState};
 use mainframe_types::events::DaemonEvent;
 use tokio_util::sync::CancellationToken;
 
@@ -48,11 +48,30 @@ async fn a_side_chats_panel_shows_on_it_and_on_its_parent() {
     for waiting in [true, false] {
         daemon.panel(&side, waiting);
         let shown = daemon.updated(&side).await.computer_waiting;
-        assert_eq!(shown, waiting.then_some(true));
+        assert_eq!(shown, waiting.then_some(ComputerQuestion::Press));
         let parent = chats.get_chat(&daemon.chat).unwrap();
         assert_eq!(parent.side_chat_waiting, Some(waiting));
         assert_eq!(parent.computer_waiting, None);
     }
+}
+
+/// The strip in the chat reads the state again only when it is told to.
+#[tokio::test]
+async fn a_risky_buttons_panel_has_clients_read_the_chats_state_again() {
+    let mut daemon = Daemon::start(AppCtx::test_ctx()).await;
+    let chat = daemon.chat.clone();
+    daemon.use_app(&chat).await;
+    while daemon.events.try_recv().is_ok() {}
+    daemon.panel(&chat, true);
+    let told = async {
+        loop {
+            if let DaemonEvent::ComputerUpdated(update) = daemon.events.recv().await.unwrap() {
+                return update.chat_id;
+            }
+        }
+    };
+    let told = tokio::time::timeout(Duration::from_secs(5), told).await;
+    assert_eq!(told.unwrap(), Some(chat));
 }
 
 #[tokio::test]

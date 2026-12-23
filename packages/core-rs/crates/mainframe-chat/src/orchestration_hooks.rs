@@ -7,6 +7,7 @@
 use std::sync::{Arc, OnceLock};
 
 use mainframe_adapter_api::BoxFuture;
+use mainframe_types::computer::ComputerQuestion;
 use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch};
 
 pub trait OrchestrationHooks: Send + Sync {
@@ -33,9 +34,9 @@ pub trait OrchestrationHooks: Send + Sync {
 
     /// Messages Mainframe holds for `chat_id` until it is idle, oldest first.
     fn agent_outbox(&self, chat_id: &str) -> Vec<AgentOutboxEntry>;
-    /// Whether a Computer Use panel for `chat_id` waits for the person.
-    fn computer_waiting(&self, _chat_id: &str) -> bool {
-        false
+    /// What a Computer Use panel for `chat_id` asks the person.
+    fn computer_waiting(&self, _chat_id: &str) -> Option<ComputerQuestion> {
+        None
     }
 }
 
@@ -86,9 +87,8 @@ impl OrchestrationSlot {
     }
 
     #[must_use]
-    pub fn computer_waiting(&self, chat_id: &str) -> bool {
-        let hooks = self.0.get();
-        hooks.is_some_and(|hooks| hooks.computer_waiting(chat_id))
+    pub fn computer_waiting(&self, chat_id: &str) -> Option<ComputerQuestion> {
+        self.0.get()?.computer_waiting(chat_id)
     }
 
     #[must_use]

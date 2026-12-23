@@ -17,7 +17,9 @@ use mainframe_computer::peer::{PeerCheck, PeerError};
 use mainframe_computer::protocol::{Action, AppTarget, Outcome, OutcomeStatus, Reason, Target};
 use mainframe_computer::{AppRequest, ComputerConfig, ComputerError, ComputerUse, Timing};
 use mainframe_runtime::test_support::poll_until;
-use mainframe_types::computer::{ComputerMode, ComputerPermission, ComputerState, StopReason};
+use mainframe_types::computer::{
+    ComputerMode, ComputerPermission, ComputerQuestion, ComputerState, StopReason,
+};
 use mainframe_types::settings_kv::MemorySettings;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader, Lines};
 use tokio::net::UnixStream;
@@ -173,7 +175,7 @@ async fn a_chat_is_approved_acts_and_gives_the_app_back() {
     rig.tell("silent").await;
     assert_eq!(rig.press(&["e4"]).await, [ASKED]);
     rig.until_report("panel=true posted=3").await;
-    poll(async || rig.computer.is_waiting(CHAT)).await;
+    poll(async || rig.computer.question(CHAT) == Some(ComputerQuestion::Press)).await;
     rig.computer.release(CHAT);
     rig.until_report("sign=false panel=false posted=3").await;
 }

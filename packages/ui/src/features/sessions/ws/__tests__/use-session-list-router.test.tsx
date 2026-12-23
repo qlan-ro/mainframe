@@ -148,10 +148,10 @@ it('reads the parent once its side chat waits in a Computer Use panel, and again
   const view = open(null, [parent(false)]);
   emit(updated(side));
   expect(asked()).toEqual([]);
-  emit(updated({ ...side, computerWaiting: true }));
+  emit(updated({ ...side, computerWaiting: 'app' }));
   expect(asked()).toEqual([['c1']]);
   view.show({ threadItems: [parent(true)] });
-  emit(updated({ ...side, computerWaiting: true }));
+  emit(updated({ ...side, computerWaiting: 'app' }));
   expect(asked()).toHaveLength(1);
 });
 

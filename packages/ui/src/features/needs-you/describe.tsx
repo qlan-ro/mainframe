@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { approveText } from '@qlan-ro/mainframe-client-core/computer/notice';
 import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
 import { RequestTitle } from '../credentials/RequestTitle';
 import type { IncomingOffer } from '../session-moves/offers';
@@ -27,7 +28,7 @@ const offerAsk = ({ offer, from }: IncomingOffer) =>
 function sessionAsk({ session, elsewhere }: Extract<NeedsYouItem, { kind: 'session' }>, names: Names): string {
   const where = elsewhere && names.worker(elsewhere.workerId);
   const { computerWaiting, hasPending } = session.custom;
-  if (computerWaiting && !hasPending) return `Approve an app on ${where ? `${where}’s` : 'the Mac’s'} screen`;
+  if (computerWaiting && !hasPending) return approveText(computerWaiting, where ? `${where}’s` : 'the Mac’s');
   return where ? `Waiting for you on ${where}` : 'Waiting for your answer';
 }
 

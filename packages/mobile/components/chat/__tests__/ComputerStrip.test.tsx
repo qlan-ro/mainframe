@@ -21,11 +21,14 @@ beforeEach(() => {
   daemon.stop.mockReset();
 });
 
-it('sends the person to the Mac to approve, with only Stop to press here', async () => {
-  daemon.state = { state: 'waitingForApproval' };
+it.each([
+  ['an app', { state: 'waitingForApproval' }, 'Approve an app on the Mac’s screen'],
+  ['one press', { ...active, pressWaiting: true }, 'Approve one press in Notes on the Mac’s screen'],
+])('sends the person to the Mac to approve %s, with only Stop to press here', async (_, state, title) => {
+  daemon.state = state;
   render(<Chat chatId="waits" />);
   const strip = await screen.findByTestId('chat-computer-strip');
-  expect(strip.textContent).toContain('on the Mac’s screen');
+  expect(strip.textContent).toContain(title);
   expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Stop']);
 });
 

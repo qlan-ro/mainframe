@@ -26,6 +26,15 @@ pub struct ComputerApp {
     pub bundle_id: String,
 }
 
+/// What a panel on the Mac's screen asks the person to approve.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ComputerQuestion {
+    App,
+    /// One press of a risky button, in the app the chat already has.
+    Press,
+}
+
 /// A macOS permission the helper needs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +81,9 @@ pub enum ComputerState {
     Active {
         app: ComputerApp,
         mode: ComputerMode,
+        /// One risky button waits for its own approval.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        press_waiting: bool,
     },
     Stopped {
         reason: StopReason,
@@ -224,6 +236,7 @@ mod tests {
                 bundle_id: "com.apple.Notes".into(),
             },
             mode: ComputerMode::SeeOnly,
+            press_waiting: false,
         };
         assert_eq!(
             serde_json::to_value(active).unwrap(),

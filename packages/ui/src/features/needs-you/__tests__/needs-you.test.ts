@@ -173,8 +173,13 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
   ['no news from a project they lost', arrived([{ ...news, kind: 'session' }], { projects: [] }), []],
   [
     'a chat whose question only the Computer Use helper can take',
-    { sessions: [session({ computerWaiting: true })] },
+    { sessions: [session({ computerWaiting: 'app' })] },
     [['Check the export', 'Approve an app on the Mac’s screen', 'Fieldnotes']],
+  ],
+  [
+    'a chat whose next press of a risky button waits there',
+    { sessions: [session({ computerWaiting: 'press' })] },
+    [['Check the export', 'Approve one press on the Mac’s screen', 'Fieldnotes']],
   ],
 ])('lists %s', (_, sources, expected) => {
   const items = needsYou({ sessions: [], interactions: [], ...sources });

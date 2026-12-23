@@ -3,7 +3,7 @@
 use super::*;
 use crate::fake::agreeable;
 use crate::protocol::{AppAnswer, Reason};
-use mainframe_types::computer::{ComputerApp, ComputerPermission};
+use mainframe_types::computer::{ComputerApp, ComputerPermission, ComputerQuestion};
 
 const LONG: Duration = Duration::from_secs(5);
 const SHORT: Duration = Duration::from_millis(20);
@@ -194,13 +194,14 @@ async fn after_a_stop_the_chat_may_ask_again_only_once_the_person_wrote() {
 
 /// The helper says that a panel opened or closed. Woken only by what the
 /// daemon announces.
-async fn panel(rig: &Rig, chat: &str, waiting: bool) {
+async fn panel(rig: &Rig, chat: &str, question: Option<ComputerQuestion>) {
+    let waiting = question.is_some();
     let mut changes = rig.changes.clone();
     let chat_id = chat.to_owned();
     rig.helper
         .event(FromHelper::WaitingForPerson { chat_id, waiting });
     soon(async {
-        while rig.computer.is_waiting(chat) != waiting {
+        while rig.computer.question(chat) != question {
             changes.changed().await.unwrap();
         }
     })
@@ -213,19 +214,23 @@ async fn a_chat_waits_for_the_person_only_while_the_helper_shows_a_panel() {
     no_answer(&rig);
     assert_eq!(poll(&rig).await, Ok(ComputerState::WaitingForApproval));
     // An always allowed app opens no panel.
-    assert!(!rig.computer.is_waiting("chat"));
-    panel(&rig, "chat", true).await;
-    assert!(!rig.computer.is_waiting("other"));
+    assert_eq!(rig.computer.question("chat"), None);
+    panel(&rig, "chat", Some(ComputerQuestion::App)).await;
+    assert_eq!(rig.computer.question("other"), None);
     rig.computer.stop("chat");
-    assert!(!rig.computer.is_waiting("chat"));
+    assert_eq!(rig.computer.question("chat"), None);
     let ended = Change::Waiting("chat".into());
     assert_eq!(rig.changes.borrow().last(), Some(&ended));
 
     // A risky button, with the app already approved.
     rig.helper.script(agreeable);
     rig.grant("other", ComputerMode::SeeAndControl).await;
-    panel(&rig, "other", true).await;
-    let state = rig.computer.state_of("other").await;
-    assert!(matches!(state, ComputerState::Active { .. }));
-    panel(&rig, "other", false).await;
+    for question in [Some(ComputerQuestion::Press), None] {
+        panel(&rig, "other", question).await;
+        let state = rig.computer.state_of("other").await;
+        assert!(matches!(
+            state,
+            ComputerState::Active { press_waiting, .. } if press_waiting == question.is_some()
+        ));
+    }
 }

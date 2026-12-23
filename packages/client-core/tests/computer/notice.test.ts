@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ComputerState, ComputerStopReason } from '@qlan-ro/mainframe-types';
-import { computerNotice, createReadEndings } from '../../src/computer/notice';
+import { approveText, computerNotice, createReadEndings } from '../../src/computer/notice';
 
 const quit: ComputerState = { state: 'stopped', reason: 'appQuit' };
 const locked: ComputerState = { state: 'stopped', reason: 'screenLocked' };
@@ -13,6 +13,17 @@ it('says nothing in a chat that has no app and asks for none', () => {
     { state: 'ready' },
   ];
   expect(quiet.map(computerNotice)).toEqual(quiet.map(() => null));
+});
+
+it('names what waits on the Mac, not the app in use, while one press needs an approval', () => {
+  const active: ComputerState = { state: 'active', app: { name: 'Mail', bundleId: 'm' }, mode: 'seeAndControl' };
+  const text = (state: ComputerState) => {
+    const notice = computerNotice(state);
+    return notice?.kind === 'waiting' ? approveText(notice.question, 'the Mac’s', notice.app) : notice?.kind;
+  };
+  expect(text({ state: 'waitingForApproval' })).toBe('Approve an app on the Mac’s screen');
+  expect(text({ ...active, pressWaiting: true })).toBe('Approve one press in Mail on the Mac’s screen');
+  expect(text(active)).toBe('active');
 });
 
 it('still says that it stopped for a reason a newer daemon sends', () => {
