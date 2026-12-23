@@ -16,7 +16,7 @@ import {
   type HomeRef,
 } from './consult-links';
 import { isPaired } from './open-placed';
-import type { RemoteBot } from './placement-store';
+import { removeRemoteBot, type RemoteBot } from './placement-store';
 import { WorkerUnavailable, workerApi, workerLabel, type WorkerApi } from './worker-client';
 
 export type RemoteConsult = HomeConsult & { link: ConsultLink };
@@ -60,6 +60,7 @@ async function remoteHomeFor(api: WorkerApi, home: HomeRef, bot: RemoteBot): Pro
   const { bots } = await api.directory(bot.projectId);
   const target = bots.find((b) => b.id === bot.botId);
   const coordinator = bots.find((b) => b.coordinator);
+  if (!target) removeRemoteBot(origin, bot.workerId, bot.botId);
   if (!target || target.coordinator || target.shared || !coordinator)
     throw new ConsultRefused(`${bot.name} is no longer a private bot on ${api.label}. Choose again.`);
   return (await api.open(bot.projectId, coordinator.id)).id;

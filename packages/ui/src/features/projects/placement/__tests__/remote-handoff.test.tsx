@@ -12,7 +12,7 @@ import { getTurnContext } from '../../turn-context';
 import { HandoffProposals } from '../../consults/HandoffProposals';
 import { useConsultLinks } from '../consult-links';
 import { linkedPersonalBots } from '../personal-bots';
-import { addRemoteBot } from '../placement-store';
+import { addRemoteBot, originKey, usePlacement } from '../placement-store';
 import { approveRemoteHandoff, declineRemoteHandoff, isRemoteProposal, type RemoteProposal } from '../remote-handoff';
 
 vi.mock('@/lib/host', () => ({
@@ -187,6 +187,15 @@ it.each([
   studio.bots = bots;
   expect([mac.calls, studio.asked]).toEqual([[], []]);
   expect(await declineRemoteHandoff(HOME, row())).toMatchObject({ status: 'declined' });
+});
+
+it('no longer names a bot once its worker says it was removed', async () => {
+  addRemoteBot(HOME, { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' });
+  const { bots } = studio;
+  studio.bots = bots.slice(0, 1);
+  await expect(approveRemoteHandoff(HOME, row())).rejects.toThrow('Finch is no longer');
+  studio.bots = bots;
+  expect(usePlacement.getState().remoteBots[originKey(HOME)]).toEqual([]);
 });
 
 it('declines an approved question only when its worker never got it', async () => {
