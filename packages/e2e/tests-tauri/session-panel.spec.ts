@@ -364,8 +364,6 @@ test.describe('§session-panel — docking modes', () => {
   });
 
   test('OVERLAY: closing it gives the focus back to its toggle', async () => {
-    // TODO(bug): the toggle is looked for in the measured row, and the header it is in stands outside (use-session-panel-state.ts).
-    test.fail();
     const { page } = app;
     await page.setViewportSize(OVERLAY);
     const toggle = page.getByTestId('session-panel-toggle');
@@ -377,8 +375,6 @@ test.describe('§session-panel — docking modes', () => {
   });
 
   test('OVERLAY: the toggle that opened it closes it', async () => {
-    // TODO(bug): a press on the toggle counts as outside and closes the panel, and its click opens it again (use-session-panel-state.ts).
-    test.fail();
     const { page } = app;
     await page.setViewportSize(OVERLAY);
     const overlay = page.getByTestId('session-panel-overlay');

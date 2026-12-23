@@ -168,10 +168,7 @@ async function openSessionPanel(page: Page) {
   return root;
 }
 
-/**
- * Close the floated session panel so the next test starts without it. By Escape: the toggle
- * that opened it opens it again (TODO(bug) in session-panel.spec.ts).
- */
+/** Close the floated session panel so the next test starts without it. */
 async function closeSessionPanel(page: Page): Promise<void> {
   await dismissOverlayWithEscape(page);
   await expect(page.getByTestId('session-panel-root')).toHaveCount(0, { timeout: 5_000 });

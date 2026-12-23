@@ -499,8 +499,6 @@ test.describe('§settings tuning inheritance', () => {
 
     // Explicitly override the per-chat effort to 'low'.
     await page.getByTestId(`composer-model-${opusId}-effort-low`).click();
-    // TODO(bug): this click closes the picker too (composer.spec.ts M5).
-    await openModelPicker(page);
     await expect(page.getByTestId(`composer-model-${opusId}-effort-low`)).toHaveAttribute('data-state', 'checked');
     await closeMenus(page);
 

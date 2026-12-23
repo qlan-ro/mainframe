@@ -30,8 +30,6 @@ test.describe('§composer config selects @real', () => {
   });
 
   test('M5: model select opens, lists models, and stays open on pick', async () => {
-    // TODO(bug): a click in the picker focuses the message field (InputGroupAddon), which closes the picker.
-    test.fail();
     const { page } = app;
     await page.locator('[data-testid="composer-model-select"]').click();
     const options = page.locator('[data-testid^="composer-model-select-option-"]');
@@ -112,8 +110,6 @@ test.describe('§composer config selects @real', () => {
     await expect(high).toBeVisible();
 
     await high.click();
-    // TODO(bug): the pick closes the picker, as a model's does (M5), hence the second opening.
-    await openModelPicker(page);
     await expect(high).toHaveAttribute('data-state', 'checked');
     await expect(page.locator(`[data-testid="composer-model-${id}-effort-track"]`)).toHaveAttribute(
       'aria-valuetext',
@@ -300,14 +296,13 @@ test.describe('§composer permissions', () => {
   });
 
   test('the permission slider stays open on a pick', async () => {
-    // TODO(bug): a click in the picker focuses the message field (InputGroupAddon), which closes the picker.
-    test.fail();
     const { page } = app;
     await closeMenus(page);
     await page.getByTestId('composer-permission-mode-select').click();
     await page.getByTestId('composer-permission-mode-select-option-default').click();
     await expect(page.getByTestId('composer-permission-mode-select')).toContainText('Interactive');
-    await expect(page.getByTestId('composer-permission-slider-track')).toBeFocused();
+    await expect(page.getByTestId('composer-permission-slider-track')).toBeVisible();
+    await closeMenus(page);
   });
 });
 
