@@ -160,7 +160,7 @@ async fn check_attempt(
     // Commit the attempt even when the subsequent lookup fails.
     store
         .transact(move |tx| {
-            invitations::rate_limit(tx, &caller.0)?;
+            crate::limits::invitation_attempts(tx, &caller.0)?;
             Ok(caller.0)
         })
         .await

@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 mod reloaded;
+mod stop;
+mod stranger;
 
 type Change = fn(&mainframe_db::DatabaseManager, &str, &str);
 
@@ -296,6 +298,3 @@ async fn an_unreadable_history_neither_ends_nor_offers_the_share() {
         .unwrap();
     assert_eq!(stub.actions(), ["end"]);
 }
-
-mod stop;
-mod stranger;
