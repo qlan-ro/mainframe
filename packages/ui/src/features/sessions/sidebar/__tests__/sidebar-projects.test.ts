@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { mergeProjects, type ProjectPlace } from '../sidebar-projects';
 
-const NO_LINKS = { confirmed: () => false, cloudOf: () => undefined };
+const NO_LINKS = { confirmed: () => false, standsFor: () => false, cloudOf: () => undefined };
 const worker = (workerId: string, projects: Record<string, string>) => ({
   workerId,
   online: true,
@@ -40,4 +40,16 @@ it('keeps one name apart when it is linked to two Cloud projects', () => {
   const workers = [worker('local', { a: 'Web' }), worker('studio', { b: 'Web' })];
   const cloudOf = ({ projectId }: ProjectPlace) => `cloud-${projectId}`;
   expect(rows(workers, 'local', { ...NO_LINKS, cloudOf })).toHaveLength(2);
+});
+
+it('keeps the name a project had before it was matched, whichever worker is active', () => {
+  const workers = [worker('local', { a: 'docs' }), worker('studio', { b: 'Storefront' })];
+  const names = (active: string, links: Partial<Parameters<typeof mergeProjects>[2]>) =>
+    mergeProjects(workers, active, { ...NO_LINKS, confirmed: () => true, ...links }).map(({ name }) => name);
+  const standsFor = (copy: ProjectPlace) => copy.workerId === 'local';
+  for (const active of ['local', 'studio']) {
+    expect(names(active, { standsFor })).toEqual(['Storefront']);
+    expect(names(active, {})).toEqual(['docs']);
+    expect(names(active, { standsFor: () => true })).toEqual(['docs']);
+  }
 });

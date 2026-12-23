@@ -25,6 +25,8 @@ export interface WorkerProjects {
 interface Links {
   /** The person confirmed that these are one project. */
   confirmed: (a: ProjectPlace, b: ProjectPlace) => boolean;
+  /** `copy` was matched to `original`, which was there first. */
+  standsFor: (copy: ProjectPlace, original: ProjectPlace) => boolean;
   cloudOf: (place: ProjectPlace) => string | undefined;
 }
 
@@ -62,6 +64,12 @@ function familyFor(families: Family[], project: Project, place: ProjectPlace, fr
   );
 }
 
+/** A project keeps the name it had before it was matched to one on another worker. */
+function nameFor({ members }: Family, { standsFor }: Links): string {
+  const original = members.find(({ place }) => !members.some((other) => standsFor(place, other.place)));
+  return (original ?? members[0]!).project.name;
+}
+
 export function mergeProjects(workers: readonly WorkerProjects[], active: string, links: Links): SidebarProject[] {
   const families: Family[] = [];
   for (const worker of workers) {
@@ -79,9 +87,10 @@ export function mergeProjects(workers: readonly WorkerProjects[], active: string
       joined.cloud ??= links.cloudOf(place);
     }
   }
-  return families.map(({ members, cloud }) => {
+  return families.map((family) => {
+    const { members, cloud } = family;
     const shown = members.find((m) => m.place.workerId === active) ?? members[0]!;
-    return { ...shown.project, places: members.map((m) => m.place), cloud };
+    return { ...shown.project, name: nameFor(family, links), places: members.map((m) => m.place), cloud };
   });
 }
 

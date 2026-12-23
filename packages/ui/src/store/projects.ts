@@ -32,6 +32,7 @@ import { create } from 'zustand';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { getProjects } from '@/lib/api/projects';
+import { onProjectNames, underOwnNames, underShownNames } from './project-names';
 import { readOldProjectFilter } from './old-project-filter';
 import { useSidebarPrefs } from './sidebar-prefs';
 
@@ -45,6 +46,13 @@ interface ProjectsState {
 const UNLISTED: ProjectsState = { projects: [], loading: true, listed: false };
 
 export const useProjectsStore = create<ProjectsState>(() => UNLISTED);
+
+onProjectNames(() =>
+  useProjectsStore.setState((s) => {
+    const projects = underShownNames(getActiveDaemon().id, underOwnNames(s.projects));
+    return projects.some((p, i) => p.name !== s.projects[i]!.name) ? { projects } : s;
+  }),
+);
 
 export function removeProjectFromList(projectId: string): void {
   useProjectsStore.setState((s) => ({ projects: s.projects.filter((p) => p.id !== projectId) }));
@@ -65,7 +73,7 @@ export async function reloadProjects(port: number): Promise<void> {
       const projects = await getProjects(port);
       if (inFlight?.token === token && getActiveDaemon().id === daemonId) {
         loadedFor = { daemonId, port };
-        useProjectsStore.setState({ projects, loading: false, listed: true });
+        useProjectsStore.setState({ projects: underShownNames(daemonId, projects), loading: false, listed: true });
         const ids = projects.map((p) => p.id);
         useSidebarPrefs.getState().convertProjectFilter(daemonId, readOldProjectFilter(), ids);
       }

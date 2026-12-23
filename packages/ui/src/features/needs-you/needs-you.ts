@@ -1,3 +1,4 @@
+import { shownProjectName } from '@/store/project-names';
 import type { AutomationInteractionSummary } from '@qlan-ro/mainframe-types';
 import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
@@ -61,7 +62,8 @@ export function waitingElsewhere(workers: Readonly<Record<string, WorkerEntry>>,
     workerId === active || !online
       ? []
       : waitingSessions(items).map((item) => {
-          const project = projects.find((p) => p.id === item.session.custom.projectId)?.name;
+          const found = projects.find((p) => p.id === item.session.custom.projectId);
+          const project = found && shownProjectName(workerId, found);
           return { ...item, id: `${workerId}:${item.id}`, elsewhere: { workerId, project } };
         }),
   );
