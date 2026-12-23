@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { refreshCloud } from '../../cloud/workspace';
 import { OfferSync } from '../OfferSync';
-import { refreshOffers } from '../offers';
+import { refreshOffers, useOffersStore } from '../offers';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { fakeCloud } from './fake-cloud';
 import { devicePeer, offerOf } from './hand-off-fixtures';
@@ -140,9 +140,11 @@ it('ends an open hand-off when the recipient is removed from the project', async
     </>,
   );
   cloud.state.offers = [];
-  cloud.state.unlisted = [inbound({ status: 'withdrawn' })];
+  // Without its title, as Cloud answers once the project is deleted.
+  cloud.state.unlisted = [inbound({ status: 'withdrawn', title: '' })];
   cloud.state.left = true;
   await act(refreshCloud);
   expect(await screen.findByText('You’re no longer in this project. The chat stays with Olivia.')).toBeVisible();
+  expect(useOffersStore.getState().projects[cloud.project.id]!.offers[0]!.title).toBe(inbound().title);
   expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
 });

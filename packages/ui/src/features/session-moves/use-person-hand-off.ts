@@ -3,6 +3,7 @@ import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectAccess } from '../cloud/workspace';
+import { hasUnsentMessage } from '../sessions/new-thread/draft-carry';
 import type { HandOffRequest } from './hand-off-request';
 import { readTogether } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
@@ -16,6 +17,8 @@ import { requireWorker, sourceMoves } from './status';
 export interface PersonPlan extends NewOffer {
   member: CloudMember;
   rows: PrivateForkRow[];
+  /** The composer held a message that was not sent. */
+  unsent: boolean;
 }
 
 function accessTo(localId: string) {
@@ -65,7 +68,8 @@ export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest
       );
       const { title, rows } = chat;
       const recipientId = member.membershipId;
-      setPlan({ chatId, title, rows, member, recipientId, review: reviewed, requestId: crypto.randomUUID() });
+      const unsent = hasUnsentMessage(chatId);
+      setPlan({ chatId, title, rows, unsent, member, recipientId, review: reviewed, requestId: crypto.randomUUID() });
     });
 
   /** `replaces` is the open offer the owner was told this ends. */

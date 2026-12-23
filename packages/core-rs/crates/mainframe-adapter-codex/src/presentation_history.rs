@@ -15,6 +15,7 @@ pub(crate) fn convert_turns(
     let mut messages =
         crate::history_convert::convert_thread_items(items, thread, children, agents);
     let membership = membership(turns, thread);
+    crate::turn_times::stamp(&mut messages, turns);
     let steered: HashSet<_> = turns
         .iter()
         .flat_map(|turn| {

@@ -6,6 +6,7 @@ use crate::access::{
 };
 use crate::bots::tickets::BotTickets;
 use crate::error::ApiError;
+use crate::handoffs;
 use crate::identity::VerifiedMember;
 use crate::model::{Member, Profile, Project};
 use crate::storage::StorageLimits;
@@ -228,6 +229,7 @@ pub(crate) fn delete(
     project_id: &str,
 ) -> Result<(), ApiError> {
     require_member(tx, member, project_id)?.require_owner()?;
+    handoffs::keep_outcomes(tx, project_id)?;
     tx.execute("INSERT INTO retired_projects(id) VALUES(?1)", [project_id])?;
     tx.execute("DELETE FROM projects WHERE id = ?1", [project_id])?;
     Ok(())

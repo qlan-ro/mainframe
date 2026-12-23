@@ -28,7 +28,7 @@ import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { clearDraftConfig, getDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { RunOnPanel } from '../RunOnPanel';
 import { cancelRunOn, runOnBlocks, useRunOnStore } from '../run-on-handoff';
-import { confirmWorkerBinding } from '../worker-bindings';
+import { confirmWorkerBinding, forgetWorkerBinding } from '../worker-bindings';
 
 const LOCAL: DaemonTarget = {
   id: 'local',
@@ -118,6 +118,17 @@ describe('RunOnPanel', () => {
     expect(screen.getByTestId('run-on-location')).toBeTruthy();
     expect(screen.queryByTestId('run-on-accept-checkout')).toBeNull();
     expect(screen.queryByTestId('run-on-revisions')).toBeNull();
+  });
+
+  it('goes back to the project a chat was moved from without asking which one', async () => {
+    const clean = { isGitRepo: true, branch: 'main', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 };
+    seedHandoff(clean);
+    forgetWorkerBinding({ originWorkerId: 'local', originProjectId: 'p1', workerId: 'srv' });
+    confirmWorkerBinding({ originWorkerId: 'srv', originProjectId: 'w1', workerId: 'local' }, 'p1');
+    getGitCheckoutStatus.mockResolvedValue(clean);
+    renderPanel();
+    await waitFor(() => expect(runOnBlocks(THREAD)).toBe(false));
+    expect(screen.queryByTestId('run-on-project-w1')).toBeNull();
   });
 
   it('reviews the project from a project worker and refuses Back once its access has ended', async () => {

@@ -13,6 +13,7 @@ import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
 import { KeyboardDock } from '../KeyboardDock';
 import { ReadOnlyFooter } from '../ReadOnlyFooter';
+import { OfferNote, TakeBack } from './OfferNote';
 import { ReadOnlyChat } from './ReadOnlyChat';
 import { useChatsStore } from '../../../store/chats';
 import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
@@ -82,7 +83,7 @@ function ChatDock({
   search: ReturnType<typeof useChatFind>;
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 }) {
-  const { readOnly: stopped, ...standing } = useChatStanding(readOnly ? undefined : chat);
+  const { readOnly: stopped, offer, ...standing } = useChatStanding(readOnly ? undefined : chat);
   return (
     <KeyboardDock>
       {search.searching && (
@@ -102,9 +103,14 @@ function ChatDock({
         {readOnly ? (
           <ReadOnlyFooter />
         ) : stopped ? (
-          <ReadOnlyChat chatId={chatId} note={stopped} />
+          <ReadOnlyChat chatId={chatId} note={stopped}>
+            <TakeBack takeBack={offer?.takeBack} />
+          </ReadOnlyChat>
         ) : (
-          <EmbeddedComposer chatId={chatId} chat={chat} {...standing} />
+          <>
+            {offer && <OfferNote {...offer} />}
+            <EmbeddedComposer chatId={chatId} chat={chat} {...standing} />
+          </>
         )}
       </View>
     </KeyboardDock>

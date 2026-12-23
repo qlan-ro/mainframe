@@ -88,6 +88,16 @@ describe('the original of a moved chat', () => {
     expect(withoutTaskChats([item('original', { moved })]).map(({ id }) => id)).toEqual(listed);
   });
 
+  it.each([
+    ['is nested while the original is listed', { to: 'worker:s' }, ['original']],
+    ['has a row once the original is gone', { to: 'worker:s', chatId: 'copy' }, ['task']],
+  ])('leaves a task chat that %s', (_, moved, listed) => {
+    const task = item('task', { parentChatId: 'original', delegation: TASK });
+    const items = [item('original', { moved }), task];
+    expect(withoutTaskChats(items).map(({ id }) => id)).toEqual(listed);
+    expect(pickInitialSession(items)).toBe(listed[0]);
+  });
+
   it('is not what the app starts on once another chat stands for it', () => {
     const original = item('original', { updatedAt: 2, moved: { to: 'worker:s', chatId: 'copy' } });
     expect(pickInitialSession([original, item('other')], 'original')).toBe('other');

@@ -7,6 +7,7 @@ WITH RECURSIVE recent(id) AS (
     AND NOT EXISTS (
       SELECT 1 FROM delegated_tasks t JOIN chats p ON p.id=t.parent_chat_id
       WHERE t.child_chat_id=c.id AND p.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM session_moves m WHERE m.chat_id=p.id AND m.arrived_chat_id IS NOT NULL)
     )
   ORDER BY c.updated_at DESC, c.rowid DESC LIMIT ?1
 ), wanted(id) AS (

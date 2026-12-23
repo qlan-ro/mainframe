@@ -5,6 +5,7 @@ fn row(role: ForkRole, text: &str, complete: bool) -> ForkRow {
         role,
         text: text.into(),
         complete,
+        timestamp: None,
     }
 }
 
@@ -66,19 +67,37 @@ fn only_completed_turns_survive() {
 }
 
 #[test]
+fn a_row_keeps_only_a_time_a_client_can_show() {
+    let at = |text: &str| {
+        let row = ForkRow {
+            timestamp: Some(text.into()),
+            ..row(ForkRole::Assistant, "done", true)
+        };
+        completed_turns(&[row]).remove(0).timestamp
+    };
+    let known = Some("2026-09-25T08:00:00.000Z".to_string());
+    assert_eq!(at("2026-09-25T10:00:00+02:00"), known);
+    assert_eq!(at(""), None);
+    assert_eq!(at("yesterday"), None);
+}
+
+#[test]
 fn imported_tool_rows_become_steps_nothing_acts_on() {
     let rows = [
         ImportedRow {
             role: ForkRole::User,
             text: "plan".into(),
+            timestamp: Some("then".into()),
         },
         ImportedRow {
             role: ForkRole::Tool,
             text: "Bash\ntotal 8".into(),
+            timestamp: None,
         },
         ImportedRow {
             role: ForkRole::Assistant,
             text: "Done.".into(),
+            timestamp: None,
         },
     ];
     let messages = imported_messages("imp_1", "chat_1", "t", &rows);
@@ -86,7 +105,7 @@ fn imported_tool_rows_become_steps_nothing_acts_on() {
     assert_eq!(
         json,
         serde_json::json!([
-            {"id": "imp_1-0", "chatId": "chat_1", "type": "user", "timestamp": "t",
+            {"id": "imp_1-0", "chatId": "chat_1", "type": "user", "timestamp": "then",
              "content": [{"type": "text", "text": "plan"}]},
             {"id": "imp_1-1", "chatId": "chat_1", "type": "assistant", "timestamp": "t",
              "content": [

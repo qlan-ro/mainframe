@@ -68,3 +68,27 @@ async fn a_copy_without_its_worktree_is_not_marked_as_taken() {
     assert_eq!(world.transfer(&offer).await["state"], "arrived");
     world.take_over(&offer).await;
 }
+
+#[tokio::test]
+async fn a_resting_chat_becomes_read_only_whatever_still_waits_in_it() {
+    let world = World::trusted().await;
+    let offer = world.offer().await;
+    world.accept(&offer).await;
+    world.transfer(&offer).await;
+    world.take_over(&offer).await;
+    world.decide("olivia", &offer, "complete").await;
+    let chat = world.origin().split('/').nth(3).unwrap().to_owned();
+    let delegate = move |db: &mainframe_db::DatabaseManager| {
+        db.connection().execute(
+            "INSERT INTO delegated_tasks (id, parent_chat_id, child_chat_id, status, depth, created_at, updated_at)
+             VALUES ('t', ?1, 'child', 'running', 1, 'now', 'now')",
+            [chat],
+        )?;
+        Ok(())
+    };
+    world.owner.ctx.core.db.call(delegate).await.unwrap();
+    let complete = json!({"offerId": offer.id()});
+    let link = world.owner.data(&world.at("complete"), complete).await;
+    assert_eq!(link["moveId"], offer.id());
+    assert_eq!(world.outgoing().await, json!([]));
+}

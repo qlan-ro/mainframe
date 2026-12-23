@@ -20,6 +20,7 @@ import { createQuotaApi } from '@qlan-ro/mainframe-client-core/api/quota';
 import { createCliUpdateApi } from '@qlan-ro/mainframe-client-core/api/cli-update';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { createHandoffArrivalsApi, createHandoffSourceApi } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import { createChatShareApi } from '@qlan-ro/mainframe-client-core/api/chat-share';
 import { withDaemon } from './daemon-http';
 import { isProviderQuota } from './quota-format';
@@ -54,6 +55,12 @@ export const getChat = (chatId: string, assertActiveServer?: () => void) =>
 
 /** Where the chat went on, or null while it is still here. */
 export const getMoveLink = (chatId: string) => withDaemon((http) => createSessionMovesApi(http, 0).status(chatId));
+
+export const getOutgoingHandoffs = () =>
+  withDaemon((http) => createHandoffArrivalsApi(http, 0).list()).then(({ outgoing }) => outgoing);
+
+export const releaseHandoff = (chatId: string, offerId: string) =>
+  withDaemon((http) => createHandoffSourceApi(http, 0).release(chatId, offerId));
 
 export const getChatShare = (projectId: string, chatId: string) =>
   withDaemon((http) => createChatShareApi(http).status(0, projectId, chatId));

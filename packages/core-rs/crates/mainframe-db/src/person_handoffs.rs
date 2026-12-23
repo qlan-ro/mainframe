@@ -1,4 +1,4 @@
-//! Chats handed from one member to another (migrations 78, 80, 84 and 85). The source keeps
+//! Chats handed from one member to another (migrations 78, 80, 85 and 86). The source keeps
 //! a row while its offer is open, also after the chat is deleted, so the offer can
 //! be withdrawn. The destination marks the continuation it made.
 
@@ -17,7 +17,7 @@ pub struct Outgoing {
     pub owner_id: String,
     pub recipient_id: String,
     pub fingerprint: String,
-    /// What the owner agreed to send, as the worker wrote it. An offer from before migration 84 has none.
+    /// What the owner agreed to send, as the worker wrote it. An offer from before migration 85 has none.
     pub agreed: Option<String>,
     /// Unknown until Cloud created the offer.
     pub offer_id: Option<String>,

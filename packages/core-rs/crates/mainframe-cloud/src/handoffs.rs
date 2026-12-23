@@ -1,16 +1,16 @@
 //! A chat offered to another member. The conversation and files stay on the owner's worker.
 use crate::ApiError;
 use crate::access::{Access, is_live_membership};
-use crate::identity::VerifiedMember;
-use crate::projects;
-use crate::store::{ensure_user, new_id, now};
+use crate::store::{new_id, now};
 use crate::validate::{TITLE_MAX, client_id, required_text};
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use serde::{Deserialize, Serialize};
 
 mod decide;
+mod outcomes;
 pub(crate) use decide::{Decision, decide};
+pub(crate) use outcomes::{keep_outcomes, outcome};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -123,33 +123,6 @@ pub(crate) fn get(
     )
     .optional()?
     .ok_or_else(missing)
-}
-
-/// What became of an offer, for either of its two people even after they left the
-/// project. A worker that still keeps its files has to learn that it ended.
-pub(crate) fn outcome(
-    tx: &Transaction<'_>,
-    member: &VerifiedMember,
-    project: &str,
-    id: &str,
-) -> Result<HandoffOffer, ApiError> {
-    let user = ensure_user(tx, member)?;
-    expire(tx, project)?;
-    let sql = format!(
-        "SELECT {COLUMNS} FROM handoff_offers WHERE project_id=?1 AND id=?2 AND EXISTS
-         (SELECT 1 FROM memberships WHERE user_id=?3 AND id IN (owner_id,recipient_id))"
-    );
-    let found = tx.query_row(&sql, params![project, id, user], read);
-    if let Some(offer) = found.optional()? {
-        return Ok(offer);
-    }
-    if projects::is_deleted(tx, project)? {
-        return Err(ApiError::gone(
-            "project_deleted",
-            "This project was deleted.",
-        ));
-    }
-    Err(missing())
 }
 
 pub(crate) fn list(tx: &Transaction<'_>, access: &Access) -> Result<Vec<HandoffOffer>, ApiError> {

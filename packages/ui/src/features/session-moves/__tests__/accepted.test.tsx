@@ -75,7 +75,7 @@ it('prepares the chat before Cloud hears that it is ready, and sends it after th
 it('takes no messages while the chat is on its way, until it is taken back', async () => {
   const { cloud, to } = await start({ state: 'ready' });
   expect(banner()).toHaveTextContent(
-    'Olivia accepted and is getting the chat as it is now. To go on here, take it back.',
+    'Olivia accepted. The chat is ready and waits for Olivia to finish taking it over. To go on here, take it back.',
   );
   expect(composer()).toBeNull();
   press('Take back');

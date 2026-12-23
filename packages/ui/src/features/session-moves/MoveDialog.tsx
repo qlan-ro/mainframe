@@ -71,6 +71,7 @@ function PersonReview({ person, earlier, close }: { person: Person; earlier: Ear
       review={plan.review}
       rows={plan.rows}
       withdraws={earlier.open?.to}
+      unsent={plan.unsent}
       busy={person.busy}
       refused={!!earlier.problem}
       confirm={() => void person.send(plan, earlier.open?.offer.id)}

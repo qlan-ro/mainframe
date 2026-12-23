@@ -48,9 +48,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function transcript(over: object = {}) {
+function transcript(over: object = {}, chat: object = {}) {
   const state = createChatThreadState('chat-fixture');
-  const chatConfig = { id: 'chat-fixture', adapterId: 'claude', projectId: 'p1' };
+  const chatConfig = { id: 'chat-fixture', adapterId: 'claude', projectId: 'p1', ...chat };
   const extras = buildChatExtras({} as AcpChatController, 31415, { ...state, chatConfig } as typeof state);
   const part = tool({
     toolCallId: 'ask',
@@ -87,6 +87,12 @@ it.each([
   stored = { ...pending, status };
   render(transcript());
   expect(await screen.findByText(words)).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+});
+
+it('asks nothing any more once the chat was handed off without it', async () => {
+  render(transcript({}, { moved: { to: 'member:m-olivia' } }));
+  expect(await screen.findByText('handed off')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
 });
 

@@ -6,6 +6,8 @@ import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import type { ActivatedChat, MoveLink, CheckoutReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { openSessionOn } from '@/lib/session-nav';
+import { moveParkedDraft, type ParkedAt } from '../chat/runtime/draft-stash';
+import type { DaemonSwitch } from '../daemon/switch-options';
 import { useCloudAccount } from '../cloud/account';
 import { connectWorkspace, isWorkspace } from '../project-workers/workspace-access';
 import { mfToast } from '@/lib/toast';
@@ -133,13 +135,21 @@ async function reportArrival(source: string, original: string, { moveId, fingerp
 
 type Original = { id: string; projectId: string };
 
+/** The switch that also takes the original's unsent message to the chat that continues it. */
+const switchWithDraft =
+  (change: DaemonSwitch, from: ParkedAt, to: ParkedAt): Switch =>
+  (target) =>
+    change(target, { onLeave: () => moveParkedDraft(from, to) });
+
 /** The original stays read-only whatever happens here. */
-export async function openContinuation(link: MoveLink, original: Original, change: Switch, reviewed?: string) {
+export async function openContinuation(link: MoveLink, original: Original, change: DaemonSwitch, reviewed?: string) {
   const source = getActiveDaemon().id;
   const dest = await linkDestination(link.workerId, original.projectId);
   const { chat, target } = await activateOn(dest, link, reviewed);
   await reportArrival(source, original.id, link, chat.id);
-  await showOn(dest, target, chat.id, change);
+  const from = { workerId: source, chatId: original.id };
+  const carrying = switchWithDraft(change, from, { workerId: dest.id, chatId: chat.id });
+  await showOn(dest, target, chat.id, carrying);
   if (chat.nextStep?.status === 'failed')
     mfToast.error('The agent didn’t get its next step. Send it yourself.', { description: chat.nextStep.error });
 }

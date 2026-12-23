@@ -20,6 +20,13 @@ pub struct MovedTo {
     pub chat_id: Option<String>,
 }
 
+impl crate::chat::Chat {
+    /// Whether a chat on the owner's other worker stands for this one, which no list shows any more.
+    pub fn is_replaced(&self) -> bool {
+        self.moved.as_ref().is_some_and(|to| to.chat_id.is_some())
+    }
+}
+
 /// How many of the files that came along the note names.
 pub const NAMED_FILES: usize = 3;
 

@@ -10,7 +10,7 @@
  * chats too) stays listed, since it has no card left to open it from.
  *
  * The original of a chat that moved to another of the person's workers is left
- * out here too.
+ * out here too, and its task chats are then listed like orphans.
  *
  * Pure: no daemon calls, no React.
  */
@@ -46,7 +46,7 @@ export const isReplaced = ({ moved }: Pick<SessionCustom, 'moved'>): boolean => 
 
 /** `items` minus nested task chats and replaced originals; `loaded` is the full loaded set the parents are looked up in. */
 export function withoutTaskChats(items: readonly SessionItem[], loaded: readonly SessionItem[] = items): SessionItem[] {
-  const loadedIds = loadedChatIds(loaded);
+  const loadedIds = loadedChatIds(loaded.filter((it) => !isReplaced(it.custom)));
   return items.filter(
     (it) => !it.custom.hiddenAutomationChat && !isReplaced(it.custom) && !isNestedTaskChat(it.custom, loadedIds),
   );
