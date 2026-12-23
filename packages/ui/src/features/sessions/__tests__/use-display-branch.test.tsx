@@ -63,7 +63,7 @@ it.each<[string, UseDisplayBranchOptions]>([
   expect(result.current.branch).toBeUndefined();
 });
 
-it('reads after the first paint, and again on refetch: a popover write broadcasts nothing', async () => {
+it('reads after the first paint, and again on refetch, showing the last answer until the next', async () => {
   vi.useFakeTimers();
   resetAfterFirstPaint();
   getGitBranch.mockResolvedValueOnce({ branch: 'before' }).mockResolvedValueOnce({ branch: 'after' });
@@ -76,8 +76,19 @@ it('reads after the first paint, and again on refetch: a popover write broadcast
   expect(getGitBranch).toHaveBeenCalledTimes(1);
   expect(result.current.branch).toBe('before');
 
-  await act(async () => result.current.refetch());
+  act(() => result.current.refetch());
+  expect(result.current.branch).toBe('before');
+  await act(async () => vi.advanceTimersByTime(0));
   expect(result.current.branch).toBe('after');
+});
+
+it('goes back to the persisted name when a refetch fails', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  getGitBranch.mockResolvedValueOnce({ branch: 'before' }).mockRejectedValueOnce(new Error('gone'));
+  const { result } = mount({ ...CHAT, branchName: 'saved' });
+  await settle();
+  await act(async () => result.current.refetch());
+  expect(result.current.branch).toBe('saved');
 });
 
 it('reads a worktree with a recorded base only while its conversation is visible', async () => {
