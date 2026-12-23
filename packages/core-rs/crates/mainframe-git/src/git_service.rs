@@ -22,8 +22,11 @@ macro_rules! argv {
 
 mod branches;
 mod commit;
+mod commit_all;
 mod operation;
+mod push;
 mod revs;
+mod submodule;
 mod sync;
 mod update;
 
@@ -58,8 +61,20 @@ pub enum GitServiceError {
     Exec(#[from] GitExecError),
     #[error("Nothing to commit")]
     NothingToCommit,
+    #[error(
+        "Nothing to commit. Uncommitted changes inside a submodule must be committed there first: {}",
+        .0.join(", ")
+    )]
+    OnlySubmoduleChanges(Vec<String>),
+    #[error(
+        "Cannot commit while files have unresolved conflicts: {}. Resolve them and mark each one with `git add`, then commit.",
+        .0.join(", ")
+    )]
+    UnresolvedConflicts(Vec<String>),
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
+    #[error("Invalid start point: {0}")]
+    InvalidStartPoint(String),
     /// A push named no branch while HEAD is detached (including during a
     /// rebase or bisect), so there is no branch to push.
     #[error("HEAD is not on a branch")]

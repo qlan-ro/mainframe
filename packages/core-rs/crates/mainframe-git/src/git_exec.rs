@@ -2,6 +2,7 @@
 //! Arguments are passed as an array (no shell). A failed run keeps git's
 //! captured streams so callers can classify the failure.
 
+use crate::git_parse::without_url_credentials;
 use mainframe_runtime::process::{ExecError, run_captured};
 use std::time::Duration;
 
@@ -31,7 +32,8 @@ impl GitTimeout {
 }
 
 /// Why a git run failed. The `Display` text reaches API clients through the
-/// git routes' error envelopes, so keep it stable.
+/// git routes' error envelopes, so keep it stable. [`exec_git`] removes
+/// credentials in URLs from the command and from stderr.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum GitExecError {
     #[error("Directory not accessible: {cwd}")]
@@ -93,7 +95,7 @@ pub async fn exec_git<S: AsRef<str>>(
         .await
         .map_err(|error| match error {
             ExecError::Timeout => GitExecError::TimedOut {
-                command: args.join(" "),
+                command: without_url_credentials(&args.join(" ")),
             },
             error => GitExecError::Spawn(error.to_string()),
         })?;
@@ -102,9 +104,9 @@ pub async fn exec_git<S: AsRef<str>>(
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
     }
     Err(GitExecError::Failed {
-        command: args.join(" "),
+        command: without_url_credentials(&args.join(" ")),
         code: output.status.code(),
-        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        stderr: without_url_credentials(&String::from_utf8_lossy(&output.stderr)),
     })
 }
 

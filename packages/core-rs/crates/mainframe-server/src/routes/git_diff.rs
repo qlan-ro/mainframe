@@ -93,7 +93,7 @@ async fn diff_sides(
     let modified = match bounded_read::read(&resolved, TEXT_LIMIT).await {
         Ok(bytes) => String::from_utf8(bytes).unwrap_or_else(|_| String::new()),
         Err(ReadError::TooLarge) => return Err(diff_too_large()),
-        Err(ReadError::NotRegular) => String::new(),
+        Err(ReadError::NotRegular) => submodule_text(svc.checked_out_submodule(file).await),
         Err(ReadError::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(err) => return Err(internal_error("Failed to read modified file", &err)),
     };
@@ -103,8 +103,25 @@ async fn diff_sides(
         None => svc.rev_parse("HEAD").await,
     };
     let original = match commit {
-        Ok(commit) => read_diff_blob(svc, &format!("{commit}:{head_path}"), TEXT_LIMIT).await?,
+        Ok(commit) => match submodule_text(svc.submodule_at(&commit, head_path).await) {
+            text if text.is_empty() => {
+                read_diff_blob(svc, &format!("{commit}:{head_path}"), TEXT_LIMIT).await?
+            }
+            text => text,
+        },
         Err(_) => String::new(),
     };
     Ok((original, modified))
+}
+
+/// The line git diffs in place of a submodule's content; empty for a path that
+/// is not a submodule.
+fn submodule_text(commit: Result<Option<String>, mainframe_git::GitServiceError>) -> String {
+    match commit {
+        Ok(commit) => commit.map_or_else(String::new, |sha| format!("Subproject commit {sha}")),
+        Err(err) => {
+            tracing::warn!(error = %err, "submodule lookup failed");
+            String::new()
+        }
+    }
 }
