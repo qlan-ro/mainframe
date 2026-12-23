@@ -20,7 +20,7 @@ The desktop app installs a release into `~/.mainframe-project-workers/<public ID
 
 The Linux release has to include `mainframe-worker-gateway`. Releases built before it was added to the archive can’t run a project worker, and the start step says so.
 
-A worker installed by an earlier release keeps its earlier behavior until you set it up again with this one.
+A worker keeps its release when you update the app. While its release is older than the app, its menu in the project’s settings has **Update worker** on the Mac that installed it. Work running on the worker stops, for teammates too, so nothing updates it without asking. Its sessions, files and sign-ins stay. **Check setup** starts the release that is already there.
 
 ### Restart after a reboot
 

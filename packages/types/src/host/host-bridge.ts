@@ -178,6 +178,8 @@ export interface HostBridge {
       Array<
         Omit<ForwardedWorker, 'baseUrl' | 'afterReboot'> & {
           target: string;
+          /** The release this Mac installed there last. */
+          version?: string | null;
           baseUrl: string | null;
           cloudWorkerId?: string;
         }

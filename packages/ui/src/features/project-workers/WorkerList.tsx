@@ -4,6 +4,7 @@ import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-cor
 import { Button } from '@/components/ui/button';
 import { createRequestId } from '../cloud-team/cloud-errors';
 import { WorkerSetup } from './WorkerSetup';
+import { WorkerUpdate } from './WorkerUpdate';
 import { WorkerChangeDialog } from './WorkerChangeDialog';
 import type { WorkerChange, WorkerRoster, WorkerView } from './worker-state';
 
@@ -97,6 +98,7 @@ function WorkerRow({ api, worker, members, membershipId, canManage, expanded, on
             Manage access
           </Button>
         )}
+        <WorkerUpdate worker={worker} />
         {worker.workspaceId && <WorkerSetup worker={worker} api={api} />}
       </div>
       {canManage && expanded && (

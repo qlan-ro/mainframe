@@ -1,6 +1,6 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CloudMember, CloudProject, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
@@ -223,4 +223,54 @@ it('starts a worker this Mac installed again before checking it, and says why wh
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   }
+});
+
+describe('a worker this Mac installed over SSH', () => {
+  const outdated = { code: 'host-unreachable', message: 'The server could not be reached.' };
+
+  function installed(version: string) {
+    const record = { workerId: 'native', cloudWorkerId: worker.id, version };
+    const calls: string[] = [];
+    const personalWorkers = {
+      list: async () => [record],
+      install: vi.fn(async (id: string) => void calls.push(`install ${id}`)),
+      startWorkspace: vi.fn(async (id: string) => {
+        calls.push(`start ${id}`);
+        return { gatewayPort: 41234 };
+      }),
+    };
+    const host = new FakeHostBridge({ app: { getInfo: { version: '2.10.0', author: '', homedir: '' } } });
+    setHostForTesting(Object.assign(host, { personalWorkers }) as never);
+    const transport: CloudTransport = async () => data([worker]);
+    render(<ProjectWorkers project={{ ...project, role: 'member' }} transport={transport} />);
+    return { calls, personalWorkers };
+  }
+  afterEach(() => resetHostForTesting());
+
+  it('is updated and restarted only after the person confirms, and can be tried again', async () => {
+    const user = userEvent.setup();
+    const { calls, personalWorkers } = installed('2.9.0');
+    await user.click(await screen.findByRole('button', { name: 'Actions for Build server' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Update worker…' }));
+    const dialog = within(screen.getByRole('alertdialog', { name: 'Update Build server?' }));
+    expect(dialog.getByText(/Running work on this worker stops, for your teammates too/)).toBeVisible();
+    expect(calls).toEqual([]);
+
+    personalWorkers.install.mockRejectedValueOnce(outdated);
+    await user.click(dialog.getByRole('button', { name: 'Update worker' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent(outdated.message);
+    expect(calls).toEqual([]);
+
+    await user.click(dialog.getByRole('button', { name: 'Update worker' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls).toEqual(['install native', 'start native']);
+    expect(screen.queryByRole('button', { name: 'Actions for Build server' })).toBeNull();
+  });
+
+  it.each(['2.10.0', '2.11.0'])('offers no update from release %s', async (version) => {
+    installed(version);
+    await screen.findByText(worker.name);
+    await act(async () => {});
+    expect(screen.queryByRole('button', { name: 'Actions for Build server' })).toBeNull();
+  });
 });
