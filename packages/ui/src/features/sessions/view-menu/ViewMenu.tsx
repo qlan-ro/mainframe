@@ -4,9 +4,8 @@
  *
  * The dialogs are siblings of the popover: closing it unmounts its content.
  */
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { ArchiveIcon, DownloadIcon, SlidersHorizontalIcon, type LucideIcon } from 'lucide-react';
-import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -17,6 +16,7 @@ import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { ArchivedSessionsDialog } from '../ArchivedSessionsDialog';
 import { ImportSessionsDialog } from '../ImportSessionsDialog';
 import { useDaemonPort } from '../runtime/daemon-port-context';
+import { isHere, type SidebarProject } from '../sidebar/sidebar-projects';
 import { ProjectChoices } from './ProjectChoices';
 import { SessionOptions, useSessionsFiltered, type TagChoices } from './SessionOptions';
 
@@ -35,7 +35,7 @@ function ActivitySwitch() {
 }
 
 interface Props {
-  projects: readonly Project[];
+  projects: readonly SidebarProject[];
   tags: TagChoices;
 }
 
@@ -94,6 +94,7 @@ function Trigger({ projects }: Pick<Props, 'projects'>) {
 export function ViewMenu({ projects, tags }: Props) {
   const port = useDaemonPort();
   const [open, setOpen] = useState(false);
+  const here = useMemo(() => projects.filter(isHere), [projects]);
   const [dialog, setDialog] = useState<DialogId>();
   const openDialog = (next: DialogId) => {
     setOpen(false);
@@ -124,7 +125,7 @@ export function ViewMenu({ projects, tags }: Props) {
             id="import"
             icon={DownloadIcon}
             label="Import external sessions"
-            disabled={projects.length === 0}
+            disabled={here.length === 0}
             open={openDialog}
           />
         </PopoverContent>
@@ -133,13 +134,13 @@ export function ViewMenu({ projects, tags }: Props) {
         open={dialog === 'archived'}
         onOpenChange={() => setDialog(undefined)}
         port={port}
-        projects={projects}
+        projects={here}
       />
       <ImportSessionsDialog
         open={dialog === 'import'}
         onOpenChange={() => setDialog(undefined)}
         port={port}
-        projects={projects}
+        projects={here}
       />
     </>
   );

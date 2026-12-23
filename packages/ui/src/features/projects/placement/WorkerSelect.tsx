@@ -69,9 +69,7 @@ export function WorkerSelect(props: Props) {
     <Label className="flex items-center justify-between gap-3">
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate">{props.label}</span>
-        {props.note && (
-          <span className="text-meta leading-normal font-normal text-muted-foreground">{props.note}</span>
-        )}
+        {props.note && <span className="text-meta leading-normal font-normal text-muted-foreground">{props.note}</span>}
       </span>
       <WorkerPicker {...props} />
     </Label>

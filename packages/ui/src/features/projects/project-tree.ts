@@ -1,12 +1,12 @@
 /** The sidebar's project list as data: which projects show, in what order, and which chats each one lists. */
-import type { Project, ProjectBot } from '@qlan-ro/mainframe-types';
-import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import type { ProjectBot } from '@qlan-ro/mainframe-types';
+import type { SidebarProject } from '../sessions/sidebar/sidebar-projects';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import type { SessionGroupResult } from '../sessions/view-model/group-sessions';
 import { sessionStatus } from '../sessions/view-model/session-status';
+import { NO_PROJECT } from './no-project';
 
-/** The No project group shares its id with Home, which is what a click on it opens. */
-export const NO_PROJECT = MY_WORK;
+export { NO_PROJECT };
 
 export type ChatState = 'needs-you' | 'running' | 'unread' | 'idle';
 
@@ -30,6 +30,8 @@ export interface LinkedTreeRow extends RowBase {
   updatedAt: number;
   /** Whose chat it is, unless it is the person's own. */
   person?: string;
+  /** Set when it is the person's own session on a worker that isn't the active one. */
+  session?: { workerId: string; item: SessionItem };
   open: () => void;
 }
 export type ChatRow = SessionTreeRow | LinkedTreeRow;
@@ -43,7 +45,7 @@ export interface ProjectSummary {
 export interface ProjectGroup {
   id: string;
   /** Absent for No project. */
-  project?: Project;
+  project?: SidebarProject;
   pinned: boolean;
   folded: boolean;
   /** Its own page is open. */
@@ -63,7 +65,7 @@ export interface TreePrefs {
 }
 
 export interface TreeInput {
-  projects: readonly Project[];
+  projects: readonly SidebarProject[];
   groups: readonly SessionGroupResult[];
   /** Each project's bots, as far as they are loaded. */
   bots: ReadonlyMap<string, readonly ProjectBot[]>;
@@ -76,6 +78,8 @@ export interface TreeInput {
   active?: string;
   /** A row opened from a folded project. It stays while its chat is open. */
   held?: string;
+  /** The row of what the main column shows in place of the open chat. */
+  guest?: string;
   /** Linked chats join the list by time, unless it is sorted by something else. */
   byTime: boolean;
 }
@@ -86,7 +90,8 @@ export const chatIdOf = (item: SessionItem) => item.remoteId ?? item.id;
 export const isActive = (row: ChatRow, active?: string) =>
   row.kind === 'session' && active != null && (row.item.id === active || row.item.remoteId === active);
 
-export const isPinned = (row: ChatRow) => row.kind === 'session' && row.item.custom.pinned;
+export const isPinned = (row: ChatRow) =>
+  (row.kind === 'session' ? row.item : row.session?.item)?.custom.pinned ?? false;
 
 /** New projects start folded. No project starts open. */
 export const isFolded = (folded: TreePrefs['folded'], id: string) => folded[id] ?? id !== NO_PROJECT;
@@ -109,15 +114,17 @@ function nest(rows: readonly SessionTreeRow[]): SessionTreeRow[] {
 
 const timeOf = (row: ChatRow) => (row.kind === 'linked' ? row.updatedAt : row.item.custom.updatedAt);
 
-/** Places linked chats among the unpinned ones by time, never between a chat and its forks. */
+/** Places linked chats by time among the pinned or the unpinned ones, never between a chat and its forks. */
 function withLinked(rows: readonly ChatRow[], linked: readonly LinkedTreeRow[], byTime: boolean): ChatRow[] {
-  if (!byTime) return [...rows, ...linked];
   const out = [...rows];
   for (const chat of linked) {
-    const at = out.findIndex(
-      (row, i) =>
-        !isPinned(row) && !(row.kind === 'session' && (row.depth > 0 || row.bot)) && blockTime(out, i) < chat.updatedAt,
-    );
+    const pinned = isPinned(chat);
+    const goesBefore = (row: ChatRow, i: number) => {
+      if (row.kind === 'session' && row.depth > 0) return false;
+      if (isPinned(row) !== pinned) return pinned;
+      return byTime && !(row.kind === 'session' && row.bot) && blockTime(out, i) < chat.updatedAt;
+    };
+    const at = out.findIndex(goesBefore);
     out.splice(at < 0 ? out.length : at, 0, chat);
   }
   return out;
@@ -180,7 +187,12 @@ function collect(input: TreeInput): Map<string, Members> {
   return members;
 }
 
-function buildGroup(input: TreeInput, id: string, project: Project | undefined, members?: Members): ProjectGroup {
+function buildGroup(
+  input: TreeInput,
+  id: string,
+  project: SidebarProject | undefined,
+  members?: Members,
+): ProjectGroup {
   const { prefs, active, held } = input;
   const sessions = nest(members?.sessions ?? []);
   // A bot has no row of its own (D68), except while it is doing something.
@@ -189,7 +201,7 @@ function buildGroup(input: TreeInput, id: string, project: Project | undefined, 
   const own = [...sessions.slice(0, pinned), ...bots, ...sessions.slice(pinned)];
   const all = withLinked(own, input.linked.get(id) ?? [], input.byTime);
   const folded = isFolded(prefs.folded, id);
-  const rows = folded && prefs.activityInFolded ? preview(all, held) : folded ? [] : all;
+  const rows = folded && prefs.activityInFolded ? preview(all, [held, input.guest]) : folded ? [] : all;
   const home = members?.home;
   const hidden = folded && rows.length === 0 ? [...all, ...(prefs.activityInFolded ? [] : (members?.bots ?? []))] : [];
   const chats = [...sessions, ...(members?.bots ?? [])];
@@ -206,9 +218,9 @@ function buildGroup(input: TreeInput, id: string, project: Project | undefined, 
   };
 }
 
-/** What a folded project still lists: pinned chats and the ones that need attention, in their usual order. */
-function preview(rows: readonly ChatRow[], held?: string): ChatRow[] {
-  const kept = rows.filter((row) => isPinned(row) || row.state !== 'idle' || row.key === held);
+/** What a folded project still lists: pinned chats, the ones that need attention and `shown`, in their usual order. */
+function preview(rows: readonly ChatRow[], shown: readonly (string | undefined)[]): ChatRow[] {
+  const kept = rows.filter((row) => isPinned(row) || row.state !== 'idle' || shown.includes(row.key));
   const nested = nest(kept.filter((row): row is SessionTreeRow => row.kind === 'session'));
   let i = 0;
   return kept.map((row) => (row.kind === 'session' ? nested[i++]! : row));
@@ -222,7 +234,10 @@ export function projectTree(input: TreeInput): ProjectGroup[] {
   const order = [...pinned, ...[...byId.keys(), NO_PROJECT].filter((id) => !pinned.includes(id))];
   const hidden = new Set(prefs.hiddenProjects);
   return order
-    .filter((id) => !hidden.has(id) && (id !== NO_PROJECT || members.get(id)?.sessions.length))
+    .filter(
+      (id) =>
+        !hidden.has(id) && (id !== NO_PROJECT || members.get(id)?.sessions.length || input.linked.get(id)?.length),
+    )
     .map((id) => buildGroup(input, id, byId.get(id), members.get(id)));
 }
 

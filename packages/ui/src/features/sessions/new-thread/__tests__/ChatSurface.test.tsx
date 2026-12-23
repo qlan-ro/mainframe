@@ -1,6 +1,6 @@
 /** What the right pane shows for the active thread, over the real draft, readiness and filter stores. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
 
@@ -11,14 +11,23 @@ const fake = vi.hoisted(() => ({
   chatId: null as string | null,
   observed: [] as Element[],
   sideChatTab: vi.fn(),
+  watchers: new Set<() => void>(),
 }));
 vi.mock('@assistant-ui/react', () => ({
-  useAuiState: (select: (s: unknown) => unknown) =>
-    select({
+  useAuiState: (select: (s: unknown) => unknown) => {
+    useSyncExternalStore(
+      (changed) => {
+        fake.watchers.add(changed);
+        return () => fake.watchers.delete(changed);
+      },
+      () => fake.thread,
+    );
+    return select({
       threads: { mainThreadId: fake.thread.id, threadItems: [{ id: fake.thread.id }] },
       threadListItem: fake.thread,
       thread: { messages: { length: fake.thread.messages } },
-    }),
+    });
+  },
   // The workspace shortcuts need the client; no case here uses them.
   useAui: () => ({ threads: { switchToThread: () => {} } }),
 }));
@@ -45,6 +54,10 @@ vi.mock('@/features/chat/runtime/chat-extras', () => ({
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
     select(fake.chatId == null ? undefined : { state: { chatConfig: { id: fake.chatId } } }),
 }));
+vi.mock('@/features/branch-view/SharedSessionPane', () => ({
+  SharedSessionPane: ({ share }: { share: { id: string } }) => <div data-testid="shared">{share.id}</div>,
+}));
+vi.mock('@/features/shared-bots/OpenedBot', () => ({ OpenedBot: () => <div data-testid="bot" /> }));
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -54,15 +67,25 @@ vi.stubGlobal(
   },
 );
 
+import { makeShare } from '@/features/shared-sessions/__tests__/fixtures';
+import { followShare } from '@/features/branch-view/navigation';
+import { openSharedSession } from '@/features/shared-bots';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
 import { shortcutAction } from '@/features/shortcuts/action-store';
 import { heldConversation } from '@/lib/conversation-focus';
 import { onSurfaceIntent } from '@/store/surface-intents';
+import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady, type DraftInitialization } from '../../runtime/new-thread-ready-store';
+import { leaveColumnGuest } from '../column-guest';
 import { ChatSurface } from '../ChatSurface';
 
 const DRAFT = '__LOCALID_1';
+const surface = () => (
+  <DaemonPortProvider port={0}>
+    <ChatSurface />
+  </DaemonPortProvider>
+);
 const initialization = (value: DraftInitialization) =>
   useNewThreadReady.setState({
     readyIds: new Set(value.status === 'ready' ? [DRAFT] : []),
@@ -123,7 +146,7 @@ it.each<[string, string[], () => void]>([
   ['a sent chat', ['thread', 'panel'], sentChat],
 ])('for %s shows %s', (_thread, pieces, arrange) => {
   arrange();
-  render(<ChatSurface />);
+  render(surface());
   const shown = [
     ...['thread', 'welcome', 'first-run', 'panel'].filter((id) => screen.queryByTestId(id)),
     ...['Initializing session…', 'Couldn’t initialize session'].filter((text) => screen.queryByText(text)),
@@ -135,13 +158,13 @@ it.each<[string, string[], () => void]>([
 it('retries a failed initialization', () => {
   const retry = vi.fn(() => Promise.reject(new Error('still down')));
   initialization({ status: 'error', retry });
-  render(<ChatSurface />);
+  render(surface());
   fireEvent.click(screen.getByTestId('new-session-initialization-retry'));
   expect(retry).toHaveBeenCalledOnce();
 });
 
 it('measures the whole column, so the workspace beside it shrinks what the panel gets (W6)', () => {
-  render(<ChatSurface />);
+  render(surface());
   expect(fake.observed).toEqual([column()]);
   expect(column()).toContainElement(screen.getByTestId('thread'));
   expect(column()).toContainElement(screen.getByTestId('panel'));
@@ -150,13 +173,13 @@ it('measures the whole column, so the workspace beside it shrinks what the panel
 });
 
 it('is the conversation of its draft, and by the daemon’s id once the draft is a chat', () => {
-  const { unmount } = render(<ChatSurface />);
+  const { unmount } = render(surface());
   expect(column().dataset.conversation).toBe(DRAFT);
   unmount();
 
   fake.thread = { id: DRAFT, remoteId: 'chat-1', status: 'regular', messages: 4 };
   fake.chatId = 'chat-1';
-  render(<ChatSurface />);
+  render(surface());
   expect(column().dataset.conversation).toBe('chat-1');
   fireEvent.pointerDown(screen.getByTestId('panel'));
   expect(heldConversation()).toBe('chat-1');
@@ -165,7 +188,7 @@ it('is the conversation of its draft, and by the daemon’s id once the draft is
 
 it('opens Find in a revealed column, and keeps the search until another chat is shown', () => {
   sentChat();
-  const { rerender } = render(<ChatSurface />);
+  const { rerender } = render(surface());
   const openOnReveal: boolean[] = [];
   const unsubscribe = onSurfaceIntent((intent) => {
     if (intent.type === 'activate-surface' && intent.surface === 'chat') {
@@ -178,10 +201,36 @@ it('opens Find in a revealed column, and keeps the search until another chat is 
   expect(screen.getByTestId('thread-find-input')).toHaveFocus();
 
   act(() => useFindInChatStore.getState().setQuery('needle'));
-  rerender(<ChatSurface />);
+  rerender(surface());
   expect(useFindInChatStore.getState()).toMatchObject({ isOpen: true, query: 'needle' });
 
   fake.thread = { id: DRAFT, remoteId: undefined, status: 'new', messages: 0 };
-  rerender(<ChatSurface />);
+  act(() => fake.watchers.forEach((changed) => changed()));
   expect(useFindInChatStore.getState()).toMatchObject({ isOpen: false, query: '' });
+});
+
+it.each([
+  ['a teammate’s session', 'shared', () => followShare({ localId: 'proj-a', share: makeShare() })],
+  ['a shared bot', 'bot', () => openSharedSession('proj-a', 'designer', 's1')],
+])('shows %s over the open session, which waits behind it as it was', (_guest, id, open) => {
+  sentChat();
+  render(surface());
+  act(() => shortcutAction('chat.find')?.(0));
+  act(() => useFindInChatStore.getState().setQuery('needle'));
+  const thread = screen.getByTestId('thread');
+
+  act(open);
+  expect(screen.getByTestId(id)).toBeVisible();
+  expect(screen.getByTestId('thread')).toBe(thread);
+  expect(thread.closest('[inert]')).not.toBeNull();
+  const reveal = vi.fn();
+  const unsubscribe = onSurfaceIntent(reveal);
+  act(() => shortcutAction('chat.find')?.(0));
+  unsubscribe();
+  expect(reveal).not.toHaveBeenCalled();
+
+  act(leaveColumnGuest);
+  expect(screen.queryByTestId(id)).toBeNull();
+  expect(thread.closest('[inert]')).toBeNull();
+  expect(useFindInChatStore.getState()).toMatchObject({ isOpen: true, query: 'needle' });
 });

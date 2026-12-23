@@ -23,6 +23,7 @@ import { useUnreadStore } from '@/store/unread-store';
 import { SessionRowItemScope } from '@/features/sessions/SessionRowItemScope';
 import { isSideChat } from '@/features/side-chat/side-chat-ids';
 import { useOpenSideChat } from '@/features/side-chat/use-open-side-chat';
+import { takeTurn, useIsSelectionElsewhere } from './navigation-turn';
 import { RowHoverActions } from './SessionRowHoverActions';
 import { SessionContextMenu } from './SessionContextMenu';
 import { SessionMetaCard } from './SessionMetaCard';
@@ -70,6 +71,7 @@ function SessionRowInner({
   // conversation itself keeps the native full data-active treatment.
   const inWorkspace = useMountedConversations((s) => s.viewed.has(item.id));
   const unread = useUnreadStore((s) => isSessionUnread(item, s.unread));
+  const elsewhere = useIsSelectionElsewhere(item.remoteId ?? item.id);
   const [isRenaming, setIsRenaming] = useState(false);
   const [hovered, setHovered] = useState(false);
   const actions = useRowActions(item);
@@ -141,7 +143,12 @@ function SessionRowInner({
       onOpenSideChat={() => void openSideChat(item.id)}
       vendorSessionId={custom.vendorSessionId}
     >
-      <ThreadListItemPrimitive.Root asChild data-testid="sessions-row" data-chat-id={item.id}>
+      <ThreadListItemPrimitive.Root
+        asChild
+        data-testid="sessions-row"
+        data-chat-id={item.id}
+        {...(elsewhere && { 'data-active': undefined, 'aria-current': undefined })}
+      >
         <SidebarMenuItem
           ref={rowRef}
           // Named so the row's own width, not the panel's, decides what fits: a
@@ -164,11 +171,9 @@ function SessionRowInner({
                   // ⌘-click opens it in the workspace; capture so the native
                   // trigger's switchToThread never fires for the absorbed case.
                   onClickCapture={(e) => {
-                    if (!e.metaKey) return;
-                    if (openSessionBeside(aui.threads, item.id)) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                    }
+                    if (!e.metaKey || !openSessionBeside(aui.threads, item.id)) return void takeTurn();
+                    e.preventDefault();
+                    e.stopPropagation();
                   }}
                   // pr-2!: the variants reserve a gutter for an overlaid
                   // SidebarMenuAction, but the actions render inline now.

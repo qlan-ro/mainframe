@@ -1,7 +1,7 @@
 /**
  * Chats the sidebar lists beside the active worker's own sessions. Each source
  * publishes its rows per project under its own key and takes them back when it
- * unmounts. Shared bots are the first source; other workers can be the next.
+ * unmounts: shared bots, the person's other workers, and teammates' sessions.
  */
 import { useEffect } from 'react';
 import { create } from 'zustand';

@@ -6,6 +6,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui
 import { chordHint } from '@/features/shortcuts/chord-hint';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useHome } from '../projects/use-home';
+import { takeTurn } from './navigation-turn';
 import { useStartNewSession } from './new-thread/use-start-new-session';
 import { useWaitingCount } from './sidebar/use-waiting-count';
 
@@ -67,6 +68,10 @@ export function NewSessionRow() {
 
 export function SidebarNav() {
   const setView = useUiPrefs((s) => s.setSidebarView);
+  const openTasks = () => {
+    takeTurn();
+    setView('tasks');
+  };
   return (
     <SidebarMenu className="gap-0">
       <HomeRow />
@@ -75,7 +80,7 @@ export function SidebarNav() {
         label="Tasks"
         data-testid="sidebar-action-tasks"
         data-tut="kanban"
-        onClick={() => setView('tasks')}
+        onClick={openTasks}
       />
       <NewSessionRow />
     </SidebarMenu>

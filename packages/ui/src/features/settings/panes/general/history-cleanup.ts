@@ -1,6 +1,6 @@
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useRecentChats } from '@/features/recent-chats/recent-chats';
+import { recentIds } from '@/features/recent-chats/recent-chats';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
@@ -33,7 +33,7 @@ export interface Counts {
 function protectedIds() {
   return [
     ...new Set([
-      ...useRecentChats.getState().ids,
+      ...recentIds(),
       ...Object.keys(useHeldQueue.getState().byChat),
       ...Object.keys(useComposerSegments.getState().byThread),
       ...Object.keys(useDraftContent.getState().byThread),

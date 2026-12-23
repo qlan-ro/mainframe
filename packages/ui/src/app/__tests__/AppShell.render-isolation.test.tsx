@@ -55,6 +55,18 @@ vi.mock('../../features/sessions/use-active-identity', () => ({
 vi.mock('../../layout/use-return-to-chats-on-activate', () => ({
   useReturnToChatsOnActivate: () => useChurn('useReturnToChatsOnActivate'),
 }));
+vi.mock('../../features/sessions/new-thread/use-column-guests', () => ({
+  useColumnGuests: () => useChurn('useColumnGuests'),
+}));
+vi.mock('../../features/sessions/runtime/use-worker-index', () => ({
+  useWorkerIndex: () => useChurn('useWorkerIndex'),
+}));
+vi.mock('../../features/sessions/new-thread/arriving-draft', () => ({
+  useArrivingDraft: () => useChurn('useArrivingDraft'),
+}));
+vi.mock('../../features/sessions/new-thread/parked-message', () => ({
+  useParkedMessage: () => useChurn('useParkedMessage'),
+}));
 vi.mock('../../features/sessions/runtime/use-offload-release', () => ({ useOffloadRelease: () => undefined }));
 vi.mock('../../features/sessions/new-thread/use-start-new-session', () => ({ useStartNewSession: () => () => {} }));
 vi.mock('../../features/tour/use-first-run-tour', () => ({ useFirstRunTour: () => false }));

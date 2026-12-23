@@ -196,6 +196,22 @@ export function hasBinding(person: Person, localId: string) {
   return false;
 }
 
+const PREFIX = 'mf:project-link:';
+export const copyKey = (workerId: string, localId: string) => JSON.stringify([workerId, localId]);
+
+/** The Cloud project behind each linked local one, on every worker this person used, by `copyKey`. */
+export function linkedCopies(person: Person): Map<string, string> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i);
+    const localId = name?.startsWith(PREFIX) && localStorage.getItem(name);
+    if (!name || !localId) continue;
+    const [workerId, profile, project] = JSON.parse(name.slice(PREFIX.length)) as string[];
+    if (workerId && project && profile === person.profile.id) out.set(copyKey(workerId, localId), project);
+  }
+  return out;
+}
+
 export function useDraftMemberships() {
   const account = useCloudAccount((state) => state.account);
   const memberships = useShared((state) => (state.account === account ? state.draftMemberships : undefined));

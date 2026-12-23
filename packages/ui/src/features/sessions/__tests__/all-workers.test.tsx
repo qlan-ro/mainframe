@@ -1,0 +1,241 @@
+/** Every paired worker's sessions in one sidebar: what shows, what a click opens, and where a change goes. */
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { resetHostForTesting } from '@/lib/host';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { useRecentChats } from '../../recent-chats/recent-chats';
+import { endTurn } from '../navigation-turn';
+import { resetWorkerRetries } from '../runtime/worker-feed';
+import { useWorkerSessions } from '../runtime/worker-sessions';
+import { chat, installWorkers, project, show, workers } from './workers-fixture';
+
+const { local, studio, den } = workers;
+
+/** The same project name and the same chat id on both paired workers. */
+function stock() {
+  local.projects = [project('p-local', 'Northwind')];
+  local.chats = [chat('own', 'Own work', 'p-local', 20)];
+  studio.projects = [project('p-studio', 'Northwind')];
+  studio.chats = [chat('c1', 'Studio landing page', 'p-studio', 10), chat('c2', 'Studio budget', 'p-studio', 40)];
+  den.projects = [project('p-den', 'northwind'), project('p-garden', 'Garden')];
+  den.chats = [chat('c1', 'Den research', 'p-den', 30), chat('g1', 'Seed list', 'p-garden', 5)];
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  localStorage.clear();
+  endTurn();
+  resetWorkerRetries();
+  useWorkerSessions.setState({ workers: {} });
+  useRecentChats.setState({ chats: [] });
+  useSidebarPrefs.setState({
+    folded: { 'p-local': false, 'p-garden': false },
+    pinnedProjects: [],
+    hiddenProjects: [],
+    families: {},
+  });
+  await installWorkers();
+  stock();
+});
+afterEach(() => {
+  cleanup();
+  vi.runOnlyPendingTimers();
+  resetHostForTesting();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const ROW = /^(sessions-row|worker-session-(studio|den|local)-\w+)$/;
+const titles = () =>
+  screen.getAllByTestId(ROW).map((row) => within(row).getByText(/^(Own|Studio|Den|Seed)/).textContent);
+const rowOf = (workerId: string, id: string) => screen.findByTestId(`worker-session-${workerId}-${id}`);
+const statusOf = (row: HTMLElement) => within(row).queryByTestId('sessions-row-status')?.dataset.status;
+const onScreen = () => screen.getByTestId('on-screen').textContent;
+const selected = () => document.querySelector('li[data-active="true"]');
+const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+async function ready() {
+  const view = show();
+  await rowOf('studio', 'c1');
+  await rowOf('den', 'c1');
+  await waitFor(() => expect(onScreen()).toBe('local/own'));
+  return view;
+}
+
+it('lists one project under one name, with every worker’s sessions in order of activity', async () => {
+  await ready();
+  expect(screen.getAllByTestId(/^project-home-/).map((el) => el.dataset.testid)).toEqual([
+    'project-home-p-garden',
+    'project-home-p-local',
+  ]);
+  expect(titles()).toEqual(['Seed list', 'Studio landing page', 'Own work', 'Den research', 'Studio budget']);
+});
+
+it('follows a change on another worker from its event stream', async () => {
+  await ready();
+  const reads = studio.reads;
+  act(() => studio.update({ id: 'c1', displayStatus: 'working', isRunning: true }));
+  expect(statusOf(await rowOf('studio', 'c1'))).toBe('running');
+  expect(statusOf(await rowOf('den', 'c1'))).toBe('idle');
+  expect(studio.reads).toBe(reads);
+});
+
+it('counts what waits on every worker it can reach, on Home and in a folded project', async () => {
+  useSidebarPrefs.setState({ folded: {}, activityInFolded: false });
+  studio.update({ id: 'c1', displayStatus: 'waiting' });
+  den.update({ id: 'c1', displayStatus: 'waiting' });
+  show();
+  await waitFor(() => expect(screen.getByTestId('sidebar-home-waiting')).toHaveTextContent('2 waiting'));
+  expect(screen.getByTestId('project-status-p-local')).toHaveTextContent('2 waiting');
+
+  act(() => studio.goOffline());
+  await waitFor(() => expect(screen.getByTestId('sidebar-home-waiting')).toHaveTextContent('1 waiting'));
+});
+
+it('keeps an offline worker’s sessions grey, asks it less and less, and takes them back when it answers', async () => {
+  await ready();
+  act(() => studio.goOffline());
+  await waitFor(async () => expect(statusOf(await rowOf('studio', 'c1'))).toBe('offline'));
+  expect(titles()).toContain('Studio budget');
+  expect(statusOf(await rowOf('den', 'c1'))).toBe('idle');
+
+  const asked = vi.spyOn(studio, 'answer');
+  await pass(60_000);
+  expect(asked.mock.calls.filter(([, path]) => path === '/api/chats').length).toBeLessThanOrEqual(4);
+  studio.online = true;
+  studio.chats = [chat('c1', 'Studio landing page', 'p-studio', 10)];
+  await pass(60_000);
+  await waitFor(async () => expect(statusOf(await rowOf('studio', 'c1'))).toBe('idle'));
+  expect(titles()).not.toContain('Studio budget');
+});
+
+it('shows a worker that was offline from the start as it was last seen', async () => {
+  const first = await ready();
+  await pass(3000);
+  first.unmount();
+  studio.online = false;
+  useWorkerSessions.setState({ workers: {} });
+  const { workers: saved } = JSON.parse(localStorage.getItem('mf:worker-sessions')!);
+  expect(JSON.stringify(saved)).not.toContain('token');
+  useWorkerSessions.setState({
+    workers: { studio: { ...saved.studio, online: false } },
+  });
+  show();
+  expect(statusOf(await rowOf('studio', 'c1'))).toBe('offline');
+});
+
+it('asks no worker anything while the window is hidden', async () => {
+  await ready();
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  const reads = studio.reads + den.reads;
+  await pass(300_000);
+  expect(studio.reads + den.reads).toBe(reads);
+  hidden.mockReturnValue(false);
+  act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await waitFor(() => expect(studio.reads + den.reads).toBe(reads + 2));
+  hidden.mockRestore();
+});
+
+it.each([
+  ['studio', 'Studio landing page'],
+  ['den', 'Den research'],
+])('opens the session on %s when both workers have a chat with that id', async (workerId, title) => {
+  await ready();
+  fireEvent.click(await rowOf(workerId, 'c1'));
+  await waitFor(() => expect(onScreen()).toBe(`${workerId}/c1`));
+  expect(selected()).toHaveTextContent(title);
+  // What was here a moment ago is still listed, now as another worker's.
+  expect(await rowOf('local', 'own')).toBeInTheDocument();
+});
+
+it('ends on the last of two clicks, however long the first takes', async () => {
+  await ready();
+  const answer = studio.hold('/api/chats/c1');
+  fireEvent.click(await rowOf('studio', 'c1'));
+  expect(selected()).toHaveTextContent('Studio landing page');
+  fireEvent.click(await rowOf('den', 'c1'));
+  await waitFor(() => expect(onScreen()).toBe('den/c1'));
+  answer();
+  await pass(2000);
+  expect(onScreen()).toBe('den/c1');
+});
+
+it('stays on this worker when one of its own sessions is picked before the switch', async () => {
+  local.chats.push(chat('own2', 'Own notes', 'p-local', 50));
+  await ready();
+  const answer = studio.hold('/api/chats/c1');
+  fireEvent.click(await rowOf('studio', 'c1'));
+  fireEvent.click(screen.getByText('Own notes'));
+  answer();
+  await pass(2000);
+  expect(onScreen()).toBe('local/own2');
+  expect(getActiveDaemon().id).toBe('local');
+});
+
+it('opens nothing when the worker no longer has the session in that project', async () => {
+  await ready();
+  studio.chats = [chat('c1', 'Something else', 'other', 1)];
+  fireEvent.click(await rowOf('studio', 'c1'));
+  await pass(2000);
+  expect(onScreen()).toBe('local/own');
+});
+
+it('goes back across workers with ⌃⇥', async () => {
+  await ready();
+  fireEvent.click(await rowOf('den', 'c1'));
+  await waitFor(() => expect(onScreen()).toBe('den/c1'));
+  await rowOf('local', 'own');
+  fireEvent.keyDown(window, { code: 'Tab', key: 'Tab', ctrlKey: true });
+  await waitFor(() => expect(onScreen()).toBe('local/own'));
+});
+
+it('keeps what was typed in a session until the person is back from another worker', async () => {
+  await ready();
+  const message = () => screen.getByTestId<HTMLInputElement>('message');
+  fireEvent.change(message(), { target: { value: 'Half a thought' } });
+  fireEvent.click(await rowOf('den', 'c1'));
+  await waitFor(() => expect(onScreen()).toBe('den/c1'));
+  expect(message().value).toBe('');
+  fireEvent.click(await rowOf('local', 'own'));
+  await waitFor(() => expect(onScreen()).toBe('local/own'));
+  await waitFor(() => expect(message().value).toBe('Half a thought'));
+});
+
+it.each([
+  ['pin', 'PATCH /api/chats/c1/pinned {"pinned":true}'],
+  ['archive', 'POST /api/chats/c1/archive?'],
+])('sends %s to the worker that has the session', async (action, request) => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await ready();
+  fireEvent.contextMenu(await rowOf('den', 'c1'));
+  await user.click(await screen.findByTestId(`worker-session-ctx-${action}`));
+  await waitFor(() => expect(den.changes).toEqual([request.replace('?', '')]));
+  expect([...local.changes, ...studio.changes]).toEqual([]);
+  if (action === 'archive') await waitFor(() => expect(titles()).not.toContain('Den research'));
+  expect(titles()).toContain('Studio landing page');
+});
+
+it('renames the session on its own worker', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await ready();
+  fireEvent.contextMenu(await rowOf('den', 'c1'));
+  await user.click(await screen.findByTestId('worker-session-ctx-rename'));
+  const field = await screen.findByTestId('sessions-rename-input');
+  await user.clear(field);
+  await user.type(field, 'Den findings{Enter}');
+  await waitFor(() => expect(den.changes).toEqual(['RENAME c1 Den findings']));
+  await waitFor(() => expect(titles()).toContain('Den findings'));
+  expect([...local.changes, ...studio.changes]).toEqual([]);
+});
+
+it('offers no change to a session whose worker is offline', async () => {
+  await ready();
+  act(() => den.goOffline());
+  await waitFor(async () => expect(statusOf(await rowOf('den', 'c1'))).toBe('offline'));
+  fireEvent.contextMenu(await rowOf('den', 'c1'));
+  expect(await screen.findByText('Den is offline')).toBeInTheDocument();
+  expect(screen.queryAllByTestId(/^worker-session-ctx-(pin|rename|tags|archive)$/)).toEqual([]);
+});

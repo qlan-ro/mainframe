@@ -11,6 +11,7 @@
  * no per-project token, and Tailwind silently drops unknown utilities (MEMORY
  * Tailwind trap). Callers apply the value via inline style / color-mix.
  */
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
 
 /** Curated identity hues — mirrors the canonical tag oklch values (tag-colors.ts). */
 const PROJECT_PALETTE: readonly string[] = [
@@ -64,9 +65,9 @@ function hashString(input: string): number {
   return hash >>> 0;
 }
 
-/** Deterministic identity color (oklch string) for a project id. */
+/** Deterministic identity color (oklch string) for a project id, the same for each worker's copy of one project. */
 export function projectColor(projectId: string): string {
-  const index = hashString(projectId) % PROJECT_PALETTE.length;
+  const index = hashString(useSidebarPrefs.getState().families[projectId]?.[0] ?? projectId) % PROJECT_PALETTE.length;
   // Safe-by-construction: index is always within bounds of a non-empty palette.
   return PROJECT_PALETTE[index] as string;
 }
