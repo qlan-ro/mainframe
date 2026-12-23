@@ -4,6 +4,7 @@ mod http;
 mod impostor;
 mod queue;
 mod socket;
+mod streams;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -146,6 +147,7 @@ pub(super) fn config(cloud: &str, daemon_socket: std::path::PathBuf) -> Config {
         worker: "worker_1".into(),
         workspace: "workspace_1".into(),
         check_url: format!("{cloud}/v1/worker-access/check").parse().unwrap(),
+        stream_url: format!("{cloud}/v1/worker-access/stream").parse().unwrap(),
         daemon_socket,
         daemon_uid: rustix::process::geteuid().as_raw(),
         gateway_port: 1,

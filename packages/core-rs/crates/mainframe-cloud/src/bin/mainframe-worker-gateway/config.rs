@@ -14,6 +14,7 @@ pub(crate) struct Config {
     pub(crate) worker: String,
     pub(crate) workspace: String,
     pub(crate) check_url: Url,
+    pub(crate) stream_url: Url,
     pub(crate) enroll_url: Url,
     /// Where the daemon looks for its queue credential, on a worker that needs one.
     pub(crate) queue_credential: Option<PathBuf>,
@@ -99,6 +100,7 @@ impl Config {
             worker: id(&lookup, "MAINFRAME_WORKER_ID")?,
             workspace: id(&lookup, "MAINFRAME_WORKSPACE_ID")?,
             check_url: endpoint("v1/worker-access/check")?,
+            stream_url: endpoint("v1/worker-access/stream")?,
             enroll_url: endpoint("v1/workspace-queue/credential")?,
             queue_credential: lookup("MAINFRAME_QUEUE_CREDENTIAL_FILE").map(PathBuf::from),
             daemon_key: daemon_key(&lookup)?,

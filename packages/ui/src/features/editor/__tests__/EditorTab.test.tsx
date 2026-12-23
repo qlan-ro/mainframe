@@ -75,12 +75,23 @@ vi.mock('@/lib/editor/apply-value-update', () => ({
 
 const lspCallOrder: string[] = [];
 let mockConnected = false;
+let closeSocket = () => {};
 vi.mock('@/lib/lsp', () => ({
   lspClientManager: {
     hasClient: () => mockConnected,
     ensureClient: vi.fn(async () => {
       lspCallOrder.push('ensureClient');
+      mockConnected = true;
     }),
+    whenClosed: () =>
+      mockConnected
+        ? new Promise<void>((resolve) => {
+            closeSocket = () => {
+              mockConnected = false;
+              resolve();
+            };
+          })
+        : undefined,
     ensureDocumentOpen: vi.fn(),
   },
   getLspLanguage: (filePath: string) => (filePath.endsWith('.ts') ? 'typescript' : null),
@@ -209,6 +220,34 @@ describe('EditorTab — routing and LSP', () => {
       expect(lastCm().extraExtensions).toEqual([{ _fakeLspMarker: true }]);
     },
   );
+  it('connects again after the socket closes, waiting longer each time, and stops once the file is closed', async () => {
+    const { unmount } = render(<EditorTab tabId="t" path="/project/src/index.ts" />);
+    await screen.findByTestId('cm-editor-mock');
+    const { ensureClient, ensureDocumentOpen } = lspClientManager;
+    await waitFor(() => expect(ensureDocumentOpen).toHaveBeenCalledTimes(1));
+    vi.useFakeTimers();
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    try {
+      await act(async () => closeSocket());
+      vi.mocked(ensureClient).mockRejectedValueOnce(new Error('still away'));
+      await wait(999);
+      expect(ensureClient).toHaveBeenCalledTimes(1);
+      await wait(1);
+      expect(ensureClient).toHaveBeenCalledTimes(2);
+      expect(ensureDocumentOpen).toHaveBeenCalledTimes(1);
+      await wait(2000);
+      expect(ensureClient).toHaveBeenCalledTimes(3);
+      expect(ensureDocumentOpen).toHaveBeenCalledTimes(2);
+
+      await act(async () => closeSocket());
+      unmount();
+      await wait(60_000);
+      expect(ensureClient).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     {
       name: 'there is no project',

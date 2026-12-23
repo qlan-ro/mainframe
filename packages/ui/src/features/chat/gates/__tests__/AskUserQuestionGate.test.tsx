@@ -6,7 +6,7 @@
 import { expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import type { GateSource } from '../use-gate-queue';
-import { asker, click, gate, reply, show } from './gate-fixture';
+import { arm, asker, click, gate, reply, show } from './gate-fixture';
 
 const FORMAT = { question: 'Pick a format', options: [{ label: 'MP4' }, { label: 'GIF' }] };
 const TAGS = { question: 'Pick tags', multiSelect: true, options: [{ label: 'a' }, { label: 'b' }] };
@@ -171,4 +171,41 @@ it('a number key picks the option with that shortcut', () => {
 
   expect(screen.getByRole('radio', { name: 'GIF' })).toBeChecked();
   expect(byId('chat-question-option-0-GIF')).toHaveAttribute('data-shortcut', '2');
+});
+
+it('keeps what was chosen and typed when the connection drops and the daemon asks again', () => {
+  const questions = [FORMAT, TAGS];
+  const front = gate({ questions }, { toolName: 'AskUserQuestion', chatId: 'dropped' });
+  const { next } = show(front);
+  const reconnect = (again = front) => {
+    next(undefined);
+    expect(screen.queryByTestId('chat-question-gate')).toBeNull();
+    next(again);
+    arm();
+  };
+  click('chat-question-option-0-MP4');
+  type('or a GIF');
+  reconnect();
+  expect(byId('chat-question-other-input-0')).toHaveValue('or a GIF');
+  expect(screen.getByRole('radio', { name: 'MP4' })).not.toBeChecked();
+
+  click('chat-question-next');
+  click('chat-question-option-1-b');
+  fireEvent.change(byId('chat-question-other-input-1'), { target: { value: 'matte' } });
+  reconnect();
+  expect(screen.getByText('2 of 2')).toBeInTheDocument();
+  click('chat-question-submit');
+  expect(reply.mock.calls[0]![0].updatedInput).toMatchObject({
+    answers: { 'Pick a format': 'or a GIF', 'Pick tags': ['b', 'matte'] },
+  });
+});
+
+it('starts empty for another question under the same request id', () => {
+  const asking = (question: object) =>
+    gate({ questions: [question] }, { toolName: 'AskUserQuestion', chatId: 'renumbered' });
+  const { next } = show(asking(FORMAT));
+  type('GIF');
+  next(undefined);
+  next(asking({ ...FORMAT, question: 'Pick another format' }));
+  expect(byId('chat-question-other-input-0')).toHaveValue('');
 });

@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -9,11 +8,12 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
+use super::held::Held;
+use super::streams::StreamCheck;
 use crate::access::Access;
 use crate::{ApiError, CloudStore};
 
 const LIFETIME: Duration = Duration::from_secs(300);
-const MAX_PER_WORKSPACE: usize = 32;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,16 +39,22 @@ impl Check {
 }
 
 #[derive(Clone)]
-struct Session {
-    user_id: String,
+pub(super) struct Session {
+    pub(super) user_id: String,
     session_id: Option<String>,
-    project: String,
-    worker: String,
-    workspace: String,
+    pub(super) project: String,
+    pub(super) worker: String,
+    pub(super) workspace: String,
     member: String,
     revision: i64,
-    deadline: Instant,
+    pub(super) deadline: Instant,
     expires: DateTime<Utc>,
+    /// Names the connections opened with this ticket. A renewal hands it on.
+    pub(super) stream: String,
+}
+
+fn secret() -> String {
+    URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>())
 }
 
 pub(crate) fn live_grant(
@@ -100,7 +106,14 @@ impl Session {
             revision,
             deadline: Instant::now() + LIFETIME,
             expires: Utc::now() + LIFETIME,
+            stream: secret(),
         })
+    }
+
+    fn held_by(&self, access: &Access, worker: &str) -> bool {
+        self.member == access.membership_id()
+            && self.project == access.project.id
+            && self.worker == worker
     }
 
     fn matches(&self, input: &Check) -> bool {
@@ -118,7 +131,7 @@ impl Session {
         last_revocation(tx, &self.worker, &self.member)
     }
 
-    fn authorized(&self, tx: &Transaction<'_>) -> Result<bool, ApiError> {
+    pub(super) fn authorized(&self, tx: &Transaction<'_>) -> Result<bool, ApiError> {
         if !crate::sessions::session_live(tx, self.session_id.as_deref())? {
             return Ok(false);
         }
@@ -133,46 +146,59 @@ impl Session {
 }
 
 #[derive(Default)]
-pub(crate) struct Tickets(Mutex<HashMap<String, Session>>);
+pub(crate) struct Tickets(Mutex<Held>);
 
 impl Tickets {
-    fn lock(&self) -> Result<MutexGuard<'_, HashMap<String, Session>>, ApiError> {
+    fn lock(&self) -> Result<MutexGuard<'_, Held>, ApiError> {
         self.0.lock().map_err(|_| ApiError::internal())
     }
 
+    /// The streams of `ticket`, if this sign-in opened them and may keep them.
+    fn renewed(
+        &self,
+        tx: &Transaction<'_>,
+        access: &Access,
+        worker: &str,
+        ticket: &str,
+    ) -> Result<Option<String>, ApiError> {
+        let found = self.lock()?.find(ticket).cloned();
+        let Some(old) =
+            found.filter(|old| old.held_by(access, worker) && old.session_id == access.session_id)
+        else {
+            return Ok(None);
+        };
+        Ok(old.authorized(tx)?.then_some(old.stream))
+    }
+
+    /// `renews` names the ticket this one replaces, so that its open streams stay.
     pub(crate) fn issue(
         &self,
         tx: &Transaction<'_>,
         access: &Access,
         worker: &str,
+        renews: Option<&str>,
     ) -> Result<Issued, ApiError> {
-        let session = Session::new(tx, access, worker)?;
-        let older = self
-            .lock()?
-            .values()
-            .any(|entry| entry.workspace == session.workspace && entry.revision < session.revision);
+        let mut session = Session::new(tx, access, worker)?;
+        if let Some(ticket) = renews
+            && let Some(stream) = self.renewed(tx, access, worker, ticket)?
+        {
+            session.stream = stream;
+        }
+        let older =
+            self.lock()?.tickets.values().any(|entry| {
+                entry.workspace == session.workspace && entry.revision < session.revision
+            });
         let revoked = if older {
             session.last_revocation(tx)?
         } else {
             0
         };
-        let mut tickets = self.lock()?;
-        tickets.retain(|_, entry| {
+        let mut held = self.lock()?;
+        held.streams.forget_idle();
+        held.tickets.retain(|_, entry| {
             entry.live() && (entry.workspace != session.workspace || entry.revision > revoked)
         });
-        let count = tickets
-            .values()
-            .filter(|s| s.workspace == session.workspace)
-            .count();
-        if count >= MAX_PER_WORKSPACE
-            || crate::limits::ticket_limit(
-                access,
-                crate::limits::WORKER_TICKETS_PER_PERSON,
-                tickets
-                    .values()
-                    .map(|s| (s.user_id.as_str(), s.project.as_str())),
-            )
-        {
+        if held.full(access, &session.workspace) {
             return Err(ApiError::new(
                 StatusCode::TOO_MANY_REQUESTS,
                 "ticket_limit",
@@ -180,42 +206,81 @@ impl Tickets {
             ));
         }
         let issued = Issued {
-            ticket: URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>()),
+            ticket: secret(),
             workspace_id: session.workspace.clone(),
             expires_at: session.expires.to_rfc3339_opts(SecondsFormat::Millis, true),
         };
-        tickets.insert(issued.ticket.clone(), session);
+        held.streams.hand_on(&issued.ticket, &session);
+        held.tickets.insert(issued.ticket.clone(), session);
         Ok(issued)
     }
 
+    /// Ends the ticket, and its streams too unless another ticket already `renewed` it.
     pub(crate) fn release(
         &self,
         access: &Access,
         worker: &str,
         ticket: &str,
+        renewed: bool,
     ) -> Result<(), ApiError> {
-        let mut tickets = self.lock()?;
-        if let Some(session) = tickets.get(ticket)
-            && session.member == access.membership_id()
-            && session.project == access.project.id
-            && session.worker == worker
-        {
-            tickets.remove(ticket);
+        let mut held = self.lock()?;
+        let Some(session) = held.find(ticket).filter(|s| s.held_by(access, worker)) else {
+            return Ok(());
+        };
+        let stream = session.stream.clone();
+        if renewed {
+            held.tickets.remove(ticket);
+        } else {
+            // Also a renewal whose answer never reached the person who signed out.
+            held.tickets.retain(|_, entry| entry.stream != stream);
+            held.streams.end(&stream);
         }
         Ok(())
     }
 
-    pub(crate) async fn check(&self, store: &CloudStore, input: Check) -> Result<bool, ApiError> {
+    /// Names the stream an active ticket opens.
+    pub(crate) async fn check(
+        &self,
+        store: &CloudStore,
+        input: Check,
+    ) -> Result<Option<String>, ApiError> {
         let session = self
             .lock()?
+            .tickets
             .get(&input.ticket)
             .filter(|s| s.matches(&input))
             .cloned();
         let Some(session) = session else {
+            return Ok(None);
+        };
+        let asked = session.clone();
+        let active = store.transact(move |tx| asked.authorized(tx)).await?;
+        let mut held = self.lock()?;
+        // A sign-out can release this ticket while the database check is in flight.
+        let live = held.tickets.get(&input.ticket).is_some_and(Session::live);
+        if !active || !live {
+            return Ok(None);
+        }
+        let stream = session.stream.clone();
+        held.streams.admit(input.ticket, session);
+        Ok(Some(stream))
+    }
+
+    /// Whether a stream may stay open, whatever became of the ticket that opened it.
+    pub(crate) async fn check_stream(
+        &self,
+        store: &CloudStore,
+        input: StreamCheck,
+    ) -> Result<bool, ApiError> {
+        let Some(session) = self.lock()?.streams.ask(&input).cloned() else {
             return Ok(false);
         };
         let active = store.transact(move |tx| session.authorized(tx)).await?;
-        // A sign-out can release this ticket while the database check is in flight.
-        Ok(active && self.lock()?.get(&input.ticket).is_some_and(Session::live))
+        let mut held = self.lock()?;
+        if !active {
+            held.streams.end(&input.stream);
+        }
+        // A sign-out can end the stream while the database check is in flight.
+        Ok(held.streams.contains(&input.stream))
     }
 }

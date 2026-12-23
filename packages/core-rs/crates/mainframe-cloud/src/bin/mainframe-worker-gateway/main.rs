@@ -66,18 +66,19 @@ async fn admit(checker: Arc<Checker>, request: Request) -> Response {
     let Some(ticket) = ticket else {
         return fail(StatusCode::UNAUTHORIZED, "Unauthorized");
     };
-    match checker.check(&ticket).await {
-        Ok(()) => checker.enroll(&ticket),
+    let proof = match checker.admit(&ticket).await {
+        Ok(proof) => proof,
         Err(Denied::Inactive) => return fail(StatusCode::UNAUTHORIZED, "Unauthorized"),
         Err(Denied::Unavailable) => {
             return fail(StatusCode::SERVICE_UNAVAILABLE, "Access check unavailable");
         }
-    }
+    };
+    checker.enroll(ticket);
     let target = match query {
         Some(query) => format!("{}?{query}", request.uri().path()),
         None => request.uri().path().to_owned(),
     };
-    let guard = Guard::new(Arc::clone(&checker), ticket);
+    let guard = Guard::new(Arc::clone(&checker), proof);
     let config = checker.config();
     match kind {
         Kind::Socket => upgrade::forward(request, config, target, guard).await,

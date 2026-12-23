@@ -344,11 +344,26 @@ A member can add a single line of up to 500 characters at `POST /v1/projects/{id
 
 [Connect a project worker](WORKERS.md) covers the route inventory, isolation, daemon settings and acceptance checks.
 
-A grant belongs to one membership on one worker. Cloud issues a short-lived access ticket for an isolated workspace. The gateway checks it at admission and every 15 seconds during a long connection. Losing access disconnects the client and invalidates affected branch shares. A running turn continues. A queued prompt needs a current grant from the same epoch. Restoring a grant never revives old tickets or shares.
+A grant belongs to one membership on one worker. Cloud issues a short-lived access ticket for an isolated workspace. The gateway checks it at admission. It then asks every 15 seconds whether the [open connection](#open-connections) may stay. Losing access disconnects the client and invalidates affected branch shares. A running turn continues. A queued prompt needs a current grant from the same epoch. Restoring a grant never revives old tickets or shares.
 
 A shared bot runs in a separate environment with a copy of the template revision the owner reviewed. Every read or send checks a bot ticket against the current membership and worker grant. The public ingress for the dedicated worker must expose only the shared bot routes. A bot ticket never grants access to the private daemon. Keep transcripts on the worker. Use the membership ID to distinguish who can control a turn from who can follow it.
 
 A direct mention sends the selected question to a separate consult. Show the audience before Send. Do not send private memory, attachments, earlier messages or a private draft to a shared specialist. A member can also open their own continuing conversation with that specialist.
+
+### Open connections
+
+A connection outlives the ticket that opened it for as long as the access behind it lasts. New requests always need a live ticket.
+
+1. `POST /v1/worker-access/check` with a live ticket returns `{active:true, stream}`. The gateway keeps `stream` and never shows it to the client.
+2. While the connection is open, the gateway sends `POST /v1/worker-access/stream` with `{stream, projectId, workerId, workspaceId}` every 15 seconds. The answer is `{active}`. A stream name never admits a new request.
+3. A client renews with `POST …/workers/{id}/access` and `{renews: <old ticket>}`, then releases the old ticket with `{ticket, renewed: true}`. The new ticket continues the same stream. Only the sign-in that opened a stream can continue it.
+4. Releasing a ticket without `renewed` means the person left the worker, signed out or switched accounts. It ends the stream and every ticket that continues it.
+
+A stream also ends when the grant is revoked, the worker is retired, the member leaves or is removed, the project is deleted or the account session ends. Restoring the grant doesn’t bring it back. If Cloud doesn’t answer a check, the gateway closes the connection.
+
+Streams stay in memory with the tickets, so a Cloud restart ends them. Cloud forgets a stream nobody asked about for 60 seconds. An open stream without a ticket counts as one in the [ticket limits](#resource-limits).
+
+**Update Cloud before the desktop app.** An older Cloud refuses `renews`, and the app then leaves the worker when its ticket is due for renewal. A newer gateway with an older Cloud keeps checking the ticket, as before. Shared bots hold no connections open. Each of their requests checks its own ticket.
 
 ## Live branch sharing
 

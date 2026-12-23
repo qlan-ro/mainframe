@@ -140,6 +140,8 @@ interface LspClientEntry {
   ready: boolean;
   /** URIs this client has already sent didOpen for (per-client, not global). */
   openedUris: Set<string>;
+  closed: Promise<void>;
+  markClosed: () => void;
 }
 
 function makeKey(projectId: string, language: string): string {
@@ -200,6 +202,11 @@ export class LspClientManager implements LspProviders {
 
   hasClient(projectId: string, language: string): boolean {
     return this.clients.has(makeKey(projectId, language));
+  }
+
+  /** Settles once the connected client is gone; `undefined` while there is none. */
+  whenClosed(projectId: string, language: string): Promise<void> | undefined {
+    return this.clients.get(makeKey(projectId, language))?.closed;
   }
 
   async ensureClient(projectId: string, language: string, projectPath: string, chatId?: string): Promise<void> {
@@ -274,6 +281,8 @@ export class LspClientManager implements LspProviders {
 
     // Build the entry WITHOUT registering it in `this.clients` yet.
     // The entry is registered only after initialize+initialized succeeds (#13a).
+    let markClosed = () => {};
+    const closed = new Promise<void>((resolve) => (markClosed = resolve));
     const entry: LspClientEntry = {
       ws,
       resolvedBase,
@@ -282,13 +291,15 @@ export class LspClientManager implements LspProviders {
       pending: new Map(),
       ready: false,
       openedUris: new Set(),
+      closed,
+      markClosed,
     };
 
     // Attach message/close/error handlers now so we don't miss server→client
     // requests that arrive during initialization.
     ws.onmessage = (ev) => this.handleMessage(entry, ev);
-    ws.onclose = () => this.removeEntry(key);
-    ws.onerror = () => this.removeEntry(key);
+    ws.onclose = () => this.dropEntry(key, entry);
+    ws.onerror = () => this.dropEntry(key, entry);
 
     const workspaceFolders = await discoverWorkspaceFolders(projectId, resolvedBase, chatId);
 
@@ -611,8 +622,12 @@ export class LspClientManager implements LspProviders {
 
   private removeEntry(key: string): void {
     const entry = this.clients.get(key);
-    if (!entry) return;
-    this.clients.delete(key);
+    if (entry) this.dropEntry(key, entry);
+  }
+
+  private dropEntry(key: string, entry: LspClientEntry): void {
+    // A late event of an old socket must not take down the client that replaced it.
+    if (this.clients.get(key) === entry) this.clients.delete(key);
 
     // Reject all in-flight requests so callers don't hang forever.
     for (const [id, handler] of entry.pending) {
@@ -623,6 +638,7 @@ export class LspClientManager implements LspProviders {
     // The entry's openedUris set is discarded with the entry — no shared
     // global state to prune (each client tracks only its own opened docs).
     entry.openedUris.clear();
+    entry.markClosed();
 
     try {
       if (entry.ws.readyState === WebSocket.OPEN) entry.ws.close();
