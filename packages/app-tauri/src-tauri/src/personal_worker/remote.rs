@@ -1,10 +1,12 @@
 //! The fixed worker script sent on ssh stdin, and the one-line replies it
 //! prints: `ok ...` or `fail <reason>`.
 
+use serde::Serialize;
+
 use super::error::WorkerError;
 use super::release::Arch;
 
-pub const SCRIPT: &str = include_str!("remote.sh");
+pub const SCRIPT: &str = concat!(include_str!("supervise.sh"), include_str!("remote.sh"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Prepared {
@@ -12,11 +14,34 @@ pub struct Prepared {
     pub installed: bool,
 }
 
+/// What happens to the worker when its server restarts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AfterReboot {
+    Automatic,
+    /// An administrator has to run `loginctl enable-linger` for this login.
+    NeedsLinger,
+    /// The server has no systemd user services this login can use.
+    Unsupported,
+}
+
+impl AfterReboot {
+    fn parse(value: &str) -> Result<Self, WorkerError> {
+        match value {
+            "automatic" => Ok(Self::Automatic),
+            "needs-linger" => Ok(Self::NeedsLinger),
+            "unsupported" => Ok(Self::Unsupported),
+            _ => Err(unexpected()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Running {
     pub pid: u32,
     pub port: u16,
     pub release: String,
+    pub after_reboot: AfterReboot,
 }
 
 /// A project worker's daemon and gateway, both listening.
@@ -24,6 +49,7 @@ pub struct Running {
 pub struct WorkspaceRunning {
     pub port: u16,
     pub gateway_port: u16,
+    pub after_reboot: AfterReboot,
 }
 
 /// The reason in a `fail` reply, when the script reported one.
@@ -87,21 +113,32 @@ pub fn parse_installed(stdout: &str, version: &str) -> Result<(), WorkerError> {
 
 pub fn parse_running(stdout: &str, version: &str) -> Result<Running, WorkerError> {
     match ok_fields(stdout, version)?.as_slice() {
-        [state, pid, port, release] if state == "running" || state == "started" => Ok(Running {
-            pid: pid.parse().map_err(|_| unexpected())?,
-            port: port.parse().map_err(|_| unexpected())?,
-            release: release.clone(),
-        }),
+        [state, pid, port, release, after] if state == "running" || state == "started" => {
+            Ok(Running {
+                pid: pid.parse().map_err(|_| unexpected())?,
+                port: port.parse().map_err(|_| unexpected())?,
+                release: release.clone(),
+                after_reboot: AfterReboot::parse(after)?,
+            })
+        }
         _ => Err(unexpected()),
     }
 }
 
 pub fn parse_workspace(stdout: &str, version: &str) -> Result<WorkspaceRunning, WorkerError> {
     match ok_fields(stdout, version)?.as_slice() {
-        [state, port, gateway] if state == "workspace" => Ok(WorkspaceRunning {
+        [state, port, gateway, after] if state == "workspace" => Ok(WorkspaceRunning {
             port: port.parse().map_err(|_| unexpected())?,
             gateway_port: gateway.parse().map_err(|_| unexpected())?,
+            after_reboot: AfterReboot::parse(after)?,
         }),
+        _ => Err(unexpected()),
+    }
+}
+
+pub fn parse_stopped(stdout: &str, version: &str) -> Result<(), WorkerError> {
+    match ok_fields(stdout, version)?.as_slice() {
+        [state] if state == "stopped" => Ok(()),
         _ => Err(unexpected()),
     }
 }

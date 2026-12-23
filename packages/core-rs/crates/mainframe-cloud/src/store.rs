@@ -10,7 +10,7 @@ use crate::identity::VerifiedMember;
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 17] = [
+const STEPS: [&str; 18] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -33,6 +33,10 @@ const STEPS: [&str; 17] = [
     include_str!("relay/schema.sql"),
     include_str!("relay/proofs.sql"),
     include_str!("sessions_grace.sql"),
+    "CREATE TABLE workspace_queues (
+       workspace_id TEXT PRIMARY KEY REFERENCES worker_grants(workspace_id) ON DELETE CASCADE,
+       credential_hash BLOB NOT NULL
+     )",
 ];
 pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 

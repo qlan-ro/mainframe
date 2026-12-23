@@ -1,5 +1,6 @@
 mod config;
 mod http;
+mod queue;
 mod socket;
 
 use std::collections::HashSet;
@@ -12,6 +13,7 @@ use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use hyper_util::rt::TokioIo;
+use mainframe_runtime::auth::gateway_key::GatewayKey;
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -19,12 +21,15 @@ use tokio::net::TcpListener;
 use super::*;
 
 pub(super) const TICKET: &str = "ticket-james_01";
+pub(super) const DAEMON_KEY: &str =
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 #[derive(Default)]
 pub(super) struct Cloud {
     pub(super) active: HashSet<String>,
     pub(super) broken: bool,
     pub(super) checks: Vec<Value>,
+    pub(super) enrolled: Vec<Value>,
 }
 
 #[derive(Default)]
@@ -56,6 +61,13 @@ async fn check(State(cloud): State<Arc<Mutex<Cloud>>>, Json(body): Json<Value>) 
         .active
         .contains(body["ticket"].as_str().unwrap_or_default());
     Json(json!({ "data": { "active": active } })).into_response()
+}
+
+async fn enroll(State(cloud): State<Arc<Mutex<Cloud>>>, Json(body): Json<Value>) -> Response {
+    let mut cloud = cloud.lock().unwrap();
+    cloud.enrolled.push(body);
+    let credential = format!("credential-{}", cloud.enrolled.len());
+    Json(json!({ "data": { "credential": credential } })).into_response()
 }
 
 fn record(daemon: &Mutex<Daemon>, request: &Request) {
@@ -134,15 +146,26 @@ pub(super) fn config(cloud: &str, daemon_port: u16) -> Config {
         daemon_port,
         gateway_port: 1,
         recheck: Duration::from_millis(100),
+        enroll_url: format!("{cloud}/v1/workspace-queue/credential")
+            .parse()
+            .unwrap(),
+        enroll_retry: Duration::from_millis(50),
+        queue_credential: None,
+        daemon_key: GatewayKey::parse(DAEMON_KEY).unwrap(),
     }
 }
 
 pub(super) async fn harness() -> Harness {
+    harness_with(|_| {}).await
+}
+
+pub(super) async fn harness_with(change: impl FnOnce(&mut Config)) -> Harness {
     let cloud = Arc::new(Mutex::new(Cloud::default()));
     cloud.lock().unwrap().active.insert(TICKET.into());
     let cloud_address = serve(
         Router::new()
             .route("/v1/worker-access/check", post(check))
+            .route("/v1/workspace-queue/credential", post(enroll))
             .with_state(cloud.clone()),
     )
     .await;
@@ -156,7 +179,8 @@ pub(super) async fn harness() -> Harness {
             .with_state(daemon.clone()),
     )
     .await;
-    let config = config(&format!("http://{cloud_address}"), daemon_address.port());
+    let mut config = config(&format!("http://{cloud_address}"), daemon_address.port());
+    change(&mut config);
     let address = serve(app(Arc::new(Checker::new(config).unwrap()))).await;
     Harness {
         url: format!("http://{address}"),

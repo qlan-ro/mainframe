@@ -32,6 +32,12 @@ pub(crate) struct Check {
     workspace_id: String,
 }
 
+impl Check {
+    pub(crate) fn workspace(&self) -> &str {
+        &self.workspace_id
+    }
+}
+
 #[derive(Clone)]
 struct Session {
     user_id: String,

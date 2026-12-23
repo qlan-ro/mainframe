@@ -37,6 +37,7 @@ use crate::wiring::quota::register_quota_sources;
 use crate::wiring::reconcile::{spawn_reconcile, spawn_worktree_backfill};
 use crate::wiring::refresh::DaemonRefreshDeps;
 use crate::wiring::{builtin_plugins, e2e_mock, github_issues_port};
+use mainframe_runtime::auth::gateway_key::GatewayKey;
 use mainframe_runtime::config::{BootPaths, MainframeConfig};
 
 mod assemble;
@@ -62,6 +63,7 @@ pub struct Bootstrap {
     resolved_path: mainframe_runtime::ResolvedPath,
     auth_secret: Option<String>,
     strict_auth: bool,
+    gateway_key: Option<GatewayKey>,
     version: String,
 }
 
@@ -85,12 +87,18 @@ impl Bootstrap {
             resolved_path,
             auth_secret,
             strict_auth: false,
+            gateway_key: None,
             version,
         }
     }
 
     pub fn strict_auth(mut self, strict: bool) -> Self {
         self.strict_auth = strict;
+        self
+    }
+
+    pub fn gateway_key(mut self, key: Option<GatewayKey>) -> Self {
+        self.gateway_key = key;
         self
     }
 

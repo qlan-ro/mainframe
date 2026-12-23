@@ -1,5 +1,6 @@
 use super::error::WorkerError;
 use super::providers::Provider;
+use super::remote::AfterReboot;
 use super::service_fakes::VERSION;
 use super::service_harness::Harness;
 use super::site::Workspace;
@@ -59,6 +60,7 @@ async fn a_project_worker_installs_in_its_own_folder_and_starts_without_a_forwar
         )),
         "{start}"
     );
+    assert_eq!(started.after_reboot, AfterReboot::NeedsLinger);
     assert!(h.ports.world().masters.is_empty());
     let listed = h.service.list().unwrap();
     assert_eq!(listed[0].cloud_worker_id.as_deref(), Some("cloud-worker"));
@@ -84,6 +86,23 @@ async fn a_restarted_server_gets_its_workspace_back_from_what_was_saved() {
         world.gateway_port = None;
     }
     assert_eq!(h.service.start_workspace(ID, None).await, Ok(first));
+}
+
+#[tokio::test]
+async fn stopping_a_worker_ends_it_on_the_server_and_it_can_start_again() {
+    let h = Harness::new();
+    installed(&h).await;
+    let first = h.service.start_workspace(ID, Some(workspace())).await;
+    h.service.stop(ID).await.unwrap();
+    assert_eq!(remote(&h, 5), format!("/bin/sh -s -- project {ID} stop"));
+    assert_eq!(h.ports.world().running_port, None);
+    assert_eq!(h.service.start_workspace(ID, None).await, first);
+
+    let personal = h.setup("dev@box", None).await.unwrap().connection;
+    assert_eq!(personal.after_reboot, AfterReboot::Automatic);
+    h.service.stop(&personal.worker_id).await.unwrap();
+    let listed = h.service.list().unwrap();
+    assert!(listed.iter().all(|worker| worker.base_url.is_none()));
 }
 
 #[tokio::test]
