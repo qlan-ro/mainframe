@@ -33,7 +33,11 @@ const STEPS: [&str; 16] = [
     include_str!("relay/schema.sql"),
     include_str!("relay/proofs.sql"),
 ];
-const SCHEMA_VERSION: i64 = STEPS.len() as i64;
+/// Steps that name the version they reach. 17 and 18 belong to other branches, which append to
+/// `STEPS`. Renumber one here if its number is taken; the numbers only have to rise.
+const NUMBERED: [(i64, &str); 1] = [(19, include_str!("notices/schema.sql"))];
+const SCHEMA_VERSION: i64 = NUMBERED[NUMBERED.len() - 1].0;
+const _: () = assert!(NUMBERED[0].0 > STEPS.len() as i64);
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudStoreError {
@@ -118,8 +122,8 @@ fn migrate(conn: &mut Connection) -> Result<(), CloudStoreError> {
     }
     if version < SCHEMA_VERSION {
         let tx = conn.transaction()?;
-        for (from, step) in (0_i64..).zip(STEPS) {
-            if from >= version {
+        for (to, step) in (1_i64..).zip(STEPS).chain(NUMBERED) {
+            if to > version {
                 tx.execute_batch(step)?;
             }
         }

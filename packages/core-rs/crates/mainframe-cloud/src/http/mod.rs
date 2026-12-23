@@ -13,6 +13,7 @@ mod worker_access;
 mod worker_queue;
 pub use worker_queue::queue_router;
 mod workers;
+mod workspace;
 
 use axum::Router;
 use axum::routing::{delete, get, post};
@@ -51,7 +52,7 @@ fn routes() -> Router<CloudStore> {
             get(coordinator::read).put(coordinator::replace),
         )
         .route("/v1/me", get(membership::me))
-        .route("/v1/workspace", get(membership::workspace))
+        .route("/v1/workspace", get(workspace::workspace))
         .route(
             "/v1/projects",
             get(membership::list_projects).post(membership::create_project),

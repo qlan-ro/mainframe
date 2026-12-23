@@ -114,6 +114,23 @@ GET `/v1/workspace` reads the verified member’s projects and shared issues in 
 
 The desktop keeps its session in the system keychain, so a restart stays signed in, with or without a connection. A refresh replaces both tokens, so the desktop stores both and its windows share them. A Web Lock serializes refreshes across windows and a file lock across running copies of the app, and a window that waited uses the session the other one stored. If the keychain can’t be read, the desktop reports that and keeps what is saved. Only a 401 from the refresh ends a session. Sign-out aborts the account’s requests. No personal todo or session is sent to this endpoint.
 
+### What is new for a member
+
+The same request also answers "what did teammates share with me since X" for every joined project at once. Call `createCloudWorkspaceApi(transport).update({revision, since})` in client-core. It sends GET `/v1/workspace?revision=<revision>&since=<cursor>`. Both parameters are optional.
+
+```ts
+type Update = {revision:string, noticesCursor:number} & ({unchanged:true} | {projects:Project[], issues:Issue[], notices:Notice[]})
+type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, itemId:string,
+  from:{membershipId:string,name:string}, createdAt:string}
+```
+
+- **Polling.** Send the `revision` of the snapshot you hold. While nothing in it changed and you have read every notice, the answer is `unchanged` and Cloud reads no issues.
+- **Notices.** Send the last `noticesCursor` as `since` and store the new one for that account on the device. Without `since` there are no notices, so a new device starts with the current cursor and no backlog. Up to 100 arrive at once, oldest first. The next request continues from the returned cursor.
+- **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
+- **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. Getting access to a project worker creates no notice for sessions shared there earlier.
+
+Cloud schema 19 stores notices for 30 days.
+
 ## Instructions and knowledge
 
 Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions.
