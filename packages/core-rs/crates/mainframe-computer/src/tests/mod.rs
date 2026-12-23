@@ -5,19 +5,21 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use mainframe_types::computer::{ComputerMode, ComputerState};
+use mainframe_types::computer::{ComputerMode, ComputerState, StopReason};
 use mainframe_types::settings_kv::{MemorySettings, SettingsKv as _};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::fake::{AcceptAnyPeer, FakeHelper};
 use crate::peer::PeerCheck;
-use crate::protocol::{Action, AppTarget, Target, ToHelper};
+use crate::protocol::{Action, AppTarget, FromHelper, Target, ToHelper};
 use crate::{AppRequest, ComputerConfig, ComputerError, ComputerUse, Timing};
 
 mod actions;
 mod faults;
 mod grants;
+mod questions;
+mod wire;
 
 pub(super) const FAST: Timing = Timing {
     heartbeat: Duration::from_millis(50),
@@ -116,10 +118,20 @@ impl Rig {
         mode: ComputerMode,
         wait: Duration,
     ) -> Result<ComputerState, ComputerError> {
+        self.ask_for("com.apple.Notes", chat, mode, wait).await
+    }
+
+    pub(super) async fn ask_for(
+        &self,
+        app: &str,
+        chat: &str,
+        mode: ComputerMode,
+        wait: Duration,
+    ) -> Result<ComputerState, ComputerError> {
         let request = AppRequest {
             chat_id: chat.into(),
             chat_title: "Test the app".into(),
-            app: AppTarget::BundleId("com.apple.Notes".into()),
+            app: AppTarget::BundleId(app.into()),
             mode,
             process: self.process.clone(),
         };
@@ -137,6 +149,40 @@ impl Rig {
         let never = CancellationToken::new();
         let seen = soon(self.computer.observe(chat, &never)).await?;
         Ok(seen.observation.observation_id)
+    }
+
+    pub(super) fn grant_id(&self, chat: &str) -> String {
+        let session = self.computer.session_of(chat).unwrap();
+        session.grant().unwrap().grant_id
+    }
+
+    pub(super) async fn until_stopped(&self, chat: &str, reason: StopReason) {
+        self.until(chat, |s| *s == ComputerState::Stopped { reason })
+            .await;
+    }
+
+    pub(super) fn questions_received(&self) -> Vec<u64> {
+        let received = self.helper.received();
+        let ids = received.iter().filter_map(|message| match message {
+            ToHelper::RequestApp { id, .. } => Some(*id),
+            _ => None,
+        });
+        ids.collect()
+    }
+
+    /// Puts any JSON on the wire as one frame.
+    pub(super) fn send(&self, message: &serde_json::Value) {
+        let body = message.to_string();
+        let length = u32::try_from(body.len()).unwrap();
+        self.helper
+            .raw([&length.to_be_bytes(), body.as_bytes()].concat());
+    }
+
+    pub(super) fn person_takes_over(&self, chat: &str) {
+        self.helper.event(FromHelper::PersonTookOver {
+            chat_id: chat.into(),
+            grant_id: self.grant_id(chat),
+        });
     }
 
     pub(super) fn acts_received(&self) -> usize {

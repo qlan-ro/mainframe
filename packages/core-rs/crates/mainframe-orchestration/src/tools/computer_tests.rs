@@ -1,6 +1,9 @@
-use mainframe_computer::protocol::ToHelper;
+use mainframe_computer::fake::agreeable;
+use mainframe_computer::protocol::{AppAnswer, FromHelper, ToHelper};
+use mainframe_types::computer::StopReason;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use mainframe_types::settings::ExecutionMode;
+use mainframe_types::settings_kv::SettingsKv as _;
 
 use super::*;
 use crate::ports::BotKind;
@@ -15,7 +18,7 @@ fn refusal(reply: &Value) -> String {
 }
 
 #[tokio::test]
-async fn the_tools_exist_only_while_a_helper_is_connected() {
+async fn the_tools_are_listed_while_the_setting_is_on_also_without_a_helper() {
     let c = Computer::start().await;
     assert_eq!(c.computer_tools("chat").await, 5);
     let state = c.call("chat", "computer_status", json!({})).await;
@@ -26,13 +29,68 @@ async fn the_tools_exist_only_while_a_helper_is_connected() {
     assert!(!without.computer_offered("plain", None).await);
 
     c.helper.kill();
-    while c.computer.offered().await {
+    while c.computer.state_of("chat").await != ComputerState::HelperMissing {
         tokio::task::yield_now().await;
     }
-    assert_eq!(c.computer_tools("chat").await, 0);
+    assert_eq!(c.computer_tools("chat").await, 5);
     let args = json!({ "app": NOTES });
     let refused = refusal(&c.call("chat", "computer_request_app", args).await);
     assert!(refused.contains("helper isn't running"), "{refused}");
+    c.settings
+        .set("general", "computerUse.enabled", "false")
+        .await
+        .unwrap();
+    assert_eq!(c.computer_tools("chat").await, 0);
+}
+
+#[tokio::test]
+async fn side_and_temporary_chats_have_the_tools_and_automation_runs_do_not() {
+    let c = Computer::start().await;
+    for id in ["side", "temporary", "run"] {
+        let mut chat = c.port.add_chat(id);
+        chat.working = true;
+        chat.temporary = id != "run";
+        chat.automation = id == "run";
+        chat.parent_chat_id = (id == "side").then(|| "chat".into());
+        c.port.put(chat);
+    }
+    for id in ["side", "temporary"] {
+        assert_eq!(c.computer_tools(id).await, 5, "{id}");
+        let args = json!({ "app": NOTES });
+        let reply = c.call(id, "computer_request_app", args).await;
+        assert_eq!(reply["structuredContent"]["state"], "active", "{id}");
+        c.call(id, "computer_release", json!({})).await;
+    }
+    assert_eq!(c.computer_tools("run").await, 0);
+    let state = c.call("run", "computer_status", json!({})).await;
+    assert!(refusal(&state).contains("automation run"));
+    let state = c.svc.computer_state("run").await.unwrap();
+    assert_eq!(state, ComputerState::Off);
+}
+
+/// The CLI gave up on the call, so what the person says is for the next one.
+#[tokio::test]
+async fn an_answer_nobody_is_left_to_read_waits_for_the_next_call() {
+    let c = Computer::start().await;
+    let is_question = |m: &ToHelper| matches!(m, ToHelper::RequestApp { .. });
+    c.helper.script(move |message| match message {
+        ToHelper::RequestApp { .. } => None,
+        other => agreeable(other),
+    });
+    let args = json!({ "app": NOTES });
+    tokio::select! {
+        reply = c.call("chat", "computer_request_app", args.clone()) => panic!("{reply}"),
+        () = c.helper.wait_for(is_question) => {}
+    }
+    let answer = AppAnswer::Denied;
+    c.helper.event(FromHelper::Answer { id: 1, answer });
+    while c.computer.state_of("chat").await != ComputerState::Ready {
+        tokio::task::yield_now().await;
+    }
+    let refused = refusal(&c.call("chat", "computer_request_app", args).await);
+    assert!(refused.contains("The person said no"), "{refused}");
+    let received = c.helper.received();
+    assert_eq!(received.iter().filter(|m| is_question(m)).count(), 1);
 }
 
 /// A delegated child and a shared bot's conversation have neither the tools
@@ -125,6 +183,7 @@ async fn a_mode_without_approvals_and_plan_mode_are_refused_in_words() {
 #[tokio::test]
 async fn a_stop_and_a_turn_cancelled_in_the_provider_end_the_grant() {
     let c = Computer::start().await;
+    let reason = StopReason::Person;
     c.approve("seeOnly").await;
     c.svc
         .on_event(&DaemonEvent::ChatUpdated {
@@ -132,17 +191,30 @@ async fn a_stop_and_a_turn_cancelled_in_the_provider_end_the_grant() {
             reason: Some(ChatUpdatedReason::Interrupted),
         })
         .await;
-    assert_eq!(c.computer.state_of("chat").await, ComputerState::Stopped);
+    let state = c.computer.state_of("chat").await;
+    assert_eq!(state, ComputerState::Stopped { reason });
 
+    c.svc.person_spoke("chat");
     c.approve("seeOnly").await;
     let before = c.helper.received().len();
     c.svc.cascade_stop("chat", None).await;
-    let told = |m: &ToHelper| matches!(m, ToHelper::Release { chat_id } if chat_id == "chat");
+    let told = |m: &ToHelper| matches!(m, ToHelper::Release { chat_id, .. } if chat_id == "chat");
     let released = c.helper.wait_until(|all| all[before..].iter().any(told));
     tokio::time::timeout(Duration::from_secs(5), released)
         .await
         .unwrap();
-    assert_eq!(c.computer.state_of("chat").await, ComputerState::Stopped);
+    let state = c.computer.state_of("chat").await;
+    assert_eq!(state, ComputerState::Stopped { reason });
+
+    // Its turn ends, and another agent may start the next one.
+    c.port.update("chat", |chat| chat.working = false);
+    c.svc.settle_turn("chat").await;
+    c.port.update("chat", |chat| chat.working = true);
+    let args = json!({ "app": NOTES });
+    let refused = refusal(&c.call("chat", "computer_request_app", args).await);
+    assert!(refused.contains("pressed Stop"), "{refused}");
+    c.svc.person_spoke("chat");
+    c.approve("seeOnly").await;
 }
 
 #[test]

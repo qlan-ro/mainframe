@@ -19,6 +19,7 @@ pub(crate) struct Computer {
     pub port: FakePort,
     pub helper: FakeHelper,
     pub computer: Arc<ComputerUse>,
+    pub settings: Arc<MemorySettings>,
     _dir: tempfile::TempDir,
 }
 
@@ -35,11 +36,12 @@ impl Computer {
         let helper = FakeHelper::start(&socket).unwrap();
         let (changed, mut changes) = watch::channel(());
         let settings = MemorySettings::default().with("general", "computerUse.enabled", "true");
+        let settings = Arc::new(settings);
         let computer = ComputerUse::new(ComputerConfig {
             socket,
             daemon_version: "test".into(),
             supported: true,
-            settings: Arc::new(settings),
+            settings: settings.clone(),
             peer: Arc::new(AcceptAnyPeer),
             timing: Timing {
                 retry: Duration::from_millis(20),
@@ -57,6 +59,7 @@ impl Computer {
             port,
             helper,
             computer,
+            settings,
             _dir: dir,
         }
     }

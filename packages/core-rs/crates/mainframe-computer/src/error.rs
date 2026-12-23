@@ -7,10 +7,27 @@ pub enum ComputerError {
     Off,
     #[error("Mainframe's Computer Use helper isn't running on this Mac.")]
     HelperMissing,
+    #[error("Mainframe and its Computer Use helper have different versions. Restart Mainframe.")]
+    HelperIncompatible,
     #[error("The person said no. Don't ask again unless they tell you to.")]
     Denied,
     #[error("Nobody answered the approval in time.")]
     Expired,
+    #[error("The approval ended without an answer. The person didn't say no.")]
+    NotAnswered,
+    #[error("The person pressed Stop. You can ask for an app again after their next message.")]
+    StoppedByPerson,
+    #[error("No such app on this Mac.")]
+    NotFound,
+    #[error("The app was approved, but it didn't start or quit again.")]
+    NotRunning,
+    #[error(
+        "Computer Use never works with this app. That goes for Mainframe, terminals, code \
+         editors, browsers, password managers, Finder and System Settings."
+    )]
+    Blocked,
+    #[error("Somebody said no a moment ago. Wait, and ask again only if the person tells you to.")]
+    CoolingDown,
     #[error("Another chat is using Computer Use. Only one chat can use it at a time.")]
     OtherChat,
     #[error("This chat has no approved app. Ask for one with computer_request_app.")]
@@ -19,12 +36,16 @@ pub enum ComputerError {
     SeeOnly,
     #[error("Another computer call of this chat is still running.")]
     Busy,
+    #[error("The person is using the app. Wait a few seconds, then look again.")]
+    PersonTookOver,
     #[error("Look first with computer_observe: actions refer to its latest answer.")]
     StaleObservation,
     #[error("The latest observation has no such element.")]
     UnknownElement,
     #[error("The point is outside the app's window.")]
     OutsideWindow,
+    #[error("Shortcuts for copy, paste, files and quitting aren't allowed.")]
+    ShortcutNotAllowed,
     #[error("Send 1 to {MAX_ACTIONS} actions of the documented shapes.")]
     InvalidActions,
     #[error("Cancelled.")]

@@ -3,7 +3,14 @@
 use std::fmt;
 
 use mainframe_types::computer::{ComputerApp, ComputerMode, ComputerPermission};
-use serde::{Deserialize, Serialize};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer, Serialize};
+
+mod window;
+
+pub use window::{
+    Action, Element, Modifier, Observation, Outcome, OutcomeStatus, Reason, Target, WindowImage,
+};
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
@@ -39,7 +46,6 @@ pub enum ToHelper {
     Hello {
         protocol: u32,
         daemon_version: String,
-        heartbeat_ms: u64,
     },
     /// Names the chat whose process is alive and may hold the grant.
     Ping {
@@ -67,14 +73,20 @@ pub enum ToHelper {
         observation_id: String,
         actions: Vec<Action>,
     },
-    /// Stop whatever runs or waits for this chat. Keeps its grant.
+    /// Stop request `request_id`. When it asked for an app and was approved
+    /// meanwhile, that grant ends too.
     Cancel {
         chat_id: String,
+        request_id: u64,
     },
-    /// End this chat's grant or its open question.
+    /// End this grant.
     Release {
         chat_id: String,
+        grant_id: String,
     },
+    /// From a newer daemon.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,9 +96,12 @@ pub enum ToHelper {
     rename_all_fields = "camelCase"
 )]
 pub enum FromHelper {
+    /// Only `protocol` is sure to be there in another version's greeting.
     Hello {
         protocol: u32,
+        #[serde(default)]
         helper_version: String,
+        #[serde(default)]
         missing_permissions: Vec<ComputerPermission>,
     },
     Ping,
@@ -106,21 +121,24 @@ pub enum FromHelper {
         id: u64,
         outcomes: Vec<Outcome>,
     },
-    /// An `observe` that gave nothing.
+    /// A request the helper can't serve. Nothing was done for it.
     Failed {
         id: u64,
         reason: Reason,
     },
     Stopped {
         chat_id: String,
+        grant_id: String,
     },
     TargetChanged {
         chat_id: String,
+        grant_id: String,
         change: TargetChange,
     },
     ScreenLocked,
     PersonTookOver {
         chat_id: String,
+        grant_id: String,
     },
     PermissionsChanged {
         missing_permissions: Vec<ComputerPermission>,
@@ -158,16 +176,36 @@ pub enum AppTarget {
     rename_all_fields = "camelCase"
 )]
 pub enum AppAnswer {
-    Granted {
+    Approved {
         grant_id: String,
         app: ComputerApp,
-        mode: ComputerMode,
+        /// `None` for a mode this version doesn't know.
+        #[serde(deserialize_with = "known")]
+        mode: Option<ComputerMode>,
     },
+    /// The person said no. Nothing else here means that.
     Denied,
+    /// Nobody answered the panel.
     Expired,
+    NotFound,
+    /// Approved, but the app didn't start or quit again.
+    NotRunning,
+    Blocked,
+    /// Another chat has a question or a grant.
+    Busy,
+    /// Somebody said no a moment ago, to whichever chat.
+    CoolingDown,
     PermissionMissing {
         missing_permissions: Vec<ComputerPermission>,
     },
+    #[serde(other)]
+    Unknown,
+}
+
+/// A value of `T`, or `None` for one a newer helper added.
+fn known<'de, D: Deserializer<'de>, T: DeserializeOwned>(from: D) -> Result<Option<T>, D::Error> {
+    let value = serde_json::Value::deserialize(from)?;
+    Ok(serde_json::from_value(value).ok())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,124 +213,6 @@ pub enum AppAnswer {
 pub enum TargetChange {
     Quit,
     Replaced,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Observation {
-    pub observation_id: String,
-    pub image: WindowImage,
-    pub elements: Vec<Element>,
-    /// The window has more elements than the list.
-    #[serde(default)]
-    pub truncated: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WindowImage {
-    pub mime_type: String,
-    pub width: u32,
-    pub height: u32,
-    /// Base64.
-    pub data: Private,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Element {
-    pub id: String,
-    pub role: String,
-    pub label: Private,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value: Option<Private>,
-    /// x, y, width, height in the image's pixels.
-    pub frame: [i32; 4],
-    #[serde(default = "enabled")]
-    pub enabled: bool,
-}
-
-const fn enabled() -> bool {
-    true
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase",
-    deny_unknown_fields
-)]
-pub enum Action {
-    Press {
-        target: Target,
-    },
-    SetText {
-        element: String,
-        text: Private,
-    },
-    Key {
-        key: Private,
-        #[serde(default)]
-        modifiers: Vec<Modifier>,
-    },
-    Scroll {
-        target: Target,
-        #[serde(default)]
-        dx: i32,
-        #[serde(default)]
-        dy: i32,
-    },
-}
-
-/// Where an action goes. A point is in the pixels of the latest image.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub enum Target {
-    Element(String),
-    Point { x: u32, y: u32 },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Modifier {
-    Command,
-    Shift,
-    Option,
-    Control,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Outcome {
-    pub status: OutcomeStatus,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reason: Option<Reason>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum OutcomeStatus {
-    Done,
-    Refused,
-    Cancelled,
-    /// It may or may not have happened. Never retried automatically.
-    Unknown,
-}
-
-/// Codes instead of sentences, so no text from the screen can travel as one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Reason {
-    ElementGone,
-    OutsideWindow,
-    SecureField,
-    NotAllowed,
-    NoGrant,
-    NoWindow,
-    PersonTookOver,
-    TimedOut,
-    Disconnected,
     #[serde(other)]
-    Other,
+    Unknown,
 }

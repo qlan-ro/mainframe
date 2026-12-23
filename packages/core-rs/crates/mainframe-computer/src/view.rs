@@ -9,8 +9,8 @@ use mainframe_types::computer::ComputerApp;
 use crate::error::ComputerError;
 use crate::protocol::{
     Action, Element, MAX_ACTIONS, MAX_ELEMENT_TEXT_CHARS, MAX_ELEMENTS, MAX_ID_CHARS,
-    MAX_IMAGE_BASE64_BYTES, MAX_IMAGE_EDGE, MAX_SCROLL, MAX_TEXT_CHARS, Observation, Outcome,
-    Private, Target, WindowImage,
+    MAX_IMAGE_BASE64_BYTES, MAX_IMAGE_EDGE, MAX_SCROLL, MAX_TEXT_CHARS, Modifier, Observation,
+    Outcome, Private, Target, WindowImage,
 };
 
 /// One answer to [`crate::ComputerUse::observe`].
@@ -73,7 +73,12 @@ impl Look {
                 self.check_element(element)?;
                 text.0.chars().count() <= MAX_TEXT_CHARS
             }
-            Action::Key { key, modifiers } => is_key(&key.0) && modifiers.len() <= 4,
+            Action::Key { key, modifiers } => {
+                if is_refused_shortcut(&key.0, modifiers) {
+                    return Err(ComputerError::ShortcutNotAllowed);
+                }
+                is_key(&key.0) && modifiers.len() <= 4
+            }
             Action::Scroll { target, dx, dy } => {
                 self.check_target(target)?;
                 (*dx, *dy) != (0, 0)
@@ -121,6 +126,14 @@ pub const NAMED_KEYS: [&str; 15] = [
 /// A named key, or one printable ASCII character.
 fn is_key(key: &str) -> bool {
     NAMED_KEYS.contains(&key) || (key.len() == 1 && key.bytes().all(|b| b.is_ascii_graphic()))
+}
+
+/// Command with these reaches past the app: the clipboard, a file dialog, the
+/// other apps, or the app's end. The helper refuses them too.
+fn is_refused_shortcut(key: &str, modifiers: &[Modifier]) -> bool {
+    let key = key.to_ascii_lowercase();
+    modifiers.contains(&Modifier::Command)
+        && ["c", "x", "v", "o", "s", "p", "q", "tab", "space"].contains(&key.as_str())
 }
 
 /// Whether the helper kept the protocol's limits.

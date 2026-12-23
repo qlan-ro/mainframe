@@ -24,29 +24,20 @@ impl ComputerUse {
         let (session, grant) = self.granted(chat_id).await?;
         let running = session.begin()?;
         *session.look.lock_recover() = None;
-        let ask = session
-            .link
-            .ask(self.timing().observe, |id| ToHelper::Observe {
-                id,
-                chat_id: chat_id.to_owned(),
-                grant_id: grant.grant_id.clone(),
-            });
-        let observation = match running.guard(cancel, ask).await {
+        let request = ToHelper::Observe {
+            id: running.request_id(),
+            chat_id: chat_id.to_owned(),
+            grant_id: grant.grant_id,
+        };
+        let observation = match running.ask(cancel, self.timing().observe, request).await {
             Ok(FromHelper::Observed { observation, .. }) => observation,
-            Ok(_) => return Err(ComputerError::NotObserved),
-            Err(end) => {
-                cancel_in_helper(&session);
-                return Err(match end {
-                    NoReply::Cancelled => ComputerError::Cancelled,
-                    NoReply::Lost | NoReply::TimedOut => ComputerError::NotObserved,
-                });
-            }
+            other => return Err(not_observed(&other)),
         };
         if !is_valid(&observation) {
             tracing::warn!(chat_id, "the computer helper broke the observation limits");
             return Err(ComputerError::NotObserved);
         }
-        *session.look.lock_recover() = Some(Look::of(&observation));
+        running.keep(Look::of(&observation))?;
         Ok(Seen {
             row: rows::looked(&grant.app.name),
             app: grant.app,
@@ -69,22 +60,20 @@ impl ComputerUse {
         }
         let running = session.begin()?;
         let look = take_look(&session, observation_id, &actions)?;
-        let limit = self.timing().batch(actions.len());
-        let ask = session.link.ask(limit, |id| ToHelper::Act {
-            id,
+        let request = ToHelper::Act {
+            id: running.request_id(),
             chat_id: chat_id.to_owned(),
-            grant_id: grant.grant_id.clone(),
+            grant_id: grant.grant_id,
             observation_id: observation_id.to_owned(),
             actions: actions.clone(),
-        });
-        let reply = running.guard(cancel, ask).await;
-        if reply.is_err() {
-            cancel_in_helper(&session);
-        }
-        let outcomes = outcomes(reply, actions.len());
+        };
+        let limit = self.timing().batch(actions.len());
+        let outcomes = outcomes(running.ask(cancel, limit, request).await, actions.len());
         let row = rows::acted(&grant.app.name, &look, &actions, &outcomes);
-        if outcomes.iter().all(|o| o.status == OutcomeStatus::Done) {
-            *session.look.lock_recover() = Some(look);
+        if outcomes.iter().all(|o| o.status == OutcomeStatus::Done)
+            && let Err(ended) = running.keep(look)
+        {
+            tracing::debug!(chat_id, %ended, "the observation no longer serves");
         }
         Ok(Acted { row, outcomes })
     }
@@ -113,30 +102,33 @@ fn take_look(
     latest.take().ok_or(ComputerError::StaleObservation)
 }
 
-fn cancel_in_helper(session: &Session) {
-    session.link.send(ToHelper::Cancel {
-        chat_id: session.chat_id.clone(),
-    });
+fn not_observed(reply: &Result<FromHelper, NoReply>) -> ComputerError {
+    match reply {
+        Ok(FromHelper::Failed { reason, .. }) | Err(NoReply::Unseen(reason)) => match reason {
+            Reason::PersonTookOver => ComputerError::PersonTookOver,
+            Reason::NoGrant => ComputerError::NoGrant,
+            Reason::Interrupted => ComputerError::Cancelled,
+            _ => ComputerError::NotObserved,
+        },
+        Err(NoReply::NotSent) => ComputerError::Cancelled,
+        Ok(_) => ComputerError::NotObserved,
+    }
 }
 
-/// One outcome per action. What the helper didn't report is unknown.
+/// One outcome per action. Once sent, what the helper didn't report is unknown.
 fn outcomes(reply: Result<FromHelper, NoReply>, count: usize) -> Vec<Outcome> {
-    let unknown = |reason| Outcome {
-        status: OutcomeStatus::Unknown,
-        reason: Some(reason),
-    };
+    let outcome = |status, reason| Outcome { status, reason };
+    let unknown = |reason| outcome(OutcomeStatus::Unknown, Some(reason));
+    let cancelled = outcome(OutcomeStatus::Cancelled, None);
     let (mut outcomes, rest) = match reply {
         Ok(FromHelper::Acted { outcomes, .. }) => (outcomes, unknown(Reason::Other)),
-        Ok(_) => (Vec::new(), unknown(Reason::Other)),
-        Err(NoReply::Lost) => (Vec::new(), unknown(Reason::Disconnected)),
-        Err(NoReply::TimedOut) => (Vec::new(), unknown(Reason::TimedOut)),
-        Err(NoReply::Cancelled) => {
-            let cancelled = Outcome {
-                status: OutcomeStatus::Cancelled,
-                reason: None,
-            };
-            (Vec::new(), cancelled)
+        Ok(FromHelper::Failed { reason, .. }) => {
+            let refused = outcome(OutcomeStatus::Refused, Some(reason));
+            (vec![refused], cancelled)
         }
+        Ok(_) => (Vec::new(), unknown(Reason::Other)),
+        Err(NoReply::NotSent) => (Vec::new(), cancelled),
+        Err(NoReply::Unseen(reason)) => (Vec::new(), unknown(reason)),
     };
     outcomes.resize(count, rest);
     outcomes

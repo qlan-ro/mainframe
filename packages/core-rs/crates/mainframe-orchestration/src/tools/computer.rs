@@ -24,9 +24,9 @@ pub(super) fn status_definition() -> ToolDef {
     ToolDef {
         title: "Computer Use status",
         description: "Where Computer Use stands for this chat: off, helperMissing, \
-            permissionMissing, ready, waitingForApproval, active (with the app and mode), \
-            stopped or disconnected. After stopped or disconnected, ask the user before you \
-            request the app again.",
+            helperIncompatible, permissionMissing, ready, waitingForApproval, active (with the \
+            app and mode), stopped (with the reason) or disconnected. After stopped or \
+            disconnected, ask the user before you request the app again.",
         input_schema: object_schema(json!({}), &[]),
         read_only: true,
         destructive: false,
@@ -41,7 +41,8 @@ pub(super) fn request_definition() -> ToolDef {
             example the app this project builds, to test it. The user answers in a macOS panel. \
             Only one app at a time: asking again gives back the one you have. Waits under a \
             minute; on waitingForApproval call again with the same arguments, or end your turn. \
-            If the user says no, don't ask again.",
+            If the user says no, don't ask again. Never possible: Mainframe, terminals, code \
+            editors, browsers, password managers, Finder and System Settings.",
         input_schema: object_schema(
             json!({
                 "app": {
@@ -152,7 +153,13 @@ pub(super) async fn run_request(
         process: ctx.caller.cancel.clone(),
     };
     let wait = Duration::from_millis(MAX_SINGLE_WAIT_MS);
-    reply(&computer.request_app(request, wait, &ctx.cancel).await?)
+    let answer = tokio::select! {
+        biased;
+        answer = computer.request_app(request, wait, &ctx.cancel) => answer?,
+        // The question stays open, and the next call hears the answer.
+        () = ctx.abandoned.cancelled() => return Err(CallCtx::wait_cancelled()),
+    };
+    reply(&answer)
 }
 
 pub(super) async fn run_release(

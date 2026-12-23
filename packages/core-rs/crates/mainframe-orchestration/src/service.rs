@@ -126,6 +126,11 @@ impl OrchestrationService {
         self.credentials.revoke_chat(chat_id);
     }
 
+    /// The process of `session_id` ended.
+    pub fn revoke_session(&self, session_id: &str) {
+        self.credentials.revoke_by_session_id(session_id);
+    }
+
     pub async fn reserve_idle_close(&self, chat_id: &str) -> Option<Box<dyn Send>> {
         match self.reserve_idle_tree(chat_id).await {
             Ok(guard) => guard.map(|guard| Box::new(guard) as Box<dyn Send>),

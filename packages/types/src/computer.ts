@@ -6,7 +6,11 @@
  * `POST /api/chats/:chatId/computer/stop` ends it. No route approves anything.
  */
 export type ComputerMode = 'seeOnly' | 'seeAndControl';
-export type ComputerPermission = 'screenRecording' | 'accessibility';
+/** `unknown` is one a newer helper needs. */
+export type ComputerPermission = 'screenRecording' | 'accessibility' | 'unknown';
+
+/** After `person`, the chat can't ask again before the person writes to it. */
+export type ComputerStopReason = 'person' | 'appQuit' | 'appReplaced' | 'screenLocked' | 'processEnded';
 
 export interface ComputerApp {
   name: string;
@@ -17,13 +21,14 @@ export type ComputerState =
   /** Switched off, or this chat or computer can't have it. */
   | { state: 'off' }
   | { state: 'helperMissing' }
+  /** The helper speaks another version of the protocol. */
+  | { state: 'helperIncompatible' }
   | { state: 'permissionMissing'; missing: ComputerPermission[] }
   /** The helper is connected and this chat has no app. */
   | { state: 'ready' }
   | { state: 'waitingForApproval' }
   | { state: 'active'; app: ComputerApp; mode: ComputerMode }
-  /** Ended by a Stop, the person, the screen lock or the app going away. */
-  | { state: 'stopped' }
+  | { state: 'stopped'; reason: ComputerStopReason }
   /** The helper went away while this chat was using it. */
   | { state: 'disconnected' };
 

@@ -21,17 +21,6 @@ async fn an_oversized_or_malformed_frame_ends_the_connection_and_the_grant() {
 }
 
 #[tokio::test]
-async fn a_message_from_a_newer_helper_is_ignored() {
-    let rig = Rig::start().await;
-    rig.grant("chat", ComputerMode::SeeOnly).await;
-    let body = br#"{"type":"somethingNew","x":1}"#;
-    let mut frame = u32::try_from(body.len()).unwrap().to_be_bytes().to_vec();
-    frame.extend(body);
-    rig.helper.raw(frame);
-    rig.look("chat").await.unwrap();
-}
-
-#[tokio::test]
 async fn a_silent_helper_counts_as_gone() {
     let rig = Rig::start().await;
     rig.grant("chat", ComputerMode::SeeOnly).await;
@@ -55,20 +44,20 @@ async fn an_unanswered_question_expires_and_an_unanswered_look_fails() {
     // The helper takes its panel down.
     soon(
         rig.helper
-            .wait_for(|m| matches!(m, ToHelper::Release { .. })),
+            .wait_for(|m| matches!(m, ToHelper::Cancel { request_id: 1, .. })),
     )
     .await;
 
     // A late yes is no grant.
     rig.helper.event(FromHelper::Answer {
         id: 1,
-        answer: crate::protocol::AppAnswer::Granted {
+        answer: crate::protocol::AppAnswer::Approved {
             grant_id: "late".into(),
             app: mainframe_types::computer::ComputerApp {
                 name: "Notes".into(),
                 bundle_id: "com.apple.Notes".into(),
             },
-            mode: ComputerMode::SeeAndControl,
+            mode: Some(ComputerMode::SeeAndControl),
         },
     });
     assert_eq!(rig.look("chat").await, Err(ComputerError::NoGrant));

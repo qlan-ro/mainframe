@@ -47,17 +47,22 @@ impl OrchestrationService {
     pub async fn on_event(&self, event: &DaemonEvent) {
         match event {
             DaemonEvent::ProcessStopped { process_id } if !process_id.is_empty() => {
-                self.credentials().revoke_by_session_id(process_id);
+                self.revoke_session(process_id);
             }
             // Offload already revoked before broadcast. A resumed chat may have a new session.
-            DaemonEvent::ChatEnded { chat_id } => self.revoke(chat_id),
+            DaemonEvent::ChatEnded { chat_id } => {
+                self.revoke(chat_id);
+                if let Some(computer) = self.computer() {
+                    computer.forget(chat_id);
+                }
+            }
             // A turn cancelled in the provider itself, without our Stop.
             DaemonEvent::ChatUpdated {
                 chat,
                 reason: Some(ChatUpdatedReason::Interrupted),
             } => {
                 if let Some(computer) = self.computer() {
-                    computer.stop(&chat.id);
+                    computer.interrupted(&chat.id);
                 }
             }
             // Our own announcements; reacting would only re-read the same task.

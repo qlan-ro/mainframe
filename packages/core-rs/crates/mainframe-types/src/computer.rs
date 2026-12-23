@@ -32,6 +32,22 @@ pub struct ComputerApp {
 pub enum ComputerPermission {
     ScreenRecording,
     Accessibility,
+    /// One a newer helper needs.
+    #[serde(other)]
+    Unknown,
+}
+
+/// Why a chat no longer has its app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StopReason {
+    /// The person's Stop. The chat can't ask again before they write to it.
+    Person,
+    AppQuit,
+    AppReplaced,
+    ScreenLocked,
+    /// The chat's own process ended.
+    ProcessEnded,
 }
 
 /// Where Computer Use stands for one chat.
@@ -45,6 +61,8 @@ pub enum ComputerState {
     /// Switched off, or this chat or computer can't have it.
     Off,
     HelperMissing,
+    /// The helper speaks another version of the protocol.
+    HelperIncompatible,
     PermissionMissing {
         missing: Vec<ComputerPermission>,
     },
@@ -55,8 +73,9 @@ pub enum ComputerState {
         app: ComputerApp,
         mode: ComputerMode,
     },
-    /// Ended by a Stop, the person, the screen lock or the app going away.
-    Stopped,
+    Stopped {
+        reason: StopReason,
+    },
     /// The helper went away while this chat was using it.
     Disconnected,
 }
@@ -99,6 +118,20 @@ pub fn strip_private_input(name: &str, input: &mut HashMap<String, Value>) {
     if let Some(count) = count {
         input.insert("actionCount".into(), json!(count));
     }
+}
+
+/// A waiting call's input as JSON for anyone but the person who is asked:
+/// another agent or an external client.
+#[must_use]
+pub fn input_for_others(name: &str, input: &HashMap<String, Value>) -> String {
+    let mut stripped;
+    let mut shown = input;
+    if is_private_computer_tool(name) {
+        stripped = input.clone();
+        strip_private_input(name, &mut stripped);
+        shown = &stripped;
+    }
+    serde_json::to_string(shown).unwrap_or_default()
 }
 
 /// [`strip_private_input`] for every call among `blocks`.

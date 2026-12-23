@@ -37,7 +37,11 @@ async fn connect(computer: &ComputerUse) -> Option<(UnixStream, Vec<ComputerPerm
         }
     };
     match timeout(config.timing.handshake, greet(computer, &mut stream)).await {
-        Ok(Ok(missing)) => Some((stream, missing)),
+        Ok(Ok(Greeting::Fits(missing))) => Some((stream, missing)),
+        Ok(Ok(Greeting::OtherVersion(protocol))) => {
+            computer.incompatible(protocol);
+            None
+        }
         Ok(Err(error)) => {
             tracing::warn!(%error, "the computer helper's greeting failed");
             None
@@ -49,16 +53,17 @@ async fn connect(computer: &ComputerUse) -> Option<(UnixStream, Vec<ComputerPerm
     }
 }
 
+enum Greeting {
+    Fits(Vec<ComputerPermission>),
+    OtherVersion(u32),
+}
+
 /// Both sides say which version they speak; any difference ends the connection.
-async fn greet(
-    computer: &ComputerUse,
-    stream: &mut UnixStream,
-) -> Result<Vec<ComputerPermission>, FrameError> {
+async fn greet(computer: &ComputerUse, stream: &mut UnixStream) -> Result<Greeting, FrameError> {
     let config = computer.config();
     let hello = ToHelper::Hello {
         protocol: PROTOCOL_VERSION,
         daemon_version: config.daemon_version.clone(),
-        heartbeat_ms: u64::try_from(config.timing.heartbeat.as_millis()).unwrap_or(u64::MAX),
     };
     write_frame(stream, &hello, MAX_REQUEST_FRAME).await?;
     match read_frame(stream, MAX_FRAME).await? {
@@ -66,7 +71,8 @@ async fn greet(
             protocol: PROTOCOL_VERSION,
             missing_permissions,
             ..
-        } => Ok(missing_permissions),
+        } => Ok(Greeting::Fits(missing_permissions)),
+        FromHelper::Hello { protocol, .. } => Ok(Greeting::OtherVersion(protocol)),
         _ => Err(FrameError::Malformed),
     }
 }

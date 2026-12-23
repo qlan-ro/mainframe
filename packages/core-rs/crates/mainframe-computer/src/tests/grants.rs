@@ -4,22 +4,11 @@ use super::*;
 use crate::fake::agreeable;
 use crate::peer::RefuseUnverified;
 use crate::protocol::{AppAnswer, FromHelper, TargetChange};
-use mainframe_types::computer::ComputerPermission;
 
 const LONG: Duration = Duration::from_secs(5);
 
-fn answer(rig: &Rig, answer: AppAnswer) {
-    rig.helper.script(move |message| match message {
-        ToHelper::RequestApp { id, .. } => Some(FromHelper::Answer {
-            id: *id,
-            answer: answer.clone(),
-        }),
-        other => agreeable(other),
-    });
-}
-
 #[tokio::test]
-async fn nothing_is_offered_without_the_setting_or_a_verified_helper() {
+async fn nothing_works_without_the_setting_or_a_verified_helper() {
     let off = Rig::with(Arc::new(AcceptAnyPeer), "false", FAST);
     assert!(!off.computer.offered().await);
     assert_eq!(off.computer.state_of("chat").await, ComputerState::Off);
@@ -29,6 +18,7 @@ async fn nothing_is_offered_without_the_setting_or_a_verified_helper() {
     off.until("chat", |s| *s == ComputerState::Ready).await;
 
     let unverified = Rig::with(Arc::new(RefuseUnverified), "true", FAST);
+    assert!(unverified.computer.offered().await);
     let refused = unverified.ask("chat", ComputerMode::SeeOnly, LONG).await;
     assert_eq!(refused, Err(ComputerError::HelperMissing));
     assert!(unverified.helper.received().is_empty());
@@ -44,39 +34,21 @@ async fn nothing_is_offered_without_the_setting_or_a_verified_helper() {
         on_change: Box::new(|_| ()),
     });
     assert!(elsewhere.start().is_none());
+    assert!(!elsewhere.offered().await);
     assert_eq!(elsewhere.state_of("chat").await, ComputerState::Off);
 }
 
 #[tokio::test]
-async fn an_answer_decides_and_never_grants_more_than_was_asked() {
+async fn an_approval_never_grants_more_than_was_asked() {
     let rig = Rig::start().await;
-    answer(&rig, AppAnswer::Denied);
-    let denied = rig.ask("chat", ComputerMode::SeeOnly, LONG).await;
-    assert_eq!(denied, Err(ComputerError::Denied));
-    assert_eq!(rig.look("chat").await, Err(ComputerError::NoGrant));
-
-    answer(&rig, AppAnswer::Expired);
-    let expired = rig.ask("chat", ComputerMode::SeeOnly, LONG).await;
-    assert_eq!(expired, Err(ComputerError::Expired));
-
-    let missing = vec![ComputerPermission::Accessibility];
-    answer(
-        &rig,
-        AppAnswer::PermissionMissing {
-            missing_permissions: missing.clone(),
-        },
-    );
-    let state = rig.ask("chat", ComputerMode::SeeOnly, LONG).await.unwrap();
-    assert_eq!(state, ComputerState::PermissionMissing { missing });
-
     rig.helper.script(|message| {
         let mut reply = agreeable(message)?;
         if let FromHelper::Answer {
-            answer: AppAnswer::Granted { mode, .. },
+            answer: AppAnswer::Approved { mode, .. },
             ..
         } = &mut reply
         {
-            *mode = ComputerMode::SeeAndControl;
+            *mode = Some(ComputerMode::SeeAndControl);
         }
         Some(reply)
     });
@@ -89,40 +61,6 @@ async fn an_answer_decides_and_never_grants_more_than_was_asked() {
 }
 
 #[tokio::test]
-async fn an_open_question_can_be_waited_on_again_and_is_asked_once() {
-    let rig = Rig::start().await;
-    rig.helper.script(|message| match message {
-        ToHelper::RequestApp { .. } => None,
-        other => agreeable(other),
-    });
-    let short = Duration::from_millis(20);
-    for _ in 0..2 {
-        let state = rig.ask("chat", ComputerMode::SeeOnly, short).await;
-        assert_eq!(state, Ok(ComputerState::WaitingForApproval));
-    }
-    soon(
-        rig.helper
-            .wait_for(|m| matches!(m, ToHelper::RequestApp { .. })),
-    )
-    .await;
-    let received = rig.helper.received();
-    let asked = received
-        .iter()
-        .filter(|m| matches!(m, ToHelper::RequestApp { .. }));
-    assert_eq!(asked.count(), 1);
-
-    let other = rig.ask("other", ComputerMode::SeeOnly, short).await;
-    assert_eq!(other, Err(ComputerError::OtherChat));
-    rig.computer.stop("chat");
-    assert_eq!(rig.computer.state_of("chat").await, ComputerState::Stopped);
-    soon(
-        rig.helper
-            .wait_for(|m| matches!(m, ToHelper::Release { .. })),
-    )
-    .await;
-}
-
-#[tokio::test]
 async fn a_grant_serves_only_its_own_chat_and_ends_with_its_process() {
     let rig = Rig::start().await;
     rig.grant("chat", ComputerMode::SeeAndControl).await;
@@ -130,10 +68,12 @@ async fn a_grant_serves_only_its_own_chat_and_ends_with_its_process() {
     rig.computer.release("other");
     rig.look("chat").await.unwrap();
 
+    let grant = rig.grant_id("chat");
     rig.process.cancel();
-    rig.until("chat", |s| *s == ComputerState::Stopped).await;
+    rig.until_stopped("chat", StopReason::ProcessEnded).await;
     assert_eq!(rig.look("chat").await, Err(ComputerError::NoGrant));
-    let released = |m: &ToHelper| matches!(m, ToHelper::Release { chat_id } if chat_id == "chat");
+    let released =
+        |m: &ToHelper| matches!(m, ToHelper::Release { grant_id, .. } if *grant_id == grant);
     soon(rig.helper.wait_for(released)).await;
     let count = rig.helper.received().len();
     let no_chat = |m: &ToHelper| matches!(m, ToHelper::Ping { chat_id: None });
@@ -144,26 +84,75 @@ async fn a_grant_serves_only_its_own_chat_and_ends_with_its_process() {
 }
 
 #[tokio::test]
-async fn the_helper_ends_a_grant_when_the_app_goes_or_the_person_says_so() {
+async fn the_helper_ends_exactly_the_grant_it_names_and_says_why() {
     let rig = Rig::start().await;
-    let chat_id = || "chat".to_owned();
-    for event in [
-        FromHelper::Stopped { chat_id: chat_id() },
-        FromHelper::ScreenLocked,
-        FromHelper::TargetChanged {
-            chat_id: chat_id(),
-            change: TargetChange::Quit,
-        },
-        FromHelper::TargetChanged {
-            chat_id: chat_id(),
-            change: TargetChange::Replaced,
-        },
-    ] {
-        rig.grant("chat", ComputerMode::SeeOnly).await;
-        rig.helper.event(event);
-        rig.until("chat", |s| *s == ComputerState::Stopped).await;
+    let gone = |change| {
+        move |chat_id, grant_id| FromHelper::TargetChanged {
+            chat_id,
+            grant_id,
+            change,
+        }
+    };
+    type Event = Box<dyn Fn(String, String) -> FromHelper>;
+    let events: [(Event, StopReason); 4] = [
+        (Box::new(gone(TargetChange::Quit)), StopReason::AppQuit),
+        (
+            Box::new(gone(TargetChange::Replaced)),
+            StopReason::AppReplaced,
+        ),
+        (
+            Box::new(|_, _| FromHelper::ScreenLocked),
+            StopReason::ScreenLocked,
+        ),
+        (
+            Box::new(|chat_id, grant_id| FromHelper::Stopped { chat_id, grant_id }),
+            StopReason::Person,
+        ),
+    ];
+    for (event, reason) in events {
+        rig.grant("chat", ComputerMode::SeeAndControl).await;
+        let grant = rig.grant_id("chat");
+        if reason != StopReason::ScreenLocked {
+            rig.helper.event(event("chat".into(), "earlier".into()));
+            rig.look("chat").await.unwrap();
+        }
+        rig.helper.event(event("chat".into(), grant));
+        rig.until_stopped("chat", reason).await;
         assert_eq!(rig.look("chat").await, Err(ComputerError::NoGrant));
     }
+
+    // A takeover the helper reports for an earlier grant is as late.
+    rig.computer.person_spoke("chat");
+    rig.grant("chat", ComputerMode::SeeAndControl).await;
+    let look = rig.look("chat").await.unwrap();
+    rig.helper.event(FromHelper::PersonTookOver {
+        chat_id: "chat".into(),
+        grant_id: "earlier".into(),
+    });
+    rig.computer.check("chat").await;
+    let never = CancellationToken::new();
+    let acted = rig.computer.act("chat", &look, vec![press("e1")], &never);
+    acted.await.unwrap();
+    rig.person_takes_over("chat");
+    rig.computer.check("chat").await;
+    let stale = rig.computer.act("chat", &look, vec![press("e1")], &never);
+    assert_eq!(stale.await.unwrap_err(), ComputerError::StaleObservation);
+}
+
+#[tokio::test]
+async fn a_deleted_chat_leaves_nothing_behind() {
+    let rig = Rig::start().await;
+    rig.grant("chat", ComputerMode::SeeOnly).await;
+    rig.computer.stop("chat");
+    rig.computer.forget("chat");
+    assert!(rig.computer.state.lock().unwrap().chats.is_empty());
+
+    // Also with its process ending only after the chat is gone.
+    rig.grant("chat", ComputerMode::SeeOnly).await;
+    rig.computer.forget("chat");
+    rig.process.cancel();
+    rig.computer.check("chat").await;
+    assert!(rig.computer.state.lock().unwrap().chats.is_empty());
 }
 
 #[tokio::test]

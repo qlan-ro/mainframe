@@ -81,7 +81,7 @@ async fn acting_reports_every_outcome_and_never_the_typed_text() {
     let actions = json!([
         { "kind": "setText", "element": "e2", "text": "hunter2" },
         { "kind": "press", "target": { "element": "e1" } },
-        { "kind": "key", "key": "s", "modifiers": ["command"] },
+        { "kind": "key", "key": "b", "modifiers": ["command"] },
         { "kind": "scroll", "target": { "point": { "x": 1, "y": 2 } }, "dy": 40 }
     ]);
     let args = json!({ "observationId": look, "actions": actions });
@@ -109,7 +109,7 @@ async fn acting_reports_every_outcome_and_never_the_typed_text() {
 }
 
 #[tokio::test]
-async fn a_stop_returns_a_running_action_as_cancelled() {
+async fn a_stop_returns_a_running_action_as_unknown() {
     let c = Computer::start().await;
     c.approve("seeAndControl").await;
     c.helper.script(|message| match message {
@@ -124,6 +124,10 @@ async fn a_stop_returns_a_running_action_as_cancelled() {
         c.helper.wait_for(is_act).await;
         c.svc.cascade_stop("chat", None).await;
     });
-    assert!(first_text(&acted).contains("\"cancelled\""), "{acted}");
-    assert!(!first_text(&acted).contains("unknown"));
+    let text = first_text(&acted);
+    assert!(
+        text.contains(r#"{"reason":"interrupted","status":"unknown"}"#),
+        "{acted}"
+    );
+    assert!(text.contains("never just repeat it"), "{acted}");
 }

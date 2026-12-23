@@ -9,7 +9,7 @@ use mainframe_types::sync::LockExt as _;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use crate::protocol::{FromHelper, ToHelper};
+use crate::protocol::{FromHelper, Reason, ToHelper};
 
 /// A helper that lets this many messages pile up no longer reads its socket.
 const QUEUE: usize = 32;
@@ -17,16 +17,16 @@ const QUEUE: usize = 32;
 pub(crate) struct Link {
     out: mpsc::Sender<ToHelper>,
     waiting: Mutex<HashMap<u64, oneshot::Sender<FromHelper>>>,
-    next_id: AtomicU64,
+    last_id: AtomicU64,
     pub(crate) closed: CancellationToken,
 }
 
 /// Why a request got no reply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NoReply {
-    Lost,
-    TimedOut,
-    Cancelled,
+    NotSent,
+    /// Sent, so whatever it asked for may have happened.
+    Unseen(Reason),
 }
 
 struct Forget<'a>(&'a Link, u64);
@@ -43,7 +43,7 @@ impl Link {
         let link = Self {
             out,
             waiting: Mutex::default(),
-            next_id: AtomicU64::new(1),
+            last_id: AtomicU64::new(0),
             closed: CancellationToken::new(),
         };
         (Arc::new(link), queue)
@@ -57,21 +57,26 @@ impl Link {
         }
     }
 
+    pub(crate) fn next_id(&self) -> u64 {
+        self.last_id.fetch_add(1, Ordering::Relaxed) + 1
+    }
+
+    /// Sends `message`, whose `id` is `id`, and waits for its reply.
     pub(crate) async fn ask(
         &self,
+        id: u64,
         limit: Duration,
-        build: impl FnOnce(u64) -> ToHelper,
+        message: ToHelper,
     ) -> Result<FromHelper, NoReply> {
-        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (reply, answered) = oneshot::channel();
         self.waiting.lock_recover().insert(id, reply);
         let _forget = Forget(self, id);
-        self.send(build(id));
+        self.send(message);
         tokio::select! {
             biased;
-            reply = answered => reply.map_err(|_| NoReply::Lost),
-            () = self.closed.cancelled() => Err(NoReply::Lost),
-            () = tokio::time::sleep(limit) => Err(NoReply::TimedOut),
+            reply = answered => reply.map_err(|_| NoReply::Unseen(Reason::Disconnected)),
+            () = self.closed.cancelled() => Err(NoReply::Unseen(Reason::Disconnected)),
+            () = tokio::time::sleep(limit) => Err(NoReply::Unseen(Reason::TimedOut)),
         }
     }
 

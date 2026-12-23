@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use mainframe_computer::fake::{AcceptAnyPeer, FakeHelper};
 use mainframe_computer::protocol::{AppTarget, ToHelper};
-use mainframe_computer::{AppRequest, ComputerConfig, ComputerUse, Timing};
+use mainframe_computer::{AppRequest, ComputerConfig, ComputerError, ComputerUse, Timing};
 use mainframe_types::computer::{ComputerMode, ComputerState, ComputerUpdate};
 use mainframe_types::events::DaemonEvent;
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ use tokio_util::sync::CancellationToken;
 use crate::ctx::AppCtx;
 use crate::routes::route_test_support::{RouteClient, create_chat, create_project, new_chat};
 
-pub(super) struct Daemon {
+pub(in crate::routes) struct Daemon {
     pub client: RouteClient,
     pub chat: String,
     pub project: String,
@@ -28,7 +28,7 @@ pub(super) struct Daemon {
 
 impl Daemon {
     /// Computer Use is switched on and the helper connected.
-    pub(super) async fn start(ctx: Arc<AppCtx>) -> Self {
+    pub(in crate::routes) async fn start(ctx: Arc<AppCtx>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("computer/helper.sock");
         let helper = FakeHelper::start(&socket).unwrap();
@@ -62,13 +62,13 @@ impl Daemon {
         daemon
     }
 
-    pub(super) async fn switch(&self, enabled: bool) {
+    pub(in crate::routes) async fn switch(&self, enabled: bool) {
         let body = json!({ "computerUse": { "enabled": enabled } });
         let route = "PUT /api/settings/general";
         self.client.data(route, body).await;
     }
 
-    pub(super) async fn state(&self) -> Value {
+    pub(in crate::routes) async fn state(&self) -> Value {
         let route = format!("GET /api/chats/{}/computer", self.chat);
         self.client.data(&route, "").await
     }
@@ -89,21 +89,60 @@ impl Daemon {
     }
 
     async fn approve_looking(&self) {
-        let request = AppRequest {
-            chat_id: self.chat.clone(),
-            chat_title: "Test the app".into(),
-            app: AppTarget::BundleId("com.apple.Notes".into()),
-            mode: ComputerMode::SeeOnly,
-            process: CancellationToken::new(),
-        };
-        let never = CancellationToken::new();
-        let wait = Duration::from_secs(5);
-        let state = self.computer.request_app(request, wait, &never).await;
+        let process = CancellationToken::new();
+        let state = self.ask(&self.chat, process).await;
         assert!(matches!(state, Ok(ComputerState::Active { .. })));
     }
 
+    pub(in crate::routes) async fn ask(
+        &self,
+        chat: &str,
+        process: CancellationToken,
+    ) -> Result<ComputerState, ComputerError> {
+        let request = AppRequest {
+            chat_id: chat.into(),
+            chat_title: "Test the app".into(),
+            app: AppTarget::BundleId("com.apple.Notes".into()),
+            mode: ComputerMode::SeeOnly,
+            process,
+        };
+        let never = CancellationToken::new();
+        let wait = Duration::from_secs(5);
+        self.computer.request_app(request, wait, &never).await
+    }
+
+    /// An approval bound to the credential of the process `session`, as the
+    /// tool binds it.
+    pub(in crate::routes) async fn approve_for(&self, chat: &str, session: &str) {
+        let service = &self.client.ctx.chat.orchestration;
+        let token = service.issue_launch(chat, session).await.token;
+        let caller = service.credentials().resolve(token.expose()).unwrap();
+        let state = self.ask(chat, caller.cancel).await;
+        assert!(matches!(state, Ok(ComputerState::Active { .. })));
+    }
+
+    /// The helper heard that the newest grant is over, and nobody holds one.
+    pub(in crate::routes) async fn assert_released(&self, chat: &str) {
+        let newest = self
+            .helper
+            .received()
+            .into_iter()
+            .rev()
+            .find_map(|m| match m {
+                ToHelper::RequestApp { id, .. } => Some(format!("g{id}")),
+                _ => None,
+            });
+        let released = |m: &ToHelper| matches!(m, ToHelper::Release { grant_id, .. } if Some(grant_id) == newest.as_ref());
+        let told = self.helper.wait_for(released);
+        tokio::time::timeout(Duration::from_secs(5), told)
+            .await
+            .unwrap();
+        let state = self.computer.state_of(chat).await;
+        assert!(!matches!(state, ComputerState::Active { .. }), "{state:?}");
+    }
+
     /// Calls a Mainframe tool with `chat`'s own credential.
-    pub(super) async fn tool(&self, token: &str, name: &str, args: Value) -> Value {
+    pub(in crate::routes) async fn tool(&self, token: &str, name: &str, args: Value) -> Value {
         let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call",
             "params": { "name": name, "arguments": args } });
         let request = self.client.request("POST /mcp").bearer_auth(token);
@@ -151,7 +190,8 @@ async fn no_route_gives_or_widens_an_approval() {
     daemon.until(Some(chat), "stopped").await;
     attack(&daemon).await;
     daemon.client.data(&stop, &wish).await;
-    assert_eq!(daemon.state().await, json!({ "state": "stopped" }));
+    let stopped = json!({ "state": "stopped", "reason": "person" });
+    assert_eq!(daemon.state().await, stopped);
     let received = daemon.helper.received();
     assert_eq!(received.iter().filter(|m| asked(m)).count(), 1);
 }

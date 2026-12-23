@@ -5,6 +5,7 @@ use crate::fake::agreeable;
 use crate::protocol::{
     FromHelper, Modifier, Outcome, OutcomeStatus, Private, Reason, TargetChange,
 };
+use crate::view::Look;
 
 async fn act(rig: &Rig, look: &str, actions: Vec<Action>) -> Result<crate::Acted, ComputerError> {
     let never = CancellationToken::new();
@@ -20,6 +21,20 @@ fn hang_on_act(rig: &Rig) {
 
 fn is_act(message: &ToHelper) -> bool {
     matches!(message, ToHelper::Act { .. })
+}
+
+fn unknown(reason: Reason) -> Outcome {
+    Outcome {
+        status: OutcomeStatus::Unknown,
+        reason: Some(reason),
+    }
+}
+
+fn act_id(received: &[ToHelper]) -> Option<u64> {
+    received.iter().find_map(|message| match message {
+        ToHelper::Act { id, .. } => Some(*id),
+        _ => None,
+    })
 }
 
 fn statuses(acted: &crate::Acted) -> Vec<OutcomeStatus> {
@@ -43,6 +58,7 @@ async fn actions_must_fit_the_latest_observation() {
         key: Private(key.into()),
         modifiers: vec![Modifier::Command],
     };
+    let refused = ComputerError::ShortcutNotAllowed;
     for (look, actions, refusal) in [
         (&old, vec![press("e1")], ComputerError::StaleObservation),
         (&look, vec![], ComputerError::InvalidActions),
@@ -55,12 +71,15 @@ async fn actions_must_fit_the_latest_observation() {
             ComputerError::InvalidActions,
         ),
         (&look, vec![key("power")], ComputerError::InvalidActions),
+        (&look, vec![key("v")], refused.clone()),
+        (&look, vec![key("S")], refused.clone()),
+        (&look, vec![key("tab")], refused),
     ] {
         assert_eq!(act(&rig, look, actions).await.unwrap_err(), refusal);
     }
     assert_eq!(rig.acts_received(), 0);
 
-    let batch = vec![press("e1"), text("hunter2".into()), key("s"), point(1, 1)];
+    let batch = vec![press("e1"), text("hunter2".into()), key("b"), point(1, 1)];
     let acted = act(&rig, &look, batch).await.unwrap();
     assert_eq!(statuses(&acted), [OutcomeStatus::Done; 4]);
     assert_eq!(
@@ -107,7 +126,7 @@ async fn an_action_that_did_not_end_well_needs_a_new_look() {
 }
 
 #[tokio::test]
-async fn a_stop_ends_a_running_action_at_once_and_reaches_the_helper() {
+async fn a_stop_leaves_a_running_action_unknown_and_reaches_the_helper() {
     let rig = Rig::start().await;
     rig.grant("chat", ComputerMode::SeeAndControl).await;
     hang_on_act(&rig);
@@ -121,17 +140,17 @@ async fn a_stop_ends_a_running_action_at_once_and_reaches_the_helper() {
         async {
             soon(rig.helper.wait_for(is_act)).await;
             tokio::task::yield_now().await;
-            rig.process.cancel();
+            rig.computer.stop("chat");
         }
     );
     assert_eq!(busy, Err(ComputerError::Busy));
-    assert_eq!(statuses(&acted.unwrap()), [OutcomeStatus::Cancelled]);
-    soon(
-        rig.helper
-            .wait_for(|m| matches!(m, ToHelper::Cancel { .. })),
-    )
-    .await;
-    assert_eq!(rig.computer.state_of("chat").await, ComputerState::Stopped);
+    // It was sent, so it may have happened.
+    assert_eq!(acted.unwrap().outcomes, [unknown(Reason::Interrupted)]);
+    let act = act_id(&rig.helper.received());
+    let cancelled =
+        |m: &ToHelper| matches!(m, ToHelper::Cancel { request_id, .. } if Some(*request_id) == act);
+    soon(rig.helper.wait_for(cancelled)).await;
+    rig.until_stopped("chat", StopReason::Person).await;
 }
 
 #[tokio::test]
@@ -148,16 +167,21 @@ async fn cancelling_one_call_or_taking_over_keeps_the_grant() {
             cancel.cancel();
         }
     );
-    assert_eq!(statuses(&acted.unwrap()), [OutcomeStatus::Cancelled]);
+    assert_eq!(acted.unwrap().outcomes, [unknown(Reason::Interrupted)]);
+
+    // Cancelled before it was sent, it can't have happened.
+    let look = rig.look("chat").await.unwrap();
+    let acted = rig.computer.act("chat", &look, vec![press("e1")], &cancel);
+    assert_eq!(statuses(&acted.await.unwrap()), [OutcomeStatus::Cancelled]);
+    assert_eq!(rig.acts_received(), 1);
 
     let look = rig.look("chat").await.unwrap();
     let sent = rig.acts_received();
     let (acted, ()) = tokio::join!(act(&rig, &look, vec![press("e1")]), async {
         rig.until_acts(sent + 1).await;
-        let chat_id = "chat".into();
-        rig.helper.event(FromHelper::PersonTookOver { chat_id });
+        rig.person_takes_over("chat");
     });
-    assert_eq!(statuses(&acted.unwrap()), [OutcomeStatus::Cancelled]);
+    assert_eq!(acted.unwrap().outcomes, [unknown(Reason::PersonTookOver)]);
     rig.look("chat").await.unwrap();
 }
 
@@ -181,10 +205,11 @@ async fn an_action_nobody_saw_the_end_of_is_unknown_and_never_sent_again() {
         rig.until_acts(2).await;
         rig.helper.event(FromHelper::TargetChanged {
             chat_id: "chat".into(),
+            grant_id: rig.grant_id("chat"),
             change: TargetChange::Quit,
         });
     });
-    assert_eq!(statuses(&acted.unwrap()), [OutcomeStatus::Unknown]);
+    assert_eq!(acted.unwrap().outcomes, [unknown(Reason::NoWindow)]);
 
     // The helper died, and the next one never hears of it.
     rig.grant("chat", ComputerMode::SeeAndControl).await;
@@ -201,4 +226,42 @@ async fn an_action_nobody_saw_the_end_of_is_unknown_and_never_sent_again() {
     rig.until("other", |s| *s == ComputerState::Ready).await;
     rig.grant("chat", ComputerMode::SeeAndControl).await;
     assert_eq!(rig.acts_received(), 0);
+}
+
+#[tokio::test]
+async fn what_the_person_did_during_a_call_leaves_nothing_to_act_on() {
+    let rig = Rig::start().await;
+    rig.grant("chat", ComputerMode::SeeAndControl).await;
+    let session = rig.computer.session_of("chat").unwrap();
+    let look = || Look::of(&crate::fake::window("o1"));
+
+    // The takeover arrives between the helper's reply and the look's storing.
+    let running = session.begin().unwrap();
+    session.interrupt();
+    assert_eq!(running.keep(look()), Err(ComputerError::PersonTookOver));
+    assert!(session.look.lock().unwrap().is_none());
+    drop(running);
+
+    let running = session.begin().unwrap();
+    running.keep(look()).unwrap();
+    session.interrupt();
+    assert!(session.look.lock().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn actions_the_helper_reports_as_failed_did_not_happen() {
+    let rig = Rig::start().await;
+    rig.grant("chat", ComputerMode::SeeAndControl).await;
+    rig.helper.script(|message| match message {
+        ToHelper::Act { id, .. } => Some(FromHelper::Failed {
+            id: *id,
+            reason: Reason::WindowChanged,
+        }),
+        other => agreeable(other),
+    });
+    let look = rig.look("chat").await.unwrap();
+    let acted = act(&rig, &look, vec![press("e1"); 2]).await.unwrap();
+    let expected = [OutcomeStatus::Refused, OutcomeStatus::Cancelled];
+    assert_eq!(statuses(&acted), expected);
+    assert_eq!(acted.outcomes[0].reason, Some(Reason::WindowChanged));
 }

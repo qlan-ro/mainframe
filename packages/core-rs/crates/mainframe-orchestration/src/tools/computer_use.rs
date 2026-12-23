@@ -54,7 +54,11 @@ fn actions_schema() -> Value {
         "description": "An element, or a point in pixels of the image."
     });
     let kind = |name: &str| json!({ "const": name });
-    let delta = json!({ "type": "integer", "minimum": -MAX_SCROLL, "maximum": MAX_SCROLL });
+    let delta = |shows: &str| {
+        json!({ "type": "integer", "minimum": -MAX_SCROLL, "maximum": MAX_SCROLL,
+            "description": format!("Pixels of the image. Positive shows what is {shows}.") })
+    };
+    let (dx, dy) = (delta("further right"), delta("further down"));
     let modifiers = json!({
         "type": "array",
         "items": { "enum": ["command", "shift", "option", "control"] }
@@ -63,7 +67,8 @@ fn actions_schema() -> Value {
     let key = json!({
         "type": "string",
         "description": "One character, or return, tab, space, escape, delete, forwardDelete, up, \
-            down, left, right, home, end, pageUp or pageDown."
+            down, left, right, home, end, pageUp or pageDown. No shortcuts for copy, paste, \
+            opening, saving, printing or quitting."
     });
     json!({
         "type": "array",
@@ -80,7 +85,7 @@ fn actions_schema() -> Value {
                 &["kind", "key"],
             ),
             object_schema(
-                json!({ "kind": kind("scroll"), "target": target, "dx": delta, "dy": delta }),
+                json!({ "kind": kind("scroll"), "target": target, "dx": dx, "dy": dy }),
                 &["kind", "target"],
             ),
         ]}

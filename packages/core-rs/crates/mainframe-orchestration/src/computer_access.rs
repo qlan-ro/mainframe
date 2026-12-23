@@ -15,6 +15,8 @@ use crate::service::OrchestrationService;
 const NOT_HERE: &str = "Computer Use isn't available on this computer.";
 const DELEGATED: &str = "A delegated chat can't use the computer. Report back what needs testing, \
     so the chat that delegated this can ask for the app.";
+const AUTOMATION: &str = "An automation run can't use the computer, because nobody is there to \
+    approve it.";
 const SKIPS_APPROVALS: &str = "Computer Use doesn't work while this chat skips all approvals. Ask \
     the user to choose another permission mode.";
 const PLAN_CONTROL: &str = "In plan mode you can only look. Ask with mode seeOnly, and act once \
@@ -30,9 +32,13 @@ impl From<ComputerError> for ToolError {
     }
 }
 
-fn is_delegated(chat: &ChatView) -> bool {
+/// Why `chat` can never have Computer Use. A side chat and a temporary one can.
+fn barred(chat: &ChatView) -> Option<&'static str> {
     let created = chat.parent_chat_id.is_some() && chat.parent_chat_id == chat.created_by_chat_id;
-    chat.task_id.is_some() || created
+    if chat.task_id.is_some() || created {
+        return Some(DELEGATED);
+    }
+    chat.automation.then_some(AUTOMATION)
 }
 
 /// Refuses what `chat`'s permission mode rules out for an approval of `mode`.
@@ -66,7 +72,7 @@ impl OrchestrationService {
         };
         let shared = self.move_requests.bot_kind(chat_id).await? == Some(BotKind::Shared);
         let chat = self.port.chat(chat_id).await?;
-        if shared || chat.is_none_or(|chat| is_delegated(&chat)) {
+        if shared || chat.is_none_or(|chat| barred(&chat).is_some()) {
             return Ok(ComputerState::Off);
         }
         Ok(computer.state_of(chat_id).await)
@@ -78,8 +84,15 @@ impl OrchestrationService {
             return false;
         };
         let chat = self.port.chat(chat_id).await;
-        let allowed = matches!(chat, Ok(Some(chat)) if !is_delegated(&chat));
+        let allowed = matches!(chat, Ok(Some(chat)) if barred(&chat).is_none());
         allowed && bot != Some(BotKind::Shared) && computer.offered().await
+    }
+
+    /// The person wrote to `chat_id`, which lifts what their Stop refused.
+    pub fn person_spoke(&self, chat_id: &str) {
+        if let Some(computer) = self.computer() {
+            computer.person_spoke(chat_id);
+        }
     }
 
     /// Computer Use for the calling chat, which need not be mid-turn.
@@ -88,8 +101,8 @@ impl OrchestrationService {
         ctx: &CallCtx,
     ) -> Result<&Arc<ComputerUse>, ToolError> {
         let computer = self.computer().ok_or_else(|| unavailable(NOT_HERE))?;
-        if is_delegated(&self.caller_chat(ctx).await?) {
-            return Err(unavailable(DELEGATED));
+        if let Some(reason) = barred(&self.caller_chat(ctx).await?) {
+            return Err(unavailable(reason));
         }
         Ok(computer)
     }

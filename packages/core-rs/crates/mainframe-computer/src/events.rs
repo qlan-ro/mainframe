@@ -2,13 +2,13 @@
 
 use std::sync::Arc;
 
-use mainframe_types::computer::ComputerPermission;
+use mainframe_types::computer::{ComputerPermission, StopReason};
 use mainframe_types::sync::LockExt as _;
 
 use crate::config::{ComputerConfig, SETTING_CATEGORY, SETTING_KEY, Timing};
 use crate::error::ComputerError;
 use crate::link::Link;
-use crate::protocol::FromHelper;
+use crate::protocol::{FromHelper, TargetChange};
 use crate::service::ComputerUse;
 use crate::session::{End, Session};
 
@@ -44,12 +44,11 @@ impl ComputerUse {
         if !self.enabled().await {
             return Err(ComputerError::Off);
         }
-        let link = self.state.lock_recover().link.clone();
-        link.ok_or(ComputerError::HelperMissing)
-    }
-
-    pub(crate) fn is_connected(&self) -> bool {
-        self.state.lock_recover().link.is_some()
+        let state = self.state.lock_recover();
+        state.link.clone().ok_or(match state.incompatible {
+            Some(_) => ComputerError::HelperIncompatible,
+            None => ComputerError::HelperMissing,
+        })
     }
 
     pub(crate) fn session_of(&self, chat_id: &str) -> Option<Arc<Session>> {
@@ -67,8 +66,19 @@ impl ComputerUse {
             let mut state = self.state.lock_recover();
             state.link = Some(link);
             state.missing = missing;
+            state.incompatible = None;
         }
         (self.config.on_change)(None);
+    }
+
+    /// The helper speaks another version. Told and logged once, however often
+    /// it is met again.
+    pub(crate) fn incompatible(&self, protocol: u32) {
+        let known = self.state.lock_recover().incompatible.replace(protocol);
+        if known != Some(protocol) {
+            tracing::warn!(protocol, "the computer helper speaks another version");
+            (self.config.on_change)(None);
+        }
     }
 
     pub(crate) fn disconnected(&self, link: &Link) {
@@ -97,21 +107,29 @@ impl ComputerUse {
     }
 
     pub(crate) fn on_event(&self, event: FromHelper) {
-        let end = |chat_id: &str, how| {
-            if let Some(session) = self.session_of(chat_id) {
-                self.end(&session, how);
-            }
-        };
         match event {
-            FromHelper::Stopped { chat_id } => end(&chat_id, End::Stopped),
-            FromHelper::TargetChanged { chat_id, .. } => end(&chat_id, End::TargetGone),
+            FromHelper::Stopped { chat_id, grant_id } => {
+                self.end_grant(&chat_id, &grant_id, StopReason::Person);
+            }
+            FromHelper::TargetChanged {
+                chat_id,
+                grant_id,
+                change,
+            } => {
+                let reason = match change {
+                    TargetChange::Replaced => StopReason::AppReplaced,
+                    TargetChange::Quit | TargetChange::Unknown => StopReason::AppQuit,
+                };
+                self.end_grant(&chat_id, &grant_id, reason);
+            }
             FromHelper::ScreenLocked => {
-                if let Some(chat_id) = self.active_chat() {
-                    end(&chat_id, End::Stopped);
+                let session = self.state.lock_recover().session.clone();
+                if let Some(session) = session {
+                    self.end(&session, End::Stopped(StopReason::ScreenLocked));
                 }
             }
-            FromHelper::PersonTookOver { chat_id } => {
-                if let Some(session) = self.session_of(&chat_id) {
+            FromHelper::PersonTookOver { chat_id, grant_id } => {
+                if let Some(session) = self.holder(&chat_id, &grant_id) {
                     session.interrupt();
                 }
             }
@@ -119,6 +137,19 @@ impl ComputerUse {
                 missing_permissions,
             } => self.set_missing(missing_permissions),
             _ => {}
+        }
+    }
+
+    /// The session with exactly this grant. An event about an earlier one is
+    /// late and means nothing any more.
+    fn holder(&self, chat_id: &str, grant_id: &str) -> Option<Arc<Session>> {
+        let session = self.session_of(chat_id);
+        session.filter(|session| session.has_grant(grant_id))
+    }
+
+    fn end_grant(&self, chat_id: &str, grant_id: &str, reason: StopReason) {
+        if let Some(session) = self.holder(chat_id, grant_id) {
+            self.end(&session, End::Stopped(reason));
         }
     }
 }

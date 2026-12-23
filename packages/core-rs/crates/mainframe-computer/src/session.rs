@@ -2,14 +2,17 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use mainframe_types::computer::{ComputerApp, ComputerMode, ComputerPermission, computer_row_text};
+use mainframe_types::computer::{
+    ComputerApp, ComputerMode, ComputerState, StopReason, computer_row_text,
+};
 use mainframe_types::sync::LockExt as _;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+use crate::blocked::is_blocked;
 use crate::error::ComputerError;
 use crate::link::{Link, NoReply};
-use crate::protocol::{AppAnswer, AppTarget, FromHelper};
+use crate::protocol::{AppAnswer, AppTarget, FromHelper, Reason, ToHelper};
 use crate::view::{Look, is_id};
 
 const APP_NAME_CHARS: usize = 60;
@@ -32,23 +35,15 @@ pub(crate) struct Grant {
     pub mode: ComputerMode,
 }
 
-/// How far the question got.
-#[derive(Debug, Clone)]
-pub(crate) enum Phase {
-    Waiting,
-    Granted(Grant),
-    Denied,
-    Expired,
-    PermissionMissing(Vec<ComputerPermission>),
-}
+/// What a question that led to no grant comes to for the agent.
+pub(crate) type Answer = Result<ComputerState, ComputerError>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum End {
-    /// The agent gave the app back, or the question was answered with no.
+    /// The agent gave the app back or asked for another one.
     Released,
-    Stopped,
-    /// The app quit or was replaced: what a running action did is unknown.
-    TargetGone,
+    Answered(Answer),
+    Stopped(StopReason),
     Disconnected,
 }
 
@@ -57,17 +52,26 @@ pub(crate) struct Session {
     pub app: AppTarget,
     pub mode: ComputerMode,
     pub link: Arc<Link>,
-    pub phase: watch::Sender<Phase>,
+    /// The question's own request.
+    pub request_id: u64,
+    /// `None` while the question is open.
+    pub granted: watch::Sender<Option<Grant>>,
     pub look: Mutex<Option<Look>>,
-    running: Mutex<Option<CancellationToken>>,
+    running: Mutex<Option<Call>>,
     over: CancellationToken,
     how: OnceLock<End>,
+}
+
+#[derive(Clone)]
+struct Call {
+    request_id: u64,
+    interrupted: CancellationToken,
 }
 
 /// The one call a chat may run at a time.
 pub(crate) struct Running<'a> {
     session: &'a Session,
-    interrupted: CancellationToken,
+    call: Call,
 }
 
 impl Drop for Running<'_> {
@@ -82,8 +86,9 @@ impl Session {
             chat_id: request.chat_id.clone(),
             app: request.app.clone(),
             mode: request.mode,
+            request_id: link.next_id(),
             link,
-            phase: watch::Sender::new(Phase::Waiting),
+            granted: watch::Sender::new(None),
             look: Mutex::new(None),
             running: Mutex::new(None),
             over: CancellationToken::new(),
@@ -91,15 +96,17 @@ impl Session {
         }
     }
 
-    pub(crate) fn is_waiting(&self) -> bool {
-        matches!(*self.phase.borrow(), Phase::Waiting)
+    pub(crate) fn asks_the_same(&self, request: &AppRequest) -> bool {
+        (&self.app, self.mode) == (&request.app, request.mode)
     }
 
     pub(crate) fn grant(&self) -> Option<Grant> {
-        match &*self.phase.borrow() {
-            Phase::Granted(grant) => Some(grant.clone()),
-            _ => None,
-        }
+        self.granted.borrow().clone()
+    }
+
+    pub(crate) fn has_grant(&self, grant_id: &str) -> bool {
+        let grant = self.granted.borrow();
+        grant.as_ref().is_some_and(|g| g.grant_id == grant_id)
     }
 
     pub(crate) fn finish(&self, how: End) {
@@ -111,78 +118,152 @@ impl Session {
         self.over.cancelled().await;
     }
 
+    pub(crate) fn how(&self) -> Option<&End> {
+        self.how.get()
+    }
+
+    /// Tells the helper to end whatever this session has there.
+    pub(crate) fn take_leave(&self) {
+        let running = self.running.lock_recover().as_ref().map(|c| c.request_id);
+        let grant = self.grant();
+        let request = if grant.is_some() {
+            running
+        } else {
+            Some(self.request_id)
+        };
+        if let Some(request_id) = request {
+            self.cancel(request_id);
+        }
+        if let Some(Grant { grant_id, .. }) = grant {
+            let chat_id = self.chat_id.clone();
+            self.link.send(ToHelper::Release { chat_id, grant_id });
+        }
+    }
+
+    fn cancel(&self, request_id: u64) {
+        let chat_id = self.chat_id.clone();
+        self.link.send(ToHelper::Cancel {
+            chat_id,
+            request_id,
+        });
+    }
+
     pub(crate) fn begin(&self) -> Result<Running<'_>, ComputerError> {
         let mut running = self.running.lock_recover();
         if running.is_some() {
             return Err(ComputerError::Busy);
         }
-        let interrupted = CancellationToken::new();
-        *running = Some(interrupted.clone());
+        let call = Call {
+            request_id: self.link.next_id(),
+            interrupted: CancellationToken::new(),
+        };
+        *running = Some(call.clone());
         Ok(Running {
             session: self,
-            interrupted,
+            call,
         })
     }
 
     /// The person took over: the running call ends, and the agent has to look
     /// again before it acts.
     pub(crate) fn interrupt(&self) {
-        *self.look.lock_recover() = None;
-        if let Some(running) = &*self.running.lock_recover() {
-            running.cancel();
+        let mut look = self.look.lock_recover();
+        if let Some(call) = &*self.running.lock_recover() {
+            call.interrupted.cancel();
         }
-    }
-
-    /// How a call ends that was still running when the session did.
-    fn ended_reply(&self) -> NoReply {
-        match self.how.get() {
-            Some(End::TargetGone | End::Disconnected) => NoReply::Lost,
-            _ => NoReply::Cancelled,
-        }
+        *look = None;
     }
 }
 
 impl Running<'_> {
-    /// `ask`, unless the session, the call or the person ends it first.
-    pub(crate) async fn guard<T>(
+    pub(crate) fn request_id(&self) -> u64 {
+        self.call.request_id
+    }
+
+    /// Keeps `look` to act on, unless the person took over since it was taken.
+    pub(crate) fn keep(&self, look: Look) -> Result<(), ComputerError> {
+        let mut latest = self.session.look.lock_recover();
+        if self.call.interrupted.is_cancelled() {
+            return Err(ComputerError::PersonTookOver);
+        }
+        *latest = Some(look);
+        Ok(())
+    }
+
+    /// Sends `message` and waits for its reply, unless the session, the call
+    /// or the person ends it first. A reply that made it counts.
+    pub(crate) async fn ask(
         &self,
         cancel: &CancellationToken,
-        ask: impl Future<Output = Result<T, NoReply>>,
-    ) -> Result<T, NoReply> {
-        tokio::select! {
+        limit: std::time::Duration,
+        message: ToHelper,
+    ) -> Result<FromHelper, NoReply> {
+        let Session { over, link, .. } = self.session;
+        let interrupted = &self.call.interrupted;
+        if over.is_cancelled() || interrupted.is_cancelled() || cancel.is_cancelled() {
+            return Err(NoReply::NotSent);
+        }
+        let reply = tokio::select! {
             biased;
-            () = self.session.over.cancelled() => Err(self.session.ended_reply()),
-            () = self.interrupted.cancelled() => Err(NoReply::Cancelled),
-            () = cancel.cancelled() => Err(NoReply::Cancelled),
-            reply = ask => reply,
+            reply = link.ask(self.call.request_id, limit, message) => reply,
+            () = over.cancelled() => Err(NoReply::Unseen(self.session.ended_reason())),
+            () = interrupted.cancelled() => Err(NoReply::Unseen(Reason::PersonTookOver)),
+            () = cancel.cancelled() => Err(NoReply::Unseen(Reason::Interrupted)),
+        };
+        if matches!(reply, Err(NoReply::Unseen(_))) && !over.is_cancelled() {
+            self.session.cancel(self.call.request_id);
+        }
+        reply
+    }
+}
+
+impl Session {
+    fn ended_reason(&self) -> Reason {
+        match self.how() {
+            Some(End::Disconnected) => Reason::Disconnected,
+            Some(End::Stopped(StopReason::AppQuit | StopReason::AppReplaced)) => Reason::NoWindow,
+            _ => Reason::Interrupted,
         }
     }
 }
 
-/// What the helper's answer means. A grant is never wider than what was asked.
-pub(crate) fn answered(reply: Result<FromHelper, NoReply>, asked: ComputerMode) -> Phase {
+/// The grant in the helper's answer, never wider than what was asked, or what
+/// the answer means without one. Only `denied` is the person's no.
+pub(crate) fn answered(
+    reply: Result<FromHelper, NoReply>,
+    asked: ComputerMode,
+) -> Result<Grant, Answer> {
     let answer = match reply {
         Ok(FromHelper::Answer { answer, .. }) => answer,
-        Ok(_) => return Phase::Denied,
-        Err(_) => return Phase::Expired,
+        Ok(_) => return Err(Err(ComputerError::NotAnswered)),
+        Err(_) => return Err(Err(ComputerError::Expired)),
     };
-    match answer {
-        AppAnswer::Granted {
+    Err(Err(match answer {
+        AppAnswer::Approved { app, .. } if is_blocked(&app.bundle_id) => ComputerError::Blocked,
+        AppAnswer::Approved {
             grant_id,
             app,
-            mode,
-        } if is_id(&grant_id) => Phase::Granted(Grant {
-            grant_id,
-            app: ComputerApp {
-                name: computer_row_text(&app.name, APP_NAME_CHARS),
-                bundle_id: computer_row_text(&app.bundle_id, 255),
-            },
-            mode: mode.min(asked),
-        }),
-        AppAnswer::Granted { .. } | AppAnswer::Denied => Phase::Denied,
-        AppAnswer::Expired => Phase::Expired,
+            mode: Some(mode),
+        } if is_id(&grant_id) => {
+            return Ok(Grant {
+                grant_id,
+                app: ComputerApp {
+                    name: computer_row_text(&app.name, APP_NAME_CHARS),
+                    bundle_id: computer_row_text(&app.bundle_id, 255),
+                },
+                mode: mode.min(asked),
+            });
+        }
         AppAnswer::PermissionMissing {
-            missing_permissions,
-        } => Phase::PermissionMissing(missing_permissions),
-    }
+            missing_permissions: missing,
+        } => return Err(Ok(ComputerState::PermissionMissing { missing })),
+        AppAnswer::Denied => ComputerError::Denied,
+        AppAnswer::Expired => ComputerError::Expired,
+        AppAnswer::NotFound => ComputerError::NotFound,
+        AppAnswer::NotRunning => ComputerError::NotRunning,
+        AppAnswer::Blocked => ComputerError::Blocked,
+        AppAnswer::Busy => ComputerError::OtherChat,
+        AppAnswer::CoolingDown => ComputerError::CoolingDown,
+        AppAnswer::Approved { .. } | AppAnswer::Unknown => ComputerError::NotAnswered,
+    }))
 }
