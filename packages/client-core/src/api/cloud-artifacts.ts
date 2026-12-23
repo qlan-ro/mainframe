@@ -109,6 +109,8 @@ export function createCloudArtifactsApi(transport: CloudTransport, projectId: st
       request<CloudArtifactComment>(`${fixed(ref)}/comments`, 'POST', { body, requestId }),
     resolve: (ref: VersionRef, id: string) =>
       request<CloudArtifactComment>(`${fixed(ref)}/comments/${key(id)}/resolve`, 'POST'),
+    reopen: (ref: VersionRef, id: string) =>
+      request<CloudArtifactComment>(`${fixed(ref)}/comments/${key(id)}/reopen`, 'POST'),
     reviews: () => request<CloudArtifactReview[]>(`${library}/reviews`),
     requestReview: (ref: VersionRef, { reviewerId, requestId, note }: ReviewRequest) =>
       request<CloudArtifactReview>(`${fixed(ref)}/reviews`, 'POST', { reviewerId, requestId, note }),
