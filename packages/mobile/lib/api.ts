@@ -18,6 +18,9 @@ import { createSessionTranscriptsApi } from '@qlan-ro/mainframe-client-core/api/
 import { createMentionsApi } from '@qlan-ro/mainframe-client-core/api/mentions';
 import { createQuotaApi } from '@qlan-ro/mainframe-client-core/api/quota';
 import { createCliUpdateApi } from '@qlan-ro/mainframe-client-core/api/cli-update';
+import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { createChatShareApi } from '@qlan-ro/mainframe-client-core/api/chat-share';
 import { withDaemon } from './daemon-http';
 import { isProviderQuota } from './quota-format';
 import { isProviderCliStatus } from './cli-update-format';
@@ -48,6 +51,15 @@ export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
 
 export const getChat = (chatId: string, assertActiveServer?: () => void) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChat(0, chatId), assertActiveServer);
+
+/** Where the chat went on, or null while it is still here. */
+export const getMoveLink = (chatId: string) => withDaemon((http) => createSessionMovesApi(http, 0).status(chatId));
+
+export const getChatShare = (projectId: string, chatId: string) =>
+  withDaemon((http) => createChatShareApi(http).status(0, projectId, chatId));
+
+export const getProjectBots = (projectId: string) =>
+  withDaemon((http) => createProjectBotsApi(http).list(0, projectId));
 
 export const cancelAgentOutboxEntry = (chatId: string, entryId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).cancelAgentOutboxEntry(0, chatId, entryId));
