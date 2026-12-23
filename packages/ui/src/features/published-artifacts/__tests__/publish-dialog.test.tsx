@@ -1,10 +1,19 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { createCloudArtifactsApi } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { CloudRequest } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { PublishDialog } from '../PublishDialog';
 import { draft, snapshot } from './fixtures';
+
+const scope = {
+  accountId: 'person',
+  worker: 'worker-a',
+  membershipId: 'member',
+  projectId: 'project',
+  draftId: draft.id,
+};
+beforeEach(() => localStorage.clear());
 
 it('requires a separate overwrite decision for each newer version', async () => {
   const user = userEvent.setup();
@@ -24,6 +33,7 @@ it('requires a separate overwrite decision for each newer version', async () => 
   render(
     <PublishDialog
       api={api}
+      scope={scope}
       draft={draft}
       base={{ artifactId: 'shared', version: 1 }}
       onClose={vi.fn()}
@@ -38,7 +48,7 @@ it('requires a separate overwrite decision for each newer version', async () => 
   expect(await screen.findByRole('button', { name: 'Overwrite v3' })).toBeEnabled();
   expect(posts).toEqual([expect.objectContaining({ expectedVersion: 2, overwrite: true })]);
   await user.click(screen.getByRole('button', { name: 'Overwrite v3' }));
-  await waitFor(() => expect(onPublished).toHaveBeenCalledWith(snapshot(4).version));
+  await waitFor(() => expect(onPublished).toHaveBeenCalledWith(snapshot(4).version, draft.revision));
   expect(posts[1]).toEqual(expect.objectContaining({ expectedVersion: 3, overwrite: true }));
 });
 
@@ -53,7 +63,7 @@ it('retries the reviewed bundle, folder and request ID after a lost response and
     return { status: 201, body: { data: snapshot(1).version } };
   }, 'project');
   const onPublished = vi.fn();
-  const element = <PublishDialog api={api} draft={draft} onClose={vi.fn()} onPublished={onPublished} />;
+  const element = <PublishDialog api={api} scope={scope} draft={draft} onClose={vi.fn()} onPublished={onPublished} />;
   const first = render(element);
   await user.selectOptions(await screen.findByLabelText('Destination'), 'folder');
   await user.type(screen.getByTestId('published-note'), 'Ready');
@@ -62,7 +72,7 @@ it('retries the reviewed bundle, folder and request ID after a lost response and
   first.unmount();
   render(element);
   await user.click(screen.getByRole('button', { name: 'Retry publication' }));
-  await waitFor(() => expect(onPublished).toHaveBeenCalledWith(snapshot(1).version));
+  await waitFor(() => expect(onPublished).toHaveBeenCalledWith(snapshot(1).version, draft.revision));
   expect(posts).toHaveLength(2);
   expect(posts[0]?.body).toEqual(
     expect.objectContaining({
@@ -90,6 +100,7 @@ it('stops when the worker draft changes during publication review', async () => 
   render(
     <PublishDialog
       api={api}
+      scope={scope}
       draft={draft}
       onClose={vi.fn()}
       onPublished={vi.fn()}

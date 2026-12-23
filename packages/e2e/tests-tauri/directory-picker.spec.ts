@@ -140,7 +140,7 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
   test('a confirmed folder is only listed until Create registers the named project with it', async () => {
     const { page } = app;
     const before = await listTauriProjects();
-    await openCreateProjectDialog(page, 'filter');
+    await openCreateProjectDialog(page);
     await page.getByTestId('project-name').fill('Picker E2E');
     await openPicker(page);
     await goTo(page, projectTree.projectPath);
@@ -246,6 +246,7 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
 
   test('Escape with an unedited crumb closes only the picker, not the create dialog', async () => {
     const { page } = app;
+    await expect(page.getByTestId('directory-picker-path-input')).toHaveValue('~', { timeout: 10_000 });
     await page.keyboard.press('Escape');
 
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });

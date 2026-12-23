@@ -70,10 +70,7 @@
  *                                               acts; presence is the status readout
  *   file-picker-dialog / file-picker-input / file-picker-row-<path>
  *   drop-zone-right / surface-drag-layer      — in-workspace tab→pane-edge drag
- *   session-tab-<id> / session-tab-ctx-hide-chat — right-click a session tab for "Hide Chat"
- *                                               (dynamic-floor setup) — `ChatCardHeader` and its
- *                                               own Hide button are gone; this lives on every
- *                                               tab's context menu now (D7)
+ *   surface-rail-<chat|workspace>             — the surface toggles in the window header
  *
  * ── Launch controls moved off the toolbar (T5.2), then off the floating rail ──
  * `main-toolbar-launch` and its popover were deleted first; the panel's Launch
@@ -130,8 +127,7 @@ function seedLaunchConfigs(projectPath: string): void {
 /**
  * Toggle the workspace surface on via its ⌘⇧W shortcut.
  *
- * The digit chords (⌘1…⌘9) moved to session-tab switching (registry.ts) — the
- * surface toggles now live on ⌘⇧C (chat) / ⌘⇧W (workspace).
+ * The surface toggles live on ⌘⇧C (chat) / ⌘⇧W (workspace).
  */
 async function turnWorkspaceOn(page: Page): Promise<void> {
   await page.keyboard.press('ControlOrMeta+Shift+W');
@@ -498,13 +494,12 @@ test.describe('§21 workspace-surface — failed launch config', () => {
 test.describe('§21 workspace-surface — pane split, secondary-pane close, close-at-floor', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
-  let chatId: string;
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
     seedLaunchConfigs(project.projectPath);
-    chatId = await createTauriChat(app.page, project.projectId, 'default');
+    await createTauriChat(app.page, project.projectId, 'default');
     await turnWorkspaceOn(app.page);
     // Give the pane content so the tab strip (and its split/close controls) mounts
     // — the empty-state card carries no `+`.
@@ -517,28 +512,13 @@ test.describe('§21 workspace-surface — pane split, secondary-pane close, clos
     await closeTauriApp(app);
   });
 
-  test('the tabs carry no split or hide controls: the title-bar toggle hides the workspace', async () => {
-    const { page } = app;
-    // The strip's split buttons were deleted (they could only render while the
-    // workspace was placed — exactly when `layoutCanSplit` is false). Splitting
-    // PANES is the tab-drag gesture below instead.
-    await expect(page.getByTestId('workspace-tab-strip-split-right')).toHaveCount(0);
-    await expect(page.getByTestId('workspace-tab-strip-split-down')).toHaveCount(0);
-    await expect(page.getByTestId('workspace-surface-close')).toHaveCount(0);
-    await expect(page.getByTestId('surface-rail-workspace')).toBeEnabled();
-  });
-
   // (The secondary-pane close case rode the tab-drag gesture, deleted with the
   // surface-drag system 2026-08-12 — pane splitting has no UI path until a
   // replacement lands.)
 
   test('the Workspace toggle is disabled once the workspace is the sole lit surface (the dynamic floor)', async () => {
     const { page } = app;
-    // litCount is 2 here (chat + workspace) — hiding chat leaves the workspace alone.
-    // Hide Chat lives on the session tab's context menu now (ChatCardHeader and
-    // its own Hide button are gone, D7) — right-click the active tab to reach it.
-    await page.getByTestId(`session-tab-${chatId}`).click({ button: 'right' });
-    await page.getByTestId('session-tab-ctx-hide-chat').click();
+    await page.getByTestId('surface-rail-chat').click();
     await expect(page.locator('[data-surface="chat"]')).toHaveCount(0);
 
     await expect(page.getByTestId('surface-rail-workspace')).toBeDisabled();

@@ -24,7 +24,7 @@ import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriPro
 import { sendMessage, waitForIdle, waitConnected } from '../helpers/tauri/wait.js';
 import { chatThread, composer } from '../helpers/tauri/page-objects.js';
 import { installWsControl, type WsControl } from '../helpers/tauri/ws-control.js';
-import { openRow, openWork, toolRow } from '../helpers/tauri/transcript.js';
+import { openRow, openWork, toolRow, workRows } from '../helpers/tauri/transcript.js';
 
 async function waitForFacadeReconnect(page: Page, ws: WsControl, prevFacadeCount: number): Promise<void> {
   // 30s, not 15: AcpFacadeClient backs off 1s→15s, and a hold-down window burns the
@@ -101,6 +101,8 @@ test.describe('§ADR stress matrix — combined run', () => {
     await openWork(page);
     const taskCard = toolRow(page, 'Task').first();
     await openRow(taskCard);
+    // Its steps fold like a turn's own, once it has ended.
+    await workRows(taskCard).click();
     await expect(toolRow(taskCard, 'Bash').first()).toBeVisible({ timeout: 10_000 });
     // Exactly one gate was mounted for the whole turn (no duplicate permission part).
     await expect(page.locator('[data-testid="chat-permission-gate"]')).toHaveCount(0);

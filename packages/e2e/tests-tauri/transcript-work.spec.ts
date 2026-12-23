@@ -12,6 +12,7 @@ import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriPro
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
 import { waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
 import { openRow, toolRow, workRows } from '../helpers/tauri/transcript.js';
+import { openChats, openView } from '../helpers/tauri/navigation.js';
 
 function recordedChat(recordingKey: string, permissionMode: 'default' | 'acceptEdits' = 'acceptEdits') {
   let app: TauriAppFixture;
@@ -32,7 +33,7 @@ const choice = (page: Page, id: 'fold' | 'open') => page.getByTestId(`settings-a
 
 async function openAppearance(page: Page) {
   await waitForDialogScrimsGone(page);
-  await page.getByTestId('shell-rail-settings').click();
+  await openView(page, 'settings');
   await expect(page.getByTestId('settings-surface')).toBeVisible();
   await page.getByTestId('settings-nav-general').click();
 }
@@ -44,7 +45,7 @@ async function usePlainList(page: Page) {
   const plain = page.getByTestId('settings-chat-scroller-plain');
   await plain.click();
   await expect(plain).toHaveAttribute('data-state', 'on');
-  await page.getByTestId('shell-rail-chats').click();
+  await openChats(page);
   await waitForDialogScrimsGone(page);
 }
 
@@ -54,7 +55,7 @@ const progressText = (page: Page) => page.getByTestId('chat-turn-progress-text')
 async function chooseFinishedWork(page: Page, id: 'fold' | 'open') {
   await openAppearance(page);
   await choice(page, id).click();
-  await page.getByTestId('shell-rail-chats').click();
+  await openChats(page);
   await waitForDialogScrimsGone(page);
 }
 
@@ -65,7 +66,7 @@ test.describe('§transcript-work — finished work', () => {
     const page = pageFor();
     await openAppearance(page);
     await expect(choice(page, 'fold')).toHaveAttribute('aria-checked', 'true');
-    await page.getByTestId('shell-rail-chats').click();
+    await openChats(page);
 
     await sendMessage(page, 'What is 2 + 2? Reply with just the number.');
     await waitForIdle(page, 60_000);
@@ -73,7 +74,7 @@ test.describe('§transcript-work — finished work', () => {
     await waitForIdle(page, 60_000);
     const work = workRows(page).last();
     await expect(work).toHaveAttribute('aria-expanded', 'false');
-    await expect(toolRow(page, 'Bash')).toHaveCount(0);
+    await expect(toolRow(page, 'Bash')).toBeHidden();
 
     await chooseFinishedWork(page, 'open');
     await expect(work).toHaveAttribute('aria-expanded', 'true');

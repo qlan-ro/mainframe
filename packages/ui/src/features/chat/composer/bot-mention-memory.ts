@@ -19,6 +19,13 @@ export function forgetBot(threadId: string): void {
   remembered.delete(threadId);
 }
 
+/** Forgets the bot and hands it over, for a message that waits off screen. */
+export function takeBot(threadId: string): RememberedBot | undefined {
+  const bot = remembered.get(threadId);
+  remembered.delete(threadId);
+  return bot;
+}
+
 /** The thread's remembered bot while its label is still where it was in `text`. */
 export function recallBot(threadId: string, text: string): RememberedBot | undefined {
   const bot = remembered.get(threadId);

@@ -10,6 +10,7 @@ import type { DraftViewName } from './DraftEditorView';
 import { DraftPage } from './DraftPage';
 import { DirtyGuardBanner } from './DraftParts';
 import type { DraftSource } from './draft-source';
+import { dropKeptEdits } from './kept-edits';
 import { LibraryList } from './LibraryList';
 import { startDraft, useLibraryAccess } from './library-access';
 import { type DraftEntry, useDrafts } from './use-drafts';
@@ -64,7 +65,11 @@ function usePages(props: ArtifactLibraryProps, drafts: Drafts) {
     asking: dirty && leaving !== undefined,
     request: (to: Page | null | 'close') => (dirty ? setLeaving({ to }) : go(to)),
     stay: () => setLeaving(undefined),
-    leave: () => leaving && go(leaving.to),
+    leave: () => {
+      if (!leaving) return;
+      if (page?.kind === 'draft') dropKeptEdits(page.source, page.draftId);
+      go(leaving.to);
+    },
   };
 }
 
@@ -165,6 +170,7 @@ function OpenPage({ library, page, ...props }: ArtifactLibraryProps & { library:
       onDirtyChange={dirtyChanged}
       onChanged={library.changed}
       onDiscarded={() => {
+        dropKeptEdits(page.source, page.draftId);
         pages.go(null);
         library.changed();
       }}

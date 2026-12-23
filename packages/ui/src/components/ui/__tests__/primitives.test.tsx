@@ -1,10 +1,12 @@
 /** What the small primitives add to the element they render. */
+import { createPortal } from 'react-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { toast } from 'sonner';
 import { expect, it } from 'vitest';
 import { useTheme } from '@/store/theme';
 import { Button } from '../button';
 import { CountBadge } from '../count-badge';
+import { InputGroup, InputGroupAddon } from '../input-group';
 import { ReadMore } from '../read-more';
 import { Separator } from '../separator';
 import { Toaster } from '../sonner';
@@ -23,6 +25,22 @@ it('Button submits a form only when asked to, and gives a slotted element no typ
   expect(screen.getByRole('button', { name: 'Plain' })).toHaveAttribute('type', 'button');
   expect(screen.getByRole('button', { name: 'Submit' })).toHaveAttribute('type', 'submit');
   expect(screen.getByRole('link')).not.toHaveAttribute('type');
+});
+
+it('InputGroupAddon hands a click on itself to the field, but not one in a menu it opened', () => {
+  render(
+    <InputGroup>
+      <textarea data-slot="input-group-control" />
+      <InputGroupAddon>
+        <span>Beside the field</span>
+        {createPortal(<div>Menu row</div>, document.body)}
+      </InputGroupAddon>
+    </InputGroup>,
+  );
+  fireEvent.click(screen.getByText('Menu row'));
+  expect(screen.getByRole('textbox')).not.toHaveFocus();
+  fireEvent.click(screen.getByText('Beside the field'));
+  expect(screen.getByRole('textbox')).toHaveFocus();
 });
 
 it('CountBadge shows only a count above zero', () => {

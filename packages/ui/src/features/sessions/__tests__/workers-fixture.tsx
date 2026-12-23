@@ -14,6 +14,8 @@ import { vi } from 'vitest';
 import type { Chat, DaemonEvent, Project } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useComposerDraft } from '@/features/chat/runtime/use-composer-draft';
+import { CHAT_ATTACHMENT_ADAPTER } from '@/features/chat/runtime/use-chat-thread-runtime';
 import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-daemon-context';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { useRecentChatNavigation } from '@/features/recent-chats/use-recent-chats';
@@ -27,7 +29,6 @@ import { useArrivingDraft } from '../new-thread/arriving-draft';
 import { useColumnGuest } from '../new-thread/column-guest';
 import { useColumnGuests } from '../new-thread/use-column-guests';
 import { useNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
-import { useParkedMessage } from '../new-thread/parked-message';
 import { makeChatsRemoteAdapter } from '../runtime/chats-remote-adapter';
 import { DaemonPortProvider } from '../runtime/daemon-port-context';
 import { useWorkerIndex } from '../runtime/use-worker-index';
@@ -164,8 +165,15 @@ export const chat = (id: string, title: string, projectId: string, minutes: numb
     ...extra,
   }) as Chat;
 
-const useStubThreadRuntime = (): AssistantRuntime =>
-  useExternalStoreRuntime<ThreadMessage>({ isRunning: false, messages: [], onNew: async () => {} });
+function useStubThreadRuntime(): AssistantRuntime {
+  const threadId = useAuiState((s) => s.threadListItem.id);
+  const ownsComposer = useAuiState((s) => s.threads.mainThreadId === s.threadListItem.id);
+  const adapters = { attachments: CHAT_ATTACHMENT_ADAPTER };
+  const onNew = async () => {};
+  const runtime = useExternalStoreRuntime<ThreadMessage>({ isRunning: false, messages: [], adapters, onNew });
+  useComposerDraft(runtime, { threadId, ownsComposer, shownInTab: false });
+  return runtime;
+}
 
 /** What `AppShell` mounts beside the chrome. */
 function Runtime() {
@@ -174,7 +182,6 @@ function Runtime() {
   useColumnGuests();
   useWorkerIndex();
   useArrivingDraft();
-  useParkedMessage();
   useRecentChatNavigation();
   useShortcutDispatcher();
   useEffect(() => {

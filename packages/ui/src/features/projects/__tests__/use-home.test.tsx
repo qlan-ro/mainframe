@@ -85,7 +85,7 @@ it('goes to the person’s own worker from a shared one, asking the shared one f
   shared();
   const { result } = renderHook(useHome);
   await act(() => result.current.open());
-  expect(switchTo).toHaveBeenCalledWith(expect.objectContaining({ id: 'local' }));
+  expect(switchTo).toHaveBeenCalledWith(expect.objectContaining({ id: 'local' }), undefined);
   expect(openSessionOn).toHaveBeenCalledWith('local', 'chat-assistant');
   expect(projectBots.open).not.toHaveBeenCalled();
   expect(projectBots.list.mock.calls.filter(([port]) => port !== 31415)).toEqual([]);

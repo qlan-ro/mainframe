@@ -7,19 +7,19 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useTutorialStore } from '@/store/tutorial';
 import { computeLabelStyle, TutorialOverlay } from '../TutorialOverlay';
 
-/** Every step in the state the tour arms in: its anchor, its title, and the second place its affordance shows. */
+/** Every step in the state the tour arms in: its anchor and its title. */
 const STEPS = [
   ['add-project', 'Add a project'],
-  ['new-session', 'Start a session', 'new-session-tab'],
-  ['sessions-list', 'Sessions and their tabs', 'session-tabs'],
+  ['new-session', 'Start a session'],
+  ['sessions-list', 'Projects and their sessions'],
   ['session-rail', 'Session details'],
   ['workspace', 'The workspace'],
   ['search', 'Search anything'],
   ['kanban', 'Tasks'],
   ['automations', 'Automations'],
-  ['daemon', 'Which machine you’re on'],
+  ['daemon', 'Account and workers'],
 ] as const;
-const ALL_ANCHORS = STEPS.flatMap(([anchor, , also]) => (also ? [anchor, also] : [anchor]));
+const ALL_ANCHORS = STEPS.map(([anchor]) => anchor);
 
 const anchorEl = (target: string) => document.querySelector<HTMLElement>(`[data-tut="${target}"]`)!;
 /** The anchors, each at its own height so a ring says which one it is drawn around. */
@@ -52,19 +52,15 @@ it('walks every step of the armed workspace around its own anchor, and completes
   insertAnchors(ALL_ANCHORS);
   render(<TutorialOverlay />);
 
-  STEPS.forEach(([anchor, title, also], i) => {
+  STEPS.forEach(([anchor, title], i) => {
     settle();
     expect(screen.getByText(title)).toBeInTheDocument();
     expect(screen.getByText(`Step ${i + 1} of 9`)).toBeInTheDocument();
     expect(screen.getAllByTestId(/^tour-step-dot-/)).toHaveLength(9);
     expect(screen.queryByTestId('tour-back-btn') !== null, `Back on ${title}`).toBe(i > 0);
-    // The scrim is the primary ring's own shadow: a second one would cover the first cut-out.
     const spotlight = screen.getByTestId('tour-spotlight').style;
     expect(spotlight.top).toBe(ringTop(anchor));
     expect(spotlight.boxShadow).toContain('9999px');
-    expect(screen.queryAllByTestId(/^tour-spotlight-also-/).map(({ style }) => [style.top, style.boxShadow])).toEqual(
-      also ? [[ringTop(also), '']] : [],
-    );
     expect(next()).toHaveTextContent(i === 8 ? 'Done' : 'Next');
     fireEvent.click(next());
   });
@@ -75,7 +71,7 @@ it('walks every step of the armed workspace around its own anchor, and completes
 
 it.each([
   ['opens at the first', 0, 'Step 1 of 2', 'Add a project'],
-  ['clamps a persisted step past the end', 8, 'Step 2 of 2', 'Which machine you’re on'],
+  ['clamps a persisted step past the end', 8, 'Step 2 of 2', 'Account and workers'],
 ])('counts only the steps it can show, and %s', (_name, step, label, title) => {
   useTutorialStore.setState({ step });
   insertAnchors(['add-project', 'daemon']);
@@ -93,7 +89,7 @@ it('skips a step whose anchor went away mid-tour, in the direction of travel', (
 
   fireEvent.click(next());
   settle();
-  expect(screen.getByText('Sessions and their tabs')).toBeInTheDocument();
+  expect(screen.getByText('Projects and their sessions')).toBeInTheDocument();
   fireEvent.click(screen.getByTestId('tour-back-btn'));
   settle();
   expect(screen.getByText('Add a project')).toBeInTheDocument();

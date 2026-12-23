@@ -228,6 +228,6 @@ it('switches to the worker that has the chat to check a device there', async () 
   await refused('http://studio');
   press(TITLE);
   await pass(0);
-  expect(fake.change).toHaveBeenCalledWith(expect.objectContaining({ id: 'studio' }));
+  expect(fake.change.mock.lastCall?.[0]).toMatchObject({ id: 'studio' });
   expect(fake.thread).not.toHaveBeenCalled();
 });

@@ -1,0 +1,115 @@
+/** §bots — a private bot from its creation to its conversation, and the settings only a project's coordinator has. */
+import { test, expect, type Page } from '@playwright/test';
+import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
+import { chatThread, composer } from '../helpers/tauri/page-objects.js';
+import { openProjectPage } from '../helpers/tauri/pages.js';
+import {
+  createTauriProject,
+  cleanupTauriProject,
+  useMockByDefault,
+  type TauriProject,
+} from '../helpers/tauri/setup.js';
+import { waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
+
+test.describe('§bots', () => {
+  let app: TauriAppFixture;
+  let project: TauriProject;
+
+  test.beforeAll(async () => {
+    app = await launchTauriApp({ recordingKey: 'messaging' });
+    await useMockByDefault();
+    project = await createTauriProject(app.page);
+  });
+
+  test.afterAll(async () => {
+    cleanupTauriProject(project);
+    await closeTauriApp(app);
+  });
+
+  const listed = (page: Page, name: string) =>
+    page.locator(`[data-testid^="project-bot-${project.projectId}-"]`).filter({ hasText: name });
+
+  async function openBotList(page: Page): Promise<void> {
+    await page.getByTestId(`project-home-${project.projectId}`).hover();
+    await page.getByTestId(`project-bots-${project.projectId}`).click();
+    await expect(page.getByTestId('project-bots')).toBeVisible();
+  }
+
+  async function openCoordinatorSettings(page: Page): Promise<void> {
+    await openProjectPage(page, project.projectId);
+    await page.getByTestId('chat-header-coordinator-settings').click();
+    await expect(page.getByTestId('coordinator-settings')).toBeInViewport();
+  }
+
+  test('a new bot needs a name, and then joins the project’s list', async () => {
+    const { page } = app;
+    await openBotList(page);
+    await expect(page.getByTestId('project-bots')).toContainText('No specialists yet.');
+    await page.getByTestId(`project-new-bot-${project.projectId}`).click();
+    await expect(page.getByTestId('bot-create')).toBeDisabled();
+    await page.getByTestId('bot-name').fill('Librarian');
+    await page.getByTestId('bot-instructions').fill('Answer briefly.');
+    await page.getByTestId('bot-create').click();
+    await expect(page.getByTestId('bot-name')).toHaveCount(0);
+    await expect(listed(page, 'Librarian')).toBeVisible();
+  });
+
+  test('a bot answers in its own conversation, which is no session in the sidebar', async () => {
+    const { page } = app;
+    await listed(page, 'Librarian').click();
+    await expect(page.getByRole('region', { name: 'Conversation with Librarian' })).toBeVisible();
+    await expect(page.getByTestId('chat-header-title')).toContainText('Librarian');
+    // A bot's chat stays where the bot is.
+    await expect(page.getByTestId('session-action-hand-off')).toHaveAccessibleName(/Bot chats stay on their worker/);
+
+    await composer(page).submit('What is 2 + 2? Reply with just the number.');
+    await waitForIdle(page);
+    await expect(chatThread(page).assistantMessages().locator('.aui-md')).toHaveText('4');
+    await expect(page.getByTestId('sessions-row')).toHaveCount(0);
+  });
+
+  test('project settings list both bots with their model and audience', async () => {
+    const { page } = app;
+    await openProjectPage(page, project.projectId);
+    await page.getByTestId('chat-header-project-settings').click();
+    await page.getByTestId('project-settings-bots').click();
+    const table = page.getByRole('table', { name: 'Bots' });
+    await expect(table.locator('[data-testid^="bot-row-"]')).toHaveCount(2);
+    await expect(table.locator('[data-testid^="bot-row-"]').filter({ hasText: 'Librarian' })).toContainText('Only you');
+    await page.getByTestId('project-settings-back').click();
+    await expect(page.getByTestId('project-settings-page')).toHaveCount(0);
+  });
+
+  test('the coordinator keeps its instructions and memory over a restart', async () => {
+    const { page } = app;
+    await openCoordinatorSettings(page);
+    for (const [part, text] of [
+      ['my-instructions', 'Say when you are guessing.'],
+      ['project-memory', 'I work in the mornings.'],
+    ] as const) {
+      await page.getByTestId(`${part}-edit`).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox').fill(text);
+      await dialog.getByTestId(`${part}-save`).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByTestId('coordinator-settings')).toContainText(text);
+    }
+
+    await page.reload();
+    await waitConnected(page);
+    await openCoordinatorSettings(page);
+    await expect(page.getByTestId('coordinator-settings')).toContainText('Say when you are guessing.');
+    await expect(page.getByTestId('coordinator-settings')).toContainText('I work in the mornings.');
+  });
+
+  test('the coordinator can be told never to suggest work for other bots', async () => {
+    const { page } = app;
+    const section = page.getByTestId('delegation');
+    await expect(section).toContainText('Nothing starts until you approve it.');
+    await page.getByTestId('delegation-manual').click();
+    await expect(section).toContainText('never suggests work for your other bots');
+    await page.getByTestId('project-settings-back').click();
+    await openCoordinatorSettings(page);
+    await expect(page.getByTestId('delegation-manual')).toHaveAttribute('data-state', 'on');
+  });
+});

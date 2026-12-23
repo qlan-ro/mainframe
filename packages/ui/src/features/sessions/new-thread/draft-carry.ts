@@ -1,104 +1,144 @@
 /**
- * A daemon switch remounts everything that belongs to the old daemon, the open
- * draft included. Its prose, quotes and attached files go along to the new
- * daemon's draft; what belongs to the old place stays behind (`move-draft.ts`).
+ * What happens to unsent messages when the active worker changes: everything
+ * mounted for the old one goes, the composers included. Each message waits on
+ * its own worker, a session's under the session and a new session's here, until
+ * the person is back.
+ *
+ * Only a switch the person made for the new session on screen takes it along:
+ * its prose, quotes and attached files go, and what belongs to the old place
+ * stays behind (`move-draft.ts`).
  */
+import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
-import { useEffect } from 'react';
-import { useAui, useAuiState, type Attachment } from '@assistant-ui/react';
+import { useAui, useAuiState } from '@assistant-ui/react';
+import { boundSummary } from '@/features/chat/composer/draft-content/bound-content';
 import {
-  boundSummary,
-  putBound,
-  takeBound,
-  type BoundContent,
-} from '@/features/chat/composer/draft-content/bound-content';
-import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
-import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
-import { restoreDraft } from '@/features/chat/composer/unsent/restore-draft';
-import {
-  closeUnsentDrafts,
-  reopenUnsentDrafts,
-  type SubmittedDraft,
-} from '@/features/chat/composer/unsent/unsent-store';
-import { getDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
-import { useNewThreadReady } from '../runtime/new-thread-ready-store';
-import { isDraftSessionId } from '@/store/layout-persist';
+  NOTHING_LOCAL,
+  proseOnly,
+  type DraftRest,
+  type LocalRest,
+} from '@/features/chat/composer/draft-content/draft-rest';
+import { closeUnsentDrafts, reopenUnsentDrafts } from '@/features/chat/composer/unsent/unsent-store';
+import { parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
+import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import type { SwitchOptions } from '@/features/daemon/switch-options';
 import { mfToast } from '@/lib/toast';
-import { draftGeneration, endDraftGenerations } from './draft-generation';
-import { parkOpenMessage } from './parked-message';
-import { isCreatePending } from '../runtime/new-thread-coordinator';
+import { createShelf } from '@/lib/unsent-shelf';
+import { isDraftSessionId } from '@/store/layout-persist';
 import { chatControllerRegistry } from '../runtime/chat-controller-registry';
+import { clearDraftConfig, getDraftConfig, setDraftConfig, type DraftCfg } from '../runtime/draft-config';
+import { isCreatePending } from '../runtime/new-thread-coordinator';
+import { useNewThreadReady } from '../runtime/new-thread-ready-store';
+import { draftGeneration, endDraftGenerations } from './draft-generation';
+import { draftHasContent } from './draft-has-content';
+import { sayRemoved } from './move-draft';
 
-interface OpenDraft {
-  threadId: string;
-  text: string;
-  attachments: readonly Attachment[];
-}
-
+/** The place a new session left when it was taken to another worker, with what belongs there. */
 export interface LeftDraft {
-  prose: SubmittedDraft;
-  bound: BoundContent;
+  local: LocalRest;
   setup?: DraftCfg;
   destination?: { threadId: string; generation: string };
 }
 
-type CarriedDraft = { prose: SubmittedDraft; restore?: LeftDraft; move?: LeftDraft };
-
-let readOpenDraft: (() => OpenDraft | undefined) | null = null;
-let carried: CarriedDraft | null = null;
-export const useCarriedThread = create<{ id: string | null }>(() => ({ id: null }));
-let holdOpen = false;
-
-/** Run on opens the draft on the other worker even when nothing is written in it yet. */
-export function holdDraftOpen(on: boolean): void {
-  holdOpen = on;
+interface WaitingDraft {
+  message: DraftStash;
+  setup?: DraftCfg;
+  onScreen: boolean;
+  /** It was brought here from another worker. */
+  carried: boolean;
+  left?: LeftDraft;
 }
 
-const isEmpty = ({ text, attachments, composition }: SubmittedDraft) =>
-  text === '' && attachments.length === 0 && !composition?.committed.length && !composition?.liveQuote;
+const NEW = 'new-sessions';
+const waiting = createShelf<WaitingDraft[]>();
+const push = (workerId: string, draft: WaitingDraft) =>
+  waiting.keep(workerId, NEW, [...(waiting.peek(workerId, NEW) ?? []), draft]);
+function pop(workerId: string): WaitingDraft | undefined {
+  const drafts = waiting.take(workerId, NEW) ?? [];
+  if (drafts.length > 1) waiting.keep(workerId, NEW, drafts.slice(0, -1));
+  return drafts[drafts.length - 1];
+}
 
-/** Before a daemon switch: takes the open draft along. Undefined when no draft is open. */
-export function leaveDaemonDraft(carry = true): LeftDraft | undefined {
-  parkOpenMessage();
-  const open = carry ? readOpenDraft?.() : undefined;
+let readSlots: (() => { mainThreadId: string | null; newThreadId: string | null | undefined }) | null = null;
+let onScreenId: string | null = null;
+export const useCarriedThread = create<{ id: string | null }>(() => ({ id: null }));
+
+/** The draft on screen came from another worker. */
+export const isCarriedDraft = (threadId: string | null): boolean =>
+  threadId != null && threadId === useCarriedThread.getState().id;
+
+/** The boot selection must not leave a draft that was on screen when the person was last here. */
+export const isReopenedDraft = (threadId: string | null): boolean => threadId != null && threadId === onScreenId;
+
+function chatIdOf(threadId: string): string | undefined {
+  if (!isDraftSessionId(threadId)) return threadId;
+  const controller = chatControllerRegistry.get(threadId);
+  return controller?.hasRemoteId() ? controller.getDaemonId() : undefined;
+}
+
+const isUnsentDraft = (threadId: string | null | undefined): threadId is string =>
+  threadId != null && isDraftSessionId(threadId) && !chatIdOf(threadId) && !isCreatePending(threadId);
+
+/** Whether `threadId` is still the new session it was at `generation`, on screen or behind another one. */
+function isAlive(threadId: string, generation: string): boolean {
+  const { mainThreadId, newThreadId } = readSlots?.() ?? {};
+  return (
+    (threadId === mainThreadId || threadId === newThreadId) &&
+    draftGeneration(threadId) === generation &&
+    isUnsentDraft(threadId)
+  );
+}
+
+/** Watches the new session on screen: true until it is sent, closed or left for something else. */
+export function watchDraft(threadId: string): () => boolean {
+  const generation = draftGeneration(threadId);
+  return () => readSlots?.().mainThreadId === threadId && isAlive(threadId, generation);
+}
+
+function carry(to: string, threadId: string, message: DraftStash, backTo?: LeftDraft): LeftDraft {
+  const { rest } = message;
+  const { composition, ...local }: DraftRest = rest ?? NOTHING_LOCAL;
+  const left: LeftDraft = { local, setup: getDraftConfig(threadId) };
+  push(to, {
+    message: { ...message, rest: { ...(backTo?.local ?? NOTHING_LOCAL), composition } },
+    setup: backTo?.setup,
+    onScreen: true,
+    carried: true,
+    left,
+  });
+  return left;
+}
+
+/** Before the switch to worker `to`. Answers with what a draft that goes along left here. */
+export function leaveWorker(to: string, { carry: mode, backTo }: SwitchOptions = {}): LeftDraft | undefined {
+  const main = readSlots?.().mainThreadId ?? undefined;
+  const chosen = mode && (backTo?.destination?.threadId ?? main);
+  const going = isUnsentDraft(chosen) ? chosen : undefined;
+  const drafts = takeDrafts(main);
+  if (going && mode === 'always' && !drafts.has(going)) drafts.set(going, { text: '', attachments: [] });
+  let left: LeftDraft | undefined;
+  // The one on screen last: it is the first to come back.
+  const ordered = [...drafts].sort(([a], [b]) => Number(a === main) - Number(b === main));
+  for (const [threadId, message] of ordered) {
+    const chatId = chatIdOf(threadId);
+    if (chatId) parkDraft(chatId, message);
+    else if (threadId === going) left = carry(to, threadId, message, backTo);
+    else {
+      const setup = getDraftConfig(threadId);
+      push(getActiveDaemon().id, { message, setup, onScreen: threadId === main, carried: isCarriedDraft(threadId) });
+    }
+    if (isDraftSessionId(threadId)) clearDraftConfig(threadId);
+  }
   useCarriedThread.setState({ id: null });
-  const left: LeftDraft | undefined = open && {
-    prose: {
-      text: open.text,
-      composition: useComposerSegments.getState().byThread[open.threadId],
-      items: [],
-      attachments: [...open.attachments],
-      references: {},
-    },
-    bound: takeBound(open.threadId),
-    setup: getDraftConfig(open.threadId),
-  };
-  carried =
-    left && (holdOpen || !isEmpty(left.prose) || boundSummary(left.bound) !== '')
-      ? { prose: left.prose, move: left }
-      : null;
+  onScreenId = null;
   closeUnsentDrafts();
   endDraftGenerations();
   return left;
 }
 
-/** An Undo of the switch: the draft goes back as it was, with what was written in it since. */
-export function returnToDaemonDraft(left: LeftDraft): void {
-  carried = { prose: carried?.prose ?? left.prose, move: carried?.move, restore: left };
-}
-
 export function canUndoDaemonDraft({ destination }: LeftDraft): boolean {
-  if (destination) {
-    const { threadId, generation } = destination;
-    if (
-      readOpenDraft?.()?.threadId === threadId &&
-      draftGeneration(threadId) === generation &&
-      !isCreatePending(threadId) &&
-      !chatControllerRegistry.get(threadId)?.hasRemoteId()
-    ) {
-      return true;
-    }
-  }
+  if (destination && isAlive(destination.threadId, destination.generation)) return true;
   mfToast.info('Nothing to undo', { description: 'That draft was sent or closed.' });
   return false;
 }
@@ -108,36 +148,45 @@ function openIn(threadId: string, setup: DraftCfg): void {
   useNewThreadReady.getState().beginReadyReplacement(threadId);
 }
 
-/** The boot selection must not leave a draft the user brought along. */
-export const isCarriedDraft = (threadId: string | null): boolean =>
-  threadId != null && threadId === useCarriedThread.getState().id;
+/** `arriving`: the worker was just opened, so the draft gets its own setup back. A New started since keeps the place it was given. */
+function reopen(threadId: string, draft: WaitingDraft, arriving: boolean): DraftStash {
+  const { message, setup, left } = draft;
+  if (draft.carried) useCarriedThread.setState({ id: threadId });
+  if (left) left.destination = { threadId, generation: draftGeneration(threadId) };
+  if (arriving) {
+    if (draft.onScreen) onScreenId = threadId;
+    if (setup) openIn(threadId, setup);
+    return message;
+  }
+  const bound = message.rest?.bound;
+  if (!setup || !bound || boundSummary(bound) === '') return message;
+  sayRemoved(threadId, bound, setup);
+  return { ...message, rest: proseOnly(message.rest?.composition) };
+}
 
 export function useDraftCarry(): void {
   const aui = useAui();
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
+  const arriving = useRef(true);
 
   useEffect(() => {
-    readOpenDraft = () => {
-      const { mainThreadId: threadId, newThreadId } = aui.threads.getState();
-      if (!threadId || threadId !== newThreadId) return undefined;
-      const { text, attachments } = readLiveComposerState(aui.composer);
-      return { threadId, text, attachments };
-    };
+    readSlots = () => aui.threads.getState();
     return () => {
-      readOpenDraft = null;
+      readSlots = null;
     };
   }, [aui]);
 
   useEffect(() => {
-    if (!mainThreadId || !isDraftSessionId(mainThreadId)) return;
-    reopenUnsentDrafts(mainThreadId);
-    if (!carried) return;
-    const { prose, restore, move } = carried;
-    carried = null;
-    useCarriedThread.setState({ id: mainThreadId });
-    if (move) move.destination = { threadId: mainThreadId, generation: draftGeneration(mainThreadId) };
-    if (restore?.setup) openIn(mainThreadId, restore.setup);
-    restoreDraft(mainThreadId, aui.composer, prose);
-    if (restore) putBound(mainThreadId, restore.bound);
+    if (!mainThreadId) return;
+    const first = arriving.current;
+    arriving.current = false;
+    if (!isDraftSessionId(mainThreadId)) return;
+    if (!first && (!isUnsentDraft(mainThreadId) || draftHasContent(aui.threads, mainThreadId))) return;
+    const draft = pop(getActiveDaemon().id);
+    if (draft) putDraft(mainThreadId, aui.composer, reopen(mainThreadId, draft, first));
   }, [aui, mainThreadId]);
+
+  useEffect(() => {
+    if (mainThreadId && isDraftSessionId(mainThreadId)) reopenUnsentDrafts(mainThreadId);
+  }, [mainThreadId]);
 }

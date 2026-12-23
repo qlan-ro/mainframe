@@ -38,14 +38,17 @@ function repeats(units: readonly TurnUnit[]): TurnUnit[][] {
 
 function RepeatedCalls({ units, turnKey }: { units: readonly TurnUnit[]; turnKey?: string }) {
   const first = units[0]!.part as ToolPart;
+  const rowKey = `repeat:${units[0]!.key}`;
+  const failedOpen = useRunFailedOpen(turnKey, units, rowKey);
   return (
     <RowDisclosure
-      rowKey={`repeat:${units[0]!.key}`}
+      rowKey={rowKey}
       testId={`chat-step-repeat-${first.toolCallId}`}
       name={`Called ${first.toolName}, ${units.length} calls`}
       icon={glyph(KIND_ICONS.mcp)}
       verb={`Called ${toolTarget(first).target || first.toolName}`}
       receipt={`${units.length} calls`}
+      defaultOpen={failedOpen}
     >
       {units.map((unit) => (
         <ToolRow key={unit.key} unit={unit} part={unit.part as ToolPart} turnKey={turnKey} />

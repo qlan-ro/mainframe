@@ -1,10 +1,11 @@
 import { addNotices } from '../components/boards.mts';
 import { addShellFlow } from './groups/navigation.mts';
 import { graphiteBoard, graphiteGroup } from './groups/shell-graphite.mts';
+import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
 import { sendMessage, waitForIdle } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import {
   escape,
-  openTab,
+  openSession,
   openWorkspaceFiles,
   parkPointer,
   reload,
@@ -15,52 +16,17 @@ import {
   stubUsage,
   WORKSPACE_FILES,
 } from '../seed.mts';
-import type { CaptureArea, CaptureContext, CaptureState } from '../types.mts';
+import type { CaptureArea, CaptureContext } from '../types.mts';
 
 async function workbench(ctx: CaptureContext): Promise<void> {
   const { page } = ctx;
   const { chats } = await seedWorkbench(page, WORKSPACE_FILES);
-  for (const id of chats.slice(3)) await openTab(page, id);
+  for (const id of chats.slice(3)) await openSession(page, id);
   await sendMessage(page, 'Find where greeting is defined and used');
   await waitForIdle(page);
   const last = chats.at(-1)!;
   await renameChat(page, last, 'Where is greeting defined?');
-  ctx.vars['last'] = last;
-  ctx.vars['previous'] = chats.at(-2)!;
   await parkPointer(page);
-}
-
-const PAGE_TITLES: Record<string, string> = {
-  chats: 'Chats',
-  tasks: 'Tasks',
-  automations: 'Automations',
-  advisor: 'Setup Advisor',
-  settings: 'Settings',
-};
-
-function railState(view: string): CaptureState {
-  return {
-    id: `rail-${view}`,
-    caption: `**${PAGE_TITLES[view]}** selected.`,
-    crop: 'shell-rail',
-    setup: async ({ page }) => {
-      await page.getByTestId(`shell-rail-${view}`).click();
-      await parkPointer(page);
-    },
-  };
-}
-
-function hover(id: string, caption: string, testId: string, crop: CaptureState['crop']): CaptureState {
-  return {
-    id,
-    caption,
-    crop,
-    wait: 1_200,
-    setup: async ({ page }) => {
-      await parkPointer(page);
-      await page.getByTestId(testId).hover();
-    },
-  };
 }
 
 const area: CaptureArea = {
@@ -76,7 +42,7 @@ const area: CaptureArea = {
     {
       file: 'Shell-TitleBar',
       title: 'Shell — title bar and navigation',
-      subtitle: 'Headers above each column, session and workspace tabs, the nav rail and what opens from them.',
+      subtitle: 'Headers above each column, workspace tabs, the ⋯ menu, usage and the account.',
       width: 3100,
     },
   ],
@@ -111,7 +77,7 @@ const area: CaptureArea = {
         },
         {
           id: 'tour-2',
-          caption: '**Tour, second step.** The spotlight moves; a secondary ring marks the other way in.',
+          caption: '**Tour, second step.** The spotlight moves to the next control.',
           setup: async ({ page }) => page.getByTestId('tour-next-btn').click(),
           wait: 1_000,
         },
@@ -152,7 +118,7 @@ const area: CaptureArea = {
         },
         {
           id: 'sidebar-collapsed',
-          caption: '**Sidebar collapsed** to the rail (⌘B). Usage is hidden. Show sidebar leads the first pane.',
+          caption: '**Sidebar collapsed** (⌘B). Usage is hidden. Show sidebar leads the first pane.',
           setup: async ({ page }) => {
             await page.getByTestId('surface-rail-chat').click();
             await page.getByTestId('surface-rail-workspace').click();
@@ -184,7 +150,7 @@ const area: CaptureArea = {
         {
           id: 'narrow-dark',
           theme: 'dark',
-          caption: '**Narrow chat in dark mode.** The session tabs keep their own header.',
+          caption: '**Narrow chat in dark mode.** The conversation keeps its own header.',
         },
       ],
     },
@@ -223,64 +189,62 @@ const area: CaptureArea = {
           wait: 800,
         },
         {
-          ...hover('tab-hover', '**Tab hover.** The close button takes the end of the title.', '', [300, 0, 860, 96]),
-          setup: async ({ page, vars }) => {
+          id: 'more-menu',
+          caption: '**More (D61).** Automations and the Setup Advisor open from here.',
+          crop: [0, 0, 720, 240],
+          setup: async ({ page }) => {
             await page.keyboard.press('Meta+b');
-            await parkPointer(page);
-            await page.getByTestId(`session-tab-${vars['previous']}`).hover();
+            await page.getByTestId('title-bar-more').click();
+            await page.getByTestId('title-bar-more-menu').waitFor();
+            await page.mouse.move(1, 1);
           },
+          wait: 800,
+        },
+        {
+          id: 'usage-collapsed',
+          caption:
+            '**Usage at rest.** Cycles through each provider’s main limit every five seconds, or only limits at 75%+ when any are close to exhaustion.',
+          crop: [0, 852, 720, 48],
+          setup: async ({ page }) => escape(page),
         },
         {
           id: 'usage-open',
           caption: '**Usage open.** Google reports separate limits for Gemini and for Claude and GPT.',
           crop: [0, 480, 720, 420],
           setup: async ({ page }) => {
+            await page.getByTestId('sidebar-usage').click();
             await page.getByTestId('usage-provider-agy').locator('summary').click();
             await page.mouse.move(1, 1);
           },
         },
         {
-          id: 'usage-collapsed',
-          caption:
-            '**Usage collapsed.** Cycles through each provider’s main limit every five seconds, or only limits at 75%+ when any are close to exhaustion.',
-          crop: [0, 852, 720, 48],
+          id: 'footer-hover',
+          caption: '**Footer hover.** A tooltip names the account and its workers.',
+          crop: [0, 780, 720, 120],
           setup: async ({ page }) => {
             await escape(page);
-            await page.getByTestId('sidebar-usage-toggle').click();
+            await page.getByTestId('sidebar-account').hover();
+          },
+          wait: 1_200,
+        },
+        {
+          id: 'account',
+          caption: '**Account and workers (D50).** The footer’s avatar opens the machines you use, and adds one.',
+          setup: async ({ page }) => {
+            await page.getByTestId('sidebar-account').click();
+            await page.getByTestId('settings-pane-account').waitFor();
             await parkPointer(page);
           },
         },
         {
-          id: 'tab-menu',
-          caption: '**Tab menu.** Right-click a session tab.',
-          crop: [300, 0, 720, 420],
-          setup: async ({ page, vars }) => {
-            await page.getByTestId(`session-tab-${vars['last']}`).click({ button: 'right' });
-            await page.getByTestId('session-tab-ctx-close').waitFor();
-          },
-        },
-        {
-          id: 'daemon-menu',
-          caption: '**Daemon switcher.** The rail shows which machine the window talks to.',
-          crop: [0, 480, 520, 420],
+          id: 'view-header',
+          caption: '**Another view.** Its name and the way back take the row under the title bar.',
+          crop: [0, 0, 720, 240],
           setup: async ({ page }) => {
-            await escape(page);
-            await page.getByTestId('shell-rail-daemon').click();
-            await page.getByTestId('daemon-picker').waitFor();
+            await openView(page, 'automations');
+            await parkPointer(page);
           },
         },
-        {
-          ...hover('rail-hover', '**Rail hover.** A tooltip names the view.', 'shell-rail-tasks', [0, 48, 240, 320]),
-          setup: async ({ page }) => {
-            await escape(page);
-            await page.getByTestId('shell-rail-tasks').hover();
-          },
-        },
-        railState('tasks'),
-        railState('automations'),
-        railState('advisor'),
-        railState('settings'),
-        railState('chats'),
       ],
     },
   ],

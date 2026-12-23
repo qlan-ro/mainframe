@@ -116,7 +116,9 @@ export function useSessionPanelState(columnId: PanelColumnId = 'main'): SessionP
   // Light dismiss — Escape, or a pointer outside both the panel and any portal.
   useEffect(() => {
     if (mode !== 'overlay') return;
-    const focusToggle = () => hostEl?.querySelector<HTMLElement>('[data-session-panel-toggle]')?.focus();
+    // The column's header, with the toggle in it, stands above the measured row.
+    const column = hostEl?.closest('[data-surface]') ?? hostEl;
+    const focusToggle = () => column?.querySelector<HTMLElement>('[data-session-panel-toggle]')?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (hasOpenDialogOutside(rootRef.current)) return;
@@ -129,7 +131,7 @@ export function useSessionPanelState(columnId: PanelColumnId = 'main'): SessionP
       if (rootRef.current?.contains(node)) return;
       const element = node instanceof Element ? node : node.parentElement;
       if (element?.closest(PORTAL_SELECTOR)) return;
-      if (hostEl?.contains(node) && element?.closest(USABLE_SELECTOR)) return;
+      if (column?.contains(node) && element?.closest(USABLE_SELECTOR)) return;
       setOverlayOpen(false);
       // The press moves focus after this event. Where it landed on something
       // focusable that keeps it; otherwise focus went down with the panel.

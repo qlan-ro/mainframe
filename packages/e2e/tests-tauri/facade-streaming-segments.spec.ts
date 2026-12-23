@@ -197,7 +197,7 @@ test.describe('§facade-streaming-segments (UI)', () => {
     await expect(firstText).toHaveCount(1);
     await expect(readCard).toHaveCount(1);
     await expect(lastText).toHaveCount(1);
-    await expect(readCard.getByText('Read', { exact: true })).toBeVisible();
+    await expect(readCard.getByText('index.ts')).toBeVisible();
 
     // Source order, by geometry: text above the row, the row above the final text.
     const [firstBox, cardBox, lastBox] = await Promise.all([

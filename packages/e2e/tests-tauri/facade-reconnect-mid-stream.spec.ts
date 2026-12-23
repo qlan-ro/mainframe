@@ -121,7 +121,7 @@ test.describe('§facade-reconnect mid-stream', () => {
 
     // The turn did not end with the socket: the running indicator is still up
     // after the resume, and the tail bubble keeps growing to the sentinel.
-    await expect(page.getByTestId('chat-thread-running')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('chat-turn-progress')).toBeAttached({ timeout: 15_000 });
     await expect(page.getByText(SENTINEL, { exact: false })).toBeVisible({ timeout: 40_000 });
     await waitForIdle(page);
 

@@ -1,6 +1,6 @@
 import {
   escape,
-  openTab,
+  openSession,
   openWorkspaceFiles,
   parkPointer,
   seedWorkbench,
@@ -61,7 +61,7 @@ export const groups: CaptureArea['groups'] = [
     before: stubUsage,
     seed: async ({ page }) => {
       const { chats } = await seedWorkbench(page, VIEWER_FILES);
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
       await fileBesideTree(page, 'UsageCapsule.tsx');
       await page.getByTestId('workspace-files-open').click();
       await parkPointer(page);
@@ -76,7 +76,7 @@ export const groups: CaptureArea['groups'] = [
     before: stubUsage,
     seed: async ({ page }) => {
       const { chats } = await seedWorkbench(page, { ...VIEWER_FILES, ...htmlFiles });
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
     },
     states: [
       {
@@ -124,7 +124,7 @@ export const groups: CaptureArea['groups'] = [
           ],
         }),
       });
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
     },
     states: [
       {
@@ -175,7 +175,7 @@ export const groups: CaptureArea['groups'] = [
           ],
         }),
       });
-      await openTab(page, chats.at(-1)!);
+      await openSession(page, chats.at(-1)!);
     },
     states: [
       {

@@ -54,7 +54,11 @@ vi.mock('@/lib/daemon/ws-client', () => {
 
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ActiveDaemonProvider, useActiveDaemon } from '@/features/daemon/active-daemon-context';
+import type { DaemonSwitch } from '@/features/daemon/switch-options';
+import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useProjectsStore } from '@/store/projects';
+import { chatControllerRegistry } from '../../runtime/chat-controller-registry';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { getDraftConfig, setDraftConfig, type DraftCfg } from '../../runtime/draft-config';
 import { useSessionsThreadList } from '../../runtime/use-sessions-thread-list';
@@ -76,10 +80,11 @@ const LOCAL: DaemonTarget = {
   token: null,
 };
 const SERVER: DaemonTarget = { ...LOCAL, id: 'srv', kind: 'remote', label: 'build-01', baseUrl: 'http://127.0.0.1:2' };
+const OTHER: DaemonTarget = { ...SERVER, id: 'other', baseUrl: 'http://127.0.0.1:3' };
 const SETUP: DraftCfg = { projectId: 'p1', adapterId: 'claude', model: 'opus' };
 
 let client: AssistantClient;
-let switchTo: (target: DaemonTarget) => Promise<void>;
+let switchTo: DaemonSwitch;
 
 function Body() {
   client = useAui();
@@ -119,8 +124,11 @@ async function openDraft(setup: DraftCfg): Promise<string> {
   return main();
 }
 
+const run = (threadId: string, worker: DaemonTarget) =>
+  startRunOn({ threadId, port: 1, workerId: worker.id, switchToWorker: (_id, how) => switchTo(worker, how) });
+
 async function runOnServer(threadId: string) {
-  await act(async () => startRunOn({ threadId, port: 1, workerId: SERVER.id, switchToWorker: () => switchTo(SERVER) }));
+  await act(async () => run(threadId, SERVER));
   await flush();
 }
 
@@ -134,6 +142,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   setActiveDaemon(LOCAL);
+  forgetWorkers(() => true);
   expect(network).not.toHaveBeenCalled();
 });
 
@@ -180,6 +189,47 @@ it('goes back with what was typed on the worker, in the project it had', async (
   expect(text()).toBe('typed on the server');
   expect(getDraftConfig(main())).toMatchObject({ projectId: 'p1' });
   expect(useRunOnStore.getState().handoff).toBeNull();
+});
+
+it('brings the code notes that stayed behind back into the draft on Back', async () => {
+  const before = await openDraft(SETUP);
+  const note = { kind: 'code', filePath: 'a.ts', startLine: 1, endLine: 1, lineContent: 'a', note: 'why?' } as const;
+  act(() => useDraftContent.getState().add(before, [note]));
+  await runOnServer(before);
+  expect(draftItemsOf(main())).toEqual([]);
+  act(() => cancelRunOn(switchTo));
+  await flush();
+  expect(draftItemsOf(main())).toMatchObject([note]);
+});
+
+it.each<[what: string, () => unknown]>([
+  ['opened a session', () => client.threads.switchToThread('chat-9')],
+  ['chose another worker', () => run(main(), OTHER)],
+  ['sent the draft', () => chatControllerRegistry.getOrCreate(main(), 1).setRemoteId('sent')],
+])('does not move the draft once the person %s while its checkout was read', async (_what, then) => {
+  const before = await openDraft(SETUP);
+  let fail!: (error: Error) => void;
+  getGitCheckoutStatus.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  const first = run(before, SERVER);
+  await act(async () => void (await then()));
+  const [active, open] = [getActiveDaemon().id, main()];
+  fail(new Error('late'));
+  await act(async () => first);
+  await flush();
+  expect([getActiveDaemon().id, main()]).toEqual([active, open]);
+  expect(active).not.toBe(SERVER.id);
+  expect(useRunOnStore.getState().handoff?.workerId).not.toBe(SERVER.id);
+  chatControllerRegistry.dispose(before);
+});
+
+it('keeps the place it came from when a second Run on fails', async () => {
+  await runOnServer(await openDraft(SETUP));
+  const refuse = () => Promise.reject(new Error('unreachable'));
+  await act(async () => {
+    const again = startRunOn({ threadId: main(), port: 1, workerId: OTHER.id, switchToWorker: refuse });
+    await expect(again).rejects.toThrow('unreachable');
+  });
+  expect(useRunOnStore.getState().handoff).toMatchObject({ workerId: SERVER.id, origin: { worker: { id: LOCAL.id } } });
 });
 
 it('asks nothing of a draft that had no project', async () => {

@@ -17,7 +17,9 @@ import { clearAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { disconnectPersonalWorker, isPersonalSsh, personalWorkerUrl } from './personal-worker';
 import { daemonOrigin, parseRemoteUrl } from './pair-daemon';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useActiveDaemon } from './active-daemon-context';
+import type { SwitchOptions } from './switch-options';
 
 export interface UseDaemonRegistryResult {
   daemons: DaemonMeta[];
@@ -26,7 +28,7 @@ export interface UseDaemonRegistryResult {
   add(meta: DaemonMeta, token: string): Promise<void>;
   rename(id: string, label: string): Promise<void>;
   remove(id: string): Promise<void>;
-  switchTo(id: string): Promise<void>;
+  switchTo(id: string, options?: SwitchOptions): Promise<void>;
   retoken(id: string): Promise<void>;
 }
 
@@ -150,21 +152,22 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
       if (isPersonalSsh(id)) await disconnectPersonalWorker(id);
       await getHost().daemons.remove(id);
       if (target.id === id) {
-        await contextSwitchTo(buildLocalTarget(localPort));
+        await contextSwitchTo(buildLocalTarget(localPort), { carry: 'written' });
       }
+      forgetWorkers((workerId) => workerId === id);
       await reload();
     },
     [target.id, localPort, contextSwitchTo, reload],
   );
 
   const switchTo = useCallback(
-    async (id: string): Promise<void> => {
+    async (id: string, options?: SwitchOptions): Promise<void> => {
       const resolved = await daemonTarget(id, localPort);
       if (resolved == null) {
         console.warn('[useDaemonRegistry] switchTo: unknown id', id);
         return;
       }
-      await contextSwitchTo(resolved);
+      await contextSwitchTo(resolved, options);
     },
     [localPort, contextSwitchTo],
   );

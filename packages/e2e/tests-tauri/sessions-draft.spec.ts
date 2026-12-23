@@ -5,6 +5,7 @@ import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
 import {
   pickProjectFromWelcome,
   openProjectlessDraft,
+  openUnpickedDraft,
   closeConfigMenu,
   ensureDraftRow,
   fetchProjectChatIds,
@@ -35,7 +36,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
   // product-bug-fix campaign: a `wasSelectedRef` gate now requires the draft
   // to have genuinely been selected (`mainThreadId === newThreadId` on some
   // earlier render) before treating a mismatch as a real navigate-away.
-  test('New (All view) opens No project without creating a chat', async () => {
+  test('a draft without a project has a row of its own and no chat', async () => {
     const { page } = app;
     const rowsBefore = await page.getByTestId('sessions-row').count();
 
@@ -96,7 +97,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     const rowsBefore = await page.getByTestId('sessions-row').count();
     const chatsBefore = await fetchProjectChatIds(project.projectId);
 
-    await openProjectlessDraft(page);
+    await openUnpickedDraft(page);
     await pickProjectFromWelcome(page, project.projectId);
     await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
     // Still no new sessions-row while the draft is unsent.
@@ -147,7 +148,7 @@ test.describe('§sessions-draft — All view welcome picker + draft row', () => 
     // step actually hung. This is the last test in the describe and `afterAll`
     // closes the app, so the route cannot leak into anything.
     //
-    await openProjectlessDraft(page);
+    await openUnpickedDraft(page);
     await pickProjectFromWelcome(page, project.projectId);
     await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
 

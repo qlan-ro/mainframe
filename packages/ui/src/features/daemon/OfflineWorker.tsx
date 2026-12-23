@@ -36,7 +36,7 @@ export function OfflineWorker({ children }: { children: ReactNode }) {
   const offline = lost && kind === 'remote';
   const host = isWorkspace(id) ? undefined : parseRemoteUrl(baseUrl).host;
   const switchLocal = () =>
-    void switchToWorker(LOCAL_WORKER).catch((error: unknown) =>
+    void switchToWorker(LOCAL_WORKER, undefined, { carry: 'written' }).catch((error: unknown) =>
       mfToast.error('Couldn’t switch to This Mac', { description: error instanceof Error ? error.message : undefined }),
     );
   return (
