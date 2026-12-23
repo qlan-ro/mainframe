@@ -139,7 +139,7 @@ _Specs: `chat.spec.ts`, `title-bar.spec.ts`, `transcript.spec.ts`, `transcript-w
 | CH8 | Scroll to bottom | P1 | scrolled up in a long thread | chat-scroll-to-bottom | appears on scroll-up, returns to the tail on click |
 | CH9 | Compaction pill | P2 | a compaction event occurred | chat-compaction-pill | system message renders the pill after compaction |
 | CH10 | Degraded chat | P1 | chat's worktree/project root is gone | chat-degraded-card, chat-degraded-continue, chat-degraded-recreate-worktree, chat-degraded-delete | recovery card replaces the composer; distinct actions for continuing without the worktree, recreating it, or deleting the chat |
-| CH11 | Finished work folds | P0 | a turn with tool calls | chat-work-toggle-${…}, chat-step-group-${…}, chat-step-repeat-${…} | a finished turn folds into "Worked for Ns"; calls in a row fold into one row, repeats of one MCP tool into another; a run opens on the failure its work ended on |
+| CH11 | Finished work folds | P0 | a turn with tool calls | chat-work-toggle-${…}, chat-step-group-${…}, chat-step-repeat-${…} | a finished turn folds into "Worked for Ns"; calls in a row fold into one row, repeats of one MCP tool into another; a run opens on the failure its work ended on, and the last turn of the chat stays open on it |
 | CH12 | Bash row | P0 | Bash tool call | `[data-tool="Bash"]`, chat-bash-output | closed by default, titled by the call's description; opening it shows coloured output |
 | CH13 | Edit row | P0 | Edit tool call | `[data-tool="Edit"]` | shows how many lines changed; the diff opens in the workspace |
 | CH14 | Sub-agent row | P0 | `Task`/`Agent` tool | `[data-tool="Task"]` | closed by default; its own calls are rows inside it |
@@ -270,8 +270,9 @@ other workers are stubbed or mirror it at another address._
 |---|------|-----|---------------|--------------|---------------|
 | D1 | Workers list | P0 | app running | sidebar-account, settings-nav-account, worker-row-${…} | this computer is always listed, with its connection |
 | D2 | Add a worker — address to pairing | P0 | workers open | worker-add, daemon-add-url, daemon-add-verify, daemon-add-device | back returns without pairing; an address that does not answer says so and can be retried |
-| D3 | Complete pairing | P0 | address verified | daemon-pair-code | the new worker is listed and shown |
-| D4 | Worker drops | P0 | shown worker unreachable | daemon-unreachable, daemon-unreachable-switchlocal | switching to this computer recovers |
+| D3 | Complete pairing | P0 | address verified | daemon-pair-code | the new worker is listed; the app stays on the worker it was on |
+| D6 | Switch worker | P0 | ≥1 added worker | settings-worker | on every settings page about one worker; Settings stays open |
+| D4 | Worker drops | P0 | worker in use unreachable | daemon-unreachable, daemon-unreachable-switchlocal | covers its session alone; switching to this computer recovers |
 | D5 | Rename or remove | P1 | ≥1 added worker | worker-row-${…}-menu, worker-row-${…}-rename, worker-row-${…}-remove, daemon-dialog-confirm | removing asks first |
 
 ## Settings, skills & tour

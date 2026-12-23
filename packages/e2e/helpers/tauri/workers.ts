@@ -17,12 +17,25 @@ export const workerRow = (page: Page, host: string): Locator =>
     hasText: host,
   });
 
-/** The row of the worker whose sessions the sidebar lists. Said only while there is more than one. */
-export async function expectShown(row: Locator): Promise<void> {
-  await expect(row).toContainText('Its sessions show in the sidebar', { timeout: 10_000 });
+/** The picker on a settings page about one worker. It names the one in use, once there is more than one. */
+async function openWorkerPicker(page: Page): Promise<Locator> {
+  await openView(page, 'settings');
+  await page.getByTestId('settings-nav-notifications').click();
+  return page.getByTestId('settings-worker');
 }
 
-type WorkerAction = 'show' | 'rename' | 'remove';
+export async function expectInUse(page: Page, label: string): Promise<void> {
+  await expect(await openWorkerPicker(page)).toHaveText(label, { timeout: 10_000 });
+}
+
+/** Switches the app to another worker. Settings stays open. */
+export async function switchWorker(page: Page, label: string): Promise<void> {
+  await (await openWorkerPicker(page)).click();
+  await page.getByRole('option', { name: label, exact: true }).click();
+  await expectInUse(page, label);
+}
+
+type WorkerAction = 'rename' | 'remove';
 
 export async function chooseInRowMenu(page: Page, row: Locator, action: WorkerAction): Promise<void> {
   const id = await row.getAttribute('data-testid');
@@ -60,7 +73,7 @@ export async function openAddWorker(page: Page): Promise<void> {
   await expect(page.getByTestId('daemon-add-url')).toBeVisible();
 }
 
-/** Fills the pairing dialog in and presses Pair. The dialog then shows "Paired", closes itself and shows the worker. */
+/** Fills the pairing dialog in and presses Pair. The dialog then shows "Paired" and closes itself. The app stays on the worker it was on. */
 export async function pairWorker(page: Page, origin: string): Promise<void> {
   await openAddWorker(page);
   await page.getByTestId('daemon-add-url').fill(origin);

@@ -36,6 +36,8 @@ const REFUSALS: Record<string, Problem> = {
   },
 };
 
+const NAMES_ITS_ENTRY = new Set(['move_symlink', 'move_submodule']);
+
 /** fetch reports a lost connection as a TypeError in the browser's words. */
 const UNREACHED: Problem = {
   title: 'Couldn’t connect',
@@ -48,12 +50,19 @@ export class ExplainedError extends Error {
   }
 }
 
-export const refusalProblem = (code: string | null | undefined, message: string): Problem =>
-  (code ? REFUSALS[code] : undefined) ?? { title: message, detail: '' };
+/** Adds the path in the worker's words, "Unsupported entry <path>: …", so the person can find it. */
+export function refusalProblem(code: string | null | undefined, message: string): Problem {
+  const known = code ? REFUSALS[code] : undefined;
+  if (!code || !known) return { title: message, detail: '' };
+  const path = NAMES_ITS_ENTRY.has(code) && /^Unsupported entry (.+): /.exec(message)?.[1];
+  return path ? { ...known, title: `${known.title}: ${path}` } : known;
+}
 
 export function describeProblem(error: unknown): Problem {
   if (error instanceof ExplainedError) return error.problem;
-  if (error instanceof ApiRequestError && error.code && REFUSALS[error.code]) return REFUSALS[error.code]!;
+  if (error instanceof ApiRequestError && error.code && REFUSALS[error.code]) {
+    return refusalProblem(error.code, error.message);
+  }
   if (error instanceof TypeError) return UNREACHED;
   const message = error instanceof Error ? error.message : '';
   return { title: message || 'Something went wrong. Try again.', detail: '' };

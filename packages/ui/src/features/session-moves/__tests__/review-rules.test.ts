@@ -29,6 +29,19 @@ it.each([
   expect(describeProblem(new ApiRequestError('raw text', [], 409, code)).title).toMatch(title);
 });
 
+it.each([
+  ['move_symlink', 'docs/a: b.md', 'symbolic links are not moved', 'A symbolic link changed: docs/a: b.md'],
+  [
+    'move_submodule',
+    'vendor/lib',
+    'submodules and nested repositories are not moved',
+    'A submodule changed: vendor/lib',
+  ],
+])('names the entry behind a %s refusal', (code, path, why, title) => {
+  const error = new ApiRequestError(`Unsupported entry ${path}: ${why}`, [], 409, code);
+  expect(describeProblem(error)).toEqual({ title, detail: expect.stringContaining('Commit and push the branch') });
+});
+
 it('shows the worker’s own words for any other refusal', () => {
   expect(describeProblem(new ApiRequestError('A rebase is in progress.', [], 409)).title).toBe(
     'A rebase is in progress.',
