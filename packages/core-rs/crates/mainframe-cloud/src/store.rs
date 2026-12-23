@@ -11,7 +11,7 @@ use crate::storage::{self, StorageLimits};
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 24] = [
+const STEPS: [&str; 25] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -46,6 +46,7 @@ const STEPS: [&str; 24] = [
     include_str!("storage/schema.sql"),
     include_str!("activity.sql"),
     "ALTER TABLE handoff_offers ADD COLUMN completed_key TEXT",
+    include_str!("shares/title.sql"),
 ];
 pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
