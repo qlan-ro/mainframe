@@ -65,7 +65,8 @@ vi.mock('../../ui/sheet', () => ({
   SheetTitle: ({ title, testID }: { title: string; testID?: string }) =>
     React.createElement('div', { 'data-testid': testID }, title),
 }));
-vi.mock('../../../lib/switch-server', () => ({ switchServer: vi.fn().mockResolvedValue(undefined) }));
+const { connectWorker } = vi.hoisted(() => ({ connectWorker: vi.fn() }));
+vi.mock('../../../lib/switch-server', () => ({ switchServer: vi.fn().mockResolvedValue(undefined), connectWorker }));
 
 const { reconnect, connectTo } = vi.hoisted(() => ({
   reconnect: vi.fn(),
@@ -73,8 +74,8 @@ const { reconnect, connectTo } = vi.hoisted(() => ({
 }));
 vi.mock('../../../lib/daemon-client', () => ({ daemonClient: { reconnect, connectTo } }));
 
-const { pathname, push } = vi.hoisted(() => ({ pathname: { value: '/' }, push: vi.fn() }));
-vi.mock('expo-router', () => ({ usePathname: () => pathname.value, router: { push } }));
+const { pathname, navigate } = vi.hoisted(() => ({ pathname: { value: '/' }, navigate: vi.fn() }));
+vi.mock('expo-router', () => ({ usePathname: () => pathname.value, router: { navigate } }));
 
 import { useServersStore } from '../../../store/servers';
 import { DaemonOverlays } from '../DaemonOverlays';
@@ -87,7 +88,12 @@ describe('DaemonOverlays', () => {
     pathname.value = '/';
     reconnect.mockClear();
     connectTo.mockClear();
-    useServersStore.setState({ servers: [S1, S2], activeId: 's1', status: { s1: 'connected', s2: 'unreachable' } });
+    useServersStore.setState({
+      servers: [S1, S2],
+      activeId: 's1',
+      disconnected: [],
+      status: { s1: 'connected', s2: 'unreachable' },
+    });
   });
 
   it('renders nothing when the active server is connected', () => {
@@ -95,19 +101,22 @@ describe('DaemonOverlays', () => {
     expect(queryByTestId('daemon-overlays')).toBeNull();
   });
 
-  it.each(['/welcome', '/bots', '/bot'])('keeps %s usable when the worker is offline', (path) => {
-    pathname.value = path;
-    useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
-    const { queryByTestId } = render(<DaemonOverlays />);
-    expect(queryByTestId('daemon-overlays')).toBeNull();
-  });
+  it.each(['/welcome', '/projects', '/workers', '/conversation', '/cloud', '/invite', '/shared-bot'])(
+    'keeps %s usable when the worker is offline',
+    (path) => {
+      pathname.value = path;
+      useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
+      const { queryByTestId } = render(<DaemonOverlays />);
+      expect(queryByTestId('daemon-overlays')).toBeNull();
+    },
+  );
 
-  it('lets the user browse Bots when the active worker needs repair', () => {
+  it('lets the user browse Projects when the active worker needs repair', () => {
     useServersStore.setState({ status: { s1: 'needs-repair', s2: 'connected' } });
     const { getByTestId, queryByTestId, rerender } = render(<DaemonOverlays />);
-    fireEvent.click(getByTestId('daemon-overlays-bots'));
-    expect(push).toHaveBeenCalledWith('/bots');
-    pathname.value = '/bots';
+    fireEvent.click(getByTestId('daemon-overlays-projects'));
+    expect(navigate).toHaveBeenCalledWith('/(tabs)/projects');
+    pathname.value = '/projects';
     rerender(<DaemonOverlays />);
     expect(queryByTestId('daemon-overlays')).toBeNull();
     expect(useServersStore.getState().activeId).toBe('s1');
@@ -133,6 +142,14 @@ describe('DaemonOverlays', () => {
     expect(getByTestId('daemon-overlays-unreachable')).toBeTruthy();
     fireEvent.click(getByTestId('daemon-overlays-retry'));
     expect(reconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('says the person disconnected the active worker and offers to connect it', () => {
+    useServersStore.setState({ disconnected: ['s1'] });
+    const { getByText, getByTestId } = render(<DaemonOverlays />);
+    expect(getByText('Studio is disconnected')).toBeTruthy();
+    fireEvent.click(getByTestId('daemon-overlays-connect'));
+    expect(connectWorker).toHaveBeenCalledWith('s1');
   });
 
   it('shows the needs-repair panel and opens RepairSheet on Re-pair', () => {

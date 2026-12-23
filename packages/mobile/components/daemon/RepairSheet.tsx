@@ -37,6 +37,7 @@ async function repair(server: Server, code: string): Promise<void> {
 
   await setToken(server.id, token);
   useServersStore.getState().setStatus(server.id, 'connected');
+  useServersStore.getState().setDisconnected(server.id, false);
   if (useServersStore.getState().activeId === server.id) {
     daemonClient.connectTo({ id: server.id, host: server.host }).catch(() => {});
   }

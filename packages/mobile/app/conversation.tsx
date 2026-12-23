@@ -1,42 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { BotNotice } from '../components/bots/BotNotice';
-import { BotThread } from '../components/bots/BotThread';
 import { EmbeddedChat } from '../components/chat/embed/EmbeddedChat';
-import { useBotWorkers, type BotWorker } from '../hooks/useBotWorkers';
+import { ConversationNotice } from '../components/conversations/ConversationNotice';
+import { OpenedConversation } from '../components/conversations/OpenedConversation';
+import { useWorkers, type Worker } from '../hooks/useWorkers';
 import {
   assertWorker,
-  conversationKey,
   openFailure,
-  resolveBotChat,
-  readWorkerBotChat,
-  type BotProject,
+  readWorkerChat,
+  resolveChat,
   type Conversation,
   type OpenFailure,
-} from '../lib/project-bots';
-import { switchServer } from '../lib/switch-server';
+} from '../lib/worker-projects';
+import { connectWorker, switchServer } from '../lib/switch-server';
 import { getActiveServerEpoch, useServersStore } from '../store/servers';
 import { useChatsStore } from '../store/chats';
 
 interface Selection {
-  worker: BotWorker;
-  project: BotProject;
-  bot: Conversation;
+  worker: Worker;
+  conversation: Conversation;
+  /** Named by the list, which joins one project across workers. */
+  project: string;
 }
 
-const repairCopy = (label: string) => `Pair ${label} again, then open this conversation from Bots.`;
+const repairCopy = (label: string) => `Pair ${label} again, then open this conversation from Projects.`;
 
 function Thread({
   worker: { origin, server },
   project,
-  bot,
+  conversation,
   onFailure,
 }: Selection & { onFailure: (failure: OpenFailure) => void }) {
   const [open, setOpen] = useState(false);
+  const { chatId, title, kind } = conversation;
+  const task = useChatsStore((s) => s.chats.find((chat) => chat.id === chatId)?.delegation != null);
   useEffect(() => {
     const controller = new AbortController();
     const epoch = getActiveServerEpoch();
-    void resolveBotChat(server, origin, project, bot, controller.signal).then(
+    void resolveChat(server, origin, conversation, controller.signal).then(
       (chat) => {
         if (controller.signal.aborted || epoch !== getActiveServerEpoch()) return;
         useChatsStore.getState().addChat(chat);
@@ -47,27 +48,27 @@ function Thread({
       },
     );
     return () => controller.abort();
-  }, [server, origin, project, bot, onFailure]);
+  }, [server, origin, conversation, onFailure]);
 
   useFocusEffect(
     useCallback(() => {
       if (!open) return;
       const { focusChat } = useChatsStore.getState();
-      focusChat(bot.chatId);
+      focusChat(chatId);
       const epoch = getActiveServerEpoch();
       return () => {
-        if (epoch === getActiveServerEpoch() && useChatsStore.getState().focusedChatId === bot.chatId) focusChat(null);
+        if (epoch === getActiveServerEpoch() && useChatsStore.getState().focusedChatId === chatId) focusChat(null);
       };
-    }, [open, bot.chatId]),
+    }, [open, chatId]),
   );
 
-  if (!open) return <BotNotice message={`Opening ${bot.title} on ${server.label}…`} />;
-  const subtitle = [project.name, server.label, bot.shared && 'Shared with the project'].filter(Boolean).join(' · ');
-  const draftKey = conversationKey(origin, project, bot);
+  if (!open) return <ConversationNotice message={`Opening ${title} on ${server.label}…`} />;
+  const bot = kind === 'session' ? undefined : conversation;
+  const subtitle = [project, server.label, bot?.shared && 'Shared with the project'].filter(Boolean).join(' · ');
   return (
-    <BotThread.Provider value={{ name: bot.name, title: bot.title, subtitle, draftKey }}>
-      <EmbeddedChat chatId={bot.chatId} readOnly={false} />
-    </BotThread.Provider>
+    <OpenedConversation.Provider value={{ name: bot?.name, title: bot?.title, subtitle }}>
+      <EmbeddedChat chatId={chatId} readOnly={task} />
+    </OpenedConversation.Provider>
   );
 }
 
@@ -92,7 +93,7 @@ function useForeignSwitch() {
   return { stale, switchTo };
 }
 
-function useOpening({ worker: { server, origin }, project, bot }: Selection) {
+function useOpening({ worker: { server, origin }, conversation }: Selection) {
   const [failure, setFailure] = useState<OpenFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { stale, switchTo } = useForeignSwitch();
@@ -116,7 +117,7 @@ function useOpening({ worker: { server, origin }, project, bot }: Selection) {
     if (activeId === server.id && (status[server.id] === 'connected' || status[server.id] === 'connecting')) return;
     const controller = new AbortController();
     const epoch = getActiveServerEpoch();
-    void readWorkerBotChat(server, origin, project, bot, controller.signal)
+    void readWorkerChat(server, origin, conversation, controller.signal)
       .then(() => {
         if (controller.signal.aborted) return;
         if (epoch !== getActiveServerEpoch()) throw new Error('Active worker changed');
@@ -127,7 +128,7 @@ function useOpening({ worker: { server, origin }, project, bot }: Selection) {
         if (!controller.signal.aborted) setFailure(openFailure(error));
       });
     return () => controller.abort();
-  }, [server, origin, project, bot, attempt, switchTo]);
+  }, [server, origin, conversation, attempt, switchTo]);
 
   return { failure, setFailure, retry, active, status, connected, stale };
 }
@@ -136,36 +137,44 @@ function Opening(selection: Selection) {
   const { server } = selection.worker;
   const { failure, setFailure, retry, active, status, connected, stale } = useOpening(selection);
   if (failure === 'repair' || (active && status === 'needs-repair'))
-    return <BotNotice message={repairCopy(server.label)} />;
+    return <ConversationNotice message={repairCopy(server.label)} />;
   if (failure === 'unavailable' || stale) {
-    return <BotNotice message={`This conversation is unavailable on ${server.label}. Go back and refresh Bots.`} />;
+    return (
+      <ConversationNotice
+        message={`This conversation is unavailable on ${server.label}. Go back and refresh Projects.`}
+      />
+    );
   }
   if (failure === 'offline' || (active && status === 'unreachable')) {
-    const next = active ? `${selection.bot.title} opens when it reconnects.` : 'Retry when it is back online.';
-    return <BotNotice message={`${server.label} is offline. ${next}`} onRetry={retry} />;
+    const next = active ? `${selection.conversation.title} opens when it reconnects.` : 'Retry when it is back online.';
+    return <ConversationNotice message={`${server.label} is offline. ${next}`} onAction={retry} />;
   }
   if (connected) return <Thread {...selection} onFailure={setFailure} />;
-  return <BotNotice message={`Connecting to ${server.label}…`} />;
+  return <ConversationNotice message={`Connecting to ${server.label}…`} />;
 }
 
-export default function BotChatScreen() {
-  const { workerId, origin, projectId, botId, chatId } = useLocalSearchParams<{
-    workerId: string;
-    origin: string;
-    projectId: string;
-    botId: string;
-    chatId: string;
-  }>();
-  const worker = useBotWorkers().find((item) => item.server.id === workerId);
-  const [selection] = useState(() => {
-    if (worker?.origin !== origin) return null;
-    const project = worker.projects.find((item) => item.id === projectId);
-    const bot = project?.conversations.find((item) => item.botId === botId && item.chatId === chatId);
-    return project && bot ? { worker, project, bot } : null;
+type Params = { workerId: string; origin: string; chatId: string; project: string };
+
+function find(worker: Worker | undefined, chatId: string) {
+  const { bots, sessions } = worker?.listing ?? { bots: {}, sessions: [] };
+  return [...Object.values(bots).flat(), ...sessions].find((item) => item.chatId === chatId);
+}
+
+export default function ConversationScreen() {
+  const { workerId, origin, chatId, project } = useLocalSearchParams<Params>();
+  const worker = useWorkers().find((item) => item.server.id === workerId);
+  const [selection] = useState<Selection | null>(() => {
+    const conversation = worker?.origin === origin ? find(worker, chatId) : undefined;
+    return worker && conversation ? { worker, conversation, project } : null;
   });
-  if (!selection) return <BotNotice message="Go back to Bots and refresh the list of conversations." />;
+  if (!selection) return <ConversationNotice message="Go back to Projects and refresh the list." />;
+  const { label, id } = selection.worker.server;
   if (!worker || worker.state === 'needs-repair' || selection.worker.origin !== worker.origin) {
-    return <BotNotice message={repairCopy(selection.worker.server.label)} />;
+    return <ConversationNotice message={repairCopy(label)} />;
+  }
+  if (worker.state === 'disconnected') {
+    const message = `${label} is disconnected from this phone. Connect it to open ${selection.conversation.title}.`;
+    return <ConversationNotice message={message} action="Connect" onAction={() => connectWorker(id)} />;
   }
   return <Opening {...selection} />;
 }

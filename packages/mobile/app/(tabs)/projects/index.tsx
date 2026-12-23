@@ -1,86 +1,95 @@
-import { useCallback, useEffect, useState } from 'react';
-import { View, ScrollView, RefreshControl } from 'react-native';
-import { Text } from '../../../components/ui/text';
+import { useMemo } from 'react';
+import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
-import { NavBar } from '../../../components/ui/nav-bar';
+import { ProjectGroupList } from '../../../components/projects/ProjectGroupList';
 import { Group, GroupRow } from '../../../components/ui/group';
-import { ProjectCard } from '../../../components/ProjectCard';
-import { useProjectsStore } from '../../../store/projects';
-import { useChatsStore } from '../../../store/chats';
-import { getProjectBranch, getProjects } from '../../../lib/api';
+import { NavBar } from '../../../components/ui/nav-bar';
+import { Text } from '../../../components/ui/text';
+import { useSharedDirectoryPolling } from '../../../hooks/useSharedBots';
+import { useWorkerProjects, type Worker } from '../../../hooks/useWorkers';
+import { cloudOrigin, useCloudAccount } from '../../../lib/cloud/account';
+import { projectGroups } from '../../../lib/project-groups';
+import { refreshSharedDirectory } from '../../../lib/shared-bots/directory';
 import { MV_TAB_BAR_CLEARANCE } from '../../../theme/tokens';
 
+function Connections({ workers }: { workers: Worker[] }) {
+  const account = useCloudAccount((s) => s.account);
+  const ended = useCloudAccount((s) => s.ended);
+  const cloud = cloudOrigin() !== null;
+  const connected = workers.filter(({ state }) => state === 'connected').length;
+  return (
+    <Group testID="projects-connections">
+      <GroupRow
+        label="Workers"
+        value={workers.length ? `${connected} of ${workers.length} connected` : 'None paired'}
+        chevron
+        last={!cloud}
+        testID="projects-open-workers"
+        onPress={() => router.push('/workers')}
+      />
+      {cloud && (
+        <GroupRow
+          label="Mainframe Cloud"
+          value={account ? account.profile.name : ended ? 'Signed out' : 'Sign in'}
+          chevron
+          last
+          testID="projects-open-cloud"
+          onPress={() => router.push('/cloud')}
+        />
+      )}
+    </Group>
+  );
+}
+
+function RetryLine({ children, onPress, testID }: { children: string; onPress: () => void; testID: string }) {
+  return (
+    <Pressable testID={testID} accessibilityRole="button" onPress={onPress} className="min-h-11 px-5 pb-4">
+      <Text className="text-mv-15 text-mv-text">{children}</Text>
+    </Pressable>
+  );
+}
+
+function emptyCopy(workers: Worker[]) {
+  if (!workers.length) return 'Pair a worker to see its projects.';
+  return workers.every(({ state }) => state === 'disconnected')
+    ? 'Connect a worker to see its projects.'
+    : 'No projects yet. Create one in Mainframe on your computer.';
+}
+
 export default function ProjectsScreen() {
-  const projects = useProjectsStore((s) => s.projects);
-  const setProjects = useProjectsStore((s) => s.setProjects);
-  const setActiveProject = useProjectsStore((s) => s.setActiveProject);
-  const chats = useChatsStore((s) => s.chats);
-  const [refreshing, setRefreshing] = useState(false);
-  const [branches, setBranches] = useState<Record<string, string | null>>({});
-
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all(projects.map(async (p) => [p.id, await getProjectBranch(p.id).catch(() => null)] as const)).then(
-      (entries) => {
-        if (!cancelled) setBranches(Object.fromEntries(entries));
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [projects]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      const data = await getProjects();
-      setProjects(data);
-    } catch {
-      /* ignore */
-    }
-    setRefreshing(false);
-  }, [setProjects]);
-
-  const sessionCountFor = (projectId: string) => chats.filter((c) => c.projectId === projectId).length;
-
+  const { workers, loading, incomplete, refresh } = useWorkerProjects();
+  const shared = useSharedDirectoryPolling();
+  const groups = useMemo(() => projectGroups(workers, shared.projects), [workers, shared.projects]);
+  const refreshAll = () => {
+    refresh();
+    void refreshSharedDirectory();
+  };
   return (
     <View className="flex-1 bg-mv-window-bg">
       <NavBar testID="projects-nav-bar" large title="Projects" />
       <ScrollView
         contentContainerStyle={{ paddingTop: 16, paddingBottom: MV_TAB_BAR_CLEARANCE }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={refreshAll} />}
       >
-        <Group testID="projects-bots">
-          <GroupRow
-            label="Bot conversations"
-            chevron
-            last
-            testID="projects-open-bots"
-            onPress={() => router.push('/bots')}
-          />
-        </Group>
-        {projects.length === 0 ? (
-          <View testID="projects-empty" className="items-center justify-center py-20">
-            <Text className="text-mv-15 text-mv-text-3">No projects found</Text>
-          </View>
-        ) : (
-          <Group testID="projects-group">
-            {projects.map((project, i) => (
-              <ProjectCard
-                key={project.id}
-                testID={`projects-row-${project.id}`}
-                project={project}
-                sessionCount={sessionCountFor(project.id)}
-                branch={branches[project.id]}
-                last={i === projects.length - 1}
-                onPress={() => {
-                  setActiveProject(project.id);
-                  router.push('/(tabs)/sessions');
-                }}
-              />
-            ))}
-          </Group>
+        <Connections workers={workers} />
+        {incomplete && (
+          <RetryLine testID="projects-retry" onPress={refresh}>
+            Some conversations couldn’t load. Tap to retry.
+          </RetryLine>
         )}
+        {shared.account && shared.status === 'failed' && (
+          <RetryLine testID="shared-projects-retry" onPress={() => void refreshSharedDirectory()}>
+            Shared projects couldn’t load. Tap to retry.
+          </RetryLine>
+        )}
+        {!loading && !incomplete && groups.length === 0 && (
+          <Text testID="projects-empty" className="px-5 pb-4 text-mv-15 text-mv-text-2">
+            {emptyCopy(workers)}
+          </Text>
+        )}
+        {groups.map((group) => (
+          <ProjectGroupList key={group.key} group={group} showWorker={workers.length > 1} />
+        ))}
       </ScrollView>
     </View>
   );

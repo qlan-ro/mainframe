@@ -37,8 +37,6 @@ export default function SessionsScreen() {
   const unread = useChatsStore((s) => s.unread);
   const projects = useProjectsStore((s) => s.projects);
   const setProjects = useProjectsStore((s) => s.setProjects);
-  const activeProjectId = useProjectsStore((s) => s.activeProjectId);
-  const setActiveProject = useProjectsStore((s) => s.setActiveProject);
 
   const loading = useChatsStore((s) => !s.chatsLoaded);
   const [refreshing, setRefreshing] = useState(false);
@@ -97,15 +95,6 @@ export default function SessionsScreen() {
       void refreshChatWindow().catch(() => {});
     };
   }, [searching, serverId]);
-
-  // Tapping a project row navigates here carrying a filter intent. Consume it once,
-  // otherwise every later visit would snap the filter back to that project.
-  useEffect(() => {
-    if (!activeProjectId) return;
-    if (!projects.some((project) => project.id === activeProjectId)) return;
-    setScope(serverId, [activeProjectId]);
-    setActiveProject(null);
-  }, [activeProjectId, projects, serverId, setActiveProject, setScope]);
 
   // Opening a draft creates NO daemon chat — the session persists only on first
   // send (see createAndSend in chat/[chatId]). Abandoned drafts leave nothing behind.
