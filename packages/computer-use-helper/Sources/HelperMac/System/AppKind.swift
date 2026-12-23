@@ -39,10 +39,10 @@ struct AppKind {
 
 extension AppKind {
     /// `webApps` are the paths macOS lists for web links.
-    init(_ bundle: Bundle, webApps: Set<String>) {
-        plist = bundle.infoDictionary ?? [:]
-        extensionPoints = Self.extensionPoints(in: bundle.bundleURL)
-        isListedForWeb = webApps.contains(bundle.bundleURL.resolvingSymlinksInPath().path)
+    init(_ plist: [String: Any], of app: URL, webApps: Set<String>) {
+        self.plist = plist
+        extensionPoints = Self.extensionPoints(in: app)
+        isListedForWeb = webApps.contains(app.resolvingSymlinksInPath().path)
     }
 
     private static func extensionPoints(in app: URL) -> Set<String> {
@@ -51,11 +51,18 @@ extension AppKind {
             (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? []
         }
         let points = extensions.filter { $0.pathExtension == "appex" }.flatMap { url in
-            let plist = Bundle(url: url)?.infoDictionary ?? [:]
+            let plist = url.infoPlist ?? [:]
             let old = plist["NSExtension"] as? [String: Any]
             let new = plist["EXAppExtensionAttributes"] as? [String: Any]
             return [old?["NSExtensionPointIdentifier"], new?["EXExtensionPointIdentifier"]].compactMap { $0 as? String }
         }
         return Set(points)
+    }
+}
+
+extension URL {
+    /// The Info.plist of the app that is here now. `Bundle` would keep the first one it read.
+    var infoPlist: [String: Any]? {
+        CFBundleCopyInfoDictionaryInDirectory(self as CFURL) as? [String: Any]
     }
 }

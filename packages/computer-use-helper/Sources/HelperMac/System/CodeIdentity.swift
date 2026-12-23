@@ -123,10 +123,10 @@ struct RunningCode {
     /// Reads all of the code, so only asked for when the hash doesn't settle it.
     var developer: String? { CodeIdentity.developer(of: code) }
     /// Where it runs from. Chrome runs from a copy, to outlast its own updates.
-    var bundle: Bundle? {
+    var url: URL? {
         var url: CFURL?
         SecCodeCopyPath(code, [], &url)
-        return (url as URL?).flatMap(Bundle.init(url:))
+        return url as URL?
     }
 }
 

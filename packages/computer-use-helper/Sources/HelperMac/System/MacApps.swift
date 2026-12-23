@@ -69,7 +69,7 @@ public final class MacApps: Apps {
         case .bundleId(let id): workspace.urlForApplication(withBundleIdentifier: id)
             ?? workspace.runningApplications.first { $0.bundleIdentifier?.lowercased() == id.lowercased() }?.bundleURL
         case .path(let path):
-            path.hasPrefix("/") && Bundle(path: path)?.bundleIdentifier != nil ? URL(filePath: path) : nil
+            path.hasPrefix("/") && URL(filePath: path).infoPlist?["CFBundleIdentifier"] is String ? URL(filePath: path) : nil
         case .unknown: nil
         }
     }
@@ -105,26 +105,29 @@ public final class MacApps: Apps {
 
     /// Reads the signature from the disk, so never on the main thread.
     nonisolated static func describe(_ url: URL, process: ProcessName?, webApps: Set<String>) -> Found {
-        let path = url.resolvingSymlinksInPath().path
-        guard let bundle = Bundle(path: path), let bundleId = bundle.bundleIdentifier else { return .notFound }
-        let file = CodeIdentity(path: path)
+        let app = url.resolvingSymlinksInPath()
+        let path = app.path
+        guard let plist = app.infoPlist, let bundleId = plist["CFBundleIdentifier"] as? String else { return .notFound }
+        var file = CodeIdentity(path: path)
+        if file.developer != nil, !file.bundleIds.contains(bundleId) {
+            // They signed the code, but not that it is this app.
+            file.developer = nil
+            file.signer = nil
+        }
         let running = process.flatMap { CodeIdentity.running($0.pid) }
         let claimed = file.bundleIds.union(running?.bundleIds ?? []).union([bundleId]).union(surroundingIds(of: url, bundleId))
-        let kinds = [bundle, running?.bundle].compactMap(\.self).map { AppKind($0, webApps: webApps) }
+        var kinds = [AppKind(plist, of: app, webApps: webApps)]
+        if let url = running?.url, let plist = url.infoPlist { kinds.append(AppKind(plist, of: url, webApps: webApps)) }
         if claimed.contains(where: Blocked.contains) || kinds.contains(where: \.isBlocked) || isPartOfMacOS(path) {
             return .blocked
         }
         let isOtherVersion = running.map {
             !file.hashes.contains($0.hash ?? Data()) && file.isOtherVersion($0.developer, $0.bundleIds)
         }
-        let info = bundle.localizedInfoDictionary ?? [:]
-        let plist = bundle.infoDictionary ?? [:]
-        let name = [info, plist].lazy
-            .flatMap { [$0["CFBundleDisplayName"], $0["CFBundleName"]] }
-            .compactMap { $0 as? String }.first { !$0.isEmpty }
+        let names = [plist["CFBundleDisplayName"], plist["CFBundleName"]].compactMap { $0 as? String }
         return .app(
             MacApp(
-                name: name ?? url.deletingPathExtension().lastPathComponent, bundleId: bundleId, path: path,
+                name: names.first { !$0.isEmpty } ?? url.deletingPathExtension().lastPathComponent, bundleId: bundleId, path: path,
                 signer: file.signer, codeHash: running?.hash, fileHashes: file.hashes, identity: file.identity,
                 isOtherVersion: isOtherVersion ?? false, isBrowser: kinds.contains(where: \.isBrowser), process: process))
     }
@@ -145,7 +148,7 @@ public final class MacApps: Apps {
         var ids: [String] = []
         var folder = url.resolvingSymlinksInPath().deletingLastPathComponent()
         while folder.path != "/" {
-            if folder.pathExtension == "app", let id = Bundle(url: folder)?.bundleIdentifier { ids.append(id) }
+            if folder.pathExtension == "app", let id = folder.infoPlist?["CFBundleIdentifier"] as? String { ids.append(id) }
             folder.deleteLastPathComponent()
         }
         return ids

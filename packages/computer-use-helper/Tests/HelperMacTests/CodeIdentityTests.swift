@@ -96,6 +96,30 @@ final class CodeIdentityTests {
         #expect(try !describe(cat).isOtherVersion, "a file with another ID")
     }
 
+    @Test func anotherAppAtTheSamePathIsDescribedAsItself() throws {
+        try build(["arm64"], ["CFBundleName": "Shop"])
+        #expect(try describe().bundleId == "com.example.Shop")
+        try FileManager.default.removeItem(at: app)
+        try build(["arm64"], ["CFBundleIdentifier": "com.example.Bank", "CFBundleName": "Bank"])
+        let bank = try describe()
+        #expect(bank.bundleId == "com.example.Bank" && bank.name == "Bank")
+
+        try FileManager.default.removeItem(at: app)
+        try build(["arm64"], ["CFBundleURLTypes": [["CFBundleURLSchemes": ["ssh"]]]])
+        #expect(MacApps.describe(app, process: nil, webApps: []) == .blocked)
+    }
+
+    @Test func aBorrowedIDTakesTheSignerAway() throws {
+        try place("/usr/bin/tee", id: "com.apple.tee")
+        let own = try describe()
+        #expect(own.identity == "apple" && own.signer == "Apple")
+        try place("/usr/bin/tee", id: "com.apple.TextEdit")
+        let borrowed = try describe()
+        #expect(borrowed.bundleId == "com.apple.TextEdit" && borrowed.signer == nil)
+        #expect(borrowed.identity?.hasPrefix("code:") == true)
+        #expect(try !describe(try start(URL(filePath: "/usr/bin/tee"))).isOtherVersion)
+    }
+
     @Test func anotherTeamIsNotAnotherVersion() {
         var file = CodeIdentity(path: "/nowhere")
         file.bundleIds = ["com.example.Shop"]
@@ -131,9 +155,9 @@ final class CodeIdentityTests {
     // MARK: The app
 
     private func build(_ slices: [String], _ more: [String: Any] = [:]) throws {
-        try describeItself(more.merging(["CFBundleIdentifier": "com.example.Shop"]) { $1 })
+        try describeItself(more.merging(["CFBundleIdentifier": "com.example.Shop"]) { own, _ in own })
         try compile(slices, 1, to: executable)
-        try sign(app)
+        try tool("codesign", "--force", "--sign", "-", app.path)
     }
 
     /// The app with a program of Apple's, cut down to the slice that doesn't run here.

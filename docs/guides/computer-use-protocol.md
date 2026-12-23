@@ -178,6 +178,7 @@ Only `approved`, `denied`, `expired` and `notRunning` come after a panel or an [
 - An app's file can hold code for several processors, each signed on its own, and macOS picks the one that runs. Read the code hash of every one. An app the helper opened gets the grant only when these hashes are still the ones from the question and the running process's hash is among them. An app without any signature has no hash to compare.
 - **An app that already ran** may also be another version than its file, as Chrome is until it restarts after an update. Then the running code's own signature has to be valid, with the same IDs as the file and the same signer: Apple, or the same team by its Developer ID or App Store certificate. The panel and an always allowed entry name that shared signer. Don't use the app's designated requirement for this, because its author writes it. Without such a signer only the hash counts, so an app built anew while it runs has to be restarted.
 - Check the running code's own IDs and Info.plist against the [blocked apps](#blocked-apps) too, not only the file's.
+- Read the Info.plist anew for every request: `Bundle` keeps the first one it read at a path. Apple or a team counts as the signer only when the signature covers the bundle ID in it. Otherwise only the hash counts.
 
 The daemon keeps an answer that comes while no tool call waits for it: an approval as the chat's grant, any other for its next call.
 
