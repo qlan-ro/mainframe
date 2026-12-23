@@ -1,7 +1,7 @@
 import { useState, type Ref } from 'react';
 import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented } from '@/components/ui/segmented';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { SettingRow } from '../../settings/panes/shared/SettingRow';
@@ -197,21 +197,13 @@ function HandingWork(props: Props) {
         </>
       }
     >
-      <ToggleGroup
-        type="single"
-        aria-label="Handing work to other bots"
-        variant="outline"
-        size="sm"
+      <Segmented
+        label="Handing work to other bots"
+        options={MODES.map(([id, label]) => ({ id, label, testId: `delegation-${id}` }))}
         value={mode}
         disabled={saving}
-        onValueChange={(next) => next && void choose(next as Delegation)}
-      >
-        {MODES.map(([value, label]) => (
-          <ToggleGroupItem key={value} value={value} data-testid={`delegation-${value}`} className="flex-none px-3">
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        onChange={(next) => void choose(next)}
+      />
     </SettingRow>
   );
 }

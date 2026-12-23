@@ -4,6 +4,7 @@ import { type FileTreeEntry, getFileTree, searchFiles } from '@/lib/api/files';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { Spinner } from '@/components/ui/spinner';
 import { errorMessage } from './draft-files';
 
@@ -128,20 +129,18 @@ export function WorkerFileBrowser({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-44 flex-1">
-          <SearchIcon
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
+        <InputGroup className="h-8 min-w-44 flex-1">
+          <InputGroupAddon>
+            <SearchIcon className="size-3.5" aria-hidden />
+          </InputGroupAddon>
+          <InputGroupInput
             data-testid="artifact-library-capture-search"
             aria-label="Search worker files"
             placeholder="Search worker files…"
             value={query}
             onChange={(e) => handleQueryChange(e.target.value)}
-            className="h-8 pl-8 text-xs"
           />
-        </div>
+        </InputGroup>
         <div className="flex min-w-48 flex-1 items-center gap-1.5">
           <Input
             data-testid="artifact-library-capture-manual-path"

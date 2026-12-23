@@ -55,6 +55,16 @@ function renderBar(filters: TodoFilters = EMPTY, allLabels: string[] = [], sort?
 }
 
 describe('TasksFilterBar — filters', () => {
+  it('names types and priorities as the rest of Tasks does', async () => {
+    renderBar({ ...EMPTY, types: ['wont_fix'] });
+    await userEvent.click(screen.getByTestId('tasks-filter-type'));
+    expect(screen.getAllByRole('menuitemcheckbox').map((row) => row.textContent)).toEqual([
+      'Bug1',
+      'Feature1',
+      'Won’t fix',
+    ]);
+  });
+
   it('shows no Clear, no count pill and no Label menu when nothing is filtered and no labels exist', () => {
     renderBar();
     expect(screen.queryByTestId('tasks-filter-clear')).toBeNull();

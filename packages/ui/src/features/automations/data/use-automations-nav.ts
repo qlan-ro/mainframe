@@ -22,7 +22,7 @@
  * on the empty state instead — no special-casing needed.
  */
 import { create } from 'zustand';
-import { requestConfirm } from '@/lib/confirm-bridge';
+import { requestDiscard } from '@/lib/confirm-discard';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
 import type { DraftState } from '../editor/draft';
@@ -81,12 +81,8 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
       set(next);
       return;
     }
-    void requestConfirm({
-      title: 'Discard changes?',
+    void requestDiscard({
       body: 'Your changes to this automation are not saved.',
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
-      destructive: true,
       testid: 'automations-discard-confirm',
     }).then((discard) => {
       if (discard) set({ ...next, editorDirty: false, parkedEditor: null });

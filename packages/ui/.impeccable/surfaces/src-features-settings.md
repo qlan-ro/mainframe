@@ -1,8 +1,8 @@
 ---
 version: 1
-slug: "src-features-settings"
-primary_target: "src/features/settings"
-related_targets: ["src/features/palette","src/features/setup-advisor","src/features/daemon"]
+slug: 'src-features-settings'
+primary_target: 'src/features/settings'
+related_targets: ['src/features/palette', 'src/features/setup-advisor', 'src/features/daemon']
 ---
 
 # Settings & dialogs
@@ -10,7 +10,7 @@ related_targets: ["src/features/palette","src/features/setup-advisor","src/featu
 Change one preference at a time. Pair each row's control with a short explanation. Label previews "(preview)", default them off and restore the original behaviour when disabled.
 
 - **General → Clean up history.** Pick a record type and minimum age across all projects on the current server. Preview the counts before confirming deletion. Include a run’s delegated chats in its count. A change to the selection requires another preview. Keep files and worktrees.
-- **Notifications.** Worktree offers and Delegated chat results start on. Save both switches on this desktop profile across projects. Task Complete and permission choices stay independent.
+- **Notifications.** Worktree offers and Delegated chat results start on. Save both switches on this desktop profile across projects. Task complete and permission choices stay independent.
 - **Chat → Composer.** Enter while running chooses between Queue and Steer. Explain what Enter does for the selected preference and name the alternate shortcut shown in the composer, ⌥ Enter on Mac or Alt+Enter on Windows and Linux. Mentions and commands as chips is a preview.
 - **Chat → Transcript.** Set history size, whether to show individual steps during a turn (off by default, so a running turn groups its calls into one row), and the scroller. Plain transcript list is the default. Switching to shadcn Message Scroller takes effect in the open chat. Show files in the chat is a preview, off by default and kept on each device.
 - **Credentials.** What agents may use on the chosen worker: name, access, hosts, who uses it and when it was last used. Every change except removing goes to the approval window, and the page follows the request until it ends. The page never asks for a value. Say plainly when values are not encrypted. While another key controls the worker, show only that and how to reset it.
@@ -20,6 +20,7 @@ Change one preference at a time. Pair each row's control with a short explanatio
 - **Remote Access.** Start with one line on what it does. Pairing always shows, with the reason when it is off. Removing a device and clearing the tunnel configuration ask first and name the item.
 - **Keybindings.** Reset shows only on a changed shortcut.
 - **General rows.** Every row is a `SettingRow`: a name, one line of help, and the control.
+- **Permission modes.** Default session mode and External clients take names, help and colours from the composer’s list.
 
 ## Folder picker
 

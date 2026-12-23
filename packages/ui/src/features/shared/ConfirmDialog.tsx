@@ -6,6 +6,7 @@
  * AlertDialog, not Dialog, on purpose: a confirm interrupts, has no close ×,
  * and shouldn't dismiss on an outside click.
  */
+import { useRef } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -66,6 +67,7 @@ export function ConfirmDialog({
   suppress,
   testid = 'confirm-dialog',
 }: ConfirmDialogProps) {
+  const asker = useRef<Element | null>(null);
   // Rendered closed rather than early-returning null: unmounting a Radix
   // modal while it is still open leaves `pointer-events: none` on <body>.
   // Driving `open` lets Radix close (and clean up) before anything unmounts.
@@ -76,7 +78,18 @@ export function ConfirmDialog({
         if (!o) onCancel();
       }}
     >
-      <AlertDialogContent data-testid={testid}>
+      <AlertDialogContent
+        data-testid={testid}
+        onOpenAutoFocus={() => {
+          asker.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          // Without a trigger, Radix would drop the focus on the page.
+          if (!(asker.current instanceof HTMLElement) || !asker.current.isConnected) return;
+          event.preventDefault();
+          asker.current.focus();
+        }}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           {body && <AlertDialogDescription>{body}</AlertDialogDescription>}

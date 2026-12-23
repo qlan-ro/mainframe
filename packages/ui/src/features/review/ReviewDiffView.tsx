@@ -170,7 +170,7 @@ export function ReviewDiffView({ port, projectId, chatId, file, source, onAppend
         />
         <div className="flex justify-end">
           <Button size="sm" type="submit" data-testid="review-comment-submit" disabled={!canSubmit}>
-            Comment
+            Send to agent
           </Button>
         </div>
       </form>

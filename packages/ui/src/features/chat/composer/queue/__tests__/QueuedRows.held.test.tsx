@@ -22,7 +22,7 @@ const buttonsOf = (row: HTMLElement | undefined) => within(row!).queryAllByRole(
 afterEach(() => vi.useRealTimers());
 
 describe('QueuedRows — held rows after a Stop', () => {
-  it('puts held rows first; the first says why and offers Send now, the rest just wait', () => {
+  it('puts held rows first; the first says why and offers to send them all, the rest just wait', () => {
     hold('h1', 'h2');
     mockChat.queued = queue(ref('q1', 3));
     renderRows();
@@ -34,10 +34,16 @@ describe('QueuedRows — held rows after a Stop', () => {
     expect(within(rows()[2]!).getByText('Queued')).toBeInTheDocument();
 
     const sendNow = within(rows()[0]!).getByTestId('chat-queued-send-now');
-    expect(sendNow).toHaveTextContent('Send now');
+    expect(sendNow).toHaveTextContent('Send both');
     fireEvent.click(sendNow);
     expect(sendHeld).toHaveBeenCalledExactlyOnceWith('h1');
     expect(focusVisibleComposer).toHaveBeenCalledOnce();
+  });
+
+  it('counts three or more on the button', () => {
+    hold('h1', 'h2', 'h3');
+    renderRows();
+    expect(screen.getByTestId('chat-queued-send-now')).toHaveTextContent('Send all 3');
   });
 
   it('never shows a message twice: one in the transcript is forgotten, one in the live queue shows there', () => {
@@ -88,7 +94,7 @@ describe('QueuedRows — held rows after a Stop', () => {
     expect(rowIds()).toEqual(['h1', 'h2', 'b']);
     expect(rows()[0]).not.toHaveAttribute('data-sending');
     expect(rows()[0]).toHaveTextContent('It may already have reached the agent.');
-    expect(screen.getByTestId('chat-queued-send-now')).toHaveTextContent('Send again');
+    expect(screen.getByTestId('chat-queued-send-now')).toHaveTextContent('Send both again (may duplicate)');
     expect(within(rows()[0]!).getByTestId('chat-queued-cancel')).toBeInTheDocument();
   });
 

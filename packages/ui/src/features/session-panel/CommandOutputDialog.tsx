@@ -1,19 +1,20 @@
 /**
- * CommandOutputDialog — a background command's output, read when it opens and
- * again when the command ends. Its transcript row holds only what the call
+ * CommandOutputDialog — a background command's output, read when it opens,
+ * while the command runs and when it ends. Its transcript row holds only what the call
  * answered when it started; the output moves into that row with the transcript
  * redesign (T1a), and this goes.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { BackgroundTaskOutput } from '@/lib/api/background-tasks';
 import { errorMessage } from '@/lib/error-message';
+import { ActivitySpinner } from './ActivitySpinner';
 
 interface CommandOutputDialogProps {
   title: string;
   command?: string;
   read: () => Promise<BackgroundTaskOutput>;
-  /** The command still runs, so what was read isn't its end. */
+  /** The command still runs, so its output is read again. */
   running: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -21,49 +22,89 @@ interface CommandOutputDialogProps {
   returnFocus: () => void;
 }
 
-type Output = BackgroundTaskOutput | { error: string } | null;
+const REFRESH_MS = 2000;
+/** Rounded scroll positions still count as the end. */
+const END_SLACK = 4;
 
-function useOutput(read: () => Promise<BackgroundTaskOutput>, running: boolean): Output {
-  const [output, setOutput] = useState<Output>(null);
+interface Reading {
+  output: BackgroundTaskOutput | null;
+  error: string | null;
+}
+
+/** Read again and again while the command runs, and once more when it ends. */
+function useOutput(read: () => Promise<BackgroundTaskOutput>, running: boolean): Reading {
+  const [reading, setReading] = useState<Reading>({ output: null, error: null });
   useEffect(() => {
     let active = true;
-    read().then(
-      (next) => active && setOutput(next),
-      (error: unknown) => active && setOutput({ error: errorMessage(error) }),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = async () => {
+      try {
+        const output = await read();
+        if (active) setReading({ output, error: null });
+      } catch (error) {
+        if (active) setReading((last) => ({ ...last, error: errorMessage(error) }));
+      }
+      if (active && running) timer = setTimeout(() => void next(), REFRESH_MS);
+    };
+    void next();
     return () => {
       active = false;
+      clearTimeout(timer);
     };
   }, [read, running]);
-  return output;
+  return reading;
+}
+
+/** Opens at the end and stays there as text arrives, unless the reader scrolled up. */
+function OutputText({ text }: { text: string }) {
+  const box = useRef<HTMLPreElement>(null);
+  const following = useRef(true);
+  useLayoutEffect(() => {
+    if (box.current && following.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [text]);
+  return (
+    <pre
+      ref={box}
+      data-testid="session-panel-output-text"
+      // Scrolls, so it takes the arrow keys.
+      tabIndex={0}
+      onScroll={({ currentTarget: { scrollHeight, scrollTop, clientHeight } }) => {
+        following.current = scrollHeight - scrollTop - clientHeight <= END_SLACK;
+      }}
+      className="max-h-[60vh] overflow-auto rounded-md bg-muted/50 p-3 font-mono text-xs wrap-break-word whitespace-pre-wrap focus-visible:focus-line"
+    >
+      {text}
+    </pre>
+  );
 }
 
 /** Mounted while the dialog is open, so each opening reads afresh. */
 function OutputBody({ read, running }: Pick<CommandOutputDialogProps, 'read' | 'running'>) {
-  const output = useOutput(read, running);
-  if (!output) return <p className="text-muted-foreground">Loading output…</p>;
-  if ('error' in output)
-    return (
-      <p role="alert" className="text-fail">
-        {output.error}
-      </p>
-    );
-  if (!output.text) return <p className="text-muted-foreground">No output</p>;
+  const { output, error } = useOutput(read, running);
+  if (!output && !error) return <p className="text-muted-foreground">Loading output…</p>;
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      {output.truncated && (
+      {output?.truncated && (
         <p data-testid="session-panel-output-truncated" className="text-xs text-muted-foreground">
           The start is left out. This is the last 1 MB.
         </p>
       )}
-      <pre
-        data-testid="session-panel-output-text"
-        // Scrolls, so it takes the arrow keys.
-        tabIndex={0}
-        className="max-h-[60vh] overflow-auto rounded-md bg-muted/50 p-3 font-mono text-xs wrap-break-word whitespace-pre-wrap focus-visible:focus-line"
-      >
-        {output.text}
-      </pre>
+      {output?.text && <OutputText text={output.text} />}
+      {output && !output.text && <p className="text-muted-foreground">{running ? 'No output yet' : 'No output'}</p>}
+      {error && (
+        <p role="alert" className="text-fail">
+          {error}
+        </p>
+      )}
+      {running && (
+        <p
+          data-testid="session-panel-output-running"
+          className="flex items-center gap-1.5 text-xs text-muted-foreground"
+        >
+          <ActivitySpinner />
+          Still running
+        </p>
+      )}
     </div>
   );
 }

@@ -84,7 +84,7 @@ export function EditSharedBotDialog({ bot, providerName, scope, audience, close,
         <DialogFooter>
           {error && !latest && !draft && (
             <Button variant="ghost" className="sm:mr-auto" data-testid="shared-bot-edit-retry" onClick={edit.retry}>
-              Try again
+              Retry
             </Button>
           )}
           <Button variant="outline" disabled={busy} data-testid="shared-bot-edit-cancel" onClick={close}>

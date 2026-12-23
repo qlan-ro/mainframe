@@ -33,7 +33,7 @@ export function KeyDialog({ worker, saved, close }: Props) {
           }}
         />
         <DialogFooter>
-          <Button type="button" variant="ghost" data-testid="voice-key-close" onClick={close}>
+          <Button type="button" variant="outline" data-testid="voice-key-close" onClick={close}>
             Close
           </Button>
         </DialogFooter>

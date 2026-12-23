@@ -2,10 +2,10 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
-import { ConflictView } from '../ConflictView';
 import {
   BRANCHES,
   click,
+  confirm,
   get,
   git,
   openFlyout,
@@ -15,6 +15,8 @@ import {
   renderPopover,
   type,
 } from './branch-popover-fixture';
+// After the fixture, whose mocks it needs.
+import { ConflictView } from '../ConflictView';
 
 const list = () =>
   [...get('branch-list').querySelectorAll('[data-testid]')].map((node) =>
@@ -66,6 +68,36 @@ it.each([
   },
 );
 
+it('opens on the search, from where Down goes to the first action', async () => {
+  await renderPopover();
+  expect(get('branch-search')).toHaveFocus();
+  await userEvent.keyboard('{ArrowDown}');
+  expect(get('new-branch')).toHaveFocus();
+});
+
+it('says which branches are not pushed and how far others are apart, and nothing for one in sync', async () => {
+  const [main, login, topic] = BRANCHES.local;
+  const local = [
+    { ...main!, tracking: 'origin/main', ahead: 0, behind: 0 },
+    { ...login!, ahead: 2, behind: 1 },
+    topic!,
+  ];
+  git.getGitBranches.mockResolvedValue({ ...BRANCHES, local });
+  await renderPopover();
+  const texts = ['main', 'feat/login', 'topic'].map((name) => get(`branch-row-${name}`).textContent);
+  expect(texts).toEqual(['main', 'login21', 'topicnot pushed']);
+});
+
+it.each([
+  ['main', 'checkout merge rebase delete', 'This is the current branch'],
+  ['topic', 'checkout pull rename delete', 'Checked out in worktree wt-dir'],
+])('says why actions of %s are unavailable', async (branch, actions, reason) => {
+  await renderPopover();
+  openFlyout(branch);
+  for (const action of actions.split(' ')) expect(get(`submenu-${action}`)).toHaveTextContent(reason);
+  expect(get('submenu-push')).toHaveTextContent(/^Push$/);
+});
+
 it('keeps the list beside an open flyout, and moves the flyout to the branch clicked next', async () => {
   await renderPopover();
   click('branch-row-feat/login');
@@ -93,6 +125,16 @@ it.each([
   expect(screen.queryAllByText(/^src\//).map((file) => file.textContent)).toEqual(files);
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
 
+  expect(get('conflict-abort')).not.toHaveFocus();
+  expect(get('conflict-abort')).toHaveTextContent(activeOperation ? `Abort ${activeOperation}` : 'Abort');
+
+  confirm.mockResolvedValueOnce(false);
+  click('conflict-abort');
+  await act(async () => {});
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(git.gitAbort).not.toHaveBeenCalled();
+  expect(get('conflict-view')).toBeInTheDocument();
+
   click('conflict-abort');
   await waitFor(() => expect(query('conflict-view')).not.toBeInTheDocument());
   expect(git.gitAbort).toHaveBeenCalledExactlyOnceWith(1, 'project', 'chat');
@@ -102,7 +144,7 @@ it.each([
 it('refuses a second abort while one is running', () => {
   render(<ConflictView conflictFiles={[]} activeOperation="merge" onAbort={vi.fn()} aborting />);
   expect(get('conflict-abort')).toBeDisabled();
-  expect(get('conflict-abort')).toHaveTextContent('Aborting...');
+  expect(get('conflict-abort')).toHaveTextContent('Aborting…');
 });
 
 it('labels its trigger with a tooltip, and tells it whether the menu is open', async () => {

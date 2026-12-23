@@ -35,7 +35,7 @@ export function TagDeleteConfirm({ tagName, onCancel, onConfirm }: TagDeleteConf
           <DialogDescription>Delete “{tagName}”? This removes it from all sessions.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button type="button" variant="ghost" data-testid="sessions-tag-delete-confirm-cancel" onClick={onCancel}>
+          <Button type="button" variant="outline" data-testid="sessions-tag-delete-confirm-cancel" onClick={onCancel}>
             Cancel
           </Button>
           <Button

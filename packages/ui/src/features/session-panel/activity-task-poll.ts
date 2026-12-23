@@ -56,6 +56,14 @@ class ActivityTaskPoll {
     }
   }
 
+  /** Reads again after a failure. The error goes at once, so the retry shows. */
+  retry() {
+    if (this.refreshing) return;
+    this.snapshot = { ...this.snapshot, error: null };
+    for (const listener of this.listeners) listener(this.snapshot);
+    void this.refresh();
+  }
+
   private schedule() {
     clearTimeout(this.timer);
     const running = this.snapshot.tasks?.some((task) => task.status === 'running');
@@ -101,6 +109,10 @@ export function subscribeActivityTasks(chatId: string, listener: Listener) {
     polls.set(chatId, poll);
   }
   return poll.subscribe(listener);
+}
+
+export function retryActivityTasks(chatId: string) {
+  polls.get(chatId)?.retry();
 }
 
 export function updateActivityTasks(chatId: string, liveTasks: LiveTasks, delegated: boolean) {

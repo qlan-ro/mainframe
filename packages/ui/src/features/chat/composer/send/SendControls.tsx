@@ -22,6 +22,7 @@ import { alternateEnterLabel, otherDelivery } from './delivery-hint';
 import { useCanSteer, useEnterMode } from './use-enter-mode';
 import { useComposerStop, type ComposerStop } from './use-stop';
 import { useStopShortcut } from './use-stop-shortcut';
+import { useWaitsOnAnswer } from './use-waits-on-answer';
 
 import { SendButton, ROUND, FILLED, IDLE } from './SendButton';
 
@@ -104,6 +105,7 @@ export function SendControls({
   const hasDraft = useHasDraft();
   const canSubmit = useCanSubmit();
   const stop = useComposerStop();
+  const waiting = useWaitsOnAnswer();
 
   return (
     <div className="flex shrink-0 items-center">
@@ -115,7 +117,10 @@ export function SendControls({
         <DeliverButton submit={submit} ready={canSubmit && !pending} />
       ) : (
         // With sub-agents alone, a new message starts a turn: plain Send.
-        <SendButton ready={canSubmit && !pending} />
+        <SendButton
+          ready={canSubmit && !pending}
+          label={waiting && !hasBotMention ? DELIVERY_LABEL.queue : undefined}
+        />
       )}
     </div>
   );

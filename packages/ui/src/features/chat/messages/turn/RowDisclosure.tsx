@@ -100,7 +100,7 @@ function RowLine(props: RowDisclosureProps) {
           </>
         )}
       </TraceTitle>
-      {where && <span className="max-w-[40%] shrink-0 truncate opacity-80">{where}</span>}
+      {where && <span className="max-w-[40%] shrink-0 truncate">{where}</span>}
       {receipt && <TraceDescription data-testid={`${props.testId}-receipt`}>{receipt}</TraceDescription>}
       {props.trailing && <TraceIcon>{props.trailing}</TraceIcon>}
     </TraceLine>

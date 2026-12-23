@@ -9,7 +9,7 @@ const RECORDED = { ...WORKTREE, branchName: 'feat/quota', baseBranch: 'release/s
 const CHANGED = { files: [{ path: 'a.ts' }], totalAdditions: 1, totalDeletions: 0, loading: false, error: false };
 
 const DOT = ['·', 'aria-hidden'];
-const LOCAL = ['Local', 'Runs in the local checkout, repo. Isolate in a worktree', '/Users/me/repo'];
+const LOCAL = ['Local', 'Runs in the local checkout, repo. Move to a worktree', '/Users/me/repo'];
 const MOVABLE = ['Worktree', 'Runs in a worktree, q. Worktree options', '/repo/.worktrees/q'];
 const FIXED = ['Worktree', 'Runs in a worktree, q', '/repo/.worktrees/q'];
 const TEMPORARY = [

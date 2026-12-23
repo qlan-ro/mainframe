@@ -53,6 +53,17 @@ it.each<[ExecutionMode | undefined, Capabilities, string[], string]>([
   expect(pressed()).toEqual([preselected]);
 });
 
+it('follows the composer’s mode until one is picked on the card', () => {
+  const plan = (mode: ExecutionMode) => gate(input, { toolName: 'ExitPlanMode', mode, chatId: 'follow' });
+  const { next } = show(plan('default'));
+  next(plan('acceptEdits'));
+  expect(pressed()).toEqual(['Auto-Edits']);
+
+  fireEvent.click(screen.getByTestId('chat-plan-execmode-default'));
+  next(plan('yolo'));
+  expect(pressed()).toEqual(['Interactive']);
+});
+
 it('moves the selection, and inks the two modes that stop asking as a warning', () => {
   showPlan();
   const inks = modes().map((button) => {
@@ -95,6 +106,14 @@ it('keeps planning with the trimmed feedback, once there is some', () => {
   fireEvent.change(feedback()!, { target: { value: '  please revise  ' } });
   click('chat-plan-send-feedback');
   expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny', message: 'please revise' }]]);
+});
+
+it('keeps its answers, and the feedback that takes their place, pinned over a long plan', () => {
+  showPlan();
+  const pinned = '[@container_(min-height:26rem)]:sticky';
+  expect(screen.getByTestId('chat-plan-approve').closest('[data-gate-actions]')).toHaveClass(pinned);
+  click('chat-plan-keep-planning');
+  expect(feedback()!.parentElement).toHaveClass(pinned);
 });
 
 it('rejects the plan at once, with no message', () => {

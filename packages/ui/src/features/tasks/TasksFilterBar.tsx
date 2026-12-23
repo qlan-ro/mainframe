@@ -15,6 +15,7 @@ import type { Todo, TodoType, TodoPriority } from '@/lib/api/todos';
 import { hasActiveFilters, NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
 import { FilterMenu, type FilterOption } from './FilterMenu';
 import { SortMenu } from './SortMenu';
+import { PRIORITIES, PRIORITY_NAMES, TYPES, TYPE_NAMES } from './task-names';
 
 interface Props {
   filters: TodoFilters;
@@ -29,17 +30,7 @@ interface Props {
   children?: React.ReactNode;
 }
 
-const ALL_TYPES: TodoType[] = [
-  'bug',
-  'feature',
-  'enhancement',
-  'documentation',
-  'question',
-  'wont_fix',
-  'duplicate',
-  'invalid',
-];
-const ALL_PRIORITIES: TodoPriority[] = ['critical', 'high', 'medium', 'low'];
+const URGENT_FIRST = [...PRIORITIES].reverse();
 
 function countBy<T extends string>(todos: Todo[], key: keyof Pick<Todo, 'type' | 'priority'>): Map<T, number> {
   const map = new Map<T, number>();
@@ -52,18 +43,18 @@ function countBy<T extends string>(todos: Todo[], key: keyof Pick<Todo, 'type' |
 
 function buildTypeOptions(todos: Todo[], selected: string[]): FilterOption[] {
   const counts = countBy<TodoType>(todos, 'type');
-  return ALL_TYPES.filter((t) => (counts.get(t) ?? 0) > 0 || selected.includes(t)).map((t) => ({
+  return TYPES.filter((t) => (counts.get(t) ?? 0) > 0 || selected.includes(t)).map((t) => ({
     value: t,
-    label: t,
+    label: TYPE_NAMES[t],
     count: counts.get(t) ?? 0,
   }));
 }
 
 function buildPriorityOptions(todos: Todo[], selected: string[]): FilterOption[] {
   const counts = countBy<TodoPriority>(todos, 'priority');
-  return ALL_PRIORITIES.filter((p) => (counts.get(p) ?? 0) > 0 || selected.includes(p)).map((p) => ({
+  return URGENT_FIRST.filter((p) => (counts.get(p) ?? 0) > 0 || selected.includes(p)).map((p) => ({
     value: p,
-    label: p,
+    label: PRIORITY_NAMES[p],
     count: counts.get(p) ?? 0,
   }));
 }
@@ -122,7 +113,6 @@ export function TasksFilterBar(props: Props): React.ReactElement {
         {projects.length > 1 && (
           <FilterMenu
             label="Project"
-            verbatim
             options={projects}
             selected={filters.projects}
             onChange={(chosen) => onChange({ ...filters, projects: chosen })}

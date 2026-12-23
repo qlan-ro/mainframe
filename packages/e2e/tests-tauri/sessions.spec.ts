@@ -31,8 +31,8 @@
  *   import-session-btn            — Import button on each external-session row
  *   sessions-welcome / welcome-project — the projectless draft's welcome screen and
  *                                   its project picker (see the note below)
- *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Keep worktree" button
- *   sessions-archive-delete-worktree — ArchiveWorktreeDialog "Delete worktree" button
+ *   sessions-archive-keep-worktree   — ArchiveWorktreeDialog "Archive, keep worktree" button
+ *   sessions-archive-delete-worktree — ArchiveWorktreeDialog "Archive and delete worktree" button
  *   sessions-import-load-more     — ImportSessionList paging sentinel (IntersectionObserver),
  *                                   hung on the windowed list's FOOTER — see the pagination
  *                                   describe: it only mounts once the list end is scrolled

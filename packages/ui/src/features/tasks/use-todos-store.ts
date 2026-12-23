@@ -42,6 +42,8 @@ export interface TodosEntry {
   todos: Todo[];
   loading: boolean;
   error: string | null;
+  /** A load has succeeded, so an empty list means no tasks. */
+  loaded?: boolean;
 }
 
 // One shared instance for every unloaded project: a fresh object per read would
@@ -94,9 +96,11 @@ export function useMergedTodos(projectIds: readonly string[]): TodosEntry {
     let error: string | null = null;
     const todos: Todo[] = [];
     for (const id of projectIds) {
-      const entry = entries[projectTodosKey(id, daemonId)] ?? EMPTY_ENTRY;
+      const entry = entries[projectTodosKey(id, daemonId)];
+      // A project nobody asked for yet may have tasks: an empty list is no answer.
+      if (!entry || entry.loading) loading = true;
+      if (!entry) continue;
       todos.push(...entry.todos);
-      if (entry.loading) loading = true;
       if (entry.error != null && error === null) error = entry.error;
     }
     return { todos, loading, error };
@@ -120,7 +124,7 @@ export const useTodosStore = create<TodosState>((set, get) => ({
       const todos = await listTodos(port, projectId);
       // Drop stale result if a newer load for this bucket has started.
       if (seq !== _loadSeq.get(key)) return;
-      patch({ todos, loading: false, error: null });
+      patch({ todos, loading: false, error: null, loaded: true });
     } catch (err) {
       if (seq !== _loadSeq.get(key)) return;
       patch({

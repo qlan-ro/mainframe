@@ -58,9 +58,13 @@ export function DirectoryPickerModal() {
         if (!o) resolve(null);
       }}
     >
-      <DialogContent data-testid="directory-picker" className="flex max-h-[70vh] flex-col gap-0 p-0">
-        <DialogHeader className="shrink-0 border-b px-4 py-3">
-          <DialogTitle>{isDirectoryMode ? 'Select Project Directory' : 'Select File'}</DialogTitle>
+      <DialogContent
+        data-testid="directory-picker"
+        className="flex max-h-[70vh] flex-col gap-0 p-0"
+        closeButtonClassName="top-1.5"
+      >
+        <DialogHeader className="shrink-0 border-b px-4 py-3 pr-12">
+          <DialogTitle>{isDirectoryMode ? 'Select project directory' : 'Select file'}</DialogTitle>
         </DialogHeader>
 
         <PathCrumbInput value={rootPath} onNavigate={navigate} />

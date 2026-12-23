@@ -49,7 +49,7 @@ afterEach(() => act(() => useDirectoryPicker.getState().resolve(null)));
 
 it('picks a directory listed under home once its row is selected, then closes', async () => {
   const { picked } = await open();
-  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select Project Directory');
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select project directory');
   expect(browse).toHaveBeenCalledExactlyOnceWith(31415, '~', { includeFiles: false });
   expect(query('recent')).toBeNull();
   expect(get('selected-path').textContent).toBe('/Users/me');
@@ -68,7 +68,7 @@ it('accepts only a file in file mode, and leaves recent directories out of it', 
   useRecentDirectories.setState({ paths: ['/Users/me/alpha'] });
   const readme = { name: 'readme.md', path: '/Users/me/readme.md', type: 'file' };
   const { picked } = await open([folder(PROJ), readme], 'file');
-  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select File');
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select file');
   expect(browse).toHaveBeenCalledWith(31415, '~', { includeFiles: true });
   expect(query('recent')).toBeNull();
 

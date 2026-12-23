@@ -1,10 +1,12 @@
+import type { ComponentProps } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { TaskEditModal } from '../TaskEditModal';
 import { useTodosStore } from '../../use-todos-store';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import * as todosApi from '@/lib/api/todos';
 import type { Todo } from '@/lib/api/todos';
 
@@ -12,6 +14,7 @@ vi.mock('@/lib/api/todos', () => ({
   listTodos: vi.fn().mockResolvedValue([]),
   createTodo: vi.fn().mockResolvedValue({ id: 'new-task' }),
   updateTodo: vi.fn().mockResolvedValue(undefined),
+  deleteTodo: vi.fn().mockResolvedValue(undefined),
   listAttachments: vi.fn().mockResolvedValue([]),
 }));
 
@@ -40,17 +43,21 @@ const TODO: Todo = {
   updated_at: '2026-06-01T00:00:00.000Z',
 };
 
-function renderModal(props: { todo?: Todo | null; projects?: Project[]; onClose?: () => void } = {}) {
+function renderModal(props: Partial<ComponentProps<typeof TaskEditModal>> = {}) {
   return render(
-    <TaskEditModal
-      port={31415}
-      projectId="proj-1"
-      todo={props.todo ?? null}
-      allTodos={props.todo ? [props.todo] : []}
-      allLabels={[]}
-      projects={props.projects}
-      onClose={props.onClose ?? vi.fn()}
-    />,
+    <>
+      <TaskEditModal
+        port={31415}
+        projectId="proj-1"
+        todo={props.todo ?? null}
+        allTodos={props.todo ? [props.todo] : []}
+        allLabels={props.allLabels ?? []}
+        projects={props.projects}
+        onClose={props.onClose ?? vi.fn()}
+        onStartSession={props.onStartSession}
+      />
+      <ConfirmDialogHost />
+    </>,
   );
 }
 
@@ -136,4 +143,101 @@ describe('TaskEditModal — long description', () => {
       expect(onClose).toHaveBeenCalledOnce();
     });
   });
+});
+
+describe('TaskEditModal — leaving', () => {
+  it('asks before it deletes the task, by name', async () => {
+    const onClose = vi.fn();
+    renderModal({ todo: TODO, onClose });
+    await userEvent.click(screen.getByTestId('tasks-edit-delete'));
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Delete “Long task”?');
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect(todosApi.deleteTodo).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByTestId('tasks-edit-delete'));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete task' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(vi.mocked(todosApi.deleteTodo).mock.calls[0]?.slice(0, 2)).toEqual([31415, 'task-1']);
+  });
+
+  it('closes at once when nothing changed, and asks when something did', async () => {
+    const onClose = vi.fn();
+    renderModal({ todo: TODO, onClose });
+    await userEvent.type(screen.getByTestId('tasks-edit-body'), '!');
+    await userEvent.type(screen.getByTestId('tasks-edit-body'), '{Backspace}');
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+
+    await userEvent.type(screen.getByTestId('tasks-edit-body'), ' More.');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog')).toHaveAccessibleName('Discard changes?');
+    expect(onClose).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['open', true],
+    ['in_progress', true],
+    ['done', false],
+  ] as const)('a task that is %s can start a session: %s', async (status, can) => {
+    const onStartSession = vi.fn();
+    renderModal({ todo: { ...TODO, status }, onStartSession });
+    const start = screen.queryByRole('button', { name: 'Start session' });
+    if (!can) return expect(start).toBeNull();
+    await userEvent.click(start!);
+    expect(onStartSession).toHaveBeenCalledExactlyOnceWith('task-1');
+  });
+});
+
+describe('TaskEditModal — labels', () => {
+  const field = () => screen.getByTestId('tasks-label-input');
+  const labels = () => screen.queryAllByTestId(/^tasks-label-pill-/).map((pill) => pill.textContent);
+  const rows = () => screen.queryAllByRole('option').map((row) => row.textContent);
+
+  it('lists the labels that match, creates one only from its row, and keeps the text it leaves', async () => {
+    renderModal({ allLabels: ['authentication', 'oauth', 'ui'] });
+    await userEvent.type(field(), 'auth');
+    expect(rows()).toEqual(['authentication', 'oauth', "Create 'auth'"]);
+
+    await userEvent.click(screen.getByTestId('tasks-edit-title'));
+    expect(field()).toHaveValue('auth');
+    expect(labels()).toEqual([]);
+    expect(rows()).toEqual([]);
+
+    await userEvent.click(field());
+    await userEvent.keyboard('{Enter}{Enter}');
+    expect(labels()).toEqual(['authentication']);
+    expect(field()).toHaveValue('');
+
+    await userEvent.type(field(), 'auth');
+    await userEvent.click(screen.getByTestId('tasks-label-create'));
+    expect(labels()).toEqual(['authentication', 'auth']);
+  });
+
+  it('offers a label once, whatever its case, and creates several from commas', async () => {
+    renderModal({ allLabels: ['UI'] });
+    await userEvent.type(field(), 'ui');
+    expect(rows()).toEqual(['UI']);
+    await userEvent.type(field(), ', api, db{Enter}');
+    expect(labels()).toEqual(['UI', 'api', 'db']);
+    await userEvent.keyboard('{Backspace}');
+    expect(labels()).toEqual(['UI', 'api']);
+  });
+
+  it('closes the list with Escape and leaves the form open', async () => {
+    const onClose = vi.fn();
+    renderModal({ onClose });
+    await userEvent.type(field(), 'auth');
+    await userEvent.keyboard('{Escape}');
+    expect(rows()).toEqual([]);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+it('calls a type by its name', () => {
+  renderModal({ todo: { ...TODO, type: 'wont_fix', status: 'in_progress' } });
+  expect(screen.getByTestId('tasks-edit-type')).toHaveTextContent('Won’t fix');
+  expect(screen.getByTestId('tasks-edit-status')).toHaveTextContent('In progress');
 });

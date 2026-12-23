@@ -45,10 +45,10 @@ export function WorktreeTabBar({ active, onChange }: TabBarProps) {
   return (
     <Tabs value={active} onValueChange={(v) => onChange(v as WorktreeTab)} activationMode="manual">
       <TabsList className="w-full group-data-horizontal/tabs:h-7">
-        <TabsTrigger value="new" data-testid="composer-worktree-tab-new" className="text-xs">
+        <TabsTrigger value="new" data-testid="composer-worktree-tab-new" className="flex-1 text-xs">
           New
         </TabsTrigger>
-        <TabsTrigger value="existing" data-testid="composer-worktree-tab-existing" className="text-xs">
+        <TabsTrigger value="existing" data-testid="composer-worktree-tab-existing" className="flex-1 text-xs">
           Existing
         </TabsTrigger>
       </TabsList>

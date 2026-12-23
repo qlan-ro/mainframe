@@ -62,7 +62,7 @@ export function VoiceSetupDialog({ subject, reason }: { subject: VoiceSubject; r
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="ghost" data-testid="voice-setup-cancel" onClick={close}>
+            <Button type="button" variant="outline" data-testid="voice-setup-cancel" onClick={close}>
               Cancel
             </Button>
             <Button type="submit" data-testid="voice-setup-start" disabled={needsKey}>

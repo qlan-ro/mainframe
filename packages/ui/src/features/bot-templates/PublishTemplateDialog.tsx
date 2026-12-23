@@ -132,7 +132,7 @@ function PublishTemplateForm({
         <DialogFooter>
           <Button
             type="button"
-            variant="secondary"
+            variant="outline"
             onClick={onClose}
             disabled={busy}
             data-testid="bot-template-publish-cancel"

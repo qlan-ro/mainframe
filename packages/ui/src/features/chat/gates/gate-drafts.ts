@@ -7,7 +7,8 @@ import type { ControlRequest, ExecutionMode } from '@qlan-ro/mainframe-types';
 import type { QuestionPick } from './answers';
 
 export interface PlanDraft {
-  execMode: ExecutionMode;
+  /** Missing while the card follows the message box. */
+  execMode?: ExecutionMode;
   clearContext: boolean;
   revising: boolean;
   feedback: string;
