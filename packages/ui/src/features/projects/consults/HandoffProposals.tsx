@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowRightLeft, Lock } from 'lucide-react';
 import type { HandoffProposal } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -25,7 +26,7 @@ function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
     <section
       aria-label={`Proposed handoff to ${row.name}`}
       data-testid={`handoff-${row.id}`}
-      className="flex min-w-0 flex-col gap-2 border-b border-border px-4 py-3"
+      className="my-3 flex min-w-0 flex-col gap-2 rounded-lg bg-card px-4 py-3 shadow-card"
     >
       <p className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
         <ArrowRightLeft className="size-3 shrink-0" />
@@ -78,9 +79,11 @@ interface ProposalProps {
 /** Handoffs Home's coordinator proposed, each waiting for one decision. */
 export function HandoffProposals({ port, home, coordinator, started }: Props) {
   const { rows, busy, decide } = useHandoffs(port, home);
+  const [declinedId, setDeclined] = useState<string>();
   function choose(row: HandoffProposal, decision: 'approve' | 'decline') {
     decide(row.id, decision).then(
       (done) => {
+        if (done?.status === 'declined') setDeclined(done.id);
         if (done?.chatId) started({ botId: done.botId, name: done.name, question: done.question, chatId: done.chatId });
       },
       (error: unknown) =>
@@ -89,7 +92,7 @@ export function HandoffProposals({ port, home, coordinator, started }: Props) {
         }),
     );
   }
-  const declined = rows.filter((r) => r.status === 'declined').pop();
+  const declined = rows.find((r) => r.id === declinedId);
   return (
     <>
       {rows
@@ -98,10 +101,7 @@ export function HandoffProposals({ port, home, coordinator, started }: Props) {
           <Proposal key={row.id} row={row} coordinator={coordinator} busy={busy !== undefined} decide={choose} />
         ))}
       {declined && (
-        <p
-          data-testid="handoff-declined"
-          className="truncate border-b border-border px-4 py-1.5 text-meta text-muted-foreground"
-        >
+        <p data-testid="handoff-declined" className="truncate py-1.5 text-meta text-muted-foreground">
           You declined asking {declined.name}: {declined.question}
         </p>
       )}
