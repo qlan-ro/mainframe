@@ -5,6 +5,7 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import { stopFollowing, useFollowedShare } from '../../branch-view/navigation';
 import { closeSharedBot, useOpenBot } from '../../shared-bots/api';
 import { endTurn, useOpening } from '../navigation-turn';
+import { leaveAwaySession, useAwaySession } from './away-session';
 import { leaveColumnGuest } from './column-guest';
 
 /** Opening one is a pick like any other: it ends whatever was on its way, and shows over any view. */
@@ -32,14 +33,22 @@ export function useColumnGuests(): void {
       useFollowedShare.subscribe(({ followed }, before) => {
         if (!followed || followed === before.followed) return;
         if (useOpenBot.getState().open) closeSharedBot();
+        leaveAwaySession();
         arrive();
       }),
       useOpenBot.subscribe(({ open }, before) => {
         if (!open || open === before.open) return;
         if (useFollowedShare.getState().followed) stopFollowing();
+        leaveAwaySession();
         arrive();
       }),
-      // Both are read through a project of this worker.
+      useAwaySession.subscribe(({ away }, before) => {
+        if (!away || away === before.away) return;
+        if (useFollowedShare.getState().followed) stopFollowing();
+        if (useOpenBot.getState().open) closeSharedBot();
+        arrive();
+      }),
+      // A guest is read through a project of this worker, or was opened from it.
       subscribeActiveDaemon(({ id }) => {
         if (id !== worker) leaveColumnGuest();
       }),

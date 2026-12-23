@@ -1,6 +1,6 @@
 /** Pairing a worker by address from the account page, and pairing one again. */
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitForElementToBeRemoved } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { hasAuthFailure, markAuthFailure, subscribeAuthFailures } from '@/lib/daemon/auth-failure-store';
@@ -63,7 +63,9 @@ describe('pairing a new daemon', () => {
   ] as const)('%s is stored as %s %s, and the window stays on the worker it was on', async (typed, scheme, address) => {
     render(app());
     await verifyUrl(typed);
-    expect(await screen.findByTestId('daemon-add-reachable')).toHaveTextContent('Daemon reachable — v1.2.3');
+    expect(await screen.findByTestId('daemon-add-reachable')).toHaveTextContent(
+      'The server answered. It runs Mainframe 1.2.3.',
+    );
     await click('daemon-add-continue');
     await submitCode();
 
@@ -75,6 +77,20 @@ describe('pairing a new daemon', () => {
     expect(added).toMatchObject({ host: address, scheme, ...(scheme === 'http' && { label: address }) });
     expect(await host.daemons.getToken(added.id)).toBe(NEW_TOKEN);
     expect(getActiveDaemon()).toEqual(LOCAL);
+  });
+
+  it.each([
+    ['its name', 'Shed', 'Shed127.0.0.1:31600'],
+    ['its address once, without a name', ' ', '127.0.0.1:31600'],
+  ])('lists the new worker by %s', async (_, name, row) => {
+    render(app());
+    await verifyUrl('http://127.0.0.1:31600');
+    await click('daemon-add-continue');
+    await type('daemon-add-name', name);
+    await submitCode();
+    await waitFor(() =>
+      expect(screen.getAllByTestId(/^worker-row-[\w-]+$/).map((r) => r.textContent)).toContain(`${row}Connected`),
+    );
   });
 
   it('tells a refused URL from an unreachable one, and retries only the latter', async () => {
@@ -90,7 +106,7 @@ describe('pairing a new daemon', () => {
     fireEvent.keyDown(screen.getByTestId('daemon-add-url'), { key: 'Enter' });
     expect(await screen.findByTestId('daemon-add-unreachable')).toHaveTextContent("Couldn't reach this URL");
     await click('daemon-add-retry');
-    expect(await screen.findByText('Daemon reachable')).toBeInTheDocument();
+    expect(await screen.findByText('The server answered.')).toBeInTheDocument();
   });
 
   it('does not claim success when the token cannot be stored', async () => {
@@ -115,7 +131,7 @@ describe('re-pairing the active daemon', () => {
     const stop = subscribeAuthFailures(() => tokenWhenCleared.push(getActiveDaemon().token));
     await openRepair(daemon.id);
     expect(await screen.findByText(origin)).toBeInTheDocument();
-    expect(screen.queryByTestId('daemon-add-url')).toBeNull();
+    for (const absent of ['daemon-add-url', 'daemon-add-name']) expect(screen.queryByTestId(absent)).toBeNull();
     await submitCode();
 
     expect(await screen.findByText(`Paired with ${daemon.label}`)).toBeInTheDocument();

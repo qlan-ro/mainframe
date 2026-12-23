@@ -35,12 +35,14 @@ function open(setup: { instructions?: string; notes?: number; share?: () => Prom
 }
 const create = () => screen.getByTestId('cloud-team-invite-create');
 
-it('shows the instructions that become the team’s, and shares them before anyone can join', async () => {
+it('shows the instructions everyone will follow, and shares them before anyone can join', async () => {
   const { user, share, steps } = open({ notes: 2 });
   expect(screen.getByTestId('cloud-team-setup')).toHaveTextContent('Write in British English.');
   expect(screen.getByTestId('cloud-team-share-instructions')).toBeChecked();
   expect(screen.getByTestId('cloud-team-setup')).toHaveTextContent('Every member can read them');
-  expect(screen.getByTestId('cloud-team-private-notes')).toHaveTextContent('Your 2 project notes stay private.');
+  expect(screen.getByTestId('cloud-team-private-notes')).toHaveTextContent(
+    'Your 2 notes in Project knowledge stay private.',
+  );
   await user.click(create());
   expect(await screen.findByTestId('cloud-team-invite-link')).toBeVisible();
   expect(share).toHaveBeenCalledWith(ownerProject, 'Write in British English.');
@@ -71,10 +73,10 @@ it('makes no link until they are shared, and tries that again', async () => {
   await waitFor(() => expect(steps).toEqual(['promote', 'share', 'share', 'invite']));
 });
 
-it('keeps instructions private that are too long for a team, and says so', async () => {
+it('keeps instructions private that are too long to share, and says so', async () => {
   const { user, steps } = open({ instructions: 'a'.repeat(8001) });
   expect(screen.getByTestId('cloud-team-share-instructions')).toBeDisabled();
-  expect(screen.getByTestId('cloud-team-setup')).toHaveTextContent('longer than team instructions can be');
+  expect(screen.getByTestId('cloud-team-setup')).toHaveTextContent('They are too long to share');
   await user.click(create());
   await screen.findByTestId('cloud-team-invite-link');
   expect(steps).toEqual(['promote', 'invite']);

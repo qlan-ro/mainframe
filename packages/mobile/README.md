@@ -195,13 +195,13 @@ The refresh token is kept in the device keychain. Access tokens and bot access t
 
 The phone follows these and answers what waits. It has no management screens.
 
-- **Projects** marks a bot or session that waits for the person, also when a coordinator's proposal waits. A chat someone hands over is listed under its project. It can be declined there and taken over in Mainframe on a computer.
+- **Projects** and **Sessions** mark a bot or session that waits for the person, also when a coordinator's proposal or an agent's suggested hand-off waits. The worker sends a push for both, under the setting for permission requests. A chat someone hands over is listed under its project. It can be declined there and taken over in Mainframe on a computer.
 - A chat that moved to another worker or person, or belongs to a removed bot, stays readable. `lib/chat-standing.ts` asks the chat's worker, and the reason replaces the composer. A chat shared live says who reads it.
 - The transcript shows what was asked of the project's bots, their answers and the coordinator's proposals. An agent's suggestion to hand the chat off can be declined. Accepting it needs a computer. An agent's private draft opens read-only, without its scripts.
 - The phone can't ask a bot from another chat. The composer says so when a bot's name is mentioned.
-- A push doesn't name its worker. `lib/open-push.ts` asks the worker in use first, then the other connected ones, and switches to the one that has the chat.
+- A push names its worker by the id move links use, which the phone reads from each worker it connects to. `lib/open-push.ts` opens the chat there. When an older worker leaves the name out, it asks the worker in use first, then the other connected ones, and switches to the one that has the chat.
 - A `mainframe://projects/…/artifacts/…` link leads to a screen that says to open it on a computer.
-- A turn sent from the phone carries no team instructions or project knowledge from Cloud. The worker uses its own copy of the instructions.
+- In a shared project, everything sent from the phone carries the team's current instructions and knowledge, as on the desktop: `lib/project-rules.ts` reads them from Cloud just before each send, for the transcript page too. When it can't, the message is held back and says why. [Instructions and knowledge](../../docs/projects/CLOUD.md#instructions-and-knowledge) lists what the phone leaves out.
 
 ## Voice
 

@@ -3,6 +3,9 @@
 //! person's workers, only while the project's delegation asks first, and only
 //! a record is made. The member decides in Home.
 
+use std::sync::Arc;
+
+use mainframe_chat::chat_manager::ChatManager;
 use mainframe_db::{DbError, ProjectBotsRepository};
 use mainframe_orchestration::errors::{PortError, ToolError};
 use mainframe_orchestration::ports::{
@@ -16,16 +19,18 @@ use crate::db::Db;
 /// until the member decides.
 const MAX_PENDING: i64 = 4;
 
-/// The recorded proposal, or why there is none, in words for the model.
-type Outcome = Result<ProposedHandoff, String>;
+/// The recorded proposal, or why there is none, in words for the model. A new
+/// one comes with the sentence that tells the user; a repeated one doesn't.
+type Outcome = Result<(ProposedHandoff, Option<String>), String>;
 
 pub struct DbHandoffs {
+    chats: Arc<ChatManager>,
     db: Db,
 }
 
 impl DbHandoffs {
-    pub fn new(db: Db) -> Self {
-        Self { db }
+    pub fn new(chats: Arc<ChatManager>, db: Db) -> Self {
+        Self { chats, db }
     }
 }
 
@@ -114,8 +119,11 @@ fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outc
             "Only the coordinator in a project's Home can propose a handoff.".into(),
         ));
     };
+    let listed = bots.directory(&project)?.bots;
+    let coordinator = listed.iter().find(|b| b.coordinator);
+    let coordinator = coordinator.map(|b| b.name.clone()).unwrap_or_default();
     let target = match pick(
-        bots.directory(&project)?.bots,
+        listed,
         bots.remote_specialists(home)?,
         &request.specialist,
         request.worker.as_deref(),
@@ -130,7 +138,8 @@ fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outc
             target.name()
         )));
     }
-    if bots.pending_handoffs(home)? >= MAX_PENDING {
+    let waiting = bots.pending_handoffs(home)?;
+    if waiting >= MAX_PENDING {
         return Ok(Err("Four proposals already wait for the user. Wait for \
             a decision before proposing another."
             .to_owned()));
@@ -139,11 +148,18 @@ fn record(bots: &ProjectBotsRepository, request: &HandoffRequest) -> Result<Outc
         Target::Here(bot) => bots.propose_handoff(home, &bot.id, &request.question)?,
         Target::Elsewhere(bot) => bots.propose_remote_handoff(home, bot, &request.question)?,
     };
-    Ok(Ok(ProposedHandoff {
+    let is_new = bots.pending_handoffs(home)? > waiting;
+    let worker = proposal.elsewhere.map(|there| there.worker_name);
+    let place = worker
+        .as_ref()
+        .map_or_else(String::new, |w| format!(" on {w}"));
+    let ask = is_new.then(|| format!("{coordinator} proposes asking {}{place}", proposal.name));
+    let proposed = ProposedHandoff {
         id: proposal.id,
         specialist: proposal.name,
-        worker: proposal.elsewhere.map(|there| there.worker_name),
-    }))
+        worker,
+    };
+    Ok(Ok((proposed, ask)))
 }
 
 impl HandoffProposals for DbHandoffs {
@@ -164,12 +180,15 @@ impl HandoffProposals for DbHandoffs {
         request: HandoffRequest,
     ) -> BoxFuture<'_, Result<ProposedHandoff, PortError>> {
         Box::pin(async move {
-            let outcome = self
-                .db
-                .call(move |db| record(&db.project_bots, &request))
-                .await
-                .map_err(internal)?;
-            outcome.map_err(refuse)
+            let home = request.home_chat_id.clone();
+            let outcome = self.db.call(move |db| record(&db.project_bots, &request));
+            let outcome = outcome.await.map_err(internal)?;
+            let (proposed, ask) = outcome.map_err(refuse)?;
+            if let Some(ask) = ask {
+                self.chats
+                    .announce_decision(&home, "handoff_propose", "Proposal waiting", ask);
+            }
+            Ok(proposed)
         })
     }
 }

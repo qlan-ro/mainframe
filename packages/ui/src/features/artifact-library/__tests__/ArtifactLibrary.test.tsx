@@ -79,6 +79,7 @@ describe('ArtifactLibrary', () => {
     await user.click(screen.getByTestId('artifact-library-open-capture'));
 
     await screen.findByTestId('artifact-library-capture-file-index.html');
+    expect(screen.getByTestId('artifact-library-capture-title')).toHaveFocus();
     await user.type(screen.getByTestId('artifact-library-capture-title'), 'Captured bundle');
     await user.click(screen.getByTestId('artifact-library-capture-file-index.html'));
     await user.click(screen.getByTestId('artifact-library-capture-file-brief.md'));

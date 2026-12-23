@@ -7,7 +7,7 @@ use mainframe_types::turn_context::TurnContext;
 use super::super::turn_context::submission;
 use super::*;
 
-fn reviewer(id: &str, worker: &str) -> RemoteSpecialist {
+pub(super) fn reviewer(id: &str, worker: &str) -> RemoteSpecialist {
     RemoteSpecialist {
         worker_id: format!("id-{worker}"),
         worker_name: worker.into(),
@@ -18,7 +18,7 @@ fn reviewer(id: &str, worker: &str) -> RemoteSpecialist {
 }
 
 impl Bots {
-    async fn know(&self, home: &str, bots: Vec<RemoteSpecialist>) {
+    pub(super) async fn know(&self, home: &str, bots: Vec<RemoteSpecialist>) {
         let home = home.to_owned();
         let db = &self.client.ctx.core.db;
         db.call(move |db| db.project_bots.set_remote_specialists(&home, &bots))
@@ -26,7 +26,7 @@ impl Bots {
             .unwrap();
     }
 
-    async fn on(&self, id: &str, step: &str, body: Value) -> (StatusCode, Value) {
+    async fn step(&self, id: &str, step: &str, body: Value) -> (StatusCode, Value) {
         let route = format!("POST {}/handoffs/{id}/{step}", self.base);
         self.client.send(&route, body).await
     }
@@ -96,13 +96,13 @@ async fn two_approvals_and_a_lost_report_start_one_run_on_the_other_worker() {
     assert_eq!(mac.handoffs(&home).await, pending);
 
     let report = |chat: &str| json!({ "homeChatId": home, "chatId": chat });
-    let early = mac.on(&id, "started", report("c")).await.0;
+    let early = mac.step(&id, "started", report("c")).await.0;
     assert_eq!(early, StatusCode::CONFLICT, "not approved yet");
 
     let approval = |from: &str, message: &str| json!({ "homeChatId": home, "remoteHomeChatId": from, "messageId": message });
     let (one, two) = tokio::join!(
-        mac.on(&id, "approve", approval(&from, "m4")),
-        mac.on(&id, "approve", approval(&from, "m4")),
+        mac.step(&id, "approve", approval(&from, "m4")),
+        mac.step(&id, "approve", approval(&from, "m4")),
     );
     let (one, two) = (&one.1["data"], &two.1["data"]);
     assert_eq!((&one["status"], one), (&json!("approved"), two));
@@ -110,8 +110,12 @@ async fn two_approvals_and_a_lost_report_start_one_run_on_the_other_worker() {
         tokio::join!(studio.ask_there(&there, one), studio.ask_there(&there, two));
     assert_eq!(first, second);
 
+    assert!(mac.waits(&home).await, "approved, but not reported");
+
     // The app closed before it could report, and tries again after a restart.
-    let (_, retried) = mac.on(&id, "approve", approval("another-home", "m9")).await;
+    let (_, retried) = mac
+        .step(&id, "approve", approval("another-home", "m9"))
+        .await;
     let retried = &retried["data"];
     assert_eq!(
         (&retried["elsewhere"]["homeChatId"], &retried["messageId"]),
@@ -119,12 +123,13 @@ async fn two_approvals_and_a_lost_report_start_one_run_on_the_other_worker() {
     );
     assert_eq!(studio.ask_there(&there, retried).await, first);
     for chat in [first.as_str(), "a-later-report"] {
-        let (status, row) = mac.on(&id, "started", report(chat)).await;
+        let (status, row) = mac.step(&id, "started", report(chat)).await;
         assert_eq!(
             (status, &row["data"]["chatId"]),
             (StatusCode::OK, &json!(first))
         );
     }
+    assert!(!mac.waits(&home).await);
     assert_eq!(
         (studio.live.sent().len(), mac.live.sent().len()),
         (1, 0),
@@ -134,7 +139,7 @@ async fn two_approvals_and_a_lost_report_start_one_run_on_the_other_worker() {
     let listed = studio.client.data(&route, "").await;
     assert_eq!(listed[0]["requestId"], format!("handoff:{id}"));
     let late = mac
-        .on(&id, "decline", json!({ "homeChatId": home }))
+        .step(&id, "decline", json!({ "homeChatId": home }))
         .await
         .0;
     assert_eq!(late, StatusCode::CONFLICT);
@@ -148,25 +153,25 @@ async fn an_approved_question_is_declined_only_once_the_other_worker_was_checked
     let id = id_of(&mac.propose(&token, "Reviewer", "Q").await);
     let approval = json!({ "homeChatId": home, "remoteHomeChatId": "there" });
     let old_app = json!({ "homeChatId": home });
-    let refused = mac.on(&id, "approve", old_app.clone()).await;
+    let refused = mac.step(&id, "approve", old_app.clone()).await;
     assert_eq!(refused.0, StatusCode::BAD_REQUEST);
-    mac.on(&id, "approve", approval.clone()).await;
+    mac.step(&id, "approve", approval.clone()).await;
 
-    let (status, refused) = mac.on(&id, "decline", old_app).await;
+    let (status, refused) = mac.step(&id, "decline", old_app).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(
         refused["error"],
         "Reviewer on Studio may already have this question."
     );
     let checked = json!({ "homeChatId": home, "neverStarted": true });
-    let (_, declined) = mac.on(&id, "decline", checked).await;
+    let (_, declined) = mac.step(&id, "decline", checked).await;
     assert_eq!(declined["data"]["status"], "declined");
-    let after = mac.on(&id, "approve", approval).await.0;
+    let after = mac.step(&id, "approve", approval).await.0;
     assert_eq!(after, StatusCode::CONFLICT);
 
     // Another window's start crossed the decline: the card has to show the run.
     let report = json!({ "homeChatId": home, "chatId": "ran-anyway" });
-    let (_, ran) = mac.on(&id, "started", report).await;
+    let (_, ran) = mac.step(&id, "started", report).await;
     assert_eq!(
         (&ran["data"]["status"], &ran["data"]["chatId"]),
         (&json!("approved"), &json!("ran-anyway"))
@@ -217,7 +222,7 @@ async fn proposals_name_one_private_specialist_that_exists() {
     let id = rows[1]["id"].as_str().unwrap();
     let approval = json!({ "homeChatId": home, "remoteHomeChatId": "there" });
     assert_eq!(
-        mac.on(id, "approve", approval).await.0,
+        mac.step(id, "approve", approval).await.0,
         StatusCode::CONFLICT
     );
 }

@@ -24,6 +24,9 @@ mod edits;
 #[path = "tests_control.rs"]
 mod control;
 
+#[path = "tests_limits.rs"]
+mod limits;
+
 const CHECK: &str = "/v1/bot-access/check";
 
 struct Worker {

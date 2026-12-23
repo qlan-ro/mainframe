@@ -236,6 +236,31 @@ async fn creation_is_unique_per_author_and_source_and_scoped_to_one_project() {
 }
 
 #[tokio::test]
+async fn changing_the_audience_again_and_again_leaves_one_notice_for_each_teammate() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let sam = h.client(&person("Sam"));
+    let sam_id = sam
+        .accept(&t.james.invite().await)
+        .await
+        .str("membershipId");
+    let share = format!("{SHARES}/{}", t.james.post(SHARES, grant()).await.str("id"));
+    for revision in 1..=20 {
+        let only = [&t.olivia_membership, &sam_id][revision % 2];
+        let next = json!({"revision":revision, "audience":"selected", "membershipIds":[only]});
+        t.james.patch(&share, next).await.data();
+    }
+    let db = rusqlite::Connection::open(h.db_path()).unwrap();
+    let count = db.query_row("SELECT count(*) FROM notices", [], |row| row.get(0));
+    assert_eq!(count, Ok(2));
+    let news = t.olivia.get("/v1/workspace?since=0").await;
+    let [notice] = news.data()["notices"].as_array().unwrap().as_slice() else {
+        panic!("{}", news.body)
+    };
+    assert_eq!(notice["id"], news.data()["noticesCursor"], "the latest one");
+}
+
+#[tokio::test]
 async fn version_two_members_can_share_after_upgrade() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cloud.db");

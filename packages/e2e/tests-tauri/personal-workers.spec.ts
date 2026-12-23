@@ -23,6 +23,8 @@ import {
 
 const HOST = '127.0.0.1:58202';
 const ORIGIN = `http://${HOST}`;
+/** What a worker that answers says about itself, with and without a provider installed. */
+const ANSWERS = /Connected|No AI provider/;
 
 // Each test takes over the worker the previous one paired.
 test.describe.configure({ mode: 'serial' });
@@ -48,7 +50,7 @@ test.describe('§personal-workers', () => {
     await page.getByTestId('sidebar-account').click();
     await expect(page.getByTestId('settings-pane-account')).toBeVisible();
     await expect(localRow(page)).toContainText('This Mac');
-    await expect(localRow(page)).toContainText('Ready');
+    await expect(localRow(page)).toContainText(ANSWERS);
     // The only worker is the one on show, so its row has nothing to offer.
     await expect(page.getByTestId('worker-row-local-menu')).toHaveCount(0);
   });
@@ -64,6 +66,7 @@ test.describe('§personal-workers', () => {
 
     await page.getByTestId('daemon-add-continue').click();
     await expect(page.getByTestId('daemon-pair-code')).toBeVisible();
+    await expect(page.getByTestId('daemon-add-name')).toBeVisible();
     await expect(page.getByTestId('daemon-add-device')).toBeVisible();
 
     await page.getByTestId('daemon-add-back').click();
@@ -100,7 +103,7 @@ test.describe('§personal-workers', () => {
 
     await openWorkers(page);
     await expectShown(workerRow(page, HOST));
-    await expect(workerRow(page, HOST)).toContainText('Ready');
+    await expect(workerRow(page, HOST)).toContainText(ANSWERS);
     await expect(localRow(page)).not.toContainText('Its sessions show in the sidebar');
   });
 
@@ -154,6 +157,6 @@ test.describe('§personal-workers', () => {
     await page.getByTestId('daemon-dialog-confirm').click();
     await expect(page.getByTestId('daemon-dialog-remove')).toHaveCount(0);
     await expect(workerRow(page, HOST)).toHaveCount(0);
-    await expect(localRow(page)).toContainText('Ready');
+    await expect(localRow(page)).toContainText(ANSWERS);
   });
 });

@@ -10,6 +10,7 @@ import { SignOutEverywhere } from '@/features/cloud/SignOutEverywhere';
 import { AccountRow, RowMenu } from './AccountRow';
 
 const WHY = 'Sign in to share projects and use project workers. Your own workers don’t need an account.';
+const ENDED = 'Your sign-in ended. Sign in again to see the latest shared work.';
 
 export function CloudAccount() {
   const account = useCloudAccount((s) => s.account);
@@ -17,11 +18,16 @@ export function CloudAccount() {
   // Stays after a session ends, with the shared projects kept readable on this device.
   const saved = useKnownCloud((s) => s.known?.profile);
   const profile = account?.profile ?? saved;
+  const ended = !!saved && !account && !restoring;
   const [open, setOpen] = useState<'sign-in' | 'everywhere'>();
   const close = useCallback(() => setOpen(undefined), []);
   return (
     <section aria-label="Mainframe Cloud" className="pb-5">
-      <AccountRow icon={<Cloud />} title="Mainframe Cloud" description={profile?.name ?? WHY}>
+      <AccountRow
+        icon={<Cloud />}
+        title="Mainframe Cloud"
+        description={ended ? `${saved.name} · ${ENDED}` : (profile?.name ?? WHY)}
+      >
         {account && (
           <Badge variant="secondary" className="text-success">
             Signed in

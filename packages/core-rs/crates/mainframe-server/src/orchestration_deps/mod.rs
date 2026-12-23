@@ -67,7 +67,7 @@ pub fn build_orchestration(
     let tasks = Arc::new(DbTaskStore::new(db.clone()));
     let previews = Arc::new(DbPreviewStore::new(db.clone()));
     let drafts = Arc::new(DbDraftCapture::new(db.clone()));
-    let handoffs = Arc::new(DbHandoffs::new(db.clone()));
+    let handoffs = Arc::new(DbHandoffs::new(Arc::clone(&chats), db.clone()));
     let moves = Arc::new(DbMoveRequests::new(Arc::clone(&chats), db.clone()));
     let port = Arc::new(DaemonOrchestrationPort::new(
         Arc::clone(&chats),

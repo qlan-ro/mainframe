@@ -4,6 +4,7 @@
  */
 import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
@@ -13,6 +14,7 @@ import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import { createSessionMovesApi, type MoveRemote } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
+  AdapterInfo,
   ArtifactDraft,
   ArtifactDraftPrevious,
   ArtifactDraftSummary,
@@ -52,6 +54,13 @@ export class WorkerUnavailable extends Error {
   override name = 'WorkerUnavailable';
 }
 
+/** It may answer again later, unlike a worker that is unpaired or refuses access. */
+export class WorkerOffline extends WorkerUnavailable {
+  constructor(label: string) {
+    super(`${label} is offline or unreachable.`);
+  }
+}
+
 interface Target {
   baseUrl: string;
   token: string | null;
@@ -68,7 +77,7 @@ export function workerLabel(workerId: string): string {
 
 async function projectWorker(workerId: string, label: string) {
   const target = await workspaceTarget(workerId).catch(() => {
-    throw new WorkerUnavailable(`${label} is offline or unreachable.`);
+    throw new WorkerOffline(label);
   });
   if (!target) throw new WorkerUnavailable(`You no longer have access to ${label}.`);
   return target;
@@ -94,7 +103,7 @@ function timedFetch(label: string): ClientFetch {
     try {
       return await fetch(url, { ...(init as RequestInit), signal: controller.signal });
     } catch {
-      throw new WorkerUnavailable(`${label} is offline or unreachable.`);
+      throw new WorkerOffline(label);
     } finally {
       clearTimeout(timer);
     }
@@ -123,6 +132,8 @@ export interface WorkerApi {
   pairing: string;
   /** Where its event stream listens. Kept in memory only, like `pairing`. */
   endpoint: { baseUrl: string; token: string | null };
+  /** The AI providers it knows, installed or not. */
+  adapters(): Promise<AdapterInfo[]>;
   projects(): Promise<Project[]>;
   createProject(name: string): Promise<Project>;
   directory(projectId: string): Promise<BotDirectory>;
@@ -191,6 +202,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     label: target.label,
     pairing: `${target.baseUrl}\n${target.token ?? ''}`,
     endpoint: { baseUrl: target.baseUrl, token: target.token },
+    adapters: () => call(createAdaptersApi(http, browserQuery).getAdapters(0)),
     projects: () => call(projects.getProjects(0)),
     createProject: (name) => call(projects.createNamedProject(0, name, [])),
     directory: (projectId) => call(bots.list(0, projectId)),

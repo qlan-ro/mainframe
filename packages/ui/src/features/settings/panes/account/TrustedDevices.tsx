@@ -95,17 +95,17 @@ export function TrustedDevices() {
   const found = lists.flatMap(({ worker, peers = [] }) => peers.map((peer) => ({ worker, peer })));
   const known = useKnownMembers(found.length > 0);
   const [removing, setRemoving] = useState<Device>();
-  if (!signedIn && !found.length) return null;
   const failed = lists.filter((l) => l.failed).map(({ worker }) => worker);
+  if (!found.length && !(signedIn && failed.length)) return null;
   const loading = lists.some((l) => !l.peers && !l.failed);
   const devices = found.map((device) => ({ ...device, owner: deviceOwner(known, device.peer) }));
   return (
     <section aria-labelledby="trusted-devices" className="flex flex-col gap-1 border-t border-border py-5">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <div>
         <h3 id="trusted-devices" className="text-sm font-semibold text-foreground">
           Trusted devices
         </h3>
-        <span className="text-meta text-muted-foreground">Other people’s, for what you share with them</span>
+        <p className="mt-0.5 text-meta text-muted-foreground">Other people’s devices that can open what you share.</p>
       </div>
       <div>
         {devices.map((device) => (
@@ -115,11 +115,6 @@ export function TrustedDevices() {
             remove={() => setRemoving(device)}
           />
         ))}
-        {!devices.length && !loading && !failed.length && (
-          <p className="py-2 text-meta text-muted-foreground" data-testid="trusted-devices-empty">
-            None yet. A device appears here once you confirm its code.
-          </p>
-        )}
         <Status loading={loading} failed={failed} retry={reload} />
       </div>
       {removing && <RemoveDevice device={removing} removed={reload} close={() => setRemoving(undefined)} />}

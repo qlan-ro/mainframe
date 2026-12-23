@@ -91,6 +91,7 @@ pub struct PushService {
     client: Result<reqwest::Client, reqwest::Error>,
     url: String,
     on_dropped: Option<DroppedTokenFn>,
+    worker_id: Option<String>,
 }
 
 impl Default for PushService {
@@ -112,6 +113,7 @@ impl PushService {
             client: mainframe_runtime::http::client(),
             url: EXPO_PUSH_URL.to_string(),
             on_dropped: None,
+            worker_id: None,
         }
     }
 
@@ -123,8 +125,13 @@ impl PushService {
         }
     }
 
-    #[cfg(test)]
-    fn with_url(url: String) -> Self {
+    /// Names this worker in every push, so a phone paired with several opens the right one.
+    pub fn with_worker_id(self, worker_id: Option<String>) -> Self {
+        Self { worker_id, ..self }
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn with_url(url: String) -> Self {
         Self { url, ..Self::new() }
     }
 
@@ -264,6 +271,10 @@ impl PushService {
                 .cloned()
                 .collect()
         };
+        let mut data = message.data.clone();
+        if let (Some(id), Some(fields)) = (&self.worker_id, data.as_object_mut()) {
+            fields.insert("workerId".into(), id.as_str().into());
+        }
         let sound = (message.priority == PushPriority::High).then_some("default");
         tokens
             .into_iter()
@@ -271,7 +282,7 @@ impl PushService {
                 to,
                 title: message.title.clone(),
                 body: message.body.clone(),
-                data: message.data.clone(),
+                data: data.clone(),
                 priority: message.priority,
                 sound,
             })

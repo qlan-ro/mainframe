@@ -16,16 +16,13 @@
  */
 import React from 'react';
 import { LoadError } from '@/features/settings/panes/shared/LoadState';
-import { useProjects } from '@/features/sessions/use-projects';
-import { useMergedTodos, useTodosStore } from './use-todos-store';
-import { extractAllLabels, hasActiveFilters, inProjects, matchesFilters, NO_FILTERS, sortTodos } from './todos-filters';
-import { SharedTaskDialog } from './shared/SharedTaskDialog';
-import { filterShared, useSharedTasks, type SharedTask } from './shared/use-shared-tasks';
+import { usePageTasks } from './use-page-tasks';
+import { useTodosStore } from './use-todos-store';
+import { extractAllLabels, hasActiveFilters, inProjects, NO_FILTERS, sortTodos } from './todos-filters';
 import { refreshCloud } from '../cloud/workspace';
 import { confirmDeleteTask } from './confirm-delete-task';
 import { TasksEmpty } from './TasksEmpty';
 import { TasksLoadError } from './TasksLoadError';
-import { projectOptions } from './project-options';
 import { TasksFilterBar } from './TasksFilterBar';
 import { TaskBoardView } from './TaskBoardView';
 import { useTasksModal } from './use-tasks-modal';
@@ -46,19 +43,15 @@ interface Props {
 }
 
 export function TasksBoard({ port, projectIds, onStartSession }: Props): React.ReactElement {
-  const { projects } = useProjects();
-  const { todos: all, loading, error } = useMergedTodos(projectIds);
-  const shared = useSharedTasks();
-  const [opened, openShared] = React.useState<SharedTask>();
-  const { load, filters: chosen, sort, move, remove, setFilters, setSort } = useTodosStore();
-  const options = projectOptions(projects, all, shared.tasks);
-  // A project can leave this worker while the filter still names it.
-  const filters = { ...chosen, projects: chosen.projects.filter((id) => options.some(({ value }) => value === id)) };
+  const { projects, own, shared, options, filters, multi, ownShown, sharedShown } = usePageTasks(projectIds);
+  const { todos: all, loading, error } = own;
+  const { load, sort, move, remove, setFilters, setSort } = useTodosStore();
   const todos = all.filter((t) => inProjects(t.project_id, filters));
   const shown = projectIds.filter((id) => inProjects(id, filters));
   const singleProjectId = shown.length === 1 ? (shown[0] ?? null) : null;
   const { init: initSync, load: loadSync } = useGitHubSyncStore();
   const openEdit = useTasksModal((s) => s.openEdit);
+  const openShared = useTasksModal((s) => s.openShared);
 
   const reload = React.useCallback(() => {
     // Fired without awaiting each other — every project's load starts
@@ -80,13 +73,9 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
   }, [port, singleProjectId, initSync, loadSync]);
 
   const allLabels = extractAllLabels(todos);
-  // `todos` is already in project-list order, so the stable sort below keeps
+  // `ownShown` is already in project-list order, so the stable sort below keeps
   // that as the tie-break for equal sort keys.
-  const filtered = sortTodos(
-    todos.filter((t) => matchesFilters(t, filters)),
-    sort,
-  );
-  const sharedShown = filterShared(shared.tasks, filters);
+  const filtered = sortTodos(ownShown, sort);
   const nothingShown = filtered.length + sharedShown.length === 0;
   const hidden = all.length + shared.tasks.length > 0;
   const empty = todos.length === 0 && !shared.tasks.some((t) => inProjects(t.projectId, filters));
@@ -147,7 +136,12 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
           <LoadError message="Couldn’t load tasks." onRetry={retryAll} testId="tasks-board-retry" />
         </div>
       ) : nothingShown && error === null && !shared.failed ? (
-        <TasksEmpty projectIds={projectIds} filtered={hidden} onClearFilters={() => setFilters(NO_FILTERS)} />
+        <TasksEmpty
+          projectIds={projectIds}
+          filters={filters}
+          filtered={hidden}
+          onClearFilters={() => setFilters(NO_FILTERS)}
+        />
       ) : (
         <TaskBoardView
           port={port}
@@ -156,18 +150,14 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
           filtersActive={hasActiveFilters(filters)}
           incomplete={error !== null || shared.failed}
           projects={projects}
-          multi={options.length > 1 && filters.projects.length !== 1}
+          multi={multi}
           onEdit={handleEdit}
           onDelete={(id) => void handleDelete(id)}
           onStartSession={handleStart}
           onMove={handleMove}
-          onOpenShared={openShared}
+          onOpenShared={(task) => openShared({ task })}
           onMoveShared={(task, status) => void shared.move(task, status)}
         />
-      )}
-
-      {opened && shared.account && (
-        <SharedTaskDialog account={shared.account} task={opened} close={() => openShared(undefined)} />
       )}
 
       {/* GitHub sync dialogs — one mount each, driven by the sync store's

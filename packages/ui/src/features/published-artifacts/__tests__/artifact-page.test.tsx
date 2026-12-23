@@ -120,6 +120,16 @@ it('shows no review banner for a request to someone else', async () => {
   expect(screen.queryByTestId('artifact-review-banner')).not.toBeInTheDocument();
 });
 
+it('shows a comment somebody wrote after the page was opened', async () => {
+  const stored = snapshot(1, 1);
+  const { user } = open(stored);
+  await screen.findByTestId('artifact-view-comments');
+  const late = { ...stored.version, id: 'late', authorId: OTHER, body: 'Add the address' };
+  stored.comments.push({ ...late, resolvedAt: null, resolvedBy: null });
+  await user.click(screen.getByTestId('artifact-view-comments'));
+  expect(await screen.findByText('Add the address')).toBeVisible();
+});
+
 it('attaches a review request, a comment and an issue to the version on screen', async () => {
   const { user, writes } = open(snapshot(1, 2));
   await user.click(await screen.findByTestId('artifact-menu-shared'));
@@ -135,9 +145,9 @@ it('attaches a review request, a comment and an issue to the version on screen',
   expect(await screen.findByText('This version needs a title', { selector: 'p' })).toBeVisible();
   expect(screen.getByTestId('artifact-view-comments')).toHaveTextContent('1');
 
-  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Issue' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Task' }), { key: 'Enter' });
   await user.click(await screen.findByRole('option', { name: sampleIssue.title }));
-  await user.click(screen.getByRole('button', { name: 'Link issue' }));
+  await user.click(screen.getByRole('button', { name: 'Link task' }));
   expect(await screen.findByText(sampleIssue.title, { selector: 'li' })).toBeVisible();
 
   await user.click(screen.getByRole('button', { name: 'Resolve' }));

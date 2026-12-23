@@ -74,6 +74,7 @@ const defaults = {
   home: 'home',
   sameName: false,
   sessions: [] as ReturnType<typeof session>[],
+  homeWaits: false,
   proposals: [] as object[],
   offline: null as string | null,
   unpaired: null as string | null,
@@ -91,7 +92,7 @@ export const fetchWorker = vi.fn(async (url: string, _init: RequestInit) => {
   if (pathname === '/api/chats')
     return ok(
       [
-        session('home', 'Home chat', 9),
+        session('home', 'Home chat', 9, { decisionWaiting: world.homeWaits }),
         session(`plan-${worker}`, `Plan from ${worker}`, worker === 'north' ? 1 : 2),
         ...world.sessions,
       ].map((make) => make(worker!)),

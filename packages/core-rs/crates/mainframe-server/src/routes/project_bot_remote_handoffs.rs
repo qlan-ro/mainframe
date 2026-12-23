@@ -12,9 +12,9 @@ use axum::routing::post;
 use mainframe_db::{HandoffElsewhere, HandoffProposal, HandoffStatus};
 use serde::Deserialize;
 
-use super::proposal;
+use super::{proposal, settled};
 use crate::ctx::AppCtx;
-use crate::respond::{ApiError, ok};
+use crate::respond::ApiError;
 use crate::routes::body::RequestJson;
 
 const MAX_ID: usize = 200;
@@ -104,7 +104,7 @@ async fn started(
         .db
         .call(move |db| db.project_bots.start_remote_handoff(&handoff, &chat_id))
         .await?;
-    Ok(ok(proposal(&ctx, &project, &id, &home).await?))
+    settled(&ctx, &project, &id, &home).await
 }
 
 pub(super) fn router() -> Router<Arc<AppCtx>> {

@@ -67,7 +67,9 @@ function close(setupId?: string) {
   if (!setup) return;
   mfToast.info(setupName(setup) + ' isn’t finished', {
     id: unfinishedToast(setup.id),
-    description: 'You can finish it later from Add worker.',
+    description: setup.project
+      ? 'Resume it from the Workers tab in project settings.'
+      : 'You can finish it later from Add worker.',
     action: { label: 'Resume', onClick: () => resumeSetup(setup.id) },
   });
 }

@@ -104,7 +104,7 @@ function Team({ api, saved, project, devices, onChanged, created }: TeamProps) {
         <MemberRows members={members} project={project} act={act} devices={api ? devices : undefined} />
       )}
       <InvitationRows links={roster.links} act={act} />
-      <MembershipRows project={project} act={act} />
+      <MembershipRows project={project} alone={members.length === 1} act={act} />
       <TeamActionDialog
         action={action}
         project={project}

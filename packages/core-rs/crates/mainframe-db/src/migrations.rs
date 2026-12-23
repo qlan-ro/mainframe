@@ -224,6 +224,8 @@ const MIGRATIONS: &[Migration] = &[
     // Why the worker ended the share, when the owner didn't.
     column!(79, "branch_sources", "end_reason", "TEXT"),
     Migration::new(80, v80_handoffs_outlive_chats::up),
+    // The Mainframe Cloud project the owner's desktop follows for this one.
+    column!(81, "projects", "cloud_project_id", "TEXT"),
     Migration::new(83, v83_remote_handoff_proposals::up),
 ];
 pub fn migrations() -> &'static [Migration] {

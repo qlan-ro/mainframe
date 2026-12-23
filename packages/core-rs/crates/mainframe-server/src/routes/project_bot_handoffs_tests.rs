@@ -10,6 +10,8 @@ use super::*;
 mod agent_access;
 #[path = "project_bot_remote_handoffs_tests.rs"]
 mod remote;
+#[path = "project_bot_waiting_tests.rs"]
+mod waiting;
 
 impl Bots {
     async fn delegate(&self, previous: &str, next: &str) -> (StatusCode, Value) {
@@ -100,10 +102,7 @@ fn listed(tools: &Value) -> bool {
 #[tokio::test]
 async fn a_proposal_runs_only_after_one_approval_and_retries_reuse_it() {
     let bots = Bots::start("handoff-approve").await;
-    let atlas = bots.directory().await["bots"][0]["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let atlas = bots.coordinator().await;
     let finch = bots.finch().await;
     let (home, token) = bots.working(&atlas).await;
     let (direct, direct_token) = bots.working(&finch).await;

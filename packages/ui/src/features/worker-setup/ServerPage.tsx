@@ -3,6 +3,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup } from '@/components/ui/radio-group';
+import { useOpenExternal } from '../chat/links/use-open-link';
 import { serverReady, type EditDraft, type SetupDraft } from './draft';
 import { RadioOption } from './RadioOption';
 import { showPairByUrl } from './view';
@@ -49,23 +50,42 @@ function Name({ draft, edit }: Fields) {
   );
 }
 
+const PREPARE_A_SERVER = 'https://github.com/qlan-ro/mainframe/blob/main/docs/projects/WORKERS.md';
+
+function PublicId({ draft, edit }: Fields) {
+  const openExternal = useOpenExternal();
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor="worker-setup-public">Public worker ID</Label>
+      <Input
+        id="worker-setup-public"
+        autoComplete="off"
+        spellCheck={false}
+        value={draft.publicId}
+        placeholder="shop-server"
+        onChange={(event) => edit({ publicId: event.target.value })}
+        aria-describedby="worker-setup-public-hint"
+      />
+      <p id="worker-setup-public-hint" className="text-meta text-muted-foreground">
+        The name you agreed on with whoever prepares the server. It isn’t a password.{' '}
+        <Button
+          type="button"
+          variant="link"
+          className="h-auto p-0 text-meta"
+          onClick={() => openExternal(PREPARE_A_SERVER)}
+          data-testid="worker-setup-prepare-help"
+        >
+          How to prepare a server
+        </Button>
+      </p>
+    </div>
+  );
+}
+
 function PreparedServer({ draft, edit }: Fields) {
   return (
     <>
-      <div className="grid gap-2">
-        <Label htmlFor="worker-setup-public">Public worker ID</Label>
-        <Input
-          id="worker-setup-public"
-          autoComplete="off"
-          spellCheck={false}
-          value={draft.publicId}
-          onChange={(event) => edit({ publicId: event.target.value })}
-          aria-describedby="worker-setup-public-hint"
-        />
-        <p id="worker-setup-public-hint" className="text-meta text-muted-foreground">
-          Whoever prepared the server has it. It isn’t a password or an access token.
-        </p>
-      </div>
+      <PublicId draft={draft} edit={edit} />
       <Name draft={draft} edit={edit} />
       <div className="grid gap-1">
         <Label className="flex items-center gap-2" htmlFor="worker-setup-wide">
@@ -80,7 +100,7 @@ function PreparedServer({ draft, edit }: Fields) {
         <p id="worker-setup-audience" className="text-meta text-muted-foreground">
           {draft.projectWide
             ? 'Each member gets a private workspace. Runs use the worker’s provider accounts.'
-            : 'Only you can run work here until you grant access in project settings.'}
+            : 'Only you can run work here until you allow others in the Workers tab.'}
         </p>
       </div>
     </>
@@ -104,7 +124,7 @@ function ServerKind({ draft, edit }: Fields) {
         value="prepared"
         testId="worker-setup-via-prepared"
         title="Use a server that’s already set up"
-        hint="Registers it by its public worker ID. Nothing is installed."
+        hint="Adds it by its public worker ID. Nothing is installed."
       />
     </RadioGroup>
   );
@@ -143,7 +163,7 @@ export function ServerPage({ draft, edit, projectName, ssh, back, next }: Props)
           </Button>
         )
       }
-      next={{ label: prepared ? 'Register worker' : 'Continue', disabled: !serverReady(draft), run: next }}
+      next={{ label: prepared ? 'Add worker' : 'Continue', disabled: !serverReady(draft), run: next }}
     >
       {project && ssh && <ServerKind draft={draft} edit={edit} />}
       {prepared ? (

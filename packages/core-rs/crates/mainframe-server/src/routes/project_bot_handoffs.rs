@@ -115,6 +115,12 @@ async fn refuse_manual(
     Ok(())
 }
 
+/// Answers with the decided proposal, once the chat list knows of it.
+async fn settled(ctx: &AppCtx, project: &str, id: &str, home: &str) -> Result<Response, ApiError> {
+    ctx.chat.chat_manager.emit_chat_updated(home);
+    Ok(ok(proposal(ctx, project, id, home).await?))
+}
+
 async fn approve(
     State(ctx): State<Arc<AppCtx>>,
     Path((project, id)): Path<(String, String)>,
@@ -149,7 +155,7 @@ async fn approve(
     refuse_manual(&ctx, &project, &found).await?;
     if found.elsewhere.is_some() {
         remote::approve(&ctx, &found, remote_home_chat_id, message_id).await?;
-        return Ok(ok(proposal(&ctx, &project, &id, &home).await?));
+        return settled(&ctx, &project, &id, &home).await;
     }
     decide(&ctx, &id, HandoffStatus::Approved).await?;
     let consult = ConsultBody {
@@ -163,7 +169,7 @@ async fn approve(
         project_knowledge: rules.project_knowledge,
     };
     start_consult(&ctx, &project, &found.bot_id, &consult).await?;
-    Ok(ok(proposal(&ctx, &project, &id, &home).await?))
+    settled(&ctx, &project, &id, &home).await
 }
 
 async fn decline(
@@ -187,7 +193,7 @@ async fn decline(
         Some(elsewhere) => remote::decline(&ctx, &found, elsewhere, never_started).await?,
         None => decide(&ctx, &id, HandoffStatus::Declined).await?,
     }
-    Ok(ok(proposal(&ctx, &project, &id, &home).await?))
+    settled(&ctx, &project, &id, &home).await
 }
 
 pub(super) fn router() -> Router<Arc<AppCtx>> {

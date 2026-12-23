@@ -1,5 +1,5 @@
 /** On the phone: a coordinator's proposal is answered in its chat, and the bot's answer opens as its own screen. */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { BotDirectory, HandoffProposal } from '@qlan-ro/mainframe-types';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
@@ -7,6 +7,7 @@ import type { AcpChatController } from '@/features/chat/controller/acp-chat-cont
 import { assistant, text, TurnFixture, user } from '@/features/chat/messages/turn/__tests__/fixtures';
 import { NativeSessionNavigation } from '@/features/chat/thread/native-session-navigation';
 import { resetBotDirectories } from '@/features/projects/bot-directory';
+import { setRulesSource } from '@/features/projects/turn-context';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { projectBots } from '@/lib/api/project-bots';
 import { EmbedBotExchanges } from './EmbedBotExchanges';
@@ -78,6 +79,22 @@ it('answers the coordinator’s proposal and shows what the bot said after the l
   expect(screen.queryByText('Atlas proposes asking Finch')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open Finch’s session' }));
   expect(open).toHaveBeenCalledWith('c1', 'consult');
+});
+
+it('starts an approved proposal with the rules the phone read, and not without them', async () => {
+  const read = vi.fn().mockRejectedValueOnce(new Error('Couldn’t load the project instructions.'));
+  setRulesSource(read);
+  read.mockResolvedValue({ projectInstructions: '' });
+  api.decideHandoff.mockResolvedValue({ ...proposal, status: 'approved', chatId: 'c1', messageId: 'a1' });
+  show('home');
+  const approve = await screen.findByRole('button', { name: 'Approve once' });
+  fireEvent.click(approve);
+  await waitFor(() => expect(read).toHaveBeenCalledOnce());
+  await waitFor(() => expect(approve).toBeEnabled());
+  expect(api.decideHandoff).not.toHaveBeenCalled();
+  fireEvent.click(approve);
+  await waitFor(() => expect(api.decideHandoff).toHaveBeenCalled());
+  expect(api.decideHandoff.mock.lastCall![4]).toMatchObject({ homeChatId: 'home', projectInstructions: '' });
 });
 
 it('shows an ordinary session what it asked, and no proposals', async () => {

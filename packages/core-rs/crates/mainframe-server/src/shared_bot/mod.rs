@@ -4,12 +4,13 @@
 
 use std::sync::Arc;
 
-use axum::Router;
-use axum::extract::{DefaultBodyLimit, Request, State};
+use axum::body::{Body, to_bytes};
+use axum::extract::{Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::Response;
 use axum::routing::{get, post};
+use axum::{Extension, Router};
 
 use crate::ctx::AppCtx;
 use crate::respond::fail;
@@ -25,36 +26,50 @@ use access::{Denied, Gate};
 
 const BODY_LIMIT: usize = 128 * 1024;
 
-/// Checks the bearer ticket with Cloud on every call and hands the
-/// introspected access to the handler.
-async fn authorize(State(gate): State<Arc<Gate>>, mut request: Request, next: Next) -> Response {
-    let ticket = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .map(str::to_owned);
-    let checked = match ticket {
-        Some(ticket) => gate.check(&ticket).await,
-        None => Err(Denied::Unauthorized),
-    };
-    let mut response = match checked {
-        Ok(access) => {
-            request.extensions_mut().insert(Arc::new(access));
-            next.run(request).await
-        }
-        Err(Denied::Unauthorized) => fail(StatusCode::UNAUTHORIZED, "Unauthorized"),
-        Err(Denied::Ended) => fail(StatusCode::FORBIDDEN, "Your access to this bot has ended."),
-        Err(Denied::Unavailable) => fail(
+fn refuse(denied: Denied) -> Response {
+    match denied {
+        Denied::Unauthorized => fail(StatusCode::UNAUTHORIZED, "Unauthorized"),
+        Denied::Ended => fail(StatusCode::FORBIDDEN, "Your access to this bot has ended."),
+        Denied::Unavailable => fail(
             StatusCode::SERVICE_UNAVAILABLE,
             "Bot access could not be checked. Try again.",
         ),
+    }
+}
+
+/// Takes the whole body before it asks Cloud, so that a slow one can't outlast the access.
+async fn admit(gate: &Gate, request: Request) -> Result<Request, Response> {
+    let (mut parts, body) = request.into_parts();
+    let body = to_bytes(body, BODY_LIMIT)
+        .await
+        .map_err(|_| fail(StatusCode::PAYLOAD_TOO_LARGE, "This message is too large."))?;
+    let access = gate.admit(&parts.headers).await.map_err(refuse)?;
+    parts.extensions.insert(Arc::new(access));
+    Ok(Request::from_parts(parts, Body::from(body)))
+}
+
+/// Checks the bearer ticket with Cloud on every call and hands the
+/// introspected access to the handler.
+async fn authorize(State(gate): State<Arc<Gate>>, request: Request, next: Next) -> Response {
+    let mut response = match admit(&gate, request).await {
+        Ok(request) => next.run(request).await,
+        Err(refused) => refused,
     };
     response.headers_mut().insert(
         header::CACHE_CONTROL,
         header::HeaderValue::from_static("no-store"),
     );
     response
+}
+
+/// The bot's agent runs beside this daemon and could reach its port, so only routes that ask for
+/// a ticket or that agent's own token answer.
+pub(crate) async fn confine(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    if path.starts_with("/shared-bot/") || matches!(path, "/mcp" | "/health") {
+        return next.run(request).await;
+    }
+    fail(StatusCode::NOT_FOUND, "Not found")
 }
 
 /// The routes, or nothing when this daemon does not run a shared bot.
@@ -76,7 +91,7 @@ pub fn router(config: Option<SharedBotConfig>) -> Router<Arc<AppCtx>> {
             get(control::review),
         )
         .route("/shared-bot/messages", post(messages::send))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(Extension(Arc::clone(&gate)))
         .layer(from_fn_with_state(gate, authorize))
 }
 

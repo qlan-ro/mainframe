@@ -42,6 +42,23 @@ impl ChatShared {
 }
 
 impl super::ChatManager {
+    /// Tells the user that something the agent proposed with `tool` waits in the
+    /// chat, on the chat list and as a permission request's push.
+    pub fn announce_decision(&self, chat_id: &str, tool: &str, title: &str, body: String) {
+        self.emit_chat_updated(chat_id);
+        let push = crate::event_handler::PushOut {
+            chat_id: chat_id.into(),
+            title: title.into(),
+            body,
+            push_type: "permission".into(),
+            priority: "high".into(),
+        };
+        let shared = self.shared.clone();
+        let gate = NotificationGate::Permission(tool.into());
+        self.shared
+            .when_notification_enabled(gate, move || shared.deps.send_push(push));
+    }
+
     pub fn set_notification_config(&self, config: mainframe_types::settings::NotificationConfig) {
         self.shared.deps.set_notification_config(config);
     }

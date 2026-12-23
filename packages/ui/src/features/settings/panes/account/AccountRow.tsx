@@ -20,7 +20,7 @@ export function AccountRow({ icon, title, description, children, className, ...p
         <ItemTitle className="w-full">
           <span className="truncate">{title}</span>
         </ItemTitle>
-        {description != null && <ItemDescription className="text-meta">{description}</ItemDescription>}
+        {description != null && <ItemDescription className="line-clamp-none text-meta">{description}</ItemDescription>}
       </ItemContent>
       <ItemActions className="shrink-0">{children}</ItemActions>
     </Item>

@@ -78,7 +78,7 @@ function describeAction(action: TeamAction, project: string, pendingLinks: numbe
         pendingLinks > 0 ? ' All pending invitation links stop working, so you’ll need to create new ones.' : '';
       return {
         title: `Remove ${name}?`,
-        description: `${name} loses access to ${project} right away, including sessions shared with them. Issues assigned to them become unassigned. Forks they made stay theirs.${links}`,
+        description: `${name} loses access to ${project} right away, including sessions shared with them. Tasks assigned to them become unassigned. Forks they made stay theirs.${links}`,
         confirm: 'Remove member',
         pending: 'Removing…',
       };

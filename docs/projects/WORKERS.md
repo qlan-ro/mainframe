@@ -11,11 +11,11 @@ Both need HTTPS routing to each workspace’s address. A personal worker is sepa
 
 The desktop app installs a release into `~/.mainframe-project-workers/<public ID>/` on the server, with its own home folder, so its provider sign-ins stay apart from a personal worker at the same login. It then registers the worker and starts a daemon and a gateway for the owner’s workspace.
 
-- **Only the owner gets a workspace.** Cloud tells the app only the owner’s workspace ID, so the worker is registered without access for other members. Granting access later creates their Cloud records but not their environments, which an operator has to start. The grant dialog says so, and so does the message a member gets when the worker doesn’t answer.
+- **Only the owner gets a workspace.** Cloud tells the app only the owner’s workspace ID, so the worker is registered without access for other members. Allowing a member later creates their Cloud records but not their environments, which an operator has to start. The access dialog says so, and so does the message a member gets when the worker doesn’t answer.
 - **It runs no shared bots.** The setup starts nothing for them, so **Create shared bot** leaves the worker out on the Mac that installed it. Cloud doesn’t record how a worker was installed, so another Mac still offers it. A bot created there waits until an operator starts [its environment](#find-the-routes).
 - **Other logins on the server can’t use the daemon.** The gateway reaches the daemon on a Unix socket in the worker’s `run` folder, which only the worker’s login can open. It sends nothing unless a process of its own login answers there. The daemon also refuses every request without the gateway key, which the first start creates for that login alone. Anyone who can act as that login, or as root, can still read the key and the workspace’s files.
 - **The Cloud operator routes the address.** The setup says so before it starts. If the last step can’t reach the worker, it shows the workspace’s address, the server and the gateway port. Route one to the other with HTTPS and WebSocket forwarding, then retry.
-- **After the server restarts,** the worker starts again by itself where systemd runs services for this login. See [Restart after a reboot](#restart-after-a-reboot). Otherwise choose **Check setup** in the project’s settings on the Mac that installed the worker. It starts the workspace again before checking it.
+- **After the server restarts,** the worker starts again by itself where systemd runs services for this login. See [Restart after a reboot](#restart-after-a-reboot). Otherwise choose **Check connection** in the worker’s menu, on the Workers tab of the project’s settings, on the Mac that installed the worker. It starts the workspace again before checking it.
 - **Queued messages check access with Cloud directly.** The gateway fetches a credential for this one workspace when a member first connects. Cloud has to run a version with schema 18. With an older Cloud, messages sent while nothing is running work and queued ones wait.
 
 The Linux release has to include `mainframe-worker-gateway`. Releases built before it was added to the archive can’t run a project worker, and the start step says so.
@@ -103,9 +103,11 @@ Start a dedicated daemon in the bot’s environment with its own persistent data
 
 Set `MAINFRAME_SHARED_BOT_ID` to `bot_id`, `MAINFRAME_WORKER_ID` to `worker_id` and `MAINFRAME_WORKER_PROJECT_ID` to the Cloud project ID. Set `MAINFRAME_SHARED_PROJECT_ID` to the **local** project ID on that bot daemon. Set `MAINFRAME_CLOUD_URL` to the public HTTPS service. Leave `MAINFRAME_WORKSPACE_ID` and `MAINFRAME_QUEUE_CLOUD_URL` unset. Expose only `/shared-bot/` routes at the bot origin. Reject every other route, including the daemon API, pairing, sockets and MCP.
 
+With these variables set, the daemon itself answers only `/shared-bot/`, `/health` and `/mcp`, also on loopback. The bot's agent runs next to it and could otherwise read or steer other members' conversations through its port. `/mcp` takes the token each agent gets. Create the project and choose the provider's default model before you set the variables. To change either later, start the daemon once without them. The agent's commands still run as the daemon's login, so they can read its files.
+
 ## Check the connection
 
-1. As a member, open **Project settings → Workers → Check setup**. This checks access and provider installation. Verify sign-in separately with a test turn.
+1. As a member, open **Project settings → Workers** and choose **Check connection** in the worker’s menu. This checks access and provider installation. Verify sign-in separately with a test turn.
 2. With two test accounts, open the same worker. Write a different file in each workspace. Reconnect and verify that each member sees only their own files and private sessions.
 3. Start a turn and queue another message. Revoke that member’s access. Verify that the client disconnects, the running turn can finish and the queued message never starts. Restore access and check the same workspace. An old share must remain closed.
 4. Open a shared bot with both accounts. Verify that only the initiator can act on its tool request. Remove access between selecting the bot and sending a question. The text must remain unsent.

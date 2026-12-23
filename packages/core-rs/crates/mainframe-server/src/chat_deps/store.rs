@@ -2,7 +2,7 @@ use super::*;
 use mainframe_chat::config_transcripts::OwnedNativeSession;
 use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
 use mainframe_db::chats::{ResultTotals, TurnResult};
-use mainframe_db::idle_compaction::{commands, markers};
+use mainframe_db::idle_compaction::{begin, commands, markers, provenance, record};
 use mainframe_db::idle_compaction_queue::{QueuePause, QueuedInput, pause};
 use mainframe_types::{
     adapter::DetectedPr,
@@ -100,7 +100,6 @@ impl ChatStore for DaemonChatDeps {
     }
 
     fn idle_run_begin(&self, chat_id: &str, generation: &str) -> Result<(), SeamError> {
-        use mainframe_db::idle_compaction::begin;
         let generation = generation.to_owned();
         super::store_queue::on_chat(&self.db, chat_id, move |d, id| {
             begin(d.connection(), id, &generation)
@@ -140,6 +139,9 @@ impl ChatStore for DaemonChatDeps {
         use mainframe_db::session_move_requests::withdraw;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| withdraw(d.connection(), id))
     }
+    fn chats_awaiting_decision(&self) -> Result<std::collections::HashSet<String>, SeamError> {
+        super::store_queue::chats_awaiting_decision(&self.db)
+    }
     fn idle_run_claim(
         &self,
         chat_id: &str,
@@ -164,7 +166,6 @@ impl ChatStore for DaemonChatDeps {
         chat_id: &str,
         metadata: &mainframe_types::compaction::CompactionMetadata,
     ) -> Result<bool, SeamError> {
-        use mainframe_db::idle_compaction::record;
         let metadata = metadata.clone();
         super::store_queue::on_chat(&self.db, chat_id, move |d, id| {
             record(d.connection(), id, &metadata)
@@ -174,7 +175,6 @@ impl ChatStore for DaemonChatDeps {
         &self,
         chat_id: &str,
     ) -> Result<Vec<mainframe_types::compaction::CompactionMetadata>, SeamError> {
-        use mainframe_db::idle_compaction::provenance;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| provenance(d.connection(), id))
     }
 

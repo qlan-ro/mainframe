@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 import { registerPushToken } from './api';
 import { getDeviceId } from './auth';
 import { openPushedChat } from './open-push';
-import { pushTargetChatId } from './push-target';
+import { pushTargetChatId, pushWorkerId } from './push-target';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -71,8 +71,10 @@ export function setupNotificationHandlers(): () => void {
     if (handled.has(request.identifier)) return;
     handled.add(request.identifier);
     Notifications.clearLastNotificationResponse();
-    const chatId = pushTargetChatId(request.content.data);
-    if (chatId) void openPushedChat(chatId).catch((e) => console.warn('[push] Could not open the chat:', e));
+    const { data } = request.content;
+    const chatId = pushTargetChatId(data);
+    if (chatId)
+      void openPushedChat(chatId, pushWorkerId(data)).catch((e) => console.warn('[push] Could not open the chat:', e));
   };
   const subscription = Notifications.addNotificationResponseReceivedListener(open);
   const waiting = Notifications.getLastNotificationResponse();

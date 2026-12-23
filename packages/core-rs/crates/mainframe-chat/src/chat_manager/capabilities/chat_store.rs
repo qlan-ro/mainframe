@@ -57,6 +57,11 @@ pub trait ChatStore: Send + Sync {
         Ok(false)
     }
 
+    /// Chats where a proposal or a suggested move waits for the user.
+    fn chats_awaiting_decision(&self) -> Result<std::collections::HashSet<String>, SeamError> {
+        Ok(Default::default())
+    }
+
     fn idle_queue_pause(
         &self,
         _chat_id: &str,
