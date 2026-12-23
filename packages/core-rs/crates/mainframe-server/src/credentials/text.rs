@@ -18,6 +18,7 @@ const UNSEEN: &[(char, char)] = &[
     ('\u{200b}', '\u{200f}'),
     ('\u{2028}', '\u{202e}'),
     ('\u{2060}', '\u{206f}'),
+    ('\u{2800}', '\u{2800}'),
     ('\u{3164}', '\u{3164}'),
     ('\u{fe00}', '\u{fe0f}'),
     ('\u{feff}', '\u{feff}'),
@@ -35,10 +36,18 @@ pub(super) fn is_unseen(c: char) -> bool {
     c.is_control() || UNSEEN.iter().any(|(from, to)| (*from..=*to).contains(&c))
 }
 
-/// A name chosen elsewhere, without what is unseen in it; `id` when nothing
-/// is left.
+/// A space that is not the ordinary one. It looks like it, or like nothing.
+pub(super) fn is_odd_space(c: char) -> bool {
+    c != ' ' && c.is_whitespace()
+}
+
+/// A name chosen elsewhere, without what is unseen in it and with ordinary
+/// spaces only; `id` when nothing is left.
 pub(super) fn shown(name: &str, id: &str) -> String {
-    let seen: String = name.chars().filter(|c| !is_unseen(*c)).collect();
+    let seen = name.chars().filter(|c| !is_unseen(*c));
+    let seen: String = seen
+        .map(|c| if is_odd_space(c) { ' ' } else { c })
+        .collect();
     if seen.trim().is_empty() {
         id.to_string()
     } else {
@@ -57,6 +66,8 @@ mod tests {
             ("My\u{202e}enohP", "MyenohP"),
             ("\u{200b}\u{2066} \n", "id-1"),
             ("", "id-1"),
+            ("\u{2800}\u{3000}", "id-1"),
+            ("My\u{a0}Phone\u{2800}", "My Phone"),
         ] {
             assert_eq!(shown(name, "id-1"), expected, "{name:?}");
         }
