@@ -43,15 +43,10 @@ fn seed_project(db: &Connection) {
     .unwrap();
 }
 
-/// Numbers another branch holds. Remove one here when its migration lands.
-const RESERVED: &[i64] = &[75];
-
 #[test]
 fn migration_versions_are_contiguous_from_1() {
     let versions: Vec<i64> = migrations().iter().map(|m| m.version).collect();
-    let expected: Vec<i64> = (1..=*versions.last().unwrap())
-        .filter(|version| !RESERVED.contains(version))
-        .collect();
+    let expected: Vec<i64> = (1..=*versions.last().unwrap()).collect();
     assert_eq!(versions, expected);
 }
 
