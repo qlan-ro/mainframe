@@ -1,0 +1,8 @@
+dbs:
+  - path: /data/cloud.db
+    replica:
+      type: s3
+      endpoint: ${LITESTREAM_ENDPOINT}
+      region: ${LITESTREAM_REGION}
+      bucket: ${LITESTREAM_BUCKET}
+      path: mainframe-cloud

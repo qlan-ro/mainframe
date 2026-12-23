@@ -34,7 +34,7 @@ const STEPS: [&str; 17] = [
     include_str!("relay/proofs.sql"),
     include_str!("sessions_grace.sql"),
 ];
-const SCHEMA_VERSION: i64 = STEPS.len() as i64;
+pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
 #[derive(Debug, thiserror::Error)]
 pub enum CloudStoreError {
@@ -80,6 +80,29 @@ impl CloudStore {
             tickets: Arc::default(),
             bot_tickets: Arc::default(),
         })
+    }
+
+    /// Proves that the database answers and accepts a write lock.
+    pub async fn healthy(&self) -> Result<(), ApiError> {
+        self.transact(|tx| Ok(tx.query_row("SELECT 1", [], |_| Ok(()))?))
+            .await
+    }
+
+    /// Closes every relay stream. New ones end at once afterwards.
+    pub async fn close_streams(&self) {
+        self.relay.stop().await;
+    }
+
+    /// Waits for the running write, then moves the write-ahead log into the database file.
+    pub async fn flush(&self) -> Result<(), ApiError> {
+        let conn = Arc::clone(&self.conn);
+        tokio::task::spawn_blocking(move || {
+            let guard = conn.lock().map_err(|_| ApiError::internal())?;
+            guard.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+            Ok(())
+        })
+        .await
+        .map_err(|_| ApiError::internal())?
     }
 
     /// Runs `op` in a transaction off the async executor. An error rolls back.

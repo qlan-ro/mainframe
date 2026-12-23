@@ -2,7 +2,7 @@ use crate::identity::{Device, Provider, unavailable};
 use mainframe_cloud::{ApiError, VerifiedMember};
 use reqwest::{Client, RequestBuilder, StatusCode, header};
 use serde::Deserialize;
-use std::{env, time::Duration};
+use std::time::Duration;
 
 #[derive(Clone)]
 pub(crate) struct Github {
@@ -13,11 +13,7 @@ pub(crate) struct Github {
 }
 
 impl Github {
-    pub fn configured() -> Result<Self, Box<dyn std::error::Error>> {
-        let id = env::var("MAINFRAME_CLOUD_GITHUB_CLIENT_ID")?;
-        if id.trim().is_empty() {
-            return Err("Set MAINFRAME_CLOUD_GITHUB_CLIENT_ID.".into());
-        }
+    pub fn configured(id: String) -> Result<Self, Box<dyn std::error::Error>> {
         Self::new(
             id,
             "https://github.com".into(),
