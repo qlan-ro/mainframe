@@ -26,11 +26,12 @@ function CommentRow({
   comment,
   members,
   busy,
-  resolve,
-}: Pick<VersionProps, 'members'> & { comment: Comment; busy: boolean; resolve: () => void }) {
+  toggle,
+}: Pick<VersionProps, 'members'> & { comment: Comment; busy: boolean; toggle: () => void }) {
   const now = useNow();
+  const { resolvedAt } = comment;
   return (
-    <li className={cn('flex items-start gap-3 py-3', comment.resolvedAt && 'text-muted-foreground')}>
+    <li className={cn('flex items-start gap-3 py-3', resolvedAt && 'text-muted-foreground')}>
       <div className="min-w-0 flex-1">
         <p className="text-meta text-muted-foreground">
           <span className="font-medium text-foreground">{memberName(members, comment.authorId)}</span>{' '}
@@ -38,19 +39,18 @@ function CommentRow({
         </p>
         <p className="wrap-anywhere whitespace-pre-wrap">{comment.body}</p>
       </div>
-      {comment.resolvedAt ? (
-        <span className="text-meta">Resolved by {memberName(members, comment.resolvedBy ?? '')}</span>
-      ) : (
-        <Button
-          size="xs"
-          variant="ghost"
-          data-testid={`published-resolve-${comment.id}`}
-          disabled={busy}
-          onClick={resolve}
-        >
-          Resolve
-        </Button>
+      {resolvedAt && (
+        <span className="py-1 text-meta">Resolved by {memberName(members, comment.resolvedBy ?? '')}</span>
       )}
+      <Button
+        size="xs"
+        variant="ghost"
+        data-testid={`published-${resolvedAt ? 'reopen' : 'resolve'}-${comment.id}`}
+        disabled={busy}
+        onClick={toggle}
+      >
+        {resolvedAt ? 'Reopen' : 'Resolve'}
+      </Button>
     </li>
   );
 }
@@ -70,9 +70,9 @@ function Comments({ snapshot, api, members, onChanged }: VersionProps) {
       onChanged();
     });
   }
-  function resolve(id: string) {
+  function toggle({ id, resolvedAt }: Comment) {
     void action.run(async () => {
-      await api.resolve(ref, id);
+      await (resolvedAt ? api.reopen(ref, id) : api.resolve(ref, id));
       onChanged();
     });
   }
@@ -86,7 +86,7 @@ function Comments({ snapshot, api, members, onChanged }: VersionProps) {
             comment={comment}
             members={members}
             busy={action.busy}
-            resolve={() => resolve(comment.id)}
+            toggle={() => toggle(comment)}
           />
         ))}
       </ul>

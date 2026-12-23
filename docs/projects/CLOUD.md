@@ -257,15 +257,15 @@ An offline worker leaves the offer in place. Check both workers before accepting
 
 ### Worker API for a hand-off
 
-Both workers must be online. Each loads its own `mainframe_branch_channel::Device::load(data_dir)`. Use the signed-in member transport to make the following requests under `/v1/projects/{id}/handoffs/{offerId}`. Give the worker its one-use grant. Keep account tokens on the signed-in device.
+Both workers must be online. The signed-in devices talk to Cloud and pass each one-use grant to their own worker. Account tokens stay on the device. The Cloud paths below are under `/v1/projects/{id}/handoffs/{offerId}`. [Handing a chat to a member](MOVES.md#handing-a-chat-to-a-member) lists the worker routes.
 
-1. After acceptance the owner polls POST `/source` with the source worker's `{publicKey}`. The first poll binds that key to the accepted offer. The response is a list of waiting grants.
-2. The recipient sends POST `/relay` with the destination worker's `{publicKey}` and passes the resulting `Grant` to that worker. Retry `source_offline` when the source has registered.
-3. On both ends compare the grant with the accepted offer. Check kind `handoff`, project ID, resource ID (offer ID), source ID, revision (the exact `decidedAt` string), owner and recipient memberships. Connect with `device.connect(configured_origin, &grant, Side::Viewer)` on the destination and `Side::Owner` on the source. Either side may connect first. Never take the origin from a grant.
-4. An `Unverified` or `WaitingForOwner` error means a person has to [compare the code](#confirm-a-device). A source gets `Refused` when the recipient has to confirm it. The transfer never starts before both devices trust each other.
-5. Call `channel.send_transfer(reader, size)` with a finite async reader and exact byte length. Call `channel.receive_transfer(&mut temporary_file)` on the destination. The maximum is 50,000,000 bytes. The sender waits for an encrypted acknowledgement every 192 KiB. Success confirms a flushed write. The worker must still verify, review and apply the bundle.
-6. Call `complete` before the imported chat becomes usable. A 409 means the owner took it back, so discard the import.
-7. On failure discard the partial output, request fresh grants for the same accepted offer and restart at byte zero. Keep the source until the destination commits the move. A lost acknowledgement can require another transfer. Deduplicate completion by offer ID.
+1. The owner's device polls POST `/source` with the source worker's `{publicKey}` every few seconds, but only while that worker answers. Before acceptance the answer is empty. The first poll after acceptance binds that key to the offer. The response is a list of waiting grants.
+2. GET `/source` returns `{online}` to both members. It is true while the owner polled in the last 20 seconds. Cloud keeps this in memory, so a restart reads as offline until the next poll.
+3. The recipient sends POST `/relay` with the destination worker's `{publicKey}` and passes the resulting `Grant` to that worker. Retry `source_offline` until the source has polled.
+4. Each worker compares the grant with the accepted offer: kind, project, offer, source, revision (the exact `decidedAt` string) and both memberships. The source compares it with the recipient its owner picked. A worker never takes the relay address from a grant.
+5. Until both devices trust each other either worker answers 409 with `{reason,code,peer}` and sends nothing. A person has to [compare the code](#confirm-a-device).
+6. The maximum is 50,000,000 bytes, including the conversation. The sender waits for an encrypted acknowledgement every 192 KiB. A broken stream starts again from the beginning with fresh grants for the same offer.
+7. The recipient's device calls `complete` before it opens the chat. A 409 means the owner took it back, so discard the copy. The owner's device then makes the original read-only.
 
 ## Resource limits
 
@@ -342,7 +342,7 @@ The code has 60 decimal digits in 12 groups, taken from SHA-512 over both device
 
 | Daemon route | Result |
 | --- | --- |
-| GET `/api/relay/unverified` | List of `{userId,membershipId,publicKey,role,projectId,sourceId,trusted,code,firstSeenAt}`. `role` is what that person is to this daemon, `viewer` or `owner`. `sourceId` is null for a hand-off. |
+| GET `/api/relay/unverified` | List of `{userId,membershipId,publicKey,role,projectId,sourceId,trusted,code,firstSeenAt}`. `role` is what that person is to this daemon, `viewer` or `owner`. `sourceId` is null for a hand-off, which has the offer as `handoffId`. |
 | POST `/api/relay/trust` | Trusts a listed device, given its `{userId,membershipId,publicKey}`. Any other device returns 404. |
 | GET `/api/relay/trusted` | List of `{userId,membershipId,publicKey,trustedAt}`. A paired personal device may read it. A project worker answers only on its own computer. |
 | POST `/api/relay/distrust` | Removes one device, given its `{userId,membershipId,publicKey}`, and returns `{removed}`. Works only on the same computer. `removed` is false if the device wasn't trusted. |
@@ -350,7 +350,7 @@ The code has 60 decimal digits in 12 groups, taken from SHA-512 over both device
 
 A device that refuses closes its relay connection with code 4001 and sends nothing else. Cloud passes that on, so the other person sees the code no matter who refused first. An owner who already trusts the viewer gets an entry with `trusted: true`, which only shows the code. It disappears once the stream opens. While waiting for the owner, retry with `waitingRetryDelay`.
 
-The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The routes for unverified devices, `trust` and `trusted` also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. Removing a device ends every stream to it at once, including a hand-off transfer. It then has to be confirmed again, and an invitation it hasn't used yet no longer proves it. Other devices of that person stay trusted. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
+The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The routes for unverified devices, `trust` and `trusted` also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace and recipients of chats offered from it. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. Removing a device ends every stream to it at once, including a hand-off transfer. It then has to be confirmed again, and an invitation it hasn't used yet no longer proves it. Other devices of that person stay trusted. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
 
 Only the person who started a shared bot turn can stop it or approve an ordinary tool request once. The shared session view never carries the arguments. The initiating member’s app fetches them separately for the pending request, with the same membership checks. Allow once remains disabled until the input is visible. A stale decision cannot authorize a later request. Other members, including the project owner, can only read the published transcript and see that the bot is waiting.
 
@@ -419,7 +419,7 @@ The template a bot came from doesn't change with it. Provider and skills are fix
 
 GET `/v1/projects/{id}/settings` returns `{sharedBotVoice,revision}` to every member. The project owner sends PUT with the same shape and the revision they read. A stale one returns 409 `stale_revision`.
 
-`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. Cloud schema 21 adds it.
+`sharedBotVoice` says whether members may use live voice with the project's shared bots. It is false until the owner allows it. Cloud only stores and serves it, so whatever starts a voice session has to check it. The desktop and phone apps ask at the start of a session and before each message, so turning it off takes effect at the next message. Cloud schema 21 adds it.
 
 ## Worker drafts and publication
 

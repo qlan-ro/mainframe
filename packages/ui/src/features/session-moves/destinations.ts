@@ -7,15 +7,19 @@ import { createCloudWorkersApi, type CloudWorker } from '@qlan-ro/mainframe-clie
 import { createRelayDevice, type RelayDevice } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
-import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import {
+  createMoveTransferApi,
+  createSessionMovesApi,
+  type SessionMovesApi,
+} from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { AdapterInfo, DaemonTarget, Project } from '@qlan-ro/mainframe-types';
 import { daemonTarget } from '../daemon/use-daemon-registry';
 import type { Account } from '../cloud/account';
 import { projectAccess } from '../cloud/workspace';
 import { isWorkspace, obtain, release, workspaceOrigin } from '../project-workers/workspace-access';
-import { createCloneApi } from './clone-project';
-import type { DestinationPort } from './move-flow';
-import { createTakeOverApi } from './person-transfer';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import type { TransferPort } from './move-flow';
+import { handoffClient, type HandoffClient } from './person-transfer';
 import { isWorkerLink, resolveWorker, workerLink } from './worker-identity';
 
 export interface MoveDestination {
@@ -31,22 +35,23 @@ export interface DestinationClient {
   linkId: string;
   label: string;
   target: DaemonTarget;
-  clone: ReturnType<typeof createCloneApi>;
-  takeOver: ReturnType<typeof createTakeOverApi>;
+  handoffs: HandoffClient;
   /** Trusts another person's device on this worker. */
   trust: RelayDevice['trust'];
-  moves: DestinationPort & Pick<ReturnType<typeof createSessionMovesApi>, 'reviewCheckout'>;
+  moves: SessionMovesApi;
   projects(): Promise<Project[]>;
   adapters(): Promise<AdapterInfo[]>;
   close(): void;
 }
 
 const TIMEOUT_MS = 120_000;
+/** 50 MB over a slow connection. */
+const TRANSFER_MS = 20 * 60_000;
 const PROBE_MS = 10_000;
 const LEGACY =
   'This move was saved before Mainframe could tell which worker holds it. Mainframe can’t open it from this link.';
 
-function fetcher(label: string, timeout = TIMEOUT_MS) {
+export function fetcher(label: string, timeout = TIMEOUT_MS, stop?: AbortSignal) {
   return async (...[url, init]: Parameters<ClientFetch>): Promise<Response> => {
     try {
       return await fetch(url, {
@@ -54,11 +59,24 @@ function fetcher(label: string, timeout = TIMEOUT_MS) {
         credentials: 'omit',
         cache: 'no-store',
         redirect: 'error',
-        signal: AbortSignal.timeout(timeout),
+        signal: stop ? AbortSignal.any([stop, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
       });
     } catch {
       throw new Error(`${label} is offline or unreachable.`);
     }
+  };
+}
+
+export const accessTo = ({ baseUrl, token }: DaemonTarget) => ({ getBaseUrl: () => baseUrl, getToken: () => token });
+
+/** Streams a chat's files from the worker in use to `destination`, until `stop`. */
+export function transferTo({ target, label }: DestinationClient, stop: AbortSignal): TransferPort {
+  const source = getActiveDaemon();
+  const files = (worker: DaemonTarget, name: string) =>
+    createMoveTransferApi(createHttpClient(accessTo(worker), fetcher(name, TRANSFER_MS, stop)), 0);
+  return {
+    exportBundle: files(source, source.label).exportBundle,
+    uploadBundle: files(target, label).uploadBundle,
   };
 }
 
@@ -78,6 +96,9 @@ async function workspaceTarget(dest: MoveDestination) {
   return { target, close: () => release(api, grant.worker, access) };
 }
 
+/** The project worker already in use needs no second ticket. */
+const isOpenWorkspace = (dest: MoveDestination) => !dest.grant && dest.id === getActiveDaemon().id;
+
 async function personalTarget(dest: MoveDestination) {
   const target = await daemonTarget(dest.id);
   if (!target) throw new Error(dest.id === 'local' ? 'This Mac isn’t reachable from here.' : 'Pair this worker again.');
@@ -85,9 +106,15 @@ async function personalTarget(dest: MoveDestination) {
   return { target, close: () => undefined };
 }
 
+async function targetOf(dest: MoveDestination) {
+  if (!isWorkspace(dest.id)) return personalTarget(dest);
+  if (isOpenWorkspace(dest)) return { target: getActiveDaemon(), close: () => undefined };
+  return workspaceTarget(dest);
+}
+
 export async function connectDestination(dest: MoveDestination): Promise<DestinationClient> {
-  const { target, close } = isWorkspace(dest.id) ? await workspaceTarget(dest) : await personalTarget(dest);
-  const access = { getBaseUrl: () => target.baseUrl, getToken: () => target.token };
+  const { target, close } = await targetOf(dest);
+  const access = accessTo(target);
   const send = fetcher(dest.label);
   const http = createHttpClient(access, send);
   const base = http.apiBase();
@@ -97,8 +124,7 @@ export async function connectDestination(dest: MoveDestination): Promise<Destina
     linkId: isWorkspace(dest.id) ? dest.id : await workerLink(moves, dest.label),
     label: dest.label,
     target,
-    clone: createCloneApi(http),
-    takeOver: createTakeOverApi(access, send),
+    handoffs: handoffClient(access, send),
     trust: createRelayDevice((path, body) => http.request(body ? 'POST' : 'GET', `${base}/api/relay/${path}`, body))
       .trust,
     moves,

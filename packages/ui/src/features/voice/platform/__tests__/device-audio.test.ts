@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startRecording } from '../recorder';
-import { SpeechGate } from '@qlan-ro/mainframe-client-core/voice/speech-gate';
+import { VOICE_DEFAULTS, useVoicePrefs } from '../../voice-prefs';
 import { SystemSpeech } from '../system-speech';
 
 afterEach(() => {
@@ -62,23 +62,14 @@ describe('startRecording', () => {
   });
 });
 
-describe('SpeechGate', () => {
-  it('bridges pauses between words and holds an interruption until the utterance ends', () => {
-    const gate = new SpeechGate();
-    expect(gate.next(0.1, 0).speaking).toBe(true);
-    expect(gate.next(0, 300).speaking).toBe(true);
-    gate.skip(300);
-    expect(gate.next(0.1, 400)).toEqual({ speaking: false, silenced: true });
-    expect(gate.next(0, 1_100)).toEqual({ speaking: false, silenced: false });
-    expect(gate.next(0.1, 1_200)).toEqual({ speaking: true, silenced: false });
-  });
-});
-
 describe('SystemSpeech', () => {
   class FakeUtterance {
     onstart = () => {};
     onend = () => {};
     onerror = (_event: { error: string }) => {};
+    voice?: { voiceURI: string };
+    lang = '';
+    rate = 1;
     constructor(readonly text: string) {}
   }
   const spoken: FakeUtterance[] = [];
@@ -87,7 +78,20 @@ describe('SystemSpeech', () => {
   beforeEach(() => {
     spoken.length = 0;
     vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
-    vi.stubGlobal('speechSynthesis', { speak: (one: FakeUtterance) => spoken.push(one), cancel });
+    useVoicePrefs.setState(VOICE_DEFAULTS);
+    const getVoices = () => [{ voiceURI: 'ioana', lang: 'ro-RO' }];
+    vi.stubGlobal('speechSynthesis', { speak: (one: FakeUtterance) => spoken.push(one), cancel, getVoices });
+  });
+
+  it('speaks with the chosen voice and speed, and with the system’s voice once the chosen one is gone', () => {
+    const speech = new SystemSpeech();
+    useVoicePrefs.setState({ voice: 'ioana', rate: 1.5 });
+    void speech.read('Unu.');
+    expect(spoken[0]).toMatchObject({ voice: { voiceURI: 'ioana' }, lang: 'ro-RO', rate: 1.5 });
+    useVoicePrefs.setState({ voice: 'removed' });
+    void speech.read('One.');
+    expect(spoken[1]!.voice).toBeUndefined();
+    expect(spoken[1]!.lang).toBe(navigator.language);
   });
 
   it('is done at the end of the text, or as soon as it is stopped', async () => {

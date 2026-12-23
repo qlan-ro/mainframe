@@ -16,7 +16,7 @@ export function WorkspaceReportFrame(props: Props) {
 }
 
 /** The report in its isolated host. Its network is exactly what `hostUrl` grants: none without a tunnel query. */
-export function ReportSandbox({ title, hostUrl, report, onReady, onFailure }: Props) {
+function ReportSandbox({ title, hostUrl, report, onReady, onFailure }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const callbacks = useRef({ onReady, onFailure });
   useLayoutEffect(() => {

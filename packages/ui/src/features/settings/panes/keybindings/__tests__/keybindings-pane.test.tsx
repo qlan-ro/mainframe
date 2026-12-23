@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { useKeybindingsStore, type Overrides } from '@/features/shortcuts/keybindings-store';
 import { isMacPlatform } from '@/features/shortcuts/platform';
@@ -37,4 +37,18 @@ it('asks again when another window moves the chord before confirmation', () => {
     [targetId]: chord,
   });
   expect(screen.queryByTestId(`settings-keybinding-conflict-${targetId}`)).toBeNull();
+});
+
+it('offers Reset only on a changed shortcut, and keeps the focus on the row it resets', () => {
+  render(<KeybindingsPane />);
+  expect(screen.getByText(/^Click a shortcut to change it\./)).toBeInTheDocument();
+  const resets = () => screen.queryAllByRole('button', { name: 'Reset' });
+  expect(resets()).toEqual([]);
+
+  act(() => useKeybindingsStore.getState().setOverrides(() => ({ [targetId]: chord })));
+  expect(resets()).toEqual([screen.getByTestId(`settings-keybinding-reset-${targetId}`)]);
+  fireEvent.click(resets()[0]!);
+  expect(resets()).toEqual([]);
+  expect(useKeybindingsStore.getState().overrides).toEqual({});
+  expect(screen.getByTestId(`settings-keybinding-record-${targetId}`)).toHaveFocus();
 });

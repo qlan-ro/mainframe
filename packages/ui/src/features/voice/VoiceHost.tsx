@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { subscribeActiveDaemon, getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
+import { useCloudAccount } from '@/features/cloud/account';
 import { useHoldConversation } from '@/features/workspace-chat/mounted-conversations';
 import { useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
 import { VoiceBar } from './VoiceBar';
@@ -23,11 +24,24 @@ function useEndOnWorkerSwitch() {
   }, []);
 }
 
+/** A shared bot answers only the account that asked. */
+function useEndOnSignOut() {
+  useEffect(
+    () =>
+      useCloudAccount.subscribe((next, previous) => {
+        if (next.account !== previous.account && useVoiceUi.getState().subject?.shared) void voiceEngine.end();
+      }),
+    [],
+  );
+}
+
 /** Voice outside its chat: the bar, the first-use dialog, and why a session ended. */
 export function VoiceHost() {
   const { phase, targetId, ended } = useVoiceSnapshot();
   const setup = useVoiceUi((s) => s.setup);
+  const shared = useVoiceUi((s) => s.subject?.shared);
   useEndOnWorkerSwitch();
+  useEndOnSignOut();
   useEffect(() => {
     if (!ended || ended === 'replaced') return;
     const { title, description } = ENDINGS[ended];
@@ -35,7 +49,7 @@ export function VoiceHost() {
   }, [ended]);
   return (
     <>
-      {phase !== 'off' && targetId && <HoldChat key={targetId} chatId={targetId} />}
+      {phase !== 'off' && targetId && !shared && <HoldChat key={targetId} chatId={targetId} />}
       <VoiceBar />
       {setup && <VoiceSetupDialog key={setup.reason} {...setup} />}
     </>

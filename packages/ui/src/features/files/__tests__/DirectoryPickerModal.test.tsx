@@ -5,11 +5,12 @@ import { DirectoryPickerModal } from '../DirectoryPickerModal';
 import { useDirectoryPicker } from '../use-directory-picker';
 
 const browse = vi.hoisted(() => vi.fn());
+/** The daemon answers a typed path with the folder's real absolute one. */
 vi.mock('@/lib/api/files', () => ({
   browseFilesystem: browse,
-  openDirectory: async (port: number, dir: string, opts: object) => ({
-    path: dir.replace(/^~/, '/Users/me'),
-    entries: await browse(port, dir, opts),
+  openFolder: async (port: number, path: string, opts: object) => ({
+    entries: await browse(port, path, opts),
+    path: path.replace(/^~/, '/Users/me'),
   }),
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
@@ -51,9 +52,8 @@ it('picks a directory listed under home once its row is selected, then closes', 
   expect(screen.getByRole('dialog')).toHaveAccessibleName('Select Project Directory');
   expect(browse).toHaveBeenCalledExactlyOnceWith(31415, '~', { includeFiles: false });
   expect(query('recent')).toBeNull();
-  expect(get('selected-path').textContent).toBe('~');
+  expect(get('selected-path').textContent).toBe('/Users/me');
   expect(get('confirm').textContent).toBe('Select');
-  expect(get('confirm')).toBeDisabled();
 
   await click(get(`row-${PROJ}`));
   expect(get('selected-path').textContent).toBe(PROJ);
@@ -110,15 +110,29 @@ it.each([
   expect(useDirectoryPicker.getState().pending).toBeNull();
 });
 
-it('says an empty root is empty instead of loading forever', async () => {
-  await open([]);
-  expect(get('empty')).toBeInTheDocument();
+it.each([
+  ['a pasted path', ' /srv/code ', '/srv/code'],
+  ['a path under home, made absolute', '~/code', '/Users/me/code'],
+])('selects the folder opened from %s, even one that lists no folders', async (_name, typed, picks) => {
+  const { picked } = await open();
+  typePath(typed);
+  await press('Enter');
+  expect(get('empty')).toHaveTextContent('No folders here.');
+  expect(get('selected-path').textContent).toBe(picks);
+  await click(get('confirm'));
+  await expect(picked).resolves.toBe(picks);
+});
+
+it('never offers the open folder as a file, and says when it is empty', async () => {
+  await open([], 'file');
+  expect(get('empty')).toHaveTextContent('This folder is empty.');
   expect(query('loading')).toBeNull();
+  expect(get('confirm')).toBeDisabled();
 });
 
 it.each([
   ['its children, skipping itself', `row-${PROJ}/sub`, [folder(PROJ), folder(`${PROJ}/sub`)]],
-  ['that it is empty', `node-empty-${PROJ}`, []],
+  ['that it holds no folders', `node-empty-${PROJ}`, []],
   ['that it failed to load', `load-error-${PROJ}`, new Error('EACCES')],
 ])('an expanded folder shows a loading row, then %s', async (_name, shown, children) => {
   let settle!: () => void;
@@ -192,18 +206,14 @@ it('a second request resolves the first with null and ignores its late listing',
   await expect(second).resolves.toBe('/Users/me/second');
 });
 
-it.each([
-  ['a pasted absolute folder', '/srv/artwork', '/srv/artwork'],
-  ['a folder typed from home', '~/Projects/shop', '/Users/me/Projects/shop'],
-])('accepts %s after a successful browse even when empty', async (_name, typed, path) => {
+it('accepts a pasted absolute folder after a successful browse even when empty', async () => {
   const { picked } = await open();
-  typePath(typed);
+  typePath('/srv/artwork');
   await press('Enter');
   expect(get('empty')).toBeVisible();
   expect(get('confirm')).toBeEnabled();
   await click(get('confirm'));
-  await expect(picked).resolves.toBe(path);
-  expect(useRecentDirectories.getState().paths).toEqual([path]);
+  await expect(picked).resolves.toBe('/srv/artwork');
 });
 
 it('keeps recent folders on the worker where they were picked', async () => {

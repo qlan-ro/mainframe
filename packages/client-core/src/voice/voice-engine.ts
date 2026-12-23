@@ -5,7 +5,7 @@ import type { DriverHost } from './driver';
 import { ExactSession } from './exact-session';
 import { UsageMeter, type VoiceUsage } from './limits';
 import { LiveSession } from './live-session';
-import { MicrophoneDenied, type VoiceEngineDeps, type VoiceTarget } from './ports';
+import { MicrophoneDenied, VoiceNotAllowed, type VoiceEngineDeps, type VoiceTarget } from './ports';
 import { OFF, phaseOf, type VoiceSnapshot } from './snapshot';
 
 export type { VoicePhase, VoiceSnapshot } from './snapshot';
@@ -109,12 +109,24 @@ export class VoiceEngine {
     return this.exact()?.retry() ?? Promise.resolve();
   }
 
-  /** Sends composer text through this session, so its reply is read. For drafts the person confirmed. */
-  async sendDraft(text: string): Promise<void> {
+  /**
+   * Sends composer text through this session, so its reply is read. False when voice cannot take it now: the
+   * text is still the caller's to send. Text that was taken and then refused comes back through `keepDraft`.
+   */
+  sendDraft(text: string): boolean {
     const run = this.run;
-    if (!run?.ready || !text.trim()) return;
-    if (run.driver instanceof ExactSession) run.driver.resumeReading();
-    await run.conversation.send(text, `voice-draft-${this.deps.createId()}`);
+    if (!run?.ready || run.conversation.waiting || !text.trim()) return false;
+    run.driver.resumeReading();
+    void run.conversation.send(text, `voice-draft-${this.deps.createId()}`);
+    return true;
+  }
+
+  /** The chat is about to send `text` its own way, with photos or as a steer: its reply is read too. Sends nothing. */
+  expectReply(text: string): void {
+    const run = this.run;
+    if (!run?.ready) return;
+    run.driver.resumeReading();
+    run.conversation.target.expectReply?.(text, `voice-beside-${this.deps.createId()}`);
   }
 
   async retryUnconfirmed(): Promise<void> {
@@ -122,6 +134,12 @@ export class VoiceEngine {
     this.unconfirmed = [];
     this.republish();
     for (const { conversation, message } of messages) await conversation.resend(message);
+  }
+
+  /** The person looked for themselves: nothing is sent again. */
+  dismissUnconfirmed(): void {
+    this.unconfirmed = [];
+    this.republish();
   }
 
   /** The person is trying again: what stopped them last time may be gone. */
@@ -214,6 +232,7 @@ export class VoiceEngine {
   private fail(run: Run, error: unknown): void {
     if (this.run !== run) return;
     const code = voiceErrorCode(error);
+    if (error instanceof VoiceNotAllowed) return this.finish('not-allowed');
     if (error instanceof MicrophoneDenied) return this.block(run, 'no-permission');
     if (code === 'voice_no_key') return this.block(run, 'no-key');
     run.notice = code ?? 'unreachable';

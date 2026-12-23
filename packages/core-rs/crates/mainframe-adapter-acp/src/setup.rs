@@ -139,12 +139,16 @@ impl Config {
         };
         let target = select(mode, plan)?;
         let current = &self.options["modes"]["currentModeId"];
+        let auto_approve = provider.id == "agy" && mode == ExecutionMode::Yolo && !plan;
+        // Before the call, so leaving Unattended never approves while the agent answers.
+        wire.gates.set_auto_approve(auto_approve);
         if current != target {
             wire.call(
                 "session/set_mode",
                 json!({"sessionId":self.session,"modeId":target}),
             )
-            .await?;
+            .await
+            .inspect_err(|_| wire.gates.set_auto_approve(false))?;
             self.options["modes"] = json!({"currentModeId":target});
         }
         self.mode = mode;

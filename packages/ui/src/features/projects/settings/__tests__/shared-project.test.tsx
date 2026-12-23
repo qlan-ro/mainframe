@@ -56,6 +56,32 @@ it('lets only the owner edit the instructions everyone reads', async () => {
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Use titles.');
 });
 
+it('lets the owner allow voice with shared bots, and only shows a member what holds', async () => {
+  await signIn('owner');
+  useProjectSettings.setState({ tab: 'general' });
+  const view = showSettings();
+  const toggle = await screen.findByRole('switch', { name: 'Voice with shared bots' });
+  expect(toggle).not.toBeChecked();
+  await userEvent.click(toggle);
+  await waitFor(() => expect(cloud.settings).toEqual({ sharedBotVoice: true, revision: 2 }));
+  expect(toggle).toBeChecked();
+
+  // Somebody turned it off on another computer, which this page has not read.
+  cloud.settings = { sharedBotVoice: false, revision: 3 };
+  await userEvent.click(toggle);
+  expect(await screen.findByRole('alert')).toHaveTextContent('changed somewhere else');
+  expect(toggle).not.toBeChecked();
+  expect(cloud.settings.revision).toBe(3);
+  view.unmount();
+
+  await act(() => signIn('member'));
+  cloud.settings = { sharedBotVoice: true, revision: 4 };
+  showSettings();
+  const shown = await screen.findByRole('switch', { name: 'Voice with shared bots' });
+  expect(shown).toBeDisabled();
+  expect(screen.getByTestId('project-voice')).toHaveTextContent('Only the project owner can change this.');
+});
+
 it.each([
   ['owner', ['Invite with a link…', 'Add project worker', 'New bot…']],
   ['member', [undefined, undefined, 'New bot…']],

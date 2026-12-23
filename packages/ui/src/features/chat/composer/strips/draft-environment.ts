@@ -40,10 +40,17 @@ export function environmentPatch(next: DraftEnvironment): Partial<DraftCfg> {
   }
 }
 
+export const DETACHED_WORKTREE_REASON = 'Detached HEAD. Check out a branch.';
+
+export function worktreeFolder(path: string): string | undefined {
+  return path.split(/[\\/]/).filter(Boolean).pop();
+}
+
 /** A branch name to start a new worktree with; the user can type another. */
-export function suggestBranchName(taken: readonly string[]): string {
+export function suggestBranchName(taken: readonly string[], worktreePaths: readonly string[] = []): string {
+  const folders = new Set(worktreePaths.map(worktreeFolder).filter((name): name is string => name != null));
   for (let n = 1; ; n++) {
     const name = `session-${n}`;
-    if (!taken.includes(name)) return name;
+    if (!taken.includes(name) && !folders.has(name.replace(/\//g, '-'))) return name;
   }
 }

@@ -3,6 +3,7 @@ import { useSettingsStore } from '@/store/settings';
 import { updateGeneralSettings } from '@/lib/api/settings';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { SaveError, saveErrorMessage } from '../shared/SaveError';
 
 function useWorktreeDirectory(port: number) {
   const general = useSettingsStore((s) => s.general);
@@ -28,7 +29,7 @@ function useWorktreeDirectory(port: number) {
       })
       .catch((err: unknown) => {
         console.warn('[settings/GeneralPane]', err);
-        setSaveError(err instanceof Error ? err.message : 'Save failed');
+        setSaveError(saveErrorMessage(err));
       });
   }
 
@@ -55,7 +56,7 @@ export function WorktreeDirectorySettings({ port }: { port: number }) {
           </Button>
         )}
       </div>
-      {saveError !== null && <p className="text-xs text-fail">{saveError}</p>}
+      <SaveError message={saveError} />
     </section>
   );
 }

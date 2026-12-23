@@ -2,6 +2,7 @@ import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { createVoiceApi, voiceErrorCode, type VoiceApi } from '@qlan-ro/mainframe-client-core/api/voice';
 import type { VoiceEngineDeps } from '@qlan-ro/mainframe-client-core/voice/ports';
+import type { VoiceStatus } from '@qlan-ro/mainframe-types';
 import { isDisconnected, useServersStore, type Server } from '../../store/servers';
 import { getToken, normalizeUrl } from '../auth';
 
@@ -30,6 +31,19 @@ async function client({ id, host }: Server, waitMs: number): Promise<VoiceApi> {
   return createVoiceApi(createHttpClient({ getBaseUrl: () => baseUrl, getToken: () => token }, timedFetch(waitMs)));
 }
 
+interface Answer {
+  readonly server: Server;
+  readonly status: VoiceStatus;
+}
+
+const ask = (server: Server): Promise<Answer | { readonly reason: unknown }> =>
+  client(server, STATUS_WAIT_MS)
+    .then((api) => api.status())
+    .then(
+      (status) => ({ server, status }),
+      (reason: unknown) => ({ reason }),
+    );
+
 /** The chat's own worker first, then the person's other paired ones. */
 function candidates(first: string | null): Server[] {
   const { servers } = useServersStore.getState();
@@ -48,23 +62,23 @@ export function createPhoneVoiceApi(chatWorker: () => string | null): EngineApi 
     if (!keyWorker) throw new Error('No worker with a voice key was found.');
     return keyWorker;
   };
+  const choose = ({ server, status }: Answer) => {
+    keyWorker = server;
+    return status;
+  };
   return {
     async status() {
-      const asked = candidates(chatWorker()).map((server) => ({
-        server,
-        answer: client(server, STATUS_WAIT_MS).then((api) => api.status()),
-      }));
-      const answers = await Promise.allSettled(asked.map(({ answer }) => answer));
-      const answered = answers.flatMap((result, index) =>
-        result.status === 'fulfilled' ? [{ server: asked[index]!.server, status: result.value }] : [],
-      );
-      const found = answered.find(({ status }) => status.hasKey) ?? answered[0];
-      if (!found) {
-        const reasons = answers.flatMap((result) => (result.status === 'rejected' ? [result.reason as unknown] : []));
-        throw reasons.find((reason) => voiceErrorCode(reason)) ?? new Error('No worker answered.');
+      const reasons: unknown[] = [];
+      let keyless: Answer | undefined;
+      // All are asked at once and heard in order, so an offline worker holds up only those after it.
+      for (const answer of candidates(chatWorker()).map(ask)) {
+        const heard = await answer;
+        if ('reason' in heard) reasons.push(heard.reason);
+        else if (heard.status.hasKey) return choose(heard);
+        else keyless ??= heard;
       }
-      keyWorker = found.server;
-      return found.status;
+      if (keyless) return choose(keyless);
+      throw reasons.find((reason) => voiceErrorCode(reason)) ?? new Error('No worker answered.');
     },
     async startLive(input) {
       const server = holder();

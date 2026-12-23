@@ -1,7 +1,7 @@
 use crate::Db;
 use mainframe_adapter_api::{
     BoxFuture, RefreshDeps, RunResult, Runner,
-    resolve_executable::{ResolverDeps, resolve_adapter_executable},
+    resolve_executable::{ResolvedExecutable, ResolverDeps, resolve_adapter_executable},
 };
 use mainframe_types::events::DaemonEvent;
 use std::time::Duration;
@@ -19,10 +19,10 @@ impl Runner for DaemonRefreshDeps {
 }
 
 impl RefreshDeps for DaemonRefreshDeps {
-    fn resolve_executable_path(&self, adapter_id: String) -> BoxFuture<'_, Option<String>> {
+    fn resolve_executable(&self, adapter_id: String) -> BoxFuture<'_, ResolvedExecutable> {
         let db = self.db.clone();
         let resolved_path = self.resolved_path.clone();
-        Box::pin(async move { resolve_adapter_path(&db, &resolved_path, &adapter_id).await })
+        Box::pin(async move { resolve(&db, &resolved_path, &adapter_id).await })
     }
 
     fn emit_event(&self, event: DaemonEvent) {
@@ -35,7 +35,16 @@ pub(crate) async fn resolve_adapter_path(
     resolved_path: &mainframe_runtime::ResolvedPath,
     adapter_id: &str,
 ) -> Option<String> {
-    let resolved = resolve_adapter_executable(
+    let resolved = resolve(db, resolved_path, adapter_id).await;
+    resolved.valid.then_some(resolved.path)
+}
+
+async fn resolve(
+    db: &Db,
+    resolved_path: &mainframe_runtime::ResolvedPath,
+    adapter_id: &str,
+) -> ResolvedExecutable {
+    resolve_adapter_executable(
         adapter_id,
         &ResolverDeps {
             settings: db,
@@ -43,6 +52,5 @@ pub(crate) async fn resolve_adapter_path(
             path: resolved_path,
         },
     )
-    .await;
-    resolved.valid.then_some(resolved.path)
+    .await
 }

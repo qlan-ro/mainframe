@@ -8,10 +8,10 @@ import {
   type TranscriptScroller,
 } from '@/store/ui-prefs';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { alternateEnterLabel } from '@/features/chat/composer/send/delivery-hint';
 import { isMacPlatform } from '@/features/shortcuts/platform';
-import { PickerRow } from '../general/AppearanceControls';
+import { PickerRow } from '../shared/PickerRow';
+import { SettingRow } from '../shared/SettingRow';
 import { ToggleRow } from '../shared/ToggleRow';
 
 const ENTER_OPTIONS: { id: EnterWhileRunning; label: string }[] = [
@@ -41,16 +41,12 @@ function HistoryTurnsRow() {
     setDraft(null);
   };
   return (
-    <div className="flex items-center justify-between gap-4 px-0.5 py-3">
-      <div className="min-w-0 flex-1">
-        <Label htmlFor={id} className="text-sm text-foreground">
-          Turns to load at a time
-        </Label>
-        <p id={`${id}-description`} className="mt-0.5 text-xs text-muted-foreground">
-          A chat opens on its last {turns} turns, and each older page adds as many. Whole turns only, from{' '}
-          {HISTORY_TURNS_MIN} to {HISTORY_TURNS_MAX}. A change applies to the next chat you open or page you load.
-        </p>
-      </div>
+    <SettingRow
+      label="Turns to load at a time"
+      htmlFor={id}
+      descriptionId={`${id}-description`}
+      description={`A chat opens on its last ${turns} turns, and each older page adds as many. Whole turns only, from ${HISTORY_TURNS_MIN} to ${HISTORY_TURNS_MAX}. A change applies to the next chat you open or page you load.`}
+    >
       <Input
         id={id}
         type="number"
@@ -68,7 +64,7 @@ function HistoryTurnsRow() {
         className="w-20 flex-none"
         data-testid="settings-chat-history-turns"
       />
-    </div>
+    </SettingRow>
   );
 }
 
@@ -85,16 +81,16 @@ export function ChatPane() {
   const setScroller = useUiPrefs((s) => s.setTranscriptScroller);
   return (
     <div data-testid="settings-pane-chat" className="flex flex-col">
-      <section className="flex flex-col gap-3">
+      <section className="flex flex-col gap-1">
         <h3 className="text-sm font-semibold text-foreground">Composer</h3>
         <PickerRow
           label="Enter while running"
+          description={enterHelp(enter, alternateEnterLabel(isMacPlatform()))}
           options={ENTER_OPTIONS}
           current={enter}
           prefix="settings-chat-enter-running"
           onSelect={setEnter}
         />
-        <p className="text-xs text-muted-foreground">{enterHelp(enter, alternateEnterLabel(isMacPlatform()))}</p>
         <ToggleRow
           label="Mentions and commands as chips (preview)"
           description="A picked file, command or session becomes one chip. The caret steps over it and Backspace deletes it whole. The text sent to the agent does not change."
@@ -103,7 +99,7 @@ export function ChatPane() {
           testId="settings-chat-chip-composer"
         />
       </section>
-      <section className="mt-6 flex flex-col gap-3">
+      <section className="mt-6 flex flex-col gap-1">
         <h3 className="text-sm font-semibold text-foreground">Transcript</h3>
         <HistoryTurnsRow />
         <ToggleRow

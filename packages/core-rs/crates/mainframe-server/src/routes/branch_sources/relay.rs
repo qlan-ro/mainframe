@@ -15,7 +15,7 @@ use axum::{
 use mainframe_branch_channel::{
     Device, Error, Invitation, Peer, PeerIds, Refusal, Side, Unverified,
 };
-use mainframe_db::branch_sources;
+use mainframe_db::{branch_sources, person_handoffs};
 use serde::Deserialize;
 use serde_json::json;
 use std::{collections::HashSet, net::SocketAddr, sync::Arc};
@@ -84,7 +84,7 @@ pub(super) fn failure(error: Error) -> ApiError {
 }
 
 /// Answers 409 with the code to compare, or falls back to an ordinary failure.
-pub(super) fn refusal(error: Error) -> Result<Response, ApiError> {
+pub(crate) fn refusal(error: Error) -> Result<Response, ApiError> {
     let message = error.to_string();
     let (reason, refusal) = match error {
         Error::Unverified(refusal) => ("unverified", refusal),
@@ -96,7 +96,7 @@ pub(super) fn refusal(error: Error) -> Result<Response, ApiError> {
     Ok((StatusCode::CONFLICT, Json(body)).into_response())
 }
 
-pub(super) async fn device(ctx: &AppCtx) -> Result<Device, ApiError> {
+pub(crate) async fn device(ctx: &AppCtx) -> Result<Device, ApiError> {
     Device::load(&ctx.core.data_dir).await.map_err(failure)
 }
 
@@ -147,14 +147,26 @@ async fn accept(
     Ok(ok(reply.map_err(failure)?))
 }
 
-/// Everything on a personal worker. On a project worker, only viewers of the shares published from it.
+/// Everything on a personal worker. On a project worker, only viewers of the shares published from it
+/// and recipients of the chats offered from it.
 async fn visible(ctx: &AppCtx, device: &Device) -> Result<Vec<Unverified>, ApiError> {
     let mut items = device.unverified().await.map_err(failure)?;
     if !ctx.core.personal_worker {
-        let sources = ctx.core.db.call(|db| branch_sources::list(db.connection()));
-        let own: HashSet<_> = sources.await?.into_iter().map(|s| s.source_id).collect();
+        let own = ctx.core.db.call(|db| {
+            let shares = branch_sources::list(db.connection())?;
+            let offers = person_handoffs::outgoing(db.connection())?;
+            Ok((
+                shares.into_iter().map(|s| s.source_id).collect(),
+                offers.into_iter().filter_map(|o| o.offer_id).collect(),
+            ))
+        });
+        let (shares, offers): (HashSet<String>, HashSet<String>) = own.await?;
+        let holds = |own: &HashSet<String>, id: &Option<String>| {
+            id.as_ref().is_some_and(|id| own.contains(id))
+        };
         items.retain(|item| {
-            item.role == Side::Viewer && item.source_id.as_ref().is_some_and(|s| own.contains(s))
+            item.role == Side::Viewer
+                && (holds(&shares, &item.source_id) || holds(&offers, &item.handoff_id))
         });
     }
     Ok(items)

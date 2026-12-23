@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { workerLabel } from '@/features/projects/placement/worker-client';
 import { formatCompactTime } from '../sessions/compact-time';
-import { LibraryRow, LibrarySection } from './LibraryRow';
+import { DraftMenu } from './DraftMenu';
+import { LibraryRow, LibrarySection, ON_HOVER } from './LibraryRow';
 import type { DraftEntry, useDrafts } from './use-drafts';
 
 interface Props {
@@ -63,6 +64,11 @@ export function PrivateSection({ drafts, published, query, now, onOpen }: Props)
             meta={draftMeta(entry, published, now)}
             testId={`artifact-library-draft-${entry.draft.id}`}
             onOpen={() => onOpen(entry)}
+            menu={
+              !entry.offline && (
+                <DraftMenu source={entry.source} draft={entry.draft} className={ON_HOVER} onDiscarded={drafts.reload} />
+              )
+            }
           />
         ))}
       </ul>

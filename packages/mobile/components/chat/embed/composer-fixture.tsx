@@ -16,7 +16,7 @@ const { request, rows } = vi.hoisted(() => ({
   ],
 }));
 
-vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => undefined }));
+vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => ({ send: () => false, expect() {} }) }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),

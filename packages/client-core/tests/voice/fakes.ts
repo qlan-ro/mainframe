@@ -168,6 +168,7 @@ export class FakeSpeech {
 export class FakeTarget implements VoiceTarget {
   sent: { text: string; key: string }[] = [];
   results: (SendResult | Error)[] = [];
+  expected: { text: string; key: string }[] = [];
   stops = 0;
   audience?: () => Promise<VoiceAudience>;
   private readonly listeners = new Set<(event: TargetEvent) => void>();
@@ -180,6 +181,8 @@ export class FakeTarget implements VoiceTarget {
     if (result instanceof Error) throw result;
     return result;
   };
+
+  expectReply = (text: string, key: string) => void this.expected.push({ text, key });
 
   follow = (listener: (event: TargetEvent) => void) => {
     this.listeners.add(listener);

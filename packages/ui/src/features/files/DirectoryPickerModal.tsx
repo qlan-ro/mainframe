@@ -28,15 +28,16 @@ export function DirectoryPickerModal() {
   const recents = useRecentDirectories((s) => (worker.kind === 'local' ? s.paths : s.workers[worker.id])) ?? [];
   const addRecent = useRecentDirectories((s) => s.addRecent);
 
-  const { tree, rootPath, folder, selectedPath, selectedType, rootError, loading, navigate, toggle, select } =
-    usePickerTree(port, pending);
+  const { tree, rootPath, selectedPath, selectedType, rootError, loading, navigate, toggle, select } = usePickerTree(
+    port,
+    pending,
+  );
 
   const isDirectoryMode = pending?.mode !== 'file';
+  const currentFolder = isDirectoryMode && rootPath.startsWith('/') && !loading && !rootError ? rootPath : null;
   const target =
     selectedPath === null
-      ? isDirectoryMode
-        ? folder
-        : null
+      ? currentFolder
       : selectedType === (isDirectoryMode ? 'directory' : 'file')
         ? selectedPath
         : null;
@@ -78,11 +79,17 @@ export function DirectoryPickerModal() {
           )}
           {!rootError && !loading && tree.rootPaths.length === 0 && pending && (
             <p data-testid="directory-picker-empty" className="px-4 py-6 text-center text-xs text-muted-foreground">
-              This folder is empty.
+              {isDirectoryMode ? 'No folders here.' : 'This folder is empty.'}
             </p>
           )}
           {tree.rootPaths.length > 0 && (
-            <FlatTreeView tree={tree} selectedPath={selectedPath} onSelect={select} onToggle={toggle} />
+            <FlatTreeView
+              tree={tree}
+              selectedPath={selectedPath}
+              emptyLabel={isDirectoryMode ? 'No folders here' : 'Empty'}
+              onSelect={select}
+              onToggle={toggle}
+            />
           )}
         </div>
 

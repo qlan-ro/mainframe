@@ -11,6 +11,7 @@ use mainframe_types::html_preview::is_tool_call_id;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::preview_guard;
 use crate::ctx::AppCtx;
 use crate::respond::{ApiError, ok};
 
@@ -97,13 +98,17 @@ async fn document(
                 "cross-origin",
             ),
         ],
-        format!(
-            "{}{}",
-            include_str!("html_previews/head.html"),
-            preview.html
-        ),
+        page(&preview.html).map_err(|error| ApiError::internal("encode html preview", error))?,
     )
         .into_response())
+}
+
+fn page(html: &str) -> Result<String, serde_json::Error> {
+    let html = serde_json::to_string(&[include_str!("html_previews/head.html"), html].concat())?;
+    // The page's own `</script>` must not end the script that carries it.
+    let html = html.replace('<', "\\u003c");
+    let host = preview_guard::host(include_str!("html_previews/host.html"));
+    Ok(host.replacen("\"__PAGE__\"", &html, 1))
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {
@@ -145,7 +150,7 @@ async fn workspace_host(
                 "cross-origin",
             ),
         ],
-        include_str!("workspace_html/host.html"),
+        preview_guard::host(include_str!("workspace_html/host.html")),
     )
         .into_response()
 }

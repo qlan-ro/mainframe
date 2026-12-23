@@ -8,7 +8,8 @@ pub(super) fn up(db: &Connection) -> Result<(), DbError> {
                 REFERENCES artifact_drafts(id) ON DELETE CASCADE,
             revision INTEGER NOT NULL CHECK (revision >= 1),
             chat_id TEXT NOT NULL,
-            changed_at TEXT NOT NULL
+            changed_at TEXT NOT NULL,
+            edited_since INTEGER NOT NULL DEFAULT 0 CHECK (edited_since IN (0, 1))
         ) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS artifact_draft_previous_files (
             draft_id TEXT NOT NULL

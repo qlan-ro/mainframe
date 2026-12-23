@@ -7,13 +7,14 @@ import type { Composer } from '../Composer';
 import { EmbeddedComposer } from './EmbeddedComposer';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 
-const { request, adapter, run } = vi.hoisted(() => ({
+const { request, adapter, run, voice } = vi.hoisted(() => ({
+  voice: { send: vi.fn((_text: string) => false), expect: vi.fn() },
   request: vi.fn(),
   adapter: { id: 'codex', capabilities: { steer: true } },
   run: { stopping: false, heldRows: [] as Array<{ messageId: string; content: string; unconfirmed?: boolean }> },
 }));
 
-vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => undefined }));
+vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => voice }));
 vi.mock('../../../store/adapters', () => ({
   useAdaptersStore: (select: (state: { adapters: (typeof adapter)[] }) => unknown) => select({ adapters: [adapter] }),
 }));
@@ -56,12 +57,17 @@ vi.mock('../Composer', () => ({
       <input aria-label="Draft" value={prefillText ?? ''} readOnly />
       {canSteer && <button onClick={() => void onSend('Check the rain plan', [], true)}>Steer</button>}
       <button onClick={() => void onSend('Revised draft', [])}>Submit draft</button>
+      <button onClick={() => void onSend('Look', [{ uri: '', base64: '', mediaType: 'image/png', name: 'a.png' }])}>
+        Submit photo
+      </button>
     </div>
   ),
 }));
 
 beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
+  voice.send.mockReset().mockReturnValue(false);
+  voice.expect.mockReset();
   run.stopping = false;
   run.heldRows = [];
 });
@@ -156,4 +162,35 @@ it.each([
 
   expect(alert.mock.calls.map(([said]) => said)).toEqual([title]);
   alert.mockRestore();
+});
+
+it('sends typed text through voice while voice takes it, so that its answer is read', () => {
+  voice.send.mockReturnValue(true);
+  const { getByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as Chat} />);
+  fireEvent.click(getByRole('button', { name: 'Submit draft' }));
+  expect(voice.send.mock.calls).toEqual([['Revised draft']]);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it('tells voice of a photo and a steer before they go out the ordinary way', () => {
+  voice.send.mockReturnValue(true);
+  request.mockImplementation(async (_chatId, { text }) => {
+    expect(voice.expect).toHaveBeenLastCalledWith(text);
+    return true;
+  });
+  const { getByRole } = render(<EmbeddedComposer chatId="chat-1" chat={{ adapterId: 'codex' } as Chat} />);
+  fireEvent.click(getByRole('button', { name: 'Submit photo' }));
+  fireEvent.click(getByRole('button', { name: 'Steer' }));
+  expect(request.mock.calls.map(([, { text }]) => text)).toEqual(['Look', 'Check the rain plan']);
+});
+
+it('sends typed text the ordinary way when voice cannot take it', () => {
+  const { getByRole } = render(<EmbeddedComposer chatId="chat-1" />);
+  fireEvent.click(getByRole('button', { name: 'Submit draft' }));
+  expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
+    type: 'send',
+    text: 'Revised draft',
+    steer: undefined,
+    images: [],
+  });
 });

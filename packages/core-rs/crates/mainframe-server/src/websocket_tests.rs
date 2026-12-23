@@ -16,6 +16,7 @@ fn fallback_snapshot(id: &str, capabilities: AdapterCapabilities) -> AdapterInfo
         catalog_source: Some(CatalogSource::Fallback),
         capabilities,
         fork_unavailable_reason: None,
+        executable_source: None,
     }
 }
 
@@ -73,6 +74,7 @@ fn replays_fork_capability_for_a_fallback_catalog_adapter() {
             installed: Some(true),
             capabilities: Some(caps),
             fork_unavailable_reason: None,
+            executable_source: None,
         }]
     );
 }

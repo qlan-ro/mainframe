@@ -1,12 +1,11 @@
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { AudioLinesIcon } from 'lucide-react';
-import { InputGroupButton } from '@/components/ui/input-group';
-import { ComposerHint } from '@/features/chat/composer/composer-card-context';
 import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
 import { BotThreadName } from '@/features/chat/messages/bot-thread-context';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { chatSubject } from './chat-subject';
+import { VoiceButton } from './VoiceButton';
 import { askForVoice, useVoiceIsHere, useVoiceUi } from './voice-session';
 import { VoicePanel } from './VoicePanel';
 
@@ -47,27 +46,13 @@ export function ComposerVoicePanel() {
 export function ComposerVoiceButton() {
   const aui = useAui();
   const { controller, name, here } = useVoiceChat();
-  const button = useRef<HTMLButtonElement>(null);
-  const focus = useVoiceUi((s) => s.focus);
-  useEffect(() => {
-    if (focus !== 'button' || here || !button.current) return;
-    useVoiceUi.setState({ focus: null });
-    button.current.focus();
-  }, [focus, here]);
   if (!controller || here) return null;
   const create = () => aui.threadListItem.initialize();
   return (
-    <ComposerHint label="Talk to the agent">
-      <InputGroupButton
-        ref={button}
-        size="icon-sm"
-        data-testid="chat-composer-voice"
-        aria-label={`Talk to ${name}`}
-        className="size-7 shrink-0 rounded-full text-muted-foreground"
-        onClick={() => void askForVoice({ controller, name, create })}
-      >
-        <AudioLinesIcon className="size-4" />
-      </InputGroupButton>
-    </ComposerHint>
+    <VoiceButton
+      name={name}
+      testId="chat-composer-voice"
+      start={() => void askForVoice(chatSubject(controller, name, create))}
+    />
   );
 }

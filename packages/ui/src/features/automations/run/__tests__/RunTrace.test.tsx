@@ -1,14 +1,13 @@
 /**
- * RunTrace — a run's step timeline with its Cancel / Run again actions. Resolves everything off
+ * RunTrace — a run's step timeline with its Cancel action. Resolves everything off
  * the `runId` prop through the store. A single row's own rendering is `RunStepRow.test.tsx`.
  */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationRunSummary, AutomationSummary, AutomationTimelineEntry } from '../../contract';
 import type { AutomationsGateway } from '../../data/gateway';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
-import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
 import { RunTrace } from '../RunTrace';
@@ -65,7 +64,6 @@ function seed(runs: AutomationRunSummary[], gateway: Partial<AutomationsGateway>
 }
 
 beforeEach(() => {
-  useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, editorTarget: null });
   useAutomationsStore.setState({ libraries: {}, interactions: [], catalog: [] });
 });
 
@@ -80,19 +78,13 @@ it.each(['running', 'waiting'] as const)('a %s run can be cancelled, which refre
   await waitFor(() => expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument());
 });
 
-it('a finished run offers no Cancel, and Run again starts a fresh run and selects it', async () => {
-  const startRun = vi.fn(async () => run({ id: 'run-2', status: 'running', finishedAt: null }));
+it('a finished run offers no actions, and opens even a succeeded step when it is the latest', async () => {
   const getRunTimeline = async () => [entry('list-prs', { kind: 'run_action', outputPreview: '2 PRs' })];
-  seed([run()], { startRun, getRunTimeline });
+  seed([run()], { getRunTimeline });
   render(<RunTrace runId="run-1" forceOpenDefault />);
 
-  // forceOpenDefault (the automation's most recent run) opens even a succeeded step.
   expect(await screen.findByTestId('automations-run-step-list-prs-output')).toHaveTextContent('2 PRs');
-  expect(screen.queryByTestId('automations-run-cancel')).not.toBeInTheDocument();
-
-  await userEvent.click(screen.getByTestId('automations-run-again'));
-  expect(startRun).toHaveBeenCalledWith('auto-1');
-  await waitFor(() => expect(useAutomationsNav.getState().selectedRunId).toBe('run-2'));
+  expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Hide details']);
 });
 
 it('refetches the timeline when a live update patches the open run', async () => {
@@ -101,7 +93,7 @@ it('refetches the timeline when a live update patches the open run', async () =>
   seed([run({ status: 'running', finishedAt: null })], { getRunTimeline });
   render(<RunTrace runId="run-1" />);
   await waitFor(() => expect(getRunTimeline).toHaveBeenCalledExactlyOnceWith('run-1'));
-  expect(screen.getByText('No steps have run yet.')).toBeInTheDocument();
+  expect(await screen.findByText('No steps have run yet.')).toBeInTheDocument();
 
   useAutomationsStore.getState().patchRun(run({ status: 'running', finishedAt: null }));
 
@@ -115,34 +107,32 @@ it('says so when the run id is unknown', () => {
   expect(screen.getByTestId('automations-run-not-found')).toBeInTheDocument();
 });
 
-it('renders a row per top-level entry and nests repeat fan-out under it, by iteration in ascending order', async () => {
-  seed([run({ status: 'running', finishedAt: null })], {
-    getRunTimeline: async () => [
-      entry('list-prs', { kind: 'run_action', status: 'skipped' }),
-      entry('repeat-prs', { kind: 'repeat', status: 'running' }),
-      entry('review#2', { status: 'running' }),
-      entry('review#1'),
-      entry('comment#1', { kind: 'notify' }),
-      entry('other-repeat-step#1'),
-    ],
-  });
+it('says it is loading until the first answer, then offers Retry in place of the empty text when that fails', async () => {
+  const getRunTimeline = vi.fn<AutomationsGateway['getRunTimeline']>().mockRejectedValueOnce(new Error('Timed out'));
+  getRunTimeline.mockResolvedValue([entry('list-prs', { kind: 'run_action' })]);
+  seed([run()], { getRunTimeline });
   render(<RunTrace runId="run-1" />);
+  expect(screen.getByRole('status')).toHaveTextContent('Loading this run…');
 
-  const repeatRow = await screen.findByTestId('automations-run-step-repeat-prs');
-  const stepIds = (root: HTMLElement) =>
-    within(root)
-      .queryAllByTestId(/^automations-run-step-/)
-      .map((row) => row.dataset.testid!.replace('automations-run-step-', ''));
-  const iterations = within(repeatRow).getAllByTestId(/^automations-run-repeat-repeat-prs-iteration-/);
-  expect(iterations.map((group) => [group.dataset.testid!.slice(-1), stepIds(group)])).toEqual([
-    ['1', ['review#1', 'comment#1']],
-    ['2', ['review#2']],
-  ]);
-  expect(stepIds(screen.getByTestId('automations-run-timeline'))).toEqual([
-    'list-prs',
-    'repeat-prs',
-    'review#1',
-    'comment#1',
-    'review#2',
-  ]);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load this run.Timed out');
+  expect(screen.queryByText('No steps have run yet.')).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByTestId('automations-run-step-list-prs')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it("never shows one run's steps under another, even when the first answer comes last", async () => {
+  const answers: Record<string, (entries: AutomationTimelineEntry[]) => void> = {};
+  const getRunTimeline = (runId: string) =>
+    new Promise<AutomationTimelineEntry[]>((resolve) => {
+      answers[runId] = resolve;
+    });
+  seed([run(), run({ id: 'run-2' })], { getRunTimeline });
+  const { rerender } = render(<RunTrace runId="run-1" />);
+  rerender(<RunTrace runId="run-2" />);
+  await act(async () => answers['run-2']!([entry('repeat-prs')]));
+  await act(async () => answers['run-1']!([entry('list-prs')]));
+  expect(screen.queryByTestId('automations-run-step-list-prs')).not.toBeInTheDocument();
+  expect(screen.getByTestId('automations-run-step-repeat-prs')).toBeInTheDocument();
 });

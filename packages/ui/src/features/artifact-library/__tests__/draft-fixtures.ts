@@ -23,13 +23,7 @@ export function makeDraft(overrides: Partial<ArtifactDraft> = {}): ArtifactDraft
 }
 
 export function makeSummary(draft: ArtifactDraft): ArtifactDraftSummary {
-  return {
-    id: draft.id,
-    projectId: draft.projectId,
-    title: draft.title,
-    entrypoint: draft.entrypoint,
-    revision: draft.revision,
-    createdAt: draft.createdAt,
-    updatedAt: draft.updatedAt,
-  };
+  const summary: Partial<ArtifactDraft> = { ...draft };
+  delete summary.files;
+  return summary as ArtifactDraftSummary;
 }

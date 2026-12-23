@@ -3,22 +3,27 @@ import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import { addCaption, captionPiece, type CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
-import { createChatVoiceTarget } from '@qlan-ro/mainframe-client-core/voice/chat-target';
-import type { Speech, VoiceClock, VoiceMedia } from '@qlan-ro/mainframe-client-core/voice/ports';
+import type { Speech, VoiceClock, VoiceMedia, VoiceTarget } from '@qlan-ro/mainframe-client-core/voice/ports';
 import { VoiceEngine, type VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
-import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
-import { chatVoiceSource } from './chat-source';
 import { connectLive } from './platform/live-connection';
 import { startRecording } from './platform/recorder';
-import { SystemSpeech } from './platform/system-speech';
-import { readVoicePrefs, writeVoicePrefs } from './voice-prefs';
+import { keepOneVoice } from './one-voice';
+import { deviceSpeech, stopReading } from './read-aloud';
 import { voiceApi } from './voice-client';
+import { preferredMode, rememberMode, useVoicePrefs } from './voice-prefs';
 
-/** The conversation voice was started in. */
+/** The conversation voice is started in. */
 export interface VoiceSubject {
-  readonly controller: AcpChatController;
+  /** Tells its chat on screen from every other. */
+  readonly key: unknown;
   readonly name: string;
-  readonly create: () => Promise<unknown>;
+  /** A shared bot's chat, which others read. */
+  readonly shared: boolean;
+  target(): VoiceTarget;
+  /** Shows the chat again. */
+  open(): void;
+  /** Adds unsent words to its message box. A chat of one's own takes them from `drafts` once it is on screen. */
+  keepDraft?(text: string): void;
 }
 
 interface VoiceUi {
@@ -58,14 +63,16 @@ const media: VoiceMedia = {
   record: startRecording,
 };
 
-const systemSpeech = new SystemSpeech();
-
 const speech: Speech = {
   read(text) {
+    stopReading();
     useVoiceUi.setState({ caption: { who: 'voice', text } });
-    return systemSpeech.read(text);
+    return deviceSpeech.read(text);
   },
-  stop: () => systemSpeech.stop(),
+  stop() {
+    stopReading();
+    deviceSpeech.stop();
+  },
 };
 
 const clock: VoiceClock = {
@@ -76,7 +83,12 @@ const clock: VoiceClock = {
   },
 };
 
+/** Outlives a session: words can come back after the next one began. */
+const composers = new Map<string, NonNullable<VoiceSubject['keepDraft']>>();
+
 function keepDraft(targetId: string, text: string): void {
+  const composer = composers.get(targetId);
+  if (composer) return composer(text);
   useVoiceUi.setState(({ drafts }) => ({
     drafts: { ...drafts, [targetId]: [drafts[targetId], text].filter(Boolean).join('\n\n') },
   }));
@@ -91,31 +103,35 @@ export const voiceEngine = new VoiceEngine({
   keepDraft,
 });
 
+keepOneVoice(voiceEngine);
+
 export function useVoiceSnapshot(): VoiceSnapshot {
   return useSyncExternalStore(voiceEngine.subscribe, voiceEngine.getSnapshot);
 }
 
-/** Whether voice is on in the chat `controller` belongs to. */
-export function useVoiceIsHere(controller: AcpChatController | undefined): boolean {
+/** Whether voice is on in the chat whose subject has this key. */
+export function useVoiceIsHere(key: unknown): boolean {
   const { phase } = useVoiceSnapshot();
   const subject = useVoiceUi((s) => s.subject);
-  return phase !== 'off' && controller !== undefined && subject?.controller === controller;
+  return phase !== 'off' && key !== undefined && subject?.key === key;
 }
 
 export async function startVoice(subject: VoiceSubject, mode: VoiceMode): Promise<void> {
-  writeVoicePrefs({ mode });
+  stopReading();
+  rememberMode(subject.shared, mode);
+  const target = subject.target();
+  if (subject.keepDraft) composers.set(target.id, subject.keepDraft);
   useVoiceUi.setState({ subject, caption: null, focus: 'panel', setup: null });
-  await voiceEngine.start(mode, createChatVoiceTarget(chatVoiceSource(subject.controller, subject.create)));
+  await voiceEngine.start(mode, target);
 }
 
 /** The voice button: nothing is recorded or connected before the person agreed once and a key is set. */
 export async function askForVoice(subject: VoiceSubject): Promise<void> {
-  const { agreed, mode } = readVoicePrefs();
-  if (!agreed) return useVoiceUi.setState({ setup: { subject, reason: 'first-use' } });
+  if (!useVoicePrefs.getState().agreed) return useVoiceUi.setState({ setup: { subject, reason: 'first-use' } });
   // When the daemon cannot answer, starting shows why.
   const status = await voiceApi.status().catch(() => null);
   if (status && !status.hasKey) return useVoiceUi.setState({ setup: { subject, reason: 'key' } });
-  await startVoice(subject, mode);
+  await startVoice(subject, preferredMode(subject.shared));
 }
 
 export async function endVoice(): Promise<void> {
