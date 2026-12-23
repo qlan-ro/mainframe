@@ -57,6 +57,22 @@ it('keeps the keyboard on the chevron that opens the first project of a list wit
   expect(chevron).toHaveFocus();
 });
 
+it('keeps the keyboard on a project’s control when the project moves to the top', async () => {
+  measureRows();
+  await show({ chats: { alpha: WEB, beta: API }, measured: true });
+  const first = () => screen.getAllByTestId(/^project-home-/)[0]!.dataset.testid;
+  screen.getByTestId('project-fold-api').focus();
+  act(() => prefs().setProjectPinned('api', true));
+  await waitFor(() => expect(first()).toBe('project-home-api'));
+  expect(screen.getByTestId('project-fold-api')).toHaveFocus();
+
+  screen.getByTestId('project-fold-api').blur();
+  await act(() => new Promise((done) => setTimeout(done)));
+  act(() => prefs().setProjectPinned('api', false));
+  await waitFor(() => expect(first()).toBe('project-home-web'));
+  expect(document.body).toHaveFocus();
+});
+
 it('goes Home from "No project" without folding or unfolding it', async () => {
   useSidebarPrefs.setState({ folded: { [NO_PROJECT]: true } });
   await show({ chats: { alpha: LOOSE } });
