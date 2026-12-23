@@ -7,6 +7,7 @@ AI development environment for orchestrating coding agents. Use pnpm for TypeScr
 - `packages/types`: shared TypeScript contracts.
 - `packages/app-tauri/src-tauri`: Tauri desktop shell; `packages/e2e`: Playwright tests.
 - `packages/mobile`: Expo mobile app in the pnpm workspace.
+- `packages/computer-use-helper`: Swift app that asks the person and controls one Mac app for Computer Use. Never open it on a developer's own Mac; [its README](packages/computer-use-helper/README.md) has the commands.
 
 ## Working in this repository
 

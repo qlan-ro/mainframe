@@ -4,6 +4,7 @@ import HelperUI
 
 guard CommandLine.arguments.count == 2 else { fatalError("needs a folder") }
 let folder = URL(filePath: CommandLine.arguments[1])
+try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 _ = NSApplication.shared
 NSApp.appearance = NSAppearance(named: .aqua)
 
