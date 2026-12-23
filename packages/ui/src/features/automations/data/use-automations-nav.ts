@@ -22,6 +22,7 @@
  * on the empty state instead — no special-casing needed.
  */
 import { create } from 'zustand';
+import { requestConfirm } from '@/lib/confirm-bridge';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
 
@@ -39,9 +40,15 @@ interface AutomationsNavState {
   detailsAutomationId: string | null;
   /** The runs column's selection for the open automation; `null` means "Overview". Meaningless while `detailsAutomationId` is null. */
   selectedRunId: string | null;
+  /** Whether the open editor holds changes nobody saved. While it does, anything that replaces the editor asks first. */
+  editorDirty: boolean;
+  setEditorDirty: (dirty: boolean) => void;
   openHost: () => void;
   openEditor: (target: AutomationsEditorTarget) => void;
+  /** Closes without asking: the draft was saved. */
   closeEditor: () => void;
+  /** Closes on the person's request, asking first when there is something to lose. */
+  cancelEditor: () => void;
   openDescribe: () => void;
   closeDescribe: () => void;
   /** Opens an automation's details. `runId` pins the column's initial selection — a toast's "View run" — omitted, the column defaults to the automation's most recent run itself. */
@@ -51,18 +58,41 @@ interface AutomationsNavState {
   selectRun: (runId: string | null) => void;
 }
 
-export const useAutomationsNav = create<AutomationsNavState>((set) => ({
-  editorTarget: null,
-  describeOpen: false,
-  detailsAutomationId: null,
-  selectedRunId: null,
-  openHost: () => useUiPrefs.getState().setSidebarView('automations'),
-  openEditor: (editorTarget) => set({ editorTarget, describeOpen: false }),
-  closeEditor: () => set({ editorTarget: null }),
-  openDescribe: () => set({ describeOpen: true, editorTarget: null }),
-  closeDescribe: () => set({ describeOpen: false }),
-  openDetails: (detailsAutomationId, runId) =>
-    set({ detailsAutomationId, editorTarget: null, describeOpen: false, selectedRunId: runId ?? null }),
-  closeDetails: () => set({ detailsAutomationId: null, selectedRunId: null }),
-  selectRun: (selectedRunId) => set({ selectedRunId }),
-}));
+export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
+  /** Applies `next` at once, or after `Discard changes?` when the editor holds unsaved ones. */
+  function leaveEditor(next: Partial<AutomationsNavState>): void {
+    if (!get().editorDirty) {
+      set(next);
+      return;
+    }
+    void requestConfirm({
+      title: 'Discard changes?',
+      body: 'Your changes to this automation are not saved.',
+      confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
+      destructive: true,
+      testid: 'automations-discard-confirm',
+    }).then((discard) => {
+      if (discard) set({ ...next, editorDirty: false });
+    });
+  }
+
+  return {
+    editorTarget: null,
+    describeOpen: false,
+    detailsAutomationId: null,
+    selectedRunId: null,
+    openHost: () => useUiPrefs.getState().setSidebarView('automations'),
+    editorDirty: false,
+    setEditorDirty: (editorDirty) => set({ editorDirty }),
+    openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
+    closeEditor: () => set({ editorTarget: null, editorDirty: false }),
+    cancelEditor: () => leaveEditor({ editorTarget: null }),
+    openDescribe: () => leaveEditor({ describeOpen: true, editorTarget: null }),
+    closeDescribe: () => set({ describeOpen: false }),
+    openDetails: (detailsAutomationId, runId) =>
+      leaveEditor({ detailsAutomationId, editorTarget: null, describeOpen: false, selectedRunId: runId ?? null }),
+    closeDetails: () => set({ detailsAutomationId: null, selectedRunId: null }),
+    selectRun: (selectedRunId) => set({ selectedRunId }),
+  };
+});
