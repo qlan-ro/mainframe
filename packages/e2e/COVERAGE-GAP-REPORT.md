@@ -42,7 +42,7 @@ read in both directions._
 | composer-providers.spec.ts | 15 | 0 |
 | composer.spec.ts | 71 | 0 |
 | daemon.ts | 0 | 0 |
-| directory-picker.spec.ts | 53 | 0 |
+| directory-picker.spec.ts | 54 | 0 |
 | editor-comments-review.spec.ts | 53 | 0 |
 | editor-diff.spec.ts | 31 | 0 |
 | editor.spec.ts | 45 | 0 |
@@ -87,7 +87,7 @@ read in both directions._
 | review-panel.spec.ts | 65 | 0 |
 | selection-hold.spec.ts | 11 | 0 |
 | session-panel-jumps.spec.ts | 10 | 0 |
-| session-panel.spec.ts | 125 | 0 |
+| session-panel.spec.ts | 126 | 0 |
 | sessions-draft-empty.spec.ts | 24 | 0 |
 | sessions-draft-helpers.ts | 11 | 0 |
 | sessions-draft-navigation.spec.ts | 12 | 0 |
