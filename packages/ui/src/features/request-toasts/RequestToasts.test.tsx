@@ -156,7 +156,7 @@ describe('request toast sync', () => {
     const alias = { ...current, id: '__LOCALID_old', custom: { ...current.custom, hasPending: false } };
     source.items = [current, alias];
     const view = render(app());
-    expect(await screen.findByText('Tool Request · background')).toBeInTheDocument();
+    expect(await screen.findByText('Tool request · background')).toBeInTheDocument();
     await expectToasts(1);
     source.active = 'background';
     view.rerender(app());

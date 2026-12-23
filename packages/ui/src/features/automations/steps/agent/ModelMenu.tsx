@@ -87,9 +87,7 @@ export function ModelMenu({ adapterId, model, onChange, testId }: ModelMenuProps
                 key={m.id}
                 data-testid={`${testId}-model-option-${a.id}-${m.id}`}
                 onSelect={() => onChange({ adapterId: a.id, model: m.id })}
-                className={
-                  a.id === activeAdapter.id && m.id === activeModel.id ? 'bg-sidebar-selection font-medium' : ''
-                }
+                className={a.id === activeAdapter.id && m.id === activeModel.id ? 'bg-chrome-selected font-medium' : ''}
               >
                 <span className="min-w-0 truncate" title={m.label}>
                   {m.label}
