@@ -44,6 +44,8 @@ export interface CoordinatorReplacement {
   name: string;
   adapterId?: string;
   model?: string;
+  /** In a shared project, the Cloud `coordinatorRevision` this replacement applies. Each one is applied once. */
+  cloudRevision?: number;
 }
 
 /** What a member edits on one private specialist. */
@@ -65,6 +67,10 @@ export interface ProjectInstructions {
 
 export interface BotDirectory extends ProjectInstructions {
   bots: ProjectBot[];
+  /** Bots that were removed. Their conversations stay readable and take no messages. An older worker sends none. */
+  removed?: ProjectBot[];
+  /** The Cloud `coordinatorRevision` this worker last applied, 0 before any. When Cloud's differs, replace the coordinator. */
+  coordinatorRevision?: number;
 }
 
 /** A skill a specialist can name, as its provider lists it for the project. */
@@ -98,7 +104,7 @@ export interface ConsultDraftChoice extends ConsultDraft {
 
 export interface ConsultRequest {
   requestId: string;
-  /** The chat that asks. */
+  /** The chat that asks: any of the member's open, saved chats in the project. */
   homeChatId: string;
   /** The message in that chat the answer belongs under. */
   messageId?: string;
@@ -126,6 +132,8 @@ export interface HandoffProposal {
   status: 'pending' | 'approved' | 'declined';
   /** The consult an approval started. */
   chatId: string | null;
+  /** The message that consult's answer belongs under, when the approval named one. */
+  messageId?: string;
 }
 
 /** How My Work hands its text to a project coordinator. */
