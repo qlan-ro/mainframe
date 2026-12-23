@@ -18,7 +18,7 @@ function AddHere({ view, onClone }: { view: RunOnArrivalView; onClone: () => voi
   const { reloadProjects } = useProjects();
   const addProject = useAddProject(reloadProjects);
   async function addFolder() {
-    const projectId = await addProject(view.handoff.origin.project?.name);
+    const projectId = await addProject(view.handoff.origin.project?.name, view.folderless);
     if (projectId) view.confirmProject(projectId);
   }
   return (
@@ -35,6 +35,8 @@ function AddHere({ view, onClone }: { view: RunOnArrivalView; onClone: () => voi
 
 function explain({ view, state }: Props): string {
   const { origin } = view.handoff;
+  if (state.folderless)
+    return `${origin.project?.name} has no folder on ${view.workerLabel} yet. Add one or clone it there.`;
   if (state.missing) return `The project chosen before is no longer available on ${view.workerLabel}.`;
   if (state.projects.length === 0) return `${view.workerLabel} has no projects yet. Add ${origin.project?.name} there.`;
   return `Nothing is copied from ${origin.worker.label}.`;

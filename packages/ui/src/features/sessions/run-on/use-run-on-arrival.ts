@@ -14,12 +14,20 @@ import { useProjects } from '../use-projects';
 import { compareCheckouts, readCheckout, type CheckoutComparison, type CheckoutInfo } from './checkout';
 import { acceptRunOnProject, bindingKeyOf, runOnTargetKey, useRunOnHandoff, type RunOnHandoff } from './run-on-handoff';
 import { bindWorkspaceProject } from '../../project-workers/workspace-project';
+import { useFolderlessProject } from './use-folderless-project';
 import { confirmWorkerBinding, getWorkerBinding } from './worker-bindings';
 
 export type RunOnArrival =
   | { kind: 'no-project' }
   | { kind: 'loading' }
-  | { kind: 'choose'; projects: Project[]; missing: boolean; preselect?: string }
+  | {
+      kind: 'choose';
+      projects: Project[];
+      missing: boolean;
+      preselect?: string;
+      /** The chosen project has no folder to run in, while the origin's has a repository. */
+      folderless?: boolean;
+    }
   | { kind: 'checking'; project: Project }
   | {
       kind: 'confirm-checkout';
@@ -34,6 +42,8 @@ export interface RunOnArrivalView {
   handoff: RunOnHandoff;
   workerLabel: string;
   state: RunOnArrival;
+  /** The project here that a cloned or added folder belongs to, instead of making another one. */
+  folderless?: string;
   confirmProject: (projectId: string) => void;
   acceptCheckout: () => void;
 }
@@ -41,14 +51,15 @@ export interface RunOnArrivalView {
 type CheckoutRead = { key: string; checkout?: CheckoutInfo };
 
 function useWorkerCheckout(
-  projectId: string | undefined,
+  project: Project | undefined,
   folder?: string,
   worktreePath?: string,
 ): CheckoutRead | undefined {
   const port = useDaemonPort();
   const daemonId = getActiveDaemon().id;
+  const projectId = project?.id;
   const key =
-    projectId == null ? null : JSON.stringify([daemonId, port, projectId, folder ?? null, worktreePath ?? null]);
+    project && JSON.stringify([daemonId, port, projectId, project.path, folder ?? null, worktreePath ?? null]);
   const [read, setRead] = useState<CheckoutRead>();
   useEffect(() => {
     if (projectId == null || key == null) return;
@@ -89,8 +100,9 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   const targetFolder = draft?.boundProjectPath;
   const targetWorktree = draft?.worktreePath;
   const targetKey = runOnTargetKey(draft);
+  const folderless = useFolderlessProject(handoff, projects, bound);
   const onBound = bound != null && target === bound.id;
-  const checkout = useWorkerCheckout(onBound ? target : undefined, targetFolder, targetWorktree);
+  const checkout = useWorkerCheckout(onBound ? bound : undefined, targetFolder, targetWorktree);
 
   const origin = handoff?.origin;
   const applyTo = origin?.project ? bound?.id : origin?.setup?.projectId === null ? null : undefined;
@@ -129,13 +141,14 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
     projects,
     bound,
     boundId,
+    folderless,
     target,
     targetKey,
     targetPath,
     checkout,
     comparison,
   });
-  return { handoff, workerLabel, state, confirmProject, acceptCheckout };
+  return { handoff, workerLabel, state, folderless: folderless ?? undefined, confirmProject, acceptCheckout };
 }
 
 export interface StateInputs {
@@ -144,6 +157,8 @@ export interface StateInputs {
   projects: Project[];
   bound?: Project;
   boundId?: string;
+  /** Undefined until it is known. */
+  folderless?: string | null;
   target?: string;
   targetKey?: string;
   targetPath?: string;
@@ -157,6 +172,7 @@ export function arrivalState({
   projects,
   bound,
   boundId,
+  folderless,
   target,
   targetKey,
   targetPath,
@@ -169,7 +185,12 @@ export function arrivalState({
     const usable = projects.filter((p) => p.available !== false);
     return { kind: 'choose', projects: usable, missing: boundId != null && bound == null, preselect: target } as const;
   }
-  if (checkout == null || comparison == null) return { kind: 'checking', project: bound } as const;
+  if (folderless === bound.id && handoff.origin.project.checkout?.isGitRepo) {
+    const usable = projects.filter((p) => p.available !== false && p.id !== bound.id);
+    return { kind: 'choose', projects: usable, missing: false, folderless: true } as const;
+  }
+  if (folderless === undefined || checkout == null || comparison == null)
+    return { kind: 'checking', project: bound } as const;
   const accepted =
     handoff.acceptedProjectId === bound.id &&
     (handoff.acceptedTargetKey === undefined || handoff.acceptedTargetKey === targetKey);

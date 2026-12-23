@@ -3,6 +3,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { DaemonTarget, Project, ProjectClone } from '@qlan-ro/mainframe-types';
 import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
+import type { Account } from '@/features/cloud/account';
+import { useCloudAccount } from '@/features/cloud/account';
+import { bindLocalProject } from '@/features/cloud/workspace';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -13,7 +16,7 @@ import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { clearDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { RunOnPanel } from '../RunOnPanel';
 import { useRunOnStore } from '../run-on-handoff';
-import { getWorkerBinding } from '../worker-bindings';
+import { confirmWorkerBinding, getWorkerBinding } from '../worker-bindings';
 
 vi.mock('../../new-thread/draft-carry', () => ({
   holdDraftOpen: vi.fn(),
@@ -47,7 +50,13 @@ const TEAM: DaemonTarget = { ...STUDIO, id: 'workspace:team', label: 'Team serve
 const DOCS = { id: 'docs', name: 'Docs', path: '/srv/home/sam/Projects/docs' } as Project;
 const ADDED = { id: 'new', name: 'Storefront', path: '/srv/home/sam/storefront' } as Project;
 
+/** The shared project, joined on that worker without its code. */
+const EMPTY = { ...ADDED, id: 'joined', kind: 'named', path: '/srv/mainframe/storefront' } as Project;
+const REPO = { isGitRepo: true, branch: 'main', commit: 'a1b2c3d', ahead: 0, behind: 0, uncommitted: 0 };
+
 let listed: Project[];
+/** The linked folders of `EMPTY`. */
+let folders: string[];
 let clone: ProjectClone;
 /** Every change asked of the worker, as `METHOD path body`. */
 let changes: [string, Record<string, unknown>][];
@@ -56,6 +65,10 @@ function answer(method: string, url: URL, body: Record<string, unknown>): unknow
   if (url.pathname === '/api/projects/p1/clone-source' && url.origin === LOCAL.baseUrl)
     return { remote: { name: 'origin', url: 'https://git.test/northwind/storefront.git' }, reason: null };
   if (method !== 'GET') changes.push([`${method} ${url.pathname.replace(/clones\/[^/]+/, 'clones/:id')}`, body]);
+  if (url.pathname === '/api/projects/joined/folders') {
+    if (method === 'PUT') setFolder((body.folders as string[])[0]!);
+    return folders;
+  }
   if (url.pathname === '/api/projects' && method === 'POST') {
     listed = [DOCS, ADDED];
     return ADDED;
@@ -63,6 +76,11 @@ function answer(method: string, url: URL, body: Record<string, unknown>): unknow
   if (url.pathname === '/api/projects') return listed;
   if (url.pathname.startsWith('/api/projects/clones')) return clone;
   return { isGitRepo: false, branch: null, commit: null, ahead: 0, behind: 0, uncommitted: 0 };
+}
+
+function setFolder(path: string) {
+  folders = [path];
+  listed = [DOCS, { ...EMPTY, path }];
 }
 
 /** What knows this Mac's port, in the window around the draft. */
@@ -90,7 +108,7 @@ function arriveOn(worker: DaemonTarget) {
         origin: {
           worker: LOCAL,
           setup: { projectId: 'p1', adapterId: 'claude' },
-          project: { id: 'p1', name: 'Storefront', path: '/Users/sam/Projects/storefront' },
+          project: { id: 'p1', name: 'Storefront', path: '/Users/sam/Projects/storefront', checkout: REPO },
         },
       },
     });
@@ -104,6 +122,7 @@ beforeEach(() => {
   localStorage.clear();
   setHostForTesting(new FakeHostBridge());
   listed = [DOCS];
+  folders = [];
   changes = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(init.body as string) : {};
@@ -114,6 +133,7 @@ beforeEach(() => {
 afterEach(() => {
   clearDraftConfig(THREAD);
   useRunOnStore.setState({ handoff: null });
+  useCloudAccount.setState({ account: null });
   setActiveDaemon(LOCAL);
   resetHostForTesting();
   vi.unstubAllGlobals();
@@ -175,4 +195,46 @@ it('offers a folder or a clone on a project worker without projects', async () =
   expect(await screen.findByTestId('run-on-clone')).toBeInTheDocument();
   expect(screen.getByTestId('run-on-add-folder')).toBeInTheDocument();
   expect(screen.queryByTestId('run-on-confirm')).toBeNull();
+});
+
+/** What says that `EMPTY` is the draft's project: the worker's own set-up, or two copies of one shared project. */
+const KNOWN_BY = {
+  binding: (workerId: string) =>
+    confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p1', workerId }, EMPTY.id),
+  'shared project': (workerId: string) => {
+    const account = { profile: { id: 'sam' }, signal: new AbortController().signal } as Account;
+    const shared = { id: 'proj-1', membershipId: 'mem-1' };
+    bindLocalProject(account, shared, 'p1', 'local');
+    bindLocalProject(account, shared, EMPTY.id, workerId);
+    useCloudAccount.setState({ account });
+  },
+};
+
+it.each([
+  { worker: TEAM, by: 'binding' },
+  { worker: STUDIO, by: 'shared project' },
+] as const)('fills the project on $worker.label that has no folder yet, known by its $by', async ({ worker, by }) => {
+  listed = [DOCS, EMPTY];
+  KNOWN_BY[by](worker.id);
+  arriveOn(worker);
+  await press('run-on-clone');
+  await waitFor(() => expect(screen.getByTestId('run-on-clone-url')).not.toHaveValue(''));
+  clone = { id: 'c', url: '', folder: '', status: 'done', projectId: EMPTY.id };
+  setFolder('/srv/home/sam/storefront');
+  await press('run-on-clone-start');
+  await waitFor(() => expect(boundOn(worker.id)).toBe(EMPTY.id));
+  expect(changes.map(([request, { projectId }]) => [request, projectId])).toEqual([
+    ['POST /api/projects/clones', EMPTY.id],
+  ]);
+  expect(await screen.findByTestId('run-on-accept-checkout')).toBeInTheDocument();
+});
+
+it('puts a picked folder into the project that has none', async () => {
+  listed = [DOCS, EMPTY];
+  KNOWN_BY.binding(TEAM.id);
+  arriveOn(TEAM);
+  await press('run-on-add-folder');
+  act(() => useDirectoryPicker.getState().resolve(ADDED.path));
+  await waitFor(() => expect(changes).toEqual([['PUT /api/projects/joined/folders', { folders: [ADDED.path] }]]));
+  expect(await screen.findByTestId('run-on-accept-checkout')).toBeInTheDocument();
 });

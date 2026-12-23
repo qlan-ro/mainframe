@@ -124,7 +124,7 @@ describe('arrival state', () => {
     origin: { worker: { id: 'local' } as never, project: { id: 'p1', name: 'Website', path: '/src/web' } },
     acceptedProjectId,
   });
-  const base: StateInputs = { handoff: handoff(), listed: true, projects: [w1, gone] };
+  const base: StateInputs = { handoff: handoff(), listed: true, projects: [w1, gone], folderless: null };
   const read = {
     projectId: 'w1',
     checkout: {

@@ -82,7 +82,7 @@ export function CloneMissing({
   });
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!busy) void start({ url: url.trim(), folder: folder.trim(), name });
+    if (!busy) void start({ url: url.trim(), folder: folder.trim(), name, projectId: view.folderless });
   }
   return (
     <form data-testid="run-on-clone-form" className="flex w-full min-w-0 flex-col gap-3" onSubmit={submit}>
