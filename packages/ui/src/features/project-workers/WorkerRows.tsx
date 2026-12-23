@@ -94,9 +94,8 @@ export function UnfinishedRow({ setup, remove }: { setup: WorkerSetup; remove?: 
     <SettingRow
       label={name}
       testId={`worker-setup-unfinished-${setup.id}`}
-      description={step && `${running ? 'Working on' : 'Next'}: ${stepLabel(step, setup)}`}
+      description={step && `${running ? 'Working on' : 'Setup isn’t finished. Next'}: ${stepLabel(step, setup)}`}
     >
-      <span className={quiet}>{running ? 'Setting up…' : 'Setup not finished'}</span>
       <Button
         type="button"
         size="sm"

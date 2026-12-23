@@ -131,7 +131,7 @@ it('shows a worker whose setup isn’t finished once, with the way to resume it'
     expect(await screen.findAllByText(worker.name)).toHaveLength(1);
     expect(screen.queryByTestId('project-workers-row-build')).toBeNull();
     for (const id of ['s1', 's2'])
-      expect(screen.getByTestId(`worker-setup-unfinished-${id}`)).toHaveTextContent('Setup not finished');
+      expect(screen.getByTestId(`worker-setup-unfinished-${id}`)).toHaveTextContent('Setup isn’t finished');
     await userEvent.click(screen.getByRole('button', { name: 'Resume setup of Build server' }));
     expect(useSetupView.getState().view).toEqual({ kind: 'wizard', setupId: 's1' });
   } finally {

@@ -168,7 +168,7 @@ export function SharedIssues({
 }
 
 function unopenedState(view: CloudView) {
-  if (view.state !== 'saved') return 'Not opened on this worker yet';
+  if (view.state !== 'saved') return 'Not set up here';
   return view.reason === 'expired' ? 'Sign in again to open it' : 'Opens when Mainframe Cloud is reachable';
 }
 

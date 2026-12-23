@@ -34,7 +34,7 @@ export function DaemonUnreachableBody({ label, onSwitchLocal }: DaemonUnreachabl
       <div className="flex flex-col gap-1">
         <p className="font-semibold text-foreground">{label} is offline</p>
         <p className="max-w-64 text-xs text-muted-foreground">
-          This session stays there and opens again when {label} is back.
+          Its sessions stay there and open again when {label} is back.
         </p>
       </div>
 

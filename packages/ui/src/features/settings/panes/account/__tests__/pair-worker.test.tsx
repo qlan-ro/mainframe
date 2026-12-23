@@ -63,7 +63,9 @@ describe('pairing a new daemon', () => {
   ] as const)('%s is stored as %s %s, and the window stays on the worker it was on', async (typed, scheme, address) => {
     render(app());
     await verifyUrl(typed);
-    expect(await screen.findByTestId('daemon-add-reachable')).toHaveTextContent('Daemon reachable — v1.2.3');
+    expect(await screen.findByTestId('daemon-add-reachable')).toHaveTextContent(
+      'The server answered. It runs Mainframe 1.2.3.',
+    );
     await click('daemon-add-continue');
     await submitCode();
 
@@ -104,7 +106,7 @@ describe('pairing a new daemon', () => {
     fireEvent.keyDown(screen.getByTestId('daemon-add-url'), { key: 'Enter' });
     expect(await screen.findByTestId('daemon-add-unreachable')).toHaveTextContent("Couldn't reach this URL");
     await click('daemon-add-retry');
-    expect(await screen.findByText('Daemon reachable')).toBeInTheDocument();
+    expect(await screen.findByText('The server answered.')).toBeInTheDocument();
   });
 
   it('does not claim success when the token cannot be stored', async () => {

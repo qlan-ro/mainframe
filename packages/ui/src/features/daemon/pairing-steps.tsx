@@ -24,7 +24,7 @@ export interface Step0BodyProps {
 
 export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0BodyProps) {
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="daemon-add-url">Server URL</Label>
         <div className="relative flex items-center">
@@ -52,7 +52,7 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
 
       {phase === 'reachable' && (
         <NoticeCard kind="success" testId="daemon-add-reachable">
-          Daemon reachable{version != null && ` — v${version}`}
+          The server answered{version != null && `. It runs Mainframe ${version}`}.
         </NoticeCard>
       )}
       {phase === 'unreachable' && (
@@ -116,7 +116,7 @@ export function Step1Body({
   const disabled = phase === 'confirming' || isDone;
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4">
       <UrlChip url={lockedUrl} />
 
       <div className="flex flex-col gap-1.5">
@@ -262,7 +262,7 @@ export function FooterStep1({ mode, phase, codeReady, onBack, onCancel, onConfir
       <PairingNote />
       <div className="flex items-center gap-1.5">
         {mode === 'add' ? (
-          <Button variant="ghost" size="sm" data-testid="daemon-add-back" onClick={onBack}>
+          <Button variant="outline" size="sm" data-testid="daemon-add-back" onClick={onBack}>
             Back
           </Button>
         ) : (

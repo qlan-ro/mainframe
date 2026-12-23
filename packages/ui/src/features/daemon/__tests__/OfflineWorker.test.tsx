@@ -59,7 +59,7 @@ it('covers the session while its worker is lost, and goes to This Mac from there
   expect(usable()).toBe(true);
   rerender(view('disconnected'));
   expect(screen.getByTestId('daemon-unreachable')).toHaveTextContent(
-    'Studio is offlineThis session stays there and opens again when Studio is back.Switch to This Mac',
+    'Studio is offlineIts sessions stay there and open again when Studio is back.Switch to This Mac',
   );
   expect(usable()).toBe(false);
   fireEvent.click(screen.getByTestId('daemon-unreachable-switchlocal'));
