@@ -1,4 +1,5 @@
 mod config;
+mod document;
 mod http;
 mod impostor;
 mod queue;
@@ -72,7 +73,7 @@ async fn enroll(State(cloud): State<Arc<Mutex<Cloud>>>, Json(body): Json<Value>)
     Json(json!({ "data": { "credential": credential } })).into_response()
 }
 
-fn record(daemon: &Mutex<Daemon>, request: &Request) {
+pub(super) fn record(daemon: &Mutex<Daemon>, request: &Request) {
     let headers: serde_json::Map<String, Value> = request
         .headers()
         .iter()
@@ -179,6 +180,7 @@ pub(super) async fn harness_with(change: impl FnOnce(&mut Config)) -> Harness {
     let router = Router::new()
         .route("/", any(socket_echo))
         .route("/api/chats/stream", get(stream))
+        .route("/api/html-preview-document/{id}", get(document::page))
         .route(MOVE_ROUTE, any(size).layer(DefaultBodyLimit::disable()))
         .fallback(echo)
         .with_state(daemon.clone());

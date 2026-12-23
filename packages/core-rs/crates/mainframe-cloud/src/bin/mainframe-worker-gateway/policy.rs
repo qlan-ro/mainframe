@@ -1,10 +1,14 @@
 use axum::http::{HeaderMap, Method, header};
 use percent_encoding::percent_decode_str;
 
+use crate::access::valid_ticket;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
     Http,
     Socket,
+    /// A page a frame loads. It can't send the member's ticket, so the daemon's own decides.
+    Document,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,6 +34,9 @@ const HTTP: [(&str, Methods); 13] = [
     ("/api/settings/general", Methods::Read),
     ("/api/providers/cli-status", Methods::Read),
 ];
+
+/// Pages published in a session. Its other pages, under two more segments, stay closed.
+const DOCUMENT: &str = "/api/html-preview-document/*";
 
 const EXCLUDED: [&str; 1] = ["/api/projects/*/skills-cli"];
 
@@ -83,6 +90,9 @@ pub(crate) fn route(method: &Method, path: &str, headers: &HeaderMap) -> Option<
     if EXCLUDED.iter().any(|p| covers(p, &path, false)) {
         return None;
     }
+    if covers(DOCUMENT, &path, true) {
+        return (*method == Method::GET).then_some(Kind::Document);
+    }
     let read = *method == Method::GET || *method == Method::HEAD;
     if read && path == ["health"] {
         return Some(Kind::Http);
@@ -135,6 +145,13 @@ pub(crate) fn split_query(query: Option<&str>) -> (Option<String>, Option<String
         }
     }
     (ticket, (!kept.is_empty()).then(|| kept.join("&")))
+}
+
+/// The query to send on for a document: its one ticket and nothing else.
+pub(crate) fn document_query(query: Option<&str>) -> Option<String> {
+    let mut tickets = query?.split('&').filter_map(|p| p.strip_prefix("ticket="));
+    let ticket = tickets.next().filter(|ticket| valid_ticket(ticket))?;
+    tickets.next().is_none().then(|| format!("ticket={ticket}"))
 }
 
 pub(crate) fn bearer(headers: &HeaderMap) -> Option<String> {

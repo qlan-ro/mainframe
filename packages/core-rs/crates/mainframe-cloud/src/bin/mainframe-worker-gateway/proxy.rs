@@ -28,9 +28,12 @@ const REQUEST_HEADERS: [HeaderName; 6] = [
     header::IF_MATCH,
 ];
 
-const RESPONSE_HEADERS: [HeaderName; 10] = [
+const RESPONSE_HEADERS: [HeaderName; 12] = [
     HeaderName::from_static("x-output-truncated"),
     header::ACCESS_CONTROL_EXPOSE_HEADERS,
+    // Without these an agent's page would run unconfined, or be refused by the frame.
+    header::CONTENT_SECURITY_POLICY,
+    HeaderName::from_static("cross-origin-resource-policy"),
     header::CONTENT_TYPE,
     header::CONTENT_LENGTH,
     header::CONTENT_DISPOSITION,
@@ -90,7 +93,10 @@ where
     Ok(sender.send_request(request).await?)
 }
 
-fn guarded(body: Incoming, guard: Guard) -> Body {
+fn guarded(body: Incoming, guard: Option<Guard>) -> Body {
+    let Some(guard) = guard else {
+        return Body::new(body);
+    };
     let revoked = Box::pin(guard.revoked());
     let frames = futures_util::stream::unfold(Some((body, revoked)), |state| async move {
         let (mut body, mut revoked) = state?;
@@ -114,7 +120,7 @@ pub(crate) async fn forward(
     request: Request,
     config: &Config,
     target: String,
-    guard: Guard,
+    guard: Option<Guard>,
 ) -> Response {
     let (parts, body) = request.into_parts();
     let Ok(mut upstream) = hyper::Request::builder()

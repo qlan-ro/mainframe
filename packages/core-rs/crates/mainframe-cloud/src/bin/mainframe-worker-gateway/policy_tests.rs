@@ -1,7 +1,7 @@
 use super::*;
 
 #[rustfmt::skip]
-const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 29] = [
+const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 34] = [
     ("event socket", "GET", "/", true, Some(Kind::Socket)),
     ("lsp socket", "GET", "/lsp/p1/rust", true, Some(Kind::Socket)),
     ("chat read", "GET", "/api/chats/c1/messages", false, Some(Kind::Http)),
@@ -25,6 +25,11 @@ const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 29] = [
     ("skills install", "POST", "/api/projects/p1/skills-cli/install", false, None),
     ("acp socket", "GET", "/acp/claude", true, Some(Kind::Socket)),
     ("acp without upgrade", "GET", "/acp/claude", false, None),
+    ("rendered page", "GET", "/api/html-preview-document/hp_1", false, Some(Kind::Document)),
+    ("rendered page head", "HEAD", "/api/html-preview-document/hp_1", false, None),
+    ("rendered page write", "POST", "/api/html-preview-document/hp_1", false, None),
+    ("artifact page", "GET", "/api/html-preview-document/artifact/page", false, None),
+    ("report host", "GET", "/api/html-preview-document/workspace/host", false, None),
     ("health", "GET", "/health", false, Some(Kind::Http)),
     ("health write", "POST", "/health", false, None),
     ("socket on http route", "GET", "/api/chats", true, None),
@@ -63,6 +68,21 @@ fn accepts_only_desktop_origins() {
         "http://localhost:80/x",
     ] {
         assert!(!safe_origin(origin), "{origin}");
+    }
+}
+
+#[test]
+fn a_document_request_carries_one_ticket_and_nothing_else() {
+    for (query, want) in [
+        (Some("ticket=a-B_1"), Some("ticket=a-B_1")),
+        (Some("x=1&ticket=a&token=b"), Some("ticket=a")),
+        (Some("ticket=a&ticket=b"), None),
+        (Some("ticket="), None),
+        (Some("ticket=a%20b"), None),
+        (Some("token=a"), None),
+        (None, None),
+    ] {
+        assert_eq!(document_query(query).as_deref(), want, "{query:?}");
     }
 }
 
