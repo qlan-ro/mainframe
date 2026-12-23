@@ -48,7 +48,7 @@ function historyLoadMs(dataDir: string, chatId: string): number {
         if (event.fields?.chat_id === chatId && event.fields.history_load_ms !== undefined)
           return event.fields.history_load_ms;
       } catch {
-        if (!line.includes('chat history loaded')) continue;
+        if (!line.includes('chat history load finished')) continue;
         const id = /chat_id=(?:"([^"]+)"|(\S+))/.exec(line);
         const duration = /history_load_ms=([\d.eE+-]+)/.exec(line);
         if ((id?.[1] ?? id?.[2]) === chatId && duration) return Number(duration[1]);
