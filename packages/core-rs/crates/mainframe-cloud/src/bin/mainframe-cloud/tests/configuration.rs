@@ -10,6 +10,7 @@ fn valid(directory: &TempDir) -> HashMap<&'static str, String> {
         (PUBLIC_URL, "https://cloud.example.com".into()),
         (ORIGINS, "tauri://localhost, http://tauri.localhost".into()),
         (CLIENT_ID, "Iv1.0123abcdef".into()),
+        (PROXIES, "10.0.1.0/24".into()),
     ])
 }
 
@@ -111,9 +112,23 @@ fn unsafe_paths_ports_and_placeholders_are_refused() {
 }
 
 #[test]
+fn a_secure_public_url_needs_a_trusted_proxy_even_on_loopback() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut values = valid(&directory);
+    values.remove(PROXIES);
+    let problems = parse(&values).unwrap_err();
+    assert_eq!(problems.len(), 1);
+    assert_eq!(problems[0].variable, PROXIES);
+    values.insert(PUBLIC_URL, "http://localhost:8080".into());
+    parse(&values).unwrap();
+}
+
+#[test]
 fn an_open_listener_needs_a_narrow_trusted_proxy() {
     let directory = tempfile::tempdir().unwrap();
     let mut values = valid(&directory);
+    values.remove(PROXIES);
+    values.insert(PUBLIC_URL, "http://localhost:8080".into());
     values.insert(BIND, "0.0.0.0".into());
     let problems = parse(&values).unwrap_err();
     assert_eq!(problems[0].variable, PROXIES);
@@ -122,6 +137,7 @@ fn an_open_listener_needs_a_narrow_trusted_proxy() {
     for value in [
         "0.0.0.0/0",
         "::/0",
+        "2001:db8::/28",
         "10.0.0.0/7",
         "10.0.1.0/33",
         "traefik",
