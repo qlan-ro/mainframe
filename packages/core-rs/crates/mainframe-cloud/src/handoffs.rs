@@ -188,32 +188,34 @@ pub(crate) fn create(
     get(tx, access, &id)
 }
 
-/// Ties an accepted offer to the first source worker that asks. A repeated poll writes nothing,
-/// because each write rechecks every live stream.
+/// Ties an accepted offer to the first source worker that asks. False while the recipient has not
+/// answered yet. A repeated poll writes nothing, because each write rechecks every live stream.
 pub(crate) fn bind(
     tx: &Transaction<'_>,
     access: &Access,
     id: &str,
     key: &str,
-) -> Result<(), ApiError> {
-    let bound: Option<String> = tx
+) -> Result<bool, ApiError> {
+    let (accepted, bound): (bool, Option<String>) = tx
         .query_row(
-            "SELECT public_key FROM handoff_offers
-             WHERE id=?1 AND project_id=?2 AND owner_id=?3 AND status='accepted'",
-            params![id, access.project.id, access.membership_id()],
-            |r| r.get(0),
+            "SELECT status='accepted',public_key FROM handoff_offers
+             WHERE id=?1 AND project_id=?2 AND owner_id=?3 AND (status='accepted'
+                OR (status='pending' AND expires_at>?4))",
+            params![id, access.project.id, access.membership_id(), now()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?
         .ok_or_else(missing)?;
     match bound {
-        Some(bound) if bound == key => Ok(()),
+        _ if !accepted => Ok(false),
+        Some(bound) if bound == key => Ok(true),
         Some(_) => Err(missing()),
         None => {
             tx.execute(
                 "UPDATE handoff_offers SET public_key=?2 WHERE id=?1",
                 [id, key],
             )?;
-            Ok(())
+            Ok(true)
         }
     }
 }

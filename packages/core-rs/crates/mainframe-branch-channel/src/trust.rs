@@ -22,6 +22,9 @@ pub struct Unverified {
     pub project_id: String,
     /// The shared session. A hand-off has none.
     pub source_id: Option<String>,
+    /// The offer in Cloud when a chat is handed over.
+    #[serde(default)]
+    pub handoff_id: Option<String>,
     /// This device already trusts the key, and the other person still has to compare.
     pub trusted: bool,
     pub code: String,
@@ -98,6 +101,7 @@ pub(crate) fn note(dir: &Path, grant: &Grant, side: Side, trusted: bool) -> Resu
         },
         project_id: binding.project_id.clone(),
         source_id: (binding.kind == Kind::Share).then(|| binding.source_id.clone()),
+        handoff_id: (binding.kind == Kind::Handoff).then(|| binding.resource_id.clone()),
         trusted,
         code: code(local, peer)?,
         first_seen_at: seen.map_or_else(Utc::now, |item| item.first_seen_at),
