@@ -1,4 +1,6 @@
 import type { CloudComment, CloudIssue, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
+import type { ProjectShares } from '../../branch-view/shares';
 import { memberNameByMembership } from '../../cloud-team/cloud-errors';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import type { SharedLibrary } from './shared-library';
@@ -13,6 +15,7 @@ export interface ActivityEntry {
   /** What the row opens. */
   opens:
     | { kind: 'session'; id: string }
+    | { kind: 'share'; share: CloudShare }
     | { kind: 'issue'; id: string }
     | { kind: 'artifact'; artifactId: string; version: number };
 }
@@ -23,6 +26,7 @@ export interface ActivitySources {
   issues?: readonly CloudIssue[];
   comments?: readonly CloudComment[];
   library?: SharedLibrary;
+  sharing?: Pick<ProjectShares, 'shares' | 'members'>;
 }
 
 const LIMIT = 20;
@@ -74,8 +78,23 @@ function artifactActivity({ artifacts, reviews }: SharedLibrary, name: (id: stri
   return [...published, ...reviewed];
 }
 
+/** What teammates let this person read. Their own shared sessions are among the ones they worked on. */
+function shareActivity({ shares, members }: NonNullable<ActivitySources['sharing']>, member?: string) {
+  return shares
+    .filter(({ ownerId }) => ownerId !== member)
+    .map((share): ActivityEntry => ({
+      id: `share:${share.id}`,
+      who: memberNameByMembership(members, share.ownerId),
+      did: 'shared',
+      what: share.title ?? 'a session',
+      at: Date.parse(share.createdAt),
+      opens: { kind: 'share', share },
+    }));
+}
+
 /** Who did what in a project, newest first. Cloud keeps no log, so this reads the dates on what it does keep. */
-export function projectActivity({ sessions, project, issues = [], comments = [], library }: ActivitySources) {
+export function projectActivity(sources: ActivitySources) {
+  const { sessions, project, issues = [], comments = [], library, sharing } = sources;
   const name = (id: string) =>
     id === project?.membershipId ? 'You' : memberNameByMembership(library?.members ?? [], id);
   const latest = [...sessions].sort((a, b) => b.custom.updatedAt - a.custom.updatedAt).slice(0, OWN_SESSIONS);
@@ -85,5 +104,6 @@ export function projectActivity({ sessions, project, issues = [], comments = [],
     return { id: `session:${item.id}`, who: 'You', did: 'worked on', what, at: item.custom.updatedAt, opens };
   });
   const shared = library ? [...issueActivity(issues, comments, name), ...artifactActivity(library, name)] : [];
-  return [...worked, ...shared].sort((a, b) => b.at - a.at).slice(0, LIMIT);
+  const followable = sharing ? shareActivity(sharing, project?.membershipId) : [];
+  return [...worked, ...shared, ...followable].sort((a, b) => b.at - a.at).slice(0, LIMIT);
 }

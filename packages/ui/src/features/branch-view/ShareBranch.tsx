@@ -6,7 +6,7 @@ import { useSharedWork } from '../cloud/workspace';
 import { useWaitingDevices } from '../device-trust';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { ShareDialog, type ShareOutcome } from '../shared-sessions';
-import { useChatShareStatus } from './chat-status';
+import { useChatShareStatus, useListedTitle } from './chat-status';
 import { closeShareDialog, useShareRequest, type ShareRequest } from './navigation';
 import { shareControls } from './publish';
 import { refreshShares, shareOfChat, useProjectShares } from './shares';
@@ -25,13 +25,15 @@ function RequestedShare({ request }: { request: ShareRequest }) {
   const title = useChatTitle(chatId ?? '');
   const sharing = useChatShareStatus(scope.localId, chatId);
   const share = chatId === undefined ? request.share : shareOfChat(shares, scope, chatId, sharing.status);
+  const listed = useListedTitle(scope.localId, share ? undefined : chatId);
   const devices = useWaitingDevices(port, scope.project, share?.sourceId);
   return (
     <ShareDialog
       controls={controls}
       chatId={chatId}
       share={share ?? null}
-      title={title}
+      title={title ?? share?.title}
+      listed={share ? (share.title ?? null) : listed}
       projectName={scope.projectName}
       membershipId={scope.member}
       members={members}

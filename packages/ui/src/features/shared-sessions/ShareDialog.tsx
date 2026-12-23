@@ -20,6 +20,8 @@ import { useShareForm, type ShareBusy, type ShareFormInput } from './use-share-f
 export interface ShareDialogProps extends ShareFormInput {
   /** The session's title, when this device knows it. */
   title?: string;
+  /** What viewers see it called in their lists: null while it only has a placeholder, undefined until known. */
+  listed?: string | null;
   projectName: string;
   membershipId: string;
   members: readonly CloudMember[];
@@ -49,6 +51,16 @@ function VisibilityNotice() {
 }
 
 type FormProps = ShareDialogProps & { busy: ShareBusy; setBusy: (busy: ShareBusy) => void };
+
+function TitleNote({ listed }: Pick<ShareDialogProps, 'listed'>) {
+  return (
+    <p className="text-meta text-muted-foreground" data-testid="share-title-note">
+      {listed === null
+        ? 'This session has no title of its own yet, so viewers see “Shared session” in their lists. Rename it to give it one. Words from your messages are never used.'
+        : 'Only viewers see the session’s title in their lists. Mainframe Cloud keeps the title until you stop sharing, but never the conversation.'}
+    </p>
+  );
+}
 
 const READERS = {
   label: 'Who can read this session',
@@ -112,6 +124,7 @@ function ShareForm({ busy, setBusy, ...props }: FormProps) {
           onModeChange={form.setMode}
           onToggle={form.toggle}
         />
+        <TitleNote listed={props.listed} />
         {form.error && (
           <Alert variant="fail" data-testid="share-error">
             <AlertDescription>{form.error}</AlertDescription>

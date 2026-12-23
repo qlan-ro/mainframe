@@ -11,7 +11,7 @@ vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p-local', name: 'Garden' }] }),
 }));
 
-const share = makeShare();
+const share = makeShare({ title: 'Pricing copy' });
 
 function open(options: { onOpenFork?: () => void; fork?: () => Promise<void> } = {}) {
   let send!: (event: SharedStreamEvent) => void;
@@ -32,6 +32,16 @@ function open(options: { onOpenFork?: () => void; fork?: () => Promise<void> } =
   );
   return { fork, send: (event: SharedStreamEvent) => act(() => send(event)) };
 }
+
+it('goes by the listed title until the conversation opens, and drops it when access ends', () => {
+  const { send } = open();
+  const named = (name: string) => screen.getByRole('button', { name: `Switch conversation, now in Garden / ${name}` });
+  expect(named('Pricing copy')).toBeVisible();
+  send(makeFrame({ title: 'Pricing copy, final' }));
+  expect(named('Pricing copy, final')).toBeVisible();
+  send('ended');
+  expect(named('Shared session')).toBeVisible();
+});
 
 it('shows the live conversation without anything that acts on this machine', async () => {
   const user = userEvent.setup();

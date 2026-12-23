@@ -7,7 +7,7 @@ import { useFollowedShare } from '../../branch-view/navigation';
 import { useCloudAccount } from '../../cloud/account';
 import { bindLocalProject } from '../../cloud/workspace';
 import { ownerProject, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
-import { mine, published, renderHome, share, update } from '../../my-work/__tests__/home-overview-harness';
+import { mine, published, renderHome, share, shares, update } from '../../my-work/__tests__/home-overview-harness';
 
 const from = { membershipId: 'mem-olivia', name: 'Olivia' };
 const notice = (over: Partial<CloudNotice> = {}): CloudNotice => ({
@@ -40,7 +40,7 @@ it('keeps news across refreshes and a reopened window until it is dismissed, and
   await waitFor(() => expect(cloud).toHaveBeenCalled());
   expect(cloud).toHaveBeenLastCalledWith({ revision: undefined, since: 4 });
   expect(await needs().findByText('Olivia shared it with you')).toBeVisible();
-  await user.click(needs().getByRole('button', { name: 'Dismiss Shared session' }));
+  await user.click(needs().getByRole('button', { name: 'Dismiss Pricing copy' }));
   expect(needs().queryByText('Olivia shared it with you')).toBeNull();
   expect(needs().getByText('Finalize launch brief')).toBeVisible();
 });
@@ -74,10 +74,8 @@ it('opens the shared session and treats it as read', async () => {
   renderHome();
   await share({ notices: [notice()], noticesCursor: 4 });
   bindLocalProject(account(), ownerProject, 'desk');
-  const live = { id: 'share-1', title: 'Pricing copy' };
-  account().transport = async () => ({ status: 200, body: { data: [live] } });
-  await user.click(await needs().findByText('Shared session'));
-  await waitFor(() => expect(useFollowedShare.getState().followed).toEqual({ localId: 'desk', share: live }));
+  await user.click(await needs().findByText('Pricing copy'));
+  await waitFor(() => expect(useFollowedShare.getState().followed).toEqual({ localId: 'desk', share: shares[0] }));
   expect(screen.queryByText('Olivia shared it with you')).toBeNull();
 });
 
@@ -87,8 +85,9 @@ it('says so when the session is no longer shared', async () => {
   renderHome();
   await share({ notices: [notice()], noticesCursor: 4 });
   bindLocalProject(account(), ownerProject, 'desk');
-  account().transport = async () => ({ status: 200, body: { data: [] } });
-  await user.click(await needs().findByText('Shared session'));
+  const row = await needs().findByText('Pricing copy');
+  shares.length = 0;
+  await user.click(row);
   await waitFor(() => expect(told).toHaveBeenCalledWith('Olivia stopped sharing this session'));
   expect(screen.queryByText('Olivia shared it with you')).toBeNull();
 });

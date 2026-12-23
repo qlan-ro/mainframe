@@ -1,6 +1,7 @@
 import { CloudError, cloudRequester } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudShare, CloudShareAudience } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { chatShare } from '@/lib/api/chat-share';
 import { ApiRequestError, apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { holdsSeat } from '../cloud/workspace';
@@ -37,11 +38,11 @@ function guard({ account, member }: ShareScope) {
 
 function creator(scope: ShareScope) {
   const worker = getActiveDaemon().id;
-  return (audience: CloudShareAudience, requestId: string): Promise<CloudShare> => {
+  return (audience: CloudShareAudience, requestId: string, title?: string): Promise<CloudShare> => {
     const source = liveWorkspace(worker);
     if (isWorkspace(worker) && source?.projectId !== scope.project)
       throw new Error('This workspace belongs to a different project.');
-    const input = { ...audience, sourceId: 'branch_' + requestId, requestId };
+    const input = { ...audience, sourceId: 'branch_' + requestId, requestId, title };
     return source
       ? createCloudWorkersApi(scope.account.transport, scope.project).createShare(source.id, input)
       : sharesApi(scope).create(input);
@@ -72,8 +73,8 @@ export function shareControls(scope: ShareScope, port: number): ShareControls {
       check();
       const url = `${apiBase(port)}/api/projects/${encodeURIComponent(localId)}/branch-sources/${encodeURIComponent(chatId)}`;
       // Refuses a session that can't be shared before Cloud hears of it.
-      await request<Frame>('GET', url);
-      const share = await create(audience, requestId);
+      const { title } = await chatShare.title(port, localId, chatId);
+      const share = await create(audience, requestId, title ?? undefined);
       published.set(chatId, share.id);
       try {
         check();
