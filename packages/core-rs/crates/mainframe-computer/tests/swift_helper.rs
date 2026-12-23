@@ -190,11 +190,9 @@ async fn an_act_shows_what_it_changed_and_the_next_one_builds_on_it() {
     let view = soon(first).await.unwrap().view.unwrap();
     assert_eq!(view.since, Some(look));
     assert!(view.image.is_none());
-    let new = view
-        .elements
-        .iter()
-        .map(|e| (e.id.as_str(), e.after.as_deref()));
-    assert_eq!(new.collect::<Vec<_>>(), [("e5", Some("e4"))]);
+    assert_eq!(view.elements.len(), 1);
+    let new = &view.elements[0];
+    assert_eq!((&*new.id, new.after.as_deref()), ("e5", Some("e4")));
 
     let look = &view.observation_id;
     let second = rig.computer.act(CHAT, look, press(&["e1"]), true, &never);
