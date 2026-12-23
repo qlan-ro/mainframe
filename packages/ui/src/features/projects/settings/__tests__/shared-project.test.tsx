@@ -193,8 +193,9 @@ it('keeps an unsaved bot edit and an unsent note through an outage', async () =>
     cloud.offline = offline;
     await act(refreshCloud);
   };
-  for (const name of ['Designer', 'Iris']) {
-    await userEvent.click(await screen.findByRole('button', { name: `Edit ${name}` }));
+  for (const id of ['shared', 'iris']) {
+    await openMenu(id);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit…' }));
     const instructions = await screen.findByLabelText('Instructions');
     await userEvent.type(instructions, ' Use blue.');
     await lose(true);
