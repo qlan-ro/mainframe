@@ -2,7 +2,8 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { refreshOffers } from '../offers';
-import { fakeCloud, offerOf } from './hand-off-fixtures';
+import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
+import { devicePeer, fakeCloud, FINGERPRINT, offerOf, reviewOf, untrusted, type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 
 const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn(), success: vi.fn() }));
@@ -42,11 +43,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it('lets the owner keep working while an offer waits, and take it back', async () => {
-  const cloud = fakeCloud([offerOf()]);
+it.each(['pending', 'accepted'] as const)('lets the owner keep working and take back a %s offer', async (status) => {
+  const cloud = fakeCloud([offerOf({ status })]);
   await signIn(cloud);
   show(<MoveAwareComposer variant="main" readOnly={false} />);
-  expect(await screen.findByText('Waiting for Olivia to take over. You can keep working until then.')).toBeVisible();
+  expect(await screen.findByTestId('offer-banner')).toBeVisible();
   expect(composer()).toBeVisible();
   press('Take back');
   await waitFor(() => expect(screen.queryByTestId('offer-banner')).toBeNull());
@@ -55,6 +56,7 @@ it('lets the owner keep working while an offer waits, and take it back', async (
 });
 
 it.each([
+  ['pending', 'Waiting for Olivia to take over. You can keep working until then.'],
   ['accepted', 'Olivia accepted. The chat moves while both workers are online.'],
   ['declined', 'Olivia declined. The chat is still yours.'],
   ['expired', 'Olivia didn’t answer within a week. The chat is still yours.'],
@@ -63,7 +65,22 @@ it.each([
   show(<MoveAwareComposer variant="main" readOnly={false} />);
   expect(await screen.findByText(text)).toBeVisible();
   expect(composer()).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Take back' })).toBeNull();
+});
+
+it('asks the sender to check the recipient’s device while an accepted chat waits', async () => {
+  const peer = { ...devicePeer, role: 'viewer', projectId: 'cloud-north', trusted: false, code: '12345'.repeat(12) };
+  const waiting = [
+    { ...peer, sourceId: null, firstSeenAt: '2026-12-23T09:00:00.000Z' },
+    { ...peer, publicKey: 'reader', sourceId: 'another-chat', firstSeenAt: '2026-12-23T09:00:00.000Z' },
+  ];
+  await signIn(fakeCloud([offerOf({ status: 'accepted' })]), { 'GET /api/relay/unverified': waiting });
+  show(
+    <DaemonPortProvider port={31999}>
+      <MoveAwareComposer variant="main" readOnly={false} />
+    </DaemonPortProvider>,
+  );
+  expect(await screen.findByText(/new device can’t receive the session you handed over/)).toBeVisible();
+  expect(screen.getAllByRole('button', { name: 'Check device…' })).toHaveLength(1);
 });
 
 it('keeps a dismissed answer away', async () => {
@@ -131,8 +148,61 @@ it('shows the files that arrived before the chat becomes the recipient’s', asy
   expect(worker.calls.some((call) => call.key.endsWith('/activate'))).toBe(false);
   press('Take over');
   await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(cloud.state.offers[0]!.status).toBe('completed');
   expect(fake.opened).toHaveBeenCalledWith('local', 'dest-chat');
 });
+
+async function copyTo(cloud: ReturnType<typeof fakeCloud>, routes: Routes) {
+  const north = [{ id: 'p1', name: 'North', path: '~/projects/north' }];
+  const worker = await signIn(cloud, { 'GET /api/projects': north, ...routes });
+  show(<TakeOverDialog offer={inbound()} close={vi.fn()} />);
+  await chooseThisMac();
+  press('Accept and copy');
+  return worker;
+}
+const receipt = { projectId: 'p1', moveId: 'move-1', fingerprint: FINGERPRINT };
+const checkout = { ...reviewOf(), path: '~/projects/north/.worktrees/checkout' };
+
+it('drops the copy and activates nothing when the sender takes the chat back during the review', async () => {
+  const cloud = fakeCloud([inbound()]);
+  const worker = await copyTo(cloud, {
+    'POST /api/projects/continuations/take-over': receipt,
+    'POST /api/projects/p1/continuations/review': checkout,
+    'POST /api/projects/p1/continuations/discard': true,
+  });
+  await screen.findByTestId('take-over-review');
+  cloud.state.offers = [inbound({ status: 'withdrawn' })];
+  press('Take over');
+  expect(await screen.findByText('Olivia took this chat back.')).toBeVisible();
+  expect(screen.queryByTestId('take-over-review')).toBeNull();
+  await waitFor(() => expect(worker.calls.some((call) => call.key.endsWith('/discard'))).toBe(true));
+  expect(worker.calls.some((call) => call.key.endsWith('/activate'))).toBe(false);
+});
+
+it('compares a code before it takes a chat from an unknown device, then copies it', async () => {
+  let trusted = false;
+  const worker = await copyTo(fakeCloud([inbound()]), {
+    'POST /api/projects/continuations/take-over': () => (trusted ? receipt : untrusted('unverified')()),
+    'POST /api/projects/p1/continuations/review': checkout,
+    'POST /api/relay/trust': () => ((trusted = true), null),
+  });
+  await screen.findByTestId('take-over-unverified');
+  press('Check device…');
+  press('Trust this device');
+  expect(await screen.findByTestId('take-over-review')).toBeVisible();
+  expect(worker.calls.find((call) => call.key.endsWith('/relay/trust'))!.body).toEqual(devicePeer);
+});
+
+it('shows the code while the sender has yet to trust this device, and copies once they do', async () => {
+  let known = false;
+  await copyTo(fakeCloud([inbound()]), {
+    'POST /api/projects/continuations/take-over': () => (known ? receipt : untrusted('waiting-for-owner')()),
+    'POST /api/projects/p1/continuations/review': checkout,
+  });
+  expect(await screen.findByTestId('take-over-waiting-for-owner')).toHaveTextContent('12345');
+  known = true;
+  expect(await screen.findByTestId('take-over-review', {}, { timeout: 7000 })).toBeVisible();
+}, 10_000);
 
 it('tells the recipient when the sender took the chat back', async () => {
   const cloud = fakeCloud([inbound()]);

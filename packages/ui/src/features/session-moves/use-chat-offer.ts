@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import type { Account } from '../cloud/account';
 import { useSharedWork } from '../cloud/workspace';
@@ -9,6 +10,7 @@ export interface ChatOffer {
   offer: CloudHandoffOffer;
   /** The member it was offered to. */
   to: string;
+  recipient?: CloudMember;
   account: Account;
 }
 
@@ -34,5 +36,6 @@ export function useChatOffer(chatId: string | undefined, localId: string | undef
   }, [chatId, asks]);
   const offer = source && source.chatId === chatId ? own.find((o) => o.sourceId === source.id) : undefined;
   if (!offer || !account) return undefined;
-  return { offer, to: memberName(entry?.members, offer.recipientId), account };
+  const recipient = entry?.members.find((member) => member.membershipId === offer.recipientId);
+  return { offer, to: memberName(entry?.members, offer.recipientId), recipient, account };
 }

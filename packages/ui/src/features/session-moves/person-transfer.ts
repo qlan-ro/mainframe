@@ -6,24 +6,28 @@
  * Source worker
  *   POST /api/chats/{chat}/move/source        -> { sourceId }   stable per chat, opaque to Cloud
  *   POST /api/chats/{chat}/move/offer-review  -> MoveReview     compared with the Git remote
- *   When the recipient's worker finishes, the source commits a MoveLink whose
- *   workerId is `member:<recipient membership id>`, and marks the offer completed.
+ *   Once the recipient completes the offer in Cloud, the source commits a MoveLink
+ *   whose workerId is `member:<recipient membership id>`.
  * Destination worker
  *   POST /api/projects/continuations/take-over
  *     { offer, projectId | null, adapterId } -> { projectId, moveId, fingerprint }
  *     Runs after Cloud accepted the offer. `null` clones the project first.
  *     Repeating it for one offer returns the same receipt. It starts no turn.
+ *     409 with a relay refusal { reason, code, peer } while a device isn't trusted.
  *   The existing continuations/review, activate and discard then apply.
  * Cloud
  *   GET /v1/projects/{project}/handoffs/{offer}/source -> { online }
  */
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { cloudRequester } from '@qlan-ro/mainframe-client-core/api/cloud';
-import type { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import { relayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
+import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type { MoveLink, MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
+import { RelayRefused } from '../cloud/relay-device';
 
 const MEMBER = 'member:';
 /** The member a committed move went to, or undefined when it stayed with its owner. */
@@ -66,7 +70,26 @@ export interface TakeOverInput {
 }
 export type TakeOverReceipt = Pick<MoveLink, 'projectId' | 'moveId' | 'fingerprint'>;
 
-export function createTakeOverApi(http: Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request'>) {
+/** Turns a device refusal into the error that carries it, which the shared client would drop. */
+const readingRefusals =
+  (send: (...request: Parameters<ClientFetch>) => Promise<Response>): ClientFetch =>
+  async (...request) => {
+    const response = await send(...request);
+    if (response.status !== 409) return response;
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    const refusal = relayRefusal(body);
+    if (refusal) throw new RelayRefused(refusal);
+    return response;
+  };
+
+export function createTakeOverApi(
+  target: Parameters<typeof createHttpClient>[0],
+  send: (...request: Parameters<ClientFetch>) => Promise<Response>,
+) {
+  const http = createHttpClient(target, readingRefusals(send));
   const url = `${http.apiBase()}/api/projects/continuations/take-over`;
   return (input: TakeOverInput) => http.request<TakeOverReceipt>('POST', url, input);
 }

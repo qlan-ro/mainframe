@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { boundProject, useSharedWork } from '../cloud/workspace';
 import { useActiveWorkerId } from '../projects/placement/worker-client';
 import type { MoveDestination } from './destinations';
+import { DeviceStep } from './DeviceStep';
 import { sourceOfflineText, useSourceOnline } from './IncomingOffers';
 import { isOpenOffer, memberName, useOffersStore } from './offers';
 import { ProblemAlert } from './ProblemAlert';
@@ -171,8 +172,8 @@ export function TakeOverDialog({ offer: opened, close }: { offer: CloudHandoffOf
   const facts = useOfferFacts(opened);
   const { offer, from } = facts;
   const takeOver = useTakeOver(offer, facts.account, close);
-  const { arrived } = takeOver;
-  const ended = !isOpenOffer(offer) && !arrived;
+  const { arrived, device } = takeOver;
+  const ended = !isOpenOffer(offer) && !(arrived && offer.status === 'completed');
   return (
     <Dialog open onOpenChange={(open) => !open && !takeOver.busy && close()}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-4 wrap-anywhere" data-testid="take-over-dialog">
@@ -192,8 +193,9 @@ export function TakeOverDialog({ offer: opened, close }: { offer: CloudHandoffOf
             </Button>
           </DialogFooter>
         )}
-        {!ended && !arrived && <Choose facts={facts} takeOver={takeOver} close={close} />}
-        {arrived && <ReviewArrived arrived={arrived} from={from} takeOver={takeOver} close={close} />}
+        {!ended && !arrived && device && <DeviceStep {...device} from={from} close={close} />}
+        {!ended && !arrived && !device && <Choose facts={facts} takeOver={takeOver} close={close} />}
+        {arrived && !ended && <ReviewArrived arrived={arrived} from={from} takeOver={takeOver} close={close} />}
       </DialogContent>
     </Dialog>
   );

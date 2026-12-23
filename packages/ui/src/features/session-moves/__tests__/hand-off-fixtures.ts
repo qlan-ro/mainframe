@@ -2,6 +2,7 @@
 import type { CloudMember, CloudRequest } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudApi } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { Account } from '../../cloud/account';
 import type { MoveSource } from '../rows';
@@ -82,7 +83,7 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
   const calls: CloudRequest[] = [];
   const state = { offers, online };
   const project = { ...cloudProject, membershipId };
-  const decided = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn' } as const;
+  const decided = { accept: 'accepted', decline: 'declined', withdraw: 'withdrawn', complete: 'completed' } as const;
   function answer({ path, method, body }: CloudRequest): unknown {
     if (path.endsWith('/members')) return members;
     if (path.endsWith('/source')) return { online: state.online };
@@ -93,7 +94,7 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
       state.offers = [offer, ...state.offers];
       return offer;
     }
-    const [, id, action] = /handoffs\/([^/]+)\/(accept|decline|withdraw)$/.exec(path) ?? [];
+    const [, id, action] = /handoffs\/([^/]+)\/(accept|decline|withdraw|complete)$/.exec(path) ?? [];
     if (!id) return [];
     state.offers = state.offers.map((offer) =>
       offer.id === id ? { ...offer, status: decided[action as keyof typeof decided], decidedAt: 'now' } : offer,
@@ -102,6 +103,8 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
   }
   const transport: Account['transport'] = async (request) => {
     calls.push(request);
+    const settled = state.offers.find((o) => request.path.endsWith(`/${o.id}/complete`) && o.status === 'withdrawn');
+    if (settled) return { status: 409, body: { error: { code: 'handoff_decided', message: 'It was withdrawn.' } } };
     return { status: 200, body: { data: answer(request) } };
   };
   const me = members.find((m) => m.membershipId === membershipId)!;
@@ -145,6 +148,11 @@ export const workerRoutes = (review: MoveReview = reviewOf()): Routes => ({
   },
 });
 
+/** A worker's answer while one of the two people hasn't trusted the other's device. */
+export const untrusted = (reason: RelayRefusal['reason']) => () =>
+  Response.json({ reason, code: '12345'.repeat(12), peer: devicePeer }, { status: 409 });
+export const devicePeer = { userId: 'user-m-olivia', membershipId: 'm-olivia', publicKey: 'olivia-key' };
+
 export class Refusal {
   constructor(
     readonly status: number,
@@ -162,6 +170,7 @@ export function workerFetch(routes: Routes) {
     if (!(key in routes)) return Response.json({ success: false, error: `No route ${key}` }, { status: 404 });
     const route = routes[key];
     const data: unknown = typeof route === 'function' ? (route as (b: unknown) => unknown)(body) : route;
+    if (data instanceof Response) return data;
     if (data instanceof Refusal)
       return Response.json({ success: false, error: data.error, code: data.code }, { status: data.status });
     return Response.json({ success: true, data });

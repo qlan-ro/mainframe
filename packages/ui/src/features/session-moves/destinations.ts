@@ -4,6 +4,7 @@
  * access ticket released when done. Nothing here pairs, signs in or falls back.
  */
 import { createCloudWorkersApi, type CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
+import { createRelayDevice, type RelayDevice } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
@@ -32,6 +33,8 @@ export interface DestinationClient {
   target: DaemonTarget;
   clone: ReturnType<typeof createCloneApi>;
   takeOver: ReturnType<typeof createTakeOverApi>;
+  /** Trusts another person's device on this worker. */
+  trust: RelayDevice['trust'];
   moves: DestinationPort & Pick<ReturnType<typeof createSessionMovesApi>, 'reviewCheckout'>;
   projects(): Promise<Project[]>;
   adapters(): Promise<AdapterInfo[]>;
@@ -43,8 +46,8 @@ const PROBE_MS = 10_000;
 const LEGACY =
   'This move was saved before Mainframe could tell which worker holds it. Mainframe can’t open it from this link.';
 
-function fetcher(label: string, timeout = TIMEOUT_MS): ClientFetch {
-  return async (url, init) => {
+function fetcher(label: string, timeout = TIMEOUT_MS) {
+  return async (...[url, init]: Parameters<ClientFetch>): Promise<Response> => {
     try {
       return await fetch(url, {
         ...(init as RequestInit),
@@ -84,10 +87,9 @@ async function personalTarget(dest: MoveDestination) {
 
 export async function connectDestination(dest: MoveDestination): Promise<DestinationClient> {
   const { target, close } = isWorkspace(dest.id) ? await workspaceTarget(dest) : await personalTarget(dest);
-  const http = createHttpClient(
-    { getBaseUrl: () => target.baseUrl, getToken: () => target.token },
-    fetcher(dest.label),
-  );
+  const access = { getBaseUrl: () => target.baseUrl, getToken: () => target.token };
+  const send = fetcher(dest.label);
+  const http = createHttpClient(access, send);
   const base = http.apiBase();
   const moves = createSessionMovesApi(http, 0);
   return {
@@ -96,7 +98,9 @@ export async function connectDestination(dest: MoveDestination): Promise<Destina
     label: dest.label,
     target,
     clone: createCloneApi(http),
-    takeOver: createTakeOverApi(http),
+    takeOver: createTakeOverApi(access, send),
+    trust: createRelayDevice((path, body) => http.request(body ? 'POST' : 'GET', `${base}/api/relay/${path}`, body))
+      .trust,
     moves,
     projects: () => http.request<Project[]>('GET', `${base}/api/projects`),
     adapters: () => http.request<AdapterInfo[]>('GET', `${base}/api/adapters`),

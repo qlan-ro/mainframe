@@ -2,8 +2,11 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { mfToast } from '@/lib/toast';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { MemberDevices, useWaitingDevices } from '../device-trust';
+import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { openHandOff } from './hand-off-request';
-import { handoffsApi, refreshOffers } from './offers';
+import { handoffsApi, isOpenOffer, refreshOffers } from './offers';
 import type { ChatOffer } from './use-chat-offer';
 
 const KEY = 'mf:hand-offs-seen';
@@ -65,6 +68,17 @@ function TakeBack({ offer, account }: ChatOffer) {
   );
 }
 
+/** The recipient's new device can't receive the chat until the owner compares a code with them. */
+function RecipientDevices({ member, projectId }: { member: CloudMember; projectId: string }) {
+  const { waiting, trust } = useWaitingDevices(useKnownDaemonPort(), projectId);
+  const handOffs = waiting.filter((peer) => peer.sourceId === null);
+  return (
+    <div className="flex flex-col gap-2 pb-2 empty:hidden">
+      <MemberDevices member={member} devices={{ waiting: handOffs, trust }} />
+    </div>
+  );
+}
+
 export function OfferBanner({ sent, chatId, localId }: { sent: ChatOffer; chatId: string; localId: string }) {
   const { offer } = sent;
   const { dismissed, dismiss } = useDismissed(offer.id);
@@ -72,29 +86,34 @@ export function OfferBanner({ sent, chatId, localId }: { sent: ChatOffer; chatId
   if (!text || dismissed) return null;
   const answered = offer.status === 'declined' || offer.status === 'expired';
   return (
-    <div
-      role="status"
-      data-testid="offer-banner"
-      data-status={offer.status}
-      className="flex min-w-0 items-center gap-2 px-1.5 pb-2 text-xs text-muted-foreground"
-    >
-      <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
-      {offer.status === 'pending' && <TakeBack {...sent} />}
-      {answered && (
-        <>
-          <Button size="xs" variant="ghost" onClick={dismiss} data-testid="offer-dismiss">
-            Dismiss
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => openHandOff({ chatId, localId, title: offer.title })}
-            data-testid="offer-hand-off-again"
-          >
-            Hand off…
-          </Button>
-        </>
+    <>
+      {offer.status === 'accepted' && sent.recipient && (
+        <RecipientDevices member={sent.recipient} projectId={offer.projectId} />
       )}
-    </div>
+      <div
+        role="status"
+        data-testid="offer-banner"
+        data-status={offer.status}
+        className="flex min-w-0 items-center gap-2 px-1.5 pb-2 text-xs text-muted-foreground"
+      >
+        <span className="min-w-0 flex-1 wrap-anywhere">{text}</span>
+        {isOpenOffer(offer) && <TakeBack {...sent} />}
+        {answered && (
+          <>
+            <Button size="xs" variant="ghost" onClick={dismiss} data-testid="offer-dismiss">
+              Dismiss
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => openHandOff({ chatId, localId, title: offer.title })}
+              data-testid="offer-hand-off-again"
+            >
+              Hand off…
+            </Button>
+          </>
+        )}
+      </div>
+    </>
   );
 }
