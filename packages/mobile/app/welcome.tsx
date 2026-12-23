@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, View } from 'react-native';
 import { router } from 'expo-router';
 import { Uniwind } from 'uniwind';
-import { setAuthToken, setDaemonUrl, setDeviceId } from '../lib/auth';
+import { setAuthToken, setDaemonUrl } from '../lib/auth';
 import { cloudOrigin } from '../lib/cloud/account';
 import { daemonClient } from '../lib/daemon-client';
 import { checkWorker, pairWorker } from '../lib/pairing';
@@ -66,9 +66,8 @@ export default function WelcomeScreen() {
 
     try {
       const daemonUrl = url.trim().replace(/\/+$/, '');
-      const { token, deviceId: deviceIdVal } = await pairWorker(daemonUrl, trimmedCode);
+      const { token } = await pairWorker(daemonUrl, trimmedCode);
       await setAuthToken(token);
-      if (deviceIdVal) await setDeviceId(deviceIdVal);
       await daemonClient.connect();
       router.replace('/(tabs)/sessions');
     } catch (err) {

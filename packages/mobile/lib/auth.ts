@@ -4,21 +4,11 @@ import { createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
 import { useServersStore } from '../store/servers';
 import { getToken, setToken, clearToken } from './token-store';
 
-const DEVICE_ID_KEY = 'device_id';
 const LEGACY_TOKEN_KEY = 'daemon_auth_token';
 const LEGACY_URL_KEY = 'daemon_url';
 
 // ── Per-server tokens (re-exported for existing consumers) ─────────────────────
 export { getToken, setToken, clearToken };
-
-// ── Global device id (device-scoped, shared across servers) ───────────────────
-export function getDeviceId(): Promise<string | null> {
-  return SecureStore.getItemAsync(DEVICE_ID_KEY);
-}
-
-export function setDeviceId(id: string): Promise<void> {
-  return SecureStore.setItemAsync(DEVICE_ID_KEY, id);
-}
 
 // ── URL helpers ───────────────────────────────────────────────────────────────
 function hostLabel(url: string): string {

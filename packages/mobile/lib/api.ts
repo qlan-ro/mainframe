@@ -95,9 +95,6 @@ export const getAgents = (adapterId: string, projectPath: string) =>
 
 export const getAuthStatus = () => withDaemon((http) => createDeviceAuthApi(http).getAuthStatus());
 
-export const registerPushToken = (deviceId: string, pushToken: string) =>
-  withDaemon((http) => createDeviceAuthApi(http).registerPushToken(deviceId, pushToken));
-
 export const getLaunchStatus = (projectId: string) =>
   withDaemon((http) => createLaunchApi(http).fetchLaunchStatuses(0, projectId));
 
