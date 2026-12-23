@@ -53,9 +53,9 @@ export function seedAdapters(list: AdapterInfo[]): void {
  *  model list only. The boot snapshot reads `installed:false` whenever the probe outruns the
  *  daemon's 2s list cap, and this event is the only correction before a reconnect.
  *
- *  `capabilities`/`forkUnavailableReason` (todo #368) follow the same rule: a version-gated
- *  capability can flip after the seed's refresh loses that race, so both apply outside the
- *  models-revision guard too. Absent (older daemon, or no change this fire) leaves the
+ *  `executableSource`, `capabilities` and `forkUnavailableReason` (todo #368) follow the same
+ *  rule: a saved path or a version-gated capability can flip them with no catalog change, so
+ *  they apply outside the models-revision guard too. Absent (older daemon, or no change this fire) leaves the
  *  adapter's current values alone. */
 export function applyAdapterModels(
   adapterId: string,
@@ -64,6 +64,7 @@ export function applyAdapterModels(
   installed?: boolean,
   capabilities?: AdapterInfo['capabilities'],
   forkUnavailableReason?: string,
+  executableSource?: AdapterInfo['executableSource'],
 ): void {
   useAdaptersStore.setState((s) => {
     const cur = s.byId[adapterId];
@@ -76,6 +77,7 @@ export function applyAdapterModels(
         installed,
         capabilities,
         forkUnavailableReason,
+        executableSource,
       });
       return next === cur ? s : { byId: { ...s.byId, [adapterId]: next } };
     }
@@ -95,6 +97,7 @@ export function applyAdapterModels(
       catalogSource: 'probed',
       capabilities: capabilities ?? { planMode: false, autoMode: false },
       forkUnavailableReason,
+      executableSource,
     };
     return { byId: { ...s.byId, [adapterId]: partial } };
   });
@@ -126,6 +129,7 @@ export function installAdapterModelsSubscriber(): () => void {
       event.installed,
       event.capabilities,
       event.forkUnavailableReason,
+      event.executableSource,
     );
   });
 }

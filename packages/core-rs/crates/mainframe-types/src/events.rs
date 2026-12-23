@@ -177,6 +177,9 @@ pub enum DaemonEvent {
         /// Mirrors `AdapterInfo.fork_unavailable_reason`, sent like `capabilities`.
         #[serde(skip_serializing_if = "Option::is_none")]
         fork_unavailable_reason: Option<String>,
+        /// Mirrors `AdapterInfo.executable_source`, sent like `installed`.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        executable_source: Option<crate::settings::ResolvedExecutableSource>,
     },
     #[serde(rename = "provider.quota.updated")]
     ProviderQuotaUpdated {

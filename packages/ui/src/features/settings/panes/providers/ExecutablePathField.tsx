@@ -44,6 +44,7 @@ export function ExecutablePathField({ adapterId, label, saved, error, onCommit }
         placeholder={label.toLowerCase()}
         className="h-8"
       />
+      <p className="text-xs text-muted-foreground">Leave it empty to use the one on PATH.</p>
       <SaveError message={error} />
     </div>
   );

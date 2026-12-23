@@ -2,6 +2,7 @@ use crate::{
     chat_test_support::{LiveStub, StubAdapter},
     ctx::AppCtx,
 };
+use mainframe_adapter_api::resolve_executable::{ResolvedExecutable, not_on_path};
 use mainframe_types::{adapter::ControlRequest, chat::NewChat, settings::ExecutionMode};
 use serde_json::{Value, json};
 use std::{collections::HashMap, net::SocketAddr, sync::Arc};
@@ -183,11 +184,11 @@ impl mainframe_adapter_api::Runner for Refresh {
     }
 }
 impl mainframe_adapter_api::RefreshDeps for Refresh {
-    fn resolve_executable_path(
+    fn resolve_executable(
         &self,
-        _: String,
-    ) -> mainframe_adapter_api::BoxFuture<'_, Option<String>> {
-        Box::pin(async { None })
+        adapter_id: String,
+    ) -> mainframe_adapter_api::BoxFuture<'_, ResolvedExecutable> {
+        Box::pin(async move { not_on_path(&adapter_id) })
     }
     fn emit_event(&self, _: mainframe_types::events::DaemonEvent) {}
 }

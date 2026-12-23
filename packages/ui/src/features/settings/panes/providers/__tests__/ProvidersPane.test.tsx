@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '@/store/settings';
-import { resetAdapters, seedAdapters } from '@/store/adapters';
+import { applyAdapterModels, resetAdapters, seedAdapters } from '@/store/adapters';
 import { ProvidersPane } from '../ProvidersPane';
 
 const updateGeneralSettings = vi.hoisted(() => vi.fn((): Promise<void> => Promise.resolve()));
@@ -15,15 +15,26 @@ beforeEach(() => {
   resetAdapters();
   seedAdapters([adapter('claude', 'Claude', true), adapter('gemini', 'Gemini', false)]);
   useSettingsStore.setState({ providers: {}, selectedProvider: 'claude' });
+  useSettingsStore.getState().patchGeneral({ defaultAdapterId: null });
 });
 
-it.each([
-  ['claude', 'CClaudeDetected on PATH'],
-  ['gemini', 'GGeminiNot installed'],
-])('heads the %s pane with "%s"', async (id, text) => {
-  useSettingsStore.setState({ selectedProvider: id });
+it('heads the pane with what the last check of the CLI found', async () => {
   await act(async () => render(<ProvidersPane port={31415} />));
-  expect(screen.getByTestId(`settings-provider-header-${id}`).textContent).toBe(text);
+  const check = (installed: boolean, source?: AdapterInfo['executableSource']) => {
+    act(() => applyAdapterModels('claude', [], 1, installed, undefined, undefined, source));
+    return screen.getByTestId('settings-provider-header-claude').textContent;
+  };
+  expect(check(true)).toBe('CClaudeFound on PATH');
+  expect(check(true, 'detected')).toBe('CClaudeFound on PATH');
+  expect(check(false, 'config')).toBe('CClaudeYour path does not work');
+  expect(check(true, 'config')).toBe('CClaudeUsing your path');
+  expect(check(false, 'fallback')).toBe('CClaudeNot installed');
+});
+
+it('keeps showing a saved default provider whose CLI is missing', async () => {
+  useSettingsStore.getState().patchGeneral({ defaultAdapterId: 'gemini' });
+  await act(async () => render(<ProvidersPane port={31415} />));
+  expect(screen.getByTestId('settings-default-provider-select')).toHaveTextContent('Gemini');
 });
 
 it('picks the default provider among the installed ones, or clears it with Auto', async () => {
@@ -48,7 +59,6 @@ it('picks the default provider among the installed ones, or clears it with Auto'
 it('keeps the old default provider and says why when saving a new one fails', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   updateGeneralSettings.mockRejectedValueOnce(new Error('disk full'));
-  useSettingsStore.getState().patchGeneral({ defaultAdapterId: null });
   await act(async () => render(<ProvidersPane port={31415} />));
   const select = screen.getByTestId('settings-default-provider-select');
   fireEvent.click(select);

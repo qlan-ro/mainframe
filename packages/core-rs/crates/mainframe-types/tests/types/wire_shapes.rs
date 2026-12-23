@@ -37,7 +37,7 @@ fn adapter_shapes_round_trip() {
     );
     let info = json!({"id": "codex", "name": "Codex", "description": "d", "installed": true, "models": [],
         "capabilities": { "planMode": false, "autoMode": false, "noPersistence": false, "fork": false },
-        "forkUnavailableReason": "Needs Codex CLI 0.143.0"});
+        "forkUnavailableReason": "Needs Codex CLI 0.143.0", "executableSource": "config"});
     round_trip::<AdapterInfo>("fork unavailable reason", info);
     round_trip::<ForkSource>(
         "fork last turn",
