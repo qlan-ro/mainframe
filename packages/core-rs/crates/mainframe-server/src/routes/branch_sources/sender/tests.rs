@@ -14,6 +14,7 @@ mod partial;
 mod reloaded;
 mod stop;
 mod stranger;
+mod titles;
 
 type Change = fn(&mainframe_db::DatabaseManager, &str, &str);
 
@@ -31,10 +32,11 @@ impl Stub {
 
     fn reply(&self, body: &Value) -> (StatusCode, Json<Value>) {
         let action = body["action"].as_str().unwrap_or_default().to_owned();
-        let reason = body["reason"].as_str().map(|reason| format!(" {reason}"));
-        let recorded = action.clone() + reason.as_deref().unwrap_or_default();
+        let detail = body["reason"].as_str().or(body["title"].as_str());
+        let detail = detail.map(|detail| format!(" {detail}"));
+        let recorded = action.clone() + detail.as_deref().unwrap_or_default();
         self.actions.lock().unwrap().push(recorded);
-        if action == "end" {
+        if action == "end" || action == "title" {
             let outage = self
                 .outages
                 .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
@@ -133,7 +135,7 @@ impl Worker {
         let manager = &self.ctx.chat.chat_manager;
         let chat = manager.try_get_chat(&self.chat).unwrap().unwrap();
         let messages = manager.try_get_messages(&self.chat, false).await.unwrap();
-        let reviewed = frame::assemble(&chat, &messages, false, None).unwrap();
+        let reviewed = frame::assemble(&chat, &messages, false).unwrap();
         reviewed.anchor(rows).unwrap()
     }
 

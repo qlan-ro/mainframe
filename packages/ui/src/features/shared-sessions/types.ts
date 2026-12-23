@@ -6,6 +6,9 @@ import type { CloudShare, CloudShareAudience } from '@qlan-ro/mainframe-client-c
 
 export { listNames, memberName };
 
+/** What a share is called in a list. */
+export const shareTitle = ({ title }: Pick<CloudShare, 'title'>) => title ?? 'Shared session';
+
 export interface SharedRow {
   id: string;
   role: 'user' | 'assistant' | 'tool';

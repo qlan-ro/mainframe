@@ -148,7 +148,12 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
     [['Check the launch dates', 'Atlas proposes asking Finch', 'Fieldnotes']],
   ],
   [
-    'a session a teammate shared',
+    'a shared session by its title',
+    arrived([{ ...news, kind: 'session' }], { sharesOf: () => [{ id: 'share', title: 'Pricing copy' }] }),
+    [['Pricing copy', 'Olivia shared it with you', 'Northwind']],
+  ],
+  [
+    'a shared session whose title isn’t known',
     arrived([{ ...news, kind: 'session' }]),
     [['Shared session', 'Olivia shared it with you', 'Northwind']],
   ],

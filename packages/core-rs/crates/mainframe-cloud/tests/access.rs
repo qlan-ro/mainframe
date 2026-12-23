@@ -91,11 +91,11 @@ const OWNER: [Route; 18] = [
     ("DELETE", "/shared-bots/$bot?revision=1", ""),
 ];
 
-struct Ids(Vec<(&'static str, String)>);
+pub(crate) struct Ids(Vec<(&'static str, String)>);
 
 impl Ids {
     /// One of everything a project holds, made by its owner.
-    async fn new(t: &Team) -> Self {
+    pub(crate) async fn new(t: &Team) -> Self {
         let s = setup(t).await;
         let issue = json!({"title":"Review", "requestId":"issue"});
         Self(vec![
@@ -114,6 +114,23 @@ impl Ids {
     fn fill(&self, text: &str) -> String {
         let filled = self.0.iter();
         filled.fold(text.to_owned(), |text, (name, id)| text.replace(name, id))
+    }
+
+    pub(crate) fn set(&mut self, name: &str, id: &str) {
+        let slot = self.0.iter_mut().find(|(known, _)| *known == name);
+        slot.unwrap().1 = id.to_owned();
+    }
+
+    /// What `client` hears from each route a member may use, whether it is refused or not.
+    pub(crate) async fn every_answer(&self, client: &Client) -> Vec<(String, Value)> {
+        let mut answers = Vec::new();
+        for (method, path, body) in &MEMBERS {
+            let path = self.fill(&format!("{NORTHWIND}{path}"));
+            let body = serde_json::from_str(&self.fill(body)).ok();
+            let reply = client.send(method.parse().unwrap(), &path, body, &[]).await;
+            answers.push((format!("{method} {path}"), reply.body));
+        }
+        answers
     }
 
     async fn refused(

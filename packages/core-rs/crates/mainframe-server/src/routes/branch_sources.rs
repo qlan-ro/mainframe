@@ -25,6 +25,7 @@ mod relay;
 mod rows;
 mod sender;
 mod status;
+mod title;
 mod viewer;
 
 pub(crate) use cloud::Cloud;
@@ -116,7 +117,7 @@ async fn own(
         .pending(&source, &ctx.core.data_dir)
         .await
         .map_err(|_| ApiError::Unavailable("Couldn’t verify this share.".into()))?;
-    let frame = frame::snapshot(&ctx, &source.chat_id, Some(&project), Some(&source.title)).await?;
+    let frame = frame::snapshot(&ctx, &source.chat_id, Some(&project)).await?;
     if !frame.reviewed(&source) {
         return Err(ApiError::Conflict("Shared history has changed.".into()));
     }
@@ -130,7 +131,7 @@ async fn preview(
 ) -> Result<Response, ApiError> {
     configured(cloud)?;
     validate(&ctx, &id).await?;
-    Ok(ok(frame::snapshot(&ctx, &id, Some(&project), None).await?))
+    Ok(ok(frame::snapshot(&ctx, &id, Some(&project)).await?))
 }
 
 async fn publish(
@@ -148,7 +149,7 @@ async fn publish(
         return Err(ApiError::BadRequest("Check the sharing request.".into()));
     }
     validate(&ctx, &id).await?;
-    let frame = frame::snapshot(&ctx, &id, Some(&project), None).await?;
+    let frame = frame::snapshot(&ctx, &id, Some(&project)).await?;
     if frame.revision != start.revision {
         return Err(ApiError::Conflict(
             "The session changed. Review it again.".into(),
@@ -161,7 +162,8 @@ async fn publish(
         count: frame.count(),
         prefix: frame.anchor(frame.count())?,
         chat_id: id,
-        title: frame.title,
+        // The worker sends it once the share is live.
+        title: String::new(),
     };
     cloud
         .pending(&source, &ctx.core.data_dir)
@@ -197,6 +199,10 @@ fn mounted(cloud: Option<Cloud>) -> Router<Arc<AppCtx>> {
         .route(
             "/api/projects/{project}/branch-sources/{chat}/status",
             get(status::status),
+        )
+        .route(
+            "/api/projects/{project}/branch-sources/{chat}/title",
+            get(title::title),
         )
         .merge(relay::routes())
         .layer(Extension(cloud))
