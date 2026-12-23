@@ -13,7 +13,7 @@ vi.mock('react-native', async (original) => {
   return {
     ...rn,
     Alert: { alert: vi.fn() },
-    Keyboard: { addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
+    Keyboard: { isVisible: () => false, addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
     KeyboardAvoidingView: rn.View,
   };
 });

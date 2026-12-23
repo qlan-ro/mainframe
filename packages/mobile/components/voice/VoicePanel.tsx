@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import type { VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import {
   startVoice,
@@ -8,6 +9,7 @@ import {
   voiceEngine,
   type VoiceSubject,
 } from '../../lib/voice/voice-session';
+import { useKeyboardUp } from '../../hooks/useKeyboardUp';
 import { voiceView, type VoiceFix, type VoiceView } from '../../lib/voice/voice-view';
 import { Btn } from '../ui/btn';
 import { SegmentedControl } from '../ui/segmented';
@@ -33,6 +35,7 @@ function tail(text: string): string {
 
 function VoiceDetail({ view }: { view: VoiceView }) {
   const caption = useVoiceUi((s) => s.caption);
+  const keyboardUp = useKeyboardUp();
   if (view.detail) {
     return (
       <Text
@@ -45,9 +48,21 @@ function VoiceDetail({ view }: { view: VoiceView }) {
     );
   }
   if (!caption) return null;
+  const who = caption.who === 'you' ? 'You' : 'Voice';
+  // The keyboard leaves room for one line, or it would push Send under the keys.
+  if (keyboardUp) {
+    return (
+      <View testID="voice-caption" accessible className="flex-row gap-1">
+        <Text className="text-mv-14 font-semibold text-mv-text">{who}</Text>
+        <Text numberOfLines={1} ellipsizeMode="head" className="min-w-0 flex-1 text-mv-14 text-mv-text-2">
+          {tail(caption.text)}
+        </Text>
+      </View>
+    );
+  }
   return (
     <Text testID="voice-caption" className="text-mv-14 text-mv-text-2">
-      <Text className="font-semibold text-mv-text">{caption.who === 'you' ? 'You' : 'Voice'}</Text> {tail(caption.text)}
+      <Text className="font-semibold text-mv-text">{who}</Text> {tail(caption.text)}
     </Text>
   );
 }
@@ -110,7 +125,7 @@ export function UnconfirmedWords({ unconfirmed }: Pick<VoiceSnapshot, 'unconfirm
 function VoiceModeSwitch({ snapshot, subject }: { snapshot: VoiceSnapshot; subject: VoiceSubject }) {
   const value = snapshot.mode === 'exact' ? 'Exact' : 'Live';
   return (
-    <View className="w-32">
+    <View className="w-32 shrink">
       <SegmentedControl
         testID="voice-mode"
         options={['Live', 'Exact']}
@@ -123,14 +138,21 @@ function VoiceModeSwitch({ snapshot, subject }: { snapshot: VoiceSnapshot; subje
 
 type CardProps = { subject: VoiceSubject; snapshot: VoiceSnapshot; view: VoiceView };
 
+/** Holds the floating bar back, but not from a screen that is open under another. */
+export function useVoiceShown() {
+  useFocusEffect(
+    useCallback(() => {
+      useVoiceUi.setState((s) => ({ panels: s.panels + 1 }));
+      return () => useVoiceUi.setState((s) => ({ panels: s.panels - 1 }));
+    }, []),
+  );
+}
+
 /** The voice session of the chat on screen, at the top of its message box. */
 export function VoicePanel({ subject }: { subject: VoiceSubject }) {
   const snapshot = useVoiceSnapshot();
   const view = useVoiceView(snapshot, subject.workerName);
-  useEffect(() => {
-    useVoiceUi.setState((s) => ({ panels: s.panels + 1 }));
-    return () => useVoiceUi.setState((s) => ({ panels: s.panels - 1 }));
-  }, []);
+  useVoiceShown();
   return <VoiceCard {...{ subject, snapshot, view }} />;
 }
 
@@ -146,7 +168,7 @@ export function VoiceCard({ subject, snapshot, view }: CardProps) {
         <Text
           testID="voice-state"
           accessibilityLiveRegion="polite"
-          numberOfLines={1}
+          numberOfLines={2}
           className="min-w-0 flex-1 text-mv-15 font-semibold text-mv-text"
         >
           {view.label}

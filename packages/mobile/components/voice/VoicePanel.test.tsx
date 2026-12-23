@@ -1,12 +1,15 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { Linking } from 'react-native';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { FakeTarget, createHarness } from '@qlan-ro/mainframe-client-core/test/voice-fakes';
 import { MicrophoneDenied } from '@qlan-ro/mainframe-client-core/voice/ports';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 
-const phone = vi.hoisted(() => ({ media: {} as never, api: {} as never, resumed: 0 }));
+const phone = vi.hoisted(() => ({ media: {} as never, api: {} as never, resumed: 0, focused: true }));
+vi.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => () => void) => useEffect(() => (phone.focused ? effect() : undefined), [effect]),
+}));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-reanimated', () => ({ default: {} }));
 vi.mock('../ui/spin', () => ({ Spin: () => null }));
@@ -34,6 +37,7 @@ vi.mock('../../lib/voice/voice-platform', () => ({
 
 const { startVoice, useVoiceUi, voiceEngine } = await import('../../lib/voice/voice-session');
 const { VoiceSlot } = await import('./VoiceSlot');
+const { VoiceBar } = await import('./VoiceBar');
 
 const target = new FakeTarget('chat-1');
 const subject = {
@@ -51,7 +55,7 @@ let far: ReturnType<typeof createHarness>;
 beforeEach(async () => {
   await voiceEngine.end();
   far = createHarness();
-  Object.assign(phone, { media: far.media, api: far.api, resumed: 0 });
+  Object.assign(phone, { media: far.media, api: far.api, resumed: 0, focused: true });
 });
 
 async function open(mode: 'live' | 'exact' = 'live') {
@@ -132,4 +136,25 @@ it('takes the panel away when the person ends voice, and leaves the agent workin
   await act(async () => fireEvent.click(screen.getByTestId('voice-end')));
   expect(screen.queryByTestId('voice-panel')).toBeNull();
   expect(target.stops).toBe(0);
+});
+
+it('shows a row in the message box of another chat, and no floating bar over its Send', async () => {
+  await startVoice(subject, 'live');
+  render(
+    <>
+      <VoiceSlot subject={{ ...subject, id: 'chat-2' }} />
+      <VoiceBar bottom={0} />
+    </>,
+  );
+  expect(screen.getByTestId('voice-elsewhere')).toHaveTextContent('Release notes');
+  expect(screen.queryByTestId('voice-bar')).toBeNull();
+  await act(async () => fireEvent.click(screen.getByTestId('voice-bar-end')));
+  expect(screen.queryByTestId('voice-elsewhere')).toBeNull();
+});
+
+it('shows the bar on a screen opened over the chat', async () => {
+  phone.focused = false;
+  await open();
+  render(<VoiceBar bottom={0} />);
+  expect(screen.getByTestId('voice-bar')).toHaveTextContent('Listening');
 });

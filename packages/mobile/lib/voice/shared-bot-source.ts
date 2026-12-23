@@ -4,15 +4,25 @@ import type { VoiceSharedBotSource } from '@qlan-ro/mainframe-client-core/voice/
 import type { Account } from '../cloud/account';
 import { audienceText, type SharedProject } from '../shared-bots/directory';
 import { botOrigin } from '../shared-bots/endpoint';
-import { connectBot } from '../shared-bots/gateway';
+import { connectBot, type BotLink } from '../shared-bots/gateway';
 
 /** Voice polls the bot by itself: the bot's screen may be gone while the person still talks. */
 export function sharedBotSource(account: Account, entry: SharedProject, bot: SharedBot): VoiceSharedBotSource {
   const bots = createCloudBotsApi(account.transport, entry.project.id);
-  const link = connectBot(bots, bot.id, botOrigin(bot.id));
+  const connect = () => connectBot(bots, bot.id, botOrigin(bot.id));
   const listeners = new Set<() => void>();
   let state: SessionState = { status: 'loading' };
   let polling: ReturnType<typeof poller> | null = null;
+  /** Words can be sent again after voice ended, when the polled connection is closed for good. */
+  const withLink = async <T>(use: (link: BotLink) => Promise<T>): Promise<T> => {
+    if (polling) return use(polling.state.link);
+    const link = connect();
+    try {
+      return await use(link);
+    } finally {
+      link.close();
+    }
+  };
   const receive = (next: SessionState) => {
     state = next;
     listeners.forEach((listener) => listener());
@@ -21,17 +31,17 @@ export function sharedBotSource(account: Account, entry: SharedProject, bot: Sha
     botId: bot.id,
     link: {
       async send(message) {
-        const sent = await link.send(message);
+        const sent = await withLink((link) => link.send(message));
         if (polling) polling.state.id ??= sent.id;
         return sent;
       },
-      stop: (sessionId) => link.stop(sessionId),
+      stop: (sessionId) => withLink((link) => link.stop(sessionId)),
     },
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
       if (!polling) {
-        polling = poller(link, entry.project.membershipId, undefined, receive);
+        polling = poller(connect(), entry.project.membershipId, undefined, receive);
         polling.state.poll();
       }
       return () => {

@@ -12,6 +12,7 @@ import { getActiveServerEpoch, useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { ChatHeader } from './ChatHeader';
 import { Composer, type SelectedImage } from './Composer';
+import { ELSEWHERE } from '../voice/useChatVoice';
 import { persistDraftConfig } from './composer/config-api';
 
 type Attempt = { created?: { serverEpoch: number; chat: Chat }; submission?: DraftSubmission & { identity: string } };
@@ -81,6 +82,7 @@ export function DraftChat() {
       <View className="flex-1" />
       <Composer
         shared
+        voice={ELSEWHERE}
         chatId={DRAFT_CHAT_ID}
         draftKey={draftKey}
         projectId={projectId ?? undefined}
