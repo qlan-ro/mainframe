@@ -19,8 +19,11 @@ import {
   type LocalRest,
 } from '@/features/chat/composer/draft-content/draft-rest';
 import { closeUnsentDrafts, reopenUnsentDrafts } from '@/features/chat/composer/unsent/unsent-store';
-import { parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
+import { hasStash, parkDraft, type DraftStash } from '@/features/chat/runtime/draft-stash';
 import { putDraft, takeDrafts } from '@/features/chat/runtime/take-drafts';
+import { draftItemsOf } from '@/features/chat/composer/draft-content/draft-content-store';
+import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { writtenNow } from '@/features/chat/composer/unsent/open-composers';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { SwitchOptions } from '@/features/daemon/switch-options';
 import { mfToast } from '@/lib/toast';
@@ -75,6 +78,17 @@ function chatIdOf(threadId: string): string | undefined {
   if (!isDraftSessionId(threadId)) return threadId;
   const controller = chatControllerRegistry.get(threadId);
   return controller?.hasRemoteId() ? controller.getDaemonId() : undefined;
+}
+
+/** Whether a message to this chat, on the active worker, was written and not sent. */
+export function hasUnsentMessage(chatId: string): boolean {
+  if (hasStash(chatId)) return true;
+  const segments = useComposerSegments.getState().byThread;
+  return writtenNow().some(({ threadId, text, attachments }) => {
+    if (chatIdOf(threadId) !== chatId) return false;
+    const { liveQuote, committed = [] } = segments[threadId] ?? {};
+    return /\S/.test(text) || attachments.length + committed.length + draftItemsOf(threadId).length > 0 || !!liveQuote;
+  });
 }
 
 const isUnsentDraft = (threadId: string | null | undefined): threadId is string =>

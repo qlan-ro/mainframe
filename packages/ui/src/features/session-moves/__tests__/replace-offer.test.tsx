@@ -1,7 +1,8 @@
-/** Moving a chat, or giving it to somebody else, while an earlier offer of it is out. Only the network is fake. */
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+/** What the review says a hand-off ends or leaves behind: an earlier offer, an unsent message. Only the network is fake. */
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
+import { useOpenComposer } from '../../chat/composer/unsent/open-composers';
 import { refreshOffers } from '../offers';
 import { fakeCloud } from './fake-cloud';
 import { conversation, offerOf, SOURCE_ID, type Routes } from './hand-off-fixtures';
@@ -144,4 +145,14 @@ it('asks first when another of this person’s devices made an offer meanwhile',
   press('Hand off to Studio server');
   expect(await screen.findByRole('alert')).toHaveTextContent('This chat is offered to Noah');
   expect(steps('cloud supersede', 'worker commit')).toEqual([]);
+});
+
+it.each([
+  ['says that an unsent message stays', 'c1', 'one more thing', 1],
+  ['doesn’t mention the unsent message of another chat', 'c2', 'one more thing', 0],
+  ['doesn’t mention an empty composer', 'c1', '', 0],
+])('%s when the chat goes to a person', async (_what, threadId, text, notes) => {
+  renderHook(() => useOpenComposer(threadId, () => ({ text, attachments: [] })));
+  await review('member', 'Noah');
+  expect(screen.queryAllByText(/^Your unsent message doesn’t go along/)).toHaveLength(notes);
 });
