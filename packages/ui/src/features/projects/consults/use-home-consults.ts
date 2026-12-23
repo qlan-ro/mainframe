@@ -3,6 +3,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { ApiRequestError } from '@/lib/api/http';
 import { projectBots } from '@/lib/api/project-bots';
 import type { BotMention } from '@/features/chat/composer/bot-mentions';
+import { rememberConsults } from './consult-chats';
 import { consultKey, type ConsultRow } from './ConsultReceipt';
 import { homeKey, type HomeRef } from '../placement/consult-links';
 import { loadRemoteConsults } from '../placement/remote-consult';
@@ -38,7 +39,8 @@ export function useConsults(port: number, home: HomeRef, { off, isHome }: { off:
     let active = true;
     const own = { workerId, projectId, chatId };
     const ownKey = homeKey(own);
-    const apply = (change: (current: Loaded) => Partial<Loaded>) => {
+    const apply = (change: (current: Loaded) => Partial<Loaded>, rows: ConsultRow[] = []) => {
+      rememberConsults(own, rows);
       if (!active || getActiveDaemon().id !== workerId) return;
       setLoaded((last) => {
         const current = last?.key === ownKey ? last : blank(ownKey);
@@ -46,17 +48,18 @@ export function useConsults(port: number, home: HomeRef, { off, isHome }: { off:
       });
     };
     void projectBots.consults(port, projectId, chatId).then(
-      (rows) => apply((current) => ({ rows: merge(current.rows, rows), failed: false })),
+      (rows) => apply((current) => ({ rows: merge(current.rows, rows), failed: false }), rows),
       (error: unknown) => apply(() => ({ failed: isHome || !refusesSession(error) })),
     );
     void loadRemoteConsults(own).then(({ rows, unavailable }) =>
-      apply((current) => ({ rows: merge(current.rows, rows), unavailable })),
+      apply((current) => ({ rows: merge(current.rows, rows), unavailable }), rows),
     );
     return () => {
       active = false;
     };
   }, [port, workerId, projectId, chatId, refresh, off, isHome]);
   function add(row: ConsultRow, asking: HomeRef) {
+    rememberConsults(asking, [row]);
     const askingKey = homeKey(asking);
     setLoaded((last) => {
       const current = last?.key === askingKey ? last : blank(askingKey);

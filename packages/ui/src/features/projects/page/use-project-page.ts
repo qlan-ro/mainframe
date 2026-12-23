@@ -6,7 +6,7 @@ import { useNeedsYou } from '../../needs-you/use-needs-you';
 import { useRunProject } from '../../needs-you/use-run-project';
 import { useSentInvitations } from '../../needs-you/use-sent-invitations';
 import { useThreadItems } from '../../sessions/runtime/use-thread-items';
-import { listedThreadItemsToSessionItems } from '../../sessions/view-model/task-chats';
+import { useListedSessions } from '../consults/consult-chats';
 import { projectActivity } from './activity';
 import { artifactEntries } from './artifact-entries';
 import { useOwnDrafts } from './drafts';
@@ -30,7 +30,7 @@ function useProjectNeeds(projectId: string, work: Work, conversation: string) {
 }
 
 function useProjectSessions(projectId: string, { bots }: BotDirectory) {
-  return listedThreadItemsToSessionItems(useThreadItems()).filter(
+  return useListedSessions(useThreadItems()).filter(
     ({ id, remoteId, custom }) =>
       custom.projectId === projectId && !bots.some((bot) => bot.chatId === (remoteId ?? id)),
   );

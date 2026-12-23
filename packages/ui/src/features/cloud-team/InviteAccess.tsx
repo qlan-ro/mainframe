@@ -3,7 +3,7 @@ import { EyeIcon, LockIcon } from 'lucide-react';
 
 interface InviteAccessProps {
   first: boolean;
-  project: { id: string; name: string };
+  project: { name: string };
   /** What the project already has, while it isn't shared yet. */
   children?: ReactNode;
 }
@@ -19,9 +19,6 @@ export function InviteAccess({ project, first, children }: InviteAccessProps) {
           </h3>
           <ul className="list-disc space-y-1 pl-4 text-meta text-muted-foreground">
             <li>Project name: {project.name}</li>
-            <li>
-              Project ID: <span className="break-all font-mono">{project.id}</span>
-            </li>
             <li>Members, shared issues and comments</li>
             <li>Published artifacts, bot templates, team instructions and project knowledge</li>
             <li>Sessions shared with the whole project</li>

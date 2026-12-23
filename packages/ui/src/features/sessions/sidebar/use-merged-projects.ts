@@ -6,7 +6,7 @@ import { useStableList } from '@/lib/use-stable-list';
 import { copyKey, linkedCopies, useSharedWork } from '../../cloud/workspace';
 import { listWorkerBindings, subscribeWorkerBindings } from '../run-on/worker-bindings';
 import { useWorkerSessions } from '../runtime/worker-sessions';
-import { useOwnListReady, useWorkerIds } from '../runtime/use-worker-index';
+import { useOwnListReady, useSessionWorkerIds } from '../runtime/use-worker-index';
 import { mergeProjects, type ProjectPlace, type SidebarProject, type WorkerProjects } from './sidebar-projects';
 
 const sameLists = (a: WorkerProjects, b: WorkerProjects) =>
@@ -37,7 +37,7 @@ function useLinks(projects: readonly SidebarProject[]) {
 /** Every project on every worker, with one that several workers have as one row. */
 export function useMergedProjects(own: readonly Project[]): SidebarProject[] {
   const active = getActiveDaemon().id;
-  const ids = useWorkerIds();
+  const ids = useSessionWorkerIds();
   const workers = useWorkerSessions((s) => s.workers);
   const ready = useOwnListReady();
   const connected = useIsConnected();

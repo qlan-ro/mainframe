@@ -13,6 +13,7 @@ import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { openWorkerEvents, type WorkerEvents } from '@/lib/daemon/worker-events';
 import { isDraftSessionId } from '@/store/layout-persist';
 import { recentIds } from '../../recent-chats/recent-chats';
+import { attentionSession } from '../../projects/consults/consult-chats';
 import { workerApi, type WorkerApi } from '../../projects/placement/worker-client';
 import { chatToSessionItem } from '../view-model/chat-to-thread-custom';
 import { withoutTaskChats } from '../view-model/task-chats';
@@ -151,7 +152,8 @@ class WorkerFeed {
   }
 
   private onEvent = (event: DaemonEvent) => {
-    const attention = sessionAttentionId(event, () => false);
+    const chatId = sessionAttentionId(event, () => false);
+    const attention = chatId && attentionSession(this.workerId, chatId);
     if (attention) markWorkerUnread(this.workerId, attention);
     if (!sessionListNeedsReload(event)) return;
     if (event.type !== 'chat.updated' || !this.known.has(event.chat.id)) return this.reload();

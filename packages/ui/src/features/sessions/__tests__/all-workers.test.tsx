@@ -6,6 +6,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetHostForTesting } from '@/lib/host';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useRecentChats } from '../../recent-chats/recent-chats';
+import { rememberMove } from '../../session-moves/status';
 import { endTurn } from '../navigation-turn';
 import { resetWorkerRetries } from '../runtime/worker-feed';
 import { useWorkerSessions } from '../runtime/worker-sessions';
@@ -124,6 +125,19 @@ it('shows a worker that was offline from the start as it was last seen', async (
   });
   show();
   expect(statusOf(await rowOf('studio', 'c1'))).toBe('offline');
+});
+
+it('tells a moved session from its copy, also from another worker', async () => {
+  studio.chats.push(chat('copy', 'Own work', 'p-studio', 15));
+  await ready();
+  act(() => rememberMove('own', { moveId: 'm1', workerId: 'studio', projectId: 'p-studio', fingerprint: 'f' }));
+  const says = (row: HTMLElement) => within(row).getByTestId('sessions-row-status').textContent;
+  expect(says(screen.getByTestId('sessions-row'))).toBe('Moved');
+  expect(says(await rowOf('studio', 'copy'))).not.toBe('Moved');
+
+  fireEvent.click(await rowOf('studio', 'copy'));
+  await waitFor(() => expect(onScreen()).toBe('studio/copy'));
+  expect(says(await rowOf('local', 'own'))).toBe('Moved');
 });
 
 it('asks no worker anything while the window is hidden', async () => {

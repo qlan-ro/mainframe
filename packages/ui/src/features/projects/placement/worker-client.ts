@@ -9,6 +9,7 @@ import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts
 import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/artifact-previews';
 import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
+import type { GitHubRemote } from '@qlan-ro/mainframe-client-core/api/git-types';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
   ArtifactDraft,
@@ -36,7 +37,10 @@ import type {
 import { useSyncExternalStore } from 'react';
 import { browserQuery } from '@/lib/api/browser-query';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { daemonTarget, peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
+import { knownWorkspace } from '@/features/project-workers/known-workspaces';
+import { dropTicket, workspaceTarget } from '@/features/project-workers/workspace-target';
 import { LOCAL_WORKER } from './placement-store';
 import { workerSessionsApi, type WorkerSessionsApi } from './worker-sessions-api';
 
@@ -56,13 +60,23 @@ export function workerLabel(workerId: string): string {
   if (workerId === LOCAL_WORKER) return 'This Mac';
   const active = getActiveDaemon();
   if (active.id === workerId) return active.label;
+  if (isWorkspace(workerId)) return knownWorkspace(workerId)?.name ?? 'Project worker';
   return peekRemoteDaemons().find((m) => m.id === workerId)?.label ?? 'Unpaired worker';
+}
+
+async function projectWorker(workerId: string, label: string) {
+  const target = await workspaceTarget(workerId).catch(() => {
+    throw new WorkerUnavailable(`${label} is offline or unreachable.`);
+  });
+  if (!target) throw new WorkerUnavailable(`You no longer have access to ${label}.`);
+  return target;
 }
 
 async function targetOf(workerId: string): Promise<Target> {
   const active = getActiveDaemon();
   const label = workerLabel(workerId);
-  const target = active.id === workerId ? active : await daemonTarget(workerId);
+  const elsewhere = () => (isWorkspace(workerId) ? projectWorker(workerId, label) : daemonTarget(workerId));
+  const target = active.id === workerId ? active : await elsewhere();
   if (target == null) {
     if (workerId === LOCAL_WORKER) throw new WorkerUnavailable('This Mac isn’t reachable from here.');
     throw new WorkerUnavailable('That worker is no longer paired with this Mac.');
@@ -85,10 +99,11 @@ function timedFetch(label: string): ClientFetch {
   };
 }
 
-function explain(label: string, error: unknown): never {
-  if (error instanceof ApiRequestError && error.status === 401)
-    throw new WorkerUnavailable(`Pair ${label} again to use it.`);
-  throw error;
+function explain(workerId: string, label: string, error: unknown): never {
+  if (!(error instanceof ApiRequestError) || error.status !== 401) throw error;
+  if (!isWorkspace(workerId)) throw new WorkerUnavailable(`Pair ${label} again to use it.`);
+  dropTicket(workerId);
+  throw new WorkerUnavailable(`${label} refused access. Try again.`);
 }
 
 /** A worker without the route answers 404 or 405 with no sentence of its own. */
@@ -142,6 +157,7 @@ export interface WorkerApi {
   releaseForks(projectId: string): Promise<ReleasedForks>;
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
+  remotes(projectId: string): Promise<GitHubRemote[]>;
 }
 
 export async function workerApi(workerId: string): Promise<WorkerApi> {
@@ -153,7 +169,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
   const bots = createProjectBotsApi(http);
   const artifacts = createArtifactsApi(http);
   const git = createGitApi(http, browserQuery);
-  const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(target.label, e));
+  const call = <T>(request: Promise<T>) => request.catch((e: unknown) => explain(workerId, target.label, e));
   const change = <T>(request: Promise<T>) => call(request.catch((e: unknown) => explainMissing(target.label, e)));
   const chatUrl = (chatId: string) => `${http.apiBase()}/api/chats/${encodeURIComponent(chatId)}`;
   return {
@@ -193,6 +209,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       call(createRelayDevice((path) => http.request('GET', `${http.apiBase()}/api/relay/${path}`)).trusted()),
     releaseForks: (projectId) => call(createPrivateForkApi(http).release(0, projectId)),
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
+    remotes: (projectId) => call(git.listGitHubRemotes(0, projectId)),
   };
 }
 

@@ -1,0 +1,174 @@
+/** A draft that arrives on a worker without its project: the project can be added there, by folder or by cloning. */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { DaemonTarget, Project, ProjectClone } from '@qlan-ro/mainframe-types';
+import { ActiveDaemonProvider } from '@/features/daemon/active-daemon-context';
+import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
+import { useDirectoryPicker } from '@/features/files/use-directory-picker';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { useProjectsStore } from '@/store/projects';
+import { DaemonPortProvider } from '../../runtime/daemon-port-context';
+import { clearDraftConfig, setDraftConfig } from '../../runtime/draft-config';
+import { RunOnPanel } from '../RunOnPanel';
+import { useRunOnStore } from '../run-on-handoff';
+import { getWorkerBinding } from '../worker-bindings';
+
+vi.mock('../../new-thread/draft-carry', () => ({
+  holdDraftOpen: vi.fn(),
+  useCarriedThread: () => true,
+  isCarriedDraft: () => true,
+  returnToDaemonDraft: vi.fn(),
+  leaveDaemonDraft: vi.fn(),
+}));
+vi.mock('../../new-thread/use-select-draft-project', () => ({
+  useSelectDraftProject: () => (projectId: string) => setDraftConfig(THREAD, { projectId, adapterId: 'claude' }),
+}));
+
+const THREAD = '__LOCALID_1';
+const LOCAL: DaemonTarget = {
+  id: 'local',
+  kind: 'local',
+  label: 'This Mac',
+  baseUrl: 'http://127.0.0.1:4100',
+  token: null,
+};
+const STUDIO: DaemonTarget = {
+  ...LOCAL,
+  id: 'studio',
+  kind: 'remote',
+  label: 'Studio',
+  baseUrl: 'https://studio.test',
+};
+const TEAM: DaemonTarget = { ...STUDIO, id: 'workspace:team', label: 'Team server' };
+const DOCS = { id: 'docs', name: 'Docs', path: '/srv/home/sam/Projects/docs' } as Project;
+const ADDED = { id: 'new', name: 'Storefront', path: '/srv/home/sam/storefront' } as Project;
+
+let listed: Project[];
+let clone: ProjectClone;
+/** Every change asked of the worker, as `METHOD path body`. */
+let changes: [string, Record<string, unknown>][];
+
+function answer(method: string, url: URL, body: Record<string, unknown>): unknown {
+  if (url.origin === LOCAL.baseUrl) return { remotes: [{ name: 'origin', owner: 'northwind', repo: 'storefront' }] };
+  if (method !== 'GET') changes.push([`${method} ${url.pathname.replace(/clones\/[^/]+/, 'clones/:id')}`, body]);
+  if (url.pathname === '/api/projects' && method === 'POST') {
+    listed = [DOCS, ADDED];
+    return ADDED;
+  }
+  if (url.pathname === '/api/projects') return listed;
+  if (url.pathname.startsWith('/api/projects/clones')) return clone;
+  return { isGitRepo: false, branch: null, commit: null, ahead: 0, behind: 0, uncommitted: 0 };
+}
+
+/** What knows this Mac's port, in the window around the draft. */
+function Registry() {
+  useDaemonRegistry();
+  return null;
+}
+
+function arriveOn(worker: DaemonTarget) {
+  setActiveDaemon(LOCAL);
+  const tree = (port: number) => (
+    <ActiveDaemonProvider>
+      <DaemonPortProvider port={port}>
+        <Registry />
+        <RunOnPanel threadId={THREAD} />
+      </DaemonPortProvider>
+    </ActiveDaemonProvider>
+  );
+  const { rerender } = render(tree(4100));
+  act(() => {
+    setActiveDaemon(worker);
+    useRunOnStore.setState({
+      handoff: {
+        workerId: worker.id,
+        origin: {
+          worker: LOCAL,
+          setup: { projectId: 'p1', adapterId: 'claude' },
+          project: { id: 'p1', name: 'Storefront', path: '/Users/sam/Projects/storefront' },
+        },
+      },
+    });
+  });
+  rerender(tree(443));
+}
+const boundOn = (workerId: string) => getWorkerBinding({ originWorkerId: 'local', originProjectId: 'p1', workerId });
+const press = async (testId: string) => fireEvent.click(await screen.findByTestId(testId));
+
+beforeEach(() => {
+  localStorage.clear();
+  setHostForTesting(new FakeHostBridge());
+  listed = [DOCS];
+  changes = [];
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+    const body = init.body ? JSON.parse(init.body as string) : {};
+    return Response.json({ success: true, data: answer(init.method ?? 'GET', new URL(url), body) });
+  });
+  useProjectsStore.setState({ projects: [], listed: false });
+});
+afterEach(() => {
+  clearDraftConfig(THREAD);
+  useRunOnStore.setState({ handoff: null });
+  setActiveDaemon(LOCAL);
+  resetHostForTesting();
+  vi.unstubAllGlobals();
+});
+
+it('adds a folder picked on that worker and uses it as the project', async () => {
+  arriveOn(STUDIO);
+  await screen.findByTestId('run-on-project-docs');
+  await press('run-on-add-folder');
+  act(() => useDirectoryPicker.getState().resolve(ADDED.path));
+  await waitFor(() => expect(boundOn('studio')).toBe('new'));
+  expect(await screen.findByTestId('run-on-accept-checkout')).toBeInTheDocument();
+});
+
+it('clones the origin’s repository there, says why it can’t, and uses it once it can', async () => {
+  arriveOn(STUDIO);
+  const base = { id: 'c', url: '', folder: '' };
+  clone = { ...base, status: 'failed', failure: { reason: 'noAccess', message: 'Sign in to Git on that worker.' } };
+  await press('run-on-clone');
+  await waitFor(() =>
+    expect(screen.getByTestId('run-on-clone-url')).toHaveValue('https://github.com/northwind/storefront.git'),
+  );
+  expect(screen.getByTestId('run-on-clone-folder')).toHaveValue('~/storefront');
+  await press('run-on-clone-start');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to Git on that worker.');
+  expect(boundOn('studio')).toBeUndefined();
+
+  fireEvent.change(screen.getByTestId('run-on-clone-url'), { target: { value: 'git@git.test:shop/web.git' } });
+  expect(screen.getByTestId('run-on-clone-folder')).toHaveValue('~/web');
+  clone = { ...base, status: 'done', projectId: 'new' };
+  listed = [DOCS, ADDED];
+  await press('run-on-clone-start');
+  await waitFor(() => expect(boundOn('studio')).toBe('new'));
+  expect(changes.map(([request, { url, folder, name }]) => [request, url, folder, name])).toEqual([
+    ['POST /api/projects/clones', 'https://github.com/northwind/storefront.git', '~/storefront', 'Storefront'],
+    ['POST /api/projects/clones', 'git@git.test:shop/web.git', '~/web', 'Storefront'],
+  ]);
+});
+
+it('cancels a clone under way and goes back to the choice', async () => {
+  arriveOn(STUDIO);
+  clone = { id: 'c', url: '', folder: '', status: 'running', progress: { phase: 'receiving', percent: 42 } };
+  await press('run-on-clone');
+  await waitFor(() => expect(screen.getByTestId('run-on-clone-url')).not.toHaveValue(''));
+  await press('run-on-clone-start');
+  expect(await screen.findByText(/Receiving files… 42%/)).toBeInTheDocument();
+  await press('run-on-clone-cancel');
+  await waitFor(() => expect(changes[changes.length - 1]?.[0]).toBe('POST /api/projects/clones/:id/cancel'));
+  await waitFor(() => expect(screen.getByTestId('run-on-clone-start')).toBeEnabled());
+  await press('run-on-clone-cancel');
+  expect(await screen.findByTestId('run-on-project-docs')).toBeInTheDocument();
+  expect(boundOn('studio')).toBeUndefined();
+});
+
+it('offers only cloning on a project worker, whose folders a member can’t browse', async () => {
+  listed = [];
+  arriveOn(TEAM);
+  expect(await screen.findByTestId('run-on-clone')).toBeInTheDocument();
+  expect(screen.queryByTestId('run-on-add-folder')).toBeNull();
+  expect(screen.queryByTestId('run-on-confirm')).toBeNull();
+});
