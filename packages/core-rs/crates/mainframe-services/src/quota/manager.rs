@@ -23,6 +23,7 @@ use super::keying::compute_quota_key;
 use super::merge::{merge_provider_quota, replace_blob, to_sparse_update};
 use super::persist::QuotaPersister;
 use super::status::derive_provider_status;
+use super::window_lifecycle::collect_quota_windows;
 
 pub(super) const QUOTA_CATEGORY: &str = "quota";
 
@@ -187,6 +188,12 @@ impl QuotaManager {
             return self.get(adapter_id);
         };
         match puller().await {
+            // Usage stays hidden where no plan was ever seen, so there is nothing to clear.
+            Ok(quota)
+                if collect_quota_windows(&quota).is_empty() && self.get(adapter_id).is_none() =>
+            {
+                None
+            }
             Ok(quota) => Some(self.ingest(adapter_id, quota, mode)),
             Err(err) => {
                 tracing::warn!(error = %err, adapter_id = %adapter_id, "quota pull failed; keeping last-known");

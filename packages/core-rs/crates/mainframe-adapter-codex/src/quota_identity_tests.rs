@@ -25,6 +25,7 @@ async fn each_kind_of_account_names_its_own_quota_bucket() {
         ("api key", Some(Account::ApiKey), absent(), "apiKey"),
         ("bedrock", Some(bedrock), absent(), "bedrock"),
         ("no account", None, absent(), CODEX_IDENTITY_UNKNOWN),
+        ("no ids", chatgpt(None), absent(), CODEX_IDENTITY_TRANSIENT),
         (
             "unreadable auth.json",
             Some(Account::ApiKey),

@@ -15,6 +15,8 @@ use crate::types::Account;
 
 /// No account and no fallback identified it -> a fixed synthetic bucket (carries no quota anyway).
 pub const CODEX_IDENTITY_UNKNOWN: &str = "unknown";
+const CODEX_IDENTITY_API_KEY: &str = "apiKey";
+const CODEX_IDENTITY_BEDROCK: &str = "bedrock";
 /// A transient read failure (RPC error, locked/unreadable auth.json) -> reuse the last-known identity.
 pub const CODEX_IDENTITY_TRANSIENT: &str = "transient:identity-read-failed";
 
@@ -106,13 +108,25 @@ async fn identity_from_owner_home(owner: Option<PathBuf>) -> String {
 
 fn synthetic_bucket(account: Option<&Account>) -> String {
     match account {
-        Some(Account::ApiKey) => "apiKey".to_string(),
-        Some(Account::AmazonBedrock { .. }) => "bedrock".to_string(),
-        _ => {
-            tracing::info!(?account, "no identifiable account; identity unknown");
+        Some(Account::ApiKey) => CODEX_IDENTITY_API_KEY.to_string(),
+        Some(Account::AmazonBedrock { .. }) => CODEX_IDENTITY_BEDROCK.to_string(),
+        Some(Account::Chatgpt { .. }) => {
+            tracing::info!("nothing names the ChatGPT account; identity transient");
+            CODEX_IDENTITY_TRANSIENT.to_string()
+        }
+        None => {
+            tracing::info!("no account; identity unknown");
             CODEX_IDENTITY_UNKNOWN.to_string()
         }
     }
+}
+
+/// Whether `identity` stands for a sign-in without a plan, or for none at all.
+pub(crate) fn is_without_plan(identity: &str) -> bool {
+    matches!(
+        identity,
+        CODEX_IDENTITY_API_KEY | CODEX_IDENTITY_BEDROCK | CODEX_IDENTITY_UNKNOWN
+    )
 }
 
 /// ENOENT (no auth.json) is not a failure — it just yields no account-id fallback.
