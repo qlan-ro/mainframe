@@ -8,62 +8,86 @@ use base64::engine::general_purpose::STANDARD;
 use mainframe_automations::credentials::SecretValue;
 use sha2::{Digest as _, Sha256};
 
-use super::{CredentialFailure, PendingRequest, ValueSource};
+use super::{CheckedCredential, CheckedGrant, CredentialFailure, PendingRequest, ValueSource};
 
 const DOMAIN: &str = "mainframe.credential.approval.v3";
 const PUBLIC_KEY_BYTES: usize = 32;
+
+fn text(value: Option<&String>) -> String {
+    value.cloned().unwrap_or_default()
+}
+
+fn value_text(source: ValueSource, value: Option<&SecretValue>) -> String {
+    match source {
+        ValueSource::None => String::new(),
+        ValueSource::Held => "held".to_string(),
+        ValueSource::WithApproval => {
+            let digest = Sha256::digest(value.map_or("", SecretValue::expose));
+            format!("sha256:{}", hex::encode(digest))
+        }
+    }
+}
+
+fn credential_parts(credential: Option<&CheckedCredential>) -> [String; 6] {
+    let Some(credential) = credential else {
+        return Default::default();
+    };
+    [
+        credential.id.clone(),
+        credential.name.clone(),
+        text(credential.previous_name.as_ref()),
+        credential.purpose.as_str().to_string(),
+        credential.hosts.join("\n"),
+        credential.access.as_str().to_string(),
+    ]
+}
+
+fn grant_parts(grant: Option<&CheckedGrant>) -> [String; 9] {
+    let Some(grant) = grant else {
+        return Default::default();
+    };
+    let delegated = if grant.delegated { "delegated" } else { "" };
+    [
+        grant.grantee.kind.as_str().to_string(),
+        grant.grantee.id.clone(),
+        grant.grantee_name.clone(),
+        grant.project_id.clone(),
+        grant.project_name.clone(),
+        grant.access.as_str().to_string(),
+        grant.duration.as_str().to_string(),
+        text(grant.chat_id.as_ref()),
+        delegated.to_string(),
+    ]
+}
 
 /// Every field in its fixed place, each as a big-endian `u32` byte length and
 /// its UTF-8 bytes. A field that does not apply is empty. `value` is the one
 /// sent with the approval.
 pub fn approval_bytes(request: &PendingRequest, value: Option<&SecretValue>) -> Vec<u8> {
     let fields = &request.fields;
-    let credential = fields.credential.as_ref();
-    let grant = fields.grant.as_ref();
     let sender = fields.value_from.as_ref();
-    let delegated = match grant {
-        Some(grant) if grant.delegated => "delegated",
-        _ => "",
-    };
-    let text = |value: Option<&String>| value.cloned().unwrap_or_default();
-    let value = match (fields.value, value) {
-        (ValueSource::None, _) => String::new(),
-        (ValueSource::Held, _) => "held".to_string(),
-        (ValueSource::WithApproval, value) => {
-            let digest = Sha256::digest(value.map_or("", SecretValue::expose));
-            format!("sha256:{}", hex::encode(digest))
-        }
-    };
-    let parts = [
+    let head = [
         DOMAIN.to_string(),
         request.id.clone(),
         request.nonce.clone(),
         request.expires_at.to_string(),
         fields.worker_id.clone(),
         fields.action.as_str().to_string(),
-        text(credential.map(|c| &c.id)),
-        text(credential.map(|c| &c.name)),
-        text(credential.and_then(|c| c.previous_name.as_ref())),
-        credential.map_or_else(String::new, |c| c.purpose.as_str().to_string()),
-        credential.map_or_else(String::new, |c| c.hosts.join("\n")),
-        credential.map_or_else(String::new, |c| c.access.as_str().to_string()),
-        value,
+    ];
+    let value = [
+        value_text(fields.value, value),
         fields
             .storage
             .map_or_else(String::new, |s| s.as_str().to_string()),
         text(sender.map(|s| &s.device_id)),
         text(sender.map(|s| &s.device_name)),
-        grant.map_or_else(String::new, |g| g.grantee.kind.as_str().to_string()),
-        text(grant.map(|g| &g.grantee.id)),
-        text(grant.map(|g| &g.grantee_name)),
-        text(grant.map(|g| &g.project_id)),
-        text(grant.map(|g| &g.project_name)),
-        grant.map_or_else(String::new, |g| g.access.as_str().to_string()),
-        grant.map_or_else(String::new, |g| g.duration.as_str().to_string()),
-        text(grant.and_then(|g| g.chat_id.as_ref())),
-        delegated.to_string(),
-        text(fields.new_public_key.as_ref()),
     ];
+    let parts = head
+        .into_iter()
+        .chain(credential_parts(fields.credential.as_ref()))
+        .chain(value)
+        .chain(grant_parts(fields.grant.as_ref()))
+        .chain([text(fields.new_public_key.as_ref())]);
     let mut bytes = Vec::new();
     for part in parts {
         // Fields are far below 4 GiB: every one is bounded where it enters.

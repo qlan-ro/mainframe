@@ -13,11 +13,13 @@ macro_rules! required {
     };
 }
 
-pub(super) fn voice_over(credentials: Option<&Arc<CredentialService>>) -> Arc<VoiceService> {
-    Arc::new(VoiceService::new(
-        VoiceConfig::default(),
-        credentials.cloned(),
-    ))
+/// The given voice service, or one that reads its key from `credentials`.
+pub(super) fn voice_over(
+    given: Option<Arc<VoiceService>>,
+    credentials: Option<&Arc<CredentialService>>,
+) -> Arc<VoiceService> {
+    let stored = || VoiceService::new(VoiceConfig::default(), credentials.cloned());
+    given.unwrap_or_else(|| Arc::new(stored()))
 }
 
 impl AppCtxBuilder {
@@ -43,7 +45,6 @@ impl AppCtxBuilder {
             personal_worker: self.personal_worker.unwrap_or_else(from_env),
         };
         let credentials = required!(self, credentials);
-        let voice = self.voice.unwrap_or_else(|| voice_over(Some(&credentials)));
         Ok(AppCtx {
             services: ServicesCtx {
                 attachments: services.attachments,
@@ -52,8 +53,8 @@ impl AppCtxBuilder {
                 quota: required!(self, quota),
                 cli_updates: crate::cli_update::CliUpdateManager::for_daemon(&core),
                 automations: required!(self, automations),
+                voice: voice_over(self.voice, Some(&credentials)),
                 credentials: Some(credentials),
-                voice,
             },
             core,
             infra: InfraCtx {

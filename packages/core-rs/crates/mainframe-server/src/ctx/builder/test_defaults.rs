@@ -61,8 +61,7 @@ impl AppCtxBuilder {
             }
         });
         let credentials = self.credentials.take();
-        let voice = self.voice.take();
-        let voice = voice.unwrap_or_else(|| assemble::voice_over(credentials.as_ref()));
+        let voice = assemble::voice_over(self.voice.take(), credentials.as_ref());
         let tx = core.broadcast.clone();
         let manager = Arc::new(QuotaManager::new(QuotaManagerDeps {
             settings: Arc::new(core.db.clone()),
