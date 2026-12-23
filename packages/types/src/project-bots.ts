@@ -101,6 +101,8 @@ export interface ConsultRequest {
   draft?: ConsultDraft;
   /** One file the member chose for this consult; it reaches that turn only. */
   fileReference?: FileReference;
+  /** The team instructions of a shared project, empty when it has none. They replace the worker's own. */
+  projectInstructions?: string;
 }
 
 export interface HomeConsult {
@@ -134,6 +136,8 @@ export interface HandoffRequest {
   projectId: string;
   mode: HandoffMode;
   text: string;
+  /** The team instructions of a shared project, empty when it has none. They replace the worker's own. */
+  projectInstructions?: string;
 }
 
 export interface AssistantHandoff {

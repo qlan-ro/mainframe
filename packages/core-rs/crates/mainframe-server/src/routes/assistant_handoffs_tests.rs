@@ -65,6 +65,15 @@ async fn only_the_explicit_text_reaches_one_coordinator_chat() {
         json!([{ "projectId": bots.project, "projectName": "mf-route-project-handoff-narrow", "botName": "Atlas",
             "chatId": child, "mode": "delegate", "text": "Find the brand assets" }])
     );
+
+    let mut team = body.clone();
+    team["requestId"] = json!("h2");
+    team["projectInstructions"] = json!("Team rule.");
+    let shared = bots.client.data(ROUTE, &team).await;
+    let sent = bots.sent_to(shared["chatId"].as_str().unwrap()).pop();
+    let sent = sent.unwrap();
+    assert!(sent.contains("Team rule."), "{sent}");
+    assert!(!sent.contains("British"), "{sent}");
 }
 
 #[tokio::test]

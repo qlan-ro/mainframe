@@ -300,6 +300,10 @@ Cloud schema 19 stores notices for 30 days.
 
 Cloud schema 5 adds project knowledge. The owner saves team instructions at `PUT /v1/projects/{id}/knowledge/instructions` with the revision they edited. A conflict keeps their text for review. Members read the latest instructions and entries at `GET /v1/projects/{id}/knowledge` and see edit history at `GET /v1/projects/{id}/knowledge/revisions`. Private coordinator preferences stay on the worker. Promoting a project does not publish its local instructions.
 
+**Which instructions a bot follows.** In a shared project the team instructions win, also while they are empty. The instructions stored on a worker apply only to a project that isn't shared. This covers every turn of a person's own bots: Home, a specialist's conversation, a consult, an approved proposal and a hand-off from My Work. The worker holds no Cloud account and can't tell whether a project is shared, so the client says so. For a shared project it sends `projectInstructions` with every turn and consult, as an empty string when the team has saved none. Without that field the worker uses its stored instructions. They stay stored, unread, and apply again once access to the shared project has ended.
+
+My instructions, memory and private notes are separate. They reach only the person's own bots, and never a consult or a shared bot. A shared bot gets the team instructions from Cloud.
+
 A member can add a single line of up to 500 characters at `POST /v1/projects/{id}/knowledge/entries`. The author or owner may delete it. Author identity and retry IDs belong to one membership. Rejoining creates a fresh membership and does not restore author privileges. The owner can still remove older entries. Keep private prompts, memory and draft contents out of this API.
 
 ## Worker access
