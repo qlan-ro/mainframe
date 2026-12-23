@@ -11,3 +11,5 @@ Files with unsaved edits are marked on their tab, and previews fill the pane. In
 Mainframe is faster with many sessions, because a change in one no longer reloads the whole list.
 
 Mainframe's checks for changed files no longer lock the repository, so an agent's Git commands don't fail because of them in very large projects.
+
+In the editor, clicking a result in Find all references goes to its line, also when the file is already open. Back and Forward stay within the current project or worktree instead of opening files from another one.
