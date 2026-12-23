@@ -63,8 +63,6 @@ import Foundation
     var isLocked = false
     /// The chat whose panel is open and unanswered.
     private var waitingChat: String?
-    /// Bundle IDs of apps the person stopped an agent in. The next request for one is asked in any case.
-    var stoppedApps: Set<String> = []
     private var send: ((Outgoing) -> Void)?
     private var reported: [Permission]?
     private var lostAccess: Permission?

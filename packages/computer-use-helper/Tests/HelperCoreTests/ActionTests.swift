@@ -100,7 +100,7 @@ import Testing
         var look = try await rig.look(grant)
         let refused = [Outcome(.done), Outcome(.refused, .needsApproval), Outcome(.cancelled)]
         #expect(try await rig.outcomes(rig.act(grant, on: look, .save, .delete, .save)) == refused)
-        #expect(rig.panels.shown == .confirmation(Subject(label: "Delete account", window: "Fake")))
+        #expect(rig.panels.shown == .confirmation(Subject(label: "Delete account", window: "Fake", element: "e4")))
         #expect(rig.waits.last == true)
         // While the panel is open nothing else happens in the app.
         look = try await rig.look(grant)
@@ -108,10 +108,26 @@ import Testing
         rig.panels.press(.seeAndControl)
         #expect(rig.panels.shown == nil && rig.waits.last == false)
 
-        #expect(try await rig.outcomes(rig.act(grant, on: look, .delete)) == [.init(.done)])
+        // One yes is one press, also inside a batch.
+        let twice = [Outcome(.done), Outcome(.refused, .needsApproval)]
+        #expect(try await rig.outcomes(rig.act(grant, on: look, .delete, .delete)) == twice)
         #expect(rig.engine.posted == [.save, .delete])
+        rig.panels.press(.seeAndControl)
+        look = try await rig.look(grant)
+        #expect(try await rig.outcomes(rig.act(grant, on: look, .delete)) == [.init(.done)])
         look = try await rig.look(grant)
         #expect(try await rig.outcomes(rig.act(grant, on: look, .delete)) == [.init(.refused, .needsApproval)])
+    }
+
+    @Test func aYesIsForOneButtonAndNotForItsTwin() throws {
+        func remove(_ element: String) -> Subject { Subject(label: "Remove", window: "People", element: element) }
+        let work = Work(count: 3, limit: 10, permit: remove("e7"))
+        try work.beginAction()
+        #expect(throws: EngineError.needsApproval(remove("e8"))) { try work.approve(remove("e8"), isRisky: true) }
+        try work.approve(remove("e7"), isRisky: true)
+        try work.approve(remove("e7"), isRisky: true)
+        try work.beginAction()
+        #expect(throws: EngineError.needsApproval(remove("e7"))) { try work.approve(remove("e7"), isRisky: true) }
     }
 
     @Test func aRiskyActionThatWasRefusedIsNotAskedAgain() async throws {
@@ -140,10 +156,15 @@ import Testing
     }
 
     @Test func onlyWordsThatStandAloneAreRisky() {
-        for label in ["Send", "Delete account…", "Confirm order", "BUY NOW", "Löschen", "Șterge contul"] {
+        for label in [
+            "Send", "Delete account…", "Confirm order", "BUY NOW", "Löschen", "Șterge contul", "Clear all", "Sign document",
+            "Merge pull request", "Move to Bin", "Approve",
+        ] {
             #expect(Risk.isRisky(label), "\(label)")
         }
-        for label in ["Save", "Sender", "Payload", "Bold", "Postal code", ""] { #expect(!Risk.isRisky(label), "\(label)") }
+        for label in [
+            "Save", "Sender", "Payload", "Bold", "Postal code", "Confirmed orders", "Sign in", "Sign-up", "Clear", "Running", "",
+        ] { #expect(!Risk.isRisky(label), "\(label)") }
     }
 
     @Test func heldInputIsReleasedOnceEvenWhenItsThreadHangs() async throws {

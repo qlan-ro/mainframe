@@ -11,6 +11,8 @@ public struct AlwaysAllowedApp: Codable, Equatable, Sendable {
     public let mode: Mode
     /// Milliseconds since 1970.
     public let allowedAt: Int
+    /// The person stopped an agent in it, so the next request asks in any case.
+    var wasStopped = false
 }
 
 /// Where the list is kept: a place no other process can write to, or none.
@@ -35,7 +37,8 @@ public struct AlwaysAllowedApp: Codable, Equatable, Sendable {
     /// Whether `app`, signed as it was then, may be used in `mode` without a question.
     func covers(_ app: MacApp, _ mode: Mode) -> Bool {
         apps.contains { entry in
-            entry.isFor(app.bundleId) && entry.identity == app.identity && (entry.mode == .seeAndControl || entry.mode == mode)
+            entry.isFor(app.bundleId) && entry.identity == app.identity && !entry.wasStopped
+                && (entry.mode == .seeAndControl || entry.mode == mode)
         }
     }
 
@@ -46,6 +49,13 @@ public struct AlwaysAllowedApp: Codable, Equatable, Sendable {
             id: "a_" + UUID().uuidString, name: app.name, bundleId: app.bundleId, identity: identity, signer: app.signer,
             mode: mode, allowedAt: Int(Date().timeIntervalSince1970 * 1000))
         save(apps.filter { !$0.isFor(app.bundleId) } + [entry])
+    }
+
+    func note(_ bundleId: String, wasStopped: Bool) {
+        var apps = apps
+        guard let index = apps.firstIndex(where: { $0.isFor(bundleId) && $0.wasStopped != wasStopped }) else { return }
+        apps[index].wasStopped = wasStopped
+        save(apps)
     }
 
     /// Returns what was removed. `nil` when the list couldn't be changed.

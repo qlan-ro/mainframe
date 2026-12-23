@@ -54,7 +54,7 @@ extension Session {
 
     func stopPressed(_ name: GrantName) {
         guard let grant, grant.name == name else { return }
-        stoppedApps.insert(grant.question.app.bundleId.lowercased())
+        alwaysAllowed.note(grant.question.app.bundleId, wasStopped: true)
         endGrant(.interrupted)
         reply(.stopped(name))
     }

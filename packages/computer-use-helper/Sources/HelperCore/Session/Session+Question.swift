@@ -39,8 +39,7 @@ extension Session {
 
     private func decide(_ app: MacApp, for request: AppRequest) {
         question?.app = app
-        let wasStopped = stoppedApps.contains(app.bundleId.lowercased())
-        if !wasStopped, alwaysAllowed.covers(app, request.mode) {
+        if alwaysAllowed.covers(app, request.mode) {
             return allow(Allowed(request.mode, isAlways: true), app, for: request)
         }
         if parts.clock.now < cooledDownAt { return close(with: .coolingDown) }
@@ -60,7 +59,7 @@ extension Session {
             }
             let mode = request.mode == .seeOnly ? .seeOnly : answer.mode
             let isAlways = answer.isAlways && canBeAlways
-            stoppedApps.remove(app.bundleId.lowercased())
+            alwaysAllowed.note(app.bundleId, wasStopped: false)
             if isAlways {
                 alwaysAllowed.add(app, mode)
                 reply(.alwaysAllowedChanged)

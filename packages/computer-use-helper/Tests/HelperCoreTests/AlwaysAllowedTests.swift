@@ -116,12 +116,14 @@ import Testing
         rig.ask()
         try await rig.until("a grant") { rig.sign.isShown }
         rig.sign.pressStop()
-        let id = rig.ask()
-        try await rig.untilPanel()
-        rig.panels.press(.seeAndControl)
-        try await release(id)
-        try await release(rig.ask())
-        #expect(rig.panels.count == 2)
+        // Also by a helper that started since.
+        let restarted = Rig(vault: vault)
+        let id = restarted.ask()
+        try await restarted.untilPanel()
+        restarted.panels.press(.seeAndControl)
+        try await release(id, restarted)
+        try await release(restarted.ask(), restarted)
+        #expect(restarted.panels.count == 1)
     }
 
     @Test func itIsOfferedOnlyWhereItCanBeKept() async throws {

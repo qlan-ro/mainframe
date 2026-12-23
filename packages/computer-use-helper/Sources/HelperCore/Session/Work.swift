@@ -19,7 +19,10 @@ public final class Work: @unchecked Sendable {
     private let count: Int
     private let limit: Double
     private let lastDeadline: DispatchTime
-    private let isPermitted: @Sendable (Subject) -> Bool
+    /// The person's yes to one press, until an action takes it.
+    private var permit: Subject?
+    /// What the current action took it for.
+    private var approved: Subject?
     private var outcomes: [Outcome] = []
     private var posted = false
     private var deadline: DispatchTime = .distantFuture
@@ -27,14 +30,11 @@ public final class Work: @unchecked Sendable {
     private var endReason: Reason?
 
     /// `count` actions, each with `limit` seconds and with `total` for all. A look has none.
-    public init(
-        count: Int = 0, limit: Double = 0, total: Double = .infinity,
-        isPermitted: @escaping @Sendable (Subject) -> Bool = { _ in false }
-    ) {
+    public init(count: Int = 0, limit: Double = 0, total: Double = .infinity, permit: Subject? = nil) {
         self.count = count
         self.limit = limit
         lastDeadline = total.isFinite ? .now() + total : .distantFuture
-        self.isPermitted = isPermitted
+        self.permit = permit
     }
 
     /// Throws once the work is stopped or the current action is out of time.
@@ -50,9 +50,17 @@ public final class Work: @unchecked Sendable {
         }
     }
 
-    /// Throws unless `subject` is harmless or the person allowed exactly this.
+    /// Throws unless `subject` is harmless or the person allowed exactly this. A yes serves the first
+    /// action that needs it and no other one.
     public func approve(_ subject: Subject, isRisky: Bool) throws {
-        if isRisky, !isPermitted(subject) { throw EngineError.needsApproval(subject) }
+        guard isRisky else { return }
+        try lock.withLock {
+            if approved != subject {
+                guard permit == subject else { throw EngineError.needsApproval(subject) }
+                permit = nil
+                approved = subject
+            }
+        }
     }
 
     /// Sleeps in steps short enough to notice a stop.
@@ -77,6 +85,7 @@ extension Work {
         try lock.withLock {
             guard !ended else { throw EngineError.stopped }
             posted = false
+            approved = nil
             deadline = min(.now() + limit, lastDeadline)
         }
     }

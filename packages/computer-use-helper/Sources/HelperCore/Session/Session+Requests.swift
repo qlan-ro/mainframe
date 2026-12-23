@@ -29,8 +29,8 @@ extension Session {
         guard let process = usable(request.grant, for: request.id) else { return }
         if let refusal = refusal(of: request) { return reply(.failed(id: request.id, refusal)) }
         guard let look = grant?.look else { return }
-        let permitted = grant?.consent.takeAllowed(at: parts.clock.now)
-        let work = Work(count: request.actions.count, limit: parts.timing.action, total: parts.timing.batch) { $0 == permitted }
+        let permit = grant?.consent.takeAllowed(at: parts.clock.now)
+        let work = Work(count: request.actions.count, limit: parts.timing.action, total: parts.timing.batch, permit: permit)
         let engine = parts.engine
         let viewLimit = parts.timing.view
         let after = LookRequest(observationId: nextObservationId(), wantsImage: request.image, isAfterAct: true)

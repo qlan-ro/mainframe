@@ -82,7 +82,7 @@ struct MessageTests {
                 return Data(rest.prefix(count))
             }
         }
-        #expect(throws: FrameError.tooLarge(65_537)) { try read(Data([0, 1, 0, 1])) }
+        #expect(throws: FrameError.tooLarge(262_145)) { try read(Data([0, 4, 0, 1])) }
         #expect(throws: FrameError.malformed) { try read(Data([0, 0, 0, 6]) + Data("secret".utf8)) }
         #expect(throws: FrameError.closed) { try read(Data([0, 0, 0, 6, 1])) }
     }

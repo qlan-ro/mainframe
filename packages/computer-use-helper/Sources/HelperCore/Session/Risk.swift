@@ -4,11 +4,16 @@ import Foundation
 public struct Subject: Hashable, Sendable {
     public let label: String
     public let window: String
+    /// The ID it has in the looks at this app, so a yes to one button is none to its twin.
+    public let element: String
 
-    public init(label: String, window: String) {
+    public init(label: String, window: String, element: String = "") {
         self.label = label
         self.window = window
+        self.element = element
     }
+
+    var words: Subject { Subject(label: label, window: window) }
 }
 
 /// Whether pressing something may send, delete, buy or publish, so the person is asked about it on
@@ -16,25 +21,34 @@ public struct Subject: Hashable, Sendable {
 public enum Risk {
     private static let words: Set<String> = [
         // English
-        "buy", "checkout", "delete", "deactivate", "discard", "donate", "erase", "format", "order", "pay",
-        "post", "publish", "purchase", "remove", "reply", "reset", "revoke", "send", "share", "sell",
-        "submit", "subscribe", "transfer", "trash", "uninstall", "wipe", "withdraw",
+        "allow", "approve", "archive", "authorise", "authorize", "bid", "bin", "buy", "checkout", "confirm",
+        "delete", "deactivate", "discard", "donate", "empty", "erase", "format", "install", "merge", "order",
+        "pay", "post", "publish", "purchase", "remove", "reply", "reset", "revoke", "run", "send", "share",
+        "sell", "submit", "subscribe", "transfer", "trash", "uninstall", "unsubscribe", "wipe", "withdraw",
         // German
-        "absenden", "bestellen", "bezahlen", "entfernen", "kaufen", "löschen", "senden", "überweisen",
-        "veröffentlichen", "zurücksetzen",
+        "absenden", "bestätigen", "bestellen", "bezahlen", "entfernen", "genehmigen", "installieren", "kaufen",
+        "löschen", "papierkorb", "senden", "überweisen", "veröffentlichen", "zurücksetzen",
         // French
-        "acheter", "commander", "effacer", "envoyer", "payer", "publier", "réinitialiser", "supprimer",
+        "acheter", "approuver", "commander", "confirmer", "corbeille", "effacer", "envoyer", "installer", "payer",
+        "publier", "réinitialiser", "supprimer",
         // Spanish and Portuguese
-        "borrar", "comprar", "eliminar", "enviar", "excluir", "pagar", "publicar",
+        "aprobar", "aprovar", "borrar", "comprar", "confirmar", "eliminar", "enviar", "excluir", "instalar",
+        "lixeira", "pagar", "papelera", "publicar",
         // Italian
-        "acquista", "cancella", "elimina", "invia", "paga", "pubblica",
+        "acquista", "approva", "cancella", "cestino", "conferma", "elimina", "installa", "invia", "paga", "pubblica",
         // Romanian
-        "cumpără", "plătește", "publică", "șterge", "trimite",
+        "aprobă", "confirmă", "cumpără", "instalează", "plătește", "publică", "șterge", "trimite",
     ]
+    private static let phrases = [["clear", "all"]]
+    /// "Sign" puts a name under something, but these only let somebody in or out.
+    private static let afterSign: Set<String> = ["in", "on", "out", "up"]
 
     public static func isRisky(_ label: String) -> Bool {
-        let parts = label.lowercased().components(separatedBy: CharacterSet.letters.inverted)
-        return parts.contains { words.contains($0) }
+        let parts = label.lowercased().components(separatedBy: CharacterSet.letters.inverted).filter { !$0.isEmpty }
+        let pairs = zip(parts, parts.dropFirst() + [""])
+        return pairs.contains { word, next in
+            words.contains(word) || phrases.contains([word, next]) || word == "sign" && !afterSign.contains(next)
+        }
     }
 
     /// Shortcuts that commonly send or delete, for when no menu item names what they do.

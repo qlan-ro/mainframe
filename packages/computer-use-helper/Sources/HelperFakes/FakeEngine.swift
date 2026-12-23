@@ -61,13 +61,14 @@ public final class FakeEngine: Engine, @unchecked Sendable {
     }
 
     public func perform(_ action: Action, in _: Look, work: Work) throws -> Bool {
-        let label: String =
+        let element: String =
             switch action {
-            case .press(.element(let id)): Self.labels[id] ?? ""
+            case .press(.element(let id)): id
             case .setText("e3", _): throw EngineError.refused(.secureField)
             default: ""
             }
-        try work.approve(Subject(label: label, window: "Fake"), isRisky: Risk.isRisky(label))
+        let label = Self.labels[element] ?? ""
+        try work.approve(Subject(label: label, window: "Fake", element: element), isRisky: Risk.isRisky(label))
         return try take(work, action)
     }
 
