@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use guards::reject_former_member;
 
-use crate::access::{project_view, require_member};
+use crate::access::{is_live_membership, project_view, require_member};
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
 use crate::model::{Invitation, Project};
@@ -188,10 +188,16 @@ pub(crate) fn preview(
 ) -> Result<Preview, ApiError> {
     let user_id = ensure_user(tx, member)?;
     let stored = lookup(tx, link)?;
-    pending(&stored)?;
+    let membership_id = reserved(&stored.invitation.id, &user_id);
+    // The answer to their first acceptance may have been lost, so they can go through it again.
+    let joined = stored.membership_id.as_ref() == Some(&membership_id)
+        && is_live_membership(tx, &stored.invitation.project_id, &membership_id)?;
+    if !joined {
+        pending(&stored)?;
+    }
     Ok(Preview {
         invitee: PeerIds {
-            membership_id: reserved(&stored.invitation.id, &user_id),
+            membership_id,
             user_id,
         },
         invitation: stored.invitation,
