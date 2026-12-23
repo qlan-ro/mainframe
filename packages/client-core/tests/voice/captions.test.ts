@@ -27,3 +27,13 @@ it('keeps the newest words of a long talk', () => {
   expect(text).toHaveLength(400);
   expect(text.endsWith('the end of it')).toBe(true);
 });
+
+const spoken = (delta: string, start_ms: number, end_ms: number) =>
+  captionPiece({ type: 'session.output_transcript.delta', delta, start_ms, end_ms })!;
+
+it.each([
+  ['two answers', spoken('look for failures.', 6_000, 7_000), spoken('The checkout', 10_400, 10_800), 'failures. The'],
+  ['the parts of one word', spoken(' rev', 9_000, 9_200), spoken('izuit', 9_200, 9_400), 'revizuit'],
+])('spaces %s as they were spoken', (_, first, second, text) => {
+  expect(addCaption(first, second).text).toContain(text);
+});
