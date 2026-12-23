@@ -140,6 +140,7 @@ function ComposerCard({
         {...longTextPaste.handlers}
         ref={cardRef}
         data-testid="chat-composer"
+        data-focus-home="[data-mf-composer-input]"
         onSubmit={(e) => {
           // Load-bearing, not boilerplate: aui composes its own onSubmit
           // (which calls composer.send()) with ours via checkForDefaultPrevented,
