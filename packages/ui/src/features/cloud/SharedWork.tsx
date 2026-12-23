@@ -9,7 +9,7 @@ import { useWaitingDevices } from '../device-trust';
 import { keepOwnNotes, ownNotes } from '../projects/knowledge-command';
 import { keepOwnMemory } from '../projects/PrivateMemory';
 import { OverviewRow } from '../projects/page/OverviewRow';
-import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
+import { OverviewError, OverviewList, OverviewSection, SectionLink } from '../projects/page/OverviewSection';
 import { TabAction } from '../projects/settings/tab-action';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { JoinProject } from './JoinProject';
@@ -172,49 +172,54 @@ function unopenedState(view: CloudView) {
   return view.reason === 'expired' ? 'Sign in again to open it' : 'Opens when Mainframe Cloud is reachable';
 }
 
-function sharedProjectsNote(view: CloudView, some: boolean) {
-  if (view.state === 'loading') return 'Loading shared projects…';
-  if (view.state === 'failed') return 'Couldn’t load your shared projects.';
-  if (some) return 'Your shared projects are in the sidebar.';
-  return 'When someone invites you to a project, they send you a link to join it.';
-}
-
-/** Shared projects this worker has no page for yet, and the way into another. Once opened, they are in the sidebar. */
+/** Shared projects this worker has no page for yet. Once opened, they are in the sidebar. */
 export function SharedProjects() {
   const view = useCloudView();
   const visit = useVisitSharedProject();
+  const [joining, setJoining] = useState(false);
   const local = useProjectsStore((s) => s.projects);
   const known = 'known' in view ? view.known : undefined;
-  const shared = known?.projects ?? [];
-  const unopened = shared.filter((p) => !local.some(({ id }) => known && id === boundProject(known, p)));
+  const unopened = (known?.projects ?? []).filter(
+    (p) => !local.some(({ id }) => known && id === boundProject(known, p)),
+  );
   const account = view.state === 'live' ? view.account : undefined;
+  const failed = view.state === 'failed';
   return (
-    <OverviewSection
-      title="Shared projects"
-      testId="shared-projects"
-      action={
-        <JoinProject
-          disabled={view.state === 'saved' && view.reason === 'offline'}
-          onJoined={(joiner, project) => {
-            void refreshCloud();
-            void visit(joiner, project);
-          }}
-        />
-      }
-    >
-      {unopened.length === 0 && <OverviewNote>{sharedProjectsNote(view, shared.length > 0)}</OverviewNote>}
-      <OverviewList label="Shared projects" testId="shared-projects" items={unopened}>
-        {(project) => (
-          <OverviewRow
-            key={project.membershipId}
-            testId={`shared-home-${project.id}`}
-            icon={<Cloud aria-hidden />}
-            title={project.name}
-            lanes={[{ id: 'state', text: unopenedState(view), className: '' }]}
-            onOpen={account && (() => void visit(account, project))}
-          />
-        )}
-      </OverviewList>
-    </OverviewSection>
+    <>
+      {(unopened.length > 0 || failed) && (
+        <OverviewSection
+          title="Shared projects"
+          testId="shared-projects"
+          action={
+            <SectionLink
+              disabled={view.state === 'saved' && view.reason === 'offline'}
+              testId="cloud-join-open"
+              onClick={() => setJoining(true)}
+            >
+              Join with a link…
+            </SectionLink>
+          }
+        >
+          {failed && (
+            <OverviewError testId="shared-projects-retry" retry={() => void refreshCloud()}>
+              Couldn’t load your shared projects.
+            </OverviewError>
+          )}
+          <OverviewList label="Shared projects" testId="shared-projects" items={unopened}>
+            {(project) => (
+              <OverviewRow
+                key={project.membershipId}
+                testId={`shared-home-${project.id}`}
+                icon={<Cloud aria-hidden />}
+                title={project.name}
+                lanes={[{ id: 'state', text: unopenedState(view), className: '' }]}
+                onOpen={account && (() => void visit(account, project))}
+              />
+            )}
+          </OverviewList>
+        </OverviewSection>
+      )}
+      {joining && <JoinProject close={() => setJoining(false)} />}
+    </>
   );
 }

@@ -8,6 +8,7 @@ import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { mfToast } from '@/lib/toast';
 import { useProjectsStore } from '@/store/projects';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { clearDraftConfig, setDraftConfig } from '../../runtime/draft-config';
@@ -54,6 +55,7 @@ function answer(method: string, url: URL, body: Record<string, unknown>): unknow
   if (url.origin === LOCAL.baseUrl) return { remotes: [{ name: 'origin', owner: 'northwind', repo: 'storefront' }] };
   if (method !== 'GET') changes.push([`${method} ${url.pathname.replace(/clones\/[^/]+/, 'clones/:id')}`, body]);
   if (url.pathname === '/api/projects' && method === 'POST') {
+    if (body.path === '/bare') throw new Error('path must be a folder');
     listed = [DOCS, ADDED];
     return ADDED;
   }
@@ -104,7 +106,11 @@ beforeEach(() => {
   changes = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const body = init.body ? JSON.parse(init.body as string) : {};
-    return Response.json({ success: true, data: answer(init.method ?? 'GET', new URL(url), body) });
+    try {
+      return Response.json({ success: true, data: answer(init.method ?? 'GET', new URL(url), body) });
+    } catch (error) {
+      return Response.json({ success: false, error: (error as Error).message }, { status: 400 });
+    }
   });
   useProjectsStore.setState({ projects: [], listed: false });
 });
@@ -114,6 +120,7 @@ afterEach(() => {
   setActiveDaemon(LOCAL);
   resetHostForTesting();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 it('adds a folder picked on that worker under the project’s own name and uses it', async () => {
@@ -124,6 +131,19 @@ it('adds a folder picked on that worker under the project’s own name and uses 
   await waitFor(() => expect(boundOn('studio')).toBe('new'));
   expect(changes).toEqual([['POST /api/projects', { path: ADDED.path, name: 'Storefront' }]]);
   expect(await screen.findByTestId('run-on-accept-checkout')).toBeInTheDocument();
+});
+
+it('says why a folder can’t be added, and keeps asking', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const said = vi.spyOn(mfToast, 'error').mockReturnValue();
+  arriveOn(STUDIO);
+  await press('run-on-add-folder');
+  act(() => useDirectoryPicker.getState().resolve('/bare'));
+  await waitFor(() =>
+    expect(said).toHaveBeenCalledExactlyOnceWith('Failed to add project', { description: 'path must be a folder' }),
+  );
+  expect(boundOn('studio')).toBeUndefined();
+  expect(screen.getByTestId('run-on-add-folder')).toBeEnabled();
 });
 
 it('clones the origin’s repository there, says why it can’t, and uses it once it can', async () => {

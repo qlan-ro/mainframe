@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createCloudApi, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
+import { mfToast } from '@/lib/toast';
 import { useCloudAccount } from '../account';
 import { InvitationLinkHost } from '../InvitationLinkHost';
 
@@ -68,7 +69,9 @@ it('shows who invites the person and joins only when they say so', async () => {
   expect(await screen.findByText('Rae invites you to Field notes.')).toBeVisible();
   expect(transport.mock.calls.map(([r]) => r.path)).toEqual(['/v1/invitations/preview']);
   expect(transport.mock.lastCall?.[0].body).toEqual({ link: CLOUD_LINK });
+  const said = vi.spyOn(mfToast, 'success').mockReturnValue();
   await userEvent.click(screen.getByRole('button', { name: 'Join project' }));
+  expect(said).toHaveBeenCalledExactlyOnceWith('You joined Field notes.');
   expect(visited).toHaveBeenCalledWith(expect.anything(), project);
   expect(screen.queryByRole('dialog')).toBeNull();
 });

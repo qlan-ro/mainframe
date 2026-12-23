@@ -21,7 +21,7 @@ export function SharedArtifactHost() {
       }
       const localId = boundProject(work.account, project);
       if (!localId) {
-        mfToast.error('Open the shared project in My Work on this worker first.');
+        mfToast.error('Open the shared project from Home on this worker first.');
         return;
       }
       setTarget({ ...parsed, localId, membershipId: project.membershipId });
