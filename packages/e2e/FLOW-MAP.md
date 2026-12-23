@@ -40,7 +40,7 @@ _Spec: `session-panel.spec.ts` — the sizing and what each section shows._
 | # | Flow | Pri | Preconditions | Key test-ids | Notable edges |
 |---|------|-----|---------------|--------------|---------------|
 | SP1 | Two display modes | P0 | chat active | session-panel-toggle, session-panel-root, session-panel, session-panel-overlay | beside the transcript where it fits, else floating over it; Escape or a press outside dismisses the floating one |
-| SP6 | Launch section | P1 | ≥1 launch config | session-panel-launch-row-${…}, session-panel-launch-spinner-${…} | lists every config with a start glyph, no live rows when nothing is running |
+| SP6 | Launch section | P1 | ≥1 launch config | session-panel-launch-row-${…}, session-panel-launch-spinner-${…} | lists every config with a start glyph, no live rows when nothing is running; a live row opens its console and has its own Stop |
 | SP8 | Plan section collapse | P1 | todos exist on the session | session-panel-plan, session-panel-plan-toggle, session-panel-plan-step-${…} | section is hidden until todos exist; expanding reveals steps with the in-progress one showing its `activeForm`; collapsing hides steps but keeps the header and progress bar |
 | SP10 | Attachment tiles | P1 | ≥1 attachment | session-panel-attachment-${…}, session-panel-attachment-grid | image tiles open the lightbox; non-image tiles do not |
 

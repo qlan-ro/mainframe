@@ -792,9 +792,10 @@ test.describe('§git-branch — session branch popover', () => {
     await expect(picker).toContainText('main', { timeout: 15_000 });
     await picker.click();
     await expect(page.getByTestId('composer-branch-search')).toBeFocused();
-    // Every branch, including the one the fixtures created above; the search filters them.
-    await expect(page.getByTestId('composer-branch-option-feature/e2e-created')).toBeVisible({ timeout: 10_000 });
+    // The menu lists a few recent branches; the search finds any, such as the one the fixtures created above.
+    await expect(page.getByTestId('composer-branch-option-main')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('composer-branch-search').fill('e2e-created');
+    await expect(page.getByTestId('composer-branch-option-feature/e2e-created')).toBeVisible();
     await expect(page.getByTestId('composer-branch-option-main')).toHaveCount(0);
     await page.getByTestId('composer-branch-search').fill('');
   });
