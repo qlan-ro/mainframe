@@ -1,8 +1,9 @@
 use super::transcript_ready::RestorationClaim;
 use super::*;
+use crate::message_cache::SharedHistory;
 
 struct RestoredHistory {
-    canonical: Option<Vec<ChatMessage>>,
+    canonical: Option<SharedHistory>,
     changed: bool,
     files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
 }
@@ -17,7 +18,11 @@ impl ChatLifecycleManager {
         };
         self.shared
             .deps
-            .scan_loaded_history(chat_id, restored.canonical.as_deref(), restored.files)
+            .scan_loaded_history(
+                chat_id,
+                restored.canonical.as_deref().map(Vec::as_slice),
+                restored.files,
+            )
             .await;
         restored.changed
     }
@@ -50,7 +55,7 @@ impl ChatLifecycleManager {
             .compose_and_pin(chat_id)
             .await
             .map(|result| match result {
-                Ok(history) => Some((history.messages, history.active_from)),
+                Ok(history) => Some((Arc::new(history.messages), history.active_from)),
                 Err(error) => {
                     warn!(chat_id, %error, "failed to compose chat history");
                     None
@@ -106,7 +111,7 @@ impl ChatLifecycleManager {
     fn restore_snapshot(
         &self,
         chat_id: &str,
-        history: Option<(Vec<ChatMessage>, usize)>,
+        history: Option<(SharedHistory, usize)>,
         canonical: bool,
     ) -> RestoredHistory {
         let cold = self.shared.messages.lock_recover().get(chat_id).is_none();
@@ -161,9 +166,9 @@ impl ChatLifecycleManager {
     fn restore_loaded_history(
         &self,
         chat_id: &str,
-        messages: Vec<ChatMessage>,
+        messages: SharedHistory,
         active_from: usize,
-    ) -> (Vec<ChatMessage>, bool) {
+    ) -> (SharedHistory, bool) {
         if messages.is_empty() {
             return (messages, false);
         }

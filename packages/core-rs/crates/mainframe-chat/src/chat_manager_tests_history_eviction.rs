@@ -56,6 +56,6 @@ async fn cold_history_resume_survives_immediate_eviction_and_restores_permission
 #[tokio::test]
 async fn cold_history_read_survives_immediate_eviction_with_explicit_timing() {
     let (_, manager) = fully_pinned_cache();
-    assert_eq!(manager.get_messages("c1").await, vec![history()]);
+    assert_eq!(*manager.get_messages("c1").await, vec![history()]);
     assert!(manager.shared.messages.lock().unwrap().get("c1").is_none());
 }

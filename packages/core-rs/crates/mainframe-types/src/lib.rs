@@ -54,6 +54,7 @@ pub mod serde_util;
 pub mod settings;
 pub mod settings_kv;
 pub mod setup_advisor;
+pub mod shared_file_text;
 pub mod shared_slice;
 pub mod shared_str;
 pub mod skill;
