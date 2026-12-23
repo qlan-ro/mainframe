@@ -29,6 +29,7 @@ pub mod command_execution;
 pub mod compaction;
 pub mod content;
 pub mod context;
+pub mod credential;
 pub mod device;
 pub mod display;
 pub mod events;

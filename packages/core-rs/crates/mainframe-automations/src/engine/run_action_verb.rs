@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::actions::{ActionCtx, ActionRegistry, known_manifest};
 use crate::credentials::RefreshingCredentialStore;
 use crate::domain::{ChipPart, ChipText, RunActionStep};
-use crate::ports::ProjectRegistry;
+use crate::ports::{FileGuard, ProjectRegistry};
 use crate::store::{AutomationStore, RunStore};
 use crate::tokens::{NameMap, Scope, render};
 
@@ -22,6 +22,7 @@ pub struct RunActionVerb {
     /// needs it (a step is where an expired GitHub App token would 401).
     credentials: Arc<RefreshingCredentialStore>,
     projects: Arc<dyn ProjectRegistry>,
+    files: Arc<dyn FileGuard>,
     runs: RunStore,
     automations: AutomationStore,
 }
@@ -31,6 +32,7 @@ impl RunActionVerb {
         registry: Arc<ActionRegistry>,
         credentials: Arc<RefreshingCredentialStore>,
         projects: Arc<dyn ProjectRegistry>,
+        files: Arc<dyn FileGuard>,
         runs: RunStore,
         automations: AutomationStore,
     ) -> Self {
@@ -38,6 +40,7 @@ impl RunActionVerb {
             registry,
             credentials,
             projects,
+            files,
             runs,
             automations,
         }
@@ -91,6 +94,7 @@ impl RunActionVerb {
             // Nothing populates run-in `worktree` yet; run_command fails
             // loudly.
             worktree_path: None,
+            files: self.files.clone(),
         };
 
         match action.execute(&input, &action_ctx).await {

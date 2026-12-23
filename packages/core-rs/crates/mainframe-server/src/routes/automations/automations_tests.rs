@@ -121,6 +121,36 @@ async fn a_manual_run_is_accepted_and_its_view_has_the_step_timeline() {
 }
 
 #[tokio::test]
+async fn a_run_leaves_mainframes_own_files_alone() {
+    let h = automations_ctx().await;
+    let data_dir = &h.client.ctx.core.data_dir;
+    std::fs::create_dir_all(data_dir).unwrap();
+    let own = data_dir.join("config.json");
+    std::fs::write(&own, "kept to itself").unwrap();
+    for (action, params) in [
+        ("files.read", json!({ "path": [own] })),
+        ("files.write", json!({ "path": [own], "content": ["x"] })),
+        ("files.append", json!({ "path": [own], "content": ["x"] })),
+    ] {
+        let mut body = notify_body(action, json!([]));
+        body["definition"]["steps"] = json!([
+            { "id": "f1", "kind": "run_action", "actionId": action, "params": params }
+        ]);
+        let id = h.create(body).await;
+        let run = run_until(&h, &id, "failed").await;
+        let view = format!("GET /api/automation-runs/{run}");
+        let view = h.client.data(&view, "").await.to_string();
+        assert!(
+            view.contains("cannot use Mainframe's own folders"),
+            "{view}"
+        );
+        assert!(!view.contains("kept to itself"), "{view}");
+    }
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "kept to itself");
+    std::fs::remove_dir_all(data_dir).unwrap();
+}
+
+#[tokio::test]
 async fn a_waiting_run_is_answered_once_or_cancelled_or_deleted_with_its_automation() {
     let h = automations_ctx().await;
     let mut form = notify_body("Form", json!([]));

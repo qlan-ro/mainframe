@@ -6,6 +6,8 @@ export const VOICE_ERROR_CODES = [
   'voice_access_denied',
   'voice_no_key',
   'voice_key_store',
+  'voice_key_locked',
+  'voice_key_wrong_host',
   'voice_invalid_request',
   'voice_recording_too_large',
   'voice_recording_too_long',
@@ -22,18 +24,16 @@ export const VOICE_ERROR_CODES = [
 
 export type VoiceErrorCode = (typeof VOICE_ERROR_CODES)[number];
 
-/** `GET /api/voice/status`. It says whether a key is set, never what it is. */
+/**
+ * `GET /api/voice/status`. It says whether a key is set, never what it is. A key is set with a
+ * `CredentialChange` of the purpose `voice` that the Mac app signs.
+ */
 export interface VoiceStatus {
   hasKey: boolean;
   activeSessionId: string | null;
   liveLimitMs: number;
   maxRecordingBytes: number;
   maxRecordingMs: number;
-}
-
-/** `PUT /api/voice/key`. The daemon keeps it in memory until it is cleared or the daemon exits. */
-export interface VoiceKeyInput {
-  key: string;
 }
 
 /** `POST /api/voice/live`. The daemon chooses the model, instructions and events; it refuses other fields. */

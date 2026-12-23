@@ -61,6 +61,11 @@ export default defineConfig(({ mode }) => ({
       outDir: 'dist/transcript-embed',
       rolldownOptions: { input: resolve(import.meta.dirname, 'transcript.html') },
     }),
+    // The approval window's page shares no chunk with the app, so it loads only what it shows.
+    ...(mode === 'approval' && {
+      emptyOutDir: false,
+      rolldownOptions: { input: resolve(import.meta.dirname, 'approval.html') },
+    }),
     // Don't minify for debug builds
     minify: !process.env.TAURI_ENV_DEBUG ? ('oxc' as const) : false,
     // Produce sourcemaps for debug builds

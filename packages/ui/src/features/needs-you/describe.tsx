@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
+import { RequestTitle } from '../credentials/RequestTitle';
 import type { IncomingOffer } from '../session-moves/offers';
 import type { NeedsYouItem } from './needs-you';
 import { describeNotice, isNotice } from './notices';
@@ -12,7 +14,7 @@ export interface Names {
 }
 
 export interface NeedsYouText {
-  title: string;
+  title: ReactNode;
   /** What is asked of the person. */
   ask: string;
   project?: string;
@@ -44,6 +46,12 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
         title: item.row.question,
         ask: `${item.coordinator} proposes asking ${item.row.name}`,
         project: item.project,
+      };
+    case 'credential':
+      return {
+        title: <RequestTitle request={item.request} />,
+        ask: 'Waiting for your approval',
+        project: item.request.grant?.projectName,
       };
     case 'review': {
       const { library, artifact, review } = item;

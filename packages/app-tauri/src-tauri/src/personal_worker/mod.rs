@@ -21,6 +21,7 @@ mod store;
 mod target;
 
 pub use commands::{init, PersonalWorkers};
+pub(crate) use store::random_hex;
 
 #[cfg(test)]
 mod provider_fakes;

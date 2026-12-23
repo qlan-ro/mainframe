@@ -1,5 +1,6 @@
 use super::*;
 use crate::bounded_read::{self, MIB, ReadError, TEXT_LIMIT};
+use crate::own_files::refused;
 use crate::respond::ApiError;
 
 pub(super) enum Source {
@@ -34,6 +35,58 @@ pub(super) async fn read_file(
         data["content"] = String::from_utf8_lossy(&bytes).into_owned().into();
     }
     ok(data)
+}
+
+pub(super) async fn external_file_content(
+    State(ctx): State<Arc<AppCtx>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let requested = match qget(&q, "path") {
+        Some(p) if !p.is_empty() => p.to_string(),
+        Some(_) => {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                "Too small: expected string to have >=1 characters",
+            );
+        }
+        None => {
+            return fail(
+                StatusCode::BAD_REQUEST,
+                "Invalid input: expected string, received undefined",
+            );
+        }
+    };
+    // `encoding` is absent, or exactly "base64".
+    let encoding = qget(&q, "encoding");
+    if let Some(enc) = encoding
+        && enc != "base64"
+    {
+        return fail(
+            StatusCode::BAD_REQUEST,
+            "Invalid option: expected one of \"base64\"",
+        );
+    }
+    let is_base64 = encoding == Some("base64");
+    // Blocklist the raw path first so sensitive targets are rejected even when
+    // the file does not exist.
+    if is_blocked_external(&requested) {
+        return refused().into_response();
+    }
+    let own = &ctx.core.own_files;
+    let Ok(resolved) = tokio::fs::canonicalize(&requested).await else {
+        return match own.check(&requested).await {
+            Ok(()) => fail(StatusCode::NOT_FOUND, "File not found"),
+            Err(err) => err.into_response(),
+        };
+    };
+    if let Err(err) = own.check(&resolved).await {
+        return err.into_response();
+    }
+    let resolved = resolved.to_string_lossy().into_owned();
+    if is_blocked_external(&resolved) {
+        return refused().into_response();
+    }
+    read_file(&resolved, &resolved, is_base64, Source::External).await
 }
 
 pub(crate) fn is_html(path: &Path) -> bool {

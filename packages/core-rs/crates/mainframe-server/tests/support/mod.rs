@@ -32,7 +32,7 @@ use mainframe_services::files::FileWatcherService;
 use mainframe_services::push::PushService;
 use mainframe_types::events::DaemonEvent;
 use options::build_port_tunnels;
-pub use options::{TestServerOptions, TunnelStub};
+pub use options::{TestServerOptions, TunnelStub, VoiceServices};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -72,7 +72,8 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
     });
     let port_tunnels = tunnel.map(|stub| build_port_tunnels(data_dir.path(), stub, &broadcast));
     let ctx = Arc::new(
-        AppCtx::test_builder(db, data_dir.path().to_path_buf())
+        voice
+            .test_builder(db, data_dir.path())
             .git(GitFactory)
             .services(Services {
                 attachments: Arc::new(AttachmentStore::new(data_dir.path().join("attachments"))),
@@ -93,7 +94,6 @@ pub async fn spawn_test_server_with(opts: TestServerOptions) -> TestServer {
                 )))
             }))
             .automations(None)
-            .voice(voice)
             .personal_worker(personal_worker)
             .version("0.0.0-test".to_string())
             .port(port)

@@ -6,9 +6,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use mainframe_automations::credentials::{
-    CredentialError, CredentialKind, CredentialStore, Credentials,
-};
+use mainframe_automations::credentials::{CredentialError, CredentialStore, Credentials};
 use mainframe_plugins::{
     CreateIssue, GitHubIssues, GitHubPortError, IssuePatch, IssueState, RepoRef,
 };
@@ -32,17 +30,12 @@ impl MutableCredentialStore {
 }
 
 impl CredentialStore for MutableCredentialStore {
-    fn get<'a>(&'a self, _label: &'a str) -> BoxFuture<'a, Option<Credentials>> {
+    fn get<'a>(
+        &'a self,
+        _label: &'a str,
+    ) -> BoxFuture<'a, Result<Option<Credentials>, CredentialError>> {
         let token = self.tokens.lock().unwrap().clone();
-        Box::pin(async move {
-            token.map(|token| Credentials {
-                kind: CredentialKind::Token,
-                token,
-                extra: None,
-                refresh_token: None,
-                expires_at: None,
-            })
-        })
+        Box::pin(async move { Ok(token.map(Credentials::token)) })
     }
     fn set<'a>(
         &'a self,
@@ -50,6 +43,14 @@ impl CredentialStore for MutableCredentialStore {
         _creds: Credentials,
     ) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async { Ok(()) })
+    }
+    fn renew<'a>(
+        &'a self,
+        _label: &'a str,
+        _previous: &'a Credentials,
+        _creds: Credentials,
+    ) -> BoxFuture<'a, Result<bool, CredentialError>> {
+        Box::pin(async { Ok(true) })
     }
     fn delete<'a>(&'a self, _label: &'a str) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async { Ok(()) })
