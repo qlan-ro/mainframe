@@ -20,7 +20,12 @@ function worker(id: string, projects: Record<string, string>): Worker {
     server: { id, label: id, host: `https://${id}.example`, pairedAt: 1 },
     origin: id,
     state: 'connected',
-    listing: { projects: listed, bots: {}, sessions: listed.map((p) => chat(p.id, `${id} ${p.id}`, 1)) },
+    listing: {
+      projects: listed,
+      bots: {},
+      sessions: listed.map((p) => chat(p.id, `${id} ${p.id}`, 1)),
+      hasOlder: false,
+    },
   };
 }
 

@@ -69,6 +69,11 @@ function groupItems({ name, shared }: ProjectGroup, rows: ProjectRow[], showWork
   ];
 }
 
+function emptyText({ shared, hasOlder }: ProjectGroup) {
+  if (hasOlder) return 'No recent conversations. Any older ones are in Sessions.';
+  return shared.length ? 'No shared bots in this project yet.' : 'No conversations yet.';
+}
+
 /** One project's bots, shared bots and latest sessions, from whichever workers have them. */
 export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; showWorker: boolean }) {
   const [expanded, setExpanded] = useState(false);
@@ -80,11 +85,7 @@ export function ProjectGroupList({ group, showWorker }: { group: ProjectGroup; s
   const items = groupItems(group, [...bots, ...visible], showWorker);
   return (
     <Group header={shared.length ? `${name} · Shared` : name} testID={`project-group-${key}`}>
-      {items.length === 0 && (
-        <Text className="min-h-11 px-4 py-3 text-mv-15 text-mv-text-2">
-          {shared.length ? 'No shared bots in this project yet.' : 'No conversations yet.'}
-        </Text>
-      )}
+      {items.length === 0 && <Text className="min-h-11 px-4 py-3 text-mv-15 text-mv-text-2">{emptyText(group)}</Text>}
       {items.map(({ id, node }, index) => (
         <Fragment key={id}>
           {index > 0 && <Divider />}

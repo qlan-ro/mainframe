@@ -161,12 +161,14 @@ export const MV_PROJECT_GROUPS: ProjectGroup[] = [
     key: 'personal',
     name: 'Personal',
     shared: [],
+    hasOlder: false,
     rows: [{ worker: studio, conversation: galleryBot('assistant', 'Personal assistant') }],
   },
   {
     key: 'name:mainframe',
     name: 'mainframe',
     shared: [],
+    hasOlder: false,
     rows: [
       { worker: studio, conversation: galleryBot('coordinator', 'Atlas', 'Home · Atlas') },
       { worker: laptop, conversation: galleryBot('bot', 'Iris') },
