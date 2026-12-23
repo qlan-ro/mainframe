@@ -207,9 +207,9 @@ async fn stopped_beside(other: Option<Chat>, wt: &str) -> Vec<String> {
 #[tokio::test]
 async fn a_moved_chat_stops_the_servers_of_its_worktree_unless_another_chat_uses_it() {
     let (_dir, wt) = fake_worktree();
-    assert_eq!(stopped_beside(None, &wt).await, [wt.clone()]);
+    assert_eq!(stopped_beside(None, &wt).await, [wt.as_str()]);
     let gone = moved(worktree_chat("gone", &wt), Some("copy"));
-    assert_eq!(stopped_beside(Some(gone), &wt).await, [wt.clone()]);
+    assert_eq!(stopped_beside(Some(gone), &wt).await, [wt.as_str()]);
     let open = worktree_chat("open", &wt);
     assert!(stopped_beside(Some(open), &wt).await.is_empty());
 }
