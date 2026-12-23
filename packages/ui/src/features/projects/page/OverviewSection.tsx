@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
 
 export const FIRST_ROWS = 5;
@@ -9,7 +10,11 @@ export const FIRST_ROWS = 5;
 /** The scrolling page over a conversation, its column on the edges of the message box below. */
 export function OverviewPage({ label, testId, children }: { label: string; testId: string; children: ReactNode }) {
   return (
-    <section aria-label={label} data-testid={testId} className="@container/overview size-full overflow-auto">
+    <section
+      aria-label={label}
+      data-testid={testId}
+      className="@container/overview size-full scroll-fade-y overflow-auto"
+    >
       <div className="mx-auto w-[calc(100%-0.5rem)] max-w-(--mf-transcript-width) divide-y divide-border px-5 pt-3 pb-8">
         {children}
       </div>
@@ -57,7 +62,7 @@ export function SectionLink({ testId, disabled, onClick, children }: SectionLink
       size="xs"
       disabled={disabled}
       data-testid={testId}
-      className="text-meta text-ink-secondary"
+      className="border-0 text-meta text-ink-secondary"
       onClick={onClick}
     >
       {children}
@@ -71,11 +76,13 @@ interface ListProps<T> {
   items: readonly T[];
   /** A change of this key unfolds the list, so a row just added at its end shows. */
   unfoldOn?: string;
+  /** For rows without an icon, so "Show all" starts where their text does. */
+  plain?: boolean;
   children: (item: T) => ReactNode;
 }
 
 /** Five rows, then "Show all". */
-export function OverviewList<T>({ label, testId, items, unfoldOn, children }: ListProps<T>) {
+export function OverviewList<T>({ label, testId, items, unfoldOn, plain, children }: ListProps<T>) {
   const [folded, setFolded] = useState<{ at?: string } | null>({ at: unfoldOn });
   const all = folded === null || folded.at !== unfoldOn;
   const setAll = (next: boolean) => setFolded(next ? null : { at: unfoldOn });
@@ -92,7 +99,7 @@ export function OverviewList<T>({ label, testId, items, unfoldOn, children }: Li
           onClick={() => setAll(!all)}
           className="-mx-2 flex h-7.5 w-[calc(100%+1rem)] items-center gap-2.5 rounded-[7px] px-2 text-left text-body text-muted-foreground hover:bg-sidebar-accent focus-visible:focus-line-inset"
         >
-          <span aria-hidden className="flex w-4 shrink-0 justify-center">
+          <span aria-hidden className={cn('flex w-4 shrink-0 justify-center', plain && 'order-last')}>
             <Chevron className="size-3" />
           </span>
           {all ? 'Show fewer' : `Show all ${items.length}`}

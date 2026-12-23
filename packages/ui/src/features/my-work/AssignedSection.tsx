@@ -24,7 +24,7 @@ function SignedOut({ again }: { again: boolean }) {
         {again && 'Your sign-in ended. '}
         <Button
           variant="link"
-          className="h-auto p-0 text-body"
+          className="h-auto border-0 p-0 text-body"
           data-testid="home-sign-in"
           onClick={() => setAsking(true)}
         >

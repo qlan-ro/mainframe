@@ -14,7 +14,7 @@ export function ActivitySection({ entries, open }: Props) {
   if (!entries.length) return null;
   return (
     <OverviewSection title="Activity" testId="project-activity">
-      <OverviewList label="Activity" testId="project-activity" items={entries}>
+      <OverviewList label="Activity" testId="project-activity" items={entries} plain>
         {(entry) => (
           <OverviewRow
             key={entry.id}
