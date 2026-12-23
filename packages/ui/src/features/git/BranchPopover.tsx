@@ -1,7 +1,7 @@
 /**
  * BranchPopover — the toolbar's branch menu, a native DropdownMenu: search +
  * quick actions + grouped branch list, with each branch's actions in a
- * DropdownMenuSub flyout. Forms don't live inside Radix menus, so New Branch /
+ * DropdownMenuSub flyout. Forms don't live inside Radix menus, so New branch /
  * Rename are v2 Dialogs the menu hands off to, and an active merge/rebase
  * conflict swaps the menu for a conflict Dialog.
  *
@@ -227,7 +227,7 @@ export function BranchPopover({
         }}
       >
         <DialogContent className="gap-0 p-0 sm:max-w-sm" closeButtonClassName="top-2.5" onOpenAutoFocus={focusDialog}>
-          <DialogTitle className="sr-only">Merge / Rebase Conflicts</DialogTitle>
+          <DialogTitle className="sr-only">Merge / rebase conflicts</DialogTitle>
           <DialogDescription className="sr-only">Resolve or abort the git operation in progress.</DialogDescription>
           <ConflictView
             conflictFiles={conflictFiles}

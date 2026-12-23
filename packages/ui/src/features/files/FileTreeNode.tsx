@@ -31,7 +31,7 @@ interface NodeProps {
   port: number;
   projectId: string;
   chatId?: string;
-  /** Absolute workspace base (worktree/project path) for Reveal/Copy Path actions. */
+  /** Absolute workspace base (worktree/project path) for Reveal/Copy path actions. */
   base: string | undefined;
   /** Normalized relative path to reveal, or null when no reveal is pending. */
   revealPath: string | null;

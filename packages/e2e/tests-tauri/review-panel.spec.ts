@@ -1,5 +1,5 @@
 /**
- * §review-panel — the Cmd+Shift+R Review Changes modal.
+ * §review-panel — the Cmd+Shift+R Review changes modal.
  *
  * Cluster D, spec #28 of docs/plans/2026-07-03-tauri-e2e-test-plan.md.
  *

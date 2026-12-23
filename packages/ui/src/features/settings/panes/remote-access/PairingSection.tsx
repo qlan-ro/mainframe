@@ -68,7 +68,7 @@ export function PairingSection({ port, offReason }: PairingSectionProps): React.
   return (
     <div data-testid="settings-remote-access-pairing-section" className="flex flex-col gap-3">
       <div>
-        <Label className="text-xs font-medium text-muted-foreground">Mobile Pairing</Label>
+        <Label className="text-xs font-medium text-muted-foreground">Mobile pairing</Label>
         <p className="text-xs text-muted-foreground mt-0.5">
           {offReason ?? 'Generate a code to pair a mobile device.'}
         </p>
@@ -95,7 +95,7 @@ export function PairingSection({ port, offReason }: PairingSectionProps): React.
               Generating...
             </span>
           ) : (
-            'Generate Pairing Code'
+            'Generate pairing code'
           )}
         </Button>
       )}

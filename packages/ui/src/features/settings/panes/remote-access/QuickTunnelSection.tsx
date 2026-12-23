@@ -19,7 +19,7 @@ export function QuickTunnelSection({ tunnel }: QuickTunnelSectionProps): React.R
     <div data-testid="settings-remote-access-quick-tunnel-section" className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <div>
-          <Label className="text-xs font-medium text-muted-foreground">Quick Tunnel</Label>
+          <Label className="text-xs font-medium text-muted-foreground">Quick tunnel</Label>
           <p className="text-xs text-muted-foreground mt-0.5">
             Ephemeral tunnel via trycloudflare.com (new URL each start).
           </p>
