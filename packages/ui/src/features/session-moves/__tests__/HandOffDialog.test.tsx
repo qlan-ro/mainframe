@@ -193,6 +193,22 @@ it.each([
   expect(releases.map((call) => call.body)).toEqual(released);
 });
 
+it('offers a chat again after the project of its earlier offer was lost', async () => {
+  const lost = { chatId: 'c1', projectId: 'cloud-lost', recipientId: 'm-noah', sourceId: SOURCE_ID, offerId: 'lost' };
+  const cloud = fakeCloud();
+  cloud.state.unlisted = [offerOf({ id: 'lost', projectId: 'cloud-lost', status: 'withdrawn' })];
+  const { worker } = await open(
+    suggestion('member', 'Olivia'),
+    { ...offerRoutes, 'GET /api/projects/handoffs': { publicKey: 'k', outgoing: [lost], incoming: [] } },
+    cloud,
+  );
+  await review();
+  press('Hand off to Olivia');
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  const releases = worker.calls.filter((call) => call.key.endsWith('/offer/release'));
+  expect(releases.map((call) => call.body)).toEqual([{ offerId: 'lost' }]);
+});
+
 it.each([
   ['worker', 'Studio server'],
   ['member', 'Olivia'],

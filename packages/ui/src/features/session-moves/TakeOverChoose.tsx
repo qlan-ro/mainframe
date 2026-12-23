@@ -117,7 +117,7 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
         {dest && <WorkerFields worker={dest.label} {...fields} cloning={takeOver.cloning} disabled={!!step} />}
       </div>
       <DialogFooter>
-        {account && !step && <DeclineOffer offer={offer} account={account} close={close} />}
+        {account && (!step || step === 'waiting') && <DeclineOffer offer={offer} account={account} close={close} />}
         <Button variant="outline" onClick={close} data-testid="take-over-cancel">
           {step ? 'Close' : 'Cancel'}
         </Button>

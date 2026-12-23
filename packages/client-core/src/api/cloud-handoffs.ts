@@ -16,6 +16,8 @@ export type CloudHandoffOffer = {
   createdAt: string;
   expiresAt: string;
   decidedAt: string | null;
+  /** The recipient's worker that has the chat now. Null until then, and for offers completed before Cloud kept it. */
+  completedKey: string | null;
 };
 
 export type NewCloudHandoffOffer = Pick<CloudHandoffOffer, 'sourceId' | 'recipientId' | 'title'> & {
@@ -30,18 +32,28 @@ function key(id: string) {
 export function createCloudHandoffsApi(transport: CloudTransport, projectId: string) {
   const request = cloudRequester(transport);
   const base = `/v1/projects/${key(projectId)}/handoffs`;
-  const decide = (id: string, action: 'accept' | 'decline' | 'withdraw' | 'complete') =>
+  const decide = (id: string, action: 'accept' | 'decline' | 'withdraw') =>
     request<CloudHandoffOffer>(`${base}/${key(id)}/${action}`, 'POST');
   return {
     list: () => request<CloudHandoffOffer[]>(base),
+    /**
+     * How one offer ended, also after this person lost the project. 410 when the project is deleted. 404 only says
+     * that this account has no part in the offer, so it is no reason to drop what a worker keeps for it.
+     */
+    outcome: (id: string) => request<CloudHandoffOffer>(`${base}/${key(id)}`),
     create: ({ sourceId, recipientId, title, requestId }: NewCloudHandoffOffer) =>
       request<CloudHandoffOffer>(base, 'POST', { sourceId, recipientId, title, requestId }),
     accept: (id: string) => decide(id, 'accept'),
+    /** The recipient may still decline after accepting, until the offer is completed. */
     decline: (id: string) => decide(id, 'decline'),
     /** The owner may take back a pending or an accepted offer. A running transfer stops. */
     withdraw: (id: string) => decide(id, 'withdraw'),
-    /** The recipient confirms the move. Call it before the imported chat becomes usable: a 409 means it was withdrawn. */
-    complete: (id: string) => decide(id, 'complete'),
+    /**
+     * The recipient confirms the move for the worker with `publicKey`. Call it before the imported chat becomes usable:
+     * a 409 means it was withdrawn, or `handoff_taken` when another of their workers has the chat.
+     */
+    complete: (id: string, publicKey: string) =>
+      request<CloudHandoffOffer>(`${base}/${key(id)}/complete`, 'POST', { publicKey }),
     /**
      * Owner: the streams waiting for the worker with `publicKey`, one grant each, empty before the offer is accepted.
      * Poll it only while that worker answers. Each poll tells the recipient that the source is online.

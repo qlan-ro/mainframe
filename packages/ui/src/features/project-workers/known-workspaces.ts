@@ -61,6 +61,9 @@ export function forgetWorkspace(id: string) {
 export const knownWorkspace = (id: string) =>
   usable(useWorkspaceStore.getState().list, useKnownCloud.getState().known).find((w) => workspaceKey(w) === id);
 
+export const knownWorkspaces = (): KnownWorker[] =>
+  usable(useWorkspaceStore.getState().list, useKnownCloud.getState().known);
+
 export function useKnownWorkspaceIds(): string[] {
   const list = useWorkspaceStore((s) => s.list);
   const known = useKnownCloud((s) => s.known);

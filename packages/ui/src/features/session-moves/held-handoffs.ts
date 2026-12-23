@@ -3,50 +3,74 @@ import { create } from 'zustand';
 import type { IncomingHandoff } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import type { Account } from '../cloud/account';
 import type { Asked, KnownWorker } from './known-workers';
-import { isEndedOffer, useOffersStore, type ProjectOffers } from './offers';
+import { outcomeOf, type Outcome } from './offer-outcome';
+import { isEndedOffer, takenElsewhere, useOffersStore, type ProjectOffers } from './offers';
 import { takeOverPlaces } from './take-over-places';
 
-export type HeldHandoff = IncomingHandoff & { worker: KnownWorker };
+export type HeldHandoff = IncomingHandoff & {
+  worker: KnownWorker;
+  /** Names the worker to Cloud. */
+  publicKey: string;
+  /** Cloud's answer about an offer its list no longer shows. */
+  outcome?: Outcome;
+};
 
 export const useHeldHandoffs = create<{ held: HeldHandoff[] }>(() => ({ held: [] }));
 
 export const forgetHeld = () => useHeldHandoffs.setState({ held: [] });
 
-/** The chat is open, or its copy is gone. */
-export function dropHeld(offerId: string) {
-  takeOverPlaces.drop(offerId);
-  useHeldHandoffs.setState(({ held }) => ({ held: held.filter((chat) => chat.offerId !== offerId) }));
+/** The chat is open on this worker, or its copy there is gone. */
+export function dropHeld(offerId: string, workerId: string) {
+  if (takeOverPlaces.of(offerId) === workerId) takeOverPlaces.drop(offerId);
+  useHeldHandoffs.setState(({ held }) => ({
+    held: held.filter((chat) => chat.offerId !== offerId || chat.worker.id !== workerId),
+  }));
 }
 
-/** Only Cloud's word ends an offer: one it doesn't list, or can't be asked about, keeps its copy. */
-function ended(offerId: string) {
-  return Object.values(useOffersStore.getState().projects).some(({ offers }) =>
-    offers.some((offer) => offer.id === offerId && isEndedOffer(offer)),
-  );
+const listed = (offerId: string) =>
+  Object.values(useOffersStore.getState().projects)
+    .flatMap(({ offers }) => offers)
+    .find(({ id }) => id === offerId);
+
+/** Only Cloud's word ends an offer: one it says nothing about keeps its copy. */
+function isOver(offer: Outcome, publicKey: string, completed = false) {
+  if (!offer || offer === 'gone') return false;
+  return takenElsewhere(offer, publicKey) || (!completed && isEndedOffer(offer));
 }
 
-async function discardEnded({ worker, client, held }: Asked) {
-  const completed = new Set(held.incoming.filter((chat) => chat.completed).map((chat) => chat.offerId));
-  const here = new Set([...held.incoming.map((chat) => chat.offerId), ...takeOverPlaces.on(worker.id)]);
-  const over = [...here].filter((offerId) => !completed.has(offerId) && ended(offerId));
+async function withOutcome(account: Account, chat: IncomingHandoff) {
+  const asks = !chat.completed && !listed(chat.offerId);
+  return { ...chat, outcome: asks ? await outcomeOf(account, chat) : undefined };
+}
+
+/** Discards the copies nobody can open any more, and returns the others. */
+async function discardEnded(account: Account, { worker, client, held }: Asked): Promise<HeldHandoff[]> {
+  const { publicKey, incoming } = held;
+  const chats = await Promise.all(incoming.map((chat) => withOutcome(account, chat)));
+  const known = new Set(chats.map((chat) => chat.offerId));
+  const unprepared = takeOverPlaces.on(worker.id).filter((offerId) => !known.has(offerId));
+  const over = new Set([
+    ...chats
+      .filter((chat) => isOver(listed(chat.offerId) ?? chat.outcome, publicKey, chat.completed))
+      .map((chat) => chat.offerId),
+    ...unprepared.filter((offerId) => isOver(listed(offerId), publicKey)),
+  ]);
+  if (account.signal.aborted) return [];
   await Promise.all(
-    over.map((offerId) =>
+    [...over].map((offerId) =>
       client.arrivals.discard(offerId).then(
-        () => dropHeld(offerId),
+        () => dropHeld(offerId, worker.id),
         () => undefined,
       ),
     ),
   );
-  return new Set(over);
+  return chats.filter((chat) => !over.has(chat.offerId)).map((chat) => ({ ...chat, worker, publicKey }));
 }
 
-/** Drops what its sender took back and keeps the rest for the person to finish. */
+/** Drops what its sender took back or another worker has, and keeps the rest for the person to finish. */
 export async function reconcileIncoming(account: Account, asked: Asked[]) {
-  const over = await Promise.all(asked.map(discardEnded));
+  const found = (await Promise.all(asked.map((one) => discardEnded(account, one)))).flat();
   if (account.signal.aborted) return;
-  const found = asked.flatMap(({ worker, held }, i) =>
-    held.incoming.filter((chat) => !over[i]!.has(chat.offerId)).map((chat) => ({ ...chat, worker })),
-  );
   for (const { offerId, worker } of found) takeOverPlaces.save(offerId, worker.id);
   const answered = new Set(asked.map(({ worker }) => worker.id));
   useHeldHandoffs.setState(({ held }) => ({
@@ -54,7 +78,12 @@ export async function reconcileIncoming(account: Account, asked: Asked[]) {
   }));
 }
 
-/** Taken over for good: the sender's original is read-only and only this copy can go on. */
-export const isTakenOver = (chat: HeldHandoff, byProject: Record<string, ProjectOffers>) =>
-  chat.completed ||
-  !!byProject[chat.projectId]?.offers.some(({ id, status }) => id === chat.offerId && status === 'completed');
+/**
+ * Taken over for good: only this copy can go on. So can one whose project was deleted, since nobody can say
+ * any more whether it was completed.
+ */
+export function isTakenOver(chat: HeldHandoff, byProject: Record<string, ProjectOffers>) {
+  const offer = byProject[chat.projectId]?.offers.find(({ id }) => id === chat.offerId) ?? chat.outcome;
+  if (!offer || offer === 'gone') return chat.completed || !!offer;
+  return !takenElsewhere(offer, chat.publicKey) && (chat.completed || offer.status === 'completed');
+}

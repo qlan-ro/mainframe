@@ -1,7 +1,14 @@
-/** This person's workers that can be asked without opening them: the one in use, This Mac and the paired ones. */
+/**
+ * This person's workers that can be asked without opening them: the one in use, This Mac, the paired ones and
+ * the project workers they opened before.
+ */
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { WorkerHandoffs } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { daemonTarget, peekRemoteDaemons } from '../daemon/use-daemon-registry';
+import { knownWorkspaces, workspaceKey } from '../project-workers/known-workspaces';
+import { dropTicket, workspaceTarget } from '../project-workers/workspace-target';
 import { accessTo, fetcher } from './destinations';
 import { handoffClient, type HandoffClient } from './person-transfer';
 
@@ -22,20 +29,26 @@ const STREAM_MS = 30_000;
 
 export function knownWorkers(): KnownWorker[] {
   const { id, label } = getActiveDaemon();
-  const others = [{ id: 'local', label: 'This Mac' }, ...peekRemoteDaemons()].filter((worker) => worker.id !== id);
+  const projectWorkers = knownWorkspaces().map((worker) => ({ id: workspaceKey(worker), label: worker.name }));
+  const others = [{ id: 'local', label: 'This Mac' }, ...peekRemoteDaemons(), ...projectWorkers].filter(
+    (worker) => worker.id !== id,
+  );
   return [{ id, label }, ...others.map((worker) => ({ id: worker.id, label: worker.label }))];
 }
+
+const targetOf = (id: string) => (isWorkspace(id) ? workspaceTarget(id) : daemonTarget(id));
 
 /** Undefined while the worker can't be reached, which says nothing about what it holds. */
 export async function askWorker(worker: KnownWorker): Promise<Asked | undefined> {
   const active = getActiveDaemon();
   try {
-    const target = active.id === worker.id ? active : await daemonTarget(worker.id);
+    const target = active.id === worker.id ? active : await targetOf(worker.id);
     if (!target || (target.kind === 'remote' && !target.token)) return undefined;
     const access = accessTo(target);
     const held = await handoffClient(access, fetcher(worker.label, ASK_MS)).arrivals.list();
     return { worker, client: handoffClient(access, fetcher(worker.label, STREAM_MS)), held };
-  } catch {
+  } catch (error) {
+    if (isWorkspace(worker.id) && error instanceof ApiRequestError && error.status === 401) dropTicket(worker.id);
     return undefined;
   }
 }

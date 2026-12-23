@@ -45,7 +45,11 @@ const offered = (status: 'pending' | 'accepted' = 'pending') => ({
   project: ownerProject,
 });
 const taken = {
-  held: { ...heldChat({ completed: true, projectId: ownerProject.id }), worker: { id: 'studio', label: 'Studio' } },
+  held: {
+    ...heldChat({ completed: true, projectId: ownerProject.id }),
+    worker: { id: 'studio', label: 'Studio' },
+    publicKey: 'studio-key',
+  },
   project: ownerProject,
 };
 const device = { offer: offerOf(), to: 'Olivia', project: ownerProject, chatId: 'c1', workerId: 'local' };

@@ -18,7 +18,7 @@ async function round(account: Account, projects: readonly WatchedProject[], full
   if (account.signal.aborted) return;
   const asked = answers.filter((answer): answer is Asked => !!answer);
   await Promise.all([
-    ...asked.map((one) => advanceOutgoing(account, projects, one)),
+    ...asked.map((one) => advanceOutgoing(account, projects, one, full)),
     full && reconcileIncoming(account, asked),
   ]);
 }
