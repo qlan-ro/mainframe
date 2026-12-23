@@ -48,16 +48,13 @@ async fn introduced(git: &MoveGit, base: &str, tip: &str) -> ContinuationResult<
         "--raw",
     ];
     let out = git.run(&raw, Some(commits)).await?;
-    Ok(split_nul(&out)
-        .chunks_exact(2)
-        .filter_map(written)
-        .collect())
+    let fields = split_nul(&out);
+    Ok(fields.as_chunks().0.iter().filter_map(written).collect())
 }
 
 /// Reads `:<modes> <blobs> <status>` and its path. A merge has one more mode
 /// and blob per parent, and the resulting file's come last.
-fn written(change: &[String]) -> Option<Introduced> {
-    let [facts, path] = change else { return None };
+fn written([facts, path]: &[String; 2]) -> Option<Introduced> {
     let parents = facts.bytes().take_while(|byte| *byte == b':').count();
     let mut fields = facts[parents..].split(' ').skip(parents);
     let mode = fields.next()?;
