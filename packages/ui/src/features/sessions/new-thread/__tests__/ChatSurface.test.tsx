@@ -1,5 +1,5 @@
 /** What the right pane shows for the active thread, over the real draft, readiness and filter stores. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render as renderBare, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { SessionPanelState } from '@/features/session-panel/use-session-panel-state';
@@ -56,10 +56,13 @@ import { shortcutAction } from '@/features/shortcuts/action-store';
 import { heldConversation } from '@/lib/conversation-focus';
 import { onSurfaceIntent } from '@/store/surface-intents';
 import { setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
+import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { useNewThreadReady, type DraftInitialization } from '../../runtime/new-thread-ready-store';
 import { ChatSurface } from '../ChatSurface';
 
 const DRAFT = '__LOCALID_1';
+const render = (surface: ReactNode) =>
+  renderBare(surface, { wrapper: ({ children }) => <DaemonPortProvider port={42231}>{children}</DaemonPortProvider> });
 const initialization = (value: DraftInitialization) =>
   useNewThreadReady.setState({
     readyIds: new Set(value.status === 'ready' ? [DRAFT] : []),

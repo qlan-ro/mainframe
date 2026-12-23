@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
 import { palette, readSource, THEMES, uiSources } from './contrast-sources';
-import { composite, parseRules, type RGBA } from './css-color';
+import { parseRules, type RGBA } from './css-color';
 
 /** WCAG AA for text. muted-foreground sits at *exactly* 4.5:1 worst-case, so absorb float noise. */
 const TEXT = 4.49;
@@ -83,9 +83,9 @@ it.each([
   const sheet = readSource('styles/graphite.css');
   const { read, over, tooFaint } = palette(mode.theme, parseRules(sheet).get(mode.selector));
   const block = sheet.slice(sheet.indexOf(`${mode.selector} {`)).split('}')[0]!;
-  const [r, g, b, a] = /background: rgba\(([^)]+)\)/.exec(block)![1]!.split(',').map(Number);
+  const glass = Number(/background: color-mix\(in srgb, var\(--window-sidebar\) (\d+)%/.exec(block)![1]) / 100;
   const wallpaper = { r: mode.wallpaper, g: mode.wallpaper, b: mode.wallpaper, a: 1 };
-  const sidebar = composite({ r: r!, g: g!, b: b!, a: a! }, wallpaper);
+  const sidebar = over(wallpaper, '--window-sidebar', glass);
   const selection = Number(/(\d+)%/.exec(read('--chrome-selected'))![1]) / 100;
   const grounds = { 'a selected row': over(sidebar, '--foreground', selection) };
   const inks = ['muted-foreground', 'warning', 'ink-secondary', 'accent-ink', 'live', 'focus', 'primary'];
