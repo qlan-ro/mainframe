@@ -1,6 +1,6 @@
 # Continue on another worker
 
-J43 is an explicit, one-time move of an idle private coding session. The source stays readable, including links to files and artifact drafts on that worker. The destination gets the reviewed conversation text and a new Git worktree on the same branch name. There is no background file sync. This flow never pushes or changes an existing checkout. It starts a model only when the move carries a next step.
+This is an explicit, one-time move of an idle private coding session. The source stays readable, including links to files and artifact drafts on that worker. The destination gets the reviewed conversation text and a new Git worktree on the same branch name. There is no background file sync. This flow never pushes or changes an existing checkout. It starts a model only when the move carries a next step.
 
 ## Protocol
 

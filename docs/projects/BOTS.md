@@ -19,8 +19,8 @@ interface BotDirectory {
   projectInstructions: string
   myInstructions: string
   bots: ProjectBot[]
-  removed?: ProjectBot[]
-  coordinatorRevision?: number
+  removed: ProjectBot[]
+  coordinatorRevision: number
 }
 interface ProjectBot {
   id: string
@@ -33,6 +33,7 @@ interface ProjectBot {
   model: string | null
   chatId: string | null
   shared: boolean
+  personal: boolean
   memory: string
   removedAt: string | null
 }
@@ -48,6 +49,8 @@ Project instructions and the bot's own instructions, skills and memory apply to 
 
 A turn in an open conversation carries its context in `turnContext`. A consult, an approved proposal and a hand-off from Home start a chat of their own, so their requests carry `projectInstructions` and `projectKnowledge` themselves. The desktop reads both from Cloud just before it sends and adds the notes this person keeps for the project. In a shared project `projectInstructions` is always there, as an empty string when the team has none, so the worker's stored ones don't apply. If Cloud can't be read, nothing is sent. The worker uses both for that turn and never stores them. Together they may hold 32 KB, and the instructions 20,000 characters. There is no field for a memory, and later turns in that chat ignore any memory they receive.
 
+Project memory and Home memory stay on the computer they were written on. They go along with turns there and on the person's own servers, never to a project worker. The person's notes for a project do go to a project worker. A temporary chat, an automation run, a delegated task and a shared bot's conversation get none of this, not even the team instructions.
+
 ## Where the coordinator's settings are
 
 Each worker keeps its own My instructions and delegation, and the coordinator reads those of the worker it runs on. When that is another worker, the settings page says so and opens the coordinator there instead of saving values it would never read.
@@ -62,9 +65,17 @@ A shared bot's agent stays inside its own conversation. Of the `mainframe` MCP t
 
 GET /api/my-work returns the private assistant directory on a personal worker. POST /api/my-work/{id}/conversation returns the sole live assistant chat, scoped to a scratch directory. A project bot cannot be used on this route. Ordinary scratch chats never display Today. The account on this computer owns Today and personal memory. Anything written before the first sign-in moves to that account, unless the account already has its own. A sign-in that ends by itself leaves them in place. Signing out puts them away until the same account returns. A Cloud project has no access to either.
 
+Home hands only the typed text to a project's coordinator. With Ask and Delegate the reply shows in Home. Continue also opens the session in the project.
+
 ## Asking a specialist
 
 An explicit mention in Home sends the typed question once. A shared bot chip identifies the audience before Send. Give the worker only the question, the project rules and a request ID for this consult. Exclude attachments, quotes, private drafts, memories and earlier messages. A grant change or unavailable worker leaves the text unsent. Save only IDs on this device to reopen the request from the same Home and membership.
+
+A message box that is reopened keeps its bot only while the bot's ID, name, audience, worker and project all still match. Otherwise nothing is sent until the person removes the mention or chooses again. Never send it to the coordinator instead.
+
+A consult can take one private draft from this project and worker. The list leaves out every draft with a published base, because even its title could disclose shared work after access ended. The worker checks the draft again when the question arrives.
+
+When a Home on another worker asks a bot on This Mac for a build, the desktop compares both checkouts first. The same clean commit sends at once, whatever the branches are called. Any difference waits for the person to choose the Mac's checkout. Other questions, also ones about build scripts, send without that check.
 
 A coordinator proposing work uses `handoff_propose` with a specialist and question. A proposal runs nothing. While the project's delegation is Manual, every proposal is rejected. An approved request uses the existing consult route with a stable request ID. A declined request stays declined. Switching to Manual blocks approval of pending requests. Decline the proposal or ask directly. A retry of an already approved request keeps its original approval. An approved request that never started can still be declined. An approval may carry the `messageId` its answer belongs under. Provider permission checks apply to every path.
 
@@ -74,6 +85,6 @@ Agents can't get around this through the bot's own conversation. `chat_send` and
 
 The worker holds private turn instructions in memory until delivery. A restart can leave the queued text and attachments without those instructions. Desktop and Pocket show `delivery: "context-lost"` and offer Copy and Remove. Copy leaves the original in place. Review the copy and remove the original before sending again. If the provider might already have received the message, `unconfirmed` takes precedence.
 
-A one-use file cannot wait in the queue or go to a shared conversation. If a prompt needs private context or a file and the worker cannot read its instructions, the prompt stays unsent.
+A file reference gives one turn on another worker one named text file. The worker, and on a project worker the grant, are checked right before it leaves. A one-use file cannot wait in the queue or go to a shared conversation. If a prompt needs private context or a file and the worker cannot read its instructions, the prompt stays unsent.
 
 A command the provider runs itself, such as `/compact`, goes out without instructions or context, because the provider only recognizes a command at the start of the message. Shared bots keep their instructions in front of every message.

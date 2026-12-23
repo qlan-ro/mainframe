@@ -5,7 +5,7 @@ A project owner adds a worker in **Add worker → Project worker**, in one of tw
 - **Set up a server over SSH.** Mainframe installs the worker and starts the owner’s workspace. See [Install over SSH](#install-over-ssh).
 - **Use a server that’s already set up.** This registers its public ID in Cloud and installs nothing. An operator starts the environments described from [Find the routes](#find-the-routes) on.
 
-Both need HTTPS routing to each workspace’s address. A personal worker is separate: it belongs to one person, is never shared and can’t become a project worker.
+Both need HTTPS routing to each workspace’s address. A personal worker is separate: it belongs to one person, is never shared and can’t become a project worker. It takes no request without a pairing token, also not through the local end of an SSH tunnel, and the app refuses a worker that would.
 
 ## Install over SSH
 
@@ -54,6 +54,22 @@ rm -f "$run"/*.launch "$run"/*.pid "$run/gateway.key" "$run"/queue.credential* "
 ```
 
 **Delete those files too.** Stopping the services leaves them behind, and the gateway key and queue credential are secrets. For a personal worker the folder is `~/.mainframe-personal-worker/run` and the only service is `mainframe-personal-worker-daemon.service`. The start files also record which release ran last, so start the worker again only with that release or a newer one.
+
+## Folders and Run on
+
+A named project links to any number of folders, and two projects can link to the same one without sharing bots or memory. Detaching a folder leaves its files alone. A project added from a folder keeps that one folder.
+
+A session keeps the folders it started with. Later changes to the project's links affect only new sessions. If one of its folders is missing, a send is refused until it is back.
+
+**Run on** starts a session on another worker and copies no files there. The person confirms the matching project, accepts the checkout and picks each additional folder. Names never match any of these. A project worker without a project gets a new, empty one for the shared project, already linked.
+
+## Leaving a project worker
+
+The app goes back to the previous worker when access ends, on sign-out and shortly before a ticket runs out that it couldn't renew. A failed check alone doesn't end the visit while the ticket is valid. Running jobs go on. Text that wasn't sent is never carried to another worker by a forced return, and once access has ended it is deleted. An ended ticket is never used again, so there is no way back except opening the worker anew.
+
+## Roll back an upgrade
+
+Stop the worker and restore a copy of its data directory from before the upgrade, together with the older release. Never lower the schema number of an upgraded database. An older daemon opens a newer database with only a warning, and its writes can fail. Keep the upgraded copy if it holds new sessions.
 
 ## Find the routes
 
