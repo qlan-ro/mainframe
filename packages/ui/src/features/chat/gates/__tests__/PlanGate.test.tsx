@@ -53,6 +53,17 @@ it.each<[ExecutionMode | undefined, Capabilities, string[], string]>([
   expect(pressed()).toEqual([preselected]);
 });
 
+it('follows the composer’s mode until one is picked on the card', () => {
+  const plan = (mode: ExecutionMode) => gate(input, { toolName: 'ExitPlanMode', mode, chatId: 'follow' });
+  const { next } = show(plan('default'));
+  next(plan('acceptEdits'));
+  expect(pressed()).toEqual(['Auto-Edits']);
+
+  fireEvent.click(screen.getByTestId('chat-plan-execmode-default'));
+  next(plan('yolo'));
+  expect(pressed()).toEqual(['Interactive']);
+});
+
 it('moves the selection, and inks the two modes that stop asking as a warning', () => {
   showPlan();
   const inks = modes().map((button) => {

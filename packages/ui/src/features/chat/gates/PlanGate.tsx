@@ -186,7 +186,8 @@ function ReviseRow({
 
 export function PlanGate({ entry, reply, autoAllowed, chatId, composerMode, context }: PlanGateProps) {
   const offered = composerMode !== 'auto' || autoAllowed === true;
-  const [execMode, setExecMode] = useState<ExecutionMode>((offered && composerMode) || 'default');
+  const [pickedMode, setPickedMode] = useState<ExecutionMode>();
+  const execMode = pickedMode ?? ((offered && composerMode) || 'default');
   const [clearContext, setClearContext] = useState(false);
   const [revising, setRevising] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -223,7 +224,7 @@ export function PlanGate({ entry, reply, autoAllowed, chatId, composerMode, cont
         {plan && <PlanBody plan={plan} />}
         <ControlsPanel
           execMode={execMode}
-          setExecMode={setExecMode}
+          setExecMode={setPickedMode}
           clearContext={clearContext}
           setClearContext={setClearContext}
           autoAllowed={autoAllowed}
