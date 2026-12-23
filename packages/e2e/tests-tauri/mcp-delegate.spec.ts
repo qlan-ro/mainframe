@@ -123,7 +123,7 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
   test('moved to the chat column, the child links back to its delegator', async () => {
     const { page } = app;
     await page.locator('[data-testid^="workspace-chat-promote-"]').click();
-    const parentLink = page.getByTestId('chat-header').getByTestId('chat-header-parent-link');
+    const parentLink = page.getByTestId('chat-header-parent-link');
     await expect(parentLink).toContainText('Delegated by', { timeout: 15_000 });
     await parentLink.click();
     await expect(page.getByTestId('chat-tool-delegate-task-card')).toBeVisible({ timeout: 15_000 });
