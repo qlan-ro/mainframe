@@ -12,11 +12,13 @@ use tokio::sync::watch;
 
 use crate::protocol::RpcReply;
 use crate::service::OrchestrationService;
-use crate::test_support::{FakePort, service_with};
+use crate::test_support::{FakePort, service_with_tasks};
+use crate::test_tasks::FakeTasks;
 
 pub(crate) struct Computer {
     pub svc: Arc<OrchestrationService>,
     pub port: FakePort,
+    pub tasks: FakeTasks,
     pub helper: FakeHelper,
     pub computer: Arc<ComputerUse>,
     pub settings: Arc<MemorySettings>,
@@ -30,7 +32,8 @@ impl Computer {
         let mut chat = port.add_chat("chat");
         chat.working = true;
         port.put(chat);
-        let (svc, _) = service_with(port.clone(), "chat");
+        let tasks = FakeTasks::default();
+        let (svc, _) = service_with_tasks(port.clone(), tasks.clone(), "chat");
         let dir = tempfile::tempdir().unwrap();
         let socket = dir.path().join("computer/helper.sock");
         let helper = FakeHelper::start(&socket).unwrap();
@@ -57,6 +60,7 @@ impl Computer {
         Self {
             svc,
             port,
+            tasks,
             helper,
             computer,
             settings,
@@ -82,10 +86,16 @@ impl Computer {
     }
 
     pub(crate) async fn computer_tools(&self, chat: &str) -> usize {
+        let tools = self.tools(chat).await;
+        let named = tools.iter().filter(|name| name.starts_with("computer_"));
+        named.count()
+    }
+
+    pub(crate) async fn tools(&self, chat: &str) -> Vec<String> {
         let list = self.rpc(chat, "tools/list", json!({})).await;
         let tools = list["tools"].as_array().unwrap();
         let named = tools.iter().filter_map(|tool| tool["name"].as_str());
-        named.filter(|name| name.starts_with("computer_")).count()
+        named.map(str::to_owned).collect()
     }
 
     pub(crate) async fn approve(&self, mode: &str) {

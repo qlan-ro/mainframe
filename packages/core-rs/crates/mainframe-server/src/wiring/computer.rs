@@ -15,7 +15,7 @@ use crate::db::Db;
 use crate::orchestration_deps::push::{MAX_ANCESTORS, task_parent};
 
 pub(crate) fn attach(
-    orchestration: &OrchestrationService,
+    orchestration: &Arc<OrchestrationService>,
     db: &Db,
     data_dir: &Path,
     version: &str,

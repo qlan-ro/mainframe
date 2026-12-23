@@ -13,11 +13,12 @@ use tokio_util::sync::CancellationToken;
 use crate::fake::{AcceptAnyPeer, FakeHelper};
 use crate::peer::PeerCheck;
 use crate::protocol::{Action, AppTarget, FromHelper, Target, ToHelper};
-use crate::{AppRequest, Change, ComputerConfig, ComputerError, ComputerUse, Timing};
+use crate::{AppRequest, Change, ComputerConfig, ComputerError, ComputerUse, Provider, Timing};
 
 mod actions;
 mod always;
 mod faults;
+mod goals;
 mod grants;
 mod questions;
 mod views;
@@ -133,6 +134,7 @@ impl Rig {
         let request = AppRequest {
             chat_id: chat.into(),
             chat_title: "Test the app".into(),
+            provider: Provider::new("claude", "Claude Code"),
             app: AppTarget::BundleId(app.into()),
             mode,
             process: self.process.clone(),

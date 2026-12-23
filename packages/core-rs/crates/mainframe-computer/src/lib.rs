@@ -26,6 +26,7 @@ mod events;
 pub mod fake;
 pub mod frame;
 mod link;
+mod loan;
 pub mod peer;
 pub mod protocol;
 mod rows;
@@ -39,8 +40,11 @@ mod signature;
 mod state;
 mod view;
 
-pub use config::{Change, ComputerConfig, OnChange, SETTING_CATEGORY, SETTING_KEY, Timing};
+pub use config::{
+    Change, ComputerConfig, OnChange, SETTING_CATEGORY, SETTING_KEY, SETTING_MODEL_KEY, Timing,
+};
 pub use error::ComputerError;
+pub use loan::{Actor, GoalOver, Provider};
 pub use service::ComputerUse;
 pub use session::AppRequest;
 pub use view::{Acted, NAMED_KEYS, Seen};

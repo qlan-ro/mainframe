@@ -58,6 +58,8 @@ pub enum ToHelper {
         id: u64,
         chat_id: String,
         chat_title: String,
+        /// Who gets the pictures, by name.
+        provider: String,
         app: AppTarget,
         mode: ComputerMode,
     },

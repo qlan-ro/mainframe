@@ -74,11 +74,13 @@ pub(super) async fn run_observe(
     args: Value,
 ) -> Result<Value, ToolError> {
     let input: ObserveInput = parse_args(args)?;
-    let computer = svc.caller_computer(ctx).await?;
-    svc.check_held_mode(ctx, computer).await?;
-    let seen = computer
-        .observe(&ctx.caller.chat_id, input.image, &ctx.abandoned)
-        .await?;
+    let access = svc.computer_access(ctx).await?;
+    svc.check_use(ctx, &access).await?;
+    let seen = access
+        .computer
+        .observe(access.actor(), input.image, &ctx.abandoned)
+        .await
+        .map_err(|error| access.refusal(error))?;
     let body = describe(&seen.observation);
     Ok(result(&seen.row, &body, Some(&seen.observation)))
 }
@@ -89,17 +91,19 @@ pub(super) async fn run_act(
     args: Value,
 ) -> Result<Value, ToolError> {
     let input = ActInput::parse(args)?;
-    let computer = svc.caller_computer(ctx).await?;
-    svc.check_held_mode(ctx, computer).await?;
-    let acted = computer
+    let access = svc.computer_access(ctx).await?;
+    svc.check_use(ctx, &access).await?;
+    let acted = access
+        .computer
         .act(
-            &ctx.caller.chat_id,
+            access.actor(),
             &input.observation_id,
             input.actions,
             input.image,
             &ctx.abandoned,
         )
-        .await?;
+        .await
+        .map_err(|error| access.refusal(error))?;
     Ok(result(
         &acted.row,
         &report(&acted),

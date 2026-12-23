@@ -265,6 +265,10 @@ impl OrchestrationPort for DaemonOrchestrationPort {
         self.broadcast.subscribe()
     }
 
+    fn notice(&self, chat_id: &str, text: &str) {
+        self.chats.notice(chat_id, text);
+    }
+
     fn emit(&self, event: DaemonEvent) {
         // No receivers only means no client is connected; nothing to do.
         let _ = self.broadcast.send(event);

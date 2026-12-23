@@ -113,6 +113,7 @@ impl Rig {
         let request = AppRequest {
             chat_id: chat.into(),
             chat_title: "Test the app".into(),
+            provider: mainframe_computer::Provider::new("claude", "Claude Code"),
             app: AppTarget::BundleId("com.example.Shop".into()),
             mode: ComputerMode::SeeAndControl,
             process: self.process.clone(),
@@ -137,10 +138,9 @@ impl Rig {
     async fn press(&self, elements: &[&str]) -> Vec<Outcome> {
         let look = self.look().await.unwrap();
         let never = CancellationToken::new();
-        let act = self
-            .computer
-            .act(CHAT, &look, press(elements), false, &never);
-        soon(act).await.unwrap().outcomes
+        let (computer, elements) = (&self.computer, press(elements));
+        let act = soon(computer.act(CHAT, &look, elements, false, &never));
+        act.await.unwrap().outcomes
     }
 }
 

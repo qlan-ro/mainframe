@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::ComputerError;
 use crate::link::NoReply;
+use crate::loan::Actor;
 use crate::protocol::{Action, FromHelper, Observation, Outcome, OutcomeStatus, Reason, ToHelper};
 use crate::rows;
 use crate::service::ComputerUse;
@@ -19,11 +20,13 @@ impl ComputerUse {
     /// comes only when the elements don't show enough.
     pub async fn observe(
         &self,
-        chat_id: &str,
+        actor: impl Into<Actor<'_>>,
         wants_image: bool,
         cancel: &CancellationToken,
     ) -> Result<Seen, ComputerError> {
-        let (session, grant) = self.granted(chat_id).await?;
+        let actor = actor.into();
+        let chat_id = actor.chat_id;
+        let (session, grant) = self.granted(actor).await?;
         let running = session.begin()?;
         *session.look.lock_recover() = None;
         let request = ToHelper::Observe {
@@ -52,13 +55,15 @@ impl ComputerUse {
     /// again: one whose end nobody saw is reported as unknown.
     pub async fn act(
         &self,
-        chat_id: &str,
+        actor: impl Into<Actor<'_>>,
         observation_id: &str,
         actions: Vec<Action>,
         wants_image: bool,
         cancel: &CancellationToken,
     ) -> Result<Acted, ComputerError> {
-        let (session, grant) = self.granted(chat_id).await?;
+        let actor = actor.into();
+        let chat_id = actor.chat_id;
+        let (session, grant) = self.granted(actor).await?;
         if grant.mode != ComputerMode::SeeAndControl {
             return Err(ComputerError::SeeOnly);
         }
@@ -96,10 +101,11 @@ impl ComputerUse {
         })
     }
 
-    async fn granted(&self, chat_id: &str) -> Result<(Arc<Session>, Grant), ComputerError> {
+    async fn granted(&self, actor: Actor<'_>) -> Result<(Arc<Session>, Grant), ComputerError> {
         self.link().await?;
-        let session = self.session_of(chat_id).ok_or(ComputerError::NoGrant)?;
-        let grant = session.grant().ok_or(ComputerError::NoGrant)?;
+        let session = self.session_of(actor.chat_id);
+        let session = session.ok_or(ComputerError::NoGrant)?;
+        let grant = session.lent_to(actor.child).ok_or(ComputerError::NoGrant)?;
         Ok((session, grant))
     }
 }

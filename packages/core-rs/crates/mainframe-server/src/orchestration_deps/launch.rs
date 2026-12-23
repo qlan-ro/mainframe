@@ -5,7 +5,6 @@
 use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
 use mainframe_orchestration::ports::{ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace};
 use mainframe_services::settings::get_provider_config;
-use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{NO_PROJECT_ID, NewChat, SessionTuning};
 use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::model_choice::CliDefaults;
@@ -161,10 +160,15 @@ impl DaemonOrchestrationPort {
 
     /// Effort, plan mode, title, and provenance, then the chat as it now stands.
     async fn finish(&self, chat_id: &str, request: &LaunchRequest) -> Result<ChatView, PortError> {
-        if let Some(effort) = request.effort
-            && let Err(err) = self.store_effort(chat_id, effort).await
+        let tuning = SessionTuning {
+            effort: request.effort.map(Some),
+            fast: request.fast.then_some(Some(true)),
+            ..Default::default()
+        };
+        if tuning != SessionTuning::default()
+            && let Err(err) = self.store_tuning(chat_id, tuning).await
         {
-            tracing::warn!(chat_id, error = %err, "setting the effort failed; archiving the new chat");
+            tracing::warn!(chat_id, error = %err, "setting effort or fast mode failed; archiving the new chat");
             self.chats.archive_chat(chat_id, false).await;
             return Err(err);
         }
@@ -214,19 +218,16 @@ impl DaemonOrchestrationPort {
     }
 
     /// The chat's own tuning, which the resolver reads first.
-    async fn store_effort(&self, chat_id: &str, effort: EffortLevel) -> Result<(), PortError> {
+    async fn store_tuning(&self, chat_id: &str, tuning: SessionTuning) -> Result<(), PortError> {
         let patch = ChatPatch {
-            tuning: SessionTuning {
-                effort: Some(Some(effort)),
-                ..Default::default()
-            },
+            tuning,
             ..Default::default()
         };
         let (id, stored) = (chat_id.to_string(), patch.clone());
         self.db
             .call(move |d| d.chats.update(&id, &stored))
             .await
-            .map_err(|err| PortError::Internal(format!("set effort: {err}")))?;
+            .map_err(|err| PortError::Internal(format!("set tuning: {err}")))?;
         self.chats.sync_chat_fields(chat_id, patch);
         Ok(())
     }

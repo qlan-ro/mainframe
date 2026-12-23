@@ -1,20 +1,22 @@
 //! `computer_status`, `computer_request_app` and `computer_release`: ask a
 //! person for one Mac app, and give it back.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use mainframe_computer::AppRequest;
 use mainframe_computer::protocol::AppTarget;
+use mainframe_computer::{AppRequest, ComputerUse, Provider};
 use mainframe_types::computer::{ComputerMode, ComputerState};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ToolDef;
 use crate::calls::CallCtx;
-use crate::computer_access::check_mode;
+use crate::computer_access::{ComputerAccess, check_mode};
 use crate::errors::ToolError;
 use crate::input::{Validate, object_schema, parse_args};
 use crate::policy::MAX_SINGLE_WAIT_MS;
+use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 
 const MAX_BUNDLE_ID: usize = 255;
@@ -34,6 +36,15 @@ pub(super) fn status_definition() -> ToolDef {
     }
 }
 
+pub(super) fn app_schema() -> Value {
+    json!({
+        "type": "string",
+        "minLength": 1,
+        "maxLength": MAX_PATH,
+        "description": "A bundle ID (com.example.App) or the absolute path of an .app."
+    })
+}
+
 pub(super) fn request_definition() -> ToolDef {
     ToolDef {
         title: "Ask to use a Mac app",
@@ -46,12 +57,7 @@ pub(super) fn request_definition() -> ToolDef {
             editors, password managers, System Settings and macOS's own dialogs.",
         input_schema: object_schema(
             json!({
-                "app": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": MAX_PATH,
-                    "description": "A bundle ID (com.example.App) or the absolute path of an .app."
-                },
+                "app": app_schema(),
                 "mode": {
                     "enum": ["seeOnly", "seeAndControl"],
                     "description": "Default seeOnly. Plan mode allows only seeOnly."
@@ -100,7 +106,7 @@ impl Validate for RequestInput {
     }
 }
 
-fn target(app: &str) -> Result<AppTarget, ToolError> {
+pub(super) fn target(app: &str) -> Result<AppTarget, ToolError> {
     let is_path = app.starts_with('/')
         && app.len() <= MAX_PATH
         && app.trim_end_matches('/').ends_with(".app")
@@ -122,7 +128,7 @@ fn target(app: &str) -> Result<AppTarget, ToolError> {
     ))
 }
 
-fn reply(state: &ComputerState) -> Result<Value, ToolError> {
+pub(super) fn reply(state: &ComputerState) -> Result<Value, ToolError> {
     serde_json::to_value(state).map_err(ToolError::internal)
 }
 
@@ -132,7 +138,7 @@ pub(super) async fn run_status(
     args: Value,
 ) -> Result<Value, ToolError> {
     let NoInput {} = parse_args(args)?;
-    let computer = svc.caller_computer(ctx).await?;
+    let ComputerAccess { computer, .. } = svc.computer_access(ctx).await?;
     reply(&computer.check(&ctx.caller.chat_id).await)
 }
 
@@ -142,25 +148,44 @@ pub(super) async fn run_request(
     args: Value,
 ) -> Result<Value, ToolError> {
     let input: RequestInput = parse_args(args)?;
-    let computer = svc.caller_computer(ctx).await?;
+    let ComputerAccess { computer, .. } = svc.computer_access(ctx).await?;
     let caller = svc.active_caller(ctx).await?;
     let mode = input.mode.unwrap_or(ComputerMode::SeeOnly);
     check_mode(&caller, mode)?;
-    let request = AppRequest {
+    let provider = svc.own_provider(&caller).await;
+    let request = app_request(ctx, caller, provider, target(&input.app)?, mode);
+    reply(&ask(ctx, computer, request).await?)
+}
+
+pub(super) fn app_request(
+    ctx: &CallCtx,
+    caller: ChatView,
+    provider: Provider,
+    app: AppTarget,
+    mode: ComputerMode,
+) -> AppRequest {
+    AppRequest {
         chat_id: caller.id,
         chat_title: caller.title.unwrap_or_else(|| "Untitled session".into()),
-        app: target(&input.app)?,
+        provider,
+        app,
         mode,
         process: ctx.caller.cancel.clone(),
-    };
+    }
+}
+
+pub(super) async fn ask(
+    ctx: &CallCtx,
+    computer: &Arc<ComputerUse>,
+    request: AppRequest,
+) -> Result<ComputerState, ToolError> {
     let wait = Duration::from_millis(MAX_SINGLE_WAIT_MS);
-    let answer = tokio::select! {
+    tokio::select! {
         biased;
-        answer = computer.request_app(request, wait, &ctx.cancel) => answer?,
+        answer = computer.request_app(request, wait, &ctx.cancel) => Ok(answer?),
         // The question stays open, and the next call hears the answer.
-        () = ctx.abandoned.cancelled() => return Err(CallCtx::wait_cancelled()),
-    };
-    reply(&answer)
+        () = ctx.abandoned.cancelled() => Err(CallCtx::wait_cancelled()),
+    }
 }
 
 pub(super) async fn run_release(
@@ -169,7 +194,7 @@ pub(super) async fn run_release(
     args: Value,
 ) -> Result<Value, ToolError> {
     let NoInput {} = parse_args(args)?;
-    let computer = svc.caller_computer(ctx).await?;
+    let ComputerAccess { computer, .. } = svc.computer_access(ctx).await?;
     computer.release(&ctx.caller.chat_id);
     Ok(json!({ "released": true }))
 }

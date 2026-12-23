@@ -36,6 +36,9 @@ pub(super) async fn create(
     if let Some(existing) = find_existing(svc, input, caller).await? {
         return Ok(Created::Existing(existing));
     }
+    if input.goal.is_some() {
+        svc.refuse_second_goal(caller).await?;
+    }
     let request = build_request(svc, input, caller).await?;
     svc.check_task_limits(&caller.id).await?;
     let (child, new_worktree) = launch(svc, ctx, caller, request).await?;
@@ -49,6 +52,7 @@ pub(super) async fn create(
     };
     // A Stop during record can finish its sweep before the task is visible.
     check_caller(svc, ctx, &task).await?;
+    lend(svc, input, &task).await?;
     let sent = svc
         .port
         .send(&child.id, &task_prompt(caller, &input.task))
@@ -58,6 +62,25 @@ pub(super) async fn create(
     let task = settled?;
     active?;
     Ok(Created::New(task))
+}
+
+/// Before the prompt, so the child has the approval from its first call on.
+async fn lend(
+    svc: &OrchestrationService,
+    input: &Input,
+    task: &DelegatedTask,
+) -> Result<(), ToolError> {
+    let (Some(goal), Some(computer)) = (input.goal, svc.computer()) else {
+        return Ok(());
+    };
+    let lent = computer.lend(&task.parent_chat_id, &task.child_chat_id, goal.lends);
+    if let Err(err) = lent {
+        let reason = "the approval for the app ended while this task was starting";
+        svc.cancel_task(task.clone(), Some(reason.to_string()))
+            .await;
+        return Err(err.into());
+    }
+    Ok(())
 }
 
 async fn check_caller(
@@ -121,12 +144,13 @@ async fn build_request(
     let title = input
         .title
         .clone()
-        .unwrap_or_else(|| default_title(&input.task));
+        .unwrap_or_else(|| titled("Task", &input.task));
     Ok(LaunchRequest {
         project_id: caller.project_id.clone(),
         adapter_id: target.adapter.id,
         model: target.model,
         effort,
+        fast: input.goal.is_some_and(|goal| goal.fast),
         permission_mode: privileges.mode,
         plan_mode: privileges.plan,
         title: Some(title),
@@ -136,13 +160,13 @@ async fn build_request(
     })
 }
 
-fn default_title(task: &str) -> String {
+pub(super) fn titled(kind: &str, task: &str) -> String {
     let first = task
         .lines()
         .find(|l| !l.trim().is_empty())
         .unwrap_or(task)
         .trim();
-    format!("Task: {}", cap_chars(first, 60))
+    format!("{kind}: {}", cap_chars(first, 60))
 }
 
 async fn record(

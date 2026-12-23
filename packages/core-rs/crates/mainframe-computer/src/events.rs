@@ -9,6 +9,7 @@ use mainframe_types::sync::LockExt as _;
 use crate::config::{Change, ComputerConfig, SETTING_CATEGORY, SETTING_KEY, Timing};
 use crate::error::ComputerError;
 use crate::link::Link;
+use crate::loan;
 use crate::protocol::{FromHelper, TargetChange};
 use crate::service::ComputerUse;
 use crate::session::{End, Session};
@@ -132,6 +133,7 @@ impl ComputerUse {
             FromHelper::PersonTookOver { chat_id, grant_id } => {
                 if let Some(session) = self.holder(&chat_id, &grant_id) {
                     session.interrupt();
+                    self.call_in(&session, loan::TOOK_OVER);
                 }
             }
             FromHelper::PermissionsChanged {

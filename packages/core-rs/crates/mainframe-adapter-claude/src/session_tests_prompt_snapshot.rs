@@ -98,6 +98,7 @@ async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
         url: "http://127.0.0.1:12345/mcp".into(),
         token: SecretToken::new("fixture".into()),
         system_prompt: ORCHESTRATION_PROMPT.into(),
+        only_these_tools: false,
     });
     let combined = format!("{MAINFRAME_SYSTEM_PROMPT_APPEND}\n\n{ORCHESTRATION_PROMPT}");
     let fresh = fixture.launch(Fresh, both.clone()).await;

@@ -30,12 +30,17 @@ pub(crate) fn orchestration_args(launch: Option<&OrchestrationMcpLaunch>) -> Vec
             }
         }
     });
-    vec![
+    let mut args = vec![
         "--mcp-config".to_string(),
         config.to_string(),
         "--allowedTools".to_string(),
         format!("mcp__{MCP_SERVER_NAME}"),
-    ]
+    ];
+    if launch.only_these_tools {
+        // No built-in tool, and no MCP server but ours.
+        args.extend(["--tools", "", "--strict-mcp-config"].map(str::to_string));
+    }
+    args
 }
 
 /// Puts the token in the child's environment, or clears an inherited one so a

@@ -52,6 +52,7 @@ fn request(project_id: &str, caller: &str, workspace: LaunchWorkspace) -> Launch
         adapter_id: "claude".into(),
         model: None,
         effort: None,
+        fast: false,
         permission_mode: ExecutionMode::AcceptEdits,
         plan_mode: true,
         title: Some("Review".into()),

@@ -1,7 +1,7 @@
 //! [`ComputerUse`]: the one connection and the one chat that may hold an app.
 
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use mainframe_types::computer::{ComputerHost, ComputerState, StopReason, computer_row_text};
@@ -13,6 +13,7 @@ use crate::blocked::is_blocked;
 use crate::config::{Change, ComputerConfig};
 use crate::error::ComputerError;
 use crate::link::{Link, NoReply};
+use crate::loan::{self, TellGoalOver};
 use crate::protocol::{AppTarget, FromHelper, Reason, ToHelper};
 use crate::session::{AppRequest, End, Session, answered};
 use crate::state::State;
@@ -23,6 +24,7 @@ pub struct ComputerUse {
     pub(crate) config: ComputerConfig,
     pub(crate) state: Mutex<State>,
     pub(crate) wake: Notify,
+    pub(crate) goal_over: OnceLock<TellGoalOver>,
 }
 
 impl ComputerUse {
@@ -32,6 +34,7 @@ impl ComputerUse {
             config,
             state: Mutex::default(),
             wake: Notify::new(),
+            goal_over: OnceLock::new(),
         })
     }
 
@@ -206,6 +209,7 @@ impl ComputerUse {
             id: session.request_id,
             chat_title: computer_row_text(&request.chat_title, TITLE_CHARS),
             chat_id: request.chat_id,
+            provider: request.provider.name,
             app: request.app,
             mode: request.mode,
         };
@@ -253,7 +257,9 @@ impl ComputerUse {
             state.session = None;
             state.note(&session.chat_id, how.clone());
         }
+        let why = loan::why(&how);
         session.finish(how);
+        self.call_in(session, why);
         (self.config.on_change)(Change::Chat(session.chat_id.clone()));
         if session.waiting.load(Ordering::Relaxed) {
             (self.config.on_change)(Change::Waiting(session.chat_id.clone()));

@@ -5,10 +5,11 @@ use serde_json::Value;
 use super::{
     ToolDef, artifact_create, artifact_read, artifact_update, capabilities, chat_interrupt,
     chat_launch, chat_list, chat_move_propose, chat_read, chat_send, chat_wait, computer,
-    computer_use, credential_list, credential_request, delegate_task, handoff_propose, html_render,
-    task_status,
+    computer_run, computer_use, credential_list, credential_request, delegate_task,
+    handoff_propose, html_render, task_status,
 };
 use crate::calls::CallCtx;
+use crate::computer_access::ComputerTools;
 use crate::errors::{ToolError, tool_failure, tool_success};
 use crate::ports::BotKind;
 use crate::service::OrchestrationService;
@@ -37,12 +38,13 @@ pub(crate) enum Tool {
     ComputerObserve,
     ComputerAct,
     ComputerRelease,
+    ComputerRun,
     CredentialList,
     CredentialRequest,
 }
 
 impl Tool {
-    pub(crate) const ALL: [Self; 23] = [
+    pub(crate) const ALL: [Self; 24] = [
         Self::Capabilities,
         Self::ChatList,
         Self::ChatRead,
@@ -64,6 +66,7 @@ impl Tool {
         Self::ComputerObserve,
         Self::ComputerAct,
         Self::ComputerRelease,
+        Self::ComputerRun,
         Self::CredentialList,
         Self::CredentialRequest,
     ];
@@ -91,6 +94,7 @@ impl Tool {
             Self::ComputerObserve => "computer_observe",
             Self::ComputerAct => "computer_act",
             Self::ComputerRelease => "computer_release",
+            Self::ComputerRun => "computer_run",
             Self::CredentialList => "credential_list",
             Self::CredentialRequest => "credential_request",
         }
@@ -110,6 +114,20 @@ impl Tool {
 
     pub(crate) fn is_computer(self) -> bool {
         self.name().starts_with("computer_")
+    }
+
+    /// All a chat that works on a Computer Use goal has.
+    pub(crate) fn serves_goal(self) -> bool {
+        matches!(self, Self::ComputerObserve | Self::ComputerAct)
+    }
+
+    fn shown_with(self, computer: ComputerTools) -> bool {
+        match computer {
+            ComputerTools::Worker => self.serves_goal(),
+            ComputerTools::None => !self.is_computer(),
+            ComputerTools::Own => self != Self::ComputerRun,
+            ComputerTools::Goals => !self.serves_goal() && self != Self::ComputerRequestApp,
+        }
     }
 
     /// The `tools/call` result. A tool that shows the screen builds its own.
@@ -149,6 +167,7 @@ impl Tool {
             Self::ComputerObserve => computer_use::observe_definition(),
             Self::ComputerAct => computer_use::act_definition(),
             Self::ComputerRelease => computer::release_definition(),
+            Self::ComputerRun => computer_run::definition(),
             Self::CredentialList => credential_list::definition(),
             Self::CredentialRequest => credential_request::definition(),
         }
@@ -182,6 +201,7 @@ impl Tool {
             Self::ComputerObserve => computer_use::run_observe(svc, ctx, args).await,
             Self::ComputerAct => computer_use::run_act(svc, ctx, args).await,
             Self::ComputerRelease => computer::run_release(svc, ctx, args).await,
+            Self::ComputerRun => computer_run::run(svc, ctx, args).await,
             Self::CredentialList => credential_list::run(svc, ctx, args).await,
             Self::CredentialRequest => credential_request::run(svc, ctx, args).await,
         }
@@ -189,16 +209,16 @@ impl Tool {
 }
 
 /// The catalogue a caller sees: `handoff_propose` only in a project's Home,
-/// `chat_move_propose` anywhere but a bot's conversation, the computer tools
-/// only with `computer`, and in a shared bot's only what
+/// `chat_move_propose` anywhere but a bot's conversation, of the computer tools
+/// those of `computer`, and in a shared bot's only what
 /// [`Tool::open_to_shared_bots`] allows.
 #[must_use]
-pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: bool) -> Vec<Value> {
+pub(crate) fn list(home: bool, bot: Option<BotKind>, computer: ComputerTools) -> Vec<Value> {
     Tool::ALL
         .into_iter()
         .filter(|tool| home || *tool != Tool::HandoffPropose)
         .filter(|tool| bot.is_none() || *tool != Tool::ChatMovePropose)
-        .filter(|tool| computer || !tool.is_computer())
+        .filter(|tool| tool.shown_with(computer))
         .filter(|tool| bot != Some(BotKind::Shared) || tool.open_to_shared_bots())
         .map(|tool| tool.definition().to_json(tool))
         .collect()
@@ -220,7 +240,8 @@ mod tests {
 
     #[test]
     fn every_tool_is_listed_once_with_closed_schemas_and_annotations() {
-        let tools = list(true, None, true);
+        let mut tools = list(true, None, ComputerTools::Own);
+        tools.push(Tool::ComputerRun.definition().to_json(Tool::ComputerRun));
         let names: HashSet<_> = tools.iter().map(|t| t["name"].as_str()).collect();
         assert_eq!(names.len(), tools.len());
         for tool in &tools {

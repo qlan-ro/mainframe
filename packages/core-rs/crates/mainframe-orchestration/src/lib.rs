@@ -21,6 +21,7 @@
 mod bot_access;
 mod calls;
 mod computer_access;
+mod computer_goal;
 mod credentials;
 mod delivery;
 mod dispatch;

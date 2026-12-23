@@ -99,7 +99,12 @@ impl ChatPermissionHandler {
         let what = what.join("; ");
         warn!(chat_id, withheld = what, "permission answer narrowed");
         let text = format!("Not saved with the permission answer: {what}.");
-        let message = self.transient_text(chat_id, ChatMessageType::System, &text);
+        self.notice(chat_id, &text);
+    }
+
+    /// One line of Mainframe's own in the session.
+    pub(crate) fn notice(&self, chat_id: &str, text: &str) {
+        let message = self.transient_text(chat_id, ChatMessageType::System, text);
         self.shared.messages.lock_recover().append(chat_id, message);
         self.event_handler.emit_display(chat_id);
     }
