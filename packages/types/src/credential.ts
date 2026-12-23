@@ -12,7 +12,7 @@ export interface Credential {
   id: string;
   name: string;
   purpose: CredentialPurpose;
-  /** Exact host names. Empty for an automation credential. */
+  /** Exact host names, with `:port` for any other than 443. Empty for an automation credential. */
   hosts: string[];
   access: CredentialAccess;
   storedIn: 'keychain' | 'plaintext';
@@ -40,11 +40,18 @@ export interface CredentialGrant {
 }
 
 export interface CredentialStatus {
+  /** The stable id of this worker, as `CredentialRequest.workerId` names it. */
+  workerId: string;
   /** `plaintext`: there is no keychain here and the user accepted the file. */
   storage: 'keychain' | 'locked' | 'unavailable' | 'plaintext';
+  /** Whether `unavailable` can be solved by accepting the plaintext file. False on a Mac. */
+  plaintextAllowed: boolean;
   /** Credentials whose value sits in the plaintext file. */
   plaintextEntries: number;
-  /** Null until the Mac app registered; every change is refused before that. */
+  /**
+   * Null until the Mac app registered; every change is refused before that. The app registers at
+   * its first start, compares `keyId` with its own key and stops if they differ.
+   */
   signingKey: { keyId: string; registeredAt: string } | null;
 }
 
@@ -56,6 +63,7 @@ export type CredentialChange =
       hosts: string[];
       access: CredentialAccess;
     }
+  | { action: 'rename'; credentialId: string; name: string }
   | { action: 'replace_value'; credentialId: string }
   | { action: 'change_rules'; credentialId: string; hosts: string[]; access: CredentialAccess }
   | {
@@ -75,12 +83,24 @@ export interface CredentialRequest {
   /** Epoch milliseconds, like `expiresAt`. */
   createdAt: number;
   expiresAt: number;
+  /** The worker the change is for. */
+  workerId: string;
   action: CredentialChange['action'];
-  /** For `change_rules`, with the hosts and the access it would get. */
-  credential: Pick<Credential, 'id' | 'name' | 'purpose' | 'hosts' | 'access'> | null;
+  /** As the change leaves it. `previousName` is set for `rename` only. */
+  credential:
+    (Pick<Credential, 'id' | 'name' | 'purpose' | 'hosts' | 'access'> & { previousName: string | null }) | null;
   /** `held`: the daemon already has the value. `with_approval`: the approval brings it. */
   value: 'none' | 'held' | 'with_approval';
-  grant: (Omit<CredentialGrant, 'id' | 'credentialId' | 'createdAt'> & { granteeName: string }) | null;
+  /** Where the value goes. Null for a change without one. */
+  storage: Credential['storedIn'] | null;
+  /** `projectId` and `projectName` are the grantee itself or the project its bot belongs to. */
+  grant:
+    | (Omit<CredentialGrant, 'id' | 'credentialId' | 'createdAt'> & {
+        granteeName: string;
+        projectId: string;
+        projectName: string;
+      })
+    | null;
   newPublicKey: string | null;
 }
 
@@ -96,6 +116,10 @@ export interface CredentialApplied {
   grant: CredentialGrant | null;
 }
 
+/** Why a value could not be saved, read or deleted. Automation credentials, GitHub sign-in and webhooks use these too. */
+export type CredentialStorageErrorCode =
+  'plaintext_not_accepted' | 'keychain_locked' | 'keychain_unavailable' | 'keychain_delete_failed' | 'storage_failed';
+
 /** The `code` of a refused credential request. */
 export type CredentialErrorCode =
   | 'invalid_body'
@@ -107,6 +131,9 @@ export type CredentialErrorCode =
   | 'value_missing'
   | 'value_unexpected'
   | 'insecure_transport'
+  | 'origin_not_allowed'
+  | 'host_not_allowed'
+  | 'json_required'
   | 'signature_missing'
   | 'signature_invalid'
   | 'signing_key_unknown'
@@ -122,8 +149,7 @@ export type CredentialErrorCode =
   | 'name_taken'
   | 'voice_key_exists'
   | 'automation_managed'
-  | 'plaintext_not_accepted'
   | 'keychain_present'
-  | 'keychain_locked'
-  | 'keychain_unavailable'
-  | 'credentials_unavailable';
+  | 'plaintext_unsupported'
+  | 'credentials_unavailable'
+  | CredentialStorageErrorCode;

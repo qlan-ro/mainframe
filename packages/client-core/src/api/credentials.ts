@@ -29,7 +29,6 @@ export function createCredentialsApi(
     approve: (id: string, approval: CredentialApproval) =>
       http.request<CredentialApplied>('POST', `${requestUrl(id)}/approve`, approval),
     decline: (id: string) => http.requestEmpty('DELETE', requestUrl(id)),
-    rename: (id: string, name: string) => http.request<Credential>('PATCH', one(id), { name }),
     remove: (id: string) => http.requestEmpty('DELETE', one(id)),
     grants: (id: string) => http.request<CredentialGrant[]>('GET', `${one(id)}/grants`),
     removeGrant: (id: string, grant: string) =>
