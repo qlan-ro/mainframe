@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Failure } from './Failure';
 import { fitsBudget, TextBudget } from './TextBudget';
@@ -15,6 +16,8 @@ import { useFocusBack } from './use-focus-back';
 
 interface TextDialogProps {
   title: string;
+  /** Shown over the text, where the title alone doesn't say which one it is. */
+  label?: string;
   description: string;
   value: string;
   /** In UTF-8 bytes. A longer text from before still opens. */
@@ -26,7 +29,8 @@ interface TextDialogProps {
 }
 
 /** Edits one text the person keeps for themselves. */
-export function TextDialog({ title, description, value, maxBytes = Infinity, testId, save, close }: TextDialogProps) {
+export function TextDialog(props: TextDialogProps) {
+  const { title, label, description, value, maxBytes = Infinity, testId, save, close } = props;
   const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -49,14 +53,18 @@ export function TextDialog({ title, description, value, maxBytes = Infinity, tes
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <Textarea
-          aria-label={title}
-          data-testid={`${testId}-input`}
-          className="max-h-[50vh] min-h-32"
-          disabled={busy}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
+        <div className="grid gap-2">
+          {label && <Label htmlFor={`${testId}-input`}>{label}</Label>}
+          <Textarea
+            id={`${testId}-input`}
+            aria-label={label ? undefined : title}
+            data-testid={`${testId}-input`}
+            className="max-h-[50vh] min-h-32"
+            disabled={busy}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+        </div>
         <TextBudget text={text} limit={maxBytes} testId={`${testId}-budget`} />
         <Failure>{error}</Failure>
         <DialogFooter>
