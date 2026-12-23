@@ -722,11 +722,7 @@
     "view": "canvas",
     "page": "overview"
   },
-  "noteOrder": [
-    "proposalsHowTo",
-    "sessionPanelTitle",
-    "sessionPanelGuide"
-  ],
+  "noteOrder": ["proposalsHowTo", "sessionPanelTitle", "sessionPanelGuide"],
   "notes": {
     "proposalsHowTo": {
       "fill": "blue",
@@ -861,6 +857,10 @@
     {
       "id": "sidebar",
       "name": "Sidebar"
+    },
+    {
+      "id": "projects",
+      "name": "Projects & Home"
     },
     {
       "id": "composer",

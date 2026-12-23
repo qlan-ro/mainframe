@@ -142,7 +142,7 @@ export const groups: CaptureArea['groups'] = [
         setup: async ({ page }) => {
           await page.locator('[data-testid^="workspace-chat-stop-"]').click();
           await page
-            .locator('[data-testid^="workspace-chat-status-"][data-status="cancelled"]')
+            .locator('[data-testid^="workspace-chat-status-"][data-status="stopped"]')
             .waitFor({ timeout: 15_000 });
           await parkPointer(page);
         },
