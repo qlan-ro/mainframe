@@ -1,8 +1,8 @@
 import { useProjectKnowledge } from '../project-knowledge';
 import { act, render, renderHook, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { CloudWorkspace } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { createMockCloudApi, jamesMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
+import type { CloudWorkspaceUpdate } from '@qlan-ro/mainframe-client-core/api/cloud-workspace';
+import { createMockCloudApi, jamesMember, ownerProject, workspaceAnswer } from '../../cloud-team/__tests__/fixtures';
 import { useCloudAccount, type Account } from '../account';
 import { CloudSync, bindLocalProject, openSharedHome, refreshCloud, useSharedWork } from '../workspace';
 import { createNamedProject } from '@/lib/api/projects';
@@ -13,7 +13,7 @@ vi.mock('@/store/projects', () => ({
   useProjectsStore: { getState: () => ({ listed: true, projects: [{ id: 'p1' }, { id: 'p2' }] }) },
 }));
 const other = { ...ownerProject, id: 'other', membershipId: 'other-id' };
-const initial = { projects: [ownerProject, other], issues: [] };
+const initial = workspaceAnswer({ projects: [ownerProject, other] });
 function setup() {
   const api = createMockCloudApi({ workspace: vi.fn().mockResolvedValue(initial) });
   const account: Account = { api, profile: jamesMember, signal: new AbortController().signal, transport: vi.fn() };
@@ -34,7 +34,7 @@ it('a late refresh cannot bring back a project after access ends', async () => {
   const account = setup();
   const { result } = renderHook(() => useSharedWork('p1'));
   await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
-  let finish!: (snapshot: CloudWorkspace) => void;
+  let finish!: (snapshot: CloudWorkspaceUpdate) => void;
   vi.mocked(account.api.workspace)
     .mockReturnValueOnce(
       new Promise((resolve) => {

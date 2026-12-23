@@ -6,7 +6,9 @@ import {
   type CloudIssue,
   type CloudMember,
   type CloudProject,
+  type CloudWorkspace,
 } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudNotice } from '@qlan-ro/mainframe-client-core/api/cloud-workspace';
 
 export const ownerProject: CloudProject = {
   id: 'proj-northwind',
@@ -72,6 +74,18 @@ export const sampleComment: CloudComment = {
   body: 'Looks good to me.',
   createdAt: '2026-12-18T12:00:00Z',
 };
+
+/** What Cloud answers for the whole workspace. */
+export const workspaceAnswer = (
+  over: Partial<CloudWorkspace & { notices: CloudNotice[]; noticesCursor: number }> = {},
+) => ({
+  revision: 'r1',
+  noticesCursor: 0,
+  notices: [],
+  projects: [],
+  issues: [],
+  ...over,
+});
 
 export function createMockCloudApi(overrides: Partial<CloudApi> = {}): CloudApi {
   return {

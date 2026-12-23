@@ -3,12 +3,14 @@ import { forgetKnowledge } from './project-knowledge';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { CloudWorkspace, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudWorkspaceUpdate } from '@qlan-ro/mainframe-client-core/api/cloud-workspace';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createNamedProject } from '@/lib/api/projects';
 import { reloadProjects, useProjectsStore } from '@/store/projects';
 import { mfToast } from '@/lib/toast';
 import { followOtherWindows, restoreCloudSession, useCloudAccount, type Account } from './account';
 import { rememberProjects } from './known';
+import { followNotices, noteLostAccess, noticesCursor, receiveNotices } from './notices';
 
 type Binding = Pick<CloudProject, 'id' | 'membershipId'>;
 
@@ -16,6 +18,8 @@ type Shared = {
   draftMemberships?: Binding[];
   account: Account | null;
   snapshot?: CloudWorkspace;
+  /** Names `snapshot` to Cloud, which then answers only when something in it changed. */
+  revision?: string;
   failed: boolean;
   /** The last refresh failed because Cloud couldn't be reached, not because it refused. */
   offline?: boolean;
@@ -34,20 +38,39 @@ function reportLostAccess(projects: CloudProject[]) {
     });
 }
 
+/** Projects are copied even when nothing changed: whoever reads more about a project reads it again with them. */
+function applied({ snapshot }: Shared, update: CloudWorkspaceUpdate): CloudWorkspace {
+  const latest = update.unchanged ? snapshot : update;
+  if (!latest) throw new Error('Cloud left out the workspace.');
+  return { projects: latest.projects.map((project) => ({ ...project })), issues: latest.issues };
+}
+
+async function readWorkspace(account: Account) {
+  const { id } = account.profile;
+  const current = useShared.getState();
+  const known = current.account === account && current.snapshot ? current.revision : undefined;
+  return account.api.workspace({ revision: known, since: noticesCursor(id) });
+}
+
 export async function refreshCloud() {
   const account = useCloudAccount.getState().account;
   if (!account) return;
-  const revision = ++request;
+  const ticket = ++request;
   loading = true;
   try {
-    const snapshot = await account.api.workspace();
-    if (revision !== request || account.signal.aborted) return;
+    const update = await readWorkspace(account);
+    if (ticket !== request || account.signal.aborted) return;
+    const snapshot = applied(useShared.getState(), update);
     forgetKnowledge(account, snapshot.projects);
-    reportLostAccess(rememberProjects(account.profile, snapshot.projects));
+    receiveNotices(account.profile.id, update);
+    const lost = rememberProjects(account.profile, snapshot.projects);
+    noteLostAccess(account.profile.id, lost);
+    reportLostAccess(lost);
     const draftMemberships = snapshot.projects.map(({ id, membershipId }) => ({ id, membershipId }));
-    useShared.setState({ account, snapshot, draftMemberships, failed: false, offline: false });
+    const { revision } = update;
+    useShared.setState({ account, snapshot, revision, draftMemberships, failed: false, offline: false });
   } catch (error) {
-    if (revision === request && !account.signal.aborted) {
+    if (ticket === request && !account.signal.aborted) {
       forgetKnowledge(account, []);
       const current = useShared.getState();
       const offline = transientCloudFailure(error);
@@ -62,7 +85,7 @@ export async function refreshCloud() {
       });
     }
   } finally {
-    if (revision === request) loading = false;
+    if (ticket === request) loading = false;
   }
 }
 
@@ -70,7 +93,8 @@ export function CloudSync() {
   const account = useCloudAccount((s) => s.account);
   useEffect(() => {
     void restoreCloudSession();
-    return followOtherWindows();
+    const stops = [followOtherWindows(), followNotices()];
+    return () => stops.forEach((stop) => stop());
   }, []);
   useEffect(() => {
     useShared.setState(initial, true);

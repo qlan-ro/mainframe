@@ -1,16 +1,34 @@
-import { CircleUserRound, FileClock, FileSearch, Link, MessageCircleMore, Zap, type LucideIcon } from 'lucide-react';
+import {
+  BotMessageSquare,
+  CircleUserRound,
+  CloudOff,
+  Eye,
+  FileClock,
+  FileSearch,
+  FileText,
+  Link,
+  MessageCircleMore,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
 import { OverviewList, OverviewNote, OverviewSection } from '../projects/page/OverviewSection';
 import { OverviewRow, projectLane } from '../projects/page/OverviewRow';
 import { workerLabel } from '../projects/placement/worker-client';
 import { useProjects } from '../sessions/use-projects';
 import { describeNeed } from './describe';
+import { DismissNotice } from './DismissNotice';
 import type { NeedsYouItem } from './needs-you';
+import { isNotice, isWaiting } from './notices';
 import { useOpenNeed } from './use-open-need';
 import { useRunProject } from './use-run-project';
 
 const ICONS: Record<NeedsYouItem['kind'], LucideIcon> = {
   session: MessageCircleMore,
   automation: Zap,
+  proposal: BotMessageSquare,
+  shared: Eye,
+  published: FileText,
+  ended: CloudOff,
   review: FileSearch,
   conflict: FileClock,
   assigned: CircleUserRound,
@@ -29,15 +47,16 @@ export function NeedsYouSection({ title, items, acrossProjects = false }: Props)
   const run = useRunProject(items);
   const names = { local: (id: string) => projects.find((p) => p.id === id)?.name, run, worker: workerLabel };
   const open = useOpenNeed();
+  const waiting = items.filter(isWaiting).length;
   return (
     <OverviewSection
       title={title}
       testId="needs-you"
       detail={
-        items.length > 0 && (
+        waiting > 0 && (
           <span className="inline-flex items-center gap-1.5 text-warning">
             <span aria-hidden className="size-1.5 rounded-full bg-warning-dot" />
-            {items.length}
+            {waiting}
           </span>
         )
       }
@@ -55,7 +74,8 @@ export function NeedsYouSection({ title, items, acrossProjects = false }: Props)
               icon={<Icon aria-hidden />}
               title={name}
               lanes={acrossProjects ? [asked, projectLane(project ?? '')] : [asked]}
-              onOpen={() => open(item)}
+              onOpen={item.kind === 'ended' ? undefined : () => open(item)}
+              actions={isNotice(item) && <DismissNotice item={item} name={name} />}
             />
           );
         }}

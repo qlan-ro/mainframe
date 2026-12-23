@@ -3,9 +3,11 @@ import type { CloudInvitation, CloudIssue, CloudProject } from '@qlan-ro/mainfra
 import type { CloudArtifact, CloudArtifactReview } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { OwnDraft } from '../projects/page/drafts';
 import type { SharedLibrary } from '../projects/page/shared-library';
+import type { Proposal } from '../projects/consults/use-pending-proposals';
 import type { WorkerEntry } from '../sessions/runtime/worker-sessions';
 import type { SessionItem } from '../sessions/view-model/chat-to-thread-custom';
 import { sessionStatus } from '../sessions/view-model/session-status';
+import type { NoticeItem } from './notices';
 
 interface WaitingSession {
   kind: 'session';
@@ -18,6 +20,8 @@ interface WaitingSession {
 export type NeedsYouItem =
   | WaitingSession
   | { kind: 'automation'; id: string; interaction: AutomationInteractionSummary }
+  | ({ kind: 'proposal'; id: string } & Proposal)
+  | NoticeItem
   | { kind: 'review'; id: string; library: SharedLibrary; artifact: CloudArtifact; review: CloudArtifactReview }
   | { kind: 'conflict'; id: string; own: OwnDraft; project: CloudProject; latestVersion: number }
   | { kind: 'assigned'; id: string; project: CloudProject; issue: CloudIssue }
@@ -31,6 +35,8 @@ export interface NeedsYouSources {
   projects?: readonly CloudProject[];
   issues?: readonly CloudIssue[];
   libraries?: readonly SharedLibrary[];
+  proposals?: readonly Proposal[];
+  notices?: readonly NoticeItem[];
   drafts?: readonly OwnDraft[];
 }
 
@@ -80,16 +86,19 @@ export function assignedIssues(projects: readonly CloudProject[], issues: readon
   );
 }
 
-/** Everything waiting for this person. Stopped work comes first, then what teammates wait for, then their own tasks. */
+/** Everything waiting for this person. Stopped work comes first, then what teammates wait for, their own tasks and news. */
 export function needsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const { sessions, elsewhere = [], interactions, projects = [], issues = [], libraries = [], drafts = [] } = sources;
+  const { proposals = [], notices = [] } = sources;
   return [
     ...waitingSessions(sessions),
     ...elsewhere,
+    ...proposals.map((proposal) => ({ kind: 'proposal' as const, id: proposal.row.id, ...proposal })),
     ...interactions.map((interaction) => ({ kind: 'automation' as const, id: interaction.id, interaction })),
     ...requestedReviews(libraries),
     ...outdatedDrafts(libraries, drafts),
     ...assignedIssues(projects, issues).map((found) => ({ kind: 'assigned' as const, id: found.issue.id, ...found })),
+    ...notices,
   ];
 }
 
@@ -114,6 +123,8 @@ export function neededIn(
       return !item.elsewhere && !noProject && projectId === localId;
     }
     if (item.kind === 'automation') return runProject(item.interaction.runId) === localId;
+    if (item.kind === 'proposal') return !item.elsewhere && item.home.projectId === localId;
+    if (item.kind === 'ended') return false;
     return (item.kind === 'review' ? item.library.project.id : item.project.id) === sharedId;
   });
 }

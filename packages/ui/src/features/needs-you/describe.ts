@@ -1,5 +1,6 @@
 import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
 import type { NeedsYouItem } from './needs-you';
+import { describeNotice, isNotice } from './notices';
 
 export interface Names {
   /** A project on the active worker. */
@@ -17,6 +18,7 @@ export interface NeedsYouText {
 }
 
 export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
+  if (isNotice(item)) return describeNotice(item);
   switch (item.kind) {
     case 'session': {
       const { session, elsewhere } = item;
@@ -33,6 +35,12 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
       const project = projectId && names.local(projectId);
       return { title: item.interaction.title, ask: 'Automation waiting for you', project };
     }
+    case 'proposal':
+      return {
+        title: item.row.question,
+        ask: `${item.coordinator} proposes asking ${item.row.name}`,
+        project: item.project,
+      };
     case 'review': {
       const { library, artifact, review } = item;
       const from = memberNameByMembership(library.members, review.authorId);

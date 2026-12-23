@@ -2,12 +2,14 @@ import { useMemo } from 'react';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useAutomationsStore } from '../automations/data/use-automations-store';
 import { boundProject, useSharedWork } from '../cloud/workspace';
+import { usePendingProposals } from '../projects/consults/use-pending-proposals';
 import { useOwnDrafts } from '../projects/page/drafts';
 import { useSharedLibraries } from '../projects/page/shared-library';
 import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
 import { needsYou, waitingElsewhere, type NeedsYouItem } from './needs-you';
+import { useNoticeItems } from './use-notice-items';
 
 /** What waits for this person: in every project of this worker, in every shared one, and in sessions on other workers. */
 export function useNeedsYou(): NeedsYouItem[] {
@@ -17,9 +19,21 @@ export function useNeedsYou(): NeedsYouItem[] {
   const work = useSharedWork();
   const { libraries } = useSharedLibraries();
   const projects = work?.snapshot?.projects ?? [];
+  const proposals = usePendingProposals();
+  const notices = useNoticeItems(work?.account, projects, libraries);
   // Only a draft taken from a shared project can fall behind it.
   const { drafts } = useOwnDrafts(projects.flatMap((p) => (work && boundProject(work.account, p)) ?? []));
   const sessions = useMemo(() => listedThreadItemsToSessionItems(threads), [threads]);
   const elsewhere = waitingElsewhere(workers, getActiveDaemon().id);
-  return needsYou({ sessions, elsewhere, interactions, projects, issues: work?.snapshot?.issues, libraries, drafts });
+  const news = { proposals, notices };
+  return needsYou({
+    ...news,
+    sessions,
+    elsewhere,
+    interactions,
+    projects,
+    issues: work?.snapshot?.issues,
+    libraries,
+    drafts,
+  });
 }

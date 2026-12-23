@@ -21,6 +21,7 @@ import type {
   CoordinatorReplacement,
   DelegationUpdate,
   GitCheckoutStatus,
+  HandoffProposal,
   HomeConsult,
   NewProjectBot,
   Project,
@@ -116,6 +117,8 @@ export interface WorkerApi {
   sessions: WorkerSessionsApi;
   consult(projectId: string, botId: string, input: ConsultRequest): Promise<{ chatId: string }>;
   consults(projectId: string, homeChatId: string): Promise<HomeConsult[]>;
+  /** What the coordinator in that conversation proposed. */
+  handoffs(projectId: string, homeChatId: string): Promise<HandoffProposal[]>;
   drafts: {
     list(projectId: string): Promise<ArtifactDraftSummary[]>;
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
@@ -159,6 +162,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     sessions: workerSessionsApi(http, target, call),
     consult: (projectId, botId, input) => call(bots.consult(0, projectId, botId, input)),
     consults: (projectId, homeChatId) => call(bots.consults(0, projectId, homeChatId)),
+    handoffs: (projectId, homeChatId) => call(bots.handoffs(0, projectId, homeChatId)),
     drafts: {
       list: (projectId) => call(artifacts.listArtifactDrafts(projectId)),
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),
