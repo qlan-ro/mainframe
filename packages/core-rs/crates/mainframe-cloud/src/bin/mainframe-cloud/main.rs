@@ -10,6 +10,7 @@ mod client_address;
 mod commands;
 mod config;
 mod github;
+mod github_failure;
 mod identity;
 mod limit;
 mod request_log;
