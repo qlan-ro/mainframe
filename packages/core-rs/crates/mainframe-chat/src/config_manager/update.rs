@@ -157,9 +157,8 @@ impl ChatConfigManager {
         changes: ConfigUpdate,
         restart: bool,
     ) -> Result<(), ConfigError> {
-        if changes.model.is_some() {
-            self.lifecycle.await_starting(chat_id).await;
-        }
+        // A session still starting takes the change live; a restart would drop the message it starts for.
+        self.lifecycle.await_starting(chat_id).await;
         let (changes, session, cur_adapter, model_requires_restart) =
             self.config_changes(chat_id, cell, changes)?;
         let Some(changes) = changes else {
