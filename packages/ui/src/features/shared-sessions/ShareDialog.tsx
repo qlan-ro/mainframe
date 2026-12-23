@@ -1,7 +1,8 @@
-import { RefreshCwIcon } from 'lucide-react';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useState } from 'react';
+import { AlertTriangleIcon } from 'lucide-react';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -10,128 +11,131 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import { PlainTranscript } from './PlainTranscript';
-import { AudienceSection, VisibilityNotice } from './ShareAudience';
-import { useShareReview, type ShareReviewInput } from './use-share-review';
+import { cn } from '@/lib/utils';
+import { MemberDevices, type DeviceTrust } from '../device-trust';
+import { AudienceSection } from './ShareAudience';
+import { accessSentence } from './types';
+import { useShareForm, type ShareBusy, type ShareFormInput } from './use-share-form';
 
-export type ShareDialogProps = ShareReviewInput;
+export interface ShareDialogProps extends ShareFormInput {
+  /** The session's title, when this device knows it. */
+  title?: string;
+  projectName: string;
+  membershipId: string;
+  members: readonly CloudMember[];
+  /** Readers' devices that this worker doesn't trust yet. */
+  devices: DeviceTrust;
+  /** Whether who has access is known yet. Nothing can be chosen before it is. */
+  status: 'loading' | 'ready' | 'failed';
+  loadError?: string;
+  onRetry: () => void;
+  onClose: () => void;
+}
 
-type ReviewState = ReturnType<typeof useShareReview>;
-
-function ReviewBody({ review }: { review: ReviewState }) {
-  const { frame } = review;
-  if (!frame) return null;
+function VisibilityNotice() {
   return (
-    <div className="min-h-0 space-y-4 overflow-auto pr-1 text-sm">
-      <VisibilityNotice count={frame.rows.length} />
-
-      <section className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="min-w-0 truncate text-title font-medium text-foreground" data-testid="share-preview-title">
-            {frame.title || 'Untitled session'}
-          </h3>
-          <Button
-            size="xs"
-            variant="ghost"
-            disabled={review.busy}
-            data-testid="share-reload-preview"
-            onClick={review.reload}
-          >
-            <RefreshCwIcon />
-            Reload preview
-          </Button>
-        </div>
-        <div className="max-h-56 overflow-auto rounded-md border border-border bg-background p-2">
-          <PlainTranscript rows={frame.rows} testIdPrefix="share-preview" />
-        </div>
-      </section>
-
-      <AudienceSection
-        mode={review.mode}
-        members={review.otherMembers}
-        selectedIds={review.selectedIds}
-        disabled={review.busy}
-        onModeChange={review.changeMode}
-        onToggleMember={review.toggleMember}
-      />
-
-      <Label className="flex cursor-pointer items-start gap-2.5 font-normal">
-        <Checkbox
-          checked={review.acknowledged}
-          disabled={review.busy}
-          data-testid="share-review-ack"
-          onCheckedChange={(checked) => review.setAcknowledged(checked === true)}
-        />
-        <span className="leading-snug text-foreground">
-          I reviewed the exact messages, tool output, and future visibility, and it’s fine to share.
-        </span>
-      </Label>
-
-      {review.submitError && (
-        <Alert variant="fail" data-testid="share-submit-error">
-          <AlertTitle>Couldn’t share session</AlertTitle>
-          <AlertDescription>{review.submitError}</AlertDescription>
-        </Alert>
-      )}
+    <div className="flex gap-2.5 rounded-md border border-warning-border bg-warning-surface p-3">
+      <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+      <div className="min-w-0 space-y-1">
+        <p className="font-medium">Viewers see the whole conversation</p>
+        <p className="text-muted-foreground">
+          That includes tool output and anything private already in it. New replies appear as they arrive while this
+          worker is online. Viewers can’t send, approve or stop anything, or see your files. They can keep a private
+          fork, even after you stop sharing.
+        </p>
+      </div>
     </div>
   );
 }
 
-export function ShareDialog(props: ShareDialogProps) {
-  const review = useShareReview(props);
+type FormProps = ShareDialogProps & { busy: ShareBusy; setBusy: (busy: ShareBusy) => void };
+
+function ShareForm({ busy, setBusy, ...props }: FormProps) {
+  const form = useShareForm(props, busy, setBusy);
+  const others = props.members.filter((member) => member.membershipId !== props.membershipId);
+  const { current } = form;
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !review.busy) props.onClose();
-      }}
-    >
-      <DialogContent
-        showCloseButton={false}
-        className="max-h-[90vh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 sm:max-w-xl"
-        data-testid="share-dialog"
-      >
-        <DialogHeader>
-          <DialogTitle>Review and share branch</DialogTitle>
-          <DialogDescription>
-            Check the exact transcript and choose who can follow this session read-only.
-          </DialogDescription>
-        </DialogHeader>
-
-        {review.loading && (
-          <p role="status" className="py-4 text-sm text-muted-foreground" data-testid="share-loading">
-            Loading branch preview…
-          </p>
-        )}
-
-        {!review.loading && review.loadError && (
-          <Alert variant="fail" data-testid="share-load-error">
-            <AlertTitle>Preview unavailable</AlertTitle>
-            <AlertDescription className="gap-2">
-              <span>{review.loadError}</span>
-              <Button size="xs" variant="outline" data-testid="share-load-retry" onClick={review.reload}>
-                Retry
-              </Button>
-            </AlertDescription>
+    <>
+      <div className="-mx-1 min-h-0 space-y-4 overflow-auto px-1">
+        <DialogDescription data-testid="share-access">
+          {accessSentence(current, props.members, props.projectName)}
+        </DialogDescription>
+        {!current && <VisibilityNotice />}
+        {current &&
+          others.map((member) => <MemberDevices key={member.membershipId} member={member} devices={props.devices} />)}
+        <AudienceSection
+          mode={form.mode}
+          members={others}
+          selected={form.selected}
+          disabled={busy !== null}
+          onModeChange={form.setMode}
+          onToggle={form.toggle}
+        />
+        {form.error && (
+          <Alert variant="fail" data-testid="share-error">
+            <AlertDescription>{form.error}</AlertDescription>
           </Alert>
         )}
-
-        {!review.loading && !review.loadError && <ReviewBody review={review} />}
-
-        <DialogFooter>
-          <Button size="sm" variant="outline" data-testid="share-cancel" disabled={review.busy} onClick={props.onClose}>
-            Cancel
-          </Button>
+      </div>
+      <DialogFooter>
+        {current && (
           <Button
             size="sm"
-            data-testid="share-submit"
-            disabled={!review.canSubmit}
-            onClick={() => void review.submit()}
+            variant="destructive"
+            className="sm:mr-auto"
+            data-testid="share-stop"
+            disabled={busy !== null}
+            onClick={form.stop}
           >
-            {review.busy ? 'Sharing…' : 'Share read-only'}
+            {busy === 'stop' ? 'Stopping…' : 'Stop sharing'}
           </Button>
-        </DialogFooter>
+        )}
+        <Button size="sm" variant="outline" data-testid="share-cancel" disabled={busy !== null} onClick={props.onClose}>
+          Cancel
+        </Button>
+        <Button size="sm" data-testid="share-submit" disabled={!form.canSave} onClick={form.save}>
+          {current ? (busy === 'save' ? 'Saving…' : 'Save') : busy === 'save' ? 'Sharing…' : 'Share'}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+function Waiting({ status, loadError, onRetry }: ShareDialogProps) {
+  if (status === 'loading')
+    return (
+      <DialogDescription role="status" data-testid="share-loading">
+        Checking who has access…
+      </DialogDescription>
+    );
+  return (
+    <Alert variant="fail" data-testid="share-load-error">
+      <AlertDescription className="gap-2">
+        <p>{loadError || 'Couldn’t check who has access.'}</p>
+        <Button size="xs" variant="outline" data-testid="share-load-retry" onClick={onRetry}>
+          Try again
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+export function ShareDialog(props: ShareDialogProps) {
+  const [busy, setBusy] = useState<ShareBusy>(null);
+  const ready = props.status === 'ready';
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && props.onClose()}>
+      <DialogContent
+        className={cn('max-h-[90vh] gap-4 sm:max-w-lg', ready && 'grid-rows-[auto_minmax(0,1fr)_auto]')}
+        data-testid="share-dialog"
+        {...(props.status === 'failed' && { 'aria-describedby': undefined })}
+      >
+        <DialogHeader className="pr-8">
+          <DialogTitle className="line-clamp-2 wrap-anywhere">
+            {props.title ? `Share “${props.title}”` : 'Share session'}
+          </DialogTitle>
+        </DialogHeader>
+        {ready ? <ShareForm {...props} busy={busy} setBusy={setBusy} /> : <Waiting {...props} />}
       </DialogContent>
     </Dialog>
   );

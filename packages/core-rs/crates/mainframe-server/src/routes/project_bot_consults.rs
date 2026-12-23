@@ -117,15 +117,10 @@ pub(super) async fn ask_once(
     prompt: String,
     file_reference: Option<FileReference>,
 ) -> Result<(), ApiError> {
-    let manager = &ctx.chat.chat_manager;
-    let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
-    let unavailable = |error: &dyn std::fmt::Display| {
-        ApiError::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
-    };
-    let sent = manager.prompt_status(chat_id, &message_id).await;
-    if sent.map_err(|e| unavailable(&e))?.is_some() {
+    if was_asked(ctx, chat_id, key).await? {
         return Ok(());
     }
+    let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
     let submission = PromptSubmission {
         content: vec![LeafContent::Text {
             text: prompt.clone(),
@@ -141,11 +136,22 @@ pub(super) async fn ask_once(
             ..TurnContext::default()
         }),
     };
-    manager
+    ctx.chat
+        .chat_manager
         .submit_prompt(chat_id, submission)
         .await
         .map_err(|e| unavailable(&e))?;
     Ok(())
+}
+
+fn unavailable(error: &dyn std::fmt::Display) -> ApiError {
+    ApiError::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
+}
+
+async fn was_asked(ctx: &AppCtx, chat_id: &str, key: &str) -> Result<bool, ApiError> {
+    let message_id = crate::acp_ws::keyed_message_id(chat_id, key);
+    let status = ctx.chat.chat_manager.prompt_status(chat_id, &message_id);
+    Ok(status.await.map_err(|e| unavailable(&e))?.is_some())
 }
 
 async fn reserve(
@@ -187,6 +193,33 @@ async fn consult(
     Ok(ok(json!({ "chatId": chat_id })))
 }
 
+async fn was_reserved(
+    ctx: &AppCtx,
+    bot: &ProjectBot,
+    body: &ConsultBody,
+) -> Result<bool, ApiError> {
+    let (bot, request) = (bot.id.clone(), body.request_id.clone());
+    Ok(ctx
+        .core
+        .db
+        .call(move |db| db.project_bots.consult_reserved(&bot, &request))
+        .await?)
+}
+
+/// The prompt, built at most once. A retry of a consult that already went out
+/// never builds it, so a draft edited since cannot refuse it.
+async fn draft_once(
+    text: &mut Option<String>,
+    ctx: &AppCtx,
+    project: &str,
+    body: &ConsultBody,
+) -> Result<String, ApiError> {
+    if text.is_none() {
+        *text = Some(prompt(ctx, project, body).await?);
+    }
+    Ok(text.clone().unwrap_or_default())
+}
+
 /// Starts `body`'s consult once, in its own chat, and returns that chat.
 /// A repeated request id returns the same chat without asking again.
 async fn start_consult(
@@ -200,7 +233,10 @@ async fn start_consult(
     let bot = require_bot(ctx, project, bot_id).await?;
     check_consult(body, &bot)?;
     require_home(ctx, project, &body.home_chat_id).await?;
-    let text = prompt(ctx, project, body).await?;
+    let mut text = None;
+    if !was_reserved(ctx, &bot, body).await? {
+        draft_once(&mut text, ctx, project, body).await?;
+    }
     let chat_id = match reserve(ctx, &bot, body).await? {
         ConsultReservation::Conflict => {
             return Err(ApiError::Conflict(
@@ -213,6 +249,7 @@ async fn start_consult(
         ConsultReservation::Accepted { chat_id } => return Ok(chat_id),
         ConsultReservation::Reserved { chat_id: Some(id) } => id,
         ConsultReservation::Reserved { chat_id: None } => {
+            draft_once(&mut text, ctx, project, body).await?;
             let provider = provider(ctx, &bot, None, None).await?;
             let title = format!("{} consult", bot.name);
             let chat_id = create_chat(ctx, project, provider, &title).await?.id;
@@ -226,7 +263,10 @@ async fn start_consult(
     };
     require_home(ctx, project, &body.home_chat_id).await?;
     let key = format!("bot-consult:{}", body.request_id);
-    ask_once(ctx, &chat_id, &key, text, body.file_reference.clone()).await?;
+    if !was_asked(ctx, &chat_id, &key).await? {
+        let text = draft_once(&mut text, ctx, project, body).await?;
+        ask_once(ctx, &chat_id, &key, text, body.file_reference.clone()).await?;
+    }
     let accepted = chat_id.clone();
     ctx.core
         .db

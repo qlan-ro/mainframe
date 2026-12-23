@@ -5,7 +5,7 @@
  * Automations is a rail view now (D1/D5), not a dialog: `openHost` shows the
  * body by setting `sidebarView` ('automations') in `ui-prefs` — the shared
  * chrome store, so this is not a reach-through into another feature's store,
- * same allowance `use-session-tab-handlers.ts` takes for Chats.
+ * same allowance the search palette takes for Chats.
  *
  * 2026-10 redesign: there is no body-wide library any more — the sidebar list
  * is the only "browse automations" surface, and a selected automation's runs

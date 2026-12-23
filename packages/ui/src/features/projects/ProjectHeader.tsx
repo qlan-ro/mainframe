@@ -1,181 +1,236 @@
-import { useSharedWork } from '../cloud/workspace';
-import { Bot, Cloud, ChevronDown, ChevronRight, ListFilter, Plus, Sparkles, Users } from 'lucide-react';
-import type { Project } from '@qlan-ro/mainframe-types';
+/** A project's name in the sidebar: opens its Home. Its tools show on hover, over the name's right end. */
+import type { ReactNode } from 'react';
+import { Bot, ChevronDown, ChevronRight, Cloud, Inbox, Loader2, Pin, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { FadeLabel } from '@/components/ui/fade-label';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Hint } from '@/components/ui/hint';
+import { SidebarGroupLabel } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
-import { useStartProjectSession } from '../sessions/new-thread/use-start-new-session';
-import { useBotDirectory, useOpenBot } from './bot-directory';
-import type { ProjectView, ProjectFilter } from './project-tree';
-import { SharedBotRows, SharedBotSessions } from '../shared-bots';
-import { RemoteBotRows } from './placement/RemoteBotRows';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { useSharedWork } from '../cloud/workspace';
+import { ProjectAvatar } from '../sessions/ProjectAvatar';
+import { projectColor } from '../sessions/sidebar/project-color';
+import type { ChatRow, ProjectGroup, ProjectSummary } from './project-tree';
 
-interface Props {
-  project: Project;
-  view?: ProjectView;
-  update: (patch: ProjectView) => void;
-  create: () => void;
-  active?: string;
-  empty: boolean;
+export interface ProjectHeaderActions {
+  openHome: (id: string) => void;
+  showBots: (id: string) => void;
+  startSession: (id: string) => void;
+  openChat: (row: ChatRow) => void;
+  remove: (id: string) => void;
 }
 
-const filters = [
-  ['all', 'All sessions'],
-  ['running', 'Running'],
-  ['needs-you', 'Needs you'],
-  ['status', 'Group by status'],
-] as const;
-const row = 'h-7 min-w-0 justify-start gap-2 px-2 text-body font-normal';
-function SessionActions({ project, view, update }: Props) {
-  const openDraft = useStartProjectSession();
-  const filter = view?.filter ?? 'all';
+type Props = { group: ProjectGroup; foldable: boolean } & ProjectHeaderActions;
+
+function Tool({
+  label,
+  testId,
+  onClick,
+  children,
+  ...props
+}: {
+  label: string;
+  testId: string;
+  onClick: () => void;
+  children: ReactNode;
+  'aria-pressed'?: boolean;
+  'aria-expanded'?: boolean;
+}) {
   return (
-    <div className="flex items-center pl-2 text-meta text-ink-secondary">
-      <span className="flex-1">Sessions</span>
-      {filter !== 'all' && (
-        <span className="truncate">{filter === 'status' ? 'Status' : filters.find(([v]) => v === filter)?.[1]}</span>
-      )}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            data-testid={`project-filter-${project.id}`}
-            aria-label={`Filter sessions in ${project.name}`}
-          >
-            <ListFilter />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuRadioGroup value={filter} onValueChange={(v) => update({ filter: v as ProjectFilter })}>
-            {filters.map(([v, label]) => (
-              <DropdownMenuRadioItem key={v} data-testid={`project-filter-${project.id}-${v}`} value={v}>
-                {label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+    <Hint label={label}>
       <Button
         variant="ghost"
         size="icon-xs"
-        data-testid={`project-session-${project.id}`}
-        aria-label={`Start a session in ${project.name}`}
-        onClick={() => openDraft(project.id)}
+        className="text-muted-foreground aria-expanded:bg-transparent aria-expanded:hover:bg-sidebar-accent"
+        aria-label={label}
+        data-testid={testId}
+        onClick={onClick}
+        {...props}
       >
-        <Plus />
+        {children}
       </Button>
-    </div>
+    </Hint>
   );
 }
 
-function ProjectBots({ project, active, create }: Props) {
-  const { data, error, reload } = useBotDirectory(project.id);
-  const open = useOpenBot();
+function PinTool({ group, name }: { group: ProjectGroup; name: string }) {
+  const setPinned = useSidebarPrefs((s) => s.setProjectPinned);
   return (
-    <>
-      <div className="flex items-center pl-2 text-meta text-ink-secondary">
-        <span className="flex-1">Bots</span>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label={`New bot in ${project.name}`}
-          data-testid={`project-new-bot-${project.id}`}
-          onClick={create}
-        >
-          <Plus />
-        </Button>
-      </div>
-      {error && (
-        <Button variant="link" size="xs" data-testid={`bots-retry-${project.id}`} onClick={reload}>
-          Couldn’t load bots. Retry
-        </Button>
-      )}
-      {!data && !error && (
-        <div role="status" className="px-2 py-1 text-meta text-muted-foreground">
-          Loading bots…
-        </div>
-      )}
-      {data?.bots.map((bot) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          key={bot.id}
-          data-testid={`project-bot-${project.id}-${bot.id}`}
-          className={cn(row, 'w-full', bot.chatId === active && 'bg-chrome-selected')}
-          onClick={() => void open(project.id, bot)}
-        >
-          {bot.coordinator ? <Sparkles className="size-3.5" /> : <Bot className="size-3.5" />}
-          <FadeLabel className="flex-1 text-left">{bot.coordinator ? 'Coordinator' : bot.name}</FadeLabel>
-          {bot.shared && <Users aria-label="Shared" className="size-3.5" />}
-        </Button>
-      ))}
-      <SharedBotRows localId={project.id} />
-      <RemoteBotRows projectId={project.id} className={cn(row, 'w-full')} open={(bot) => void open(project.id, bot)} />
-    </>
+    <Tool
+      label={group.pinned ? `Unpin ${name}` : `Pin ${name}`}
+      testId={`project-pin-${group.id}`}
+      aria-pressed={group.pinned}
+      onClick={() => setPinned(group.id, !group.pinned)}
+    >
+      <Pin className={cn(group.pinned && 'fill-current')} />
+    </Tool>
   );
 }
 
-function ProjectAudience({ id }: { id: string }) {
-  const work = useSharedWork(id);
-  return work?.project ? <Cloud aria-label="Shared project" className="size-3.5 text-ink-secondary" /> : null;
+function summaryText({ state, count }: ProjectSummary): string {
+  if (state === 'needs-you') return count > 1 ? `${count} waiting` : 'Needs you';
+  return `${count} ${state}`;
 }
 
-function emptySessions(filter?: ProjectFilter) {
-  if (filter === 'running') return 'No sessions running';
-  if (filter === 'needs-you') return 'No sessions need you';
-  return 'No private sessions here';
-}
-
-export function ProjectHeader(props: Props) {
-  const { project, view, update, empty } = props;
-  const open = useOpenBot();
-  const collapsed = !!view?.collapsed;
+/** The most urgent thing in a project whose chats aren't listed. Opens the first of them. */
+function Summary({ group, name, openChat }: Pick<Props, 'group' | 'openChat'> & { name: string }) {
+  const { summary } = group;
+  if (!summary) return null;
+  const text = summaryText(summary);
+  const label = `${text} in ${name}. Open ${summary.first.title}`;
   return (
-    <div className="pt-1">
-      <div className="flex items-center">
-        <Button
-          variant="ghost"
-          size="sm"
-          className={cn(row, 'flex-1 font-medium')}
-          data-testid={`project-home-${project.id}`}
-          onClick={() => {
-            update({ collapsed: false });
-            void open(project.id);
-          }}
-        >
-          <span className="flex size-4 shrink-0 items-center justify-center rounded bg-muted text-meta">
-            {Array.from(project.name)[0]?.toUpperCase()}
-          </span>
-          <FadeLabel className="flex-1 text-left">{project.name}</FadeLabel>
-          <ProjectAudience id={project.id} />
-        </Button>
-        <Button
-          size="icon-xs"
-          variant="ghost"
-          data-testid={`project-fold-${project.id}`}
-          aria-expanded={!collapsed}
-          aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${project.name}`}
-          onClick={() => update({ collapsed: !collapsed })}
-        >
-          {collapsed ? <ChevronRight /> : <ChevronDown />}
-        </Button>
-      </div>
-      {!collapsed && (
-        <div className="ml-3 border-l border-sidebar-border pl-1">
-          <ProjectBots {...props} />
-          <SessionActions {...props} />
-          <SharedBotSessions localId={project.id} />
-          {empty && <p className="px-2 py-1 text-meta text-muted-foreground">{emptySessions(view?.filter)}</p>}
-        </div>
+    <Hint label={label}>
+      <Button
+        variant="ghost"
+        size="xs"
+        className="min-w-6 px-1 font-normal text-warning hover:text-warning"
+        aria-label={label}
+        data-testid={`project-status-${group.id}`}
+        data-state-of={summary.state}
+        onClick={() => openChat(summary.first)}
+      >
+        {summary.state === 'needs-you' && text}
+        {summary.state === 'running' && (
+          <Loader2 className="size-4! animate-spin text-live motion-reduce:animate-none" />
+        )}
+        {summary.state === 'unread' && <span className="size-2 rounded-full bg-accent-fill" />}
+      </Button>
+    </Hint>
+  );
+}
+
+function Mark({ group }: { group: ProjectGroup }) {
+  if (!group.project) return <Inbox aria-hidden className="size-4.5 shrink-0 text-muted-foreground" />;
+  return (
+    <span aria-hidden className="flex">
+      <ProjectAvatar name={group.project.name} color={projectColor(group.id)} size={18} />
+    </span>
+  );
+}
+
+function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'> & { name: string }) {
+  const shared = !!useSharedWork(group.id)?.project;
+  return (
+    <button
+      type="button"
+      data-testid={`project-home-${group.id}`}
+      data-active={group.open || !!group.current || undefined}
+      aria-label={group.project ? name : 'No project. Open Home'}
+      className={cn(
+        'flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-body font-medium text-sidebar-foreground outline-hidden focus-visible:focus-line-inset',
+        'hover:bg-sidebar-accent data-active:bg-chrome-selected',
+        group.project
+          ? 'group-hover/head:pr-20 group-has-focus-visible/head:pr-20'
+          : 'group-hover/head:pr-14 group-has-focus-visible/head:pr-14',
       )}
-    </div>
+      onClick={() => openHome(group.id)}
+    >
+      <Mark group={group} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <FadeLabel>{name}</FadeLabel>
+          {shared && <Cloud aria-label="Shared project" className="size-3.5 shrink-0 text-muted-foreground" />}
+        </span>
+        {group.current && (
+          <FadeLabel
+            data-testid={`project-current-${group.id}`}
+            className="text-meta font-normal text-muted-foreground"
+          >
+            {group.current.title}
+          </FadeLabel>
+        )}
+      </span>
+    </button>
+  );
+}
+
+function HeadMenu({
+  group,
+  name,
+  remove,
+  children,
+}: Pick<Props, 'group' | 'remove'> & { name: string; children: ReactNode }) {
+  const { setProjectPinned, setProjectsHidden } = useSidebarPrefs.getState();
+  return (
+    <ContextMenu>
+      {/* The scroll fade finds parked names by the label's own data-slot, which the trigger would replace. */}
+      <ContextMenuTrigger asChild>
+        <div>{children}</div>
+      </ContextMenuTrigger>
+      <ContextMenuContent data-testid={`project-menu-${group.id}`}>
+        <ContextMenuItem onSelect={() => setProjectPinned(group.id, !group.pinned)}>
+          {group.pinned ? 'Unpin' : 'Pin'} {name}
+        </ContextMenuItem>
+        {group.project && (
+          <>
+            <ContextMenuItem
+              data-testid={`project-hide-${group.id}`}
+              onSelect={() => setProjectsHidden([group.id], true)}
+            >
+              Hide from sidebar
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              variant="destructive"
+              data-testid={`project-remove-${group.id}`}
+              onSelect={() => remove(group.id)}
+            >
+              Remove project…
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+export function ProjectHeader({ group, foldable, openHome, showBots, startSession, openChat, remove }: Props) {
+  const setFolded = useSidebarPrefs((s) => s.setFolded);
+  const name = group.project?.name ?? 'No project';
+  return (
+    <HeadMenu group={group} name={name} remove={remove}>
+      <SidebarGroupLabel
+        data-project-head=""
+        className="group/head h-auto min-h-8.5 rounded-none bg-sidebar px-2 pr-1.5 @max-[250px]/tree:pl-1.5"
+      >
+        <div className="relative flex min-w-0 flex-1 items-center">
+          <HomeButton group={group} name={name} openHome={openHome} />
+          <div className="pointer-events-none absolute inset-y-0 right-1 flex items-center opacity-0 group-hover/head:pointer-events-auto group-hover/head:opacity-100 group-has-focus-visible/head:pointer-events-auto group-has-focus-visible/head:opacity-100">
+            {group.project && (
+              <Tool label={`${name} bots`} testId={`project-bots-${group.id}`} onClick={() => showBots(group.id)}>
+                <Bot />
+              </Tool>
+            )}
+            <Tool
+              label={group.project ? `New session in ${name}` : 'New session without a project'}
+              testId={`project-session-${group.id}`}
+              onClick={() => startSession(group.id)}
+            >
+              <Plus />
+            </Tool>
+            {!group.pinned && <PinTool group={group} name={name} />}
+          </div>
+        </div>
+        {group.pinned && <PinTool group={group} name={name} />}
+        <Summary group={group} name={name} openChat={openChat} />
+        {foldable && (
+          <Tool
+            label={`${group.folded ? 'Expand' : 'Collapse'} ${name}`}
+            testId={`project-fold-${group.id}`}
+            aria-expanded={!group.folded}
+            onClick={() => setFolded(group.id, !group.folded)}
+          >
+            {group.folded ? <ChevronRight /> : <ChevronDown />}
+          </Tool>
+        )}
+      </SidebarGroupLabel>
+    </HeadMenu>
   );
 }

@@ -167,9 +167,20 @@ async fn rejects_bad_payloads_and_targets_without_touching_the_destination() {
     let mut forged = payload.clone();
     forged.manifest.worktree_tree = forged.manifest.index_tree.clone();
     forged.manifest.fingerprint = manifest_fingerprint(&forged.manifest);
+    let ahead = ["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "ahead"];
+    let ahead = git(&fx.server, &ahead).await;
+    let mut extra = payload.clone();
+    let header = extra.bundle.windows(2).position(|w| w == b"\n-").unwrap();
+    let line = format!("\n-{ahead} ahead");
+    extra.bundle.splice(header..header, line.into_bytes());
     let before = repo_state(&fx.server).await;
 
     let target = fx.target("m1");
+    let extra = import_continuation(&target, &extra, fingerprint).await;
+    assert!(
+        matches!(extra, Err(ContinuationError::InvalidPayload(_))),
+        "{extra:?}"
+    );
     let wrong = import_continuation(&target, payload, "0").await;
     assert!(matches!(wrong, Err(ContinuationError::FingerprintMismatch)));
     let forged_fp = forged.manifest.fingerprint.clone();

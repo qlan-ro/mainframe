@@ -1,7 +1,5 @@
-/**
- * useSessionListRouter over the real router, stores and layout. The thread list, the
- * socket and the host are doubles; `session-list-reconnect.test.tsx` has the real list.
- */
+/** The real router, stores and layout over a double of the list; `session-list-reconnect.test.tsx` has the real list. */
+import type { ComponentType, PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { BackgroundTask, Chat, DaemonEvent, DetectedPr } from '@qlan-ro/mainframe-types';
@@ -47,7 +45,8 @@ import { __resetSideChatRegistryForTests, registerSideChat } from '@/features/si
 import { useMountedConversations } from '@/features/workspace-chat/mounted-conversations';
 import { useLastSessionStore } from '@/store/last-session';
 import { useLayoutStore } from '@/store/layout';
-import { useSessionFilters } from '@/store/session-filters';
+import { ConnectionStatusProvider } from '@/app/ConnectionStatusContext';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useUnreadStore } from '@/store/unread-store';
 import { useNewThreadSwitchPending } from '../../new-thread/new-thread-switch-pending';
 import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
@@ -72,9 +71,9 @@ const updated = (chat: Partial<Chat>, reason?: 'completed' | 'error' | 'interrup
 });
 const notification = (chatId: string, kind?: 'attention_request' | 'task_complete') => ({ ...NOTE, chatId, kind });
 
-function open(mainThreadId: string | null, threadItems: Item[]) {
+function open(mainThreadId: string | null, threadItems: Item[], wrapper?: ComponentType<PropsWithChildren>) {
   Object.assign(h.state, { mainThreadId, threadItems });
-  const { rerender, unmount } = renderHook(() => useSessionListRouter());
+  const { rerender, unmount } = renderHook(() => useSessionListRouter(), { wrapper });
   return {
     unmount,
     show: (next: Partial<typeof h.state>) => {
@@ -96,7 +95,7 @@ beforeEach(() => {
   viewInTabs();
   switchPending(0);
   useUnreadStore.setState({ unread: new Set() });
-  useSessionFilters.setState({ filterProjectIds: new Set() });
+  useSidebarPrefs.setState({ hiddenProjects: [] });
   useLastSessionStore.setState({ lastSessionId: null, lastByProject: {} });
   useLayoutStore.setState({ sessions: new Map(), activeSessionId: null });
   useDraftReturnTarget.setState({ returnThreadId: null });
@@ -202,8 +201,8 @@ it('forgets what an ended or archived chat left behind, and nothing of another c
   expect(disclosureStore.autoOpened('row-c2')).toBe(false);
 });
 
-it('leaves an archived chat for the latest one in the filtered project, once no New is pending', () => {
-  useSessionFilters.setState({ filterProjectIds: new Set(['p1']) });
+it('leaves an archived chat for the latest one in a project the sidebar shows, once no New is pending', () => {
+  useSidebarPrefs.setState({ hiddenProjects: ['p2'] });
   const archived = item('chat-A', 9, { status: 'archived' });
   const elsewhere = item('chat-D', 8, { custom: { projectId: 'p2', updatedAt: 8 } });
   const view = open('chat-A', [archived]);
@@ -288,13 +287,14 @@ it('gives every chat and draft its own layout, and remembers only chats as the l
   expect(layout().layout.top).toEqual(['chat']);
 });
 
-it.each([
-  ['another project', 'atlas', ['orchard'], []],
-  ['one of the selected projects', 'atlas', ['orchard', 'atlas'], ['orchard', 'atlas']],
-  ['a persisted No project chat', 'mainframe-no-project', ['orchard'], ['orchard']],
-])('updates the project filter when activating %s', (_name, projectId, selected, expected) => {
-  useSessionFilters.setState({ filterProjectIds: new Set(selected) });
-  const noProject = projectId === 'mainframe-no-project';
-  open('chat-A', [item('chat-A', 1, { custom: { projectId, updatedAt: 1, noProject } })]);
-  expect([...useSessionFilters.getState().filterProjectIds]).toEqual(expected);
+it('keeps a chat unread when it is opened while its worker is offline, until the worker is back', () => {
+  useUnreadStore.setState({ unread: new Set(['chat-A']) });
+  let state: 'connected' | 'disconnected' = 'disconnected';
+  const view = open('chat-A', [item('chat-A')], ({ children }) => (
+    <ConnectionStatusProvider value={{ state, daemonStatus: '' }}>{children}</ConnectionStatusProvider>
+  ));
+  expect(unread()).toEqual(['chat-A']);
+  state = 'connected';
+  view.show({});
+  expect(unread()).toEqual([]);
 });

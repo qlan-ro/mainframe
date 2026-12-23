@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2Icon, CircleDashedIcon, CircleDotIcon, PlusIcon } from 'lucide-react';
 import type { CloudApi, CloudIssue, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
+import { rememberMembers } from '../cloud/known';
 import { OverviewCard } from '../projects/OverviewCard';
 import { formatCloudError, ISSUE_STATUS_LABELS, memberNameByMembership } from './cloud-errors';
 import { IssueCreateDialog } from './IssueCreateDialog';
@@ -42,7 +43,9 @@ function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId, onI
     let active = true;
     void api.members(project.id).then(
       (list) => {
-        if (active) setMembers(list);
+        if (!active) return;
+        setMembers(list);
+        rememberMembers(project.membershipId, list);
       },
       () => {
         if (active) setMembers([]);
@@ -51,7 +54,7 @@ function ProjectIssuesScoped({ api, project, issues, onChanged, openIssueId, onI
     return () => {
       active = false;
     };
-  }, [api, project.id, createOpen, selectedId]);
+  }, [api, project.id, project.membershipId, createOpen, selectedId]);
 
   const listedIssue = selectedId ? (issues.find((item) => item.id === selectedId) ?? null) : null;
   const fetchedForSelected = selectedId && fetched?.id === selectedId ? fetched : null;

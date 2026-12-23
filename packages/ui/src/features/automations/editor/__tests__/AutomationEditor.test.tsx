@@ -5,7 +5,6 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { useProjects } from '@/features/sessions/use-projects';
 import { ApiRequestError } from '@/lib/api/http';
 import { mfToast } from '@/lib/toast';
-import { useSessionFilters } from '@/store/session-filters';
 import type { AutomationCreateInput, AutomationStep, AutomationSummary } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
@@ -82,7 +81,6 @@ async function saveAndClose() {
 beforeEach(() => {
   useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null });
   useAutomationsStore.setState({ catalog: CATALOG, scopeProjectId: null });
-  useSessionFilters.setState({ filterProjectIds: new Set() });
 });
 
 it('creates a new automation once it has a name and a step, in the only project there is', async () => {

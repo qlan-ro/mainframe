@@ -20,6 +20,7 @@ mod cloud;
 mod frame;
 mod health;
 mod sender;
+mod viewer;
 
 use cloud::Cloud;
 
@@ -58,6 +59,35 @@ fn configured(cloud: Option<Cloud>) -> Result<Cloud, ApiError> {
     })
 }
 
+async fn stop(
+    State(ctx): State<Arc<AppCtx>>,
+    Path((project, source_id)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    let stopped = ctx
+        .core
+        .db
+        .call(move |db| {
+            let conn = db.connection();
+            let Some(source) = branch_sources::list(conn)?
+                .into_iter()
+                .find(|s| s.source_id == source_id)
+            else {
+                return Ok(false);
+            };
+            if db
+                .chats
+                .get(&source.chat_id)?
+                .is_none_or(|chat| chat.project_id != project)
+            {
+                return Ok(false);
+            }
+            branch_sources::end(conn, &source_id, &source.ticket)?;
+            Ok(true)
+        })
+        .await?;
+    Ok(ok(stopped))
+}
+
 async fn own(
     State(ctx): State<Arc<AppCtx>>,
     Extension(cloud): Extension<Option<Cloud>>,
@@ -75,7 +105,7 @@ async fn own(
         .await?
         .ok_or_else(|| ApiError::NotFound("This share is unavailable.".into()))?;
     cloud
-        .pending(&source)
+        .pending(&source, &ctx.core.data_dir)
         .await
         .map_err(|_| ApiError::Unavailable("Couldn’t verify this share.".into()))?;
     let frame = frame::snapshot(&ctx, &source.chat_id, Some(&project), Some(&source.title)).await?;
@@ -125,9 +155,12 @@ async fn publish(
         chat_id: id,
         title: frame.title,
     };
-    cloud.pending(&source).await.map_err(|_| {
-        ApiError::Unavailable("Couldn’t verify this share with Mainframe Cloud.".into())
-    })?;
+    cloud
+        .pending(&source, &ctx.core.data_dir)
+        .await
+        .map_err(|_| {
+            ApiError::Unavailable("Couldn’t verify this share with Mainframe Cloud.".into())
+        })?;
     ctx.core
         .db
         .call(move |db| branch_sources::register(db.connection(), &source))
@@ -141,11 +174,15 @@ pub(crate) fn router(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
         sender::start(Arc::downgrade(ctx), client);
     }
     Router::new()
-        .route("/api/projects/{project}/shared-views/{source}", get(own))
+        .route(
+            "/api/projects/{project}/shared-views/{source}",
+            get(own).delete(stop),
+        )
         .route(
             "/api/projects/{project}/branch-sources/{chat}",
             get(preview).post(publish),
         )
+        .merge(viewer::routes())
         .layer(Extension(cloud))
         .layer(axum::middleware::from_fn(crate::middleware::private))
 }

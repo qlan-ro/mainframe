@@ -1,7 +1,7 @@
 /**
  * WorkspaceTabPill — one workspace tab: a type glyph, the title, an optional
- * Stop, and a close (×). The shared title-bar tab shape (`tab-shape`), with the
- * glyph where a session tab has its status dot (W2).
+ * Stop, and a close (×). The shared title-bar tab shape (`tab-shape`), led
+ * by the glyph (W2).
  *
  * The leading glyph identifies the tab TYPE by SHAPE and never changes with the
  * process's running/stopped state (eye = preview webview, globe = url,
@@ -42,7 +42,7 @@ import {
   TAB_KEYS_ATTR,
   TAB_HOVER_STYLE,
   tabShape,
-} from '@/features/session-tabs/tab-shape';
+} from './tab-shape';
 import { useLayoutStore } from '@/store/layout';
 import { isLaunchStatusLive } from '@/features/run/derive-launch-control';
 import { requestTerminalFocus } from '@/features/terminal/terminal-focus';

@@ -23,7 +23,7 @@ pub(crate) fn issue(
     let ticket = URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>());
     tx.execute(
         "INSERT INTO branch_sources(share_id,ticket_hash) VALUES (?1,?2)
-         ON CONFLICT(share_id) DO UPDATE SET ticket_hash=excluded.ticket_hash",
+         ON CONFLICT(share_id) DO UPDATE SET ticket_hash=excluded.ticket_hash,public_key=NULL",
         params![share, Sha256::digest(ticket.as_bytes()).as_slice()],
     )?;
     Ok(Credential { ticket })
@@ -54,4 +54,29 @@ pub(crate) fn lookup(
         },
         id,
     ))
+}
+
+pub(crate) fn register(
+    tx: &Transaction<'_>,
+    access: &Access,
+    id: &str,
+    key: &str,
+) -> Result<mainframe_branch_channel::Peer, ApiError> {
+    let owner = crate::relay::keys::register(tx, access, key)?;
+    tx.execute(
+        "UPDATE branch_sources SET public_key=?1 WHERE share_id=?2 AND public_key IS NULL",
+        [key, id],
+    )?;
+    let registered: String = tx.query_row(
+        "SELECT public_key FROM branch_sources WHERE share_id=?1",
+        [id],
+        |r| r.get(0),
+    )?;
+    if registered != key {
+        return Err(ApiError::conflict(
+            "key_changed",
+            "The worker key changed. Verify this device before sharing again.",
+        ));
+    }
+    Ok(owner)
 }

@@ -45,6 +45,7 @@ async function buildRemoteTarget(meta: DaemonMeta): Promise<DaemonTarget> {
 // immediately, without waiting for a reload/remount. Per-component useState made
 // each call site independent, so a paired daemon stayed invisible until reload.
 let remotesSnapshot: DaemonMeta[] = [];
+let remotesLoaded = false;
 const remotesListeners = new Set<() => void>();
 function subscribeRemotes(cb: () => void): () => void {
   remotesListeners.add(cb);
@@ -52,9 +53,11 @@ function subscribeRemotes(cb: () => void): () => void {
     remotesListeners.delete(cb);
   };
 }
-async function loadRemotes(): Promise<void> {
+/** Loads the paired remotes again, for code that saved one outside the hook. */
+export async function reloadRemoteDaemons(): Promise<void> {
   try {
     remotesSnapshot = await getHost().daemons.list();
+    remotesLoaded = true;
     remotesListeners.forEach((l) => l());
   } catch (e: unknown) {
     console.warn('[useDaemonRegistry] daemons.list failed', e);
@@ -64,7 +67,7 @@ async function loadRemotes(): Promise<void> {
 /** The paired remotes alone, for a surface that may render outside the active-daemon provider. */
 export function useRemoteDaemons(): DaemonMeta[] {
   useEffect(() => {
-    void loadRemotes();
+    void reloadRemoteDaemons();
   }, []);
   return useSyncExternalStore(subscribeRemotes, () => remotesSnapshot);
 }
@@ -72,6 +75,11 @@ export function useRemoteDaemons(): DaemonMeta[] {
 /** The paired remotes as last loaded, read outside React. */
 export function peekRemoteDaemons(): DaemonMeta[] {
   return remotesSnapshot;
+}
+
+/** False until the first load: an empty list then says nothing about what is paired. */
+export function remoteDaemonsLoaded(): boolean {
+  return remotesLoaded;
 }
 
 // `useDaemonPort()` tracks the CURRENTLY ACTIVE daemon's port (App.tsx's
@@ -101,10 +109,10 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
   const { target, switchTo: contextSwitchTo } = useActiveDaemon();
   const remotes = useSyncExternalStore(subscribeRemotes, () => remotesSnapshot);
 
-  const reload = useCallback((): Promise<void> => loadRemotes(), []);
+  const reload = useCallback((): Promise<void> => reloadRemoteDaemons(), []);
 
   useEffect(() => {
-    void loadRemotes();
+    void reloadRemoteDaemons();
   }, [port]);
 
   useEffect(() => {

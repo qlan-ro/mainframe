@@ -281,14 +281,10 @@ impl ChatStore for DaemonChatDeps {
     fn chats_find_or_create_side_chat(&self, parent: &Chat) -> Result<(Chat, bool), SeamError> {
         self.db.chats_find_or_create_side_chat(parent)
     }
-    fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, SeamError> {
-        self.db.get_imported_session_ids(project_id)
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError> {
+        self.db.get_imported_session_ids()
     }
-    fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, SeamError> {
-        self.db.find_by_external_session_id(session_id, project_id)
+    fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, SeamError> {
+        self.db.find_by_external_session_id(session_id)
     }
 }

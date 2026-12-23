@@ -5,15 +5,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { SetupAdvisorReport } from '@qlan-ro/mainframe-types';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 vi.mock('@/lib/api/setup-advisor');
-vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({ adapterId: 'claude' }) }));
-vi.mock('@/features/sessions/use-projects', () => ({ useProjects: () => ({ projects: [] }) }));
+const session = vi.hoisted(() => ({ projectId: null as string | null }));
+vi.mock('@/features/sessions/use-active-identity', () => ({
+  useActiveIdentity: () => ({ adapterId: 'claude', projectId: session.projectId }),
+}));
+const PROJECTS = vi.hoisted(() => ['proj-a', 'proj-b'].map((id) => ({ id, name: id, path: `/${id}` })));
+vi.mock('@/features/sessions/use-projects', () => ({ useProjects: () => ({ projects: PROJECTS }) }));
 
 import { getAutomationRecommendations } from '@/lib/api/setup-advisor';
 import { resetDaemonScopedStores } from '@/features/daemon/reset-daemon-scoped-stores';
-import { useSessionFilters } from '@/store/session-filters';
 import { AdvisorSurface } from '../AdvisorSurface';
+import { useSetupAdvisor } from '../use-setup-advisor';
 import { useSetupAdvisorStore } from '../use-setup-advisor-store';
 import { deferred, makeRec, makeReport, type Deferred } from './fixtures';
 
@@ -25,7 +30,7 @@ const FAILED = "Couldn't analyze this project.";
 
 let writeText: ReturnType<typeof vi.fn>;
 
-const scopeTo = (id: string) => useSessionFilters.setState({ filterProjectIds: new Set([id]) });
+const scopeTo = (projectId: string) => useSetupAdvisor.setState({ projectId });
 const copyButton = (id: string) => screen.getByTestId(`automation-recommender-copy-${id}`);
 const flush = (work: () => unknown = () => {}) => act(async () => void work());
 
@@ -38,6 +43,32 @@ beforeEach(() => {
 });
 
 afterEach(() => void vi.useRealTimers());
+
+describe('AdvisorSurface — project', () => {
+  it("analyzes the open session's project until another is picked, and asks when there is neither", async () => {
+    load.mockResolvedValue(REPORT_A);
+    useSetupAdvisor.setState({ projectId: null });
+    session.projectId = null;
+    const { rerender } = render(
+      <TooltipProvider>
+        <AdvisorSurface />
+      </TooltipProvider>,
+    );
+    expect(screen.getByTestId('advisor-surface-pick')).toBeVisible();
+    expect(load).not.toHaveBeenCalled();
+
+    session.projectId = 'proj-a';
+    await flush(() =>
+      rerender(
+        <TooltipProvider>
+          <AdvisorSurface />
+        </TooltipProvider>,
+      ),
+    );
+    await flush(() => scopeTo('proj-b'));
+    expect(load.mock.calls).toEqual([['proj-a'], ['proj-b']]);
+  });
+});
 
 describe('AdvisorSurface — load', () => {
   it('shows progress, then the failure, then the report once a retry succeeds', async () => {

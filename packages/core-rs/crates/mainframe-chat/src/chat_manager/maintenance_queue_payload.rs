@@ -21,9 +21,7 @@ impl ChatManager {
             .await;
         self.refuse_input(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
-        let outgoing = self
-            .prepare_outgoing(chat_id, content, None, None, None)
-            .await?;
+        let outgoing = self.prepare_typed(chat_id, content, None, None).await;
         let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing, None);
         input
             .message
@@ -135,11 +133,11 @@ fn metadata(uuid: &str, previews: &[serde_json::Value]) -> HashMap<String, serde
     metadata
 }
 
-/// `text`, when given, replaces the row's stored text.
+/// `text` is what the provider reads for the row; a built-in renders its own.
 pub(super) async fn dispatch(
     session: &Arc<dyn AdapterSession>,
     input: &QueuedInput,
-    text: Option<String>,
+    text: String,
 ) -> Result<(), AdapterError> {
     let result = write(session, input, text).await;
     info!(
@@ -156,7 +154,7 @@ pub(super) async fn dispatch(
 async fn write(
     session: &Arc<dyn AdapterSession>,
     input: &QueuedInput,
-    text: Option<String>,
+    text: String,
 ) -> Result<(), AdapterError> {
     let images = input
         .images
@@ -169,7 +167,6 @@ async fn write(
         })
         .collect();
     let uuid = Some(input.uuid.clone());
-    let text = text.unwrap_or_else(|| input.prepared_text.clone());
     match (&input.command, &input.skill) {
         (Some(cmd), _) if cmd.source != MAINFRAME_SOURCE => {
             Err(AdapterError::DeliveryRejected(format!(

@@ -129,7 +129,7 @@ it('offers the + alone with nothing open, and says so when the project has no la
   expect(screen.getByTestId('workspace-add-menu-empty')).toHaveTextContent('No launch configs found.');
 });
 
-it('takes keyboard focus off the tab that had it, in either strip, when another is pressed', () => {
+it('takes keyboard focus off the tab that had it, in either pane’s strip, when another is pressed', () => {
   openTabs(SHELL, WEB);
   render(
     <>
@@ -139,10 +139,10 @@ it('takes keyboard focus off the tab that had it, in either strip, when another 
       <TitleBarWorkspace />
     </>,
   );
-  const [session, first, second] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement];
+  const [other, first, second] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement];
   for (const [name, focused, pressed, after] of [
     ['its own strip', first, second, document.body],
-    ['the session strip', session, first, document.body],
+    ['the other pane’s strip', other, first, document.body],
     ['the pressed tab keeps it', first, first, first],
   ] as const) {
     focused.focus();
@@ -171,6 +171,35 @@ it('is one tab stop: arrows move along it, and closing hands focus on, at the en
   expect(pill('shell')).toHaveFocus();
   fireEvent.keyDown(pill('shell'), { key: 'Backspace' });
   expect(screen.getByRole('button', { name: 'Workspace' })).toHaveFocus();
+});
+
+it('Home and End reach the ends, and Enter selects the focused tab', () => {
+  openTabs(SHELL, WEB);
+  render();
+  pill('shell').focus();
+  fireEvent.keyDown(pill('shell'), { key: 'End' });
+  expect(pill('web')).toHaveFocus();
+  expect(pane().active).toBe('shell');
+  fireEvent.keyDown(pill('web'), { key: 'Enter' });
+  expect(pane().active).toBe('web');
+  fireEvent.keyDown(pill('web'), { key: 'Home' });
+  expect(pill('shell')).toHaveFocus();
+});
+
+it.each<[string, KeyboardEventInit, boolean]>([
+  ['a held key', { repeat: true }, true],
+  ['⌘', { metaKey: true }, true],
+  ['⌃', { ctrlKey: true }, true],
+  ['⌥', { altKey: true }, true],
+  ['⇧', { shiftKey: true }, true],
+  ['focus nobody can see', {}, false],
+])('Delete closes nothing with %s', (_, init, focusVisible) => {
+  openTabs(SHELL, WEB);
+  render();
+  pill('web').focus();
+  vi.spyOn(pill('web'), 'matches').mockReturnValue(focusVisible);
+  fireEvent.keyDown(pill('web'), { key: 'Delete', ...init });
+  expect(tabIds()).toEqual(['shell', 'web']);
 });
 
 it('scrolls to the selected tab, and to the next one when the selection moves', () => {

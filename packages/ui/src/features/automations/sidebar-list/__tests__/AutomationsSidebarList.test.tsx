@@ -21,7 +21,6 @@ vi.mock('@assistant-ui/react', () => {
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
-import { useSessionFilters } from '@/store/session-filters';
 import type { AutomationSummary } from '../../contract';
 import { AutomationsSidebarList } from '../AutomationsSidebarList';
 
@@ -51,7 +50,6 @@ async function renderList(nav: Partial<NavState> = {}) {
 }
 
 beforeEach(() => {
-  useSessionFilters.setState({ filterProjectIds: new Set() });
   useAutomationsStore.setState({
     libraries: {},
     interactions: [],

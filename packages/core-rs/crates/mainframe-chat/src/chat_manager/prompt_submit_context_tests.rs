@@ -9,6 +9,7 @@ use crate::chat_manager::maintenance_queue::wait_tests::finish_turn;
 use crate::message_cache::PromptPhase;
 use crate::test_support::FakeDeps;
 use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
+use mainframe_types::command::ProviderCommand;
 use mainframe_types::file_reference::FileReference;
 use mainframe_types::project_bots::TurnInstructions;
 use mainframe_types::turn_context::TurnContext;
@@ -69,6 +70,49 @@ async fn a_queued_prompt_goes_out_with_its_context_and_the_queue_never_stores_it
         );
         assert!(text.ends_with("\n\nnext"), "{name}");
         assert_eq!(manager.shared.queued_contexts.len(), 0, "{name}");
+    }
+}
+
+/// The runtime runs `/name` only at the start of the message.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provider_command_goes_out_bare_and_other_text_keeps_its_context() {
+    for (name, reads_slash, catalog, text, bare) in [
+        ("listed", true, Some("compact"), "/compact now", true),
+        ("no catalog yet", true, None, "/compact", true),
+        ("not listed", true, Some("review"), "/compact", false),
+        ("a path", true, None, "/etc/hosts is wrong", false),
+        ("a lone slash", true, None, "/ compact", false),
+        ("reads no commands", false, None, "/compact", false),
+    ] {
+        for running in [false, true] {
+            let mut session = IdleTestSession::new();
+            session.reads_slash = reads_slash;
+            let (manager, _deps, session) = fixture(session).await;
+            assert!(manager.shared.manager.set(Arc::downgrade(&manager)).is_ok());
+            if running {
+                let first = manager.send_message("c", "initial", None, None);
+                first.await.unwrap();
+            }
+            if let Some(command) = catalog {
+                let sink = session.sink.lock_recover().clone().unwrap();
+                sink.on_available_commands(vec![ProviderCommand {
+                    name: command.into(),
+                    description: String::new(),
+                    hint: None,
+                }]);
+            }
+            let mut submission = prompt(text, PromptRoute::Hold, None);
+            submission.turn_context = Some(private());
+            let submitted = manager.submit_prompt("c", submission).await.unwrap();
+            if running {
+                let (_, watch) = held(submitted);
+                finish_turn(&session, false);
+                assert_eq!(settle(watch).await, PromptPhase::Inserted, "{name}");
+            }
+            let sent = session.sent.lock_recover().last().unwrap().0.clone();
+            assert_eq!(sent == text, bare, "{name}, running {running}: {sent}");
+            assert!(sent.ends_with(text), "{name}, running {running}: {sent}");
+        }
     }
 }
 

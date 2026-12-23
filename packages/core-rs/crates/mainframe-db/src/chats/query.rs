@@ -168,26 +168,22 @@ impl ChatsRepository {
         self.query_chat("id = ?", rusqlite::params![id])
     }
 
-    /// Deleted chats count too: their native sessions are not offered for import again.
-    pub fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, DbError> {
-        let mut stmt = self
-            .db
-            .prepare("SELECT n.native_session_id FROM chat_native_sessions n JOIN chats c ON c.id = n.chat_id \
-                      WHERE c.project_id = ? AND n.native_session_id IS NOT NULL \
-                      AND n.borrowed_from_chat_id IS NULL")?;
-        let rows = stmt.query_map([project_id], |row| row.get::<_, String>(0))?;
+    /// The native sessions chats of any project own, since projects can share a
+    /// folder. Deleted chats count too: theirs are not offered for import again.
+    pub fn get_imported_session_ids(&self) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.db.prepare(
+            "SELECT native_session_id FROM chat_native_sessions \
+             WHERE native_session_id IS NOT NULL AND borrowed_from_chat_id IS NULL",
+        )?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
-    pub fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, DbError> {
+    pub fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, DbError> {
         self.query_chat(
             "id IN (SELECT chat_id FROM chat_native_sessions WHERE native_session_id = ? \
-             AND borrowed_from_chat_id IS NULL) AND project_id = ?",
-            rusqlite::params![session_id, project_id],
+             AND borrowed_from_chat_id IS NULL)",
+            rusqlite::params![session_id],
         )
     }
 

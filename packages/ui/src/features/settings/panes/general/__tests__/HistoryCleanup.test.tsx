@@ -2,15 +2,15 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
-import { useSessionTabsStore } from '@/features/session-tabs/store';
+import { useRecentChats } from '@/features/recent-chats/recent-chats';
 import { HistoryCleanup } from '../HistoryCleanup';
 
 afterEach(() => {
   vi.restoreAllMocks();
-  useSessionTabsStore.setState(useSessionTabsStore.getInitialState(), true);
+  useRecentChats.setState(useRecentChats.getInitialState(), true);
 });
 
-it('cancels a preview without deleting and rechecks the open tabs at confirmation', async () => {
+it('cancels a preview without deleting and rechecks the opened chats at confirmation', async () => {
   const user = userEvent.setup();
   const calls: { path: string; body: unknown }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
@@ -32,7 +32,7 @@ it('cancels a preview without deleting and rechecks the open tabs at confirmatio
   await user.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(calls.map((c) => c.path)).toEqual(['/api/cleanup/preview']);
   await user.click(screen.getByTestId('cleanup-preview'));
-  useSessionTabsStore.setState({ tabIds: ['just-opened'] });
+  useRecentChats.setState({ ids: ['just-opened'] });
   await user.click(await screen.findByRole('button', { name: 'Delete history' }));
   expect((await screen.findByRole('status')).textContent).toContain('Deleted 2 chats');
   expect(calls[2]).toMatchObject({

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DisplayMessage } from '@qlan-ro/mainframe-types';
 import type { ConsultLink } from './consult-links';
+import type { ConsultResult } from '../consults/consult-result';
 import { WorkerUnavailable, workerApi, workerLabel } from './worker-client';
 
 const POLL_MS = 5000;
@@ -17,20 +18,30 @@ export function consultAnswer(messages: DisplayMessage[]): { text: string; faile
   return { text, failed: turn.some((m) => m.type === 'error' || m.content.some((c) => c.type === 'error')) };
 }
 
-async function read(workerId: string, chatId: string): Promise<{ result: string; settled: boolean }> {
+async function read(workerId: string, chatId: string): Promise<ConsultResult> {
   const api = await workerApi(workerId);
   const [chat, history] = await Promise.all([api.chat(chatId), api.messages(chatId)]);
-  if (chat.displayStatus === 'waiting') return { result: `Needs your attention on ${api.label}`, settled: false };
-  const running = !!chat.isRunning || chat.displayStatus === 'working';
-  const { text, failed } = consultAnswer(history.messages);
-  if (text) return { result: text, settled: !running };
-  if (running) return { result: 'Working…', settled: false };
-  return { result: failed ? 'Failed' : 'Open session', settled: true };
+  const { text: answer, failed } = consultAnswer(history.messages);
+  if (chat.displayStatus === 'waiting')
+    return { answer, status: `Needs your attention on ${api.label}`, tone: 'warning', settled: false };
+  if (chat.isRunning || chat.displayStatus === 'working') return { answer, status: 'Working…', settled: false };
+  if (failed) return { answer, status: 'Failed', tone: 'fail', settled: true };
+  if (answer) return { answer, settled: true };
+  const replied = history.messages.some((m) => m.type === 'assistant');
+  return { answer, status: replied ? 'No answer' : 'Waiting for an answer…', settled: replied };
+}
+
+function unread(workerId: string, error: unknown): ConsultResult {
+  const status =
+    error instanceof WorkerUnavailable
+      ? `${workerLabel(workerId)} is offline. The answer stays there.`
+      : 'Couldn’t load the answer';
+  return { answer: '', status, tone: 'fail', settled: false };
 }
 
 /** Polls the worker that runs the consult until its answer settles. */
-export function useRemoteAnswer({ workerId, chatId }: ConsultLink): string {
-  const [result, setResult] = useState('Loading…');
+export function useRemoteAnswer({ workerId, chatId }: ConsultLink): ConsultResult {
+  const [result, setResult] = useState<ConsultResult>({ answer: '', status: 'Loading…', settled: false });
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let active = true;
@@ -38,15 +49,11 @@ export function useRemoteAnswer({ workerId, chatId }: ConsultLink): string {
       void read(workerId, chatId).then(
         (next) => {
           if (!active) return;
-          setResult(next.result);
+          setResult(next);
           if (!next.settled) timer = setTimeout(poll, POLL_MS);
         },
         (error: unknown) => {
-          if (!active) return;
-          const offline = error instanceof WorkerUnavailable;
-          setResult(
-            offline ? `${workerLabel(workerId)} is offline. The answer stays there.` : 'Couldn’t load the answer',
-          );
+          if (active) setResult(unread(workerId, error));
         },
       );
     poll();
