@@ -79,17 +79,31 @@ function liveCounts(failed: number, denied: number): string | undefined {
   return [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(', ') || undefined;
 }
 
+function liveReceipt(counts: string | undefined, clock: string | undefined): ReactNode {
+  if (!clock) return counts;
+  return (
+    <>
+      {counts && `${counts} · `}
+      <span data-transcript-clock>{clock}</span>
+    </>
+  );
+}
+
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   const rowKey = `group:${step.key}`;
   const { thinking, ...thinkingProps } = useStepThinking(rowKey);
-  const last = step.units[step.units.length - 1]!;
-  const { facts, presentation: settled } = useToolRowPresentation({ unit: last, part: last.part as ToolPart });
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
   const statuses = parts.map((part) => resolveToolStatus(part, pendingToolIds));
   // A call in progress is in the run only while the work is (`groupSteps`): the newest one that runs leads the row.
   const running = statuses.lastIndexOf('running');
-  const live = useLiveWords(step.units[running < 0 ? step.units.length - 1 : running]!);
+  const lead = step.units[running < 0 ? step.units.length - 1 : running]!;
+  const {
+    facts,
+    duration,
+    presentation: settled,
+  } = useToolRowPresentation({ unit: lead, part: lead.part as ToolPart });
+  const live = useLiveWords(lead);
   const { failed, denied } = outcomes(statuses);
   const summary = groupSummary(parts, failed, denied);
   const failedOpen = useRunFailedOpen(turnKey, step.units, `group:${step.key}`);
@@ -111,8 +125,8 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       icon={glyph(leadKind ? KIND_ICONS[leadKind] : ListChecks)}
       verb={label}
       target={going ? live.target : undefined}
-      // The settled label counts its failures and denials; the live one keeps them beside it.
-      receipt={going ? counts : undefined}
+      // The settled label counts its failures and denials; the live one keeps them beside it, before its step's clock.
+      receipt={going ? liveReceipt(counts, duration) : undefined}
       {...(showSettled && { ...settled, receipt: counts ?? settled.receipt })}
       {...(thinking && { name: 'Thinking' })}
       defaultOpen={failedOpen}

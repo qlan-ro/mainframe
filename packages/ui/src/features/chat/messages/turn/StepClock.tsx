@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type { ToolTiming } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { formatElapsedSeconds } from '../../format-duration';
 import { formatStepDuration } from '../../format-step';
@@ -16,11 +16,14 @@ export function useStepDuration({ timing, running, reportedDurationMs }: StepTim
   // cache that read alongside `elapsed` and the timer would stop moving.
   const [now, setNow] = useState(() => Date.now());
   const ticking = stepElapsedTicks(timing, running, now);
-  useEffect(() => {
+  const startedAt = timing?.startedAt;
+  // Read afresh for each start: a group's row goes on to its next step, which began after the last reading.
+  useLayoutEffect(() => {
     if (!ticking) return;
+    setNow(Date.now());
     const interval = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(interval);
-  }, [ticking]);
+  }, [ticking, startedAt]);
   const elapsed = stepElapsedMs(timing, running, now, reportedDurationMs);
   // Under a tenth of a second there is nothing to say.
   if (elapsed === undefined || (!running && elapsed < 100)) return undefined;
