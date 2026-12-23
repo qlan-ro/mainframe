@@ -1,6 +1,6 @@
 import { answerAuth, authState, CLOUD } from '../../lib/cloud/__tests__/fake-auth';
 
-type Row = { role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean };
+type Row = { role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean; stopped?: boolean };
 type Session = {
   id: string;
   membershipId: string;
