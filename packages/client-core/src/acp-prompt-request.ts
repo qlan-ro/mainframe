@@ -5,6 +5,7 @@ import {
   type PromptSendMeta,
   type TurnContext,
 } from '@qlan-ro/mainframe-types';
+import { turnContextBytes } from './turn-context-budget';
 import { NotSentError } from './not-sent-error';
 import type { PromptExtensions } from './acp-prompt-client';
 import type { KeyedPromptRequest } from './controller/acp-prompt-submissions';
@@ -41,9 +42,7 @@ function wireTurnContext(context: TurnContext | undefined, extensions: PromptExt
   if (context?.fileReference && !(extensions.turnContext && extensions.fileReference))
     throw new FileReferenceNotHonored();
   if (!context || !extensions.turnContext) return undefined;
-  const fields = [context.globalMemory, context.projectMemory, context.projectInstructions];
-  const text = [...fields, ...(context.projectKnowledge ?? [])].join('');
-  if (new TextEncoder().encode(text).length > TURN_CONTEXT_MAX_BYTES) throw new TurnContextTooLarge();
+  if (turnContextBytes(context) > TURN_CONTEXT_MAX_BYTES) throw new TurnContextTooLarge();
   return context;
 }
 

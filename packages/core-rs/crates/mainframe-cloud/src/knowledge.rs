@@ -1,5 +1,6 @@
 //! Shared project instructions and explicitly shared knowledge sentences.
-//! Both are sent to members' provider prompts, so sizes stay small.
+//! Both are sent to members' provider prompts, which hold a fixed number of bytes: the
+//! sizes match `TURN_CONTEXT_LIMITS` in `packages/types`.
 
 use axum::http::StatusCode;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
@@ -8,11 +9,13 @@ use serde::{Deserialize, Serialize};
 use crate::access::Access;
 use crate::error::ApiError;
 use crate::store::{new_id, now};
-use crate::validate::{bounded_text, client_id, required_text};
+use crate::validate::{client_id, required_text};
 
+/// In UTF-8 bytes. Longer texts from before still load.
 pub(crate) const INSTRUCTIONS_MAX: usize = 8_000;
 pub(crate) const ENTRY_MAX: usize = 500;
 pub(crate) const ENTRIES_MAX: i64 = 100;
+/// In UTF-8 bytes, over all entries.
 pub(crate) const ENTRIES_BUDGET: i64 = 16_000;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -127,7 +130,7 @@ pub(crate) fn save(
     if !access.is_owner() {
         return Err(ApiError::owner_required());
     }
-    let instructions = bounded_text("instructions", edit.instructions.trim(), INSTRUCTIONS_MAX)?;
+    let instructions = instructions_text(edit.instructions.trim())?;
     let current = get(tx, access)?;
     if edit.revision != current.revision {
         return Err(ApiError::conflict(
@@ -152,6 +155,16 @@ pub(crate) fn save(
     get(tx, access)
 }
 
+fn instructions_text(text: &str) -> Result<String, ApiError> {
+    if text.len() > INSTRUCTIONS_MAX {
+        return Err(ApiError::bad_request(
+            "invalid_request",
+            "The project instructions are too long. Shorten them and save again.",
+        ));
+    }
+    Ok(text.to_owned())
+}
+
 fn entry_text(text: &str) -> Result<String, ApiError> {
     let text = required_text("text", text, ENTRY_MAX)?;
     if text.chars().any(char::is_control) {
@@ -165,12 +178,12 @@ fn entry_text(text: &str) -> Result<String, ApiError> {
 
 fn check_budget(tx: &Transaction<'_>, project_id: &str, text: &str) -> Result<(), ApiError> {
     let (count, used): (i64, i64) = tx.query_row(
-        "SELECT COUNT(*), COALESCE(SUM(length(text)), 0) FROM knowledge_entries
+        "SELECT COUNT(*), COALESCE(SUM(length(CAST(text AS BLOB))), 0) FROM knowledge_entries
          WHERE project_id = ?1 AND deleted_at IS NULL",
         [project_id],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let size = i64::try_from(text.chars().count()).unwrap_or(i64::MAX);
+    let size = i64::try_from(text.len()).unwrap_or(i64::MAX);
     if count >= ENTRIES_MAX || used.saturating_add(size) > ENTRIES_BUDGET {
         return Err(ApiError::conflict(
             "knowledge_full",

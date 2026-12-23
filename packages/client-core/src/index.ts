@@ -13,6 +13,7 @@ export {
   promptRequest,
   wireDelivery,
 } from './acp-prompt-request';
+export { fitTurnContext, turnContextBytes, utf8Bytes, type ContextPart } from './turn-context-budget';
 export { RpcError } from './acp-rpc-error';
 export type { AcpRuntime } from './acp-runtime';
 export type { TurnRowInfo } from './acp-turn-rows';

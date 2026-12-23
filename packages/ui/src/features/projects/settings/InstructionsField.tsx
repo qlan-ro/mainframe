@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import type { InstructionDraft } from './use-instruction-draft';
 import { Failure } from './Failure';
+import { fitsBudget, TextBudget } from './TextBudget';
 
 interface InstructionsFieldProps {
   labelledBy: string;
@@ -10,7 +11,8 @@ interface InstructionsFieldProps {
   /** The saved text, shown when it changed during an edit. */
   latest: string;
   readOnly?: boolean;
-  maxLength?: number;
+  /** In UTF-8 bytes. A longer text from before still opens. */
+  maxBytes?: number;
   saveLabel: string;
   saveTestId: string;
   note: ReactNode;
@@ -35,9 +37,35 @@ function Conflict({ latest, draft }: { latest: string; draft: InstructionDraft }
   );
 }
 
+interface ActionsProps {
+  draft: InstructionDraft;
+  fits: boolean;
+  label: string;
+  testId: string;
+}
+
+function Actions({ draft, fits, label, testId }: ActionsProps) {
+  return (
+    <div className="ml-auto flex gap-2">
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={draft.busy}
+        data-testid="project-instructions-cancel"
+        onClick={draft.discard}
+      >
+        Cancel
+      </Button>
+      <Button size="sm" disabled={draft.busy || !fits} data-testid={testId} onClick={() => void draft.save()}>
+        {label}
+      </Button>
+    </div>
+  );
+}
+
 /** The one Project instructions field. Save appears with the first edit. */
 export function InstructionsField(props: InstructionsFieldProps) {
-  const { labelledBy, draft, latest, readOnly, maxLength, saveLabel, saveTestId, note } = props;
+  const { labelledBy, draft, latest, readOnly, maxBytes = Infinity, saveLabel, saveTestId, note } = props;
   return (
     <div className="grid gap-2">
       {readOnly ? (
@@ -53,31 +81,18 @@ export function InstructionsField(props: InstructionsFieldProps) {
           data-testid="project-instructions-input"
           className="max-h-[50vh] min-h-28"
           placeholder="Write in British English. Keep summaries under five lines."
-          maxLength={maxLength}
           disabled={draft.busy}
           value={draft.text}
           onChange={(event) => draft.change(event.target.value)}
         />
       )}
+      {!readOnly && <TextBudget text={draft.text} limit={maxBytes} testId="project-instructions-budget" />}
       {draft.stale && <Conflict latest={latest} draft={draft} />}
       <Failure>{!draft.stale && draft.error}</Failure>
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">{note}</p>
         {draft.dirty && !draft.stale && (
-          <div className="ml-auto flex gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={draft.busy}
-              data-testid="project-instructions-cancel"
-              onClick={draft.discard}
-            >
-              Cancel
-            </Button>
-            <Button size="sm" disabled={draft.busy} data-testid={saveTestId} onClick={() => void draft.save()}>
-              {saveLabel}
-            </Button>
-          </div>
+          <Actions draft={draft} fits={fitsBudget(draft.text, maxBytes)} label={saveLabel} testId={saveTestId} />
         )}
         <span role="status" className="text-xs text-muted-foreground empty:hidden">
           {draft.saved && 'Saved'}
