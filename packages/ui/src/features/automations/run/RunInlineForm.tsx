@@ -11,8 +11,9 @@
  */
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { mfToast } from '@/lib/toast';
 import type { AutomationFormField, AutomationInteractionSummary } from '../contract';
@@ -47,6 +48,7 @@ function PillOption({
     <button
       type="button"
       data-testid={testId}
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
         'h-[28px] rounded-full border-[0.5px] px-[12px] text-xs font-medium',
@@ -64,16 +66,19 @@ function FieldControl({
   field,
   value,
   onChange,
+  labelId,
   testId,
 }: {
   field: AutomationFormField;
   value: FieldValue;
   onChange: (next: FieldValue) => void;
+  /** The field's visible label, which names whichever control this is. */
+  labelId: string;
   testId: string;
 }) {
   if (field.type === 'choice') {
     return (
-      <div className="flex flex-wrap gap-1.5">
+      <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-1.5">
         {(field.options ?? []).map((option) => (
           <PillOption
             key={option}
@@ -89,7 +94,7 @@ function FieldControl({
   if (field.type === 'multi') {
     const selected = Array.isArray(value) ? value : [];
     return (
-      <div className="flex flex-wrap gap-1.5">
+      <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-1.5">
         {(field.options ?? []).map((option) => {
           const active = selected.includes(option);
           return (
@@ -108,6 +113,8 @@ function FieldControl({
   if (field.type === 'textarea') {
     return (
       <Textarea
+        id={`${labelId}-input`}
+        required={field.required}
         data-testid={`${testId}-input`}
         value={typeof value === 'string' ? value : ''}
         onChange={(e) => onChange(e.target.value)}
@@ -117,12 +124,42 @@ function FieldControl({
   }
   return (
     <Input
+      id={`${labelId}-input`}
+      required={field.required}
       data-testid={`${testId}-input`}
       type={field.type === 'number' ? 'number' : 'text'}
       value={typeof value === 'string' ? value : ''}
       onChange={(e) => onChange(e.target.value)}
       className="h-8"
     />
+  );
+}
+
+function FormField({
+  field,
+  value,
+  onChange,
+  testId,
+}: {
+  field: AutomationFormField;
+  value: FieldValue;
+  onChange: (next: FieldValue) => void;
+  testId: string;
+}) {
+  const labelId = useId();
+  const isPills = field.type === 'choice' || field.type === 'multi';
+  return (
+    <div data-testid={testId} className="flex flex-col gap-[5px]">
+      <Label
+        id={labelId}
+        htmlFor={isPills ? undefined : `${labelId}-input`}
+        className="block text-xs leading-normal font-semibold text-muted-foreground"
+      >
+        {field.label || field.key}
+        {field.required && <span aria-hidden> *</span>}
+      </Label>
+      <FieldControl field={field} value={value} onChange={onChange} labelId={labelId} testId={testId} />
+    </div>
   );
 }
 
@@ -166,23 +203,20 @@ export function RunInlineForm({ interaction, onSubmitted, testId }: RunInlineFor
 
   return (
     <div
+      role="group"
+      aria-label={interaction.title}
       data-testid={testId}
       className="flex flex-col gap-[11px] rounded-lg border-[0.5px] border-warning-border bg-warning-surface p-[13px]"
     >
       <div className="text-xs font-bold text-foreground">{interaction.title}</div>
       {visibleFields.map((field) => (
-        <div key={field.key} data-testid={`${testId}-field-${field.key}`} className="flex flex-col gap-[5px]">
-          <span className="text-xs font-semibold text-muted-foreground">
-            {field.label || field.key}
-            {field.required && <span> *</span>}
-          </span>
-          <FieldControl
-            field={field}
-            value={values[field.key]}
-            onChange={(next) => setValue(field.key, next)}
-            testId={`${testId}-field-${field.key}`}
-          />
-        </div>
+        <FormField
+          key={field.key}
+          field={field}
+          value={values[field.key]}
+          onChange={(next) => setValue(field.key, next)}
+          testId={`${testId}-field-${field.key}`}
+        />
       ))}
       <Button
         size="sm"

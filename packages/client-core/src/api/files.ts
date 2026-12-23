@@ -114,12 +114,16 @@ function fileDiscovery(http: Http, createQuery: CreateQuery) {
     );
   };
 
-  async function browseFilesystem(port: number, dir: string, opts: BrowseOpts = {}): Promise<FileTreeEntry[]> {
+  /** The listing, with the real absolute path of the folder it came from. */
+  function openFolder(port: number, dir: string, opts: BrowseOpts = {}): Promise<BrowseResponseData> {
     const qs = createQuery({ path: dir });
     if (opts.includeFiles !== undefined) qs.set('includeFiles', String(opts.includeFiles));
     if (opts.includeHidden !== undefined) qs.set('includeHidden', String(opts.includeHidden));
-    const data = await http.request<BrowseResponseData>('GET', `${http.apiBase(port)}/api/filesystem/browse?${qs}`);
-    return data.entries;
+    return http.request<BrowseResponseData>('GET', `${http.apiBase(port)}/api/filesystem/browse?${qs}`);
+  }
+
+  async function browseFilesystem(port: number, dir: string, opts: BrowseOpts = {}): Promise<FileTreeEntry[]> {
+    return (await openFolder(port, dir, opts)).entries;
   }
 
   const searchContent = (
@@ -140,7 +144,7 @@ function fileDiscovery(http: Http, createQuery: CreateQuery) {
       .then((data) => data.results);
   };
 
-  return { searchFiles, getFileTree, browseFilesystem, searchContent };
+  return { searchFiles, getFileTree, openFolder, browseFilesystem, searchContent };
 }
 
 function sessionFiles(http: Http, createQuery: CreateQuery) {

@@ -1,82 +1,79 @@
 /**
- * RunTrace — a run's step timeline: fetched on demand via
- * `gateway.getRunTimeline` and kept as local state, refetched on every
- * `runRevisions` bump (ts153 wf2-runtime.jsx `WfRunView`'s body, ported off
- * the old full-page `RunView` now that `details/RunsColumn` replaced its
- * header/back-button shell, 2026-10 redesign). Self-sufficient like
- * `AutomationEditor`: resolves `run`/`automation`/`interactions`/`catalog`/
- * `gateway` off the `runId` prop rather than taking them.
- *
- * Only TOP-LEVEL entries (no `#` in `stepRef`) map to a row here — Repeat
- * fan-out entries are nested by `RunStepRow`/`RunRepeatGroup` themselves.
+ * RunTrace — a run's step timeline, fetched on demand and again on every
+ * `runRevisions` bump. Resolves everything off `runId` through the store.
  */
-import { useCallback, useEffect, useState } from 'react';
-import { Play, Square, Zap } from 'lucide-react';
+import { useState } from 'react';
+import { Square, Zap } from 'lucide-react';
 import { mfToast } from '@/lib/toast';
 import { openSessionById } from '@/lib/session-nav';
 import type { AutomationRunSummary, AutomationTimelineEntry } from '../contract';
-import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, selectRunById, useAutomationsStore } from '../data/use-automations-store';
-import { RunStepRow } from './RunStepRow';
+import { LoadState } from '../parts/LoadState';
+import { RunNodes } from './RunNodes';
+import { buildRunTree } from './run-timeline';
+import { useRunTimeline } from './use-run-timeline';
 
 function errorMessage(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
 }
 
-function isTopLevel(entry: AutomationTimelineEntry): boolean {
-  return !entry.stepRef.includes('#');
+function RunTimelineBody({
+  run,
+  timeline,
+  defaultOpen,
+  onInteractionSubmitted,
+}: {
+  run: AutomationRunSummary;
+  timeline: AutomationTimelineEntry[];
+  defaultOpen?: boolean;
+  onInteractionSubmitted: () => void;
+}) {
+  const interactions = useAutomationsStore((s) => s.interactions);
+  const catalog = useAutomationsStore((s) => s.catalog);
+  const automation = useAutomationsStore(selectAutomationById(run.automationId));
+  const nodes = buildRunTree(automation?.definition.steps ?? [], timeline, run.status);
+  // Some failures happen between steps (a repeat whose value is not a list, a
+  // loop that used up its passes), so no step's record carries the reason.
+  const unrecordedError = timeline.some((entry) => entry.error === run.error) ? null : run.error;
+
+  if (nodes.length === 0 && !unrecordedError) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <Zap size={14} aria-hidden />
+        No steps have run yet.
+      </div>
+    );
+  }
+  return (
+    <>
+      <RunNodes
+        nodes={nodes}
+        defaultOpen={defaultOpen}
+        context={{ catalog, interactions, onOpenChat: openSessionById, onInteractionSubmitted }}
+      />
+      {unrecordedError && (
+        <p data-testid="automations-run-error" className="mt-3 text-xs leading-relaxed wrap-anywhere text-fail">
+          {unrecordedError}
+        </p>
+      )}
+    </>
+  );
 }
 
 export interface RunTraceProps {
   runId: string;
-  /** Starts every top-level step expanded — see `RunStepRow`'s `defaultOpen`. */
+  /** Starts every top-level step expanded — see `RunNodes`'s `defaultOpen`. */
   forceOpenDefault?: boolean;
 }
 
 export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
-  const selectRun = useAutomationsNav((s) => s.selectRun);
-  const interactions = useAutomationsStore((s) => s.interactions);
-  const catalog = useAutomationsStore((s) => s.catalog);
   const gateway = useAutomationsStore((s) => s.gateway);
   const patchRun = useAutomationsStore((s) => s.patchRun);
-  const runRev = useAutomationsStore((s) => s.runRevisions[runId] ?? 0);
 
   const run = useAutomationsStore(selectRunById(runId));
-  const automation = useAutomationsStore(selectAutomationById(run?.automationId ?? null));
 
-  const [timeline, setTimeline] = useState<AutomationTimelineEntry[]>([]);
+  const { timeline, error, reload } = useRunTimeline(runId);
   const [cancelling, setCancelling] = useState(false);
-  const [starting, setStarting] = useState(false);
-
-  const refetchTimeline = useCallback(async () => {
-    try {
-      setTimeline(await gateway.getRunTimeline(runId));
-    } catch (err) {
-      mfToast.error('Could not load the run timeline', { description: errorMessage(err) });
-    }
-  }, [gateway, runId]);
-
-  // Keyed on runId and runRev, a per-run counter `patchRun` bumps on every
-  // applied update — the daemon emits `automation.run.updated` per step
-  // transition, not just on a run-level status change, so status alone
-  // under-refetches.
-  useEffect(() => {
-    void refetchTimeline();
-  }, [runId, runRev]);
-
-  async function handleRunAgain(): Promise<void> {
-    if (!run || starting) return;
-    setStarting(true);
-    try {
-      const next: AutomationRunSummary = await gateway.startRun(run.automationId);
-      patchRun(next);
-      selectRun(next.id);
-    } catch (err) {
-      mfToast.error('Could not start the run', { description: errorMessage(err) });
-    } finally {
-      setStarting(false);
-    }
-  }
 
   async function handleCancel(): Promise<void> {
     if (!run || cancelling) return;
@@ -103,12 +100,11 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
   }
 
   const cancellable = run.status === 'running' || run.status === 'waiting';
-  const topLevel = timeline.filter(isTopLevel);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-end gap-[8px] border-b border-border px-[16px] py-[10px]">
-        {cancellable && (
+      {cancellable && (
+        <div className="flex shrink-0 items-center justify-end gap-[8px] border-b border-border px-[16px] py-[10px]">
           <button
             type="button"
             data-testid="automations-run-cancel"
@@ -119,47 +115,25 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
             <Square size={12} fill="currentColor" aria-hidden />
             Cancel
           </button>
-        )}
-        <button
-          type="button"
-          data-testid="automations-run-again"
-          disabled={starting}
-          onClick={() => void handleRunAgain()}
-          className="inline-flex h-[26px] items-center gap-[5px] rounded-md border-[0.5px] border-border px-[10px] text-xs font-semibold text-muted-foreground hover:bg-accent disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          <Play size={12} className="text-accent-ink" fill="currentColor" aria-hidden />
-          Run again
-        </button>
-      </div>
+        </div>
+      )}
 
       <div
         data-testid="automations-run-timeline"
         className="min-h-0 flex-1 overflow-y-auto px-[16px] pt-[14px] pb-[22px]"
       >
-        {topLevel.length === 0 ? (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Zap size={14} aria-hidden />
-            No steps have run yet.
-          </div>
-        ) : (
-          topLevel.map((entry, i) => (
-            <RunStepRow
-              // Keyed by runId too, not just stepRef: switching the column's
-              // selected run must remount every row fresh so its default-open
-              // state (`forceOpenDefault`) is recomputed rather than carried
-              // over from whichever run happened to render that stepRef first.
-              key={`${runId}-${entry.stepRef}`}
-              entry={entry}
-              timeline={timeline}
-              steps={automation?.definition.steps ?? []}
-              catalog={catalog}
-              interactions={interactions}
-              onOpenChat={openSessionById}
-              onInteractionSubmitted={() => void refetchTimeline()}
-              isLast={i === topLevel.length - 1}
-              defaultOpen={forceOpenDefault || undefined}
-            />
-          ))
+        {(timeline == null || error != null) && (
+          <LoadState what="this run" error={error} onRetry={reload} testId="automations-run-load" />
+        )}
+        {timeline && (
+          <RunTimelineBody
+            // Another run starts with fresh rows, so each row's open state is decided again.
+            key={runId}
+            run={run}
+            timeline={timeline}
+            defaultOpen={forceOpenDefault || undefined}
+            onInteractionSubmitted={reload}
+          />
         )}
       </div>
     </div>

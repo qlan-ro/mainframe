@@ -32,6 +32,7 @@ fn codex(installed: bool) -> AdapterInfo {
             ..AdapterCapabilities::default()
         },
         fork_unavailable_reason: None,
+        executable_source: None,
     }
 }
 

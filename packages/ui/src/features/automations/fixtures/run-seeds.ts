@@ -1,14 +1,7 @@
 /**
- * Demo run data for the fixture gateway's dev-preview experience (Phase 5)
- * — one seeded run per a handful of the six canonical automations, each with
- * a matching `AutomationTimelineEntry[]` (contract §2's checkpoint `steps`
- * map, flattened) built from the fixture's REAL step ids, never invented
- * ones. Covers waiting (+ a pending interaction), running-with-repeat-fan-
- * out, and failed; `succeeded`/`cancelled`/kept-going are exercised directly
- * by component-level tests instead of here (this module only needs to be
- * "good enough for a dev preview", not exhaustive over every run status —
- * ts153 wf2-seeds.jsx `WF2_RUNS_SEED`/`WF2_NOTIFS`, ported onto the real
- * contract types and real fixture step ids instead of mock ones).
+ * Demo runs for the fixture gateway, one per a handful of the canonical
+ * automations. Timelines have the daemon's shape: leaf steps only, inner steps
+ * as `<stepId>#<index>` from 0, nothing for a block or a step not reached.
  */
 import type {
   AutomationFormField,
@@ -64,9 +57,6 @@ export function buildDemoRuns(
         interactionId,
         startedAt: t,
       },
-      { stepRef: 'if-create-new', stepId: 'if-create-new', kind: 'if', status: 'skipped' },
-      { stepRef: 'create-pr', stepId: 'create-pr', kind: 'run_action', status: 'skipped' },
-      { stepRef: 'cleanup-worktree', stepId: 'cleanup-worktree', kind: 'ask_agent', status: 'skipped' },
     ]);
     interactions.push({
       id: interactionId,
@@ -103,9 +93,8 @@ export function buildDemoRuns(
         startedAt: t,
         finishedAt: t + 600,
       },
-      { stepRef: 'repeat-prs', stepId: 'repeat-prs', kind: 'repeat', status: 'running', startedAt: t + 700 },
       {
-        stepRef: 'ask-review-pr#1',
+        stepRef: 'ask-review-pr#0',
         stepId: 'ask-review-pr',
         kind: 'ask_agent',
         status: 'succeeded',
@@ -114,16 +103,16 @@ export function buildDemoRuns(
         finishedAt: t + 100700,
       },
       {
-        stepRef: 'ask-review-pr#2',
+        stepRef: 'ask-review-pr#1',
         stepId: 'ask-review-pr',
         kind: 'ask_agent',
-        status: 'failed',
-        error: 'Rate limited by GitHub — skipped this PR.',
+        status: 'succeeded',
+        chatId: 'chat-pr-2124',
         startedAt: t + 100800,
         finishedAt: t + 112800,
       },
       {
-        stepRef: 'ask-review-pr#3',
+        stepRef: 'ask-review-pr#2',
         stepId: 'ask-review-pr',
         kind: 'ask_agent',
         status: 'running',
