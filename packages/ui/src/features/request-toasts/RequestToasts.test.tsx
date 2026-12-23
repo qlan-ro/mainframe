@@ -244,8 +244,8 @@ describe('request toast sync', () => {
       return [toast.querySelector('summary')!.textContent, ...order(toast)];
     });
     expect(groups).toEqual([
-      ['2 pending requests', 'a', 'b'],
-      ['2 pending requests', 'c', 'd'],
+      ['2 tool requests', 'a', 'b'],
+      ['2 tool requests', 'c', 'd'],
     ]);
   });
 });
