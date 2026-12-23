@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { HistoryCleanup } from './HistoryCleanup';
 import type { UpdateChannel } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '../../../../store/settings';
@@ -6,6 +7,7 @@ import { HistoryReleaseSettings } from './HistoryReleaseSettings';
 import { IdleCompactionSettings } from './IdleCompactionSettings';
 import { AppearanceControls, PickerRow } from './AppearanceControls';
 import { LinkSettings } from './LinkSettings';
+import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { WorktreeDirectorySettings } from './WorktreeDirectorySettings';
 
 const UPDATE_CHANNEL_OPTIONS: { id: UpdateChannel; label: string }[] = [
@@ -16,11 +18,16 @@ const UPDATE_CHANNEL_OPTIONS: { id: UpdateChannel; label: string }[] = [
 export function GeneralPane({ port }: { port: number }) {
   const general = useSettingsStore((s) => s.general);
   const patchGeneral = useSettingsStore((s) => s.patchGeneral);
+  const [channelError, setChannelError] = useState<string | null>(null);
 
   function handleUpdateChannelSelect(updateChannel: UpdateChannel) {
+    setChannelError(null);
     updateGeneralSettings(port, { updateChannel })
       .then(() => patchGeneral({ updateChannel }))
-      .catch((err: unknown) => console.warn('[settings/GeneralPane]', err));
+      .catch((err: unknown) => {
+        console.warn('[settings/GeneralPane]', err);
+        setChannelError(saveErrorMessage(err));
+      });
   }
 
   return (
@@ -50,6 +57,7 @@ export function GeneralPane({ port }: { port: number }) {
           prefix="settings-updates-channel"
           onSelect={handleUpdateChannelSelect}
         />
+        <SaveError message={channelError} />
       </section>
     </div>
   );

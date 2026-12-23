@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { RotateCw } from 'lucide-react';
 import { generatePairingCode } from '../../../../lib/api/remote-access';
+import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { CopyButton } from './CopyButton';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -16,6 +17,7 @@ export function PairingSection({ port }: PairingSectionProps): React.ReactElemen
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
   const [remaining, setRemaining] = useState(0);
   const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Cleanup the interval on unmount to avoid the "setState on unmounted component" footgun.
@@ -45,12 +47,14 @@ export function PairingSection({ port }: PairingSectionProps): React.ReactElemen
 
   const handleGenerate = useCallback(async () => {
     setGenerating(true);
+    setError(null);
     try {
       const result = await generatePairingCode(port);
       setCode(result.pairingCode);
       setExpiresAt(Date.now() + PAIRING_EXPIRY_MS);
     } catch (err) {
       console.warn('[settings/PairingSection] failed to generate pairing code', err);
+      setError(`Could not generate a pairing code: ${saveErrorMessage(err)}`);
     } finally {
       setGenerating(false);
     }
@@ -86,6 +90,7 @@ export function PairingSection({ port }: PairingSectionProps): React.ReactElemen
           )}
         </Button>
       )}
+      <SaveError message={error} />
     </div>
   );
 }

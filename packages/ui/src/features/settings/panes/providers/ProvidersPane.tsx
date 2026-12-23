@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { cn } from '../../../../lib/utils';
 import { useSettingsStore } from '../../../../store/settings';
 import { useAdapters } from '../../../../store/adapters';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
 import { providerDotColor } from '../../../shared/provider-avatar';
+import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { ProviderConfigForm } from './ProviderConfigForm';
 import { ProviderCliVersion } from './ProviderCliVersion';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -19,32 +21,40 @@ function DefaultProviderPicker({ port }: { port: number }) {
   const defaultAdapterId = useSettingsStore((s) => s.general.defaultAdapterId);
   const loadGeneral = useSettingsStore((s) => s.loadGeneral);
   const installed = useAdapters().filter((a) => a.installed);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   function handleChange(v: string) {
     const value = v === AUTO ? null : v;
+    setSaveError(null);
     updateGeneralSettings(port, { defaultAdapterId: value })
       .then(() => loadGeneral({ ...useSettingsStore.getState().general, defaultAdapterId: value }))
-      .catch((err: unknown) => console.warn('[settings/ProvidersPane]', err));
+      .catch((err: unknown) => {
+        console.warn('[settings/ProvidersPane]', err);
+        setSaveError(saveErrorMessage(err));
+      });
   }
 
   return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-sm text-muted-foreground">Default provider</span>
-      <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
-        <SelectTrigger size="sm" data-testid="settings-default-provider-select">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
-            Auto (first installed)
-          </SelectItem>
-          {installed.map((a) => (
-            <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
-              {a.name}
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-4">
+        <span className="text-sm text-muted-foreground">Default provider</span>
+        <Select value={defaultAdapterId ?? AUTO} onValueChange={handleChange}>
+          <SelectTrigger size="sm" data-testid="settings-default-provider-select">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={AUTO} data-testid="settings-default-provider-option-auto">
+              Auto (first installed)
             </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+            {installed.map((a) => (
+              <SelectItem key={a.id} value={a.id} data-testid={`settings-default-provider-option-${a.id}`}>
+                {a.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <SaveError message={saveError} />
     </div>
   );
 }
@@ -94,7 +104,13 @@ export function ProvidersPane({ port }: ProvidersPaneProps) {
         <>
           <ProviderHeader adapter={adapter} />
           <ProviderCliVersion port={port} adapterId={selectedProvider} />
-          <ProviderConfigForm port={port} adapterId={selectedProvider} label={adapter.name} adapter={adapter} />
+          <ProviderConfigForm
+            key={adapter.id}
+            port={port}
+            adapterId={adapter.id}
+            label={adapter.name}
+            adapter={adapter}
+          />
         </>
       )}
     </div>

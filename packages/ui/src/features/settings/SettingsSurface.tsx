@@ -7,11 +7,12 @@
  * the adapter catalog on mount, same as the dialog did on every open —
  * mount IS open now, since this only renders while the view is active.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { getProviderSettings, getGeneralSettings } from '@/lib/api/settings';
 import { refreshAdapters } from '@/store/adapters-seed';
 import { useSettingsStore } from '../../store/settings';
 import { SettingsContent } from './SettingsContent';
+import { LoadError } from './panes/shared/LoadState';
 import { SETTINGS_TABS } from './settings-tabs';
 
 export function SettingsSurface({ port }: { port: number }) {
@@ -19,6 +20,9 @@ export function SettingsSurface({ port }: { port: number }) {
   const loadProviders = useSettingsStore((s) => s.loadProviders);
   const loadGeneral = useSettingsStore((s) => s.loadGeneral);
   const setLoading = useSettingsStore((s) => s.setLoading);
+
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,8 +35,13 @@ export function SettingsSurface({ port }: { port: number }) {
         if (!cancelled) loadGeneral(g);
       }),
     ])
+      .then(() => {
+        if (!cancelled) setLoadFailed(false);
+      })
       .catch((err: unknown) => {
-        if (!cancelled) console.warn('[settings/SettingsSurface]', err);
+        if (cancelled) return;
+        console.warn('[settings/SettingsSurface]', err);
+        setLoadFailed(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -40,7 +49,7 @@ export function SettingsSurface({ port }: { port: number }) {
     return () => {
       cancelled = true;
     };
-  }, [port, loadProviders, loadGeneral, setLoading]);
+  }, [port, attempt, loadProviders, loadGeneral, setLoading]);
 
   // Refetch the adapter catalog on mount — restores the per-mount resilience
   // lost by reading from the shared store instead of fetching locally.
@@ -59,6 +68,15 @@ export function SettingsSurface({ port }: { port: number }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-6 pt-5 pb-8">
           <h1 className="mb-4 text-lg font-semibold text-foreground">{title}</h1>
+          {loadFailed && (activeTab === 'general' || activeTab === 'providers') && (
+            <div className="mb-5">
+              <LoadError
+                message="Could not load settings. The values below may not be the saved ones."
+                onRetry={() => setAttempt((n) => n + 1)}
+                testId="settings-load-retry"
+              />
+            </div>
+          )}
           <SettingsContent port={port} />
         </div>
       </div>

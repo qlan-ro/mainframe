@@ -136,6 +136,18 @@ it('starts a quick tunnel and follows it through every state the daemon reports'
   expect(has('tunnel-url-copy-ready')).toBe(true);
 });
 
+it('says why a pairing code could not be made, and clears it on the next try', async () => {
+  api.getTunnelStatus.mockResolvedValue({ running: true, url: URL, verified: true });
+  api.generatePairingCode.mockRejectedValueOnce(new Error('disk full'));
+  await openPane();
+  await click('pairing-generate-code');
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not generate a pairing code: disk full');
+  api.generatePairingCode.mockResolvedValueOnce({ pairingCode: 'ABC123' });
+  await click('pairing-generate-code');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByText('ABC123')).toBeInTheDocument();
+});
+
 it('removes a paired device from the list at once', async () => {
   api.getDevices.mockResolvedValue([{ deviceId: 'd1', deviceName: 'iPhone', createdAt: '2026-01-01', lastSeen: null }]);
   api.removeDevice.mockReturnValue(new Promise(() => {}));

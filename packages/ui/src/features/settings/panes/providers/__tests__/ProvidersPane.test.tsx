@@ -5,7 +5,7 @@ import { useSettingsStore } from '@/store/settings';
 import { resetAdapters, seedAdapters } from '@/store/adapters';
 import { ProvidersPane } from '../ProvidersPane';
 
-const updateGeneralSettings = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const updateGeneralSettings = vi.hoisted(() => vi.fn((): Promise<void> => Promise.resolve()));
 vi.mock('@/lib/api/settings', () => ({ updateGeneralSettings, getConfigConflicts: () => Promise.resolve([]) }));
 
 const adapter = (id: string, name: string, installed: boolean) =>
@@ -43,4 +43,16 @@ it('picks the default provider among the installed ones, or clears it with Auto'
   await choose('Auto (first installed)');
   expect(updateGeneralSettings).toHaveBeenLastCalledWith(31415, { defaultAdapterId: null });
   expect(useSettingsStore.getState().general.defaultAdapterId).toBeNull();
+});
+
+it('keeps the old default provider and says why when saving a new one fails', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  updateGeneralSettings.mockRejectedValueOnce(new Error('disk full'));
+  useSettingsStore.getState().patchGeneral({ defaultAdapterId: null });
+  await act(async () => render(<ProvidersPane port={31415} />));
+  const select = screen.getByTestId('settings-default-provider-select');
+  fireEvent.click(select);
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'Claude' })));
+  expect(select).toHaveTextContent('Auto (first installed)');
+  expect(screen.getByRole('alert')).toHaveTextContent('disk full');
 });
