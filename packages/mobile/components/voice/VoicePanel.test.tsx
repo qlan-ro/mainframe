@@ -132,6 +132,14 @@ it('tells blocked content, a lost line and an offline worker apart', async () =>
   expect(detail()).toContain('safety filter');
 });
 
+it('names an offline worker in the bar, which has no room for the details', async () => {
+  phone.focused = false;
+  await open();
+  render(<VoiceBar bottom={0} />);
+  act(() => useVoiceUi.setState({ workerOnline: false }));
+  expect(screen.getByTestId('voice-bar')).toHaveTextContent('Worker offline');
+});
+
 it('sends what is typed to a shared bot, whether or not voice is ready to', async () => {
   const send = vi.fn(async () => {});
   const composer = { draft: 'iris', botName: 'Iris', audience: 'Olivia', busy: false, send, voice: subject };

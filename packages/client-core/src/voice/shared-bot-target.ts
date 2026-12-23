@@ -70,9 +70,11 @@ export class SharedBotVoiceTarget implements VoiceTarget {
   }
 
   async send(text: string, key: string): Promise<SendResult> {
-    this.read();
+    const offline = this.read() === 'offline';
     const { reported, source } = this;
     if (!this.known || !reported) return { kind: 'returned' };
+    // A message that went out before may have arrived, so only its own attempt can tell.
+    if (offline && !this.wasAsked(key)) return { kind: 'returned' };
     try {
       if ((await source.audience()).revision !== reported.revision) return { kind: 'audience-changed' };
     } catch {
@@ -98,8 +100,12 @@ export class SharedBotVoiceTarget implements VoiceTarget {
     this.source.refresh();
   }
 
+  private wasAsked(key: string): boolean {
+    return this.asked.some((question) => question.key === key);
+  }
+
   private expect(text: string, key: string): void {
-    if (this.asked.some((question) => question.key === key)) return;
+    if (this.wasAsked(key)) return;
     this.asked.push({ key, text: text.trim(), from: this.session?.rows.length ?? 0 });
   }
 

@@ -7,7 +7,13 @@ import { botOrigin } from '../shared-bots/endpoint';
 import { connectBot, type BotLink } from '../shared-bots/gateway';
 
 /** Voice polls the bot by itself: the bot's screen may be gone while the person still talks. */
-export function sharedBotSource(account: Account, entry: SharedProject, bot: SharedBot): VoiceSharedBotSource {
+export function sharedBotSource(
+  account: Account,
+  entry: SharedProject,
+  bot: SharedBot,
+  /** Whether the bot's worker answers. */
+  onOnline: (online: boolean) => void,
+): VoiceSharedBotSource {
   const bots = createCloudBotsApi(account.transport, entry.project.id);
   const connect = () => connectBot(bots, bot.id, botOrigin(bot.id));
   const listeners = new Set<() => void>();
@@ -25,6 +31,7 @@ export function sharedBotSource(account: Account, entry: SharedProject, bot: Sha
   };
   const receive = (next: SessionState) => {
     state = next;
+    if (next.status === 'offline' || next.status === 'ready') onOnline(next.status === 'ready');
     listeners.forEach((listener) => listener());
   };
   return {

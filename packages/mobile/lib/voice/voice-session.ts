@@ -46,6 +46,9 @@ const IDLE = { caption: null, held: null, workerOnline: true, route: null };
 
 export const useVoiceUi = create<VoiceUi>(() => ({ ...IDLE, subject: null, setup: null, panels: 0 }));
 
+/** Whether the worker of the conversation can be reached right now. */
+export const reportOnline = (workerOnline: boolean) => useVoiceUi.setState({ workerOnline });
+
 const caption = (piece: CaptionPiece) => useVoiceUi.setState((s) => ({ caption: addCaption(s.caption, piece) }));
 
 const media: VoiceMedia = {

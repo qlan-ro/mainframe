@@ -8,6 +8,8 @@ export type VoiceFix = 'billing' | 'microphone';
 
 export interface VoiceView {
   readonly label: string;
+  /** The label where there is no room for `detail`. */
+  readonly brief: string;
   readonly tone: VoiceTone;
   /** What went wrong or what to do now. It takes the caption's place. */
   readonly detail: string | null;
@@ -117,8 +119,10 @@ export function voiceView(snapshot: VoiceSnapshot, phone: PhoneFacts): VoiceView
   const lost = phase === 'lost-connection';
   // What is said now would only become a draft, so this outranks everything but a session that is not on.
   const offline = !phone.workerOnline && !RESUMABLE.has(phase) && phase !== 'connecting';
+  const label = lost && notice ? 'Voice stopped' : look.label;
   return {
-    label: lost && notice ? 'Voice stopped' : look.label,
+    label,
+    brief: offline ? 'Worker offline' : label,
     tone: offline || (problem && look.tone === 'muted') ? 'fail' : look.tone,
     detail: offline
       ? `${phone.workerName} is offline.${phase === 'needs-you' ? '' : ' What you say waits in the message box.'}`
