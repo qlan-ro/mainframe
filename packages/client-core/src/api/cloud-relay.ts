@@ -1,14 +1,24 @@
 import { cloudRequester, type CloudTransport } from './cloud';
 import type { CloudShareDetail } from './cloud-shares';
 
-export type Peer = { userId: string; membershipId: string; publicKey: string };
+export type PeerIds = { userId: string; membershipId: string };
+export type Peer = PeerIds & { publicKey: string };
+type InvitationSecret = { projectId: string; secret: string; proof: string; inviter: Peer; invitee: PeerIds };
+/** The local daemon. It holds the private key, the trusted keys and the invitation secrets. */
 export type Device = {
-  identity(): Promise<{ publicKey: string; fingerprint: string }>;
-  verify(inviter: Peer, fingerprint: string): Promise<void>;
+  identity(): Promise<{ publicKey: string }>;
+  /** Creates the link secret and the proof of the inviter's identity. */
+  invite(input: { projectId: string; inviter: PeerIds }): Promise<{ publicKey: string; secret: string; proof: string }>;
+  /** Trusts the inviter if the proof holds, and proves the invitee's identity in return. */
+  accept(input: InvitationSecret): Promise<{ publicKey: string; proof: string }>;
+  /** Drops the secret of a withdrawn invitation, named by the inviter's proof. */
+  forget(proof: string): Promise<void>;
 };
 type Grant = {
   ticket: string;
   connectionId: string;
+  /** Opaque invitation proof of the other device. The local daemon checks it. */
+  introduction?: string;
   binding: {
     kind: 'share';
     projectId: string;
