@@ -21,7 +21,7 @@ impl CredentialService {
 
     /// Every agent credential, with what this chat may already do. Never a
     /// voice or automation credential.
-    pub async fn usable_in(
+    pub(crate) async fn usable_in(
         &self,
         chat_id: &str,
     ) -> Result<Vec<UsableCredential>, CredentialFailure> {
@@ -56,7 +56,7 @@ impl CredentialService {
     }
 
     /// [`Self::resolve`] for whoever the chat belongs to.
-    pub async fn resolve_in(
+    pub(crate) async fn resolve_in(
         &self,
         chat_id: &str,
         credential: &str,
@@ -77,7 +77,7 @@ impl CredentialService {
 
     /// Asks a person to let this chat use `credential`, unless it already
     /// waits for that. A bot's chat asks for the bot.
-    pub async fn ask_in(
+    pub(crate) async fn ask_in(
         &self,
         chat_id: &str,
         credential: &str,

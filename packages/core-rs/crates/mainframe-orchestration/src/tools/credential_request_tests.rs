@@ -191,9 +191,10 @@ async fn a_declined_call_and_a_stopped_turn_send_nothing() {
         state.approved = true;
         turn.cancel();
     });
-    let mut state = store.0.lock_recover();
-    (state.ended, state.on_ask) = (false, Some((3, stop)));
-    drop(state);
+    {
+        let mut state = store.0.lock_recover();
+        (state.ended, state.on_ask) = (false, Some((3, stop)));
+    }
     let err = run(&svc, &ctx, get(60_000)).await.unwrap_err();
     assert_eq!(err.code, ErrorCode::CallerNotActive);
     assert!(store.0.lock_recover().sent.is_empty());
