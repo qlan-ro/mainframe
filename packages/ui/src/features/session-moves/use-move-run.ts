@@ -3,8 +3,10 @@ import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves'
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
+import { projectAccess } from '../cloud/workspace';
 import { transferTo, type DestinationClient } from './destinations';
 import type { HandOffRequest } from './hand-off-request';
+import { makeWay } from './make-way';
 import { recoverMove, runMove, type MoveOutcome, type MovePlan } from './move-flow';
 import { acceptMoveRequest } from './move-requests';
 import { openContinuation } from './open-continuation';
@@ -97,7 +99,14 @@ export function useMoveRun(run: MoveRun) {
     await open(outcome.link);
   }
 
-  async function confirm(plan: MovePlan) {
+  /** Without access to the shared project the worker refuses to move a chat it still offers. */
+  async function endOffer(shown?: string) {
+    const access = projectAccess(localId);
+    if (access) await makeWay(access.account, access.project, chatId, shown);
+  }
+
+  /** `withdraws` is the open offer the owner was told this ends. */
+  async function confirm(plan: MovePlan, withdraws?: string) {
     if (!client || !change) return;
     const { signal } = (running.current = new AbortController());
     setError(undefined);
@@ -111,6 +120,7 @@ export function useMoveRun(run: MoveRun) {
         transfer: transferTo(client, signal),
         recovery: moveRecords,
         cancelled: () => signal.aborted,
+        makeWay: () => endOffer(withdraws),
         onPhase: (phase) => setStep({ kind: 'moving', plan, phase }),
       });
       await settle(outcome, plan);

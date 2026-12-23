@@ -8,7 +8,7 @@ it('refuses changes over 50 MB with their size, and takes exactly 50', () => {
   expect(sizeProblem(reviewOf({ payloadBytes: MAX_MOVE_BYTES }).git)).toBeUndefined();
   expect(sizeProblem(reviewOf({ payloadBytes: 73 * 1024 * 1024 }).git)).toEqual({
     title: 'The changes are 73 MB',
-    detail: 'The limit is 50 MB. Commit and push the branch, then hand off again.',
+    detail: 'The limit is 50 MB. Commit and push the branch, then try again.',
   });
   expect(sizeProblem(reviewOf({ payloadBytes: MAX_MOVE_BYTES + 1 }).git)?.title).toBe('The changes are 51 MB');
 });

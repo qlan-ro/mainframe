@@ -55,7 +55,7 @@ const taken = {
 };
 const device = { offer: offerOf(), to: 'Olivia', project: ownerProject, chatId: 'c1', workerId: 'local' };
 const handOffs = (over: Partial<WaitingHandOffs>) => ({
-  handOffs: { offers: [], taken: [], devices: [], ...over },
+  handOffs: { offers: [], taken: [], devices: [], held: [], ...over },
 });
 const from = { membershipId: 'mem-olivia', name: 'Olivia' };
 const news = { id: 7, projectId: ownerProject.id, itemId: 'share', from, createdAt: '2026-12-22T00:00:00Z' };

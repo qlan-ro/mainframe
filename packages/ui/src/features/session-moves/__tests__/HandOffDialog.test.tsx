@@ -2,10 +2,10 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { HandOffRequest } from '../hand-off-request';
+import { fakeCloud } from './fake-cloud';
 import {
   BUNDLE,
   conversation,
-  fakeCloud,
   FINGERPRINT,
   offerOf,
   Refusal,
@@ -203,10 +203,7 @@ it('lets the worker drop the files when Cloud refuses the offer', async () => {
   expect(close).not.toHaveBeenCalled();
 });
 
-it.each([
-  ['lets go of', 'declined', [{ offerId: 'o1' }]],
-  ['keeps', 'pending', []],
-] as const)('%s the files of an earlier offer that is %s', async (_, status, released) => {
+it('lets go of an earlier offer that was declined', async () => {
   const earlier = { chatId: 'c1', projectId: 'cloud-north', recipientId: 'm-noah', sourceId: SOURCE_ID, offerId: 'o1' };
   const { worker } = await open(
     suggestion('member', 'Olivia'),
@@ -214,13 +211,13 @@ it.each([
       ...offerRoutes,
       'GET /api/projects/handoffs': { publicKey: 'k', outgoing: [earlier], incoming: [] },
     },
-    fakeCloud([offerOf({ recipientId: 'm-noah', status })]),
+    fakeCloud([offerOf({ recipientId: 'm-noah', status: 'declined' })]),
   );
   await review();
   press('Hand off to Olivia');
   await waitFor(() => expect(close).toHaveBeenCalled());
   const releases = worker.calls.filter((call) => call.key.endsWith('/offer/release'));
-  expect(releases.map((call) => call.body)).toEqual(released);
+  expect(releases.map((call) => call.body)).toEqual([{ offerId: 'o1' }]);
 });
 
 it('offers a chat again after the project of its earlier offer was lost', async () => {

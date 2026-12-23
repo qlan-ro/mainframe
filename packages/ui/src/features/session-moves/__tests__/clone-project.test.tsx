@@ -3,7 +3,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defaultCloneFolder, repositoryFolder } from '../clone-project';
 import type { HandOffRequest } from '../hand-off-request';
-import { conversation, fakeCloud, type Routes } from './hand-off-fixtures';
+import { fakeCloud } from './fake-cloud';
+import { conversation, type Routes } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 
 vi.mock('../../daemon/active-daemon-context', () => ({ useDaemonSwitch: () => vi.fn() }));

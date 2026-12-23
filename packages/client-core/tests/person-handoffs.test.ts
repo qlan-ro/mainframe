@@ -47,12 +47,14 @@ it('gives each worker only its own half of an offer', async () => {
   const { calls, http } = recorder();
   const source = createHandoffSourceApi(http, 0);
   const arrivals = createHandoffArrivalsApi(http, 0);
+  await source.prepare('chat/1', offer.id);
   await source.serve('chat/1', offer, grant);
   await arrivals.receive(offer, grant);
   await arrivals.takeOver('local/1', offer.id, 'claude');
   await arrivals.discard(offer.id);
   const { id, projectId, sourceId, ownerId, recipientId, decidedAt } = offer;
   expect(calls).toEqual([
+    ['POST', 'http://worker/api/chats/chat%2F1/move/offer/prepare', { offerId: id, check: undefined }],
     ['POST', 'http://worker/api/chats/chat%2F1/move/offer/serve', { offerId: id, decidedAt, grant }],
     [
       'POST',
@@ -64,17 +66,17 @@ it('gives each worker only its own half of an offer', async () => {
   ]);
 });
 
-it('asks Cloud for streams with nothing but a device key', async () => {
+it('asks Cloud for streams with nothing but a device key and whether the chat is ready', async () => {
   const calls: CloudRequest[] = [];
   const cloud = createCloudHandoffsApi(async (request) => {
     calls.push(request);
     return { status: 200, body: { data: [] } };
   }, 'north');
-  await cloud.source('a', 'key');
+  await cloud.source('a', 'key', 'review');
   await cloud.relay('a', 'key');
   await cloud.sourceStatus('a');
   expect(calls).toEqual([
-    { method: 'POST', path: '/v1/projects/north/handoffs/a/source', body: { publicKey: 'key' } },
+    { method: 'POST', path: '/v1/projects/north/handoffs/a/source', body: { publicKey: 'key', state: 'review' } },
     { method: 'POST', path: '/v1/projects/north/handoffs/a/relay', body: { publicKey: 'key' } },
     { method: 'GET', path: '/v1/projects/north/handoffs/a/source' },
   ]);

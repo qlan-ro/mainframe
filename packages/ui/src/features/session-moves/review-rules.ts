@@ -12,7 +12,7 @@ type Git = MoveReview['git'];
 
 const MB = 1024 * 1024;
 const LIMIT = `The limit is ${MAX_MOVE_BYTES / MB} MB.`;
-const PUSH = 'Commit and push the branch, then hand off again.';
+const PUSH = 'Commit and push the branch, then try again.';
 
 export function sizeText(bytes: number): string {
   if (bytes < MB) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -48,10 +48,12 @@ export class ExplainedError extends Error {
   }
 }
 
+export const refusalProblem = (code: string | null | undefined, message: string): Problem =>
+  (code ? REFUSALS[code] : undefined) ?? { title: message, detail: '' };
+
 export function describeProblem(error: unknown): Problem {
   if (error instanceof ExplainedError) return error.problem;
-  const known = error instanceof ApiRequestError && error.code ? REFUSALS[error.code] : undefined;
-  if (known) return known;
+  if (error instanceof ApiRequestError && error.code && REFUSALS[error.code]) return REFUSALS[error.code]!;
   if (error instanceof TypeError) return UNREACHED;
   const message = error instanceof Error ? error.message : '';
   return { title: message || 'Something went wrong. Try again.', detail: '' };

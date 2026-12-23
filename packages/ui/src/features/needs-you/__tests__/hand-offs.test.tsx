@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { useWorkerSessions } from '../../sessions/runtime/worker-sessions';
+import { fakeCloud } from '../../session-moves/__tests__/fake-cloud';
 import {
   devicePeer,
-  fakeCloud,
   grantOf,
   offerOf,
   reviewOf,
@@ -252,4 +252,21 @@ it('switches to the worker that has the chat to check a device there', async () 
   await pass(0);
   expect(fake.change.mock.lastCall?.[0]).toMatchObject({ id: 'studio' });
   expect(fake.thread).not.toHaveBeenCalled();
+});
+
+it('asks the sender to settle what holds an accepted chat up, but not to wait for its agent', async () => {
+  vi.useFakeTimers();
+  const studio = senderWorker(MAC, accepted);
+  studio.state.prepared = { state: 'blocked', by: 'busy', code: null, message: 'working' };
+  await start(fakeCloud([accepted]), studio.routes);
+  await pass(0);
+  expect(screen.queryByTestId('needs-you-held-o1')).toBeNull();
+  studio.state.prepared = { state: 'blocked', by: 'files', code: 'move_symlink', message: 'src/link' };
+  await pass(5000);
+  expect(screen.getByTestId('needs-you-held-o1')).toHaveTextContent('Olivia accepted, but it can’t go yet');
+  press(TITLE);
+  expect(fake.thread).toHaveBeenCalledWith('c1');
+  studio.state.prepared = { state: 'ready' };
+  await pass(16_000);
+  expect(screen.queryByTestId('needs-you-held-o1')).toBeNull();
 });

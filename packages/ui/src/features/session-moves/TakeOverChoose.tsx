@@ -9,7 +9,8 @@ import { DeclineOffer } from './DeclineOffer';
 import type { OfferFacts } from './TakeOverDialog';
 import { takeOverPlaces } from './take-over-places';
 import { useDestinationOptions, useOwnWorkers } from './use-destinations';
-import { sourceOfflineText, useSourceOnline } from './use-source-online';
+import { holdUpText } from './accepted-offers';
+import { sourceOfflineText, useSourceState, type SourceState } from './use-source-state';
 import type { TakeOverStep, useTakeOver } from './use-take-over';
 import { Field, WorkerFailed, WorkerFields, workerChoice, type Picked } from './WorkerFields';
 
@@ -73,11 +74,24 @@ function useEarlierPlace(offerId: string, workers: MoveDestination[], { dest, co
   }, [earlierId]);
 }
 
-function progressText(step: TakeOverStep, from: string, worker: string, offline: boolean): string | undefined {
-  if (step === 'waiting')
+/** What the sender has to settle first. Nothing once the chat arrived here. */
+function heldUp(source: SourceState | undefined, from: string): string | undefined {
+  if (!source?.online || source.state === 'waiting' || source.state === 'ready') return undefined;
+  return holdUpText(source.state, from);
+}
+
+function progressText(
+  step: TakeOverStep,
+  from: string,
+  worker: string,
+  { offline, held }: { offline: boolean; held?: string },
+): string | undefined {
+  if (step === 'waiting') {
+    if (held) return `${held} Leave this open, or close it and come back later.`;
     return offline
       ? `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`
       : `Waiting for ${from}’s worker to send the chat…`;
+  }
   if (step === 'receiving') return `Copying the conversation and files to ${worker}…`;
   if (step === 'preparing') return `Preparing the files on ${worker}…`;
   return undefined;
@@ -90,10 +104,12 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
   const { dest, step, here } = takeOver;
   const workers = useOwnWorkers(localId);
   const { fields, failed, choice, reset } = useLanding(facts, takeOver);
-  const offline = useSourceOnline(account, offer, step === 'waiting') === false && !here;
+  const source = useSourceState(account, offer, step === 'waiting');
+  const offline = source?.online === false && !here;
+  const held = here || offer.status !== 'accepted' ? undefined : heldUp(source, from);
   useEarlierPlace(offer.id, workers, takeOver);
-  const progress = step && progressText(step, from, dest?.label ?? 'your worker', offline);
-  const status = progress ?? (offline && !step ? sourceOfflineText(from) : undefined);
+  const progress = step && progressText(step, from, dest?.label ?? 'your worker', { offline, held });
+  const status = progress ?? (step ? undefined : offline ? sourceOfflineText(from) : held);
   return (
     <>
       <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto scroll-fade-y">

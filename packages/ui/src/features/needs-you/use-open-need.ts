@@ -74,6 +74,7 @@ export function useOpenNeed() {
       case 'taken':
         return openTakenOver(item.held);
       case 'device':
+      case 'held':
         return openChatOn(item.workerId, item.chatId);
       case 'conflict':
         return void openArtifact({

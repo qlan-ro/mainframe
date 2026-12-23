@@ -1,6 +1,6 @@
 /**
  * The ordinary transcript composer, with a note while the chat is offered to
- * someone. Once the source worker confirms a committed move, a read-only marker
+ * someone. The note stands alone while the accepted chat is on its way. Once the source worker confirms a committed move, a read-only marker
  * takes its place: it opens the continuation, or names who took the chat over.
  */
 import { useEffect, type ReactNode } from 'react';
@@ -20,6 +20,7 @@ import { connectDestination, linkDestination } from './destinations';
 import { recoverMove } from './move-flow';
 import { openContinuation } from './open-continuation';
 import { moveRecords } from './recovery';
+import { useAcceptedOffers } from './accepted-offers';
 import { OfferBanner } from './OfferBanner';
 import { movedToMember } from './person-transfer';
 import { memberName, useOffersStore } from './offers';
@@ -141,12 +142,17 @@ export function MoveAwareComposer(props: { variant: ChatThreadVariant; readOnly:
   useRecovery(chatId, chat?.projectId);
   const link = useMoveStatus(chatId);
   const sent = useChatOffer(chatId, chat?.projectId);
+  const accepted = useAcceptedOffers((s) => (sent ? s.byOffer[sent.offer.id]?.prepared : undefined));
   const taken = sent?.offer.status === 'completed' ? sent.offer.recipientId : link && movedToMember(link);
   if (chat && taken) return <ReadOnly note={<HandedOffNote localId={chat.projectId} member={taken} />} />;
   if (link && chat) return <ReadOnly note={<MovedNote key={link.moveId} link={link} localId={chat.projectId} />} />;
+  const offer = sent && chat && (
+    <OfferBanner key={sent.offer.id} sent={sent} chatId={chat.id} localId={chat.projectId} />
+  );
+  if (sent?.offer.status === 'accepted' && accepted?.state === 'ready') return <ReadOnly note={offer} />;
   return (
     <>
-      {sent && chat && <OfferBanner key={sent.offer.id} sent={sent} chatId={chat.id} localId={chat.projectId} />}
+      {offer}
       <DesktopThreadComposer {...props} />
     </>
   );

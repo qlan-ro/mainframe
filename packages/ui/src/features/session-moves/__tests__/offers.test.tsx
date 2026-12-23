@@ -5,7 +5,8 @@ import { refreshCloud } from '../../cloud/workspace';
 import { OfferSync } from '../OfferSync';
 import { refreshOffers } from '../offers';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
-import { devicePeer, fakeCloud, offerOf } from './hand-off-fixtures';
+import { fakeCloud } from './fake-cloud';
+import { devicePeer, offerOf } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
 
 vi.mock('../../chat/runtime/chat-extras', () => ({
@@ -49,7 +50,7 @@ it.each(['pending', 'accepted'] as const)('lets the owner keep working and take 
 });
 
 it.each([
-  ['pending', 'Waiting for Olivia to take over. You can keep working until then, but later changes stay here.'],
+  ['pending', 'Waiting for Olivia to take over. What you do until then goes along.'],
   ['accepted', 'Olivia accepted. The chat moves while both workers are online.'],
   ['declined', 'Olivia declined. The chat is still yours.'],
   ['expired', 'Olivia didn’t answer within a week. The chat is still yours.'],
@@ -117,13 +118,13 @@ it.each([
   expect(cloud.state.offers[0]!.status).toBe('declined');
 });
 
-it('tells the recipient when the sender took the chat back', async () => {
+it('tells the recipient when the sender withdrew the offer', async () => {
   const cloud = fakeCloud([inbound()]);
   await signIn(cloud);
   show(<TakeOverDialog offer={inbound()} close={vi.fn()} />);
   cloud.state.offers = [inbound({ status: 'withdrawn' })];
   await act(async () => void (await refreshOffers(cloud.account, cloud.project.id)));
-  expect(screen.getByText('Olivia took this chat back.')).toBeVisible();
+  expect(screen.getByText('Olivia withdrew this offer.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Accept and copy' })).toBeNull();
 });
 

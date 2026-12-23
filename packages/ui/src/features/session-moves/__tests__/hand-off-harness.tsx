@@ -8,10 +8,12 @@ import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { useCloudAccount } from '../../cloud/account';
 import { reloadKnownWorkspaces } from '../../project-workers/known-workspaces';
 import { bindLocalProject, refreshCloud } from '../../cloud/workspace';
+import { acceptedOffers } from '../accepted-offers';
 import { forgetHeld } from '../held-handoffs';
 import { clearOffers, refreshOffers } from '../offers';
 import { refusedDevices } from '../refused-devices';
-import { fakeCloud, workerFetch, workerRoutes, type Routes } from './hand-off-fixtures';
+import { fakeCloud } from './fake-cloud';
+import { workerFetch, workerRoutes, type Routes } from './hand-off-fixtures';
 
 type Cloud = ReturnType<typeof fakeCloud>;
 
@@ -21,6 +23,7 @@ export async function signIn(cloud: Cloud, routes: Routes = {}) {
   clearOffers();
   forgetHeld();
   refusedDevices.clear();
+  acceptedOffers.clear();
   const worker = workerFetch({ ...workerRoutes(), ...routes }, cloud.log);
   vi.stubGlobal('fetch', worker.fetch);
   const north = { id: 'p1', name: 'North', path: '~/projects/north' };
