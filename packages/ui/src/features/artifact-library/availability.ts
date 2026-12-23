@@ -8,13 +8,11 @@ export function available(draft: ArtifactDraftSummary, access: { project?: Cloud
   return !base || (base.cloudProjectId === access?.project?.id && base.membershipId === access.project.membershipId);
 }
 
-/** `owner` is the project's id on the worker that holds the draft. */
-export type DraftVisibility = (draft: ArtifactDraftSummary, owner: string) => boolean;
-
-export function useDraftVisibility(projectId: string): DraftVisibility {
+/** Whether this person may see a draft that `owner`, the project's id on its worker, holds for local project `projectId`. */
+export function useDraftAccess() {
   const { account, memberships } = useDraftMemberships();
   return useCallback(
-    (draft, owner) => {
+    (draft: ArtifactDraftSummary, projectId: string, owner: string) => {
       if (draft.projectId !== owner) return false;
       if (!draft.base) return true;
       if (!account || account.signal.aborted) return false;
@@ -25,6 +23,14 @@ export function useDraftVisibility(projectId: string): DraftVisibility {
         memberships?.some((m) => m.id === id && m.membershipId === membershipId) === true
       );
     },
-    [account, memberships, projectId],
+    [account, memberships],
   );
+}
+
+/** `owner` is the project's id on the worker that holds the draft. */
+export type DraftVisibility = (draft: ArtifactDraftSummary, owner: string) => boolean;
+
+export function useDraftVisibility(projectId: string): DraftVisibility {
+  const visible = useDraftAccess();
+  return useCallback((draft, owner) => visible(draft, projectId, owner), [visible, projectId]);
 }

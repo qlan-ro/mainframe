@@ -1,7 +1,7 @@
 /**
  * TaskCard — kanban board card for a single Todo.
  *
- * Draggable: writes todo.number to dataTransfer as 'todo-number'.
+ * Draggable: writes todo.id to dataTransfer as 'todo-id' (numbers repeat across projects).
  * Hover actions: Start session (open/in_progress only), Edit, Delete.
  * Memoized with React.memo.
  *
@@ -15,26 +15,12 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { Hint } from '@/components/ui/hint';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { Todo } from '@/lib/api/todos';
+import { relativeTime } from './relative-time';
 import { typeTint, priorityTint, priorityDotClass } from './task-palettes';
 import { TaskProjectBadge } from './TaskProjectBadge';
 import { PairGlyph } from './github/PairGlyph';
 import { UnlinkPairButton } from './github/UnlinkPairButton';
 import { useGitHubSyncStore } from './github/use-github-sync-store';
-
-/** Returns a short human-readable "ago" string for an ISO date string. */
-function relativeTime(iso: string): string {
-  try {
-    const diffMs = Date.now() - new Date(iso).getTime();
-    const days = Math.round(diffMs / 86_400_000);
-    if (days <= 0) return 'today';
-    if (days === 1) return 'yesterday';
-    if (days < 7) return `${days}d ago`;
-    if (days < 28) return `${Math.round(days / 7)}w ago`;
-    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  } catch {
-    return '';
-  }
-}
 
 interface Props {
   todo: Todo;
@@ -59,7 +45,7 @@ export const TaskCard = React.memo(function TaskCard({
   const linked = useGitHubSyncStore((s) => s.link !== null);
 
   const handleDragStart = (e: React.DragEvent<HTMLDivElement>) => {
-    e.dataTransfer.setData('todo-number', String(todo.number));
+    e.dataTransfer.setData('todo-id', todo.id);
 
     // The browser's default drag ghost is a static snapshot taken at dragstart,
     // before React repaints — so `isDragging`'s opacity-50 below never reaches
@@ -119,11 +105,15 @@ export const TaskCard = React.memo(function TaskCard({
         isDragging && 'opacity-50',
       )}
     >
-      {/* Row 1: #number + project avatar (multi-project only) + title + type badge */}
-      <div className="flex items-start gap-1.5 min-w-0">
+      {/* Row 1: #number + project avatar (multi-project only) + title + type badge, which wraps on a narrow card */}
+      <div className="flex min-w-0 flex-wrap items-start gap-1.5">
         <span className="shrink-0 font-mono text-xs font-medium text-accent-ink leading-5">#{todo.number}</span>
-        {project != null && <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />}
-        <span className="flex-1 min-w-0">
+        {project != null && (
+          <span className="mt-0.5 inline-flex">
+            <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />
+          </span>
+        )}
+        <span className="min-w-24 flex-1">
           <span
             className={cn(
               'text-sm font-semibold leading-snug line-clamp-2',
@@ -148,7 +138,7 @@ export const TaskCard = React.memo(function TaskCard({
       )}
 
       {/* Row 2: priority pill + right-aligned updated timestamp */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span
           className={cn(
             'inline-flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded capitalize leading-4',
@@ -161,7 +151,6 @@ export const TaskCard = React.memo(function TaskCard({
           />
           {todo.priority}
         </span>
-        <span className="flex-1" />
         <Hint label={`Updated ${new Date(todo.updated_at).toLocaleDateString()}`}>
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground shrink-0 whitespace-nowrap">
             <Clock size={12} aria-hidden />

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Brain } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { Hint } from '@/components/ui/hint';
 import { Textarea } from '@/components/ui/textarea';
 import { readGlobalMemory, writeGlobalMemory } from './my-work-storage';
 
@@ -50,11 +52,19 @@ export function MemoryEditor({ accountId }: { accountId: string | null }) {
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger asChild>
-        <Button size="xs" variant="outline" data-testid="my-work-memory">
-          Memory
-        </Button>
-      </DialogTrigger>
+      <Hint label="Memory">
+        <DialogTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Memory"
+            data-testid="my-work-memory"
+            className="shrink-0 text-muted-foreground"
+          >
+            <Brain />
+          </Button>
+        </DialogTrigger>
+      </Hint>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Private memory</DialogTitle>

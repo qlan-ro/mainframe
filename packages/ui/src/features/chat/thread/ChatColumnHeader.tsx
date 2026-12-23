@@ -7,6 +7,7 @@ import { useProjectSettings } from '@/features/projects/project-settings-store';
 import { SessionPanelToggle } from '@/features/session-panel/SessionPanelToggle';
 import { useHasSessionDetails } from '@/features/session-panel/use-has-session-details';
 import { SessionActions } from '@/features/session-actions/SessionActions';
+import { PageHeaderTools } from '@/features/projects/page/PageHeaderTools';
 import { useColumnGuest } from '@/features/sessions/new-thread/column-guest';
 import { ConversationTitleButton } from './ConversationTitleButton';
 import { GuestHeaderSlot } from './GuestHeader';
@@ -72,6 +73,7 @@ function SessionHeader() {
         <ProjectTools projectId={title.projectId} chatId={title.chatId} />
       )}
       {details && <SessionPanelToggle columnId="main" testId="session-panel-toggle" tourAnchor infoIcon />}
+      <PageHeaderTools />
     </>
   );
 }
@@ -82,10 +84,13 @@ export function ChatColumnHeader() {
     <header
       data-testid="chat-header"
       data-drag-region
-      className="@container/trailing flex h-12 shrink-0 items-center gap-1 border-b border-(--pane-line) px-1"
+      className="flex h-12 shrink-0 items-center gap-1 border-b border-(--pane-line) px-1"
     >
       <SidebarToggle />
-      {hasGuest ? <GuestHeaderSlot /> : <SessionHeader />}
+      {/* Measured without the sidebar's controls, which grow when it is hidden. */}
+      <div className="@container/trailing flex min-w-0 flex-1 items-center gap-1">
+        {hasGuest ? <GuestHeaderSlot /> : <SessionHeader />}
+      </div>
     </header>
   );
 }

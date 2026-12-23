@@ -27,7 +27,6 @@ const STATE: [string, () => unknown, unknown][] = [
   ['settings provider', () => useSettingsStore.getState().selectedProvider, null],
   ['general settings', () => useSettingsStore.getState().general, GENERAL_DEFAULTS],
   ['settings loading', () => useSettingsStore.getState().loading, true],
-  ['project filter', () => useSessionFilters.getState().filterProjectIds, new Set()],
   ['tag filter', () => useSessionFilters.getState().selectedTags, new Set()],
   ['synthetic filter', () => useSessionFilters.getState().selectedSynthetic, new Set()],
   ['quota', () => useQuotaStore.getState().byId, {}],
@@ -51,7 +50,6 @@ function fillFromOtherDaemon() {
   useSettingsStore.setState({ providers: { claude: {} }, selectedProvider: 'claude', loading: false });
   useSettingsStore.getState().patchGeneral({ worktreeDir: 'elsewhere' });
   useSessionFilters.setState({
-    filterProjectIds: new Set(['p1']),
     selectedTags: new Set(['tag-a']),
     selectedSynthetic: new Set(['has-pr']),
   });

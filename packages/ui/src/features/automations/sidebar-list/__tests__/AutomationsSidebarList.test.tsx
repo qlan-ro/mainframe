@@ -1,23 +1,10 @@
 /** AutomationsSidebarList — the sidebar's Automations view: "New automation" plus one row per automation. */
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 
-// SidebarScopeStrip (rendered in the header) reads the project list and owns
-// a remove-project action, both of which reach the daemon port — stub the
-// list (fast, no network) and supply a provider for the rest.
-vi.mock('@/features/sessions/use-projects', () => ({
-  useProjects: () => ({ projects: [], loading: false, reloadProjects: vi.fn(), removeProjectFromList: vi.fn() }),
-}));
-// It also orders the projects by session activity, read from the assistant-ui runtime.
-vi.mock('@assistant-ui/react', () => {
-  const threadItems: never[] = [];
-  return {
-    useAuiState: (sel: (s: { threads: { threadItems: never[] } }) => unknown) => sel({ threads: { threadItems } }),
-  };
-});
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
