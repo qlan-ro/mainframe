@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useSegments } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCloudAccount } from '../../lib/cloud/account';
 import { useVoiceUi, voiceEngine } from '../../lib/voice/voice-session';
@@ -26,13 +27,15 @@ function useEndWithAccess() {
   }, []);
 }
 
+export const useVoiceBarBottom = (tabs: boolean) => Math.max(useSafeAreaInsets().bottom, 10) + (tabs ? TAB_BAR : 0);
+
 /** Voice outside its chat: the bar and the first-use sheet. */
 export function VoiceHost() {
-  const insets = useSafeAreaInsets();
+  const bottom = useVoiceBarBottom(useSegments()[0] === '(tabs)');
   useEndWithAccess();
   return (
     <>
-      <VoiceBar bottom={Math.max(insets.bottom, 10) + TAB_BAR} />
+      <VoiceBar bottom={bottom} />
       <VoiceSetupSheet />
     </>
   );

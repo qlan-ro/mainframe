@@ -52,8 +52,10 @@ export function BotComposer({ draft, botName, audience, busy, send, voice }: Pro
   return (
     <>
       <Divider inset={0} />
-      <View className="gap-2 bg-mv-content px-4 pb-6 pt-3">
+      <View className="bg-mv-content">
         <VoiceSlot subject={voice} />
+      </View>
+      <View className="gap-2 bg-mv-content px-4 pb-6 pt-3">
         {!speaking && (
           <Text testID="shared-bot-audience" className="text-mv-13 text-mv-text-2">
             {audience} can read this conversation.
