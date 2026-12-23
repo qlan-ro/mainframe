@@ -57,9 +57,10 @@ async fn cleanup_keeps_a_chat_that_waits_for_its_recipient() {
     let (client, _, _) = RouteClient::with_chat().await;
     seed(
         &client,
-        "UPDATE chats SET status='archived',updated_at='2001-01-01';
+        "INSERT INTO chats(id,adapter_id,project_id,status,created_at,updated_at)
+        SELECT 'cold',adapter_id,project_id,'archived','2001-01-01','2001-01-01' FROM chats;
         INSERT INTO outgoing_handoffs(chat_id,project_id,owner_id,recipient_id,fingerprint,offer_id,created_at)
-        SELECT id,'northwind','ana','bo','f','offer','2001-01-01' FROM chats",
+        VALUES ('cold','northwind','ana','bo','f','offer','2001-01-01')",
     )
     .await;
     assert_eq!(client.data(PREVIEW, request("archived")).await["chats"], 0);
