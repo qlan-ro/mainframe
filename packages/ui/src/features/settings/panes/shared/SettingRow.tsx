@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { SaveError } from './SaveError';
 
 interface SettingRowProps {
@@ -26,10 +27,10 @@ function RowLabel({ label, htmlFor, testId, onOpen }: SettingRowProps) {
       <button
         type="button"
         data-testid={testId && `${testId}-open`}
-        className="block max-w-full truncate text-left text-sm font-medium text-foreground outline-none after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-md focus-visible:after:focus-line-inset"
+        className="flex max-w-full text-left text-sm font-medium text-foreground outline-none after:absolute after:-inset-x-2 after:inset-y-0 after:rounded-md focus-visible:after:focus-line-inset"
         onClick={onOpen}
       >
-        {label}
+        <FadeLabel>{label}</FadeLabel>
       </button>
     );
   if (htmlFor)
@@ -38,7 +39,7 @@ function RowLabel({ label, htmlFor, testId, onOpen }: SettingRowProps) {
         {label}
       </Label>
     );
-  return <span className="block truncate text-sm font-medium text-foreground">{label}</span>;
+  return <FadeLabel className="block text-sm font-medium text-foreground">{label}</FadeLabel>;
 }
 
 const OPENS =
@@ -51,10 +52,7 @@ export function SettingRow(props: SettingRowProps) {
   return (
     <div
       data-testid={testId}
-      className={cn(
-        'group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-0.5 py-3',
-        onOpen && OPENS,
-      )}
+      className={cn('group/row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3', onOpen && OPENS)}
     >
       <div className="min-w-0 flex-1 basis-40">
         <RowLabel {...props} />

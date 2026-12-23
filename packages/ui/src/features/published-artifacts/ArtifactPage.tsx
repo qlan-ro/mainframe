@@ -24,7 +24,8 @@ import { VersionComments } from './VersionComments';
 type View = 'preview' | 'history' | 'comments';
 
 interface Props extends ArtifactActions {
-  previews: ArtifactPreviewsApi;
+  /** Absent when the active worker can't run pages. */
+  previews: ArtifactPreviewsApi | undefined;
   artifactId: string;
   /** The latest version when absent. */
   version?: number;
@@ -48,18 +49,23 @@ interface Open extends Props {
   onReload: () => void;
 }
 
-function useFile({ bundle, version }: CloudArtifactSnapshot, previews: ArtifactPreviewsApi) {
+function useFile({ bundle, version }: CloudArtifactSnapshot, previews: Props['previews']) {
   const [path, setPath] = useState(bundle.entrypoint);
   const file = bundle.files.find((f) => f.path === path) ?? bundle.files[0] ?? null;
   const decoded = useMemo(() => (file ? decodeDraftFile(file.path, file.contentBase64) : null), [file]);
   const [source, setSource] = useState(false);
-  const running = useInteractive(`${version.artifactId}@${version.version}`, decoded);
-  const run = useMemo<PageRun>(
-    () => ({
-      previews,
-      target: { kind: 'published', id: version.artifactId, version: version.version },
-      bundle: { entrypoint: bundle.entrypoint, files: bundle.files },
-    }),
+  const running = useInteractive({
+    version: `${version.artifactId}@${version.version}`,
+    file: decoded,
+    runnable: !!previews,
+  });
+  const run = useMemo<PageRun | undefined>(
+    () =>
+      previews && {
+        previews,
+        target: { kind: 'published', id: version.artifactId, version: version.version },
+        bundle: { entrypoint: bundle.entrypoint, files: bundle.files },
+      },
     [previews, version, bundle],
   );
   return {

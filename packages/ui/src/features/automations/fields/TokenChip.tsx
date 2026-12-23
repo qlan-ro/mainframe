@@ -13,18 +13,7 @@
  * `text-foreground` — never colored text on a colored fill.
  */
 import type { LucideIcon } from 'lucide-react';
-import {
-  Calendar,
-  CircleDot,
-  Clock,
-  MessageCircle,
-  Plug,
-  Sparkles,
-  TriangleAlert,
-  Variable,
-  X,
-  Zap,
-} from 'lucide-react';
+import { Bot, Calendar, CircleDot, Clock, MessageCircle, Plug, TriangleAlert, Variable, X, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TOKEN_STEP_BUILTIN } from '../contract';
 import type { TokenDescriptor, TokenSourceKind } from '../domain/tokens';
@@ -44,7 +33,7 @@ const SOURCE_STYLE: Record<TokenSourceKind, SourceStyle> = {
     tintClass: 'bg-mf-auto-kind-call/12',
     borderClass: 'border-mf-auto-kind-call/30',
   },
-  agent: { icon: Sparkles, iconClass: 'text-accent-ink', tintClass: 'bg-primary/12', borderClass: 'border-primary/30' },
+  agent: { icon: Bot, iconClass: 'text-accent-ink', tintClass: 'bg-primary/12', borderClass: 'border-primary/30' },
   askme: {
     icon: MessageCircle,
     iconClass: 'text-mf-auto-kind-question',

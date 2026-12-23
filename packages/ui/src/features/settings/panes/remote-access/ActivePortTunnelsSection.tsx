@@ -11,7 +11,6 @@ import { useCallback } from 'react';
 import { Unplug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { Label } from '@/components/ui/label';
 import { mfToast } from '@/lib/toast';
 import { stopPortTunnel } from '@/lib/api/tunnel-ports';
 import { usePortTunnelList, type PortTunnelListEntry } from '@/store/port-tunnels';
@@ -41,7 +40,7 @@ export function ActivePortTunnelsSection({ port }: ActivePortTunnelsSectionProps
   return (
     <div data-testid="settings-remote-access-port-tunnels-section" className="flex flex-col gap-3">
       <div>
-        <Label className="text-xs font-medium text-muted-foreground">Active port tunnels</Label>
+        <h2 className="text-sm font-semibold text-foreground">Active port tunnels</h2>
       </div>
 
       <div className="flex flex-col gap-1.5">

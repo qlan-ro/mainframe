@@ -23,7 +23,7 @@ import { Hint } from '@/components/ui/hint';
 import { useBranchActions } from './use-branch-actions';
 import { useNewSessionAction } from './use-new-session-action';
 import { BranchListView } from './BranchListView';
-import { ConflictView } from './ConflictView';
+import { ConflictView, conflictTitle } from './ConflictView';
 import { conflictMessage } from './conflict-message';
 import { NewBranchDialog } from './NewBranchDialog';
 import { RenameBranchDialog } from './RenameBranchDialog';
@@ -242,7 +242,9 @@ export function BranchPopover({
             agentComposer?.focus();
           }}
         >
-          <DialogTitle className="sr-only">Merge / rebase conflicts</DialogTitle>
+          <DialogTitle className="sr-only">
+            {conflictTitle(conflictFiles.length > 0, branches?.activeOperation)}
+          </DialogTitle>
           <DialogDescription className="sr-only">Resolve or abort the git operation in progress.</DialogDescription>
           <ConflictView
             conflictFiles={conflictFiles}

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { pathEnd } from '../sessions/run-on/panel-parts';
 import { defaultCloneFolder } from './clone-project';
 import type { DestinationOptions } from './use-destinations';
@@ -156,15 +157,15 @@ export function WorkerFields(props: WorkerFieldsProps) {
               data-testid={`hand-off-project-${p.id}`}
               className="*:[span]:last:min-w-0"
             >
-              <span className="max-w-full shrink-0 truncate">{p.name}</span>
-              <span title={p.path} className="min-w-0 truncate font-mono text-muted-foreground">
+              <FadeLabel className="max-w-full shrink-0">{p.name}</FadeLabel>
+              <FadeLabel title={p.path} className="font-mono text-muted-foreground">
                 {pathEnd(p.path)}
-              </span>
+              </FadeLabel>
             </SelectItem>
           ))}
           {!empty && (
             <SelectItem value={CLONE} data-testid="hand-off-project-clone">
-              <span className="truncate">Clone {name} there</span>
+              <FadeLabel>Clone {name} there</FadeLabel>
             </SelectItem>
           )}
         </Picker>
@@ -180,7 +181,7 @@ export function WorkerFields(props: WorkerFieldsProps) {
         >
           {options?.adapters.map((a) => (
             <SelectItem key={a.id} value={a.id} data-testid={`hand-off-provider-${a.id}`}>
-              <span className="truncate">{a.name}</span>
+              <FadeLabel>{a.name}</FadeLabel>
             </SelectItem>
           ))}
         </Picker>

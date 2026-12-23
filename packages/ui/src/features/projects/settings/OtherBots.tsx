@@ -16,9 +16,9 @@ const aboutText = (row: BotRow) => row.about || (row.state === 'loading' ? row.b
 export function BotPlace({ row }: { row: BotRow }) {
   const audience = row.everywhere ? `${row.audience}, in all projects` : row.audience;
   return (
-    <span className="max-w-full truncate text-xs text-muted-foreground">
+    <FadeLabel className="max-w-full text-xs text-muted-foreground">
       {[audience, row.worker, STATE[row.state]].filter(Boolean).join(' · ')}
-    </span>
+    </FadeLabel>
   );
 }
 
@@ -48,7 +48,7 @@ export function OtherBots({ rows, incomplete, open, menu, children }: OtherBotsP
         </SettingRow>
       ))}
       {!rows.length && !incomplete && (
-        <p className="px-0.5 py-3 text-sm text-muted-foreground" data-testid="project-bots-empty">
+        <p className="py-3 text-sm text-muted-foreground" data-testid="project-bots-empty">
           No other bots yet. Each bot keeps its own instructions, memory and conversations.
         </p>
       )}

@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { Label } from '@/components/ui/label';
 import { LoadError, LoadingLine } from '../shared/LoadState';
 import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { requestConfirm } from '@/lib/confirm-bridge';
@@ -18,7 +17,7 @@ export function DevicesSection({ port }: DevicesSectionProps): React.ReactElemen
 
   return (
     <div data-testid="settings-remote-access-devices-section" className="flex flex-col gap-3">
-      <Label className="text-xs font-medium text-muted-foreground">Paired devices</Label>
+      <h2 className="text-sm font-semibold text-foreground">Paired devices</h2>
       {loadFailed ? (
         <LoadError message="Could not load paired devices." onRetry={load} testId="remote-access-devices-retry" />
       ) : devices === null ? (

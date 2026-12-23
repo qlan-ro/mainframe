@@ -11,6 +11,7 @@
 import { Check, GitBranch, GitCompare, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ChangeScope } from './use-working-changes';
 import { scopeHeaderView } from './review-scope-view';
 import { ReviewScopeSwitcher } from './ReviewScopeSwitcher';
@@ -94,7 +95,7 @@ export function ReviewPanelHeader({
           className="min-w-0 gap-1.5 text-xs font-normal text-muted-foreground"
         >
           <GitBranch aria-hidden />
-          <span className="truncate">{compareLine}</span>
+          <FadeLabel>{compareLine}</FadeLabel>
         </Badge>
       ) : (
         branch && (

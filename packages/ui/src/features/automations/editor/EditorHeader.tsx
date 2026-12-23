@@ -1,5 +1,6 @@
 /** EditorHeader — the editor's title bar, with Cancel and Save. */
 import { Check, Zap } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Button } from '@/components/ui/button';
 
 export interface EditorHeaderProps {
@@ -14,7 +15,7 @@ export function EditorHeader({ title, saveLabel, canSave, onCancel, onSave }: Ed
   return (
     <div className="flex h-[52px] shrink-0 items-center gap-[12px] border-b border-border px-4">
       <Zap size={15} className="shrink-0 text-accent-ink" aria-hidden />
-      <span className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight text-foreground">{title}</span>
+      <FadeLabel className="flex-1 text-base font-semibold tracking-tight text-foreground">{title}</FadeLabel>
       <Button size="sm" variant="outline" data-testid="automations-editor-cancel" onClick={onCancel}>
         Cancel
       </Button>

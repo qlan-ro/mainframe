@@ -1,6 +1,7 @@
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { cloudConfigured } from '../cloud/account';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { ownedChoice, type EditDraft, type SetupDraft } from './draft';
 import type { Owned } from './owned-projects';
 import { RadioOption } from './RadioOption';
@@ -27,7 +28,7 @@ function ProjectChoice({
       {projects.map((p) => (
         <label key={p.id} className="flex min-w-0 items-center gap-2" data-testid={`worker-setup-project-${p.id}`}>
           <RadioGroupItem value={p.membershipId} />
-          <span className="min-w-0 truncate">{p.name}</span>
+          <FadeLabel>{p.name}</FadeLabel>
           {repeated(p.name) && <code className="shrink-0 font-mono text-meta text-ink-secondary">{p.id}</code>}
         </label>
       ))}

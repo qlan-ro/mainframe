@@ -14,6 +14,7 @@
 import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { KIND_LABEL } from '@/lib/git-status-kind';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReviewFile } from './git-status-to-files';
 import type { WorkingChangeFile } from './use-working-changes';
 
@@ -124,7 +125,7 @@ export function ReviewFileTree({
                     tooltip={f.path}
                     className={`font-mono text-xs text-foreground ${isSelected ? 'font-semibold' : 'font-medium'} ${isViewed ? 'line-through' : ''}`}
                   />
-                  {dirPath && <span className="truncate text-xs text-muted-foreground">{dirPath}</span>}
+                  {dirPath && <FadeLabel className="text-xs text-muted-foreground">{dirPath}</FadeLabel>}
                 </span>
                 {f.additions !== undefined && f.deletions !== undefined && (
                   <StatMeter path={f.path} additions={f.additions} deletions={f.deletions} />

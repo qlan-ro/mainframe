@@ -153,7 +153,7 @@ export function ConditionRow({ condition, tokens, onChange, testId }: ConditionR
       <TokenChip descriptor={descriptor} testId={`${testId}-token`} />
       <TokenPicker tokens={tokens} onInsert={handleTokenPick} testId={`${testId}-token-picker`} />
       <Select value={condition.comparator} onValueChange={(next) => handleComparator(next as Comparator)}>
-        <SelectTrigger data-testid={`${testId}-comparator`} className="h-[28px] w-[116px] text-xs">
+        <SelectTrigger size="sm" data-testid={`${testId}-comparator`} className="data-[size=sm]:h-7 w-[116px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -178,7 +178,7 @@ export function ConditionRow({ condition, tokens, onChange, testId }: ConditionR
             value={typeof condition.value === 'string' ? condition.value : ''}
             onValueChange={(value) => onChange({ ...condition, value })}
           >
-            <SelectTrigger data-testid={`${testId}-value`} className="h-[28px] w-[130px] text-xs">
+            <SelectTrigger size="sm" data-testid={`${testId}-value`} className="data-[size=sm]:h-7 w-[130px]">
               <SelectValue placeholder="Choose" />
             </SelectTrigger>
             <SelectContent>
@@ -199,7 +199,7 @@ export function ConditionRow({ condition, tokens, onChange, testId }: ConditionR
             }
             onChange={(e) => onChange({ ...condition, value: e.target.value })}
             placeholder="value"
-            className="h-[28px] w-[130px] px-2.5 py-0 text-xs"
+            className="h-7 w-[130px] px-2.5"
           />
         ))}
     </div>

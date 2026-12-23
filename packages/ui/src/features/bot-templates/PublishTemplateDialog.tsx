@@ -20,6 +20,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAdapters } from '@/store/adapters';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { describeModel } from '../projects/settings/bot-rows';
 import { DELEGATION_LABELS } from './helpers';
 import { formatCloudError, isRevisionConflict } from '../cloud-team/cloud-errors';
@@ -221,11 +222,15 @@ function ReviewPreview({ payload }: { payload: CloudBotTemplatePayload }) {
         <p className="font-medium">Shared with project members</p>
         <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-2 gap-y-1">
           <dt className="text-muted-foreground">Name</dt>
-          <dd className="min-w-0 truncate font-medium">{payload.name}</dd>
+          <dd className="flex min-w-0 font-medium">
+            <FadeLabel>{payload.name}</FadeLabel>
+          </dd>
           <dt className="text-muted-foreground">Delegation</dt>
           <dd>{DELEGATION_LABELS[payload.delegation]}</dd>
           <dt className="text-muted-foreground">Provider</dt>
-          <dd className="min-w-0 truncate">{describeModel(adapters, payload.adapterId, payload.model)}</dd>
+          <dd className="flex min-w-0">
+            <FadeLabel>{describeModel(adapters, payload.adapterId, payload.model)}</FadeLabel>
+          </dd>
           <dt className="text-muted-foreground">Skills</dt>
           <dd className="flex flex-wrap gap-1">
             {payload.skills.length > 0 ? (

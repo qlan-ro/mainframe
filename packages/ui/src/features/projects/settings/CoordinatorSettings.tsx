@@ -148,7 +148,7 @@ function RunsOn({ origin, coordinator }: RowProps) {
         description="Your chat started there and stays there."
         testId="placement-coordinator-row"
       >
-        <span className="max-w-full truncate text-sm text-ink-secondary">{choiceLabel(choices, pinned.workerId)}</span>
+        <FadeLabel className="max-w-full text-sm text-ink-secondary">{choiceLabel(choices, pinned.workerId)}</FadeLabel>
       </SettingRow>
     );
   return (
