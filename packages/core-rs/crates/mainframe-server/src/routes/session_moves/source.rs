@@ -7,7 +7,6 @@ use axum::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use mainframe_db::session_moves::{self, SourceMove};
 use mainframe_git::{DestinationAdvert, prepare_continuation, recheck_source};
-use mainframe_types::chat::ChatStatus;
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -65,34 +64,6 @@ pub(super) async fn resolve(
     Ok(ok(link))
 }
 
-async fn check_source_links(ctx: &AppCtx, id: &str) -> Result<(), ApiError> {
-    let chat_id = id.to_owned();
-    if ctx
-        .core
-        .db
-        .call(move |db| mainframe_db::branch_sources::active(db.connection(), &chat_id))
-        .await?
-    {
-        return Err(conflict("Stop sharing before moving this session."));
-    }
-    if load(ctx, id).await?.is_some() {
-        return Err(conflict("This session already moved."));
-    }
-    let key = id.to_owned();
-    let bot = ctx
-        .core
-        .db
-        .call(move |db| {
-            Ok(db.project_bots.turn_instructions(&key)?.is_some()
-                || mainframe_db::shared_bots::turn_instructions(db.connection(), &key)?.is_some())
-        })
-        .await?;
-    if bot {
-        return Err(conflict("Bot conversations stay on their worker."));
-    }
-    Ok(())
-}
-
 async fn source(
     ctx: &AppCtx,
     id: &str,
@@ -100,29 +71,12 @@ async fn source(
 ) -> Result<(PathBuf, String), ApiError> {
     let manager = &ctx.chat.chat_manager;
     let chat = manager.get_chat(id).ok_or_else(ApiError::chat_not_found)?;
-    if chat.no_project
-        || chat.temporary
-        || chat.automation_run_id.is_some()
-        || chat.status == ChatStatus::Archived
-        || chat.parent_chat_id.flatten().is_some()
-        || chat.orchestration.created_by_chat_id.is_some()
-        || chat.orchestration.delegation.is_some()
-    {
-        return Err(conflict("Only a private coding session can move."));
-    }
-    if chat
-        .input_folders
-        .as_ref()
-        .is_some_and(|inputs| !inputs.is_empty())
-    {
-        return Err(conflict(
-            "Sessions with additional folders cannot move yet. Start a new session on the other worker instead.",
-        ));
+    if let Some(reason) = eligible::refusal(&ctx.core.db, &chat).await? {
+        return Err(conflict(reason));
     }
     if expected.is_some_and(|stamp| stamp != chat.updated_at) {
         return Err(conflict("The conversation changed. Review it again."));
     }
-    check_source_links(ctx, id).await?;
     let root = manager
         .get_effective_path(id)
         .ok_or_else(|| conflict("The session folder is unavailable."))?;

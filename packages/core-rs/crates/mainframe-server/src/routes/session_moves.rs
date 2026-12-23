@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 mod destination;
+pub(crate) mod eligible;
+mod requests;
 mod source;
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -23,18 +25,21 @@ struct Receipt {
 
 impl Receipt {
     fn check(&self) -> Result<(), ApiError> {
-        if !(21..=64).contains(&self.move_id.len())
-            || !self
-                .move_id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-            || self.fingerprint.len() != 64
-            || !self.fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
+        check_move_id(&self.move_id)?;
+        if self.fingerprint.len() != 64 || !self.fingerprint.bytes().all(|b| b.is_ascii_hexdigit())
         {
             return Err(invalid("Invalid move reference."));
         }
         Ok(())
     }
+}
+
+fn check_move_id(id: &str) -> Result<(), ApiError> {
+    let safe = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
+    if (21..=64).contains(&id.len()) && id.bytes().all(safe) {
+        return Ok(());
+    }
+    Err(invalid("Invalid move reference."))
 }
 
 fn invalid(text: &str) -> ApiError {
@@ -73,6 +78,15 @@ pub(crate) fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{chat}/move/export", post(source::export))
         .route("/api/chats/{chat}/move/commit", post(source::commit))
         .route("/api/chats/{chat}/move/resolve", post(source::resolve))
+        .route("/api/chats/{chat}/move/requests", get(requests::list))
+        .route(
+            "/api/chats/{chat}/move/requests/{request}/decline",
+            post(requests::decline),
+        )
+        .route(
+            "/api/chats/{chat}/move/requests/{request}/accept",
+            post(requests::accept),
+        )
         .route(
             "/api/projects/{project}/continuations/review",
             post(destination::review),
@@ -96,5 +110,7 @@ pub(crate) fn router() -> Router<Arc<AppCtx>> {
         .layer(axum::middleware::from_fn(crate::middleware::private))
 }
 
+#[cfg(test)]
+mod requests_tests;
 #[cfg(test)]
 mod tests;
