@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use mainframe_adapter_api::AdapterError;
 use mainframe_orchestration::errors::{ErrorCode, PortError};
 use mainframe_orchestration::ports::{
     LaunchRequest, LaunchWorkspace, OrchestrationPort, TaskStore,
@@ -88,6 +89,15 @@ fn code(err: PortError) -> Option<ErrorCode> {
         PortError::Public(err) => Some(err.code),
         PortError::Internal(_) => None,
     }
+}
+
+#[test]
+fn only_a_text_written_for_people_tells_why_a_prompt_was_not_sent() {
+    let not_sent = |error: AdapterError| super::chat_port::not_sent(error.into());
+    let ours = not_sent(AdapterError::Unavailable("Do this first."));
+    assert!(matches!(ours, PortError::Public(err) if err.message == "Do this first."));
+    let raw = not_sent(AdapterError::Message("KEY=secret".into()));
+    assert!(matches!(raw, PortError::Internal(_)));
 }
 
 /// A chat `title` delegated by `parent`, with its running task row.

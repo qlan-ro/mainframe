@@ -179,7 +179,11 @@ impl OrchestrationPort for FakePort {
             let mut state = self.lock();
             if state.send_fails.contains(chat_id) {
                 state.failed_sends += 1;
-                return Err(PortError::Internal("spawn failed".into()));
+                let internal = || PortError::Internal("spawn failed".into());
+                return Err(state
+                    .send_refusal
+                    .clone()
+                    .map_or_else(internal, PortError::Public));
             }
             state.sent.push((chat_id.into(), text.into()));
             let (working, effort) = (state.send_marks_working, state.send_runs_at);

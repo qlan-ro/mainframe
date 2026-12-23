@@ -53,6 +53,7 @@ mod image_generation_render;
 mod item_outcome;
 pub mod item_types;
 pub mod jsonrpc;
+mod only_these_tools;
 mod orchestration_args;
 mod parent_id_sink;
 mod plan_mode_handler;

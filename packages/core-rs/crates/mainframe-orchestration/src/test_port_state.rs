@@ -46,6 +46,8 @@ pub struct FakeState {
     pub send_runs_at: Option<Option<EffortLevel>>,
     /// `send` fails for these chats (their CLI does not start).
     pub send_fails: HashSet<String>,
+    /// The reason a failed `send` gives; without one it is an internal error.
+    pub send_refusal: Option<ToolError>,
     /// Every failed `send`.
     pub failed_sends: usize,
     /// Every retired chat, and whether its worktree went with it.

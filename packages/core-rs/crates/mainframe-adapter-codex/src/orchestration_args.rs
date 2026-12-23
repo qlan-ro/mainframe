@@ -11,24 +11,15 @@ use mainframe_types::orchestration::{
 };
 use serde_json::{Value, json};
 
-/// Takes away Codex's own tools as far as it can be told to. It keeps
-/// `apply_patch`, which the read-only sandbox stops, and the person's own MCP
-/// servers, which no override removes.
-const NO_OTHER_TOOLS: [&str; 7] = [
-    "features.shell_tool=false",
-    "features.multi_agent=false",
-    "features.apps=false",
-    "features.plugins=false",
-    "features.image_generation=false",
-    "features.view_image=false",
-    "web_search=\"disabled\"",
-];
+use crate::only_these_tools;
 
 /// Appends the `-c` overrides (each its own argv element, no shell) and puts
 /// the token in the child's environment; clears an inherited token otherwise.
+/// `other_servers` are the ones a session with only these tools must not have.
 pub(crate) fn apply_orchestration(
     cmd: &mut tokio::process::Command,
     launch: Option<&OrchestrationMcpLaunch>,
+    other_servers: &[String],
 ) {
     let Some(launch) = launch else {
         cmd.env_remove(MCP_TOKEN_ENV);
@@ -39,24 +30,24 @@ pub(crate) fn apply_orchestration(
     let timeout_sec = MCP_CLIENT_TIMEOUT_MS / 1000;
     let url = toml_string(&launch.url);
     let env = toml_string(MCP_TOKEN_ENV);
-    for entry in [
+    let mut entries = Vec::from_iter(only_these_tools::without_servers(other_servers));
+    entries.extend([
         format!("mcp_servers.{MCP_SERVER_NAME}.url={url}"),
         format!("mcp_servers.{MCP_SERVER_NAME}.bearer_token_env_var={env}"),
         format!("mcp_servers.{MCP_SERVER_NAME}.tool_timeout_sec={timeout_sec}"),
-    ] {
-        cmd.arg("-c").arg(entry);
-    }
+    ]);
     if launch.only_these_tools {
-        for entry in NO_OTHER_TOOLS {
-            cmd.arg("-c").arg(entry);
-        }
+        entries.extend(only_these_tools::without_other_tools());
+    }
+    for entry in entries {
+        cmd.arg("-c").arg(entry);
     }
     cmd.env(MCP_TOKEN_ENV, launch.token.expose());
 }
 
 /// `-c` values are parsed as TOML; a JSON string literal is a valid TOML
-/// basic string for the URL and env-var name we pass.
-fn toml_string(value: &str) -> String {
+/// basic string for the URL, env-var name and server names we pass.
+pub(crate) fn toml_string(value: &str) -> String {
     Value::String(value.to_string()).to_string()
 }
 

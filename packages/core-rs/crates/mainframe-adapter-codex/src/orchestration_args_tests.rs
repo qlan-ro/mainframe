@@ -13,7 +13,7 @@ fn argv(cmd: &tokio::process::Command) -> Vec<String> {
 fn launch_adds_three_config_overrides_and_the_env_token() {
     let mut cmd = tokio::process::Command::new("codex");
     cmd.arg("app-server");
-    apply_orchestration(&mut cmd, None);
+    apply_orchestration(&mut cmd, None, &[]);
     assert_eq!(argv(&cmd), ["app-server"]);
     let launch = OrchestrationMcpLaunch {
         url: "http://127.0.0.1:31415/mcp".into(),
@@ -21,7 +21,7 @@ fn launch_adds_three_config_overrides_and_the_env_token() {
         system_prompt: String::new(),
         only_these_tools: false,
     };
-    apply_orchestration(&mut cmd, Some(&launch));
+    apply_orchestration(&mut cmd, Some(&launch), &[]);
     assert_eq!(
         argv(&cmd),
         [
@@ -42,19 +42,4 @@ fn launch_adds_three_config_overrides_and_the_env_token() {
         .and_then(|(_, v)| v)
         .map(|v| v.to_string_lossy().into_owned());
     assert_eq!(token.as_deref(), Some("raw-token"));
-}
-
-#[test]
-fn a_session_for_one_purpose_gets_no_shell_and_no_agents_of_its_own() {
-    let mut cmd = tokio::process::Command::new("codex");
-    let launch = OrchestrationMcpLaunch {
-        url: String::new(),
-        token: SecretToken::new("raw-token".into()),
-        system_prompt: String::new(),
-        only_these_tools: true,
-    };
-    apply_orchestration(&mut cmd, Some(&launch));
-    for off in ["features.shell_tool=false", "features.multi_agent=false"] {
-        assert!(argv(&cmd).iter().any(|arg| arg == off), "{off}");
-    }
 }
