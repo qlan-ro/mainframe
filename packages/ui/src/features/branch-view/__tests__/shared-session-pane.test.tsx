@@ -9,7 +9,7 @@ import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
 import { makeFrame, makeShare } from '../../shared-sessions/__tests__/fixtures';
 import { followShare, stopFollowing, useFollowedShare } from '../navigation';
 import { SharedSessionPane } from '../SharedSessionPane';
-import { fakeDaemon, RELAY_PORT } from './fake-daemon';
+import { CODE, fakeDaemon, RELAY_PORT } from './fake-daemon';
 
 const world = vi.hoisted(() => ({
   account: null as unknown,
@@ -107,16 +107,32 @@ it('stays to say that access was removed when the project disappears', async () 
   expect(screen.queryByText('Launch copy')).toBeNull();
 });
 
-it('opens the encrypted stream with this device’s own grant, and stops for good when the key changed', async () => {
-  daemon.refuse(409);
+it('opens a session from an unknown device only after the viewer compares the code and trusts it', async () => {
+  const user = userEvent.setup();
+  daemon.refuse('unverified');
   followShare({ localId: 'local-p', share: makeShare() });
   render(<App />);
-  expect(await screen.findByTestId('shared-session-key-changed')).toBeVisible();
+  await user.click(await screen.findByTestId('shared-session-check-device'));
+  expect(screen.getByRole('alertdialog', { name: 'Trust James’s device?' })).toBeVisible();
+  expect(screen.getAllByRole('listitem').map((group) => group.textContent)).toEqual(CODE.split(' '));
+  await user.click(screen.getByTestId('device-trust-cancel'));
+  expect(daemon.trusted).toEqual([]);
   expect(daemon.opened).toEqual([]);
 
-  daemon.refuse(undefined);
-  act(() => stopFollowing());
-  act(() => followShare({ localId: 'local-p', share: makeShare() }));
+  await user.click(screen.getByTestId('shared-session-check-device'));
+  await user.click(screen.getByTestId('device-trust-confirm'));
   await connect();
+  expect(daemon.trusted).toEqual([daemon.grant.binding.owner]);
   expect(daemon.opened).toEqual([daemon.grant]);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+it('shows the code to read out while the owner has not trusted this device', async () => {
+  daemon.refuse('waiting-for-owner');
+  followShare({ localId: 'local-p', share: makeShare() });
+  render(<App />);
+  const notice = await screen.findByTestId('shared-session-waiting-for-owner');
+  expect(notice).toHaveTextContent('Waiting for James to trust your device');
+  expect(screen.getByTestId('device-code')).toBeVisible();
+  expect(screen.queryByTestId('shared-session-check-device')).toBeNull();
 });

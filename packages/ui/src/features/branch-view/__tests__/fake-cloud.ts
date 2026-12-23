@@ -1,4 +1,5 @@
 import type { CloudRequest, CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { UnverifiedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import { makeFrame, makeShare, MEMBERS } from '../../shared-sessions/__tests__/fixtures';
 
@@ -13,7 +14,13 @@ const gone = refused(404, 'share_not_found', 'This share is unavailable.');
 export function fakeCloud(existing: Stored[] = []) {
   const shares: Stored[] = [...existing];
   const requests: CloudRequest[] = [];
-  const worker = { published: [] as string[], stopped: [] as string[], refusals: [] as number[], reading: 0 };
+  const worker = {
+    published: [] as string[],
+    stopped: [] as string[],
+    waiting: [] as UnverifiedPeer[],
+    refusals: [] as number[],
+    reading: 0,
+  };
   let down = false;
 
   function create({ requestId, ...input }: Stored) {
@@ -46,6 +53,12 @@ export function fakeCloud(existing: Stored[] = []) {
   };
 
   async function fetchWorker(url: string, init?: RequestInit) {
+    if (url.endsWith('/api/relay/unverified')) return Response.json({ success: true, data: worker.waiting });
+    if (url.endsWith('/api/relay/trust')) {
+      const { publicKey } = JSON.parse(String(init?.body)) as UnverifiedPeer;
+      worker.waiting = worker.waiting.filter((peer) => peer.publicKey !== publicKey);
+      return Response.json({ success: true, data: null });
+    }
     const view = /\/shared-views\/([^/]+)$/.exec(url)?.[1];
     if (view && init?.method === 'DELETE') {
       worker.stopped.push(view);

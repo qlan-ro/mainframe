@@ -1,14 +1,15 @@
 import { viewGrant } from '@qlan-ro/mainframe-client-core/api/cloud-relay';
+import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { CloudShareDetail } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import type { Account } from '../cloud/account';
-import { KeyChanged, localRelay, relayDevice } from '../cloud/relay-device';
+import { localRelay, relayDevice, RelayRefused } from '../cloud/relay-device';
 import { decoder, type Frame } from './frames';
 
 export function follow(
   account: Account,
   share: CloudShareDetail,
   receive: (frame: Frame) => void,
-  failed: (error?: unknown) => void,
+  failed: (refusal: RelayRefusal | null) => void,
 ) {
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, account.signal]);
@@ -39,7 +40,7 @@ export function follow(
   function finish(error?: unknown) {
     clearTimeout(timer);
     controller.abort();
-    if (!detached) failed(error instanceof KeyChanged ? error : undefined);
+    if (!detached) failed(error instanceof RelayRefused ? error.refusal : null);
   }
   void connect().then(() => finish(), finish);
   return () => {

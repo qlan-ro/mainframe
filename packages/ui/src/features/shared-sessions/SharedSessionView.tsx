@@ -7,7 +7,7 @@ import { Hint } from '@/components/ui/hint';
 import { Spinner } from '@/components/ui/spinner';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { TRANSCRIPT_WIDTH_VAR } from '../chat/thread/TranscriptWidthHandle';
-import { FollowNotice } from './FollowNotice';
+import { DeviceNotice, FollowNotice } from './FollowNotice';
 import { SharedTranscript } from './SharedTranscript';
 import type { FollowPort, SharedFrame } from './types';
 import { useFollowSession } from './use-follow-session';
@@ -30,8 +30,8 @@ function forkHint({ canFork, forking, writing }: Follow) {
 }
 
 function Header({ follow, owner }: { follow: Follow; owner?: string }) {
-  const { frame, status } = follow;
-  const over = status === 'ended' || status === 'removed';
+  const { frame, absence } = follow;
+  const over = absence === 'ended' || absence === 'removed';
   return (
     <header className="@container flex min-h-12 shrink-0 items-center gap-3 border-b border-(--pane-line) px-4 py-2">
       <EyeIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -128,7 +128,7 @@ function Conversation({ frame, follow, owner }: { frame: SharedFrame; follow: Fo
 
 export function SharedSessionView({ port, share, owner, onOpenFork }: SharedSessionViewProps) {
   const follow = useFollowSession(port, share);
-  const { frame, status, forkError } = follow;
+  const { frame, absence, forkError } = follow;
   return (
     <section
       aria-label="Shared session"
@@ -142,10 +142,10 @@ export function SharedSessionView({ port, share, owner, onOpenFork }: SharedSess
           <AlertDescription>{forkError}</AlertDescription>
         </Alert>
       )}
-      {frame ? (
-        <Conversation frame={frame} follow={follow} owner={owner} />
-      ) : (
-        status !== 'live' && <FollowNotice status={status} owner={owner} />
+      {frame && <Conversation frame={frame} follow={follow} owner={owner} />}
+      {typeof absence === 'string' && <FollowNotice status={absence} owner={owner} />}
+      {absence && typeof absence === 'object' && (
+        <DeviceNotice key={absence.code} refusal={absence} owner={owner} onTrust={follow.trust} />
       )}
     </section>
   );

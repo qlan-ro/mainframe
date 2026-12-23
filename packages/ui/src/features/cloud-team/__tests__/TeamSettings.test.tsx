@@ -3,6 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudError, type CloudMember, type CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { makeWaiting } from '../../shared-sessions/__tests__/fixtures';
 import { TeamSettings } from '../index';
 import {
   createMockCloudApi,
@@ -185,4 +186,28 @@ describe('the roster', () => {
     view.rerender(<TeamSettings {...props} project={{ ...ownerProject }} />);
     await waitFor(() => expect(screen.queryByTestId('cloud-team-member-mem-olivia')).toBeNull());
   });
+});
+
+it('shows a member’s new device on their own row, and keeps the question open when trusting fails', async () => {
+  const peer = makeWaiting({ userId: oliviaMember.id });
+  const trust = vi.fn(async () => Promise.reject(new Error('offline')));
+  const { user } = setup({ devices: { waiting: [peer], trust } });
+  const row = await screen.findByTestId('device-waiting-mem-olivia');
+  expect(row).toHaveTextContent('Olivia’s new device can’t open your shared session until you trust it.');
+  expect(screen.getAllByTestId(/^device-waiting-/)).toHaveLength(1);
+  await user.click(screen.getByTestId('device-check-mem-olivia'));
+  await user.click(screen.getByTestId('device-trust-confirm'));
+  expect(await screen.findByTestId('device-trust-error')).toBeVisible();
+  expect(trust).toHaveBeenCalledWith(peer);
+  await user.click(screen.getByTestId('device-trust-cancel'));
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
+it('only shows the code when the other person is the one who has to compare it', async () => {
+  const peer = makeWaiting({ userId: oliviaMember.id, trusted: true });
+  const { user } = setup({ devices: { waiting: [peer], trust: vi.fn() } });
+  expect(await screen.findByTestId('device-waiting-mem-olivia')).toHaveTextContent('Olivia has to compare a code');
+  await user.click(screen.getByTestId('device-check-mem-olivia'));
+  expect(screen.getByTestId('device-code')).toHaveTextContent('10000');
+  expect(screen.queryByRole('button', { name: 'Trust this device' })).toBeNull();
 });

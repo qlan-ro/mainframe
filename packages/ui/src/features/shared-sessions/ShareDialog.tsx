@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { MemberDevices, type DeviceTrust } from '../device-trust';
 import { AudienceSection } from './ShareAudience';
 import { accessSentence } from './types';
 import { useShareForm, type ShareBusy, type ShareFormInput } from './use-share-form';
@@ -22,6 +23,8 @@ export interface ShareDialogProps extends ShareFormInput {
   projectName: string;
   membershipId: string;
   members: readonly CloudMember[];
+  /** Readers' devices that this worker doesn't trust yet. */
+  devices: DeviceTrust;
   /** Whether who has access is known yet. Nothing can be chosen before it is. */
   status: 'loading' | 'ready' | 'failed';
   loadError?: string;
@@ -58,6 +61,8 @@ function ShareForm({ busy, setBusy, ...props }: FormProps) {
           {accessSentence(current, props.members, props.projectName)}
         </DialogDescription>
         {!current && <VisibilityNotice />}
+        {current &&
+          others.map((member) => <MemberDevices key={member.membershipId} member={member} devices={props.devices} />)}
         <AudienceSection
           mode={form.mode}
           members={others}

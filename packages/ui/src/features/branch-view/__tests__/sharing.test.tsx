@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCloudAccount, type Account } from '../../cloud/account';
 import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
-import { JAMES, makeShare, OLIVIA, SAM } from '../../shared-sessions/__tests__/fixtures';
+import { JAMES, makeShare, makeWaiting, OLIVIA, SAM } from '../../shared-sessions/__tests__/fixtures';
 import { BranchList } from '../BranchList';
 import { closeShareDialog, stopFollowing, useFollowedShare } from '../navigation';
 import { BranchHost } from '../ShareBranch';
@@ -181,4 +181,28 @@ it('counts sharing as stopped when the worker told Cloud first', async () => {
   await user.click(screen.getByTestId('share-stop'));
   await closed();
   expect(cloud.worker.stopped).toEqual([cloud.shares[0]!.sourceId]);
+});
+
+it('names each reader’s new device in the Share dialog, and lets it in once the owner trusts it', async () => {
+  const cloud = fakeCloud([makeShare({ id: 'mine', audience: 'project' })]);
+  const other = { userId: SAM.id, membershipId: SAM.membershipId };
+  cloud.worker.waiting = [
+    makeWaiting(),
+    makeWaiting({ ...other, publicKey: 'another-session', sourceId: 'branch_other' }),
+    makeWaiting({ ...other, publicKey: 'followed-by-me', role: 'owner' }),
+  ];
+  const user = open(cloud);
+  await user.click(await screen.findByRole('button', { name: /Your session/ }));
+  expect(await screen.findByTestId(`device-waiting-${OLIVIA.membershipId}`)).toHaveTextContent(
+    'Olivia’s new device can’t open your shared session until you trust it.',
+  );
+  expect(screen.queryByTestId(`device-waiting-${SAM.membershipId}`)).toBeNull();
+
+  await user.click(screen.getByTestId(`device-check-${OLIVIA.membershipId}`));
+  expect(screen.getByRole('alertdialog', { name: 'Trust Olivia’s device?' })).toHaveTextContent('10000');
+  expect(cloud.worker.waiting).toHaveLength(3);
+  await user.click(screen.getByTestId('device-trust-confirm'));
+  await waitFor(() => expect(screen.queryByTestId(`device-waiting-${OLIVIA.membershipId}`)).toBeNull());
+  expect(cloud.worker.waiting).toHaveLength(2);
+  expect(screen.getByTestId('share-dialog')).toBeVisible();
 });

@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createCloudApi, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { KeyChanged } from '../../cloud/relay-device';
+import { RelayRefused } from '../../cloud/relay-device';
 import { JoinProjectDialog } from '../index';
 import { cloudLink, invitationUrl, memberProject, pendingLink } from './fixtures';
 
@@ -13,7 +13,12 @@ const ok = (data: unknown): Answer => ({ status: 200, body: { data } });
 const refused = (status: number, code: string): Answer => ({ status, body: { code, error: 'Server text.' } });
 
 function setup(answers: { preview?: Answer; accept?: Answer }) {
-  const device = { identity: vi.fn(), verify: vi.fn(async () => undefined) };
+  const device = {
+    identity: vi.fn(),
+    invite: vi.fn(),
+    accept: vi.fn(async () => ({ publicKey: 'my-key', proof: 'my-proof' })),
+    forget: vi.fn(),
+  };
   const transport = vi.fn<CloudTransport>(async ({ path }) =>
     path.endsWith('/preview') ? (answers.preview ?? ok(pendingLink)) : (answers.accept ?? ok(memberProject)),
   );
@@ -39,7 +44,11 @@ it('names the inviter and the project before anything is accepted, and tells Clo
   expect(transport.mock.calls.map(([request]) => request)).toEqual([
     { method: 'POST', path: '/v1/invitations/preview', body: { link: cloudLink } },
     { method: 'POST', path: '/v1/invitations/preview', body: { link: cloudLink } },
-    { method: 'POST', path: '/v1/invitations/accept', body: { link: cloudLink } },
+    {
+      method: 'POST',
+      path: '/v1/invitations/accept',
+      body: { link: cloudLink, publicKey: 'my-key', proof: 'my-proof' },
+    },
   ]);
 });
 
@@ -74,7 +83,7 @@ it.each([
 
 it('joins nothing when the inviter’s computer is not the one the link names', async () => {
   const { transport, device, onJoined, close, user } = setup({});
-  device.verify.mockRejectedValue(new KeyChanged());
+  device.accept.mockRejectedValue(new RelayRefused(null));
   await paste(user);
   await screen.findByText('James invites you to Northwind.');
   await user.click(screen.getByTestId('cloud-team-join-submit'));

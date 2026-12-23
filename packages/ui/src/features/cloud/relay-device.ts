@@ -1,9 +1,14 @@
-import { createRelayDevice } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
+import {
+  createRelayDevice,
+  relayRefusal,
+  type RelayRefusal,
+} from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { getHost } from '@/lib/host';
 
-export class KeyChanged extends Error {
-  constructor() {
-    super('The device key changed. Verify the new key with your teammate before sharing again.');
+/** The local worker won't trust the other device. `refusal` says what has to happen first, for a shared session. */
+export class RelayRefused extends Error {
+  constructor(readonly refusal: RelayRefusal | null) {
+    super('This device isn’t trusted.');
   }
 }
 
@@ -18,7 +23,7 @@ export async function localRelay(path: string, input?: unknown, signal?: AbortSi
     credentials: 'omit',
     ...(input === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input) }),
   });
-  if (response.status === 409) throw new KeyChanged();
+  if (response.status === 409) throw new RelayRefused(relayRefusal(await response.json().catch(() => null)));
   if (!response.ok) throw new Error('Could not connect to the local worker.');
   return response;
 }

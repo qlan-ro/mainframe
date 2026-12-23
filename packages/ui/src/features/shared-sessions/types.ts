@@ -1,4 +1,6 @@
 import { CloudError, type CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { Peer } from '@qlan-ro/mainframe-client-core/api/cloud-relay';
+import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { CloudShare, CloudShareAudience } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 
 export interface SharedRow {
@@ -17,16 +19,23 @@ export interface SharedFrame {
 /**
  * Where a viewer stands without a conversation to show. `offline`: the sharer's worker doesn't answer.
  * `disconnected`: Cloud doesn't, so access can't be checked. `ended`: no longer shared with this person.
- * `removed`: this person lost the project. `key-changed`: the sharer's device can't be trusted any more.
+ * `removed`: this person lost the project.
  */
-export type FollowStatus = 'connecting' | 'offline' | 'disconnected' | 'ended' | 'removed' | 'key-changed';
+export type FollowStatus = 'connecting' | 'offline' | 'disconnected' | 'ended' | 'removed';
 
-export type SharedStreamEvent = SharedFrame | FollowStatus;
+/** A refusal means one of the two people doesn't trust the other's device yet. */
+export type SharedStreamEvent = SharedFrame | FollowStatus | RelayRefusal;
+
+export function isFrame(event: SharedStreamEvent): event is SharedFrame {
+  return typeof event === 'object' && 'rows' in event;
+}
 
 /** Following a teammate's session. */
 export interface FollowPort {
   subscribe: (share: CloudShare, receive: (event: SharedStreamEvent) => void) => () => void;
   fork: (share: CloudShare, revision: string) => Promise<void>;
+  /** Trusts the sharer's device. Subscribe again to open the session with it. */
+  trust: (peer: Peer) => Promise<void>;
 }
 
 /** Managing the share of one's own session. */

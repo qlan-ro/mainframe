@@ -1,4 +1,5 @@
 import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { RelayRefusal } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import type { CloudShareDetail } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
 import { JAMES, makeDetail, MEMBERS } from '../../shared-sessions/__tests__/fixtures';
 import type { Frame } from '../frames';
@@ -6,7 +7,8 @@ import type { Frame } from '../frames';
 export const RELAY_PORT = 38001;
 const RELAY = `http://127.0.0.1:${RELAY_PORT}/api/relay/`;
 const KEY = 'viewer-key';
-const json = (data: unknown, status = 200) => Response.json({ success: status === 200, data }, { status });
+export const CODE = Array.from({ length: 12 }, (_, i) => String(10000 + i * 1111)).join(' ');
+const json = (data: unknown) => Response.json({ success: true, data });
 
 /** The grant Cloud gives a viewer: an encrypted connection that only the two named devices can open. */
 export function relayGrant(share: CloudShareDetail) {
@@ -23,19 +25,23 @@ export function fakeDaemon(share = makeDetail()) {
   const grant = relayGrant(share);
   const opened: unknown[] = [];
   let stream: ReadableStreamDefaultController<Uint8Array> | undefined;
-  let refusal: number | undefined;
+  let refusal: RelayRefusal['reason'] | undefined;
+  const trusted: unknown[] = [];
 
   function view(init: RequestInit | undefined) {
-    if (refusal) return json(null, refusal);
+    if (refusal) return Response.json({ success: false, error: 'Refused.', ...refusalOf(refusal) }, { status: 409 });
     opened.push(JSON.parse(String(init?.body)));
     const body = new ReadableStream<Uint8Array>({ start: (controller) => void (stream = controller) });
     return new Response(body);
   }
 
+  const refusalOf = (reason: RelayRefusal['reason']) => ({ reason, code: CODE, peer: grant.binding.owner });
+
   return {
     opened,
     grant,
-    refuse: (status: number | undefined) => (refusal = status),
+    trusted,
+    refuse: (reason: RelayRefusal['reason'] | undefined) => (refusal = reason),
     connected: () => stream !== undefined,
     send: (frame: Frame) => stream!.enqueue(new TextEncoder().encode(JSON.stringify(frame) + '\n')),
     drop() {
@@ -44,7 +50,12 @@ export function fakeDaemon(share = makeDetail()) {
     },
     /** Answers the relay routes; undefined leaves the request to the caller. */
     fetch(url: string, init?: RequestInit) {
-      if (url === RELAY + 'device') return json({ publicKey: KEY, fingerprint: 'f' });
+      if (url === RELAY + 'device') return json({ publicKey: KEY });
+      if (url === RELAY + 'trust') {
+        trusted.push(JSON.parse(String(init?.body)));
+        refusal = undefined;
+        return json(null);
+      }
       return url === RELAY + 'view' ? view(init) : undefined;
     },
     transport: (async ({ path }) => {

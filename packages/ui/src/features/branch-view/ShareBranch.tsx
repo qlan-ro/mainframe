@@ -5,6 +5,7 @@ import { mfToast } from '@/lib/toast';
 import { useChatTitle } from '../chat/orchestration/use-session-items';
 import { useCloudAccount } from '../cloud/account';
 import { useSharedWork } from '../cloud/workspace';
+import { useWaitingDevices } from '../device-trust';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { ShareDialog, type ShareOutcome } from '../shared-sessions';
 import { closeShareDialog, useShareRequest, type ShareRequest } from './navigation';
@@ -35,6 +36,7 @@ function RequestedShare({ request }: { request: ShareRequest }) {
   const controls = useMemo(() => shareControls(scope, port), [scope, port]);
   const title = useChatTitle(chatId ?? '');
   const share = chatId === undefined ? request.share : shareOfChat(shares, scope, chatId);
+  const devices = useWaitingDevices(port, scope.project, share?.sourceId);
   return (
     <ShareDialog
       controls={controls}
@@ -44,6 +46,7 @@ function RequestedShare({ request }: { request: ShareRequest }) {
       projectName={scope.projectName}
       membershipId={scope.member}
       members={members}
+      devices={devices}
       status={status}
       loadError={error}
       onRetry={() => void refreshShares(scope).catch(() => undefined)}
