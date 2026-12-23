@@ -189,7 +189,7 @@ export function AutomationEditor() {
   return (
     <div data-testid="automations-editor" className="flex h-full min-h-0 flex-col">
       <EditorHeader
-        title={isNew ? 'New automation' : draft.name || 'Automation'}
+        title={isNew ? 'New automation' : 'Edit automation'}
         saveLabel={isNew ? 'Create' : 'Save'}
         canSave={!saving && !issues.some((issue) => issue.level === 'error')}
         onCancel={cancelEditor}
