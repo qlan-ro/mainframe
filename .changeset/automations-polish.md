@@ -1,0 +1,5 @@
+---
+"@qlan-ro/mainframe-ui": patch
+---
+
+Automation runs now show the steps inside repeat, loop, retry, parallel and if blocks, numbered from 1 and marked with their status. You can also answer an Ask me form that waits inside a block.

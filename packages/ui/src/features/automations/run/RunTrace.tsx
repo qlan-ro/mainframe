@@ -1,14 +1,6 @@
 /**
- * RunTrace — a run's step timeline: fetched on demand via
- * `gateway.getRunTimeline` and kept as local state, refetched on every
- * `runRevisions` bump (ts153 wf2-runtime.jsx `WfRunView`'s body, ported off
- * the old full-page `RunView` now that `details/RunsColumn` replaced its
- * header/back-button shell, 2026-10 redesign). Self-sufficient like
- * `AutomationEditor`: resolves `run`/`automation`/`interactions`/`catalog`/
- * `gateway` off the `runId` prop rather than taking them.
- *
- * Only TOP-LEVEL entries (no `#` in `stepRef`) map to a row here — Repeat
- * fan-out entries are nested by `RunStepRow`/`RunRepeatGroup` themselves.
+ * RunTrace — a run's step timeline, fetched on demand and again on every
+ * `runRevisions` bump. Resolves everything off `runId` through the store.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Play, Square, Zap } from 'lucide-react';
@@ -17,19 +9,16 @@ import { openSessionById } from '@/lib/session-nav';
 import type { AutomationRunSummary, AutomationTimelineEntry } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, selectRunById, useAutomationsStore } from '../data/use-automations-store';
-import { RunStepRow } from './RunStepRow';
+import { RunNodes } from './RunNodes';
+import { buildRunTree } from './run-timeline';
 
 function errorMessage(err: unknown): string | undefined {
   return err instanceof Error ? err.message : undefined;
 }
 
-function isTopLevel(entry: AutomationTimelineEntry): boolean {
-  return !entry.stepRef.includes('#');
-}
-
 export interface RunTraceProps {
   runId: string;
-  /** Starts every top-level step expanded — see `RunStepRow`'s `defaultOpen`. */
+  /** Starts every top-level step expanded — see `RunNodes`'s `defaultOpen`. */
   forceOpenDefault?: boolean;
 }
 
@@ -103,7 +92,10 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
   }
 
   const cancellable = run.status === 'running' || run.status === 'waiting';
-  const topLevel = timeline.filter(isTopLevel);
+  const nodes = buildRunTree(automation?.definition.steps ?? [], timeline, run.status);
+  // Some failures happen between steps (a repeat whose value is not a list, a
+  // loop that used up its passes), so no step's record carries the reason.
+  const unrecordedError = timeline.some((entry) => entry.error === run.error) ? null : run.error;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -136,30 +128,28 @@ export function RunTrace({ runId, forceOpenDefault = false }: RunTraceProps) {
         data-testid="automations-run-timeline"
         className="min-h-0 flex-1 overflow-y-auto px-[16px] pt-[14px] pb-[22px]"
       >
-        {topLevel.length === 0 ? (
+        {nodes.length === 0 && !unrecordedError && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Zap size={14} aria-hidden />
             No steps have run yet.
           </div>
-        ) : (
-          topLevel.map((entry, i) => (
-            <RunStepRow
-              // Keyed by runId too, not just stepRef: switching the column's
-              // selected run must remount every row fresh so its default-open
-              // state (`forceOpenDefault`) is recomputed rather than carried
-              // over from whichever run happened to render that stepRef first.
-              key={`${runId}-${entry.stepRef}`}
-              entry={entry}
-              timeline={timeline}
-              steps={automation?.definition.steps ?? []}
-              catalog={catalog}
-              interactions={interactions}
-              onOpenChat={openSessionById}
-              onInteractionSubmitted={() => void refetchTimeline()}
-              isLast={i === topLevel.length - 1}
-              defaultOpen={forceOpenDefault || undefined}
-            />
-          ))
+        )}
+        <RunNodes
+          // Another run starts with fresh rows, so each row's open state is decided again.
+          key={runId}
+          nodes={nodes}
+          defaultOpen={forceOpenDefault || undefined}
+          context={{
+            catalog,
+            interactions,
+            onOpenChat: openSessionById,
+            onInteractionSubmitted: () => void refetchTimeline(),
+          }}
+        />
+        {unrecordedError && (
+          <p data-testid="automations-run-error" className="mt-3 text-xs leading-relaxed wrap-anywhere text-fail">
+            {unrecordedError}
+          </p>
         )}
       </div>
     </div>

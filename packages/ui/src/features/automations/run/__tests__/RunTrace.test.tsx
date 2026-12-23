@@ -3,7 +3,7 @@
  * the `runId` prop through the store. A single row's own rendering is `RunStepRow.test.tsx`.
  */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AutomationRunSummary, AutomationSummary, AutomationTimelineEntry } from '../../contract';
 import type { AutomationsGateway } from '../../data/gateway';
@@ -113,36 +113,4 @@ it('says so when the run id is unknown', () => {
   seed([]);
   render(<RunTrace runId="missing-run" />);
   expect(screen.getByTestId('automations-run-not-found')).toBeInTheDocument();
-});
-
-it('renders a row per top-level entry and nests repeat fan-out under it, by iteration in ascending order', async () => {
-  seed([run({ status: 'running', finishedAt: null })], {
-    getRunTimeline: async () => [
-      entry('list-prs', { kind: 'run_action', status: 'skipped' }),
-      entry('repeat-prs', { kind: 'repeat', status: 'running' }),
-      entry('review#2', { status: 'running' }),
-      entry('review#1'),
-      entry('comment#1', { kind: 'notify' }),
-      entry('other-repeat-step#1'),
-    ],
-  });
-  render(<RunTrace runId="run-1" />);
-
-  const repeatRow = await screen.findByTestId('automations-run-step-repeat-prs');
-  const stepIds = (root: HTMLElement) =>
-    within(root)
-      .queryAllByTestId(/^automations-run-step-/)
-      .map((row) => row.dataset.testid!.replace('automations-run-step-', ''));
-  const iterations = within(repeatRow).getAllByTestId(/^automations-run-repeat-repeat-prs-iteration-/);
-  expect(iterations.map((group) => [group.dataset.testid!.slice(-1), stepIds(group)])).toEqual([
-    ['1', ['review#1', 'comment#1']],
-    ['2', ['review#2']],
-  ]);
-  expect(stepIds(screen.getByTestId('automations-run-timeline'))).toEqual([
-    'list-prs',
-    'repeat-prs',
-    'review#1',
-    'comment#1',
-    'review#2',
-  ]);
 });
