@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { MicIcon, MicOffIcon, VolumeXIcon, XIcon } from 'lucide-react';
 import type { VoicePhase, VoiceSnapshot } from '@qlan-ro/mainframe-client-core/voice/voice-engine';
 import { Button } from '@/components/ui/button';
@@ -25,34 +26,48 @@ export function MuteButton({ snapshot, testId }: { snapshot: VoiceSnapshot; test
   );
 }
 
-/** One press to talk, one to send. */
+/** One press to talk, one to send. The same button stays in every phase, so the keyboard keeps its place. */
 function TalkButton({ phase }: { phase: VoicePhase }) {
-  if (phase === 'listening') {
-    return (
-      <>
+  const talk = useRef<HTMLButtonElement>(null);
+  const recording = phase === 'listening';
+  const can = recording || phase === 'ready' || phase === 'speaking' || phase === 'working';
+  return (
+    <>
+      {recording && (
         <Hint label="Discard the recording">
           <Button
             size="icon-xs"
             variant="ghost"
             data-testid="voice-discard"
             aria-label="Discard the recording"
-            onClick={() => void voiceEngine.cancelRecording()}
+            onClick={() => {
+              talk.current?.focus();
+              void voiceEngine.cancelRecording();
+            }}
           >
             <XIcon className="size-4" />
           </Button>
         </Hint>
-        <Button size="xs" data-testid="voice-talk" onClick={() => void voiceEngine.finishRecording()}>
-          Send
-        </Button>
-      </>
-    );
-  }
-  const can = phase === 'ready' || phase === 'speaking' || phase === 'working';
-  if (!can) return null;
-  return (
-    <Button size="xs" data-testid="voice-talk" onClick={() => void voiceEngine.record()}>
-      <MicIcon /> Talk
-    </Button>
+      )}
+      <Button
+        ref={talk}
+        size="xs"
+        data-testid="voice-talk"
+        aria-disabled={!can}
+        className="aria-disabled:cursor-default aria-disabled:opacity-50"
+        onClick={() => {
+          if (can) void (recording ? voiceEngine.finishRecording() : voiceEngine.record());
+        }}
+      >
+        {recording ? (
+          'Send'
+        ) : (
+          <>
+            <MicIcon /> Talk
+          </>
+        )}
+      </Button>
+    </>
   );
 }
 
