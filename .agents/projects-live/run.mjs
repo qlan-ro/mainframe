@@ -6,7 +6,7 @@ import path from 'node:path';
 import * as setup from './setup.mjs';
 import { sync } from './hosted.mjs';
 import { ready, recorded, running, start, stop } from './processes.mjs';
-import { writeRecordings } from './recordings.mjs';
+import { play } from './recordings.mjs';
 
 const { CLOUD_URL, MACS, PEOPLE, PORTS, RUN, TARGET } = setup;
 const local = (file) => path.join(import.meta.dirname, file);
@@ -21,7 +21,7 @@ function requireBuilt() {
 
 function certificate() {
   if (existsSync(path.join(RUN, 'tls.crt'))) return;
-  const names = `subjectAltName=DNS:github.com,DNS:*.${setup.WORKER_DOMAIN}`;
+  const names = `subjectAltName=DNS:localhost,DNS:github.com,DNS:*.${setup.WORKER_DOMAIN}`;
   const args = ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '30', '-subj', '/CN=Mainframe test run'];
   execFileSync('/usr/bin/openssl', [...args, '-addext', names, '-keyout', 'tls.key', '-out', 'tls.crt'], {
     cwd: RUN,
@@ -101,7 +101,7 @@ async function up() {
   const uiPorts = PEOPLE.flatMap(({ ui, browser }) => [ui, browser]);
   await setup.requireFree([...Object.values(PORTS), ...uiPorts, ...MACS.map(({ port }) => port)]);
   setup.prepareShared();
-  writeRecordings();
+  play();
   certificate();
   try {
     await bringUp(['front', 'cloud', ...MACS.map(({ key }) => key)]);
@@ -128,6 +128,7 @@ const VERBS = {
   up,
   status,
   sync,
+  play: () => play(names[0]),
   start: () => bringUp(names),
   stop: async () => console.log(`Stopped ${(await stop(names)).join(', ')}`),
   down: async () => console.log(`Stopped ${(await stop()).join(', ') || 'nothing'}`),
@@ -137,7 +138,7 @@ const VERBS = {
   },
 };
 if (!VERBS[verb]) {
-  console.error('usage: run.mjs up | status | sync | start <name…> | stop <name…> | down | clean');
+  console.error('usage: run.mjs up | status | sync | start <name…> | stop <name…> | play [script.json] | down | clean');
   process.exit(64);
 }
 await VERBS[verb]();

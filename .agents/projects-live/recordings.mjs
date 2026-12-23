@@ -1,5 +1,5 @@
 /** What the mock agents answer. A session replays one file, so there is a file for every session a run may open. */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { RECORDINGS } from './setup.mjs';
 
@@ -55,11 +55,48 @@ const actions = (session) => [
   ...reply(session),
 ];
 
-export function writeRecordings() {
+/** One step of a scripted turn: `{say}`, `{tool, args}`, `{cron: prompt}`, `{write: {path: text}}` or `{wait: seconds}`. */
+function step(session, id, { say: text, tool, args, cron, write, wait }) {
+  if (write) return [{ dir: 'fx', method: '', args: [], delayMs: 0, files: files(write) }];
+  if (tool) return [call(`${tool}_${session}_${id}`, tool, args ?? {})];
+  if (wait) return [{ ...say('Working on it.'), delayMs: wait * 1000 }];
+  if (!cron) return [say(text)];
+  const toolUseId = `toolu_cron_${session}_${id}`;
+  const input = { cron: '0 9 * * *', prompt: cron, recurring: true };
+  return [
+    { ...say(''), args: [[{ type: 'tool_use', id: toolUseId, name: 'CronCreate', input }], null] },
+    {
+      dir: 'out',
+      method: 'onToolResult',
+      args: [[{ type: 'tool_result', toolUseId, content: `Scheduled job cron-${id}.`, isError: false }], null],
+      delayMs: 80,
+    },
+  ];
+}
+const files = (write) => Object.entries(write).map(([file, content]) => ({ path: file, content }));
+
+function scripted(turns) {
+  return (session) => [
+    ...turns.flatMap((steps, t) =>
+      turn(
+        session,
+        steps.flatMap((one, i) => step(session, `${t}${i}`, one)),
+      ),
+    ),
+    ...reply(session),
+  ];
+}
+
+const lines = (events) => events.map((event) => JSON.stringify(event)).join('\n') + '\n';
+function record(key, events) {
+  for (let n = 0; n < SESSIONS; n++)
+    writeFileSync(path.join(RECORDINGS, `${key}.${n}.ndjson`), lines(events(`${key}-${n}`)));
+}
+
+/** A session reads its file when it opens, so a script decides what both providers do in every session opened after it. */
+export function play(script) {
   mkdirSync(RECORDINGS, { recursive: true });
-  const lines = (events) => events.map((event) => JSON.stringify(event)).join('\n') + '\n';
-  for (let n = 0; n < SESSIONS; n++) {
-    writeFileSync(path.join(RECORDINGS, `reply.${n}.ndjson`), lines(reply(`reply-${n}`)));
-    writeFileSync(path.join(RECORDINGS, `actions.${n}.ndjson`), lines(actions(`actions-${n}`)));
-  }
+  const events = script && scripted(JSON.parse(readFileSync(script, 'utf8')));
+  record('reply', events ?? reply);
+  record('actions', events ?? actions);
 }
