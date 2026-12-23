@@ -18,6 +18,8 @@ interface Props {
   title?: string;
   initialView?: DraftViewName;
   access: LibraryAccess | null;
+  /** Why this project can't publish, for the greyed button. */
+  publishBlock?: string;
   visible: DraftVisibility;
   /** The draft as the library last listed it. */
   listed?: ArtifactDraftSummary;
@@ -47,6 +49,7 @@ export function DraftPage({ source, draftId, initialView = 'preview', access, vi
         draft={draft}
         newer={newer}
         access={access}
+        publishBlock={props.publishBlock}
         initialEdits={kept?.edits}
         initialView={kept ? 'edit' : initialView}
         onEditsChange={keep}

@@ -7,7 +7,9 @@ import { useCloudAccount, type Account } from '../../cloud/account';
 import { CloudSync, bindLocalProject } from '../../cloud/workspace';
 import { createMockCloudApi, jamesMember, oliviaMember, ownerProject } from '../../cloud-team/__tests__/fixtures';
 import { draft, snapshot } from '../../published-artifacts/__tests__/fixtures';
+import { useProjectsStore } from '@/store/projects';
 import { ArtifactLibrary } from '../ArtifactLibrary';
+import { ArtifactLibraryDialog } from '../ArtifactLibraryDialog';
 
 vi.mock('@/lib/api/artifacts', () => ({
   getArtifactDraft: vi.fn(),
@@ -126,4 +128,16 @@ it('shows a teammate’s publication when an open library regains focus', async 
   artifacts = [artifact('faq', 'Support FAQ')];
   fireEvent.focus(window);
   expect(await screen.findByTestId('published-item-faq')).toBeVisible();
+});
+
+it('says whose artifacts it shows and can be closed while it still loads', async () => {
+  useProjectsStore.setState({ projects: [{ id: 'local', name: 'Northwind' } as never] });
+  const close = vi.fn();
+  render(<ArtifactLibraryDialog projectId="local" close={close} />);
+  expect(screen.getByText('Loading artifacts…')).toBeVisible();
+  expect(screen.getAllByRole('heading', { name: 'Artifacts · Northwind' })[0]).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('artifact-library-close'));
+  expect(close).toHaveBeenCalledOnce();
+  expect(await screen.findByTestId('artifact-library')).toHaveTextContent('Artifacts · Northwind');
+  useProjectsStore.setState({ projects: [] });
 });
