@@ -37,7 +37,7 @@ const TEXT: Record<string, (worker: string) => string> = {
   other_key: (worker) =>
     `Another key controls credentials on ${worker}. Settings, Credentials explains how to reset it.`,
   other_worker: (worker) =>
-    `${worker} doesn’t identify itself as the worker you paired, or another entry on this Mac is the same worker. Remove the extra entry, or pair ${worker} again if you set it up anew.`,
+    `${worker} doesn’t identify itself as the worker you paired, or this Mac knows that computer under another address. If you set it up anew, pair ${worker} again. Otherwise use it under the address you paired first.`,
   worker_records_unavailable: () =>
     'Mainframe couldn’t read or save which workers this Mac knows. Check that your disk isn’t full, then try again.',
   not_showable: () => 'This request can’t be shown safely, so it can’t be approved. Decline it.',

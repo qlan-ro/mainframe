@@ -1,8 +1,9 @@
 //! Which worker answered under each entry this Mac paired. A worker that gave
 //! another one's id could show that one's request as its own and pass the
-//! signature on, so an id belongs to one entry and stays with it.
+//! signature on, so an id belongs to one entry for good. Only a new entry for
+//! the same address can take over what a removed one had.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -21,13 +22,27 @@ static TURN: Mutex<()> = Mutex::new(());
 #[serde(rename_all = "camelCase")]
 pub struct Known {
     worker_id: String,
-    /// The person paired it anew, so it may answer with another id once. Until
-    /// then the old id stays taken: that worker may still obey this Mac's key.
+    /// Where it answered. An entry gets a new name each time it is added.
+    #[serde(default)]
+    address: Option<String>,
+    /// Ids it gave before. Such a worker may still obey this Mac's key.
+    #[serde(default)]
+    retired: BTreeSet<String>,
+    #[serde(default)]
+    removed: bool,
+    /// The person paired it anew, so it may answer with another id once.
     #[serde(default)]
     paired_again: bool,
 }
 
 pub type Entries = BTreeMap<String, Known>;
+
+impl Known {
+    fn keeps(&self, worker_id: &str, from: Option<&str>) -> bool {
+        let handed_on = self.removed && from.is_some() && self.address.as_deref() == from;
+        !handed_on && (self.worker_id == worker_id || self.retired.contains(worker_id))
+    }
+}
 
 pub trait Records: Send + Sync {
     fn load(&self) -> Result<Entries, Failure>;
@@ -60,23 +75,36 @@ impl KnownWorkers {
         self.0.save(&entries)
     }
 
-    /// Remembers the id a worker gives, and refuses one that changed or is
-    /// another entry's. This Mac's own worker is not paired: its id counts.
-    pub fn confirm(&self, entry: &str, worker_id: &str) -> Result<(), Failure> {
+    /// Remembers the id the worker at `address` gives, and refuses one that
+    /// changed or is another entry's. This Mac's own worker is not paired: its
+    /// id counts.
+    pub fn confirm(
+        &self,
+        entry: &str,
+        address: Option<&str>,
+        worker_id: &str,
+    ) -> Result<(), Failure> {
         self.change(|entries| {
+            let before = entries.get(entry);
+            let changed = before.filter(|known| known.worker_id != worker_id);
             if entry != LOCAL {
                 let taken = entries
                     .iter()
-                    .any(|(other, known)| other != entry && known.worker_id == worker_id);
-                let changed = entries
-                    .get(entry)
-                    .is_some_and(|known| known.worker_id != worker_id && !known.paired_again);
-                if taken || changed {
+                    .any(|(other, known)| other != entry && known.keeps(worker_id, address));
+                if taken || changed.is_some_and(|known| !known.paired_again) {
                     return Err(Failure::OtherWorker);
                 }
             }
+            let mut retired = before
+                .map(|known| known.retired.clone())
+                .unwrap_or_default();
+            retired.extend(changed.map(|known| known.worker_id.clone()));
+            retired.remove(worker_id);
             let known = Known {
                 worker_id: worker_id.to_string(),
+                address: address.map(str::to_string),
+                retired,
+                removed: false,
                 paired_again: false,
             };
             entries.insert(entry.to_string(), known);
@@ -95,7 +123,9 @@ impl KnownWorkers {
 
     pub fn removed(&self, entry: &str) -> Result<(), Failure> {
         self.change(|entries| {
-            entries.remove(entry);
+            if let Some(known) = entries.get_mut(entry) {
+                known.removed = true;
+            }
             Ok(())
         })
     }
@@ -139,36 +169,5 @@ impl Records for RecordFile {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_id_stays_with_its_entry_across_restarts() {
-        let folder = std::env::temp_dir().join(format!("mf-test-known-{}", random_hex(6)));
-        let known = || KnownWorkers::beside(&folder.join("remote-daemons.json"));
-        let other = Err(Failure::OtherWorker);
-        assert_eq!(known().confirm("studio", "id-studio"), Ok(()));
-        assert_eq!(known().confirm("studio", "id-studio"), Ok(()));
-        assert_eq!(known().confirm("studio", "id-new"), other, "changed");
-        assert_eq!(known().confirm("laptop", "id-studio"), other, "taken");
-
-        known().paired("studio").unwrap();
-        assert_eq!(known().confirm("laptop", "id-studio"), other, "still taken");
-        assert_eq!(known().confirm("studio", "id-new"), Ok(()));
-        assert_eq!(known().confirm("studio", "id-newer"), other, "only once");
-        assert_eq!(known().confirm("laptop", "id-studio"), Ok(()));
-
-        assert_eq!(known().confirm(LOCAL, "id-mac"), Ok(()));
-        assert_eq!(known().confirm("laptop", "id-mac"), other);
-        known().paired("laptop").unwrap();
-        assert_eq!(known().confirm("laptop", "id-mac"), other, "this Mac's");
-        assert_eq!(known().confirm(LOCAL, "id-reset"), Ok(()));
-
-        known().removed("studio").unwrap();
-        assert_eq!(known().confirm("tower", "id-new"), Ok(()));
-
-        std::fs::write(folder.join(FILE), "not JSON").unwrap();
-        assert_eq!(known().confirm("tower", "id-new"), Err(Failure::Records));
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-}
+#[path = "known_tests.rs"]
+mod tests;

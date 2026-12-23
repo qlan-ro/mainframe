@@ -69,7 +69,7 @@ impl Desk {
     pub fn connect(&self, worker: &Worker) -> Result<Status, Failure> {
         let daemon = worker.daemon.as_ref();
         let status = daemon.status()?;
-        self.known.confirm(&worker.id, &status.worker_id)?;
+        self.confirm(worker, &status)?;
         if status.signing_key.is_some() {
             self.key_for(&status)?;
             return Ok(status);
@@ -81,9 +81,15 @@ impl Desk {
             Err(Failure::Refused(code)) if code == "signing_key_registered" => daemon.status()?,
             answer => answer?,
         };
-        self.known.confirm(&worker.id, &status.worker_id)?;
+        self.confirm(worker, &status)?;
         self.key_for(&status)?;
         Ok(status)
+    }
+
+    fn confirm(&self, worker: &Worker, status: &Status) -> Result<(), Failure> {
+        let address = worker.address();
+        self.known
+            .confirm(&worker.id, address.as_deref(), &status.worker_id)
     }
 
     /// This Mac's key, if it is the one the worker obeys.
