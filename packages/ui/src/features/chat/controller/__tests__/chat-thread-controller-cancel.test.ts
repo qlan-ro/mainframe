@@ -13,7 +13,7 @@ vi.mock('../../../../lib/api/chats', () => ({
 
 import { cancelQueuedMessage, getChat } from '../../../../lib/api/chats';
 import { useHeldQueue } from '../../composer/queue/held-queue-store';
-import { isRunningFromState } from '../../runtime/chat-extras';
+import { isRunningFromState, isTurnOpen } from '../../runtime/chat-extras';
 import { deferred } from './acp-plane-kit';
 import { CHAT_ID, makeChat, makeController, makeMsg, type ControllerRig } from './acp-test-kit';
 
@@ -182,18 +182,16 @@ async function asked(asks: string, state: 'running' | 'requires_action') {
   return rig;
 }
 
-it('a turn runs on while a sub-agent asks you, and Stop ends it', async () => {
-  const rig = await asked(CHILD, 'running');
-  expect(isRunningFromState(rig.ctrl.getState())).toBe(true);
+it.each([
+  ['runs on while a sub-agent asks you', CHILD, 'running', true],
+  ['waits on its own question', CHAT_ID, 'requires_action', false],
+] as const)('Stop ends a turn that %s', async (_name, asks, state, runs) => {
+  const rig = await asked(asks, state);
+  expect(isRunningFromState(rig.ctrl.getState())).toBe(runs);
+  expect(isTurnOpen(rig.ctrl.getState())).toBe(true);
 
   await rig.ctrl.cancel();
 
   expect(rig.acpClient.cancelCalls).toEqual([CHAT_ID]);
   expect(runState(rig).type).toBe('cancelling');
-});
-
-it('a turn waiting on its own question reads as not running, so it shows no Stop of its own', async () => {
-  const rig = await asked(CHAT_ID, 'requires_action');
-  expect(isRunningFromState(rig.ctrl.getState())).toBe(false);
-  expect(runState(rig)).toEqual({ type: 'running', waiting: true });
 });

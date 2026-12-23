@@ -3,7 +3,7 @@
  *
  * Split out of DirectoryPickerModal.tsx (which owns fetch/state) to keep both
  * files under the 300-line limit. Renders each node plus its per-node inline
- * states: load-error, Empty (loaded, zero children), and Loading… (expanding,
+ * states: load-error, empty (loaded, zero children), and Loading… (expanding,
  * children not yet arrived).
  */
 import { ChevronDownIcon, ChevronRightIcon, FileIcon, FolderIcon } from 'lucide-react';
@@ -78,6 +78,8 @@ function PickerRow({ node, selectedPath, onSelect, onToggle }: PickerRowProps) {
 interface FlatTreeViewProps {
   tree: FlatTree;
   selectedPath: string | null;
+  /** Shown under an expanded folder that lists nothing. */
+  emptyLabel: string;
   onSelect: (node: FlatNode) => void;
   onToggle: (node: FlatNode) => void;
 }
@@ -112,7 +114,7 @@ function collectRows(tree: FlatTree): RenderRow[] {
   return rows;
 }
 
-export function FlatTreeView({ tree, selectedPath, onSelect, onToggle }: FlatTreeViewProps) {
+export function FlatTreeView({ tree, selectedPath, emptyLabel, onSelect, onToggle }: FlatTreeViewProps) {
   const rows = collectRows(tree);
 
   return (
@@ -144,7 +146,7 @@ export function FlatTreeView({ tree, selectedPath, onSelect, onToggle }: FlatTre
               className="px-2.5 py-1 text-xs text-muted-foreground/70"
               style={{ paddingLeft: `${nodeStateIndent(node.depth)}px` }}
             >
-              Empty
+              {emptyLabel}
             </p>
           )}
         </div>

@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { resolveDraftDefaults } from '@/features/sessions/new-thread/resolve-draft-defaults';
 import { useSettingsStore } from '@/store/settings';
 import { ProviderConfigForm } from '../ProviderConfigForm';
 
-const save = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+const save = vi.hoisted(() => vi.fn((): Promise<void> => Promise.resolve()));
 vi.mock('@/lib/use-cli-model', () => ({ useCliModel: () => null }));
 vi.mock('@/lib/api/settings', () => ({ updateProviderSettings: save, getConfigConflicts: () => Promise.resolve([]) }));
 
@@ -29,7 +29,7 @@ function show({
   return adapter;
 }
 
-beforeEach(() => save.mockClear());
+beforeEach(() => save.mockReset().mockResolvedValue(undefined));
 
 it.each<[string, string, object, string, object, object?]>([
   ['mode-option-yolo', '', {}, 'claude', { defaultMode: 'yolo' }],
@@ -79,6 +79,67 @@ it('saves the executable path once, on blur, keeps it through a later change, an
   fireEvent.blur(input);
   expect(save).toHaveBeenLastCalledWith(31415, 'claude', { executablePath: '' });
   expect(stored()).toEqual({ defaultPlanMode: 'true' });
+});
+
+/** Holds each save until the test settles it. */
+function holdSave() {
+  let settle!: (error?: Error) => void;
+  save.mockReturnValueOnce(new Promise((resolve, reject) => (settle = (e) => (e ? reject(e) : resolve()))));
+  return (error?: string) => act(async () => settle(error === undefined ? undefined : new Error(error)));
+}
+
+it.each([
+  ['system-prompt-toggle', '', 'claude'],
+  ['plan-mode-toggle', '', 'claude'],
+  ['mode-option-yolo', '', 'claude'],
+  ['default-effort', 'Ultra', 'claude'],
+  ['cliproxy-small-fast-model', 'gpt-5.4-mini', 'claude'],
+  ['reasoning-summary', 'concise', 'codex'],
+])('puts %s back and says why when saving %s fails for %s', async (control, option, id) => {
+  const config = { defaultModel: 'opus', defaultMode: 'acceptEdits' };
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  show({ id, config });
+  const fail = holdSave();
+  fireEvent.click(byId(control, id));
+  if (option) fireEvent.click(screen.getByRole('option', { name: option }));
+  expect(stored(id)).not.toEqual(config);
+  expect(screen.queryByRole('alert')).toBeNull();
+  await fail('disk full');
+  expect(stored(id)).toEqual(config);
+  expect(screen.getByRole('alert')).toHaveTextContent('disk full');
+});
+
+it('puts a refused executable path back in its field, and clears the error on the next save', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  show({ config: { executablePath: '/bin/claude' } });
+  const input = byId('executable-path-input');
+  const type = (value: string) => {
+    fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+  };
+  const fail = holdSave();
+  type('/bin/other');
+  await fail('disk full');
+  expect(input).toHaveValue('/bin/claude');
+  expect(screen.getByRole('alert')).toHaveTextContent('disk full');
+  type('/bin/third');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(input).toHaveValue('/bin/third');
+});
+
+it.each([
+  ['the earlier one was saved', undefined, 'enabled'],
+  ['the earlier one failed too', 'disk full', undefined],
+])('goes back to the last saved value when the newest of two changes fails and %s', async (_name, first, kept) => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  show({});
+  const [settleFirst, settleSecond] = [holdSave(), holdSave()];
+  fireEvent.click(byId('system-prompt-toggle'));
+  fireEvent.click(byId('system-prompt-toggle'));
+  await settleSecond('newest refused');
+  await settleFirst(first);
+  expect(stored()?.systemPrompt).toBe(kept);
+  expect(screen.getByRole('alert')).toHaveTextContent('newest refused');
 });
 
 it('separates the CLI’s own model from an explicit one, through to a new draft', () => {
