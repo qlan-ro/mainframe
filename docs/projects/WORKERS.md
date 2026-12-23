@@ -18,6 +18,8 @@ The desktop app installs a release into `~/.mainframe-project-workers/<public ID
 - **After the server restarts,** the worker starts again by itself where systemd runs services for this login. See [Restart after a reboot](#restart-after-a-reboot). Otherwise choose **Check setup** in the project’s settings on the Mac that installed the worker. It starts the workspace again before checking it.
 - **Queued messages check access with Cloud directly.** The gateway fetches a credential for this one workspace when a member first connects. Cloud has to run a version with schema 18. With an older Cloud, messages sent while nothing is running work and queued ones wait.
 
+The server needs glibc 2.31 or newer, as in Ubuntu 20.04 or Debian 11. The install step checks that the release runs there and says so when it can’t.
+
 The Linux release has to include `mainframe-worker-gateway`. Releases built before it was added to the archive can’t run a project worker, and the start step says so.
 
 A worker keeps its release when you update the app. While its release is older than the app, its menu in the project’s settings has **Update worker** on the Mac that installed it. Work running on the worker stops, for teammates too, so nothing updates it without asking. Its sessions, files and sign-ins stay. **Check setup** starts the release that is already there.
