@@ -16,16 +16,22 @@ function BlockedItem({ reason, children }: { reason: string; children: ReactNode
 
 interface MenuProps {
   row: BotRow;
-  shared: boolean;
-  owner: boolean;
+  /** This person's role in a shared project, `unknown` while Cloud can't be reached. */
+  role?: 'owner' | 'member' | 'unknown';
   ask: (asked: Asked) => void;
   share: (bot: ProjectBot) => void;
 }
 
-export function BotMenu({ row, shared, owner, ask, share }: MenuProps) {
+const NOT_NOW = {
+  owner: undefined,
+  member: 'Only the project owner can replace it.',
+  unknown: 'This project is shared. You can replace it when Mainframe Cloud is reachable.',
+};
+
+export function BotMenu({ row, role, ask, share }: MenuProps) {
   if (row.kind === 'shared') return null;
   const { bot, blocked } = row;
-  const fixed = shared && !owner ? 'Only the project owner can replace it.' : row.fixed;
+  const fixed = (role && NOT_NOW[role]) ?? row.fixed;
   return (
     <RowMenu label={`More for ${row.name}`} testId={`bot-menu-${row.id}`}>
       {row.kind === 'coordinator' ? (
@@ -38,7 +44,7 @@ export function BotMenu({ row, shared, owner, ask, share }: MenuProps) {
         )
       ) : (
         <>
-          {shared && owner && bot && (
+          {role === 'owner' && bot && (
             <DropdownMenuItem data-testid={`bot-share-${row.id}`} onSelect={() => share(bot)}>
               Share as template…
             </DropdownMenuItem>

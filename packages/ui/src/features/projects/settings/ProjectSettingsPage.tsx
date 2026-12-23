@@ -5,13 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useProjectKnowledge } from '../../cloud/project-knowledge';
 import { People } from '../../cloud/SharedWork';
-import { hasLocalBinding, useSharedWork } from '../../cloud/workspace';
+import { useSharedWork } from '../../cloud/workspace';
 import { useBotDirectory } from '../bot-directory';
 import { memoryKey } from '../PrivateMemory';
 import { useProjectSettings, type SettingsTab } from '../project-settings-store';
 import { BotsTab } from './BotsTab';
 import { GeneralTab } from './GeneralTab';
 import { TabActionSlot } from './tab-action';
+import { useWaiting } from './use-waiting';
 
 const Workers = lazy(async () => ({ default: (await import('../../project-workers')).ProjectWorkers }));
 
@@ -52,17 +53,16 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
   const work = useSharedWork(project.id);
   const access = useProjectKnowledge(work);
   const { data: directory, error, reload } = useBotDirectory(project.id);
-  const unanswered = !!work && !work.snapshot && hasLocalBinding(project.id);
-  const waiting = unanswered ? (work.failed ? 'failed' : 'loading') : undefined;
+  const waiting = useWaiting(project.id);
   const memory = memoryKey(work?.account.profile.id ?? null, project.id);
   const scope = JSON.stringify([memory, access?.project.membershipId]);
   if (!directory) return null;
-  const shared = { project, directory, access, reload };
+  const shared = { project, directory, access, waiting, reload };
   return (
     <>
       {error && <RefreshError retry={reload} />}
       <TabsContent key={`${scope}general`} value="general">
-        <GeneralTab {...shared} waiting={waiting} />
+        <GeneralTab {...shared} />
       </TabsContent>
       <TabsContent value="members">
         <People key={memory} local={project} />

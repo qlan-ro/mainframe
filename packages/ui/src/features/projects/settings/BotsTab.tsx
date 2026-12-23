@@ -15,8 +15,10 @@ import { BotMenu } from './BotMenu';
 import type { BotRow } from './bot-rows';
 import { BotTable } from './BotTable';
 import { CoordinatorSettings } from './CoordinatorSettings';
+import { Failure } from './Failure';
 import { TabAction } from './tab-action';
 import { useBotRows } from './use-bot-rows';
+import type { Waiting } from './use-waiting';
 
 const Templates = lazy(async () => ({ default: (await import('../../bot-templates')).BotTemplates }));
 
@@ -24,24 +26,27 @@ interface Props {
   project: Project;
   directory: BotDirectory;
   access: ReturnType<typeof useProjectKnowledge>;
+  waiting?: Waiting;
   memoryKey: string;
   reload: () => void;
   showGeneral: () => void;
 }
 
-function SharedStatus({ list }: { list?: BotList }) {
-  if (!list || list.status === 'loading')
+function SharedStatus({ waiting, list }: { waiting?: Waiting; list?: BotList }) {
+  if (waiting ? waiting.state === 'loading' : !list || list.status === 'loading')
     return (
       <p role="status" className="text-sm text-muted-foreground">
         Loading shared bots…
       </p>
     );
-  if (list.status !== 'failed') return null;
-  return (
-    <p role="alert" className="text-sm text-fail" data-testid="shared-bots-error">
-      Couldn’t load shared bots. They’ll appear when the project reconnects.
-    </p>
-  );
+  if (waiting)
+    return (
+      <p role="status" className="text-sm text-muted-foreground" data-testid="shared-bots-waiting">
+        Shared bots and templates appear when Mainframe Cloud is reachable.
+      </p>
+    );
+  if (list?.status !== 'failed') return null;
+  return <Failure>Couldn’t load shared bots. They’ll appear when the project reconnects.</Failure>;
 }
 
 type TemplatesProps = Omit<ComponentProps<typeof Templates>, 'project' | 'transport'> & {
@@ -94,7 +99,7 @@ function useCoordinatorTarget(ready: boolean) {
 }
 
 function Bots(props: Props & { audience?: Audience; list?: BotList }) {
-  const { project, directory, access, audience, list } = props;
+  const { project, directory, access, waiting, audience, list } = props;
   const port = useDaemonPort();
   const openBot = useOpenBot();
   const { rows, origin, reload } = useBotRows(project.id, directory, audience);
@@ -104,7 +109,6 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
   const coordinator = rows.find((row) => row.kind === 'coordinator')?.bot;
   const shareable = rows.flatMap((row) => (row.kind === 'private' && row.bot ? [row.bot] : []));
   const settings = useCoordinatorTarget(!!coordinator);
-  const owner = access?.project.role === 'owner';
 
   function open(row: BotRow) {
     if (row.shared) openDirectConversation(project.id, row.id);
@@ -126,14 +130,16 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
           rows={rows}
           open={open}
           edit={edit}
-          menu={(row) => <BotMenu row={row} shared={!!access} owner={owner} ask={ask} share={share} />}
+          menu={(row) => (
+            <BotMenu row={row} role={waiting ? 'unknown' : access?.project.role} ask={ask} share={share} />
+          )}
         />
         {rows.length === 1 && (
           <p className="text-sm text-muted-foreground" data-testid="project-bots-empty">
             {coordinator?.name} is the only bot here. Add another for work that needs its own instructions or model.
           </p>
         )}
-        {access && <SharedStatus list={list} />}
+        {(access || waiting) && <SharedStatus waiting={waiting} list={list} />}
       </div>
       {coordinator && <CoordinatorSettings {...props} coordinator={coordinator} origin={origin} firstRef={settings} />}
       {access && (

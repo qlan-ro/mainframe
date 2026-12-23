@@ -1,0 +1,111 @@
+/** Project settings of a shared project: what the owner, a member and someone Cloud can't answer may do. */
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useCloudAccount } from '../../../cloud/account';
+import { refreshCloud } from '../../../cloud/workspace';
+import { useProjectSettings } from '../../project-settings-store';
+import { cloud, signIn, signOut } from './cloud-net';
+import { net, refuse, resetNet, showSettings, writes } from './worker-net';
+
+vi.mock('@/lib/host', () => ({ getHost: () => ({ daemons: { list: async () => [], getToken: async () => null } }) }));
+vi.mock('@/lib/session-nav', () => ({ openSessionById: () => true, openSessionOn: vi.fn() }));
+vi.mock('@/lib/api/projects', () => ({ getProjectFolders: async () => [] }));
+vi.mock('../../../sessions/runtime/use-thread-items', () => ({ useThreadItems: () => [] }));
+
+beforeEach(resetNet);
+afterEach(() => {
+  act(signOut);
+  vi.unstubAllGlobals();
+});
+
+async function openMenu(id: string) {
+  await userEvent.click(within(await screen.findByTestId(`bot-row-${id}`)).getByTestId(`bot-menu-${id}`));
+}
+
+it('gives a member the details of a shared bot, and no way to edit it or replace the coordinator', async () => {
+  await signIn('member');
+  showSettings();
+  const shared = await screen.findByTestId('bot-row-shared');
+  await waitFor(() => expect(shared).toHaveTextContent(/Designer.*Opus 4\.8.*Build server.*Everyone/));
+  expect(within(shared).queryByRole('button', { name: /Edit|More/ })).toBeNull();
+  fireEvent.click(within(shared).getByRole('button', { name: 'About Designer' }));
+  const about = await screen.findByRole('dialog', { name: 'Designer' });
+  expect(about).toHaveTextContent('Created byJames');
+  expect(within(about).queryByRole('textbox')).toBeNull();
+  fireEvent.click(screen.getByTestId('shared-bot-settings-close'));
+
+  await openMenu('atlas');
+  expect(screen.getByRole('menuitem', { name: /Replace.*Only the project owner/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+});
+
+it('lets only the owner edit the instructions everyone reads', async () => {
+  await signIn('member');
+  useProjectSettings.setState({ tab: 'general' });
+  const view = showSettings();
+  expect(await screen.findByText('Use titles.')).toBeVisible();
+  expect(screen.getByTestId('project-instructions')).toHaveTextContent('Only the project owner can change these.');
+  expect(screen.queryByRole('textbox', { name: 'Project instructions' })).toBeNull();
+  view.unmount();
+
+  await act(() => signIn('owner'));
+  showSettings();
+  expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Use titles.');
+});
+
+it('names a new coordinator in Cloud before replacing it here, and only once when the worker fails', async () => {
+  await signIn('owner');
+  net.answer = ({ path }) => (path.endsWith('/coordinator') ? refuse(500, 'Disk is full.') : undefined);
+  showSettings();
+  await openMenu('atlas');
+  await userEvent.click(screen.getByTestId('coordinator-replace-open'));
+  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Ada' } });
+  fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Disk is full.');
+  expect(cloud.writes).toMatchObject([
+    { method: 'PUT', path: '/v1/projects/north/coordinator', body: { name: 'Ada', revision: 4 } },
+  ]);
+
+  net.answer = () => undefined;
+  fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));
+  await waitFor(() => expect(useProjectSettings.getState().projectId).toBeUndefined());
+  expect(cloud.writes).toHaveLength(1);
+  expect(writes().filter((r) => r.path.endsWith('/coordinator'))).toHaveLength(2);
+});
+
+it('starts sharing a private bot as a template from its own menu', async () => {
+  await signIn('owner');
+  showSettings();
+  await screen.findByTestId('bot-templates-empty');
+  await openMenu('iris');
+  await userEvent.click(screen.getByTestId('bot-share-iris'));
+  expect(await screen.findByTestId('bot-template-review-shared')).toHaveTextContent('Check the palette.');
+});
+
+it.each<[string, () => Promise<void>, string]>([
+  [
+    'Cloud can’t be reached',
+    async () => {
+      cloud.offline = true;
+      await refreshCloud();
+    },
+    'Offline',
+  ],
+  ['the sign-in ended', async () => useCloudAccount.setState({ account: null }), 'Your sign-in ended'],
+])('never offers the private copy of shared instructions when %s', async (_, lose, notice) => {
+  await signIn('owner');
+  await lose();
+  useProjectSettings.setState({ tab: 'general' });
+  showSettings();
+  expect(await screen.findByTestId('cloud-saved-notice')).toHaveTextContent(notice);
+  expect(screen.queryByRole('textbox', { name: 'Project instructions' })).toBeNull();
+
+  act(() => useProjectSettings.getState().open('p', 'bots'));
+  expect(await screen.findByTestId('bot-row-iris')).toBeVisible();
+  expect(screen.getByTestId('shared-bots-waiting')).toBeVisible();
+  await openMenu('atlas');
+  expect(screen.getByRole('menuitem', { name: /Replace/ })).toHaveAttribute('aria-disabled', 'true');
+});
