@@ -1,6 +1,7 @@
 /** Every sidebar "Add project" opens the one name-first dialog, which never outlives the worker it was opened on. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -150,4 +151,15 @@ it('keeps what was typed on an Escape meant for the folder picker over it', () =
   act(() => useDirectoryPicker.setState({ pending: null }));
   fireEvent.keyDown(name, { key: 'Escape' });
   expect(screen.queryByTestId('project-name')).toBeNull();
+});
+
+it('asks to update a paired worker that is too old to create a project by name', async () => {
+  act(() => setActiveDaemon({ ...local, id: 'studio-server', label: 'Studio' }));
+  const refusal = 'The daemon rejected this request (HTTP 405).';
+  vi.mocked(createNamedProject).mockRejectedValue(new ApiRequestError(refusal, [], 405));
+  show([northwind]);
+  fireEvent.click(screen.getByTestId('project-add'));
+  await createNorthwind();
+  expect(await screen.findByText('Update Mainframe on Studio to make this change.')).toBeInTheDocument();
+  expect(screen.queryByText(refusal)).toBeNull();
 });

@@ -22,6 +22,7 @@ import { reloadProjects } from '@/store/projects';
 import { useOpenBot } from './bot-directory';
 import { folderName } from './folder-name';
 import { preferredWorker, setCoordinatorWorker, usePlacement, type Origin } from './placement/placement-store';
+import { explainMissing } from './placement/worker-client';
 
 interface FoldersProps {
   folders: string[];
@@ -88,7 +89,9 @@ function useCreateProject(close: () => void) {
     if (!name || busy) return;
     setBusy(true);
     try {
-      const project = await createNamedProject(port, name, folders);
+      const project = await createNamedProject(port, name, folders).catch((e: unknown) =>
+        explainMissing(getActiveDaemon().label, e),
+      );
       startCoordinatorHere({ workerId: daemon, projectId: project.id });
       if (daemon !== getActiveDaemon().id) return;
       await reloadProjects(port);

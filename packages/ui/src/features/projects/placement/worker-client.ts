@@ -108,7 +108,7 @@ function explain(workerId: string, label: string, error: unknown): never {
 }
 
 /** A worker without the route answers 404 or 405 with no sentence of its own. */
-function explainMissing(label: string, error: unknown): never {
+export function explainMissing(label: string, error: unknown): never {
   const missing = error instanceof ApiRequestError && (error.status === 404 || error.status === 405);
   if (missing && error.message.includes(`(HTTP ${error.status})`))
     throw new Error(`Update Mainframe on ${label} to make this change.`);
@@ -180,7 +180,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     pairing: `${target.baseUrl}\n${target.token ?? ''}`,
     endpoint: { baseUrl: target.baseUrl, token: target.token },
     projects: () => call(projects.getProjects(0)),
-    createProject: (name) => call(projects.createNamedProject(0, name, [])),
+    createProject: (name) => change(projects.createNamedProject(0, name, [])),
     directory: (projectId) => call(bots.list(0, projectId)),
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),
