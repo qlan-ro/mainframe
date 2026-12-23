@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -150,5 +151,66 @@ describe('ProjectIssues', () => {
       sampleIssue.id,
       expect.objectContaining({ title: 'My edited title', revision: 5 }),
     );
+  });
+
+  it('shows the comments written meanwhile when a conflict is settled with the latest version', async () => {
+    const user = userEvent.setup();
+    const comment = {
+      id: 'c-1',
+      authorId: ownerProject.membershipId,
+      body: 'Is the shop open on Sundays?',
+      createdAt: '2026-12-23T10:00:00Z',
+    };
+    const comments = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([comment]);
+    const api = createMockCloudApi({
+      comments,
+      updateIssue: vi.fn().mockRejectedValue(new CloudError(409, 'stale_revision', 'This issue changed.')),
+      issue: vi.fn().mockResolvedValue({ ...sampleIssue, status: 'in_progress', revision: 5 }),
+    });
+    render(
+      <ProjectIssues
+        api={api}
+        project={ownerProject}
+        issues={[sampleIssue]}
+        onChanged={vi.fn()}
+        openIssueId={sampleIssue.id}
+      />,
+    );
+    await screen.findByText('No comments yet.');
+
+    await user.type(await screen.findByTestId('cloud-issues-edit-title'), ' now');
+    await user.click(screen.getByTestId('cloud-issues-edit-save'));
+    await user.click(await screen.findByTestId('cloud-issues-conflict-reload'));
+
+    expect(await screen.findByText('Is the shop open on Sundays?')).toBeInTheDocument();
+  });
+
+  it('opens an issue again from outside the list after it was closed', async () => {
+    const user = userEvent.setup();
+    const api = createMockCloudApi({});
+    function Page() {
+      const [openIssue, setOpenIssue] = useState<string>();
+      return (
+        <>
+          <button onClick={() => setOpenIssue(sampleIssue.id)}>Needs attention</button>
+          <ProjectIssues
+            api={api}
+            project={ownerProject}
+            issues={[sampleIssue]}
+            onChanged={vi.fn()}
+            openIssueId={openIssue}
+            onIssueClose={() => setOpenIssue(undefined)}
+          />
+        </>
+      );
+    }
+    render(<Page />);
+
+    await user.click(screen.getByText('Needs attention'));
+    await user.click(await screen.findByTestId('dialog-close'));
+    await waitFor(() => expect(screen.queryByTestId('cloud-issues-detail-dialog')).toBeNull());
+    await user.click(screen.getByText('Needs attention'));
+
+    expect(await screen.findByTestId('cloud-issues-detail-dialog')).toBeInTheDocument();
   });
 });
