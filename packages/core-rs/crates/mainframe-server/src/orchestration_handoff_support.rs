@@ -204,7 +204,7 @@ impl Handoff {
             .chat_manager
             .get_session_for_chat(chat_id)
             .unwrap();
-        let launch = svc.issue_launch(chat_id, session.id());
+        let launch = svc.issue_launch(chat_id, session.id()).await;
         let caller = svc.credentials().resolve(launch.token.expose()).unwrap();
         let body = json!({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",

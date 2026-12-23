@@ -56,11 +56,11 @@ fn toml_string(value: &str) -> String {
 /// `"untrusted"`) marks this as Mainframe's own trusted guidance rather than
 /// agent- or user-supplied content, matching how Codex's own built-in mode
 /// text is scoped.
-pub(crate) fn additional_context() -> Value {
+pub(crate) fn additional_context(system_prompt: &str) -> Value {
     json!({
         "mainframe_orchestration": {
             "kind": "application",
-            "value": mainframe_orchestration::ORCHESTRATION_SYSTEM_PROMPT,
+            "value": system_prompt,
         }
     })
 }

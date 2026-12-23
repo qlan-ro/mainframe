@@ -38,6 +38,13 @@ impl OrchestrationService {
         Ok(())
     }
 
+    /// The bot whose catalogue `chat_id` gets. While bots can't be read it
+    /// gets the smallest one.
+    pub(crate) async fn catalogue_bot(&self, chat_id: &str) -> Option<BotKind> {
+        let bot = self.move_requests.bot_kind(chat_id).await;
+        bot.unwrap_or(Some(BotKind::Shared))
+    }
+
     pub(crate) async fn is_bot(&self, chat_id: &str) -> Result<bool, PortError> {
         Ok(self.move_requests.bot_kind(chat_id).await?.is_some())
     }

@@ -40,6 +40,7 @@ impl Bots {
             .chat
             .orchestration
             .issue_launch(&chat, "sess")
+            .await
             .token;
         (chat, token.expose().to_string())
     }

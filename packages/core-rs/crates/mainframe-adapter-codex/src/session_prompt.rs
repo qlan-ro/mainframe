@@ -146,10 +146,10 @@ impl CodexSession {
         if let Some(sum) = &turn_cfg.summary {
             p.insert("summary".into(), json!(sum));
         }
-        if cfg.orchestration_enabled {
+        if let Some(system_prompt) = &cfg.orchestration_prompt {
             p.insert(
                 "additionalContext".into(),
-                crate::orchestration_args::additional_context(),
+                crate::orchestration_args::additional_context(system_prompt),
             );
         }
         Ok(p)

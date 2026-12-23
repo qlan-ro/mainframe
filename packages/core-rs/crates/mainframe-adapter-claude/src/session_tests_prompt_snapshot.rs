@@ -2,9 +2,10 @@ use super::*;
 use crate::adapter::ClaudeAdapter;
 use crate::fork::ResumeTarget::{self, Fork, Fresh, Own};
 use mainframe_adapter_api::Adapter;
-use mainframe_orchestration::ORCHESTRATION_SYSTEM_PROMPT;
 use mainframe_runtime::test_support::{poll_until, write_shell_script};
 use mainframe_types::orchestration::{OrchestrationMcpLaunch, SecretToken};
+
+const ORCHESTRATION_PROMPT: &str = "How to delegate.";
 
 struct Fixture {
     dir: tempfile::TempDir,
@@ -96,8 +97,9 @@ async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
     both.orchestration_mcp = Some(OrchestrationMcpLaunch {
         url: "http://127.0.0.1:12345/mcp".into(),
         token: SecretToken::new("fixture".into()),
+        system_prompt: ORCHESTRATION_PROMPT.into(),
     });
-    let combined = format!("{MAINFRAME_SYSTEM_PROMPT_APPEND}\n\n{ORCHESTRATION_SYSTEM_PROMPT}");
+    let combined = format!("{MAINFRAME_SYSTEM_PROMPT_APPEND}\n\n{ORCHESTRATION_PROMPT}");
     let fresh = fixture.launch(Fresh, both.clone()).await;
     assert!(values(&fresh, "--system-prompt-snapshot").is_empty());
     let mut tools = both.clone();
@@ -106,7 +108,7 @@ async fn repeated_resumes_compare_with_the_original_prompt_snapshot() {
     mainframe.orchestration_mcp = None;
     let neither = spawn_opts(None);
     let original = Some(combined.as_str());
-    let orchestration = Some(ORCHESTRATION_SYSTEM_PROMPT);
+    let orchestration = Some(ORCHESTRATION_PROMPT);
     let ask = Some(MAINFRAME_SYSTEM_PROMPT_APPEND);
     for (name, options, prompt, bypass) in [
         ("unchanged", both.clone(), original, false),

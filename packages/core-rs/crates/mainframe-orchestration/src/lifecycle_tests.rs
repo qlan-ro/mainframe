@@ -220,7 +220,7 @@ async fn a_spawn_releases_messages_a_failed_delivery_held() {
     port.lock().send_fails.clear();
     svc.try_flush("target").await;
     assert!(port.lock().sent.is_empty());
-    let _launch = svc.issue_launch("target", "session");
+    let _launch = svc.issue_launch("target", "session").await;
     svc.try_flush("target").await;
     assert_eq!(port.lock().sent.len(), 1);
 }

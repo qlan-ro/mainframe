@@ -13,7 +13,11 @@ pub trait OrchestrationHooks: Send + Sync {
     /// A credential for one spawn of `chat_id`, revoking the chat's previous
     /// one. `session_id` is the adapter session about to spawn, so a late exit
     /// of a replaced process cannot revoke its successor's credential.
-    fn issue_credential(&self, chat_id: &str, session_id: &str) -> Option<OrchestrationMcpLaunch>;
+    fn issue_credential<'a>(
+        &'a self,
+        chat_id: &'a str,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Option<OrchestrationMcpLaunch>>;
     /// Revokes the chat's credential and cancels its in-flight calls.
     fn revoke_credential(&self, chat_id: &str);
     /// A Stop is starting on `chat_id` (the user's Stop, archive, discard):
@@ -38,9 +42,8 @@ impl OrchestrationSlot {
         let _ = self.0.set(hooks); // First attachment wins.
     }
 
-    #[must_use]
-    pub fn issue(&self, chat_id: &str, session_id: &str) -> Option<OrchestrationMcpLaunch> {
-        self.0.get()?.issue_credential(chat_id, session_id)
+    pub async fn issue(&self, chat_id: &str, session_id: &str) -> Option<OrchestrationMcpLaunch> {
+        self.0.get()?.issue_credential(chat_id, session_id).await
     }
 
     pub fn revoke(&self, chat_id: &str) {
