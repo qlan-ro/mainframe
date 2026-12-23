@@ -16,19 +16,30 @@ pub(crate) enum Denied {
     Unavailable,
 }
 
+/// What Cloud is asked about.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Proof {
+    /// Admits a new request, for as long as the ticket lives.
+    Ticket(String),
+    /// Keeps an admitted request open, for as long as the member's access lasts.
+    Stream(String),
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Request<'a> {
-    ticket: &'a str,
+    #[serde(flatten)]
+    proof: &'a Proof,
     project_id: &'a str,
     worker_id: &'a str,
     workspace_id: &'a str,
 }
 
 impl<'a> Request<'a> {
-    pub(crate) fn new(ticket: &'a str, config: &'a Config) -> Self {
+    pub(crate) fn new(proof: &'a Proof, config: &'a Config) -> Self {
         Self {
-            ticket,
+            proof,
             project_id: &config.project,
             worker_id: &config.worker,
             workspace_id: &config.workspace,
@@ -44,6 +55,7 @@ struct Envelope {
 #[derive(Deserialize)]
 struct Status {
     active: bool,
+    stream: Option<String>,
 }
 
 pub(crate) struct Checker {
@@ -78,19 +90,31 @@ impl Checker {
     }
 
     /// Call with a ticket that was just confirmed.
-    pub(crate) fn enroll(self: &Arc<Self>, ticket: &str) {
-        self.enrollment.ensure(&self.client, &self.config, ticket);
+    pub(crate) fn enroll(self: &Arc<Self>, ticket: String) {
+        self.enrollment
+            .ensure(&self.client, &self.config, &Proof::Ticket(ticket));
     }
 
-    pub(crate) async fn check(&self, ticket: &str) -> Result<(), Denied> {
+    /// Confirms a ticket and names what to ask about while its request stays open.
+    pub(crate) async fn admit(&self, ticket: &str) -> Result<Proof, Denied> {
         if !valid_ticket(ticket) {
             return Err(Denied::Inactive);
         }
-        let body = Request::new(ticket, &self.config);
+        let ticket = Proof::Ticket(ticket.to_owned());
+        let stream = self.check(&ticket).await?;
+        // A Cloud from before streams had names confirms only the ticket.
+        Ok(stream.map_or(ticket, Proof::Stream))
+    }
+
+    async fn check(&self, proof: &Proof) -> Result<Option<String>, Denied> {
+        let url = match proof {
+            Proof::Ticket(_) => &self.config.check_url,
+            Proof::Stream(_) => &self.config.stream_url,
+        };
         let response = self
             .client
-            .post(self.config.check_url.clone())
-            .json(&body)
+            .post(url.clone())
+            .json(&Request::new(proof, &self.config))
             .send()
             .await
             .map_err(|_| Denied::Unavailable)?;
@@ -98,19 +122,22 @@ impl Checker {
             return Err(Denied::Unavailable);
         }
         let status: Envelope = response.json().await.map_err(|_| Denied::Unavailable)?;
-        status.data.active.then_some(()).ok_or(Denied::Inactive)
+        if !status.data.active {
+            return Err(Denied::Inactive);
+        }
+        Ok(status.data.stream)
     }
 }
 
-/// Holds a ticket for the life of one stream and re-checks it periodically.
+/// Re-checks the access behind one stream for as long as it is open.
 pub(crate) struct Guard {
     checker: Arc<Checker>,
-    ticket: String,
+    proof: Proof,
 }
 
 impl Guard {
-    pub(crate) fn new(checker: Arc<Checker>, ticket: String) -> Self {
-        Self { checker, ticket }
+    pub(crate) fn new(checker: Arc<Checker>, proof: Proof) -> Self {
+        Self { checker, proof }
     }
 
     /// Resolves once a periodic check stops confirming access.
@@ -119,7 +146,7 @@ impl Guard {
         every.tick().await;
         loop {
             every.tick().await;
-            if self.checker.check(&self.ticket).await.is_err() {
+            if self.checker.check(&self.proof).await.is_err() {
                 return;
             }
         }

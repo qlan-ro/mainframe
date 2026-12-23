@@ -70,7 +70,7 @@ async fn enroll(
     Body(input): Body<Check>,
 ) -> ApiResult<Credential> {
     let workspace = input.workspace().to_owned();
-    if !store.tickets.check(&store, input).await? {
+    if store.tickets.check(&store, input).await?.is_none() {
         return Err(ApiError::unauthenticated());
     }
     let credential = secret::generate();

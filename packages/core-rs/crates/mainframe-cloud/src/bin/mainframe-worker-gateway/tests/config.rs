@@ -34,6 +34,10 @@ fn reads_a_complete_operator_config() {
         config.check_url.as_str(),
         "https://cloud.example/base/v1/worker-access/check"
     );
+    assert_eq!(
+        config.stream_url.as_str(),
+        "https://cloud.example/base/v1/worker-access/stream"
+    );
     assert_eq!(config.daemon_socket.to_str(), Some("../run/daemon.sock"));
     assert_eq!(config.gateway_port, 4200);
 }
