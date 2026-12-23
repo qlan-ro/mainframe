@@ -80,9 +80,10 @@ function Chat({ in: context }: { in: ReturnType<typeof scope> }) {
       <BotComposer
         draft={DRAFT}
         botName="Designer"
-        audience="Everyone with access to Build server"
+        readers="Everyone with access to Build server"
         busy={false}
         send={typed}
+        stop={async () => undefined}
         voice={voice}
       />
       <VoiceHost />

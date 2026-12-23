@@ -64,3 +64,11 @@ export function audienceText(audience: Audience, bot: BotAudience) {
   const base = `Everyone with access to ${workerName(audience, bot.workerId)}`;
   return readers?.length ? `${base}: ${nameList(audience, readers)}` : base;
 }
+
+/** Who else can read the reader's chats with the bot, by name while they are few. */
+export function otherReaders(audience: Audience, bot: SharedBot, mine: string) {
+  const others = audience.members.length ? (readersOf(audience, bot) ?? []).filter((id) => id !== mine) : [];
+  if (others.length > 0 && others.length < 4) return nameList(audience, others);
+  if (bot.audience === 'selected') return `Only the people the owner chose for ${bot.name}`;
+  return `Everyone with access to ${bot.workerName}`;
+}

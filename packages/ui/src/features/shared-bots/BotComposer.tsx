@@ -2,17 +2,20 @@ import { useState } from 'react';
 import { UsersIcon } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { SendButton } from '../chat/composer/send/SendButton';
+import { StopButton, StopShortcut } from '../chat/composer/send/StopButton';
 import { SharedBotVoiceButton, SharedBotVoicePanel, useSendAloud, type SharedBotVoice } from '../voice/SharedBotVoice';
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from '@/components/ui/input-group';
 import { attemptId, clearDraft, setDraft, useDraft } from './drafts';
+import { useBotStop } from './use-bot-stop';
 import { errorText } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 
 type Props = {
   draft: string;
   botName: string;
-  audience: string;
+  readers: string;
   busy: boolean;
   send: (question: string, requestId: string) => Promise<void>;
+  stop: () => Promise<void>;
   voice: SharedBotVoice;
 };
 
@@ -36,10 +39,11 @@ function useSubmit(draft: string, blocked: boolean, send: Props['send']) {
   return { sending, error, submit };
 }
 
-export function BotComposer({ draft, botName, audience, busy, send, voice }: Props) {
+export function BotComposer({ draft, botName, readers, busy, send, stop, voice }: Props) {
   const text = useDraft(draft);
   const { sending, error, submit } = useSubmit(draft, busy || !text.trim(), send);
   const blocked = sending || busy || !text.trim();
+  const run = useBotStop(busy, stop);
   const sendAloud = useSendAloud(voice);
   const press = () => {
     if (blocked) return;
@@ -58,7 +62,7 @@ export function BotComposer({ draft, botName, audience, busy, send, voice }: Pro
       {!sendAloud && (
         <p className="flex items-center gap-1.5 text-meta text-muted-foreground" data-testid="shared-bot-audience">
           <UsersIcon className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">{audience} can read this conversation, and so can people added later.</span>
+          <span className="min-w-0">{readers} can read this conversation, and so can people added later.</span>
         </p>
       )}
       <InputGroup className="items-stretch rounded-[16px] border-0 bg-card px-2.5 pt-2.5 pb-2 shadow-card dark:bg-card">
@@ -83,7 +87,12 @@ export function BotComposer({ draft, botName, audience, busy, send, voice }: Pro
           <span role="status">{busy ? `${botName} is replying…` : sending ? 'Sending…' : ''}</span>
           <span className="flex items-center gap-0.5">
             <SharedBotVoiceButton voice={voice} />
-            <SendButton ready={!blocked} testId="shared-bot-send" />
+            <StopShortcut stop={run} />
+            {busy ? (
+              <StopButton stop={run} testId="shared-bot-stop" />
+            ) : (
+              <SendButton ready={!blocked} testId="shared-bot-send" />
+            )}
           </span>
         </InputGroupAddon>
       </InputGroup>

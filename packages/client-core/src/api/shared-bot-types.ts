@@ -16,6 +16,9 @@ export type BotRow = { id: string; role: 'user' | 'assistant' | 'tool'; text: st
 
 export type BotPermission = { id: string; toolName: string };
 
+/** What the tool would run with. */
+export type ToolInput = Record<string, unknown>;
+
 export type BotDecision = 'allow' | 'deny';
 
 export type BotSession = BotSessionSummary & {
