@@ -10,7 +10,7 @@ Everything Cloud stores is in one SQLite file. Published artifact files are rows
 
 ### Variables
 
-Copy the Cloud entries from [`.env.example`](../../.env.example) to `.env` next to `compose.yml` on the server. Compose refuses to start while a required one is missing.
+Copy the Cloud entries from [`.env.example`](../../.env.example) to `.env` next to `compose.yml` on the server. In [Coolify](#deploy-in-coolify), enter them in the resource instead. Compose refuses to start while a required one is missing.
 
 | Compose variable | What to set |
 | --- | --- |
@@ -21,8 +21,8 @@ Copy the Cloud entries from [`.env.example`](../../.env.example) to `.env` next 
 | `MAINFRAME_CLOUD_TRUSTED_PROXIES` | Addresses or networks of Traefik, separated by commas |
 | `MAINFRAME_CLOUD_STORAGE_GIB` | Optional: how large the database may grow, in whole GiB. The default is 20. Keep it [well below the size of the volume](#storage-limits). |
 | `MAINFRAME_CLOUD_LOG_LEVEL` | Optional: `error`, `warn` or `info`. Debug output is refused because the HTTP libraries could write tokens. |
-| `CLOUD_PROXY_NETWORK` | Docker network that Traefik uses. The default is `coolify`. |
-| `CLOUD_PROXY_ENTRYPOINT`, `CLOUD_CERT_RESOLVER` | Names from the Traefik configuration. The defaults are `https` and `letsencrypt`, as in Coolify. |
+| `CLOUD_PROXY_NETWORK` | Plain Compose only: Docker network that Traefik uses. The default is `coolify`. |
+| `CLOUD_PROXY_ENTRYPOINT`, `CLOUD_CERT_RESOLVER` | Plain Compose only: names from the Traefik configuration. The defaults are `https` and `letsencrypt`, as in Coolify. |
 
 The image sets these three. Set them yourself when you run the binary without the image. It then also needs `MAINFRAME_CLOUD_PUBLIC_URL`.
 
@@ -38,9 +38,15 @@ At startup the service checks every value and names each variable that is missin
 
 Set `VITE_MAINFRAME_CLOUD_URL` for desktop builds and `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` for mobile builds to the public HTTPS origin without a path. Set `VITE_MAINFRAME_WORKER_DOMAIN` in the environment of the whole desktop build. The Tauri shell also reads it, to allow page previews from project workspaces, and it does not read Vite’s `.env` files. Allow outbound HTTPS from the container to `github.com` and `api.github.com`.
 
+### Addresses in public releases
+
+The workflows **Release** and **Mobile release** build the repository variables `VITE_MAINFRAME_CLOUD_URL`, `VITE_MAINFRAME_WORKER_DOMAIN`, `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` into the apps. If any of the four is set, both workflows stop before they build anything, unless the repository variable `MAINFRAME_CLOUD_RELEASE_READY` is exactly `true`. This keeps the address of a test server out of public releases. Without the four variables, releases have no Cloud features and need nothing else.
+
+Set `MAINFRAME_CLOUD_RELEASE_READY` once the addresses name the production server. Remove it before you point one of them at a test server. For a test build, set the addresses in the environment of a local build instead.
+
 ### Trusted proxy and request limits
 
-Find the network of Traefik with this command. Coolify's network is `coolify`.
+With plain Compose, find the network of Traefik with this command. A Docker Compose resource in Coolify has [its own network](#deploy-in-coolify).
 
 ```sh
 docker network inspect coolify --format '{{range $i, $net := .IPAM.Config}}{{if $i}},{{end}}{{$net.Subnet}}{{end}}'
@@ -52,9 +58,25 @@ Cloud reads `X-Forwarded-For` only when the connection comes from a trusted addr
 
 If a CDN stands in front of Traefik, two places need its published address ranges: the forwarded header settings of Traefik and `MAINFRAME_CLOUD_TRUSTED_PROXIES`, after the Docker network. Without both, everyone behind one CDN address shares one limit. A range can be as wide as /8 for IPv4 and /29 for IPv6.
 
+This includes Cloudflare. Set the DNS record of the Cloud host to **DNS only**. If you want it **Proxied**, add [Cloudflare's ranges](https://www.cloudflare.com/ips/) in both places.
+
 One client address may start 60 sign-ins and send 1,200 sign-in polls and refreshes per minute. Above that Cloud answers 429 `rate_limited`. It may also have 60 unfinished sign-ins at a time. They end when the person signs in or the code expires. An IPv6 /56 counts as one client.
 
-The request log has the method, the route pattern, the status and the duration. Paths, query strings, headers, bodies and client addresses are left out. Traefik's own access log can hold full paths. Keep it off or drop those fields.
+The request log has the method, the route pattern, the status and the duration. Paths, query strings, headers, bodies and client addresses are left out.
+
+When a call to GitHub fails, sign-in answers 503 `identity_unavailable` and the log has a warning `GitHub call failed`. Its `call` is `device_code`, `access_token` or `profile`. Its `reason` is one of these:
+
+| `reason` | Meaning |
+| --- | --- |
+| `timeout` | No complete answer within 10 seconds, including the name lookup |
+| `dns`, `connect`, `tls` | The name lookup, the connection or the TLS handshake failed |
+| `status` | GitHub answered with the HTTP code in `status`. For `device_code`, first check the client ID and that Device Flow is on. |
+| `unreadable_answer`, `unexpected_answer` | The answer was not the expected JSON, or its content was not usable |
+| `interrupted` | The connection broke during the call |
+
+A 503 without this warning can come from Traefik, or from Cloud when too many sign-ins are pending.
+
+Traefik's own access log can hold full paths. Keep it off or drop those fields.
 
 ### Register the GitHub OAuth app
 
@@ -65,7 +87,7 @@ The request log has the method, the route pattern, the status and the duration. 
 
 ### DNS and first deploy
 
-1. Create an `A` record from the Cloud host name to the server. Wait until it resolves, because the certificate request needs it. Keep ports 80 and 443 open for Traefik.
+1. Create an `A` record from the Cloud host name to the server. In Cloudflare, set it to [**DNS only**](#trusted-proxy-and-request-limits). Wait until it resolves, because the certificate request needs it. Keep ports 80 and 443 open for Traefik.
 
    Add an `AAAA` record only if the server has IPv6 and this prints `true` for the network of Traefik:
 
@@ -76,7 +98,7 @@ The request log has the method, the route pattern, the status and the duration. 
    Without IPv6 in that network, Docker passes IPv6 connections on from its own address. All IPv6 users then look like one client and share one limit.
 
 2. Publish an image. In GitHub, open **Actions → Cloud image → Run workflow** and enter a version such as `1.4.0`. The workflow never starts by itself. It pushes `ghcr.io/<owner>/mainframe-cloud` for amd64 and arm64 with the commit SHA and the version as tags. A new package is private. Make it public or run `docker login ghcr.io` on the server with a token that has only `read:packages`.
-3. Copy `compose.yml`, `litestream.yml` and `.env` to one directory on the server. Start the service and wait for the health check.
+3. For Coolify, follow [its own steps](#deploy-in-coolify). For plain Compose, copy `compose.yml`, `compose.override.yml`, `litestream.yml` and `.env` to one directory on the server. Compose reads `compose.override.yml` by itself. It holds the Traefik labels and network. Start the service and wait for the health check.
 
    ```sh
    docker compose up -d --wait
@@ -85,9 +107,38 @@ The request log has the method, the route pattern, the status and the duration. 
 
 4. The answer is `{"data":"ok"}`. Sign in from a desktop build that points at this origin and create a project. Then make a backup and try a restore on another machine before other people join.
 
-In Coolify, create a **Docker Compose** resource with this file and enter the variables there. The file already has the Traefik labels, so leave the domain field empty. If you prefer Coolify's own routing, remove the labels and enter the domain with port 8080. Turn off any option that starts a new container before the old one stops, because the second one refuses to open the database.
-
 The file limits the container to 1 CPU, 1 GB of memory and 256 threads. On `docker stop`, Cloud stops accepting requests, closes relay streams with WebSocket code 1001, finishes running requests for up to 20 seconds and moves the write-ahead log into the database file. The Compose file allows 30 seconds.
+
+### Deploy in Coolify
+
+Coolify writes the Traefik labels and connects its proxy to a network it creates for the resource. Do not paste `compose.override.yml`. By default Coolify escapes `$` in labels, so the host rule in that file would never get the host name. The file would also join the shared `coolify` network.
+
+1. Create a **Docker Compose** resource and paste `compose.yml`. Without Litestream, delete the whole `litestream` service from the pasted text.
+2. Enter the [variables](#variables). Add any that Coolify does not list, such as `CLOUD_IMAGE` and `CLOUD_DOMAIN`. Leave out the ones for plain Compose.
+3. Set `MAINFRAME_CLOUD_TRUSTED_PROXIES` to `10.0.0.0/8,172.16.0.0/12,192.168.0.0/16`. The network does not exist before the first deployment, and these ranges cover what Docker assigns by itself.
+4. Enter `https://cloud.example.com:8080` as the domain of the `cloud` service. The port tells the proxy where Cloud listens. It does not become part of the public address. The host has to match `CLOUD_DOMAIN`.
+5. Leave the option that connects the resource to the predefined network off and deploy. Then open `https://cloud.example.com/healthz`.
+
+The wide ranges are safe while only the proxy and this resource are in the network. People who reach Traefik from a private address, for example through a VPN, could invent a client address. To rule that out, replace the value with the subnet of the network and deploy again. The network has the UUID of the resource as its name, which is also in the URL of its page:
+
+```sh
+docker network inspect <uuid> --format '{{range $i, $net := .IPAM.Config}}{{if $i}},{{end}}{{$net.Subnet}}{{end}}'
+```
+
+Check the subnet again if the network is ever created anew. With a wrong value, everyone shares one limit.
+
+**Litestream.** Coolify does not have `litestream.yml` and creates a directory in its place. Its page can't edit the file, because the mount is read-only. After the first deployment, create the file on the server and add the variable `COMPOSE_PROFILES` with the value `litestream` next to the `LITESTREAM_` ones. Then deploy again.
+
+```sh
+cd /data/coolify/services/<uuid>
+sudo rmdir litestream.yml
+sudo nano litestream.yml   # paste deploy/cloud/litestream.yml unchanged
+sudo chmod 644 litestream.yml
+```
+
+If `rmdir` says that there is no such file, go on with the next line. Litestream fills in the `${LITESTREAM_…}` values itself.
+
+**Other commands.** Coolify names the project and its volumes after the UUID. Run the `docker compose` commands of the next sections in `/data/coolify/services/<uuid>`, with `-p <uuid>` after `docker compose`. Leave `litestream` out of them if you deleted that service. For the daily backup, a scheduled task on the `cloud` container needs only `mainframe-cloud backup --keep 14`. To upgrade, change `CLOUD_IMAGE` and deploy again.
 
 ### Upgrade
 
@@ -154,7 +205,7 @@ docker compose --profile litestream up -d
 
 The restore command checks the copy before it changes anything and keeps the previous database as `/data/cloud.db.replaced-<time>`. Delete that file once the restored service works. `mainframe-cloud check FILE` checks a copy without restoring it.
 
-**On another machine.** Copy `compose.yml`, `litestream.yml`, `.env` and the backup there. Compose expects the network of the proxy to exist, so create it once with the name from `CLOUD_PROXY_NETWORK`. Then follow the steps above. For a rehearsal, leave the `litestream` profile off. A second server must never write to the same bucket path.
+**On another machine.** Copy `compose.yml`, `compose.override.yml`, `litestream.yml`, `.env` and the backup there. Compose expects the network of the proxy to exist, so create it once with the name from `CLOUD_PROXY_NETWORK`. Then follow the steps above. For a rehearsal, leave the `litestream` profile off. A second server must never write to the same bucket path.
 
 ```sh
 docker network create coolify

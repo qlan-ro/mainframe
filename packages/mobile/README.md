@@ -187,7 +187,7 @@ The app talks to a Mainframe daemon over two channels:
 
 ## Mainframe Cloud
 
-Projects lists Cloud projects and their shared bots next to those of paired workers. Set `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` to the Cloud's HTTPS address at build time, and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` to the domain that serves shared bots. Without a valid Cloud address, Projects hides the Cloud row. Without the worker domain, shared bots can't be opened.
+Projects lists Cloud projects and their shared bots next to those of paired workers. Set `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` to the Cloud's HTTPS address at build time, and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` to the domain that serves shared bots. Without a valid Cloud address, Projects hides the Cloud row. Without the worker domain, shared bots can't be opened. The Mobile release workflow refuses both until [Cloud is released](../../docs/projects/CLOUD.md#addresses-in-public-releases).
 
 The refresh token is kept in the device keychain. Access tokens and bot access tickets stay in memory. An invitation link opens the app through the `mainframe://` scheme and can be pasted under Projects → Mainframe Cloud → Open an invitation, or from the welcome screen. The phone shows and declines invitations. Joining needs Mainframe on a computer, whose worker proves the link with its own key and accepts that request only from the computer itself. The part of the link after the dot never goes to Cloud.
 
