@@ -11,13 +11,13 @@ export function ChangedFilePicker({ changes, path, onPath }: Props) {
   return (
     <label className="flex flex-wrap items-center gap-2">
       Changed files
-      <Choice data-testid="published-compare-file" value={path} onChange={(event) => onPath(event.target.value)}>
-        {changes.map((change) => (
-          <option key={change.path} value={change.path}>
-            {change.label} · {change.path}
-          </option>
-        ))}
-      </Choice>
+      <Choice
+        label="Changed files"
+        testId="published-compare-file"
+        options={changes.map((change) => ({ value: change.path, label: `${change.label} · ${change.path}` }))}
+        value={path}
+        onChange={onPath}
+      />
     </label>
   );
 }

@@ -2,12 +2,29 @@ import { z } from 'zod';
 import type { ChatPermissionEntry } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 
 export const gateKinds = {
-  tool: 'Tool Request',
-  question: 'User Question',
-  plan: 'Plan Approval',
+  tool: 'Tool request',
+  question: 'User question',
+  plan: 'Plan approval',
 } as const;
 
 export type GateKind = keyof typeof gateKinds;
+export type RequestKind = GateKind | 'worktree';
+
+const nouns: Record<RequestKind, string> = {
+  tool: 'tool request',
+  question: 'question',
+  plan: 'plan',
+  worktree: 'new worktree',
+};
+
+/** What a folded group holds, by kind: "2 tool requests, 1 question". */
+export function requestSummary(kinds: readonly RequestKind[]): string {
+  return (Object.keys(nouns) as RequestKind[])
+    .map((kind) => ({ noun: nouns[kind], count: kinds.filter((asked) => asked === kind).length }))
+    .filter(({ count }) => count > 0)
+    .map(({ noun, count }) => `${count} ${noun}${count === 1 ? '' : 's'}`)
+    .join(', ');
+}
 
 export function gateKind(entry: ChatPermissionEntry): GateKind {
   if (!entry.synthesizedRequest) {

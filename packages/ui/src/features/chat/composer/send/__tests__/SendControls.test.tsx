@@ -126,7 +126,7 @@ describe('what it shows', () => {
       ['(Queue message)'],
     ],
     ['a turn waiting on your answer', { running: true, waiting: true }, ['Stop the turn']],
-    ['a turn waiting on your answer and a draft', { running: true, waiting: true, draft: true }, ['Send']],
+    ['a turn waiting on your answer and a draft', { running: true, waiting: true, draft: true }, ['Queue message']],
     [
       'a turn waiting on your answer and sub-agents',
       { running: true, waiting: true, delegated: TWO_AGENTS },

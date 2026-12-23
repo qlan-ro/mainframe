@@ -96,4 +96,29 @@ describe('LinkRepoDialog', () => {
     await userEvent.click(screen.getByTestId('tasks-github-link-cancel'));
     expect(closeDialog).toHaveBeenCalledOnce();
   });
+
+  it('says it is loading, then that it failed, and lists the repositories after Retry', async () => {
+    let fail!: (error: Error) => void;
+    listGitHubRemotes.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    render(<LinkRepoDialog />);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading repositories…');
+    expect(screen.queryByText(/No GitHub remotes/)).toBeNull();
+    fail(new Error('offline'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load the repositories: offline');
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByTestId('tasks-github-remote-origin')).toBeInTheDocument();
+  });
+
+  it('says what the Link button still needs', async () => {
+    render(<LinkRepoDialog />);
+    const missing = () => screen.queryByTestId('tasks-github-link-missing')?.textContent;
+    const origin = await screen.findByTestId('tasks-github-remote-origin');
+    expect(missing()).toBe('Choose a repository and save a GitHub token first.');
+    await userEvent.click(origin);
+    expect(missing()).toBe('Save a GitHub token first.');
+    await userEvent.type(screen.getByTestId('tasks-github-credential-input'), 'ghp_live_abc');
+    await userEvent.click(screen.getByTestId('tasks-github-credential-save'));
+    await waitFor(() => expect(confirm()).toBeEnabled());
+    expect(missing()).toBeUndefined();
+  });
 });

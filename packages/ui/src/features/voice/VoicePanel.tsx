@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { VoiceMode } from '@qlan-ro/mainframe-types';
 import type { CaptionPiece } from '@qlan-ro/mainframe-client-core/voice/captions';
 import { Button } from '@/components/ui/button';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented, type SegmentedOption } from '@/components/ui/segmented';
 import { applyFix, FIX_LABELS, retryVoice } from './voice-actions';
 import { startVoice, useVoiceSnapshot, useVoiceUi, voiceEngine } from './voice-session';
 import { UnconfirmedWords } from './UnconfirmedWords';
@@ -71,21 +71,17 @@ function VoiceUsage() {
   );
 }
 
+const MODES: SegmentedOption<VoiceMode>[] = [
+  { id: 'live', label: 'Live', testId: 'voice-mode-live' },
+  { id: 'exact', label: 'Exact', testId: 'voice-mode-exact' },
+];
+
 function VoiceModeSwitch({ mode }: { mode: VoiceMode | null }) {
-  const change = (next: string) => {
+  const change = (next: VoiceMode) => {
     const { subject } = useVoiceUi.getState();
-    if (subject && (next === 'live' || next === 'exact')) void startVoice(subject, next);
+    if (subject) void startVoice(subject, next);
   };
-  return (
-    <ToggleGroup type="single" size="sm" value={mode ?? ''} onValueChange={change} aria-label="Voice mode">
-      <ToggleGroupItem value="live" data-testid="voice-mode-live" className="h-6 px-2 text-meta">
-        Live
-      </ToggleGroupItem>
-      <ToggleGroupItem value="exact" data-testid="voice-mode-exact" className="h-6 px-2 text-meta">
-        Exact
-      </ToggleGroupItem>
-    </ToggleGroup>
-  );
+  return <Segmented size="sm" label="Voice mode" options={MODES} value={mode} onChange={change} />;
 }
 
 function VoiceRemedies({ view }: { view: VoiceView }) {

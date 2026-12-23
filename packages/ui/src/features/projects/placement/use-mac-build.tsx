@@ -51,7 +51,7 @@ function Review({ pending }: { pending: Extract<Pending, { kind: 'review' }> }) 
         <Button size="xs" data-testid="mac-build-use" onClick={() => answer(true)}>
           Build {review.macLabel}’s checkout
         </Button>
-        <Button size="xs" variant="ghost" data-testid="mac-build-cancel" onClick={() => answer(false)}>
+        <Button size="xs" variant="outline" data-testid="mac-build-cancel" onClick={() => answer(false)}>
           Cancel
         </Button>
       </div>
@@ -66,7 +66,7 @@ function Waiting({ pending }: { pending: Extract<Pending, { kind: 'waiting' }> }
         Waiting for {pending.macLabel}. The build starts when it reconnects and both checkouts still match what you
         approved.
       </span>
-      <Button size="xs" variant="ghost" data-testid="mac-build-cancel" onClick={pending.cancel}>
+      <Button size="xs" variant="outline" data-testid="mac-build-cancel" onClick={pending.cancel}>
         Cancel
       </Button>
     </div>

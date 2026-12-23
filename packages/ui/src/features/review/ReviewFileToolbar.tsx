@@ -1,7 +1,7 @@
 /**
  * ReviewFileToolbar — 40px toolbar above the diff for the selected file.
  * Mirrors the prototype ReviewModal file toolbar (07-review.jsx 245-270):
- * filename · dir/ · +X −Y · spacer · "Open in workspace" · "Viewed" toggle.
+ * filename · dir/ · +X −Y · spacer · "Open in workspace" · "Mark viewed" toggle.
  */
 import { Check, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -30,7 +30,7 @@ export function ReviewFileToolbar({
 
   return (
     <div className="flex h-10 shrink-0 items-center gap-2.5 border-b bg-card px-3.5">
-      <span className="shrink-0 font-mono text-xs font-semibold text-foreground">{name}</span>
+      <span className="min-w-0 truncate font-mono text-xs font-semibold text-foreground">{name}</span>
       {dir && <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">{dir}/</span>}
       {additions !== undefined && deletions !== undefined && (
         <span data-testid="review-file-toolbar-stat" className="inline-flex gap-2 font-mono text-xs">
@@ -41,9 +41,15 @@ export function ReviewFileToolbar({
 
       <div className="flex-1" />
 
-      <Button variant="outline" size="sm" data-testid="review-open-in-workspace" onClick={onOpenInWorkspace}>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label="Open in workspace"
+        data-testid="review-open-in-workspace"
+        onClick={onOpenInWorkspace}
+      >
         <ExternalLink aria-hidden />
-        Open in workspace
+        <span className="@max-[1000px]/review:hidden">Open in workspace</span>
       </Button>
 
       <Toggle
@@ -54,8 +60,8 @@ export function ReviewFileToolbar({
         onPressedChange={onToggleViewed}
         className="data-[state=on]:border-success/40 data-[state=on]:bg-success/10 data-[state=on]:text-foreground"
       >
-        <Check strokeWidth={2.6} className={viewed ? 'text-success' : 'text-muted-foreground'} aria-hidden />
-        Viewed
+        {viewed && <Check strokeWidth={2.6} className="text-success" aria-hidden />}
+        {viewed ? 'Viewed' : 'Mark viewed'}
       </Toggle>
     </div>
   );

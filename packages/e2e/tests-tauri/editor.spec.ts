@@ -20,7 +20,7 @@
  *   workspace-tab-close-${id}  — a tab's close button
  *   editor-tab                — EditorTab root
  *   editor-code                — CmEditor host (CM6 mounts here)
- *   editor-save-status         — "unsaved" / "saved" chip. v2 `Badge variant="secondary"`
+ *   editor-save-status         — "unsaved" chip, absent once saved. v2 `Badge variant="secondary"`
  *                                since the tab-body chrome pass (SaveStatusChip.tsx): the
  *                                hue rides an empty dot `<span>`, so the chip's TEXT is the
  *                                bare word — the old "● saved" glyph is gone. Only mounted
@@ -150,14 +150,14 @@ test.describe('§editor', () => {
     const { page } = app;
     // utils.ts is the active (permanent) tab left over from the previous test.
     await expect(tabByTitle(page, 'utils.ts')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('editor-save-status')).toHaveText('saved');
+    await expect(page.getByTestId('editor-save-status')).toHaveCount(0);
 
     await page.getByTestId('editor-code').click();
     await page.keyboard.type('// dirty-edit\n');
     await expect(page.getByTestId('editor-save-status')).toHaveText('unsaved', { timeout: 5_000 });
 
     await page.keyboard.press('ControlOrMeta+s');
-    await expect(page.getByTestId('editor-save-status')).toHaveText('saved', { timeout: 10_000 });
+    await expect(page.getByTestId('editor-save-status')).toHaveCount(0, { timeout: 10_000 });
 
     const saved = readFileSync(path.join(project.projectPath, 'utils.ts'), 'utf8');
     expect(saved).toContain('dirty-edit');
@@ -221,7 +221,7 @@ test.describe('§editor', () => {
     await expect(banner).toBeVisible();
     await page.getByTestId('editor-tab-reload').click();
     await expect(banner).toBeHidden();
-    await expect(page.getByTestId('editor-save-status')).toHaveText('saved');
+    await expect(page.getByTestId('editor-save-status')).toHaveCount(0);
     await expect(page.getByTestId('editor-code')).toContainText('changed on disk');
   });
 
@@ -305,16 +305,15 @@ test.describe('§editor', () => {
     await page.getByTestId('file-tree-row-notes.md').click();
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
 
-    // `Segmented` is the Radix Tabs recipe now (features/viewers/Segmented.tsx), so the
-    // selected segment is marked by `data-state="active"` instead of `aria-pressed`.
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'inactive');
+    // `Segmented` is a radio group: `aria-checked` marks the chosen option.
+    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('markdown-preview')).toContainText('Notes');
     await expect(page.getByTestId('editor-code')).toHaveCount(0);
 
     await page.getByTestId('markdown-mode-edit').click();
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'active');
-    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('data-state', 'inactive');
+    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('markdown-mode-preview')).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByTestId('editor-code')).toBeVisible();
   });
 
@@ -325,7 +324,7 @@ test.describe('§editor', () => {
   test('edits typed in Source mode reflect back in Preview mode', async () => {
     const { page } = app;
     await expect(tabByTitle(page, 'notes.md')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('data-state', 'active');
+    await expect(page.getByTestId('markdown-mode-edit')).toHaveAttribute('aria-checked', 'true');
 
     await page.getByTestId('editor-code').click();
     await page.keyboard.press('ControlOrMeta+End'); // cursorDocEnd — deterministic anchor

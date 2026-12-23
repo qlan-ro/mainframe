@@ -21,12 +21,45 @@ interface ReviewPanelHeaderProps {
   branch: string | null;
   baseBranch: string | null;
   mergeBase: string | null;
-  fileCount: number;
+  /** Null while the changed files are not known. */
+  fileCount: number | null;
   /** Undefined on the scopes the daemon reports no stat for — see review-scope-view. */
   totalAdditions?: number;
   totalDeletions?: number;
   viewedCount: number;
   onClose: () => void;
+}
+
+interface CountsProps {
+  fileCount: number;
+  viewedCount: number;
+  totals?: { additions: number; deletions: number };
+}
+
+function Counts({ fileCount, viewedCount, totals }: CountsProps) {
+  const allViewed = fileCount > 0 && viewedCount === fileCount;
+  return (
+    <>
+      <span data-testid="review-file-counts" className="whitespace-nowrap text-xs text-muted-foreground">
+        {fileCount} {fileCount === 1 ? 'file' : 'files'}
+        {totals && (
+          <>
+            {' · '}
+            <span className="font-semibold text-mf-diff-add-text">+{totals.additions}</span>{' '}
+            <span className="font-semibold text-mf-diff-del-text">−{totals.deletions}</span>
+          </>
+        )}
+      </span>
+
+      <span
+        data-testid="review-viewed-counter"
+        className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground"
+      >
+        {allViewed && <Check className="size-3 text-success" strokeWidth={2.4} aria-hidden />}
+        {viewedCount}/{fileCount} viewed
+      </span>
+    </>
+  );
 }
 
 export function ReviewPanelHeader({
@@ -41,7 +74,6 @@ export function ReviewPanelHeader({
   viewedCount,
   onClose,
 }: ReviewPanelHeaderProps) {
-  const allViewed = fileCount > 0 && viewedCount === fileCount;
   const { showTotals, compareLine } = scopeHeaderView(scope, { branch, baseBranch, mergeBase });
 
   return (
@@ -81,24 +113,13 @@ export function ReviewPanelHeader({
 
       <div className="flex-1" />
 
-      <span data-testid="review-file-counts" className="whitespace-nowrap text-xs text-muted-foreground">
-        {fileCount} {fileCount === 1 ? 'file' : 'files'}
-        {showTotals && (
-          <>
-            {' · '}
-            <span className="font-semibold text-mf-diff-add-text">+{totalAdditions ?? 0}</span>{' '}
-            <span className="font-semibold text-mf-diff-del-text">−{totalDeletions ?? 0}</span>
-          </>
-        )}
-      </span>
-
-      <span
-        data-testid="review-viewed-counter"
-        className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-      >
-        {allViewed && <Check className="size-3 text-success" strokeWidth={2.4} aria-hidden />}
-        {viewedCount}/{fileCount} viewed
-      </span>
+      {fileCount !== null && (
+        <Counts
+          fileCount={fileCount}
+          viewedCount={viewedCount}
+          totals={showTotals ? { additions: totalAdditions ?? 0, deletions: totalDeletions ?? 0 } : undefined}
+        />
+      )}
 
       <Button variant="ghost" size="icon-sm" data-testid="review-close" onClick={onClose} aria-label="Close review">
         <X />

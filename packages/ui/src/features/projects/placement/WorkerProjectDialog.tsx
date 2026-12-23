@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Failure } from '../settings/Failure';
 import { answerWorkerProject, createWorkerProject, runHere, useProjectQuestion, type Pending } from './choose-project';
 import { workerApi, workerLabel } from './worker-client';
 
@@ -46,13 +47,13 @@ interface ChoicesProps {
 
 function Choices({ question, listing: { projects, error }, picked, pick }: ChoicesProps) {
   const label = workerLabel(question.workerId);
-  if (error)
+  if (error) return <Failure>{error}</Failure>;
+  if (!projects)
     return (
-      <p role="alert" className="text-sm text-destructive">
-        {error}
+      <p role="status" className="text-sm text-muted-foreground">
+        Loading projects on {label}…
       </p>
     );
-  if (!projects) return <p role="status">Loading projects on {label}…</p>;
   if (!projects.length)
     return (
       <p role="status">
@@ -116,7 +117,7 @@ function Actions({
   return (
     <DialogFooter className="sm:flex-wrap">
       <Button
-        variant="secondary"
+        variant="outline"
         disabled={busy}
         data-testid="placement-project-cancel"
         onClick={() => answerWorkerProject(undefined)}
@@ -165,11 +166,7 @@ function Question({ question }: { question: Pending }) {
           </DialogDescription>
         </DialogHeader>
         <Choices question={question} listing={listing} picked={picked} pick={setPicked} />
-        {otherwise.error && (
-          <p role="alert" className="text-sm text-destructive">
-            {otherwise.error}
-          </p>
-        )}
+        <Failure>{otherwise.error}</Failure>
         <Actions picked={picked} empty={listing.projects?.length === 0} {...otherwise} />
       </DialogContent>
     </Dialog>

@@ -2,12 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { getFileForView } from '@/lib/api/files';
 import { getWorkspaceHtmlSource } from '@/lib/api/workspace-html';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { isHtmlFile } from '@/lib/files/file-ref';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
 import { useHost } from '@/lib/host';
-import { useEditorStore } from '@/store/editor';
+import { htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { HtmlLocation } from '@/store/run-pane-file-tabs';
 
@@ -45,7 +44,7 @@ async function readSource(
 function htmlTarget({ access, absolutePath }: HtmlLocation, projectId?: string, base?: string): SourceTarget {
   const prefix = base && base.replace(/\/$/, '') + '/';
   const writePath = prefix && absolutePath.startsWith(prefix) ? absolutePath.slice(prefix.length) : absolutePath;
-  return { writePath, bufferKey: daemonScopedKey(JSON.stringify([projectId, base, access, absolutePath])) };
+  return { writePath, bufferKey: htmlBufferKey(JSON.stringify([access, absolutePath]), projectId, base) };
 }
 
 function acceptSource(

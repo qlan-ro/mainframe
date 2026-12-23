@@ -248,7 +248,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
         await gitAbort(port, projectId, scope);
         mfToast.success('Aborted');
         await loadBranches();
-      }),
+      }, 'abort'),
     [port, projectId, scope, loadBranches, withBusy],
   );
 

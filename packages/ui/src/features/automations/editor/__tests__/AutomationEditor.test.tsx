@@ -231,7 +231,7 @@ it('a one-off is ready with the date it starts with, and cannot be created with 
   await click('automations-recipe-root-add-verb-notify');
   await click('automations-when-add');
   await click('automations-when-add-schedule');
-  await userEvent.click(screen.getByRole('tab', { name: 'One-off' }));
+  await userEvent.click(screen.getByRole('radio', { name: 'One-off' }));
   const date = screen.getByLabelText<HTMLInputElement>('Date and time');
   const at = date.value;
   expect(save()).toBeEnabled();

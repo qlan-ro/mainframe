@@ -25,13 +25,13 @@ On desktop, show the restored chat with the normal transcript renderer from its 
 - A turn ends when its model stops. Background work can outlive it. Keep child status in Activity and the composer strip. Attach late completion, failure or stop to the launching step. A notification during a run leaves the current turn intact. Show the next turn's trigger without exposing a hidden prompt as the user's words.
 - While running, show one progress indicator only when no text or visible step shows progress. Show Thinking immediately on send and after a quiet second between steps. Distinguish requests, stopping, compacting and reconnects. Count waited-on work only when its live rows are absent.
 - A running turn groups its calls into one summary row by default, on desktop and phone, and the row opens on demand. With Show steps while a turn runs enabled, the plain list delays grouping until completion. The phone's Settings switch sets this in its transcript. Respect the finished-work preference. Defer folding under a reader who scrolled up. Previously finished turns can arrive folded.
-- Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target, then a short past-tense summary by category. Count failures and denials separately. Denied calls show why they never ran, without a proposed change or output. Keep actions awaiting approval in the running state.
+- Group consecutive calls across message boundaries where no content intervenes. Keep the reader's disclosure choice across prepends. Show the live target, then a short past-tense summary by category. Fold a long tail into the number of calls it holds (“7 more calls”). Count failures and denials separately, on repeated calls too. Denied calls show why they never ran, without a proposed change or output. Keep actions awaiting approval in the running state.
 - Only auto-open a final failed step after the turn ends, with no later success or recovery. Honour manual choices. Keep answered questions outside the fold, showing selected options, typed answers and skipped questions.
 - User-sent steers stay in the current turn after reload. Queued rows stay in the composer. Hide Retry and Unarchive during resend and remove the failed bubble on restore or discard.
 - A refused send says Failed to send. A send whose reply was lost says Not confirmed and warns that it may already be in the conversation. Neither is ever resent automatically, and Retry reuses the send's key and uploads. A prompt that Stop or a closed session took back returns to the composer with the daemon's latest copy and leaves no bubble.
 - Show provider and Stop notices, including a sub-agent's, as toasts once per window. A Stop that fails returns the turn to running so Stop can be pressed again.
 - The degraded card's Delete chat archives the chat and keeps its worktree. Removing a worktree goes through the archive dialog or the branch menu, which say what would be lost.
-- Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices.
+- Agent prompts use the user bubble with sender and robot icon. Distinguish launch from send or task. Show dropped messages as delivery notices that name the chat, never its id.
 - Keep events as markers. Reserve 22 px plus spacing for compaction and provider switches. Put timestamps in hover footers.
 
 ## File links in assistant replies
@@ -54,7 +54,7 @@ Open HTML and HTM links in a Workspace browser tab. A link with a line number op
 ## Child work
 
 - Muting Delegated chat results silences new Done, Failed and Stopped toasts. Never replay missed results. Keep stalled delivery warnings and their Retry delivery and Dismiss actions available.
-- Keep the latest three steps on the inline card through settlement. Earlier steps opens saved pages. Use the workspace Agent tab for full history. Keep page controls and loading rows the same height. Offer Retry after failure or eviction.
+- Keep the latest three steps on the inline card through settlement. Earlier steps opens saved pages. Use the workspace Agent tab for full history. A delegated task's tab shows its status in its row's words, also when the session list leaves the task out. Keep page controls and loading rows the same height. Offer Retry after failure or eviction.
 - Use recorded Claude outcomes and usage. Distinguish unknown outcomes before and after loading. Resume opens the original agent. Only show a round's report inline when matched to that round.
 - An agent card's Stop appears only while the daemon offers a stop for that task on this window's connection, and says Stopped only once the agent is seen to end. An unconfirmed stop after 10 seconds offers Stop again.
 - Keep Stop available during Codex inactivity. Show the ten-minute inactivity notice. Answer requests in the shared footer.
@@ -116,8 +116,9 @@ confirmed alert and keeps the text in the composer.
 
 Fold active tasks, pending messages from other chats and queued drafts into
 separate trays above the composer. Hide completed task counts. Show a toast
-above the keyboard when a task finishes in the visible chat. Fold multiple
-stalled results into a scrollable list with Retry and Hide. Keep Send now
+above the keyboard when a task finishes in the visible chat. Fold stalled
+results under one “Task result not delivered” header, open at first when there is
+one, with Retry and Hide per result. Keep Send now
 or Resume visible on a folded paused queue. Expand it for the full text and
 44 pt Edit, Copy and Remove controls.
 

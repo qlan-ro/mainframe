@@ -1,11 +1,12 @@
 'use client';
 
-import { AlertTriangleIcon, Minimize2Icon, ZapIcon } from 'lucide-react';
+import { AlertTriangleIcon, ZapIcon } from 'lucide-react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { useChatExtras } from '../runtime/chat-extras';
 import { cn } from '@/lib/utils';
 import { Checkpoint } from './Checkpoint';
+import { CompactionLine } from './CompactionLine';
 import { useMainframeMeta, useMessageId } from '../view-model/message-data';
 import { MarkerBodyView } from '../tools/markers/MarkerBodyView';
 import { MarkerPill } from '../tools/markers/MarkerPill';
@@ -14,16 +15,7 @@ import { IdleCompactionMarker } from './IdleCompactionMarker';
 import { ProviderSwitchMarker } from './ProviderSwitchMarker';
 
 export function CompactionPill() {
-  return (
-    <Checkpoint
-      data-testid="chat-compaction-pill"
-      className="mf-tr-divider select-none"
-      iconClassName="size-3"
-      icon={<Minimize2Icon className="size-3" strokeWidth={1.5} />}
-    >
-      Context compacted
-    </Checkpoint>
-  );
+  return <CompactionLine data-testid="chat-compaction-pill">Context compacted</CompactionLine>;
 }
 
 const CLI_ERROR_RE = /^Unknown (?:command|skill):/i;

@@ -189,7 +189,11 @@ function Fields({ form, prepare }: { form: Form; prepare: Prepare }) {
   const { options, choice, template } = form;
   return (
     <>
-      {options.status === 'loading' && <p role="status">Loading templates and workers…</p>}
+      {options.status === 'loading' && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading templates and workers…
+        </p>
+      )}
       {options.status === 'error' && (
         <Alert variant="fail">
           <AlertDescription>Couldn’t load templates and workers. Close and try again.</AlertDescription>

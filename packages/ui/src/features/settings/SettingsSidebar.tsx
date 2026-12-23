@@ -3,7 +3,7 @@
  * 184px nav column to the sidebar's row convention — same header pattern as
  * the other views (`SidebarHeader` + `text-base font-semibold` title), rows
  * like `TaskSidebarRow`/`AutomationSidebarRow`, the selected row
- * `bg-sidebar-selection`. "Providers" expands into one sub-row per adapter.
+ * `bg-chrome-selected`. "Providers" expands into one sub-row per adapter.
  */
 import { cn } from '@/lib/utils';
 import { useAdapters } from '@/store/adapters';
@@ -36,11 +36,11 @@ function SettingsNavItem({ label, icon: Icon, active, onClick, testId }: NavItem
       className={cn(
         'flex h-7 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm transition-colors',
         active
-          ? 'bg-sidebar-selection font-semibold text-foreground'
+          ? 'bg-chrome-selected font-semibold text-foreground'
           : 'text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
       )}
     >
-      <Icon size={14} className={cn('flex-shrink-0', active ? 'text-accent-ink' : 'text-muted-foreground')} />
+      <Icon size={14} className={cn('flex-shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
     </button>
   );
@@ -69,7 +69,7 @@ function ProviderSubItem({
       className={cn(
         'flex h-6.5 items-center gap-2 border-l-2 pl-2 pr-2 text-left text-xs transition-colors',
         active
-          ? 'bg-sidebar-selection font-semibold text-foreground'
+          ? 'bg-chrome-selected font-semibold text-foreground'
           : 'border-l-transparent text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
       )}
     >

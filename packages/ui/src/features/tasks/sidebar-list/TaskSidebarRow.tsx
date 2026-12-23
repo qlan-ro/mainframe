@@ -13,6 +13,7 @@ import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { Todo, TodoStatus } from '@/lib/api/todos';
+import { STATUS_NAMES } from '../task-names';
 import { TaskProjectBadge } from '../TaskProjectBadge';
 
 /** open → in progress → done → open. */
@@ -56,18 +57,17 @@ export function TaskSidebarRow({ todo, project, onCycle, onEdit, onStart }: Task
       tabIndex={0}
       onClick={() => onEdit(todo)}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onEdit(todo);
-        }
+        if (event.target !== event.currentTarget || (event.key !== 'Enter' && event.key !== ' ')) return;
+        event.preventDefault();
+        onEdit(todo);
       }}
-      className="group flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent"
+      className="group flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm hover:bg-sidebar-accent focus-visible:focus-line-inset"
     >
-      <Hint label={`Status: ${todo.status.replace('_', ' ')} — click to cycle`}>
+      <Hint label={`Status: ${STATUS_NAMES[todo.status]} — click to cycle`}>
         <button
           type="button"
           data-testid={`tasks-sidebar-cycle-${todo.number}`}
-          aria-label={`Status: ${todo.status}. Click to cycle.`}
+          aria-label={`Status: ${STATUS_NAMES[todo.status]}. Click to cycle.`}
           onClick={(event) => {
             event.stopPropagation();
             onCycle(todo);
@@ -83,9 +83,9 @@ export function TaskSidebarRow({ todo, project, onCycle, onEdit, onStart }: Task
         {todo.title}
       </FadeLabel>
       {/* Hidden, not transparent: an invisible cluster would still take the title's width. */}
-      <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex focus-within:flex">
+      <span className="hidden shrink-0 items-center gap-0.5 group-hover:flex group-focus-visible:flex group-has-focus-visible:flex">
         {!done && (
-          <Hint label={todo.status === 'in_progress' ? 'Resume session' : 'Start session'}>
+          <Hint label="Start session">
             <Button
               variant="ghost"
               size="icon-xs"
@@ -101,7 +101,7 @@ export function TaskSidebarRow({ todo, project, onCycle, onEdit, onStart }: Task
             </Button>
           </Hint>
         )}
-        <Hint label="Edit">
+        <Hint label="Edit task">
           <Button
             variant="ghost"
             size="icon-xs"

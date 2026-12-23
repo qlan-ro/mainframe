@@ -98,4 +98,7 @@ it('follows the side chat’s shared controller from idle to running to waiting,
     act(() => listeners.forEach((listener) => listener()));
     expect(toggle()).toHaveAttribute('data-side-chat-status', status);
   }
+  expect(toggle()).toHaveAccessibleName('Side chat needs you');
+  expect(toggle().querySelector('svg')).toHaveClass('text-warning');
+  expect(toggle().querySelector('svg')).not.toHaveClass('animate-pulse');
 });

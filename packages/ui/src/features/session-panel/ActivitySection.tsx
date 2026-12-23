@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
 import { useWorkflowRun } from '@/features/chat/workflow/use-workflow-run';
+import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { cn } from '@/lib/utils';
 import type { BackgroundTaskOutput } from '@/lib/api/background-tasks';
 import { isOngoing, type ActivityEntry } from './activity-model';
@@ -77,22 +78,20 @@ interface EarlierProps {
   earlier: ActivityEntry[];
   failed: number;
   hasMore: boolean;
+  /** Whether all tasks were read; until then the row shows no counts. */
+  known: boolean;
   scope: EntryScope;
 }
 
-function earlierLabel(count: number, failed: number, hasMore: boolean): string {
+function earlierLabel({ earlier, failed, hasMore, known }: EarlierProps): string {
+  if (!known) return 'Earlier';
+  const count = earlier.length;
   const items = `${count} ${count === 1 ? 'item' : 'items'}`;
   return ['Earlier', hasMore ? `${items} or more` : items, failed > 0 && `${failed} failed`].filter(Boolean).join(', ');
 }
 
-function EarlierHeader({
-  earlier,
-  failed,
-  hasMore,
-  scope,
-  open,
-  onToggle,
-}: EarlierProps & { open: boolean; onToggle: () => void }) {
+function EarlierHeader({ open, onToggle, ...props }: EarlierProps & { open: boolean; onToggle: () => void }) {
+  const { earlier, failed, hasMore, known, scope } = props;
   const ref = useRef<HTMLButtonElement>(null);
   useFocusLoss(ref, () => scope.onFocusLost(''));
   return (
@@ -100,40 +99,36 @@ function EarlierHeader({
       ref={ref}
       data-testid="session-panel-activity-earlier"
       data-activity-earlier
-      aria-label={earlierLabel(earlier.length, failed, hasMore)}
+      aria-label={earlierLabel(props)}
       aria-expanded={open}
       onClick={onToggle}
       smallIcon
       icon={<ChevronRight className={cn('transition-transform motion-reduce:transition-none', open && 'rotate-90')} />}
       label="Earlier"
       value={
-        <>
-          {failed > 0 && <span className="text-fail">{failed} failed</span>}
-          <span className={failed > 0 ? 'ml-1' : undefined}>
-            {failed > 0 && '· '}
-            {earlier.length}
-            {hasMore && '+'}
-          </span>
-        </>
+        known && (
+          <>
+            {failed > 0 && <span className="text-fail">{failed} failed</span>}
+            <span className={failed > 0 ? 'ml-1' : undefined}>
+              {failed > 0 && '· '}
+              {earlier.length}
+              {hasMore && '+'}
+            </span>
+          </>
+        )
       }
     />
   );
 }
 
-function Earlier({ earlier, failed, hasMore, scope }: EarlierProps) {
+function Earlier(props: EarlierProps) {
+  const { earlier, hasMore, scope } = props;
   const [openIn, setOpenIn] = useState<string>();
   if (earlier.length === 0 && !hasMore) return null;
   const open = openIn === scope.chatId;
   return (
     <>
-      <EarlierHeader
-        earlier={earlier}
-        failed={failed}
-        hasMore={hasMore}
-        scope={scope}
-        open={open}
-        onToggle={() => setOpenIn(open ? undefined : scope.chatId)}
-      />
+      <EarlierHeader {...props} open={open} onToggle={() => setOpenIn(open ? undefined : scope.chatId)} />
       {open && (
         <>
           {earlier.map((row) => (
@@ -198,10 +193,25 @@ function ShownOutputDialog({ output, onOpenChange, focusRow }: ShownOutputDialog
   );
 }
 
+function NoneOngoing({ known }: { known: boolean }) {
+  if (!known) {
+    return (
+      <PanelEmpty data-testid="session-panel-activity-loading">
+        <LoadingLine label="Loading activity…" />
+      </PanelEmpty>
+    );
+  }
+  return (
+    <PanelEmpty data-testid="session-panel-activity-empty" icon={<Check />}>
+      No background activity
+    </PanelEmpty>
+  );
+}
+
 export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
   const sectionRef = useActivityReveal(columnId);
   const hasMore = useChatExtras()?.state.historyWindow?.hasMore ?? false;
-  const { entries, chatId = '', adapterId, loadError, now } = useActivityEntries();
+  const { entries, chatId = '', adapterId, known, loadError, retry, now } = useActivityEntries();
   const { ongoing, earlier, failed } = groupActivity(entries);
   const jumps = useActivityJump(chatId, columnId);
   const { show, output, setOpen } = useShownOutput(chatId, entries);
@@ -215,19 +225,19 @@ export function ActivitySection({ columnId }: { columnId: PanelColumnId }) {
       // Clears the panel's sticky title.
       className="scroll-mt-11"
     >
-      {ongoing.length === 0 && (
-        <PanelEmpty data-testid="session-panel-activity-empty" icon={<Check />}>
-          No background activity
-        </PanelEmpty>
-      )}
+      {ongoing.length === 0 && !loadError && <NoneOngoing known={known} />}
       {ongoing.map((row) => (
         <Entry key={row.id} row={row} scope={scope} />
       ))}
-      <Earlier earlier={earlier} failed={failed} hasMore={hasMore} scope={scope} />
+      <Earlier earlier={earlier} failed={failed} hasMore={hasMore} known={known} scope={scope} />
       {loadError && (
-        <p role="alert" className="px-4 text-xs text-fail">
-          Could not load earlier tasks: {loadError}
-        </p>
+        <div className="px-4 py-1">
+          <LoadError
+            message={`Couldn’t load all activity: ${loadError}`}
+            onRetry={retry}
+            testId="session-panel-activity-retry"
+          />
+        </div>
       )}
       {output && <ShownOutputDialog output={output} onOpenChange={setOpen} focusRow={focusRow} />}
     </PanelSection>

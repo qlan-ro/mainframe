@@ -11,40 +11,33 @@ import { cn } from '@/lib/utils';
 import type { Todo } from '@/lib/api/todos';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useProjects } from '@/features/sessions/use-projects';
-import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { useStartTodoSession } from '../use-start-todo-session';
+import { useNewTask } from '../use-new-task';
 import { useTasksModal } from '../use-tasks-modal';
 import { useMergedTodos, useTodosStore } from '../use-todos-store';
 import { newestFirst } from '../todos-filters';
 import { useTasksProjects } from '../use-tasks-projects';
-import { resolveDefaultTaskProject } from '../resolve-default-project';
+import { STATUS_NAMES } from '../task-names';
 import { TaskSidebarRow, nextTodoStatus } from './TaskSidebarRow';
 
-const GROUPS: { status: Todo['status']; label: string; collapsedByDefault: boolean }[] = [
-  { status: 'in_progress', label: 'In progress', collapsedByDefault: false },
-  { status: 'open', label: 'Open', collapsedByDefault: false },
-  { status: 'done', label: 'Done', collapsedByDefault: true },
+const GROUPS: { status: Todo['status']; collapsedByDefault: boolean }[] = [
+  { status: 'in_progress', collapsedByDefault: false },
+  { status: 'open', collapsedByDefault: false },
+  { status: 'done', collapsedByDefault: true },
 ];
 
 /** The "New task" row under the header — ONE CLICK, always; mirrors Chats'
  *  "New session" row (SessionSidebar.tsx) exactly. Opens the shared create
  *  form, seeded with the default project. */
 function NewTaskRow({ projectIds }: { projectIds: string[] }) {
-  const activeProjectId = useActiveIdentity().projectId ?? null;
-  const openEdit = useTasksModal((s) => s.openEdit);
-
-  function handleClick() {
-    const target = resolveDefaultTaskProject(projectIds, activeProjectId);
-    if (target == null) return;
-    openEdit({ projectId: target, todoId: null });
-  }
+  const newTask = useNewTask(projectIds);
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         {/* `pl-1`: lines up with "Tasks", same as Chats' "New session" row. */}
-        <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={handleClick}>
+        <SidebarMenuButton className="pl-1" data-testid="tasks-sidebar-new" onClick={newTask ?? undefined}>
           <ListPlus />
           <span className="min-w-0 flex-1 truncate">New task</span>
           <Plus aria-hidden className="shrink-0 text-muted-foreground" />
@@ -126,7 +119,7 @@ function TaskList({ port, projectIds, projects }: { port: number; projectIds: st
         byStatus[group.status].length === 0 ? null : (
           <TaskGroup
             key={group.status}
-            label={group.label}
+            label={STATUS_NAMES[group.status]}
             todos={byStatus[group.status]}
             open={!collapsed[group.status]}
             onToggle={() => setCollapsed((prev) => ({ ...prev, [group.status]: !prev[group.status] }))}

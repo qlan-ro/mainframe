@@ -129,7 +129,7 @@ function ForkForm({ source, close }: { source: ForkSource; close: () => void }) 
         <DialogFooter>
           <Button
             data-testid="chat-coordinator-fork-cancel"
-            variant="secondary"
+            variant="outline"
             type="button"
             onClick={close}
             disabled={working}

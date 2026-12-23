@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import type { SchedulePattern, ScheduleTrigger } from '../contract';
-import { SegmentedControl } from '../parts/SegmentedControl';
+import { Segmented } from '@/components/ui/segmented';
 import { CustomSchedule } from './CustomSchedule';
 import {
   DEFAULT_PRESET,
@@ -23,10 +23,10 @@ import {
   type ScheduleMode,
 } from './schedule-patterns';
 
-const MODES: Array<{ value: ScheduleMode; label: string }> = [
-  { value: 'preset', label: 'Preset' },
-  { value: 'custom', label: 'Custom' },
-  { value: 'once', label: 'One-off' },
+const MODES: Array<{ id: ScheduleMode; label: string }> = [
+  { id: 'preset', label: 'Preset' },
+  { id: 'custom', label: 'Custom' },
+  { id: 'once', label: 'One-off' },
 ];
 
 interface ScheduleFieldProps {
@@ -125,12 +125,12 @@ export function SchedulePicker({ trigger, onChange, testId }: SchedulePickerProp
 
   return (
     <div className="flex flex-col gap-[9px]">
-      <SegmentedControl
-        options={MODES}
+      <Segmented
+        size="sm"
+        label="Schedule mode"
+        options={MODES.map((option) => ({ ...option, testId: `${testId}-mode-${option.id}` }))}
         value={mode}
         onChange={handleMode}
-        testIdPrefix={`${testId}-mode`}
-        label="Schedule mode"
       />
 
       {mode === 'preset' && <PresetSchedule {...field} />}

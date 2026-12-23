@@ -27,8 +27,13 @@ vi.mock('@/features/viewers/viewer-router', () => ({
   ViewerRouter: ({ renderCode }: { renderCode: () => React.ReactNode }) => <>{renderCode()}</>,
 }));
 vi.mock('@/features/viewers/ViewerShell', () => ({
-  ViewerShell: ({ status, children }: { status: string; children: React.ReactNode }) => (
+  ViewerShell: ({
+    status,
+    actions,
+    children,
+  }: Record<'actions' | 'children', React.ReactNode> & { status: string }) => (
     <div>
+      {actions}
       {children}
       <span data-testid="viewer-shell-status">{status}</span>
     </div>
@@ -133,6 +138,27 @@ it('names the failed file and explains the error in a toast as well as the tab',
   await waitFor(() => expect(screen.getByTestId('editor-tab')).toHaveTextContent('Access denied'));
   expect(await screen.findByText(/\/r\/docs\/a\.md/)).toBeVisible();
   expect(screen.getByTestId('toast-description')).toHaveTextContent('Access denied');
+});
+
+const lastMd = () => mdProps[mdProps.length - 1]!;
+
+it('marks a file unsaved from its first edit until it is saved', async () => {
+  render(<EditorTab tabId="t" path="/project/a.js" />);
+  await screen.findByTestId('cm-editor-mock');
+  const chip = () => screen.queryByTestId('editor-save-status');
+  expect(chip()).toBeNull();
+  act(() => lastCm().onChange?.('mine'));
+  expect(chip()).toHaveTextContent('unsaved');
+  await act(async () => lastCm().onSave?.('mine'));
+  expect(chip()).toBeNull();
+});
+
+it('tells the Markdown tab about unsaved edits', async () => {
+  render(<EditorTab tabId="t" path="/project/a.md" />);
+  await screen.findByTestId('markdown-editor-mock');
+  expect(lastMd().dirty).toBe(false);
+  act(() => lastMd().onChange('mine'));
+  expect(lastMd().dirty).toBe(true);
 });
 
 describe('EditorTab — read-only', () => {

@@ -1,32 +1,49 @@
-import type { ComponentProps } from 'react';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import type { CloudArtifactFolder } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 
-export function Choice({ className, ...props }: ComponentProps<'select'>) {
+export interface ChoiceOption {
+  value: string;
+  label: string;
+}
+
+interface ChoiceProps {
+  label: string;
+  options: readonly ChoiceOption[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+  testId: string;
+}
+
+// Radix keeps '' for "nothing chosen", so an option that means "none" travels under a name.
+const NONE = '__none__';
+
+export function Choice({ label, options, value, onChange, placeholder, disabled, className, testId }: ChoiceProps) {
+  const chosen = value === '' && options.some((option) => option.value === '') ? NONE : value;
   return (
-    <select
-      className={cn(
-        'h-8 min-w-0 max-w-full rounded-md border border-input bg-background px-2 text-sm focus-visible:focus-line-inset',
-        className,
-      )}
-      {...props}
-    />
+    <Select value={chosen} disabled={disabled} onValueChange={(next) => onChange(next === NONE ? '' : next)}>
+      <SelectTrigger size="sm" aria-label={label} data-testid={testId} className={cn('min-w-0 max-w-full', className)}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value || NONE}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
-export function FolderOptions({ folders }: { folders: CloudArtifactFolder[] }) {
-  return (
-    <>
-      <option value="">No folder</option>
-      {folders.map((folder) => (
-        <option key={folder.id} value={folder.id}>
-          {folder.name}
-        </option>
-      ))}
-    </>
-  );
-}
+export const folderOptions = (folders: readonly CloudArtifactFolder[]): ChoiceOption[] => [
+  { value: '', label: 'No folder' },
+  ...folders.map(({ id, name }) => ({ value: id, label: name })),
+];
 
 export function ReadState({ error, retry }: { error?: string; retry: () => void }) {
   return error ? (

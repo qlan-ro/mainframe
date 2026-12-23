@@ -3,7 +3,8 @@
  *
  * Three columns mirroring the prototype ReviewModal (07-review.jsx): the
  * changed-file list (ReviewFileTree), the per-file diff with its toolbar
- * (ReviewDiffPane), and the commit composer (ReviewCommitRail). The diff body
+ * (ReviewDiffPane), and, in the Uncommitted scope, the commit composer
+ * (ReviewCommitRail): a commit takes every uncommitted file. The diff body
  * keeps the side-by-side CmDiffEditor and its inline comment-to-agent form
  * (posted via the aui client's main-thread append) alongside the commit flow.
  *
@@ -20,6 +21,7 @@ import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useOverlaysStore } from '@/store/overlays';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 import { gitCommit } from '@/lib/api/git';
+import { mfToast } from '@/lib/toast';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { ReviewFileTree } from './ReviewFileTree';
@@ -55,7 +57,9 @@ export function ReviewPanel() {
     branch,
     baseBranch,
     mergeBase,
+    pending,
     error: loadError,
+    refetch,
   } = useWorkingChanges({ port, projectId, chatId, scope, enabled: reviewOpen, noProject });
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
@@ -87,6 +91,7 @@ export function ReviewPanel() {
   const selected = useMemo(() => files.find((f) => f.path === selectedFile), [files, selectedFile]);
   const viewedCount = useMemo(() => files.filter((f) => viewed.has(f.path)).length, [files, viewed]);
   const unviewedCount = files.length - viewedCount;
+  const fileCount = pending || loadError ? null : files.length;
 
   function handleClose() {
     setReviewOpen(false);
@@ -104,6 +109,7 @@ export function ReviewPanel() {
   const handleAppend = useCallback(
     (text: string) => {
       aui.threads.thread('main').append({ role: 'user', content: [{ type: 'text', text }] });
+      mfToast.success('Sent to the agent');
     },
     [aui],
   );
@@ -144,7 +150,7 @@ export function ReviewPanel() {
         data-testid="review-modal"
         showCloseButton={false}
         resizeKey="review"
-        className="flex h-[86vh] max-h-[880px] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[1180px]"
+        className="@container/review flex h-[86vh] max-h-[880px] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-[1180px]"
       >
         <ReviewPanelHeader
           scope={scope}
@@ -152,26 +158,23 @@ export function ReviewPanel() {
           branch={branch}
           baseBranch={baseBranch}
           mergeBase={mergeBase}
-          fileCount={files.length}
+          fileCount={fileCount}
           totalAdditions={totalAdditions}
           totalDeletions={totalDeletions}
           viewedCount={viewedCount}
           onClose={handleClose}
         />
 
-        {loadError && (
-          <div data-testid="review-load-error" className="px-4 py-4 text-xs text-fail">
-            Failed to load git status. Please try again.
-          </div>
-        )}
-
         <div className="flex min-h-0 flex-1">
-          <div className="w-[264px] shrink-0 border-r border-border bg-card">
+          <div className="w-[264px] shrink-0 @max-[1000px]/review:w-[190px] border-r border-border bg-card">
             <ReviewFileTree
               files={files}
               selectedFile={selectedFile}
               onSelectFile={setSelectedFile}
               viewedFiles={viewed}
+              loading={pending}
+              failed={loadError}
+              onRetry={refetch}
             />
           </div>
 
@@ -191,18 +194,20 @@ export function ReviewPanel() {
             />
           </div>
 
-          <ReviewCommitRail
-            fileCount={files.length}
-            totalLines={(totalAdditions ?? 0) + (totalDeletions ?? 0)}
-            unviewedCount={unviewedCount}
-            message={message}
-            onMessageChange={setMessage}
-            onCommit={handleCommit}
-            onCancel={handleClose}
-            committing={committing}
-            committed={committed}
-            error={commitError}
-          />
+          {scope === 'uncommitted' && (
+            <ReviewCommitRail
+              fileCount={fileCount}
+              totalLines={(totalAdditions ?? 0) + (totalDeletions ?? 0)}
+              unviewedCount={unviewedCount}
+              message={message}
+              onMessageChange={setMessage}
+              onCommit={handleCommit}
+              onCancel={handleClose}
+              committing={committing}
+              committed={committed}
+              error={commitError}
+            />
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -34,7 +34,7 @@ import {
   parseDelegateResult,
   type DelegateResult,
 } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
-import { resumed, taskStatusOf } from './task-standing';
+import { TASK_LABELS, TASK_ROW_STATUS, taskRowStatus, taskStatusOf } from './task-standing';
 import { useTaskResult } from './use-task-result';
 import type { TaskResultMarker } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { agentOutcome } from '../messages/turn/agent-outcome';
@@ -44,25 +44,6 @@ import { findSession, useSessionItems } from './use-session-items';
 
 const TaskChatSteps = lazy(() => import('./TaskChatSteps').then((module) => ({ default: module.TaskChatSteps })));
 
-const STATUSES: Record<TaskStatus, RowStatus> = {
-  queued: 'queued',
-  running: 'running',
-  waiting: 'needs-you',
-  completed: 'success',
-  failed: 'failed',
-  cancelled: 'stopped',
-  interrupted: 'interrupted',
-};
-const RECEIPTS: Partial<Record<RowStatus, string>> = {
-  queued: 'queued',
-  running: 'running',
-  'needs-you': 'waiting on you',
-  success: 'completed',
-  failed: 'failed',
-  stopped: 'stopped',
-  interrupted: 'interrupted',
-  unknown: 'no result',
-};
 const NOTES: Partial<Record<RowStatus, string>> = {
   queued: 'Starts when a slot frees up.',
   stopped: 'Stopped.',
@@ -116,10 +97,10 @@ interface Standing {
 
 function rowStatus({ call, parsed, task, needsYou, going, live }: Standing): RowStatus {
   if (needsYou) return 'needs-you';
-  if (task) return resumed(task, going) ? 'running' : STATUSES[task];
+  if (task) return taskRowStatus(task, needsYou, going);
   if (!parsed) return call;
   // Launched, and nothing says how it stands: its chat is not listed (yet) and no result came back.
-  return live ? STATUSES[parsed.status ?? 'running'] : 'unknown';
+  return live ? TASK_ROW_STATUS[parsed.status ?? 'running'] : 'unknown';
 }
 
 /** Opened again each time the task starts waiting on the user; the viewer can still close it. */
@@ -212,7 +193,7 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
       verb={row.verb}
       target={title}
       where={row.where}
-      receipt={<span data-status={status}>{RECEIPTS[status] ?? facts.receipt}</span>}
+      receipt={<span data-status={status}>{TASK_LABELS[status] ?? facts.receipt}</span>}
       status={traceStatus(status)}
       actions={
         parsed && openChild ? (

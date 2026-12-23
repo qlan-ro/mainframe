@@ -61,7 +61,7 @@
  *   review-comment-submit        — comment submit button (disabled until line+text)
  *   review-commit-input          — commit message textarea
  *   review-commit-suggestion-<word> — prefix chip (feat/fix/refactor/chore/docs)
- *   review-commit-unviewed-warning  — "{n} files not yet reviewed."
+ *   review-commit-unviewed-warning  — "{n} files not viewed"
  *   review-commit-submit         — Commit button (disabled until message + fileCount>0)
  *   review-commit-cancel         — Cancel button (pre-commit)
  *   review-commit-done           — "Done" button (post-commit success state)
@@ -312,7 +312,7 @@ test.describe('§review-panel — commit rail', () => {
   test('unviewed files are flagged before commit', async () => {
     const { page } = app;
     // None of the 3 changed files have been marked Viewed in this describe.
-    await expect(page.getByTestId('review-commit-unviewed-warning')).toContainText('3 files not yet reviewed.');
+    await expect(page.getByTestId('review-commit-unviewed-warning')).toContainText('3 files not viewed');
   });
 
   test('committing stages and commits every changed file, showing the done state', async () => {

@@ -81,19 +81,17 @@ export function ArtifactHistory({
         <label className="flex flex-wrap items-center gap-2">
           Compare v{snapshot.version.version} with
           <Choice
-            data-testid="published-compare-version"
-            value={compare}
-            onChange={(event) => setCompare(Number(event.target.value))}
-          >
-            <option value={0}>Select a version</option>
-            {versions
-              .filter(({ version }) => version !== snapshot.version.version)
-              .map(({ version }) => (
-                <option key={version} value={version}>
-                  v{version}
-                </option>
-              ))}
-          </Choice>
+            label="Compare with"
+            testId="published-compare-version"
+            options={[
+              { value: '', label: 'Select a version' },
+              ...versions
+                .filter(({ version }) => version !== snapshot.version.version)
+                .map(({ version }) => ({ value: String(version), label: `v${version}` })),
+            ]}
+            value={compare === 0 ? '' : String(compare)}
+            onChange={(version) => setCompare(Number(version))}
+          />
         </label>
       )}
       {compare !== 0 && <CompareVersion api={api} snapshot={snapshot} version={compare} />}

@@ -9,17 +9,10 @@
  * day-granular and answers a different question.
  */
 import type { TodoStatus } from '@/lib/api/todos';
+import { STATUS_NAMES } from '../task-names';
 import type { ReportRow } from '@/lib/api/todos-github';
 
-const STATUS_LABELS: Record<TodoStatus, 'Open' | 'In progress' | 'Done'> = {
-  open: 'Open',
-  in_progress: 'In progress',
-  done: 'Done',
-};
-
-export function statusLabel(status: TodoStatus): 'Open' | 'In progress' | 'Done' {
-  return STATUS_LABELS[status];
-}
+export const statusLabel = (status: TodoStatus) => STATUS_NAMES[status];
 
 export function syncedAgo(iso: string | null, now: number = Date.now()): string {
   if (iso === null) return 'never synced';

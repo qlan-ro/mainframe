@@ -392,7 +392,8 @@ test.describe('§composer worktree setup', () => {
     const baseBranch = page.getByTestId('composer-worktree-base-branch');
     await expect(baseBranch).toBeVisible({ timeout: 10_000 });
     await expect(baseBranch).toContainText('main (current)');
-    await expect(page.getByTestId('composer-worktree-enable')).toBeDisabled();
+    await expect(page.getByTestId('composer-worktree-branch-name')).toHaveValue(/^session-\d+$/);
+    await expect(page.getByTestId('composer-worktree-enable')).toBeEnabled();
 
     const popover = page.getByTestId('composer-worktree-popover');
     const branchName = page.getByTestId('composer-worktree-branch-name');
