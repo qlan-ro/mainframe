@@ -18,10 +18,11 @@ import { Plus, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AutomationsHeaderSlot } from './header-slot';
 import { useAutomationsNav } from './data/use-automations-nav';
-import { useAutomationsLibraryView } from './data/use-automations-scope';
+import { useAutomationsLibraryView, useReloadLibrary } from './data/use-automations-scope';
 import { DescribeFlow } from './describe/DescribeFlow';
 import { BlankState } from './library/BlankState';
 import { DESCRIBE_ENABLED } from './flags';
+import { LoadState } from './parts/LoadState';
 
 const AutomationEditor = lazy(() => import('./editor/AutomationEditor').then((m) => ({ default: m.AutomationEditor })));
 const AutomationDetails = lazy(() =>
@@ -65,7 +66,8 @@ export function AutomationsView(): React.ReactElement {
   const describeOpen = useAutomationsNav((s) => s.describeOpen);
   const detailsAutomationId = useAutomationsNav((s) => s.detailsAutomationId);
   const openEditor = useAutomationsNav((s) => s.openEditor);
-  const { definitions } = useAutomationsLibraryView();
+  const library = useAutomationsLibraryView();
+  const reload = useReloadLibrary();
 
   // Only Details uses the shared header slot — editor/describe draw their own.
   const showDetailsHeader = editorTarget == null && !describeOpen && detailsAutomationId != null;
@@ -96,8 +98,17 @@ export function AutomationsView(): React.ReactElement {
               <div data-testid="automations-section-details" className="h-full overflow-hidden">
                 <AutomationDetails />
               </div>
+            ) : library.definitions.length === 0 && (library.error != null || library.loadedAt == null) ? (
+              <div className="grid h-full place-items-center p-[32px]">
+                <LoadState
+                  what="your automations"
+                  error={library.error}
+                  onRetry={reload}
+                  testId="automations-library"
+                />
+              </div>
             ) : (
-              <EmptyBody hasAny={definitions.length > 0} onNew={() => openEditor({ mode: 'new' })} />
+              <EmptyBody hasAny={library.definitions.length > 0} onNew={() => openEditor({ mode: 'new' })} />
             )}
           </div>
         </Suspense>
