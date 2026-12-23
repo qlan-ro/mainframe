@@ -17,6 +17,7 @@
 
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
+import { openModelPicker, pickModel } from '../helpers/tauri/model-picker.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
@@ -31,9 +32,9 @@ const dividers = (page: Page) => page.locator('[data-testid^="chat-provider-swit
 
 /** Opens the model menu, browses `adapterId`'s catalog and picks a model: that alone switches the chat. */
 async function switchTo(page: Page, adapterId: string) {
-  await page.getByTestId('composer-model-select').first().click();
+  await openModelPicker(page);
   await page.getByTestId(`composer-adapter-select-option-${adapterId}`).click();
-  await page.getByTestId(`composer-model-select-option-${MODEL}`).click();
+  await pickModel(page, MODEL);
   await expect(page.getByTestId(`composer-model-select-option-${MODEL}`)).toHaveAttribute('aria-label', /, selected$/);
   await expect(page.getByTestId(`composer-adapter-select-option-${adapterId}`)).toHaveAttribute(
     'aria-selected',
