@@ -213,6 +213,8 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(74, v74_continuation_branch::up),
     // The move that carried out an accepted request, so a retried accept is recognised.
     column!(75, "session_move_requests", "move_id", "TEXT"),
+    // What Cloud last said about the share: its id and audience, as JSON.
+    column!(80, "branch_sources", "described", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

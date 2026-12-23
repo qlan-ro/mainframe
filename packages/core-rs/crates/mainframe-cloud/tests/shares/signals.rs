@@ -1,4 +1,5 @@
 mod access;
+mod describe;
 mod join;
 mod trust;
 use tokio::sync::Notify;

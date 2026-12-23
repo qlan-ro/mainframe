@@ -37,6 +37,7 @@ pub(super) async fn issue(
 enum Action {
     Pending { public_key: String },
     Check { connection_id: String },
+    Describe {},
     End {},
 }
 
@@ -54,7 +55,7 @@ async fn signal(State(store): State<CloudStore>, Body(input): Body<Signal>) -> A
     store
         .transact(move |tx| {
             let (access, id) = source::lookup(tx, &input.ticket, &input.source_id)?;
-            crate::shares::read::get(tx, &access, &id)?;
+            let share = crate::shares::read::get(tx, &access, &id)?;
             match input.action {
                 Action::Pending { public_key } => {
                     let owner = source::register(tx, &access, &id, &public_key)?;
@@ -64,6 +65,7 @@ async fn signal(State(store): State<CloudStore>, Body(input): Body<Signal>) -> A
                 Action::Check { connection_id } => {
                     Ok(json!(relay.check(tx, &connection_id, &id)?))
                 }
+                Action::Describe {} => Ok(json!(share)),
                 Action::End {} => {
                     crate::shares::revoke(tx, &access, &id)?;
                     Ok(Value::Null)

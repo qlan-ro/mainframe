@@ -186,6 +186,18 @@ The owner reviews the worker's projection and chooses the audience. After creati
 
 After a restart the worker reads its bindings and contacts `POST /v1/branch-source` to answer viewers. Each credential is limited to one share. The worker checks Cloud access and its own live source before each update. Stop sharing also sends DELETE `/api/projects/{localProject}/shared-views/{source}` to the active worker. If it holds the source it stops locally and retries the Cloud revocation even after a restart. Network failure hides the transcript. A definitive revocation removes the worker binding. The worker checks the reviewed history against the current conversation and refuses to stream a different history under an old grant. Before each poll it ends the share for everyone if the session was deleted or archived, its reviewed history changed, or it passed 5,000 rows or 2 MiB. It records that decision, keeps the binding until Cloud confirms the end, and retries after network or storage errors. Worker schema 65 keeps the binding when a project removal deletes the session.
 
+### Whether a chat is shared
+
+GET `/api/projects/{localProject}/branch-sources/{chat}/status` on the worker says how one chat is shared right now. It returns `{state,sourceId?,share?,checked}` with `share: {shareId,revision,audience,membershipIds?}`. A chat outside that project returns 404. The route accepts the same callers as the other sharing routes.
+
+| `state` | Meaning |
+| --- | --- |
+| `none` | No share. |
+| `live` | Teammates in the audience can follow it. |
+| `stopped` | The share ended. It turns into `none` once Cloud has confirmed the end and the worker has dropped the binding. |
+
+For a live share the worker asks Cloud once, with the share's own ticket and `action: describe` on `POST /v1/branch-source`. If Cloud can't answer, `checked` is false and `share` is what Cloud last said, or absent if it never answered. Worker schema 80 stores that answer.
+
 ## Checking a shared bot’s audience
 
 The shared bot directory includes `workerName` and `audienceRevision`. Each message carries the reviewed revision. Cloud returns the worker’s current revision to the bot during its ticket check, including for a ticket issued before a membership change. A different revision returns 409 before the worker creates a chat or runs a provider. The client keeps the unsent text.

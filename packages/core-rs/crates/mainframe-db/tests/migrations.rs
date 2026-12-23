@@ -43,11 +43,15 @@ fn seed_project(db: &Connection) {
     .unwrap();
 }
 
+/// Numbers held for branches that have not merged yet.
+const RESERVED: std::ops::RangeInclusive<i64> = 76..=79;
+
 #[test]
-fn migration_versions_are_contiguous_from_1() {
+fn migration_versions_rise_from_1_and_skip_only_reserved_numbers() {
     let versions: Vec<i64> = migrations().iter().map(|m| m.version).collect();
-    let expected: Vec<i64> = (1..=*versions.last().unwrap()).collect();
-    assert_eq!(versions, expected);
+    assert!(versions.is_sorted_by(|a, b| a < b), "{versions:?}");
+    let skipped = (1..=LATEST_VERSION).filter(|v| !versions.contains(v));
+    assert!(skipped.into_iter().all(|v| RESERVED.contains(&v)));
 }
 
 #[test]
