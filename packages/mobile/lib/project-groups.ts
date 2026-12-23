@@ -1,0 +1,70 @@
+import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import type { Worker } from '../hooks/useWorkers';
+import type { SharedProject } from './shared-bots/directory';
+import type { Conversation } from './worker-projects';
+
+export type ProjectRow = { worker: Worker; conversation: Conversation };
+export type ProjectGroup = { key: string; name: string; rows: ProjectRow[]; shared: SharedProject[] };
+
+const PERSONAL = 'personal';
+const OTHER = 'other';
+const KINDS: Conversation['kind'][] = ['assistant', 'coordinator', 'bot', 'session'];
+
+const fold = (name: string) => name.trim().toLocaleLowerCase();
+
+/**
+ * Two workers give the same project different ids. The same id always joins them, and so
+ * does the same name unless one worker uses it twice. Joining only affects the list: a row always opens on its own worker.
+ */
+function groupKeys(workers: Worker[]) {
+  const repeated = new Set<string>();
+  for (const { listing } of workers) {
+    const names = (listing?.projects ?? []).map(({ name }) => fold(name));
+    names.filter((name, index) => names.indexOf(name) !== index).forEach((name) => repeated.add(name));
+  }
+  return ({ id, name }: { id: string; name: string }) => (repeated.has(fold(name)) ? `id:${id}` : `name:${fold(name)}`);
+}
+
+function byKindThenRecency(a: ProjectRow, b: ProjectRow) {
+  const [left, right] = [a.conversation, b.conversation];
+  if (left.kind === 'session' && right.kind === 'session') return right.updatedAt - left.updatedAt;
+  return KINDS.indexOf(left.kind) - KINDS.indexOf(right.kind);
+}
+
+/** One list by project across workers: the assistant, then projects by name, then sessions in no project. */
+export function projectGroups(workers: Worker[], shared: SharedProject[] = []): ProjectGroup[] {
+  const keyOf = groupKeys(workers);
+  const groups = new Map<string, ProjectGroup>();
+  const group = (key: string, name: string) => {
+    const found = groups.get(key) ?? { key, name, rows: [], shared: [] };
+    groups.set(key, found);
+    return found;
+  };
+  const keyById = new Map<string, string>();
+  for (const worker of workers) {
+    const { projects, bots, sessions } = worker.listing ?? { projects: [], bots: {}, sessions: [] };
+    const own = new Map(
+      projects.map((project) => {
+        const key = keyById.get(project.id) ?? keyOf(project);
+        keyById.set(project.id, key);
+        return [project.id, group(key, project.name)];
+      }),
+    );
+    const conversations = Object.values(bots).flat();
+    const listed = new Set(conversations.map(({ chatId }) => chatId));
+    for (const conversation of [...conversations, ...sessions.filter(({ chatId }) => !listed.has(chatId))]) {
+      const assistant = conversation.projectId === MY_WORK && conversation.kind !== 'session';
+      const target =
+        own.get(conversation.projectId) ?? (assistant ? group(PERSONAL, 'Personal') : group(OTHER, 'Other sessions'));
+      target.rows.push({ worker, conversation });
+    }
+  }
+  for (const entry of shared) {
+    const key = keyById.get(entry.project.id) ?? `cloud:${entry.project.id}`;
+    group(key, entry.project.name).shared.push(entry);
+  }
+  const place = ({ key }: ProjectGroup) => (key === PERSONAL ? 0 : key === OTHER ? 2 : 1);
+  const ordered = [...groups.values()].sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
+  for (const { rows } of ordered) rows.sort(byKindThenRecency);
+  return ordered;
+}

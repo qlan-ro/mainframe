@@ -114,6 +114,35 @@ export function UnreachablePanel({
   );
 }
 
+export function DisconnectedPanel({
+  server,
+  onConnect,
+  onSwitch,
+}: {
+  server: ServerModel;
+  onConnect: () => void;
+  onSwitch: () => void;
+}) {
+  const { t } = usePalette();
+  return (
+    <PanelShell
+      testID="daemon-overlays-disconnected"
+      graphic={<Server size={26} color={t.text3} />}
+      title={`${server.label} is disconnected`}
+      body="You disconnected it from this phone. It’s still paired."
+      host={<HostCapsule host={server.host} />}
+      actions={
+        <>
+          <Btn testID="daemon-overlays-connect" kind="primary" onPress={onConnect}>
+            Connect
+          </Btn>
+          <SwitchServerButton onSwitch={onSwitch} />
+        </>
+      }
+    />
+  );
+}
+
 export function NeedsRepairPanel({
   server,
   onRepair,

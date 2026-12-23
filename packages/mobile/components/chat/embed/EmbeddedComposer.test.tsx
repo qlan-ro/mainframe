@@ -41,6 +41,11 @@ vi.mock('./TranscriptHost', () => ({
 }));
 
 vi.mock('../../../lib/api', () => ({}));
+vi.mock('expo-crypto', () => ({}));
+vi.mock('expo-secure-store', () => ({}));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: async () => null, setItem: async () => {} },
+}));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 
 vi.mock('../Composer', () => ({

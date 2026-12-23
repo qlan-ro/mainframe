@@ -11,7 +11,7 @@ import { Menu } from '../ui/menu';
 import { Btn } from '../ui/btn';
 import { Divider } from '../ui/group';
 import { ServerChip, ConnDot, type ConnStatus } from '../ui/chips';
-import { STATUS_COPY, statusTone } from './status';
+import { STATUS_COPY, statusTone, useServerStatus } from './status';
 
 interface DaemonRowProps {
   server: ServerEntry;
@@ -26,7 +26,7 @@ interface DaemonRowProps {
 function DaemonRow({ server, active, status, last, onPress, onManage, testID }: DaemonRowProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  const dim = status === 'unreachable';
+  const dim = status === 'unreachable' || status === 'disconnected';
   const toneColor = statusTone(t, status);
 
   return (
@@ -93,12 +93,12 @@ export function DaemonSheet({
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);
-  const status = useServersStore((s) => s.status);
+  const statusOf = useServerStatus();
   const [menuRow, setMenuRow] = useState<{ id: string; pageY: number } | null>(null);
   const menuId = menuRow?.id ?? null;
 
   const handleSelect = (id: string) => {
-    if (id !== activeId) switchServer(id).catch(() => {});
+    if (id !== activeId || statusOf(id) === 'disconnected') switchServer(id).catch(() => {});
     onClose();
   };
 
@@ -112,7 +112,7 @@ export function DaemonSheet({
         <>
           <SheetTitle title="Servers" onClose={onClose} testID={`${testID}-title`} />
           <Text className="-mt-1.5 px-5 pb-3 text-[13px] text-mv-text-3">
-            Agents and code run on the server you pick — one connected at a time.
+            Sessions shows the server you pick. Projects lists them all.
           </Text>
         </>
       }
@@ -173,7 +173,7 @@ export function DaemonSheet({
                 key={s.id}
                 server={s}
                 active={s.id === activeId}
-                status={status[s.id] ?? 'connecting'}
+                status={statusOf(s.id)}
                 last={i === servers.length - 1}
                 onPress={() => handleSelect(s.id)}
                 onManage={(pageY) => setMenuRow({ id: s.id, pageY })}

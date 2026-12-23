@@ -3,7 +3,7 @@ import type { ClientSocket } from '@qlan-ro/mainframe-client-core';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { DaemonSocketProbe } from './daemon-socket-probe';
 import { getToken, ensureAuthReady } from './auth';
-import { useServersStore, type ServerStatus } from '../store/servers';
+import { isDisconnected, useServersStore, type ServerStatus } from '../store/servers';
 
 type EventHandler = (event: DaemonEvent) => void;
 type ConnectionHandler = (connected: boolean) => void;
@@ -93,7 +93,7 @@ export class DaemonClient {
     const { servers, activeId, status } = useServersStore.getState();
     const s = servers.find((x) => x.id === activeId);
     if (!s) return;
-    if (status[s.id] === 'needs-repair') return;
+    if (status[s.id] === 'needs-repair' || isDisconnected(s.id)) return;
     await this.connectTo({ id: s.id, host: s.host });
   }
 

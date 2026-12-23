@@ -1,3 +1,5 @@
+import { answerAuth, authState, CLOUD } from '../../lib/cloud/__tests__/fake-auth';
+
 type Row = { role: 'user' | 'assistant' | 'tool'; text: string; complete: boolean };
 type Session = {
   id: string;
@@ -13,7 +15,6 @@ type Call = { method: string; url: string; auth?: string; body?: Record<string, 
 type State = ReturnType<typeof initial>;
 type Body = Record<string, unknown>;
 
-export const CLOUD = 'https://cloud.example';
 export const BOT_HOST = 'https://bot-61746c6173.bots.example';
 const BASE = '/v1/projects/garden';
 const reply = (status: number, body: unknown, url: string) => ({ status, url, text: async () => JSON.stringify(body) });
@@ -33,18 +34,9 @@ const BOT = {
   templateRevision: 1,
 };
 const STATIC: Record<string, unknown> = {
-  '/v1/auth/device': {
-    userCode: 'WXYZ-1234',
-    verificationUri: `${CLOUD}/device`,
-    deviceCode: 'dc',
-    interval: 1,
-    expiresIn: 600,
-  },
-  '/v1/auth/token': { accessToken: 'cloud-token', expiresIn: 3600 },
-  '/v1/me': { id: 'james', email: 'james@example.com', name: 'James' },
   [`${BASE}/members`]: [
-    { membershipId: 'm-james', role: 'member', id: 'james', email: 'james@example.com', name: 'James' },
-    { membershipId: 'm-olivia', role: 'owner', id: 'olivia', email: 'olivia@example.com', name: 'Olivia' },
+    { membershipId: 'm-james', role: 'member', id: 'james', name: 'James' },
+    { membershipId: 'm-olivia', role: 'owner', id: 'olivia', name: 'Olivia' },
   ],
   [`${BASE}/workers`]: [
     { id: 'w1', projectId: 'garden', name: 'Studio worker', grantedMembershipIds: ['m-james', 'm-olivia'] },
@@ -53,6 +45,7 @@ const STATIC: Record<string, unknown> = {
 
 function initial() {
   return {
+    auth: authState(),
     member: true,
     botAccess: true,
     dropReplies: 0,
@@ -119,7 +112,7 @@ export function fakeCloud() {
     const auth = (init.headers as Record<string, string> | undefined)?.Authorization;
     const body = init.body ? (JSON.parse(String(init.body)) as Body) : undefined;
     state.calls.push({ method: init.method ?? 'GET', url: href, auth, body });
-    if (origin === CLOUD) return cloud(state, pathname, href);
+    if (origin === CLOUD) return answerAuth(state.auth, pathname, auth, body) ?? cloud(state, pathname, href);
     if (origin === BOT_HOST) return gateway(state, pathname, href, auth, body);
     throw new Error(`Unexpected request ${href}`);
   };
