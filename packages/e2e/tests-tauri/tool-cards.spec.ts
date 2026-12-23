@@ -52,23 +52,22 @@ test.describe('§tool-cards — Bash (messaging)', () => {
     await closeTauriApp(app);
   });
 
-  test('a row says the command and its exit; opening it shows the description and the output', async () => {
+  test('a row says what the command is for and its exit; opening it shows the command and the output', async () => {
     const { page } = app;
     await sendMessage(page, 'List the files in this project using bash ls.');
     await waitForIdle(page, 90_000);
     await openWork(page);
 
     const row = toolRow(page, 'Bash').first();
-    await expect(row).toContainText('Ran');
-    await expect(row).toContainText('ls -la');
+    await expect(row).toContainText('List files in the project directory');
     await expect(row).toContainText('exit 0');
     await expect(row.getByTestId('chat-bash-output')).toHaveCount(0);
 
     await openRow(row);
     const output = row.getByTestId('chat-bash-output');
+    await expect(output).toContainText('ls -la');
     await expect(output).toContainText('CLAUDE.md');
     await expect(output).toContainText('index.ts');
-    await expect(row.getByTestId('chat-bash-description')).toHaveText('List files in the project directory');
   });
 });
 
@@ -161,6 +160,7 @@ test.describe('§tool-cards — Read + Edit (changes-tab)', () => {
 
   test('"Open in the diff editor" opens the workspace diff tab with the edit\'s sides', async () => {
     const { page } = app;
+    await toolRow(page, 'Edit').first().hover();
     await toolRow(page, 'Edit').first().locator('[data-testid^="chat-row-open-diff-"]').click();
 
     const diffTab = page.getByTestId('diff-tab');
@@ -347,9 +347,9 @@ test.describe('§tool-cards — Task subagent (task-subagent)', () => {
   test('a sub-agent names itself and its errand; opening it shows its prompt and steps as rows', async () => {
     const { page } = app;
     await sendMessage(page, 'Delegate finding the greeting export to a subagent');
+    await openWork(page);
 
     const row = toolRow(page, 'Task').first();
-    await row.waitFor({ timeout: 60_000 });
     await expect(row).toContainText('general-purpose');
     await expect(row).toContainText('Find the greeting export');
     await expectRowClosed(row);
@@ -357,9 +357,9 @@ test.describe('§tool-cards — Task subagent (task-subagent)', () => {
     await openRow(row);
     await expect(row.getByTestId('chat-agent-prompt')).toContainText('Search the project');
     const step = toolRow(row, 'Bash').first();
-    await expect(step).toContainText('export const greeting');
+    await expect(step).toContainText('Search for the greeting export');
     await openRow(step);
-    await expect(step.getByTestId('chat-bash-output')).toBeVisible();
+    await expect(step.getByTestId('chat-bash-output')).toContainText('export const greeting');
   });
 });
 
@@ -413,7 +413,7 @@ test.describe('§tool-cards — MCP pill (mcp-tool)', () => {
     await closeTauriApp(app);
   });
 
-  test('a call opens on its arguments and result; a failed one opens by itself and is counted', async () => {
+  test('a call opens on its arguments and result; a failed one opens by itself and its run counts it', async () => {
     const { page } = app;
     await sendMessage(page, 'Use the linear MCP server to look up issue MF-42');
     await waitForIdle(page, 60_000);
@@ -434,7 +434,7 @@ test.describe('§tool-cards — MCP pill (mcp-tool)', () => {
     const failed = rows.nth(1);
     await expect(failed).toContainText('failed');
     await expect(failed.getByTestId('chat-call-body')).toContainText('Error');
-    await expect(page.locator('[data-testid^="chat-work-toggle-"]')).toHaveAccessibleName(/, 1 tool call failed/);
+    await expect(page.locator('[data-activity-group]')).toContainText('Called Linear 2 times, 1 failed');
   });
 });
 
@@ -614,16 +614,16 @@ test.describe('§tool-cards — a short exploration (tool-group)', () => {
     await closeTauriApp(app);
   });
 
-  test('the work row sums up the steps, and their run opens on them', async () => {
+  test('the finished work is folded, and its run sums up the steps and opens on them', async () => {
     const { page } = app;
     await sendMessage(page, 'Find where greeting is defined and used');
     await waitForIdle(page, 60_000);
 
-    await expect(workRows(page)).toHaveAccessibleName(/read 1 file, searched 1 pattern/);
-    await expect(toolRow(page, 'Read')).toHaveCount(0);
+    await expect(workRows(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(toolRow(page, 'Read')).toBeHidden();
     await openWork(page);
     // The read and the search are one run (T1h): its row names both calls and opens on them.
-    await expect(page.locator('[data-activity-group]')).toContainText('1 file, 1 search');
+    await expect(page.locator('[data-activity-group]')).toContainText('Read 1 file, searched 1 pattern');
     await expect(toolRow(page, 'Read')).toHaveCount(0);
     await openRuns(page);
     await expect(toolRow(page, 'Read')).toBeVisible();
@@ -670,7 +670,7 @@ test.describe('§tool-cards — exit codes (bash-exit-code)', () => {
 
     const good = toolRow(page, 'Bash').nth(0);
     await expectRowClosed(good);
-    await good.getByRole('button', { name: /Ran/ }).click();
+    await openRow(good);
     await expect(good.getByTestId('chat-bash-output').getByText('exit 0')).toHaveClass(/text-mf-tr-term-ok/);
   });
 });
@@ -696,27 +696,32 @@ test.describe('§tool-cards — a realistic thread (transcript-rows)', () => {
     await closeTauriApp(app);
   });
 
-  test('each turn folds to one work row and the answer stays', async () => {
+  test('each turn folds to one work row, but the last one stays open on the failure it ended on', async () => {
     const { page } = app;
     // The events-only turn has no work row.
     await expect(workRows(page)).toHaveCount(3);
-    for (const row of await workRows(page).all()) await expect(row).toHaveAttribute('aria-expanded', 'false');
+    for (const [i, expanded] of ['false', 'false', 'true'].entries())
+      await expect(workRows(page).nth(i)).toHaveAttribute('aria-expanded', expanded);
     await expect(page.getByText('Lint still fails.')).toBeVisible();
   });
 
-  test('a retried failure stays closed, an unresolved one is open', async () => {
+  test('failures the work got past stay closed, the one it ended on is open', async () => {
     const { page } = app;
     await openWork(page, 1);
-    // Only this turn is open, and its calls are in runs (T1h): open them to reach the rows.
+    // Its calls are in runs (T1h): open them to reach the rows.
     await openRuns(page);
-    await expectRowClosed(page.locator('[data-tool="Bash"]').first());
-    await expect(page.locator('[data-tool="mcp__github__get_issue"]').nth(1)).toContainText('404 Not Found');
+    await expectRowClosed(page.locator('[data-tool="Bash"]:visible').first());
+    await expectRowClosed(page.locator('[data-tool="mcp__github__get_issue"]').filter({ hasText: 'failed' }));
+
+    await openWork(page, 2);
+    await expect(toolRow(page, 'Bash').filter({ hasText: 'Lint' })).toContainText('is not defined');
   });
 
   test('a long run of calls is one row, which opens on its steps', async () => {
     const { page } = app;
+    await openWork(page, 1);
     // The run that holds the four reads, among the turn's runs: it counts what it did by kind (T1h, #471).
-    const group = page.locator('[data-activity-group]').filter({ hasText: /^Done: Read \d+ files?$/ });
+    const group = page.locator('[data-activity-group]').filter({ hasText: 'Read 4 files' });
     await openRow(group);
     await expect(group.locator('[data-tool="Read"]')).toHaveCount(4);
   });
