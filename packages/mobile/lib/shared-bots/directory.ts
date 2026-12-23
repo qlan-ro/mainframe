@@ -83,14 +83,17 @@ export async function refreshSharedDirectory() {
       );
   } catch (error) {
     if (!current()) return;
-    settle(account, 'failed', accessLost(error) ? [] : useSharedDirectory.getState().projects);
+    if (accessLost(error)) settle(account, 'failed', []);
+    // An unanswered read says nothing about access, so it costs no draft.
+    else useSharedDirectory.setState({ status: 'failed' });
   }
 }
 
 function settle(account: Account, status: 'ready' | 'failed', projects: SharedProject[]) {
-  keepDrafts(([profileId, projectId, membershipId, botId]) =>
-    Boolean(profileId === account.profile.id && findSharedBot(projects, projectId!, membershipId!, botId!)),
-  );
+  keepDrafts(([profileId, projectId, membershipId, botId]) => {
+    const found = findSharedBot(projects, projectId!, membershipId!, botId!);
+    return profileId === account.profile.id && found !== undefined && !found.bot.removedAt;
+  });
   useSharedDirectory.setState({ status, projects });
 }
 

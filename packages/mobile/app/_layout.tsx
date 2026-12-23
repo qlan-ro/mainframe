@@ -1,5 +1,7 @@
 import { sessionsBenchEnabled } from '../gallery/sessions-probe';
 import { TranscriptContainer } from '../components/chat/embed/TranscriptHost';
+// Loaded at launch, so that a sign-out from any screen drops what is saved.
+import '../lib/shared-bots/drafts';
 import '../global.css';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
