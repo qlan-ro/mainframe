@@ -9,9 +9,8 @@
  * one it checks the branch out, as today's branch menu does, asking first when
  * the checkout has uncommitted changes.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ChevronDown, FolderGit2, FolderPlus, Loader2, Settings2, Timer } from 'lucide-react';
-import type { BranchListResult } from '@qlan-ro/mainframe-types';
 import {
   Command,
   CommandEmpty,
@@ -25,7 +24,6 @@ import { MENU_DETAIL, MENU_ITEM, MENU_SEPARATOR } from '@/components/ui/menu-ite
 import { MenuSearch } from '@/components/ui/menu-search';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import { getGitBranches, getProjectWorktrees, type WorktreeEntry } from '@/lib/api/git';
 import { BranchPopover } from '@/features/git/BranchPopover';
 import { useBranchActions } from '@/features/git/use-branch-actions';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -34,98 +32,18 @@ import { abandonCreateForLocal } from '@/features/sessions/runtime/new-thread-co
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
 import { useProjectsStore } from '@/store/projects';
 import { ComposerHint } from '../composer-card-context';
+import { useComposerHandoff } from '../use-composer-handoff';
 import {
   DETACHED_WORKTREE_REASON,
   draftEnvironment,
   environmentPatch,
   suggestBranchName,
-  worktreeFolder,
   type DraftEnvironment,
 } from './draft-environment';
-import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { TriggerLabel, worktreeNames } from './draft-branch-labels';
 import { NewBranchName } from './NewBranchName';
-import { setProjectBranch, useProjectBranch } from './project-branches';
-
-interface BranchData {
-  branches: BranchListResult | null;
-  worktrees: readonly WorktreeEntry[];
-  error: string | null;
-}
-
-const NO_BRANCH_DATA: BranchData = { branches: null, worktrees: [], error: null };
-
-/** Branches and worktrees for the selected folder, fetched each time the picker opens. */
-function useBranchData(
-  port: number,
-  projectId: string,
-  selectedFolder: string | undefined,
-  actualFolder: string | undefined,
-  open: boolean,
-): BranchData {
-  const daemonId = getActiveDaemon().id;
-  const key = JSON.stringify([daemonId, port, projectId, actualFolder ?? null]);
-  const [value, setValue] = useState<{ key: string; data: BranchData }>();
-  useEffect(() => {
-    if (!open) return;
-    let stale = false;
-    const branchesReq = selectedFolder
-      ? getGitBranches(port, projectId, { folder: selectedFolder })
-      : getGitBranches(port, projectId);
-    const worktreesReq = selectedFolder
-      ? getProjectWorktrees(port, projectId, { folder: selectedFolder })
-      : getProjectWorktrees(port, projectId);
-    Promise.all([branchesReq, worktreesReq]).then(
-      ([branches, worktrees]) => {
-        if (stale || getActiveDaemon().id !== daemonId) return;
-        setValue({ key, data: { branches, worktrees, error: null } });
-        // The menu's answer is the newer one: the strip and the empty state say the same.
-        setProjectBranch(projectId, branches.current || null, actualFolder);
-      },
-      (error: unknown) => {
-        if (stale || getActiveDaemon().id !== daemonId) return;
-        const message = error instanceof Error ? error.message : 'Could not load branches';
-        setValue({ key, data: { ...NO_BRANCH_DATA, error: message } });
-      },
-    );
-    return () => {
-      stale = true;
-    };
-  }, [open, port, projectId, selectedFolder, actualFolder, daemonId, key]);
-  return value?.key === key ? value.data : NO_BRANCH_DATA;
-}
-
-function TriggerLabel({ env, branch }: { env: DraftEnvironment; branch: string | null | undefined }) {
-  switch (env.kind) {
-    case 'temporary':
-      return 'Temporary';
-    case 'new-worktree':
-      return (
-        <>
-          New worktree <span className="font-medium text-foreground">{env.branchName}</span>{' '}
-          <span className="text-muted-foreground">from</span>{' '}
-          <span className="font-medium text-foreground">{env.base}</span>
-        </>
-      );
-    case 'worktree':
-      return (
-        <>
-          {env.branch} <span className="text-muted-foreground">worktree</span>
-        </>
-      );
-    case 'local':
-      return branch ?? 'Branch';
-  }
-}
-
-/** A detached worktree has no branch: its folder is the only name it has. */
-function worktreeNames({ branch, path }: WorktreeEntry): { name: string | null; label: string; title: string } {
-  if (branch) {
-    const name = branch.replace('refs/heads/', '');
-    return { name, label: name, title: name };
-  }
-  const folder = worktreeFolder(path) ?? path;
-  return { name: null, label: `${folder} (detached)`, title: folder };
-}
+import { useProjectBranch } from './project-branches';
+import { useBranchData } from './use-branch-data';
 
 const ENV_ICON = { local: BranchIcon, temporary: Timer, 'new-worktree': FolderPlus, worktree: FolderGit2 } as const;
 
@@ -165,7 +83,10 @@ export function DraftBranchPicker({
   const data = useBranchData(port, projectId, selectedFolder, actualFolder, open);
   const { branch: current, reload } = useProjectBranch(port, projectId, actualFolder, selectedFolder);
   const { handleCheckout } = useBranchActions({ port, projectId, folder: selectedFolder });
+  const anchor = useRef<HTMLButtonElement>(null);
+  const composer = useComposerHandoff(anchor);
   const env = draftEnvironment(draft);
+  const runsHere = env.kind === 'local' || env.kind === 'temporary';
   const Icon = ENV_ICON[env.kind];
   const canUseGit = data.branches != null && data.error == null;
 
@@ -223,8 +144,9 @@ export function DraftBranchPicker({
         open={managing}
         onOpenChange={setManaging}
         onBranchChanged={reload}
+        agentComposer={runsHere ? composer : undefined}
       >
-        <button type="button" tabIndex={-1} aria-hidden className="pointer-events-none -mr-1 h-7 w-0" />
+        <button ref={anchor} type="button" tabIndex={-1} aria-hidden className="pointer-events-none -mr-1 h-7 w-0" />
       </BranchPopover>
       <Popover open={open} onOpenChange={setOpen}>
         <ComposerHint label="Branch and worktree">

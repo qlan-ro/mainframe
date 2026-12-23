@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react';
+import { useContext, useRef, useState } from 'react';
 import { useAuiState } from '@assistant-ui/react';
 import { FolderGit2, Lock, Monitor, Server, Timer } from 'lucide-react';
 import type { Chat } from '@qlan-ro/mainframe-types';
@@ -9,6 +9,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { cn } from '@/lib/utils';
 import { ConversationVisibility } from '../../runtime/conversation-visibility';
 import { ComposerHint } from '../composer-card-context';
+import { useComposerHandoff } from '../use-composer-handoff';
 import { WorktreePopover } from '../config-toolbar/WorktreePopover';
 import { BOTTOM_STRIP_BUTTON } from './strip-chrome';
 
@@ -123,15 +124,19 @@ function BranchPart({
   port,
   branch,
   baseBranch,
+  hasComposer,
   refetch,
 }: {
   session: StripSession;
   port: number;
   branch?: string;
   baseBranch?: string;
+  hasComposer: boolean;
   refetch: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const composer = useComposerHandoff(button);
   if (!branch) return null;
   const label = baseBranch ? `${branch} from ${baseBranch}` : branch;
   return (
@@ -152,8 +157,10 @@ function BranchPart({
         open={open}
         onOpenChange={setOpen}
         onBranchChanged={refetch}
+        agentComposer={hasComposer ? composer : undefined}
       >
         <button
+          ref={button}
           type="button"
           data-testid="composer-branch"
           aria-label={`Branch ${label}. Manage branches`}
@@ -174,8 +181,16 @@ export type StripSession = Pick<
   'id' | 'projectId' | 'temporary' | 'noProject' | 'worktreePath' | 'branchName' | 'baseBranch'
 >;
 
+interface SessionLocationProps {
+  session: StripSession;
+  chat: Chat | null;
+  port: number;
+  /** False for a chat that can only be read. */
+  hasComposer: boolean;
+}
+
 /** Where the session runs and its branch. */
-export function SessionLocation({ session, chat, port }: { session: StripSession; chat: Chat | null; port: number }) {
+export function SessionLocation({ session, chat, port, hasComposer }: SessionLocationProps) {
   const visible = useContext(ConversationVisibility);
   const hasRecordedBase = Boolean(session.worktreePath && session.baseBranch);
   const { branch, liveBranch, refetch } = useDisplayBranch({
@@ -205,7 +220,14 @@ export function SessionLocation({ session, chat, port }: { session: StripSession
         />
       )}
       {!session.noProject && (
-        <BranchPart session={session} port={port} branch={branch} baseBranch={baseBranch} refetch={refetch} />
+        <BranchPart
+          session={session}
+          port={port}
+          branch={branch}
+          baseBranch={baseBranch}
+          hasComposer={hasComposer}
+          refetch={refetch}
+        />
       )}
     </>
   );

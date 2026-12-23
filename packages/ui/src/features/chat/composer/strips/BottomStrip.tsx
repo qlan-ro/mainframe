@@ -53,7 +53,7 @@ export function BottomStrip({ fixed = false }: { fixed?: boolean }) {
         {bot && <AudiencePart bot={bot} />}
         {placed && (
           <>
-            <SessionLocation session={session} chat={fixed ? null : chat} port={port} />
+            <SessionLocation session={session} chat={fixed ? null : chat} port={port} hasComposer={!fixed} />
             <SessionInputs chat={chat} />
           </>
         )}

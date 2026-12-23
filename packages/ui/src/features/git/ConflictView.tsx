@@ -1,6 +1,7 @@
 /**
- * ConflictView — lists conflict files + Abort action, which asks first; shown
- * for an active merge/rebase operation. No in-app conflict editor (parity with desktop).
+ * ConflictView — lists the conflicted files, hands them to the agent, or aborts,
+ * which asks first. Shown for an active merge/rebase operation. No in-app
+ * conflict editor.
  */
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,8 @@ export interface ConflictFile {
 export interface ConflictViewProps {
   conflictFiles: ConflictFile[];
   activeOperation?: 'merge' | 'rebase';
+  /** Absent when no open session works in this folder: the dialog then says what to do instead. */
+  onAskAgent?: () => void;
   onAbort: () => void;
   aborting: boolean;
 }
@@ -28,7 +31,7 @@ async function confirmAbort(label: string, operation: string): Promise<boolean> 
   });
 }
 
-export function ConflictView({ conflictFiles, activeOperation, onAbort, aborting }: ConflictViewProps) {
+export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbort, aborting }: ConflictViewProps) {
   const hasConflicts = conflictFiles.length > 0;
   const operationInProgress = !hasConflicts && activeOperation;
 
@@ -76,14 +79,15 @@ export function ConflictView({ conflictFiles, activeOperation, onAbort, aborting
 
           <div className="border-t border-border px-3 py-2">
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Ask an agent to resolve the conflicts, or use an external editor. Once resolved, stage and commit to
-              complete the operation.
+              {onAskAgent
+                ? 'The agent gets a message with these files. You can read and change it before you send it.'
+                : 'No session is open in this folder. Open one and ask its agent to resolve these files, or resolve them in your editor and commit.'}
             </p>
           </div>
         </>
       )}
 
-      <div className="flex justify-end border-t border-border px-3 py-2">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-border px-3 py-2">
         <Button
           data-testid="git-conflict-abort"
           variant="outline"
@@ -94,6 +98,11 @@ export function ConflictView({ conflictFiles, activeOperation, onAbort, aborting
           {aborting && <Loader2 className="size-3 animate-spin" />}
           {aborting ? 'Aborting…' : abortLabel}
         </Button>
+        {hasConflicts && onAskAgent && (
+          <Button data-testid="git-conflict-ask-agent" size="sm" onClick={onAskAgent} disabled={aborting}>
+            Ask agent to resolve
+          </Button>
+        )}
       </div>
     </div>
   );

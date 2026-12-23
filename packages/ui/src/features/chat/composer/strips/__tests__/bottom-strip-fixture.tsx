@@ -5,11 +5,15 @@ export const state = {
   mockChanges: { files: [], loading: false, error: false } as Changes & { loading: boolean; error: boolean },
 };
 
+import type { ComposerHandoff } from '../../use-composer-handoff';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { render } from '@testing-library/react';
 import { beforeEach, vi } from 'vitest';
+
+const composer = { text: '', setText: vi.fn(), getState: () => ({ text: composer.text }) };
+vi.mock('../../thread-composer', () => ({ useThreadComposer: () => () => composer }));
 
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (select: (s: unknown) => unknown) =>
@@ -36,11 +40,15 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectPath: '/Users/me/repo' }),
 }));
 vi.mock('@/features/git/BranchPopover', () => ({
-  BranchPopover: ({ children }: { children: React.ReactElement }) => children,
+  BranchPopover: ({ children, agentComposer }: { children: React.ReactElement; agentComposer?: ComposerHandoff }) => {
+    branchMenu.agentComposer = agentComposer;
+    return children;
+  },
 }));
 vi.mock('../../config-toolbar/WorktreePopover', () => ({
   WorktreePopover: ({ children }: { children: React.ReactElement }) => children,
 }));
+export const branchMenu: { agentComposer?: ComposerHandoff } = {};
 type Changes = { files: { path: string; additions?: number }[]; totalAdditions?: number; totalDeletions?: number };
 const changesOptions = vi.fn();
 
@@ -78,4 +86,4 @@ beforeEach(() => {
   state.mockChanges = { files: [], loading: false, error: false };
 });
 
-export { BottomStrip, changesOptions, CHAT, emit, renderStrip };
+export { BottomStrip, composer, changesOptions, CHAT, emit, renderStrip };

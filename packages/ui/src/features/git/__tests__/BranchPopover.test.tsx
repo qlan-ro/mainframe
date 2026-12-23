@@ -1,5 +1,5 @@
 /** What the branch menu shows: the list, each branch's flyout, the conflict dialog and the trigger. */
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import {
@@ -153,6 +153,46 @@ it.each([
   click('conflict-abort');
   await waitFor(() => expect(raised).toEqual([toast]));
   await waitFor(() => expect(Boolean(query('conflict-view'))).toBe(stays));
+});
+
+it.each([
+  [undefined, 'Resolve the conflicts in these files:', 'then stage the files'],
+  ['merge', 'Resolve the merge conflicts in these files:', 'then complete the merge'],
+  ['rebase', 'Resolve the rebase conflicts in these files:', 'then continue the rebase'],
+] as const)(
+  'hands the files of a %s conflict to the agent’s composer, and closes',
+  async (activeOperation, asks, ends) => {
+    git.getGitStatus.mockResolvedValueOnce([
+      { path: 'src/a.ts', status: 'UU' },
+      { path: 'src/edited.ts', status: 'M' },
+      { path: 'src/b.ts', status: 'AA' },
+    ]);
+    git.getGitBranches.mockResolvedValueOnce({ ...BRANCHES, activeOperation });
+    const agentComposer = { put: vi.fn(), focus: vi.fn() };
+    render(popover({ agentComposer }));
+    await screen.findByTestId('git-conflict-view');
+    const buttons = within(get('conflict-view')).getAllByRole('button');
+    expect(buttons.map((button) => [button.textContent, button.dataset.variant])).toEqual([
+      [activeOperation ? `Abort ${activeOperation}` : 'Abort', 'outline'],
+      ['Ask agent to resolve', 'default'],
+    ]);
+
+    click('conflict-ask-agent');
+    await waitFor(() => expect(query('conflict-view')).not.toBeInTheDocument());
+    const [message] = agentComposer.put.mock.calls[0]!;
+    expect(message).toContain(`${asks}\n\n- \`src/a.ts\`\n- \`src/b.ts\`\n\n`);
+    expect(message).toContain(ends);
+    await waitFor(() => expect(agentComposer.focus).toHaveBeenCalledTimes(1));
+    expect(git.gitAbort).not.toHaveBeenCalled();
+  },
+);
+
+it('says what to do when no open session works in the folder', async () => {
+  git.getGitStatus.mockResolvedValueOnce([{ path: 'src/a.ts', status: 'UU' }]);
+  render(popover());
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('No session is open in this folder.');
+  expect(query('conflict-ask-agent')).not.toBeInTheDocument();
+  expect(get('conflict-abort')).toBeEnabled();
 });
 
 it('refuses a second abort while one is running', () => {
