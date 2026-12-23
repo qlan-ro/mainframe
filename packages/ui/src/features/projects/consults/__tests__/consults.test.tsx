@@ -65,14 +65,14 @@ it('reviews a coordinator handoff inline, approves it once and stops the child f
   fake.decideHandoff.mockResolvedValue({ ...proposal, status: 'approved', chatId: 'child' });
   fake.running.add('child');
   render(app());
-  const card = await screen.findByLabelText('Proposed handoff to Finch');
+  const card = await screen.findByLabelText('Atlas proposes asking Finch');
   expect(card).toHaveTextContent('Atlas proposes asking Finch');
   expect(card).toHaveTextContent('Check the launch dates');
   fireEvent.click(screen.getByTestId('handoff-approve-h1'));
   fireEvent.click(screen.getByTestId('handoff-approve-h1'));
   expect(await screen.findByLabelText('Reply from Finch')).toHaveTextContent('Answer in child');
   expect(fake.decideHandoff.mock.calls).toEqual([[42231, 'p', 'h1', 'approve', { homeChatId: 'home' }]]);
-  expect(screen.queryByLabelText('Proposed handoff to Finch')).toBeNull();
+  expect(screen.queryByLabelText('Atlas proposes asking Finch')).toBeNull();
   fireEvent.click(screen.getByTestId('consult-stop-child'));
   expect(fake.cancel).toHaveBeenCalledWith('child');
   expect(fake.consult).not.toHaveBeenCalled();

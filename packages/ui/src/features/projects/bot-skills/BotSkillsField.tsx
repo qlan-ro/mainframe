@@ -68,6 +68,8 @@ function SelectedSkill(props: { name: string; missing: boolean; disabled?: boole
   );
 }
 
+const NO_SKILLS = 'This provider has no skills in this project.';
+
 function SkillPicker(props: {
   selected: string[];
   onAdd: (name: string) => void;
@@ -77,7 +79,8 @@ function SkillPicker(props: {
   const { selected, onAdd, available, disabled } = props;
   const [open, setOpen] = useState(false);
   const options = (available.skills ?? []).filter((skill) => !selected.includes(skill.name));
-  const empty = available.loading ? 'Loading skills…' : (available.error ?? 'No more skills to add');
+  const none = available.skills?.length ? 'No more skills to add.' : NO_SKILLS;
+  const empty = available.loading ? 'Loading skills…' : (available.error ?? none);
   return (
     <Popover
       open={open}
@@ -153,6 +156,8 @@ function SkillsStatus(props: { selected: string[]; missing: string[]; available:
       </p>
     );
   return (
-    <p className="text-meta text-muted-foreground">The bot is told these skill names. They grant no permissions.</p>
+    <p className="text-meta text-muted-foreground">
+      {available.skills?.length === 0 ? NO_SKILLS : 'The bot is told these skill names. They grant no permissions.'}
+    </p>
   );
 }

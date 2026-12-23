@@ -22,7 +22,7 @@ vi.mock('@/lib/api/project-bots', () => ({
 vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/store/adapters', () => ({
   useAdapters: () => [
-    { id: 'claude', name: 'Claude Code', installed: true, models: [] },
+    { id: 'claude', name: 'Claude Code', installed: true, models: [{ id: 'claude-sonnet-4-5', label: 'Sonnet 4.5' }] },
     { id: 'codex', name: 'Codex', installed: true, models: [] },
   ],
 }));
@@ -74,7 +74,7 @@ describe('BotTemplates', () => {
     expect(shared).toHaveTextContent('Review layout hierarchy and contrast.');
     expect(shared).toHaveTextContent('design-critique');
     expect(shared).toHaveTextContent('accessibility');
-    expect(shared).toHaveTextContent('claude · claude-sonnet-4-5');
+    expect(shared).toHaveTextContent('Claude Code · Sonnet 4.5');
     expect(shared).toHaveTextContent('Ask first');
 
     const excluded = screen.getByTestId('bot-template-review-excluded');

@@ -19,13 +19,9 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import {
-  createRequestId,
-  DELEGATION_LABELS,
-  formatProviderSummary,
-  formatTemplateError,
-  isStaleRevision,
-} from './helpers';
+import { useAdapters } from '@/store/adapters';
+import { describeModel } from '../projects/settings/bot-rows';
+import { createRequestId, DELEGATION_LABELS, formatTemplateError, isStaleRevision } from './helpers';
 
 const NEW_TEMPLATE = '__new__';
 
@@ -146,7 +142,7 @@ function PublishTemplateForm({
               onClick={() => void submit()}
               data-testid="bot-template-publish-confirm"
             >
-              {busy ? 'Sharing…' : isReplace ? 'Replace template' : 'Publish template'}
+              {busy ? 'Sharing…' : isReplace ? 'Replace template' : 'Share template'}
             </Button>
           )}
         </DialogFooter>
@@ -198,7 +194,7 @@ function BotSelectors({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value={NEW_TEMPLATE} data-testid="bot-template-target-new">
-                Publish as new template
+                New template
               </SelectItem>
               {templates.map((t) => (
                 <SelectItem key={t.id} value={t.id} data-testid={`bot-template-target-${t.id}`}>
@@ -214,6 +210,7 @@ function BotSelectors({
 }
 
 function ReviewPreview({ payload }: { payload: CloudBotTemplatePayload }) {
+  const adapters = useAdapters();
   return (
     <div className="grid gap-3">
       <div
@@ -227,7 +224,7 @@ function ReviewPreview({ payload }: { payload: CloudBotTemplatePayload }) {
           <dt className="text-muted-foreground">Delegation</dt>
           <dd>{DELEGATION_LABELS[payload.delegation]}</dd>
           <dt className="text-muted-foreground">Provider</dt>
-          <dd className="min-w-0 truncate">{formatProviderSummary(payload.adapterId, payload.model)}</dd>
+          <dd className="min-w-0 truncate">{describeModel(adapters, payload.adapterId, payload.model)}</dd>
           <dt className="text-muted-foreground">Skills</dt>
           <dd className="flex flex-wrap gap-1">
             {payload.skills.length > 0 ? (
