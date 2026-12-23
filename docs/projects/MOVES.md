@@ -1,21 +1,35 @@
 # Continue on another worker
 
-J43 is an explicit, one-time move of an idle private coding session. The source stays readable, including links to files and artifact drafts on that worker. The destination gets the reviewed conversation text and a new detached Git worktree. There is no background file sync. This flow never pushes, changes an existing checkout or starts a model.
+J43 is an explicit, one-time move of an idle private coding session. The source stays readable, including links to files and artifact drafts on that worker. The destination gets the reviewed conversation text and a new Git worktree on the same branch name. There is no background file sync. This flow never pushes or changes an existing checkout. It starts a model only when the move carries a next step.
 
 ## Protocol
 
 The desktop connects to both workers with the caller’s existing access. The destination project is chosen explicitly. The active source worker serves the session and the destination worker serves the chosen project. All routes below use the usual worker authentication and data envelope. A request to a project workspace must go through its access gateway.
 
-1. Fetch the destination Git advertisement. On the source, review the active session against that advertisement. Show what will move, including staged and unstaged files, new files, unpushed commits and the actual transcript text. List exclusions and the provider that will use the destination account. Include edits to files marked skip-worktree or assume-unchanged. Reject incomplete or changed input. Nothing from the source reaches the destination until confirmation.
-2. On confirmation, read the reviewed Git bundle from the source, check the selected conversation again and stage on the destination. The destination imports into a fresh worktree, preserving the existing checkout. It holds reviewed text privately for activation. No destination chat can accept messages yet. If preparation fails the original is still writable.
-3. Recheck access, branch sharing and the reviewed source. Commit one permanent link from the source under the same lock as turn admission. A conflicting link fails. This commit is the only switch of ownership. A lost reply requires reading source status before trying activation or cleanup. Never infer failure from a timeout.
-4. Activate the move using the committed link. The destination creates a chat once with the imported text as completed history. Repeating activation returns that chat. A destination that goes offline after commit can be opened later from the original session. Losing access never makes the original writable again.
+1. Fetch the destination Git advertisement. The destination runs `git fetch` first, so work a remote already has does not travel. It reports a failed fetch and carries on, because its clone may already hold the needed base. Read the whole conversation on the source with `GET /api/chats/{chat}/move/conversation`. On the source, review the active session against that advertisement. Show what will move, including staged and unstaged files, new files, unpushed commits and the actual transcript text. List exclusions and the provider that will use the destination account. Include edits to files marked skip-worktree or assume-unchanged. Reject incomplete or changed input. Nothing from the source reaches the destination until confirmation.
+2. On confirmation, stream the reviewed Git bundle from the source to the destination, check the selected conversation again and stage on the destination. The destination imports into a fresh worktree, preserving the existing checkout. It holds reviewed text privately for activation. No destination chat can accept messages yet. If preparation fails the original is still writable.
+3. Recheck access and the reviewed source. End a live share of the session. If Cloud does not confirm the end, nothing moves. Commit one permanent link from the source under the same lock as turn admission. A conflicting link fails. This commit is the only switch of ownership. A lost reply requires reading source status before trying activation or cleanup. Never infer failure from a timeout.
+4. Activate the move using the committed link. The destination creates a chat once with the imported text as completed history. The worktree goes on the source’s branch name, or that name with a short number when it is taken. The chat’s `branchName` holds the final name. Repeating activation returns that chat. A destination that goes offline after commit can be opened later from the original session. Losing access never makes the original writable again.
+
+## Files
+
+`POST /api/chats/{chat}/move/export-stream` answers with one binary stream: a short header with the manifest, then the bundle, at most 50 MB. `PUT /api/projects/{project}/continuations/{move}/bundle` takes the same bytes. The destination checks their length and hash and keeps them until staging, or for a day. Sending them again replaces them. Staging without a `bundle` field uses them. The writer and reader live in the Git library and work over any reliable transport, so a direct transfer between two people can reuse them.
+
+A client that still puts the bundle in JSON is limited to 16 MB.
+
+## Cloning a missing project
+
+When the destination lacks the project, `GET /api/chats/{chat}/move/remote` gives the address of the source’s Git remote. Only https and ssh addresses qualify, and credentials are removed first. The member names a folder and starts the clone as a separate step with `POST /api/projects/clones`. The destination uses its own Git sign-in. Poll `GET /api/projects/clones/{id}` for progress and cancel with `POST …/{id}/cancel`. A failed or cancelled clone leaves the folder as it was. The worker keeps these jobs in memory, so a restart forgets them.
+
+## Next step
+
+Activation sends the move’s next step as the chat’s first message. The destination clears the stored step before it sends, so neither a retry nor a restart sends it twice. If the worker stops between the two, the step is lost and the member types it. A step that certainly never reached the agent is stored again and goes out on the next activation. Leave `nextStep` out when the session goes to another person.
 
 ## Ownership
 
 The Git library owns review, bundle validation, import and status. Worker schema 62 records the source link. Schema 63 stores the destination import. The desktop orchestrates the two private connections. Neither the conversation nor the Git bundle passes through Mainframe Cloud.
 
-A user mention or a model suggestion cannot authorize a move. Omit automation sessions, scratch sessions, bot conversations, child sessions, live shares and busy sessions. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision.
+A user mention or a model suggestion cannot authorize a move. Omit automation sessions, scratch sessions, temporary side chats, bot conversations and busy sessions. Forks can move. A delegated session can move once its task has finished. Provider credentials and private context never enter the imported history. Treat tool output as inert text. Surface any material already quoted in a reviewed message to the person making the decision. The review’s `secrets` names new files that look like environment files or private keys. A list cut short keeps its full count.
 
 ## Recovery
 
@@ -25,4 +39,4 @@ If the commit reply is lost, the desktop keeps the attempt IDs and checks the or
 
 If the destination files change after commit, open the continuation from the original session. `POST /api/projects/{project}/continuations/review` returns the path, current commit and staged and unstaged files for the exact prepared worktree. The member can cancel or accept those files. Activation checks the original receipt and the newly reviewed fingerprint again. Changing even one file invalidates the choice. A changed commit or missing worktree requires restoring it on the destination. Nothing overwrites the edited files.
 
-Only transfer creates a bundle. Reviewing later edits on the destination still checks the commit and the 64 MiB capture limit. It does not impose the 16 MiB transfer limit. If files return to their original state while a review is open, ask the member to confirm the refreshed list.
+Only transfer creates a bundle. Reviewing later edits on the destination still checks the commit and the 64 MiB capture limit. It does not impose the 50 MB transfer limit. If files return to their original state while a review is open, ask the member to confirm the refreshed list.
