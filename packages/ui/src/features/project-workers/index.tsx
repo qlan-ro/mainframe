@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { PlusIcon } from 'lucide-react';
 import { createCloudApi, type CloudProject, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
+import { TabAction } from '../projects/settings/tab-action';
 import { useRegisteredCount } from '../worker-setup/run-setup';
 import { UnfinishedSetups } from '../worker-setup/UnfinishedSetups';
 import { openWorkerSetup } from '../worker-setup/view';
@@ -44,6 +46,17 @@ function useWorkers({ project, transport }: ProjectWorkersProps) {
   };
 }
 
+function AddWorker({ projectId }: { projectId: string }) {
+  return (
+    <TabAction>
+      <Button size="sm" onClick={() => openWorkerSetup({ projectId })} data-testid="project-workers-add">
+        <PlusIcon />
+        Add project worker
+      </Button>
+    </TabAction>
+  );
+}
+
 export function ProjectWorkers(props: ProjectWorkersProps) {
   const { project } = props;
   const { api, view, refresh, update } = useWorkers(props);
@@ -56,8 +69,8 @@ export function ProjectWorkers(props: ProjectWorkersProps) {
         loading={!view}
         retry={view?.kind === 'error' && !view.changed}
         refresh={() => view && refresh()}
-        onAdd={owner && view?.kind === 'ready' ? () => openWorkerSetup({ projectId: project.id }) : undefined}
       />
+      {owner && view?.kind === 'ready' && <AddWorker projectId={project.id} />}
       {owner && <UnfinishedSetups projectId={project.id} />}
       {!view && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -88,30 +101,22 @@ interface WorkerHeaderProps {
   loading: boolean;
   retry: boolean;
   refresh: () => void;
-  onAdd?: () => void;
 }
-function WorkerHeader({ refreshButton, loading, retry, refresh, onAdd }: WorkerHeaderProps) {
+function WorkerHeader({ refreshButton, loading, retry, refresh }: WorkerHeaderProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="text-sm font-medium">Project workers</h3>
-      <div className="flex flex-wrap gap-2">
-        <Button
-          ref={refreshButton}
-          type="button"
-          size="sm"
-          variant="outline"
-          aria-disabled={loading}
-          onClick={refresh}
-          data-testid="project-workers-refresh"
-        >
-          {retry ? 'Retry' : 'Refresh'}
-        </Button>
-        {onAdd && (
-          <Button type="button" size="sm" onClick={onAdd} data-testid="project-workers-add">
-            Add project worker
-          </Button>
-        )}
-      </div>
+      <Button
+        ref={refreshButton}
+        type="button"
+        size="sm"
+        variant="outline"
+        aria-disabled={loading}
+        onClick={refresh}
+        data-testid="project-workers-refresh"
+      >
+        {retry ? 'Retry' : 'Refresh'}
+      </Button>
     </div>
   );
 }

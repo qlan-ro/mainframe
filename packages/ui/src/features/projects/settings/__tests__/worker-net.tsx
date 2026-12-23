@@ -36,7 +36,7 @@ function respond(request: Sent) {
   const data = (value: unknown) => Response.json({ success: true, data: value });
   const { path, worker } = request;
   if (path.endsWith('/bots')) return data(net.bots[worker]);
-  if (path.endsWith('/skills')) return data([]);
+  if (path.endsWith('/skills') || path === '/api/relay/unverified') return data([]);
   if (path.startsWith('/api/chats/'))
     return data({ id: 'home', projectId: 'p', totalTokensInput: net.started ? 12 : 0 });
   if (path === '/api/projects') return data([{ id: 'sp', name: 'Northwind' }]);
