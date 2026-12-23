@@ -30,8 +30,20 @@ Use `createCloudAuthApi` from client-core. Use a transport without a bearer toke
 1. POST `/v1/auth/device`. Show `userCode` and open `verificationUri` in the system browser. Keep the opaque Cloud `deviceCode` private.
 2. Wait `interval` seconds, then POST `/v1/auth/token` with `{deviceCode}`. Repeat after `authorization_pending`. Add five seconds to the interval on `slow_down`. Stop on cancellation, `access_denied`, `expired_token` or after `expiresIn` seconds. Provider failures return 503 and leave existing Cloud sessions intact. After a 503 or a dropped connection, keep polling with the same `deviceCode` until it expires. A poll sent while another one is running returns `authorization_pending`. After a dropped connection this can last 25 seconds.
 3. Success returns `{accessToken,refreshToken,expiresIn,refreshExpiresIn}`. Lifetimes are in seconds. Send the access token as a bearer token for member requests. Keep it in memory. Store the refresh token in the system keychain or mobile secure storage.
-4. Before access expires, POST `/v1/auth/refresh` with `{refreshToken}`. Serialize refreshes per device and replace both credentials together. Access lasts up to 15 minutes. Rotation preserves the original 90-day deadline. Replaying a spent refresh token revokes that device's session, including its newest credentials. If a response was lost, sign in again.
+4. Before access expires, POST `/v1/auth/refresh` with `{refreshToken}`. Serialize refreshes per device and replace both credentials together. Access lasts up to 15 minutes. Rotation preserves the original 90-day deadline. Replaying a spent refresh token revokes that device's session, including its newest credentials, except as described under [Lost refresh answers](#lost-refresh-answers).
 5. With a valid access token, POST `/v1/auth/sign-out` for this device or `/v1/auth/sign-out-everywhere` for the whole account. Clear local credentials and abort that account's requests. Personal worker pairings stay independent.
+
+#### Lost refresh answers
+
+If the answer to a refresh never arrives, send the same refresh token again within 60 seconds. Cloud accepts it once more and returns a new grant with the same deadline. Cloud keeps only hashes, so it cannot repeat the lost grant. It replaces it instead.
+
+This applies only while nobody has used the lost grant. Cloud revokes the session when:
+
+- the spent token arrives after 60 seconds, or a third time
+- it arrives after the lost grant's access or refresh token was used
+- the lost grant's refresh token turns up later
+
+So if someone else used a copied token, the next refresh by either side ends the session. Cloud schema 15 records when a refresh token was spent, what replaced it and whether the current access token was used.
 
 Cloud stores hashes of session secrets. Each member request checks SQLite and receives its identity from service middleware. Worker and bot ticket checks also require the issuing session to remain live. Existing sessions work during GitHub outages. Revoking the GitHub grant alone does not end a Cloud session.
 
@@ -44,6 +56,7 @@ JSON uses camelCase. Success returns `{data: T}`. Errors return `{error: string,
 - GET /v1/projects/{id}/coordinator returns `{name,revision}`. The owner sends PUT with `{name,revision}` using the last revision they read. A stale revision returns 409. Each replacement increments the revision, even if the name stays the same. Every member sees both fields in project and workspace reads.
 - DELETE /v1/projects/{id}/members/{membershipId} removes a member or allows them to leave. POST /v1/projects/{id}/transfer accepts `{membershipId}` and returns Project. Only the owner can DELETE /v1/projects/{id}. A removed or deleted project must disappear from the caller’s accessible set immediately.
 - GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction. Finished issues keep their former assignee until reopened.
+- POST /v1/projects/{id}/artifacts/{artifactId}/versions/{version}/comments/{commentId}/resolve closes a comment on that version, and `/reopen` clears who resolved it and when. Any member can do either. Both return the comment and are safe to repeat.
 
 Cloud retires deleted project IDs so old URLs cannot open a different project.
 
