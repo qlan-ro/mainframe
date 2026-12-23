@@ -38,15 +38,13 @@ function takeFocus(element: HTMLElement): boolean {
 
 /**
  * Focuses the closest part of the page still around a control, so Tab goes on from there.
- * A part can name a better place in itself with a selector in `data-focus-home`.
+ * A part around it that names a place in itself with a selector in `data-focus-home` goes first.
  */
 export function focusAround(path: FocusPath): HTMLElement | undefined {
-  for (const element of path) {
-    if (!(element instanceof HTMLElement) || !element.isConnected) continue;
+  const around = path.filter((element) => element instanceof HTMLElement && element.isConnected) as HTMLElement[];
+  const homes = around.flatMap((element) => {
     const home = element.dataset.focusHome;
-    const inside = home ? element.querySelector<HTMLElement>(home) : null;
-    if (inside && takeFocus(inside)) return inside;
-    if (takeFocus(element)) return element;
-  }
-  return undefined;
+    return (home && element.querySelector<HTMLElement>(home)) || [];
+  });
+  return [...homes, ...around].find(takeFocus);
 }

@@ -33,7 +33,9 @@ function Workers() {
       <button>Add</button>
       <form aria-label="Message" data-focus-home="input">
         <input aria-label="Text" />
-        <button type="button">Send</button>
+        <span>
+          <button type="button">Send</button>
+        </span>
       </form>
       <Dialog open={asked !== undefined} onOpenChange={() => setAsked(undefined)}>
         <DialogContent>
