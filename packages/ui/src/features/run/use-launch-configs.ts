@@ -25,6 +25,8 @@ export interface UseLaunchConfigsResult {
   configs: LaunchConfiguration[];
   /** Whether `configs` is this chat's list, or it is still being read or couldn't be. */
   configsState: LaunchConfigsState;
+  /** `configs` is still the last chat's, whose worktree can be another: nothing may be started from it. */
+  isLastChats: boolean;
   statusData: LaunchStatusData | null;
   refetch: () => void;
 }
@@ -124,19 +126,36 @@ function syncLaunchStores(
 /** What was read for one project and chat, whose worktree can have configurations of its own. */
 interface LaunchAnswer {
   key: string;
+  /** The worker and project. */
+  place: string;
   state: LaunchConfigsState;
   configs: LaunchConfiguration[];
   statusData: LaunchStatusData | null;
 }
 
-const NOTHING_READ: Omit<LaunchAnswer, 'key'> = { state: 'loading', configs: [], statusData: null };
+const NOTHING_READ: Omit<LaunchAnswer, 'key' | 'place'> = { state: 'loading', configs: [], statusData: null };
+/** How long another chat of the project shows the last one's list while its own is read. */
+const KEEP_MS = 1000;
+
+function useShownAnswer(answer: LaunchAnswer | undefined, key: string, place: string) {
+  const [overdue, setOverdue] = useState<string>();
+  const own = answer?.key === key;
+  const isLastChats = !own && answer?.place === place && answer.state === 'ready' && overdue !== key;
+  useEffect(() => {
+    if (!isLastChats) return;
+    const timer = setTimeout(() => setOverdue(key), KEEP_MS);
+    return () => clearTimeout(timer);
+  }, [isLastChats, key]);
+  return { ...(answer && (own || isLastChats) ? answer : NOTHING_READ), isLastChats };
+}
 
 export function useLaunchConfigs(
   port: number,
   projectId: string | undefined,
   chatId: string | undefined,
 ): UseLaunchConfigsResult {
-  const key = JSON.stringify([port, projectId, chatId]);
+  const place = JSON.stringify([port, projectId]);
+  const key = JSON.stringify([place, chatId]);
   const [answer, setAnswer] = useState<LaunchAnswer>();
   const [tick, setTick] = useState(0);
 
@@ -161,20 +180,20 @@ export function useLaunchConfigs(
     Promise.all([fetchLaunchConfigs(port, projectId, chatId), fetchLaunchStatuses(port, projectId, chatId)])
       .then(([configs, statusData]) => {
         if (cancelled) return;
-        setAnswer({ key, state: 'ready', configs, statusData });
+        setAnswer({ key, place, state: 'ready', configs, statusData });
         syncLaunchStores(projectId, configs, statusData, preFetchStatuses);
       })
       .catch((err) => {
         console.warn('[launch] configs/statuses fetch failed', err);
         if (cancelled) return;
-        setAnswer((last) => ({ ...(last?.key === key ? last : NOTHING_READ), key, state: 'failed' }));
+        setAnswer((last) => ({ ...(last?.key === key ? last : NOTHING_READ), key, place, state: 'failed' }));
       });
 
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, chatId, key, tick]);
+  }, [port, projectId, chatId, key, place, tick]);
 
-  const { configs, state, statusData } = answer?.key === key ? answer : NOTHING_READ;
-  return { configs, configsState: state, statusData, refetch };
+  const { configs, state, statusData, isLastChats } = useShownAnswer(answer, key, place);
+  return { configs, configsState: state, isLastChats, statusData, refetch };
 }
