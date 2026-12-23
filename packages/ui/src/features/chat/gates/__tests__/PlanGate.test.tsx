@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { AdapterInfo, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { seedAdapters } from '@/store/adapters';
-import { click, gate, reply, show } from './gate-fixture';
+import { arm, click, gate, reply, show } from './gate-fixture';
 
 type Capabilities = AdapterInfo['capabilities'];
 
@@ -104,4 +104,28 @@ it('rejects the plan at once, with no message', () => {
 
   expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny' }]]);
   expect(feedback()).toBeNull();
+});
+
+it('keeps the feedback and the choices when the connection drops and the daemon asks again', () => {
+  const front = gate(input, { toolName: 'ExitPlanMode', chatId: 'dropped' });
+  const { next } = show(front);
+  click('chat-plan-execmode-acceptEdits');
+  click('chat-plan-clear-context');
+  click('chat-plan-keep-planning');
+  fireEvent.change(feedback()!, { target: { value: 'Split step 2' } });
+  next(undefined);
+  expect(feedback()).toBeNull();
+  next(front);
+  arm();
+
+  expect(feedback()).toHaveValue('Split step 2');
+  click('chat-plan-revise-cancel');
+  click('chat-plan-approve');
+  expect(reply.mock.calls).toStrictEqual([[{ ...approval, executionMode: 'acceptEdits', clearContext: true }]]);
+
+  next(undefined);
+  next(gate({ plan: 'Another plan' }, { toolName: 'ExitPlanMode', chatId: 'dropped' }));
+  arm();
+  click('chat-plan-keep-planning');
+  expect(feedback()).toHaveValue('');
 });

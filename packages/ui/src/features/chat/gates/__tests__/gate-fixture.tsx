@@ -12,6 +12,7 @@ vi.mock('../DelegatedGateProbes', () => ({ DelegatedGateProbes: () => null }));
 import { useGateQueue, type GateSource, type PendingGate } from '../use-gate-queue';
 import { ChatGateMount } from '../ChatGateMount';
 import { GATE_ARM_MS } from '../GateGuard';
+import { planDrafts, questionDrafts } from '../gate-drafts';
 import type { ReplyFn } from '../gate-types';
 import { installGateLayout, type GateLayout } from './gate-layout';
 
@@ -133,6 +134,8 @@ export const resize = (target?: Element) =>
 
 beforeEach(() => {
   vi.useFakeTimers();
+  planDrafts.clear();
+  questionDrafts.clear();
   reply.mockReset().mockResolvedValue(undefined);
   layout = installGateLayout({ cap: 300 });
   const callbacks = new Map<() => void, Set<Element>>();
