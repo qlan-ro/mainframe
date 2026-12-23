@@ -46,6 +46,7 @@ export class AcpSessionAttachment {
     applyUpdate: (update) => applyAttachedUpdate(this.host, update),
     applyTurnRow: (info) => this.host.onTurnRow(info),
     isResumePending: () => this.pendingResumes.size > 0,
+    replayMissed: () => this.recoverMissedReplay(),
   });
   private readonly fullReplay = new FullReplayRetry(
     (opts) => this.reattach(opts),
@@ -153,7 +154,15 @@ export class AcpSessionAttachment {
       await this.resume(cursor);
     } catch {
       console.warn('[acp-session] resume-on-gap failed', this.host.getChatId());
+      if (this.replay.isAbsorbingExpired) this.recoverMissedReplay();
     }
+  }
+
+  /** Frames were dropped with a request that timed out, so only a full replay shows them. */
+  private recoverMissedReplay(): void {
+    if (!this.subscribed || this.host.isDisposed()) return;
+    this.fullReplay.reset();
+    this.fullReplay.requestResync();
   }
 
   /**

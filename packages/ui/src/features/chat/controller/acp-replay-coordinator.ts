@@ -45,6 +45,8 @@ export interface ReplayCoordinatorHost {
   applyTurnRow(info: TurnRowInfo): void;
   /** True from the moment a `resume()` starts until its window settles (attachment-owned). */
   isResumePending(): boolean;
+  /** The frames of a request that timed out were dropped, and the daemon has now sent the last of them. */
+  replayMissed(): void;
 }
 
 export class ReplayWindowCoordinator {
@@ -58,6 +60,11 @@ export class ReplayWindowCoordinator {
   /** A first-ever attach needs a full replay; a switch-back resumes from the settled cursor instead. */
   get hasAttached(): boolean {
     return this.hasAttachedOnce;
+  }
+
+  /** A request timed out and its replay may still be coming: nothing reaches the transcript until it ends. */
+  get isAbsorbingExpired(): boolean {
+    return this.fifo.front()?.expired === true;
   }
 
   hasOpenWindow(): boolean {
@@ -84,17 +91,17 @@ export class ReplayWindowCoordinator {
     if (!window) return false;
     if (update.sessionUpdate === 'replay_complete') {
       window.historyComplete = true;
-      if (window.expired) this.fifo.remove(window);
+      if (window.expired && this.fifo.remove(window)) this.host.replayMissed();
       return true;
     }
-    window.frames.push({ update, sendRevision: this.host.sendRevision() });
+    window.hold({ update, sendRevision: this.host.sendRevision() });
     return true;
   }
 
   bufferTurnRow(row: TurnRowInfo): boolean {
     const window = this.fifo.front();
     if (!window) return false;
-    window.frames.push({ row });
+    window.hold({ row });
     return true;
   }
 
@@ -121,9 +128,8 @@ export class ReplayWindowCoordinator {
    * `replay_complete` (or the next request); any other failure drops it now.
    */
   fail(window: ReplayWindow, error: unknown, stillStreaming: boolean): void {
-    window.settleReject(error);
+    window.abort(error);
     if (stillStreaming && window.asksForHistory && !window.historyComplete) {
-      window.status = 'aborted';
       window.expired = true;
       return;
     }
