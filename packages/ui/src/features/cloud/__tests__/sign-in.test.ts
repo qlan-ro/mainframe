@@ -2,7 +2,17 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { mfToast } from '@/lib/toast';
 import { resetHostForTesting, setHostForTesting, type HostBridge } from '@/lib/host';
-import { beginCloudSignIn, restoreCloudSession, signOutEverywhere, signOutOfCloud, useCloudAccount } from '../account';
+import { memoryKey } from '../../projects/PrivateMemory';
+import { readLocalKnowledge } from '../../projects/knowledge-command';
+import { readGlobalMemory, readToday, writeGlobalMemory, writeToday } from '../../my-work/my-work-storage';
+import {
+  beginCloudSignIn,
+  notesOwner,
+  restoreCloudSession,
+  signOutEverywhere,
+  signOutOfCloud,
+  useCloudAccount,
+} from '../account';
 import { clearKnownCloud, rememberProjects, useKnownCloud } from '../known';
 
 const ORIGIN = 'http://127.0.0.1:43090';
@@ -57,6 +67,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await signOutOfCloud();
   clearKnownCloud();
+  localStorage.clear();
   resetHostForTesting();
   vi.useRealTimers();
   vi.unstubAllEnvs();
@@ -149,6 +160,56 @@ it('signs out and clears saved content when Cloud refuses the refresh', async ()
   expect(useCloudAccount.getState().account).toBeNull();
   expect(useKnownCloud.getState().known).toBeNull();
   await vi.waitFor(async () => expect(await host.cloudSession.get(ORIGIN)).toBeNull());
+});
+
+const callPrinter = { kind: 'personal', id: 't', done: false, title: 'Call the printer', projectId: null } as const;
+const shown = () => {
+  const owner = notesOwner();
+  return {
+    today: readToday(owner).map((item) => item.id),
+    memory: readGlobalMemory(owner),
+    projectMemory: localStorage.getItem(memoryKey(owner, 'p')),
+    notes: readLocalKnowledge('p'),
+  };
+};
+
+it('takes notes written signed out into the first account, keeps them through an ended sign-in, and gives no other account any', async () => {
+  writeToday(null, [callPrinter]);
+  writeGlobalMemory(null, 'Metric');
+  localStorage.setItem(memoryKey(null, 'p'), 'One paragraph');
+  localStorage.setItem(memoryKey(null, 'p').replace('"local"', '"studio"'), 'On the server');
+  localStorage.setItem('mf:local-knowledge:' + JSON.stringify([null, 'local', 'p']), '["Launch in March"]');
+  const written = { today: ['t'], memory: 'Metric', projectMemory: 'One paragraph', notes: ['Launch in March'] };
+  expect(shown()).toEqual(written);
+
+  const { api } = await signIn();
+  expect(shown()).toEqual(written);
+  expect(localStorage.getItem(memoryKey('j', 'p').replace('"local"', '"studio"'))).toBe('On the server');
+
+  await vi.advanceTimersByTimeAsync(900_000);
+  const refresh = routes['/v1/auth/refresh']!;
+  routes['/v1/auth/refresh'] = unauthenticated;
+  await expect(api.projects()).rejects.toThrow();
+  expect(useCloudAccount.getState().account).toBeNull();
+  expect(shown()).toEqual(written);
+
+  routes['/v1/auth/refresh'] = refresh;
+  await signIn();
+  await signOutOfCloud();
+  const none = { today: [], memory: '', projectMemory: null, notes: [] };
+  expect(shown()).toEqual(none);
+  routes['/v1/me'] = () => data({ id: 'o', name: 'Olivia' });
+  await signIn();
+  expect(notesOwner()).toBe('o');
+  expect(shown()).toEqual(none);
+});
+
+it('leaves an account’s own notes alone when others were written signed out', async () => {
+  writeGlobalMemory('j', 'Imperial');
+  writeGlobalMemory(null, 'Metric');
+  await signIn();
+  expect(readGlobalMemory(notesOwner())).toBe('Imperial');
+  expect(readGlobalMemory(null)).toBe('Metric');
 });
 
 it('starts signed in from the keychain without a request', async () => {

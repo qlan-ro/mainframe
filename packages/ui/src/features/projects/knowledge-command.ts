@@ -3,7 +3,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
 import { projectAccess } from '../cloud/workspace';
 import { rememberKnowledge } from '../cloud/project-knowledge';
-import { useCloudAccount } from '../cloud/account';
+import { notesOwner } from '../cloud/account';
 
 const prefix = /^save to project knowledge:/i;
 export const KNOWLEDGE_LIMIT = 500;
@@ -12,11 +12,10 @@ export function isKnowledgeCommand(text: string) {
 }
 const attempts = new Map<string, { text: string; id: string; busy: boolean }>();
 
-const me = () => useCloudAccount.getState().account?.profile.id ?? null;
-const localKey = (id: string, accountId = me()) =>
+const localKey = (id: string, accountId = notesOwner()) =>
   'mf:local-knowledge:' + JSON.stringify([accountId, getActiveDaemon().id, id]);
 
-export function readLocalKnowledge(id: string, accountId = me()): string[] {
+export function readLocalKnowledge(id: string, accountId = notesOwner()): string[] {
   try {
     const rows: unknown = JSON.parse(localStorage.getItem(localKey(id, accountId)) ?? '[]');
     return Array.isArray(rows) ? rows.filter((row) => typeof row === 'string') : [];
