@@ -13,6 +13,8 @@ export type AutomationTriggerKind = 'schedule' | 'event' | 'webhook' | 'manual';
 export interface AutomationRowVm {
   id: string;
   name: string;
+  /** Null for an automation of every project. */
+  projectId: string | null;
   trigger: AutomationTriggerKind;
   status: AutomationRowStatus;
   /** When the most recent run started; null when it never ran. */
@@ -51,6 +53,7 @@ export function deriveAutomationRows(
     return {
       id: definition.id,
       name: definition.name,
+      projectId: definition.projectId,
       trigger: triggerKind(definition),
       status: statusOf(definition, own, pendingRunIds),
       lastRunAt: latest,
