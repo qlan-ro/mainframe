@@ -39,7 +39,7 @@ Provide the key through `MAINFRAME_EXTERNAL_MCP_TOKEN` in the environment of the
 | `chat_configure` | Control | Change an idle chat's model, provider or permission mode |
 | `chat_answer` | Control, with Answer prompts | Answer the chat's pending prompt once |
 
-Control tools refuse chats above the client's permission ceiling. Changing providers and permission mode takes separate calls. Unsupported Auto mode is rejected. Concurrent configuration changes may be refused; read the chat again before retrying. Changes requiring a process restart take effect when the next message starts the session.
+Control tools refuse chats above the client's permission ceiling. They also refuse a project bot’s conversation, private or shared, including its pending prompts. The user consults the bot or answers it in Mainframe. Reading stays open, and `answerable` is false there. Changing providers and permission mode takes separate calls. Unsupported Auto mode is rejected. Concurrent configuration changes may be refused; read the chat again before retrying. Changes requiring a process restart take effect when the next message starts the session.
 
 Sent prompts identify the external client in the transcript. A launch can create a chat but fail to send its prompt; inspect the returned `chatId` and `sent` before retrying.
 

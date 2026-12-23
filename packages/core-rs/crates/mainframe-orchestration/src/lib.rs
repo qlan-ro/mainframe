@@ -63,6 +63,7 @@ mod test_support;
 #[cfg(test)]
 mod test_tasks;
 
+pub use bot_access::bot_target_refusal;
 pub use credentials::{Caller, CredentialRegistry};
 pub use protocol::{RpcReply, is_supported_version};
 pub use service::OrchestrationService;
