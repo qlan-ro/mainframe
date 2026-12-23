@@ -106,7 +106,7 @@ impl CredentialService {
         }
         let request = self.pending.add(fields, change, value, now_ms())?;
         if request.fields.value == ValueSource::Held {
-            self.pending.forget_on_expiry(&request);
+            self.pending.forget_on_expiry(&request, now_ms);
         }
         Ok(request)
     }
