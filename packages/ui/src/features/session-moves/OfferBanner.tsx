@@ -3,10 +3,12 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { mfToast } from '@/lib/toast';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { MemberDevices, useWaitingDevices } from '../device-trust';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { openHandOff } from './hand-off-request';
 import { handoffsApi, isOpenOffer, refreshOffers } from './offers';
+import { refusedDevices } from './refused-devices';
 import type { ChatOffer } from './use-chat-offer';
 
 const KEY = 'mf:hand-offs-seen';
@@ -37,7 +39,7 @@ function useDismissed(id: string) {
 function bannerText({ offer, to }: ChatOffer): string | undefined {
   switch (offer.status) {
     case 'pending':
-      return `Waiting for ${to} to take over. You can keep working until then.`;
+      return `Waiting for ${to} to take over. You can keep working until then, but later changes stay here.`;
     case 'accepted':
       return `${to} accepted. The chat moves while both workers are online.`;
     case 'declined':
@@ -69,12 +71,13 @@ function TakeBack({ offer, account }: ChatOffer) {
 }
 
 /** The recipient's new device can't receive the chat until the owner compares a code with them. */
-function RecipientDevices({ member, projectId }: { member: CloudMember; projectId: string }) {
-  const { waiting, trust } = useWaitingDevices(useKnownDaemonPort(), projectId);
-  const handOffs = waiting.filter((peer) => peer.sourceId === null);
+function RecipientDevices({ member, offer }: { member: CloudMember; offer: CloudHandoffOffer }) {
+  const { waiting, trust } = useWaitingDevices(useKnownDaemonPort(), offer.projectId);
+  const here = waiting.filter((peer) => peer.handoffId === offer.id);
+  const trustHere: typeof trust = (peer) => trust(peer).then(() => refusedDevices.drop(offer.id));
   return (
     <div className="flex flex-col gap-2 pb-2 empty:hidden">
-      <MemberDevices member={member} devices={{ waiting: handOffs, trust }} />
+      <MemberDevices member={member} devices={{ waiting: here, trust: trustHere }} />
     </div>
   );
 }
@@ -87,9 +90,7 @@ export function OfferBanner({ sent, chatId, localId }: { sent: ChatOffer; chatId
   const answered = offer.status === 'declined' || offer.status === 'expired';
   return (
     <>
-      {offer.status === 'accepted' && sent.recipient && (
-        <RecipientDevices member={sent.recipient} projectId={offer.projectId} />
-      )}
+      {offer.status === 'accepted' && sent.recipient && <RecipientDevices member={sent.recipient} offer={offer} />}
       <div
         role="status"
         data-testid="offer-banner"

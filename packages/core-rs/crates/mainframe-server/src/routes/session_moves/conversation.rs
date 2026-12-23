@@ -11,37 +11,39 @@ const MAX_TITLE_CHARS: usize = 200;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Conversation {
-    title: String,
-    adapter_id: String,
-    updated_at: String,
-    rows: Vec<ForkRow>,
+pub(super) struct Conversation {
+    pub(super) title: String,
+    pub(super) adapter_id: String,
+    pub(super) updated_at: String,
+    pub(super) rows: Vec<ForkRow>,
 }
 
 pub(super) async fn read(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
+    let _guard = source::lock(&ctx, &id).await?;
+    Ok(ok(load(&ctx, &id).await?))
+}
+
+/// Needs the chat's move lock, so no reply arrives halfway.
+pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiError> {
     let manager = &ctx.chat.chat_manager;
-    let _guard = manager
-        .lock_idle_for_move(&id)
-        .await
-        .map_err(|e| conflict(&e.to_string()))?;
-    source::source(&ctx, &id, None).await?;
+    source::source(ctx, id, None).await?;
     let messages = manager
-        .try_get_messages(&id, false)
+        .try_get_messages(id, false)
         .await
         .map_err(|_| ApiError::Unavailable("Couldn’t read this conversation. Try again.".into()))?;
     // Loading history can update the chat, so its stamp is read afterwards.
-    let chat = manager.get_chat(&id).ok_or_else(ApiError::chat_not_found)?;
+    let chat = manager.get_chat(id).ok_or_else(ApiError::chat_not_found)?;
     let title = chat.title.as_deref().map(str::trim).unwrap_or_default();
     let title = if title.is_empty() { "Session" } else { title };
-    Ok(ok(Conversation {
+    Ok(Conversation {
         title: title.chars().take(MAX_TITLE_CHARS).collect(),
         adapter_id: chat.adapter_id,
         updated_at: chat.updated_at,
         rows: completed(&messages)?,
-    }))
+    })
 }
 
 /// Every row, or why the conversation cannot move as it is. Never a part of it.

@@ -16,6 +16,8 @@ const review: MoveReview = {
   git: { manifest, commits: empty, staged: empty, unstaged: empty, ignored: empty, branch: 'main', payloadBytes: 1024 },
 };
 const advert = { objectFormat: 'sha1', tips: [] };
+const conversation = { title: 'T', adapterId: 'claude', updatedAt: 't1', rows };
+const bundle = new TextEncoder().encode('bundle').buffer as ArrayBuffer;
 const chat = { id: 'dest-chat' } as Chat;
 const target = {
   sourceId: 'local',
@@ -23,7 +25,6 @@ const target = {
   workerId: 'studio',
   projectId: 'p9',
   adapterId: 'claude',
-  title: 'T',
 };
 
 function ports() {
@@ -31,7 +32,7 @@ function ports() {
   const source = {
     status: vi.fn(async () => links.get('c1') ?? null),
     review: vi.fn(async () => review),
-    export: vi.fn(async () => ({ manifest, bundle: 'b64' })),
+    conversation: vi.fn(async () => conversation),
     commit: vi.fn(async (_: string, link: MoveLink) => (links.set('c1', link), link)),
   };
   const destination = {
@@ -40,23 +41,33 @@ function ports() {
     activate: vi.fn(async (_projectId: string, _receipt: unknown) => chat),
     discard: vi.fn(async () => true),
   };
+  const transfer = {
+    exportBundle: vi.fn(async () => bundle),
+    uploadBundle: vi.fn(async (_: string, moveId: string, files: ArrayBuffer) => ({
+      moveId,
+      fingerprint: 'fp-1',
+      bytes: files.byteLength,
+    })),
+  };
   const saved = new Map<string, MoveRecord>();
   const recovery = { save: (r: MoveRecord) => saved.set(r.moveId, r), drop: (id: string) => saved.delete(id) };
-  return { source, destination, recovery, saved, links };
+  return { source, destination, transfer, recovery, saved, links };
 }
 
 async function run(p: ReturnType<typeof ports>, over: Partial<RunMove> = {}) {
-  const plan = await planMove(target, rows, p.source, p.destination);
-  return runMove({ plan, ...p, current: () => rows, cancelled: () => false, ...over });
+  const plan = await planMove(target, p.source, p.destination);
+  return runMove({ plan, ...p, cancelled: () => false, ...over });
 }
 
 describe('runMove', () => {
-  it('stages the reviewed rows, commits once and activates with only the receipt', async () => {
+  it('streams the files, stages the reviewed rows, commits once and activates with only the receipt', async () => {
     const p = ports();
     const outcome = await run(p);
     expect(outcome).toMatchObject({ kind: 'moved', chat });
     const staged = p.destination.stage.mock.calls[0]![1] as { rows: PrivateForkRow[]; moveId: string };
-    expect(staged.rows).toEqual(rows);
+    expect(staged).toMatchObject({ rows, title: 'T', manifest });
+    expect(staged).not.toHaveProperty('bundle');
+    expect(p.transfer.uploadBundle).toHaveBeenCalledWith('p9', staged.moveId, bundle);
     expect(p.source.review).toHaveBeenCalledWith('c1', advert);
     expect(p.destination.activate).toHaveBeenCalledWith('p9', { moveId: staged.moveId, fingerprint: 'fp-1' });
     expect(p.destination.discard).not.toHaveBeenCalled();
@@ -72,28 +83,35 @@ describe('runMove', () => {
     const outcome = await run(p, { cancelled: () => ++checks >= after });
     expect(outcome).toEqual({ kind: 'cancelled' });
     expect(p.source.commit).not.toHaveBeenCalled();
-    expect(p.destination.discard).toHaveBeenCalledTimes(p.destination.stage.mock.calls.length);
+    expect(p.destination.discard).toHaveBeenCalledTimes(p.transfer.uploadBundle.mock.calls.length);
     expect(p.saved.size).toBe(0);
   });
 
-  it.each([
-    ['before transfer', 0],
-    ['after staging', 1],
-  ])('refuses a conversation changed %s and never commits', async (_, after) => {
+  it('ends a cancelled upload and discards what arrived', async () => {
     const p = ports();
-    let reads = 0;
-    const changed = [...rows, { role: 'user' as const, text: 'one more', complete: true }];
-    const result = run(p, { current: () => (reads++ < after ? rows : changed) });
-    await expect(result).rejects.toBeInstanceOf(MoveRefused);
+    let stopped = false;
+    p.transfer.uploadBundle.mockImplementation(async () => {
+      stopped = true;
+      throw new Error('aborted');
+    });
+    expect(await run(p, { cancelled: () => stopped })).toEqual({ kind: 'cancelled' });
+    expect(p.destination.discard).toHaveBeenCalledTimes(1);
     expect(p.source.commit).not.toHaveBeenCalled();
-    expect(p.destination.discard).toHaveBeenCalledTimes(p.destination.stage.mock.calls.length);
   });
 
-  it('refuses an export whose Git changes no longer match the review', async () => {
+  it('refuses a conversation that is newer than the review', async () => {
     const p = ports();
-    p.source.export.mockResolvedValue({ manifest: { ...manifest, fingerprint: 'fp-2' }, bundle: 'b' });
+    p.source.conversation.mockResolvedValue({ ...conversation, updatedAt: 't0' });
+    await expect(run(p)).rejects.toBeInstanceOf(MoveRefused);
+    expect(p.transfer.exportBundle).not.toHaveBeenCalled();
+  });
+
+  it('never stages files that arrived for another review', async () => {
+    const p = ports();
+    p.transfer.uploadBundle.mockResolvedValue({ moveId: 'm', fingerprint: 'fp-2', bytes: 6 });
     await expect(run(p)).rejects.toBeInstanceOf(MoveRefused);
     expect(p.destination.stage).not.toHaveBeenCalled();
+    expect(p.destination.discard).toHaveBeenCalledTimes(1);
   });
 
   it('a lost commit reply that did commit is read from status and activated, never discarded', async () => {

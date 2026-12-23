@@ -161,3 +161,22 @@ async fn a_source_poll_writes_only_the_first_key() {
         .await
         .fails(StatusCode::NOT_FOUND, "handoff_not_found");
 }
+
+#[tokio::test]
+async fn a_source_is_online_only_while_its_worker_asks_for_streams() {
+    let live = Live::new().await;
+    let t = &live.team;
+    let base = format!("{NORTHWIND}/handoffs");
+    let body = json!({"requestId":"move","sourceId":"work","recipientId":t.olivia_membership,"title":"Fix"});
+    let id = t.james.post(&base, body).await.str("id");
+    let source = format!("{base}/{id}/source");
+    let online = async || t.olivia.get(&source).await.data()["online"] == true;
+    assert!(!online().await);
+    let key = |device: &Device| json!({"publicKey": device.public_key()});
+    let stranger = t.olivia.post(&source, key(&live.viewer)).await;
+    stranger.fails(StatusCode::NOT_FOUND, "handoff_not_found");
+    assert!(!online().await, "only the owner's worker counts");
+    let waiting = t.james.post(&source, key(&live.owner)).await;
+    assert_eq!(waiting.data(), &json!([]), "nobody accepted yet");
+    assert!(online().await);
+}

@@ -2,7 +2,7 @@
 //! path whose attributes would run a filter program on clean or checkout.
 
 use super::exec::{MoveGit, split_nul};
-use super::{ContinuationError, ContinuationResult};
+use super::{ContinuationError, ContinuationResult, UnsupportedKind};
 
 const SYMLINK: &str = "120000";
 const GITLINK: &str = "160000";
@@ -21,14 +21,14 @@ pub(super) async fn reject_special_entries(
         let [meta, path] = pair else { continue };
         let mut parts = meta.trim_start_matches(':').split(' ');
         let new_mode = parts.nth(1).unwrap_or_default();
-        let reason = match new_mode {
-            SYMLINK => "symbolic links are not moved",
-            GITLINK => "submodules and nested repositories are not moved",
+        let kind = match new_mode {
+            SYMLINK => UnsupportedKind::Symlink,
+            GITLINK => UnsupportedKind::Submodule,
             _ => continue,
         };
         return Err(ContinuationError::UnsupportedEntry {
             path: path.clone(),
-            reason,
+            kind,
         });
     }
     Ok(())
@@ -55,7 +55,7 @@ pub(super) async fn reject_filtered_paths(
         if value != "unspecified" && value != "unset" {
             return Err(ContinuationError::UnsupportedEntry {
                 path: path.clone(),
-                reason: "paths with a Git filter (such as LFS) are not moved",
+                kind: UnsupportedKind::Filtered,
             });
         }
     }

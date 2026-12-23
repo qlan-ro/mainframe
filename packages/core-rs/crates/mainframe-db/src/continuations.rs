@@ -28,15 +28,25 @@ pub struct Staging {
     pub next_step: Option<String>,
     pub contents: Option<Contents>,
     pub chat_id: Option<String>,
+    /// Set when another member handed this chat over.
+    pub offer: Option<Offer>,
+}
+
+/// The offer in Cloud, and Cloud's own project ID.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Offer {
+    pub id: String,
+    pub project_id: String,
 }
 
 pub fn find(db: &Connection, project: &str, id: &str) -> Result<Option<Staging>, DbError> {
     let row = db.query_row(
-        "SELECT fingerprint,root,worktree_dir,payload,chat_id,branch,next_step FROM continuations WHERE project_id=? AND move_id=?",
+        "SELECT fingerprint,root,worktree_dir,payload,chat_id,branch,next_step,offer_id,offer_project_id FROM continuations WHERE project_id=? AND move_id=?",
         [project,id],
-        |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get::<_,Option<String>>(3)?,r.get(4)?,r.get(5)?,r.get(6)?)),
+        |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get::<_,Option<String>>(3)?,r.get(4)?,r.get(5)?,r.get(6)?,r.get::<_,Option<String>>(7)?.zip(r.get(8)?))),
     ).optional()?;
-    let Some((fingerprint, root, worktree_dir, payload, chat_id, branch, next_step)) = row else {
+    let Some((fingerprint, root, worktree_dir, payload, chat_id, branch, next_step, offer)) = row
+    else {
         return Ok(None);
     };
     Ok(Some(Staging {
@@ -48,6 +58,7 @@ pub fn find(db: &Connection, project: &str, id: &str) -> Result<Option<Staging>,
         chat_id,
         branch,
         next_step,
+        offer: offer.map(|(id, project_id)| Offer { id, project_id }),
         contents: payload.map(|raw| serde_json::from_str(&raw)).transpose()?,
     }))
 }
@@ -58,10 +69,11 @@ pub fn stage(db: &Connection, record: &Staging) -> Result<(), DbError> {
         .as_ref()
         .ok_or_else(|| DbError::Invalid("Missing continuation history".into()))?;
     db.execute(
-        "INSERT INTO continuations(move_id,project_id,fingerprint,root,worktree_dir,payload,created_at,branch,next_step)
-         VALUES (?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO continuations(move_id,project_id,fingerprint,root,worktree_dir,payload,created_at,branch,next_step,offer_id,offer_project_id)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         params![record.move_id,record.project_id,record.fingerprint,record.root,record.worktree_dir,
-          serde_json::to_string(contents)?,now_iso8601(),record.branch,record.next_step],
+          serde_json::to_string(contents)?,now_iso8601(),record.branch,record.next_step,
+          record.offer.as_ref().map(|o| &o.id),record.offer.as_ref().map(|o| &o.project_id)],
     )?;
     Ok(())
 }
