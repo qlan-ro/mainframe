@@ -9,11 +9,13 @@ export type CloudShare = {
   audience: 'project' | 'selected';
   membershipIds?: string[];
   createdAt: string;
+  /** What the owner calls the session. Absent until it has a title of its own. */
+  title?: string;
 };
 export type CloudShareDetail = CloudShare & { viewerMembershipId: string };
 export type CloudShareAudience =
   { audience: 'project'; membershipIds?: never } | { audience: 'selected'; membershipIds: string[] };
-export type NewCloudShare = CloudShareAudience & { requestId: string; sourceId: string };
+export type NewCloudShare = CloudShareAudience & { requestId: string; sourceId: string; title?: string };
 export type CloudSharePatch = CloudShareAudience & { revision: number };
 
 function key(id: string) {
@@ -30,9 +32,9 @@ export function createCloudSharesApi(transport: CloudTransport, projectId: strin
     members: () => cloud.members(projectId),
     list: () => request<CloudShare[]>(shares),
     get: (id: string) => request<CloudShareDetail>(share(id)),
-    create: ({ requestId, sourceId, audience, membershipIds }: NewCloudShare) => {
+    create: ({ requestId, sourceId, audience, membershipIds, title }: NewCloudShare) => {
       if (!/^branch_[A-Za-z0-9_-]{21,64}$/.test(sourceId)) throw new Error('Use a branch ID from the worker.');
-      return request<CloudShare>(shares, 'POST', { requestId, sourceId, audience, membershipIds });
+      return request<CloudShare>(shares, 'POST', { requestId, sourceId, audience, membershipIds, title });
     },
     update: (id: string, { revision, audience, membershipIds }: CloudSharePatch) =>
       request<CloudShare>(share(id), 'PATCH', { revision, audience, membershipIds }),
