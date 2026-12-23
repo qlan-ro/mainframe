@@ -54,6 +54,10 @@ export function addToDraft(key: string, text: string) {
   setDraft(key, [useDrafts.getState()[key]?.text, text].filter(Boolean).join('\n\n'));
 }
 
+export function quoteInDraft(key: string, text: string) {
+  addToDraft(key, `${text.trim().replace(/^/gm, '> ')}\n\n`);
+}
+
 export function attemptId(key: string) {
   const draft = attempt(useDrafts.getState()[key], createRequestId);
   useDrafts.setState((all) => ({ ...all, [key]: draft }));

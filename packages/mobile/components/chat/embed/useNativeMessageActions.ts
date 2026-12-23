@@ -10,12 +10,21 @@ import { setComposerQuote } from '../../../store/composer-quote';
 type Actions = Extract<EmbedEvent, { type: 'message-actions' | 'link-actions' }>;
 type Item = { text: string; onPress: () => void };
 
+/** Where a reply's actions go. Without `quote`, quoting isn't offered. */
+type Replies = {
+  quote?: (markdown: string) => void;
+  /** The conversation it is read aloud in, when the page's own id for it isn't the phone's. */
+  readAs?: string;
+};
+const COMPOSER: Replies = { quote: setComposerQuote };
+
 export function useNativeMessageActions(
   document: string,
   generation: string,
   opened: RefObject<string>,
   web: RefObject<WebView<unknown> | null>,
   chatId?: string,
+  replies: Replies = COMPOSER,
 ) {
   const active = useRef<object | undefined>(undefined);
   useLayoutEffect(() => {
@@ -33,7 +42,7 @@ export function useNativeMessageActions(
       web.current?.injectJavaScript(
         `if (location.href === ${JSON.stringify(document)}) window.mainframeTranscriptAction?.(${JSON.stringify(id)}, ${index}); true;`,
       );
-    const items = sheetItems(event, runInPage).map((item) => ({
+    const items = sheetItems(event, runInPage, replies).map((item) => ({
       ...item,
       onPress: () => {
         if (valid()) item.onPress();
@@ -45,7 +54,11 @@ export function useNativeMessageActions(
   };
 }
 
-function sheetItems(event: Actions, runInPage: (id: string, index: number) => void): Item[] {
+function sheetItems(
+  event: Actions,
+  runInPage: (id: string, index: number) => void,
+  { quote, readAs }: Replies,
+): Item[] {
   if (event.type === 'link-actions')
     return event.items.map(({ label, copy }, index) => ({
       text: label,
@@ -56,8 +69,8 @@ function sheetItems(event: Actions, runInPage: (id: string, index: number) => vo
     ? [
         { text: 'Copy message', onPress: () => void copyText(text) },
         { text: 'Copy as Markdown', onPress: () => void copyText(markdown) },
-        { text: 'Read aloud', onPress: () => void readAloud(chatId, markdown) },
-        { text: 'Quote into composer', onPress: () => setComposerQuote(markdown) },
+        { text: 'Read aloud', onPress: () => void readAloud(readAs ?? chatId, markdown) },
+        ...(quote ? [{ text: 'Quote into composer', onPress: () => quote(markdown) }] : []),
       ]
     : [];
   if (bookmark) items.push({ text: bookmark.label, onPress: () => runInPage(bookmark.id, 0) });
