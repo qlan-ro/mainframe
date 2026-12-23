@@ -105,7 +105,7 @@ it.each([
 
 it('drags the window from a drag region, but not from an island that opts out', () => {
   host.init();
-  // A session tab is a `div role="tab"`, which only the explicit opt-out keeps from dragging.
+  // A workspace tab is a `div role="tab"`, which only the explicit opt-out keeps from dragging.
   document.body.innerHTML = '<div data-drag-region><div data-no-drag><div role="tab"></div></div></div>';
   const press = (selector: string) =>
     document

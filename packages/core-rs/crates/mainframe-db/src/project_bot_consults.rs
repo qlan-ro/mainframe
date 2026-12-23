@@ -75,6 +75,15 @@ impl ProjectBotsRepository {
             .collect::<Result<_, _>>()?)
     }
 
+    pub fn consult_reserved(&self, bot_id: &str, request_id: &str) -> Result<bool, DbError> {
+        Ok(self.connection().query_row(
+            "SELECT EXISTS(SELECT 1 FROM project_bot_consults
+             WHERE bot_id = ?1 AND request_id = ?2)",
+            [bot_id, request_id],
+            |row| row.get(0),
+        )?)
+    }
+
     pub fn reserve_consult(
         &self,
         bot_id: &str,

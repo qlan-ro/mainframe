@@ -1,9 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ArtifactDraft, ArtifactDraftSummary } from '@/lib/api/artifacts';
 import { ApiRequestError } from '@/lib/api/http';
 import { encodeTextToBase64 } from '../draft-files';
+import { makeDraft, makeSummary, PROJECT_ID } from './draft-fixtures';
 
 const listArtifactDraftsMock = vi.fn();
 const createArtifactDraftMock = vi.fn();
@@ -17,6 +17,8 @@ vi.mock('@/lib/api/artifacts', () => ({
   createArtifactDraft: (...args: unknown[]) => createArtifactDraftMock(...args),
   getArtifactDraft: (...args: unknown[]) => getArtifactDraftMock(...args),
   editArtifactDraft: (...args: unknown[]) => editArtifactDraftMock(...args),
+  importArtifactDraft: vi.fn(),
+  markArtifactPublished: vi.fn(),
 }));
 
 vi.mock('@/lib/api/files', () => ({
@@ -26,37 +28,11 @@ vi.mock('@/lib/api/files', () => ({
 
 import { ArtifactLibrary } from '../ArtifactLibrary';
 
-const PROJECT_ID = 'proj-northwind';
+type User = ReturnType<typeof userEvent.setup>;
 
-function makeDraft(overrides: Partial<ArtifactDraft> = {}): ArtifactDraft {
-  return {
-    id: 'draft-1',
-    projectId: PROJECT_ID,
-    title: 'Launch brief',
-    entrypoint: 'index.html',
-    revision: 1,
-    createdAt: '2026-12-19T01:00:00Z',
-    updatedAt: '2026-12-19T01:05:00Z',
-    files: [
-      { path: 'index.html', contentBase64: encodeTextToBase64('<h1>Hello</h1><script>window.x=1</script>') },
-      { path: 'brief.md', contentBase64: encodeTextToBase64('# Launch Brief\nInitial headline') },
-      { path: 'logo.png', contentBase64: btoa('fake-png') },
-      { path: 'data.bin', contentBase64: btoa('abc\0def') },
-    ],
-    ...overrides,
-  };
-}
-
-function makeSummary(draft: ArtifactDraft): ArtifactDraftSummary {
-  return {
-    id: draft.id,
-    projectId: draft.projectId,
-    title: draft.title,
-    entrypoint: draft.entrypoint,
-    revision: draft.revision,
-    createdAt: draft.createdAt,
-    updatedAt: draft.updatedAt,
-  };
+async function pickFile(user: User, path: string) {
+  await user.click(screen.getByTestId('artifact-file'));
+  await user.click(await screen.findByTestId(`artifact-file-${path}`));
 }
 
 describe('ArtifactLibrary', () => {
@@ -95,6 +71,7 @@ describe('ArtifactLibrary', () => {
     createArtifactDraftMock
       .mockRejectedValueOnce(new ApiRequestError('Draft exceeds 10 MiB', [], 413))
       .mockResolvedValueOnce(captured);
+    getArtifactDraftMock.mockResolvedValue(captured);
 
     render(<ArtifactLibrary projectId={PROJECT_ID} chatId="chat-42" onClose={vi.fn()} onChanged={onChanged} />);
 
@@ -112,9 +89,7 @@ describe('ArtifactLibrary', () => {
     expect(onChanged).not.toHaveBeenCalled();
 
     await user.click(screen.getByTestId('artifact-library-capture-submit'));
-    await waitFor(() =>
-      expect(screen.getByTestId('artifact-library-draft-title')).toHaveTextContent('Captured bundle'),
-    );
+    await waitFor(() => expect(screen.getByTestId('artifact-title')).toHaveTextContent('Captured bundle'));
 
     expect(createArtifactDraftMock).toHaveBeenLastCalledWith(PROJECT_ID, {
       title: 'Captured bundle',
@@ -140,16 +115,16 @@ describe('ArtifactLibrary', () => {
     expect(iframe).toHaveAttribute('referrerpolicy', 'no-referrer');
     expect(iframe).toHaveAttribute('srcdoc', expect.stringContaining('<h1>Hello</h1>'));
 
-    await user.click(screen.getByTestId('artifact-library-bundle-file-brief.md'));
+    await pickFile(user, 'brief.md');
     expect(screen.getByTestId('artifact-library-markdown-preview')).toHaveTextContent('Launch Brief');
 
-    await user.click(screen.getByTestId('artifact-library-bundle-file-logo.png'));
+    await pickFile(user, 'logo.png');
     expect(screen.getByTestId('artifact-library-image-preview')).toBeInTheDocument();
 
-    await user.click(screen.getByTestId('artifact-library-bundle-file-data.bin'));
+    await pickFile(user, 'data.bin');
     expect(screen.getByTestId('artifact-library-binary-preview')).toHaveTextContent('Binary file');
 
-    await user.click(screen.getByTestId('artifact-library-tab-edit'));
+    await user.click(screen.getByTestId('artifact-view-edit'));
     expect(screen.getByTestId('artifact-library-binary-edit-guard')).toHaveTextContent('Binary file is read-only');
     expect(screen.queryByTestId('artifact-library-editor')).not.toBeInTheDocument();
   });
@@ -175,24 +150,26 @@ describe('ArtifactLibrary', () => {
       <ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={onChanged} />,
     );
 
-    await screen.findByTestId('artifact-library-detail-pane');
-    await user.click(screen.getByTestId('artifact-library-tab-edit'));
+    await user.click(await screen.findByTestId('artifact-view-edit'));
 
     const editor = screen.getByTestId('artifact-library-editor');
     await user.clear(editor);
     await user.type(editor, '<h1>Updated</h1>');
 
-    await user.click(screen.getByTestId('artifact-library-bundle-file-brief.md'));
+    await pickFile(user, 'brief.md');
     const mdEditor = screen.getByTestId('artifact-library-editor');
     await user.clear(mdEditor);
     await user.type(mdEditor, '# Updated Brief');
 
-    expect(screen.getByTestId('artifact-library-file-dirty-index.html')).toBeInTheDocument();
-    expect(screen.getByTestId('artifact-library-file-dirty-brief.md')).toBeInTheDocument();
+    await user.click(screen.getByTestId('artifact-file'));
+    expect(await screen.findByTestId('artifact-file-index.html')).toHaveTextContent('Unsaved');
+    expect(screen.getByTestId('artifact-file-brief.md')).toHaveTextContent('Unsaved');
+    expect(screen.getByTestId('artifact-file-logo.png')).not.toHaveTextContent('Unsaved');
+    await user.keyboard('{Escape}');
 
     await user.click(screen.getByTestId('artifact-library-save'));
 
-    await waitFor(() => expect(screen.getByTestId('artifact-library-draft-revision')).toHaveTextContent('rev 2'));
+    await waitFor(() => expect(screen.getByTestId('artifact-library-save')).toHaveTextContent('Saved'));
     expect(editArtifactDraftMock).toHaveBeenCalledWith(PROJECT_ID, draft.id, {
       expectedRevision: 1,
       files: [
@@ -230,8 +207,7 @@ describe('ArtifactLibrary', () => {
 
     render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={rev1.id} onClose={vi.fn()} onChanged={onChanged} />);
 
-    await screen.findByTestId('artifact-library-detail-pane');
-    await user.click(screen.getByTestId('artifact-library-tab-edit'));
+    await user.click(await screen.findByTestId('artifact-view-edit'));
 
     const editor = screen.getByTestId('artifact-library-editor');
     await user.clear(editor);
@@ -246,7 +222,7 @@ describe('ArtifactLibrary', () => {
 
     await user.click(screen.getByTestId('artifact-library-stale-save-anyway'));
 
-    await waitFor(() => expect(screen.getByTestId('artifact-library-draft-revision')).toHaveTextContent('rev 3'));
+    await waitFor(() => expect(screen.getByTestId('artifact-library-save')).toHaveTextContent('Saved'));
     expect(screen.queryByTestId('artifact-library-stale-banner')).not.toBeInTheDocument();
     expect(editArtifactDraftMock).toHaveBeenLastCalledWith(PROJECT_ID, rev1.id, {
       expectedRevision: 2,
@@ -276,8 +252,7 @@ describe('ArtifactLibrary', () => {
 
     render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={rev1.id} onClose={vi.fn()} onChanged={vi.fn()} />);
 
-    await screen.findByTestId('artifact-library-detail-pane');
-    await user.click(screen.getByTestId('artifact-library-tab-edit'));
+    await user.click(await screen.findByTestId('artifact-view-edit'));
 
     const editor = screen.getByTestId('artifact-library-editor');
     await user.clear(editor);
@@ -288,7 +263,7 @@ describe('ArtifactLibrary', () => {
 
     await user.click(screen.getByTestId('artifact-library-stale-discard'));
 
-    await waitFor(() => expect(screen.getByTestId('artifact-library-draft-revision')).toHaveTextContent('rev 2'));
+    await waitFor(() => expect(screen.getByTestId('artifact-library-save')).toHaveTextContent('Saved'));
     expect(screen.getByTestId('artifact-library-editor')).toHaveValue('latest server text');
     expect(screen.queryByTestId('artifact-library-stale-banner')).not.toBeInTheDocument();
   });

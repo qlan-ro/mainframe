@@ -1,0 +1,100 @@
+import { useState } from 'react';
+import type { CloudArtifactVersion } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
+import type { ArtifactDraft } from '@/lib/api/artifacts';
+import { mfToast } from '@/lib/toast';
+import { PublishDialog } from '../published-artifacts/PublishDialog';
+import { readReceipt, saveReceipt, type PublicationReceipt } from '../published-artifacts/publication-receipt';
+import { available } from './availability';
+import { errorMessage } from './draft-files';
+import type { DraftSource } from './draft-source';
+import { publishedBase, type LibraryAccess } from './library-access';
+import { linkPublication } from './publication-link';
+
+interface Props {
+  access: LibraryAccess;
+  source: DraftSource;
+  draft: ArtifactDraft;
+  /** The draft has unsaved edits, which publishing would leave out. */
+  disabled: boolean;
+  onUpdate: (draft: ArtifactDraft) => void;
+}
+
+function sameContent(a: ArtifactDraft, b: ArtifactDraft) {
+  return a.revision === b.revision && a.base?.artifactId === b.base?.artifactId && a.base?.version === b.base?.version;
+}
+
+function usePublisher({ access, source, draft, onUpdate }: Props) {
+  const [review, setReview] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const { account, project } = access;
+  const scope = {
+    accountId: account.profile.id,
+    worker: source.workerId,
+    membershipId: project.membershipId,
+    projectId: draft.projectId,
+    draftId: draft.id,
+  };
+  async function check() {
+    const latest = await source.get(draft.id);
+    account.signal.throwIfAborted();
+    if (!source.reachesWorker() || !sameContent(latest, draft) || !available(latest, access))
+      throw new Error('The draft changed. Reopen it to review the latest files.');
+  }
+  async function link(receipt: PublicationReceipt) {
+    const updated = await linkPublication({ source, draft, scope, receipt, signal: account.signal });
+    if (account.signal.aborted || !source.reachesWorker()) return false;
+    onUpdate(updated);
+    const newer = updated.revision !== receipt.revision;
+    mfToast.success(`Published ${draft.title} · v${receipt.base.version}`, {
+      description: newer ? 'Your newer edits stay in the draft. Publish them after a fresh review.' : undefined,
+    });
+    return true;
+  }
+  async function published({ artifactId, version }: CloudArtifactVersion) {
+    const receipt = { base: publishedBase(project, artifactId, version), revision: draft.revision };
+    saveReceipt(scope, receipt);
+    if (!source.reachesWorker()) throw new Error('Published. Return to the original worker to update your draft.');
+    if (await link(receipt)) setReview(false);
+  }
+  async function open() {
+    const receipt = readReceipt(scope);
+    if (!receipt) return setReview(true);
+    setLinking(true);
+    try {
+      await link(receipt);
+    } catch (error) {
+      mfToast.error('Could not link the published version', { description: errorMessage(error, 'Try again.') });
+    } finally {
+      setLinking(false);
+    }
+  }
+  return { linking, review, setReview, open, check, published };
+}
+
+export function PublishDraft(props: Props) {
+  const { linking, review, setReview, open, check, published } = usePublisher(props);
+  const { disabled, draft, access } = props;
+  return (
+    <>
+      <Hint label={disabled ? 'Save your edits before publishing' : undefined}>
+        <span className="inline-flex">
+          <Button size="xs" data-testid="draft-publish" disabled={disabled || linking} onClick={() => void open()}>
+            Publish…
+          </Button>
+        </span>
+      </Hint>
+      {review && (
+        <PublishDialog
+          draft={draft}
+          base={draft.base}
+          api={access.api}
+          beforePublish={check}
+          onPublished={published}
+          onClose={() => setReview(false)}
+        />
+      )}
+    </>
+  );
+}

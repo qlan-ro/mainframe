@@ -37,7 +37,7 @@ function BotTitle({ bot, projectName }: { bot: ProjectBot; projectName: string }
   );
 }
 
-function ProjectConversation({ projectId, conversation, children }: Props & { projectId: string }) {
+function ProjectConversation({ projectId, conversation, children }: Props & { projectId?: string }) {
   const { data } = useBotDirectory(projectId);
   const { projects } = useProjects();
   const bot = data?.bots.find((b) => b.chatId === conversation);
@@ -54,13 +54,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
         </PersonalHandoffs>
       </PersonalWork>
     );
-  if (!bot)
-    return (
-      <ConsultScope projectId={projectId} conversation={conversation} directory={data}>
-        {children}
-      </ConsultScope>
-    );
-  if (!data || !project) return children;
+  if (!data || !bot || !project) return children;
   return (
     <WithProjectSettings project={project} home={bot.coordinator}>
       {bot.coordinator && <ProjectOverview key={projectId} project={project} directory={data} />}
@@ -70,11 +64,7 @@ function ProjectConversation({ projectId, conversation, children }: Props & { pr
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <BotTitle bot={bot} projectName={project.name} />
-        <BotThreadName value={bot.name}>
-          <ConsultScope projectId={projectId} conversation={conversation} directory={data}>
-            {children}
-          </ConsultScope>
-        </BotThreadName>
+        <BotThreadName value={bot.name}>{children}</BotThreadName>
       </section>
     </WithProjectSettings>
   );
@@ -89,13 +79,11 @@ export function BotWorkspace({ conversation, children }: Props) {
   return (
     <>
       <ConsultReturn conversation={conversation} />
-      {projectId ? (
+      <ConsultScope conversation={conversation}>
         <ProjectConversation projectId={projectId} conversation={conversation}>
           {children}
         </ProjectConversation>
-      ) : (
-        children
-      )}
+      </ConsultScope>
     </>
   );
 }

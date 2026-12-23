@@ -75,6 +75,18 @@ impl Bots {
             .unwrap()
     }
 
+    async fn edit_draft(&self, id: &str) {
+        let (project, id) = (self.project.clone(), id.to_owned());
+        let edited = self.client.ctx.core.db.call(move |db| {
+            let files = vec![DraftFile {
+                path: "private/source-0.txt".into(),
+                content: b"Launch in May".to_vec(),
+            }];
+            artifact_drafts::edit(db, &project, &id, 1, files)
+        });
+        edited.await.unwrap();
+    }
+
     async fn choice(&self, home: &str, id: &str) -> Value {
         let route = format!("GET {}/consult-drafts?homeChatId={home}", self.base);
         let rows = self.client.data(&route, "").await;
@@ -116,6 +128,8 @@ async fn only_the_selected_draft_and_question_reach_the_child_once() {
         bots.consult(&finch, &home, "r1", "Which day?").await.0,
         StatusCode::CONFLICT
     );
+    bots.edit_draft(&id).await;
+    assert_eq!(bots.client.data(&route, &body).await, response);
     let [sent] = bots.sent_to(child).try_into().unwrap();
     for included in ["Launch in April", "Thursday", "Which day?"] {
         assert!(sent.contains(included), "{sent}");

@@ -81,8 +81,7 @@ it('New activates although the list reloads and its thread takes over a second t
   const opening = openNewThreadDraft(
     { projectId: 'proj-a' },
     {
-      filterProjectIds: new Set(),
-      clearProjectFilter: vi.fn(),
+      showProject: vi.fn(),
       runtimeThreads: client.threads,
       setReturnTarget: vi.fn(),
       resetNewThreadDraft: vi.fn(),

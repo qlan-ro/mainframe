@@ -41,7 +41,7 @@ function Dot({ tabId, state }: { tabId: string; state: TabState }) {
 function ListedDot({ tab }: { tab: RunTab }) {
   const state = useAuiState((s): TabState => {
     const custom = findByChatId(s.threads.threadItems, tab.chatId ?? '')?.custom as SessionCustom | undefined;
-    // As the session tabs' dot (L3): needs-you outranks running, and a side chat's or task's request counts.
+    // Needs-you outranks running, and a side chat's or task's request counts.
     if (custom?.hasPending || custom?.sideChatWaiting || custom?.delegatedWaiting) return 'waiting';
     return custom?.displayStatus === 'working' ? 'working' : null;
   });

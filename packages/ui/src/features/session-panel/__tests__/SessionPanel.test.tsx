@@ -30,6 +30,7 @@ vi.mock('../TasksSection', () => ({ TasksSection: stub('tasks') }));
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { beginBootRestore, decideBootRestore, resetBootRestore } from '@/features/sessions/runtime/boot-restore';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
+import { useDirectory } from '@/features/projects/bot-listings';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { usePanelControl } from '../panel-control-store';
 import { SessionPanel } from '../SessionPanel';
@@ -84,6 +85,7 @@ beforeEach(() => {
   identity.chatId = 'chat-9';
   useUiPrefs.setState({ sessionPanelOpen: true, sessionPanelSections: {}, sessionPanelHiddenSections: [] });
   usePanelControl.setState({ overlayOpen: {}, fits: {} });
+  useDirectory.setState({ entries: new Map() });
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -113,6 +115,18 @@ describe('SessionPanel — docked, floating or hidden', () => {
     rerender(<Column />);
     expect(mode()).toBe('hidden');
     expect(observers.size).toBe(1);
+    setWidth(1600);
+    expect(mode()).toBe('inline');
+  });
+
+  it('stays away from a coordinator’s chat, which has the project’s page beside it, but not from another bot’s', () => {
+    const bots = [{ chatId: 'chat-9', coordinator: true }, { chatId: 'chat-8' }];
+    useDirectory.setState({ entries: new Map([['p', { loading: false, data: { bots } as never }]]) });
+    const { rerender } = show();
+    setWidth(1600);
+    expect(mode()).toBe('hidden');
+    identity.chatId = 'chat-8';
+    rerender(<Column key="bot" />);
     setWidth(1600);
     expect(mode()).toBe('inline');
   });

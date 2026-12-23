@@ -53,7 +53,7 @@ function Anchor({ href, children, ...props }: ElProps<'a'>) {
 // Annotatable elements (p, h1-h6, li, pre, blockquote, table) wrap their
 // rendered tag in MarkdownAnnotatedBlock, which no-ops without a notes context.
 
-const components = {
+export const documentComponents = {
   a: Anchor,
   h1: ({ node, ...p }: BlockProps<'h1'>) => (
     <MarkdownAnnotatedBlock node={node}>
@@ -155,7 +155,7 @@ export function MarkdownPreview({ value, notes }: MarkdownPreviewProps) {
   // every block a new component identity and remount an open note's widget.
   const markdownElement = useMemo(
     () => (
-      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} urlTransform={urlTransform} components={components}>
+      <Markdown remarkPlugins={[remarkGfm, remarkBreaks]} urlTransform={urlTransform} components={documentComponents}>
         {value}
       </Markdown>
     ),

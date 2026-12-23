@@ -9,7 +9,7 @@ import { createNamedProject, getProjects } from '@/lib/api/projects';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useProjectsStore } from '@/store/projects';
-import { useSessionFilters } from '@/store/session-filters';
+import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
 import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
 
 const openHome = vi.hoisted(() => vi.fn());
@@ -24,7 +24,7 @@ import { SessionsSection } from '@/features/sessions/SessionsSection';
 
 const northwind: Project = { id: 'nw', name: 'Northwind', path: '/nw', createdAt: '', lastOpenedAt: '' };
 const local = getActiveDaemon();
-const draft = { visible: false, model: null } as unknown as DraftRowState;
+const draft = { model: null } as unknown as DraftRowState;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -41,12 +41,8 @@ function show(projects: Project[]) {
           <SessionsSection
             projects={projects}
             groups={[]}
-            projectNames={{}}
             draft={draft}
-            hasFilters={false}
-            tagNames={[]}
-            syntheticTags={[]}
-            registry={{ colorOf: () => 'gray' } as never}
+            tags={{ names: [], synthetic: [], registry: {} as TagRegistry }}
           />
         </SidebarProvider>
       </TooltipProvider>
@@ -62,30 +58,27 @@ async function createNorthwind() {
 
 beforeEach(() => {
   vi.mocked(getProjects).mockResolvedValue([northwind]);
-  useSessionFilters.setState({ filterProjectIds: new Set() });
 });
 afterEach(() => {
   act(() => setActiveDaemon(local));
   vi.clearAllMocks();
 });
 
-it('offers the header controls without hover, and "Create your first project" once the list is known to be empty', () => {
+it('offers the View menu and the "+" without hover, and "Create your first project" once the list is known to be empty', () => {
   show([]);
-  for (const id of ['project-filter', 'project-add']) expect(screen.getByTestId(id)).not.toHaveClass('opacity-0');
+  for (const id of ['sidebar-view', 'project-add']) expect(screen.getByTestId(id)).not.toHaveClass('opacity-0');
   fireEvent.click(screen.getByTestId('project-create-first'));
   expect(screen.getByRole('dialog', { name: 'Add project' })).toBeInTheDocument();
 });
 
-it('creates from the filter "+" in the same name-first dialog, without asking for a folder', async () => {
+it('creates from the "+" in the name-first dialog, without asking for a folder', async () => {
   const pick = vi.fn();
   useDirectoryPicker.setState({ pickDirectory: pick } as never);
   vi.mocked(createNamedProject).mockResolvedValue(northwind);
   show([northwind]);
   expect(screen.queryByTestId('project-create-first')).toBeNull();
 
-  fireEvent.click(screen.getByTestId('project-filter'));
-  fireEvent.click(screen.getByTestId('sessions-scope-add'));
-  expect(screen.queryByTestId('sessions-scope-strip')).toBeNull();
+  fireEvent.click(screen.getByTestId('project-add'));
   await createNorthwind();
 
   await waitFor(() => expect(openHome).toHaveBeenCalledExactlyOnceWith('nw'));

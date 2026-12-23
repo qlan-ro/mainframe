@@ -37,7 +37,6 @@ import { TasksModalHost } from '../TasksModalHost';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
 import { useTasksModal } from '../use-tasks-modal';
 import { useTodosStore } from '../use-todos-store';
-import { useSessionFilters } from '@/store/session-filters';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import * as todosApi from '@/lib/api/todos';
 
@@ -58,17 +57,12 @@ function Harness() {
   return <TasksModalHost port={PORT} />;
 }
 
-const setFilter = (ids: string[]) => act(() => useSessionFilters.setState({ filterProjectIds: new Set(ids) }));
-
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(todosApi.listTodos).mockResolvedValue([]);
   vi.mocked(useActiveIdentity).mockReturnValue(identity('proj-1'));
-  // The filter is persisted, so a leftover id would decide the seed.
-  localStorage.clear();
   act(() => {
     useTasksModal.setState({ quickOpen: false });
-    useSessionFilters.setState({ filterProjectIds: new Set() });
     useTodosStore.setState({ entries: {} });
   });
 });
@@ -87,15 +81,15 @@ describe('TasksModalHost — quick-add', () => {
     expect(RELOAD_PROJECTS).toHaveBeenCalled();
   });
 
-  it('scopes to the sidebar filter and re-seeds from it on each open', async () => {
-    setFilter(['proj-2']);
+  it('scopes to the active session and re-seeds from it on each open', async () => {
+    vi.mocked(useActiveIdentity).mockReturnValue(identity('proj-2'));
     render(<Harness />);
     pressQuickAdd();
     expect(await screen.findByTestId('tasks-quick-project')).toHaveTextContent('Sidecar');
     await waitFor(() => expect(todosApi.listTodos).toHaveBeenCalledWith(PORT, 'proj-2'));
 
     act(() => useTasksModal.getState().closeQuick());
-    setFilter(['proj-1']);
+    vi.mocked(useActiveIdentity).mockReturnValue(identity('proj-1'));
     pressQuickAdd();
     await waitFor(() => expect(screen.getByTestId('tasks-quick-project')).toHaveTextContent('Mainframe'));
   });

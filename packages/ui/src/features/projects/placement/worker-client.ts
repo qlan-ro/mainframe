@@ -11,6 +11,7 @@ import type {
   ArtifactDraft,
   ArtifactDraftSummary,
   EditArtifactDraftInput,
+  MarkArtifactPublishedInput,
   BotDirectory,
   BotSettingsUpdate,
   BotSkill,
@@ -101,6 +102,7 @@ export interface WorkerApi {
     list(projectId: string): Promise<ArtifactDraftSummary[]>;
     get(projectId: string, draftId: string): Promise<ArtifactDraft>;
     edit(projectId: string, draftId: string, input: EditArtifactDraftInput): Promise<ArtifactDraft>;
+    markPublished(projectId: string, draftId: string, input: MarkArtifactPublishedInput): Promise<ArtifactDraft>;
   };
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
@@ -142,6 +144,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       list: (projectId) => call(artifacts.listArtifactDrafts(projectId)),
       get: (projectId, draftId) => call(artifacts.getArtifactDraft(projectId, draftId)),
       edit: (projectId, draftId, input) => call(artifacts.editArtifactDraft(projectId, draftId, input)),
+      markPublished: (projectId, draftId, input) => call(artifacts.markArtifactPublished(projectId, draftId, input)),
     },
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
   };

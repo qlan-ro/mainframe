@@ -12,7 +12,7 @@ it('previews local styles and raster assets inside an iframe with network and sc
           {
             path: 'site/index.html',
             contentBase64: btoa(
-              '<meta http-equiv="refresh" content="0;url=https://example.com"><link rel="stylesheet" href="style.css"><script>alert(1)</script><img src="logo.png" onload="alert(2)"><img src="https://example.com/p.png"><a href="https://example.com">Visit</a>',
+              '<meta http-equiv="refresh" content="0;url=https://example.com"><link rel="stylesheet" href="style.css"><script>alert(1)</script><img src="logo.png" onload="alert(2)"><img src="https://example.com/p.png"><a href="https://example.com">Visit</a><input type="checkbox" checked>',
             ),
           },
           { path: 'site/style.css', contentBase64: btoa('body { margin: 0 }') },
@@ -27,5 +27,6 @@ it('previews local styles and raster assets inside an iframe with network and sc
   expect(source).toContain("default-src 'none'; script-src 'none'");
   expect(source).toContain('<style>body { margin: 0 }</style>');
   expect(source).toContain('data:image/png;base64,');
+  expect(source).toMatch(/<input type="checkbox" checked/);
   expect(source).not.toMatch(/https:\/\/example\.com|onload|<script|http-equiv="refresh"/);
 });

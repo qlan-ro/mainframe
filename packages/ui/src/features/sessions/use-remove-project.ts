@@ -12,14 +12,18 @@
  * every mounted consumer.
  */
 import { useCallback } from 'react';
+import { useAui } from '@assistant-ui/react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import { removeProject } from '@/lib/api/projects';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { mfToast } from '@/lib/toast';
+import { useProjectsStore, removeProjectFromList } from '@/store/projects';
 import { useSessionFilters } from '@/store/session-filters';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useDaemonPort } from './runtime/daemon-port-context';
+import { projectChatIds } from './view-model/chat-to-thread-custom';
 
 export function useRemoveProject(
   removeProjectFromList: (projectId: string) => void,
@@ -48,6 +52,7 @@ export function useRemoveProject(
         for (const chatId of chatIds) dropUnsentOf(chatId);
         removeProjectFromList(project.id);
         removeFilterProject(project.id);
+        useSidebarPrefs.getState().forgetProject(project.id);
         mfToast.success('Project removed', { description: project.name });
       } catch (error) {
         console.warn('[sessions] remove project failed', error);
@@ -58,4 +63,15 @@ export function useRemoveProject(
     },
     [port, removeProjectFromList, chatIdsOf, removeFilterProject],
   );
+}
+
+/** The same removal for a listed project, named by its id. */
+export function useProjectRemoval(): (projectId: string) => void {
+  const { threads } = useAui();
+  const chatIdsOf = useCallback((id: string) => projectChatIds(threads.getState().threadItems, id), [threads]);
+  const remove = useRemoveProject(removeProjectFromList, chatIdsOf);
+  return (projectId) => {
+    const project = useProjectsStore.getState().projects.find((p) => p.id === projectId);
+    if (project) void remove(project);
+  };
 }

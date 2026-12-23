@@ -1,12 +1,14 @@
 //! `POST /shared-bot/messages`: the only call that starts a turn. A direct
 //! question joins the member's one direct thread; a consult opens its own.
+//! Nothing waits in a queue: a queued question would still run after its
+//! member lost access.
 
 use std::sync::Arc;
 
 use axum::Extension;
 use axum::extract::State;
 use axum::response::Response;
-use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission};
+use mainframe_chat::chat_manager::{PromptRoute, PromptSubmission, SendError};
 use mainframe_db::shared_bots::{
     self, SharedBotDefinition, SharedKind, SharedRequest, SharedReservation,
 };
@@ -106,14 +108,17 @@ async fn ask_once(ctx: &AppCtx, chat_id: &str, key: &str, question: &str) -> Res
         text: question.to_owned(),
         attachment_ids: None,
         invocation: None,
-        route: PromptRoute::Hold,
+        route: PromptRoute::Now,
         message_id: Some(message_id),
         turn_context: None,
     };
     manager
         .submit_prompt(chat_id, submission)
         .await
-        .map_err(|e| failed(&e))?;
+        .map_err(|error| match error {
+            SendError::NotIdle => ApiError::Conflict(error.to_string()),
+            error => failed(&error),
+        })?;
     Ok(())
 }
 

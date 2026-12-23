@@ -79,6 +79,36 @@ pub(crate) fn register(
         }
         return Ok(worker);
     }
+    let id = insert_worker(tx, access, &input, &name)?;
+    if input.project_wide {
+        for member in live_memberships(tx, &access.project.id)? {
+            grant(tx, &id, &member)?;
+        }
+    } else {
+        grant(tx, &id, access.membership_id())?;
+    }
+    change.record(tx, access, &id)?;
+    get(tx, access, &id)
+}
+
+fn insert_worker(
+    tx: &Transaction<'_>,
+    access: &Access,
+    input: &Registration,
+    name: &str,
+) -> Result<String, ApiError> {
+    let active: usize = tx.query_row(
+        "SELECT count(*) FROM project_workers WHERE project_id=?1 AND retired_at IS NULL",
+        [&access.project.id],
+        |r| r.get(0),
+    )?;
+    if active >= 32 {
+        return Err(ApiError::new(
+            axum::http::StatusCode::TOO_MANY_REQUESTS,
+            "worker_limit",
+            "This project already has 32 workers. Retire a worker before adding another.",
+        ));
+    }
     let id = new_id();
     let inserted = tx.execute(
         "INSERT INTO project_workers (id, project_id, name, public_id, project_wide)
@@ -97,15 +127,7 @@ pub(crate) fn register(
             "This worker ID is already registered.",
         ));
     }
-    if input.project_wide {
-        for member in live_memberships(tx, &access.project.id)? {
-            grant(tx, &id, &member)?;
-        }
-    } else {
-        grant(tx, &id, access.membership_id())?;
-    }
-    change.record(tx, access, &id)?;
-    get(tx, access, &id)
+    Ok(id)
 }
 
 /// Gives a new membership a fresh workspace on every active project-wide worker.

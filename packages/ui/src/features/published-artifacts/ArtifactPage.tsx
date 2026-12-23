@@ -1,0 +1,211 @@
+/** One published version: its actions bar over the page, its history or its comments. */
+import { useCallback, useMemo, useState } from 'react';
+import { Code, Eye, History, Link, MessageSquare, Pencil } from 'lucide-react';
+import type { CloudArtifact, CloudArtifactSnapshot } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
+import type { CloudIssue } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { Button } from '@/components/ui/button';
+import { Hint } from '@/components/ui/hint';
+import { InputGroupButton } from '@/components/ui/input-group';
+import { Toggle } from '@/components/ui/toggle';
+import { ArtifactBar } from '../artifact-library/ArtifactBar';
+import { DraftPreview } from '../artifact-library/DraftPreview';
+import { decodeDraftFile } from '../artifact-library/draft-files';
+import { InteractiveToggle, useInteractive } from '../artifact-library/use-interactive';
+import { ArtifactBanners } from './ArtifactBanners';
+import { ArtifactHistory } from './ArtifactHistory';
+import { ArtifactMenu, type ArtifactActions } from './ArtifactMenu';
+import { copyArtifactLink } from './artifact-link';
+import { ActionError, ReadState } from './Fields';
+import { useAction, useRead } from './requests';
+import { VersionComments } from './VersionComments';
+
+type View = 'preview' | 'history' | 'comments';
+
+interface Props extends ArtifactActions {
+  artifactId: string;
+  /** The latest version when absent. */
+  version?: number;
+  issues: CloudIssue[];
+  /** This member already has a private draft of the artifact. */
+  hasDraft: boolean;
+  onVersion: (version?: number) => void;
+  /** Opens the member's draft of the latest version, or starts one from `version`. */
+  onEdit: (artifact: CloudArtifact, version: number) => Promise<void>;
+  onBack: () => void;
+  onClose: () => void;
+}
+
+type Open = Props & { snapshot: CloudArtifactSnapshot; onReload: () => void };
+
+function useFile({ bundle, version }: CloudArtifactSnapshot) {
+  const [path, setPath] = useState(bundle.entrypoint);
+  const file = bundle.files.find((f) => f.path === path) ?? bundle.files[0] ?? null;
+  const decoded = useMemo(() => (file ? decodeDraftFile(file.path, file.contentBase64) : null), [file]);
+  const [source, setSource] = useState(false);
+  const running = useInteractive(`${version.artifactId}@${version.version}`, decoded);
+  return { file, decoded, setPath, source, setSource, running, isHtml: decoded?.previewKind === 'html' };
+}
+
+function SourceToggle({ source, setSource }: Pick<ReturnType<typeof useFile>, 'source' | 'setSource'>) {
+  return (
+    <Hint label={source ? 'Show the page' : 'Show source'}>
+      <span className="inline-flex">
+        <Toggle
+          size="sm"
+          className="h-6 min-w-6 px-1.5 [&_svg:not([class*='size-'])]:size-3.5"
+          aria-label="Source"
+          data-testid="artifact-source"
+          pressed={source}
+          onPressedChange={setSource}
+        >
+          <Code aria-hidden />
+        </Toggle>
+      </span>
+    </Hint>
+  );
+}
+
+function CopyLink({ artifact, version }: Pick<CloudArtifactSnapshot, 'artifact' | 'version'>) {
+  const old = version.version === artifact.latestVersion ? undefined : version.version;
+  const label = old ? `Copy link to v${old}` : 'Copy link';
+  return (
+    <Hint label={label}>
+      <InputGroupButton
+        size="icon-xs"
+        aria-label={label}
+        data-testid="artifact-copy-link"
+        onClick={() => void copyArtifactLink(artifact, old)}
+      >
+        <Link />
+      </InputGroupButton>
+    </Hint>
+  );
+}
+
+function PageBar({
+  view,
+  setView,
+  file,
+  edit,
+  ...props
+}: Open & {
+  view: View;
+  setView: (view: View) => void;
+  file: ReturnType<typeof useFile>;
+  edit: { busy: boolean; run: () => void };
+}) {
+  const { snapshot, hasDraft } = props;
+  const { artifact, version, bundle, comments } = snapshot;
+  const views = [
+    { value: 'preview' as const, label: 'Preview', icon: Eye },
+    { value: 'history' as const, label: 'History', icon: History },
+    {
+      value: 'comments' as const,
+      label: 'Comments',
+      icon: MessageSquare,
+      count: comments.filter((c) => !c.resolvedAt).length,
+    },
+  ];
+  return (
+    <ArtifactBar
+      title={artifact.title}
+      files={bundle.files.map((f) => f.path)}
+      path={file.file?.path}
+      onPath={file.setPath}
+      views={views}
+      view={view}
+      onView={setView}
+      onReload={props.onReload}
+      onBack={props.onBack}
+      onClose={props.onClose}
+      linkAction={<CopyLink artifact={artifact} version={version} />}
+    >
+      {view === 'preview' && file.isHtml && !file.source && <InteractiveToggle {...file.running} />}
+      {view === 'preview' && file.isHtml && <SourceToggle {...file} />}
+      {version.version === artifact.latestVersion && (
+        <Button size="xs" variant="outline" data-testid="artifact-edit" disabled={edit.busy} onClick={edit.run}>
+          <Pencil aria-hidden />
+          {hasDraft ? 'Open your draft' : 'Edit privately'}
+        </Button>
+      )}
+      <ArtifactMenu {...props} artifact={artifact} version={version.version} />
+    </ArtifactBar>
+  );
+}
+
+function OpenArtifact(props: Open) {
+  const { snapshot, onEdit, onVersion } = props;
+  const { artifact, version } = snapshot;
+  const [view, setView] = useState<View>('preview');
+  const file = useFile(snapshot);
+  const action = useAction();
+  const edit = (from: number) => void action.run(() => onEdit(artifact, from));
+  return (
+    <>
+      <PageBar
+        {...props}
+        view={view}
+        setView={setView}
+        file={file}
+        edit={{ busy: action.busy, run: () => edit(artifact.latestVersion) }}
+      />
+      {action.error && (
+        <div className="border-b border-border px-4 py-2">
+          <ActionError error={action.error} />
+        </div>
+      )}
+      <ArtifactBanners
+        {...props}
+        busy={action.busy}
+        onLatest={() => onVersion()}
+        onRestore={() => edit(version.version)}
+      />
+      {view === 'preview' &&
+        (file.file && file.decoded ? (
+          <DraftPreview
+            key={file.file.path}
+            bundle={snapshot.bundle}
+            file={file.file}
+            decoded={file.decoded}
+            interactive={file.running.interactive}
+            source={file.source}
+          />
+        ) : (
+          <p className="p-4 text-sm text-muted-foreground">This version has no files.</p>
+        ))}
+      {view === 'history' && <ArtifactHistory {...props} onOpen={onVersion} onRestore={edit} busy={action.busy} />}
+      {view === 'comments' && <VersionComments {...props} />}
+    </>
+  );
+}
+
+export function ArtifactPage(props: Props) {
+  const { api, artifactId, version, onChanged, onBack, onClose } = props;
+  const result = useRead(
+    useCallback(
+      () => (version === undefined ? api.latest(artifactId) : api.version({ artifactId, version })),
+      [api, artifactId, version],
+    ),
+  );
+  if (result.error || !result.value)
+    return (
+      <>
+        <ArtifactBar title="Artifact" onBack={onBack} onClose={onClose} />
+        <div className="p-4">
+          <ReadState {...result} />
+        </div>
+      </>
+    );
+  return (
+    <OpenArtifact
+      key={result.value.version.version}
+      {...props}
+      snapshot={result.value}
+      onReload={result.retry}
+      onChanged={() => {
+        result.retry();
+        onChanged();
+      }}
+    />
+  );
+}

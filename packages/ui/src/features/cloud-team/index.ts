@@ -1,3 +1,3 @@
 export { TeamSettings, type TeamSettingsProps } from './TeamSettings';
-export { InvitationInbox, type InvitationInboxProps } from './InvitationInbox';
+export { JoinProjectDialog, type JoinProjectDialogProps } from './JoinProjectDialog';
 export { ProjectIssues, type ProjectIssuesProps } from './ProjectIssues';

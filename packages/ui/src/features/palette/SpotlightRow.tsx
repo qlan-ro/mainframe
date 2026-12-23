@@ -6,10 +6,12 @@
  * syntax colors borrowed for chrome; the resting ink does that job here.
  */
 import {
+  BotIcon,
   BracesIcon,
   ChevronRightIcon,
   FileDiffIcon,
   FileIcon,
+  FolderIcon,
   FolderOpenIcon,
   GitCompareIcon,
   MessageSquareIcon,
@@ -25,6 +27,8 @@ import type { RowType, SpotlightRow } from '@/features/palette/use-spotlight-res
 
 const ICONS: Record<RowType, ComponentType<{ className?: string; fill?: string }>> = {
   session: MessageSquareIcon,
+  project: FolderIcon,
+  bot: BotIcon,
   file: FileIcon,
   symbol: BracesIcon,
   change: FileDiffIcon,
@@ -40,6 +44,8 @@ const COMMAND_ICONS: Record<string, ComponentType<{ className?: string; fill?: s
   workspace: PlayIcon,
 };
 
+const CODE_ROWS = new Set<RowType>(['file', 'symbol', 'change']);
+
 /** Command ids whose glyph renders SOLID (design spec: play.fill for the workspace). */
 const SOLID_COMMAND_ICONS = new Set(['workspace']);
 
@@ -49,13 +55,13 @@ function rowIcon(row: SpotlightRow): ComponentType<{ className?: string; fill?: 
   return ICONS[row.type];
 }
 
-function rowIconFill(row: SpotlightRow): string | undefined {
-  return row.type === 'command' && SOLID_COMMAND_ICONS.has(row.id) ? 'currentColor' : undefined;
+function rowIconFill(row: SpotlightRow): string {
+  return row.type === 'command' && SOLID_COMMAND_ICONS.has(row.id) ? 'currentColor' : 'none';
 }
 
 export function SpotlightRowView({ row, onSelect }: { row: SpotlightRow; onSelect: (row: SpotlightRow) => void }) {
   const Icon = rowIcon(row);
-  const mono = row.type !== 'command';
+  const mono = CODE_ROWS.has(row.type);
 
   return (
     <CommandItem value={row.id} data-testid={row.testid} onSelect={() => onSelect(row)}>

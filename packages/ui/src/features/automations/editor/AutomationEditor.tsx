@@ -11,10 +11,8 @@
  * contains an `ask_agent` step (`stepsNeedProject`) — that step's worktree
  * has nowhere else to go, so it is the one case that still needs a project.
  * `projectId` is also mirrored into `store.scopeProjectId` for as long as
- * this editor is open (restored to the ambient scope on close) — the
- * project-scoped field pickers (skills/files/branches) read that store field,
- * and the editor's own choice should win over the ambient one while it's
- * open. `definitionToSave` still runs every `ask_agent` step through
+ * this editor is open — the project-scoped field pickers
+ * (skills/files/branches) read that store field. `definitionToSave` still runs every `ask_agent` step through
  * `stampAgentProjectId` (bullet 4) so the step's own `projectId` — which the
  * daemon engine actually reads at run time — matches the automation's
  * resolved project, rather than falling back to an arbitrary "first project
@@ -22,13 +20,12 @@
  * with), which is fine because `stepsNeedProject` already blocked Save.
  */
 import { Button } from '@/components/ui/button';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Check, ChevronLeft, TriangleAlert, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
 import { mfToast } from '@/lib/toast';
 import { useProjects } from '@/features/sessions/use-projects';
-import { soleProjectId, useSessionFilters } from '@/store/session-filters';
 import type { AutomationCreateInput } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
@@ -36,7 +33,7 @@ import { builtinTokens, triggerTokens } from '../domain/tokens';
 import { validate, type ValidationIssue } from '../domain/validate';
 import { applyStepsEdit } from './definition-actions';
 import { draftFrom, definitionToSave, EMPTY_DRAFT, type DraftState } from './draft';
-import { AutomationProjectPicker, resolveDefaultProjectId } from './AutomationProjectPicker';
+import { AutomationProjectPicker } from './AutomationProjectPicker';
 import { Recipe } from './Recipe';
 import { saveIssuesFrom } from './save-issues';
 import { stepsNeedProject } from './stamp-agent-project-id';
@@ -80,11 +77,6 @@ export function AutomationEditor() {
   const setScopeProjectId = useAutomationsStore((s) => s.setScopeProjectId);
 
   const { projects } = useProjects();
-  const sessionScope = useSessionFilters((s) => s.filterProjectIds);
-  const scopedProjects = sessionScope.size > 0 ? projects.filter((p) => sessionScope.has(p.id)) : projects;
-  const ambientProjectId = soleProjectId(sessionScope);
-  const ambientProjectIdRef = useRef(ambientProjectId);
-  ambientProjectIdRef.current = ambientProjectId;
 
   const existing = useAutomationsStore(
     selectAutomationById(editorTarget?.mode === 'edit' ? editorTarget.automationId : null),
@@ -97,7 +89,7 @@ export function AutomationEditor() {
     existing ? draftFrom(existing, catalog) : newDraft ? draftFrom(newDraft, catalog) : EMPTY_DRAFT,
   );
   const [projectId, setProjectId] = useState<string | null>(() =>
-    existing ? existing.projectId : resolveDefaultProjectId(scopedProjects, ambientProjectId),
+    existing ? existing.projectId : (projects[0]?.id ?? null),
   );
   const [saving, setSaving] = useState(false);
   const [saveIssues, setSaveIssues] = useState<ValidationIssue[]>([]);
@@ -116,19 +108,16 @@ export function AutomationEditor() {
   useEffect(() => {
     setSaveIssues([]);
     setDraft(existing ? draftFrom(existing, catalog) : newDraft ? draftFrom(newDraft, catalog) : EMPTY_DRAFT);
-    setProjectId(existing ? existing.projectId : resolveDefaultProjectId(scopedProjects, ambientProjectId));
+    setProjectId(existing ? existing.projectId : (projects[0]?.id ?? null));
   }, [editKey]);
 
   // The project-scoped field pickers (skills/files/branches) read
-  // `store.scopeProjectId` — this editor's own choice wins over the ambient
-  // session scope for as long as it's open, and the ambient value comes back
-  // once it closes (not necessarily the one captured at mount: the ref tracks
-  // the latest).
+  // `store.scopeProjectId`, which means every project once the editor closes.
   useEffect(() => {
     setScopeProjectId(projectId);
   }, [projectId, setScopeProjectId]);
   useEffect(() => {
-    return () => setScopeProjectId(ambientProjectIdRef.current);
+    return () => setScopeProjectId(null);
   }, []);
 
   const needsProject = projectId == null && stepsNeedProject(draft.definition.steps);
@@ -234,7 +223,7 @@ export function AutomationEditor() {
           </div>
 
           <div className="mb-[24px]">
-            <AutomationProjectPicker projects={scopedProjects} value={projectId} onChange={setProjectId} />
+            <AutomationProjectPicker projects={projects} value={projectId} onChange={setProjectId} />
           </div>
 
           <EditorSection

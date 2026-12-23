@@ -196,7 +196,7 @@ async fn a_fresh_membership_cannot_complete_an_old_review_request() {
         .post(&complete, json!({}))
         .await
         .fails(StatusCode::NOT_FOUND, "project_not_found");
-    let invite = t.james.invite("olivia@example.test").await;
+    let invite = t.james.invite().await;
     t.olivia.accept(&invite).await.data();
     t.olivia
         .post(&complete, json!({}))

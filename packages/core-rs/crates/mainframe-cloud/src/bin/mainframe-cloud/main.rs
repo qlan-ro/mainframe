@@ -3,6 +3,7 @@
     test,
     allow(clippy::unwrap_used, reason = "Test fixtures and assertions")
 )]
+mod github;
 mod identity;
 mod sign_in;
 #[cfg(test)]
@@ -20,16 +21,20 @@ use std::env;
 use std::path::Path;
 use tower_http::cors::CorsLayer;
 
-fn app(store: CloudStore, provider: Provider, origins: Vec<HeaderValue>) -> Router {
-    let (api, callbacks) = mainframe_cloud::service_routes(store);
-    let protected = api.layer(middleware::from_fn_with_state(
-        provider.clone(),
+fn app(store: CloudStore, provider: impl Provider, origins: Vec<HeaderValue>) -> Router {
+    let (api, callbacks) = mainframe_cloud::service_routes(store.clone());
+    let logout = Router::new()
+        .route("/v1/auth/sign-out", post(identity::sign_out))
+        .route("/v1/auth/sign-out-everywhere", post(identity::everywhere))
+        .with_state(store.clone());
+    let protected = api.merge(logout).layer(middleware::from_fn_with_state(
+        store.clone(),
         identity::authenticate,
     ));
     let login = Router::new()
-        .route("/v1/auth/device", post(sign_in::start))
-        .route("/v1/auth/token", post(sign_in::poll))
-        .with_state(provider);
+        .route("/v1/auth/refresh", post(identity::refresh))
+        .with_state(store.clone())
+        .merge(sign_in::routes(store, provider));
     protected
         .merge(login)
         .layer(
@@ -57,7 +62,7 @@ fn app(store: CloudStore, provider: Provider, origins: Vec<HeaderValue>) -> Rout
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let provider = Provider::configured()?;
+    let provider = github::Github::configured()?;
     let origins = env::var("MAINFRAME_CLOUD_ORIGINS")?
         .split(',')
         .map(|s| s.trim().parse())

@@ -14,7 +14,8 @@ html.dark[data-graphite] {
 }
 
 [data-graphite] [data-window-sidebar] {
-  background: rgba(226,228,233,.82);
+  --window-sidebar: rgb(226 228 233);
+  background: color-mix(in srgb, var(--window-sidebar) 82%, transparent);
   --muted-foreground: #38383e;
   --warning: #5c3000;
   --sidebar-foreground: #090909;
@@ -34,7 +35,8 @@ html.dark[data-graphite] {
 }
 
 .dark[data-graphite] [data-window-sidebar] {
-  background: rgba(40,42,46,.82);
+  --window-sidebar: rgb(40 42 46);
+  background: color-mix(in srgb, var(--window-sidebar) 82%, transparent);
   --muted-foreground: #e2e2e8;
   --warning: #ffe0ad;
   --sidebar-foreground: #ffffff;
@@ -49,4 +51,9 @@ html.dark[data-graphite] {
   --chrome-selected: color-mix(in srgb, var(--foreground) 12%, transparent);
   --sidebar-accent: color-mix(in srgb, var(--foreground) 7%, transparent);
   --chrome-chip: color-mix(in srgb, var(--foreground) 11%, transparent);
+}
+
+/* A project name parked at the top of the list covers the rows under it. */
+[data-graphite] [data-window-sidebar] [data-parked] {
+  background: var(--window-sidebar);
 }

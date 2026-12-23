@@ -25,3 +25,22 @@ it('preserves conflicts and explicit unassignment without resubmitting an edit',
     { method: 'PATCH', path: '/v1/projects/north/issues/issue-1', body: { revision: 2, assigneeId: null } },
   ]);
 });
+
+it('keeps bearer links out of invitation URLs', async () => {
+  const requests: CloudRequest[] = [];
+  const api = createCloudApi(async (request) => {
+    requests.push(request);
+    return { status: 200, body: { data: {} } };
+  });
+  const link = 'mainframe://invite#example';
+  await api.invite('north');
+  await api.previewInvitation(link);
+  await api.accept(link);
+  await api.decline(link);
+  expect(requests).toEqual([
+    { method: 'POST', path: '/v1/projects/north/invitations', body: {} },
+    { method: 'POST', path: '/v1/invitations/preview', body: { link } },
+    { method: 'POST', path: '/v1/invitations/accept', body: { link } },
+    { method: 'POST', path: '/v1/invitations/decline', body: { link } },
+  ]);
+});

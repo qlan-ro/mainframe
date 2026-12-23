@@ -1,4 +1,4 @@
-/** The welcome screen's picker re-scopes the draft on screen: no thread switch, so cancel still returns to the previous session. */
+/** The welcome screen's picker moves the draft on screen: no thread switch, so cancel still returns to the previous session. */
 import type { ReactNode } from 'react';
 import { renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -6,8 +6,8 @@ import type { AdapterInfo } from '@qlan-ro/mainframe-types';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { getProviderSettings } from '@/lib/api/settings';
 import { seedAdapters } from '@/store/adapters';
-import { useSessionFilters } from '@/store/session-filters';
 import { useSettingsStore } from '@/store/settings';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { getDraftConfig, setDraftConfig, useDraftConfigStore } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
@@ -32,8 +32,8 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 const pick = (projectId: string | null) =>
   renderHook(() => useSelectDraftProject(), { wrapper }).result.current(projectId);
-const scope = () => [...useSessionFilters.getState().filterProjectIds];
-const scopeTo = (ids: string[]) => useSessionFilters.setState({ filterProjectIds: new Set(ids) });
+const hidden = () => useSidebarPrefs.getState().hiddenProjects;
+const hide = (...hiddenProjects: string[]) => useSidebarPrefs.setState({ hiddenProjects });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -43,19 +43,18 @@ beforeEach(() => {
   useSettingsStore.getState().loadGeneral({ defaultAdapterId: 'gemini' });
   useDraftConfigStore.setState({ drafts: new Map() });
   useDraftContent.setState({ byThread: {} });
-  scopeTo([]);
+  hide();
 });
 
 it.each([
-  ['clears a filter that points elsewhere', ['proj-a'], 'proj-b', []],
-  ['keeps a filter on the picked project', ['proj-b'], 'proj-b', ['proj-b']],
-  ['keeps a filter that names it among others', ['proj-a', 'proj-b'], 'proj-b', ['proj-a', 'proj-b']],
-  ['keeps any filter for "No project"', ['proj-a'], null, ['proj-a']],
-])('sets the draft up afresh and %s', async (_what, before, projectId, after) => {
-  scopeTo(before);
+  ['shows a hidden project again', 'proj-b', ['proj-a']],
+  ['leaves the hidden ones hidden for another project', 'proj-c', ['proj-a', 'proj-b']],
+  ['leaves them hidden for "No project"', null, ['proj-a', 'proj-b']],
+])('sets the draft up afresh and %s', async (_what, projectId, after) => {
+  hide('proj-a', 'proj-b');
   markDraftDiscarded(ID);
   await pick(projectId);
-  expect(scope()).toEqual(after);
+  expect(hidden()).toEqual(after);
   expect(getProviderSettings).toHaveBeenCalledExactlyOnceWith(31415);
   expect(getDraftConfig(ID)).toMatchObject({ projectId, adapterId: 'gemini' });
   expect(useNewThreadReady.getState().isReady(ID)).toBe(true);
@@ -86,10 +85,10 @@ it('falls back to the thread on screen with no draft slot, and does nothing with
   expect(getDraftConfig('__LOCALID_9')?.projectId).toBe('proj-b');
 
   threads.ids = { newThreadId: null, mainThreadId: null };
-  scopeTo(['proj-a']);
+  hide('proj-b');
   await pick('proj-b');
   expect(getProviderSettings).toHaveBeenCalledTimes(1);
-  expect(scope()).toEqual(['proj-a']);
+  expect(hidden()).toEqual(['proj-b']);
 });
 
 it.each([new Error('daemon unreachable'), 'daemon unreachable'])(

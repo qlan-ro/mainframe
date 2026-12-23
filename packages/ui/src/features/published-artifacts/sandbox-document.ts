@@ -3,11 +3,12 @@ import type { CloudArtifactBundle } from '@qlan-ro/mainframe-client-core/api/clo
 
 const BLOCKED = 'base,meta,script,iframe,frame,frameset,object,embed,portal,fencedframe,template,noscript,svg,math';
 const LOCAL_ORIGIN = 'https://bundle.invalid';
-const PASSIVE_ATTRIBUTES = /^(class|id|style|title|alt|width|height|colspan|rowspan|dir|lang|role|aria-[a-z-]+)$/i;
+const PASSIVE_ATTRIBUTES =
+  /^(class|id|style|title|alt|width|height|colspan|rowspan|dir|lang|role|type|value|placeholder|checked|selected|disabled|aria-[a-z-]+)$/i;
 const POLICY =
   "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'";
 
-function localFile(bundle: CloudArtifactBundle, path: string, url: string | null) {
+export function localFile(bundle: CloudArtifactBundle, path: string, url: string | null) {
   if (!url?.trim()) return;
   try {
     const target = new URL(url, LOCAL_ORIGIN + '/' + path.split('/').map(encodeURIComponent).join('/'));

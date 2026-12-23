@@ -35,6 +35,7 @@ import { SectionsMenu } from './SectionsMenu';
 import { TasksSection } from './TasksSection';
 import { PANEL_WIDTH } from './panel-mode';
 import { visibleSections } from './panel-sections';
+import { useHasSessionDetails } from './use-has-session-details';
 import { useComposerInset } from './use-composer-inset';
 import type { SessionPanelState } from './use-session-panel-state';
 
@@ -138,7 +139,8 @@ function FloatingPanel({ state }: { state: SessionPanelState }) {
 }
 
 export function SessionPanel({ state }: { state: SessionPanelState }) {
-  if (state.mode === 'hidden') return null;
+  const hasDetails = useHasSessionDetails(useActiveIdentity().chatId);
+  if (!hasDetails || state.mode === 'hidden') return null;
   if (state.mode === 'overlay') return <FloatingPanel state={state} />;
   return (
     <aside

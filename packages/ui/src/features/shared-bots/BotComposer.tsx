@@ -52,6 +52,7 @@ export function BotComposer({ draft, botName, audience, busy, send }: Props) {
       </p>
       <InputGroup className="items-stretch rounded-[16px] border-0 bg-card px-2.5 pt-2.5 pb-2 shadow-card dark:bg-card">
         <InputGroupTextarea
+          autoFocus
           value={text}
           aria-label={`Message ${botName}`}
           placeholder={`Message ${botName}`}
