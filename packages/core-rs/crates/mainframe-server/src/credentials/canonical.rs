@@ -8,10 +8,9 @@ use base64::engine::general_purpose::STANDARD;
 use mainframe_automations::credentials::SecretValue;
 use sha2::{Digest as _, Sha256};
 
-use super::change::ValueSource;
-use super::{CredentialFailure, PendingRequest};
+use super::{CredentialFailure, PendingRequest, ValueSource};
 
-const DOMAIN: &str = "mainframe.credential.approval.v1";
+const DOMAIN: &str = "mainframe.credential.approval.v2";
 const PUBLIC_KEY_BYTES: usize = 32;
 
 /// Every field in its fixed place, each as a big-endian `u32` byte length and
@@ -35,16 +34,23 @@ pub fn approval_bytes(request: &PendingRequest, value: Option<&SecretValue>) -> 
         request.id.clone(),
         request.nonce.clone(),
         request.expires_at.to_string(),
+        fields.worker_id.clone(),
         fields.action.as_str().to_string(),
         text(credential.map(|c| &c.id)),
         text(credential.map(|c| &c.name)),
+        text(credential.and_then(|c| c.previous_name.as_ref())),
         credential.map_or_else(String::new, |c| c.purpose.as_str().to_string()),
         credential.map_or_else(String::new, |c| c.hosts.join("\n")),
         credential.map_or_else(String::new, |c| c.access.as_str().to_string()),
         value,
+        fields
+            .storage
+            .map_or_else(String::new, |s| s.as_str().to_string()),
         grant.map_or_else(String::new, |g| g.grantee.kind.as_str().to_string()),
         text(grant.map(|g| &g.grantee.id)),
         text(grant.map(|g| &g.grantee_name)),
+        text(grant.map(|g| &g.project_id)),
+        text(grant.map(|g| &g.project_name)),
         grant.map_or_else(String::new, |g| g.access.as_str().to_string()),
         grant.map_or_else(String::new, |g| g.duration.as_str().to_string()),
         text(grant.and_then(|g| g.chat_id.as_ref())),

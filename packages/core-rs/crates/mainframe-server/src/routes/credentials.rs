@@ -5,16 +5,17 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{ConnectInfo, Path, State};
+use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::HeaderMap;
-use axum::middleware::from_fn;
-use axum::response::Response;
-use axum::routing::{delete, get, patch, post, put};
+use axum::middleware::{Next, from_fn};
+use axum::response::{IntoResponse as _, Response};
+use axum::routing::{delete, get, post, put};
 use mainframe_automations::credentials::SecretValue;
+use mainframe_runtime::auth::TokenPayload;
 use serde::Deserialize;
 
 use crate::credentials::{
-    Approval, Change, CredentialFailure, CredentialService, is_private_transport,
+    Approval, Change, CredentialFailure, CredentialService, check_origin, is_private_transport,
 };
 use crate::ctx::AppCtx;
 use crate::middleware::private;
@@ -131,20 +132,6 @@ async fn decline(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Answ
     Ok(ok_empty())
 }
 
-#[derive(Deserialize)]
-struct Rename {
-    name: String,
-}
-
-async fn rename(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    parsed: RequestJson<Rename>,
-) -> Answer {
-    let name = body(parsed)?.name;
-    Ok(ok(service(&ctx)?.rename(&id, &name).await?))
-}
-
 async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Answer {
     service(&ctx)?.delete(&id).await?;
     Ok(ok_empty())
@@ -162,6 +149,18 @@ async fn remove_grant(
     Ok(ok_empty())
 }
 
+async fn no_foreign_pages(
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let has_token = request.extensions().get::<TokenPayload>().is_some();
+    match check_origin(peer, request.method(), request.headers(), has_token) {
+        Ok(()) => next.run(request).await,
+        Err(refused) => refused.into_response(),
+    }
+}
+
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/credentials", get(list))
@@ -174,9 +173,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
             get(request).delete(decline),
         )
         .route("/api/credentials/requests/{id}/approve", post(approve))
-        .route("/api/credentials/{id}", patch(rename).delete(remove))
+        .route("/api/credentials/{id}", delete(remove))
         .route("/api/credentials/{id}/grants", get(grants))
         .route("/api/credentials/{id}/grants/{grant}", delete(remove_grant))
+        .layer(from_fn(no_foreign_pages))
         .layer(from_fn(private))
 }
 

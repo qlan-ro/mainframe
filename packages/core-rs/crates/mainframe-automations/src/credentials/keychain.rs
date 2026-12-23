@@ -23,7 +23,8 @@ pub trait KeyringBackend: Send + Sync {
 /// `daemons.rs` remote-pairing-token entries.
 const SERVICE: &str = "mainframe-automations";
 const PROBE_LABEL: &str = "__mainframe_probe__";
-const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// An unlock prompt nobody answers holds a call for as long as it is open.
+pub(super) const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(super) struct SystemKeyringBackend;
 
@@ -57,14 +58,16 @@ pub enum KeychainState {
 
 pub(super) struct Keychain {
     backend: Arc<dyn KeyringBackend>,
-    probing: Arc<Mutex<()>>,
+    /// One call at a time: later ones queue behind an open prompt instead of
+    /// raising more, and a write that answers late cannot overtake a newer one.
+    turn: Arc<Mutex<()>>,
 }
 
 impl Keychain {
     pub(super) fn new(backend: Arc<dyn KeyringBackend>) -> Self {
         Self {
             backend,
-            probing: Arc::default(),
+            turn: Arc::default(),
         }
     }
 
@@ -83,33 +86,38 @@ impl Keychain {
         label: &str,
         secret: Zeroizing<String>,
     ) -> Result<(), CredentialError> {
+        self.probe().await?;
         let label = label.to_string();
         self.run(move |backend| backend.set(&label, &secret)).await
     }
 
+    /// Succeeds only once the entry is gone: on macOS the `keyring` crate
+    /// drops the result of the delete and reports success.
     pub(super) async fn delete(&self, label: &str) -> Result<(), CredentialError> {
-        let label = label.to_string();
-        self.run(move |backend| backend.delete(&label)).await
+        self.probe().await?;
+        let key = label.to_string();
+        self.run(move |backend| backend.delete(&key)).await?;
+        if self.get(label).await?.is_some() {
+            return Err(CredentialError::NotDeleted);
+        }
+        Ok(())
     }
 
     /// A round trip on a throwaway label, the only reliable way to learn
-    /// whether the keychain works now. An unlock prompt nobody answers holds
-    /// the probe, so waiting too long reads as locked, and later probes queue
-    /// behind it instead of raising more prompts.
+    /// whether the keychain works now.
+    async fn probe(&self) -> Result<(), CredentialError> {
+        self.run(|backend| {
+            backend.set(PROBE_LABEL, "probe")?;
+            backend.delete(PROBE_LABEL)
+        })
+        .await
+    }
+
     pub(super) async fn state(&self) -> KeychainState {
-        let probe = async {
-            let turn = self.probing.clone().lock_owned().await;
-            self.run(move |backend| {
-                let _turn = turn;
-                backend.set(PROBE_LABEL, "probe")?;
-                backend.delete(PROBE_LABEL)
-            })
-            .await
-        };
-        match tokio::time::timeout(PROBE_TIMEOUT, probe).await {
-            Ok(Ok(())) => KeychainState::Available,
-            Err(_) | Ok(Err(CredentialError::Locked)) => KeychainState::Locked,
-            Ok(Err(_)) => KeychainState::Unavailable,
+        match self.probe().await {
+            Ok(()) => KeychainState::Available,
+            Err(CredentialError::Locked | CredentialError::Unanswered) => KeychainState::Locked,
+            Err(_) => KeychainState::Unavailable,
         }
     }
 
@@ -117,10 +125,19 @@ impl Keychain {
         &self,
         call: impl FnOnce(&dyn KeyringBackend) -> Result<T, keyring::Error> + Send + 'static,
     ) -> Result<T, CredentialError> {
-        let backend = self.backend.clone();
-        match tokio::task::spawn_blocking(move || call(backend.as_ref())).await {
-            Ok(result) => result.map_err(|err| classify(&err)),
-            Err(err) => {
+        let answer = async {
+            let turn = self.turn.clone().lock_owned().await;
+            let backend = self.backend.clone();
+            tokio::task::spawn_blocking(move || {
+                let _turn = turn;
+                call(backend.as_ref())
+            })
+            .await
+        };
+        match tokio::time::timeout(ANSWER_TIMEOUT, answer).await {
+            Err(_) => Err(CredentialError::Unanswered),
+            Ok(Ok(result)) => result.map_err(|err| classify(&err)),
+            Ok(Err(err)) => {
                 tracing::error!(error = %err, "keychain call did not finish");
                 Err(CredentialError::Unavailable)
             }

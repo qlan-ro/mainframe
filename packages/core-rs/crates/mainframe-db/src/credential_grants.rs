@@ -1,4 +1,4 @@
-//! `credential_grants` (migration 75): which project chat or bot may use an
+//! `credential_grants` (migration 77): which project chat or bot may use an
 //! agent credential. Every use reads this table, so a removed grant is gone
 //! with the next request.
 
@@ -84,14 +84,35 @@ pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdenti
         .optional()?)
 }
 
-/// The display name of a grantee that can still receive a grant.
-pub fn grantee_name(db: &Connection, grantee: &Grantee) -> Result<Option<String>, DbError> {
+/// How a person recognizes a grantee. Bots of different projects may share a
+/// name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GranteeDetails {
+    pub name: String,
+    pub project_id: String,
+    pub project_name: String,
+}
+
+/// A grantee that can still receive a grant.
+pub fn grantee_details(
+    db: &Connection,
+    grantee: &Grantee,
+) -> Result<Option<GranteeDetails>, DbError> {
     let sql = match grantee.kind {
-        GranteeKind::Project => "SELECT name FROM projects WHERE id = ?",
-        GranteeKind::Bot => "SELECT name FROM project_bots WHERE id = ? AND removed_at IS NULL",
+        GranteeKind::Project => "SELECT name, id, name FROM projects WHERE id = ?",
+        GranteeKind::Bot => {
+            "SELECT b.name, p.id, p.name FROM project_bots b JOIN projects p ON p.id = b.project_id
+             WHERE b.id = ? AND b.removed_at IS NULL"
+        }
     };
     Ok(db
-        .query_row(sql, [&grantee.id], |row| row.get(0))
+        .query_row(sql, [&grantee.id], |row| {
+            Ok(GranteeDetails {
+                name: row.get(0)?,
+                project_id: row.get(1)?,
+                project_name: row.get(2)?,
+            })
+        })
         .optional()?)
 }
 

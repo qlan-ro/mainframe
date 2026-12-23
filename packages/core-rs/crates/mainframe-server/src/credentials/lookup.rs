@@ -5,7 +5,7 @@ use mainframe_automations::credentials::{CredentialError, SecretValue};
 use mainframe_db::credentials::{self as records, CredentialRecord};
 use mainframe_db::{DatabaseManager, DbError, credential_grants};
 use mainframe_types::credential::{CredentialGrant, GrantDuration};
-use reqwest::Method;
+use reqwest::{Method, Url};
 
 use super::{CredentialFailure, CredentialService, rules};
 
@@ -18,8 +18,8 @@ pub struct Lookup {
     pub chat_id: String,
     pub bot_id: Option<String>,
     pub project_id: String,
-    /// The host the request goes to, without scheme, port or path.
-    pub host: String,
+    /// The full address the request goes to.
+    pub url: Url,
     pub method: Method,
 }
 
@@ -35,7 +35,7 @@ pub enum Refusal {
     NoGrant,
     #[error("the user has to approve this first")]
     NeedsApproval,
-    #[error("the credential is not for this host")]
+    #[error("the credential is not for this address")]
     WrongHost,
     #[error("the credential may only read here")]
     ReadOnly,
@@ -48,7 +48,7 @@ pub enum Refusal {
 impl From<CredentialError> for Refusal {
     fn from(err: CredentialError) -> Self {
         match err {
-            CredentialError::Locked => Self::Locked,
+            CredentialError::Locked | CredentialError::Unanswered => Self::Locked,
             err => {
                 tracing::error!(error = %err, "credential value unreadable");
                 Self::Unavailable
@@ -69,14 +69,21 @@ impl CredentialService {
     /// was for one use.
     pub async fn resolve(&self, lookup: Lookup) -> Result<SecretValue, Refusal> {
         let asked = lookup.clone();
-        let (credential, _) = self.query(move |db| Ok(authorize(db, &asked)?)).await??;
+        let (credential, _) = self
+            .query(move |db| {
+                let found = records::find_for_agent(db.connection(), &asked.credential)?;
+                Ok(authorize(db, found, &asked)?)
+            })
+            .await??;
         let value = self.store.get_value(&credential.label).await?;
         let value = value.ok_or(Refusal::Missing)?;
         // Checked again with the use recorded in the same step: reading the
         // keychain can take as long as a prompt, and a grant removed or used
-        // up meanwhile must not count.
+        // up meanwhile must not count. The id, not the name, says whose value
+        // was read.
         self.query(move |db| {
-            let allowed = authorize(db, &lookup)?;
+            let found = records::find(db.connection(), &credential.id)?;
+            let allowed = authorize(db, found, &lookup)?;
             if let Ok((credential, grant)) = &allowed {
                 record_use(db, credential, grant)?;
             }
@@ -86,35 +93,59 @@ impl CredentialService {
         Ok(value)
     }
 
-    /// The voice key, for a request to `host`.
-    pub async fn voice_key(&self, host: &str) -> Result<SecretValue, Refusal> {
+    /// The voice key, for a request to `url`.
+    pub async fn voice_key(&self, url: &Url) -> Result<SecretValue, Refusal> {
+        let asked = url.clone();
         let found = self
-            .query(|db| Ok(records::find_voice(db.connection())?))
-            .await?
-            .ok_or(Refusal::Missing)?;
-        if !is_allowed_host(&found, host) {
-            return Err(Refusal::WrongHost);
-        }
+            .query(move |db| Ok(authorize_voice(db, &asked)?))
+            .await??;
         let value = self.store.get_value(&found.label).await?;
         let value = value.ok_or(Refusal::Missing)?;
-        self.query(move |db| Ok(records::note_used(db.connection(), &found.id)?))
-            .await?;
+        let asked = url.clone();
+        self.query(move |db| {
+            let now = authorize_voice(db, &asked)?;
+            Ok(match now {
+                Ok(now) if now.id == found.id => {
+                    records::note_used(db.connection(), &now.id)?;
+                    Ok(())
+                }
+                Ok(_) => Err(Refusal::Missing),
+                Err(refusal) => Err(refusal),
+            })
+        })
+        .await??;
         Ok(value)
     }
 }
 
-fn is_allowed_host(credential: &CredentialRecord, host: &str) -> bool {
-    rules::host(host).is_some_and(|host| credential.hosts.contains(&host))
+fn is_allowed_address(credential: &CredentialRecord, url: &Url) -> bool {
+    rules::address(url).is_some_and(|address| credential.hosts.contains(&address))
+}
+
+fn authorize_voice(
+    db: &DatabaseManager,
+    url: &Url,
+) -> Result<Result<CredentialRecord, Refusal>, DbError> {
+    let found = records::find_voice(db.connection())?;
+    Ok(match found {
+        None => Err(Refusal::Missing),
+        Some(found) if !is_allowed_address(&found, url) => Err(Refusal::WrongHost),
+        Some(found) => Ok(found),
+    })
 }
 
 type Allowed = (CredentialRecord, CredentialGrant);
 
-fn authorize(db: &DatabaseManager, asked: &Lookup) -> Result<Result<Allowed, Refusal>, DbError> {
+fn authorize(
+    db: &DatabaseManager,
+    credential: Option<CredentialRecord>,
+    asked: &Lookup,
+) -> Result<Result<Allowed, Refusal>, DbError> {
     let db = db.connection();
-    let Some(credential) = records::find_for_agent(db, &asked.credential)? else {
+    let Some(credential) = credential else {
         return Ok(Err(Refusal::Missing));
     };
-    if !is_allowed_host(&credential, &asked.host) {
+    if !is_allowed_address(&credential, &asked.url) {
         return Ok(Err(Refusal::WrongHost));
     }
     let method = asked.method.as_str();

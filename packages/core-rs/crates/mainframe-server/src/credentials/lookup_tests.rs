@@ -2,34 +2,40 @@
 
 use mainframe_automations::credentials::KeychainState;
 use mainframe_types::credential::{CredentialAccess, CredentialPurpose, GrantDuration, Grantee};
-use reqwest::Method;
+use reqwest::{Method, Url};
 
 use super::test_support::{HOST, SECRET, World, bot, create, project};
 use super::*;
 
 impl World {
-    fn lookup(&self, chat: &str, bot: Option<&str>) -> Lookup {
+    pub(super) fn lookup(&self, chat: &str, bot: Option<&str>) -> Lookup {
         Lookup {
             credential: "example".into(),
             chat_id: chat.into(),
             bot_id: bot.map(str::to_string),
             project_id: self.project.clone(),
-            host: HOST.into(),
+            url: url(&format!("https://{HOST}/v1/items")),
             method: Method::GET,
         }
     }
 
-    fn by_finch(&self) -> Lookup {
+    pub(super) fn by_finch(&self) -> Lookup {
         self.lookup(&self.finch.1, Some(&self.finch.0))
     }
 
     /// The value the lookup got, or why it got none.
-    async fn get(&self, lookup: Lookup) -> Result<String, Refusal> {
+    pub(super) async fn get(&self, lookup: Lookup) -> Result<String, Refusal> {
         let value = self.service.resolve(lookup).await?;
         Ok(value.expose().to_string())
     }
 
-    async fn grant(&self, id: &str, grantee: Grantee, duration: GrantDuration, chat: Option<&str>) {
+    pub(super) async fn grant(
+        &self,
+        id: &str,
+        grantee: Grantee,
+        duration: GrantDuration,
+        chat: Option<&str>,
+    ) {
         let change = Change::Grant {
             credential_id: id.into(),
             grantee,
@@ -39,6 +45,10 @@ impl World {
         };
         self.approved(change, None).await.unwrap();
     }
+}
+
+pub(super) fn url(raw: &str) -> Url {
+    Url::parse(raw).unwrap()
 }
 
 fn secret() -> Result<String, Refusal> {
@@ -109,15 +119,30 @@ async fn a_grant_holds_only_for_its_hosts_and_methods() {
         lookup
     };
     for (lookup, expected) in [
-        (with(|l| l.host = "API.example.com".into()), secret()),
+        (
+            with(|l| l.url = url("https://API.example.com:443/")),
+            secret(),
+        ),
         (with(|l| l.method = Method::HEAD), secret()),
         (with(|l| l.method = Method::POST), Err(Refusal::ReadOnly)),
         (
-            with(|l| l.host = "evil.example.com".into()),
+            with(|l| l.url = url("https://evil.example.com/")),
             Err(Refusal::WrongHost),
         ),
         (
-            with(|l| l.host = "api.example.com.evil.test".into()),
+            with(|l| l.url = url("https://api.example.com:8443/")),
+            Err(Refusal::WrongHost),
+        ),
+        (
+            with(|l| l.url = url("http://api.example.com/")),
+            Err(Refusal::WrongHost),
+        ),
+        (
+            with(|l| l.url = url("http://api.example.com:443/")),
+            Err(Refusal::WrongHost),
+        ),
+        (
+            with(|l| l.url = url("https://api.example.com.evil.test/")),
             Err(Refusal::WrongHost),
         ),
         (
@@ -129,6 +154,28 @@ async fn a_grant_holds_only_for_its_hosts_and_methods() {
     }
     let used = world.service.list().await.unwrap().remove(0).last_used_at;
     assert!(used.is_some());
+}
+
+#[tokio::test]
+async fn another_port_needs_its_own_place_among_the_hosts() {
+    let world = World::new().await;
+    let id = world.credential("Example").await;
+    let finch = bot(&world.finch.0);
+    world.grant(&id, finch, GrantDuration::Always, None).await;
+    let rules = Change::ChangeRules {
+        credential_id: id,
+        hosts: vec!["API.example.com:8443".into()],
+        access: CredentialAccess::Read,
+    };
+    let applied = world.approved(rules, None).await.unwrap();
+    let hosts = applied.credential.unwrap().hosts;
+    assert_eq!(hosts, ["api.example.com:8443"]);
+    let at = |port: u16| Lookup {
+        url: url(&format!("https://api.example.com:{port}/")),
+        ..world.by_finch()
+    };
+    assert_eq!(world.get(at(8443)).await, secret());
+    assert_eq!(world.get(at(443)).await, Err(Refusal::WrongHost));
 }
 
 #[tokio::test]
@@ -201,10 +248,13 @@ async fn voice_and_agent_values_do_not_exist_outside_their_purpose() {
         assert!(automations.delete(&label).await.is_err());
     }
 
-    let key = world.service.voice_key(HOST).await.unwrap();
+    let voice_url = url(&format!("https://{HOST}/speech"));
+    let key = world.service.voice_key(&voice_url).await.unwrap();
     assert_eq!(key.expose(), "sk-voice");
-    let elsewhere = world.service.voice_key("evil.example.com").await;
-    assert_eq!(elsewhere.unwrap_err(), Refusal::WrongHost);
+    for elsewhere in ["https://evil.example.com/", "https://api.example.com:8443/"] {
+        let refused = world.service.voice_key(&url(elsewhere)).await;
+        assert_eq!(refused.unwrap_err(), Refusal::WrongHost, "{elsewhere}");
+    }
 }
 
 #[tokio::test]

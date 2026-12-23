@@ -9,8 +9,7 @@ use mainframe_automations::credentials::SecretValue;
 use mainframe_types::sync::LockExt as _;
 use serde::Serialize;
 
-use super::change::{Change, CheckedFields};
-use super::{Action, CredentialFailure};
+use super::{Change, CheckedFields, CredentialFailure};
 
 const LIFETIME_MS: i64 = 10 * 60 * 1000;
 /// How long a finished request still answers with why it ended.
@@ -137,22 +136,20 @@ impl PendingRequest {
     pub(super) fn credential_id(&self) -> &str {
         self.fields.credential.as_ref().map_or("", |c| &c.id)
     }
-
-    pub(super) fn stores_value(&self) -> bool {
-        matches!(self.fields.action, Action::Create | Action::ReplaceValue)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::credentials::ValueSource;
+    use crate::credentials::{Action, ValueSource};
 
     fn add(requests: &PendingRequests, now_ms: i64) -> Result<PendingRequest, CredentialFailure> {
         let fields = CheckedFields {
+            worker_id: "worker".into(),
             action: Action::ReplaceKey,
             credential: None,
             value: ValueSource::None,
+            storage: None,
             grant: None,
             new_public_key: Some("key".into()),
         };

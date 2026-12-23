@@ -23,13 +23,15 @@ mod secure_store;
 
 pub use boot::build_credential_store;
 #[cfg(any(test, feature = "testkit"))]
-pub use boot::build_with_backend;
+pub use boot::{build_for_os, build_with_backend};
 pub use file_store::FileCredentialStore;
 pub use keychain::KeychainState;
 pub use refreshing::RefreshingCredentialStore;
 pub use secret::SecretValue;
 pub use secure_store::SecureCredentialStore;
 
+#[cfg(test)]
+mod keychain_tests;
 #[cfg(test)]
 mod refreshing_tests;
 #[cfg(test)]
@@ -105,8 +107,13 @@ pub enum CredentialError {
     Json(#[from] serde_json::Error),
     #[error("the system keychain is locked; unlock it and try again")]
     Locked,
+    /// The call goes on in the background, so a write may still land.
+    #[error("the system keychain did not answer; unlock it and try again")]
+    Unanswered,
     #[error("the system keychain is not available")]
     Unavailable,
+    #[error("the system keychain still holds the entry; try deleting it again")]
+    NotDeleted,
     #[error("the system keychain refused the entry: {0}")]
     Keychain(String),
     #[error(
@@ -130,7 +137,8 @@ impl CredentialError {
     /// The stable code clients branch on.
     pub fn code(&self) -> &'static str {
         match self {
-            Self::Locked => "keychain_locked",
+            Self::Locked | Self::Unanswered => "keychain_locked",
+            Self::NotDeleted => "keychain_delete_failed",
             Self::Unavailable => "keychain_unavailable",
             Self::PlaintextNotAccepted => "plaintext_not_accepted",
             Self::RecoveryRequired
@@ -156,15 +164,23 @@ pub trait CredentialStore: Send + Sync {
         label: &'a str,
         creds: Credentials,
     ) -> BoxFuture<'a, Result<(), CredentialError>>;
-    /// Stores a token the issuer rotated. The old one is already dead, so an
-    /// entry that lives in the plaintext file may be rewritten there.
+    /// Whether `renew` could save now. Asked before the issuer rotates a
+    /// token, because the old one is dead afterwards.
+    fn check_renewable<'a>(
+        &'a self,
+        _label: &'a str,
+    ) -> BoxFuture<'a, Result<(), CredentialError>> {
+        Box::pin(async { Ok(()) })
+    }
+    /// Stores a token the issuer rotated, in one step with checking that
+    /// `label` still holds `previous`; `false` when it was deleted or replaced
+    /// meanwhile. An entry in the plaintext file may be rewritten there.
     fn renew<'a>(
         &'a self,
         label: &'a str,
+        previous: &'a Credentials,
         creds: Credentials,
-    ) -> BoxFuture<'a, Result<(), CredentialError>> {
-        self.set(label, creds)
-    }
+    ) -> BoxFuture<'a, Result<bool, CredentialError>>;
     fn delete<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Result<(), CredentialError>>;
     fn labels(&self) -> BoxFuture<'_, Vec<String>>;
     /// Records that a value read with `get` is about to be sent.

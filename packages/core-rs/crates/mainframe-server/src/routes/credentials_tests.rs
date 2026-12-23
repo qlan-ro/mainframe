@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use crate::credentials::test_support::{HOST, SECRET, World};
 use crate::ctx::AppCtx;
-use crate::routes::automations_test_support::automations_over;
+use crate::routes::automations_test_support::{automations_over, notify_body};
 use crate::routes::route_test_support::{RouteClient, answer};
 
 async fn client(world: &World) -> RouteClient {
@@ -63,10 +63,10 @@ async fn a_credential_lives_its_whole_life_without_an_answer_holding_its_value()
     answers.push(client.data("GET /api/credentials/status", "").await);
     answers.push(client.data("GET /api/credentials/requests", "").await);
     answers.push(client.data(&format!("GET {one}/grants"), "").await);
-    let renamed = json!({ "name": "Renamed" });
-    answers.push(client.data(&format!("PATCH {one}"), renamed).await);
     assert_eq!(answers[3][0]["grantee"]["id"], json!(world.finch.0));
-    assert_eq!(answers[4]["name"], "Renamed");
+    let renamed = json!({ "name": "Renamed" });
+    let unsigned = client.send(&format!("PATCH {one}"), renamed).await;
+    assert_eq!(unsigned.0, StatusCode::METHOD_NOT_ALLOWED);
     assert!(answers.iter().all(|a| !a.to_string().contains(SECRET)));
 
     let removed = client
@@ -94,6 +94,7 @@ async fn a_value_or_a_key_from_the_network_needs_https() {
         let mut request = client
             .request(route)
             .header("x-forwarded-for", "203.0.113.7")
+            .header("content-type", "application/json")
             .bearer_auth(&token)
             .body(body.to_string());
         if let Some(scheme) = scheme {
@@ -194,4 +195,75 @@ async fn an_automation_label_in_a_locked_keychain_is_not_reported_missing() {
     }
     let labels = h.client.data("GET /api/automation-credentials", "").await;
     assert_eq!(labels, json!({ "labels": ["github"] }));
+}
+
+#[tokio::test]
+async fn a_web_page_can_neither_register_a_key_nor_read_anything() {
+    let world = World::unregistered(KeychainState::Available).await;
+    let client = client(&world).await;
+    let key = json!({ "publicKey": world.app.public_key() }).to_string();
+    let send = async |route: &str, headers: &[(&str, &str)]| {
+        let mut request = client.request(route);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        if route.starts_with("POST") {
+            request = request.body(key.clone());
+        }
+        let (status, body) = answer(request).await;
+        (
+            status.as_u16(),
+            body["code"].as_str().unwrap_or_default().to_string(),
+        )
+    };
+    let register = "POST /api/credentials/key";
+    let json = ("content-type", "application/json");
+    let page = ("origin", "https://page.example");
+    let rebound = ("host", "page.example:31415");
+    let text = ("content-type", "text/plain");
+    let app = ("origin", "tauri://localhost");
+    for (route, headers, status, code) in [
+        (register, &[page, text][..], 403, "origin_not_allowed"),
+        (register, &[page, json], 403, "origin_not_allowed"),
+        (
+            register,
+            &[("origin", "null"), json],
+            403,
+            "origin_not_allowed",
+        ),
+        (register, &[rebound, json], 403, "host_not_allowed"),
+        (register, &[text], 415, "json_required"),
+        (register, &[], 415, "json_required"),
+        ("GET /api/credentials", &[page], 403, "origin_not_allowed"),
+        ("GET /api/credentials", &[rebound], 403, "host_not_allowed"),
+        (
+            "DELETE /api/credentials/c1",
+            &[page],
+            403,
+            "origin_not_allowed",
+        ),
+    ] {
+        let expected = (status, code.to_string());
+        assert_eq!(send(route, headers).await, expected, "{route} {headers:?}");
+    }
+    assert_eq!(world.service.status().await.unwrap().signing_key, None);
+
+    assert_eq!(send(register, &[app, json]).await.0, 200);
+}
+
+#[tokio::test]
+async fn arming_a_webhook_without_a_keychain_says_what_to_accept() {
+    let world = World::unregistered(KeychainState::Unavailable).await;
+    let store = world.service.for_automations();
+    let h = automations_over(store, tempfile::tempdir().unwrap()).await;
+    let trigger = json!([{ "kind": "webhook", "id": "wt", "hookId": "hook-1" }]);
+    let id = h.create(notify_body("Watch", trigger)).await;
+    let register = format!("POST /api/automations/{id}/webhooks/wt/register");
+    let (status, body) = h.client.send(&register, "").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["code"], "plaintext_not_accepted");
+
+    world.service.accept_plaintext(true).await.unwrap();
+    let armed = h.client.data(&register, "").await;
+    assert!(armed["secret"].is_string());
 }

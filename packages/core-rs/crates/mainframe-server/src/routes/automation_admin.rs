@@ -19,7 +19,7 @@ use serde_json::json;
 
 use crate::credentials::storage_status;
 use crate::ctx::AppCtx;
-use crate::respond::{fail, fail_code, ok, ok_empty};
+use crate::respond::{fail, fail_code, fail_internal_code, ok, ok_empty};
 use crate::routes::automations::{engine, engine_error, unavailable};
 use crate::routes::body::parse_body;
 
@@ -79,8 +79,8 @@ async fn list_actions(State(ctx): State<Arc<AppCtx>>) -> Response {
 
 // ── credentials ─────────────────────────────────────────────────────────────
 
-/// A keychain the user can act on is named with its code; anything else is a
-/// server failure whose detail stays in the log.
+/// Every failure has a code. Only a state the user can act on is explained;
+/// the detail of any other stays in the log.
 pub(crate) fn storage_failed(
     action: &str,
     label: &str,
@@ -90,7 +90,7 @@ pub(crate) fn storage_failed(
     let status = storage_status(err);
     if status == StatusCode::INTERNAL_SERVER_ERROR {
         let context = format!("{action} credential failed label={label}");
-        return crate::respond::fail_internal(context, err, message);
+        return fail_internal_code(&context, err, err.code(), message);
     }
     fail_code(status, err.code(), err)
 }

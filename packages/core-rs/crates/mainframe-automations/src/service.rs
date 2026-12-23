@@ -27,6 +27,7 @@ use crate::triggers::{
 mod build;
 mod registration;
 mod runs;
+mod sign_in;
 mod start;
 mod summary;
 mod verb_ports;
@@ -83,6 +84,7 @@ pub struct AutomationsEngine {
     interpreter: Arc<Interpreter>,
     registry: Arc<ActionRegistry>,
     credentials: Arc<dyn CredentialStore>,
+    unsaved_sign_in: sign_in::UnsavedSignIn,
     webhooks: WebhookProcessor,
     /// The durable half of webhook state (the sample index is memory).
     webhook_deliveries: WebhookStateStore,
@@ -199,25 +201,7 @@ impl AutomationsEngine {
     }
 
     pub async fn set_credential(&self, label: &str, token: String) -> Result<(), CredentialError> {
-        self.set_credential_full(label, token, None, None).await
-    }
-
-    /// Used by the GitHub device-flow route to persist a GitHub-App token's
-    /// refresh material alongside it; every other caller (a pasted PAT) goes
-    /// through `set_credential` above, which leaves both fields `None`.
-    pub async fn set_credential_full(
-        &self,
-        label: &str,
-        token: String,
-        refresh_token: Option<String>,
-        expires_at: Option<i64>,
-    ) -> Result<(), CredentialError> {
-        let creds = Credentials {
-            refresh_token,
-            expires_at,
-            ..Credentials::token(token)
-        };
-        self.credentials.set(label, creds).await
+        self.credentials.set(label, Credentials::token(token)).await
     }
 
     /// The store the link dialog writes through (`set_credential` above), for

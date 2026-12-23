@@ -62,6 +62,16 @@ pub enum CredentialStorage {
     Plaintext,
 }
 
+impl CredentialStorage {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Keychain => "keychain",
+            Self::Plaintext => "plaintext",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Credential {
@@ -154,7 +164,11 @@ pub struct SigningKey {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CredentialStatus {
+    /// The stable id of this computer's daemon, as approvals name it.
+    pub worker_id: String,
     pub storage: StorageState,
+    /// Whether the user can accept the plaintext file here; never on a Mac.
+    pub plaintext_allowed: bool,
     /// Credentials whose value sits in the plaintext file.
     pub plaintext_entries: usize,
     pub signing_key: Option<SigningKey>,

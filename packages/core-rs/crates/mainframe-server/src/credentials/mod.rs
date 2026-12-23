@@ -4,15 +4,13 @@
 
 use std::sync::Arc;
 
-use mainframe_automations::credentials::{CredentialStore, KeychainState, SecureCredentialStore};
+use mainframe_automations::credentials::{CredentialStore, SecureCredentialStore};
 use mainframe_db::credentials::{self as records, CredentialRecord};
 use mainframe_db::{DatabaseManager, DbError, credential_grants};
 use mainframe_types::credential::{
-    Credential, CredentialGrant, CredentialPurpose, CredentialStatus, CredentialStorage,
-    SigningKey, StorageState,
+    Credential, CredentialGrant, CredentialPurpose, CredentialStorage,
 };
 use mainframe_types::ids::is_safe_identifier;
-use mainframe_types::time::now_iso8601;
 
 use crate::db::Db;
 
@@ -21,17 +19,23 @@ mod canonical;
 mod change;
 mod decide;
 mod failure;
+mod fields;
+mod key;
 mod lookup;
+mod origin;
 mod pending;
 mod rules;
+mod storage;
 mod transport;
 
 pub use canonical::approval_bytes;
-pub use change::{Action, Change, CheckedCredential, CheckedFields, CheckedGrant, ValueSource};
+pub use change::Change;
 pub use decide::{Applied, Approval};
 pub use failure::CredentialFailure;
 pub(crate) use failure::storage_status;
+pub use fields::{Action, CheckedCredential, CheckedFields, CheckedGrant, ValueSource};
 pub use lookup::{Lookup, Refusal};
+pub(crate) use origin::check_origin;
 pub use pending::PendingRequest;
 pub(crate) use transport::is_private_transport;
 
@@ -40,7 +44,11 @@ mod canonical_tests;
 #[cfg(test)]
 mod decide_tests;
 #[cfg(test)]
+mod key_tests;
+#[cfg(test)]
 mod lookup_tests;
+#[cfg(test)]
+mod recheck_tests;
 #[cfg(test)]
 mod storage_tests;
 #[cfg(test)]
@@ -49,8 +57,6 @@ pub(crate) mod test_support;
 /// The credential store's slots for values this service manages. The colon
 /// keeps them apart from the labels automations may name.
 const LABEL_PREFIX: &str = "credential:";
-const SETTINGS: &str = "credentials";
-const PLAINTEXT_ACCEPTED: &str = "plaintextAcceptedAt";
 
 pub struct CredentialService {
     db: Db,
@@ -61,20 +67,22 @@ pub struct CredentialService {
 }
 
 impl CredentialService {
-    /// Applies the recorded plaintext choice to the store, and records the
-    /// automation labels it already holds.
-    pub async fn start(db: Db, store: Arc<SecureCredentialStore>) -> Arc<Self> {
+    /// Applies a signing key reset and the recorded plaintext choice, and
+    /// records the automation labels the store already holds.
+    pub async fn start(
+        db: Db,
+        store: Arc<SecureCredentialStore>,
+        data_dir: &std::path::Path,
+    ) -> Arc<Self> {
+        key::reset_if_asked(&db, data_dir).await;
+        storage::restore_acceptance(&db, &store).await;
         let mut labels = store.labels().await;
         labels.retain(|label| is_safe_identifier(label));
-        let accepted = db
-            .call(move |db| {
-                records::sync_automation_labels(db.connection(), &labels)?;
-                db.settings.get(SETTINGS, PLAINTEXT_ACCEPTED)
-            })
+        let synced = db
+            .call(move |db| records::sync_automation_labels(db.connection(), &labels))
             .await;
-        match accepted {
-            Ok(accepted) => store.set_plaintext_accepted(accepted.is_some()),
-            Err(err) => tracing::error!(error = %err, "credential records could not be read"),
+        if let Err(err) = synced {
+            tracing::error!(error = %err, "credential records could not be updated");
         }
         Arc::new(Self {
             db,
@@ -145,87 +153,6 @@ impl CredentialService {
             .await?
             .pop()
             .ok_or(CredentialFailure::NotFound)
-    }
-
-    pub async fn status(&self) -> Result<CredentialStatus, CredentialFailure> {
-        let storage = match self.store.keychain_state().await {
-            KeychainState::Available => StorageState::Keychain,
-            KeychainState::Locked => StorageState::Locked,
-            KeychainState::Unavailable if self.store.plaintext_accepted() => {
-                StorageState::Plaintext
-            }
-            KeychainState::Unavailable => StorageState::Unavailable,
-        };
-        let key = self
-            .query(|db| Ok(records::signing_key(db.connection())?))
-            .await?;
-        let signing_key = key
-            .map(|(public_key, registered_at)| {
-                canonical::key_id(&public_key).map(|key_id| SigningKey {
-                    key_id,
-                    registered_at,
-                })
-            })
-            .transpose()?;
-        Ok(CredentialStatus {
-            storage,
-            plaintext_entries: self.store.plaintext_labels().await.len(),
-            signing_key,
-        })
-    }
-
-    /// Records whether new values may go to the plaintext file. Only a
-    /// computer without a keychain can accept it.
-    pub async fn accept_plaintext(&self, accepted: bool) -> Result<(), CredentialFailure> {
-        if accepted && self.store.keychain_state().await != KeychainState::Unavailable {
-            return Err(CredentialFailure::KeychainPresent);
-        }
-        self.query(move |db| {
-            if accepted {
-                db.settings
-                    .set(SETTINGS, PLAINTEXT_ACCEPTED, &now_iso8601())?;
-            } else {
-                db.settings.delete(SETTINGS, PLAINTEXT_ACCEPTED)?;
-            }
-            Ok(())
-        })
-        .await?;
-        self.store.set_plaintext_accepted(accepted);
-        Ok(())
-    }
-
-    /// Registers the first public key. Repeating the registered one is fine;
-    /// another needs a decision signed by it.
-    pub async fn register_key(&self, public_key: &str) -> Result<(), CredentialFailure> {
-        let key = canonical::public_key(public_key)?;
-        self.query(move |db| {
-            let db = db.connection();
-            if records::register_signing_key(db, &key)?
-                || records::signing_key(db)?.is_some_and(|(registered, _)| registered == key)
-            {
-                return Ok(());
-            }
-            Err(CredentialFailure::KeyRegistered)
-        })
-        .await
-    }
-
-    pub async fn rename(&self, id: &str, name: &str) -> Result<Credential, CredentialFailure> {
-        let _turn = self.changes.lock().await;
-        let (key, name) = (id.to_string(), rules::name(name)?);
-        self.query(move |db| {
-            let found = change::managed(db, &key)?;
-            let db = db.connection();
-            if found.purpose == CredentialPurpose::Agent
-                && records::agent_name_taken(db, &name, &key)?
-            {
-                return Err(CredentialFailure::NameTaken);
-            }
-            records::rename(db, &key, &name)?;
-            Ok(())
-        })
-        .await?;
-        self.describe_one(id).await
     }
 
     /// Removes the value first: while the keychain is locked the credential

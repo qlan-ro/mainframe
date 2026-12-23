@@ -1,12 +1,13 @@
-//! What a request would change, and the checked fields a person approves.
+//! What a request would change, checked against what is stored.
 
 use mainframe_db::credentials::{self as records, CredentialRecord};
 use mainframe_db::{DatabaseManager, credential_grants};
 use mainframe_types::credential::{
     CredentialAccess, CredentialPurpose, GrantDuration, Grantee, GranteeKind,
 };
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
+use super::fields::{Action, CheckedCredential, CheckedFields, CheckedGrant, ValueSource};
 use super::{CredentialFailure, canonical, rules};
 
 /// A change as asked for. It never holds the value.
@@ -23,6 +24,10 @@ pub enum Change {
         purpose: CredentialPurpose,
         hosts: Vec<String>,
         access: CredentialAccess,
+    },
+    Rename {
+        credential_id: String,
+        name: String,
     },
     ReplaceValue {
         credential_id: String,
@@ -45,70 +50,6 @@ pub enum Change {
     },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Action {
-    Create,
-    ReplaceValue,
-    ChangeRules,
-    Grant,
-    ReplaceKey,
-}
-
-impl Action {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Create => "create",
-            Self::ReplaceValue => "replace_value",
-            Self::ChangeRules => "change_rules",
-            Self::Grant => "grant",
-            Self::ReplaceKey => "replace_key",
-        }
-    }
-}
-
-/// `Held`: the daemon got the value with the request and keeps it in memory.
-/// `WithApproval`: the approval has to bring it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ValueSource {
-    None,
-    Held,
-    WithApproval,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CheckedCredential {
-    pub id: String,
-    pub name: String,
-    pub purpose: CredentialPurpose,
-    /// As they are after the change.
-    pub hosts: Vec<String>,
-    pub access: CredentialAccess,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CheckedGrant {
-    pub grantee: Grantee,
-    pub grantee_name: String,
-    pub access: CredentialAccess,
-    pub duration: GrantDuration,
-    pub chat_id: Option<String>,
-}
-
-/// Exactly what an approval signs.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CheckedFields {
-    pub action: Action,
-    pub credential: Option<CheckedCredential>,
-    pub value: ValueSource,
-    pub grant: Option<CheckedGrant>,
-    pub new_public_key: Option<String>,
-}
-
 impl Change {
     pub(super) fn takes_value(&self) -> bool {
         matches!(self, Self::Create { .. } | Self::ReplaceValue { .. })
@@ -116,7 +57,8 @@ impl Change {
 
     /// Checks the change against what is stored now. Running it again when
     /// the approval arrives shows whether anything moved in between. `new_id`
-    /// is the id a created credential gets.
+    /// is the id a created credential gets. The caller fills in `storage`,
+    /// which the database does not know.
     pub(super) fn check(
         &self,
         db: &DatabaseManager,
@@ -133,9 +75,11 @@ impl Change {
             None => None,
         };
         Ok(CheckedFields {
+            worker_id: db.project_bots.consult_origin()?,
             action: self.action(),
             credential,
             value,
+            storage: None,
             grant,
             new_public_key,
         })
@@ -144,6 +88,7 @@ impl Change {
     fn action(&self) -> Action {
         match self {
             Self::Create { .. } => Action::Create,
+            Self::Rename { .. } => Action::Rename,
             Self::ReplaceValue { .. } => Action::ReplaceValue,
             Self::ChangeRules { .. } => Action::ChangeRules,
             Self::Grant { .. } => Action::Grant,
@@ -167,6 +112,7 @@ impl Change {
                 let new = CheckedCredential {
                     id: new_id.to_string(),
                     name: rules::name(name)?,
+                    previous_name: None,
                     purpose: *purpose,
                     hosts: rules::hosts(hosts)?,
                     access: *access,
@@ -174,6 +120,10 @@ impl Change {
                 check_new(db, &new)?;
                 new
             }
+            Self::Rename {
+                credential_id,
+                name,
+            } => renamed(db, credential_id, name)?,
             Self::ReplaceValue { credential_id } | Self::Grant { credential_id, .. } => {
                 managed(db, credential_id)?.into()
             }
@@ -206,10 +156,13 @@ impl Change {
         else {
             return Ok(None);
         };
+        let details = credential_grants::grantee_details(db.connection(), grantee)?
+            .ok_or(CredentialFailure::InvalidGrant("no such project or bot"))?;
         let grant = CheckedGrant {
             grantee: grantee.clone(),
-            grantee_name: credential_grants::grantee_name(db.connection(), grantee)?
-                .ok_or(CredentialFailure::InvalidGrant("no such project or bot"))?,
+            grantee_name: details.name,
+            project_id: details.project_id,
+            project_name: details.project_name,
             access: *access,
             duration: *duration,
             chat_id: chat_id.clone(),
@@ -219,28 +172,32 @@ impl Change {
     }
 }
 
-impl From<CredentialRecord> for CheckedCredential {
-    fn from(row: CredentialRecord) -> Self {
-        Self {
-            id: row.id,
-            name: row.name,
-            purpose: row.purpose,
-            hosts: row.hosts,
-            access: row.access,
-        }
-    }
-}
-
 /// A credential this API may change. Automations keep their own routes.
-pub(super) fn managed(
-    db: &DatabaseManager,
-    id: &str,
-) -> Result<CredentialRecord, CredentialFailure> {
+fn managed(db: &DatabaseManager, id: &str) -> Result<CredentialRecord, CredentialFailure> {
     let found = records::find(db.connection(), id)?.ok_or(CredentialFailure::NotFound)?;
     if found.purpose == CredentialPurpose::Automation {
         return Err(CredentialFailure::AutomationManaged);
     }
     Ok(found)
+}
+
+fn renamed(
+    db: &DatabaseManager,
+    id: &str,
+    name: &str,
+) -> Result<CheckedCredential, CredentialFailure> {
+    let found = managed(db, id)?;
+    let name = rules::name(name)?;
+    if found.purpose == CredentialPurpose::Agent
+        && records::agent_name_taken(db.connection(), &name, id)?
+    {
+        return Err(CredentialFailure::NameTaken);
+    }
+    Ok(CheckedCredential {
+        previous_name: Some(found.name.clone()),
+        name,
+        ..found.into()
+    })
 }
 
 fn check_new(db: &DatabaseManager, new: &CheckedCredential) -> Result<(), CredentialFailure> {

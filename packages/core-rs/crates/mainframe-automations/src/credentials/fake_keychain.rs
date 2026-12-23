@@ -1,6 +1,7 @@
 //! A keychain in memory that can be locked or absent.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use mainframe_types::sync::LockExt as _;
@@ -13,13 +14,19 @@ pub use super::keychain::KeyringBackend;
 pub struct FakeKeychain {
     entries: Arc<Mutex<BTreeMap<String, String>>>,
     state: Arc<Mutex<KeychainState>>,
+    keeps_deleted: Arc<AtomicBool>,
+    before_get: Arc<Mutex<Option<BeforeGet>>>,
 }
+
+type BeforeGet = Box<dyn FnOnce() + Send>;
 
 impl Default for FakeKeychain {
     fn default() -> Self {
         Self {
             entries: Arc::default(),
             state: Arc::new(Mutex::new(KeychainState::Available)),
+            keeps_deleted: Arc::default(),
+            before_get: Arc::default(),
         }
     }
 }
@@ -27,6 +34,16 @@ impl Default for FakeKeychain {
 impl FakeKeychain {
     pub fn set_state(&self, state: KeychainState) {
         *self.state.lock_recover() = state;
+    }
+
+    /// Reports a delete as done and keeps the entry, as `keyring` can on macOS.
+    pub fn keep_deleted(&self, keep: bool) {
+        self.keeps_deleted.store(keep, Ordering::Release);
+    }
+
+    /// Runs `hook` on the blocking thread of the next read, before it answers.
+    pub fn before_next_get(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.before_get.lock_recover() = Some(Box::new(hook));
     }
 
     pub fn labels(&self) -> Vec<String> {
@@ -49,6 +66,10 @@ impl FakeKeychain {
 
 impl KeyringBackend for FakeKeychain {
     fn get(&self, label: &str) -> Result<Option<String>, keyring::Error> {
+        let hook = self.before_get.lock_recover().take();
+        if let Some(hook) = hook {
+            hook();
+        }
         Ok(self.open()?.get(label).cloned())
     }
 
@@ -58,7 +79,10 @@ impl KeyringBackend for FakeKeychain {
     }
 
     fn delete(&self, label: &str) -> Result<(), keyring::Error> {
-        self.open()?.remove(label);
+        let mut entries = self.open()?;
+        if !self.keeps_deleted.load(Ordering::Acquire) {
+            entries.remove(label);
+        }
         Ok(())
     }
 }

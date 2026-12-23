@@ -601,7 +601,9 @@ Credential labels are restricted to `^[a-zA-Z0-9_-]+$` on purpose: it keeps
 the reserved `webhook:<hookId>` labels (colon-containing, provisioned only by
 the register-webhook route) out of reach of the user-facing credential CRUD.
 A keychain that cannot be used answers with a `code`: `503 keychain_locked`,
-`503 keychain_unavailable` or `409 plaintext_not_accepted`.
+`503 keychain_unavailable`, `503 keychain_delete_failed` or
+`409 plaintext_not_accepted`. Any other storage failure is `500 storage_failed`.
+Registering a webhook and polling the GitHub sign-in answer with the same codes.
 
 `/api/credentials` manages the credentials agents may use, their grants and the
 signed decisions behind them. Routes and codes:

@@ -45,6 +45,17 @@ pub fn fail_internal(
     .into_response()
 }
 
+/// [`fail_internal`] with a `code`, for routes whose clients branch on one.
+pub fn fail_internal_code(
+    context: &str,
+    source: impl std::fmt::Display,
+    code: &str,
+    message: &str,
+) -> Response {
+    tracing::error!(context, error = %source, "request failed");
+    fail_code(StatusCode::INTERNAL_SERVER_ERROR, code, message)
+}
+
 pub fn fail_domain(
     context: impl Into<String>,
     error: &(impl mainframe_types::http_status::HttpStatus + std::fmt::Display),

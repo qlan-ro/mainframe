@@ -44,6 +44,14 @@ impl CredentialStore for MutableCredentialStore {
     ) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async { Ok(()) })
     }
+    fn renew<'a>(
+        &'a self,
+        _label: &'a str,
+        _previous: &'a Credentials,
+        _creds: Credentials,
+    ) -> BoxFuture<'a, Result<bool, CredentialError>> {
+        Box::pin(async { Ok(true) })
+    }
     fn delete<'a>(&'a self, _label: &'a str) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async { Ok(()) })
     }

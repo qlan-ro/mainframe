@@ -122,8 +122,9 @@ fn chats(
 }
 
 async fn credentials(bound: &BoundBootstrap) -> Arc<CredentialService> {
-    let store = build_credential_store(&bound.input.paths.data_dir).await;
-    CredentialService::start(bound.db.clone(), store).await
+    let data_dir = &bound.input.paths.data_dir;
+    let store = build_credential_store(data_dir).await;
+    CredentialService::start(bound.db.clone(), store, data_dir).await
 }
 
 async fn automations(

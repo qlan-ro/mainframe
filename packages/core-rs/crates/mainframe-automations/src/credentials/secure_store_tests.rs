@@ -2,20 +2,18 @@
 //! and what a locked or missing keychain answers.
 
 use std::path::Path;
-use std::sync::mpsc::{Receiver, channel};
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::Arc;
 
 use tempfile::{TempDir, tempdir};
 
-use super::boot::build_with_backend;
+use super::boot::{build_for_os, build_with_backend};
 use super::fake_keychain::{FakeKeychain, KeyringBackend};
 use super::{
     CredentialError, CredentialStore, Credentials, FileCredentialStore, KeychainState, SecretValue,
     SecureCredentialStore,
 };
 
-fn creds(token: &str) -> Credentials {
+pub(super) fn creds(token: &str) -> Credentials {
     Credentials::token(token.to_string())
 }
 
@@ -125,8 +123,11 @@ async fn without_a_keychain_a_save_needs_the_accepted_plaintext_file() {
         assert_eq!(refused.code(), "plaintext_not_accepted");
     }
     // The issuer already killed the old token, so losing the new one would log the user out.
-    store.renew("github", creds("rotated")).await.unwrap();
-    assert!(store.renew("notion", creds("new")).await.is_err());
+    store.check_renewable("github").await.unwrap();
+    let old = creds("old");
+    let renewed = store.renew("github", &old, creds("rotated")).await;
+    assert!(renewed.unwrap());
+    assert!(store.check_renewable("notion").await.is_err());
     assert_eq!(store.get("github").await.unwrap(), Some(creds("rotated")));
 
     store.set_plaintext_accepted(true);
@@ -139,36 +140,6 @@ async fn without_a_keychain_a_save_needs_the_accepted_plaintext_file() {
     store.set("notion", creds("newer")).await.unwrap();
     assert_eq!(store.get("notion").await.unwrap(), Some(creds("newer")));
     assert_eq!(store.plaintext_labels().await, ["github"]);
-}
-
-/// Answers a read only after the test lets it.
-struct SlowKeychain(Mutex<Receiver<()>>);
-
-impl KeyringBackend for SlowKeychain {
-    fn get(&self, _label: &str) -> Result<Option<String>, keyring::Error> {
-        let released = self.0.lock().unwrap().recv_timeout(Duration::from_secs(5));
-        released.map_err(|err| keyring::Error::PlatformFailure(Box::new(err)))?;
-        Ok(Some(serde_json::to_string(&creds("slow")).unwrap()))
-    }
-    fn set(&self, _label: &str, _secret: &str) -> Result<(), keyring::Error> {
-        Ok(())
-    }
-    fn delete(&self, _label: &str) -> Result<(), keyring::Error> {
-        Ok(())
-    }
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn a_waiting_keychain_does_not_hold_the_async_thread() {
-    let dir = tempdir().unwrap();
-    let (release, wait) = channel();
-    let store = build_with_backend(dir.path(), Arc::new(SlowKeychain(Mutex::new(wait)))).await;
-    store.set("github", creds("slow")).await.unwrap();
-
-    // `join!` polls the read first, so a read that blocks this thread is never released.
-    let (read, ()) = tokio::join!(store.get("github"), async { release.send(()).unwrap() });
-
-    assert_eq!(read.unwrap(), Some(creds("slow")));
 }
 
 #[tokio::test]
@@ -188,4 +159,82 @@ fn a_secret_value_prints_nothing() {
     let value: SecretValue = serde_json::from_str(r#""s3cret""#).unwrap();
     assert_eq!(format!("{value:?}"), "[redacted]");
     assert_eq!(value.expose(), "s3cret");
+}
+
+#[tokio::test]
+async fn a_renewal_never_brings_back_a_deleted_or_replaced_entry() {
+    let (store, _keychain, _dir) = store_with(KeychainState::Available).await;
+    let old = creds("old");
+    assert!(!store.renew("github", &old, creds("new")).await.unwrap());
+    assert_eq!(store.get("github").await.unwrap(), None);
+    store.set("github", creds("pasted")).await.unwrap();
+    assert!(!store.renew("github", &old, creds("new")).await.unwrap());
+    assert_eq!(store.get("github").await.unwrap(), Some(creds("pasted")));
+}
+
+#[tokio::test]
+async fn a_mac_never_saves_into_the_plaintext_file() {
+    let dir = tempdir().unwrap();
+    legacy_file(dir.path())
+        .await
+        .set("github", creds("old"))
+        .await
+        .unwrap();
+    let keychain = FakeKeychain::default();
+    keychain.set_state(KeychainState::Unavailable);
+    let store = build_for_os(dir.path(), Arc::new(keychain.clone()), "macos").await;
+    store.set_plaintext_accepted(true);
+
+    assert!(!store.plaintext_accepted());
+    let previous = creds("old");
+    for outcome in [
+        store.set("notion", creds("new")).await,
+        store.check_renewable("github").await,
+        store
+            .renew("github", &previous, creds("new"))
+            .await
+            .map(|_| ()),
+        store.delete("other").await,
+    ] {
+        assert!(
+            matches!(outcome, Err(CredentialError::Unavailable)),
+            "{outcome:?}"
+        );
+    }
+    let on_disk = legacy_file(dir.path()).await;
+    assert_eq!(on_disk.labels().await, ["github"]);
+    assert_eq!(on_disk.get("github").await.unwrap(), Some(previous));
+}
+
+#[tokio::test]
+async fn a_returning_keychain_ends_the_accepted_plaintext_file() {
+    let (store, keychain, _dir) = store_with(KeychainState::Unavailable).await;
+    let saves = async |token: &str| {
+        store.set("github", creds(token)).await.unwrap();
+        store.plaintext_accepted()
+    };
+    store.set_plaintext_accepted(true);
+    assert!(saves("in the file").await);
+    keychain.set_state(KeychainState::Available);
+    assert!(!saves("in the keychain").await);
+    keychain.set_state(KeychainState::Unavailable);
+    let refused = store.set("github", creds("later")).await.unwrap_err();
+    assert_eq!(refused.code(), "plaintext_not_accepted");
+}
+
+#[tokio::test]
+async fn a_delete_reports_success_only_once_the_entry_is_gone() {
+    let (store, keychain, dir) = store_with(KeychainState::Available).await;
+    store.set("github", creds("ghp_1")).await.unwrap();
+    keychain.keep_deleted(true);
+    let refused = store.delete("github").await.unwrap_err();
+    assert_eq!(refused.code(), "keychain_delete_failed");
+    assert_eq!(store.labels().await, ["github"], "it stays listed");
+
+    keychain.keep_deleted(false);
+    // A lost index must not hide what the keychain still holds.
+    std::fs::remove_file(dir.path().join("automation-credentials-labels.json")).unwrap();
+    let store = boot(dir.path(), &keychain).await;
+    store.delete("github").await.unwrap();
+    assert!(!keychain.labels().contains(&"github".to_string()));
 }

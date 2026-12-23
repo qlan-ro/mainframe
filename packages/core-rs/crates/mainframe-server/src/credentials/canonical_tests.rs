@@ -1,5 +1,7 @@
 use mainframe_automations::credentials::SecretValue;
-use mainframe_types::credential::{CredentialAccess, CredentialPurpose, GrantDuration};
+use mainframe_types::credential::{
+    CredentialAccess, CredentialPurpose, CredentialStorage, GrantDuration,
+};
 
 use super::test_support::{Signer, bot};
 use super::*;
@@ -17,6 +19,7 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
     let credential = CheckedCredential {
         id: "cred-1".into(),
         name: "Büro API".into(),
+        previous_name: None,
         purpose: CredentialPurpose::Agent,
         hosts: vec!["api.example.com".into(), "files.example.com".into()],
         access: CredentialAccess::ReadWrite,
@@ -29,26 +32,48 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
         fields,
     };
     let create = request(CheckedFields {
+        worker_id: "worker-1".into(),
         action: Action::Create,
         credential: Some(credential.clone()),
         value: ValueSource::WithApproval,
+        storage: Some(CredentialStorage::Keychain),
         grant: None,
         new_public_key: None,
     });
     let grant = request(CheckedFields {
+        worker_id: "worker-1".into(),
         action: Action::Grant,
-        credential: Some(credential),
+        credential: Some(credential.clone()),
         value: ValueSource::None,
+        storage: None,
         grant: Some(CheckedGrant {
             grantee: bot("bot-1"),
             grantee_name: "Finch".into(),
+            project_id: "project-1".into(),
+            project_name: "Website".into(),
             access: CredentialAccess::Read,
             duration: GrantDuration::Chat,
             chat_id: Some("chat-1".into()),
         }),
         new_public_key: None,
     });
-    for (request, value) in [(create, Some("example-value")), (grant, None)] {
+    let rename = request(CheckedFields {
+        worker_id: "worker-1".into(),
+        action: Action::Rename,
+        credential: Some(CheckedCredential {
+            previous_name: Some("Old API".into()),
+            ..credential
+        }),
+        value: ValueSource::None,
+        storage: None,
+        grant: None,
+        new_public_key: None,
+    });
+    for (request, value) in [
+        (create, Some("example-value")),
+        (grant, None),
+        (rename, None),
+    ] {
         let secret = value.map(|value| SecretValue::new(value.into()));
         let bytes = approval_bytes(&request, secret.as_ref());
         let approval = app.sign(&request, value);

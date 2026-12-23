@@ -12,6 +12,7 @@ use mainframe_types::BoxFuture;
 use mainframe_types::ids::is_safe_identifier;
 
 use super::LABEL_PREFIX;
+use super::storage::follow_acceptance;
 use crate::db::Db;
 
 pub(super) struct AutomationView {
@@ -64,7 +65,8 @@ impl CredentialStore for AutomationView {
             if is_hidden(label) {
                 return Err(CredentialError::Reserved(label.to_string()));
             }
-            self.store.set(label, creds).await?;
+            let saving = self.store.set(label, creds);
+            follow_acceptance(&self.db, &self.store, saving).await?;
             self.record(label, |db, label| {
                 records::note_automation_saved(db.connection(), label)
             })
@@ -73,16 +75,22 @@ impl CredentialStore for AutomationView {
         })
     }
 
+    fn check_renewable<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Result<(), CredentialError>> {
+        let check = self.store.check_renewable(label);
+        Box::pin(follow_acceptance(&self.db, &self.store, check))
+    }
+
     fn renew<'a>(
         &'a self,
         label: &'a str,
+        previous: &'a Credentials,
         creds: Credentials,
-    ) -> BoxFuture<'a, Result<(), CredentialError>> {
+    ) -> BoxFuture<'a, Result<bool, CredentialError>> {
         Box::pin(async move {
             if is_hidden(label) {
                 return Err(CredentialError::Reserved(label.to_string()));
             }
-            self.store.renew(label, creds).await
+            self.store.renew(label, previous, creds).await
         })
     }
 

@@ -2,16 +2,18 @@
 
 use std::sync::Arc;
 
-use mainframe_automations::credentials::{CredentialError, KeychainState, SecretValue};
+use mainframe_automations::credentials::{CredentialError, SecretValue};
 use mainframe_db::credential_grants::{self, NewGrant};
 use mainframe_db::credentials::{self as records, NewCredential};
-use mainframe_types::credential::{Credential, CredentialGrant};
+use mainframe_types::credential::{Credential, CredentialGrant, CredentialStorage};
 use mainframe_types::time::now_ms;
 use serde::{Deserialize, Serialize};
 
-use super::change::{Change, CheckedFields, ValueSource};
 use super::pending::{PendingRequest, Taken};
-use super::{Action, CredentialFailure, CredentialService, LABEL_PREFIX, canonical, rules};
+use super::{
+    Action, Change, CheckedFields, CredentialFailure, CredentialService, LABEL_PREFIX, ValueSource,
+    canonical, rules,
+};
 
 /// The Mac app's signed answer. The value is there only when the request
 /// waits for one.
@@ -69,7 +71,7 @@ impl CredentialService {
             None => ValueSource::None,
         };
         let asked = change.clone();
-        let fields = self
+        let mut fields = self
             .query(move |db| {
                 if records::signing_key(db.connection())?.is_none() {
                     return Err(CredentialFailure::KeyMissing);
@@ -78,7 +80,7 @@ impl CredentialService {
             })
             .await?;
         if change.takes_value() {
-            self.check_storage().await?;
+            fields.storage = Some(self.storage_for_new().await?);
         }
         self.pending.add(fields, change, value, now_ms())
     }
@@ -93,8 +95,10 @@ impl CredentialService {
     ) -> Result<Applied, CredentialFailure> {
         let request = self.request(id)?;
         self.verify(&request, &approval).await?;
-        if request.stores_value() {
-            self.check_storage().await?;
+        if request.fields.storage.is_some()
+            && Some(self.storage_for_new().await?) != request.fields.storage
+        {
+            return Err(CredentialFailure::RequestStale);
         }
         let service = Arc::clone(self);
         let task = tokio::spawn(async move { service.apply(request, approval.value).await });
@@ -127,18 +131,6 @@ impl CredentialService {
         canonical::verify(&public_key, &bytes, signature)
     }
 
-    /// Refuses early what the credential store would refuse after the request
-    /// is used up.
-    async fn check_storage(&self) -> Result<(), CredentialFailure> {
-        let refusal = match self.store.keychain_state().await {
-            KeychainState::Available => return Ok(()),
-            KeychainState::Locked => CredentialError::Locked,
-            KeychainState::Unavailable if self.store.plaintext_accepted() => return Ok(()),
-            KeychainState::Unavailable => CredentialError::PlaintextNotAccepted,
-        };
-        Err(refusal.into())
-    }
-
     async fn apply(
         &self,
         request: PendingRequest,
@@ -148,16 +140,21 @@ impl CredentialService {
         let Taken { change, held } = self.pending.take(&request.id, now_ms())?;
         let (id, value) = (request.credential_id().to_string(), held.or(sent));
         let (new_id, source) = (id.clone(), request.fields.value);
-        let current = self
+        let mut current = self
             .query(move |db| change.check(db, &new_id, source))
             .await?;
+        // Checked before the request was used up; the store enforces it.
+        current.storage = request.fields.storage;
         if current != request.fields {
             return Err(CredentialFailure::RequestStale);
         }
         let grant = match current.action {
             Action::Create => self.create(current, value).await.map(|()| None)?,
-            Action::ReplaceValue => self.replace_value(&id, value).await.map(|()| None)?,
-            Action::ChangeRules | Action::Grant | Action::ReplaceKey => {
+            Action::ReplaceValue => {
+                self.replace_value(&id, value, current.storage).await?;
+                None
+            }
+            Action::Rename | Action::ChangeRules | Action::Grant | Action::ReplaceKey => {
                 self.record(current).await?
             }
         };
@@ -184,6 +181,7 @@ impl CredentialService {
     ) -> Result<(), CredentialFailure> {
         let new = fields.credential.ok_or(CredentialFailure::NotFound)?;
         let value = value.ok_or(CredentialFailure::ValueMissing)?;
+        let storage = fields.storage.unwrap_or(CredentialStorage::Keychain);
         let label = label_of(&new.id);
         let row = NewCredential {
             id: new.id.clone(),
@@ -195,7 +193,11 @@ impl CredentialService {
         };
         self.query(move |db| Ok(records::insert(db.connection(), &row)?))
             .await?;
-        if let Err(err) = self.store.set_value(&label, value).await {
+        if let Err(err) = self.store.set_value(&label, value, storage).await {
+            // The value may still arrive, and its row makes it deletable.
+            if matches!(err, CredentialError::Unanswered) {
+                return Err(err.into());
+            }
             self.query(move |db| {
                 records::delete(db.connection(), &new.id)?;
                 Ok(())
@@ -210,9 +212,11 @@ impl CredentialService {
         &self,
         id: &str,
         value: Option<SecretValue>,
+        storage: Option<CredentialStorage>,
     ) -> Result<(), CredentialFailure> {
         let value = value.ok_or(CredentialFailure::ValueMissing)?;
-        self.store.set_value(&label_of(id), value).await?;
+        let storage = storage.unwrap_or(CredentialStorage::Keychain);
+        self.store.set_value(&label_of(id), value, storage).await?;
         let id = id.to_string();
         self.query(move |db| Ok(records::note_value_replaced(db.connection(), &id)?))
             .await
@@ -230,6 +234,10 @@ impl CredentialService {
                 return Ok(None);
             }
             let credential = fields.credential.ok_or(CredentialFailure::NotFound)?;
+            if fields.action == Action::Rename {
+                records::rename(db, &credential.id, &credential.name)?;
+                return Ok(None);
+            }
             let Some(grant) = &fields.grant else {
                 records::set_rules(db, &credential.id, &credential.hosts, credential.access)?;
                 return Ok(None);

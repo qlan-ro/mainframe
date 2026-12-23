@@ -47,7 +47,8 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
   `webhook:<hookId>`) live in the OS keychain. On a machine with no usable
   keychain (headless Linux, no secret service running), a new value is refused
   with `plaintext_not_accepted` until the user accepts
-  `<dataDir>/automation-credentials.json` (mode 0600). Values already in that
+  `<dataDir>/automation-credentials.json` (mode 0600). A Mac never writes new
+  values there and answers `keychain_unavailable`. Values already in that
   file keep working. They move into the keychain at the first start that finds
   a usable one. A locked keychain is an error of its own, never a missing
   credential. See [credentials](../projects/CREDENTIALS.md#storage).
@@ -99,7 +100,7 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `DELETE` | `/api/automation-credentials/:label` | Delete a credential |
 | `GET` | `/api/automation-credentials/github/device/status` | `{configured}` — whether a GitHub App client ID is registered; the editor uses this to decide whether to offer sign-in-with-GitHub alongside the always-available token field |
 | `POST` | `/api/automation-credentials/github/device/start` | Start a GitHub App device-flow session |
-| `POST` | `/api/automation-credentials/github/device/poll` | One poll attempt against the pending device-flow session (`{deviceCode}`); a `connected` result stores the token (plus, for a GitHub App, its refresh token and expiry) under the `github` label |
+| `POST` | `/api/automation-credentials/github/device/poll` | One poll attempt against the pending device-flow session (`{deviceCode}`); a `connected` result stores the token (plus, for a GitHub App, its refresh token and expiry) under the `github` label. A token that cannot be saved is refused with a storage code and kept in memory for 15 minutes; polling the same `deviceCode` again saves it |
 | `POST` | `/api/automation-webhooks/:hookId` | Webhook ingress (see below) |
 | `POST` | `/api/notifications` | Raise a standalone, run-less notification (`{title, body, links?}`) — see below |
 

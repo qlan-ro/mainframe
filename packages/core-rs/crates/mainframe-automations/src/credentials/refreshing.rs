@@ -80,9 +80,12 @@ impl RefreshingCredentialStore {
             return Ok(Some(creds));
         }
 
+        self.inner.check_renewable(label).await?;
         let refreshed = self.refresh(label, &creds).await?;
-        self.inner.renew(label, refreshed.clone()).await?;
-        Ok(Some(refreshed))
+        if self.inner.renew(label, &creds, refreshed.clone()).await? {
+            return Ok(Some(refreshed));
+        }
+        self.inner.get(label).await
     }
 
     fn needs_refresh(&self, creds: &Credentials) -> bool {

@@ -1,6 +1,6 @@
 //! What an approval has to be before anything changes, and what it changes.
 
-use mainframe_automations::credentials::{KeychainState, SecretValue};
+use mainframe_automations::credentials::SecretValue;
 use mainframe_types::credential::{CredentialAccess, CredentialPurpose, GrantDuration};
 
 use super::test_support::{
@@ -150,7 +150,7 @@ async fn an_approval_for_something_that_changed_meanwhile_is_refused() {
         chat_id: None,
     };
     let request = world.service.ask(grant.clone(), None).await.unwrap();
-    world.service.rename(&id, "Harmless").await.unwrap();
+    world.rename(&id, "Harmless").await.unwrap();
     let approval = world.app.sign(&request, None);
     let refused = world.service.approve(&request.id, approval).await;
     assert_eq!(code(refused), "request_stale");
@@ -164,37 +164,89 @@ async fn an_approval_for_something_that_changed_meanwhile_is_refused() {
 }
 
 #[tokio::test]
-async fn the_first_key_registers_once_and_only_it_can_name_the_next() {
-    let world = World::unregistered(KeychainState::Available).await;
-    let change = create("Example", CredentialPurpose::Agent);
-    let early = world.service.ask(change, None).await;
-    assert_eq!(code(early), "signing_key_missing");
-
-    let first = world.app.public_key();
-    let second = Signer::new([9; 32]);
-    assert_eq!(
-        code(world.service.register_key("bm90IGEga2V5").await),
-        "invalid_key"
-    );
-    world.service.register_key(&first).await.unwrap();
-    world.service.register_key(&first).await.unwrap();
-    let again = world.service.register_key(&second.public_key()).await;
-    assert_eq!(code(again), "signing_key_registered");
-
-    let replace = Change::ReplaceKey {
-        public_key: second.public_key(),
+async fn a_rename_waits_for_a_signature_over_both_names() {
+    let world = World::new().await;
+    let id = world.credential("Example").await;
+    let rename = |name: &str| Change::Rename {
+        credential_id: id.clone(),
+        name: name.into(),
     };
-    let request = world.service.ask(replace, None).await.unwrap();
-    let by_new = second.sign(&request, None);
-    assert_eq!(
-        code(world.service.approve(&request.id, by_new).await),
-        "signing_key_unknown"
-    );
-    let by_old = world.app.sign(&request, None);
-    world.service.approve(&request.id, by_old).await.unwrap();
-    let change = create("Example", CredentialPurpose::Agent);
-    let old = world.approved(change, Some(SECRET)).await;
-    assert_eq!(code(old), "signing_key_unknown");
+    let request = world.service.ask(rename(" Harmless "), None).await.unwrap();
+    let shown = request.fields.credential.clone().unwrap();
+    assert_eq!(shown.name, "Harmless");
+    assert_eq!(shown.previous_name.as_deref(), Some("Example"));
+    assert_eq!(world.service.list().await.unwrap()[0].name, "Example");
+
+    let mut hidden = request.clone();
+    hidden.fields.credential.as_mut().unwrap().previous_name = None;
+    let approval = world.app.sign(&hidden, None);
+    let refused = world.service.approve(&request.id, approval).await;
+    assert_eq!(code(refused), "signature_invalid");
+    let approval = world.app.sign(&request, None);
+    world.service.approve(&request.id, approval).await.unwrap();
+    assert_eq!(world.service.list().await.unwrap()[0].name, "Harmless");
+
+    world.credential("Example").await;
+    let taken = world.service.ask(rename("example"), None).await;
+    assert_eq!(code(taken), "name_taken");
+}
+
+#[tokio::test]
+async fn a_grant_is_signed_with_its_project_and_worker() {
+    let world = World::new().await;
+    let id = world.credential("Example").await;
+    let worker = world.service.status().await.unwrap().worker_id;
+    for (grantee, duration, chat_id) in [
+        (bot(&world.finch.0), GrantDuration::Always, None),
+        (
+            project(&world.project),
+            GrantDuration::Chat,
+            Some(world.chat.clone()),
+        ),
+    ] {
+        let change = Change::Grant {
+            credential_id: id.clone(),
+            grantee,
+            access: CredentialAccess::Read,
+            duration,
+            chat_id,
+        };
+        let request = world.service.ask(change, None).await.unwrap();
+        let grant = request.fields.grant.clone().unwrap();
+        assert_eq!(request.fields.worker_id, worker);
+        assert_eq!(grant.project_id, world.project);
+        assert_eq!(grant.project_name, "project");
+
+        let altered = |change: fn(&mut CheckedFields)| {
+            let mut request = request.clone();
+            change(&mut request.fields);
+            world.app.sign(&request, None)
+        };
+        for approval in [
+            altered(|fields| fields.worker_id = "other".into()),
+            altered(|fields| fields.grant.as_mut().unwrap().project_id = "other".into()),
+            altered(|fields| fields.grant.as_mut().unwrap().project_name = "Other".into()),
+        ] {
+            let refused = world.service.approve(&request.id, approval).await;
+            assert_eq!(code(refused), "signature_invalid");
+        }
+        let approval = world.app.sign(&request, None);
+        world.service.approve(&request.id, approval).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_credential_whose_value_was_not_removed_stays_listed() {
+    let world = World::new().await;
+    let id = world.credential("Example").await;
+    world.keychain.keep_deleted(true);
+    let refused = world.service.delete(&id).await;
+    assert_eq!(code(refused), "keychain_delete_failed");
+    assert_eq!(world.service.list().await.unwrap().len(), 1);
+
+    world.keychain.keep_deleted(false);
+    world.service.delete(&id).await.unwrap();
+    assert!(world.keychain.labels().is_empty());
 }
 
 #[tokio::test]

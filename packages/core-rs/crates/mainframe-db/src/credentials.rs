@@ -1,4 +1,4 @@
-//! `credentials` and `credential_signing_key` (migration 75): what is known
+//! `credentials` and `credential_signing_key` (migration 77): what is known
 //! about each credential. The value stays in the credential store, in the slot
 //! `label` names, and never reaches this database.
 
@@ -230,6 +230,11 @@ pub fn register_signing_key(db: &Connection, public_key: &str) -> Result<bool, D
         params![public_key, now_iso8601()],
     )?;
     Ok(added == 1)
+}
+
+/// Forgets the key, so that the next one registers as the first.
+pub fn remove_signing_key(db: &Connection) -> Result<bool, DbError> {
+    Ok(db.execute("DELETE FROM credential_signing_key", [])? > 0)
 }
 
 pub fn replace_signing_key(db: &Connection, public_key: &str) -> Result<(), DbError> {

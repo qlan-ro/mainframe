@@ -6,12 +6,14 @@ A user adds a named credential. An agent can later make requests with it and nev
 
 The value stays in the system keychain. No API answer, log line, error or database row holds it. The daemon puts it into a request itself, only for the hosts, methods, chats and bots a person approved.
 
-An agent with full shell access runs as the same user on the same computer. It does not see the value, but it may still find a way to use it: it can read and change what that user can, including the daemon's database, and it can call the local API as the app does. The signature guards the API, not the files. Four consequences:
+An agent with full shell access runs as the same user on the same computer. It does not see the value, but it may still find a way to use it: it can read and change what that user can, including the daemon's database, and it can call the local API as the app does. The signature guards the API, not the files. What follows from that:
 
 - A decision that widens access needs a signature from the Mac app. The daemon cannot tell the app and an agent apart in any other way.
 - Metadata is visible to every local caller. `GET /api/credentials` lists names, hosts and purposes, including the voice key's.
-- A local caller can rename or delete a credential, remove a grant, decline a request, or accept the plaintext file. None of these hands out a value. A rename makes requests already waiting for that credential invalid.
-- The first key wins. Whoever registers the first public key decides from then on, so the app registers its key when it first meets a daemon, before it offers credentials.
+- A local caller can delete a credential, remove a grant, decline a request, or, on a computer without a keychain, accept the plaintext file. None of these hands out a value, and a decision signed for the keychain never saves into the file.
+- An agent can use a bot's granted credential without being that bot: it can send the bot a message through the API and ask it to make the request. Grant a bot only what any local agent may cause it to do.
+- A process of the same user can change which keychain is the default one. Values then seem to be missing, new ones go to the other keychain, and a deletion looks for the entry only there. On a Mac the daemon never falls back to a file because of it.
+- The first key wins. Whoever registers the first public key decides from then on, so the app registers its key at its first start. See [signing key](#signing-key) for what it checks.
 
 ## Records
 
@@ -19,7 +21,7 @@ An agent with full shell access runs as the same user on the same computer. It d
 |---|---|
 | `id`, `name` | The name is unique among agent credentials, in any letter case. |
 | `purpose` | `agent`, `automation` or `voice`. It never changes. |
-| `hosts` | Exact HTTPS host names. No scheme, port, path or wildcard. Empty for automations. |
+| `hosts` | Exact HTTPS host names. No scheme, path or wildcard. A name alone means port 443. Another port is written out, as in `api.example.com:8443`, and does not include 443. Empty for automations. |
 | `access` | `read` allows GET and HEAD. `read_write` allows every method. |
 | `storedIn` | `keychain` or `plaintext`. |
 | `createdAt`, `updatedAt`, `lastUsedAt` | ISO 8601. |
@@ -36,12 +38,18 @@ Automation credentials keep `/api/automation-credentials`, without signatures. `
 |---|---|
 | `keychain` | The keychain works. |
 | `locked` | The keychain is there and has to be unlocked. Nothing is saved elsewhere meanwhile. |
-| `unavailable` | This computer has no usable keychain. A save is refused with `plaintext_not_accepted`. |
-| `plaintext` | No usable keychain, and the user accepted the file. New values go to a JSON file with mode 0600. |
+| `unavailable` | No keychain can be used. A save is refused with `plaintext_not_accepted` when `plaintextAllowed` is true, and with `keychain_unavailable` on a Mac. |
+| `plaintext` | No usable keychain, and the user accepted the file. New values go to a JSON file with mode 0600. Never on a Mac. |
 
-`PUT /api/credentials/plaintext` with `{"accepted": true}` records the choice, and is refused with `keychain_present` or while the keychain is locked. Values already in the file keep working without it, and `plaintextEntries` counts them. The daemon moves them into the keychain at the next start with a working one.
+A Mac always has a keychain. One that seems to be missing there was switched off, so the daemon does not take that as a reason to use the file: `plaintextAllowed` is false and nothing new is written to it.
 
-The rule also covers `/api/automation-credentials`. Without a keychain it refuses a new value until the file is accepted. A token GitHub rotated is still written back where the old one was.
+Elsewhere, `PUT /api/credentials/plaintext` with `{"accepted": true}` records the choice. It is refused with `keychain_present` while there is a keychain, locked or not, and with `plaintext_unsupported` on a Mac. The choice ends as soon as the daemon finds a working keychain. If that one disappears again, the user has to accept again. The route needs no signature. A request that stores a value therefore names `storage` among its signed fields, and an approval signed for `keychain` is refused with `request_stale` when the value would go to the file. Values already in the file keep working without it, and `plaintextEntries` counts them. The daemon moves them into the keychain at the next start with a working one.
+
+The rule also covers `/api/automation-credentials`. Without a keychain it refuses a new value until the file is accepted. A token GitHub rotated is written back where the old one was, except on a Mac without its keychain, where the token is not rotated at all. A token deleted or replaced while it was being rotated stays that way.
+
+GitHub hands a token out once. When `POST /api/automation-credentials/github/device/poll` answers with a storage code, the daemon keeps the token in memory for 15 minutes. After the user accepted the file or unlocked the keychain, poll once more with the same `deviceCode` to save it.
+
+A keychain that does not answer within five seconds counts as locked. The prompt stays open, and later calls wait behind it instead of opening more. A deletion succeeds only when the entry is gone afterwards; otherwise it is refused with `keychain_delete_failed` and the credential stays listed.
 
 ## Grants
 
@@ -57,7 +65,7 @@ A new credential has no grants. The daemon works out from its own records which 
 
 ## Requests and approvals
 
-Adding or replacing a value, changing the hosts or the access, creating a grant and replacing the signing key each take two steps.
+Adding, renaming or replacing a value, changing the hosts or the access, creating a grant and replacing the signing key each take two steps.
 
 1. Anyone may ask: `POST /api/credentials/requests` with `{"change": …, "value"?: …}`. The daemon checks the change and answers with a pending request: `id`, `nonce`, `createdAt`, `expiresAt` (epoch milliseconds) and the checked fields.
 2. The Mac app shows those fields and signs them: `POST /api/credentials/requests/{id}/approve` with `{"keyId", "signature", "value"?}`.
@@ -67,12 +75,20 @@ Adding or replacing a value, changing the hosts or the access, creating a grant 
 | Action | Fields |
 |---|---|
 | `create` | `name`, `purpose`, `hosts`, `access` |
+| `rename` | `credentialId`, `name` |
 | `replace_value` | `credentialId` |
 | `change_rules` | `credentialId`, `hosts`, `access` |
 | `grant` | `credentialId`, `grantee: {kind, id}`, `access`, `duration`, `chatId?` |
 | `replace_key` | `publicKey` |
 
-The checked fields are `action`, `credential: {id, name, purpose, hosts, access}`, `value`, `grant: {grantee, granteeName, access, duration, chatId}` and `newPublicKey`. For `change_rules`, `hosts` and `access` are the new ones. `value` says where the secret comes from:
+The checked fields are `workerId`, `action`, `credential: {id, name, previousName, purpose, hosts, access}`, `value`, `storage`, `grant: {grantee, granteeName, projectId, projectName, access, duration, chatId}` and `newPublicKey`. `credential` is what the change leaves behind: the new name, hosts and access. Show all of them, with these in particular:
+
+- `workerId` is the daemon the change is for, the same id `GET /api/credentials/status` answers. Show the name the app knows that worker by.
+- `previousName` is set for `rename` only. Show both names.
+- `storage` is `keychain` or `plaintext` for a change that stores a value, otherwise null. Warn about `plaintext`.
+- `projectId` and `projectName` are the project a grant is for, or the one its bot belongs to. Two projects may each have a bot of the same name.
+
+ `value` says where the secret comes from:
 
 - `none`: the change has no value.
 - `with_approval`: the app's window asks for it and sends it with the approval.
@@ -86,36 +102,57 @@ A value, and a public key, may arrive only from this computer or over HTTPS. Pla
 
 The key is Ed25519. `publicKey` is the raw 32 bytes in standard base64 with padding, not SPKI or PEM. `keyId` is the lowercase hex SHA-256 of those 32 bytes.
 
-`POST /api/credentials/key` with `{"publicKey"}` registers the first one. Sending the same key again succeeds, and another key gets `signing_key_registered`. After that, a new key needs a `replace_key` request signed by the current one. If the private key is lost there is no way back through the API. Without a registered key every request is refused with `signing_key_missing`.
+`POST /api/credentials/key` with `{"publicKey"}` registers the first one. Sending the same key again succeeds, and another key gets `signing_key_registered`. After that, a new key needs a `replace_key` request signed by the current one. Without a registered key every request is refused with `signing_key_missing`.
+
+The app does this at its first start, and again whenever it connects to a local daemon:
+
+1. Read `signingKey` from `GET /api/credentials/status`.
+2. If it is null, register the app's own key and read the answer's `signingKey`.
+3. Compare `signingKey.keyId` with the id of the app's own key. If they differ, stop: show that another key controls this daemon, offer no credential screens and sign nothing.
+
+### Recovery
+
+If the private key is lost, or step 3 finds a key nobody knows, the API offers no way back. The user needs access to the daemon's data directory:
+
+1. Quit Mainframe.
+2. Create an empty file named `reset-credential-signing-key` in the data directory, `~/.mainframe` by default.
+3. Start Mainframe. The daemon removes the file, forgets the key, and the app registers its own.
+
+Credentials and grants stay. If the unknown key may have approved something, review both before using them.
 
 ## Canonical bytes
 
 The signature is Ed25519 over the bytes below, in standard base64 with padding. Build them from the fields on screen.
 
-Write 18 fields in this order. Each is its length in bytes as an unsigned 32-bit big-endian number, followed by its UTF-8 bytes. There is no separator and nothing after the last field. A field that does not apply is empty: length 0, no bytes. Do not normalize or trim any text.
+Write 23 fields in this order. Each is its length in bytes as an unsigned 32-bit big-endian number, followed by its UTF-8 bytes. There is no separator and nothing after the last field. A field that does not apply is empty: length 0, no bytes. Do not normalize or trim any text.
 
 | # | Field | Content |
 |---|---|---|
-| 1 | domain | `mainframe.credential.approval.v1` |
+| 1 | domain | `mainframe.credential.approval.v2` |
 | 2 | request | `id` |
 | 3 | nonce | `nonce`, as the 64 characters received |
 | 4 | expiry | `expiresAt`, in decimal digits |
-| 5 | action | `action` |
-| 6 | credential id | `credential.id` |
-| 7 | name | `credential.name` |
-| 8 | purpose | `credential.purpose` |
-| 9 | hosts | `credential.hosts` in the order received, joined with one line feed (0x0A) |
-| 10 | access | `credential.access` |
-| 11 | value | empty for `none`, `held` for `held`, or `sha256:` and the lowercase hex SHA-256 of the value's UTF-8 bytes for `with_approval` |
-| 12 | grantee kind | `grant.grantee.kind` |
-| 13 | grantee id | `grant.grantee.id` |
-| 14 | grantee name | `grant.granteeName` |
-| 15 | granted access | `grant.access` |
-| 16 | duration | `grant.duration` |
-| 17 | chat | `grant.chatId` |
-| 18 | new key | `newPublicKey` |
+| 5 | worker | `workerId` |
+| 6 | action | `action` |
+| 7 | credential id | `credential.id` |
+| 8 | name | `credential.name` |
+| 9 | previous name | `credential.previousName` |
+| 10 | purpose | `credential.purpose` |
+| 11 | hosts | `credential.hosts` in the order received, joined with one line feed (0x0A) |
+| 12 | access | `credential.access` |
+| 13 | value | empty for `none`, `held` for `held`, or `sha256:` and the lowercase hex SHA-256 of the value's UTF-8 bytes for `with_approval` |
+| 14 | storage | `storage` |
+| 15 | grantee kind | `grant.grantee.kind` |
+| 16 | grantee id | `grant.grantee.id` |
+| 17 | grantee name | `grant.granteeName` |
+| 18 | project id | `grant.projectId` |
+| 19 | project name | `grant.projectName` |
+| 20 | granted access | `grant.access` |
+| 21 | duration | `grant.duration` |
+| 22 | chat | `grant.chatId` |
+| 23 | new key | `newPublicKey` |
 
-The digest in field 11 is never sent. The daemon computes it from the value it received.
+The digest in field 13 is never sent. The daemon computes it from the value it received.
 
 ### Test vector
 
@@ -131,38 +168,43 @@ An approval that creates a credential with the value `example-value`:
   "id": "req-1",
   "nonce": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
   "expiresAt": 1766000600000,
+  "workerId": "worker-1",
   "action": "create",
   "credential": {
     "id": "cred-1",
     "name": "Büro API",
+    "previousName": null,
     "purpose": "agent",
     "hosts": ["api.example.com", "files.example.com"],
     "access": "read_write"
   },
   "value": "with_approval",
+  "storage": "keychain",
   "grant": null,
   "newPublicKey": null
 }
 ```
 
-Field 11 is `sha256:818e58a60e89a101edc08fc72f666d4e10706c74fb208c60b95c25b927aa16bc`. The canonical bytes in hex, 326 of them:
+Field 13 is `sha256:818e58a60e89a101edc08fc72f666d4e10706c74fb208c60b95c25b927aa16bc`. The canonical bytes in hex, 362 of them:
 
 ```text
-000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7631000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d313736363030303630303030300000000663726561746500000006637265642d310000000942c3bc726f20415049000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f7772697465000000477368613235363a3831386535386136306538396131303165646330386663373266363636643465313037303663373466623230386336306239356332356239323761613136626300000000000000000000000000000000000000000000000000000000
+000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7632000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d3137363630303036303030303000000008776f726b65722d310000000663726561746500000006637265642d310000000942c3bc726f2041504900000000000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f7772697465000000477368613235363a38313865353861363065383961313031656463303866633732663636366434653130373036633734666232303863363062393563323562393237616131366263000000086b6579636861696e000000000000000000000000000000000000000000000000000000000000000000000000
 ```
 
 The signature:
 
 ```text
-6ZZyTMKlo1gHcen/o/AzfBfdb9UbuDh7aH9bvxRpjlqeEPR63BFN4pbXhZQVIRVWdPZkx2nuLFotNWYOU8oyCg==
+v5pLm89SJ2m1hSE1Vi/YsOBd4QkUJjJ/MrLBjW7a3VLxJ8LRQeerU3V/CU8tG2KFqY+vSmB5jrt8Uc2TFtBdAg==
 ```
 
-A second vector covers the grant fields. It has the same request id, nonce, expiry and credential, with `"action": "grant"`, `"value": "none"` and this grant:
+A second vector covers the grant fields. It has the same request id, nonce, expiry, worker and credential, with `"action": "grant"`, `"value": "none"`, `"storage": null` and this grant:
 
 ```json
 {
   "grantee": { "kind": "bot", "id": "bot-1" },
   "granteeName": "Finch",
+  "projectId": "project-1",
+  "projectName": "Website",
   "access": "read",
   "duration": "chat",
   "chatId": "chat-1"
@@ -170,21 +212,31 @@ A second vector covers the grant fields. It has the same request id, nonce, expi
 ```
 
 ```text
-000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7631000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d31373636303030363030303030000000056772616e7400000006637265642d310000000942c3bc726f20415049000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f77726974650000000000000003626f7400000005626f742d310000000546696e63680000000472656164000000046368617400000006636861742d3100000000
+000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7632000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d3137363630303036303030303000000008776f726b65722d31000000056772616e7400000006637265642d310000000942c3bc726f2041504900000000000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f7772697465000000000000000000000003626f7400000005626f742d310000000546696e63680000000970726f6a6563742d3100000007576562736974650000000472656164000000046368617400000006636861742d3100000000
 ```
 
 ```text
-sa8fJizhcljqy/vbSLCmfxUnZRrdwGouUcI4E7O6Vj6cxPEeD38kv1jCRi7HYvcnFRMo4RV3iSWAakpPm91nDg==
+yLbh7ovFSYWpsnj7FPcqBlxx837DlFMni3ImSA6bYYB5nxuQqz5A0NgAToW5/I+X1+m0QBjf1KbJqE/ufrFWAQ==
+```
+
+A third vector is a rename: the same request again with `"action": "rename"`, `"previousName": "Old API"`, `"value": "none"`, `"storage": null` and `"grant": null`.
+
+```text
+000000206d61696e6672616d652e63726564656e7469616c2e617070726f76616c2e7632000000057265712d3100000040303031313232333334343535363637373838393961616262636364646565666630303131323233333434353536363737383839396161626263636464656566660000000d3137363630303036303030303000000008776f726b65722d310000000672656e616d6500000006637265642d310000000942c3bc726f20415049000000074f6c6420415049000000056167656e74000000216170692e6578616d706c652e636f6d0a66696c65732e6578616d706c652e636f6d0000000a726561645f77726974650000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+```
+
+```text
+IV26ej4pNs9DwH+m/WqrW6cSi+rTyFeqXKzIe0QUxP3dCBVrCGWZ5I7LOLz++q80nmN48sj9d83HBV0uRQfQAQ==
 ```
 
 ## Using a value inside the daemon
 
-`CredentialService::resolve(Lookup)` in `packages/core-rs/crates/mainframe-server/src/credentials/` is the only way to an agent value. The caller passes the credential's id or name, the chat, its bot, its project, the host and the method. It gets a `SecretValue`, which prints as `[redacted]` and is wiped on drop, or a `Refusal`:
+`CredentialService::resolve(Lookup)` in `packages/core-rs/crates/mainframe-server/src/credentials/` is the only way to an agent value. The caller passes the credential's id or name, the chat, its bot, its project, the full URL and the method. It gets a `SecretValue`, which prints as `[redacted]` and is wiped on drop, or a `Refusal`:
 
 | Refusal | Meaning |
 |---|---|
 | `Missing` | There is no agent credential of that name, or its value is gone. |
-| `WrongHost` | The host is not on the list. |
+| `WrongHost` | The URL is not HTTPS, or its host and port are not on the list. |
 | `ReadOnly` | The credential or the grant does not cover the method. |
 | `NoGrant` | This caller cannot be granted anything: an unknown chat, a chat that is not the claimed bot's or project's, or no registered key. |
 | `NeedsApproval` | A person has to approve a grant. Ask for one with `ask`. |
@@ -195,37 +247,125 @@ Rules for callers:
 
 - Take the bot and the project from the running session, never from the agent's arguments.
 - Resolve right before each request. Do not store the value.
-- Send it over HTTPS to that host only. Do not follow a redirect to another host with it, and resolve again for each hop.
+- Pass the exact URL the request goes to, and send the value only there. Do not follow a redirect with it. Resolve again for each hop.
 - A `once` grant is used up when the value is handed out, even if the request then fails.
 - Remove the value from response bodies and errors before an agent sees them.
 
-`voice_key(host)` returns the voice key under the same host rule. `list_for_agents()` lists only what agents may know about.
+`voice_key(url)` returns the voice key under the same address rule. `list_for_agents()` lists only what agents may know about.
 
 ## Routes
 
-All answers use the usual envelope. A refusal adds a stable `code`.
+These are the exact shapes for the Mac app and the credentials page. The TypeScript types are in `packages/types/src/credential.ts`, the calls in `packages/client-core/src/api/credentials.ts`.
 
-| Route | Does |
-|---|---|
-| `GET /api/credentials` | Lists credentials. |
-| `GET /api/credentials/status` | Storage state, plaintext entries and the signing key's id. |
-| `PUT /api/credentials/plaintext` | Accepts or withdraws the plaintext file. |
-| `POST /api/credentials/key` | Registers the first key. |
-| `GET`, `POST /api/credentials/requests` | Lists waiting requests, or asks for a change. |
-| `GET`, `DELETE /api/credentials/requests/{id}` | Reads or declines one. |
-| `POST /api/credentials/requests/{id}/approve` | Applies a signed approval. Answers `{credential, grant}`. |
-| `PATCH`, `DELETE /api/credentials/{id}` | Renames or deletes. |
-| `GET /api/credentials/{id}/grants` | Lists grants. |
-| `DELETE /api/credentials/{id}/grants/{grant}` | Removes one. |
+An answer is `{"success": true, "data": …}`, without `data` where the table says none. A refusal is `{"success": false, "code": "…", "error": "…"}`. Branch on `code`; the text may change.
+
+Every request on `/api/credentials` follows three rules:
+
+- An `Origin` header, if there is one, has to be the app's: `tauri://localhost`, `http(s)://tauri.localhost`, or `http(s)://localhost` and `http(s)://127.0.0.1` with any port. A native client sends none. Otherwise: `origin_not_allowed`.
+- From this computer, address the daemon as `localhost`, `127.0.0.1` or `[::1]`. Otherwise: `host_not_allowed`. A request with a device token may use another name.
+- `POST` and `PUT` need `Content-Type: application/json`. Otherwise: `json_required`.
+
+| Route | Body | `data` |
+|---|---|---|
+| `GET /api/credentials` | | `Credential[]` |
+| `GET /api/credentials/status` | | `CredentialStatus` |
+| `PUT /api/credentials/plaintext` | `{accepted: boolean}` | `CredentialStatus` |
+| `POST /api/credentials/key` | `{publicKey: string}` | `CredentialStatus` |
+| `GET /api/credentials/requests` | | `CredentialRequest[]`, the waiting ones |
+| `POST /api/credentials/requests` | `{change: CredentialChange, value?: string}` | `CredentialRequest` |
+| `GET /api/credentials/requests/{id}` | | `CredentialRequest` |
+| `DELETE /api/credentials/requests/{id}` | | none; declines |
+| `POST /api/credentials/requests/{id}/approve` | `{keyId: string, signature: string, value?: string}` | `{credential: Credential \| null, grant: CredentialGrant \| null}` |
+| `DELETE /api/credentials/{id}` | | none |
+| `GET /api/credentials/{id}/grants` | | `CredentialGrant[]` |
+| `DELETE /api/credentials/{id}/grants/{grant}` | | none |
+
+There is no route that renames without a signature. Use a `rename` request.
+
+```ts
+type Purpose = 'agent' | 'automation' | 'voice';
+type Access = 'read' | 'read_write';
+type Duration = 'once' | 'chat' | 'always';
+type Grantee = { kind: 'project' | 'bot'; id: string };
+
+interface Credential {
+  id: string;
+  name: string;
+  purpose: Purpose;
+  hosts: string[];
+  access: Access;
+  storedIn: 'keychain' | 'plaintext';
+  createdAt: string; // ISO 8601, like the other two
+  updatedAt: string;
+  lastUsedAt: string | null;
+}
+
+interface CredentialStatus {
+  workerId: string;
+  storage: 'keychain' | 'locked' | 'unavailable' | 'plaintext';
+  plaintextAllowed: boolean;
+  plaintextEntries: number;
+  signingKey: { keyId: string; registeredAt: string } | null;
+}
+
+type CredentialChange =
+  | { action: 'create'; name: string; purpose: 'agent' | 'voice'; hosts: string[]; access: Access }
+  | { action: 'rename'; credentialId: string; name: string }
+  | { action: 'replace_value'; credentialId: string }
+  | { action: 'change_rules'; credentialId: string; hosts: string[]; access: Access }
+  | { action: 'grant'; credentialId: string; grantee: Grantee; access: Access; duration: Duration; chatId?: string }
+  | { action: 'replace_key'; publicKey: string };
+
+interface CredentialRequest {
+  id: string;
+  nonce: string;
+  createdAt: number; // epoch milliseconds, not signed
+  expiresAt: number; // epoch milliseconds
+  workerId: string;
+  action: CredentialChange['action'];
+  credential: {
+    id: string;
+    name: string;
+    previousName: string | null; // rename only
+    purpose: Purpose;
+    hosts: string[];
+    access: Access;
+  } | null; // null for replace_key
+  value: 'none' | 'held' | 'with_approval';
+  storage: 'keychain' | 'plaintext' | null; // set for create and replace_value
+  grant: {
+    grantee: Grantee;
+    granteeName: string;
+    projectId: string;
+    projectName: string;
+    access: Access;
+    duration: Duration;
+    chatId: string | null;
+  } | null; // set for grant
+  newPublicKey: string | null; // set for replace_key
+}
+
+interface CredentialGrant {
+  id: string;
+  credentialId: string;
+  grantee: Grantee;
+  access: Access;
+  duration: Duration;
+  chatId: string | null;
+  createdAt: string;
+}
+```
 
 | Code | Status |
 |---|---|
 | `invalid_body`, `invalid_name`, `invalid_hosts`, `invalid_value`, `invalid_grant`, `invalid_key`, `value_missing`, `value_unexpected` | 400 |
-| `insecure_transport`, `signature_missing`, `signature_invalid`, `signing_key_unknown` | 403 |
+| `origin_not_allowed`, `host_not_allowed`, `insecure_transport`, `signature_missing`, `signature_invalid`, `signing_key_unknown` | 403 |
 | `credential_not_found`, `grant_not_found`, `request_not_found` | 404 |
-| `signing_key_missing`, `signing_key_registered`, `plaintext_not_accepted`, `keychain_present`, `name_taken`, `voice_key_exists`, `automation_managed`, `request_used`, `request_stale` | 409 |
+| `signing_key_missing`, `signing_key_registered`, `plaintext_not_accepted`, `plaintext_unsupported`, `keychain_present`, `name_taken`, `voice_key_exists`, `automation_managed`, `request_used`, `request_stale` | 409 |
 | `request_expired` | 410 |
+| `json_required` | 415 |
 | `too_many_requests` | 429 |
-| `keychain_locked`, `keychain_unavailable`, `credentials_unavailable` | 503 |
+| `storage_failed` | 500 |
+| `keychain_locked`, `keychain_unavailable`, `keychain_delete_failed`, `credentials_unavailable` | 503 |
 
-A failure inside the store is a 500 without a code. Its detail goes to the log.
+`plaintext_not_accepted`, `keychain_locked`, `keychain_unavailable`, `keychain_delete_failed` and `storage_failed` also come from `/api/automation-credentials/{label}`, the GitHub sign-in poll and the routes that read or register a webhook. On `plaintext_not_accepted`, offer to accept the file and repeat the call. The detail behind `storage_failed` goes to the log.

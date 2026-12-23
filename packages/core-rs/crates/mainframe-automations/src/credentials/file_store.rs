@@ -70,6 +70,25 @@ impl CredentialStore for FileCredentialStore {
         })
     }
 
+    fn renew<'a>(
+        &'a self,
+        label: &'a str,
+        previous: &'a Credentials,
+        creds: Credentials,
+    ) -> BoxFuture<'a, Result<bool, CredentialError>> {
+        Box::pin(async move {
+            let mut cache = self.cache.write().await;
+            if cache.get(label) != Some(previous) {
+                return Ok(false);
+            }
+            let mut next = cache.clone();
+            next.insert(label.to_string(), creds);
+            self.persist(&next).await?;
+            *cache = next;
+            Ok(true)
+        })
+    }
+
     fn delete<'a>(&'a self, label: &'a str) -> BoxFuture<'a, Result<(), CredentialError>> {
         Box::pin(async move {
             let mut cache = self.cache.write().await;

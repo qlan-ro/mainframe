@@ -40,16 +40,36 @@ pub(super) fn hosts(raw: &[String]) -> Result<Vec<String>, CredentialFailure> {
 }
 
 /// One exact host as a URL parser reads it, so `API.Example.com.` and
-/// `api.example.com` are the same. A parser drops whitespace and splits off
-/// a port or path, so those are refused before it runs.
-pub(super) fn host(raw: &str) -> Option<String> {
-    let raw = raw.trim().trim_end_matches('.');
+/// `api.example.com` are the same. Another port than 443 stays part of it. A
+/// parser drops whitespace and splits off a path, so those are refused before
+/// it runs.
+fn host(raw: &str) -> Option<String> {
+    let raw = raw.trim();
+    let (name, port) = raw.split_once(':').unwrap_or((raw, "443"));
     let refused = |c: char| c.is_whitespace() || c.is_control() || "/\\:@?#%*".contains(c);
-    if raw.is_empty() || raw.chars().any(refused) {
+    if name.is_empty()
+        || name.chars().any(refused)
+        || port.is_empty()
+        || !port.bytes().all(|digit| digit.is_ascii_digit())
+    {
         return None;
     }
-    let url = Url::parse(&format!("https://{raw}/")).ok()?;
-    url.host_str().map(str::to_string)
+    address(&Url::parse(&format!("https://{name}:{port}/")).ok()?)
+}
+
+/// Where a request to `url` goes, in the spelling of [`hosts`]. Only HTTPS
+/// goes anywhere a credential may.
+pub(super) fn address(url: &Url) -> Option<String> {
+    if url.scheme() != "https" {
+        return None;
+    }
+    let host = url.host_str()?.trim_end_matches('.');
+    match url.port() {
+        _ if host.is_empty() => None,
+        Some(0) => None,
+        Some(port) => Some(format!("{host}:{port}")),
+        None => Some(host.to_string()),
+    }
 }
 
 #[cfg(test)]
@@ -57,14 +77,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_host_has_one_spelling_and_nothing_but_a_host() {
+    fn a_host_has_one_spelling_and_nothing_but_a_port() {
         for (raw, expected) in [
             ("api.example.com", Some("api.example.com")),
             (" API.Example.com. ", Some("api.example.com")),
             ("bücher.example", Some("xn--bcher-kva.example")),
             ("192.168.1.4", Some("192.168.1.4")),
             ("https://api.example.com", None),
-            ("api.example.com:8443", None),
+            ("api.example.com:443", Some("api.example.com")),
+            ("API.example.com:08443", Some("api.example.com:8443")),
+            ("api.example.com:", None),
+            ("api.example.com:0", None),
+            ("api.example.com:+8443", None),
+            ("api.example.com:80:443", None),
             ("api.example.com/v1", None),
             ("user@api.example.com", None),
             ("*.example.com", None),
@@ -73,6 +98,23 @@ mod tests {
             (".", None),
         ] {
             assert_eq!(host(raw).as_deref(), expected, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn an_address_is_https_and_names_every_port_but_443() {
+        for (url, expected) in [
+            ("https://API.example.com/v1?q=1", Some("api.example.com")),
+            ("https://api.example.com.:443/", Some("api.example.com")),
+            (
+                "https://api.example.com:8443/",
+                Some("api.example.com:8443"),
+            ),
+            ("http://api.example.com/", None),
+            ("http://api.example.com:443/", None),
+        ] {
+            let url = Url::parse(url).unwrap();
+            assert_eq!(address(&url).as_deref(), expected, "{url}");
         }
     }
 

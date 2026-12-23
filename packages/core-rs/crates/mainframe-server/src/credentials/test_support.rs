@@ -8,7 +8,7 @@ use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use mainframe_automations::credentials::fake_keychain::FakeKeychain;
-use mainframe_automations::credentials::{KeychainState, SecretValue, build_with_backend};
+use mainframe_automations::credentials::{KeychainState, SecretValue, build_for_os};
 use mainframe_db::{BotCreate, DatabaseManager};
 use mainframe_types::chat::NewChat;
 use mainframe_types::credential::{CredentialAccess, CredentialPurpose, Grantee, GranteeKind};
@@ -59,6 +59,7 @@ pub(crate) struct World {
     /// An ordinary chat of the project.
     pub(crate) chat: String,
     pub(crate) dir: TempDir,
+    os: &'static str,
 }
 
 impl World {
@@ -71,6 +72,10 @@ impl World {
     }
 
     pub(crate) async fn unregistered(state: KeychainState) -> Self {
+        Self::on("linux", state).await
+    }
+
+    pub(crate) async fn on(os: &'static str, state: KeychainState) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("mainframe.db");
         let db = Db::spawn(move || DatabaseManager::open(&path)).unwrap();
@@ -78,7 +83,7 @@ impl World {
         let keychain = FakeKeychain::default();
         keychain.set_state(state);
         Self {
-            service: start(&db, dir.path(), &keychain).await,
+            service: start(&db, dir.path(), &keychain, os).await,
             keychain,
             db,
             app: Signer::new([7; 32]),
@@ -87,12 +92,13 @@ impl World {
             finch,
             chat,
             dir,
+            os,
         }
     }
 
     /// The service a restarted daemon has.
     pub(crate) async fn restarted(&self) -> Arc<CredentialService> {
-        start(&self.db, self.dir.path(), &self.keychain).await
+        start(&self.db, self.dir.path(), &self.keychain, self.os).await
     }
 
     /// Asks and signs in one step, as the app does with an entered value.
@@ -106,6 +112,26 @@ impl World {
         self.service.approve(&request.id, approval).await
     }
 
+    pub(crate) async fn rename(&self, id: &str, name: &str) -> Result<Applied, CredentialFailure> {
+        let change = Change::Rename {
+            credential_id: id.into(),
+            name: name.into(),
+        };
+        self.approved(change, None).await
+    }
+
+    /// Runs `during` on the database while the next value is being read.
+    pub(crate) fn during_next_read(&self, during: impl FnOnce(&DatabaseManager) + Send + 'static) {
+        let db = self.db.clone();
+        self.keychain.before_next_get(move || {
+            let changed = db.call_blocking(move |db| {
+                during(db);
+                Ok(())
+            });
+            changed.unwrap();
+        });
+    }
+
     /// An approved agent credential for [`HOST`], holding [`SECRET`].
     pub(crate) async fn credential(&self, name: &str) -> String {
         let change = create(name, CredentialPurpose::Agent);
@@ -114,9 +140,9 @@ impl World {
     }
 }
 
-async fn start(db: &Db, dir: &Path, keychain: &FakeKeychain) -> Arc<CredentialService> {
-    let store = build_with_backend(dir, Arc::new(keychain.clone())).await;
-    CredentialService::start(db.clone(), store).await
+async fn start(db: &Db, dir: &Path, keychain: &FakeKeychain, os: &str) -> Arc<CredentialService> {
+    let store = build_for_os(dir, Arc::new(keychain.clone()), os).await;
+    CredentialService::start(db.clone(), store, dir).await
 }
 
 type Seeded = (String, (String, String), (String, String), String);

@@ -34,6 +34,8 @@ use tower_http::limit::RequestBodyLimitLayer;
 
 use crate::ctx::AppCtx;
 
+pub(crate) use auth::is_local_host;
+
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/mcp/external", any(handle))

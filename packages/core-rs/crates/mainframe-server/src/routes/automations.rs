@@ -21,6 +21,7 @@ use serde_json::json;
 
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok, ok_empty};
+use crate::routes::automation_admin::storage_failed;
 use crate::routes::body::parse_body;
 
 const OUTPUT_PREVIEW_MAX_BYTES: usize = 32 * 1024;
@@ -62,7 +63,12 @@ pub(crate) fn engine_error(err: EngineError) -> Response {
             fail(StatusCode::NOT_FOUND, format!("{what} not found"))
         }
         EngineError::Store(err) => fail(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
-        EngineError::Credential(err) => fail(StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+        EngineError::Credential(err) => storage_failed(
+            "use",
+            "webhook secret",
+            &err,
+            "failed to reach the credential store",
+        ),
     }
 }
 

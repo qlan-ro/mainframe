@@ -3,7 +3,7 @@ use axum::response::{IntoResponse, Response};
 use mainframe_automations::credentials::CredentialError;
 use mainframe_db::DbError;
 
-use crate::respond::{fail_code, fail_internal};
+use crate::respond::{fail_code, fail_internal_code};
 
 /// Why a credential request was refused. Clients branch on [`Self::code`].
 #[derive(Debug, thiserror::Error)]
@@ -14,7 +14,9 @@ pub enum CredentialFailure {
     InvalidBody,
     #[error("Use a name of 1 to 80 characters.")]
     InvalidName,
-    #[error("Name 1 to 20 hosts, each a host name without a scheme, port or path.")]
+    #[error(
+        "Name 1 to 20 hosts, each a host name with an optional port, without a scheme or path."
+    )]
     InvalidHosts,
     #[error("Enter a value of up to 16 KB.")]
     InvalidValue,
@@ -38,6 +40,12 @@ pub enum CredentialFailure {
     AutomationManaged,
     #[error("Send a credential value only over HTTPS or from this computer.")]
     InsecureTransport,
+    #[error("This page may not use credentials.")]
+    OriginNotAllowed,
+    #[error("Address this computer as localhost or 127.0.0.1.")]
+    HostNotAllowed,
+    #[error("Send the body as application/json.")]
+    JsonRequired,
     #[error("Register the Mac app with this computer before changing credentials.")]
     KeyMissing,
     #[error("This computer already has a registered key.")]
@@ -60,6 +68,8 @@ pub enum CredentialFailure {
     TooManyRequests,
     #[error("This computer has a system keychain, so credentials stay in it.")]
     KeychainPresent,
+    #[error("A Mac keeps credentials in its keychain only.")]
+    PlaintextUnsupported,
     #[error(transparent)]
     Storage(#[from] CredentialError),
     #[error(transparent)]
@@ -90,6 +100,9 @@ impl CredentialFailure {
             Self::GrantNotFound => (StatusCode::NOT_FOUND, "grant_not_found"),
             Self::AutomationManaged => (StatusCode::CONFLICT, "automation_managed"),
             Self::InsecureTransport => (DENIED, "insecure_transport"),
+            Self::OriginNotAllowed => (DENIED, "origin_not_allowed"),
+            Self::HostNotAllowed => (DENIED, "host_not_allowed"),
+            Self::JsonRequired => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "json_required"),
             Self::KeyMissing => (StatusCode::CONFLICT, "signing_key_missing"),
             Self::KeyRegistered => (StatusCode::CONFLICT, "signing_key_registered"),
             Self::KeyUnknown => (DENIED, "signing_key_unknown"),
@@ -101,6 +114,7 @@ impl CredentialFailure {
             Self::RequestStale => (StatusCode::CONFLICT, "request_stale"),
             Self::TooManyRequests => (StatusCode::TOO_MANY_REQUESTS, "too_many_requests"),
             Self::KeychainPresent => (StatusCode::CONFLICT, "keychain_present"),
+            Self::PlaintextUnsupported => (StatusCode::CONFLICT, "plaintext_unsupported"),
             Self::Storage(err) => (storage_status(err), err.code()),
             Self::Database(_) => (StatusCode::INTERNAL_SERVER_ERROR, "storage_failed"),
         }
@@ -110,7 +124,10 @@ impl CredentialFailure {
 /// Only the states a person can act on get a status of their own.
 pub(crate) fn storage_status(err: &CredentialError) -> StatusCode {
     match err {
-        CredentialError::Locked | CredentialError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
+        CredentialError::Locked
+        | CredentialError::Unanswered
+        | CredentialError::Unavailable
+        | CredentialError::NotDeleted => StatusCode::SERVICE_UNAVAILABLE,
         CredentialError::PlaintextNotAccepted => StatusCode::CONFLICT,
         _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
@@ -120,7 +137,12 @@ impl IntoResponse for CredentialFailure {
     fn into_response(self) -> Response {
         let (status, code) = self.answer();
         if status == StatusCode::INTERNAL_SERVER_ERROR {
-            return fail_internal("credential request", &self, "The credential store failed.");
+            return fail_internal_code(
+                "credential request",
+                &self,
+                code,
+                "The credential store failed.",
+            );
         }
         fail_code(status, code, &self)
     }
