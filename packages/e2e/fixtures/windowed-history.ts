@@ -4,8 +4,12 @@ import path from 'node:path';
 
 export const WINDOWED_RECORDING_KEY = 'windowed-history';
 export const WINDOWED_TURNS = 250;
-// Eight turns fit the 80-item budget; each has one user and one assistant container.
-export const WINDOWED_PAGE_CONTAINERS = 16;
+// Of the ten turns the app asks for, seven fit the 1 MB opening window; older pages come whole.
+const OPENING_CONTAINERS = 14;
+export const OLDER_PAGE_CONTAINERS = 20;
+
+/** How many messages are loaded once `olderPages` have been added to the opening window. */
+export const windowedCount = (olderPages = 0) => OPENING_CONTAINERS + olderPages * OLDER_PAGE_CONTAINERS;
 
 export function writeWindowedHistoryRecording(
   directory = mkdtempSync(path.join(tmpdir(), 'mf-windowed-recording-')),
