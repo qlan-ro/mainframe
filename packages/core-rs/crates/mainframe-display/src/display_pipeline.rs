@@ -51,8 +51,8 @@ pub fn prepare_messages_with_decoders(
     let mut result: Vec<DisplayMessage> = Vec::new();
     let mut seen_ids: HashSet<String> = HashSet::new();
 
-    for g_msg in &grouped {
-        let Some(display) = convert_grouped_to_display(g_msg, categories, decoders) else {
+    for g_msg in grouped {
+        let Some(display) = convert_grouped_to_display(&g_msg, categories, decoders) else {
             continue;
         };
         if seen_ids.insert(display.id.clone()) {

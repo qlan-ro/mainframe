@@ -122,7 +122,7 @@ impl OrchestrationPort for DaemonOrchestrationPort {
     }
 
     fn messages<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, Vec<ChatMessage>> {
-        Box::pin(async move { self.chats.get_messages(chat_id).await })
+        Box::pin(async move { Arc::unwrap_or_clone(self.chats.get_messages(chat_id).await) })
     }
 
     fn adapters(&self) -> BoxFuture<'_, Vec<AdapterView>> {

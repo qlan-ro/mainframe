@@ -6,6 +6,8 @@ use std::time::SystemTime;
 use mainframe_types::chat::ChatMessage;
 use serde::{Deserialize, Serialize};
 
+use crate::message_cache::SharedHistory;
+
 /// How many chats' snapshots the cache directory keeps. Bounds disk use for
 /// installs with a long chat history; newest-by-mtime wins a prune.
 const DEFAULT_MAX_SNAPSHOTS: usize = 200;
@@ -23,7 +25,8 @@ struct Snapshot {
     fingerprint: HistoryFingerprint,
     adapter_state: serde_json::Value,
     dependencies: Vec<mainframe_adapter_api::HistoryDependency>,
-    messages: Vec<ChatMessage>,
+    #[serde(with = "shared_messages")]
+    messages: SharedHistory,
     /// Older snapshots lack it; the scan then reads the transcript as before.
     #[serde(default)]
     history_files: Option<mainframe_adapter_api::CollectedHistoryFiles>,
@@ -104,7 +107,7 @@ impl HistorySnapshotCache {
     ) -> Option<Vec<ChatMessage>> {
         self.read_candidate(chat_id, expected)
             .await
-            .map(|snapshot| snapshot.messages)
+            .map(|snapshot| Arc::unwrap_or_clone(snapshot.messages))
     }
 
     async fn read_candidate(
@@ -156,16 +159,12 @@ impl HistorySnapshotCache {
         drop(handle);
     }
 
-    /// Writes `snapshot` and hands its messages back, so a caller that wants
-    /// them afterwards never needs a second copy kept alive during the write.
-    async fn write_logged(&self, chat_id: &str, snapshot: Snapshot) -> Option<Vec<ChatMessage>> {
-        match self.write_snapshot(chat_id, snapshot).await {
-            Ok(messages) => Some(messages),
-            Err(err) => {
-                tracing::warn!(error = %err, chat_id, "write failed");
-                None
-            }
+    async fn write_logged(&self, chat_id: &str, snapshot: Snapshot) -> bool {
+        let written = self.write_snapshot(chat_id, snapshot).await;
+        if let Err(err) = &written {
+            tracing::warn!(error = %err, chat_id, "write failed");
         }
+        written.is_ok()
     }
 
     #[cfg(test)]
@@ -187,38 +186,30 @@ impl HistorySnapshotCache {
             chat_id,
             Snapshot {
                 fingerprint,
-                messages,
+                messages: Arc::new(messages),
                 dependencies: Vec::new(),
                 adapter_state: serde_json::Value::Null,
                 history_files: None,
             },
         )
         .await
-        .map(drop)
     }
 
-    /// Streams the snapshot straight into its file (the messages are
-    /// borrowed by the serializer; neither a second copy of them nor the
-    /// serialized text is ever held whole) and returns the messages once the
-    /// file is written.
+    /// Streams into the file, so the serialized text is never held whole.
     async fn write_snapshot(
         &self,
         chat_id: &str,
         snapshot: Snapshot,
-    ) -> Result<Vec<ChatMessage>, SnapshotWriteError> {
+    ) -> Result<(), SnapshotWriteError> {
         tokio::fs::create_dir_all(&self.dir).await?;
-        let snapshot = Arc::new(snapshot);
-        let streamed = Arc::clone(&snapshot);
         mainframe_runtime::fs::write_atomic_streaming(
             &self.snapshot_path(chat_id),
             false,
-            move |writer| serde_json::to_writer(writer, &*streamed).map_err(std::io::Error::from),
+            move |writer| serde_json::to_writer(writer, &snapshot).map_err(std::io::Error::from),
         )
         .await?;
         self.prune().await;
-        let snapshot = Arc::into_inner(snapshot)
-            .ok_or_else(|| std::io::Error::other("snapshot still shared after its write"))?;
-        Ok(snapshot.messages)
+        Ok(())
     }
 
     /// Keeps only the newest `max_snapshots` `*.json` files by mtime. Runs
@@ -272,6 +263,21 @@ enum SnapshotWriteError {
 
 #[path = "history_cache_load.rs"]
 mod load;
+
+mod shared_messages {
+    use super::{Arc, ChatMessage, SharedHistory};
+    use serde::{Deserialize as _, Deserializer, Serialize as _, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(m: &SharedHistory, out: S) -> Result<S::Ok, S::Error> {
+        m.as_slice().serialize(out)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        input: D,
+    ) -> Result<SharedHistory, D::Error> {
+        Vec::<ChatMessage>::deserialize(input).map(Arc::new)
+    }
+}
 
 #[path = "history_cache_peek.rs"]
 mod peek;
