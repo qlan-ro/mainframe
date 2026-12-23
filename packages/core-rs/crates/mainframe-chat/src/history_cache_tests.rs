@@ -112,25 +112,42 @@ async fn the_peek_finds_a_fingerprint_before_the_messages_and_inside_the_read_li
 }
 
 #[tokio::test]
-async fn pruning_keeps_only_the_newest_snapshots_by_mtime() {
+async fn pruning_keeps_only_the_newest_snapshots_within_the_count_and_the_size() {
+    // Every snapshot below takes the same number of bytes.
     let dir = tempfile::tempdir().unwrap();
-    let cache = HistorySnapshotCache::with_max_snapshots(dir.path().to_path_buf(), 2);
     let fp = fingerprint(&dir).await;
+    let probe = HistorySnapshotCache::new(dir.path().join("probe"));
+    probe
+        .write("newest", fp.clone(), vec![msg("newest")])
+        .await
+        .unwrap();
+    let size = std::fs::metadata(probe.snapshot_path("newest"))
+        .unwrap()
+        .len();
 
-    for (index, id) in ["oldest", "middle", "newest"].into_iter().enumerate() {
-        cache.write(id, fp.clone(), vec![msg(id)]).await.unwrap();
-        std::fs::File::open(dir.path().join(format!("{id}.json")))
-            .unwrap()
-            .set_times(
-                std::fs::FileTimes::new()
-                    .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(100 + index as u64)),
-            )
-            .unwrap();
+    for (case, max_snapshots, max_bytes, kept) in [
+        ("count", 2, u64::MAX, &["middle", "newest"][..]),
+        ("size", 3, 2 * size, &["middle", "newest"][..]),
+        ("newest over the size", 3, 1, &["newest"][..]),
+    ] {
+        let cache =
+            HistorySnapshotCache::with_limits(dir.path().join(case), max_snapshots, max_bytes);
+        for (index, id) in ["oldest", "middle", "newest"].into_iter().enumerate() {
+            cache.write(id, fp.clone(), vec![msg(id)]).await.unwrap();
+            std::fs::File::open(cache.snapshot_path(id))
+                .unwrap()
+                .set_times(
+                    std::fs::FileTimes::new().set_modified(
+                        std::time::UNIX_EPOCH + Duration::from_secs(100 + index as u64),
+                    ),
+                )
+                .unwrap();
+        }
+        for id in ["oldest", "middle", "newest"] {
+            let expected = kept.contains(&id).then(|| vec![msg(id)]);
+            assert_eq!(cache.read(id, &fp).await, expected, "{case}: {id}");
+        }
     }
-
-    assert!(cache.read("oldest", &fp).await.is_none());
-    assert_eq!(cache.read("middle", &fp).await, Some(vec![msg("middle")]));
-    assert_eq!(cache.read("newest", &fp).await, Some(vec![msg("newest")]));
 }
 
 #[tokio::test]

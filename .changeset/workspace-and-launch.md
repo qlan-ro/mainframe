@@ -13,3 +13,5 @@ Mainframe is faster with many sessions, because a change in one no longer reload
 Mainframe's checks for changed files no longer lock the repository, so an agent's Git commands don't fail because of them in very large projects.
 
 In the editor, clicking a result in Find all references goes to its line, also when the file is already open. Back and Forward stay within the current project or worktree instead of opening files from another one.
+
+Saved copies of chat history are limited to about 1 GB in total, so very long chats no longer fill the disk.
