@@ -9,6 +9,7 @@ import {
   voiceEngine,
   type VoiceSubject,
 } from '../../lib/voice/voice-session';
+import { showToast } from '../../store/toast';
 import { useKeyboardUp } from '../../hooks/useKeyboardUp';
 import { voiceView, type VoiceFix, type VoiceView } from '../../lib/voice/voice-view';
 import { Btn } from '../ui/btn';
@@ -94,7 +95,11 @@ function VoiceRemedies({ view: { fix, retry, tone } }: { view: VoiceView }) {
   return (
     <View className="flex-row flex-wrap gap-2">
       {fix && (
-        <Btn small testID={`voice-fix-${fix}`} onPress={() => void FIXES[fix].open().catch(() => undefined)}>
+        <Btn
+          small
+          testID={`voice-fix-${fix}`}
+          onPress={() => void FIXES[fix].open().catch(() => showToast('Could not open link'))}
+        >
           {FIXES[fix].label}
         </Btn>
       )}

@@ -68,8 +68,8 @@ export function KitContent() {
 
         <SectionHeader label="Toggle" />
         <View testID="gallery-kit-toggle" className="mx-4 flex-row items-center gap-4">
-          <Toggle testID="gallery-kit-toggle-on" value={true} />
-          <Toggle testID="gallery-kit-toggle-off" value={false} />
+          <Toggle label="On" testID="gallery-kit-toggle-on" value={true} />
+          <Toggle label="Off" testID="gallery-kit-toggle-off" value={false} />
         </View>
 
         <SectionHeader label="Buttons" />

@@ -34,6 +34,10 @@ export function EffortSegmented({
             <Pressable
               key={e}
               testID={`${testID}-${e}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${EFFORT_LABELS[e]} effort`}
+              accessibilityState={{ selected: active, disabled: locked }}
+              hitSlop={{ top: 7, bottom: 7 }}
               disabled={locked}
               onPress={() => onSelect(e)}
               style={{
@@ -51,14 +55,18 @@ export function EffortSegmented({
           );
         })}
       </View>
-      {locked ? (
-        <View className="flex-row items-center" style={{ gap: 5, paddingTop: 8 }}>
-          <Lock size={12} color={t.text3} />
-          <Text className="text-mv-text-3" style={{ fontSize: 12.5 }}>
-            Ultracode pins effort to Extra-high.
-          </Text>
-        </View>
-      ) : null}
+      {locked ? <LockNote color={t.text3} /> : null}
+    </View>
+  );
+}
+
+function LockNote({ color }: { color: string }) {
+  return (
+    <View className="flex-row items-center" style={{ gap: 5, paddingTop: 8 }}>
+      <Lock size={12} color={color} />
+      <Text className="text-mv-text-3" style={{ fontSize: 12.5 }}>
+        Ultracode pins effort to Extra-high.
+      </Text>
     </View>
   );
 }

@@ -23,6 +23,7 @@ const refreshProviderQuota = vi.fn();
 vi.mock('../../../lib/api', () => ({ refreshProviderQuota: (...a: unknown[]) => refreshProviderQuota(...a) }));
 
 import { UsageGroup } from '../UsageGroup';
+import { useToastStore } from '../../../store/toast';
 import { applyProviderQuota, resetQuota } from '../../../store/quota';
 
 const NOW = 1_800_000_000_000;
@@ -66,6 +67,14 @@ describe('UsageGroup', () => {
     const { getByTestId } = render(<UsageGroup />);
     expect(getByTestId('settings-usage-unknown-claude').textContent).toContain('Quota unknown');
     expect(getByTestId('settings-usage-unknown-codex').textContent).toContain('Quota unknown');
+  });
+
+  it('says when no provider answered a refresh', async () => {
+    applyProviderQuota('claude', { status: 'ok', observedAt: NOW, modelWindows: [] });
+    refreshProviderQuota.mockRejectedValue(new Error('offline'));
+    const { getByTestId } = render(<UsageGroup />);
+    fireEvent.click(getByTestId('settings-usage-refresh'));
+    await waitFor(() => expect(useToastStore.getState().message).toBe('Couldn’t refresh usage'));
   });
 
   it('refresh pulls every provider and shows the new numbers', async () => {

@@ -1,13 +1,13 @@
 import { sortProjectsByRecentActivity } from '@qlan-ro/mainframe-client-core/sessions/view-model/project-activity';
 import { sessionsBenchEnabled, sessionsProbe } from '../../../gallery/sessions-probe';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
-import { router } from 'expo-router';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { useChatsStore } from '../../../store/chats';
 import { useSessionScope, EMPTY_PROJECT_SCOPE } from '../../../store/session-scope';
 import { useProjectsStore } from '../../../store/projects';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../store/draft-session';
-import { refreshChatWindow } from '../../../lib/chat-window';
-import { getProjects } from '../../../lib/api';
+import { openScreen } from '../../../lib/open-screen';
+import { useSessionRefresh, useWholeList } from '../../../components/sessions/useSessionList';
+import { useNow } from '../../../hooks/useNow';
 import { archiveSessionWithConfirm } from '../../../lib/archive-session';
 import { SessionsHome } from '../../../components/sessions/SessionsHome';
 import { NewSessionSheet } from '../../../components/sessions/NewSessionSheet';
@@ -24,7 +24,7 @@ import type { SortMode } from '@qlan-ro/mainframe-client-core/sessions/view-mode
 import type { SyntheticTag } from '@qlan-ro/mainframe-types';
 
 function openSession(id: string) {
-  router.push(`/chat/${id}`);
+  openScreen(`/chat/${id}`);
 }
 
 export default function SessionsScreen() {
@@ -36,10 +36,9 @@ export default function SessionsScreen() {
   const listedAutomationIds = useChatsStore((s) => s.listedAutomationIds);
   const unread = useChatsStore((s) => s.unread);
   const projects = useProjectsStore((s) => s.projects);
-  const setProjects = useProjectsStore((s) => s.setProjects);
 
   const loading = useChatsStore((s) => !s.chatsLoaded);
-  const [refreshing, setRefreshing] = useState(false);
+  const failed = useChatsStore((s) => s.chatsFailed);
   const [search, setSearch] = useState('');
   const serverId = useServersStore((state) => state.activeId) ?? '';
   const projectFilter = useSessionScope((state) => state.scopes[serverId]) ?? EMPTY_PROJECT_SCOPE;
@@ -73,35 +72,24 @@ export default function SessionsScreen() {
     [serverId, setScope],
   );
 
-  const fetchData = useCallback(async () => {
-    try {
-      const fetched = await getProjects();
-      setProjects(fetched);
-      await refreshChatWindow();
-    } catch {
-      /* ignore — offline; existing chats stay rendered */
-    }
-  }, [setProjects]);
-
   const searching = search.trim() !== '';
-  useEffect(() => {
-    if (!searching) return;
-    const previous = useChatsStore.getState().limit;
-    useChatsStore.setState({ limit: 2147483647 });
-    void refreshChatWindow().catch(() => {});
-    return () => {
-      if ((useServersStore.getState().activeId ?? '') !== serverId) return;
-      useChatsStore.setState({ limit: previous });
-      void refreshChatWindow().catch(() => {});
-    };
-  }, [searching, serverId]);
+  const searchingOlder = useWholeList(searching, serverId);
+  const { refreshing, refresh, loadOlder } = useSessionRefresh();
+  const filtered = searching || scope.size > 0 || status !== 'all' || tags.size > 0 || synthetic.size > 0;
+  const clearFilters = () => {
+    setSearch('');
+    changeScope('');
+    setStatus('all');
+    setTags(new Set());
+    setSynthetic(new Set());
+  };
 
   // Opening a draft creates NO daemon chat — the session persists only on first
   // send (see createAndSend in chat/[chatId]). Abandoned drafts leave nothing behind.
   const openDraft = useCallback((projectId: string) => {
     useDraftSessionStore.getState().init(projectId, 'claude');
     setSheetOpen(false);
-    router.push(`/chat/${DRAFT_CHAT_ID}`);
+    openScreen(`/chat/${DRAFT_CHAT_ID}`);
   }, []);
 
   const handleNewSession = useCallback(() => {
@@ -115,18 +103,13 @@ export default function SessionsScreen() {
     setSheetOpen(true);
   }, [projects, scope, openDraft]);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await fetchData();
-    setRefreshing(false);
-  }, [fetchData]);
-
   const handleArchive = useCallback((id: string, close: () => void) => {
     const chat = useChatsStore.getState().chats.find((c) => c.id === id);
     if (chat) archiveSessionWithConfirm(chat, close);
     else close();
   }, []);
 
+  const now = useNow(60_000);
   const groups = useMemo(
     () =>
       mobileSessionGroups(
@@ -141,8 +124,9 @@ export default function SessionsScreen() {
         sort,
         search,
         unread,
+        now,
       ),
-    [items, sortedProjects, scope, status, tags, synthetic, sort, search, unread],
+    [items, sortedProjects, scope, status, tags, synthetic, sort, search, unread, now],
   );
 
   const renameSessionChat = useMemo(
@@ -172,27 +156,24 @@ export default function SessionsScreen() {
         onFilterChange={changeScope}
         search={search}
         onSearchChange={setSearch}
-        loading={loading}
+        loading={loading || searchingOlder}
+        failed={failed}
+        filtered={filtered}
+        onClearFilters={clearFilters}
         refreshing={refreshing}
-        onRefresh={onRefresh}
-        onOlder={
-          !searching && chats.length >= limit
-            ? () => {
-                useChatsStore.setState({ limit: limit + 100 });
-                void onRefresh();
-              }
-            : undefined
-        }
+        onRefresh={() => void refresh()}
+        onOlder={!searching && chats.length >= limit ? () => void loadOlder() : undefined}
         onSessionPress={openSession}
         onArchive={handleArchive}
         onOpenSandbox={(id) => {
           const chat = chats.find((c) => c.id === id);
-          if (chat) router.push({ pathname: '/sandbox', params: { projectId: chat.projectId } });
+          if (chat) openScreen({ pathname: '/sandbox', params: { projectId: chat.projectId } });
         }}
         onNewSession={handleNewSession}
         onRename={(id) => setRenameSessionId(id)}
         onOpenDaemonSheet={() => setDaemonSheetOpen(true)}
         canCreate={projects.length > 0}
+        paired={servers.length > 0}
       />
       <RenameSessionSheet
         visible={renameSessionId !== null}

@@ -23,6 +23,7 @@ export function FeaturesSheetBody({ config, testID = 'features-sheet' }: Feature
             first={i === 0}
             title={f.label}
             note={f.note}
+            checked={f.on}
             onPress={() => config.setFeature(f.key, !f.on)}
             right={
               <Switch

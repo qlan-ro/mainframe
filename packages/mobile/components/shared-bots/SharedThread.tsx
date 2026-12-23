@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Volume2 } from 'lucide-react-native';
+import { Copy, Volume2 } from 'lucide-react-native';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
@@ -16,6 +16,8 @@ import { Text } from '../ui/text';
 import { BotComposer } from './BotComposer';
 import { RunControls } from './RunControls';
 import { ReadingBar } from '../voice/ReadingBar';
+import { copyText } from '../../lib/copy';
+import { useFollowEnd } from '../../hooks/useFollowEnd';
 import { readAloud } from '../../lib/voice/read-aloud';
 import { sharedBotSubject } from '../../lib/voice/shared-bot-subject';
 
@@ -72,7 +74,7 @@ function Transcript({
               {labels[row.role]}
             </Text>
             {!row.complete && <Text className="text-mv-13 text-mv-accent">Writing…</Text>}
-            {row.complete && row.role === 'assistant' && <ReadRow text={row.text} chatId={chatId} />}
+            {row.complete && <RowActions row={row} chatId={chatId} />}
           </View>
           <Text selectable className="text-mv-15 text-mv-text">
             {row.text}
@@ -83,18 +85,31 @@ function Transcript({
   );
 }
 
-function ReadRow({ text, chatId }: { text: string; chatId: string }) {
+function RowActions({ row: { role, text }, chatId }: { row: BotRow; chatId: string }) {
   const { theme } = useUniwind();
+  const color = (theme === 'dark' ? MV_DARK : MV_LIGHT).text3;
+  const button = { accessibilityRole: 'button', hitSlop: 14 } as const;
   return (
-    <Pressable
-      testID="shared-bot-read"
-      accessibilityRole="button"
-      accessibilityLabel="Read aloud"
-      hitSlop={12}
-      onPress={() => void readAloud(chatId, text)}
-    >
-      <Volume2 size={16} color={(theme === 'dark' ? MV_DARK : MV_LIGHT).text3} />
-    </Pressable>
+    <View className="flex-row gap-7">
+      <Pressable
+        {...button}
+        testID="shared-bot-copy"
+        accessibilityLabel="Copy message"
+        onPress={() => void copyText(text)}
+      >
+        <Copy size={16} color={color} />
+      </Pressable>
+      {role === 'assistant' && (
+        <Pressable
+          {...button}
+          testID="shared-bot-read"
+          accessibilityLabel="Read aloud"
+          onPress={() => void readAloud(chatId, text)}
+        >
+          <Volume2 size={16} color={color} />
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -118,6 +133,7 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
   const scope = { account, projectId: entry.project.id, membershipId: mine };
   const { state, send, ...actions } = useSharedBotSession(scope, bot, sessionId);
   const draft = draftKey(account.profile.id, entry.project.id, mine, bot.id);
+  const followEnd = useFollowEnd();
   useForgetOnLoss(state.status === 'lost', draft);
   const voice = useMemo(() => sharedBotSubject(account, entry, bot, draft), [account, entry, bot, draft]);
   const session = state.status === 'ready' ? state.session : undefined;
@@ -138,7 +154,12 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
       {state.status !== 'ready' ? (
         <Notice state={state} />
       ) : (
-        <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, gap: 12 }}>
+        <ScrollView
+          {...followEnd}
+          className="flex-1"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ padding: 16, gap: 12 }}
+        >
           {readOnly && (
             <Text testID="shared-bot-readonly" className="text-mv-13 text-mv-text-3">
               {readOnly}
