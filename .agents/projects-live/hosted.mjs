@@ -1,6 +1,7 @@
 /** The operator's side of project workers: an environment for every workspace and shared bot Cloud knows about. */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { CLOUD_URL, daemonEnv, HOSTED_FROM, homeOf, PORTS, prepareHome, requireFree, RUN, TARGET } from './setup.mjs';
 import { ready, running, start, stop } from './processes.mjs';
@@ -36,16 +37,30 @@ const bots = () =>
 const daemon = (key, port, extra) =>
   start(key, path.join(TARGET, 'mainframe-daemon'), [], { env: { ...daemonEnv(key, port), ...extra } });
 
+/** What the daemon and its gateway share: a private folder with the gateway key and the daemon's socket. */
+function gatewayLink(key) {
+  const folder = path.join(RUN, key, 'run');
+  mkdirSync(folder, { recursive: true });
+  chmodSync(folder, 0o700);
+  const file = path.join(folder, 'gateway.key');
+  if (!existsSync(file)) writeFileSync(file, randomBytes(32).toString('hex'), { mode: 0o600 });
+  return { MAINFRAME_GATEWAY_KEY_FILE: file, MAINFRAME_GATEWAY_SOCKET: path.join(folder, 'daemon.sock') };
+}
+
 async function startWorkspace({ key, project_id, worker_id, id }, port) {
-  const ids = { MAINFRAME_WORKER_PROJECT_ID: project_id, MAINFRAME_WORKER_ID: worker_id, MAINFRAME_WORKSPACE_ID: id };
-  daemon(key, port, { ...ids, MAINFRAME_QUEUE_CLOUD_URL: `http://127.0.0.1:${PORTS.queue}` });
+  const shared = {
+    MAINFRAME_WORKER_PROJECT_ID: project_id,
+    MAINFRAME_WORKER_ID: worker_id,
+    MAINFRAME_WORKSPACE_ID: id,
+    ...gatewayLink(key),
+  };
+  daemon(key, port, { ...shared, MAINFRAME_QUEUE_CLOUD_URL: `http://127.0.0.1:${PORTS.queue}` });
   await ready(key, `http://127.0.0.1:${port}/health`);
   const gateway = {
-    ...ids,
+    ...shared,
     PATH: '/usr/bin:/bin',
     HOME: homeOf(key),
     MAINFRAME_CLOUD_URL: CLOUD_URL,
-    MAINFRAME_WORKER_DAEMON_PORT: String(port),
     MAINFRAME_GATEWAY_PORT: String(port + 1),
   };
   start(`${key}-gateway`, path.join(TARGET, 'mainframe-worker-gateway'), [], { env: gateway });
@@ -89,6 +104,7 @@ export async function sync() {
     state[entry.key] ??= { port };
     prepareHome(entry.key, 'Project worker');
     if (!running(entry.key)) {
+      await stop([`${entry.key}-gateway`]);
       await requireFree([port, port + 1]);
       if (entry.kind === 'workspace') await startWorkspace(entry, port);
       else Object.assign(state[entry.key], await startBot(entry, port, state[entry.key]));

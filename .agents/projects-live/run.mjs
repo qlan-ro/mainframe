@@ -38,12 +38,19 @@ const START = {
         MAINFRAME_CLOUD_DATABASE: path.join(RUN, 'cloud.db'),
         MAINFRAME_CLOUD_PORT: String(PORTS.cloud),
         MAINFRAME_CLOUD_QUEUE_PORT: String(PORTS.queue),
+        // No trusted proxy: the windows and gateways call this loopback address directly.
+        MAINFRAME_CLOUD_PUBLIC_URL: CLOUD_URL,
+        MAINFRAME_CLOUD_GITHUB_CLIENT_ID: 'stub',
         MAINFRAME_CLOUD_ORIGINS: PEOPLE.map(({ ui }) => `http://localhost:${ui}`).join(','),
         MAINFRAME_CLOUD_STUB_GITHUB: `http://127.0.0.1:${PORTS.github}`,
       },
     }),
 };
-const ours = () => ({ MF_LIVE_DIR: RUN, MF_LIVE_PORT: String(PORTS.cloud) });
+const ours = () => ({
+  MF_LIVE_DIR: RUN,
+  MF_LIVE_PORT: String(PORTS.cloud),
+  MF_LIVE_CHROMIUM: process.env.MF_LIVE_CHROMIUM ?? '',
+});
 
 for (const { key, person, port } of MACS)
   START[key] = () => {
@@ -65,7 +72,7 @@ for (const { key, ui } of PEOPLE) {
 
 const HEALTH = {
   front: `http://127.0.0.1:${PORTS.github}/login/device`,
-  cloud: `${CLOUD_URL}/v1/me`,
+  cloud: `${CLOUD_URL}/healthz`,
   ...Object.fromEntries(MACS.map(({ key, port }) => [key, `http://127.0.0.1:${port}/api/adapters`])),
   ...Object.fromEntries(PEOPLE.map(({ key, ui }) => [`ui-${key}`, `http://localhost:${ui}`])),
   ...Object.fromEntries(
