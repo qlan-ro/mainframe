@@ -200,3 +200,26 @@ fn spawn_program_runs_the_given_argv_and_rejects_an_empty_one() {
     assert!(String::from_utf8_lossy(&output).contains("fixed-sign-in"));
     assert!(mgr.spawn_program("p2", &[], 80, 24, |_| {}, |_| {}).is_err());
 }
+
+/// A program that reads no input fills the PTY's input queue. The app's calls
+/// must return anyway, and closing the terminal must still end the program.
+#[cfg(unix)]
+#[test]
+fn a_large_paste_into_a_program_that_reads_nothing_blocks_no_call() {
+    let mgr = std::sync::Arc::new(TerminalManager::new(test_env()));
+    let (etx, erx) = channel::<Option<i32>>();
+    let argv = ["/bin/sleep".to_string(), "600".to_string()];
+    mgr.spawn_program("busy", &argv, 80, 24, |_| {}, move |code| { let _ = etx.send(code); }).unwrap();
+
+    let (dtx, drx) = channel::<()>();
+    let caller = std::sync::Arc::clone(&mgr);
+    std::thread::spawn(move || {
+        caller.write("busy", &"a pasted line\n".repeat(10_000)).unwrap();
+        caller.resize("busy", 100, 30).unwrap();
+        caller.kill("busy");
+        let _ = dtx.send(());
+    });
+
+    assert!(drx.recv_timeout(Duration::from_secs(5)).is_ok(), "a call waited for the program to read");
+    assert!(erx.recv_timeout(SHELL_WAIT).is_ok(), "closing the terminal did not end the program");
+}

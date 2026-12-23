@@ -1,7 +1,7 @@
 mod reader;
+mod writer;
 
 use std::collections::HashMap;
-use std::io::Write;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 
@@ -19,7 +19,7 @@ pub struct ExitEvent {
 
 struct Session {
     master: Box<dyn portable_pty::MasterPty + Send>,
-    writer: Box<dyn Write + Send>,
+    input: Sender<String>,
     child: Box<dyn portable_pty::Child + Send + Sync>,
 }
 
@@ -180,7 +180,7 @@ impl TerminalManager {
         // Insert FIRST so a fast EOF can never race ahead of registration (C3).
         self.lock_sessions().insert(
             id.to_string(),
-            Session { master: pair.master, writer, child },
+            Session { master: pair.master, input: writer::spawn_writer(writer, id.to_string()), child },
         );
 
         let id_owned = id.to_string();
@@ -192,12 +192,12 @@ impl TerminalManager {
         Ok(())
     }
 
+    /// Queues `data` for the program and returns at once.
     pub fn write(&self, id: &str, data: &str) -> Result<(), String> {
         self.drain_reaped();
-        let mut guard = self.lock_sessions();
-        let s = guard.get_mut(id).ok_or_else(|| format!("no terminal {id}"))?;
-        s.writer.write_all(data.as_bytes()).map_err(|e| format!("write failed: {e}"))?;
-        s.writer.flush().map_err(|e| format!("flush failed: {e}"))
+        let guard = self.lock_sessions();
+        let s = guard.get(id).ok_or_else(|| format!("no terminal {id}"))?;
+        s.input.send(data.to_string()).map_err(|e| format!("write failed: {e}"))
     }
 
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), String> {
