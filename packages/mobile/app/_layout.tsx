@@ -4,6 +4,8 @@ import '../global.css';
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Uniwind } from 'uniwind';
+import { useInvitationLink } from '../lib/cloud/invitation';
+import { restoreCloud } from '../lib/cloud/sign-in';
 import { getAuthToken, getDaemonUrl, subscribeUnauthorized } from '../lib/auth';
 import { router } from 'expo-router';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -44,8 +46,10 @@ function ConnectedLayout() {
       const token = await getAuthToken();
       const url = await getDaemonUrl();
       await settingsHydrated;
+      const signedIn = await restoreCloud();
       if (!token || !url) {
-        router.replace('/welcome');
+        // Shared projects and invitations need no paired worker.
+        if (!useInvitationLink.getState().link) router.replace(signedIn ? '/(tabs)/projects' : '/welcome');
       } else {
         registerForPushNotifications().catch((e) => console.warn('[push] Registration failed:', e));
       }
