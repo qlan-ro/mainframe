@@ -7,10 +7,11 @@ import { MY_WORK } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import type { Chat, NewProjectBot, ProjectBot } from '@qlan-ro/mainframe-types';
 import { ApiRequestError } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
+import { isWorkspace } from '@/lib/daemon/workspace';
 import { openSessionOn } from '@/lib/session-nav';
 import { useOpening } from '@/features/sessions/navigation-turn';
 import { peekRemoteDaemons } from '@/features/daemon/use-daemon-registry';
-import { askWorkerProject, boundProject, forgetBoundProject } from './choose-project';
+import { askWorkerProject, bindSharedCopy, boundProject, forgetBoundProject } from './choose-project';
 import {
   ASSISTANT,
   LOCAL_WORKER,
@@ -73,14 +74,15 @@ export async function openOnWorker(
 }
 
 /** The confirmed project on `workerId` for `origin`, rechecked there; asks when there is none. */
-export async function workerProject(workerId: string, origin: Origin, originName: string) {
-  const bound = boundProject(workerId, origin);
+export async function workerProject(workerId: string, origin: Origin, originName: string, coordinator = false) {
+  const bound = boundProject(workerId, origin) ?? bindSharedCopy(workerId, origin);
   if (bound) {
     const projects = await (await workerApi(workerId)).projects();
     if (projects.some((p) => p.id === bound && p.available !== false)) return bound;
     forgetBoundProject(workerId, origin);
   }
-  return askWorkerProject({ workerId, origin, originName, missing: bound != null });
+  const otherwise = isWorkspace(origin.workerId) ? 'create' : coordinator ? 'run-here' : undefined;
+  return askWorkerProject({ workerId, origin, originName, missing: bound != null, otherwise });
 }
 
 export interface HomeArgs {
@@ -152,8 +154,11 @@ export async function openHome(args: HomeArgs): Promise<void> {
   if (!isPaired(workerId))
     throw new WorkerUnavailable('The selected worker is no longer paired. Choose another in Account and workers.');
   if (await startedHere(slot, origin, args)) return;
-  const projectId = myWork ? MY_WORK : await workerProject(workerId, origin, args.originName);
-  if (!projectId) return;
+  const projectId = myWork ? MY_WORK : await workerProject(workerId, origin, args.originName, true);
+  if (!projectId) {
+    const choseHere = preferredWorker(usePlacement.getState(), origin) === origin.workerId;
+    return choseHere ? args.openHere() : undefined;
+  }
   const dest = { workerId, projectId, adapterId: args.adapterId };
   recordOpened(slot, await openOnWorker(dest, args.switchToWorker, args.isCurrent));
 }

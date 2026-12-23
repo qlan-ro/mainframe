@@ -64,9 +64,12 @@ fn an_ending_share_stays_until_cloud_confirms_and_cannot_be_reused() {
     let conn = db.connection();
     let binding = source(&chat.id);
     branch_sources::register(conn, &binding).unwrap();
-    branch_sources::end(conn, "branch_review", "another ticket").unwrap();
+    branch_sources::end(conn, "branch_review", "another ticket", None).unwrap();
     assert_eq!(ids(branch_sources::list(conn).unwrap()), ["branch_review"]);
-    branch_sources::end(conn, "branch_review", "issued").unwrap();
+    for (reason, kept) in [(Some("history_changed"), "first"), (None, "repeated")] {
+        let stored = branch_sources::end(conn, "branch_review", "issued", reason).unwrap();
+        assert_eq!(stored.as_deref(), Some("history_changed"), "{kept}");
+    }
     assert!(branch_sources::register(conn, &binding).is_err());
     drop(db);
     let db = DatabaseManager::open(&dir.path().join("t.db")).unwrap();

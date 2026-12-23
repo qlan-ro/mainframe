@@ -1,4 +1,3 @@
-use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
@@ -11,7 +10,7 @@ use hyper::body::Incoming;
 use hyper_util::rt::TokioIo;
 use mainframe_runtime::auth::gateway_key::GATEWAY_KEY_HEADER;
 use serde_json::json;
-use tokio::net::TcpStream;
+use tokio::net::UnixStream;
 
 use crate::access::Guard;
 use crate::config::Config;
@@ -29,9 +28,12 @@ const REQUEST_HEADERS: [HeaderName; 6] = [
     header::IF_MATCH,
 ];
 
-const RESPONSE_HEADERS: [HeaderName; 10] = [
+const RESPONSE_HEADERS: [HeaderName; 12] = [
     HeaderName::from_static("x-output-truncated"),
     header::ACCESS_CONTROL_EXPOSE_HEADERS,
+    // Without these an agent's page would run unconfined, or be refused by the frame.
+    header::CONTENT_SECURITY_POLICY,
+    HeaderName::from_static("cross-origin-resource-policy"),
     header::CONTENT_TYPE,
     header::CONTENT_LENGTH,
     header::CONTENT_DISPOSITION,
@@ -58,12 +60,18 @@ pub(crate) fn copy(from: &HeaderMap, to: &mut HeaderMap, names: &[HeaderName]) {
     }
 }
 
-fn host(port: u16) -> HeaderValue {
-    HeaderValue::from_str(&format!("127.0.0.1:{port}"))
-        .unwrap_or_else(|_| HeaderValue::from_static("127.0.0.1"))
+/// Nothing is sent before the listener proves to be this login's own process.
+async fn connect(config: &Config) -> Result<UnixStream, BoxError> {
+    let connecting = UnixStream::connect(&config.daemon_socket);
+    let stream = tokio::time::timeout(CONNECT_TIMEOUT, connecting).await??;
+    if stream.peer_cred()?.uid() != config.daemon_uid {
+        tracing::error!("another login answers on the daemon's socket, so nothing was sent");
+        return Err("the daemon's socket belongs to another login".into());
+    }
+    Ok(stream)
 }
 
-/// Sends one request to the private daemon over a fresh loopback connection.
+/// Sends one request to the private daemon over a fresh connection.
 pub(crate) async fn send<B>(
     config: &Config,
     mut request: hyper::Request<B>,
@@ -73,23 +81,22 @@ where
     B::Data: Send,
     B::Error: Into<BoxError>,
 {
-    let port = config.daemon_port;
+    let stream = connect(config).await?;
     let mut key = HeaderValue::from_str(config.daemon_key.expose())?;
     key.set_sensitive(true);
     request.headers_mut().insert(GATEWAY_KEY_HEADER, key);
-    request.headers_mut().insert(header::HOST, host(port));
-    let stream = tokio::time::timeout(
-        CONNECT_TIMEOUT,
-        TcpStream::connect((Ipv4Addr::LOCALHOST, port)),
-    )
-    .await??;
+    let host = HeaderValue::from_static("localhost");
+    request.headers_mut().insert(header::HOST, host);
     let (mut sender, connection) =
         hyper::client::conn::http1::handshake(TokioIo::new(stream)).await?;
     tokio::spawn(async move { connection.with_upgrades().await });
     Ok(sender.send_request(request).await?)
 }
 
-fn guarded(body: Incoming, guard: Guard) -> Body {
+fn guarded(body: Incoming, guard: Option<Guard>) -> Body {
+    let Some(guard) = guard else {
+        return Body::new(body);
+    };
     let revoked = Box::pin(guard.revoked());
     let frames = futures_util::stream::unfold(Some((body, revoked)), |state| async move {
         let (mut body, mut revoked) = state?;
@@ -113,7 +120,7 @@ pub(crate) async fn forward(
     request: Request,
     config: &Config,
     target: String,
-    guard: Guard,
+    guard: Option<Guard>,
 ) -> Response {
     let (parts, body) = request.into_parts();
     let Ok(mut upstream) = hyper::Request::builder()

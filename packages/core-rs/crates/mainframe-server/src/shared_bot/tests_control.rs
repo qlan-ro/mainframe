@@ -174,3 +174,39 @@ async fn only_the_initiator_stops_a_running_conversation() {
         .await;
     assert_eq!(worker.stop("t-a", &session).await.0, StatusCode::CONFLICT);
 }
+
+/// A child chat's permission questions reach nobody who could answer them.
+#[tokio::test]
+async fn a_shared_bot_cannot_start_other_agents() {
+    let worker = Worker::start("shared-bot-delegation").await;
+    worker.answer("t-a", 200, grant("m-a")).await;
+    let (_, chat) = worker.started("t-a", "direct").await;
+    let chats = worker.chat_count().await;
+    let orchestration = &worker.client.ctx.chat.orchestration;
+    let token = orchestration.issue_launch(&chat, "sess").token;
+    let mcp = async |method: &str, params: Value| {
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+        let request = worker.client.request("POST /mcp");
+        let request = request.bearer_auth(token.expose()).json(&body);
+        request.send().await.unwrap().json::<Value>().await.unwrap()["result"].take()
+    };
+
+    let listed = mcp("tools/list", json!({})).await;
+    let listed = listed["tools"].as_array().unwrap();
+    assert!(listed.iter().any(|tool| tool["name"] == "chat_read"));
+    for (name, arguments) in [
+        (
+            "delegate_task",
+            json!({"task": "Run the tests", "clientRequestId": "r"}),
+        ),
+        ("chat_launch", json!({})),
+    ] {
+        assert!(!listed.iter().any(|tool| tool["name"] == name), "{name}");
+        let call = json!({ "name": name, "arguments": arguments });
+        let refused = mcp("tools/call", call).await;
+        assert_eq!(refused["isError"], true, "{name}: {refused}");
+        let text = refused["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("shared bot"), "{name}: {text}");
+    }
+    assert_eq!(worker.chat_count().await, chats);
+}

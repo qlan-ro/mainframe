@@ -7,6 +7,7 @@ use mainframe_branch_channel::Kind;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::shares::EndReason;
 use crate::shares::source::{self, Credential};
 use crate::{ApiResult, Body, Caller, CloudStore, Data};
 
@@ -38,7 +39,7 @@ enum Action {
     Pending { public_key: String },
     Check { connection_id: String },
     Describe {},
-    End {},
+    End { reason: Option<EndReason> },
 }
 
 #[derive(Deserialize)]
@@ -66,8 +67,8 @@ async fn signal(State(store): State<CloudStore>, Body(input): Body<Signal>) -> A
                     Ok(json!(relay.check(tx, &connection_id, &id)?))
                 }
                 Action::Describe {} => Ok(json!(share)),
-                Action::End {} => {
-                    crate::shares::revoke(tx, &access, &id)?;
+                Action::End { reason } => {
+                    crate::shares::revoke(tx, &access, &id, reason)?;
                     Ok(Value::Null)
                 }
             }

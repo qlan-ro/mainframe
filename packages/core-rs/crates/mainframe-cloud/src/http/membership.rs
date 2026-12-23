@@ -57,8 +57,9 @@ pub(super) async fn create_project(
     Caller(member): Caller,
     Body(input): Body<CreateProject>,
 ) -> ApiResult<Project> {
+    let limits = store.storage;
     store
-        .transact(move |tx| projects::create(tx, &member, &input.id, &input.name))
+        .add(move |tx| projects::create(tx, &member, &limits, &input.id, &input.name))
         .await
         .map(Data)
 }
@@ -113,8 +114,9 @@ pub(super) async fn transfer(
     Path(id): Path<String>,
     Body(input): Body<Transfer>,
 ) -> ApiResult<Project> {
+    let limits = store.storage;
     store
-        .transact(move |tx| projects::transfer(tx, &member, &id, &input.membership_id))
+        .transact(move |tx| projects::transfer(tx, &member, &limits, &id, &input.membership_id))
         .await
         .map(Data)
 }
@@ -137,7 +139,7 @@ pub(super) async fn invite(
     Body(input): Body<Invite>,
 ) -> ApiResult<invitations::Created> {
     store
-        .transact(move |tx| invitations::create(tx, &member, &id, &input.public_key, &input.proof))
+        .add(move |tx| invitations::create(tx, &member, &id, &input.public_key, &input.proof))
         .await
         .map(Data)
 }

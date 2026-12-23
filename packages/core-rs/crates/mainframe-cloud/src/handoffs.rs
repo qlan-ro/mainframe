@@ -38,7 +38,7 @@ pub struct HandoffOffer {
     pub created_at: String,
     pub expires_at: String,
     pub decided_at: Option<String>,
-    /// The recipient's worker that has the chat now. Unknown for one completed before schema 22.
+    /// The recipient's worker that has the chat now. Unknown for one completed before schema 23.
     pub completed_key: Option<String>,
 }
 

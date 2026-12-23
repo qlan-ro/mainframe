@@ -2,7 +2,7 @@
 //! read. A personal specialist's edits reach every project that lists it.
 
 use mainframe_types::project_bots::{
-    BotDelegation, BotEdit, BotEditUpdate, BotSettings, DelegationUpdate, ProjectBot,
+    BotDelegation, BotEdit, BotEditUpdate, DelegationUpdate, ProjectBot,
 };
 use rusqlite::{OptionalExtension, params};
 
@@ -29,30 +29,6 @@ impl ProjectBotsRepository {
             )
             .optional()?
             .flatten())
-    }
-
-    pub fn save_bot_settings(
-        &self,
-        project_id: &str,
-        bot_id: &str,
-        previous: &BotSettings,
-        next: &BotSettings,
-    ) -> Result<BotSettingsSave, DbError> {
-        let tx = self.connection().unchecked_transaction()?;
-        let bot = self.get(project_id, bot_id)?;
-        let Some(bot) = bot.filter(|b| !b.coordinator && b.removed_at.is_none()) else {
-            return Ok(BotSettingsSave::Missing);
-        };
-        if (&bot.instructions, bot.delegation) != (&previous.instructions, previous.delegation) {
-            return Ok(BotSettingsSave::Stale(bot));
-        }
-        self.write(
-            bot_id,
-            "instructions = ?2, delegation = ?3",
-            &[&next.instructions, &next.delegation.as_str()],
-        )?;
-        tx.commit()?;
-        self.saved(project_id, bot_id)
     }
 
     /// Saves a bot's instructions, skills and memory together.

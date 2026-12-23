@@ -75,7 +75,7 @@ fn a_project_workers_processes_get_its_own_home_and_cloud_records() {
     let home = ScratchHome::new();
     let id = "0a".repeat(16);
     let root = home.0.join(".mainframe-project-workers").join(&id);
-    let set = "PROJECT_ID=p1 WORKER_ID=w1 WORKSPACE_ID=s1 CLOUD_URL=https://cloud.example.com DAEMON_AT=40001";
+    let set = "PROJECT_ID=p1 WORKER_ID=w1 WORKSPACE_ID=s1 CLOUD_URL=https://cloud.example.com";
     for (binary, launch, own) in [
         (
             "mainframe-daemon",
@@ -85,7 +85,7 @@ fn a_project_workers_processes_get_its_own_home_and_cloud_records() {
         (
             "mainframe-worker-gateway",
             "launch_gateway 2.4.0 40002",
-            "MAINFRAME_WORKER_DAEMON_PORT=40001",
+            "MAINFRAME_GATEWAY_PORT=40002",
         ),
     ] {
         let call = format!("{set}; {launch}");
@@ -97,6 +97,7 @@ fn a_project_workers_processes_get_its_own_home_and_cloud_records() {
             "MAINFRAME_WORKER_PROJECT_ID=p1",
             "MAINFRAME_WORKER_ID=w1",
             "MAINFRAME_WORKSPACE_ID=s1",
+            "MAINFRAME_GATEWAY_SOCKET=../run/daemon.sock",
             &format!(
                 "MAINFRAME_GATEWAY_KEY_FILE={}/run/gateway.key",
                 root.display()

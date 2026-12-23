@@ -8,6 +8,7 @@ CREATE TABLE shares (
   revision INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   revoked_at TEXT,
+  end_reason TEXT CHECK (end_reason IN ('history_changed')),
   UNIQUE (owner_id, request_id)
 );
 CREATE UNIQUE INDEX shares_active_source ON shares(owner_id, source_id) WHERE revoked_at IS NULL;

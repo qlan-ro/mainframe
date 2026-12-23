@@ -11,7 +11,7 @@ CARGO_BUILD_JOBS=4 cargo build -p mainframe-cloud --features stub-sign-in
 CARGO_BUILD_JOBS=4 cargo build -p mainframe-daemon
 ```
 
-`stub-sign-in` lets Cloud take its identities from a loopback server. A build without debug assertions refuses to compile with it. Any later `cargo build` of `mainframe-cloud` without the feature replaces the binary, and Cloud then stops at start-up asking for a GitHub client ID.
+`stub-sign-in` lets Cloud take its identities from a loopback server. A build without debug assertions refuses to compile with it. Any later `cargo build` of `mainframe-cloud` without the feature replaces the binary. Cloud then starts, but sign-in asks the real GitHub with a client ID that doesn't exist and fails.
 
 ## Run
 
@@ -25,15 +25,15 @@ node .agents/projects-live/run.mjs down    # stop, keep the data
 node .agents/projects-live/run.mjs clean   # stop and delete the run directory
 ```
 
-`MF_LIVE_DIR` sets the run directory (default `/tmp/mainframe-projects-live`) and `MF_LIVE_PORT` the first of about 100 ports (default 33400). Logs are in `<run>/logs`, daemon logs in `<run>/<worker>/data/logs`.
+`MF_LIVE_DIR` sets the run directory (default `/tmp/mainframe-projects-live`) and `MF_LIVE_PORT` the first of about 100 ports (default 33400). Keep the run directory's path short: a workspace's socket is in it, and macOS allows 103 bytes for the whole path. On Linux, set `MF_LIVE_CHROMIUM` to a headless Chromium. Logs are in `<run>/logs`, daemon logs in `<run>/<worker>/data/logs`.
 
 | Name | What it is |
 | --- | --- |
-| `cloud` | `mainframe-cloud` with its own database |
+| `cloud` | `mainframe-cloud` with its own database. Everyone reaches it at its loopback address, not through `front`, so it has no trusted proxies |
 | `front` | Stub GitHub, and a TLS proxy for `*.workers.test` and `github.com` |
 | `olivia-mac`, `james-mac` | Each person's own daemon, the one their window opens on |
 | `james-studio` | James's second personal worker. Pair it from his window with `mainframe-daemon pair` |
-| `workspace-…`, `bot-…` | Project workspaces with a gateway, and shared bots. `sync` starts them from Cloud's records, which is the operator's job in production |
+| `workspace-…`, `bot-…` | Project workspaces with a gateway, and shared bots. A workspace's gateway key and socket are in `<run>/<workspace>/run`. `sync` starts them from Cloud's records, which is the operator's job in production |
 | `ui-…`, `browser-…` | Vite and headless Chromium for each person |
 
 ## Drive it

@@ -207,7 +207,7 @@ async fn migration_preserves_active_personal_shares_without_worker_access() {
         INSERT INTO users VALUES ('u','idp|james','james@example.test','James','2026-01-01');
         INSERT INTO projects VALUES ('northwind','Northwind','2026-01-01');
         INSERT INTO memberships VALUES ('m','northwind','u','owner','2026-01-01',NULL);
-        INSERT INTO shares VALUES ('old','northwind','m','req','branch_8kf5Mavp9LWgkT-Hw4J_e','project',1,'2026-01-01',NULL);
+        INSERT INTO shares VALUES ('old','northwind','m','req','branch_8kf5Mavp9LWgkT-Hw4J_e','project',1,'2026-01-01',NULL,NULL);
         PRAGMA user_version=5;
     ").unwrap();
     drop(db);

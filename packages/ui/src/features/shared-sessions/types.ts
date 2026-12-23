@@ -19,9 +19,9 @@ export interface SharedFrame {
 /**
  * Where a viewer stands without a conversation to show. `offline`: the sharer's worker doesn't answer.
  * `disconnected`: Cloud doesn't, so access can't be checked. `ended`: no longer shared with this person.
- * `removed`: this person lost the project.
+ * `changed`: the session became another conversation, which ended the share. `removed`: this person lost the project.
  */
-export type FollowStatus = 'connecting' | 'offline' | 'disconnected' | 'ended' | 'removed';
+export type FollowStatus = 'connecting' | 'offline' | 'disconnected' | 'ended' | 'changed' | 'removed';
 
 /** A refusal means one of the two people doesn't trust the other's device yet. */
 export type SharedStreamEvent = SharedFrame | FollowStatus | RelayRefusal;

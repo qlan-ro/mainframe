@@ -15,6 +15,8 @@ import {
   STUDIO,
   type User,
 } from './fixture';
+import { useCloudAccount } from '../../cloud/account';
+import { bindLocalProject } from '../../cloud/workspace';
 import { useOwnedProjects } from '../owned-projects';
 
 const session = vi.hoisted(() => ({ open: vi.fn(async (_: unknown) => {}) }));
@@ -125,10 +127,13 @@ it('says which address must reach the worker when it can’t be reached', async 
     throw new TypeError('Failed to fetch');
   });
   const user = renderWizard({ projectId: 'studio' });
+  expect(screen.getByText(/whoever runs your Mainframe Cloud has to route an HTTPS address/)).toBeVisible();
   await setUpOverSsh(user);
   const alert = await screen.findByRole('alert');
   expect(stepState('check')).toBe('failed');
-  expect(alert).toHaveTextContent(`Couldn’t reach ${ADDRESS}. Point that address at port 41234 on the server`);
+  expect(alert).toHaveTextContent(
+    `Couldn’t reach ${ADDRESS}. Ask whoever runs your Mainframe Cloud to route that address to port 41234 on dev@box, with HTTPS and WebSocket forwarding`,
+  );
 });
 
 it('stops before registering when the person no longer owns the project', async () => {
@@ -165,6 +170,18 @@ it.each([
 });
 
 it.each([
+  ['the project has all the workers it may have', 429, 'worker_limit'],
+  ['the project is out of storage', 413, 'project_records_full'],
+])('passes on what Cloud says to do when %s', async (_name, status, code) => {
+  fakeServer();
+  const cloud = await begin();
+  const error = 'Retire a worker before adding another.';
+  cloud.state.answer[WORKERS] = () => ({ status, body: { code, error } });
+  await registerPrepared(renderWizard({ projectId: 'studio' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(error);
+});
+
+it.each([
   ['the role changes', [{ ...STUDIO, role: 'member' as const }]],
   ['the membership is replaced', [{ ...STUDIO, membershipId: 'm-new' }]],
   ['the project is gone', []],
@@ -183,6 +200,13 @@ it.each([
 it('Try it opens the owner’s workspace and a session in its project', async () => {
   fakeServer();
   await begin();
+  const answer = network.getMockImplementation()!;
+  network.mockImplementation(async (input) =>
+    input.endsWith('/api/projects')
+      ? Response.json({ success: true, data: [{ id: 'opened-last' }, { id: 'there' }] })
+      : answer(input),
+  );
+  bindLocalProject(useCloudAccount.getState().account!, STUDIO, 'there', 'workspace:my-space');
   const user = renderWizard({ projectId: 'studio' });
   await setUpOverSsh(user);
   await user.click(await screen.findByRole('button', { name: 'Try it' }));

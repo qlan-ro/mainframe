@@ -11,9 +11,10 @@ Both need HTTPS routing to each workspace’s address. A personal worker is sepa
 
 The desktop app installs a release into `~/.mainframe-project-workers/<public ID>/` on the server, with its own home folder, so its provider sign-ins stay apart from a personal worker at the same login. It then registers the worker and starts a daemon and a gateway for the owner’s workspace.
 
-- **Only the owner gets a workspace.** Cloud tells the app only the owner’s workspace ID, so the worker is registered without access for other members. Granting access later creates their Cloud records but not their environments, which an operator has to start.
-- **Other logins on the server can’t use the daemon.** The first start creates a gateway key that only the worker’s login can read. The daemon refuses every request without it. Anyone who can act as that login, or as root, can still read the key and the workspace’s files.
-- **Route the address yourself.** If the last step can’t reach the worker, it shows the workspace’s HTTPS address and the gateway port on the server. Point one at the other, then retry.
+- **Only the owner gets a workspace.** Cloud tells the app only the owner’s workspace ID, so the worker is registered without access for other members. Granting access later creates their Cloud records but not their environments, which an operator has to start. The grant dialog says so, and so does the message a member gets when the worker doesn’t answer.
+- **It runs no shared bots.** The setup starts nothing for them, so **Create shared bot** leaves the worker out on the Mac that installed it. Cloud doesn’t record how a worker was installed, so another Mac still offers it. A bot created there waits until an operator starts [its environment](#find-the-routes).
+- **Other logins on the server can’t use the daemon.** The gateway reaches the daemon on a Unix socket in the worker’s `run` folder, which only the worker’s login can open. It sends nothing unless a process of its own login answers there. The daemon also refuses every request without the gateway key, which the first start creates for that login alone. Anyone who can act as that login, or as root, can still read the key and the workspace’s files.
+- **The Cloud operator routes the address.** The setup says so before it starts. If the last step can’t reach the worker, it shows the workspace’s address, the server and the gateway port. Route one to the other with HTTPS and WebSocket forwarding, then retry.
 - **After the server restarts,** the worker starts again by itself where systemd runs services for this login. See [Restart after a reboot](#restart-after-a-reboot). Otherwise choose **Check setup** in the project’s settings on the Mac that installed the worker. It starts the workspace again before checking it.
 - **Queued messages check access with Cloud directly.** The gateway fetches a credential for this one workspace when a member first connects. Cloud has to run a version with schema 18. With an older Cloud, messages sent while nothing is running work and queued ones wait.
 
@@ -31,9 +32,28 @@ Each process is a systemd user service in the login’s own `~/.config/systemd/u
 | `needs-linger` | An administrator has to run `loginctl enable-linger <login>`. Then start the worker again from the app. |
 | `unsupported` | This login has no systemd user services. Start the worker from the app after a reboot. |
 
-In the last two cases the worker still runs, as before. The service runs the same start file as the app, so a reboot brings back the release and ports that ran last. It never returns to an older release.
+In the last two cases the worker still runs, as before. The service runs the same start file as the app, so a reboot brings back the release and ports that ran last. An older app that starts the worker later gets that release too. If its files are gone, the start stops with a request to update the app.
 
-`personal_worker_stop` ends a worker of either kind. It removes the processes, services, start files, gateway key and queue credential. Data, releases and provider sign-ins stay, and so does lingering, because other services at that login may rely on it. No screen calls it yet. To stop one by hand, run `systemctl --user disable --now` on its services.
+If the server runs out of memory and the kernel kills one process, such as an agent’s build, the daemon and its other sessions keep running.
+
+`personal_worker_stop` ends a worker of either kind. It removes the processes, services, start files, gateway key and queue credential. Data, releases and provider sign-ins stay, and so does lingering, because other services at that login may rely on it. No screen calls it yet. To stop a project worker by hand, log in as its login and set `id` to its public ID:
+
+```sh
+id=<public ID>
+root=~/.mainframe-project-workers/$id
+run=$root/run
+units=~/.config/systemd/user
+for part in gateway daemon; do
+  systemctl --user disable --now mainframe-project-worker-$id-$part.service
+  pid=$(cat "$run/$part.pid")
+  case "$(readlink "/proc/$pid/exe")" in "$root"/*) kill "$pid" ;; esac
+  rm -f "$units/mainframe-project-worker-$id-$part.service"
+done
+systemctl --user daemon-reload
+rm -f "$run"/*.launch "$run"/*.pid "$run/gateway.key" "$run"/queue.credential* "$run/daemon.sock"
+```
+
+**Delete those files too.** Stopping the services leaves them behind, and the gateway key and queue credential are secrets. For a personal worker the folder is `~/.mainframe-personal-worker/run` and the only service is `mainframe-personal-worker-daemon.service`. The start files also record which release ran last, so start the worker again only with that release or a newer one.
 
 ## Find the routes
 
@@ -65,13 +85,17 @@ Give each member a separate filesystem, home, process and network namespace, dae
 
 | Process | Configuration |
 | --- | --- |
-| Both | `MAINFRAME_WORKER_PROJECT_ID`, `MAINFRAME_WORKER_ID` and `MAINFRAME_WORKSPACE_ID` from the Cloud row and project. `MAINFRAME_GATEWAY_KEY_FILE`, one file that both can read |
+| Both | `MAINFRAME_WORKER_PROJECT_ID`, `MAINFRAME_WORKER_ID` and `MAINFRAME_WORKSPACE_ID` from the Cloud row and project. `MAINFRAME_GATEWAY_KEY_FILE`, one file that both can read. `MAINFRAME_GATEWAY_SOCKET`, the path of the Unix socket the daemon creates and the gateway connects to |
 | `mainframe-daemon` | `MAINFRAME_DATA_DIR` on persistent storage, `DAEMON_PORT`, `MAINFRAME_QUEUE_CLOUD_URL` for the private queue service, `MAINFRAME_BRANCH_CLOUD_URL` for branch sharing |
-| `mainframe-worker-gateway` | `MAINFRAME_WORKER_DAEMON_PORT` equal to `DAEMON_PORT`, a different `MAINFRAME_GATEWAY_PORT` and the public HTTPS `MAINFRAME_CLOUD_URL` |
+| `mainframe-worker-gateway` | `MAINFRAME_GATEWAY_PORT`, different from `DAEMON_PORT`, and the public HTTPS `MAINFRAME_CLOUD_URL` |
 
-Create the key file before either process starts: 64 lowercase hex characters from a random source, owned by the login that runs both, with mode `0600`. **Neither process starts in a workspace without it**, so add it before you update an existing environment. For example, `(umask 077; openssl rand -hex 32 > gateway.key)`.
+Create the key file before either process starts: 64 lowercase hex characters from a random source, owned by the login that runs both, with mode `0600`. **Neither process starts in a workspace without it**, so add it before you update an existing environment. For example, `(umask 077; openssl rand -hex 32 > gateway.key)`. Put the socket in a folder that the same login owns with mode `0700`, or the daemon doesn’t start. Its path may have at most 107 bytes on Linux. A relative path starts at the process’s working directory.
 
-The gateway validates a ticket, strips it and forwards the request over loopback with the key in `X-Mainframe-Gateway-Key`. The daemon answers 401 to any HTTP, streaming or WebSocket request without the key. There are two exceptions. `GET /health` returns only `{"status":"ok"}`, and `POST /mcp` takes the token each of the daemon’s own agents gets. Personal-worker strict pairing mode would require another credential. See [queued work](CLOUD.md#checking-queued-work) for the private callback listener and the consequences of an outage.
+The gateway validates a ticket, strips it and forwards the request to the socket with the key in `X-Mainframe-Gateway-Key`. The daemon answers 401 to any HTTP, streaming or WebSocket request without the key, on the socket and on its port. The port stays open for the daemon’s own agents. There are two exceptions. `GET /health` returns only `{"status":"ok"}`, and `POST /mcp` takes the token each of the daemon’s own agents gets. Personal-worker strict pairing mode would require another credential.
+
+One route takes no member ticket: `GET /api/html-preview-document/<preview>`, a page an agent rendered in a session. A frame loads it and can’t send headers, so its URL carries a ticket of its own. The daemon gives one only to a member the gateway has just checked. It opens that one page once, within 60 seconds, even if the member’s access ends in that time.
+
+See [queued work](CLOUD.md#checking-queued-work) for the private callback listener and the consequences of an outage.
 
 ## Shared specialist
 

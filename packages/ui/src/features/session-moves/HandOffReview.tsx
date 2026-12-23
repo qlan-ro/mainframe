@@ -19,6 +19,8 @@ export interface HandOffReviewProps {
   to: { kind: 'worker' | 'member'; name: string };
   git: MoveReview['git'];
   rows: PrivateForkRow[];
+  /** What the chat's agent scheduled, which ends with the move. */
+  scheduled?: string[];
   nextStep?: string;
   phase?: MovePhase | 'check';
   busy?: boolean;
@@ -50,7 +52,7 @@ export function HandOffReview(props: HandOffReviewProps) {
             The agent carries on there with: {props.nextStep}
           </p>
         )}
-        <TravelReview git={git} rows={props.rows} />
+        <TravelReview git={git} rows={props.rows} scheduled={props.scheduled} />
         <p className="text-xs text-muted-foreground">Your sign-ins and private memory are not copied.</p>
       </div>
       {phase && (

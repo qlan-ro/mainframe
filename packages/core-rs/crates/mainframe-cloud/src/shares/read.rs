@@ -85,11 +85,36 @@ pub(crate) fn get(tx: &Transaction<'_>, access: &Access, id: &str) -> Result<Sha
     .ok_or_else(unavailable)
 }
 
+/// Whether a share the caller could read ended because its session became
+/// another conversation.
+fn history_changed(tx: &Transaction<'_>, access: &Access, id: &str) -> Result<bool, ApiError> {
+    Ok(tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM shares s
+           JOIN memberships author ON author.id = s.owner_id AND author.ended_at IS NULL
+         WHERE s.id = ?1 AND s.project_id = ?2 AND s.end_reason = 'history_changed'
+           AND (s.owner_id = ?3 OR s.audience = 'project' OR EXISTS (
+             SELECT 1 FROM share_recipients WHERE share_id = s.id AND membership_id = ?3))
+           AND (s.worker_id IS NULL OR EXISTS (
+             SELECT 1 FROM live_worker_grants g JOIN memberships m ON m.id = g.membership_id
+             WHERE g.worker_id = s.worker_id AND g.membership_id = ?3 AND NOT EXISTS (
+               SELECT 1 FROM worker_share_exclusions x
+               WHERE x.share_id = s.id AND x.user_id = m.user_id))))",
+        [id, access.project.id.as_str(), access.membership_id()],
+        |row| row.get(0),
+    )?)
+}
+
 pub(crate) fn detail(
     tx: &Transaction<'_>,
     access: &Access,
     id: &str,
 ) -> Result<ShareDetail, ApiError> {
+    if history_changed(tx, access, id)? {
+        return Err(ApiError::gone(
+            "share_history_changed",
+            "This session no longer holds the conversation that was shared.",
+        ));
+    }
     Ok(ShareDetail {
         share: get(tx, access, id)?,
         viewer_membership_id: access.membership_id().to_owned(),

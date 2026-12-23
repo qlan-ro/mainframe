@@ -56,6 +56,7 @@ function PersonReview({ person, close }: { person: Person; close: () => void }) 
       to={{ kind: 'member', name: plan.member.name }}
       git={plan.review.git}
       rows={plan.rows}
+      scheduled={plan.review.scheduled}
       busy={person.busy}
       confirm={() => void person.send(plan)}
       back={person.back}
@@ -71,6 +72,7 @@ function MoveReviewStep({ move, step }: { move: Move; step: MoveStep & { kind: '
       to={{ kind: 'worker', name: move.client?.label ?? 'the other worker' }}
       git={plan.review.git}
       rows={plan.rows}
+      scheduled={plan.review.scheduled}
       nextStep={plan.nextStep}
       phase={step.kind === 'moving' ? step.phase : undefined}
       confirm={() => void move.confirm(plan)}

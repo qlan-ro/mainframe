@@ -12,6 +12,7 @@ use mainframe_git::{ContinuationError, GitNetwork, UnsupportedKind};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+mod bot_exchanges;
 mod clones;
 mod conversation;
 mod destination;
@@ -19,6 +20,7 @@ pub(crate) mod eligible;
 mod handoffs;
 mod next_step;
 mod requests;
+mod scheduled;
 mod source;
 mod transfer;
 pub(crate) use handoffs::watch_kept;

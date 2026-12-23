@@ -60,6 +60,7 @@ afterEach(() => vi.useRealTimers());
 
 it.each([
   ['the owner stopped sharing', new CloudError(404, 'share_not_found', ''), 'ended'],
+  ['the session became another conversation', new CloudError(410, 'share_history_changed', ''), 'changed'],
   ['the viewer left the project', new CloudError(404, 'project_not_found', ''), 'removed'],
 ])('says so when the connection drops because %s, and stops trying', async (_, refusal, status) => {
   vi.useFakeTimers();
@@ -166,4 +167,113 @@ it('retries the same private fork after a lost response and reopening the view',
     close();
   }
   expect(requests.size).toBe(1);
+});
+
+it('reconnects at once when a live connection drops, without calling the worker offline', async () => {
+  vi.useFakeTimers();
+  const { get, port } = setup();
+  const { seen, close } = follow(port);
+  (await connected()).frame(makeFrame());
+  await vi.advanceTimersByTimeAsync(5000);
+  const dropped = connection!;
+  dropped.closed('lost');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(connection).not.toBe(dropped);
+  connection!.frame(makeFrame({ revision: 'rev-2' }));
+  expect(seen).toEqual(['rev-1', 'connecting', 'rev-2']);
+  expect(get).toHaveBeenCalledTimes(2);
+  close();
+});
+
+it('calls the worker offline once a reconnect closes without a frame, and first asks again soon', async () => {
+  vi.useFakeTimers();
+  const { get, port } = setup();
+  const { seen, close } = follow(port);
+  (await connected()).frame(makeFrame());
+  await vi.advanceTimersByTimeAsync(5000);
+  connection!.closed('lost');
+  await vi.advanceTimersByTimeAsync(0);
+  connection!.closed('lost');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(seen).toEqual(['rev-1', 'connecting', 'offline']);
+  const asked = get.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(500);
+  expect(get).toHaveBeenCalledTimes(asked + 1);
+  connection!.closed('lost');
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(get).toHaveBeenCalledTimes(asked + 2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(get).toHaveBeenCalledTimes(asked + 3);
+  close();
+});
+
+it('does not spin when every connection drops right after its first frame', async () => {
+  vi.useFakeTimers();
+  const { get, port } = setup();
+  const { seen, close } = follow(port);
+  let last: ShareReceiver | undefined;
+  await connected();
+  for (let i = 0; i < 200; i++) {
+    if (connection !== last) {
+      last = connection!;
+      last.frame(makeFrame());
+      last.closed('lost');
+    }
+    await vi.advanceTimersByTimeAsync(10);
+  }
+  expect(get.mock.calls.length).toBeLessThan(6);
+  expect(seen).not.toContain('offline');
+  close();
+});
+
+function heldCheck(get: ReturnType<typeof setup>['get']) {
+  let allow!: (detail: typeof share) => void;
+  get.mockReturnValueOnce(new Promise((resolve) => (allow = resolve)));
+  return (detail: typeof share) => allow(detail);
+}
+
+it('forks the reviewed messages when an ordinary update arrives during the access check', async () => {
+  const copies: string[] = [];
+  const { get, port } = setup(async (frame) => {
+    copies.push(frame.revision);
+  });
+  const { close } = follow(port);
+  (await connected()).frame(makeFrame());
+  const allow = heldCheck(get);
+  const saving = port.fork(share, 'rev-1');
+  connection!.frame(makeFrame({ revision: 'rev-2' }));
+  allow(share);
+  await saving;
+  expect(copies).toEqual(['rev-1']);
+  close();
+});
+
+it.each([
+  ['the owner changed who can read it', { ...share, revision: share.revision + 1 }],
+  ['another membership holds the grant', { ...share, viewerMembershipId: 'mem-other' }],
+])('refuses a fork when %s during the access check', async (_, detail) => {
+  const save = vi.fn(async () => undefined);
+  const { get, port } = setup(save);
+  const { close } = follow(port);
+  (await connected()).frame(makeFrame());
+  const allow = heldCheck(get);
+  const saving = port.fork(share, 'rev-1');
+  allow(detail);
+  await expect(saving).rejects.toThrow('Access to this session changed.');
+  expect(save).not.toHaveBeenCalled();
+  close();
+});
+
+it('refuses a fork when the sharer’s device stops being trusted during the access check', async () => {
+  const save = vi.fn(async () => undefined);
+  const { get, port } = setup(save);
+  const { close } = follow(port);
+  (await connected()).frame(makeFrame());
+  const allow = heldCheck(get);
+  const saving = port.fork(share, 'rev-1');
+  connection!.closed({ ...refusal, reason: 'unverified' });
+  allow(share);
+  await expect(saving).rejects.toThrow('Access to this session changed.');
+  expect(save).not.toHaveBeenCalled();
+  close();
 });

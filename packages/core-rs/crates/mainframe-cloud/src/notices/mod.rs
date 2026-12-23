@@ -1,6 +1,6 @@
 //! What teammates shared with one person or offered them: who, what kind, where and when.
 //! Never a title or content.
-use rusqlite::{OptionalExtension, Transaction, params};
+use rusqlite::{Transaction, params};
 use serde::Serialize;
 
 use crate::ApiError;
@@ -63,13 +63,22 @@ fn add(
         "DELETE FROM notices WHERE created_at < ?1",
         [oldest.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)],
     )?;
+    let mut count = tx.prepare_cached(
+        "UPDATE users SET notices_seq = notices_seq + 1
+         WHERE id = (SELECT user_id FROM memberships WHERE id = ?1) RETURNING id, notices_seq",
+    )?;
     let mut insert = tx.prepare_cached(
-        "INSERT INTO notices (project_id, recipient_id, actor_id, kind, item_id, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        "INSERT INTO notices
+         (user_id, seq, project_id, recipient_id, actor_id, kind, item_id, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
     )?;
     let (project, actor, created) = (&access.project.id, access.membership_id(), now());
     for recipient in recipients {
+        let (user, seq): (String, i64) =
+            count.query_row([recipient], |row| Ok((row.get(0)?, row.get(1)?)))?;
         insert.execute(params![
+            user,
+            seq,
             project,
             recipient,
             actor,
@@ -119,17 +128,13 @@ pub(crate) fn chat(
     add(tx, access, Kind::Chat, offer, &[recipient.to_owned()])
 }
 
-/// The caller's newest notice, over all their live memberships.
+/// The number of the caller's newest notice. It never goes back.
 pub(crate) fn latest(tx: &Transaction<'_>, user: &str) -> Result<i64, ApiError> {
-    let newest: Option<Option<i64>> = tx
-        .query_row(
-            "SELECT max((SELECT max(seq) FROM notices WHERE recipient_id = m.id))
-             FROM memberships m WHERE m.user_id = ?1 AND m.ended_at IS NULL",
-            [user],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(newest.flatten().unwrap_or(0))
+    Ok(tx.query_row(
+        "SELECT notices_seq FROM users WHERE id = ?1",
+        [user],
+        |row| row.get(0),
+    )?)
 }
 
 /// Notices after `since`, oldest first, leaving out what the caller can no longer open.
@@ -147,7 +152,7 @@ pub(crate) fn after(tx: &Transaction<'_>, user: &str, since: i64) -> Result<News
          FROM notices n
          JOIN memberships m ON m.id = n.recipient_id AND m.ended_at IS NULL
          JOIN memberships a ON a.id = n.actor_id JOIN users u ON u.id = a.user_id
-         WHERE m.user_id = ?1 AND n.seq > ?2 ORDER BY n.seq LIMIT ?4",
+         WHERE n.user_id = ?1 AND n.seq > ?2 ORDER BY n.seq LIMIT ?4",
     )?;
     let read = |row: &rusqlite::Row<'_>| {
         let notice = Notice {

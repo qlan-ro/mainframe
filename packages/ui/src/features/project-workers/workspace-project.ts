@@ -5,7 +5,7 @@ import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { Account } from '../cloud/account';
-import { bindLocalProject } from '../cloud/workspace';
+import { bindLocalProject, boundProject } from '../cloud/workspace';
 import { isWorkspace, liveWorkspace } from './workspace-access';
 import { confirmWorkerBinding } from '../sessions/run-on/worker-bindings';
 
@@ -42,7 +42,9 @@ export async function enterWorkspace(
       throw new Error('The active worker changed.');
   };
   verify();
-  const created = !projects.length ? await api.createNamedProject(0, project.name, []) : undefined;
+  const linked = boundProject(account, project, target.id);
+  const own = projects.find((p) => p.id === linked) ?? projects[0];
+  const created = !own ? await api.createNamedProject(0, project.name, []) : undefined;
   verify();
   if (created && localId)
     confirmWorkerBinding({ originWorkerId: origin.id, originProjectId: localId, workerId: target.id }, created.id);
@@ -56,5 +58,5 @@ export async function enterWorkspace(
   );
   await change(target);
   if (created && getActiveDaemon().id === target.id) bindWorkspaceProject(created.id);
-  return created?.id ?? projects[0]?.id;
+  return created?.id ?? own?.id;
 }

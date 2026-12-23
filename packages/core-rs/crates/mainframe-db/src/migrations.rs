@@ -220,6 +220,8 @@ const MIGRATIONS: &[Migration] = &[
     // What Cloud last said about the share: its id and audience, as JSON.
     column!(77, "branch_sources", "described", "TEXT"),
     Migration::new(78, v78_person_handoffs::up),
+    // Why the worker ended the share, when the owner didn't.
+    column!(79, "branch_sources", "end_reason", "TEXT"),
     Migration::new(81, v81_handoffs_outlive_chats::up),
 ];
 pub fn migrations() -> &'static [Migration] {

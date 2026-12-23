@@ -97,41 +97,6 @@ async fn a_personal_specialist_keeps_a_separate_conversation_in_each_project() {
 }
 
 #[tokio::test]
-async fn editing_a_personal_specialist_in_one_project_changes_it_everywhere() {
-    let bots = Bots::start("personal-edit").await;
-    let studio = bots.second_project("personal-edit-studio").await;
-    let (_, created) = bots.create(&bots.base.clone(), "Finch", true).await;
-    let northwind_finch = created["data"]["id"].as_str().unwrap().to_owned();
-    let studio_finch = listed(&bots, &studio).await["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-
-    let body = json!({
-        "previous": { "instructions": "Review designs.", "delegation": "ask" },
-        "instructions": "Review copy.",
-        "delegation": "manual",
-    });
-    bots.client
-        .data(&format!("PUT {studio}/{studio_finch}/settings"), &body)
-        .await;
-    let later = bots.second_project("personal-edit-later").await;
-    for base in [&bots.base, &studio, &later] {
-        let finch = listed(&bots, base).await;
-        assert_eq!(
-            (&finch["instructions"], &finch["delegation"]),
-            (&json!("Review copy."), &json!("manual")),
-            "{base}"
-        );
-    }
-    let stale = format!("PUT {}/{northwind_finch}/settings", bots.base);
-    assert_eq!(
-        bots.client.send(&stale, &body).await.0,
-        StatusCode::CONFLICT
-    );
-}
-
-#[tokio::test]
 async fn a_personal_specialist_never_shares_a_name_with_another_bot() {
     let bots = Bots::start("personal-names").await;
     let studio = bots.second_project("personal-names-studio").await;

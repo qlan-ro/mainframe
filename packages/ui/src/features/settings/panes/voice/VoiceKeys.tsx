@@ -55,7 +55,7 @@ function KeyRow({ worker, state, check, open }: RowProps) {
         )}
         {kind === 'set' && (
           <>
-            <Button size="sm" variant="ghost" data-testid={`${id}-replace`} onClick={() => open('key')}>
+            <Button size="sm" variant="outline" data-testid={`${id}-replace`} onClick={() => open('key')}>
               Replace…
             </Button>
             <Button size="sm" variant="outline" data-testid={`${id}-remove`} onClick={() => open('remove')}>

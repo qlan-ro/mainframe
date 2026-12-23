@@ -1,6 +1,6 @@
 mod endings;
 
-use crate::support::{Harness, ISSUES, NORTHWIND, device, person};
+use crate::support::{Client, Harness, ISSUES, NORTHWIND, device, person};
 use axum::http::StatusCode;
 use serde_json::json;
 
@@ -55,6 +55,39 @@ async fn preview_names_the_inviter_without_granting_access_or_exposing_the_link(
         .await
         .fails(StatusCode::FORBIDDEN, "owner_required");
     assert!(owner.list(INVITES).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_person_who_joined_can_preview_again_until_their_access_ends() {
+    let h = Harness::new();
+    let owner = h.client(&person("Owner"));
+    let guest = h.client(&person("Guest"));
+    let other = h.client(&person("Other"));
+    owner.create_northwind().await.data();
+    let link = owner.invite().await;
+    let preview = |client: &Client| {
+        let client = client.clone();
+        let body = json!({"link": link});
+        async move { client.post(PREVIEW, body).await }
+    };
+    let before = preview(&guest).await;
+    let joined = guest.accept(&link).await;
+    let after = preview(&guest).await;
+    assert_eq!(after.data(), before.data());
+    assert_eq!(
+        after.data()["invitee"]["membershipId"],
+        joined.data()["membershipId"]
+    );
+    for client in [&owner, &other] {
+        preview(client).await.fails(GONE, "invitation_used");
+    }
+    let membership = joined.str("membershipId");
+    let path = format!("{NORTHWIND}/members/{membership}");
+    owner.delete(&path).await.data();
+    preview(&guest).await.fails(GONE, "invitation_used");
+    let next = owner.invite().await;
+    guest.accept(&next).await.data();
+    preview(&guest).await.fails(GONE, "invitation_used");
 }
 
 #[tokio::test]

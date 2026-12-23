@@ -20,6 +20,7 @@ mod relay;
 mod secret;
 mod sessions;
 mod shares;
+mod storage;
 mod store;
 pub mod templates;
 mod validate;
@@ -35,5 +36,6 @@ pub use knowledge::{
 };
 pub use model::{Comment, Invitation, Issue, Member, Profile, Project};
 pub use sessions::SessionGrant;
+pub use storage::{GIB, StorageLimits};
 pub use store::{CloudStore, CloudStoreError};
 pub use templates::{BotTemplate, PublishTemplate, ReplaceTemplate};

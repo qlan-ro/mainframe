@@ -1,12 +1,13 @@
 //! History, context, and degraded-recovery delegations off the `ChatManager` facade.
 use super::*;
+use crate::message_cache::SharedHistory;
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::sync::LockExt as _;
 
 pub use mainframe_types::resume::ResumeSnapshot;
 
 impl ChatManager {
-    pub async fn get_messages(&self, chat_id: &str) -> Vec<ChatMessage> {
+    pub async fn get_messages(&self, chat_id: &str) -> SharedHistory {
         self.try_get_messages(chat_id, false)
             .await
             .unwrap_or_default()
@@ -16,7 +17,7 @@ impl ChatManager {
         &self,
         chat_id: &str,
         explicit_retry: bool,
-    ) -> Result<Vec<ChatMessage>, AdapterError> {
+    ) -> Result<SharedHistory, AdapterError> {
         self.lifecycle.await_restoring(chat_id).await;
         // Wait out an in-flight offload before reading the cache/registry: an
         // offload that just cleared the cache must not race a reader that would
@@ -68,8 +69,8 @@ impl ChatManager {
         failures.get(chat_id).map(|(_, error)| error.clone())
     }
 
-    fn cached_messages(&self, chat_id: &str) -> Option<Vec<ChatMessage>> {
-        let cached = self.shared.messages.lock_recover().get(chat_id).cloned();
+    fn cached_messages(&self, chat_id: &str) -> Option<SharedHistory> {
+        let cached = self.shared.messages.lock_recover().shared(chat_id);
         cached.filter(|c| !c.is_empty())
     }
 
@@ -78,17 +79,14 @@ impl ChatManager {
     /// parse entirely), else load + remap as before and write a snapshot for
     /// next time; either way, cache in memory + restore any pending
     /// permission found in the transcript (when non-empty).
-    async fn load_history_into_cache(
-        &self,
-        chat_id: &str,
-    ) -> Result<Vec<ChatMessage>, AdapterError> {
+    async fn load_history_into_cache(&self, chat_id: &str) -> Result<SharedHistory, AdapterError> {
         // Multi-segment chats compose from several transcripts; the snapshot
         // cache keys on one session's sources, so they bypass it.
         if let Some(composed) = self.shared.compose_and_pin(chat_id).await {
             return Ok(self.finish_composed_load(chat_id, composed?));
         }
         let Some(session) = self.history_session(chat_id) else {
-            return Ok(Vec::new());
+            return Ok(SharedHistory::default());
         };
         let history = self
             .shared
@@ -101,7 +99,7 @@ impl ChatManager {
     /// the in-memory cache and restore any pending permission it carries.
     /// Skipped for an empty history — same early-out the pre-cache code had,
     /// so an adapter session with nothing to load never pins an empty entry.
-    fn finish_history_load(&self, chat_id: &str, remapped: Vec<ChatMessage>) -> Vec<ChatMessage> {
+    fn finish_history_load(&self, chat_id: &str, remapped: SharedHistory) -> SharedHistory {
         if remapped.is_empty() {
             return remapped;
         }
@@ -123,13 +121,13 @@ impl ChatManager {
         &self,
         chat_id: &str,
         composed: crate::segments::compose::Composed,
-    ) -> Vec<ChatMessage> {
+    ) -> SharedHistory {
         if composed.messages.is_empty() {
-            return composed.messages;
+            return Arc::default();
         }
         let stored = {
             let mut messages = self.shared.messages.lock_recover();
-            messages.set_and_snapshot(chat_id, composed.messages)
+            messages.set_and_snapshot(chat_id, Arc::new(composed.messages))
         };
         let active_slice = &stored[composed.active_from.min(stored.len())..];
         self.shared
@@ -152,9 +150,9 @@ impl ChatManager {
         match session.load_history().await {
             Ok(history) => match self
                 .shared
-                .merge_idle_history(chat_id, remap_history(history, chat_id))
+                .merge_idle_history(chat_id, Arc::new(remap_history(history, chat_id)))
             {
-                Ok(history) => history,
+                Ok(history) => Arc::unwrap_or_clone(history),
                 Err(_) => {
                     tracing::warn!(chat_id, "idle history provenance unavailable");
                     Vec::new()

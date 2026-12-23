@@ -84,6 +84,7 @@ pub fn map_failure(reason: &str, version: &str) -> WorkerError {
         "not-running" => WorkerError::WorkerUnreachable,
         "pairing-failed" => WorkerError::PairingFailed,
         "no-gateway" => WorkerError::NoGateway,
+        "newer-release" => WorkerError::NewerRelease,
         reason
             if reason.len() <= 32
                 && reason.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') =>

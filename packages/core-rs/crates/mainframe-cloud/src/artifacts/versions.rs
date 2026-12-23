@@ -2,6 +2,7 @@ use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use super::{IssueLink, Publish, Snapshot, Version, bundle, discussion, library, reused};
 use crate::access::Access;
+use crate::storage::StorageLimits;
 use crate::store::{new_id, now};
 use crate::validate::{TEXT_MAX, bounded_text, client_id};
 use crate::{ApiError, issues};
@@ -106,6 +107,7 @@ fn destination(tx: &Transaction<'_>, access: &Access, input: &Publish) -> Result
 pub(crate) fn publish(
     tx: &Transaction<'_>,
     access: &Access,
+    limits: &StorageLimits,
     mut input: Publish,
 ) -> Result<Version, ApiError> {
     client_id("requestId", &input.request_id)?;
@@ -114,6 +116,7 @@ pub(crate) fn publish(
     if let Some(previous) = retry(tx, access, &input, &encoded)? {
         return Ok(previous);
     }
+    limits.check_version(tx, &access.project.id, encoded.len() + input.note.len())?;
     let id = destination(tx, access, &input)?;
     let version = Version {
         artifact_id: id,

@@ -1,6 +1,7 @@
 //! The whole conversation of a chat about to move, read on its own worker,
 //! so the client never has to load the earlier messages first.
 
+use super::bot_exchanges::{self, Exchange, weave};
 use super::*;
 use crate::routes::branch_sources::project_rows;
 use axum::extract::Path;
@@ -34,6 +35,7 @@ pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiErro
         .try_get_messages(id, false)
         .await
         .map_err(|_| ApiError::Unavailable("Couldn’t read this conversation. Try again.".into()))?;
+    let exchanges = bot_exchanges::read(ctx, id).await?;
     // Loading history can update the chat, so its stamp is read afterwards.
     let chat = manager.get_chat(id).ok_or_else(ApiError::chat_not_found)?;
     let title = chat.title.as_deref().map(str::trim).unwrap_or_default();
@@ -42,29 +44,29 @@ pub(super) async fn load(ctx: &AppCtx, id: &str) -> Result<Conversation, ApiErro
         title: title.chars().take(MAX_TITLE_CHARS).collect(),
         adapter_id: chat.adapter_id,
         updated_at: chat.updated_at,
-        rows: completed(&messages)?,
+        rows: completed(&messages, &exchanges)?,
     })
 }
 
 /// Every row, or why the conversation cannot move as it is. Never a part of it.
-fn completed(messages: &[ChatMessage]) -> Result<Vec<ForkRow>, ApiError> {
+fn completed(messages: &[ChatMessage], exchanges: &[Exchange]) -> Result<Vec<ForkRow>, ApiError> {
     let projection = project_rows(messages, false);
-    let Some(last) = projection.rows.last() else {
+    let last = projection.rows.last();
+    if last.is_none() && exchanges.is_empty() {
         return Err(conflict("Send a message before moving this session."));
-    };
+    }
     // A turn may end on a tool with nothing left to say.
-    let finished = last.complete || last.role == ForkRole::Tool;
+    let finished = last.is_none_or(|row| row.complete || row.role == ForkRole::Tool);
     if projection.stopped || !finished {
         return Err(conflict(
             "The last reply didn’t finish. Send a follow-up and get a complete reply before moving this session.",
         ));
     }
-    let rows: Vec<ForkRow> = projection
-        .rows
+    let rows: Vec<ForkRow> = weave(projection.rows, messages, exchanges)
         .into_iter()
-        .map(|row| ForkRow {
-            role: row.role,
-            text: row.text,
+        .map(|(role, text)| ForkRow {
+            role,
+            text,
             complete: true,
         })
         .collect();
@@ -97,14 +99,14 @@ mod tests {
     }
 
     fn refusal(messages: &[ChatMessage]) -> String {
-        completed(messages).unwrap_err().to_string()
+        completed(messages, &[]).unwrap_err().to_string()
     }
 
     #[test]
     fn only_a_complete_conversation_within_the_limits_moves() {
         let tool = json!([{"type":"tool_use","id":"t","name":"Edit","input":{}}]);
         let ended_on_a_tool = [said("user", "Fix it"), message("assistant", tool)];
-        assert_eq!(completed(&ended_on_a_tool).unwrap().len(), 2);
+        assert_eq!(completed(&ended_on_a_tool, &[]).unwrap().len(), 2);
         assert!(refusal(&[]).contains("Send a message"));
         assert!(refusal(&[said("user", "Hello")]).contains("didn’t finish"));
         let failed = json!([{"type":"error","message":"overloaded"}]);
@@ -126,7 +128,7 @@ mod tests {
         ];
         assert!(refusal(&large).contains("too long to move"));
         assert_eq!(
-            completed(&turns(MAX_FORK_ROWS / 2)).unwrap().len(),
+            completed(&turns(MAX_FORK_ROWS / 2), &[]).unwrap().len(),
             MAX_FORK_ROWS
         );
     }

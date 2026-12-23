@@ -1,6 +1,7 @@
 pub(crate) mod builtin_plugins;
 pub(crate) mod e2e_mock;
 pub(crate) mod events;
+pub(crate) mod gateway_socket;
 pub(crate) mod github_issues_port;
 #[cfg(test)]
 mod github_issues_port_tests;

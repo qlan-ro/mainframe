@@ -2,7 +2,7 @@ use axum::Router;
 use axum::extract::{Path, State};
 use axum::routing::{delete, get, post, put};
 
-use super::project;
+use super::{adding, project};
 use crate::knowledge::{
     self as store, InstructionRevision, InstructionsEdit, Knowledge, NewKnowledgeEntry,
 };
@@ -39,7 +39,7 @@ async fn save(
     Path(id): Path<String>,
     Body(edit): Body<InstructionsEdit>,
 ) -> ApiResult<Knowledge> {
-    project(cloud, caller, id, move |tx, access| {
+    adding(cloud, caller, id, move |tx, access| {
         store::save(tx, access, edit)
     })
     .await
@@ -51,7 +51,7 @@ async fn add(
     Path(id): Path<String>,
     Body(entry): Body<NewKnowledgeEntry>,
 ) -> ApiResult<Knowledge> {
-    project(cloud, caller, id, move |tx, access| {
+    adding(cloud, caller, id, move |tx, access| {
         store::add(tx, access, entry)
     })
     .await

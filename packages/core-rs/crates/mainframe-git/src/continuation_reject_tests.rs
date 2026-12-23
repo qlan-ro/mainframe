@@ -240,8 +240,9 @@ async fn needs_the_base_commit_at_the_destination() {
 #[tokio::test]
 async fn removes_only_its_own_worktree_when_verification_fails() {
     let fx = Fixture::new().await;
+    write(&fx.mac, "crlf.txt", "x\r\n").await;
     let prepared = prepared(&fx).await;
-    write(&fx.server, ".git/info/exclude", "new/\n").await;
+    write(&fx.server, ".git/info/attributes", "crlf.txt text\n").await;
     let worktrees = git(&fx.server, &["worktree", "list", "--porcelain"]).await;
     let fingerprint = prepared.payload.manifest.fingerprint.clone();
 

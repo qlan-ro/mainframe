@@ -31,6 +31,12 @@ function noticeOf(status: FollowStatus, owner: string | undefined): Notice {
         title: 'Sharing ended',
         text: `${owner ?? 'The owner'} no longer shares this session with you. Any private fork you made stays yours.`,
       };
+    case 'changed':
+      return {
+        icon: <EyeOffIcon />,
+        title: 'This conversation changed',
+        text: `${owner ? `${owner}’s` : 'The'} session no longer holds the conversation that was shared with you, so sharing ended. Any private fork you made stays yours.`,
+      };
     case 'removed':
       return {
         icon: <LockIcon />,

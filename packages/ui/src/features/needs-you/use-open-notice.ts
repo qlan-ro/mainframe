@@ -3,7 +3,9 @@ import { mfToast } from '@/lib/toast';
 import { useProjectsStore } from '@/store/projects';
 import { followShare } from '../branch-view/navigation';
 import { markNoticeRead } from '../cloud/notices';
-import { boundProject, openSharedHome, useSharedWork } from '../cloud/workspace';
+import { openSharedHome } from '../cloud/shared-home';
+import { boundProject, useSharedWork } from '../cloud/workspace';
+import { useSwitchToWorker } from '../daemon/use-switch-to-worker';
 import { useOpenArtifact } from '../projects/page/open-artifact';
 import { takeTurn } from '../sessions/navigation-turn';
 import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
@@ -14,6 +16,7 @@ type News = Exclude<NoticeItem, { kind: 'ended' }>;
 /** Opens what a teammate shared. A notice is read once its item is on screen, or turns out to be gone. */
 export function useOpenNotice() {
   const port = useDaemonPort();
+  const switchToWorker = useSwitchToWorker();
   const account = useSharedWork()?.account;
   const openArtifact = useOpenArtifact();
 
@@ -22,7 +25,8 @@ export function useOpenNotice() {
     const isCurrent = takeTurn();
     const bound = boundProject(account, project);
     const listed = useProjectsStore.getState().projects.some(({ id }) => id === bound);
-    const localId = bound && listed ? bound : await openSharedHome(account, project, port);
+    const to = { port, switchToWorker, isCurrent };
+    const localId = bound && listed ? bound : await openSharedHome(account, project, to);
     const shares = await createCloudSharesApi(account.transport, project.id).list();
     if (!localId || !isCurrent()) return;
     const share = shares.find(({ id }) => id === notice.itemId);

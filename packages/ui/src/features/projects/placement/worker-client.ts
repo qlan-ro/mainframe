@@ -4,6 +4,7 @@
  */
 import { createRelayDevice, type TrustedPeer } from '@qlan-ro/mainframe-client-core/api/cloud-relay-device';
 import { ApiRequestError, createHttpClient } from '@qlan-ro/mainframe-client-core/api/http';
+import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
 import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts';
 import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/artifact-previews';
@@ -122,6 +123,7 @@ export interface WorkerApi {
   /** Where its event stream listens. Kept in memory only, like `pairing`. */
   endpoint: { baseUrl: string; token: string | null };
   projects(): Promise<Project[]>;
+  createProject(name: string): Promise<Project>;
   directory(projectId: string): Promise<BotDirectory>;
   create(projectId: string, input: NewProjectBot): Promise<ProjectBot>;
   skills(projectId: string, adapterId: string): Promise<BotSkill[]>;
@@ -162,10 +164,9 @@ export interface WorkerApi {
 
 export async function workerApi(workerId: string): Promise<WorkerApi> {
   const target = await targetOf(workerId);
-  const http = createHttpClient(
-    { getBaseUrl: () => target.baseUrl, getToken: () => target.token },
-    timedFetch(target.label),
-  );
+  const request = timedFetch(target.label);
+  const http = createHttpClient({ getBaseUrl: () => target.baseUrl, getToken: () => target.token }, request);
+  const projects = createProjectsApi(http, request);
   const bots = createProjectBotsApi(http);
   const artifacts = createArtifactsApi(http);
   const git = createGitApi(http, browserQuery);
@@ -177,7 +178,8 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
     label: target.label,
     pairing: `${target.baseUrl}\n${target.token ?? ''}`,
     endpoint: { baseUrl: target.baseUrl, token: target.token },
-    projects: () => call(http.request<Project[]>('GET', `${http.apiBase()}/api/projects`)),
+    projects: () => call(projects.getProjects(0)),
+    createProject: (name) => call(projects.createNamedProject(0, name, [])),
     directory: (projectId) => call(bots.list(0, projectId)),
     create: (projectId, input) => call(bots.create(0, projectId, input)),
     skills: (projectId, adapterId) => call(bots.skills(0, projectId, adapterId)),

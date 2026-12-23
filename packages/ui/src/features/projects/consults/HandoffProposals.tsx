@@ -54,17 +54,15 @@ function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
         >
           {retry ? 'Try again' : 'Approve once'}
         </Button>
-        {!retry && (
-          <Button
-            size="sm"
-            variant="ghost"
-            data-testid={`handoff-decline-${row.id}`}
-            disabled={busy}
-            onClick={() => decide(row, 'decline')}
-          >
-            Decline
-          </Button>
-        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          data-testid={`handoff-decline-${row.id}`}
+          disabled={busy}
+          onClick={() => decide(row, 'decline')}
+        >
+          Decline
+        </Button>
       </div>
     </section>
   );

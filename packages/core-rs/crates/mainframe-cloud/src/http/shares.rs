@@ -24,7 +24,7 @@ pub(super) async fn create(
     Body(input): Body<NewShare>,
 ) -> ApiResult<Share> {
     store
-        .transact(move |tx| shares::create(tx, &require_member(tx, &member, &id)?, input))
+        .add(move |tx| shares::create(tx, &require_member(tx, &member, &id)?, input))
         .await
         .map(Data)
 }
@@ -60,7 +60,7 @@ pub(super) async fn revoke(
     Path((id, share_id)): Path<(String, String)>,
 ) -> ApiResult<()> {
     store
-        .transact(move |tx| shares::revoke(tx, &require_member(tx, &member, &id)?, &share_id))
+        .transact(move |tx| shares::revoke(tx, &require_member(tx, &member, &id)?, &share_id, None))
         .await
         .map(Data)
 }

@@ -36,8 +36,9 @@ use crate::wiring::events::spawn_task_event_bridge;
 use crate::wiring::quota::register_quota_sources;
 use crate::wiring::reconcile::{spawn_reconcile, spawn_worktree_backfill};
 use crate::wiring::refresh::DaemonRefreshDeps;
+use crate::wiring::shutdown::Listeners;
 use crate::wiring::{builtin_plugins, e2e_mock, github_issues_port};
-use mainframe_runtime::auth::gateway_key::GatewayKey;
+use crate::worker_role::Gateway;
 use mainframe_runtime::config::{BootPaths, MainframeConfig};
 
 mod assemble;
@@ -63,13 +64,13 @@ pub struct Bootstrap {
     resolved_path: mainframe_runtime::ResolvedPath,
     auth_secret: Option<String>,
     strict_auth: bool,
-    gateway_key: Option<GatewayKey>,
+    gateway: Option<Gateway>,
     version: String,
 }
 
 pub struct BoundBootstrap {
     input: Bootstrap,
-    listener: tokio::net::TcpListener,
+    listeners: Listeners,
     db: Db,
 }
 
@@ -87,7 +88,7 @@ impl Bootstrap {
             resolved_path,
             auth_secret,
             strict_auth: false,
-            gateway_key: None,
+            gateway: None,
             version,
         }
     }
@@ -97,8 +98,8 @@ impl Bootstrap {
         self
     }
 
-    pub fn gateway_key(mut self, key: Option<GatewayKey>) -> Self {
-        self.gateway_key = key;
+    pub fn gateway(mut self, gateway: Option<Gateway>) -> Self {
+        self.gateway = gateway;
         self
     }
 
@@ -114,9 +115,16 @@ impl Bootstrap {
                 })
             })
             .await?;
+        let gateway = match &self.gateway {
+            Some(gateway) => Some(crate::wiring::gateway_socket::bind(&gateway.socket).await?),
+            None => None,
+        };
         Ok(BoundBootstrap {
             input: self,
-            listener,
+            listeners: Listeners {
+                tcp: listener,
+                gateway,
+            },
             db: db?,
         })
     }
@@ -131,7 +139,7 @@ impl BoundBootstrap {
 
 pub struct Daemon {
     pub ctx: Arc<AppCtx>,
-    listener: tokio::net::TcpListener,
+    listeners: Listeners,
     config: MainframeConfig,
     handles: DaemonHandles,
 }

@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git_exec::GitExecError;
 
+mod arrived;
 mod branch;
 mod bundle;
 mod capture;
@@ -30,8 +31,13 @@ mod repo;
 mod review;
 mod secrets;
 mod stream;
+mod submodules;
 mod target;
+mod worktrees;
 
+#[cfg(test)]
+#[path = "continuation_files_tests.rs"]
+mod files_tests;
 #[cfg(test)]
 #[path = "continuation_reject_tests.rs"]
 mod reject_tests;

@@ -130,7 +130,7 @@ async fn a_stopped_share_shows_as_stopped_without_asking_cloud() {
     let worker = Worker::start("share-stopped").await;
     worker.publish().await;
     let db = &worker.ctx.core.db;
-    db.call(|db| branch_sources::end(db.connection(), "branch_a", "issued"))
+    db.call(|db| branch_sources::end(db.connection(), "branch_a", "issued", None))
         .await
         .unwrap();
     let stopped = json!({"state":"stopped","sourceId":"branch_a","checked":true});

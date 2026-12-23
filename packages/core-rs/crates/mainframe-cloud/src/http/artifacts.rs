@@ -2,7 +2,7 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Path, Query, State, rejection::QueryRejection};
 use axum::routing::{get, post};
 
-use super::project;
+use super::{adding, project};
 use crate::artifacts::{
     Artifact, ArtifactComment, ArtifactPatch, Folder, IssueLink, NewFolder, Publish, RequestReview,
     Review, Search, Snapshot, Version, discussion, library, versions,
@@ -50,7 +50,7 @@ async fn create_folder(
     Path(id): Path<String>,
     Body(input): Body<NewFolder>,
 ) -> ApiResult<Folder> {
-    project(store, caller, id, move |tx, access| {
+    adding(store, caller, id, move |tx, access| {
         library::create_folder(tx, access, input)
     })
     .await
@@ -76,8 +76,9 @@ async fn publish(
     Path(id): Path<String>,
     Body(input): Body<Publish>,
 ) -> ApiResult<Version> {
-    project(store, caller, id, move |tx, access| {
-        versions::publish(tx, access, input)
+    let limits = store.storage;
+    adding(store, caller, id, move |tx, access| {
+        versions::publish(tx, access, &limits, input)
     })
     .await
 }
@@ -161,7 +162,7 @@ async fn link(
     Path((id, artifact, v)): Path<(String, String, String)>,
     Body(input): Body<IssueLink>,
 ) -> ApiResult<IssueLink> {
-    project(store, caller, id, move |tx, access| {
+    adding(store, caller, id, move |tx, access| {
         versions::link(tx, access, &artifact, number(&v)?, input)
     })
     .await
@@ -173,7 +174,7 @@ async fn comment(
     Path((id, artifact, v)): Path<(String, String, String)>,
     Body(input): Body<NewComment>,
 ) -> ApiResult<ArtifactComment> {
-    project(store, caller, id, move |tx, access| {
+    adding(store, caller, id, move |tx, access| {
         discussion::add_comment(tx, access, &artifact, number(&v)?, input)
     })
     .await
@@ -207,7 +208,7 @@ async fn request_review(
     Path((id, artifact, v)): Path<(String, String, String)>,
     Body(input): Body<RequestReview>,
 ) -> ApiResult<Review> {
-    project(store, caller, id, move |tx, access| {
+    adding(store, caller, id, move |tx, access| {
         discussion::request_review(tx, access, &artifact, number(&v)?, input)
     })
     .await

@@ -7,10 +7,11 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 use crate::bots::tickets::BotTickets;
 use crate::error::ApiError;
 use crate::identity::VerifiedMember;
+use crate::storage::{self, StorageLimits};
 use crate::workers::tickets::Tickets;
 
 /// Step `n` upgrades a version `n` database to version `n + 1`.
-const STEPS: [&str; 22] = [
+const STEPS: [&str; 23] = [
     include_str!("schema.sql"),
     include_str!("artifacts/schema.sql"),
     include_str!("templates/schema.sql"),
@@ -42,6 +43,7 @@ const STEPS: [&str; 22] = [
     "ALTER TABLE projects ADD COLUMN shared_bot_voice INTEGER NOT NULL DEFAULT 0
        CHECK (shared_bot_voice IN (0, 1));
      ALTER TABLE projects ADD COLUMN settings_revision INTEGER NOT NULL DEFAULT 0;",
+    include_str!("storage/schema.sql"),
     "ALTER TABLE handoff_offers ADD COLUMN completed_key TEXT",
 ];
 pub(crate) const SCHEMA_VERSION: i64 = STEPS.len() as i64;
@@ -64,6 +66,7 @@ pub struct CloudStore {
     pub(crate) relay: Arc<crate::relay::Relay>,
     pub(crate) tickets: Arc<Tickets>,
     pub(crate) bot_tickets: Arc<BotTickets>,
+    pub(crate) storage: StorageLimits,
 }
 
 impl std::fmt::Debug for CloudStore {
@@ -89,7 +92,13 @@ impl CloudStore {
             relay: Arc::default(),
             tickets: Arc::default(),
             bot_tickets: Arc::default(),
+            storage: StorageLimits::default(),
         })
+    }
+
+    #[must_use]
+    pub fn with_storage(self, storage: StorageLimits) -> Self {
+        Self { storage, ..self }
     }
 
     /// Proves that the database answers and accepts a write lock.
@@ -139,6 +148,25 @@ impl CloudStore {
             tracing::error!(%error, "cloud store task failed");
             Err(ApiError::internal())
         })
+    }
+
+    /// Like `transact`, for content that must not grow the database past the service limit.
+    /// Signing in, leaving and taking access away use `transact`, so they work when it is full.
+    pub(crate) async fn add<T, F>(&self, op: F) -> Result<T, ApiError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> Result<T, ApiError> + Send + 'static,
+    {
+        let most = self.storage.service_bytes;
+        self.transact(move |tx| {
+            let before = storage::used(tx)?;
+            let value = op(tx)?;
+            if storage::used(tx)? > most.max(before) {
+                return Err(storage::service_full());
+            }
+            Ok(value)
+        })
+        .await
     }
 }
 

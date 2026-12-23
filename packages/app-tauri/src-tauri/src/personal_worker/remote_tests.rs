@@ -208,6 +208,7 @@ fn replies_map_to_results_and_failures() {
             WorkerError::IncompleteRelease("2.4.0".into()),
         ),
         ("fail port-busy", WorkerError::Remote("port-busy".into())),
+        ("fail newer-release", WorkerError::NewerRelease),
         (
             "fail <script>",
             WorkerError::Remote("unexpected-reply".into()),

@@ -13,6 +13,7 @@ mod notices;
 mod service;
 mod settings;
 mod shares;
+mod storage;
 mod support;
 mod templates;
 mod workers;

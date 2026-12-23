@@ -35,6 +35,16 @@ pub struct HomeConsult {
     message_id: Option<String>,
 }
 
+/// A question a chat asked a bot, whether or not its answer is still here.
+pub struct AskedConsult {
+    pub bot: String,
+    pub question: String,
+    /// The message in the asking chat the answer belongs under.
+    pub message_id: Option<String>,
+    /// The chat that holds the answer, or `None` once it was deleted.
+    pub chat_id: Option<String>,
+}
+
 impl ProjectBotsRepository {
     pub fn consult_origin(&self) -> Result<String, DbError> {
         Ok(self.connection().query_row(
@@ -99,6 +109,26 @@ impl ProjectBotsRepository {
                 })
             })?
             .collect::<Result<_, _>>()?)
+    }
+
+    /// Everything `chat` asked this worker's bots, oldest first.
+    pub fn asked_from(&self, chat: &str) -> Result<Vec<AskedConsult>, DbError> {
+        let mut stmt = self.connection().prepare(
+            "SELECT COALESCE(r.bot_name, b.name), r.question, r.message_id, c.id
+             FROM project_bot_consults r JOIN project_bots b ON b.id = r.bot_id
+             LEFT JOIN chats c ON c.id = r.chat_id AND c.deleted_at IS NULL
+             WHERE r.home_chat_id = ?1 AND r.accepted_at IS NOT NULL
+             ORDER BY r.created_at, r.rowid",
+        )?;
+        let rows = stmt.query_map([chat], |row| {
+            Ok(AskedConsult {
+                bot: row.get(0)?,
+                question: row.get(1)?,
+                message_id: row.get(2)?,
+                chat_id: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     pub fn consult_reserved(&self, bot_id: &str, request_id: &str) -> Result<bool, DbError> {
