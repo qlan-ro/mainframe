@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { PlusIcon } from 'lucide-react';
 import { createCloudApi, type CloudProject, type CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import { Button } from '@/components/ui/button';
+import { useKnownCloud } from '../cloud/known';
 import { TabAction } from '../projects/settings/tab-action';
 import { useRegisteredCount } from '../worker-setup/run-setup';
-import { UnfinishedSetups } from '../worker-setup/UnfinishedSetups';
+import { useUnfinishedSetups } from '../worker-setup/setups';
 import { openWorkerSetup } from '../worker-setup/view';
 import { WorkerList } from './WorkerList';
 import { loadWorkers, type WorkerView } from './worker-state';
@@ -57,66 +58,75 @@ function AddWorker({ projectId }: { projectId: string }) {
   );
 }
 
-export function ProjectWorkers(props: ProjectWorkersProps) {
-  const { project } = props;
-  const { api, view, refresh, update } = useWorkers(props);
-  const refreshButton = useRef<HTMLButtonElement>(null);
+const WHAT = 'A project worker is a server that sessions and shared bots in this project can run on.';
+
+/** Members can ask only a person they know of, so the owner is named once the member list was open here. */
+function useOwnerName({ membershipId }: CloudProject) {
+  const people = useKnownCloud((s) => s.known?.members[membershipId]?.list);
+  return people?.find((member) => member.role === 'owner')?.name ?? 'the project’s owner';
+}
+
+function Intro({ project, empty }: { project: CloudProject; empty: boolean }) {
   const owner = project.role === 'owner';
+  const name = useOwnerName(project);
+  if (!empty)
+    return (
+      <p className="text-xs text-muted-foreground">
+        {WHAT} {owner ? 'Everyone you allow gets' : 'You get'} a private workspace there.
+      </p>
+    );
   return (
-    <section className="grid gap-3" aria-label="Project workers" data-testid="project-workers-section">
-      <WorkerHeader
-        refreshButton={refreshButton}
-        loading={!view}
-        retry={view?.kind === 'error' && !view.changed}
-        refresh={() => view && refresh()}
-      />
-      {owner && view?.kind === 'ready' && <AddWorker projectId={project.id} />}
-      {owner && <UnfinishedSetups projectId={project.id} />}
-      {!view && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading project workers…
-        </p>
-      )}
-      {view?.kind === 'error' && (
-        <p role="alert" className="text-sm text-fail">
-          {view.message}
-        </p>
-      )}
-      {view?.kind === 'ready' && (
-        <WorkerList
-          api={api}
-          view={view}
-          owner={owner}
-          membershipId={project.membershipId}
-          onUpdate={update}
-          focusRefresh={() => refreshButton.current?.focus()}
-        />
-      )}
-    </section>
+    <p className="text-sm text-muted-foreground" data-testid="project-workers-empty">
+      {owner
+        ? 'No project workers yet. Add a server that people in this project can run sessions on.'
+        : `There is no project worker you can use. ${WHAT} Ask ${name} to add one or give you access.`}
+    </p>
   );
 }
 
-interface WorkerHeaderProps {
-  refreshButton: React.Ref<HTMLButtonElement>;
-  loading: boolean;
-  retry: boolean;
-  refresh: () => void;
-}
-function WorkerHeader({ refreshButton, loading, retry, refresh }: WorkerHeaderProps) {
+function LoadError({ view, refresh }: { view: WorkerView & { kind: 'error' }; refresh: () => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="text-sm font-medium">Project workers</h3>
-      <Button
-        ref={refreshButton}
-        type="button"
-        size="sm"
-        variant="outline"
-        aria-disabled={loading}
-        onClick={refresh}
-        data-testid="project-workers-refresh"
-      >
-        {retry ? 'Retry' : 'Refresh'}
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="alert" className="text-sm text-fail">
+        {view.message}
+      </p>
+      <Button type="button" size="xs" variant="outline" onClick={refresh} data-testid="project-workers-refresh">
+        {view.changed ? 'Refresh' : 'Retry'}
       </Button>
     </div>
+  );
+}
+
+export function ProjectWorkers(props: ProjectWorkersProps) {
+  const { project } = props;
+  const { api, view, refresh, update } = useWorkers(props);
+  const owner = project.role === 'owner';
+  const unfinished = useUnfinishedSetups();
+  const setups = owner ? unfinished.filter((setup) => setup.project?.id === project.id) : [];
+  return (
+    <section className="grid grid-cols-1 gap-5" aria-label="Project workers" data-testid="project-workers-section">
+      {!view && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading workers…
+        </p>
+      )}
+      {view?.kind === 'error' && <LoadError view={view} refresh={refresh} />}
+      {view?.kind === 'ready' && (
+        <>
+          {owner && <AddWorker projectId={project.id} />}
+          <Intro project={project} empty={!view.workers.length && !setups.length} />
+          {(view.workers.length > 0 || setups.length > 0) && (
+            <WorkerList
+              api={api}
+              view={view}
+              owner={owner}
+              membershipId={project.membershipId}
+              setups={setups}
+              onUpdate={update}
+            />
+          )}
+        </>
+      )}
+    </section>
   );
 }

@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudWorker, CloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
-import { Button } from '@/components/ui/button';
 import { createRequestId } from '../cloud-team/cloud-errors';
-import { WorkerSetup } from './WorkerSetup';
+import { SettingGroup } from '../settings/panes/shared/SettingGroup';
+import type { WorkerSetup } from '../worker-setup/setups';
+import { AccessDialog } from './AccessDialog';
+import { audience } from './audience';
 import { WorkerChangeDialog } from './WorkerChangeDialog';
+import { UnfinishedRow, WorkerRow } from './WorkerRows';
 import type { WorkerChange, WorkerRoster, WorkerView } from './worker-state';
 
 interface WorkerListProps {
@@ -12,160 +15,69 @@ interface WorkerListProps {
   view: WorkerRoster;
   owner: boolean;
   membershipId: string;
+  /** The owner's setups for this project that were closed before they finished. */
+  setups: readonly WorkerSetup[];
   onUpdate: (view: WorkerView) => void;
-  focusRefresh: () => void;
 }
 
-export function WorkerList({ api, view, owner, membershipId, onUpdate, focusRefresh }: WorkerListProps) {
-  const [expanded, setExpanded] = useState<string>();
-  const [confirmation, setConfirmation] = useState<{ change: WorkerChange; trigger: HTMLButtonElement }>();
-  if (!view.workers.length) {
-    return <p className="text-sm text-muted-foreground">No project workers available.</p>;
-  }
+function change(worker: CloudWorker, kind: 'grant' | 'revoke', member: CloudMember): WorkerChange {
+  return { worker, requestId: createRequestId(), kind, member };
+}
+
+function withSaved(view: WorkerRoster, saved: CloudWorker): WorkerRoster {
+  const workers = view.workers.map((worker) => (worker.id === saved.id ? saved : worker));
+  return { ...view, workers: workers.filter((worker) => !worker.retiredAt) };
+}
+
+/** One row per worker, in the row style of the Members tab. A setup that isn't finished shares its worker's row. */
+export function WorkerList({ api, view, owner, membershipId, setups, onUpdate }: WorkerListProps) {
+  const { workers, members } = view;
+  const [accessId, showAccess] = useState<string>();
+  const [asked, ask] = useState<WorkerChange>();
+  const open = workers.find((worker) => worker.id === accessId);
+  const manages = (worker: CloudWorker) => owner && worker.grantedMembershipIds !== undefined;
+  const remove = (worker: CloudWorker) => () => ask({ worker, requestId: createRequestId(), kind: 'retire' });
+  const unlisted = setups.filter((setup) => !workers.some((worker) => worker.id === setup.cloudWorker?.id));
   return (
-    <>
-      <ul className="divide-y divide-border border-y border-border">
-        {view.workers.map((worker) => (
+    <SettingGroup title="Project workers">
+      {workers.map((worker) => {
+        const setup = setups.find((s) => s.cloudWorker?.id === worker.id);
+        if (setup)
+          return <UnfinishedRow key={worker.id} setup={setup} remove={manages(worker) ? remove(worker) : undefined} />;
+        return (
           <WorkerRow
-            key={JSON.stringify([worker.id, worker.workspaceId, worker.revision])}
+            key={worker.id}
             api={api}
             worker={worker}
-            members={view.members}
-            membershipId={membershipId}
-            canManage={owner && worker.grantedMembershipIds !== undefined}
-            expanded={expanded === worker.id}
-            onToggle={() => setExpanded(expanded === worker.id ? undefined : worker.id)}
-            onChange={(trigger, member) => setConfirmation({ trigger, change: makeChange(worker, member) })}
+            who={audience(worker, members, membershipId)}
+            manage={manages(worker) ? { access: () => showAccess(worker.id), remove: remove(worker) } : undefined}
           />
-        ))}
-      </ul>
-      {confirmation && (
+        );
+      })}
+      {unlisted.map((setup) => (
+        <UnfinishedRow key={setup.id} setup={setup} />
+      ))}
+      {open && (
+        <AccessDialog
+          worker={open}
+          members={members}
+          membershipId={membershipId}
+          ask={(kind, member) => ask(change(open, kind, member))}
+          close={() => showAccess(undefined)}
+        />
+      )}
+      {asked && (
         <WorkerChangeDialog
           api={api}
-          change={confirmation.change}
-          onClose={() => setConfirmation(undefined)}
-          onRestoreFocus={() => (confirmation.trigger.isConnected ? confirmation.trigger.focus() : focusRefresh())}
+          change={asked}
+          onClose={() => ask(undefined)}
           onInvalidated={onUpdate}
           onSaved={(saved) => {
-            onUpdate({
-              ...view,
-              workers: view.workers
-                .map((worker) => (worker.id === saved.id ? saved : worker))
-                .filter((worker) => !worker.retiredAt),
-            });
-            setConfirmation(undefined);
+            onUpdate(withSaved(view, saved));
+            ask(undefined);
           }}
         />
       )}
-    </>
-  );
-}
-
-function makeChange(worker: CloudWorker, member?: CloudMember): WorkerChange {
-  const change = { worker, requestId: createRequestId() };
-  if (!member) return { ...change, kind: 'retire' };
-  const kind = worker.grantedMembershipIds?.includes(member.membershipId) ? 'revoke' : 'grant';
-  return { ...change, kind, member };
-}
-
-interface WorkerRowProps {
-  api: CloudWorkersApi;
-  worker: CloudWorker;
-  members: CloudMember[];
-  membershipId: string;
-  canManage: boolean;
-  expanded: boolean;
-  onToggle: () => void;
-  onChange: (trigger: HTMLButtonElement, member?: CloudMember) => void;
-}
-
-function WorkerRow({ api, worker, members, membershipId, canManage, expanded, onToggle, onChange }: WorkerRowProps) {
-  return (
-    <li className="grid gap-2 py-2" data-testid={`project-workers-row-${worker.id}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="min-w-0 flex-1 wrap-anywhere text-sm font-medium">{worker.name}</span>
-        {canManage && (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-expanded={expanded}
-            aria-label={`Manage access to ${worker.name}`}
-            onClick={onToggle}
-            data-testid={`project-workers-manage-${worker.id}`}
-          >
-            Manage access
-          </Button>
-        )}
-        {worker.workspaceId && <WorkerSetup worker={worker} api={api} />}
-      </div>
-      {canManage && expanded && (
-        <div className="grid gap-2 pb-1">
-          <p className="text-meta text-muted-foreground">
-            {worker.projectWide
-              ? 'New members get a private workspace when they join.'
-              : 'New members need a grant from the owner.'}
-          </p>
-          <ul aria-label={`Members of ${worker.name}`} className="grid gap-1">
-            {members.map((member) => (
-              <MemberRow
-                key={member.membershipId}
-                worker={worker}
-                member={member}
-                current={member.membershipId === membershipId}
-                onChange={(trigger) => onChange(trigger, member)}
-              />
-            ))}
-          </ul>
-          <div className="flex justify-end">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={(event) => onChange(event.currentTarget)}
-              data-testid={`project-workers-retire-${worker.id}`}
-            >
-              Retire worker…
-            </Button>
-          </div>
-        </div>
-      )}
-    </li>
-  );
-}
-
-function MemberRow({
-  worker,
-  member,
-  current,
-  onChange,
-}: {
-  worker: CloudWorker;
-  member: CloudMember;
-  current: boolean;
-  onChange: (trigger: HTMLButtonElement) => void;
-}) {
-  const granted = worker.grantedMembershipIds?.includes(member.membershipId);
-  const label = granted ? 'Revoke access' : 'Grant access';
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-2 py-1">
-      <div className="min-w-0 wrap-anywhere text-sm">
-        <div>
-          {member.name}
-          {current && ' (you)'}
-        </div>
-        <div className="text-xs text-muted-foreground">{granted ? 'Has access' : 'No access'}</div>
-      </div>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        aria-label={`${label} for ${member.name}`}
-        onClick={(event) => onChange(event.currentTarget)}
-        data-testid={`project-workers-grant-${worker.id}-${member.membershipId}`}
-      >
-        {label}…
-      </Button>
-    </li>
+    </SettingGroup>
   );
 }
