@@ -22,12 +22,13 @@ import {
   type MarkerIcon,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/marker-facts';
 import { wasCancelled } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
-import { isQuestionTool } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
+import { isQuestionTool, toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import { toolRowFacts } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { MarkerBodyView } from './MarkerBodyView';
 import { MarkerPill } from './MarkerPill';
 import { QuestionCard } from './QuestionCard';
+import { MoveRequestRow } from '../../messages/turn/MoveRequestRow';
 
 export const MARKER_ICONS: Record<MarkerIcon, LucideIcon> = {
   skill: BoltIcon,
@@ -94,6 +95,7 @@ function ToolMarker({ unit, part }: MarkerProps) {
 }
 
 export function EventMarker({ unit, part }: { unit: TurnUnit; part: ToolPart }) {
+  if (toolKind(part.toolName) === 'move-request') return <MoveRequestRow unit={unit} part={part} />;
   return isQuestionTool(part.toolName) ? (
     <QuestionCard unit={unit} part={part} />
   ) : (

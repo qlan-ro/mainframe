@@ -2,8 +2,10 @@
 import {
   parseArtifactCreateResult,
   parseHtmlPreviewRef,
+  parseMoveProposeResult,
   type ArtifactCreateResult,
   type HtmlPreviewRef,
+  type MoveProposeResult,
 } from '@qlan-ro/mainframe-types';
 import { resumedAgentId } from '../subagent-facts';
 import { describeArtifactCall } from '../../tools/cards/artifact-call';
@@ -81,6 +83,10 @@ export function toolTarget(part: ToolPart): ToolTarget {
       return prose(displayText(args.title) || 'HTML preview');
     case 'artifact-draft':
       return prose(displayText(args.title) || 'Private draft');
+    case 'move-request': {
+      const name = displayText(record(args.to)?.name);
+      return prose(name && `to ${name}`);
+    }
     case 'mcp': {
       const { server, tool } = mcpName(part.toolName);
       return mono(tool, `on ${server}`);
@@ -162,4 +168,10 @@ export function publishedPreview(part: ToolPart): HtmlPreviewRef | null {
 export function savedDraft(part: ToolPart): ArtifactCreateResult | null {
   if (part.isError || part.result === undefined) return null;
   return parseArtifactCreateResult(resolveResultText(part.result).text);
+}
+
+/** The hand-off a `chat_move_propose` call asked for, and none for a refused one. */
+export function proposedMove(part: ToolPart): MoveProposeResult | null {
+  if (part.isError || part.result === undefined) return null;
+  return parseMoveProposeResult(resolveResultText(part.result).text);
 }
