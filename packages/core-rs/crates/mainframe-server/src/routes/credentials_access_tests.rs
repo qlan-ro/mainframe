@@ -147,7 +147,6 @@ async fn no_page_registers_a_key_or_approves_not_even_the_apps_own() {
         "http://localhost:5173",
         "http://127.0.0.1",
         "tauri://localhost",
-        "null",
     ];
     for page in pages {
         let refused = daemon.code(KEY, app, &[("origin", page)], &key).await;

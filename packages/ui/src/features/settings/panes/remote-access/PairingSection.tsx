@@ -4,7 +4,6 @@ import { generatePairingCode } from '../../../../lib/api/remote-access';
 import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { CopyButton } from './CopyButton';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 
 const PAIRING_EXPIRY_MS = 5 * 60 * 1000;
 
@@ -68,7 +67,7 @@ export function PairingSection({ port, offReason }: PairingSectionProps): React.
   return (
     <div data-testid="settings-remote-access-pairing-section" className="flex flex-col gap-3">
       <div>
-        <Label className="text-xs font-medium text-muted-foreground">Mobile pairing</Label>
+        <h2 className="text-sm font-semibold text-foreground">Mobile pairing</h2>
         <p className="text-xs text-muted-foreground mt-0.5">
           {offReason ?? 'Generate a code to pair a mobile device.'}
         </p>

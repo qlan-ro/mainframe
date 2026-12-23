@@ -66,7 +66,11 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
                 setRow(i, { type, options: type === 'choice' ? (row.options ?? []) : undefined });
               }}
             >
-              <SelectTrigger data-testid={`${testId}-type-${i}`} className="h-[26px] w-[100px] font-mono text-xs">
+              <SelectTrigger
+                size="sm"
+                data-testid={`${testId}-type-${i}`}
+                className="data-[size=sm]:h-7 w-[100px] font-mono text-xs"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

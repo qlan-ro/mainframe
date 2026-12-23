@@ -50,7 +50,12 @@ function PresetSchedule({ pattern, onChange, testId }: ScheduleFieldProps) {
         if (picked) onChange(picked);
       }}
     >
-      <SelectTrigger aria-label="Schedule" data-testid={`${testId}-preset`} className="h-[28px] w-[230px] text-xs">
+      <SelectTrigger
+        size="sm"
+        aria-label="Schedule"
+        data-testid={`${testId}-preset`}
+        className="data-[size=sm]:h-7 w-[230px]"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -76,7 +81,7 @@ function OnceSchedule({ pattern, onChange, errorId, testId }: ScheduleFieldProps
       data-testid={`${testId}-once-at`}
       value={at}
       onChange={(e) => onChange({ type: 'once', at: e.target.value })}
-      className="h-[28px] w-[200px] px-2.5 py-0 text-xs"
+      className="h-7 w-[200px] px-2.5"
     />
   );
 }

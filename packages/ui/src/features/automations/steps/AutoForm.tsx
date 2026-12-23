@@ -74,7 +74,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                 value={singlePart(value) || (field.required ? '' : (options[0] ?? ''))}
                 onValueChange={(v) => set(field.key, [v])}
               >
-                <SelectTrigger data-testid={fieldTestId} className="h-[30px] w-[200px] text-xs">
+                <SelectTrigger size="sm" data-testid={fieldTestId} className="w-[200px]">
                   <SelectValue placeholder="Choose" />
                 </SelectTrigger>
                 <SelectContent>

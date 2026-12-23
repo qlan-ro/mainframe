@@ -27,7 +27,9 @@ function useWorkers({ project, transport }: ProjectWorkersProps) {
   );
   const api = useMemo(() => createCloudWorkersApi(transport, id), [transport, id]);
   const [result, setResult] = useState<{ query: typeof query; view: WorkerView }>();
-  const view = result?.query === query ? result.view : undefined;
+  const same = result?.query.id === id && result.query.membershipId === membershipId && result.query.role === role;
+  // The list stays while it is read again, and with it the button a closing wizard gives focus back to.
+  const view = result?.query === query || (same && result?.view.kind === 'ready') ? result?.view : undefined;
   useEffect(() => {
     let active = true;
     const source = { api, members: () => createCloudApi(query.transport).members(query.id) };
@@ -44,7 +46,7 @@ function useWorkers({ project, transport }: ProjectWorkersProps) {
     view,
     refresh: () => setGeneration((prev) => prev + 1),
     update: (next: WorkerView) =>
-      setResult((prev) => (prev?.query === query && prev.view === view ? { query, view: next } : prev)),
+      setResult((prev) => (prev && prev.view === view ? { query: prev.query, view: next } : prev)),
   };
 }
 
@@ -53,7 +55,7 @@ function AddWorker({ projectId }: { projectId: string }) {
     <TabAction>
       <Button size="sm" onClick={() => openWorkerSetup({ projectId })} data-testid="project-workers-add">
         <PlusIcon />
-        Add project worker
+        Add project worker…
       </Button>
     </TabAction>
   );

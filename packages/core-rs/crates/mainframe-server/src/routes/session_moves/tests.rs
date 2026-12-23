@@ -142,7 +142,7 @@ impl Pair {
 
 async fn download(pair: &Pair) -> Vec<u8> {
     let route = format!("POST {}/export-stream", pair.origin);
-    let request = pair.source.request(&route).body(pair.check.to_string());
+    let request = pair.source.request(&route).json(&pair.check);
     let response = request
         .header("accept-encoding", "gzip, br")
         .send()
@@ -158,7 +158,8 @@ async fn download(pair: &Pair) -> Vec<u8> {
 
 async fn upload(pair: &Pair, bytes: Vec<u8>) -> (StatusCode, Value) {
     let route = format!("PUT {}/{MOVE_ID}/bundle", pair.target);
-    answer(pair.dest.request(&route).body(bytes)).await
+    let request = pair.dest.request(&route).body(bytes);
+    answer(request.header("content-type", super::transfer::MOVE_CONTENT_TYPE)).await
 }
 
 #[tokio::test]

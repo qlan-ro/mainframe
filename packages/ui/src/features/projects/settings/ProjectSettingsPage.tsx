@@ -3,6 +3,7 @@ import { ArrowLeftIcon } from 'lucide-react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cloudConfigured, useNotesOwner } from '../../cloud/account';
 import { useProjectKnowledge } from '../../cloud/project-knowledge';
 import { People } from '../../cloud/SharedWork';
@@ -144,7 +145,7 @@ export function ProjectSettingsPage({ project }: { project: Project }) {
           onClick={() => close()}
         >
           <ArrowLeftIcon />
-          <span className="truncate">{project.name}</span>
+          <FadeLabel>{project.name}</FadeLabel>
         </Button>
         <h1 className="mt-1 mb-4 text-lg font-semibold text-foreground">Project settings</h1>
         <Tabs className="gap-0" value={tab} onValueChange={(next) => open(project.id, next as SettingsTab)}>

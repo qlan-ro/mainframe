@@ -77,7 +77,7 @@ function EventTriggerFields({
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
       <Select value={trigger.event} onValueChange={(next) => handleEvent(next as AutomationEventName)}>
-        <SelectTrigger data-testid={`${testId}-event-name`} className="h-[28px] w-[240px] text-xs">
+        <SelectTrigger size="sm" data-testid={`${testId}-event-name`} className="data-[size=sm]:h-7 w-[240px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -96,7 +96,7 @@ function EventTriggerFields({
         <>
           <span className="text-xs text-muted-foreground">from</span>
           <Select value={trigger.automationId ?? ANY_SOURCE} onValueChange={handleSource}>
-            <SelectTrigger data-testid={`${testId}-event-source`} className="h-[28px] w-[190px] text-xs">
+            <SelectTrigger size="sm" data-testid={`${testId}-event-source`} className="data-[size=sm]:h-7 w-[190px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

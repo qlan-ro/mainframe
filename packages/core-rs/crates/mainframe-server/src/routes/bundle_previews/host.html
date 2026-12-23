@@ -65,7 +65,8 @@
       doc.head.prepend(script);
     }
     const html = doc.documentElement.outerHTML;
-    return preview.network ? '<!doctype html>' + html : closedPage(html);
+    // The page's own address, so that `#` links stay on it.
+    return preview.network ? '<!doctype html><base href="about:srcdoc">' + html : closedPage(html);
   }
 
   const frame = document.createElement('iframe');

@@ -226,7 +226,7 @@ async fn invalid_previews_are_refused_and_remote_callers_need_a_device() {
     let forwarded = |request: reqwest::RequestBuilder| {
         request
             .header("X-Forwarded-For", "203.0.113.1")
-            .header("Origin", "null")
+            .header("Origin", "tauri://localhost")
             .json(&json!({}))
     };
     for request in [

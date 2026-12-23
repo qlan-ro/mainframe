@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { AdapterInfo, Project } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { useRemoteDaemons } from '../daemon/use-daemon-registry';
+import { useSharedWork } from '../cloud/workspace';
+import { remoteDaemonsLoaded, useRemoteDaemons } from '../daemon/use-daemon-registry';
 import { useActiveWorkerId } from '../projects/placement/worker-client';
 import { useGranted } from '../project-workers/use-workspaces';
 import { linkedCopy } from '../cloud/linked-copy';
@@ -19,6 +20,15 @@ export function useOwnWorkers(localId?: string): MoveDestination[] {
     grant: { worker, account: granted!.account },
   }));
   return [...personal, ...spaces];
+}
+
+/** The one worker there is to choose. Nothing while more may still be found. */
+export function useOnlyWorker(localId?: string): MoveDestination | undefined {
+  const workers = useOwnWorkers(localId);
+  const shared = useSharedWork(localId)?.project;
+  const granted = useGranted(localId);
+  const known = remoteDaemonsLoaded() && (!shared || !!granted);
+  return known && workers.length === 1 ? workers[0] : undefined;
 }
 
 /** Every worker of this person but the source. */

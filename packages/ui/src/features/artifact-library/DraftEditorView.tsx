@@ -122,10 +122,16 @@ function DraftBody({
 }
 
 function useDraftRun({ source, draft }: Props, editor: DraftEditor) {
-  const running = useInteractive(`${draft.id}@${draft.revision}`, editor.decoded, editor.dirty);
-  const run = useMemo<PageRun>(
-    () => ({ previews: source.previews, target: { kind: 'draft', id: draft.id, version: draft.revision } }),
-    [source.previews, draft.id, draft.revision],
+  const { previews } = source;
+  const running = useInteractive({
+    version: `${draft.id}@${draft.revision}`,
+    file: editor.decoded,
+    runnable: !!previews,
+    unsaved: editor.dirty,
+  });
+  const run = useMemo<PageRun | undefined>(
+    () => previews && { previews, target: { kind: 'draft', id: draft.id, version: draft.revision } },
+    [previews, draft.id, draft.revision],
   );
   return { ...running, run: running.interactive ? run : undefined };
 }

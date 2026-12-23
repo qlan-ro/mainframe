@@ -6,6 +6,7 @@
 import { FolderGit2 } from 'lucide-react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import { DropdownMenuGroup, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { BranchRow } from './BranchRow';
 import type { BranchRowActions } from './BranchSubmenu';
 
@@ -22,7 +23,7 @@ export function WorktreeSection({ name, branches, currentBranch, actions }: Work
       <DropdownMenuLabel data-testid={`git-worktree-row-${name}`} className="flex items-center gap-1">
         {/* Amber, not red: a worktree marker is caution-coloured in the git family. */}
         <FolderGit2 className="size-3 shrink-0 text-warning" />
-        <span className="truncate">{name}</span>
+        <FadeLabel>{name}</FadeLabel>
       </DropdownMenuLabel>
       {branches.map((b) => (
         <BranchRow key={b.name} branch={b} isCurrent={b.name === currentBranch} actions={actions} />

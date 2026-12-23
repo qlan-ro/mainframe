@@ -112,7 +112,7 @@ async fn requires_valid_scoped_json() {
         .send()
         .await
         .unwrap();
-    failure(raw, StatusCode::BAD_REQUEST).await;
+    failure(raw, StatusCode::UNSUPPORTED_MEDIA_TYPE).await;
 }
 
 async fn fixture() -> (TestServer, tempfile::TempDir, Value) {
@@ -264,7 +264,7 @@ async fn workspace_host_is_an_empty_sandbox_without_document_access() {
         "frame-src 'none'",
         "worker-src 'none'",
         "form-action 'none'",
-        "base-uri 'none'",
+        "base-uri about:",
     ] {
         assert!(directives.contains(&rule), "missing {rule}");
     }

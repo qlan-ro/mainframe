@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { projectColor } from '@/features/sessions/sidebar/project-color';
 import { ProjectAvatar } from '@/features/sessions/ProjectAvatar';
+import { FadeLabel } from '@/components/ui/fade-label';
 
 interface ProjectPickListProps {
   /** Testid prefix — one per modal, so two open lists stay addressable. */
@@ -34,7 +35,7 @@ export function ProjectPickList({ surface, projects, onSelect }: ProjectPickList
   }
 
   return (
-    <div data-testid={`${surface}-project-pick`} className="flex flex-col gap-0.5">
+    <div data-testid={`${surface}-project-pick`} className="flex min-w-0 flex-col gap-0.5">
       {sorted.map((project) => (
         <Hint key={project.id} label={project.path} side="right">
           <Button
@@ -45,7 +46,7 @@ export function ProjectPickList({ surface, projects, onSelect }: ProjectPickList
             onClick={() => onSelect(project.id)}
           >
             <ProjectAvatar name={project.name} color={projectColor(project.id)} />
-            <span className="min-w-0 truncate">{project.name}</span>
+            <FadeLabel>{project.name}</FadeLabel>
           </Button>
         </Hint>
       ))}

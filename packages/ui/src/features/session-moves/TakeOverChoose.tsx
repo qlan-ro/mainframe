@@ -8,7 +8,7 @@ import type { MoveDestination } from './destinations';
 import { DeclineOffer } from './DeclineOffer';
 import type { OfferFacts } from './TakeOverDialog';
 import { takeOverPlaces } from './take-over-places';
-import { useDestinationOptions, useOwnWorkers } from './use-destinations';
+import { useDestinationOptions, useOnlyWorker, useOwnWorkers } from './use-destinations';
 import { holdUpText } from './accepted-offers';
 import { useSourceState, type SourceState } from './use-source-state';
 import type { TakeOverStep, useTakeOver } from './use-take-over';
@@ -63,14 +63,15 @@ function useLanding({ name, localId, account, offer }: OfferFacts, { client, des
   return { fields, failed: lost ?? failed, choice, reset: () => setPicked({}) };
 }
 
-/** Returns to the worker an earlier try used, where the chat may be waiting already. */
-function useEarlierPlace(offerId: string, workers: MoveDestination[], { dest, connect }: TakeOver) {
-  const earlier = workers.find(({ id }) => id === takeOverPlaces.of(offerId));
-  const earlierId = earlier?.id;
+/** Starts on the worker an earlier try used, where the chat may be waiting already, or on the only one there is. */
+function useFirstWorker({ offer, localId }: OfferFacts, workers: MoveDestination[], { dest, connect }: TakeOver) {
+  const only = useOnlyWorker(localId);
+  const first = workers.find(({ id }) => id === takeOverPlaces.of(offer.id)) ?? only;
+  const firstId = first?.id;
   useEffect(() => {
-    if (earlier && !dest) void connect(earlier);
+    if (first && !dest) void connect(first);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only once that worker is listed
-  }, [earlierId]);
+  }, [firstId]);
 }
 
 const connectingText = (from: string) => `Connecting to ${from}’s worker…`;
@@ -119,7 +120,7 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
   const source = useSourceState(account, offer, step === 'waiting');
   const offline = source?.presence === 'offline' && !here;
   const held = here || offer.status !== 'accepted' ? undefined : heldUp(source, from);
-  useEarlierPlace(offer.id, workers, takeOver);
+  useFirstWorker(facts, workers, takeOver);
   const progress = step && progressText(step, from, dest?.label ?? 'your worker', source, held);
   const status = progress ?? (step || here ? undefined : (sourceText(from, source) ?? held));
   return (

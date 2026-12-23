@@ -11,7 +11,7 @@ import { useVoiceKeys, workerFailure, type KeyState, type VoiceKeyRow } from './
 
 type Opened = { readonly kind: 'key' | 'remove'; readonly worker: WorkerChoice };
 
-const TEXT: Record<Exclude<KeyState['kind'], 'failed'>, string> = {
+const TEXT: Record<Exclude<KeyState['kind'], 'failed' | 'refused'>, string> = {
   checking: 'Checking…',
   set: 'Key set',
   none: 'No key',
@@ -42,8 +42,8 @@ function KeyRow({ worker, state, check, open }: RowProps) {
       label={worker.label}
       testId={id}
       description={
-        <span role="status" className={kind === 'failed' ? 'text-fail' : undefined}>
-          {kind === 'failed' ? state.reason : TEXT[kind]}
+        <span role="status" className={'reason' in state ? 'text-fail' : undefined}>
+          {'reason' in state ? state.reason : TEXT[state.kind]}
         </span>
       }
     >

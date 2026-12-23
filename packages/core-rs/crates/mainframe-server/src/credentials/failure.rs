@@ -48,10 +48,6 @@ pub enum CredentialFailure {
     DeviceTokenRequired,
     #[error("This page may not use credentials.")]
     OriginNotAllowed,
-    #[error("Address this computer as localhost or 127.0.0.1.")]
-    HostNotAllowed,
-    #[error("Send the body as application/json.")]
-    JsonRequired,
     #[error("Register the Mac app with this computer before changing credentials.")]
     KeyMissing,
     #[error("This computer already has a registered key.")]
@@ -110,8 +106,6 @@ impl CredentialFailure {
             Self::AppTokenRequired => (DENIED, "app_token_required"),
             Self::DeviceTokenRequired => (DENIED, "device_token_required"),
             Self::OriginNotAllowed => (DENIED, "origin_not_allowed"),
-            Self::HostNotAllowed => (DENIED, "host_not_allowed"),
-            Self::JsonRequired => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "json_required"),
             Self::KeyMissing => (StatusCode::CONFLICT, "signing_key_missing"),
             Self::KeyRegistered => (StatusCode::CONFLICT, "signing_key_registered"),
             Self::KeyUnknown => (DENIED, "signing_key_unknown"),

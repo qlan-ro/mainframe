@@ -3,6 +3,7 @@ import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot }
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/segmented';
 import { isWorkspace } from '@/lib/daemon/workspace';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useDaemonPort } from '../../sessions/runtime/daemon-port-context';
 import { SettingGroup } from '../../settings/panes/shared/SettingGroup';
 import { SettingRow } from '../../settings/panes/shared/SettingRow';
@@ -43,7 +44,7 @@ interface Props {
 type RowProps = Omit<Props, 'row' | 'menu'>;
 
 const preview = (text: string, empty: string) => (
-  <span className="block truncate">{text.trim().split('\n', 1)[0] || empty}</span>
+  <FadeLabel className="block">{text.trim().split('\n', 1)[0] || empty}</FadeLabel>
 );
 
 function MyInstructions({ project, directory, coordinator, reload, firstRef }: RowProps) {
@@ -147,7 +148,7 @@ function RunsOn({ origin, coordinator }: RowProps) {
         description="Your chat started there and stays there."
         testId="placement-coordinator-row"
       >
-        <span className="max-w-full truncate text-sm text-ink-secondary">{choiceLabel(choices, pinned.workerId)}</span>
+        <FadeLabel className="max-w-full text-sm text-ink-secondary">{choiceLabel(choices, pinned.workerId)}</FadeLabel>
       </SettingRow>
     );
   return (

@@ -10,6 +10,7 @@ import { MessageCircle, Square } from 'lucide-react';
 import { mfToast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { openSessionById } from '@/lib/session-nav';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { NativeSessionNavigation } from '../../chat/thread/native-session-navigation';
 import { useOpenSession } from '../../sessions/open-session';
 import type { ConsultLink } from '../placement/consult-links';
@@ -50,10 +51,10 @@ function ConsultHistory({ history, select, consult }: ReceiptProps) {
             aria-current={consultKey(row) === consultKey(consult)}
             onSelect={() => select(consultKey(row))}
           >
-            <span className="truncate">
+            <FadeLabel>
               {row.handoff && row.handoff + ' · '}
               {creditOf(row)} · {row.question}
-            </span>
+            </FadeLabel>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -133,10 +134,10 @@ export function ConsultReceipt(props: ReceiptProps) {
           onClick={() => open(consult)}
         >
           <MessageCircle />
-          <span className="truncate">
+          <FadeLabel>
             {consult.handoff && consult.handoff + ' · '}
             {creditOf(consult)} · {consult.question}
-          </span>
+          </FadeLabel>
         </Button>
         <ConsultHistory {...props} />
       </div>

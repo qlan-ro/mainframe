@@ -22,7 +22,7 @@ pub(super) fn content(allow: Permissions) -> String {
         "sandbox {sandbox}; default-src 'none'; script-src 'unsafe-inline' data:{remote}; \
          style-src 'unsafe-inline' data:{remote}; img-src data: blob:{remote}; \
          font-src data:{remote}; media-src data: blob:{remote}; connect-src {connect}; \
-         frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'",
+         frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri about:",
         sandbox = sandbox(allow),
     )
 }
@@ -79,9 +79,10 @@ mod tests {
             ] {
                 assert!(!policy.contains(forbidden), "{forbidden} in {policy}");
             }
-            for closed in ["frame-src", "worker-src", "form-action", "base-uri"] {
+            for closed in ["frame-src", "worker-src", "form-action"] {
                 assert_eq!(directive(&policy, closed), "'none'");
             }
+            assert_eq!(directive(&policy, "base-uri"), "about:");
         }
     }
 }

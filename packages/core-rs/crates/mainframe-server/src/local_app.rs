@@ -1,19 +1,9 @@
-//! Whether a caller may act for the user where a local process may not. The
-//! daemon's own auth lets any local process in without a token.
+//! Whether a caller may act for the user where a local process may not.
 //!
-//! So a caller over trusted loopback needs a token of the app, which is derived
-//! from the owner-only auth secret. A device token does not count there: any
-//! local process can pair itself over loopback. It counts for a remote caller,
-//! and on a strict daemon, where pairing itself needs the owner's key.
-//!
-//! A tunnel's connection is loopback too, so any local process can pair itself
-//! and forge `X-Forwarded-For` to look remote. [`is_app`] therefore does not ask
+//! A caller over trusted loopback needs a token of the app, derived from the
+//! owner-only auth secret. A device token counts for a remote caller and on a
+//! strict daemon, where pairing needs the owner's key. [`is_app`] does not ask
 //! where a caller is.
-//!
-//! What this does not stop: a process running as the same user that reads the
-//! auth secret from the owner-only `config.json`. Closing that needs a secret
-//! the user's own processes cannot read, such as a keychain item bound to the
-//! signed app.
 
 use std::net::SocketAddr;
 

@@ -6,6 +6,7 @@
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { DropdownMenuSub, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
 import { BranchSubmenu, type BranchRowActions } from './BranchSubmenu';
 
@@ -52,11 +53,9 @@ export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false
         </span>
         {/* Status dot — 6px */}
         <span className={cn('size-1.5 shrink-0 rounded-full', isCurrent ? 'bg-success' : 'bg-muted-foreground/40')} />
-        <span
-          className={cn('min-w-0 flex-1 truncate text-sm text-foreground', isCurrent ? 'font-semibold' : 'font-medium')}
-        >
+        <FadeLabel className={cn('flex-1 text-sm text-foreground', isCurrent ? 'font-semibold' : 'font-medium')}>
           {displayName}
-        </span>
+        </FadeLabel>
         {!isRemote && <BranchDivergence tracking={tracking} ahead={ahead} behind={behind} />}
       </DropdownMenuSubTrigger>
       <BranchSubmenu

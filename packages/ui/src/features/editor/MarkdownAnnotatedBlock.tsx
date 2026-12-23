@@ -16,7 +16,7 @@
  */
 import type { ReactNode } from 'react';
 import type { ExtraProps } from 'react-markdown';
-import { MessageSquarePlus, Sparkles } from 'lucide-react';
+import { MessageSquare, MessageSquarePlus } from 'lucide-react';
 import { getBlockRange, hasAnnotatedDescendantWithSameRange } from './markdown-block-range';
 import { useMarkdownNotesContext } from './markdown-notes-context';
 import { InlineCommentWidget } from './inline-comments/InlineCommentWidget';
@@ -75,7 +75,7 @@ export function MarkdownAnnotatedBlock({ node, children }: MarkdownAnnotatedBloc
           onClick={() => ctx.openNote(overlapping[0]!.id)}
           className="absolute -right-8 top-0.5 flex size-5 items-center justify-center text-accent-ink"
         >
-          <Sparkles className="size-3.5" />
+          <MessageSquare className="size-3.5" />
         </button>
       )}
       {children}

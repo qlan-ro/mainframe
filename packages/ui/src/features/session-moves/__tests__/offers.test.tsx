@@ -20,6 +20,7 @@ vi.mock('../../daemon/active-daemon-context', () => ({ useDaemonSwitch: () => vi
 vi.mock('../../project-workers/use-workspaces', () => ({ useGranted: () => undefined }));
 vi.mock('../../daemon/use-daemon-registry', () => ({
   useRemoteDaemons: () => [],
+  remoteDaemonsLoaded: () => false,
   peekRemoteDaemons: () => [],
   daemonTarget: async (id: string) => ({ id, kind: 'local', label: 'This Mac', baseUrl: 'http://mac', token: null }),
 }));

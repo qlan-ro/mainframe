@@ -408,7 +408,7 @@ fn require_nonempty_string<'a>(v: &'a serde_json::Value, key: &str) -> Result<&'
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/filesystem/browse", get(browse::browse_filesystem))
-        .route("/api/files/external", get(external_file_content))
+        .route("/api/files/external", get(external::content))
         .route("/api/projects/{id}/paths/resolve", get(resolve_path))
         .route("/api/projects/{id}/tree", get(tree))
         .route("/api/projects/{id}/search/files", get(search_files))
@@ -421,7 +421,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
 
 mod browse;
 mod external;
-use external::{Source, external_file_content, read_file};
+use external::{Source, read_file};
 pub(crate) use external::{document_error, is_blocked_external, is_html};
 
 mod search;

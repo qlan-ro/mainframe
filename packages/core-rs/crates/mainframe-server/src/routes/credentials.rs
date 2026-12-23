@@ -172,13 +172,8 @@ async fn remove_grant(
     Ok(ok_empty())
 }
 
-async fn no_foreign_pages(
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
-    request: Request,
-    next: Next,
-) -> Response {
-    let has_token = request.extensions().get::<TokenPayload>().is_some();
-    match check_origin(peer, request.method(), request.headers(), has_token) {
+async fn app_origins_only(request: Request, next: Next) -> Response {
+    match check_origin(request.headers()) {
         Ok(()) => next.run(request).await,
         Err(refused) => refused.into_response(),
     }
@@ -199,7 +194,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/credentials/{id}", delete(remove))
         .route("/api/credentials/{id}/grants", get(grants))
         .route("/api/credentials/{id}/grants/{grant}", delete(remove_grant))
-        .layer(from_fn(no_foreign_pages))
+        .layer(from_fn(app_origins_only))
         .layer(from_fn(private))
 }
 

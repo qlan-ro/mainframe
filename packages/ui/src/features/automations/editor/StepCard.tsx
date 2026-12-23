@@ -157,7 +157,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
       {open && (
         <div
           data-testid={`automations-step-config-${step.id}`}
-          className="border-t-[0.5px] border-border pt-[2px] pr-[12px] pb-[14px] pl-[46px]"
+          className="border-t-[0.5px] border-border pt-3 pr-3 pb-3 pl-[46px]"
         >
           <StepConfig
             kind={step.kind}

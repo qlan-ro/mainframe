@@ -9,13 +9,14 @@ import { devicePeer, offerOf, Refusal, reviewOf, type Routes } from './hand-off-
 import { show, signIn } from './hand-off-harness';
 import { heldChat, recipientWorker } from './person-worker';
 
-const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn() }));
+const fake = vi.hoisted(() => ({ opened: vi.fn(), change: vi.fn(), granted: vi.fn() }));
 vi.mock('@/lib/session-nav', () => ({ openSessionOn: fake.opened }));
 vi.mock('@/lib/toast', () => ({ mfToast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('../../daemon/active-daemon-context', () => ({ useDaemonSwitch: () => fake.change }));
-vi.mock('../../project-workers/use-workspaces', () => ({ useGranted: () => undefined }));
+vi.mock('../../project-workers/use-workspaces', () => ({ useGranted: () => fake.granted() }));
 vi.mock('../../daemon/use-daemon-registry', () => ({
   useRemoteDaemons: () => [],
+  remoteDaemonsLoaded: () => true,
   peekRemoteDaemons: () => [],
   daemonTarget: async (id: string) => ({ id, kind: 'local', label: 'This Mac', baseUrl: 'http://mac', token: null }),
 }));
@@ -36,6 +37,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  fake.granted.mockReset();
 });
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -95,6 +97,21 @@ it('carries on when the answer to completing the offer is lost', async () => {
   press('Take over');
   await waitFor(() => expect(close).toHaveBeenCalled());
   expect(steps('cloud complete', 'worker activate')).toEqual(['cloud complete', 'worker activate']);
+});
+
+it.each<[string, object | undefined, string]>([
+  ['starts on the only worker there is', { workers: [] }, 'This Mac'],
+  [
+    'asks when there is another',
+    { workers: [{ workspaceId: 'w1', name: 'Shop server' }] },
+    'Choose one of your workers',
+  ],
+  ['asks while the project’s workers are unknown', undefined, 'Choose one of your workers'],
+])('%s', async (_, granted, shown) => {
+  fake.granted.mockReturnValue(granted);
+  await open();
+  await act(async () => undefined);
+  expect(screen.getByRole('combobox', { name: 'Run on' })).toHaveTextContent(shown);
 });
 
 it('waits for the sender’s worker, and copies once it is back', async () => {

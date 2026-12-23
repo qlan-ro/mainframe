@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { TunnelStatusRow } from './TunnelStatusRow';
 import type { UseTunnelStatusResult } from './use-tunnel-status';
@@ -99,7 +98,7 @@ export function NamedTunnelSection({
   return (
     <div data-testid="settings-remote-access-named-tunnel-section" className="flex flex-col gap-3">
       <div>
-        <Label className="text-xs font-medium text-muted-foreground">Named tunnel</Label>
+        <h2 className="text-sm font-semibold text-foreground">Named tunnel</h2>
         <p className="text-xs text-muted-foreground mt-0.5">Use a Cloudflare connector token for a persistent URL.</p>
       </div>
 

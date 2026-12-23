@@ -12,6 +12,7 @@
 import { useState } from 'react';
 import { GitBranch } from 'lucide-react';
 import type { TokenDescriptor } from '@qlan-ro/mainframe-types';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
@@ -52,10 +53,10 @@ export function WorktreeMenu({ worktree, onChange, tokens, testId }: WorktreeMen
             icon={GitBranch}
             label={`Worktree: ${summary}`}
             testId={`${testId}-worktree`}
-            className="min-w-0"
+            className="min-w-0 shrink-4"
             {...gap(!!worktree && !branchName.trim())}
           >
-            <span className={branchName ? 'max-w-40 truncate font-mono text-xs' : 'max-w-40 truncate'}>{summary}</span>
+            <FadeLabel className={branchName ? 'max-w-40 font-mono text-xs' : 'max-w-40'}>{summary}</FadeLabel>
           </ChipButton>
         </PopoverTrigger>
       </Hint>

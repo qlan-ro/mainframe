@@ -11,6 +11,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useDiscardGuard } from '../../shared/use-discard-guard';
 import { BotSkillsField } from '../bot-skills/BotSkillsField';
 import type { Origin } from '../placement/placement-store';
@@ -61,7 +62,7 @@ function Fact({ label, testId, children }: { label: string; testId: string; chil
   return (
     <div className="flex items-center justify-between gap-3 text-sm" data-testid={testId}>
       <span className="font-medium">{label}</span>
-      <span className="min-w-0 truncate text-ink-secondary">{children}</span>
+      <FadeLabel className="text-ink-secondary">{children}</FadeLabel>
     </div>
   );
 }

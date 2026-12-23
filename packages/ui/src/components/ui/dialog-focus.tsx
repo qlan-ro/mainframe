@@ -90,3 +90,36 @@ export function useFocusReturn(own?: (event: Event) => void) {
     }
   };
 }
+
+/** A browser moves the focus to the page when the control in use is disabled, as a button is during its work. */
+function holdFocus(content: HTMLElement): () => void {
+  let used: Element | null = null;
+  const remember = (target: EventTarget | null) => {
+    if (target !== content) used = target instanceof HTMLElement ? target : null;
+  };
+  const onFocus = ({ target }: FocusEvent) => remember(target);
+  if (content.contains(document.activeElement)) remember(document.activeElement);
+  const observer = new MutationObserver((changes) => {
+    for (const { target } of changes) {
+      if (!(target instanceof HTMLElement) || target !== used) continue;
+      const active = document.activeElement;
+      const off = target.matches(':disabled');
+      if (off && (active === target || active === document.body)) content.focus();
+      if (!off && active === content) target.focus();
+    }
+  });
+  content.addEventListener('focusin', onFocus);
+  observer.observe(content, { attributeFilter: ['disabled'], subtree: true });
+  return () => {
+    content.removeEventListener('focusin', onFocus);
+    observer.disconnect();
+  };
+}
+
+/** A dialog content's `ref`. Keeps the focus in the dialog while its control is off, and gives it back after. */
+export function useHeldFocus(own?: React.Ref<HTMLDivElement | null>): React.RefCallback<HTMLDivElement> {
+  const [content, setContent] = React.useState<HTMLDivElement | null>(null);
+  React.useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(own, () => content, [content]);
+  React.useEffect(() => (content ? holdFocus(content) : undefined), [content]);
+  return setContent;
+}

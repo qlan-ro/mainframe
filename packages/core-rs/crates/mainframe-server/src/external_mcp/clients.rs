@@ -5,7 +5,7 @@ use axum::{
     body::Bytes,
     extract::Request,
     extract::{ConnectInfo, Path, State},
-    http::{HeaderMap, StatusCode},
+    http::StatusCode,
     middleware::{Next, from_fn},
     response::{IntoResponse, Response},
     routing::get,
@@ -51,20 +51,8 @@ async fn list(State(ctx): State<Arc<AppCtx>>) -> Result<Response, ApiError> {
     ))
 }
 
-async fn create(
-    State(ctx): State<Arc<AppCtx>>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Result<Response, ApiError> {
-    let json_content = headers
-        .get("content-type")
-        .and_then(|h| h.to_str().ok())
-        .is_some_and(|h| {
-            h.split(';')
-                .next()
-                .is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json"))
-        });
-    if !json_content || body.len() > 16_384 {
+async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Result<Response, ApiError> {
+    if body.len() > 16_384 {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "Expected a JSON client configuration",

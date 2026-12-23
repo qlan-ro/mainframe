@@ -44,9 +44,10 @@ export function CustomSchedule({
     <div className="flex flex-wrap items-center gap-1.5">
       <Select value={pattern.type} onValueChange={(next) => handleFrequency(next as RecurringPattern['type'])}>
         <SelectTrigger
+          size="sm"
           aria-label="Frequency"
           data-testid={`${testId}-frequency`}
-          className="h-[28px] w-[124px] text-xs"
+          className="data-[size=sm]:h-7 w-[124px]"
         >
           <SelectValue />
         </SelectTrigger>
@@ -94,7 +95,7 @@ export function CustomSchedule({
         // An empty field is a half-typed time, not a schedule — keep the last
         // valid one rather than writing `at: ''`, which saves and never fires.
         onChange={(e) => e.target.value && onChange({ ...pattern, at: e.target.value })}
-        className="h-[28px] w-[108px] px-2.5 py-0 text-xs"
+        className="h-7 w-[108px] px-2.5"
       />
     </div>
   );

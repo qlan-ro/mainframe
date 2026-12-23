@@ -109,7 +109,7 @@ function GroupRows({ port, tasks, status }: { port: number; tasks: PageTasks; st
               status={status}
               title={task.issue.title}
               lead={
-                <span className="flex w-8 shrink-0">
+                <span className={cn('flex shrink-0', ownShown.length > 0 && 'w-8')}>
                   <Users role="img" aria-label="Shared" className="size-3.5 text-muted-foreground" />
                 </span>
               }

@@ -116,7 +116,7 @@ function ConcurrencyControl({ step, onChange }: Pick<RepeatBodyProps, 'step' | '
                 const parsed = Number.parseInt(e.target.value, 10);
                 onChange({ concurrency: Number.isNaN(parsed) || parsed < 0 ? 0 : parsed });
               }}
-              className="h-[26px] w-[60px] px-2 py-0 text-xs"
+              className="h-7 w-[60px] px-2"
             />
             <span className="text-xs text-muted-foreground">at a time</span>
           </>

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 
 /** Row menus stay out of the way until the row is hovered, focused or open. */
@@ -35,8 +36,8 @@ export function LibraryRow({ icon: Icon, iconLabel, title, meta, muted, testId, 
           aria-label={iconLabel}
           aria-hidden={iconLabel ? undefined : true}
         />
-        <span className="min-w-0 flex-1 truncate">{title}</span>
-        <span className="max-w-1/2 shrink-0 truncate text-meta text-muted-foreground tabular-nums">{meta}</span>
+        <FadeLabel className="flex-1">{title}</FadeLabel>
+        <FadeLabel className="max-w-1/2 shrink-0 text-meta text-muted-foreground tabular-nums">{meta}</FadeLabel>
       </button>
       <span className="flex size-6 shrink-0 items-center justify-center">{menu}</span>
     </li>

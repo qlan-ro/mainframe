@@ -7,6 +7,7 @@ use std::time::Duration;
 use mainframe_server::Db;
 use mainframe_server::credentials::CredentialService;
 use mainframe_server::ctx::{AppCtx, AppCtxBuilder};
+use mainframe_server::shared_bot::SharedBotConfig;
 use mainframe_server::voice::VoiceService;
 use mainframe_types::events::DaemonEvent;
 
@@ -50,6 +51,10 @@ pub struct TestServerOptions {
     pub voice: VoiceServices,
     /// `false` makes it a project worker.
     pub personal_worker: bool,
+    /// `true` makes it a worker that is reached over SSH.
+    pub strict_auth: bool,
+    /// `Some` makes it a worker dedicated to that bot.
+    pub shared_bot: Option<SharedBotConfig>,
 }
 
 impl Default for TestServerOptions {
@@ -61,6 +66,8 @@ impl Default for TestServerOptions {
             facade_heartbeat_interval_ms: mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS,
             voice: VoiceServices::default(),
             personal_worker: true,
+            strict_auth: false,
+            shared_bot: None,
         }
     }
 }

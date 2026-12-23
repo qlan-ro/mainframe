@@ -28,8 +28,8 @@ export function DeclineOffer({ offer, account, close }: DeclineOfferProps) {
   if (!isOpenOffer(offer)) return null;
   return (
     <Button
-      variant="outline"
-      className="sm:mr-auto"
+      variant="ghost"
+      className="text-muted-foreground sm:mr-auto"
       disabled={busy}
       onClick={() => void decline()}
       data-testid="take-over-decline"

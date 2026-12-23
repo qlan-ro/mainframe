@@ -7,6 +7,7 @@ import type {
   CloudArtifactVersion,
 } from '@qlan-ro/mainframe-client-core/api/cloud-artifacts';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { formatDateTime } from '../cloud-team/cloud-errors';
 import { BundleCompare } from './BundleCompare';
 import { Choice, ReadState } from './Fields';
 import { useRead } from './requests';
@@ -118,7 +119,7 @@ function HistoryList({ versions, current, latestVersion, members, busy, onOpen, 
           <div className="min-w-0 flex-1">
             <p className="wrap-anywhere whitespace-pre-wrap">{item.note || 'No note'}</p>
             <p className="text-meta text-muted-foreground">
-              {memberName(members, item.authorId)} · {new Date(item.createdAt).toLocaleString()}
+              {memberName(members, item.authorId)} · {formatDateTime(item.createdAt)}
               {item.overwrite && ' · Replaced a newer version'}
             </p>
           </div>

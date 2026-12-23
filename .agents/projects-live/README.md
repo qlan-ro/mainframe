@@ -67,6 +67,8 @@ The page gets the local voice token from its daemon's `config.json`, as the desk
 
 Voice calls the real OpenAI service and costs money. Its key is saved only with an approval that the Mac app signs, which a browser window can’t do, so voice here stops at the missing key until the harness has a signer of its own.
 
+Voice settings refuse Studio's key too. Its window reaches it over plain loopback, and a daemon takes such a call for a stranger on its own computer. A worker behind a tunnel, on the network or over SSH is not affected.
+
 Each person's checkout has the `origin` remote `https://localhost:<port + 3>/git/storefront.git`, which `front` serves, so a clone or a hand-off can use it.
 
 ## What keeps it apart from the installed app

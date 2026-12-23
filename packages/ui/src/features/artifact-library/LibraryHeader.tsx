@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { XIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useProjectsStore } from '@/store/projects';
+import { FadeLabel } from '@/components/ui/fade-label';
 
 export function useLibraryTitle(projectId: string) {
   const name = useProjectsStore((s) => s.projects.find((p) => p.id === projectId)?.name);
@@ -19,7 +20,9 @@ export function LibraryHeader({ projectId, onClose, children }: Props) {
   const title = useLibraryTitle(projectId);
   return (
     <header className="flex min-h-13 shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
-      <h2 className="min-w-0 flex-1 truncate text-title font-semibold">{title}</h2>
+      <h2 className="flex min-w-0 flex-1 text-title font-semibold">
+        <FadeLabel>{title}</FadeLabel>
+      </h2>
       {children}
       <Button
         size="icon-sm"

@@ -38,7 +38,8 @@ async fn a_message_still_arriving_when_access_ends_starts_no_turn() {
     let address = (url.host_str().unwrap(), url.port().unwrap());
     let mut stream = TcpStream::connect(address).await.unwrap();
     let head = format!(
-        "{route} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer t-a\r\nContent-Length: {}\r\n\r\n{first}",
+        "{route} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer t-a\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{first}",
         body.len()
     );
     stream.write_all(head.as_bytes()).await.unwrap();

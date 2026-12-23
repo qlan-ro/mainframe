@@ -11,6 +11,7 @@
  * props — `AutomationsView` only decides WHETHER to mount this.
  */
 import { useEffect, useMemo } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useNow } from '@/lib/use-now';
 import type { AutomationRunSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
@@ -90,12 +91,12 @@ export function AutomationDetails() {
   return (
     <div data-testid="automations-details" className="flex h-full min-h-0">
       <AutomationsHeaderPortal>
-        <span className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight text-foreground">
+        <FadeLabel className="flex-1 text-base font-semibold tracking-tight text-foreground">
           {automation.name}
           {selectedRun && (
             <span className="ml-1.5 text-sm font-normal text-muted-foreground">· {runSummary(selectedRun, now)}</span>
           )}
-        </span>
+        </FadeLabel>
         <DetailsHeaderActions automation={automation} />
       </AutomationsHeaderPortal>
 

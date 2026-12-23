@@ -103,7 +103,7 @@ export function DaemonSmallDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent data-testid={`daemon-dialog-${kind}`} showCloseButton={false}>
+      <DialogContent data-testid={`daemon-dialog-${kind}`}>
         <Body target={target} onClose={onClose} onConfirm={onConfirm} />
       </DialogContent>
     </Dialog>

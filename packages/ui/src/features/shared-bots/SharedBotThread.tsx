@@ -1,5 +1,6 @@
 import { EyeIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { TranscriptQuoteContext } from '../chat/messages/use-quote-message';
 import { StopButton, StopShortcut } from '../chat/composer/send/StopButton';
 import { BotComposer } from './BotComposer';
@@ -28,7 +29,7 @@ function ReadAlong() {
       </p>
       {!bot.removedAt && (
         <Button size="sm" data-testid="shared-bot-ask" className="max-w-full" onClick={ask}>
-          <span className="truncate">Ask {bot.name}</span>
+          <FadeLabel>Ask {bot.name}</FadeLabel>
         </Button>
       )}
       {run.running && (

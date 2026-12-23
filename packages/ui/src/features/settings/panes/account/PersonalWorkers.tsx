@@ -32,7 +32,7 @@ export function PersonalWorkers() {
             Computers your sessions can run on. Only you can use them.
           </p>
         </div>
-        <Button size="sm" data-testid="worker-add" onClick={() => openWorkerSetup()}>
+        <Button size="sm" variant="outline" data-testid="worker-add" onClick={() => openWorkerSetup()}>
           <Plus />
           Add worker…
         </Button>

@@ -222,30 +222,21 @@ async fn a_web_page_can_neither_register_a_key_nor_read_anything() {
     let register = "POST /api/credentials/key";
     let json = ("content-type", "application/json");
     let page = ("origin", "https://page.example");
-    let rebound = ("host", "page.example:31415");
+    let named = ("host", "page.example:31415");
     let text = ("content-type", "text/plain");
     let app = ("origin", "tauri://localhost");
     for (route, headers, status, code) in [
-        (register, &[page, text][..], 403, "origin_not_allowed"),
-        (register, &[page, json], 403, "origin_not_allowed"),
-        (
-            register,
-            &[("origin", "null"), json],
-            403,
-            "origin_not_allowed",
-        ),
-        (register, &[rebound, json], 403, "host_not_allowed"),
+        // An empty code is the refusal that every route shares.
+        (register, &[page, text][..], 403, ""),
+        (register, &[page, json], 403, ""),
+        (register, &[("origin", "null"), json], 403, ""),
+        (register, &[named, json], 403, ""),
         (register, &[app, json], 403, "origin_not_allowed"),
-        (register, &[text], 415, "json_required"),
-        (register, &[], 415, "json_required"),
-        ("GET /api/credentials", &[page], 403, "origin_not_allowed"),
-        ("GET /api/credentials", &[rebound], 403, "host_not_allowed"),
-        (
-            "DELETE /api/credentials/c1",
-            &[page],
-            403,
-            "origin_not_allowed",
-        ),
+        (register, &[text], 415, ""),
+        (register, &[], 415, ""),
+        ("GET /api/credentials", &[page], 403, ""),
+        ("GET /api/credentials", &[named], 403, ""),
+        ("DELETE /api/credentials/c1", &[page], 403, ""),
     ] {
         let expected = (status, code.to_string());
         assert_eq!(send(route, headers).await, expected, "{route} {headers:?}");
