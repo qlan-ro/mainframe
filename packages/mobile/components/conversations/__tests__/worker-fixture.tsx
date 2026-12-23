@@ -30,7 +30,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
 }));
 vi.mock('../../../lib/daemon-client', () => ({
-  daemonClient: { disconnect() {}, connect: async () => {}, connectTo: async () => {} },
+  daemonClient: { disconnect() {}, reconnect: vi.fn(), connect: async () => {}, connectTo: async () => {} },
 }));
 vi.mock('../../../lib/provider-info', () => ({ loadProviderInfo() {}, resetProviderInfo() {} }));
 vi.mock('../../chat/embed/EmbeddedChat', async () => {
@@ -73,6 +73,8 @@ export const session =
 const defaults = {
   home: 'home',
   sameName: false,
+  /** A second project, with nothing in it. */
+  empty: null as string | null,
   sessions: [] as ReturnType<typeof session>[],
   homeWaits: false,
   proposals: [] as object[],
@@ -86,9 +88,13 @@ export const fetchWorker = vi.fn(async (url: string, _init: RequestInit) => {
   const worker = hostname.split('.')[0];
   if (worker === world.offline) throw new Error('offline');
   if (pathname === '/api/projects')
-    return ok([{ id: `p-${worker}`, name: world.sameName ? 'Garden' : `Garden ${worker}` }]);
+    return ok([
+      { id: `p-${worker}`, name: world.sameName ? 'Garden' : `Garden ${worker}` },
+      ...(world.empty ? [{ id: 'p-empty', name: world.empty }] : []),
+    ]);
   if (pathname === '/api/my-work')
     return ok({ bots: [{ id: 'aide', name: 'Aide', coordinator: true, chatId: 'aide' }] });
+  if (pathname === '/api/projects/p-empty/bots') return ok({ bots: [] });
   if (pathname === '/api/chats')
     return ok(
       [
