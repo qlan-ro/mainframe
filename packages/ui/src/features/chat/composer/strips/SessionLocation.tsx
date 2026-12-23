@@ -108,7 +108,7 @@ function WherePart({
         type="button"
         data-testid="composer-worktree-trigger"
         data-isolated={isolated || undefined}
-        aria-label={`${runsIn}. ${isolated ? 'Worktree options' : 'Isolate in a worktree'}`}
+        aria-label={`${runsIn}. ${isolated ? 'Worktree options' : 'Move to a worktree'}`}
         title={path ?? runsIn}
         className={cn(BOTTOM_STRIP_BUTTON, WHERE_BUTTON, STRIP_FOCUS, open && STRIP_OPEN)}
       >

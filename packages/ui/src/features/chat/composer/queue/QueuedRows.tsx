@@ -15,6 +15,7 @@ import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/ma
 import { ComposerHint } from '../composer-card-context';
 import { useComposerEdit } from '../edit/composer-edit-context';
 import { appendQueuedDraft } from './copy-queued-to-composer';
+import { sendHeldLabel } from './held-batch';
 import { focusVisibleComposer } from '../focus-composer';
 import { CLAIM_MS, settled, useHeldQueue, type HeldMessage } from './held-queue-store';
 
@@ -231,7 +232,7 @@ function useHeldRows(): QueueRow[] {
       action:
         index === 0 && !busy
           ? {
-              label: row.unconfirmed ? 'Send again (may duplicate)' : 'Send now',
+              label: sendHeldLabel(rows),
               testId: 'chat-queued-send-now',
               onClick: () => {
                 void extras?.sendHeld(row.messageId).catch(report('send'));

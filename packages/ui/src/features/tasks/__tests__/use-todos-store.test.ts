@@ -60,7 +60,7 @@ describe('useTodosStore.load', () => {
     await store().load(PORT, A);
     void store().load(PORT, B);
 
-    expect(entry(A)).toEqual({ todos: [TODO_A], loading: false, error: null });
+    expect(entry(A)).toEqual({ todos: [TODO_A], loading: false, error: null, loaded: true });
     expect(entry(B).loading).toBe(true);
   });
 
@@ -100,7 +100,7 @@ describe('useTodosStore.load', () => {
     await store().load(PORT, A);
 
     expect(entry(A)).toEqual({ todos: [], loading: false, error: message });
-    expect(entry(B)).toEqual({ todos: [TODO_B], loading: false, error: null });
+    expect(entry(B)).toEqual({ todos: [TODO_B], loading: false, error: null, loaded: true });
   });
 });
 

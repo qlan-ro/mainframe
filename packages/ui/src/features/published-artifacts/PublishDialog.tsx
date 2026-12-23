@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dialog';
 import { BundleFiles, BundlePreview } from './BundlePreview';
 import { BundleCompare } from './BundleCompare';
-import { ActionError, Choice, FolderOptions, ReadState } from './Fields';
+import { ActionError, Choice, folderOptions, ReadState } from './Fields';
 import { usePublication, type PublishInput } from './use-publication';
 
 type Props = PublishInput & { onClose: () => void };
@@ -48,13 +48,13 @@ function DestinationField({ publication, existing }: { publication: PublicationR
     <label className="flex flex-wrap items-center gap-2">
       Destination
       <Choice
-        data-testid="published-destination"
+        label="Destination"
+        testId="published-destination"
+        options={folderOptions(folders ?? [])}
         value={folder}
         disabled={Boolean(pending)}
-        onChange={(event) => setFolder(event.target.value)}
-      >
-        <FolderOptions folders={folders ?? []} />
-      </Choice>
+        onChange={setFolder}
+      />
     </label>
   );
 }

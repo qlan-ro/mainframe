@@ -131,7 +131,7 @@ export function CaptureDraftView({ projectId, chatId, onCaptured, onCancel }: Ca
             Takes an independent snapshot on this worker. Later edits to the source files won’t affect this draft.
           </p>
         </div>
-        <Button size="sm" variant="ghost" data-testid="artifact-library-capture-cancel" onClick={onCancel}>
+        <Button size="sm" variant="outline" data-testid="artifact-library-capture-cancel" onClick={onCancel}>
           Cancel
         </Button>
       </div>

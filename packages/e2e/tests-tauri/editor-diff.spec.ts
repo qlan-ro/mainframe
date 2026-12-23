@@ -372,6 +372,7 @@ test.describe('§editor-diff — Open in diff editor from the transcript', () =>
     await waitForIdle(page, 60_000);
 
     await openWork(page);
+    await toolRow(page, 'Edit').hover();
     await toolRow(page, 'Edit').locator('[data-testid^="chat-row-open-diff-"]').click();
 
     const diffTab = page.getByTestId('diff-tab');

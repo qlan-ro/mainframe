@@ -54,7 +54,7 @@ function RenameBody({ target, onClose, onConfirm }: BodyProps) {
         autoFocus
       />
       <DialogFooter>
-        <Button variant="ghost" data-testid="daemon-dialog-cancel" onClick={onClose}>
+        <Button variant="outline" data-testid="daemon-dialog-cancel" onClick={onClose}>
           Cancel
         </Button>
         <Button data-testid="daemon-dialog-confirm" disabled={!trimmed} onClick={submit}>
@@ -77,7 +77,7 @@ function RemoveBody({ target, onClose, onConfirm }: BodyProps) {
         erases its token from this computer’s keychain. The server keeps running, and you can pair it again later.
       </p>
       <DialogFooter>
-        <Button variant="ghost" data-testid="daemon-dialog-cancel" onClick={onClose}>
+        <Button variant="outline" data-testid="daemon-dialog-cancel" onClick={onClose}>
           Cancel
         </Button>
         <Button variant="destructive" data-testid="daemon-dialog-confirm" onClick={() => onConfirm()}>

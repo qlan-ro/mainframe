@@ -16,6 +16,11 @@ export function editorBufferKey(path: string, bases: FileBases & { projectId?: s
   return daemonScopedKey(JSON.stringify([bases.projectId, bases.worktreePath ?? bases.projectPath, key]));
 }
 
+/** An HTML file's buffer, by where the daemon found it (`RunTab.htmlIdentity`): two paths can lead to one file. */
+export function htmlBufferKey(htmlIdentity: string, projectId?: string, base?: string): string {
+  return daemonScopedKey(JSON.stringify([projectId, base, htmlIdentity]));
+}
+
 export interface EditorViewState {
   selectionAnchor: number;
   selectionHead: number;

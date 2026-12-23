@@ -1,9 +1,10 @@
 /**
- * ConflictView — lists conflict files + Abort action; shown for an active
- * merge/rebase operation. No in-app conflict editor (parity with desktop).
+ * ConflictView — lists conflict files + Abort action, which asks first; shown
+ * for an active merge/rebase operation. No in-app conflict editor (parity with desktop).
  */
-import { AlertTriangle, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { requestGitConfirm } from './git-confirm';
 
 export interface ConflictFile {
   status: string;
@@ -17,9 +18,22 @@ export interface ConflictViewProps {
   aborting: boolean;
 }
 
+async function confirmAbort(label: string, operation: string): Promise<boolean> {
+  return requestGitConfirm({
+    title: `${label}?`,
+    body: `The branch goes back to how it was before the ${operation}. Conflicts you have already resolved are lost.`,
+    confirmLabel: label,
+    cancelLabel: 'Keep going',
+    destructive: true,
+  });
+}
+
 export function ConflictView({ conflictFiles, activeOperation, onAbort, aborting }: ConflictViewProps) {
   const hasConflicts = conflictFiles.length > 0;
   const operationInProgress = !hasConflicts && activeOperation;
+
+  const operation = activeOperation ?? 'operation';
+  const abortLabel = activeOperation ? `Abort ${activeOperation}` : 'Abort';
 
   const headerLabel = operationInProgress
     ? `${activeOperation === 'rebase' ? 'Rebase' : 'Merge'} in Progress`
@@ -69,17 +83,16 @@ export function ConflictView({ conflictFiles, activeOperation, onAbort, aborting
         </>
       )}
 
-      <div className="border-t border-border px-3 py-2">
+      <div className="flex justify-end border-t border-border px-3 py-2">
         <Button
           data-testid="git-conflict-abort"
-          variant="destructive"
+          variant="outline"
           size="sm"
-          onClick={onAbort}
+          onClick={() => void confirmAbort(abortLabel, operation).then((ok) => ok && onAbort())}
           disabled={aborting}
-          className="w-full"
         >
-          {aborting ? <Loader2 className="size-3 animate-spin" /> : <X className="size-3" strokeWidth={2.4} />}
-          {aborting ? 'Aborting...' : 'Abort'}
+          {aborting && <Loader2 className="size-3 animate-spin" />}
+          {aborting ? 'Aborting…' : abortLabel}
         </Button>
       </div>
     </div>

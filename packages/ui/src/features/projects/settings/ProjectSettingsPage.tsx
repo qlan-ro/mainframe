@@ -74,7 +74,13 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
       </TabsContent>
       {access && (
         <TabsContent key={`${scope}workers`} value="workers">
-          <Suspense fallback={<p role="status">Loading workers…</p>}>
+          <Suspense
+            fallback={
+              <p role="status" className="text-sm text-muted-foreground">
+                Loading workers…
+              </p>
+            }
+          >
             <Workers project={access.project} transport={access.account.transport} />
           </Suspense>
         </TabsContent>

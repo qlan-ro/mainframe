@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { AssistantHandoff, ConsultDraft, HandoffMode } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented } from '@/components/ui/segmented';
 import { BotMentionProvider, ConsultRefused, type BotMention } from '@/features/chat/composer/bot-mentions';
 import { openSessionById } from '@/lib/session-nav';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -27,22 +27,12 @@ const toRow = (h: AssistantHandoff): ConsultRow => ({
 function HandoffChoice({ value, onChange }: { value: HandoffMode; onChange: (mode: HandoffMode) => void }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <ToggleGroup
-        type="single"
-        variant="outline"
-        size="sm"
-        aria-label="Hand off as"
+      <Segmented
+        label="Hand off as"
+        options={MODES.map((mode) => ({ id: mode.value, label: mode.label, testId: `handoff-${mode.value}` }))}
         value={value}
-        onValueChange={(next) => {
-          if (next) onChange(next as HandoffMode);
-        }}
-      >
-        {MODES.map((m) => (
-          <ToggleGroupItem key={m.value} value={m.value} data-testid={`handoff-${m.value}`}>
-            {m.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        onChange={onChange}
+      />
       <span>Only this message goes to the project. Your conversation stays private.</span>
     </div>
   );

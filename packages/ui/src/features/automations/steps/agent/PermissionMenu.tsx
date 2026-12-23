@@ -1,20 +1,16 @@
 /**
  * PermissionMenu — the Agent card's execution-scope chip (todo #234 T15).
- * Modes and their order come from the contract's `EXECUTION_MODES`, not a
- * local list; only the copy is local. What the menu *offers* is narrower:
+ * What the menu *offers* is narrower:
  * `auto` is the Claude CLI's own mode, so it appears only for a provider
  * whose adapter advertises `capabilities.autoMode` (todo #325). The active
  * mode is still resolved against the whole list, so a step carrying a mode
  * its provider cannot offer reads as that mode rather than silently
  * relabelling itself.
  *
- * Labels match the composer's `config-toolbar/PermissionSelect` verbatim —
- * the same modes should never read differently in two surfaces. Left
- * duplicated rather than extracted at two call sites (the shared-helper rule
- * is 3+).
+ * Names and help come from the composer's list.
  */
 import { Shield } from 'lucide-react';
-import type { ExecutionMode } from '@qlan-ro/mainframe-types';
+import { PERMISSION_MODES, permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,16 +20,8 @@ import {
 import { Hint } from '@/components/ui/hint';
 import { useAdapters } from '@/store/adapters';
 import type { AskAgentStep } from '../../contract';
-import { EXECUTION_MODES } from '../../contract';
 import { ChipButton } from './ChipButton';
 import { resolveStepAdapter } from './resolve-step-adapter';
-
-const MODE_COPY: Record<ExecutionMode, { label: string; hint: string }> = {
-  default: { label: 'Interactive', hint: 'Approve every action' },
-  acceptEdits: { label: 'Auto-Edits', hint: 'Edits auto-applied; commands ask' },
-  auto: { label: 'Auto', hint: 'Claude decides which actions need approval' },
-  yolo: { label: 'Unattended', hint: 'Runs without prompts' },
-};
 
 export interface PermissionMenuProps {
   /** The step's provider — which modes it can offer. Unset resolves the same way the model chip does. */
@@ -47,9 +35,9 @@ export interface PermissionMenuProps {
 export function PermissionMenu({ adapterId, value, onChange, testId }: PermissionMenuProps) {
   const adapters = useAdapters();
   const autoAllowed = resolveStepAdapter(adapters, adapterId)?.capabilities.autoMode === true;
-  const offered = EXECUTION_MODES.filter((mode) => mode !== 'auto' || autoAllowed);
-  const active = EXECUTION_MODES.find((mode) => mode === value) ?? EXECUTION_MODES[0];
-  const { label } = MODE_COPY[active];
+  const offered = PERMISSION_MODES.filter(({ id }) => id !== 'auto' || autoAllowed);
+  const active = PERMISSION_MODES.find(({ id }) => id === value)?.id ?? 'default';
+  const label = permissionLabel(active);
 
   return (
     <DropdownMenu>
@@ -71,14 +59,14 @@ export function PermissionMenu({ adapterId, value, onChange, testId }: Permissio
       <DropdownMenuContent data-testid={`${testId}-permission-menu`} align="start" sideOffset={6} className="min-w-44">
         {offered.map((mode) => (
           <DropdownMenuItem
-            key={mode}
-            data-testid={`${testId}-permission-option-${mode}`}
-            onSelect={() => onChange({ permissionMode: mode })}
-            className={mode === active ? 'bg-sidebar-selection font-medium' : ''}
+            key={mode.id}
+            data-testid={`${testId}-permission-option-${mode.id}`}
+            onSelect={() => onChange({ permissionMode: mode.id })}
+            className={mode.id === active ? 'bg-chrome-selected font-medium' : ''}
           >
             <div className="flex flex-col">
-              <span>{MODE_COPY[mode].label}</span>
-              <span className="text-xs text-muted-foreground">{MODE_COPY[mode].hint}</span>
+              <span>{mode.label}</span>
+              <span className="text-xs text-muted-foreground">{mode.description}</span>
             </div>
           </DropdownMenuItem>
         ))}

@@ -11,16 +11,24 @@ export function QuestionChoiceText({
   description,
   testId,
   frozen = false,
+  chosen = false,
 }: {
   label: string;
   description?: string;
   testId: string;
   frozen?: boolean;
+  /** A frozen answer the viewer gave. */
+  chosen?: boolean;
 }) {
   const recommended = RECOMMENDED.test(label);
   return (
     <>
-      <span className={cn('text-row/[20.55px] font-medium', frozen ? 'text-muted-foreground' : 'text-foreground')}>
+      <span
+        className={cn(
+          'text-row/[20.55px] font-medium',
+          frozen && !chosen ? 'text-muted-foreground' : 'text-foreground',
+        )}
+      >
         {visibleLine(label.replace(RECOMMENDED, ''))}
         {recommended && (
           <span

@@ -106,7 +106,8 @@ it('renames, moves and archives from the row menu', async () => {
   const title = await screen.findByLabelText('Title');
   await user.clear(title);
   await user.type(title, 'Help pages');
-  await user.selectOptions(screen.getByLabelText('Folder'), 'launch');
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Folder' }), { key: 'Enter' });
+  await user.click(await screen.findByRole('option', { name: 'Launch' }));
   await user.click(screen.getByRole('button', { name: 'Save' }));
   const folder = screen.getByRole('region', { name: 'Launch', hidden: true });
   await waitFor(() => expect(within(folder).getByTestId('published-item-faq')).toHaveTextContent('Help pages'));

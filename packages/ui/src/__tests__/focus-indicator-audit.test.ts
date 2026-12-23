@@ -83,9 +83,10 @@ const EXEMPT: Record<string, Exemption> = {
   'components/ui/attachment.tsx': { count: 1, shownBy: 'Attachment’s `focus-within` line' },
   'components/ui/code-block.tsx': { count: 1, shownBy: 'the frame’s line while its scrolling body is focused' },
   'components/ui/command.tsx': {
-    count: 2,
+    count: 1,
     shownBy: 'the palette: focus never leaves its input, and the selected row is highlighted',
   },
+  'components/ui/menu-search.tsx': { count: 1, shownBy: 'the search field’s `focus-within` line' },
   'components/ui/input-group.tsx': { count: 2, shownBy: 'InputGroup’s line while its control is focused' },
   // A child variant (`*:has-[>[data-slot=trace-line]]:`) the audit cannot read: the same
   // literal gives the same child `focus-visible:focus-line-inset`.
@@ -119,7 +120,6 @@ const EXEMPT: Record<string, Exemption> = {
     count: 1,
     shownBy: 'the comment card’s `focus-within` line',
   },
-  'features/automations/editor/AddStepMenu.tsx': { count: 1, shownBy: 'the search row’s line' },
   'features/automations/editor/ConditionRow.tsx': { count: 1, shownBy: 'the value field’s line' },
   'features/automations/fields/TriggerTextField.tsx': {
     count: 1,
@@ -178,13 +178,10 @@ it('draws the fallback line for bare elements, and `data-noring` drops it only w
 
   const files = PRODUCTION_SOURCES.filter(({ rel, text }) => rel.endsWith('.tsx') && /\sdata-noring\b/.test(text));
   expect(files.map(({ rel }) => rel).sort()).toEqual([
-    'components/ui/command.tsx',
     'features/chat/composer/composer-field.tsx',
     'features/chat/composer/edit/ComposerEditMode.tsx',
     // In the composer card or the edit card, which draw the line.
     'features/chat/composer/lexical/ChipTextEditor.tsx',
-    // Inside an InputGroup, which draws the line.
-    'features/git/BranchListView.tsx',
     'features/session-panel/TasksSection.tsx',
     'features/tasks/DependencyPicker.tsx',
   ]);

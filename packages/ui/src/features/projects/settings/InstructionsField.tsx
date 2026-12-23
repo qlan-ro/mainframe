@@ -49,7 +49,7 @@ function Actions({ draft, fits, label, testId }: ActionsProps) {
     <div className="ml-auto flex gap-2">
       <Button
         size="sm"
-        variant="ghost"
+        variant="outline"
         disabled={draft.busy}
         data-testid="project-instructions-cancel"
         onClick={draft.discard}

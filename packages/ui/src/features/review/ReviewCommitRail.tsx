@@ -1,21 +1,27 @@
 /**
  * ReviewCommitRail — 280px right column: commit-message composer + commit action.
  * Mirrors the prototype ReviewModal commit rail (07-review.jsx 279-327):
- * title · textarea · suggestion chips · unviewed warning · Commit · Cancel,
+ * title · textarea · prefix chips · files not viewed · Commit · Cancel,
  * plus a committed success state.
  *
  * Presentational: message + committed state live in ReviewPanel; this calls
  * onMessageChange / onCommit / onCancel.
  */
-import { Check, TriangleAlert } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
-const SUGGESTIONS = ['feat: ', 'fix: ', 'refactor: ', 'chore: ', 'docs: '];
+const TYPES = ['feat', 'fix', 'refactor', 'chore', 'docs'];
+const TYPE = new RegExp(`^(?:${TYPES.join('|')})(?=(?:\\([^)]*\\))?!?:)`);
+
+/** Swaps the message's commit type, keeping its scope and text, or puts one in front. */
+function withType(message: string, type: string): string {
+  return TYPE.test(message) ? message.replace(TYPE, type) : `${type}: ${message.trimStart()}`;
+}
 
 interface ReviewCommitRailProps {
-  fileCount: number;
+  /** Null while the changed files are not known. */
+  fileCount: number | null;
   totalLines: number;
   unviewedCount: number;
   message: string;
@@ -39,10 +45,11 @@ export function ReviewCommitRail({
   committed,
   error,
 }: ReviewCommitRailProps) {
-  const canCommit = message.trim().length > 0 && !committing && fileCount > 0;
+  const canCommit = message.trim().length > 0 && !committing && Boolean(fileCount);
+  const files = fileCount === null ? '' : ` ${fileCount} ${fileCount === 1 ? 'file' : 'files'}`;
 
   return (
-    <div className="flex w-[280px] shrink-0 flex-col border-l bg-card p-4">
+    <div className="flex w-[280px] shrink-0 flex-col border-l bg-card p-4 @max-[1000px]/review:w-[210px]">
       <div className="mb-3 text-sm font-semibold text-foreground">Commit</div>
 
       {committed ? (
@@ -52,7 +59,7 @@ export function ReviewCommitRail({
           </span>
           <div className="text-sm font-semibold text-foreground">Changes committed</div>
           <div className="font-mono text-xs text-muted-foreground">
-            {fileCount} {fileCount === 1 ? 'file' : 'files'} · {totalLines} lines
+            {files} · {totalLines} lines
           </div>
           <Button size="sm" className="mt-1.5" data-testid="review-commit-done" onClick={onCancel}>
             Done
@@ -70,30 +77,24 @@ export function ReviewCommitRail({
           />
 
           <div className="mb-3.5 flex flex-wrap gap-1.5">
-            {SUGGESTIONS.map((s) => (
+            {TYPES.map((type) => (
               <Button
-                key={s}
+                key={type}
                 variant="outline"
                 size="sm"
-                data-testid={`review-commit-suggestion-${s.trim().replace(/[^a-z]/gi, '')}`}
-                onClick={() => onMessageChange(s)}
+                data-testid={`review-commit-suggestion-${type}`}
+                onClick={() => onMessageChange(withType(message, type))}
                 className="h-6 rounded-full px-2.5 text-xs font-normal text-muted-foreground hover:border-primary"
               >
-                {s.trim()}
+                {type}:
               </Button>
             ))}
           </div>
 
           {unviewedCount > 0 && (
-            <Alert
-              data-testid="review-commit-unviewed-warning"
-              className="mb-3 border-warning-border bg-warning-surface px-2.5 py-2"
-            >
-              <TriangleAlert className="text-warning" aria-hidden />
-              <AlertDescription className="text-xs leading-snug text-foreground">
-                {unviewedCount} {unviewedCount === 1 ? 'file' : 'files'} not yet reviewed.
-              </AlertDescription>
-            </Alert>
+            <p data-testid="review-commit-unviewed-warning" className="mb-3 text-xs text-muted-foreground">
+              {`${unviewedCount} ${unviewedCount === 1 ? 'file' : 'files'} not viewed`}
+            </p>
           )}
 
           {error && (
@@ -106,7 +107,7 @@ export function ReviewCommitRail({
 
           <Button className="mb-2" data-testid="review-commit-submit" disabled={!canCommit} onClick={onCommit}>
             <Check strokeWidth={2.4} aria-hidden />
-            {committing ? 'Committing…' : `Commit ${fileCount} ${fileCount === 1 ? 'file' : 'files'}`}
+            {committing ? 'Committing…' : `Commit${files}`}
           </Button>
           <Button size="sm" variant="outline" data-testid="review-commit-cancel" onClick={onCancel}>
             Cancel

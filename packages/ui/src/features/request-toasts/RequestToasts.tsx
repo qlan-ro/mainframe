@@ -62,17 +62,19 @@ export function worktreeToasts(
     time: offer.detectedAt,
     title: offer.worktreePath === restarting ? 'Switching worktree' : 'New worktree',
     kind: 'worktree' as const,
+    asks: 'worktree' as const,
     description: `${offer.branchName || offer.worktreePath.split('/').pop()}. ${
       offer.worktreePath === restarting
         ? 'Restarting the agent…'
         : busy
           ? 'Available after the current response finishes.'
-          : 'Switching restarts the agent. History carries over.'
+          : 'Moving restarts the agent. History carries over.'
     }`,
     actions: [
       {
         id: 'switch-session',
-        label: 'Switch session',
+        label: 'Move to worktree',
+        main: true,
         disabled: busy || restarting !== null,
         run: () => controller.acceptWorktreeOffer(offer.worktreePath),
       },
@@ -92,6 +94,7 @@ export function worktreeToasts(
       time: Date.now(),
       title: 'Switching worktree',
       kind: 'worktree',
+      asks: 'worktree',
       description: `${restarting.split('/').pop()}. Restarting the agent…`,
       actions: [],
     });

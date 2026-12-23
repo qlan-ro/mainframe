@@ -48,7 +48,7 @@ async function selectOption(page: Page, triggerTestId: string, optionText: strin
   await page.getByRole('option', { name: optionText, exact: true }).click();
 }
 
-const COLUMN_NAMES = { open: 'Open', in_progress: 'In Progress', done: 'Done' };
+const COLUMN_NAMES = { open: 'Open', in_progress: 'In progress', done: 'Done' };
 
 /** The number beside each column's name, which an empty column leaves out. */
 async function expectColumnCounts(page: Page, counts: Record<keyof typeof COLUMN_NAMES, number>): Promise<void> {
@@ -103,11 +103,9 @@ test.describe('§tasks', () => {
     const { page } = app;
 
     await openBoard(page);
-    // Board-only: the empty state is per-column now (TaskColumn's own
-    // `-empty` placeholder), not one list-wide `tasks-list-empty` banner.
-    const emptyColumn = page.getByTestId('tasks-column-open-empty');
-    await expect(emptyColumn).toBeVisible({ timeout: 10_000 });
-    await expect(emptyColumn).toContainText('Nothing here');
+    const emptyBoard = page.getByTestId('tasks-board-empty');
+    await expect(emptyBoard).toBeVisible({ timeout: 10_000 });
+    await expect(emptyBoard).toContainText('No tasks yet');
     await closeBoard(page);
 
     // The Tasks card replaced the left-sidebar section; a project is active, so
@@ -153,16 +151,16 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-edit-save')).toHaveText('Create task');
 
     await title.fill('Second task');
-    await selectOption(page, 'tasks-edit-type', 'bug');
-    await selectOption(page, 'tasks-edit-priority', 'high');
-    await selectOption(page, 'tasks-edit-status', 'in progress');
+    await selectOption(page, 'tasks-edit-type', 'Bug');
+    await selectOption(page, 'tasks-edit-priority', 'High');
+    await selectOption(page, 'tasks-edit-status', 'In progress');
     await page.getByTestId('tasks-edit-save').click();
 
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
     const card = page.getByTestId('tasks-card-2');
     await expect(card).toBeVisible({ timeout: 10_000 });
     // TaskCard has no per-field type testid — assert its text instead.
-    await expect(card).toContainText('bug');
+    await expect(card).toContainText('Bug');
     await expect(page.getByTestId('tasks-column-in_progress').getByTestId('tasks-card-2')).toBeVisible();
     await closeBoard(page);
   });
@@ -219,9 +217,9 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-card-edit-1').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
 
-    await selectOption(page, 'tasks-edit-type', 'enhancement');
-    await selectOption(page, 'tasks-edit-priority', 'low');
-    await selectOption(page, 'tasks-edit-status', 'in progress');
+    await selectOption(page, 'tasks-edit-type', 'Enhancement');
+    await selectOption(page, 'tasks-edit-priority', 'Low');
+    await selectOption(page, 'tasks-edit-status', 'In progress');
 
     await page.getByTestId('tasks-label-input').fill('urgent');
     await page.getByTestId('tasks-label-input').press('Enter');
@@ -248,13 +246,11 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-edit-milestone')).toHaveValue('v1.0');
     await expect(page.getByTestId('tasks-label-pill-urgent')).toBeVisible();
     await expect(page.getByTestId('tasks-label-pill-backend')).toHaveCount(0);
-    // `tasks-edit-start` only renders once the ORIGINAL todo (not the in-form
-    // draft) is 'in_progress' — true now that the save above round-tripped it.
     await expect(page.getByTestId('tasks-edit-start')).toBeVisible();
     await page.getByTestId('tasks-edit-cancel').click();
 
     // TaskCard has no per-field type testid — assert its text instead.
-    await expect(page.getByTestId('tasks-card-1')).toContainText('enhancement');
+    await expect(page.getByTestId('tasks-card-1')).toContainText('Enhancement');
     await closeBoard(page);
   });
 
@@ -336,8 +332,8 @@ test.describe('§tasks', () => {
     await openBoard(page);
     await page.getByTestId('tasks-sidebar-new').click();
     await page.getByTestId('tasks-edit-title').fill('Zulu security review');
-    await selectOption(page, 'tasks-edit-type', 'enhancement');
-    await selectOption(page, 'tasks-edit-priority', 'critical');
+    await selectOption(page, 'tasks-edit-type', 'Enhancement');
+    await selectOption(page, 'tasks-edit-priority', 'Critical');
     await page.getByTestId('tasks-edit-save').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
 
@@ -493,6 +489,7 @@ test.describe('§tasks', () => {
     await openBoard(page);
     await page.getByTestId('tasks-card-6').hover();
     await page.getByTestId('tasks-card-delete-6').click();
+    await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-6')).toHaveCount(0, { timeout: 5_000 });
     await closeBoard(page);
 
@@ -508,6 +505,7 @@ test.describe('§tasks', () => {
 
     await page.getByTestId('tasks-card-2').hover();
     await page.getByTestId('tasks-card-delete-2').click();
+    await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-2')).toHaveCount(0, { timeout: 5_000 });
     await expectColumnCounts(page, { open: 3, in_progress: 1, done: 0 });
 
@@ -522,6 +520,7 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-card-edit-4').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Beta enhancement idea');
     await page.getByTestId('tasks-edit-delete').click();
+    await page.getByTestId('tasks-delete-confirm-confirm').click();
 
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-4')).toHaveCount(0, { timeout: 5_000 });

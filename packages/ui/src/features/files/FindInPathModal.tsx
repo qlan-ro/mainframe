@@ -33,6 +33,8 @@ function groupByFile(results: SearchContentResult[]): FileGroup[] {
   return groups;
 }
 
+const searchKey = (query: string, includeIgnored: boolean) => JSON.stringify([query, includeIgnored]);
+
 export function FindInPathModal() {
   const scope = useOverlaysStore((s) => s.findInPath);
   const setFindInPath = useOverlaysStore((s) => s.setFindInPath);
@@ -44,7 +46,9 @@ export function FindInPathModal() {
   const [includeIgnored, setIncludeIgnored] = useState(false);
   const [results, setResults] = useState<SearchContentResult[]>([]);
   const [selected, setSelected] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  /** The search the results are for. */
+  const [answered, setAnswered] = useState<string | null>(null);
   const debounced = useDebounce(query, 300);
 
   const reqIdRef = useRef(0);
@@ -56,7 +60,8 @@ export function FindInPathModal() {
       reqIdRef.current++;
       setQuery('');
       setResults([]);
-      setError(null);
+      setFailed(false);
+      setAnswered(null);
     }
   }, [scope]);
 
@@ -66,7 +71,8 @@ export function FindInPathModal() {
       // Invalidate any in-flight request so a late response cannot land.
       reqIdRef.current++;
       setResults([]);
-      setError(null);
+      setFailed(false);
+      setAnswered(null);
       return;
     }
     const reqId = ++reqIdRef.current;
@@ -77,14 +83,16 @@ export function FindInPathModal() {
       .then((r) => {
         if (reqId === reqIdRef.current) {
           setResults(r);
-          setError(null);
+          setFailed(false);
+          setAnswered(searchKey(debounced, includeIgnored));
         }
       })
       .catch((err) => {
         if (reqId === reqIdRef.current) {
           console.warn('[find-in-path] searchContent failed', err);
           setResults([]);
-          setError('Search failed. Please try again.');
+          setFailed(true);
+          setAnswered(searchKey(debounced, includeIgnored));
         }
       });
   }, [port, projectId, chatId, debounced, scope, includeIgnored]);
@@ -111,7 +119,8 @@ export function FindInPathModal() {
 
   const showHint = query.trim().length === 1;
   const showIdle = query.trim().length === 0;
-  const showEmpty = debounced.trim().length >= 2 && results.length === 0 && error == null && !showHint && !showIdle;
+  const done = !projectId || answered === searchKey(query, includeIgnored);
+  const showStatus = query.trim().length >= 2 && results.length === 0;
 
   return (
     <Dialog
@@ -162,12 +171,17 @@ export function FindInPathModal() {
                 Type to search
               </p>
             )}
-            {error != null && (
-              <p data-testid="find-in-path-error" className="px-4 py-4 text-center text-xs text-fail">
-                {error}
+            {showStatus && !done && (
+              <p data-testid="find-in-path-loading" className="px-4 py-6 text-center text-xs text-muted-foreground">
+                Searching…
               </p>
             )}
-            {showEmpty && (
+            {showStatus && done && failed && (
+              <p data-testid="find-in-path-error" className="px-4 py-6 text-center text-xs text-fail">
+                Search failed
+              </p>
+            )}
+            {showStatus && done && !failed && (
               <p data-testid="find-in-path-empty" className="px-4 py-6 text-center text-xs text-muted-foreground">
                 No matches
               </p>

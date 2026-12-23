@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { encodeTextToBase64 } from '../draft-files';
@@ -76,8 +76,9 @@ it('says which chat changed the draft, compares each changed file and keeps the 
   await user.click(screen.getByTestId('artifact-agent-compare'));
   const changes = await screen.findByTestId('artifact-draft-changes');
   expect(changes).toHaveTextContent(/My headline.*Agent headline/);
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Changed files' }), { key: 'Enter' });
   expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Changed · brief.md', 'Changed · notes.md']);
-  await user.selectOptions(screen.getByTestId('published-compare-file'), 'notes.md');
+  await user.click(screen.getByRole('option', { name: 'Changed · notes.md' }));
   expect(changes).toHaveTextContent(/My notes.*Agent notes/);
 
   await user.click(screen.getByTestId('artifact-agent-keep'));

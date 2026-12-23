@@ -98,6 +98,7 @@ it('opens repeated calls on the failure the work ended on', () => {
     tool({ toolCallId: id, toolName: 'mcp__linear__get_issue', args: { id }, ...more });
   show(done(mcp('m1'), mcp('m2', failed)));
   expect(group('m1')).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByTestId('chat-step-repeat-m1-receipt')).toHaveTextContent('2 calls, 1 failed');
   expect(screen.getByTestId('chat-step-repeat-m1-toggle')).toHaveAttribute('aria-expanded', 'true');
   expect(row('m2')).toHaveAttribute('aria-expanded', 'true');
   expect(row('m1')).toHaveAttribute('aria-expanded', 'false');

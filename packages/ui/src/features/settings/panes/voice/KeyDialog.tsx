@@ -53,7 +53,7 @@ export function KeyDialog({ worker, saved, close }: Props) {
             error={error}
           />
           <DialogFooter>
-            <Button type="button" variant="ghost" data-testid="voice-key-cancel" onClick={close}>
+            <Button type="button" variant="outline" data-testid="voice-key-cancel" onClick={close}>
               Cancel
             </Button>
             <Button type="submit" data-testid="voice-key-save" disabled={saving || !key.trim()}>

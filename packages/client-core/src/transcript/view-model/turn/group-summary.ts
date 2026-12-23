@@ -82,11 +82,12 @@ export interface GroupSummary {
 
 /** `denied`: calls refused before they ran. They are counted beside the failures, never as failures (#563). */
 export function groupSummary(parts: readonly ToolPart[], failed = 0, denied = 0): GroupSummary {
-  const tallies = new Map<string, { targets: Set<string>; anonymous: number }>();
+  const tallies = new Map<string, { targets: Set<string>; anonymous: number; calls: number }>();
   for (const part of parts) {
     const entry = classify(part);
     if (!entry) continue;
-    const tally = tallies.get(entry.key) ?? { targets: new Set<string>(), anonymous: 0 };
+    const tally = tallies.get(entry.key) ?? { targets: new Set<string>(), anonymous: 0, calls: 0 };
+    tally.calls++;
     if (entry.target) tally.targets.add(entry.target);
     else tally.anonymous++;
     tallies.set(entry.key, tally);
@@ -99,8 +100,8 @@ export function groupSummary(parts: readonly ToolPart[], failed = 0, denied = 0)
     if (key.startsWith('mcp:')) return `called ${key.slice(4)}${count === 1 ? '' : ` ${plural(count, 'time')}`}`;
     return phrases[key as Category](count);
   });
-  const shown =
-    texts.length > MAX_PARTS + 1 ? [...texts.slice(0, MAX_PARTS), `${texts.length - MAX_PARTS} more`] : texts;
+  const folded = keys.slice(MAX_PARTS).reduce((calls, key) => calls + tallies.get(key)!.calls, 0);
+  const shown = texts.length > MAX_PARTS + 1 ? [...texts.slice(0, MAX_PARTS), `${folded} more calls`] : texts;
   if (failed) shown.push(`${failed} failed`);
   if (denied) shown.push(`${denied} denied`);
   const text = shown.join(', ') || `called ${plural(parts.length, 'tool')}`;

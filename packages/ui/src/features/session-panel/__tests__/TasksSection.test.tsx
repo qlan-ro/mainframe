@@ -1,5 +1,5 @@
 /** The project's active tasks, over the real task stores: the list, and the row that adds to it. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Todo } from '@/lib/api/todos';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -80,6 +80,22 @@ describe('TasksSection', () => {
   });
 });
 
+it('says the tasks are loading or could not be loaded, not that there are none', async () => {
+  let fail!: (error: Error) => void;
+  mount();
+  await screen.findByTestId('session-panel-tasks-empty');
+  cleanup();
+  useTodosStore.setState({ entries: {} });
+  fake.api.listTodos.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  mount();
+  expect(screen.getByRole('status')).toHaveTextContent('Loading tasks…');
+  fail(new Error('offline'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
+  expect(screen.queryByTestId('session-panel-tasks-empty')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByTestId('session-panel-tasks-empty')).toBeInTheDocument();
+});
+
 describe('TasksSection — adding a task', () => {
   const paste = (name: string, type = 'image/png') =>
     fireEvent.paste(input(), { clipboardData: { files: [new File(['x'], name, { type })] } });
@@ -90,7 +106,7 @@ describe('TasksSection — adding a task', () => {
 
   it('creates it on Enter and clears the row for the next one, unless it has no title', async () => {
     mount();
-    expect(screen.getByTestId('session-panel-tasks-empty')).toHaveTextContent('No open project tasks');
+    expect(await screen.findByTestId('session-panel-tasks-empty')).toHaveTextContent('No open project tasks');
     fake.api.createTodo.mockResolvedValue(todo(15, 'Ship the panel'));
     enter('   ');
     enter('  Ship the panel  ');
