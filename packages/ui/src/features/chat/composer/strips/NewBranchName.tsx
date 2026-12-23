@@ -17,7 +17,7 @@ export function NewBranchName({ name, suggested, onChange }: NewBranchNameProps)
   const fallback = suggested ?? opened;
   const invalid = text === '' ? null : validateBranchName(text);
   return (
-    <div className="flex flex-col gap-1 border-t border-border px-2 py-2" onKeyDown={(e) => e.stopPropagation()}>
+    <div className="flex flex-col gap-1 pt-0.5 pr-2.5 pb-2 pl-9" onKeyDown={(e) => e.stopPropagation()}>
       <Label htmlFor="composer-new-branch-name" className="text-xs text-muted-foreground">
         New branch
       </Label>
