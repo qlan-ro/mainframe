@@ -1,5 +1,5 @@
 import { SharedProjects } from '../cloud/SharedWork';
-import { useVisitProject } from '../cloud/use-visit-project';
+import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { useKnownCloud } from '../cloud/known';
 import { useCloudView, type CloudView } from '../cloud/view';
 import { useSharedWork } from '../cloud/workspace';
@@ -29,7 +29,7 @@ function Plan({ accountId }: { accountId: string | null }) {
   const today = useToday(accountId);
   const work = useSharedWork();
   const view = useCloudView();
-  const visit = useVisitProject();
+  const visit = useVisitSharedProject();
   const snapshot = work?.snapshot;
   const onToday = new Set(today.items.flatMap((item) => (item.kind === 'assignment' ? [item.id] : [])));
   const open = ({ project, issue }: Assignment) => work && void visit(work.account, project, issue.id);

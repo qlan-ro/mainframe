@@ -6,11 +6,10 @@
 use std::path::Path;
 
 use super::error::WorkerError;
+use super::site::Site;
 use super::target::SshTarget;
 
 pub const SSH_PROGRAM: &str = "/usr/bin/ssh";
-/// The worker's install root, relative to the remote login's home directory.
-pub const REMOTE_ROOT: &str = ".mainframe-personal-worker";
 
 const HARDENING: [&str; 14] = [
     "BatchMode=yes",
@@ -78,11 +77,11 @@ pub fn interactive_args(target: &SshTarget, command: &str) -> Vec<String> {
 }
 
 /// Streams stdin into the worker's upload folder under a random name.
-pub fn upload_args(target: &SshTarget, nonce: &str) -> Vec<String> {
-    let path = format!("{REMOTE_ROOT}/incoming/{nonce}.tar.gz");
+pub fn upload_args(site: &Site, nonce: &str) -> Vec<String> {
+    let path = format!("{}/incoming/{nonce}.tar.gz", site.root());
     finish(
         base(&["ControlMaster=no", "ControlPath=none", NO_CONFIG_FORWARDS]),
-        target,
+        &site.target,
         &["cat", ">", &path],
     )
 }
@@ -164,7 +163,13 @@ mod tests {
         let control = Path::new("/tmp/mfw/c");
         for args in [
             script_args(&target, &["prepare", "1.2.3"]),
-            upload_args(&target, "abcd"),
+            upload_args(
+                &Site {
+                    target: target.clone(),
+                    project_worker: None,
+                },
+                "abcd",
+            ),
             master_args(&target, control),
             check_args(&target, control),
             forward_args(&target, control, 50000, 40000),

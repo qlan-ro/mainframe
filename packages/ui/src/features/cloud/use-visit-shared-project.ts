@@ -5,14 +5,14 @@ import { useDaemonPort } from '../sessions/runtime/daemon-port-context';
 import type { Account } from './account';
 import { openSharedHome } from './workspace';
 
-/** Opens a shared project's page, creating its private side on this worker the first time. */
-export function useVisitProject() {
+/** Opens a shared project's home on this worker, creating it the first time. */
+export function useVisitSharedProject() {
   const port = useDaemonPort();
-  const openPage = useOpenBot();
+  const home = useOpenBot();
   return async (account: Account, project: CloudProject, issueId?: string) => {
     try {
       const id = await openSharedHome(account, project, port, issueId);
-      if (id) await openPage(id);
+      if (id) await home(id);
     } catch (error) {
       if (!account.signal.aborted)
         mfToast.error('Couldn’t open shared project', {

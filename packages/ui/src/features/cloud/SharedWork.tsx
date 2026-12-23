@@ -12,7 +12,7 @@ import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { JoinProject } from './JoinProject';
 import { rememberProject } from './known';
 import { SavedNotice } from './SavedNotice';
-import { useVisitProject } from './use-visit-project';
+import { useVisitSharedProject } from './use-visit-shared-project';
 import { useCloudView, type CloudView } from './view';
 import { dismissIssue, bindLocalProject, boundProject, hasBinding, refreshCloud, useSharedWork } from './workspace';
 import { CloudSignIn } from './CloudAccess';
@@ -140,7 +140,7 @@ function sharedProjectsNote(view: CloudView, some: boolean) {
 /** Shared projects this worker has no page for yet, and the way into another. Once opened, they are in the sidebar. */
 export function SharedProjects() {
   const view = useCloudView();
-  const visit = useVisitProject();
+  const visit = useVisitSharedProject();
   const local = useProjectsStore((s) => s.projects);
   const known = 'known' in view ? view.known : undefined;
   const shared = known?.projects ?? [];

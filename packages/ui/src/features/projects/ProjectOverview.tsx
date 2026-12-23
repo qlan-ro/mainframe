@@ -5,7 +5,7 @@ import { BranchList } from '../branch-view';
 import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { SharedIssues } from '../cloud/SharedWork';
 import { InstructionNotice } from '../cloud/TeamInstructions';
-import { useVisitProject } from '../cloud/use-visit-project';
+import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { useSharedWork } from '../cloud/workspace';
 import { NeedsYouSection } from '../needs-you/NeedsYouSection';
 import { showProjectTasks } from '../tasks/show-project-tasks';
@@ -43,7 +43,7 @@ function Tasks({ projectId, todos }: { projectId: string; todos: Page['todos'] }
 
 function useOpenActivity(work: ReturnType<typeof useSharedWork>) {
   const aui = useAui();
-  const visit = useVisitProject();
+  const visit = useVisitSharedProject();
   const openArtifact = useOpenArtifact();
   return ({ opens }: ActivityEntry) => {
     if (opens.kind === 'session') return void aui.threads.switchToThread(opens.id);

@@ -2,7 +2,7 @@ import { useAui } from '@assistant-ui/react';
 import { useAutomationsNav } from '../automations/data/use-automations-nav';
 import { selectRunById, useAutomationsStore } from '../automations/data/use-automations-store';
 import { boundProject, useSharedWork } from '../cloud/workspace';
-import { useVisitProject } from '../cloud/use-visit-project';
+import { useVisitSharedProject } from '../cloud/use-visit-shared-project';
 import { useOpenArtifact } from '../projects/page/open-artifact';
 import { useProjectSettings } from '../projects/project-settings-store';
 import type { NeedsYouItem } from './needs-you';
@@ -18,7 +18,7 @@ function openRun(runId: string) {
 export function useOpenNeed() {
   const aui = useAui();
   const account = useSharedWork()?.account;
-  const visit = useVisitProject();
+  const visit = useVisitSharedProject();
   const openArtifact = useOpenArtifact();
   const openSettings = useProjectSettings((s) => s.open);
   return (item: NeedsYouItem) => {

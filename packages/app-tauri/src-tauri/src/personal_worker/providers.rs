@@ -1,10 +1,11 @@
-//! AI provider CLIs on a personal worker: the fixed check and install script,
+//! AI provider CLIs on a worker: the fixed check and install script,
 //! its replies, and the fixed sign-in command a person completes in a terminal.
 
 use serde::{Deserialize, Serialize};
 
 use super::error::WorkerError;
 use super::remote::map_failure;
+use super::site::Site;
 
 pub const SCRIPT: &str = include_str!("providers.sh");
 
@@ -33,15 +34,16 @@ impl Provider {
 
     /// Each CLI's own sign-in for a server without a browser. Both print a link
     /// for the person to open; the CLI stores the result on the server.
-    pub fn sign_in_command(self) -> &'static str {
-        match self {
-            Self::Claude => {
-                "/bin/sh -c 'PATH=\"$HOME/.local/bin:$PATH\"; export PATH; exec claude auth login'"
-            }
-            Self::Codex => {
-                "/bin/sh -c 'PATH=\"$HOME/.local/bin:$PATH\"; export PATH; exec codex login --device-auth'"
-            }
-        }
+    pub fn sign_in_command(self, site: &Site) -> String {
+        let login = match self {
+            Self::Claude => "claude auth login",
+            Self::Codex => "codex login --device-auth",
+        };
+        let home = match site.project_worker {
+            Some(_) => format!("HOME=\"$HOME/{}/home\"; export HOME; ", site.root()),
+            None => String::new(),
+        };
+        format!("/bin/sh -c '{home}PATH=\"$HOME/.local/bin:$PATH\"; export PATH; exec {login}'")
     }
 }
 

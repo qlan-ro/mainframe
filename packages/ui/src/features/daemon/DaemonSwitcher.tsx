@@ -11,7 +11,8 @@ import { useCallback, useState, useSyncExternalStore, type ComponentProps } from
 import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 import { useHost } from '@/lib/host';
 import { mfToast } from '@/lib/toast';
-import { AddWorkerDialog, useOwnedProjects } from './AddWorkerDialog';
+import { useOwnedProjects } from '../worker-setup/owned-projects';
+import { openWorkerSetup } from '../worker-setup/view';
 import { PersonalWorkerDialog } from './PersonalWorkerDialog';
 import { WorkerProvidersDialog } from './WorkerProvidersDialog';
 import { isPersonalSsh } from './personal-worker';
@@ -40,7 +41,7 @@ import { DaemonSmallDialog, type SmallDialogKind } from './DaemonSmallDialog';
 import { WorkerProjectDialog } from '@/features/projects/placement/WorkerProjectDialog';
 
 type DialogState = { kind: SmallDialogKind; target: DaemonMeta } | null;
-type PairingState = { mode: DialogMode; target?: DaemonMeta } | null;
+type PairingState = { mode: DialogMode; target: DaemonMeta } | null;
 
 /** The registry loads asynchronously; until it does, the target is all we have. */
 function targetToMeta(target: DaemonTarget): DaemonMeta {
@@ -97,14 +98,12 @@ function hintFor(meta: DaemonMeta): string {
 
 export function DaemonSwitcher() {
   const host = useHost();
-  const [ssh, setSsh] = useState<{ repair?: DaemonMeta }>();
+  const [ssh, setSsh] = useState<DaemonMeta>();
   const [providersOf, setProvidersOf] = useState<string>();
   const [login, setLogin] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const closeLogin = useCallback(() => setLogin(false), []);
   const owned = useOwnedProjects();
-  const [choosing, setChoosing] = useState(false);
-  const closeChoice = useCallback(() => setChoosing(false), []);
   const registry = useDaemonRegistry();
   useRestoreLastDaemon(registry);
   useWorkerDisconnect(registry);
@@ -153,8 +152,6 @@ export function DaemonSwitcher() {
     [dialog, registry],
   );
 
-  const addPersonal = () => (host.personalWorkers ? setSsh({}) : setPairing({ mode: 'add' }));
-
   return (
     <>
       <DropdownMenu>
@@ -172,39 +169,16 @@ export function DaemonSwitcher() {
             activeId={registry.activeId}
             onSwitch={handleSwitch}
             onRename={(d) => setDialog({ kind: 'rename', target: d })}
-            onRepair={(d) => (isPersonalSsh(d.id) ? setSsh({ repair: d }) : setPairing({ mode: 'repair', target: d }))}
+            onRepair={(d) => (isPersonalSsh(d.id) ? setSsh(d) : setPairing({ mode: 'repair', target: d }))}
             onRemove={(d) => setDialog({ kind: 'remove', target: d })}
-            onAddRemote={() => (owned ? setChoosing(true) : addPersonal())}
+            onAddRemote={() => openWorkerSetup()}
             addLabel={owned ? 'Add worker…' : undefined}
             onProviders={host.personalWorkers ? (d) => setProvidersOf(d.id) : undefined}
           />
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {choosing && (
-        <AddWorkerDialog
-          close={closeChoice}
-          onPersonal={() => {
-            setChoosing(false);
-            addPersonal();
-          }}
-        />
-      )}
-      {ssh && (
-        <PersonalWorkerDialog
-          registry={registry}
-          repair={ssh.repair}
-          close={() => setSsh(undefined)}
-          onPaired={(id) => {
-            setSsh(undefined);
-            setProvidersOf(id);
-          }}
-          pairByUrl={() => {
-            setSsh(undefined);
-            setPairing({ mode: 'add' });
-          }}
-        />
-      )}
+      {ssh && <PersonalWorkerDialog registry={registry} repair={ssh} close={() => setSsh(undefined)} />}
       {providersWorker && <WorkerProvidersDialog worker={providersWorker} close={() => setProvidersOf(undefined)} />}
       {login && <CloudSignIn close={closeLogin} />}
       {leaving && <SignOutEverywhere close={() => setLeaving(false)} />}
@@ -218,7 +192,7 @@ export function DaemonSwitcher() {
             stays visible. Closing here would collapse that grace window. */}
       <AddRemoteDialog
         open={pairing != null}
-        mode={pairing?.mode ?? 'add'}
+        mode={pairing?.mode ?? 'repair'}
         target={pairing?.target}
         onClose={() => setPairing(null)}
         onDone={() => undefined}
