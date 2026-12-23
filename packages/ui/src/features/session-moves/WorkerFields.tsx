@@ -150,7 +150,12 @@ export function WorkerFields(props: WorkerFieldsProps) {
           onChange={(value) => onPick({ project: value })}
         >
           {options?.projects.map((p) => (
-            <SelectItem key={p.id} value={p.id} data-testid={`hand-off-project-${p.id}`}>
+            <SelectItem
+              key={p.id}
+              value={p.id}
+              data-testid={`hand-off-project-${p.id}`}
+              className="*:[span]:last:min-w-0"
+            >
               <span className="max-w-full shrink-0 truncate">{p.name}</span>
               <span title={p.path} className="min-w-0 truncate font-mono text-muted-foreground">
                 {pathEnd(p.path)}
