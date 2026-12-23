@@ -65,12 +65,13 @@ fn offers_use_the_field_names_the_clients_read() {
         created_at: "t".into(),
         expires_at: "later".into(),
         decided_at: None,
+        completed_key: None,
     };
     assert_eq!(
         serde_json::to_value(offer).unwrap(),
         json!({"id":"offer","projectId":"studio","ownerId":"owner","recipientId":"member",
                "sourceId":"source","title":"Fix sign-in","status":"pending",
-               "createdAt":"t","expiresAt":"later","decidedAt":null})
+               "createdAt":"t","expiresAt":"later","decidedAt":null,"completedKey":null})
     );
     let body =
         json!({"requestId":"r","sourceId":"source","recipientId":"member","title":"Fix sign-in"});
@@ -80,7 +81,7 @@ fn offers_use_the_field_names_the_clients_read() {
     assert!(serde_json::from_value::<NewHandoffOffer>(spoofed).is_err());
 }
 
-use crate::support::{Harness, NORTHWIND, person, team};
+use crate::support::{Harness, NORTHWIND, device, person, team};
 use axum::http::StatusCode;
 
 const OFFERS: &str = "/v1/projects/northwind/handoffs";
@@ -126,35 +127,6 @@ async fn offers_are_private_while_workers_are_offline_and_retries_cannot_change_
         h.reopen().client(&person("James")).list(OFFERS).await,
         [accepted.data().clone()]
     );
-}
-
-#[tokio::test]
-async fn accept_and_decline_have_exactly_one_winner() {
-    let h = Harness::new();
-    let t = team(&h).await;
-    let body = input(&t.olivia_membership, "source", "request");
-    let id = t.james.post(OFFERS, body).await.str("id");
-    let accept = format!("{OFFERS}/{id}/accept");
-    let decline = format!("{OFFERS}/{id}/decline");
-    let (a, b) = tokio::join!(
-        t.olivia.post(&accept, json!({})),
-        t.olivia.post(&decline, json!({}))
-    );
-    let mut wins = 0;
-    for (reply, status, actor, path) in [
-        (a, "accepted", &t.olivia, accept),
-        (b, "declined", &t.olivia, decline),
-    ] {
-        if reply.status.is_success() {
-            wins += 1;
-            assert_eq!(reply.str("status"), status);
-            assert_eq!(actor.post(&path, json!({})).await.data(), reply.data());
-            assert_eq!(t.james.list(OFFERS).await, [reply.data().clone()]);
-        } else {
-            reply.fails(StatusCode::CONFLICT, "handoff_decided");
-        }
-    }
-    assert_eq!(wins, 1);
 }
 
 #[tokio::test]
@@ -276,11 +248,13 @@ async fn an_accepted_offer_ends_once_by_completion_or_withdrawal_and_frees_the_c
                 _ => (&t.olivia, &t.james),
             };
             let url = format!("{path}/{action}");
-            other
-                .post(&url, json!({}))
-                .await
-                .fails(StatusCode::NOT_FOUND, "handoff_not_found");
-            actor.post(&url, json!({})).await
+            let body = match action {
+                "complete" => json!({"publicKey":device()["publicKey"]}),
+                _ => json!({}),
+            };
+            let refused = other.post(&url, body.clone()).await;
+            refused.fails(StatusCode::NOT_FOUND, "handoff_not_found");
+            actor.post(&url, body).await
         };
         post("complete")
             .await

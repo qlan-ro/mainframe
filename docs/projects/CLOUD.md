@@ -251,7 +251,9 @@ Cloud schema 12 removed email invitations, 13 added sessions and 14 added hand-o
 
 Use `createCloudHandoffsApi` with a project ID. POST `/v1/projects/{id}/handoffs` with `{sourceId,recipientId,title,requestId}`. Use a stable opaque reference that only the source worker can resolve and a recipient membership ID. Keep transcripts, credentials, paths and Git changes on the workers. Retrying the same request returns the existing offer. Each sender can have one open offer per source.
 
-GET the same path to list offers sent or received by this membership. The recipient can POST to `/{offerId}/accept` or `/{offerId}/decline` under that path. The sender can POST to `/{offerId}/withdraw` before or after acceptance. Withdrawing an accepted offer closes a running transfer. After a transfer the recipient POSTs to `/{offerId}/complete`, which frees the chat for another offer. The first of two conflicting decisions wins and the other returns 409. Pending offers expire after seven days. Removing either participant withdraws pending and accepted offers in the same transaction.
+GET the same path to list offers sent or received by this membership. The recipient can POST to `/{offerId}/accept` or `/{offerId}/decline` under that path, and can still decline after accepting. The sender can POST to `/{offerId}/withdraw` before or after acceptance. Withdrawing an accepted offer closes a running transfer. After a transfer the recipient POSTs `{publicKey}` of the worker that has the copy to `/{offerId}/complete`, which frees the chat for another offer. Cloud keeps that key as `completedKey`. The same worker can repeat the call, and another worker gets 409 `handoff_taken`. The first of two conflicting decisions wins and the other returns 409. Pending offers expire after seven days. Removing either participant withdraws pending and accepted offers in the same transaction.
+
+GET `/{offerId}` under the same path returns one offer to its sender and recipient, also after they left the project. It answers 410 `project_deleted` when the project is gone. Workers keep files for an offer until its outcome is known, so clients ask here when an offer is missing from the list. A 404 only means that this account has no part in the offer: keep the files, because another account may own them. Cloud schema 22 adds `completedKey`.
 
 An offline worker leaves the offer in place. Check both workers before accepting. An accepted offer waits for transfer, and Cloud never starts an agent. The worker flow owns the review, staging, completion and first message. The channel only transports bytes.
 
@@ -265,7 +267,7 @@ Both workers must be online. The signed-in devices talk to Cloud and pass each o
 4. Each worker compares the grant with the accepted offer: kind, project, offer, source, revision (the exact `decidedAt` string) and both memberships. The source compares it with the recipient its owner picked. A worker never takes the relay address from a grant.
 5. Until both devices trust each other either worker answers 409 with `{reason,code,peer}` and sends nothing. A person has to [compare the code](#confirm-a-device).
 6. The maximum is 50,000,000 bytes, including the conversation. The sender waits for an encrypted acknowledgement every 192 KiB. A broken stream starts again from the beginning with fresh grants for the same offer.
-7. The recipient's device calls `complete` before it opens the chat. A 409 means the owner took it back, so discard the copy. The owner's device then makes the original read-only.
+7. The recipient's device calls `complete` with the destination worker's key before it opens the chat. A 409 means the owner took it back or another of the recipient's workers has the chat, so discard the copy. The owner's device then makes the original read-only.
 
 ## Resource limits
 
