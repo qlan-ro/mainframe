@@ -232,9 +232,14 @@ pub fn register_signing_key(db: &Connection, public_key: &str) -> Result<bool, D
     Ok(added == 1)
 }
 
-/// Forgets the key, so that the next one registers as the first.
-pub fn remove_signing_key(db: &Connection) -> Result<bool, DbError> {
-    Ok(db.execute("DELETE FROM credential_signing_key", [])? > 0)
+/// Forgets the key with every grant it approved, so that the next one
+/// registers as the first. Says whether there was a key.
+pub fn reset_signing_key(db: &Connection) -> Result<bool, DbError> {
+    let tx = db.unchecked_transaction()?;
+    tx.execute("DELETE FROM credential_grants", [])?;
+    let removed = tx.execute("DELETE FROM credential_signing_key", [])? > 0;
+    tx.commit()?;
+    Ok(removed)
 }
 
 pub fn replace_signing_key(db: &Connection, public_key: &str) -> Result<(), DbError> {

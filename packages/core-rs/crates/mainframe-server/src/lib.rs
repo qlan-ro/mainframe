@@ -31,6 +31,7 @@ pub mod external_mcp;
 mod fs_utils;
 pub mod http;
 pub(crate) mod input_error;
+mod local_app;
 pub mod middleware;
 pub mod net;
 pub mod orchestration_deps;

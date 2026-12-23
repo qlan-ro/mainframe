@@ -1,25 +1,36 @@
 //! What a name, a host and a value may look like.
 
 use mainframe_automations::credentials::SecretValue;
-use mainframe_types::credential::{MAX_CREDENTIAL_HOSTS, MAX_CREDENTIAL_NAME_CHARS};
+use mainframe_types::credential::{
+    CredentialPurpose, MAX_CREDENTIAL_HOSTS, MAX_CREDENTIAL_NAME_CHARS,
+};
 use reqwest::Url;
 
-use super::CredentialFailure;
+use super::{CredentialFailure, text};
+use crate::voice::VoiceKey;
 
 const MAX_VALUE_BYTES: usize = 16 * 1024;
 
 pub(super) fn name(raw: &str) -> Result<String, CredentialFailure> {
     let name = raw.trim();
     let length = name.chars().count();
-    if length == 0 || length > MAX_CREDENTIAL_NAME_CHARS || name.chars().any(char::is_control) {
+    if length == 0 || length > MAX_CREDENTIAL_NAME_CHARS || name.chars().any(text::is_unseen) {
         return Err(CredentialFailure::InvalidName);
     }
     Ok(name.to_string())
 }
 
-pub(super) fn value(value: &SecretValue) -> Result<(), CredentialFailure> {
+/// A voice key goes into a header as it is, so it has its own form.
+pub(super) fn value(
+    value: &SecretValue,
+    purpose: Option<CredentialPurpose>,
+) -> Result<(), CredentialFailure> {
     let length = value.expose().len();
-    if length == 0 || length > MAX_VALUE_BYTES {
+    let fits_voice = || VoiceKey::parse(value.expose().to_string()).is_some();
+    if length == 0
+        || length > MAX_VALUE_BYTES
+        || (purpose == Some(CredentialPurpose::Voice) && !fits_voice())
+    {
         return Err(CredentialFailure::InvalidValue);
     }
     Ok(())
@@ -98,6 +109,34 @@ mod tests {
             (".", None),
         ] {
             assert_eq!(host(raw).as_deref(), expected, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_shows_everything_it_contains() {
+        for shown in ["Büro API", "名前 1", "مفتاح", "Key 🔑"] {
+            assert_eq!(name(shown).unwrap(), shown);
+        }
+        for hidden in [
+            '\u{202e}',
+            '\u{2066}',
+            '\u{200b}',
+            '\u{200d}',
+            '\u{200f}',
+            '\u{ad}',
+            '\u{61c}',
+            '\u{2060}',
+            '\u{feff}',
+            '\u{2028}',
+            '\u{3164}',
+            '\u{fe0f}',
+            '\u{e0041}',
+            '\n',
+        ] {
+            for raw in [format!("Ex{hidden}ample"), format!("{hidden}Example")] {
+                let kept = name(&raw).is_ok_and(|name| name.contains(hidden));
+                assert!(!kept, "{:?}", hidden.escape_unicode());
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 //! What a request would change, checked against what is stored.
 
+use mainframe_db::credential_grants::ChatIdentity;
 use mainframe_db::credentials::{self as records, CredentialRecord};
 use mainframe_db::{DatabaseManager, credential_grants};
 use mainframe_types::credential::{
@@ -8,7 +9,7 @@ use mainframe_types::credential::{
 use serde::Deserialize;
 
 use super::fields::{Action, CheckedCredential, CheckedFields, CheckedGrant, ValueSource};
-use super::{CredentialFailure, canonical, rules};
+use super::{CredentialFailure, canonical, rules, text};
 
 /// A change as asked for. It never holds the value.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -57,8 +58,8 @@ impl Change {
 
     /// Checks the change against what is stored now. Running it again when
     /// the approval arrives shows whether anything moved in between. `new_id`
-    /// is the id a created credential gets. The caller fills in `storage`,
-    /// which the database does not know.
+    /// is the id a created credential gets. The caller fills in `storage`
+    /// and `value_from`, which the change does not know.
     pub(super) fn check(
         &self,
         db: &DatabaseManager,
@@ -79,6 +80,7 @@ impl Change {
             action: self.action(),
             credential,
             value,
+            value_from: None,
             storage: None,
             grant,
             new_public_key,
@@ -158,16 +160,21 @@ impl Change {
         };
         let details = credential_grants::grantee_details(db.connection(), grantee)?
             .ok_or(CredentialFailure::InvalidGrant("no such project or bot"))?;
+        let chat = match chat_id {
+            Some(id) => credential_grants::chat_identity(db.connection(), id)?,
+            None => None,
+        };
         let grant = CheckedGrant {
             grantee: grantee.clone(),
-            grantee_name: details.name,
+            grantee_name: text::shown(&details.name, &grantee.id),
+            project_name: text::shown(&details.project_name, &details.project_id),
             project_id: details.project_id,
-            project_name: details.project_name,
             access: *access,
             duration: *duration,
             chat_id: chat_id.clone(),
+            delegated: chat.as_ref().is_some_and(|chat| chat.delegated),
         };
-        check_grant(db, credential, &grant)?;
+        check_grant(credential, &grant, chat.as_ref())?;
         Ok(Some(grant))
     }
 }
@@ -215,9 +222,9 @@ fn check_new(db: &DatabaseManager, new: &CheckedCredential) -> Result<(), Creden
 }
 
 fn check_grant(
-    db: &DatabaseManager,
     credential: &CheckedCredential,
     grant: &CheckedGrant,
+    chat: Option<&ChatIdentity>,
 ) -> Result<(), CredentialFailure> {
     use CredentialFailure::InvalidGrant;
     if credential.purpose != CredentialPurpose::Agent {
@@ -226,7 +233,7 @@ fn check_grant(
     if !credential.access.includes(grant.access) {
         return Err(InvalidGrant("the credential is read only"));
     }
-    let Some(chat_id) = &grant.chat_id else {
+    if grant.chat_id.is_none() {
         return match (grant.duration, grant.grantee.kind) {
             (GrantDuration::Always, GranteeKind::Bot) => Ok(()),
             (GrantDuration::Always, GranteeKind::Project) => {
@@ -234,19 +241,22 @@ fn check_grant(
             }
             _ => Err(InvalidGrant("name the chat it is for")),
         };
-    };
+    }
     if grant.duration == GrantDuration::Always {
         return Err(InvalidGrant("a lasting grant names no chat"));
     }
-    let chat = credential_grants::chat_identity(db.connection(), chat_id)?
-        .ok_or(InvalidGrant("no such chat"))?;
+    let chat = chat.ok_or(InvalidGrant("no such chat"))?;
     let belongs = match grant.grantee.kind {
         GranteeKind::Project => chat.project_id == grant.grantee.id,
         GranteeKind::Bot => chat.bot_id.as_ref() == Some(&grant.grantee.id),
     };
-    if belongs {
-        Ok(())
-    } else {
-        Err(InvalidGrant("the chat belongs to someone else"))
+    if !belongs {
+        return Err(InvalidGrant("the chat belongs to someone else"));
     }
+    if grant.grantee.kind == GranteeKind::Project && chat.bot_id.is_some() {
+        return Err(InvalidGrant(
+            "the chat belongs to a bot, so grant the bot instead",
+        ));
+    }
+    Ok(())
 }

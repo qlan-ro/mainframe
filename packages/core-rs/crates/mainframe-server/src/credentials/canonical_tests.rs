@@ -36,6 +36,7 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
         action: Action::Create,
         credential: Some(credential.clone()),
         value: ValueSource::WithApproval,
+        value_from: None,
         storage: Some(CredentialStorage::Keychain),
         grant: None,
         new_public_key: None,
@@ -45,6 +46,7 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
         action: Action::Grant,
         credential: Some(credential.clone()),
         value: ValueSource::None,
+        value_from: None,
         storage: None,
         grant: Some(CheckedGrant {
             grantee: bot("bot-1"),
@@ -54,6 +56,7 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
             access: CredentialAccess::Read,
             duration: GrantDuration::Chat,
             chat_id: Some("chat-1".into()),
+            delegated: true,
         }),
         new_public_key: None,
     });
@@ -62,10 +65,24 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
         action: Action::Rename,
         credential: Some(CheckedCredential {
             previous_name: Some("Old API".into()),
-            ..credential
+            ..credential.clone()
         }),
         value: ValueSource::None,
+        value_from: None,
         storage: None,
+        grant: None,
+        new_public_key: None,
+    });
+    let held = request(CheckedFields {
+        worker_id: "worker-1".into(),
+        action: Action::ReplaceValue,
+        credential: Some(credential),
+        value: ValueSource::Held,
+        value_from: Some(ValueSender {
+            device_id: "device-1".into(),
+            device_name: "Phone".into(),
+        }),
+        storage: Some(CredentialStorage::Keychain),
         grant: None,
         new_public_key: None,
     });
@@ -73,6 +90,7 @@ fn the_documented_vectors_are_what_the_daemon_verifies() {
         (create, Some("example-value")),
         (grant, None),
         (rename, None),
+        (held, None),
     ] {
         let secret = value.map(|value| SecretValue::new(value.into()));
         let bytes = approval_bytes(&request, secret.as_ref());

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use mainframe_automations::credentials::{CredentialError, SecretValue};
+use mainframe_db::DatabaseManager;
 use mainframe_db::credential_grants::{self, NewGrant};
 use mainframe_db::credentials::{self as records, NewCredential};
 use mainframe_types::credential::{Credential, CredentialGrant, CredentialStorage};
@@ -11,9 +12,16 @@ use serde::{Deserialize, Serialize};
 
 use super::pending::{PendingRequest, Taken};
 use super::{
-    Action, Change, CheckedFields, CredentialFailure, CredentialService, LABEL_PREFIX, ValueSource,
-    canonical, rules,
+    Action, Change, CheckedFields, CredentialFailure, CredentialService, LABEL_PREFIX, ValueSender,
+    ValueSource, canonical, rules, text,
 };
+
+/// A value sent with a request, and the paired device whose token sent it.
+#[derive(Debug)]
+pub struct SentValue {
+    pub value: SecretValue,
+    pub device_id: String,
+}
 
 /// The Mac app's signed answer. The value is there only when the request
 /// waits for one.
@@ -34,6 +42,14 @@ pub struct Approval {
 pub struct Applied {
     pub credential: Option<Credential>,
     pub grant: Option<CredentialGrant>,
+}
+
+fn sender(db: &DatabaseManager, device_id: &str) -> Result<Option<ValueSender>, CredentialFailure> {
+    let device = db.devices.find_by_device_id(device_id)?;
+    Ok(device.map(|device| ValueSender {
+        device_name: text::shown(&device.device.device_name, device_id),
+        device_id: device_id.to_string(),
+    }))
 }
 
 fn label_of(credential_id: &str) -> String {
@@ -59,30 +75,40 @@ impl CredentialService {
     pub async fn ask(
         &self,
         change: Change,
-        value: Option<SecretValue>,
+        sent: Option<SentValue>,
     ) -> Result<PendingRequest, CredentialFailure> {
-        let source = match &value {
+        let source = match &sent {
             Some(_) if !change.takes_value() => return Err(CredentialFailure::ValueUnexpected),
-            Some(value) => {
-                rules::value(value)?;
-                ValueSource::Held
-            }
+            Some(_) => ValueSource::Held,
             None if change.takes_value() => ValueSource::WithApproval,
             None => ValueSource::None,
         };
         let asked = change.clone();
+        let (value, device) = sent.map(|sent| (sent.value, sent.device_id)).unzip();
         let mut fields = self
             .query(move |db| {
                 if records::signing_key(db.connection())?.is_none() {
                     return Err(CredentialFailure::KeyMissing);
                 }
-                asked.check(db, &nanoid::nanoid!(), source)
+                let mut fields = asked.check(db, &nanoid::nanoid!(), source)?;
+                if let Some(device) = device {
+                    let known = sender(db, &device)?;
+                    fields.value_from = Some(known.ok_or(CredentialFailure::DeviceTokenRequired)?);
+                }
+                Ok(fields)
             })
             .await?;
+        if let Some(value) = &value {
+            rules::value(value, fields.purpose())?;
+        }
         if change.takes_value() {
             fields.storage = Some(self.storage_for_new().await?);
         }
-        self.pending.add(fields, change, value, now_ms())
+        let request = self.pending.add(fields, change, value, now_ms())?;
+        if request.fields.value == ValueSource::Held {
+            self.pending.forget_on_expiry(&request);
+        }
+        Ok(request)
     }
 
     /// Verifies the signature, uses the request up and applies it. The work
@@ -114,7 +140,9 @@ impl CredentialService {
     ) -> Result<(), CredentialFailure> {
         match (request.fields.value, &approval.value) {
             (ValueSource::WithApproval, None) => return Err(CredentialFailure::ValueMissing),
-            (ValueSource::WithApproval, Some(value)) => rules::value(value)?,
+            (ValueSource::WithApproval, Some(value)) => {
+                rules::value(value, request.fields.purpose())?;
+            }
             (_, Some(_)) => return Err(CredentialFailure::ValueUnexpected),
             (_, None) => {}
         }
@@ -140,8 +168,15 @@ impl CredentialService {
         let Taken { change, held } = self.pending.take(&request.id, now_ms())?;
         let (id, value) = (request.credential_id().to_string(), held.or(sent));
         let (new_id, source) = (id.clone(), request.fields.value);
+        let device = request.fields.value_from.clone();
         let mut current = self
-            .query(move |db| change.check(db, &new_id, source))
+            .query(move |db| {
+                let mut fields = change.check(db, &new_id, source)?;
+                if let Some(device) = device {
+                    fields.value_from = sender(db, &device.device_id)?;
+                }
+                Ok(fields)
+            })
             .await?;
         // Checked before the request was used up; the store enforces it.
         current.storage = request.fields.storage;

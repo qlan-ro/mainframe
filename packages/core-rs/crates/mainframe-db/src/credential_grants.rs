@@ -21,6 +21,8 @@ pub struct ChatIdentity {
     pub chat_id: String,
     pub project_id: String,
     pub bot_id: Option<String>,
+    /// Another chat delegated a task to this one.
+    pub delegated: bool,
 }
 
 pub struct NewGrant<'a> {
@@ -70,7 +72,8 @@ pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdenti
                          OR b.id IN (SELECT bot_id FROM project_bot_consults WHERE chat_id = c.id)
                          OR (b.coordinator = 1 AND EXISTS (
                              SELECT 1 FROM assistant_handoffs WHERE chat_id = c.id)))
-                     ORDER BY b.chat_id IS c.id DESC LIMIT 1) END
+                     ORDER BY b.chat_id IS c.id DESC LIMIT 1) END,
+                 EXISTS (SELECT 1 FROM delegated_tasks WHERE child_chat_id = c.id)
              FROM chats c WHERE c.id = ? AND c.deleted_at IS NULL",
             [chat_id],
             |row| {
@@ -78,6 +81,7 @@ pub fn chat_identity(db: &Connection, chat_id: &str) -> Result<Option<ChatIdenti
                     chat_id: row.get(0)?,
                     project_id: row.get(1)?,
                     bot_id: row.get(2)?,
+                    delegated: row.get(3)?,
                 })
             },
         )
@@ -165,14 +169,15 @@ pub fn list(db: &Connection, credential_id: &str) -> Result<Vec<CredentialGrant>
     Ok(rows.into_iter().map(|row| row.0).collect())
 }
 
-/// The grants this chat may use, lasting ones before a single use.
+/// The grants this chat may use, lasting ones before a single use. A bot's
+/// chat uses the bot's grants only: a project grant never named the bot.
 pub fn usable_by(
     db: &Connection,
     credential_id: &str,
     chat: &ChatIdentity,
 ) -> Result<Vec<CredentialGrant>, DbError> {
     let sql = format!(
-        "{SELECT} WHERE credential_id = ?1 AND (project_id = ?2 OR bot_id = ?3) \
+        "{SELECT} WHERE credential_id = ?1 AND ((project_id = ?2 AND ?3 IS NULL) OR bot_id = ?3) \
          AND (chat_id IS NULL OR chat_id = ?4) ORDER BY duration = 'once', created_at"
     );
     let params = params![credential_id, chat.project_id, chat.bot_id, chat.chat_id];

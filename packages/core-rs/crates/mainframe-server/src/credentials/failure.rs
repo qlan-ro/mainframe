@@ -12,7 +12,7 @@ pub enum CredentialFailure {
     NotRunning,
     #[error("Invalid request body")]
     InvalidBody,
-    #[error("Use a name of 1 to 80 characters.")]
+    #[error("Use a name of 1 to 80 visible characters.")]
     InvalidName,
     #[error(
         "Name 1 to 20 hosts, each a host name with an optional port, without a scheme or path."
@@ -40,6 +40,10 @@ pub enum CredentialFailure {
     AutomationManaged,
     #[error("Send a credential value only over HTTPS or from this computer.")]
     InsecureTransport,
+    #[error("Only the Mainframe app may register its key.")]
+    AppTokenRequired,
+    #[error("Send a value only from a paired device. The Mac app asks for one itself.")]
+    DeviceTokenRequired,
     #[error("This page may not use credentials.")]
     OriginNotAllowed,
     #[error("Address this computer as localhost or 127.0.0.1.")]
@@ -100,6 +104,8 @@ impl CredentialFailure {
             Self::GrantNotFound => (StatusCode::NOT_FOUND, "grant_not_found"),
             Self::AutomationManaged => (StatusCode::CONFLICT, "automation_managed"),
             Self::InsecureTransport => (DENIED, "insecure_transport"),
+            Self::AppTokenRequired => (DENIED, "app_token_required"),
+            Self::DeviceTokenRequired => (DENIED, "device_token_required"),
             Self::OriginNotAllowed => (DENIED, "origin_not_allowed"),
             Self::HostNotAllowed => (DENIED, "host_not_allowed"),
             Self::JsonRequired => (StatusCode::UNSUPPORTED_MEDIA_TYPE, "json_required"),

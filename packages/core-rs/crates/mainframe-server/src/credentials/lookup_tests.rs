@@ -67,18 +67,7 @@ async fn a_bots_grant_is_for_that_bot_and_not_for_its_coordinator_or_children() 
         .grant(&id, bot(&world.finch.0), GrantDuration::Always, None)
         .await;
     let (parent, child) = (world.finch.1.clone(), world.chat.clone());
-    world
-        .db
-        .call(move |db| {
-            db.connection().execute(
-                "INSERT INTO delegated_tasks (id, parent_chat_id, child_chat_id, status, depth,
-                 created_at, updated_at) VALUES ('t', ?1, ?2, 'running', 1, 'now', 'now')",
-                [&parent, &child],
-            )?;
-            Ok(())
-        })
-        .await
-        .unwrap();
+    world.delegate(parent, child).await;
 
     let (finch, atlas) = (&world.finch.0, &world.atlas);
     for (lookup, expected) in [
@@ -227,7 +216,10 @@ async fn voice_and_agent_values_do_not_exist_outside_their_purpose() {
     let world = World::new().await;
     let id = world.credential("Agent key").await;
     let voice = create("Example", CredentialPurpose::Voice);
-    let applied = world.approved(voice, Some("sk-voice")).await.unwrap();
+    let applied = world
+        .approved(voice, Some("sk-voice-0123456789abcdef"))
+        .await
+        .unwrap();
     let voice_id = applied.credential.unwrap().id;
 
     assert_eq!(world.get(world.by_finch()).await, Err(Refusal::Missing));
@@ -250,7 +242,7 @@ async fn voice_and_agent_values_do_not_exist_outside_their_purpose() {
 
     let voice_url = url(&format!("https://{HOST}/speech"));
     let key = world.service.voice_key(&voice_url).await.unwrap();
-    assert_eq!(key.expose(), "sk-voice");
+    assert_eq!(key.expose(), "sk-voice-0123456789abcdef");
     for elsewhere in ["https://evil.example.com/", "https://api.example.com:8443/"] {
         let refused = world.service.voice_key(&url(elsewhere)).await;
         assert_eq!(refused.unwrap_err(), Refusal::WrongHost, "{elsewhere}");

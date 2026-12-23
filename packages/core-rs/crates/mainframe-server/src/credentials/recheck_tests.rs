@@ -34,7 +34,10 @@ async fn a_name_that_moves_during_the_read_does_not_carry_the_grant_along() {
 async fn a_voice_key_moved_to_another_host_during_the_read_is_not_handed_out() {
     let world = World::new().await;
     let voice = create("Voice", CredentialPurpose::Voice);
-    let applied = world.approved(voice, Some("sk-voice")).await.unwrap();
+    let applied = world
+        .approved(voice, Some("sk-voice-0123456789abcdef"))
+        .await
+        .unwrap();
     let id = applied.credential.unwrap().id;
     world.during_next_read(move |db| {
         let hosts = ["other.example.com".to_string()];

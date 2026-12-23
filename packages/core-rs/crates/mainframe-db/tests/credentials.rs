@@ -186,7 +186,9 @@ fn a_chat_is_its_bots_unless_somebody_delegated_it() {
         (&chats.child, None),
         (&chats.plain, None),
     ] {
-        assert_eq!(identity(&db, chat).bot_id.as_ref(), expected);
+        let found = identity(&db, chat);
+        assert_eq!(found.bot_id.as_ref(), expected);
+        assert_eq!(found.delegated, chat == &chats.child);
     }
     db.chats.mark_deleted(&chats.plain).unwrap();
     let deleted = grants::chat_identity(db.connection(), &chats.plain).unwrap();
@@ -213,12 +215,21 @@ fn a_bots_grant_reaches_its_own_chats_until_the_bot_is_removed() {
     ];
     assert_eq!(all.map(usable), [0, 1, 1, 0, 0]);
 
+    for chat in all {
+        grant(conn, GranteeKind::Project, &project, Some(chat));
+    }
+    assert_eq!(
+        all.map(usable),
+        [0, 1, 1, 1, 1],
+        "a bot's chat needs the bot's"
+    );
+
     let remove = "UPDATE project_bots SET removed_at = 'now' WHERE id = ?";
     conn.execute(remove, [&chats.bot]).unwrap();
     assert_eq!(
-        usable(&chats.direct),
-        0,
-        "the row stays, the access does not"
+        usable(&chats.consult),
+        1,
+        "the bot's row stays, its access does not"
     );
 }
 
@@ -255,4 +266,20 @@ fn the_first_signing_key_is_registered_once() {
     assert!(credentials::register_signing_key(conn, "one").unwrap());
     assert!(!credentials::register_signing_key(conn, "two").unwrap());
     assert_eq!(credentials::signing_key(conn).unwrap().unwrap().0, "one");
+}
+
+#[test]
+fn a_key_reset_takes_every_grant_and_no_credential() {
+    let (db, project) = memory_db();
+    let conn = db.connection();
+    let chat = chat_on(&db, &project, "claude").id;
+    agent_credential(conn, "c1");
+    grant(conn, GranteeKind::Project, &project, Some(&chat));
+    credentials::register_signing_key(conn, "one").unwrap();
+
+    assert!(credentials::reset_signing_key(conn).unwrap());
+    assert_eq!(credentials::signing_key(conn).unwrap(), None);
+    assert!(grants::list(conn, "c1").unwrap().is_empty());
+    assert_eq!(credentials::list(conn).unwrap().len(), 1);
+    assert!(!credentials::reset_signing_key(conn).unwrap());
 }

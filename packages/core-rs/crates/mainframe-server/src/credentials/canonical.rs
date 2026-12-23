@@ -10,7 +10,7 @@ use sha2::{Digest as _, Sha256};
 
 use super::{CredentialFailure, PendingRequest, ValueSource};
 
-const DOMAIN: &str = "mainframe.credential.approval.v2";
+const DOMAIN: &str = "mainframe.credential.approval.v3";
 const PUBLIC_KEY_BYTES: usize = 32;
 
 /// Every field in its fixed place, each as a big-endian `u32` byte length and
@@ -20,6 +20,11 @@ pub fn approval_bytes(request: &PendingRequest, value: Option<&SecretValue>) -> 
     let fields = &request.fields;
     let credential = fields.credential.as_ref();
     let grant = fields.grant.as_ref();
+    let sender = fields.value_from.as_ref();
+    let delegated = match grant {
+        Some(grant) if grant.delegated => "delegated",
+        _ => "",
+    };
     let text = |value: Option<&String>| value.cloned().unwrap_or_default();
     let value = match (fields.value, value) {
         (ValueSource::None, _) => String::new(),
@@ -46,6 +51,8 @@ pub fn approval_bytes(request: &PendingRequest, value: Option<&SecretValue>) -> 
         fields
             .storage
             .map_or_else(String::new, |s| s.as_str().to_string()),
+        text(sender.map(|s| &s.device_id)),
+        text(sender.map(|s| &s.device_name)),
         grant.map_or_else(String::new, |g| g.grantee.kind.as_str().to_string()),
         text(grant.map(|g| &g.grantee.id)),
         text(grant.map(|g| &g.grantee_name)),
@@ -54,6 +61,7 @@ pub fn approval_bytes(request: &PendingRequest, value: Option<&SecretValue>) -> 
         grant.map_or_else(String::new, |g| g.access.as_str().to_string()),
         grant.map_or_else(String::new, |g| g.duration.as_str().to_string()),
         text(grant.and_then(|g| g.chat_id.as_ref())),
+        delegated.to_string(),
         text(fields.new_public_key.as_ref()),
     ];
     let mut bytes = Vec::new();

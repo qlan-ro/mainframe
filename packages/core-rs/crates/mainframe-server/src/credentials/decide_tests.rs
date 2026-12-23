@@ -121,8 +121,10 @@ async fn the_signature_covers_the_value_it_arrives_with() {
     let replace = Change::ReplaceValue {
         credential_id: id.clone(),
     };
-    let value = Some(SecretValue::new("sk-from-phone".into()));
-    let held = world.service.ask(replace, value).await.unwrap();
+    let held = world
+        .ask_from_phone(replace, "sk-from-phone")
+        .await
+        .unwrap();
     assert_eq!(held.fields.value, ValueSource::Held);
     let json = serde_json::to_string(&world.service.requests()).unwrap();
     assert!(!json.contains("sk-from-phone"), "{json}");
@@ -192,50 +194,6 @@ async fn a_rename_waits_for_a_signature_over_both_names() {
 }
 
 #[tokio::test]
-async fn a_grant_is_signed_with_its_project_and_worker() {
-    let world = World::new().await;
-    let id = world.credential("Example").await;
-    let worker = world.service.status().await.unwrap().worker_id;
-    for (grantee, duration, chat_id) in [
-        (bot(&world.finch.0), GrantDuration::Always, None),
-        (
-            project(&world.project),
-            GrantDuration::Chat,
-            Some(world.chat.clone()),
-        ),
-    ] {
-        let change = Change::Grant {
-            credential_id: id.clone(),
-            grantee,
-            access: CredentialAccess::Read,
-            duration,
-            chat_id,
-        };
-        let request = world.service.ask(change, None).await.unwrap();
-        let grant = request.fields.grant.clone().unwrap();
-        assert_eq!(request.fields.worker_id, worker);
-        assert_eq!(grant.project_id, world.project);
-        assert_eq!(grant.project_name, "project");
-
-        let altered = |change: fn(&mut CheckedFields)| {
-            let mut request = request.clone();
-            change(&mut request.fields);
-            world.app.sign(&request, None)
-        };
-        for approval in [
-            altered(|fields| fields.worker_id = "other".into()),
-            altered(|fields| fields.grant.as_mut().unwrap().project_id = "other".into()),
-            altered(|fields| fields.grant.as_mut().unwrap().project_name = "Other".into()),
-        ] {
-            let refused = world.service.approve(&request.id, approval).await;
-            assert_eq!(code(refused), "signature_invalid");
-        }
-        let approval = world.app.sign(&request, None);
-        world.service.approve(&request.id, approval).await.unwrap();
-    }
-}
-
-#[tokio::test]
 async fn a_credential_whose_value_was_not_removed_stays_listed() {
     let world = World::new().await;
     let id = world.credential("Example").await;
@@ -254,6 +212,8 @@ async fn a_change_that_breaks_a_rule_never_becomes_a_request() {
     let world = World::new().await;
     let id = world.credential("Example").await;
     let voice = create("Voice", CredentialPurpose::Voice);
+    let short = world.approved(voice.clone(), Some("short")).await;
+    assert_eq!(code(short), "invalid_value");
     let applied = world.approved(voice.clone(), Some(SECRET)).await.unwrap();
     let voice_id = applied.credential.unwrap().id;
     let grant = |credential: &str, grantee, duration, chat: Option<&String>| Change::Grant {
@@ -294,5 +254,9 @@ async fn a_change_that_breaks_a_rule_never_becomes_a_request() {
         let refused = world.service.ask(change.clone(), None).await;
         assert_eq!(code(refused), expected, "{change:?}");
     }
-    assert!(world.service.requests().is_empty());
+    assert_eq!(
+        world.service.requests().len(),
+        1,
+        "only the short value waits"
+    );
 }

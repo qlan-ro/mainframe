@@ -36,6 +36,14 @@ pub(crate) fn check_origin(
     Ok(())
 }
 
+/// The Mac app's signer is native and sends no `Origin`, so any page is refused.
+pub(crate) fn check_native(headers: &HeaderMap) -> Result<(), CredentialFailure> {
+    if headers.contains_key(ORIGIN) {
+        return Err(CredentialFailure::OriginNotAllowed);
+    }
+    Ok(())
+}
+
 fn is_json(headers: &HeaderMap) -> bool {
     let content_type = headers
         .get(CONTENT_TYPE)

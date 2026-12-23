@@ -26,16 +26,19 @@ mod origin;
 mod pending;
 mod rules;
 mod storage;
+mod text;
 mod transport;
 
 pub use canonical::approval_bytes;
 pub use change::Change;
-pub use decide::{Applied, Approval};
+pub use decide::{Applied, Approval, SentValue};
 pub use failure::CredentialFailure;
 pub(crate) use failure::storage_status;
-pub use fields::{Action, CheckedCredential, CheckedFields, CheckedGrant, ValueSource};
+pub use fields::{
+    Action, CheckedCredential, CheckedFields, CheckedGrant, ValueSender, ValueSource,
+};
 pub use lookup::{Lookup, Refusal};
-pub(crate) use origin::check_origin;
+pub(crate) use origin::{check_native, check_origin};
 pub use pending::PendingRequest;
 pub(crate) use transport::is_private_transport;
 
@@ -44,11 +47,15 @@ mod canonical_tests;
 #[cfg(test)]
 mod decide_tests;
 #[cfg(test)]
+mod grant_tests;
+#[cfg(test)]
 mod key_tests;
 #[cfg(test)]
 mod lookup_tests;
 #[cfg(test)]
 mod recheck_tests;
+#[cfg(test)]
+mod sender_tests;
 #[cfg(test)]
 mod storage_tests;
 #[cfg(test)]
@@ -61,7 +68,7 @@ const LABEL_PREFIX: &str = "credential:";
 pub struct CredentialService {
     db: Db,
     store: Arc<SecureCredentialStore>,
-    pending: pending::PendingRequests,
+    pending: Arc<pending::PendingRequests>,
     /// One change at a time, so a value and its row never come from two.
     changes: tokio::sync::Mutex<()>,
 }
@@ -87,7 +94,7 @@ impl CredentialService {
         Arc::new(Self {
             db,
             store,
-            pending: pending::PendingRequests::default(),
+            pending: Arc::default(),
             changes: tokio::sync::Mutex::default(),
         })
     }

@@ -6,7 +6,7 @@ use super::{CredentialFailure, CredentialService, canonical, records};
 use crate::db::Db;
 
 /// A file of this name in the data directory makes the next start forget the
-/// key. Nothing in the API can do that.
+/// key and its grants. Nothing in the API can do that.
 const RESET_FILE: &str = "reset-credential-signing-key";
 
 /// The file goes first: if it stayed, every later start would forget the key
@@ -21,7 +21,7 @@ pub(super) async fn reset_if_asked(db: &Db, data_dir: &Path) {
         }
     }
     match db
-        .call(|db| records::remove_signing_key(db.connection()))
+        .call(|db| records::reset_signing_key(db.connection()))
         .await
     {
         Ok(removed) => tracing::warn!(removed, "credential signing key reset by its file"),

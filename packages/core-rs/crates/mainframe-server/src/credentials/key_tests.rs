@@ -1,9 +1,9 @@
 //! Whose signature counts, and how a lost key is replaced.
 
 use mainframe_automations::credentials::KeychainState;
-use mainframe_types::credential::CredentialPurpose;
+use mainframe_types::credential::{CredentialPurpose, GrantDuration};
 
-use super::test_support::{SECRET, Signer, World, code, create};
+use super::test_support::{SECRET, Signer, World, bot, code, create};
 use super::*;
 
 #[tokio::test]
@@ -23,6 +23,25 @@ async fn a_reset_file_in_the_data_directory_makes_room_for_a_new_key_once() {
     let again = world.restarted().await;
     assert!(again.status().await.unwrap().signing_key.is_some());
     assert_eq!(again.list().await.unwrap()[0].id, id);
+}
+
+#[tokio::test]
+async fn a_reset_removes_every_grant_the_old_key_approved() {
+    let world = World::new().await;
+    let id = world.credential("Example").await;
+    let finch = bot(&world.finch.0);
+    world.grant(&id, finch, GrantDuration::Always, None).await;
+    assert!(world.get(world.by_finch()).await.is_ok());
+
+    let reset = world.dir.path().join("reset-credential-signing-key");
+    std::fs::write(&reset, "").unwrap();
+    let restarted = world.restarted().await;
+    assert!(restarted.grants(&id).await.unwrap().is_empty());
+    assert_eq!(world.get(world.by_finch()).await, Err(Refusal::NoGrant));
+    let stranger = Signer::new([9; 32]).public_key();
+    restarted.register_key(&stranger).await.unwrap();
+    let refused = world.get(world.by_finch()).await;
+    assert_eq!(refused, Err(Refusal::NeedsApproval));
 }
 
 #[tokio::test]

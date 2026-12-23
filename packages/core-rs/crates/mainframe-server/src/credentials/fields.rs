@@ -40,6 +40,14 @@ pub enum ValueSource {
     WithApproval,
 }
 
+/// The paired device a held value came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValueSender {
+    pub device_id: String,
+    pub device_name: String,
+}
+
 /// The credential as it is after the change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -64,6 +72,8 @@ pub struct CheckedGrant {
     pub access: CredentialAccess,
     pub duration: GrantDuration,
     pub chat_id: Option<String>,
+    /// The chat works for another one that delegated a task to it.
+    pub delegated: bool,
 }
 
 /// Exactly what an approval signs.
@@ -75,6 +85,8 @@ pub struct CheckedFields {
     pub action: Action,
     pub credential: Option<CheckedCredential>,
     pub value: ValueSource,
+    /// Set for a held value only.
+    pub value_from: Option<ValueSender>,
     /// Where the value goes; `None` for a change without one.
     pub storage: Option<CredentialStorage>,
     pub grant: Option<CheckedGrant>,
@@ -91,5 +103,13 @@ impl From<CredentialRecord> for CheckedCredential {
             hosts: row.hosts,
             access: row.access,
         }
+    }
+}
+
+impl CheckedFields {
+    pub(super) fn purpose(&self) -> Option<CredentialPurpose> {
+        self.credential
+            .as_ref()
+            .map(|credential| credential.purpose)
     }
 }

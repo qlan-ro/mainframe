@@ -141,13 +141,16 @@ async fn refusals_carry_a_code_and_never_quote_the_body() {
     };
     let case = |status: u16, code: &str| (status, code.to_string());
 
-    let asked = json!({ "change": create(), "value": SECRET });
+    let sent = json!({ "change": create(), "value": SECRET });
+    assert_eq!(refused(ask, sent).await, case(403, "device_token_required"));
+    let asked = json!({ "change": create() });
     assert_eq!(
         refused(ask, asked.clone()).await,
         case(409, "signing_key_missing")
     );
-    let key = json!({ "publicKey": world.app.public_key() });
-    let status = client.data("POST /api/credentials/key", key).await;
+    let key = world.app.public_key();
+    world.service.register_key(&key).await.unwrap();
+    let status = client.data("GET /api/credentials/status", "").await;
     assert_eq!(status["storage"], "unavailable");
     assert!(status["signingKey"]["keyId"].is_string());
     assert_eq!(
@@ -232,6 +235,7 @@ async fn a_web_page_can_neither_register_a_key_nor_read_anything() {
             "origin_not_allowed",
         ),
         (register, &[rebound, json], 403, "host_not_allowed"),
+        (register, &[app, json], 403, "origin_not_allowed"),
         (register, &[text], 415, "json_required"),
         (register, &[], 415, "json_required"),
         ("GET /api/credentials", &[page], 403, "origin_not_allowed"),
@@ -247,8 +251,7 @@ async fn a_web_page_can_neither_register_a_key_nor_read_anything() {
         assert_eq!(send(route, headers).await, expected, "{route} {headers:?}");
     }
     assert_eq!(world.service.status().await.unwrap().signing_key, None);
-
-    assert_eq!(send(register, &[app, json]).await.0, 200);
+    assert_eq!(send("GET /api/credentials", &[app]).await.0, 200);
 }
 
 #[tokio::test]

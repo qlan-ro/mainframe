@@ -4,20 +4,23 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use axum::Router;
 use axum::extract::{ConnectInfo, Path, Request, State};
 use axum::http::HeaderMap;
 use axum::middleware::{Next, from_fn};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::{delete, get, post, put};
+use axum::{Extension, Router};
 use mainframe_automations::credentials::SecretValue;
 use mainframe_runtime::auth::TokenPayload;
+use mainframe_runtime::auth::local_credentials::verify_local_credential_token;
 use serde::Deserialize;
 
 use crate::credentials::{
-    Approval, Change, CredentialFailure, CredentialService, check_origin, is_private_transport,
+    Approval, Change, CredentialFailure, CredentialService, SentValue, check_native, check_origin,
+    is_private_transport,
 };
 use crate::ctx::AppCtx;
+use crate::local_app::is_app_or_device;
 use crate::middleware::private;
 use crate::respond::{ok, ok_empty};
 use crate::routes::body::RequestJson;
@@ -74,10 +77,16 @@ struct Key {
 async fn register_key(
     State(ctx): State<Arc<AppCtx>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    device: Option<Extension<TokenPayload>>,
     headers: HeaderMap,
     parsed: RequestJson<Key>,
 ) -> Answer {
+    check_native(&headers)?;
     check_transport(peer, &headers)?;
+    let verify = verify_local_credential_token;
+    if !is_app_or_device(&ctx, peer, &headers, device.is_some(), verify) {
+        return Err(CredentialFailure::AppTokenRequired);
+    }
     let key = body(parsed)?.public_key;
     let service = service(&ctx)?;
     service.register_key(&key).await?;
@@ -103,14 +112,21 @@ struct Ask {
 async fn ask(
     State(ctx): State<Arc<AppCtx>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    device: Option<Extension<TokenPayload>>,
     headers: HeaderMap,
     parsed: RequestJson<Ask>,
 ) -> Answer {
-    let asked = body(parsed)?;
-    if asked.value.is_some() {
-        check_transport(peer, &headers)?;
-    }
-    Ok(ok(service(&ctx)?.ask(asked.change, asked.value).await?))
+    let Ask { change, value } = body(parsed)?;
+    let sent = match value {
+        Some(value) => {
+            check_transport(peer, &headers)?;
+            let Extension(device) = device.ok_or(CredentialFailure::DeviceTokenRequired)?;
+            let device_id = device.device_id;
+            Some(SentValue { value, device_id })
+        }
+        None => None,
+    };
+    Ok(ok(service(&ctx)?.ask(change, sent).await?))
 }
 
 async fn approve(
@@ -120,6 +136,7 @@ async fn approve(
     Path(id): Path<String>,
     parsed: RequestJson<Approval>,
 ) -> Answer {
+    check_native(&headers)?;
     let approval = body(parsed)?;
     if approval.value.is_some() {
         check_transport(peer, &headers)?;
@@ -183,3 +200,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
 #[cfg(test)]
 #[path = "credentials_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "credentials_access_tests.rs"]
+mod access_tests;

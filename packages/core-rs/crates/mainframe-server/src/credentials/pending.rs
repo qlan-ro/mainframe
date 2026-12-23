@@ -3,7 +3,8 @@
 //! every signature made for them worthless.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use mainframe_automations::credentials::SecretValue;
 use mainframe_types::sync::LockExt as _;
@@ -46,13 +47,9 @@ pub(super) struct Taken {
 pub(super) struct PendingRequests(Mutex<HashMap<String, Entry>>);
 
 impl PendingRequests {
-    pub(super) fn add(
-        &self,
-        fields: CheckedFields,
-        change: Change,
-        held: Option<SecretValue>,
-        now_ms: i64,
-    ) -> Result<PendingRequest, CredentialFailure> {
+    /// The requests at `now_ms`: expired ones without their value, and old
+    /// ones gone.
+    fn current(&self, now_ms: i64) -> MutexGuard<'_, HashMap<String, Entry>> {
         let mut entries = self.0.lock_recover();
         entries.retain(|_, entry| now_ms < entry.request.expires_at + REMEMBERED_MS);
         for entry in entries.values_mut() {
@@ -60,6 +57,32 @@ impl PendingRequests {
                 entry.held = None;
             }
         }
+        entries
+    }
+
+    /// Forgets the value of `request` when it expires, even if nobody asks
+    /// about requests any more.
+    pub(super) fn forget_on_expiry(self: &Arc<Self>, request: &PendingRequest) {
+        let requests = Arc::downgrade(self);
+        let expires_at = request.expires_at;
+        let left = expires_at.saturating_sub(request.created_at);
+        let left = Duration::from_millis(u64::try_from(left).unwrap_or_default());
+        tokio::spawn(async move {
+            tokio::time::sleep(left).await;
+            if let Some(requests) = requests.upgrade() {
+                drop(requests.current(expires_at));
+            }
+        });
+    }
+
+    pub(super) fn add(
+        &self,
+        fields: CheckedFields,
+        change: Change,
+        held: Option<SecretValue>,
+        now_ms: i64,
+    ) -> Result<PendingRequest, CredentialFailure> {
+        let mut entries = self.current(now_ms);
         if entries.values().filter(|e| e.waits(now_ms)).count() >= MAX_WAITING {
             return Err(CredentialFailure::TooManyRequests);
         }
@@ -83,7 +106,7 @@ impl PendingRequests {
     }
 
     pub(super) fn list(&self, now_ms: i64) -> Vec<PendingRequest> {
-        let entries = self.0.lock_recover();
+        let entries = self.current(now_ms);
         let mut waiting: Vec<_> = entries
             .values()
             .filter(|entry| entry.waits(now_ms))
@@ -94,7 +117,7 @@ impl PendingRequests {
     }
 
     pub(super) fn find(&self, id: &str, now_ms: i64) -> Result<PendingRequest, CredentialFailure> {
-        let entries = self.0.lock_recover();
+        let entries = self.current(now_ms);
         let entry = entries.get(id).ok_or(CredentialFailure::RequestNotFound)?;
         entry.check(now_ms)?;
         Ok(entry.request.clone())
@@ -102,7 +125,7 @@ impl PendingRequests {
 
     /// Ends the request; a second call finds it used.
     pub(super) fn take(&self, id: &str, now_ms: i64) -> Result<Taken, CredentialFailure> {
-        let mut entries = self.0.lock_recover();
+        let mut entries = self.current(now_ms);
         let entry = entries
             .get_mut(id)
             .ok_or(CredentialFailure::RequestNotFound)?;
@@ -149,6 +172,7 @@ mod tests {
             action: Action::ReplaceKey,
             credential: None,
             value: ValueSource::None,
+            value_from: None,
             storage: None,
             grant: None,
             new_public_key: Some("key".into()),
@@ -186,13 +210,44 @@ mod tests {
         }
         assert_eq!(add(&requests, 1).unwrap_err().code(), "too_many_requests");
         add(&requests, LIFETIME_MS).unwrap();
-        let held = |r: &PendingRequests| {
-            let entries = r.0.lock().unwrap();
-            entries
-                .values()
-                .filter(|entry| entry.held.is_some())
-                .count()
-        };
         assert_eq!(held(&requests), 1, "an expired request forgets its value");
+    }
+
+    fn held(requests: &PendingRequests) -> usize {
+        let entries = requests.0.lock().unwrap();
+        entries.values().filter(|e| e.held.is_some()).count()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_expired_value_is_forgotten_without_any_read() {
+        let requests = Arc::new(PendingRequests::default());
+        let asked = add(&requests, 0).unwrap();
+        requests.forget_on_expiry(&asked);
+        tokio::task::yield_now().await;
+        let lifetime = Duration::from_millis(LIFETIME_MS as u64);
+        tokio::time::advance(lifetime - Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(held(&requests), 1);
+        tokio::time::advance(Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+        assert_eq!(held(&requests), 0);
+    }
+
+    #[test]
+    fn every_read_forgets_expired_values() {
+        type Read = fn(&PendingRequests, &str);
+        let reads: [Read; 3] = [
+            |requests, _| drop(requests.list(LIFETIME_MS)),
+            |requests, id| drop(requests.find(id, LIFETIME_MS)),
+            |requests, id| drop(requests.take(id, LIFETIME_MS)),
+        ];
+        for read in reads {
+            let requests = PendingRequests::default();
+            let asked = add(&requests, 0).unwrap();
+            add(&requests, 0).unwrap();
+            assert_eq!(held(&requests), 2);
+            read(&requests, &asked.id);
+            assert_eq!(held(&requests), 0);
+        }
     }
 }

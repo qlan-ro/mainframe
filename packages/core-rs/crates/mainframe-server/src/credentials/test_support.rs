@@ -16,12 +16,12 @@ use mainframe_types::project_bots::NewProjectBot;
 use tempfile::TempDir;
 
 use super::{
-    Applied, Approval, Change, CredentialFailure, CredentialService, PendingRequest,
+    Applied, Approval, Change, CredentialFailure, CredentialService, PendingRequest, SentValue,
     approval_bytes, canonical,
 };
 use crate::db::Db;
 
-pub(crate) const SECRET: &str = "sk-s3cret-value-1";
+pub(crate) const SECRET: &str = "sk-s3cret-value-0123456789";
 pub(crate) const HOST: &str = "api.example.com";
 
 pub(crate) struct Signer(Ed25519KeyPair);
@@ -110,6 +110,21 @@ impl World {
         let request = self.service.ask(change, None).await?;
         let approval = self.app.sign(&request, value);
         self.service.approve(&request.id, approval).await
+    }
+
+    /// A request with a value from the paired device "Phone".
+    pub(crate) async fn ask_from_phone(
+        &self,
+        change: Change,
+        value: &str,
+    ) -> Result<PendingRequest, CredentialFailure> {
+        let paired = self.db.call(|db| db.devices.add("phone", "Phone"));
+        paired.await.unwrap();
+        let sent = SentValue {
+            value: SecretValue::new(value.into()),
+            device_id: "phone".into(),
+        };
+        self.service.ask(change, Some(sent)).await
     }
 
     pub(crate) async fn rename(&self, id: &str, name: &str) -> Result<Applied, CredentialFailure> {

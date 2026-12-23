@@ -1,6 +1,7 @@
 //! Device-token minting and validation.
 
 pub mod hmac;
+pub mod local_credentials;
 pub mod local_pairing;
 pub mod local_voice;
 pub mod token;
