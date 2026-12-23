@@ -49,7 +49,9 @@ extension Session {
 
     private func show(_ app: MacApp, for request: AppRequest) {
         let canBeAlways = app.identity != nil && alwaysAllowed.isAvailable
-        let asked = Question(chatTitle: request.chatTitle, app: app, mode: request.mode, canBeAlways: canBeAlways)
+        let asked = Question(
+            chatTitle: request.chatTitle, app: app, mode: request.mode, canBeAlways: canBeAlways,
+            provider: request.provider)
         waits(request.chatId)
         parts.panels.ask(asked) { [weak self] answer in
             guard let self, question?.request.id == request.id, question?.allowed == nil else { return }

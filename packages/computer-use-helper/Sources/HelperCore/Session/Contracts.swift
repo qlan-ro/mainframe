@@ -110,12 +110,17 @@ public struct Question: Equatable, Sendable {
     public let mode: Mode
     /// Whether the panel offers "Always allow this app".
     public let canBeAlways: Bool
+    /// Who gets what the agent sees.
+    public let provider: String?
 
-    public init(chatTitle: String, app: MacApp, mode: Mode, canBeAlways: Bool = false) {
+    public init(
+        chatTitle: String, app: MacApp, mode: Mode, canBeAlways: Bool = false, provider: String? = nil
+    ) {
         self.chatTitle = chatTitle
         self.app = app
         self.mode = mode
         self.canBeAlways = canBeAlways
+        self.provider = provider
     }
 }
 

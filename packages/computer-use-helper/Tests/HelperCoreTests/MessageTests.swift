@@ -14,8 +14,9 @@ struct MessageTests {
             (#"{ "type": "ping", "chatId": null }"#, .ping(chatId: nil)),
             (#"{ "type": "status", "id": 1 }"#, .status(id: 1)),
             (
-                #"{ "type": "requestApp", "id": 2, "chatId": "chat_1", "chatTitle": "Fix", "app": { "path": "/S.app" }, "mode": "seeOnly" }"#,
-                .requestApp(AppRequest(id: 2, chatId: "chat_1", chatTitle: "Fix", app: .path("/S.app"), mode: .seeOnly))
+                #"{ "type": "requestApp", "id": 2, "chatId": "chat_1", "chatTitle": "Fix", "provider": "Codex", "app": { "path": "/S.app" }, "mode": "seeOnly" }"#,
+                .requestApp(
+                    AppRequest(id: 2, chatId: "chat_1", chatTitle: "Fix", provider: "Codex", app: .path("/S.app"), mode: .seeOnly))
             ),
             (#"{ "type": "observe", "id": 3, "chatId": "chat_1", "grantId": "g_81f0" }"#, .observe(id: 3, grant: grant, image: false)),
             (
