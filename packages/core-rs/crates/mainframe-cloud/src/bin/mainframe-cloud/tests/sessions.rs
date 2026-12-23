@@ -132,3 +132,32 @@ async fn only_worker_callback_accepts_the_ticket_and_logout_ends_it() {
     assert_eq!(data(check()).await, json!({"active":false}));
     assert_eq!(data(check_bot()).await, json!({"active":false}));
 }
+
+#[tokio::test]
+async fn a_rename_preserves_membership_and_a_recycled_login_cannot_inherit_it() {
+    let s = Service::new().await;
+    let first = s.login().await;
+    let me = data(s.me(&first)).await;
+    assert_eq!(me["name"], "first");
+    data(
+        s.post("/projects")
+            .bearer_auth(access(&first))
+            .json(&json!({"id":"p","name":"Work"})),
+    )
+    .await;
+    s.fake.lock().unwrap().profile = json!({"id":123,"login":"renamed","name":"New name"});
+    let renamed = s.login().await;
+    let updated = data(s.me(&renamed)).await;
+    assert_eq!(updated["id"], me["id"]);
+    assert_eq!(updated["name"], "New name");
+    s.fake.lock().unwrap().profile = json!({"id":456,"login":"first"});
+    let other = s.login().await;
+    assert_ne!(data(s.me(&other)).await["id"], me["id"]);
+    let projects = |grant: &Value| {
+        s.client
+            .get(format!("{}/projects", s.base))
+            .bearer_auth(access(grant))
+    };
+    assert_eq!(data(projects(&renamed)).await[0]["id"], "p");
+    assert_eq!(data(projects(&other)).await, json!([]));
+}

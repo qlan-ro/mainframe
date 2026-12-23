@@ -29,15 +29,20 @@ struct Login<P> {
     pending: Arc<Mutex<HashMap<String, Challenge>>>,
 }
 
-pub(crate) fn routes<P: Provider>(store: CloudStore, provider: P) -> Router {
-    Router::new()
+/// Starting and polling are separate routers, because their request limits differ.
+pub(crate) fn routes<P: Provider>(store: CloudStore, provider: P) -> (Router, Router) {
+    let login = Login {
+        provider,
+        store,
+        pending: Arc::default(),
+    };
+    let starts = Router::new()
         .route("/v1/auth/device", post(start::<P>))
+        .with_state(login.clone());
+    let polls = Router::new()
         .route("/v1/auth/token", post(poll::<P>))
-        .with_state(Login {
-            provider,
-            store,
-            pending: Arc::default(),
-        })
+        .with_state(login);
+    (starts, polls)
 }
 
 async fn start<P: Provider>(State(login): State<Login<P>>) -> ApiResult<Value> {

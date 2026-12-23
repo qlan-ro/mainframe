@@ -8,6 +8,7 @@ mod invitations;
 mod issues;
 mod knowledge;
 mod membership;
+mod service;
 mod shares;
 mod support;
 mod templates;
