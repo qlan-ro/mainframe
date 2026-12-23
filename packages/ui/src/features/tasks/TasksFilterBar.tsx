@@ -1,5 +1,5 @@
 /**
- * TasksFilterBar — search + type/priority/label filters + sort for Tasks.
+ * TasksFilterBar — search + project/type/priority/label filters + sort for Tasks.
  *
  * Composed from: search Input, FilterMenu (type/priority/labels), a Clear button,
  * and SortMenu. Props-driven; the store owns state via useTodosStore.
@@ -12,7 +12,7 @@ import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { Todo, TodoType, TodoPriority } from '@/lib/api/todos';
-import type { TodoFilters, TodoSort } from './todos-filters';
+import { hasActiveFilters, NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
 import { FilterMenu, type FilterOption } from './FilterMenu';
 import { SortMenu } from './SortMenu';
 
@@ -23,6 +23,10 @@ interface Props {
   sort: TodoSort;
   onSortChange: (s: TodoSort) => void;
   todos: Todo[];
+  /** Every project with tasks here; offered as a filter when there is a choice. */
+  projects: FilterOption[];
+  /** What stands before Sort at the end of the bar. */
+  children?: React.ReactNode;
 }
 
 const ALL_TYPES: TodoType[] = [
@@ -44,10 +48,6 @@ function countBy<T extends string>(todos: Todo[], key: keyof Pick<Todo, 'type' |
     map.set(val, (map.get(val) ?? 0) + 1);
   }
   return map;
-}
-
-function hasActiveFilters(f: TodoFilters): boolean {
-  return f.types.length > 0 || f.priorities.length > 0 || f.labels.length > 0 || f.search.length > 0;
 }
 
 function buildTypeOptions(todos: Todo[], selected: string[]): FilterOption[] {
@@ -80,7 +80,8 @@ function buildLabelOptions(todos: Todo[], allLabels: string[]): FilterOption[] {
   }));
 }
 
-export function TasksFilterBar({ filters, onChange, allLabels, sort, onSortChange, todos }: Props): React.ReactElement {
+export function TasksFilterBar(props: Props): React.ReactElement {
+  const { filters, onChange, allLabels, sort, onSortChange, todos, projects, children } = props;
   const active = hasActiveFilters(filters);
 
   const typeOptions = buildTypeOptions(todos, filters.types);
@@ -91,13 +92,13 @@ export function TasksFilterBar({ filters, onChange, allLabels, sort, onSortChang
   const handlePriorityChange = (priorities: string[]) =>
     onChange({ ...filters, priorities: priorities as TodoPriority[] });
   const handleLabelChange = (labels: string[]) => onChange({ ...filters, labels });
-  const clearAll = () => onChange({ types: [], priorities: [], labels: [], search: '' });
+  const clearAll = () => onChange(NO_FILTERS);
 
   return (
     <div className="px-3 py-2 border-b border-border bg-background shrink-0">
       <div className="flex flex-wrap items-center gap-2 min-w-0">
         {/* Search input */}
-        <div className="relative flex items-center">
+        <div className="relative flex max-w-[230px] flex-1 basis-36 items-center">
           <Search size={12} className="absolute left-2 text-muted-foreground pointer-events-none" />
           <Input
             data-testid="tasks-filter-search"
@@ -105,7 +106,7 @@ export function TasksFilterBar({ filters, onChange, allLabels, sort, onSortChang
             value={filters.search}
             onChange={(e) => onChange({ ...filters, search: e.target.value })}
             placeholder="Search tasks…"
-            className="h-8 w-[230px] pr-6 pl-6"
+            className="h-8 w-full pr-6 pl-6"
           />
           {filters.search && (
             <button
@@ -117,6 +118,16 @@ export function TasksFilterBar({ filters, onChange, allLabels, sort, onSortChang
             </button>
           )}
         </div>
+
+        {projects.length > 1 && (
+          <FilterMenu
+            label="Project"
+            verbatim
+            options={projects}
+            selected={filters.projects}
+            onChange={(chosen) => onChange({ ...filters, projects: chosen })}
+          />
+        )}
 
         {/* Type filter */}
         <FilterMenu label="Type" options={typeOptions} selected={filters.types} onChange={handleTypeChange} />
@@ -148,8 +159,8 @@ export function TasksFilterBar({ filters, onChange, allLabels, sort, onSortChang
           </Button>
         )}
 
-        {/* Sort menu — right-aligned */}
-        <div className="ml-auto shrink-0">
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {children}
           <SortMenu sort={sort} onChange={onSortChange} />
         </div>
       </div>

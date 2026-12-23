@@ -17,7 +17,7 @@ export interface DraftEntry {
   offline: boolean;
 }
 
-interface Shelf {
+export interface Shelf {
   source: DraftSource;
   drafts: ArtifactDraftSummary[];
   offline?: boolean;
@@ -34,7 +34,7 @@ export function useDraftSources(projectId: string) {
   }, [activeId, projectId, links]);
 }
 
-async function readShelf(source: DraftSource, activeId: string, projectId: string): Promise<Shelf> {
+export async function readShelf(source: DraftSource, activeId: string, projectId: string): Promise<Shelf> {
   const linked = source.workerId !== activeId;
   try {
     const drafts = await source.list();

@@ -1,8 +1,14 @@
 import { EyeIcon, UsersIcon } from 'lucide-react';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
 import type { CloudShare } from '@qlan-ro/mainframe-client-core/api/cloud-shares';
-import { Button } from '@/components/ui/button';
-import { OverviewCard } from '../projects/OverviewCard';
+import { OverviewRow } from '../projects/page/OverviewRow';
+import {
+  OverviewError,
+  OverviewList,
+  OverviewLoading,
+  OverviewNote,
+  OverviewSection,
+} from '../projects/page/OverviewSection';
 import { memberName, audienceLabel } from './types';
 
 export interface SharedSessionsProps {
@@ -17,60 +23,37 @@ export interface SharedSessionsProps {
   onManage: (share: CloudShare) => void;
 }
 
-type RowProps = Pick<SharedSessionsProps, 'members' | 'membershipId' | 'titleOf' | 'onFollow' | 'onManage'> & {
-  share: CloudShare;
-};
-
-function Row({ share, members, membershipId, titleOf, onFollow, onManage }: RowProps) {
-  const own = share.ownerId === membershipId;
-  const Icon = own ? UsersIcon : EyeIcon;
-  const name = own ? (titleOf(share) ?? 'Your session') : (memberName(members, share.ownerId) ?? 'A teammate');
+export function SharedSessions(props: SharedSessionsProps) {
+  const { status, shares, members, membershipId, titleOf, onRetry, onFollow, onManage } = props;
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="w-full min-w-0 justify-start gap-2 px-1 font-normal focus-visible:focus-line-inset"
-      data-testid={`shared-session-row-${share.id}`}
-      onClick={() => (own ? onManage(share) : onFollow(share))}
-    >
-      <Icon className="size-3.5 text-muted-foreground" aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate text-left">{own ? name : `${name}’s session`}</span>
-      <span className="max-w-1/2 truncate text-meta text-muted-foreground">
-        {own ? `With ${audienceLabel(share, members)}` : 'Read-only'}
-      </span>
-    </Button>
-  );
-}
-
-export function SharedSessions({ status, shares, onRetry, ...row }: SharedSessionsProps) {
-  return (
-    <div data-testid="shared-sessions-card">
-      <OverviewCard title="Shared sessions">
-        {status === 'loading' && (
-          <p role="status" className="p-1 text-sm text-muted-foreground">
-            Loading shared sessions…
-          </p>
-        )}
-        {status === 'failed' && (
-          <Button
-            variant="link"
-            size="sm"
-            className="justify-start px-1"
-            data-testid="shared-sessions-retry"
-            onClick={onRetry}
-          >
-            Couldn’t load shared sessions. Try again
-          </Button>
-        )}
-        {status === 'ready' && shares.length === 0 && (
-          <p className="p-1 text-sm text-muted-foreground" data-testid="shared-sessions-empty">
-            No shared sessions yet.
-          </p>
-        )}
-        {shares.map((share) => (
-          <Row key={share.id} share={share} {...row} />
-        ))}
-      </OverviewCard>
-    </div>
+    <OverviewSection title="Shared sessions" testId="shared-sessions">
+      {status === 'loading' && <OverviewLoading label="Loading shared sessions" />}
+      {status === 'failed' && (
+        <OverviewError testId="shared-sessions-retry" retry={onRetry}>
+          Couldn’t load shared sessions.
+        </OverviewError>
+      )}
+      {status === 'ready' && shares.length === 0 && <OverviewNote>No shared sessions yet.</OverviewNote>}
+      <OverviewList label="Shared sessions" testId="shared-sessions" items={shares}>
+        {(share) => {
+          const own = share.ownerId === membershipId;
+          const Icon = own ? UsersIcon : EyeIcon;
+          const title = own
+            ? (titleOf(share) ?? 'Your session')
+            : `${memberName(members, share.ownerId) ?? 'A teammate'}’s session`;
+          const detail = own ? `With ${audienceLabel(share, members)}` : 'Read-only';
+          return (
+            <OverviewRow
+              key={share.id}
+              testId={`shared-session-row-${share.id}`}
+              icon={<Icon aria-hidden />}
+              title={title}
+              lanes={[{ id: 'detail', text: detail, className: 'max-w-60' }]}
+              onOpen={() => (own ? onManage(share) : onFollow(share))}
+            />
+          );
+        }}
+      </OverviewList>
+    </OverviewSection>
   );
 }

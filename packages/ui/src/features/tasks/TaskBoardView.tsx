@@ -8,6 +8,7 @@
 import React from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import type { Todo, TodoStatus } from '@/lib/api/todos';
+import type { SharedTask } from './shared/use-shared-tasks';
 import { TaskColumn } from './TaskColumn';
 
 const COLUMNS: TodoStatus[] = ['open', 'in_progress', 'done'];
@@ -15,6 +16,7 @@ const COLUMNS: TodoStatus[] = ['open', 'in_progress', 'done'];
 interface Props {
   port: number;
   todos: Todo[];
+  shared?: readonly SharedTask[];
   filtersActive?: boolean;
   /** Only needed when `multi` is true — resolves each card's project avatar. */
   projects?: Project[];
@@ -24,11 +26,14 @@ interface Props {
   onDelete: (id: string) => void;
   onStartSession: (todo: Todo) => void;
   onMove: (port: number, id: string, status: TodoStatus, projectId: string) => void;
+  onOpenShared: (task: SharedTask) => void;
+  onMoveShared: (task: SharedTask, status: TodoStatus) => void;
 }
 
 export function TaskBoardView({
   port,
   todos,
+  shared = [],
   filtersActive,
   projects = [],
   multi = false,
@@ -36,9 +41,13 @@ export function TaskBoardView({
   onDelete,
   onStartSession,
   onMove,
+  onOpenShared,
+  onMoveShared,
 }: Props): React.ReactElement {
-  function handleDrop(number: number, status: TodoStatus) {
-    const todo = todos.find((t) => t.number === number);
+  function handleDrop(id: string, status: TodoStatus) {
+    const task = shared.find(({ issue }) => issue.id === id);
+    if (task) return onMoveShared(task, status);
+    const todo = todos.find((t) => t.id === id);
     if (!todo || todo.status === status) return;
     void onMove(port, todo.id, status, todo.project_id);
   }
@@ -50,10 +59,12 @@ export function TaskBoardView({
           key={status}
           status={status}
           todos={todos.filter((t) => t.status === status)}
+          shared={shared.filter(({ issue }) => issue.status === status)}
           filtersActive={filtersActive}
           projects={projects}
           multi={multi}
           onDrop={handleDrop}
+          onOpenShared={onOpenShared}
           onEdit={onEdit}
           onDelete={onDelete}
           onStartSession={onStartSession}

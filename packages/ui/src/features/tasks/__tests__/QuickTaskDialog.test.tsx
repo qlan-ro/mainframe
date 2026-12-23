@@ -22,7 +22,6 @@ function QuickTaskHarness({ unresolved = false }: { unresolved?: boolean }) {
       port={31415}
       projectId={projectId}
       projects={[{ id: 'proj-1', name: 'Mainframe', path: '/project', createdAt: '', lastOpenedAt: '' }]}
-      filterProjectId={null}
       onSelectProject={setProjectId}
       open={open}
       onClose={() => setOpen(false)}

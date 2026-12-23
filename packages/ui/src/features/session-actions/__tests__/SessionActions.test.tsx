@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { BotDirectory } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { ShareAction } from '../../branch-view/use-share-action';
+import { useDirectory } from '../../projects/bot-listings';
 import { handOffDialogs } from '../../session-moves/hand-off-request';
 
 const fake = vi.hoisted(() => ({
@@ -43,6 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   handOffDialogs.removeEventListener('open', opened);
   opened.mockClear();
+  useDirectory.setState({ entries: new Map() });
 });
 
 it('opens the Hand off dialog for the open chat', () => {
@@ -66,6 +69,18 @@ it('keeps an action that can’t run in place and focusable, and names the reaso
   }
   expect(opened).not.toHaveBeenCalled();
   expect(fake.share.run).not.toHaveBeenCalled();
+});
+
+it('hands off and shares a specialist’s chat, never the private one of a project’s page', () => {
+  const list = (coordinator: boolean) => {
+    const data = { bots: [{ id: 'b', chatId: 'c1', coordinator }] } as BotDirectory;
+    useDirectory.setState({ entries: new Map([['p1', { loading: false, data }]]) });
+  };
+  list(false);
+  show();
+  expect(screen.getAllByRole('button')).toHaveLength(2);
+  act(() => list(true));
+  expect(screen.queryAllByRole('button')).toEqual([]);
 });
 
 it('goes to the parent session, and says when it is gone', () => {
