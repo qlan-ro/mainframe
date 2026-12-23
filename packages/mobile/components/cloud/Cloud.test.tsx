@@ -192,3 +192,10 @@ it('keeps the invitation open when the answer didn’t get through', async () =>
 it('leaves other links to the router', () => {
   expect(redirectSystemPath({ path: 'mainframe://chat/1', initial: false })).toBe('mainframe://chat/1');
 });
+
+it('sends a link to a shared artifact to the screen that says where it opens', () => {
+  const link = 'mainframe://projects/garden/artifacts/plan?version=2';
+  const target = new URL(redirectSystemPath({ path: link, initial: true }), 'app:/');
+  expect(target.pathname).toBe('/artifact');
+  expect(target.searchParams.get('link')).toBe(link);
+});

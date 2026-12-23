@@ -56,10 +56,9 @@ function ConnectedLayout() {
       }
       setReady(true);
     })();
-
-    const cleanup = setupNotificationHandlers();
-    return cleanup;
   }, []);
+
+  useEffect(() => (ready ? setupNotificationHandlers() : undefined), [ready]);
 
   useEffect(() => {
     return subscribeUnauthorized(() => {
