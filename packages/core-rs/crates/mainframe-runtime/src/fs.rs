@@ -22,10 +22,36 @@ pub async fn resolve_and_validate_path(base: &str, requested: &str) -> Option<St
     is_within_base(&real_base, &target).then(|| target.to_string_lossy().into_owned())
 }
 
-/// Saves a user's file, creating the folders it is missing.
+/// Saves a user's file, creating the folders it is missing. A failed save leaves
+/// the old contents. `path` must have its symlinks resolved. A device, a pipe or
+/// a file that cannot be swapped for another is written in place.
 pub async fn save_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         tokio::fs::create_dir_all(parent).await?;
+    }
+    let replaceable = match tokio::fs::metadata(path).await {
+        Ok(existing) if existing.is_file() => {
+            // A rename would also replace a read-only file.
+            let mut writable = tokio::fs::OpenOptions::new();
+            writable.write(true).open(path).await?;
+            true
+        }
+        Ok(_) => false,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => true,
+        Err(error) => return Err(error),
+    };
+    if replaceable {
+        match write_atomic(path, contents, false).await {
+            // A closed folder, a name with no room for a suffix, or a mounted file.
+            Err(error)
+                if matches!(
+                    error.source.kind(),
+                    io::ErrorKind::PermissionDenied
+                        | io::ErrorKind::InvalidFilename
+                        | io::ErrorKind::ResourceBusy
+                ) => {}
+            written => return written.map_err(|error| error.source),
+        }
     }
     tokio::fs::write(path, contents).await
 }

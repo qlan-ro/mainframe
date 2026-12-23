@@ -1,5 +1,6 @@
 //! Files.append / files.write / files.read over real files, and `~` expansion.
 
+use std::io::Read;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -49,13 +50,17 @@ async fn a_file_is_appended_to_read_back_and_overwritten() {
         "lines are trimmed, blanks dropped"
     );
 
+    let mut previous = std::fs::File::open(&path).unwrap();
     let written = run(&FilesWriteAction, json!({"path": path, "content": "short"})).await;
     assert_eq!(written, Ok(json!({})));
     assert_eq!(
         std::fs::read_to_string(&path).unwrap(),
         "short",
-        "write truncates"
+        "write overwrites"
     );
+    let mut kept = String::new();
+    previous.read_to_string(&mut kept).unwrap();
+    assert_eq!(kept, "one\n two \n\n", "the old text was never cut short");
 }
 
 #[tokio::test]

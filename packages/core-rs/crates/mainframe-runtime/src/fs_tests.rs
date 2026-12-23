@@ -88,6 +88,42 @@ async fn replacing_a_file_keeps_its_permissions() {
     );
 }
 
+#[tokio::test]
+async fn a_save_replaces_a_file_whole_and_respects_its_permissions() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("notes.txt");
+    let set_mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, Permissions::from_mode(mode)).unwrap();
+    };
+    std::fs::write(&path, "old text").unwrap();
+    let mut previous = std::fs::File::open(&path).unwrap();
+    save_file(&path, b"new").await.unwrap();
+    let mut kept = String::new();
+    previous.read_to_string(&mut kept).unwrap();
+    assert_eq!(kept, "old text", "the old contents were never cut short");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
+
+    let long_name = tmp.path().join("n".repeat(250));
+    save_file(&long_name, b"long").await.unwrap();
+    assert_eq!(std::fs::read_to_string(&long_name).unwrap(), "long");
+
+    set_mode(tmp.path(), 0o555);
+    let closed_folder = save_file(&path, b"in place").await;
+    set_mode(tmp.path(), 0o755);
+    closed_folder.unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "in place");
+
+    set_mode(&path, 0o444);
+    // Privileged test runners can write even read-only files.
+    if std::fs::OpenOptions::new().write(true).open(&path).is_ok() {
+        return;
+    }
+    let refused = save_file(&path, b"forced").await.unwrap_err();
+    assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "in place");
+}
+
 #[test]
 fn private_dirs_are_created_owner_only_with_their_parents() {
     let tmp = tempfile::tempdir().unwrap();
