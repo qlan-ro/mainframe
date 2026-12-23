@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { mfToast } from '@/lib/toast';
 import { resetHostForTesting, setHostForTesting, type HostBridge } from '@/lib/host';
+import { createShelf } from '@/lib/unsent-shelf';
 import { memoryKey } from '../../projects/PrivateMemory';
 import { readLocalKnowledge } from '../../projects/knowledge-command';
 import { readGlobalMemory, readToday, writeGlobalMemory, writeToday } from '../../my-work/my-work-storage';
@@ -228,6 +229,30 @@ it('leaves an account’s own notes alone when others were written signed out', 
   await signIn();
   expect(readGlobalMemory(notesOwner())).toBe('Imperial');
   expect(readGlobalMemory(null)).toBe('Metric');
+});
+
+const halfWritten = createShelf<string>();
+it.each<[string, () => Promise<unknown>, string | undefined]>([
+  ['drops', () => signOutOfCloud(), undefined],
+  ['drops', () => signOutEverywhere(), undefined],
+  [
+    'keeps, when the session only expired,',
+    async () => {
+      const { api } = useCloudAccount.getState().account!;
+      await vi.advanceTimersByTimeAsync(900_000);
+      routes['/v1/auth/refresh'] = unauthenticated;
+      await api.projects().catch(() => undefined);
+    },
+    'for the team',
+  ],
+])('%s what was written on a project worker, and never what is on the person’s own', async (_, end, left) => {
+  await signIn();
+  halfWritten.keep('workspace:aB01', 'chat', 'for the team');
+  halfWritten.keep('local', 'chat', 'for me');
+  await end();
+  expect(useCloudAccount.getState().account).toBeNull();
+  expect(halfWritten.peek('workspace:aB01', 'chat')).toBe(left);
+  expect(halfWritten.peek('local', 'chat')).toBe('for me');
 });
 
 it('starts signed in from the keychain without a request', async () => {

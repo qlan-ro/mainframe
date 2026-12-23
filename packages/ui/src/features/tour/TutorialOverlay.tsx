@@ -74,21 +74,20 @@ export function computeLabelStyle(rect: TargetRect, side: TourStep['side']): CSS
 }
 
 /**
- * The accent ring + pulsing halo drawn over one anchor. `scrim` adds the
- * full-viewport dim, so exactly one ring per step may carry it — the dim is
- * this element's own outward box-shadow, and a second would cover the first.
+ * The accent ring + pulsing halo drawn over the anchor. Its outward box-shadow is
+ * the full-viewport dim.
  */
-function SpotlightRing({ rect, testId, scrim }: { rect: TargetRect; testId: string; scrim?: boolean }) {
+function SpotlightRing({ rect }: { rect: TargetRect }) {
   return (
     <div
-      data-testid={testId}
+      data-testid="tour-spotlight"
       className="absolute z-[2] pointer-events-none rounded-[8px]"
       style={{
         top: rect.top - PAD,
         left: rect.left - PAD,
         width: rect.width + PAD * 2,
         height: rect.height + PAD * 2,
-        boxShadow: scrim === true ? '0 0 0 9999px var(--mf-scrim)' : undefined,
+        boxShadow: '0 0 0 9999px var(--mf-scrim)',
         outline: '2px solid var(--primary)',
         outlineOffset: 2,
         transition:
@@ -114,7 +113,6 @@ function measureAnchor(target: string): TargetRect | null {
 function WsTourCore({ plan }: { plan: TourStep[] }) {
   const { step, next, back, skip, complete } = useTutorialStore();
   const [rect, setRect] = useState<TargetRect | null>(null);
-  const [ghosts, setGhosts] = useState<TargetRect[]>([]);
   // A step persisted from an earlier run can outlive the plan it was recorded
   // against — a shorter plan today must not index off its end.
   const idx = Math.min(step, plan.length - 1);
@@ -125,9 +123,6 @@ function WsTourCore({ plan }: { plan: TourStep[] }) {
 
   const remeasure = useCallback(() => {
     setRect(currentStep ? measureAnchor(currentStep.target) : null);
-    setGhosts(
-      (currentStep?.also ?? []).map((target) => measureAnchor(target)).filter((r): r is TargetRect => r != null),
-    );
   }, [currentStep]);
 
   useEffect(() => {
@@ -177,13 +172,7 @@ function WsTourCore({ plan }: { plan: TourStep[] }) {
       <div className="absolute inset-0 z-[1] pointer-events-auto" style={{ cursor: 'default' }} />
 
       {/* Spotlight cut-out with accent ring + halo */}
-      {rect && <SpotlightRing rect={rect} testId="tour-spotlight" scrim />}
-
-      {/* Secondary locations for the same affordance: ring only. A second scrim
-          would paint its own 9999px shadow straight over the primary cut-out. */}
-      {ghosts.map((ghost, i) => (
-        <SpotlightRing key={`${ghost.top}-${ghost.left}`} rect={ghost} testId={`tour-spotlight-also-${i}`} />
-      ))}
+      {rect && <SpotlightRing rect={rect} />}
 
       {/* Label card */}
       <WsTourLabel

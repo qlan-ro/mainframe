@@ -1,20 +1,19 @@
 /**
  * §sessions-rows — The session row as a human uses it: click-to-select, hover
  * actions, the right-click context menu, pin/unpin, the row's one trailing value
- * (spinner, "needs you" or the time), and the hover-card detail.
+ * (spinner, a "Needs you" mark or the time), and the hover-card detail.
  *
  * Ported from plan spec #2 (docs/plans/2026-07-03-tauri-e2e-test-plan.md,
  * Cluster A). Does NOT duplicate: sessions.spec.ts (rename/archive/restore/
- * import), sessions-filters.spec.ts (pills/tag-bar/sort), sessions-tags.spec.ts
+ * import), sidebar-view.spec.ts (filters and order), sessions-tags.spec.ts
  * (tag popover internals — this file only asserts the tag on the hover card).
  *
  * Source (verified against packages/ui/src/v2/features/sessions/):
  *   SessionRow.tsx          — row root, RowHoverActions, hover card, context menu
- *   SessionRowBody.tsx      — the one line: project letter, title, trailing value
+ *   SessionRowBody.tsx      — the one line: title and trailing value
  *   SessionRowStatus.tsx    — the trailing value
  *   SessionMetaCard.tsx     — hover-card detail (project/worktree/branch/PR/tags/warning)
  *   SessionContextMenu.tsx  — right-click menu (Pin/Unpin, Rename, Tags, Archive, Copy Session ID)
- *   SessionGroupHeader.tsx  — header for the SECOND group onward (see the note below)
  *   view-model/session-status.ts — sessionStatus (needs-you > running > idle)
  *
  * Testid reference (all verified against source above):
@@ -29,17 +28,9 @@
  *                                       than CSS-hidden (SessionRowHoverActions.tsx header);
  *                                       Rename is context-menu-only
  *   sessions-ctx-pin/-rename/-tags/-archive/-copy-id — context-menu items
- *   sessions-section-jump            — the PARKED first-group header. `SessionListVirtuoso`
- *                                       renders a hairline instead of a duplicate header for
- *                                       group 0, so 'Pinned' (always the FIRST group when a
- *                                       pinned session exists) never appears as
- *                                       `sessions-group-header-Pinned` — it is the parked
- *                                       label's text.
- *   sessions-group-header-<label>    — headers from the second group onward ('Today' below 'Pinned')
+ *   sessions-row-pinned              — the pin beside a pinned row, which leads its project
  *   sessions-meta-card-project       — project row inside the hover card
  *   sessions-meta-card-warning       — branch-safety warning inside the hover card
- *
- * NOTE: rows carry no pin glyph. Pinned-ness is asserted via the group label.
  */
 
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -126,40 +117,16 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     await expect(rowY).not.toHaveAttribute('data-active', 'true');
   });
 
-  test('a fresh, read chat shows its project letter and the time', async () => {
+  test('a fresh, read chat shows the time under its project', async () => {
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
 
     await expect(rowX.getByTestId('sessions-row-status')).toHaveAttribute('data-status', 'idle');
     await expect(rowX.getByTestId('sessions-row-relative-time')).toBeVisible();
     await expect(rowX.getByTestId('sessions-row-title')).not.toHaveAttribute('data-unread');
-    const initial = path.basename(project.projectPath).charAt(0).toUpperCase();
-    await expect(rowX.getByTestId('sessions-row-project-tile')).toHaveText(initial);
-  });
-
-  test('group actions appear on hover and on keyboard focus', async () => {
-    const { page } = app;
-    const header = page.getByTestId('sessions-section-jump');
-    const filter = page.getByTestId('sessions-filter-button');
-    const sort = page.getByTestId('sessions-sort-button');
-
-    await page.mouse.move(0, 0);
-    await expect(filter).toHaveCSS('opacity', '0');
-    await expect(sort).toHaveCSS('opacity', '0');
-
-    await header.hover();
-    await expect(filter).toHaveCSS('opacity', '1');
-    await expect(sort).toHaveCSS('opacity', '1');
-
-    await page.mouse.move(0, 0);
-    await expect(sort).toHaveCSS('opacity', '0');
-
-    await header.focus();
-    await page.keyboard.press('Tab');
-    await expect(filter).toBeFocused();
-    await expect(filter).toHaveCSS('opacity', '1');
-    await expect(sort).toHaveCSS('opacity', '1');
-    await filter.blur();
+    await expect(page.getByTestId(`project-home-${project.projectId}`)).toContainText(
+      path.basename(project.projectPath),
+    );
   });
 
   test('hovering a row reveals the pin/tag/archive actions in front of the relative time', async () => {
@@ -223,41 +190,31 @@ test.describe('§sessions-rows Row selection, hover, context menu, pin, meta lin
     await expect(pinItem).toHaveCount(0, { timeout: 5_000 });
   });
 
-  test('pinning via the context menu moves the row into a Pinned group; unpinning reverts it', async () => {
+  test('pinning via the context menu marks the row and puts it first; unpinning reverts it', async () => {
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
-    // 'Pinned' is always the FIRST group, and the windowed list draws a hairline
-    // instead of a duplicate header for group 0 (SessionListVirtuoso.tsx) — so the
-    // Pinned label lives on the PARKED header, and 'Today' (now group 1) is the
-    // one that gets a `sessions-group-header-*`. The header still carries no pin
-    // glyph by design (plain-text section headers, macOS pattern).
-    const parkedLabel = page.getByTestId('sessions-section-jump');
-    const todayHeader = page.getByTestId('sessions-group-header-Today');
-
-    await expect(parkedLabel).toHaveText('Today');
+    const order = () => page.getByTestId('sessions-row').evaluateAll((rows) => rows.map((r) => r.dataset['chatId']));
+    const pins = page.getByTestId('sessions-row-pinned');
+    // Y was made last, so it leads until X is pinned.
+    await expect.poll(order).toEqual([chatIdY, chatIdX]);
 
     await rowX.click({ button: 'right' });
     await page.getByTestId('sessions-ctx-pin').click();
-
-    await expect(parkedLabel).toHaveText('Pinned', { timeout: 10_000 });
-    await expect(todayHeader).toBeVisible({ timeout: 10_000 });
-    await expect(rowX).toBeVisible();
+    await expect.poll(order).toEqual([chatIdX, chatIdY]);
+    await expect(pins).toHaveCount(1);
 
     await rowX.click({ button: 'right' });
     const unpinItem = page.getByTestId('sessions-ctx-pin');
     await expect(unpinItem).toContainText('Unpin');
     await unpinItem.click();
-
-    await expect(parkedLabel).toHaveText('Today', { timeout: 10_000 });
-    await expect(todayHeader).toHaveCount(0, { timeout: 10_000 });
-    await expect(rowX).toBeVisible();
+    await expect.poll(order).toEqual([chatIdY, chatIdX]);
+    await expect(pins).toHaveCount(0);
   });
 
   test("hover card names the row's project", async () => {
     const { page } = app;
     const rowX = sessionsSidebar(page).row(chatIdX);
 
-    // The row only carries the project's letter; the hover card spells it out.
     await rowX.hover();
     const cardProject = page.getByTestId('sessions-meta-card-project');
     // Exactly one card, named before the visibility check: a click-focused row used
@@ -387,7 +344,7 @@ test.describe('§sessions-rows Running + needs-you during a gate-held run', () =
     // The same onPermission handler that surfaces the gate also emits the
     // chat.updated that flips displayStatus to 'waiting' — no race here.
     await expect(status).toHaveAttribute('data-status', 'needs-you', { timeout: 5_000 });
-    await expect(status).toHaveText('needs you');
+    await expect(status).toHaveText('Needs you');
 
     // Clean up: deny so the mock session ends cleanly before teardown.
     await page.locator('[data-testid="chat-permission-option-reject-once"]').click();
@@ -405,7 +362,8 @@ test.describe('§sessions-rows Unread title + copy session id', () => {
   let chatIdB: string;
 
   test.beforeAll(async () => {
-    app = await launchTauriApp({ recordingKey: 'messaging' });
+    // Slow enough that the switch away always beats the reply.
+    app = await launchTauriApp({ recordingKey: 'messaging', mockMaxDelayMs: 800 });
     project = await createTauriProject(app.page);
     // Both chats created up front (beforeAll) to avoid the known mid-test
     // useSessionListRouter navigation race (see chat.spec.ts / the shared brief).

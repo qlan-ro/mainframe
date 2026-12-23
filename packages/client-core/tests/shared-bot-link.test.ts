@@ -9,7 +9,7 @@ function cloud(...tickets: string[]) {
   const queue = [...tickets];
   return {
     access: vi.fn(async (botId: string) => ({ botId, ticket: queue.shift()!, expiresAt: later() })),
-    release: vi.fn(async () => null),
+    release: vi.fn(async (_botId: string, _ticket: string) => null),
   };
 }
 
@@ -110,6 +110,40 @@ describe('connectSharedBot', () => {
     await link.sessions();
     expect(api.access).toHaveBeenCalledTimes(2);
     expect(api.release).toHaveBeenCalledWith('bot_1', 't1');
+  });
+
+  it('gives up the old ticket only for a new one, and asks once for callers refused together', async () => {
+    const api = cloud('old', 'new');
+    let refusing = true;
+    const send = vi.fn<SharedBotSend>(async (_url, { ticket }) =>
+      ticket === 'old' && refusing ? reply(401, { code: 'inactive', error: 'Expired' }) : reply(200, { data: [] }),
+    );
+    api.access.mockImplementationOnce(async (botId) => ({ botId, ticket: 'old', expiresAt: later() }));
+    const link = connectSharedBot(api, 'bot_1', ORIGIN, send);
+    refusing = false;
+    await link.sessions();
+    refusing = true;
+    api.access.mockImplementationOnce(async (botId) => {
+      expect(api.release).not.toHaveBeenCalled();
+      return { botId, ticket: 'new', expiresAt: later() };
+    });
+    await Promise.all([link.sessions(), link.sessions(), link.sessions()]);
+    expect(api.access).toHaveBeenCalledTimes(2);
+    expect(api.release.mock.calls).toEqual([['bot_1', 'old']]);
+  });
+
+  it('names the revision it has and keeps that conversation when nothing changed', async () => {
+    const session = { id: 's1', membershipId: 'olivia', kind: 'direct', updatedAt: 't', running: false, rows: [] };
+    const send = vi
+      .fn<SharedBotSend>()
+      .mockResolvedValueOnce(reply(200, { data: { ...session, revision: 'r/1' } }))
+      .mockResolvedValueOnce(reply(200, { data: { unchanged: true, revision: 'r/1' } }))
+      .mockResolvedValueOnce(reply(200, { data: { ...session, running: true, revision: 'r2' } }));
+    const link = connectSharedBot(cloud('t1'), 'bot_1', ORIGIN, send);
+    const first = await link.session('s1');
+    expect(await link.session('s1', first)).toBe(first);
+    expect((await link.session('s1', first)).running).toBe(true);
+    expect(send.mock.calls[1]![0]).toBe(`${ORIGIN}/shared-bot/sessions/s1?revision=r%2F1`);
   });
 
   it('releases a ticket that arrives after close and does not send', async () => {

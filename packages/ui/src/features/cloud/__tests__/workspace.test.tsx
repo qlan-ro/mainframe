@@ -6,6 +6,7 @@ import { createMockCloudApi, jamesMember, ownerProject, workspaceAnswer } from '
 import { useCloudAccount, type Account } from '../account';
 import { openSharedHome } from '../shared-home';
 import { CloudSync, bindLocalProject, refreshCloud, useSharedWork } from '../workspace';
+import { turnContextBytes } from '@qlan-ro/mainframe-client-core';
 import { TURN_CONTEXT_MAX_BYTES } from '@qlan-ro/mainframe-types';
 import { createNamedProject } from '@/lib/api/projects';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -180,4 +181,40 @@ it('a Cloud outage cannot block an unrelated local project or send stale team in
   const chat = { id: 'a', projectId: 'local-only', noProject: false, temporary: false };
   expect(await getTurnContext('a', chat)).toBeUndefined();
   await expect(getTurnContext('a', { ...chat, projectId: 'p1' })).rejects.toThrow(/project access/);
+});
+
+it('sends within the limit whatever was saved before, and says once what is cut short', async () => {
+  const { getTurnContext, questionContext } = await import('../../projects/turn-context');
+  const { memoryKey } = await import('../../projects/PrivateMemory');
+  const { writeGlobalMemory } = await import('../../my-work/my-work-storage');
+  const { mfToast } = await import('@/lib/toast');
+  const warning = vi.spyOn(mfToast, 'warning');
+  const account = setup();
+  const { result } = renderHook(() => useSharedWork('p1'));
+  await waitFor(() => expect(result.current?.project).toEqual(ownerProject));
+  const instructions = '指'.repeat(8000);
+  const entries = Array.from({ length: 32 }, (_, n) => ({ text: `${n} ${'字'.repeat(497)}` }));
+  vi.mocked(account.transport).mockResolvedValue({
+    status: 200,
+    body: { data: { instructions, revision: 1, entries } },
+  });
+  writeGlobalMemory(jamesMember.id, 'I like metric units. '.repeat(3000));
+  localStorage.setItem(memoryKey(jamesMember.id, 'p1'), 'One paragraph');
+  const chat = { id: 'a', projectId: 'p1', noProject: false, temporary: false };
+  const context = (await getTurnContext('a', chat))!;
+  expect(turnContextBytes(context)).toBeLessThanOrEqual(TURN_CONTEXT_MAX_BYTES);
+  expect(context.projectMemory).toBe('One paragraph');
+  expect(context.projectKnowledge!.slice(-1)[0]).toBe(entries[31]!.text);
+  expect(context.globalMemory).toMatch(/^I like metric units\..*(I|like|metric|units\.)$/);
+  await getTurnContext('a', chat);
+  expect(warning).toHaveBeenCalledTimes(1);
+  expect(warning.mock.calls[0]![1]?.description).toContain('project instructions, project knowledge and Home memory');
+
+  writeGlobalMemory(jamesMember.id, 'Metric');
+  await getTurnContext('a', chat);
+  expect(warning).toHaveBeenCalledTimes(2);
+
+  const question = await questionContext({ workerId: getActiveDaemon().id, projectId: 'p1' });
+  expect(turnContextBytes(question)).toBeLessThanOrEqual(TURN_CONTEXT_MAX_BYTES);
+  expect(question.projectKnowledge!.slice(-1)[0]).toBe(entries[31]!.text);
 });

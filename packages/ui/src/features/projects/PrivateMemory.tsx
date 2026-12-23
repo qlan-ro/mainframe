@@ -1,7 +1,5 @@
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 
-export const MEMORY_LIMIT = 4000;
-
 export function memoryKey(accountId: string | null, projectId: string) {
   return 'mf:project-memory:' + JSON.stringify([accountId, getActiveDaemon().id, projectId]);
 }

@@ -4,6 +4,7 @@ import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { closeMenus } from '../helpers/tauri/menus.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 
@@ -39,7 +40,7 @@ test.describe('§composer config selects @real', () => {
     await expect(options.first()).toHaveCount(0);
   });
 
-  // TODO(bug): the `closeMenus()` before the reset click below is a WORKAROUND for a
+  // TODO(bug): the `closeMenus` before the reset click below is a WORKAROUND for a
   // real product wart, filed here because this is where it bites.
   //
   // Measured in Chromium (2026-08-06, throwaway Playwright probe reading the live DOM):
@@ -54,11 +55,11 @@ test.describe('§composer config selects @real', () => {
   // changed the mode. It is NOT a regression from the v2 port — the same swallow
   // reproduces on any Tooltip-wrapped DropdownMenuTrigger in the composer toolbar,
   // on the v1 primitive before #460 and on the v2 one since. Fixing it belongs in the primitive (or its Tooltip composition), not here;
-  // when it is fixed, the `closeMenus()` on the reset click becomes redundant.
+  // when it is fixed, the `closeMenus` on the reset click becomes redundant.
   test('M7: permission-mode select switches to Unattended (yolo)', async () => {
     const { page } = app;
     const trigger = page.locator('[data-testid="composer-permission-mode-select"]');
-    await closeMenus();
+    await closeMenus(app.page);
     await trigger.click();
     await page.locator('[data-testid="composer-permission-mode-select-option-yolo"]').click();
     // The session's first switch to Unattended asks (C13).
@@ -66,7 +67,7 @@ test.describe('§composer config selects @real', () => {
     await expect(trigger).toContainText(/unattended/i, { timeout: 5_000 });
     // Reset to Interactive for cleanliness — only after the menu has actually
     // unmounted, per the TODO(bug) above.
-    await closeMenus();
+    await closeMenus(app.page);
     await trigger.click();
     await page.locator('[data-testid="composer-permission-mode-select-option-default"]').click();
     await expect(trigger).toContainText(/interactive/i, { timeout: 5_000 });
@@ -75,34 +76,13 @@ test.describe('§composer config selects @real', () => {
   // Tuning writes (effort/features) now broadcast `chat.updated` (core `applyChatTuning` →
   // `ChatManager.emitChatUpdated`), so the server-authoritative composer chip reflects them.
   /**
-   * Reach a state where a picker trigger is actually clickable. Two hazards, both
-   * measured in a live browser (2026-08-06):
-   *
-   *  1. While a modal Radix menu is open, its overlay owns `<html>`'s pointer
-   *     events, so a test that left a menu (or a model row's tuning flyout) open
-   *     makes the next trigger click unhittable. Escape unwinds one layer per press.
-   *  2. Radix keeps a CLOSING menu's content mounted through its exit animation, and
-   *     a trigger click inside that window is SWALLOWED — the menu never reopens
-   *     (`aria-expanded` stays false; the click after it works). So picking an item
-   *     is not enough: wait until no `[role=menu]` is left in the DOM.
-   */
-  async function closeMenus(): Promise<void> {
-    const { page } = app;
-    const menus = page.locator('[role="menu"]');
-    for (let layer = 0; layer < 4 && (await menus.count()) > 0; layer++) {
-      await page.keyboard.press('Escape');
-    }
-    await expect(menus).toHaveCount(0, { timeout: 5_000 });
-  }
-
-  /**
    * Effort and options sit below the model list, for the selected model only.
    * Selects the first candidate the menu offers and opens the menu on its
    * tuning; returns its id, or null when this environment exposes none.
    */
   async function openModelTuning(candidates: string[]): Promise<string | null> {
     const { page } = app;
-    await closeMenus();
+    await closeMenus(app.page);
     await page.locator('[data-testid="composer-model-select"]').click();
     await expect(page.locator('[data-testid^="composer-model-select-option-"]').first()).toBeVisible({
       timeout: 10_000,
@@ -152,12 +132,12 @@ test.describe('§composer config selects @real', () => {
 
     await expect(page.locator(`[data-testid="composer-model-${id}-effort-xhigh"]`)).toBeVisible({ timeout: 5_000 });
     await expect(page.locator(`[data-testid="composer-model-${id}-effort-max"]`)).toBeVisible();
-    await closeMenus();
+    await closeMenus(app.page);
   });
 
   test('M6c: haiku shows no effort slider', async () => {
     const { page } = app;
-    await closeMenus();
+    await closeMenus(app.page);
     await page.locator('[data-testid="composer-model-select"]').click();
     let found: string | null = null;
     for (const id of HAIKU) {
@@ -174,7 +154,7 @@ test.describe('§composer config selects @real', () => {
     // No effort levels: the section says so instead of showing a slider.
     await expect(page.locator(`[data-testid="composer-model-${found}-tuning"]`)).toContainText('No effort levels');
     await expect(page.locator(`[data-testid="composer-model-${found}-effort-track"]`)).toHaveCount(0);
-    await closeMenus();
+    await closeMenus(app.page);
   });
 
   test('M6d: an opus-level model exposes all three options', async () => {
@@ -188,7 +168,7 @@ test.describe('§composer config selects @real', () => {
     await expect(page.locator(`[data-testid="composer-model-${id}-feature-fast"]`)).toBeVisible({ timeout: 5_000 });
     await expect(page.locator(`[data-testid="composer-model-${id}-feature-ultracode"]`)).toBeVisible();
     await expect(page.locator(`[data-testid="composer-model-${id}-feature-adaptiveThinking"]`)).toBeVisible();
-    await closeMenus();
+    await closeMenus(app.page);
   });
 
   test('M6e: enabling ultracode pins the effort to xhigh and freezes the levels', async () => {
@@ -212,7 +192,7 @@ test.describe('§composer config selects @real', () => {
       'true',
     );
     await expect(page.locator('[data-testid="composer-model-effort-origin"]')).toHaveText('Set by Ultracode');
-    await closeMenus();
+    await closeMenus(app.page);
   });
 });
 
@@ -265,11 +245,8 @@ test.describe('§composer attachments', () => {
     await expect(thumb).not.toBeVisible({ timeout: 3_000 });
   });
 
-  // TODO(app-tauri): in-message image thumbnail (message-image-thumb) + AI attachment flow not verified yet
-  test.skip('sending a message with attachment gets AI response', async () => {
+  test('a sent image stays in the message', async () => {
     const { page } = app;
-
-    // Re-attach
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.getByTestId('composer-add-menu').click();
     await page.getByTestId('composer-add-attachment').click();
@@ -277,10 +254,10 @@ test.describe('§composer attachments', () => {
     await fileChooser.setFiles(testImagePath);
     await page.locator('[data-testid="composer-attachment-tile"]').waitFor({ timeout: 5_000 });
 
-    // Skipped: message-image-thumb surface not ported to app-tauri yet
-    const messageThumb = page.locator('[data-testid="message-image-thumb"]').first();
-    await messageThumb.waitFor({ timeout: 10_000 });
-    await expect(messageThumb).toBeVisible();
+    await sendMessage(page, 'What is in this image?');
+    const message = page.getByTestId('chat-user-message').last();
+    await expect(message).toContainText('What is in this image?');
+    await expect(message.locator('img').first()).toBeVisible({ timeout: 10_000 });
   });
 });
 
@@ -437,9 +414,6 @@ test.describe('§composer worktree-missing degraded card', () => {
 
   test('shows the degraded-chat card with recovery actions and hides the composer', async () => {
     const { page } = app;
-    // The old chat-composer-worktree-missing banner was replaced by the
-    // thread-level DegradedChatCard (unified transcript/worktree recovery), which now lives in
-    // the sticky footer and takes the composer's slot instead of disabling it.
     const card = page.getByTestId('chat-degraded-card');
     await expect(card).toBeVisible({ timeout: 10_000 });
     await expect(card).toContainText('Worktree deleted');
@@ -447,7 +421,6 @@ test.describe('§composer worktree-missing degraded card', () => {
     await expect(page.getByTestId('chat-degraded-recreate-worktree')).toBeVisible();
     await expect(page.getByTestId('chat-degraded-project-root')).toBeVisible();
     await expect(page.getByTestId('chat-degraded-delete')).toBeVisible();
-    await expect(page.getByTestId('chat-composer-worktree-missing')).toHaveCount(0);
 
     await expect(page.getByTestId('chat-thread-footer').getByTestId('chat-degraded-card')).toHaveCount(1);
     await expect(page.getByTestId('chat-composer')).toHaveCount(0);

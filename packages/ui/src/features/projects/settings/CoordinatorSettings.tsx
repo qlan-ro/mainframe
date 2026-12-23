@@ -1,5 +1,5 @@
 import { useState, type Ref } from 'react';
-import type { BotDirectory, Project, ProjectBot } from '@qlan-ro/mainframe-types';
+import { TURN_CONTEXT_LIMITS, type BotDirectory, type Project, type ProjectBot } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { isWorkspace } from '@/lib/daemon/workspace';
@@ -20,7 +20,7 @@ import {
 import { useStartedLock } from '../placement/use-started-lock';
 import { choiceLabel, useWorkerChoices, WorkerPicker } from '../placement/WorkerSelect';
 import { workerApi, workerLabel } from '../placement/worker-client';
-import { MEMORY_LIMIT, readMemory, writeMemory } from '../PrivateMemory';
+import { readMemory, writeMemory } from '../PrivateMemory';
 import { TextDialog } from './TextDialog';
 
 interface Props {
@@ -116,7 +116,7 @@ function Memory(props: Props & { elsewhere?: string }) {
           title="Memory"
           description={memoryUse(props, elsewhere)}
           value={memory}
-          maxLength={MEMORY_LIMIT}
+          maxBytes={TURN_CONTEXT_LIMITS.projectMemory}
           testId="project-memory"
           save={(text) => {
             writeMemory(memoryKey, text);

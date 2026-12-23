@@ -1,3 +1,5 @@
+import { utf8Bytes } from '@qlan-ro/mainframe-client-core';
+import { TURN_CONTEXT_LIMITS } from '@qlan-ro/mainframe-types';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { mfToast } from '@/lib/toast';
@@ -29,7 +31,8 @@ function saveLocal(id: string, text: string) {
   const rows = readLocalKnowledge(id);
   if (rows.includes(text)) return;
   rows.push(text);
-  if (rows.length > 100 || rows.join('').length > 16000) throw new Error('Project knowledge is full.');
+  if (rows.length > 100 || utf8Bytes(rows.join('')) > TURN_CONTEXT_LIMITS.projectKnowledge)
+    throw new Error('Project knowledge is full.');
   localStorage.setItem(localKey(id), JSON.stringify(rows));
 }
 

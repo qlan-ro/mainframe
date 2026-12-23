@@ -1,14 +1,15 @@
 import { useState } from 'react';
+import { TURN_CONTEXT_LIMITS } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { shareInstructions, type ProjectAccess } from '../../cloud/project-knowledge';
-import { TEAM_INSTRUCTIONS_LIMIT } from '../../cloud/TeamInstructions';
 import { Failure } from './Failure';
+import { fitsBudget } from './TextBudget';
 
 /** Instructions from before the project was shared. No bot follows them while it is. */
 export function OwnInstructions({ access, text }: { access: ProjectAccess; text: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const fits = text.length <= TEAM_INSTRUCTIONS_LIMIT;
+  const fits = fitsBudget(text, TURN_CONTEXT_LIMITS.projectInstructions);
   async function share() {
     setBusy(true);
     setError('');

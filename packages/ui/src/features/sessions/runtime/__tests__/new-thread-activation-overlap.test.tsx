@@ -16,6 +16,7 @@ import {
   type ThreadMessage,
 } from '@assistant-ui/react';
 import { RemoteThreadListHookInstanceManager } from '@assistant-ui/core/react';
+import { DaemonPortProvider } from '../daemon-port-context';
 import { openNewThreadDraft } from '../../new-thread/open-new-thread-draft';
 import { useSessionListRouter } from '../../ws/use-session-list-router';
 
@@ -43,7 +44,9 @@ function mount(saved: object[]) {
   };
   const Root = () => (
     <AssistantRuntimeProvider runtime={useRemoteThreadListRuntime({ runtimeHook: useThreadRuntime, adapter })}>
-      <Router />
+      <DaemonPortProvider port={1}>
+        <Router />
+      </DaemonPortProvider>
     </AssistantRuntimeProvider>
   );
   return render(<Root />);

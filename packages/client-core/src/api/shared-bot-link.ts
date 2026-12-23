@@ -1,7 +1,7 @@
 import { CloudError, cloudRequester, type CloudRequest } from './cloud';
-import { parseSent, parseSession, parseSessions } from './shared-bot-snapshots';
+import { isUnchanged, parseSent, parseSession, parseSessions } from './shared-bot-snapshots';
 import { closedError, heldTickets, type SharedBotTickets } from './shared-bot-tickets';
-import type { BotDecision, BotMessage } from './shared-bot-types';
+import type { BotDecision, BotMessage, BotSession } from './shared-bot-types';
 
 export type SharedBotCall = { method: CloudRequest['method']; ticket: string; body?: unknown };
 
@@ -18,7 +18,8 @@ export function accessLost(error: unknown) {
   return error instanceof CloudError && [401, 403, 404].includes(error.status);
 }
 
-export function connectSharedBot(api: SharedBotTickets, botId: string, origin: string, sendRequest: SharedBotSend) {
+/** Authorizes each request with the held ticket, and tries once more with a new one or after a dropped connection. */
+function authorized(api: SharedBotTickets, botId: string, origin: string, sendRequest: SharedBotSend) {
   const abort = new AbortController();
   const held = heldTickets(api, botId, () => abort.signal.aborted);
   const live = () => {
@@ -32,10 +33,11 @@ export function connectSharedBot(api: SharedBotTickets, botId: string, origin: s
   }
   async function attempt(request: CloudRequest) {
     live();
-    const reply = await send(await held.current(false), request);
+    const ticket = await held.current();
+    const reply = await send(ticket, request);
     if (reply.status !== 401 && reply.status !== 403) return reply;
     live();
-    return send(await held.current(true), request);
+    return send(await held.current(ticket), request);
   }
   const request = cloudRequester(async (req) => {
     try {
@@ -45,10 +47,24 @@ export function connectSharedBot(api: SharedBotTickets, botId: string, origin: s
       return attempt(req);
     }
   });
+  function close() {
+    abort.abort();
+    held.drop();
+  }
+  return { request, close };
+}
+
+export function connectSharedBot(api: SharedBotTickets, botId: string, origin: string, sendRequest: SharedBotSend) {
+  const { request, close } = authorized(api, botId, origin, sendRequest);
   const at = (id: string) => `/shared-bot/sessions/${encodeURIComponent(id)}`;
   return {
     sessions: async () => parseSessions(await request('/shared-bot/sessions')),
-    session: async (id: string) => parseSession(await request(at(id))),
+    /** Resolves to `known` itself while the conversation still is what it was then. */
+    session: async (id: string, known?: BotSession) => {
+      const since = known?.revision ? `?revision=${encodeURIComponent(known.revision)}` : '';
+      const answer = await request(at(id) + since);
+      return known && isUnchanged(answer) ? known : parseSession(answer);
+    },
     review: async (id: string, permissionId: string) => {
       const input = await request<unknown>(at(id) + '/permission/' + encodeURIComponent(permissionId));
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('Invalid tool request.');
@@ -62,10 +78,7 @@ export function connectSharedBot(api: SharedBotTickets, botId: string, origin: s
       if (!message.question.trim()) throw new Error('Write a message first.');
       return parseSent(await request('/shared-bot/messages', 'POST', message));
     },
-    close() {
-      abort.abort();
-      held.drop();
-    },
+    close,
   };
 }
 

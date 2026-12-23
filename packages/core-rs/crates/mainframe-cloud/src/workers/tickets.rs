@@ -167,6 +167,7 @@ impl Tickets {
         if count >= MAX_PER_WORKSPACE
             || crate::limits::ticket_limit(
                 access,
+                crate::limits::WORKER_TICKETS_PER_PERSON,
                 tickets
                     .values()
                     .map(|s| (s.user_id.as_str(), s.project.as_str())),

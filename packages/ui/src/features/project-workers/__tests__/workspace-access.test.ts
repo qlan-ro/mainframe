@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { CloudWorker } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
 import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { createShelf } from '@/lib/unsent-shelf';
 import { connectWorkspace, workspaceOrigin } from '../workspace-access';
 const worker: CloudWorker = {
   id: 'a',
@@ -78,6 +79,21 @@ it('contacts only the assigned workspace and returns to the source if access end
   test.revoke();
   await vi.advanceTimersByTimeAsync(16000);
   expect(getActiveDaemon()).toEqual(local);
+});
+
+const halfWritten = createShelf<string>();
+it.each<[what: string, (test: Rig) => void, kept: boolean]>([
+  ['a visit that ran out while Cloud was away', (test) => test.fail('offline'), true],
+  ['an expired sign-in', (test) => test.stop.abort(), true],
+  ['a grant that was taken away', (test) => test.revoke(), false],
+])('after %s, keeps what was written there only if it can still be sent', async (_what, end, kept) => {
+  const test = rig();
+  await test.connect();
+  halfWritten.keep('workspace:aB01', 'chat', 'half a thought');
+  end(test);
+  await vi.advanceTimersByTimeAsync(300000);
+  expect(getActiveDaemon()).toEqual(local);
+  expect(halfWritten.take('workspace:aB01', 'chat')).toBe(kept ? 'half a thought' : undefined);
 });
 
 it('does not send a ticket to a different workspace or an untrusted address', async () => {

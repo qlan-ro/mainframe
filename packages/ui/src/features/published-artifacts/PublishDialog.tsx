@@ -60,12 +60,17 @@ function DestinationField({ publication, existing }: { publication: PublicationR
 }
 
 function ReviewBody({ publication, base }: { publication: PublicationReview; base: Props['base'] }) {
-  const { action, archived, bundle, conflict, landed, note, pending, published, setNote } = publication;
+  const { action, archived, bundle, conflict, landed, note, pending, published, setNote, unconfirmed } = publication;
   return (
     <div className="min-h-0 space-y-4 overflow-auto pr-1 text-sm">
       <InspectBundle bundle={bundle} />
       {pending && !landed && !action.busy && !published && (
         <p role="status">Publication is unconfirmed. Retry sends the same reviewed bundle and destination.</p>
+      )}
+      {unconfirmed && (
+        <p role="status">
+          An earlier publish of this draft may have gone through. Mainframe checks that before it publishes again.
+        </p>
       )}
       <DestinationField publication={publication} existing={Boolean(base)} />
       {archived && <p role="status">Unarchive this artifact before publishing.</p>}
@@ -90,8 +95,8 @@ function ReviewBody({ publication, base }: { publication: PublicationReview; bas
   );
 }
 
-function PublishReview({ attemptKey, ...props }: Props & { attemptKey: string }) {
-  const publication = usePublication(props, attemptKey);
+function PublishReview(props: Props) {
+  const publication = usePublication(props);
   const { action, archived, conflict, destination, landed, pending, publish, published } = publication;
   const { base, onClose } = props;
   const button = published
@@ -139,11 +144,6 @@ function PublishReview({ attemptKey, ...props }: Props & { attemptKey: string })
 }
 
 export function PublishDialog(props: Props) {
-  const attemptKey = JSON.stringify([
-    props.draft.id,
-    props.draft.revision,
-    props.base?.artifactId,
-    props.base?.version,
-  ]);
-  return <PublishReview key={attemptKey} attemptKey={attemptKey} {...props} />;
+  const reviewKey = JSON.stringify([props.draft.id, props.draft.revision, props.base?.artifactId, props.base?.version]);
+  return <PublishReview key={reviewKey} {...props} />;
 }

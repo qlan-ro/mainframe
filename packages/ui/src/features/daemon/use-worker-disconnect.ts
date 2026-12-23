@@ -5,11 +5,6 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { UseDaemonRegistryResult } from './use-daemon-registry';
 import { isPersonalSsh } from './personal-worker';
 
-const dropped = new Set<string>();
-export function takeDropped(id: string) {
-  return dropped.delete(id);
-}
-
 export function useWorkerDisconnect({ activeId, switchTo }: UseDaemonRegistryResult) {
   useEffect(() => {
     const api = getHost().personalWorkers;
@@ -18,7 +13,6 @@ export function useWorkerDisconnect({ activeId, switchTo }: UseDaemonRegistryRes
     const lost = (id: string) => {
       const worker = getActiveDaemon();
       if (!active || worker.id !== activeId || worker.id !== 'ssh:' + id) return;
-      dropped.add(worker.id);
       void switchTo('local');
       mfToast.error('Lost the connection to ' + worker.label, {
         description: 'Reconnect in Settings → Account and workers. Running jobs can continue on the server.',

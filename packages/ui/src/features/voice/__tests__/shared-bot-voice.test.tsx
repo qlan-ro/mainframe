@@ -191,6 +191,20 @@ it('gives the words back when the bot is busy, and leaves voice on', async () =>
   expect(voiceEngine.getSnapshot().phase).not.toBe('off');
 });
 
+it('leaves the focus in the message box when typing starts before the panel takes it', async () => {
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((run) => frames.set(frames.size + 1, run).size);
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => void frames.delete(id));
+  render(<Chat in={scope()} />);
+  await userEvent.click(await button());
+  await screen.findByTestId('voice-panel');
+  await userEvent.type(box(), 'And');
+  act(() => frames.forEach((run) => run(0)));
+  vi.mocked(window.requestAnimationFrame).mockRestore();
+  vi.mocked(window.cancelAnimationFrame).mockRestore();
+  expect(box()).toHaveFocus();
+});
+
 it('sends typed words the ordinary way while voice waits for an approval', async () => {
   permission = { id: 'p1', toolName: 'Bash' };
   render(<Chat in={scope()} />);

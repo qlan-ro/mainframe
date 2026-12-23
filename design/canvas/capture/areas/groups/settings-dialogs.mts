@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
+import { openChats } from '../../../../../packages/e2e/helpers/tauri/navigation.js';
+import { openViewMenu } from '../../../../../packages/e2e/helpers/tauri/projects.js';
 import { workspace } from '../../../../../packages/e2e/helpers/tauri/page-objects.js';
 import { fetchRoute } from '../../../../../packages/e2e/fixtures/daemon.js';
 import path from 'node:path';
 import { WORK_DIR } from '../../isolation.mts';
 import {
   escape,
-  openTab,
+  openSession,
   openWorkspaceFiles,
   parkPointer,
   seedWorkbench,
@@ -18,9 +20,20 @@ import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts'
 type Page = CaptureContext['page'];
 const click = (p: Page, id: string) => p.getByTestId(id).click();
 const sessionMenu = async (p: Page, action: string) => {
-  await click(p, 'sessions-more-button');
+  await openViewMenu(p);
   await click(p, 'sessions-more-' + action);
 };
+
+/** The folder picker opens over New project, and each closes with an Escape of its own. */
+async function pickFolder(p: Page) {
+  await click(p, 'project-add');
+  await click(p, 'project-folder-add');
+}
+async function closePicker(p: Page) {
+  await p.keyboard.press('Escape');
+  await p.getByTestId('directory-picker').waitFor({ state: 'detached' });
+  await escape(p);
+}
 
 function dialog(
   id: string,
@@ -43,7 +56,7 @@ function dialog(
 async function seed({ page, vars }: CaptureContext) {
   const { atlas, ledger, chats } = await seedWorkbench(page, WORKSPACE_FILES);
   Object.assign(vars, { atlas, ledger });
-  await openTab(page, chats.at(-1)!);
+  await openSession(page, chats.at(-1)!);
 }
 
 function branch(action: string) {
@@ -57,8 +70,8 @@ function branch(action: string) {
 
 const dialogs: CaptureState[] = [
   dialog('dlg-project-remove', 'Remove a project', 'sessions-remove-project-dialog', async (p, { vars }) => {
-    await p.getByTestId('sessions-scope-avatar-' + vars.ledger).click({ button: 'right' });
-    await click(p, 'sidebar-project-remove-' + vars.ledger);
+    await p.getByTestId('project-home-' + vars.ledger).click({ button: 'right' });
+    await click(p, 'project-remove-' + vars.ledger);
   }),
   dialog('dlg-destructive-confirm', 'Confirm branch deletion', 'git-confirm-dialog', branch('delete')),
   dialog('dlg-rename-branch', 'Rename a branch', 'git-rename-view', branch('rename')),
@@ -85,10 +98,10 @@ const dialogs: CaptureState[] = [
     await stub(p, /\/api\/filesystem\/browse\?/, {
       entries: [{ name: 'Code', path: '/studio/Code', type: 'directory' }],
     });
-    await click(p, 'sessions-scope-add');
+    await pickFolder(p);
   }),
   dialog('dlg-file-picker', 'Find a file', 'file-picker-input', async (p) => {
-    await escape(p);
+    await closePicker(p);
     await click(p, 'surface-rail-workspace');
     await p.getByTestId('workspace-empty-state').waitFor();
     await workspace(p).openFilePicker();
@@ -97,19 +110,21 @@ const dialogs: CaptureState[] = [
 
 const more: CaptureState[] = [
   dialog('dlg-shortcuts', 'Keyboard shortcuts', 'shortcuts-cheat-sheet', async (p) => p.keyboard.press('Meta+Slash')),
-  dialog('dlg-daemon-switcher', 'Switch workers', 'daemon-picker', async (p) => {
+  dialog('dlg-daemon-switcher', 'Account and workers', 'settings-pane-account', async (p) => {
     await escape(p);
-    await click(p, 'shell-rail-daemon');
+    await click(p, 'sidebar-account');
   }),
-  dialog('dlg-add-remote', 'Add a remote worker', 'daemon-add-url', (p) => click(p, 'daemon-picker-add')),
+  dialog('dlg-add-remote', 'Add a remote worker', 'daemon-add-url', (p) => click(p, 'worker-add')),
   dialog('dlg-import-empty', 'No sessions to import', 'sessions-import-back', async (p, { vars }) => {
     await escape(p);
+    await openChats(p);
     await sessionMenu(p, 'import');
     await click(p, 'sessions-import-project-' + vars.atlas);
   }),
   ...['empty', 'loading', 'error'].map((state) =>
     dialog('dlg-directory-' + state, 'Directory picker · ' + state, 'directory-picker-' + state, async (p) => {
-      await escape(p);
+      if (state !== 'empty') await closePicker(p);
+      else await escape(p);
       await p.route(
         /\/api\/filesystem\/browse\?/,
         async (route) => {
@@ -120,11 +135,11 @@ const more: CaptureState[] = [
         },
         { times: 1 },
       );
-      await click(p, 'sessions-scope-add');
+      await pickFolder(p);
     }),
   ),
   dialog('dlg-find-idle', 'Find in a file', 'find-in-path', async (p) => {
-    await escape(p);
+    await closePicker(p);
     await openWorkspaceFiles(p, ['quota.rs']);
     await click(p, 'workspace-files-open');
     await p.getByTestId('file-tree-row-quota.rs').click({ button: 'right' });

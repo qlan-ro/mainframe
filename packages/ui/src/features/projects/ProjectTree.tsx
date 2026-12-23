@@ -95,6 +95,8 @@ export function ProjectTree({ projects, groups, sort, filtered, colorOf, showBot
   if (!parent) return null;
   return (
     <GroupedVirtuoso
+      // Shrunk to the panel by its flex column, it would let a parked name go after one screen.
+      className="shrink-0"
       customScrollParent={parent}
       components={COMPONENTS}
       groupCounts={lines.map((l) => l.length)}

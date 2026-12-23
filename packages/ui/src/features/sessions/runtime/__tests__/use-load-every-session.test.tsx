@@ -32,3 +32,17 @@ it('leaves a list that came whole alone', () => {
   act(() => useSessionListLoadState.setState({ loaded: true, more: false }));
   expect(threads.reload).not.toHaveBeenCalled();
 });
+
+it('leaves a failed request to the retry or the reconnect', () => {
+  renderHook(() => useLoadEverySession());
+  act(() => useSessionListLoadState.setState({ loaded: true, more: true }));
+  expect(threads.reload).toHaveBeenCalledTimes(1);
+
+  act(() => useSessionListLoadState.getState().markPending());
+  act(() => useSessionListLoadState.getState().setFailed(true));
+  expect(threads.reload).toHaveBeenCalledTimes(1);
+
+  act(() => useSessionListLoadState.getState().markPending());
+  act(() => useSessionListLoadState.setState({ pending: false, failed: false, more: false }));
+  expect(threads.reload).toHaveBeenCalledTimes(1);
+});

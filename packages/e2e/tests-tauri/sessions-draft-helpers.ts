@@ -4,27 +4,6 @@ import { createTauriProject, createTauriChat } from '../helpers/tauri/setup.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { TOAST } from '../helpers/tauri/testids.js';
-import { closeMenus } from '../helpers/tauri/menus.js';
-import { openProjectFilter } from '../helpers/tauri/projects.js';
-
-function scopeAvatar(page: Page, projectId: string): Locator {
-  return page.getByTestId(`sessions-scope-avatar-${projectId}`);
-}
-
-/** Scope the Chats sidebar to one project through the Projects filter popover. */
-export async function scopeToProject(page: Page, projectId: string): Promise<void> {
-  await openProjectFilter(page);
-  await scopeAvatar(page, projectId).click();
-  await expect(scopeAvatar(page, projectId)).toHaveAttribute('aria-pressed', 'true', { timeout: 5_000 });
-  await closeMenus(page);
-}
-
-/** Reopen the filter to read whether a project is still in scope. */
-export async function expectProjectScoped(page: Page, projectId: string): Promise<void> {
-  await openProjectFilter(page);
-  await expect(scopeAvatar(page, projectId)).toHaveAttribute('aria-pressed', 'true');
-  await closeMenus(page);
-}
 
 /**
  * Pick a project on the draft's welcome screen and wait for the dropdown to be
@@ -44,10 +23,25 @@ export async function pickProjectFromWelcome(page: Page, projectId: string): Pro
   await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0, { timeout: 10_000 });
 }
 
-export async function openProjectlessDraft(page: Page): Promise<void> {
-  await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
+/** New session, which asks for a project before there is anything to write in. */
+export async function openUnpickedDraft(page: Page): Promise<void> {
+  await sessionsSidebar(page).newButton().click();
+  await expectUnpicked(page);
+}
+
+export async function expectUnpicked(page: Page): Promise<void> {
   await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('welcome-project')).toContainText('No project', { timeout: 10_000 });
+  await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
+  await expect(page.getByTestId('chat-composer-input')).toHaveCount(0);
+}
+
+/** A new session that was told it has no project. */
+export async function openProjectlessDraft(page: Page): Promise<void> {
+  await openUnpickedDraft(page);
+  await page.getByTestId('welcome-project').click();
+  await page.getByTestId('welcome-project-picker-no-project').click();
+  await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0);
+  await expect(page.getByTestId('welcome-project')).toContainText('No project');
 }
 
 /**

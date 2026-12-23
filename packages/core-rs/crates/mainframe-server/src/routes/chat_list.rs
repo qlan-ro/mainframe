@@ -32,6 +32,7 @@ pub(crate) struct ListQuery {
     recent: Option<u32>,
     descendants: Option<String>,
     keep: Option<String>,
+    ids: Option<String>,
     pub(crate) project: Option<String>,
     pub(crate) tags: Option<String>,
     pub(crate) synthetic: Option<String>,
@@ -50,6 +51,10 @@ pub(crate) async fn list(State(ctx): State<Arc<AppCtx>>, Query(q): Query<ListQue
             Ok(rows) => ok(ctx.chat.chat_manager.enrich_all(rows)),
             Err(error) => ApiError::internal("list descendants", error).into_response(),
         };
+    }
+    if let Some(ids) = q.ids {
+        let temporary = q.include_temporary.unwrap_or(false);
+        return list_named(&ctx, split_csv(&ids), temporary).await;
     }
     if let Some(limit) = q.recent {
         return list_recent(&ctx, q, limit).await;
@@ -75,6 +80,18 @@ pub(crate) async fn list(State(ctx): State<Arc<AppCtx>>, Query(q): Query<ListQue
         true,
         include_temporary,
     ))
+}
+
+async fn list_named(ctx: &AppCtx, ids: Vec<String>, temporary: bool) -> Response {
+    match ctx
+        .core
+        .db
+        .call(move |db| db.chats.named(&ids, temporary))
+        .await
+    {
+        Ok(rows) => ok(ctx.chat.chat_manager.enrich_all(rows)),
+        Err(error) => ApiError::internal("list named sessions", error).into_response(),
+    }
 }
 
 async fn list_recent(ctx: &AppCtx, q: ListQuery, limit: u32) -> Response {

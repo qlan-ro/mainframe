@@ -4,6 +4,7 @@ import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useSharedWork, projectAccess } from '../cloud/workspace';
 import { useDaemonSwitch } from '../daemon/active-daemon-context';
+import type { SwitchOptions } from '../daemon/switch-options';
 import { enterWorkspace } from './workspace-project';
 import { connectWorkspace, isWorkspace, liveWorkspace } from './workspace-access';
 import { useDraftConfig } from '../sessions/runtime/draft-config';
@@ -52,7 +53,7 @@ export function useWorkspaces(threadId: string) {
     label: worker.name,
     worker,
   }));
-  async function open(id: string) {
+  async function open(id: string, how?: SwitchOptions) {
     const access = localId && projectAccess(localId);
     const chosen = options.find((option) => option.id === id);
     if (
@@ -68,7 +69,7 @@ export function useWorkspaces(threadId: string) {
     const check = async (target: DaemonTarget) => {
       if (isWorkspace(target.id) && projectAccess(localId)?.project.membershipId !== listing.member)
         throw new Error('Project access changed.');
-      if (isWorkspace(target.id)) await enterWorkspace(access, target, localId, change);
+      if (isWorkspace(target.id)) await enterWorkspace(access, target, localId, (t) => change(t, how));
       else await change(target);
     };
     await connectWorkspace(chosen.worker, listing.account, check);

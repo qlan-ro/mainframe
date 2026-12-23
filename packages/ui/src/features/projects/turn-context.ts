@@ -1,5 +1,5 @@
 import { isSharedConversation } from './bot-listings';
-import { NotSentError } from '@qlan-ro/mainframe-client-core';
+import { fitTurnContext, NotSentError, turnContextBytes, utf8Bytes } from '@qlan-ro/mainframe-client-core';
 import { createCloudKnowledgeApi } from '@qlan-ro/mainframe-client-core/api/cloud-knowledge';
 import { TURN_CONTEXT_MAX_BYTES, type Chat, type ProjectContext, type TurnContext } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -8,6 +8,7 @@ import { notesOwner, useCloudAccount } from '../cloud/account';
 import { readGlobalMemory } from '../my-work/my-work-storage';
 import type { Origin } from './placement/placement-store';
 import { memoryKey } from './PrivateMemory';
+import { tellShortened } from './context-shortened';
 import { readLocalKnowledge } from './knowledge-command';
 import { sharedAs } from './shared-copy';
 
@@ -24,16 +25,19 @@ function personal(accountId: string | null, project?: string) {
   return { ...(globalMemory && { globalMemory }), ...(projectMemory && { projectMemory }) };
 }
 
-const size = (text = '') => new TextEncoder().encode(text).length;
-
 /** This person's own notes after everyone's, as many as fit. */
 function withOwnNotes(context: TurnContext, notes: readonly string[]): TurnContext {
-  const { projectKnowledge = [], projectInstructions, projectMemory } = context;
-  let room =
-    TURN_CONTEXT_MAX_BYTES -
-    [projectInstructions, projectMemory, ...projectKnowledge].reduce((sum, t) => sum + size(t), 0);
-  const kept = notes.filter((note) => (room -= size(note)) >= 0);
+  const { projectKnowledge = [] } = context;
+  let room = TURN_CONTEXT_MAX_BYTES - turnContextBytes(context);
+  const kept = notes.filter((note) => (room -= utf8Bytes(note)) >= 0);
   return kept.length ? { ...context, projectKnowledge: [...projectKnowledge, ...kept] } : context;
+}
+
+/** The context within the prompt's limit. Says once per place what is sent only in part. */
+function fitted(known: TurnContext, place: (string | null)[]): TurnContext {
+  const { context, shortened } = fitTurnContext(known);
+  tellShortened(JSON.stringify([notesOwner(), ...place]), shortened);
+  return context;
 }
 
 async function currentRules(places: Origin[]): Promise<ProjectContext> {
@@ -60,7 +64,8 @@ export async function questionContext(asking: Origin, bot?: Origin): Promise<Pro
   const workerId = getActiveDaemon().id;
   const current = await currentRules(bot ? [asking, bot] : [asking]);
   if (workerId !== getActiveDaemon().id) throw new NotSentError('The worker changed. Nothing was sent.');
-  return withOwnNotes(current, readLocalKnowledge(asking.projectId));
+  const known = fitted(current, [asking.projectId, 'question']);
+  return withOwnNotes(known, readLocalKnowledge(asking.projectId));
 }
 
 export async function getTurnContext(chatId: string, chat?: Target | null): Promise<TurnContext | undefined> {
@@ -73,6 +78,6 @@ export async function getTurnContext(chatId: string, chat?: Target | null): Prom
   if (workerId !== getActiveDaemon().id || account !== useCloudAccount.getState().account)
     throw new NotSentError('The account or worker changed. Reopen the session before sending.');
   const known = isWorkspace(workerId) ? rules : { ...rules, ...personal(notesOwner(), project) };
-  const context = withOwnNotes(known, project ? readLocalKnowledge(project) : []);
+  const context = withOwnNotes(fitted(known, [project ?? null]), project ? readLocalKnowledge(project) : []);
   return Object.keys(context).length ? context : undefined;
 }

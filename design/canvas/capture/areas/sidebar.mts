@@ -1,5 +1,7 @@
 import { CAPTURE_TIME } from '../determinism.mts';
 import { assertOwnDaemon, fetchRoute } from '../../../../packages/e2e/fixtures/daemon.js';
+import { openView, type SidebarView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
+import { openViewMenu, showOnlyProject, unfoldProject } from '../../../../packages/e2e/helpers/tauri/projects.js';
 import { waitConnected } from '../../../../packages/e2e/helpers/tauri/wait.js';
 import type { Page, WebSocketRoute } from '../../../../packages/e2e/node_modules/@playwright/test/index.mjs';
 import { escape, parkPointer, reload, seedChat, seedProject, seedWorkbench, stubUsage } from '../seed.mts';
@@ -10,11 +12,12 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
 type Over = Record<string, unknown>;
+type Vars = CaptureContext['vars'];
 
 /** Title, project, age, and what the mock daemon has no source for (statuses, PRs, lineage, ages). */
 const LIST: [title: string, project: 'atlas' | 'ledger', ago: number, over: Over][] = [
   ['Reconcile the November export', 'ledger', 9 * DAY, { tags: ['urgent'] }],
-  ['Order the scope strip by most recent use', 'atlas', 6 * DAY, {}],
+  ['Order the projects by most recent use', 'atlas', 6 * DAY, {}],
   ['Document the webhook retries', 'ledger', 3 * DAY, {}],
   [
     'Add idempotency keys to transfers',
@@ -93,6 +96,8 @@ function deliver(page: Page, event: Over): void {
   for (const ws of sockets.get(page) ?? []) ws.send(JSON.stringify(event));
 }
 
+/** The app's own id for sessions without a project (client-core's `MY_WORK`). */
+const NO_PROJECT = 'mainframe-no-project';
 const row = (page: Page, title: string) => page.getByTestId('sessions-row').filter({ hasText: title });
 
 const UNREAD = 'Show refunds in the statement';
@@ -106,21 +111,22 @@ async function before(page: Page): Promise<void> {
 async function list({ page, vars }: CaptureContext): Promise<void> {
   const ids = { atlas: await seedProject('atlas-web'), ledger: await seedProject('ledger-api') };
   await seedProject('mobile-app');
-  vars['atlas'] = ids.atlas;
+  Object.assign(vars, ids);
   await reload(page);
   for (const [title, project] of LIST) vars[title] = await seedChat(page, ids[project], title);
   await page.reload();
   await waitConnected(page);
+  await unfoldProject(page, NO_PROJECT);
   await row(page, 'Where is greeting defined?').click();
   deliver(page, { type: 'chat.notification', chatId: vars[UNREAD], title: 'Done', body: 'Done', level: 'success' });
   await row(page, UNREAD).locator('[data-unread]').waitFor();
   await parkPointer(page);
 }
 
-/** The whole sidebar panel, without the rail. */
-const PANEL: Crop = [57, 49, 259, 851];
-/** The panel and the space a menu or a hover card takes beside it. */
-const BESIDE: Crop = [57, 49, 663, 560];
+/** The sidebar under its title row. */
+const PANEL: Crop = [0, 48, 316, 852];
+/** The sidebar and the space a menu or a hover card takes beside it. */
+const BESIDE: Crop = [0, 48, 720, 660];
 
 function rowState(id: string, caption: string, title: string, act?: (page: Page) => Promise<void>): CaptureState {
   return {
@@ -128,7 +134,7 @@ function rowState(id: string, caption: string, title: string, act?: (page: Page)
     caption,
     crop: async (page) => {
       const box = (await row(page, title).boundingBox())!;
-      return [57, Math.floor(box.y), 259, 28];
+      return [0, Math.floor(box.y), 316, Math.ceil(box.height)];
     },
     setup: async ({ page }) => {
       await escape(page);
@@ -145,13 +151,35 @@ async function card(page: Page, title: string): Promise<void> {
   await page.getByTestId('sessions-meta-card-title').filter({ hasText: title }).waitFor();
 }
 
-/** The first group's header, with the row under it. */
+const head = (page: Page, vars: Vars) =>
+  page.locator('[data-project-head]').filter({ has: page.getByTestId(`project-home-${vars['atlas']}`) });
+
+/** The first project's name, with the row under it. */
 async function headerCrop(page: Page): Promise<Crop> {
-  const box = (await page.getByTestId('sessions-section-jump').boundingBox())!;
-  return [57, Math.floor(box.y) - 12, 259, 76];
+  const box = (await page.locator('[data-project-head]').first().boundingBox())!;
+  return [0, Math.floor(box.y), 316, 68];
 }
 
-function view(id: string, caption: string): CaptureState {
+async function choose(page: Page, select: 'sessions-status-filter' | 'sessions-sort', id: string): Promise<void> {
+  await page.getByTestId(select).click();
+  await page.getByTestId(`${select}-${id}`).click();
+  await page.getByTestId(`${select}-${id}`).waitFor({ state: 'detached' });
+}
+
+function shows(id: 'running' | 'needs-you', caption: string): CaptureState {
+  return {
+    id,
+    caption,
+    crop: PANEL,
+    setup: async ({ page }) => {
+      await openViewMenu(page);
+      await choose(page, 'sessions-status-filter', id);
+      await escape(page);
+    },
+  };
+}
+
+function view(id: SidebarView, caption: string): CaptureState {
   return {
     id: `view-${id}`,
     caption,
@@ -159,7 +187,7 @@ function view(id: string, caption: string): CaptureState {
     wait: 800,
     setup: async ({ page }) => {
       await escape(page);
-      await page.getByTestId(`shell-rail-${id}`).click();
+      await openView(page, id);
       await parkPointer(page);
     },
   };
@@ -170,13 +198,13 @@ const area: CaptureArea = {
     {
       file: 'Shell-SidebarViews',
       title: 'Shell — sidebar views',
-      subtitle: 'What the rail puts in the sidebar.',
+      subtitle: 'What the sidebar shows, view by view.',
       width: 2400,
     },
     {
       file: 'Shell-SidebarRows',
-      title: 'Shell — session rows and group headers',
-      subtitle: 'Project letter, title, one trailing value (L1, L3). Rows 28 px, headers 24 px with 14 px above (L4).',
+      title: 'Shell — session rows and project names',
+      subtitle: 'Sessions sit under their project: a title and one trailing value (L1, L3).',
       width: 1600,
     },
     {
@@ -188,7 +216,7 @@ const area: CaptureArea = {
     {
       file: 'Shell-SidebarMenus',
       title: 'Shell — sidebar menus and hover cards',
-      subtitle: 'Group actions appear on hover or keyboard focus. What a row leaves out is in its hover card (L2).',
+      subtitle: 'One View menu says what the sidebar lists. What a row leaves out is in its hover card (L2).',
       width: 2400,
     },
     {
@@ -224,7 +252,7 @@ const area: CaptureArea = {
           'Audit the transfer limits',
         ),
         rowState('row-unread', '**Unread response.** The title turns semibold.', UNREAD),
-        rowState('row-no-project', '**No project.** “–” leads.', 'What does CORS preflight cache?'),
+        rowState('row-no-project', '**No project.** Listed under its own heading.', 'What does CORS preflight cache?'),
         rowState('row-fork', '**Fork.** Indented under its parent.', FORK[0]),
         rowState('row-focus', '**Keyboard focus.**', 'Fix the flaky checkout test', async (page) => {
           await row(page, 'Fix the flaky checkout test').locator('button').first().focus();
@@ -233,15 +261,15 @@ const area: CaptureArea = {
         }),
         {
           id: 'header-rest',
-          caption: '**Group header at rest.** The label alone.',
+          caption: '**Project name at rest.** Its mark, its name and the fold.',
           crop: headerCrop,
           setup: async ({ page }) => escape(page),
         },
         {
           id: 'header-hover',
-          caption: '**Hovered.** Filter, Sort and More appear.',
+          caption: '**Hovered.** Bots, New session and Pin appear.',
           crop: headerCrop,
-          setup: async ({ page }) => page.getByTestId('sessions-section-jump').hover(),
+          setup: async ({ page }) => page.locator('[data-project-head]').first().hover(),
         },
         {
           id: 'header-focus',
@@ -249,17 +277,21 @@ const area: CaptureArea = {
           crop: headerCrop,
           setup: async ({ page }) => {
             await parkPointer(page);
-            await page.getByTestId('sessions-section-jump').focus();
+            await page.locator('[data-testid^="project-home-"]').first().focus();
             await page.keyboard.press('Tab');
           },
         },
         {
           id: 'header-filtered',
-          caption: '**Filtered.** Filter stays, in blue.',
-          crop: headerCrop,
+          caption: '**Filtered.** View turns blue, and projects no longer fold.',
+          crop: async (page) => {
+            const box = (await page.getByTestId('sidebar-view').boundingBox())!;
+            return [0, Math.floor(box.y) - 4, 316, 104];
+          },
           setup: async ({ page }) => {
-            await page.getByTestId('sessions-filter-button').click();
-            await page.getByTestId('sessions-status-filter-needs-you').click();
+            await escape(page);
+            await openViewMenu(page);
+            await choose(page, 'sessions-status-filter', 'needs-you');
             await escape(page);
           },
         },
@@ -269,10 +301,12 @@ const area: CaptureArea = {
           crop: 'sessions-draft-row',
           pad: 8,
           setup: async ({ page }) => {
-            await page.getByTestId('sessions-filter-button').click();
+            await openViewMenu(page);
             await page.getByTestId('sessions-tag-filter-clear').click();
             await escape(page);
-            await page.getByTestId('sidebar-action-new-thread').click();
+            await page.locator('[data-project-head]').first().hover();
+            await page.locator('[data-testid^="project-session-"]').first().click();
+            await page.getByTestId('chat-composer-input').fill('Move the export to the queue');
             await page.getByTestId('sessions-draft-row').waitFor();
             await parkPointer(page);
           },
@@ -284,36 +318,35 @@ const area: CaptureArea = {
       before,
       seed: list,
       states: [
-        { id: 'list', caption: '**The list.** Pinned, Today, Yesterday, Earlier, then No project.', crop: PANEL },
+        {
+          id: 'list',
+          caption: '**The list.** Each project’s sessions, pinned first, then those without a project.',
+          crop: PANEL,
+        },
         { id: 'list-dark', caption: '**Dark.**', crop: PANEL, theme: 'dark' },
-        {
-          id: 'running',
-          caption: '**Show: Running.**',
-          crop: PANEL,
-          setup: async ({ page }) => {
-            await page.getByTestId('sessions-filter-button').click();
-            await page.getByTestId('sessions-status-filter-running').click();
-            await escape(page);
-          },
-        },
-        {
-          id: 'needs-you',
-          caption: '**Show: Needs you.**',
-          crop: PANEL,
-          setup: async ({ page }) => {
-            await page.getByTestId('sessions-filter-button').click();
-            await page.getByTestId('sessions-status-filter-needs-you').click();
-            await escape(page);
-          },
-        },
+        shows('running', '**Show: Running.**'),
+        shows('needs-you', '**Show: Needs you.**'),
         {
           id: 'no-match',
           caption: '**Nothing matches** the filters.',
           crop: PANEL,
           setup: async ({ page }) => {
-            await page.getByTestId('sessions-filter-button').click();
+            await openViewMenu(page);
             await page.getByTestId('sessions-tag-filter-urgent').click();
             await escape(page);
+          },
+        },
+        {
+          id: 'folded',
+          caption: '**Folded.** A project still lists its pinned session and the ones that want you.',
+          crop: PANEL,
+          setup: async ({ page, vars }) => {
+            await openViewMenu(page);
+            await page.getByTestId('sessions-tag-filter-clear').click();
+            await escape(page);
+            for (const id of [vars['atlas'], vars['ledger']])
+              await page.getByTestId(`project-fold-${id}`).press('Enter');
+            await parkPointer(page);
           },
         },
       ],
@@ -326,8 +359,8 @@ const area: CaptureArea = {
       states: [
         {
           id: 'scrolled',
-          caption: '**Scrolled.** The current group stacks under the first header, which keeps the actions.',
-          crop: [57, 49, 259, 511],
+          caption: '**Scrolled.** The project’s name stays parked over its sessions.',
+          crop: [0, 48, 316, 512],
           setup: async ({ page }) => page.getByTestId('sidebar-scroll').evaluate((el) => el.scrollTo({ top: 150 })),
           wait: 900,
         },
@@ -340,33 +373,33 @@ const area: CaptureArea = {
       states: [
         {
           id: 'filter-open',
-          caption: '**Filter.** One status, plus tags that add up. The menu stays open between picks.',
+          caption: '**View.** Which projects and sessions the sidebar lists, their order, and archived ones.',
           crop: BESIDE,
-          setup: async ({ page }) => page.getByTestId('sessions-filter-button').click(),
+          setup: async ({ page }) => openViewMenu(page),
         },
         {
           id: 'filter-active',
-          caption: '**Filter in use.** The button turns blue and names what it filters; “Clear filters” drops it all.',
+          caption: '**Filter in use.** The button turns blue; “Clear filters” drops it all.',
           crop: BESIDE,
-          setup: async ({ page }) => page.getByTestId('sessions-status-filter-needs-you').click(),
+          setup: async ({ page }) => choose(page, 'sessions-status-filter', 'needs-you'),
         },
         {
           id: 'sort-open',
-          caption: '**Sort.** “Status” puts what needs you first.',
+          caption: '**Sort by.** “Status” puts what needs you first.',
           crop: BESIDE,
           setup: async ({ page }) => {
             await page.getByTestId('sessions-tag-filter-clear').click();
-            await escape(page);
-            await page.getByTestId('sessions-sort-button').click();
+            await page.getByTestId('sessions-sort').click();
           },
         },
         {
-          id: 'more-open',
-          caption: '**More.**',
+          id: 'project-menu',
+          caption: '**Project menu.** Right-click a project’s name.',
           crop: BESIDE,
-          setup: async ({ page }) => {
+          setup: async ({ page, vars }) => {
+            await page.keyboard.press('Escape');
             await escape(page);
-            await page.getByTestId('sessions-more-button').click();
+            await head(page, vars).click({ button: 'right' });
           },
         },
         {
@@ -387,30 +420,20 @@ const area: CaptureArea = {
         {
           id: 'card-missing',
           caption: '**Worktree missing.** The warning is on the card; the row keeps its time.',
-          crop: [57, 49, 663, 700],
+          crop: [0, 48, 720, 700],
           setup: async ({ page }) => card(page, 'Add idempotency keys to transfers'),
         },
         {
           id: 'card-fork',
           caption: '**Fork.** The parent’s name opens it.',
-          crop: [57, 49, 663, 700],
+          crop: [0, 48, 720, 700],
           setup: async ({ page }) => card(page, FORK[0]),
         },
         {
           id: 'card-temporary',
           caption: '**Temporary, no project.**',
-          crop: [57, 200, 663, 700],
+          crop: [0, 200, 720, 700],
           setup: async ({ page }) => card(page, 'What does CORS preflight cache?'),
-        },
-        {
-          id: 'scope-hover',
-          caption: '**Project scope, hovered.** The avatars unstack.',
-          crop: [0, 49, 457, 200],
-          wait: 900,
-          setup: async ({ page, vars }) => {
-            await escape(page);
-            await page.getByTestId(`sessions-scope-avatar-${vars['atlas']}`).hover();
-          },
         },
         ...archiveStates(row),
       ],
@@ -420,14 +443,14 @@ const area: CaptureArea = {
       before,
       seed: list,
       states: [
-        { id: 'sessions', caption: '**Chats.**', crop: PANEL },
+        { id: 'sessions', caption: '**Projects.**', crop: PANEL },
         {
           id: 'scoped',
-          caption: '**Scoped to one project.** The letter still leads.',
+          caption: '**One project shown.** The count beside Projects says so.',
           crop: PANEL,
           wait: 1_200,
           setup: async ({ page, vars }) => {
-            await page.getByTestId(`sessions-scope-avatar-${vars['atlas']}`).click();
+            await showOnlyProject(page, vars['atlas']!);
             await parkPointer(page);
           },
         },

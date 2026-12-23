@@ -5,14 +5,13 @@
  * git repo the test process itself mutates with plain `git` calls (array-arg
  * execFileSync, no shell interpolation).
  *
- * The tree lives INSIDE the workspace surface since the session-tabs rework
- * (docs/plans/2026-08-08-session-tabs-and-workspace-files.md), as a persistent
+ * The tree lives inside the workspace surface as a persistent
  * DOCKED sidebar on the surface's right edge (reversed from the earlier
  * floating/light-dismissed glass panel, 2026-08-15 — see packages/ui/AGENTS.md).
  * It resizes/pushes the content pane rather than overlaying it, closes only
  * via its own toggle (never Escape or an outside click — a docked sidebar has
  * no "outside" to light-dismiss into), and stays MOUNTED while collapsed, so
- * tree expansion survives a close. The app-level InspectorPane is deleted.
+ * tree expansion survives a close.
  * Change-scope coverage lives in review-panel.spec.ts's "§review-panel —
  * change scopes", not here.
  *
@@ -180,9 +179,6 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await expect(page.getByTestId('file-tree')).toBeVisible({ timeout: 10_000 });
     // The tree's own project-name row is the header — close sits next to refresh.
     await expect(page.getByTestId('workspace-files-collapse')).toBeVisible();
-    await expect(page.getByTestId('inspector-tab-files')).toHaveCount(0);
-    await expect(page.getByTestId('inspector-tab-changes')).toHaveCount(0);
-    await expect(page.getByTestId('changes-panel')).toHaveCount(0);
   });
 
   // ── File tree ──────────────────────────────────────────────────────────────

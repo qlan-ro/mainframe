@@ -9,6 +9,7 @@ mod issues;
 mod knowledge;
 mod membership;
 mod notices;
+mod revisions;
 mod service;
 mod settings;
 mod shares;

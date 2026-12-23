@@ -1,14 +1,14 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e references
-(629). Unused: 1094._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (1908) minus e2e references
+(669). Unused: 1239._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
 > buttons via getByRole), so this lists selector gaps, not necessarily untested behavior. `${…}`
 > marks templated id families.
 
-## chat (143)
+## chat (151)
 
 - `chat-agent-earlier-${…}`
 - `chat-agent-earlier-steps-${…}`
@@ -45,6 +45,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-composer-frame`
 - `chat-composer-lexical`
 - `chat-composer-toolbar`
+- `chat-composer-voice`
 - `chat-context-not-preserved-${…}`
 - `chat-context-not-preserved-dismiss-${…}`
 - `chat-coordinator-fork-cancel`
@@ -56,11 +57,17 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-edit-raw`
 - `chat-edit-unavailable`
 - `chat-error-block`
+- `chat-file-${…}`
+- `chat-file-open-${…}`
 - `chat-fileref-${…}`
 - `chat-fileref-open-${…}`
+- `chat-fileref-reveal-${…}`
 - `chat-finished-${…}`
 - `chat-finished-opener`
 - `chat-footnote-link`
+- `chat-header`
+- `chat-header-note`
+- `chat-header-share-project`
 - `chat-history-spinner`
 - `chat-image-${…}`
 - `chat-image-zoom-dialog`
@@ -69,7 +76,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-later-boundary`
 - `chat-later-spinner`
 - `chat-link-copy`
-- `chat-link-file-excerpt`
 - `chat-link-tunnel-state-${…}`
 - `chat-link-tunnel-stop-${…}`
 - `chat-load-earlier-retry`
@@ -80,6 +86,8 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-marker-answer`
 - `chat-message-footer`
 - `chat-message-quote`
+- `chat-message-read`
+- `chat-message-read-stop`
 - `chat-message-session-chip-${…}`
 - `chat-native-message-actions`
 - `chat-pasted-text-preview`
@@ -98,7 +106,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-read-reminder`
 - `chat-reply-placeholder`
 - `chat-row-open-file-${…}`
-- `chat-step-repeat-${…}`
 - `chat-step-text`
 - `chat-task-stop-${…}`
 - `chat-thought-${…}`
@@ -107,6 +114,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-thread-fade-top`
 - `chat-thread-load-error`
 - `chat-thread-load-retry`
+- `chat-thread-running`
 - `chat-thread-running-elapsed`
 - `chat-thread-running-tasks`
 - `chat-thread-running-text`
@@ -122,7 +130,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-tool-images`
 - `chat-turn-bookmark`
 - `chat-turn-bookmark-menu`
-- `chat-turn-progress`
 - `chat-turn-status`
 - `chat-user-attachment-${…}`
 - `chat-user-attachments`
@@ -144,6 +151,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-workflow-launcher-${…}`
 - `chat-workflow-launcher-open-${…}`
 - `chat-workflow-launcher-result-${…}`
+- `chat-workflow-panel-${…}`
 - `chat-workflow-phase-${…}`
 - `chat-workflow-phase-toggle-${…}`
 - `chat-workflow-phase-unassigned`
@@ -154,7 +162,95 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `chat-workflow-upnext-${…}`
 - `chat-workflow-upnext-toggle`
 
-## automations (80)
+## artifact (85)
+
+- `artifact-agent-change`
+- `artifact-agent-compare`
+- `artifact-agent-keep`
+- `artifact-agent-undo`
+- `artifact-agent-undo-both`
+- `artifact-archived`
+- `artifact-back`
+- `artifact-bar`
+- `artifact-card-open`
+- `artifact-card-open-browser`
+- `artifact-card-result`
+- `artifact-close`
+- `artifact-copy-link`
+- `artifact-draft-changes`
+- `artifact-draft-open`
+- `artifact-draft-result`
+- `artifact-edit`
+- `artifact-file`
+- `artifact-file-${…}`
+- `artifact-interactive`
+- `artifact-latest`
+- `artifact-library`
+- `artifact-library-binary-edit-guard`
+- `artifact-library-binary-preview`
+- `artifact-library-capture-add-path`
+- `artifact-library-capture-cancel`
+- `artifact-library-capture-dir-${…}`
+- `artifact-library-capture-entry-badge-${…}`
+- `artifact-library-capture-entrypoint-${…}`
+- `artifact-library-capture-error`
+- `artifact-library-capture-file-${…}`
+- `artifact-library-capture-files-error`
+- `artifact-library-capture-manual-path`
+- `artifact-library-capture-remove-${…}`
+- `artifact-library-capture-search`
+- `artifact-library-capture-selected`
+- `artifact-library-capture-submit`
+- `artifact-library-capture-title`
+- `artifact-library-capture-up`
+- `artifact-library-capture-view`
+- `artifact-library-close`
+- `artifact-library-copy-source`
+- `artifact-library-dirty-discard`
+- `artifact-library-dirty-guard`
+- `artifact-library-dirty-stay`
+- `artifact-library-discard`
+- `artifact-library-draft-${…}`
+- `artifact-library-draft-error`
+- `artifact-library-draft-retry`
+- `artifact-library-editor`
+- `artifact-library-empty-capture`
+- `artifact-library-html-iframe`
+- `artifact-library-html-preview`
+- `artifact-library-image-preview`
+- `artifact-library-list-empty`
+- `artifact-library-list-error`
+- `artifact-library-list-retry`
+- `artifact-library-markdown-preview`
+- `artifact-library-open-capture`
+- `artifact-library-save`
+- `artifact-library-save-error`
+- `artifact-library-search`
+- `artifact-library-stale-banner`
+- `artifact-library-stale-diff`
+- `artifact-library-stale-discard`
+- `artifact-library-stale-reload`
+- `artifact-library-stale-save-anyway`
+- `artifact-library-text-preview`
+- `artifact-mark-reviewed`
+- `artifact-old-version`
+- `artifact-permission-${…}`
+- `artifact-permissions`
+- `artifact-reload`
+- `artifact-rename`
+- `artifact-rename-folder`
+- `artifact-rename-title`
+- `artifact-restore`
+- `artifact-review`
+- `artifact-review-banner`
+- `artifact-review-note`
+- `artifact-review-reviewer`
+- `artifact-run-retry`
+- `artifact-source`
+- `artifact-title`
+- `artifact-view-${…}`
+
+## automations (83)
 
 - `automations-blank-build`
 - `automations-blank-describe`
@@ -174,15 +270,16 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `automations-details-run`
 - `automations-details-step-${…}`
 - `automations-details-toggle`
+- `automations-discard-confirm`
 - `automations-draft-preview`
 - `automations-editor`
-- `automations-editor-back`
 - `automations-editor-cancel`
 - `automations-editor-issues`
 - `automations-editor-project`
 - `automations-editor-project-${…}`
 - `automations-editor-project-name`
 - `automations-editor-save`
+- `automations-empty`
 - `automations-empty-new`
 - `automations-file-item${…}`
 - `automations-if-add-condition-${…}`
@@ -190,6 +287,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `automations-if-match-all`
 - `automations-if-match-any`
 - `automations-if-remove-otherwise-${…}`
+- `automations-library`
 - `automations-loop-max-${…}`
 - `automations-loop-mode-${…}`
 - `automations-loop-recipe-${…}`
@@ -207,12 +305,13 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `automations-retry-attempts-${…}`
 - `automations-retry-recipe-${…}`
 - `automations-retry-warning-${…}`
-- `automations-run-again`
 - `automations-run-cancel`
+- `automations-run-error`
+- `automations-run-load`
 - `automations-run-not-found`
-- `automations-run-repeat-${…}`
 - `automations-run-step-${…}`
 - `automations-run-timeline`
+- `automations-runs`
 - `automations-runs-column`
 - `automations-runs-empty`
 - `automations-runs-overview`
@@ -237,7 +336,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `automations-when-add-${…}`
 - `automations-when-add-menu`
 
-## composer (75)
+## composer (76)
 
 - `composer-activity-gate-toggle`
 - `composer-activity-open`
@@ -249,6 +348,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `composer-adapter-switch-blocked-${…}`
 - `composer-attachment-preview`
 - `composer-attachments`
+- `composer-audience`
 - `composer-bot-item-${…}`
 - `composer-branch-manage`
 - `composer-branch-menu`
@@ -315,80 +415,9 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `composer-worktree-busy`
 - `composer-worktree-open-folder`
 
-## artifact (68)
+## cloud (71)
 
-- `artifact-card-open`
-- `artifact-card-open-browser`
-- `artifact-card-result`
-- `artifact-draft-open`
-- `artifact-draft-result`
-- `artifact-library`
-- `artifact-library-binary-edit-guard`
-- `artifact-library-binary-preview`
-- `artifact-library-bundle-file-${…}`
-- `artifact-library-bundle-files`
-- `artifact-library-capture-add-path`
-- `artifact-library-capture-cancel`
-- `artifact-library-capture-dir-${…}`
-- `artifact-library-capture-entry-badge-${…}`
-- `artifact-library-capture-entrypoint-${…}`
-- `artifact-library-capture-error`
-- `artifact-library-capture-file-${…}`
-- `artifact-library-capture-files-error`
-- `artifact-library-capture-manual-path`
-- `artifact-library-capture-remove-${…}`
-- `artifact-library-capture-search`
-- `artifact-library-capture-selected`
-- `artifact-library-capture-submit`
-- `artifact-library-capture-title`
-- `artifact-library-capture-up`
-- `artifact-library-capture-view`
-- `artifact-library-close`
-- `artifact-library-copy-source`
-- `artifact-library-detail-pane`
-- `artifact-library-dirty-discard`
-- `artifact-library-dirty-guard`
-- `artifact-library-dirty-stay`
-- `artifact-library-discard`
-- `artifact-library-draft-${…}`
-- `artifact-library-draft-error`
-- `artifact-library-draft-loading`
-- `artifact-library-draft-retry`
-- `artifact-library-draft-revision`
-- `artifact-library-draft-title`
-- `artifact-library-editor`
-- `artifact-library-empty-capture`
-- `artifact-library-empty-detail`
-- `artifact-library-file-dirty-${…}`
-- `artifact-library-html-iframe`
-- `artifact-library-html-preview`
-- `artifact-library-html-toggle-source`
-- `artifact-library-image-preview`
-- `artifact-library-list-empty`
-- `artifact-library-list-error`
-- `artifact-library-list-loading`
-- `artifact-library-list-pane`
-- `artifact-library-list-retry`
-- `artifact-library-markdown-preview`
-- `artifact-library-open-capture`
-- `artifact-library-save`
-- `artifact-library-save-error`
-- `artifact-library-search`
-- `artifact-library-stale-banner`
-- `artifact-library-stale-diff`
-- `artifact-library-stale-discard`
-- `artifact-library-stale-reload`
-- `artifact-library-stale-save-anyway`
-- `artifact-library-tab-edit`
-- `artifact-library-tab-preview`
-- `artifact-library-text-preview`
-- `artifact-library-worker`
-- `artifact-library-worker-${…}`
-- `artifact-library-worker-here`
-
-## cloud (59)
-
-- `cloud-issues-card`
+- `cloud-access-ended`
 - `cloud-issues-comment-${…}`
 - `cloud-issues-comment-error`
 - `cloud-issues-comment-input`
@@ -413,58 +442,83 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `cloud-issues-edit-save`
 - `cloud-issues-edit-status`
 - `cloud-issues-edit-title`
-- `cloud-issues-empty`
-- `cloud-issues-new`
-- `cloud-issues-row-${…}`
+- `cloud-join-open`
+- `cloud-menu`
+- `cloud-saved-notice`
+- `cloud-saved-sign-in`
 - `cloud-sign-in`
 - `cloud-sign-out`
+- `cloud-sign-out-everywhere`
+- `cloud-sign-out-everywhere-confirm`
+- `cloud-sign-out-everywhere-dialog`
 - `cloud-team-action-cancel`
 - `cloud-team-action-confirm`
 - `cloud-team-action-dialog`
 - `cloud-team-action-error`
 - `cloud-team-delete-project`
-- `cloud-team-inline-error`
-- `cloud-team-invitation-${…}`
-- `cloud-team-invitations`
-- `cloud-team-invitations-empty`
-- `cloud-team-invite-back`
+- `cloud-team-delete-row`
 - `cloud-team-invite-cancel`
-- `cloud-team-invite-confirm`
+- `cloud-team-invite-copy`
+- `cloud-team-invite-create`
 - `cloud-team-invite-dialog`
-- `cloud-team-invite-email`
+- `cloud-team-invite-done`
 - `cloud-team-invite-error`
-- `cloud-team-invite-next`
+- `cloud-team-invite-link`
 - `cloud-team-invite-open`
+- `cloud-team-join-cancel`
+- `cloud-team-join-decline`
+- `cloud-team-join-dialog`
+- `cloud-team-join-error`
+- `cloud-team-join-link`
+- `cloud-team-join-submit`
 - `cloud-team-leave`
+- `cloud-team-leave-row`
 - `cloud-team-load-error`
 - `cloud-team-loading`
+- `cloud-team-manage-${…}`
 - `cloud-team-member-${…}`
 - `cloud-team-pending-${…}`
 - `cloud-team-preview-local`
 - `cloud-team-preview-shared`
+- `cloud-team-private-notes`
 - `cloud-team-remove-${…}`
 - `cloud-team-retry`
-- `cloud-team-revoke-${…}`
 - `cloud-team-settings`
+- `cloud-team-setup`
+- `cloud-team-share-instructions`
 - `cloud-team-transfer-${…}`
+- `cloud-team-withdraw-${…}`
 
-## shared (46)
+## shared (64)
 
+- `shared-bot-ask`
 - `shared-bot-audience`
-- `shared-bot-close`
 - `shared-bot-control-error`
 - `shared-bot-controls`
 - `shared-bot-create`
 - `shared-bot-create-${…}`
 - `shared-bot-create-audience`
 - `shared-bot-create-cancel`
-- `shared-bot-create-confirm`
 - `shared-bot-create-error`
 - `shared-bot-create-name`
-- `shared-bot-create-open`
+- `shared-bot-create-no-template`
+- `shared-bot-create-no-worker`
+- `shared-bot-create-over-ssh`
 - `shared-bot-create-revision`
 - `shared-bot-create-submit`
-- `shared-bot-dialog`
+- `shared-bot-edit-${…}`
+- `shared-bot-edit-cancel`
+- `shared-bot-edit-conflict`
+- `shared-bot-edit-instructions`
+- `shared-bot-edit-keep`
+- `shared-bot-edit-model`
+- `shared-bot-edit-model-${…}`
+- `shared-bot-edit-model-default`
+- `shared-bot-edit-name`
+- `shared-bot-edit-new-readers`
+- `shared-bot-edit-retry`
+- `shared-bot-edit-save`
+- `shared-bot-edit-use-latest`
 - `shared-bot-empty`
 - `shared-bot-input`
 - `shared-bot-loading`
@@ -473,40 +527,56 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `shared-bot-open-${…}`
 - `shared-bot-permission`
 - `shared-bot-readonly`
-- `shared-bot-row-${…}`
-- `shared-bot-rows`
+- `shared-bot-remove`
 - `shared-bot-send`
 - `shared-bot-send-error`
-- `shared-bot-session-${…}`
-- `shared-bot-sessions`
-- `shared-bot-sessions-${…}`
-- `shared-bot-settings`
 - `shared-bot-settings-${…}`
-- `shared-bot-settings-empty`
-- `shared-bot-settings-error`
+- `shared-bot-settings-close`
 - `shared-bot-settings-open-${…}`
 - `shared-bot-stop`
-- `shared-bot-transcript`
+- `shared-bot-view`
+- `shared-bot-voice`
 - `shared-bot-waiting`
+- `shared-bots-waiting`
 - `shared-home-${…}`
-- `shared-session-revoke-${…}`
+- `shared-project-${…}`
+- `shared-projects`
+- `shared-row-${…}`
+- `shared-session`
+- `shared-session-${…}`
+- `shared-session-check-device`
+- `shared-session-fork`
+- `shared-session-fork-error`
+- `shared-session-forked`
+- `shared-session-live`
+- `shared-session-open-fork`
 - `shared-session-row-${…}`
-- `shared-sessions-card`
-- `shared-sessions-empty`
-- `shared-sessions-loading`
+- `shared-sessions`
 - `shared-sessions-retry`
-- `shared-sessions-revoke-error`
+- `shared-tool-${…}`
+- `shared-transcript`
 
-## bot (45)
+## bot (56)
 
 - `bot-cancel`
-- `bot-create`
-- `bot-instructions`
-- `bot-name`
-- `bot-placement`
+- `bot-edit-${…}`
+- `bot-edit-cancel`
+- `bot-edit-instructions`
+- `bot-edit-memory`
+- `bot-edit-open-${…}`
+- `bot-edit-reload`
+- `bot-edit-save`
+- `bot-edit-worker`
+- `bot-exchange-${…}`
+- `bot-mention-note`
+- `bot-menu-${…}`
+- `bot-open-${…}`
 - `bot-provider`
 - `bot-provider-${…}`
+- `bot-remove`
+- `bot-remove-${…}`
 - `bot-scope`
+- `bot-share-${…}`
 - `bot-skill-${…}`
 - `bot-skill-remove-${…}`
 - `bot-skills`
@@ -521,12 +591,12 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `bot-template-copy-name`
 - `bot-template-copy-provider`
 - `bot-template-copy-provider-${…}`
+- `bot-template-menu-${…}`
 - `bot-template-no-bots`
 - `bot-template-publish-cancel`
 - `bot-template-publish-confirm`
 - `bot-template-publish-dialog`
 - `bot-template-publish-error`
-- `bot-template-publish-open`
 - `bot-template-replace-${…}`
 - `bot-template-review-excluded`
 - `bot-template-review-shared`
@@ -545,11 +615,63 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `bot-worker`
 - `bot-workspace`
 
-## tasks (43)
+## project (48)
 
-- `tasks-board-close`
+- `project-avatar`
+- `project-bots-add`
+- `project-bots-empty`
+- `project-bots-home-${…}`
+- `project-consult`
+- `project-folders`
+- `project-folders-retry`
+- `project-hide-${…}`
+- `project-instructions`
+- `project-instructions-cancel`
+- `project-instructions-input`
+- `project-instructions-keep`
+- `project-instructions-own`
+- `project-instructions-retry`
+- `project-instructions-share-own`
+- `project-instructions-text`
+- `project-instructions-use-latest`
+- `project-instructions-waiting`
+- `project-knowledge`
+- `project-knowledge-add`
+- `project-knowledge-confirm`
+- `project-knowledge-input`
+- `project-knowledge-own`
+- `project-knowledge-remove-${…}`
+- `project-library`
+- `project-memory-edit`
+- `project-menu-${…}`
+- `project-pin-${…}`
+- `project-remote-bot-${…}`
+- `project-session-${…}`
+- `project-settings-retry`
+- `project-shared-bot-voice`
+- `project-sign-in`
+- `project-status-${…}`
+- `project-task-${…}`
+- `project-task-new`
+- `project-task-retry`
+- `project-voice`
+- `project-workers-add`
+- `project-workers-cancel`
+- `project-workers-confirm`
+- `project-workers-confirmation`
+- `project-workers-grant-${…}`
+- `project-workers-manage-${…}`
+- `project-workers-refresh`
+- `project-workers-retire-${…}`
+- `project-workers-row-${…}`
+- `project-workers-section`
+
+## tasks (45)
+
 - `tasks-board-loading`
+- `tasks-board-retry`
 - `tasks-edit-body`
+- `tasks-edit-project`
 - `tasks-github-banner`
 - `tasks-github-banner-dismiss`
 - `tasks-github-banner-report`
@@ -571,6 +693,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `tasks-github-menu-sync`
 - `tasks-github-menu-token`
 - `tasks-github-menu-unlink`
+- `tasks-github-pill`
 - `tasks-github-publish-cancel`
 - `tasks-github-publish-confirm`
 - `tasks-github-publish-dialog`
@@ -584,169 +707,104 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `tasks-github-unlink-dialog`
 - `tasks-quick-feature`
 - `tasks-quick-project`
+- `tasks-shared-${…}`
 - `tasks-sidebar-edit-${…}`
 - `tasks-sidebar-empty`
 - `tasks-sidebar-loading`
-- `tasks-sidebar-row-${…}`
 - `tasks-sidebar-row-project-${…}`
 - `tasks-sidebar-start-${…}`
 
-## published (37)
+## worker (40)
 
-- `published-add-comment`
-- `published-archive`
-- `published-back`
-- `published-cancel`
-- `published-cancel-folder`
-- `published-comment`
-- `published-compare-file`
-- `published-compare-version`
-- `published-copy-link`
-- `published-copy-version`
-- `published-create-folder`
-- `published-destination`
-- `published-file`
-- `published-folder-name`
-- `published-inbox-${…}`
-- `published-inspect-bundle`
-- `published-issue`
-- `published-item-${…}`
-- `published-latest`
-- `published-library-view`
-- `published-link-issue`
-- `published-new-folder`
-- `published-note`
-- `published-panel-${…}`
-- `published-request-review`
-- `published-resolve-${…}`
-- `published-retry`
-- `published-review-complete-${…}`
-- `published-review-note`
-- `published-reviewer`
-- `published-search`
-- `published-settings-folder`
-- `published-settings-save`
-- `published-settings-title`
-- `published-start-draft`
-- `published-submit`
-- `published-version-${…}`
+- `worker-library-discard`
+- `worker-library-kept`
+- `worker-library-retry`
+- `worker-library-unavailable`
+- `worker-pair-again-dialog`
+- `worker-pair-again-submit`
+- `worker-providers-${…}`
+- `worker-providers-dialog`
+- `worker-providers-done`
+- `worker-providers-refresh`
+- `worker-providers-sign-in`
+- `worker-providers-sign-in-cancel`
+- `worker-providers-sign-in-check`
+- `worker-session-${…}`
+- `worker-session-ctx-archive`
+- `worker-session-ctx-copy-id`
+- `worker-session-ctx-pin`
+- `worker-session-ctx-rename`
+- `worker-session-ctx-tags`
+- `worker-setup-back`
+- `worker-setup-by-url`
+- `worker-setup-dialog`
+- `worker-setup-discard-${…}`
+- `worker-setup-done`
+- `worker-setup-edit`
+- `worker-setup-later`
+- `worker-setup-next`
+- `worker-setup-personal`
+- `worker-setup-project`
+- `worker-setup-project-${…}`
+- `worker-setup-provider-${…}`
+- `worker-setup-resume-${…}`
+- `worker-setup-retry`
+- `worker-setup-signed-in`
+- `worker-setup-step-${…}`
+- `worker-setup-try`
+- `worker-setup-unfinished-${…}`
+- `worker-setup-via-prepared`
+- `worker-setup-via-ssh`
+- `worker-setup-without`
 
-## session (37)
+## voice (39)
 
-- `session-drop-workspace`
-- `session-move-cancel`
-- `session-move-close`
-- `session-move-confirm`
-- `session-move-dialog`
-- `session-move-done`
-- `session-move-error`
-- `session-move-retry`
-- `session-move-review`
-- `session-move-review-body`
-- `session-move-transcript`
-- `session-moved-note`
-- `session-moved-open`
-- `session-panel-activity-jump-${…}`
-- `session-panel-activity-stop-${…}`
-- `session-panel-attachments-more`
-- `session-panel-bookmark-jump`
-- `session-panel-bookmark-remove`
-- `session-panel-bookmarks`
-- `session-panel-context-file-${…}`
-- `session-panel-launch-spinner-${…}`
-- `session-panel-mentions-all`
-- `session-panel-none`
-- `session-panel-section-prs`
-- `session-panel-sections`
-- `session-panel-summary-pr-${…}`
-- `session-panel-tasks-attachments`
-- `session-panel-tasks-attachments-clear`
-- `session-panel-workflow-phaseless`
-- `session-tab-controls-${…}`
-- `session-tab-ctx-close`
-- `session-tab-ctx-fork`
-- `session-tab-ctx-side-chat`
-- `session-tab-hint-${…}`
-- `session-tab-status-${…}`
-- `session-tab-waiting-${…}`
-- `session-tabs`
+- `voice-audience`
+- `voice-bar`
+- `voice-bar-end`
+- `voice-bar-mute`
+- `voice-bar-open`
+- `voice-caption`
+- `voice-default`
+- `voice-detail`
+- `voice-discard`
+- `voice-end`
+- `voice-fix-${…}`
+- `voice-interrupt`
+- `voice-key-cancel`
+- `voice-key-dialog`
+- `voice-key-remove-dialog`
+- `voice-key-save`
+- `voice-keys`
+- `voice-mode-exact`
+- `voice-mode-live`
+- `voice-mute`
+- `voice-panel`
+- `voice-reading-rate`
+- `voice-reading-rate-${…}`
+- `voice-reading-sample`
+- `voice-reading-voice`
+- `voice-reading-voice-${…}`
+- `voice-retry`
+- `voice-send-again`
+- `voice-setup`
+- `voice-setup-cancel`
+- `voice-setup-consent`
+- `voice-setup-error`
+- `voice-setup-get-key`
+- `voice-setup-key`
+- `voice-setup-start`
+- `voice-state`
+- `voice-talk`
+- `voice-unconfirmed`
+- `voice-usage`
 
-## sessions (32)
-
-- `sessions-archive-cancel`
-- `sessions-ctx-fork`
-- `sessions-ctx-side-chat`
-- `sessions-draft-row-title`
-- `sessions-firstrun-no-project`
-- `sessions-import-back`
-- `sessions-load-more`
-- `sessions-meta-card-delegated-by`
-- `sessions-meta-card-fork-count`
-- `sessions-meta-card-forked-from`
-- `sessions-meta-card-label-${…}`
-- `sessions-meta-card-no-project`
-- `sessions-meta-card-provider`
-- `sessions-meta-card-started-by`
-- `sessions-meta-card-temporary`
-- `sessions-meta-card-title`
-- `sessions-more-menu`
-- `sessions-row-fork-nest-2`
-- `sessions-row-hint`
-- `sessions-row-provider-logo`
-- `sessions-scope-avatars`
-- `sessions-scope-more`
-- `sessions-scope-names`
-- `sessions-scope-summary`
-- `sessions-scope-tooltip`
-- `sessions-section`
-- `sessions-tag-filter-synthetic-${…}`
-- `sessions-tag-popover-error`
-- `sessions-welcome-recent-retry`
-- `sessions-welcome-tasks`
-- `sessions-welcome-tasks-retry`
-- `sessions-welcome-tile`
-
-## project (33)
-
-- `project-activity-${…}`
-- `project-avatar`
-- `project-avatar-check`
-- `project-bot-${…}`
-- `project-consult`
-- `project-draft-`
-- `project-filter-${…}`
-- `project-fold-${…}`
-- `project-instructions-input`
-- `project-library`
-- `project-memory-input`
-- `project-memory-save`
-- `project-new-bot-${…}`
-- `project-overview`
-- `project-private-drafts`
-- `project-remote-bot-${…}`
-- `project-session-${…}`
-- `project-settings`
-- `project-sign-in`
-- `project-task-${…}`
-- `project-task-new`
-- `project-task-retry`
-- `project-worker-drafts-`
-- `project-workers-add`
-- `project-workers-cancel`
-- `project-workers-confirm`
-- `project-workers-confirmation`
-- `project-workers-grant-${…}`
-- `project-workers-manage-${…}`
-- `project-workers-refresh`
-- `project-workers-retire-${…}`
-- `project-workers-row-${…}`
-- `project-workers-section`
-
-## settings (31)
+## settings (35)
 
 - `settings-about-homedir`
 - `settings-chat-chip-composer`
 - `settings-chat-history-turns`
+- `settings-chat-show-mentioned-files`
 - `settings-chat-show-running-steps`
 - `settings-config-conflicts-warning`
 - `settings-default-provider-option-${…}`
@@ -759,6 +817,7 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `settings-keybinding-steal-${…}`
 - `settings-keybindings-group-${…}`
 - `settings-keybindings-reset-all`
+- `settings-load-retry`
 - `settings-notify-attention-request-toggle`
 - `settings-notify-delegated-chat-results-toggle`
 - `settings-notify-plan-approval-toggle`
@@ -773,8 +832,68 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `settings-pane-notifications`
 - `settings-pane-providers`
 - `settings-pane-remote-access`
+- `settings-pane-voice`
 - `settings-remote-access-port-tunnels-section`
 - `settings-request-toast-${…}`
+- `settings-worker`
+
+## run (28)
+
+- `run-console-clear`
+- `run-console-drawer`
+- `run-console-drawer-toggle`
+- `run-console-log-area`
+- `run-console-log-lines`
+- `run-console-resize`
+- `run-on-accept-checkout`
+- `run-on-add-folder`
+- `run-on-back`
+- `run-on-clone`
+- `run-on-clone-cancel`
+- `run-on-clone-folder`
+- `run-on-clone-form`
+- `run-on-clone-start`
+- `run-on-clone-url`
+- `run-on-confirm`
+- `run-on-differences`
+- `run-on-input-${…}`
+- `run-on-inputs`
+- `run-on-location`
+- `run-on-no-back`
+- `run-on-origin-revision`
+- `run-on-panel`
+- `run-on-project-${…}`
+- `run-on-revision-status`
+- `run-on-revisions`
+- `run-on-worker-revision`
+- `run-terminal-${…}`
+
+## sessions (24)
+
+- `sessions-archive-cancel`
+- `sessions-ctx-fork`
+- `sessions-ctx-side-chat`
+- `sessions-draft-row-title`
+- `sessions-firstrun-no-project`
+- `sessions-import-back`
+- `sessions-meta-card-delegated-by`
+- `sessions-meta-card-fork-count`
+- `sessions-meta-card-forked-from`
+- `sessions-meta-card-label-${…}`
+- `sessions-meta-card-no-project`
+- `sessions-meta-card-provider`
+- `sessions-meta-card-started-by`
+- `sessions-meta-card-temporary`
+- `sessions-meta-card-title`
+- `sessions-row-fork-nest-2`
+- `sessions-row-hint`
+- `sessions-row-moved`
+- `sessions-row-provider-logo`
+- `sessions-tag-popover-error`
+- `sessions-welcome-recent-retry`
+- `sessions-welcome-tasks`
+- `sessions-welcome-tasks-retry`
+- `sessions-welcome-tile`
 
 ## skills (24)
 
@@ -803,29 +922,53 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `skills-section-source`
 - `skills-section-source-error`
 
-## run (21)
+## published (21)
 
-- `run-console-clear`
-- `run-console-drawer`
-- `run-console-drawer-toggle`
-- `run-console-log-area`
-- `run-console-log-lines`
-- `run-console-resize`
-- `run-on-accept-checkout`
-- `run-on-back`
-- `run-on-confirm`
-- `run-on-differences`
-- `run-on-input-${…}`
-- `run-on-inputs`
-- `run-on-location`
-- `run-on-no-back`
-- `run-on-origin-revision`
-- `run-on-panel`
-- `run-on-project-${…}`
-- `run-on-revision-status`
-- `run-on-revisions`
-- `run-on-worker-revision`
-- `run-terminal-${…}`
+- `published-${…}`
+- `published-add-comment`
+- `published-cancel`
+- `published-comment`
+- `published-compare-file`
+- `published-compare-version`
+- `published-destination`
+- `published-file`
+- `published-folder`
+- `published-folder-name`
+- `published-inbox-${…}`
+- `published-inspect-bundle`
+- `published-issue`
+- `published-item-${…}`
+- `published-link-issue`
+- `published-new-folder`
+- `published-note`
+- `published-restore-${…}`
+- `published-retry`
+- `published-submit`
+- `published-version-${…}`
+
+## session (21)
+
+- `session-action-share`
+- `session-handed-off-note`
+- `session-moved-note`
+- `session-moved-open`
+- `session-panel-activity-jump-${…}`
+- `session-panel-activity-stop-${…}`
+- `session-panel-attachments-more`
+- `session-panel-bookmark-jump`
+- `session-panel-bookmark-remove`
+- `session-panel-bookmarks`
+- `session-panel-context-file-${…}`
+- `session-panel-launch-spinner-${…}`
+- `session-panel-mentions-all`
+- `session-panel-none`
+- `session-panel-section-prs`
+- `session-panel-sections`
+- `session-panel-summary-pr-${…}`
+- `session-panel-tasks-attachments`
+- `session-panel-tasks-attachments-clear`
+- `session-panel-tasks-error`
+- `session-panel-workflow-phaseless`
 
 ## workspace (18)
 
@@ -847,44 +990,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `workspace-tab-title-${…}`
 - `workspace-url-entry`
 - `workspace-url-entry-input`
-
-## share (17)
-
-- `share-audience-group`
-- `share-audience-project`
-- `share-audience-selected`
-- `share-cancel`
-- `share-dialog`
-- `share-load-error`
-- `share-load-retry`
-- `share-loading`
-- `share-member-${…}`
-- `share-member-list`
-- `share-no-members`
-- `share-preview${…}`
-- `share-preview-title`
-- `share-reload-preview`
-- `share-review-ack`
-- `share-submit`
-- `share-submit-error`
-
-## follow (15)
-
-- `follow-action-error`
-- `follow-close`
-- `follow-connecting`
-- `follow-dialog`
-- `follow-fork-privately`
-- `follow-fork-saved`
-- `follow-loading`
-- `follow-no-completed-turns`
-- `follow-offline`
-- `follow-readonly-badge`
-- `follow-revoked`
-- `follow-stop-sharing`
-- `follow-streaming-note`
-- `follow-title`
-- `follow-unavailable`
 
 ## preview (15)
 
@@ -938,43 +1043,42 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `url-tab-retry`
 - `url-tab-toolbar`
 
-## worker (13)
+## share (13)
 
-- `worker-library`
-- `worker-library-discard`
-- `worker-library-kept`
-- `worker-library-origin`
-- `worker-library-retry`
-- `worker-library-unavailable`
-- `worker-providers-${…}`
-- `worker-providers-dialog`
-- `worker-providers-done`
-- `worker-providers-refresh`
-- `worker-providers-sign-in`
-- `worker-providers-sign-in-cancel`
-- `worker-providers-sign-in-check`
+- `share-access`
+- `share-audience`
+- `share-cancel`
+- `share-dialog`
+- `share-error`
+- `share-load-error`
+- `share-load-retry`
+- `share-loading`
+- `share-member-${…}`
+- `share-member-list`
+- `share-no-members`
+- `share-stop`
+- `share-submit`
 
-## shell (12)
+## take (12)
 
-- `shell-rail`
-- `shell-rail-appearance`
-- `shell-rail-automations-pending`
-- `shell-rail-my-work`
-- `shell-rail-my-work-switch`
-- `shell-rail-my-work-unavailable`
-- `shell-rail-update`
-- `shell-rail-update-app`
-- `shell-rail-update-cli-${…}`
-- `shell-rail-update-dot`
-- `shell-rail-update-menu`
-- `shell-rail-update-settings`
+- `take-over-${…}`
+- `take-over-accept`
+- `take-over-cancel`
+- `take-over-check-device`
+- `take-over-close`
+- `take-over-decline`
+- `take-over-dialog`
+- `take-over-finish`
+- `take-over-later`
+- `take-over-review`
+- `take-over-worker`
+- `take-over-worker-${…}`
 
 ## placement (11)
 
 - `placement-assistant-worker`
-- `placement-bot-${…}`
 - `placement-coordinator`
-- `placement-coordinator-pinned`
+- `placement-coordinator-row`
 - `placement-default-worker`
 - `placement-mac-link`
 - `placement-mac-link-choose`
@@ -982,6 +1086,33 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `placement-project-cancel`
 - `placement-project-confirm`
 - `placement-project-dialog`
+- `placement-project-otherwise`
+
+## hand (10)
+
+- `hand-off-close`
+- `hand-off-done`
+- `hand-off-folder`
+- `hand-off-next-step`
+- `hand-off-person-note`
+- `hand-off-project-clone`
+- `hand-off-provider-${…}`
+- `hand-off-retry`
+- `hand-off-to-${…}`
+- `hand-off-unknown-target`
+
+## title (10)
+
+- `title-bar-actions`
+- `title-bar-appearance`
+- `title-bar-more-advisor`
+- `title-bar-update`
+- `title-bar-update-app`
+- `title-bar-update-cli-${…}`
+- `title-bar-update-dot`
+- `title-bar-update-menu`
+- `title-bar-update-settings`
+- `title-bar-workspace`
 
 ## consult (9)
 
@@ -995,30 +1126,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `consult-return`
 - `consult-stop-${…}`
 
-## daemon (9)
-
-- `daemon-add-error`
-- `daemon-add-insecure`
-- `daemon-add-reachable`
-- `daemon-add-retry`
-- `daemon-add-storage-error`
-- `daemon-add-unreachable`
-- `daemon-dialog-cancel`
-- `daemon-pair-insecure`
-- `daemon-picker-fallback`
-
-## my (9)
-
-- `my-work`
-- `my-work-assignment-${…}`
-- `my-work-assistant`
-- `my-work-memory`
-- `my-work-memory-cancel`
-- `my-work-memory-save`
-- `my-work-memory-text`
-- `my-work-retry`
-- `my-work-today-${…}`
-
 ## viewer (9)
 
 - `viewer-csv-preview-toggle`
@@ -1031,16 +1138,36 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `viewer-unsupported-open`
 - `viewer-unsupported-reveal`
 
-## specialist (8)
+## my (8)
 
-- `specialist-edit-${…}`
-- `specialist-instructions-input`
-- `specialist-mode-${…}`
-- `specialist-mode-help`
-- `specialist-settings-${…}`
-- `specialist-settings-cancel`
-- `specialist-settings-reload`
-- `specialist-settings-save`
+- `my-instructions-edit`
+- `my-work-assignment-${…}`
+- `my-work-memory`
+- `my-work-memory-cancel`
+- `my-work-memory-save`
+- `my-work-memory-text`
+- `my-work-retry`
+- `my-work-today-${…}`
+
+## coordinator (7)
+
+- `coordinator-name`
+- `coordinator-provider`
+- `coordinator-provider-${…}`
+- `coordinator-replace`
+- `coordinator-replace-cancel`
+- `coordinator-replace-confirm`
+- `coordinator-replace-open`
+
+## device (7)
+
+- `device-check-${…}`
+- `device-code`
+- `device-trust-cancel`
+- `device-trust-confirm`
+- `device-trust-dialog`
+- `device-trust-error`
+- `device-waiting-${…}`
 
 ## editor (7)
 
@@ -1071,6 +1198,24 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `image-lightbox-next`
 - `image-lightbox-prev`
 
+## remote (6)
+
+- `remote-access-device-remove-${…}`
+- `remote-access-device-remove-confirm`
+- `remote-access-devices-retry`
+- `remote-access-port-tunnel-stop-${…}`
+- `remote-access-tunnel-retry`
+- `remote-consult-reload`
+
+## search (6)
+
+- `search-card-plain-body`
+- `search-palette-bot-row-${…}`
+- `search-palette-footer`
+- `search-palette-loading`
+- `search-palette-project-row-${…}`
+- `search-palette-symbol-row-${…}`
+
 ## automation (5)
 
 - `automation-recommender-copy-${…}`
@@ -1078,6 +1223,14 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `automation-recommender-loading`
 - `automation-recommender-retry`
 - `automation-recommender-tab-${…}`
+
+## daemon (5)
+
+- `daemon-add-error`
+- `daemon-add-insecure`
+- `daemon-add-storage-error`
+- `daemon-dialog-cancel`
+- `daemon-pair-insecure`
 
 ## git (5)
 
@@ -1103,14 +1256,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `review-load-error`
 - `review-session-diff-fallback`
 
-## sidebar (5)
-
-- `sidebar-action-my-work`
-- `sidebar-collapse`
-- `sidebar-sessions-empty`
-- `sidebar-usage-refresh`
-- `sidebar-usage-toggle`
-
 ## toast (5)
 
 - `toast-description`
@@ -1118,13 +1263,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `toast-details-close`
 - `toast-details-copy`
 - `toast-details-dialog`
-
-## add (4)
-
-- `add-worker-${…}`
-- `add-worker-continue`
-- `add-worker-dialog`
-- `add-worker-project-${…}`
 
 ## cleanup (4)
 
@@ -1147,19 +1285,33 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `mac-build-use`
 - `mac-build-waiting`
 
-## save (4)
+## move (4)
 
-- `save-folders`
-- `save-instructions`
-- `save-personal-instructions`
-- `save-team-instructions`
+- `move-request-${…}`
+- `move-request-hand-off`
+- `move-request-not-now`
+- `move-request-result`
 
-## search (4)
+## offer (4)
 
-- `search-card-plain-body`
-- `search-palette-footer`
-- `search-palette-loading`
-- `search-palette-symbol-row-${…}`
+- `offer-banner`
+- `offer-dismiss`
+- `offer-hand-off-again`
+- `offer-take-back`
+
+## sidebar (4)
+
+- `sidebar-account-initial`
+- `sidebar-footer`
+- `sidebar-usage-details`
+- `sidebar-usage-refresh`
+
+## trusted (4)
+
+- `trusted-device-remove`
+- `trusted-devices-empty`
+- `trusted-devices-failed`
+- `trusted-devices-retry`
 
 ## content (3)
 
@@ -1179,17 +1331,23 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `gate-head-tile`
 - `gate-head-title`
 
-## pairing (3)
+## named (3)
 
-- `pairing-code-copy`
-- `pairing-generate-code`
-- `pairing-regenerate-code`
+- `named-tunnel-clear-config`
+- `named-tunnel-clear-confirm`
+- `named-tunnel-toggle`
 
-## remote (3)
+## overview (3)
 
-- `remote-access-device-remove-${…}`
-- `remote-access-port-tunnel-stop-${…}`
-- `remote-consult-reload`
+- `overview-artifact-${…}`
+- `overview-artifacts`
+- `overview-artifacts-retry`
+
+## setup (3)
+
+- `setup-advisor-project`
+- `setup-advisor-project-${…}`
+- `setup-advisor-sidebar-section-${…}`
 
 ## shortcuts (3)
 
@@ -1224,15 +1382,10 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `directory-picker-load-error-${…}`
 - `directory-picker-node-loading-${…}`
 
-## draft (2)
+## home (2)
 
-- `draft-list-retry`
-- `draft-publish`
-
-## history (2)
-
-- `history-release-${…}`
-- `history-release-group`
+- `home-overview`
+- `home-sign-in`
 
 ## idle (2)
 
@@ -1244,20 +1397,35 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `md-note-add-${…}`
 - `md-note-marker-${…}`
 
-## named (2)
+## page (2)
 
-- `named-tunnel-clear-config`
-- `named-tunnel-toggle`
+- `page-tab-chat`
+- `page-tab-other`
+
+## pairing (2)
+
+- `pairing-code-copy`
+- `pairing-regenerate-code`
 
 ## pasted (2)
 
 - `pasted-text-insert`
 - `pasted-text-preview`
 
+## reading (2)
+
+- `reading-bar`
+- `reading-stop`
+
 ## request (2)
 
 - `request-toast-${…}`
 - `request-toast-session-group`
+
+## save (2)
+
+- `save-instructions`
+- `save-team-instructions`
 
 ## smart (2)
 
@@ -1269,19 +1437,26 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 - `task-result-dismiss`
 - `task-result-retry`
 
-## title (2)
-
-- `title-bar-actions`
-- `title-bar-workspace`
-
 ## usage (2)
 
 - `usage-logo-${…}`
 - `usage-provider-${…}`
 
+## advisor (1)
+
+- `advisor-surface-pick`
+
+## assigned (1)
+
+- `assigned`
+
 ## bots (1)
 
 - `bots-retry-${…}`
+
+## column (1)
+
+- `column-guest`
 
 ## confirm (1)
 
@@ -1291,9 +1466,21 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 
 - `dialog-resize-grabber-${…}`
 
+## draft (1)
+
+- `draft-publish`
+
+## embed (1)
+
+- `embed-file`
+
 ## find (1)
 
 - `find-in-path-error`
+
+## hide (1)
+
+- `hide-sidebar-button`
 
 ## instruction (1)
 
@@ -1303,9 +1490,13 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 
 - `knowledge-audience`
 
-## library (1)
+## linked (1)
 
-- `library-shared`
+- `linked-chat-${…}`
+
+## needs (1)
+
+- `needs-you-${…}`
 
 ## new (1)
 
@@ -1315,21 +1506,13 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 
 - `permission-mode-mismatch`
 
-## personal (1)
-
-- `personal-instructions-input`
-
-## reload (1)
-
-- `reload-team-instructions`
-
 ## retry (1)
 
 - `retry-cloud-sync`
 
-## setup (1)
+## show (1)
 
-- `setup-advisor-sidebar-section-${…}`
+- `show-instructions`
 
 ## step (1)
 
@@ -1347,10 +1530,10 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (1723) minus e2e ref
 
 - `trigger-field-popover`
 
+## view (1)
+
+- `view-header`
+
 ## web (1)
 
 - `web-search-sources`
-
-## welcome (1)
-
-- `welcome-project-picker-no-project`

@@ -93,6 +93,16 @@ it('folds repeated calls of one integration tool inside the run, with their own 
   expect(row('b')).toBeVisible();
 });
 
+it('opens repeated calls on the failure the work ended on', () => {
+  const mcp = (id: string, more = {}) =>
+    tool({ toolCallId: id, toolName: 'mcp__linear__get_issue', args: { id }, ...more });
+  show(done(mcp('m1'), mcp('m2', failed)));
+  expect(group('m1')).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByTestId('chat-step-repeat-m1-toggle')).toHaveAttribute('aria-expanded', 'true');
+  expect(row('m2')).toHaveAttribute('aria-expanded', 'true');
+  expect(row('m1')).toHaveAttribute('aria-expanded', 'false');
+});
+
 const readAction = [{ type: 'read', command: 'sed', name: 'a.rs', path: 'src/a.rs' }];
 it.each([
   ['its description', 'pnpm test', 'Run the UI tests', undefined, 'Run the UI tests', 'Run the UI tests'],
