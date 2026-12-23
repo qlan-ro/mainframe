@@ -108,7 +108,7 @@ async function gateway(state: State, path: string, url: string, auth: string | u
   const [, , , id, action, ask] = path.split('/');
   const session = state.sessions.find((s) => s.id === decodeURIComponent(id!));
   if (!session) return missing(url);
-  if (!action) return ok(session, url);
+  if (!action) return ok({ ...session, revision: JSON.stringify(session) }, url);
   if (action === 'permission' && ask) {
     await state.hold;
     return ok({ command: 'rm -rf build' }, url);

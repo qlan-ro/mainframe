@@ -41,7 +41,7 @@ const transport: Account['transport'] = async ({ method, path, body }) => {
 };
 
 function open() {
-  const snapshotOf = { projects: [ownerProject], issues: [], invitations: [] };
+  const snapshotOf = { projects: [ownerProject], projectRevisions: {}, issues: [], invitations: [] };
   const api = createMockCloudApi({
     workspace: vi.fn().mockResolvedValue(snapshotOf),
     members: vi.fn().mockResolvedValue([jamesMember, oliviaMember]),

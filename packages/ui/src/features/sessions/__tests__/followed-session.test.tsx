@@ -29,7 +29,10 @@ async function signIn() {
   const { transport } = fakeCloud([makeShare()]);
   const account = {
     profile: { id: 'acc-olivia', name: 'Olivia', email: 'olivia@example.test' },
-    api: { workspace: async () => ({ projects: [NORTHWIND, ATLAS], invitations: [] }), members: async () => MEMBERS },
+    api: {
+      workspace: async () => ({ projects: [NORTHWIND, ATLAS], projectRevisions: {}, invitations: [] }),
+      members: async () => MEMBERS,
+    },
     signal: new AbortController().signal,
     transport,
   };

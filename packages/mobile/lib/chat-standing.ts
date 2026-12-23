@@ -45,7 +45,7 @@ function movedNote({ workerId }: MoveLink, label?: string): string {
 }
 
 function removedNote(bots: BotDirectory | undefined, chatId: string): string | undefined {
-  const bot = bots?.removed?.find((item) => item.chatId === chatId);
+  const bot = bots?.removed.find((item) => item.chatId === chatId);
   return bot && `${bot.name} was removed. You can still read this conversation.`;
 }
 

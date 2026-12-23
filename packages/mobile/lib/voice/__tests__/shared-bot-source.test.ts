@@ -70,7 +70,7 @@ async function atWorker(url: string, init: RequestInit): Promise<Response> {
   const id = pathname.split('/')[3];
   const summary = ([key, { rows: _, ...session }]: [string, Conversation]) => ({ id: key, ...session });
   if (!id) return reply(Object.entries(sessions).map(summary));
-  return reply({ ...summary([id, sessions[id]!]), rows: sessions[id]!.rows, running: false });
+  return reply({ ...summary([id, sessions[id]!]), rows: sessions[id]!.rows, running: false, revision: 'r' });
 }
 
 beforeEach(() => {

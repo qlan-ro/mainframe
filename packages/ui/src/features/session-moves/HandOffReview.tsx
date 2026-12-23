@@ -20,7 +20,7 @@ export interface HandOffReviewProps {
   git: MoveReview['git'];
   rows: PrivateForkRow[];
   /** What the chat's agent scheduled, which ends with the move. */
-  scheduled?: string[];
+  scheduled: string[];
   nextStep?: string;
   phase?: MovePhase | 'check';
   busy?: boolean;

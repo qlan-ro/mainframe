@@ -47,6 +47,7 @@ describe('connectSharedBot', () => {
           kind: 'direct',
           updatedAt: '2026-12-19T10:00:00Z',
           running: true,
+          revision: 'r1',
           rows: [{ role: 'user', text: 'Landing page?', complete: true }],
         },
       }),

@@ -93,7 +93,7 @@ function ownRow(sources: BotSources, bot: ProjectBot): BotRow {
     state: 'ready',
     fixed: bot.coordinator ? fixedElsewhere(sources, bot) : undefined,
     audience: 'Only you',
-    everywhere: !!bot.personal,
+    everywhere: bot.personal,
     bot,
     place: origin,
   };
@@ -126,7 +126,7 @@ function remoteRow({ reads, adapters, workerName }: BotSources, remote: RemoteBo
 function sharedAudience(bot: SharedBot, worker?: CloudWorker) {
   if (bot.audience === 'selected') {
     // The owner always belongs too.
-    const chosen = (bot.membershipIds?.length ?? 0) + 1;
+    const chosen = bot.membershipIds.length + 1;
     return `${chosen} ${chosen === 1 ? 'member' : 'members'}`;
   }
   if (worker?.projectWide) return 'Everyone';
