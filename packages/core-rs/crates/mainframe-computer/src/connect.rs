@@ -76,6 +76,10 @@ async fn serve(computer: &ComputerUse, stream: UnixStream, missing: Vec<Computer
     let (reader, writer) = stream.into_split();
     let (link, queue) = Link::new();
     computer.connected(Arc::clone(&link), missing);
+    if !computer.enabled().await {
+        // Switched off while the two were greeting each other.
+        return computer.disconnected(&link);
+    }
     tracing::info!("computer helper connected");
     let end = tokio::select! {
         end = receive(computer, &link, reader) => end,
