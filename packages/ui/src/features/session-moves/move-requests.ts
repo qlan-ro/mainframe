@@ -1,29 +1,23 @@
-/**
- * ASSUMED CONTRACT (worker package C1): an agent's request to continue its chat
- * elsewhere. The type is `MoveRequest` in packages/types; the routes don't exist yet.
- *
- *   GET  /api/chats/{chat}/move-requests/{id} -> MoveRequest
- *   POST /api/chats/{chat}/move-requests/{id} { status: 'accepted' | 'declined' } -> MoveRequest
- *     409 once it is decided. A new message in the chat sets `withdrawn`.
- */
+/** The hand-offs an agent suggested in its chat, as the worker keeps them. */
 import { useEffect, useState } from 'react';
 import type { MoveRequest } from '@qlan-ro/mainframe-types';
-import { apiBase, request } from '@/lib/api/http';
-
-const url = (chatId: string, id: string) =>
-  `${apiBase()}/api/chats/${encodeURIComponent(chatId)}/move-requests/${encodeURIComponent(id)}`;
+import { sourceMoves } from './status';
 
 const changes = new EventTarget();
 
-export const readMoveRequest = (chatId: string, id: string) => request<MoveRequest>('GET', url(chatId, id));
-
-export async function decideMoveRequest(chatId: string, id: string, status: 'accepted' | 'declined') {
+async function decide(id: string, answer: Promise<MoveRequest>) {
   try {
-    return await request<MoveRequest>('POST', url(chatId, id), { status });
+    return await answer;
   } finally {
     changes.dispatchEvent(new Event(id));
   }
 }
+
+export const declineMoveRequest = (chatId: string, id: string) => decide(id, sourceMoves().declineRequest(chatId, id));
+
+/** `moveId` is the move that carried the suggestion out, or the Cloud offer of a hand-off to a person. */
+export const acceptMoveRequest = (chatId: string, id: string, moveId: string) =>
+  decide(id, sourceMoves().acceptRequest(chatId, id, moveId));
 
 /** The request as the worker has it. Read again when a turn starts or ends, since a message withdraws it. */
 export function useMoveRequest(chatId: string | undefined, id: string | undefined, running: boolean) {
@@ -32,10 +26,12 @@ export function useMoveRequest(chatId: string | undefined, id: string | undefine
     if (!chatId || !id) return;
     let current = true;
     const read = () =>
-      void readMoveRequest(chatId, id).then(
-        (next) => current && setFound(next),
-        () => current && setFound(undefined),
-      );
+      void sourceMoves()
+        .requests(chatId)
+        .then(
+          (all) => current && setFound(all.find((request) => request.id === id)),
+          () => current && setFound(undefined),
+        );
     read();
     changes.addEventListener(id, read);
     return () => {

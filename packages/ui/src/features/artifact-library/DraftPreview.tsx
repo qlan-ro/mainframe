@@ -14,6 +14,7 @@ import type { CloudArtifactBundle } from '@qlan-ro/mainframe-client-core/api/clo
 import { documentComponents } from '../editor/MarkdownPreview';
 import { type DecodedDraftFile, formatByteSize } from './draft-files';
 import { HtmlPreview } from './HtmlPreview';
+import type { PageRun } from './RunningPage';
 
 /** The editor preview's document styles. Links and images stay inert: a bundle never reaches the network. */
 const markdownComponents: Components = {
@@ -28,13 +29,13 @@ interface DraftPreviewProps {
   decoded: DecodedDraftFile;
   /** Unsaved text override when the user has edited this file locally. */
   editedText?: string;
-  /** Runs an HTML page's scripts. Off unless the person asked for this version. */
-  interactive?: boolean;
+  /** Runs an HTML page's scripts. Absent unless the person asked for this version. */
+  run?: PageRun;
   /** Shows HTML as text. */
   source?: boolean;
 }
 
-export function DraftPreview({ bundle, file, decoded, editedText, interactive = false, source }: DraftPreviewProps) {
+export function DraftPreview({ bundle, file, decoded, editedText, run, source }: DraftPreviewProps) {
   if (decoded.previewKind === 'image' && decoded.imageMime) {
     return (
       <div
@@ -84,7 +85,7 @@ export function DraftPreview({ bundle, file, decoded, editedText, interactive = 
   }
 
   if (decoded.previewKind === 'html' && !source) {
-    return <HtmlPreview bundle={bundle} path={file.path} html={text} interactive={interactive} />;
+    return <HtmlPreview bundle={bundle} path={file.path} html={text} run={run} />;
   }
 
   return (

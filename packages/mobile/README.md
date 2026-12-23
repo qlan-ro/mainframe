@@ -199,7 +199,7 @@ The voice button in a chat talks to that agent through OpenAI, on the person's o
 - `lib/voice/platform` holds the audio code behind the ports of `client-core/src/voice`. `modules/voice-audio` is a local Expo module for what no library reports to JavaScript: calls, lost headsets and the speaker.
 - Calls, a lost headset and the background turn the microphone off until the person taps. A Live session ends after 20 seconds in the background.
 - Voice needs a new native build. An app built before it was added cannot start voice, even with newer JavaScript. Expo Go has none of these modules.
-- `/gallery/voice` shows the panel's states without a session.
+- `/gallery/voice?show=` shows voice without a session: `live`, `exact`, `shared`, `offline`, `bar` or `setup`.
 
 ## Shared transcript
 

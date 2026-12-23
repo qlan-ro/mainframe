@@ -25,6 +25,26 @@ When the destination lacks the project, `GET /api/chats/{chat}/move/remote` give
 
 Activation sends the move’s next step as the chat’s first message. The destination clears the stored step before it sends, so neither a retry nor a restart sends it twice. If the worker stops between the two, the step is lost and the member types it. A step that certainly never reached the agent is stored again and goes out on the next activation. Leave `nextStep` out when the session goes to another person.
 
+## Handing a chat to a member
+
+A project member accepts the offer in Cloud and picks one of their own workers. Cloud holds the offer and never the chat. The files and the conversation go from worker to worker over one encrypted stream. See [Hand-offs between members](CLOUD.md#hand-offs-between-members).
+
+On the source worker, under `/api/chats/{chat}/move`:
+
+- `POST /offer-review` compares the chat with what its Git remote has, because nobody knows the recipient's worker yet. A project without a remote branch is refused.
+- `POST /offer` keeps a copy of exactly what was reviewed. The owner can keep working, but later changes stay with the original. `POST /offer/sent` ties the copy to Cloud's offer.
+- `POST /offer/serve` sends the copy to the chosen recipient and nobody else.
+- `POST /offer/complete` makes the original read-only, with `member:<membership>` as its destination. `POST /offer/release` drops the copy of an offer that ended.
+
+On the recipient's worker:
+
+- `POST /api/projects/handoffs/receive` opens the stream and receives in the background. `GET /api/projects/handoffs/{offer}` tells how far it is.
+- `POST /api/projects/{project}/continuations/take-over` prepares a worktree. The recipient looks through it with `continuations/review`. No agent starts until they send a message.
+- Cloud's `complete` comes first, then `continuations/activate`.
+- `POST /api/projects/handoffs/{offer}/discard` stops a transfer and removes the copy when the owner takes the chat back.
+
+`GET /api/projects/handoffs` lists what a worker still holds. A copy whose offer was completed but that never became a chat stays there, so the recipient can finish after a crash. Every step can be repeated. A copy that arrived but was never prepared is removed after a day.
+
 ## Ownership
 
 The Git library owns review, bundle validation, import and status. Worker schema 62 records the source link. Schema 63 stores the destination import. The desktop orchestrates the two private connections. Neither the conversation nor the Git bundle passes through Mainframe Cloud.

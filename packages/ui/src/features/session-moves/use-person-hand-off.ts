@@ -1,32 +1,54 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { PrivateForkRow } from '@qlan-ro/mainframe-types';
 import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
-import type { MoveReview } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectAccess } from '../cloud/workspace';
 import type { HandOffRequest } from './hand-off-request';
-import { decideMoveRequest } from './move-requests';
-import { handoffsApi, refreshOffers } from './offers';
-import { offerSource, reviewForPerson } from './person-transfer';
+import { readTogether } from './move-flow';
+import { acceptMoveRequest } from './move-requests';
+import { refreshOffers } from './offers';
+import { rememberHolder } from './outgoing-offers';
+import { activeHandoffs } from './person-transfer';
 import { describeProblem, type Problem } from './review-rules';
-import type { MoveSource } from './rows';
+import { createOffer, keepFiles, OfferRefused, type NewOffer } from './send-offer';
+import { requireWorker, sourceMoves } from './status';
 
-export interface PersonPlan {
+export interface PersonPlan extends NewOffer {
   member: CloudMember;
-  source: MoveSource;
-  sourceId: string;
-  review: MoveReview;
-  /** Sent again on a retry, so one review makes one offer. */
-  requestId: string;
+  rows: PrivateForkRow[];
 }
 
-export function usePersonHandOff(request: HandOffRequest, read: () => MoveSource, close: () => void) {
+function accessTo(localId: string) {
+  const access = projectAccess(localId);
+  if (!access) throw new Error('Reconnect to this project to hand the chat off.');
+  return access;
+}
+
+/** Cloud's name for the files kept for a plan, so a retry after a lost answer doesn't take them again. */
+function useKept() {
+  const kept = useRef(new Map<string, string>());
+  return {
+    async of(plan: PersonPlan, take: () => Promise<string>) {
+      const sourceId = kept.current.get(plan.requestId) ?? (await take());
+      kept.current.set(plan.requestId, sourceId);
+      return sourceId;
+    },
+    forget: (plan: PersonPlan) => kept.current.delete(plan.requestId),
+  };
+}
+
+export function usePersonHandOff({ chatId, localId, suggestion }: HandOffRequest, close: () => void) {
   const [plan, setPlan] = useState<PersonPlan>();
   const [error, setError] = useState<Problem>();
   const [busy, setBusy] = useState(false);
+  const [workerId] = useState(() => getActiveDaemon().id);
+  const kept = useKept();
 
   async function attempt(work: () => Promise<void>) {
     setBusy(true);
     setError(undefined);
     try {
+      requireWorker(workerId);
       await work();
     } catch (e) {
       setError(describeProblem(e));
@@ -37,21 +59,25 @@ export function usePersonHandOff(request: HandOffRequest, read: () => MoveSource
 
   const review = (member: CloudMember) =>
     attempt(async () => {
-      const source = read();
-      const [sourceId, reviewed] = await Promise.all([offerSource(request.chatId), reviewForPerson(request.chatId)]);
-      setPlan({ member, source, sourceId, review: reviewed, requestId: crypto.randomUUID() });
+      const { chat, reviewed } = await readTogether(
+        () => sourceMoves().conversation(chatId),
+        () => activeHandoffs().source.review(chatId),
+      );
+      const { title, rows } = chat;
+      const recipientId = member.membershipId;
+      setPlan({ chatId, title, rows, member, recipientId, review: reviewed, requestId: crypto.randomUUID() });
     });
 
-  const send = ({ member, source, sourceId, requestId }: PersonPlan) =>
+  const send = (offered: PersonPlan) =>
     attempt(async () => {
-      read();
-      const access = projectAccess(request.localId);
-      if (!access) throw new Error('Reconnect to this project to hand the chat off.');
-      const { account, project } = access;
-      const offer = { sourceId, recipientId: member.membershipId, title: source.title, requestId };
-      await handoffsApi(account, project.id).create(offer);
-      if (request.suggestion)
-        await decideMoveRequest(request.chatId, request.suggestion.requestId, 'accepted').catch(() => undefined);
+      const { account, project } = accessTo(localId);
+      const sourceId = await kept.of(offered, () => keepFiles(account, project, offered));
+      const offer = await createOffer(account, project, offered, sourceId).catch((e: unknown) => {
+        if (e instanceof OfferRefused) kept.forget(offered);
+        throw e;
+      });
+      rememberHolder(offer.id, workerId);
+      if (suggestion) await acceptMoveRequest(chatId, suggestion.requestId, offer.id).catch(() => undefined);
       await refreshOffers(account, project.id).catch(() => undefined);
       close();
     });

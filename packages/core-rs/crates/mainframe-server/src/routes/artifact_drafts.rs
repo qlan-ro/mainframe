@@ -7,7 +7,7 @@ use axum::middleware::from_fn;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use mainframe_db::artifact_drafts::{self as drafts, Decision, Draft, Publish, Save};
+use mainframe_db::artifact_drafts::{self as drafts, Draft, Publish, Save};
 use mainframe_types::base64_data;
 use serde::Serialize;
 use serde_json::json;
@@ -17,6 +17,7 @@ use crate::db::Db;
 use crate::respond::{ApiError, ok, ok_empty};
 
 mod agent;
+mod decisions;
 mod input;
 
 pub(crate) use agent::{AgentRevision, revise};
@@ -36,23 +37,21 @@ struct Document {
     files: Vec<input::File>,
 }
 
+async fn encoded(files: Vec<drafts::DraftFile>) -> Result<Vec<input::File>, ApiError> {
+    let encode = |file: drafts::DraftFile| input::File {
+        path: file.path,
+        content_base64: base64_data::encode(&file.content),
+    };
+    tokio::task::spawn_blocking(move || files.into_iter().map(encode).collect())
+        .await
+        .map_err(|error| ApiError::internal("encode artifact draft", error))
+}
+
 async fn document(draft: Draft) -> Result<Response, ApiError> {
-    tokio::task::spawn_blocking(move || {
-        let files = draft
-            .files
-            .into_iter()
-            .map(|file| input::File {
-                path: file.path,
-                content_base64: base64_data::encode(&file.content),
-            })
-            .collect::<Vec<_>>();
-        ok(Document {
-            summary: draft.summary,
-            files,
-        })
-    })
-    .await
-    .map_err(|error| ApiError::internal("encode artifact draft", error))
+    Ok(ok(Document {
+        summary: draft.summary,
+        files: encoded(draft.files).await?,
+    }))
 }
 
 async fn list(
@@ -215,45 +214,6 @@ async fn remove(
     Ok(ok_empty())
 }
 
-async fn decided(outcome: Decision) -> Result<Response, ApiError> {
-    match outcome {
-        Decision::Done(draft) => document(*draft).await,
-        Decision::Stale => Ok(stale()),
-        Decision::NothingToUndo => Ok(conflict(
-            "no_agent_change",
-            "There is no agent change to undo.",
-        )),
-    }
-}
-
-async fn undo(
-    State(ctx): State<Arc<AppCtx>>,
-    Path((project, id)): Path<(String, String)>,
-    body: Result<Json<input::Decide>, JsonRejection>,
-) -> Result<Response, ApiError> {
-    let expected = body.map_err(invalid)?.0.expected_revision;
-    let outcome = ctx
-        .core
-        .db
-        .call(move |db| drafts::undo_agent_change(db, &project, &id, expected))
-        .await?;
-    decided(outcome).await
-}
-
-async fn keep(
-    State(ctx): State<Arc<AppCtx>>,
-    Path((project, id)): Path<(String, String)>,
-    body: Result<Json<input::Decide>, JsonRejection>,
-) -> Result<Response, ApiError> {
-    let expected = body.map_err(invalid)?.0.expected_revision;
-    let outcome = ctx
-        .core
-        .db
-        .call(move |db| drafts::keep_agent_change(db, &project, &id, expected))
-        .await?;
-    decided(outcome).await
-}
-
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route(
@@ -278,12 +238,16 @@ pub fn router() -> Router<Arc<AppCtx>> {
             post(published).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
+            "/api/projects/{id}/artifact-drafts/{draft_id}/previous",
+            get(decisions::previous),
+        )
+        .route(
             "/api/projects/{id}/artifact-drafts/{draft_id}/undo",
-            post(undo).layer(DefaultBodyLimit::max(16 * 1024)),
+            post(decisions::undo).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .route(
             "/api/projects/{id}/artifact-drafts/{draft_id}/keep",
-            post(keep).layer(DefaultBodyLimit::max(16 * 1024)),
+            post(decisions::keep).layer(DefaultBodyLimit::max(16 * 1024)),
         )
         .layer(from_fn(private))
 }

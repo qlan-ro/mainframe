@@ -5,7 +5,7 @@
  * data-testid:
  *   settings-keybinding-row-<id>      — the row
  *   settings-keybinding-record-<id>   — the chord button / live recorder
- *   settings-keybinding-reset-<id>    — back to the registry default
+ *   settings-keybinding-reset-<id>    — back to the registry default, on a changed shortcut only
  *   settings-keybinding-conflict-<id> — the holder warning + steal
  */
 import { useEffect, useRef, useState } from 'react';
@@ -84,6 +84,22 @@ export function KeybindingRow({ binding, isMac, onBind, onReset }: KeybindingRow
         </Button>
       ) : null}
 
+      {!isDefault && (
+        <Button
+          data-testid={`settings-keybinding-reset-${entry.id}`}
+          variant="ghost"
+          size="sm"
+          className="shrink-0 text-xs"
+          onClick={() => {
+            onReset();
+            // This button goes away with the change it undoes.
+            buttonRef.current?.focus();
+          }}
+        >
+          Reset
+        </Button>
+      )}
+
       <Button
         ref={buttonRef}
         data-testid={`settings-keybinding-record-${entry.id}`}
@@ -101,17 +117,6 @@ export function KeybindingRow({ binding, isMac, onBind, onReset }: KeybindingRow
         )}
       >
         {recording ? 'Press a chord…' : label}
-      </Button>
-
-      <Button
-        data-testid={`settings-keybinding-reset-${entry.id}`}
-        variant="ghost"
-        size="sm"
-        className="shrink-0 text-xs"
-        disabled={isDefault}
-        onClick={onReset}
-      >
-        Reset
       </Button>
     </div>
   );

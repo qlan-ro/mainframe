@@ -39,7 +39,7 @@ function KeyRow({ worker, state, check, open }: RowProps) {
   const { kind } = state;
   return (
     <SettingRow
-      title={worker.label}
+      label={worker.label}
       testId={id}
       description={
         <span role="status" className={kind === 'failed' ? 'text-fail' : undefined}>

@@ -163,6 +163,15 @@ async fn google_turn_streams_and_round_trips_permissions_and_typed_answers() {
     assert_eq!(event(&mut rx).await["content"], "file");
     let form = event(&mut rx).await;
     assert_eq!(form["toolName"], "AskUserQuestion");
+    answer_form(s.as_ref(), &form).await;
+    assert_eq!(event(&mut rx).await["partial"], "Done");
+    assert_eq!(event(&mut rx).await["text"], "Done");
+    assert_eq!(event(&mut rx).await, "success");
+    s.kill().await.unwrap();
+    assert!(!s.is_spawned());
+}
+
+async fn answer_form(s: &dyn AdapterSession, form: &Value) {
     let mut answers = json!({});
     for q in form["input"]["questions"].as_array().unwrap() {
         answers[q["id"].as_str().unwrap()] = if q["question"] == "Debug?" {
@@ -171,14 +180,9 @@ async fn google_turn_streams_and_round_trips_permissions_and_typed_answers() {
             json!("Small")
         };
     }
-    s.respond_to_permission(answer(&form, json!({"answers":answers})))
+    s.respond_to_permission(answer(form, json!({"answers":answers})))
         .await
         .unwrap();
-    assert_eq!(event(&mut rx).await["partial"], "Done");
-    assert_eq!(event(&mut rx).await["text"], "Done");
-    assert_eq!(event(&mut rx).await, "success");
-    s.kill().await.unwrap();
-    assert!(!s.is_spawned());
 }
 
 #[tokio::test]
@@ -290,3 +294,6 @@ mod quota_tests;
 
 #[path = "google_tools_tests.rs"]
 mod google_tools_tests;
+
+#[path = "unattended_tests.rs"]
+mod unattended_tests;

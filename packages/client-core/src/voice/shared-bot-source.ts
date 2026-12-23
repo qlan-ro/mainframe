@@ -21,9 +21,18 @@ export function sharedBotVoiceSource(access: SharedBotAccess): VoiceSharedBotSou
   const bots = createCloudBotsApi(transport, project.id);
   const settings = createCloudProjectSettingsApi(transport, project.id);
   const listeners = new Set<() => void>();
-  let link = access.connect(bots);
   let state: SessionState = { status: 'loading' };
   let polling: ReturnType<typeof poller> | null = null;
+  /** Words can be sent again after voice ended, when the polled connection is closed for good. */
+  const withLink = async <T>(use: (link: BotLink) => Promise<T>): Promise<T> => {
+    if (polling) return use(polling.state.link);
+    const link = access.connect(bots);
+    try {
+      return await use(link);
+    } finally {
+      link.close();
+    }
+  };
   const receive = (next: SessionState) => {
     state = next;
     listeners.forEach((listener) => listener());
@@ -32,17 +41,17 @@ export function sharedBotVoiceSource(access: SharedBotAccess): VoiceSharedBotSou
     botId: bot.id,
     link: {
       async send(message) {
-        const sent = await link.send(message);
+        const sent = await withLink((link) => link.send(message));
         if (polling) polling.state.id ??= sent.id;
         return sent;
       },
-      stop: (sessionId) => link.stop(sessionId),
+      stop: (sessionId) => withLink((link) => link.stop(sessionId)),
     },
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
       if (!polling) {
-        polling = poller(link, project.membershipId, undefined, receive);
+        polling = poller(access.connect(bots), project.membershipId, undefined, receive);
         polling.state.poll();
       }
       return () => {
@@ -50,8 +59,6 @@ export function sharedBotVoiceSource(access: SharedBotAccess): VoiceSharedBotSou
         if (listeners.size > 0) return;
         polling?.stop();
         polling = null;
-        // The poller closed its link, and a message without an answer can still be sent again.
-        link = access.connect(bots);
       };
     },
     refresh: () => void polling?.state.poll(),

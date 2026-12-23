@@ -44,7 +44,7 @@ pub(super) async fn export(
     Ok(response)
 }
 
-fn inbox(ctx: &AppCtx) -> PathBuf {
+pub(super) fn inbox(ctx: &AppCtx) -> PathBuf {
     ctx.core.data_dir.join("move-uploads")
 }
 
@@ -82,7 +82,7 @@ pub(super) async fn upload(
     })))
 }
 
-async fn tempfile_in(inbox: &std::path::Path) -> std::io::Result<tempfile::TempDir> {
+pub(super) async fn tempfile_in(inbox: &std::path::Path) -> std::io::Result<tempfile::TempDir> {
     tokio::fs::create_dir_all(inbox).await?;
     tempfile::Builder::new()
         .prefix("arriving-")
@@ -111,14 +111,18 @@ async fn remove(folder: &std::path::Path) {
     }
 }
 
-async fn remove_unused(inbox: &std::path::Path) {
+pub(super) async fn remove_unused(inbox: &std::path::Path) {
     let Ok(mut entries) = tokio::fs::read_dir(inbox).await else {
         return;
     };
     while let Ok(Some(entry)) = entries.next_entry().await {
-        let age = entry.metadata().await.and_then(|meta| meta.modified());
-        if age.is_ok_and(|time| time.elapsed().is_ok_and(|age| age > UNUSED_FOR)) {
+        if is_unused(&entry).await {
             remove(&entry.path()).await;
         }
     }
+}
+
+pub(super) async fn is_unused(entry: &tokio::fs::DirEntry) -> bool {
+    let changed = entry.metadata().await.and_then(|meta| meta.modified());
+    changed.is_ok_and(|time| time.elapsed().is_ok_and(|age| age > UNUSED_FOR))
 }

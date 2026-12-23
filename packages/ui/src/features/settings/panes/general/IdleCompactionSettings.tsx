@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useSettingsStore } from '@/store/settings';
 import { updateGeneralSettings } from '@/lib/api/settings';
+import { saveErrorMessage } from '../shared/SaveError';
 import { ToggleRow } from '../shared/ToggleRow';
 
 export function IdleCompactionSettings({ port }: { port: number }) {
@@ -18,7 +19,7 @@ export function IdleCompactionSettings({ port }: { port: number }) {
       await updateGeneralSettings(port, { idleCompaction: { enabled } });
       useSettingsStore.getState().patchGeneral({ idleCompaction: { enabled } });
     } catch (error: unknown) {
-      setSaveError(error instanceof Error ? error.message : 'Save failed');
+      setSaveError(saveErrorMessage(error));
     } finally {
       saving.current = false;
       setPending(null);
@@ -26,20 +27,14 @@ export function IdleCompactionSettings({ port }: { port: number }) {
   }
 
   return (
-    <div className="flex flex-col">
-      <ToggleRow
-        label="Compact idle chats"
-        description="Summarize long idle chats before the provider's prompt cache expires, so returning is cheaper."
-        checked={pending ?? enabled}
-        disabled={pending !== null}
-        onChange={(value) => void save(value)}
-        testId="idle-compaction-enabled"
-      />
-      {saveError !== null && (
-        <p role="alert" className="text-xs text-fail">
-          {saveError}
-        </p>
-      )}
-    </div>
+    <ToggleRow
+      label="Compact idle chats"
+      description="Summarize long idle chats before the provider's prompt cache expires, so returning is cheaper."
+      checked={pending ?? enabled}
+      disabled={pending !== null}
+      error={saveError}
+      onChange={(value) => void save(value)}
+      testId="idle-compaction-enabled"
+    />
   );
 }

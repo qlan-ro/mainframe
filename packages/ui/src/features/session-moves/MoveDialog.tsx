@@ -14,10 +14,10 @@ import { MoveChoose } from './MoveChoose';
 import { OfferSync } from './OfferSync';
 import { ProblemAlert } from './ProblemAlert';
 import { useMoveStatus } from './status';
+import { TakenOverHost } from './TakenOverHost';
 import { TakeOverDialog } from './TakeOverDialog';
 import { useMoveDialog, type MoveStep } from './use-move-dialog';
 import { usePersonHandOff } from './use-person-hand-off';
-import { useSourceSession } from './use-source-session';
 
 type Move = ReturnType<typeof useMoveDialog>;
 type Person = ReturnType<typeof usePersonHandOff>;
@@ -55,7 +55,7 @@ function PersonReview({ person, close }: { person: Person; close: () => void }) 
     <HandOffReview
       to={{ kind: 'member', name: plan.member.name }}
       git={plan.review.git}
-      rows={plan.source.rows}
+      rows={plan.rows}
       busy={person.busy}
       confirm={() => void person.send(plan)}
       back={person.back}
@@ -83,16 +83,15 @@ function MoveReviewStep({ move, step }: { move: Move; step: MoveStep & { kind: '
 /** What the step means for the chat, which has to be in view before it is confirmed. */
 function intro({ step, client }: Move, { plan }: Person): string {
   if (plan)
-    return `${plan.member.name} gets the whole conversation, including anything private quoted in it. When they accept, the original becomes read-only and any sharing stops.`;
+    return `${plan.member.name} gets the whole conversation, including anything private quoted in it. Once they take over, the original becomes read-only and any sharing stops.`;
   if (step.kind === 'choose')
     return 'Continue this chat on another of your workers, or give it to someone in the project.';
   return `The chat continues in a fresh worktree on ${client?.label ?? 'the other worker'}. The original becomes read-only and any sharing stops.`;
 }
 
 export function HandOffDialog({ request, close }: { request: HandOffRequest; close: () => void }) {
-  const read = useSourceSession(request.chatId, request.title);
-  const move = useMoveDialog(request, read, close);
-  const person = usePersonHandOff(request, read, close);
+  const move = useMoveDialog(request, close);
+  const person = usePersonHandOff(request, close);
   const { step } = move;
   return (
     <Dialog open onOpenChange={(open) => !open && move.cancel()}>
@@ -108,6 +107,7 @@ export function HandOffDialog({ request, close }: { request: HandOffRequest; clo
             request={request}
             client={move.client}
             busy={person.busy}
+            cloning={move.cloning}
             connect={move.connect}
             reviewMove={move.review}
             reviewPerson={person.review}
@@ -132,6 +132,7 @@ export function MoveHost() {
   return (
     <>
       <OfferSync />
+      <TakenOverHost />
       {open?.kind === 'hand-off' && <HandOffDialog key={open.request.chatId} request={open.request} close={close} />}
       {open?.kind === 'take-over' && <TakeOverDialog key={open.offer.id} offer={open.offer} close={close} />}
     </>

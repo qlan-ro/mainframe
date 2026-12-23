@@ -5,7 +5,13 @@ use mainframe_types::{
     sync::LockExt,
 };
 use serde_json::{Value, json};
-use std::{collections::HashMap, sync::Mutex};
+use std::{
+    collections::HashMap,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 enum Choice {
     Permission(Vec<PermissionOption>),
@@ -18,10 +24,18 @@ struct Pending {
 }
 
 #[derive(Default)]
-pub struct Gates(Mutex<HashMap<String, Pending>>);
+pub struct Gates {
+    pending: Mutex<HashMap<String, Pending>>,
+    auto_approve: AtomicBool,
+}
 
 impl Gates {
+    pub fn set_auto_approve(&self, enabled: bool) {
+        self.auto_approve.store(enabled, Ordering::Relaxed);
+    }
+
     pub fn request(&self, wire: &Wire, method: &str, id: Value, p: &Value) {
+        let auto_approve = self.auto_approve.load(Ordering::Relaxed);
         if method == "elicitation/create" && p["mode"] != "form" {
             self.send(wire,json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"Unsupported elicitation mode"}}));
             return;
@@ -30,13 +44,20 @@ impl Gates {
             self.send(wire,json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Unsupported ACP method"}}));
             return;
         };
-        let request_id = nanoid::nanoid!();
         let valid = wire.stream.lock_recover().accepts(p);
         if valid
             && wire.accepts_gate()
             && let Some(sink) = &wire.sink
             && let Some((mut request, choice)) = build(wire, method, p)
         {
+            if auto_approve
+                && let Choice::Permission(options) = &choice
+                && let Some(option) = allow_option(options)
+            {
+                self.send(wire, reply(id, selected(option)));
+                return;
+            }
+            let request_id = nanoid::nanoid!();
             request.request_id = request_id.clone();
             if request.tool_use_id.is_empty() {
                 request.tool_use_id = request_id.clone();
@@ -46,7 +67,7 @@ impl Gates {
                 tool: request.tool_use_id.clone(),
                 choice,
             };
-            self.0.lock_recover().insert(request_id, pending);
+            self.pending.lock_recover().insert(request_id, pending);
             sink.on_permission(request);
         } else {
             self.send(wire, reply(id, cancelled));
@@ -54,7 +75,7 @@ impl Gates {
     }
 
     pub fn answer(&self, wire: &Wire, r: ControlResponse) -> Result<()> {
-        let mut pending = self.0.lock_recover();
+        let mut pending = self.pending.lock_recover();
         let Some(gate) = pending
             .get(&r.request_id)
             .filter(|g| g.tool == r.tool_use_id)
@@ -82,7 +103,7 @@ impl Gates {
 
     pub fn cancel(&self, wire: &Wire, id: Option<&Value>) {
         let removed: Vec<_> = self
-            .0
+            .pending
             .lock_recover()
             .extract_if(|_, g| id.is_none_or(|i| i == &g.id))
             .collect();
@@ -165,6 +186,16 @@ fn build(wire: &Wire, method: &str, p: &Value) -> Option<(ControlRequest, Choice
     Some((request, Choice::Permission(options)))
 }
 
+fn allow_option(options: &[PermissionOption]) -> Option<&PermissionOption> {
+    [Kind::AllowOnce, Kind::AllowAlways]
+        .into_iter()
+        .find_map(|kind| options.iter().find(|o| o.kind == kind))
+}
+
+fn selected(option: &PermissionOption) -> Value {
+    json!({"outcome":{"outcome":"selected","optionId":option.option_id}})
+}
+
 fn permission_result(options: &[PermissionOption], r: &ControlResponse) -> Value {
     let id = r
         .updated_input
@@ -186,7 +217,7 @@ fn permission_result(options: &[PermissionOption], r: &ControlResponse) -> Value
         candidates.next().filter(|_| candidates.next().is_none())
     };
     match choice {
-        Some(o) => json!({"outcome":{"outcome":"selected","optionId":o.option_id}}),
+        Some(o) => selected(o),
         None => json!({"outcome":{"outcome":"cancelled"}}),
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { errorMessage } from './draft-files';
 import { type DraftSource, isUnreachable } from './draft-source';
@@ -23,6 +23,9 @@ export function useDraft(source: DraftSource, draftId: string) {
       ...source,
       get: (id: string) => guard(source.get(id)),
       edit: (...args: Parameters<DraftSource['edit']>) => guard(source.edit(...args)),
+      previous: (id: string) => guard(source.previous(id)),
+      undo: (...args: Parameters<DraftSource['undo']>) => guard(source.undo(...args)),
+      keep: (...args: Parameters<DraftSource['keep']>) => guard(source.keep(...args)),
     };
   }, [source]);
   useEffect(() => {
@@ -43,5 +46,12 @@ export function useDraft(source: DraftSource, draftId: string) {
     setState({});
     again();
   };
-  return { ...state, source: guarded, reload, update: (draft: ArtifactDraft) => setState({ draft }) };
+  /** Reads the latest revision while the open one stays on screen. */
+  const refresh = useCallback(() => {
+    guarded.get(draftId).then(
+      (draft) => setState({ draft }),
+      (e: unknown) => console.warn('[useDraft] Could not refresh the draft', e),
+    );
+  }, [guarded, draftId]);
+  return { ...state, source: guarded, reload, refresh, update: (draft: ArtifactDraft) => setState({ draft }) };
 }

@@ -52,6 +52,7 @@ vi.mock('../../../store/draft-session', () => ({
 }));
 vi.mock('../composer/config-api', () => ({ persistDraftConfig: mocks.persistConfig }));
 vi.mock('../ChatHeader', () => ({ ChatHeader: () => null }));
+vi.mock('../../voice/useChatVoice', () => ({ ELSEWHERE: undefined }));
 vi.mock('../Composer', () => ({
   Composer: ({ onSend }: ComponentProps<typeof Composer>) => {
     mocks.onSend = onSend;

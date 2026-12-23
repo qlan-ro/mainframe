@@ -8,6 +8,8 @@ export type UnverifiedPeer = Peer & {
   projectId: string;
   /** The shared session. Null for a hand-off. */
   sourceId: string | null;
+  /** The Cloud offer of a hand-off. */
+  handoffId?: string | null;
   /** True when this daemon already trusts the key and only the other person still has to compare the code. */
   trusted: boolean;
   /** Twelve groups of five digits. Both people must see the same ones. */

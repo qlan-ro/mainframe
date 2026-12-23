@@ -1,6 +1,7 @@
 mod access;
 pub(crate) mod keys;
 mod meter;
+mod presence;
 pub(crate) mod socket;
 
 use crate::{ApiError, access::Access, secret, store::new_id};
@@ -51,6 +52,7 @@ type Links = HashMap<String, Link>;
 #[derive(Default)]
 pub(crate) struct Relay {
     links: Mutex<Links>,
+    pub(crate) presence: presence::Presence,
     stopping: watch::Sender<bool>,
 }
 

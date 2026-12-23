@@ -9,7 +9,8 @@ mod previous;
 
 pub use base::{Base, Publish, mark_published};
 pub use previous::{
-    AgentChange, AgentWrite, Decision, keep_agent_change, undo_agent_change, write_as_agent,
+    AgentChange, AgentWrite, Decision, keep_agent_change, previous_files, undo_agent_change,
+    write_as_agent,
 };
 
 pub const MAX_BYTES: u64 = 10 * 1024 * 1024;
@@ -64,7 +65,7 @@ pub enum Save {
 
 const SELECT: &str = "SELECT d.id, d.project_id, d.title, d.entrypoint, d.revision,
     d.created_at, d.updated_at, d.locally_created, b.cloud_project_id, b.membership_id, b.artifact_id, b.version,
-    p.revision, p.chat_id, p.changed_at
+    p.revision, p.chat_id, p.changed_at, p.edited_since
     FROM artifact_drafts d LEFT JOIN artifact_draft_bases b ON b.draft_id = d.id
     LEFT JOIN artifact_draft_previous p ON p.draft_id = d.id";
 
@@ -113,18 +114,20 @@ fn lookup(db: &Connection, project: &str, id: &str) -> Result<Summary, DbError> 
 
 fn load(db: &Connection, project: &str, id: &str) -> Result<Draft, DbError> {
     let summary = lookup(db, project, id)?;
-    let mut statement = db.prepare(
-        "SELECT path, content FROM artifact_draft_files WHERE draft_id = ? ORDER BY path",
-    )?;
-    let files = statement
-        .query_map([id], |row| {
-            Ok(DraftFile {
-                path: row.get(0)?,
-                content: row.get(1)?,
-            })
-        })?
-        .collect::<Result<_, _>>()?;
+    let files = files(db, "artifact_draft_files", id)?;
     Ok(Draft { summary, files })
+}
+
+fn files(db: &Connection, table: &'static str, id: &str) -> Result<Vec<DraftFile>, DbError> {
+    let sql = format!("SELECT path, content FROM {table} WHERE draft_id = ? ORDER BY path");
+    let mut statement = db.prepare(&sql)?;
+    let rows = statement.query_map([id], |row| {
+        Ok(DraftFile {
+            path: row.get(0)?,
+            content: row.get(1)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 pub fn find(db: &DatabaseManager, project: &str, id: &str) -> Result<Summary, DbError> {
@@ -205,7 +208,7 @@ pub fn edit(
     if size > MAX_BYTES {
         return Ok(Save::TooLarge);
     }
-    previous::discard(&tx, id)?;
+    previous::note_edit(&tx, id)?;
     let draft = load(&tx, project, id)?;
     tx.commit()?;
     Ok(Save::Saved(Box::new(draft)))

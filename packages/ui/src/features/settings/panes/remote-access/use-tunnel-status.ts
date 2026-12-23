@@ -21,6 +21,9 @@ export interface UseTunnelStatusResult {
   url: string | null;
   errorMsg: string | null;
   loading: boolean;
+  /** The daemon's first answer never came; the other fields say nothing about the tunnel. */
+  loadFailed: boolean;
+  reload: () => Promise<void>;
   togglingAction: 'start' | 'stop' | null;
   running: boolean;
   verified: boolean;
@@ -51,6 +54,7 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
   const [url, setUrl] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [togglingAction, setTogglingAction] = useState<'start' | 'stop' | null>(null);
   // Monotonic generation counter: incremented on every WS transition and on
   // start()/stop() so that a stale REST snapshot from a pending refresh() is
@@ -60,26 +64,34 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
   const running = state !== 'idle' && state !== 'error';
   const verified = state === 'ready';
 
-  const refresh = useCallback(async () => {
+  /** False when the daemon did not answer and no event told the state meanwhile. */
+  const refresh = useCallback(async (): Promise<boolean> => {
     const capturedGen = genRef.current;
     try {
       const status = await getTunnelStatus(port);
       // If a WS event (or start/stop) advanced the generation while we were
       // awaiting the REST call, the snapshot is stale — discard it.
-      if (genRef.current !== capturedGen) return;
+      if (genRef.current !== capturedGen) return true;
       const { uiState, url: derivedUrl } = deriveStateFromSnapshot(status);
       setUrl(derivedUrl);
       setState(uiState);
+      return true;
     } catch (err) {
       console.warn('[settings/use-tunnel-status] failed to get tunnel status', err);
-    } finally {
-      if (genRef.current === capturedGen) setLoading(false);
+      return genRef.current !== capturedGen;
     }
   }, [port]);
 
-  useEffect(() => {
-    void refresh();
+  const reload = useCallback(async () => {
+    setLoading(true);
+    const answered = await refresh();
+    setLoadFailed(!answered);
+    setLoading(false);
   }, [refresh]);
+
+  useEffect(() => {
+    void reload();
+  }, [reload]);
 
   useEffect(() => {
     return daemonWs.onEvent((event) => {
@@ -88,6 +100,8 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
       if (e['type'] !== 'tunnel:status') return;
       if (e['label'] !== 'daemon') return;
       genRef.current += 1;
+      setLoading(false);
+      setLoadFailed(false);
       applyWsEvent(e, setState, setUrl, setErrorMsg);
     });
   }, []);
@@ -148,7 +162,20 @@ export function useTunnelStatus(port: number): UseTunnelStatusResult {
     await refresh();
   }, [refresh]);
 
-  return { state, url, errorMsg, loading, togglingAction, running, verified, start, stop, retryVerify };
+  return {
+    state,
+    url,
+    errorMsg,
+    loading,
+    loadFailed,
+    reload,
+    togglingAction,
+    running,
+    verified,
+    start,
+    stop,
+    retryVerify,
+  };
 }
 
 /** Applies a single WS tunnel:status event payload to the React state setters. */

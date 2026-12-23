@@ -57,7 +57,7 @@ function TemplateRow({
   const { providerName, model } = describeModel(useAdapters(), template.adapterId, template.model);
   return (
     <SettingRow
-      title={template.name}
+      label={template.name}
       testId={`bot-template-row-${template.id}`}
       description={
         <>

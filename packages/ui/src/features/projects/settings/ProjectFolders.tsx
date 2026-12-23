@@ -46,7 +46,7 @@ function useFolders(projectId: string) {
 
 function FolderRow({ path, testId, disabled, detach }: FolderRowProps) {
   return (
-    <SettingRow title={folderName(path)} description={<span className="font-mono break-all">{path}</span>}>
+    <SettingRow label={folderName(path)} description={<span className="font-mono break-all">{path}</span>}>
       {detach && (
         <Button
           variant="ghost"

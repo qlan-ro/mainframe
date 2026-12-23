@@ -19,7 +19,7 @@ export function sizeText(bytes: number): string {
   return `${Math.ceil(bytes / MB)} MB`;
 }
 
-/** ASSUMED CONTRACT (worker package C1): the `code` a review refusal carries. Other refusals show the worker's words. */
+/** By the `code` of a worker's refusal. Any other refusal shows the worker's words. */
 const REFUSALS: Record<string, Problem> = {
   move_too_large: { title: 'The changes are too large', detail: `${LIMIT} ${PUSH}` },
   move_lfs: {
@@ -36,7 +36,14 @@ const REFUSALS: Record<string, Problem> = {
   },
 };
 
+export class ExplainedError extends Error {
+  constructor(readonly problem: Problem) {
+    super(problem.title);
+  }
+}
+
 export function describeProblem(error: unknown): Problem {
+  if (error instanceof ExplainedError) return error.problem;
   const known = error instanceof ApiRequestError && error.code ? REFUSALS[error.code] : undefined;
   if (known) return known;
   const message = error instanceof Error ? error.message : '';
@@ -48,17 +55,9 @@ export function sizeProblem(git: Git): Problem | undefined {
   return { title: `The changes are ${sizeText(git.payloadBytes)}`, detail: `${LIMIT} ${PUSH}` };
 }
 
-const TEMPLATE = /\.(example|sample|template|dist)$/i;
-const isEnvFile = (path: string) => {
-  const name = path.split('/').pop() ?? '';
-  return /^\.env(rc$|\.|$)/i.test(name) && !TEMPLATE.test(name);
-};
-
-/** Environment files Git doesn't ignore, which would travel with the changes. */
-export function secretFiles(git: Git): string[] {
-  const changes = [...git.staged.items, ...git.unstaged.items].filter((change) => change.kind !== 'deleted');
-  return [...new Set(changes.map((change) => change.path).filter(isEnvFile))];
+/** New files the worker found that would travel and look like secrets, or undefined without any. */
+export function secretFiles({ secrets }: Git): string | undefined {
+  if (!secrets?.total) return undefined;
+  const more = secrets.total - secrets.items.length;
+  return secrets.items.join(', ') + (more > 0 ? ` and ${more} more` : '');
 }
-
-/** Some files are only counted, so the list can't rule out a secret among them. */
-export const isPartial = (git: Git) => [git.staged, git.unstaged].some((list) => list.items.length < list.total);

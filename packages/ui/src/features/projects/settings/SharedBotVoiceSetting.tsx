@@ -5,7 +5,6 @@ import { saveCloudProjectSettings, useCloudProjectSettings } from '../../cloud/c
 import type { ProjectAccess } from '../../cloud/project-knowledge';
 import { SettingsSection } from '../../settings/panes/shared/SettingsSection';
 import { ToggleRow } from '../../settings/panes/shared/ToggleRow';
-import { Failure } from './Failure';
 
 const EXPLAINED =
   'Each person talks on their own OpenAI account, so OpenAI receives what they say and, in Live, the bot’s answers.';
@@ -47,6 +46,7 @@ export function SharedBotVoiceSetting({ access }: { access: ProjectAccess }) {
           description={owner ? EXPLAINED : `${EXPLAINED} Only the project owner can change this.`}
           checked={value.sharedBotVoice}
           disabled={!owner || saving}
+          error={error}
           onChange={(next) => void save(next)}
           testId="project-shared-bot-voice"
         />
@@ -57,7 +57,6 @@ export function SharedBotVoiceSetting({ access }: { access: ProjectAccess }) {
             : 'Loading the voice setting…'}
         </p>
       )}
-      <Failure>{error}</Failure>
     </SettingsSection>
   );
 }

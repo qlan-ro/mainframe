@@ -56,11 +56,12 @@ async function listen() {
     emit,
     /** The daemon answers a send with the id of the message it inserted. */
     async say(text: string, containerId = 'u1', order: 'message first' | 'answer first' = 'message first') {
+      const calls = acpClient.promptCalls.length;
       const sent = target.send(text, `key-${containerId}`);
-      await vi.waitFor(() => expect(acpClient.promptCalls.at(-1)?.text).toBe(text));
+      await vi.waitFor(() => expect(acpClient.promptCalls[calls]?.text).toBe(text));
       const message = () => emit(said('user_message', containerId, text), turn('running'));
       if (order === 'message first') message();
-      acpClient.promptCalls.at(-1)!.insert(wireId(containerId));
+      acpClient.promptCalls[calls]!.insert(wireId(containerId));
       await flushMicrotasks();
       if (order === 'answer first') message();
       expect(await sent).toEqual({ kind: 'sent' });
@@ -114,7 +115,7 @@ it('reads what the agent said while the connection was down, once', async () => 
   emit(agent('a1', 'First step done.'), agent('a2', 'Second'));
   acpClient.emitReconnect();
   await flushMicrotasks();
-  expect(acpClient.resumeCalls.at(-1)?.cursor).toEqual({ type: REVISION_REPLAY_CURSOR, ...cursor });
+  expect(acpClient.resumeCalls[1]?.cursor).toEqual({ type: REVISION_REPLAY_CURSOR, ...cursor });
   await replay(agent('a2', 'Second step done.'), agent('a3', 'All done.'), turn('idle'));
   await vi.waitFor(() => expect(read).toEqual(['First step done.', 'Second step done.', 'All done.']));
 });

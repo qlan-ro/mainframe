@@ -89,13 +89,13 @@ export function ReadingSettings() {
     return <p className="text-sm text-muted-foreground">This computer has no system voice.</p>;
   return (
     <div className="flex flex-col">
-      <SettingRow title="Voice" description="More voices can be added in System Settings, under Accessibility.">
+      <SettingRow label="Voice" description="More voices can be added in System Settings, under Accessibility.">
         <VoiceSelect />
       </SettingRow>
-      <SettingRow title="Speed" description="A change applies from the next paragraph.">
+      <SettingRow label="Speed" description="A change applies from the next paragraph.">
         <RateSelect />
       </SettingRow>
-      <SettingRow title="Try it" description={`“${SAMPLE}”`}>
+      <SettingRow label="Try it" description={`“${SAMPLE}”`}>
         <SampleButton />
       </SettingRow>
     </div>

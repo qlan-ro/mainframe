@@ -144,8 +144,7 @@ it('opens the connection of an idle SSH worker only when asked to', async () => 
 it('keeps the defaults a conversation starts with', async () => {
   await show();
   await userEvent.click(screen.getByTestId('voice-default-exact'));
-  await userEvent.click(screen.getByTestId('voice-shared-mode'));
-  await userEvent.click(await screen.findByTestId('voice-shared-mode-live'));
+  await userEvent.click(screen.getByTestId('voice-shared-mode-live'));
   expect(useVoicePrefs.getState()).toMatchObject({ mode: 'exact', sharedMode: 'live' });
 });
 

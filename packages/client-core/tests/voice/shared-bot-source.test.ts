@@ -55,5 +55,5 @@ it('can still send an unconfirmed message again after the session that followed 
   leave();
   expect(links[0]!.closed).toBe(true);
   await source.link.send({ kind: 'direct', question: 'Hello', requestId: 'r1', audienceRevision: 1 });
-  expect(links[1]!.sent).toEqual(['r1']);
+  expect(links.slice(1)).toEqual([{ closed: true, sent: ['r1'] }]);
 });

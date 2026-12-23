@@ -397,8 +397,9 @@ test.describe('§settings', () => {
     await expect(page.getByTestId('settings-remote-access-quick-tunnel-section')).toBeVisible();
     await expect(page.getByTestId('settings-remote-access-devices-section')).toBeVisible();
     await expect(page.getByTestId('settings-remote-access-devices-section')).toContainText('No paired devices.');
-    // Pairing only renders once a tunnel is verified-reachable — not reached here.
-    await expect(page.getByTestId('settings-remote-access-pairing-section')).toHaveCount(0);
+    // Pairing stays off until a tunnel is verified-reachable — not reached here.
+    await expect(page.getByTestId('settings-remote-access-pairing-section')).toBeVisible();
+    await expect(page.getByTestId('pairing-generate-code')).toBeDisabled();
     await closeSettings(page);
   });
 

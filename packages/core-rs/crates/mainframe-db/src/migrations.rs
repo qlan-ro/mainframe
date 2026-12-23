@@ -38,6 +38,7 @@ mod v72_consult_messages;
 mod v73_move_requests;
 mod v74_continuation_branch;
 mod v76_artifact_routes;
+mod v78_person_handoffs;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -217,6 +218,7 @@ const MIGRATIONS: &[Migration] = &[
     Migration::new(76, v76_artifact_routes::up),
     // What Cloud last said about the share: its id and audience, as JSON.
     column!(77, "branch_sources", "described", "TEXT"),
+    Migration::new(78, v78_person_handoffs::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

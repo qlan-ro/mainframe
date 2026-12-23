@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_db::person_handoffs;
 use mainframe_git::check_out_branch;
 use mainframe_types::{
     chat::{Chat, NewChat},
@@ -111,6 +112,7 @@ pub(in crate::routes::session_moves) async fn activate(
     };
     // Its own task, so a client that goes away can't lose a claimed next step.
     let activated = tokio::spawn(async move {
+        remember_completed(&ctx, &project, &receipt.move_id).await?;
         let chat = open(&ctx, &project, &receipt, reviewed_fingerprint.as_deref()).await?;
         let (move_id, chat_id) = (receipt.move_id, chat.id.clone());
         let next_step = next_step::deliver(ctx, project, move_id, chat_id).await?;
@@ -120,6 +122,15 @@ pub(in crate::routes::session_moves) async fn activate(
         tracing::error!(%error, "activating a move stopped");
         Err(conflict("Couldn’t open this session. Try again."))
     })
+}
+
+/// A client opens a handed-over chat only after Cloud completed the offer.
+async fn remember_completed(ctx: &AppCtx, project: &str, move_id: &str) -> Result<(), ApiError> {
+    let (project, move_id) = (project.to_owned(), move_id.to_owned());
+    let mark = move |db: &mainframe_db::DatabaseManager| {
+        person_handoffs::completed(db.connection(), &project, &move_id)
+    };
+    Ok(ctx.core.db.call(mark).await?)
 }
 
 #[derive(Serialize)]
@@ -188,11 +199,19 @@ pub(in crate::routes::session_moves) async fn discard(
     Path(project): Path<String>,
     body: RequestJson<Receipt>,
 ) -> Result<Response, ApiError> {
-    let receipt = body.0?;
-    let _guard = ctx.chat.chat_manager.lock_project_folders(&project).await;
-    transfer::forget(&ctx, &receipt.move_id).await;
-    let Some(record) = read(&ctx, &project, &receipt).await? else {
-        return Ok(ok(false));
+    Ok(ok(drop_copy(&ctx, &project, body.0?).await?))
+}
+
+/// Removes a prepared copy and its files. False when there is none.
+pub(in crate::routes::session_moves) async fn drop_copy(
+    ctx: &AppCtx,
+    project: &str,
+    receipt: Receipt,
+) -> Result<bool, ApiError> {
+    let _guard = ctx.chat.chat_manager.lock_project_folders(project).await;
+    transfer::forget(ctx, &receipt.move_id).await;
+    let Some(record) = read(ctx, project, &receipt).await? else {
+        return Ok(false);
     };
     let data = record
         .contents
@@ -201,6 +220,7 @@ pub(in crate::routes::session_moves) async fn discard(
     discard_continuation(&target(&record), &data.base, &record.fingerprint)
         .await
         .map_err(git_error)?;
+    let project = project.to_owned();
     let removed = ctx
         .core
         .db
@@ -213,5 +233,5 @@ pub(in crate::routes::session_moves) async fn discard(
             )
         })
         .await?;
-    Ok(ok(removed))
+    Ok(removed)
 }
