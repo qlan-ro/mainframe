@@ -7,17 +7,18 @@ import { markAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { useCloudAccount, type Account } from '@/features/cloud/account';
 import { useKnownCloud, type KnownCloud } from '@/features/cloud/known';
 import { ASSISTANT, usePlacement } from '@/features/projects/placement/placement-store';
+import { useSettingsStore } from '@/store/settings';
 import { useUnreadStore } from '@/store/unread-store';
-import { OLD_TOKEN, LOCAL, FakeSocket, network, host, app, click, openMenu, pick } from './account-harness';
+import { OLD_TOKEN, LOCAL, FakeSocket, network, host, app, choose, click, openMenu, pick } from './account-harness';
 
-describe('Personal workers', () => {
-  it('shows another worker’s sessions and goes back, moving the socket and dropping the old state', async () => {
+describe('Settings of one worker', () => {
+  it('names the worker, and moves to another and back, moving the socket and dropping the old state', async () => {
     useUnreadStore.setState({ unread: new Set(['chat-of-this-mac']) });
+    useSettingsStore.setState({ selectedProvider: 'claude' });
     render(app());
-    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('studio.example.com');
-    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('127.0.0.1:31415');
+    expect(await screen.findByTestId('settings-worker')).toHaveTextContent('This Mac');
 
-    await pick('studio', 'show');
+    await choose('settings-worker', 'Studio Mac');
     expect(getActiveDaemon()).toEqual({
       id: 'studio',
       kind: 'remote',
@@ -25,17 +26,38 @@ describe('Personal workers', () => {
       baseUrl: 'https://studio.example.com',
       token: OLD_TOKEN,
     });
+    expect(screen.getByTestId('settings-worker')).toHaveTextContent('Studio Mac');
     expect(useUnreadStore.getState().unread.size).toBe(0);
-    await openMenu('studio');
-    expect(screen.queryByTestId('worker-row-studio-show')).toBeNull();
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(useSettingsStore.getState().selectedProvider).toBe('claude');
 
     // The port in context is the remote's by now; the local entry must keep its own.
-    await pick('local', 'show');
+    await choose('settings-worker', 'This Mac');
     expect(getActiveDaemon()).toEqual(LOCAL);
     expect(FakeSocket.opened.map(({ url, close }) => [url, close.mock.calls.length])).toEqual([
       [`wss://studio.example.com?token=${OLD_TOKEN}`, 1],
       ['ws://127.0.0.1:31415', 0],
+    ]);
+  });
+
+  it('stays out of the way while this Mac is the only worker', async () => {
+    for (const { id } of await host.daemons.list()) await host.daemons.remove(id);
+    render(app());
+    await waitFor(() => expect(screen.queryByTestId('worker-row-studio')).toBeNull());
+    expect(screen.queryByTestId('settings-worker')).toBeNull();
+  });
+});
+
+describe('Personal workers', () => {
+  it('lists each worker with its address, and leaves this Mac without a menu', async () => {
+    render(app());
+    expect(await screen.findByTestId('worker-row-studio')).toHaveTextContent('studio.example.com');
+    expect(screen.getByTestId('worker-row-local')).toHaveTextContent('127.0.0.1:31415');
+    expect(screen.queryByTestId('worker-row-local-menu')).toBeNull();
+    await openMenu('studio');
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Rename…',
+      'Pair again…',
+      'Remove…',
     ]);
   });
 
@@ -125,10 +147,6 @@ describe('Private bots', () => {
   it('starts new ones on the chosen worker, which the assistant follows until it has its own', async () => {
     usePlacement.setState({ pins: {}, opened: {}, assistantWorker: undefined, defaultWorker: undefined });
     render(app());
-    const choose = async (select: string, option: string) => {
-      fireEvent.keyDown(await screen.findByTestId(select), { key: 'Enter' });
-      fireEvent.click(await screen.findByRole('option', { name: option }));
-    };
     await screen.findByTestId('worker-row-studio');
     await choose('placement-default-worker', 'Studio Mac');
     expect(screen.getByTestId('placement-assistant-worker')).toHaveTextContent('Default · Studio Mac');

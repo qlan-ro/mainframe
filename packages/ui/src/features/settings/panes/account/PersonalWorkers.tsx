@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 import { isPersonalSsh } from '@/features/daemon/personal-worker';
 import { useDaemonRegistry } from '@/features/daemon/use-daemon-registry';
 import { openWorkerSetup } from '@/features/worker-setup/view';
 import { useHost } from '@/lib/host';
-import { mfToast } from '@/lib/toast';
 import { useWorkerStates } from './use-worker-states';
 import { WorkerDialogs, type WorkerDialog } from './WorkerDialogs';
 import { WorkerRow } from './WorkerRow';
@@ -14,16 +12,9 @@ import { WorkerRow } from './WorkerRow';
 export function PersonalWorkers() {
   const overSsh = !!useHost().personalWorkers;
   const registry = useDaemonRegistry();
-  const { daemons, activeId, switchTo } = registry;
+  const { daemons, activeId } = registry;
   const stateOf = useWorkerStates(daemons, activeId);
   const [dialog, setDialog] = useState<WorkerDialog | null>(null);
-
-  const show = (d: DaemonMeta) =>
-    void switchTo(d.id).catch((error: unknown) =>
-      mfToast.error(`Couldn’t connect to ${d.label}`, {
-        description: error instanceof Error ? error.message : undefined,
-      }),
-    );
 
   return (
     <section aria-labelledby="personal-workers" className="flex flex-col gap-1 border-t border-border py-5">
@@ -43,9 +34,6 @@ export function PersonalWorkers() {
             key={d.id}
             d={d}
             state={stateOf(d)}
-            shown={d.id === activeId}
-            several={daemons.length > 1}
-            onShow={show}
             onRename={(target) => setDialog({ kind: 'rename', target })}
             onRemove={(target) => setDialog({ kind: 'remove', target })}
             onRepair={(repair) => setDialog({ kind: isPersonalSsh(repair.id) ? 'ssh' : 'pair', repair })}

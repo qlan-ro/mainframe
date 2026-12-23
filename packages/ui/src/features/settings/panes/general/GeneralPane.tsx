@@ -2,6 +2,7 @@ import { HistoryCleanup } from './HistoryCleanup';
 import type { UpdateChannel } from '@qlan-ro/mainframe-types';
 import { useSettingsStore } from '../../../../store/settings';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
+import { SettingsWorker } from '../../SettingsWorker';
 import { HistoryReleaseSettings } from './HistoryReleaseSettings';
 import { IdleCompactionSettings } from './IdleCompactionSettings';
 import { AppearanceControls, PickerRow } from './AppearanceControls';
@@ -32,6 +33,9 @@ export function GeneralPane({ port }: { port: number }) {
 
       <LinkSettings />
 
+      <div className="border-t border-border pt-5 pb-1 empty:hidden">
+        <SettingsWorker />
+      </div>
       <WorktreeDirectorySettings port={port} />
 
       <section className="flex flex-col gap-3 border-t border-border py-5">
