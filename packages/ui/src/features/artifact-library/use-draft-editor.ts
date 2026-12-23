@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { decodeDraftFile, encodeTextToBase64, errorMessage, isStaleRevisionError } from './draft-files';
 import type { StaleConflictState } from './StaleConflictBanner';
@@ -15,6 +15,7 @@ export interface DraftEditorInput {
   draft: ArtifactDraft;
   /** Edits kept in memory for this same draft, restored on open. */
   initialEdits?: PendingEdits;
+  /** Also called for a save that ends after the editor has closed. */
   onEditsChange: (edits: PendingEdits | null) => void;
   onSaved: (draft: ArtifactDraft) => void;
 }
@@ -26,23 +27,35 @@ function useFile(draft: ArtifactDraft) {
   return { file, decoded, setPath };
 }
 
-function withEdit(edits: Record<string, string>, path: string, text: string, saved: string) {
-  const others = Object.entries(edits).filter(([other]) => other !== path);
-  return Object.fromEntries(text === saved ? others : [...others, [path, text]]);
+type Texts = Record<string, string>;
+
+const changedFrom = (edits: Texts, saved: Record<string, string | null>): Texts =>
+  Object.fromEntries(Object.entries(edits).filter(([path, text]) => saved[path] !== text));
+
+const savedTexts = (draft: ArtifactDraft) =>
+  Object.fromEntries(draft.files.map(({ path, contentBase64 }) => [path, decodeDraftFile(path, contentBase64).text]));
+
+function useEdits(initial: PendingEdits, onChange: DraftEditorInput['onEditsChange']) {
+  const [edits, setEdits] = useState(initial);
+  const latest = useRef(edits);
+  function record(next: PendingEdits) {
+    latest.current = next;
+    setEdits(next);
+    onChange(Object.keys(next.files).length > 0 ? next : null);
+  }
+  return { edits: edits.files, base: edits.revision, latest, record };
 }
 
 export function useDraftEditor({ source, draft, initialEdits, onEditsChange, onSaved }: DraftEditorInput) {
   const { file, decoded, setPath } = useFile(draft);
-  const [edits, setEdits] = useState(initialEdits?.files ?? {});
-  const [base, setBase] = useState(initialEdits?.revision ?? draft.revision);
+  const { edits, base, latest, record } = useEdits(
+    initialEdits ?? { revision: draft.revision, files: {} },
+    onEditsChange,
+  );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [conflict, setConflict] = useState<StaleConflictState | null>(null);
   const dirty = Object.keys(edits).length > 0;
-
-  useEffect(() => {
-    onEditsChange(dirty ? { revision: base, files: edits } : null);
-  }, [dirty, base, edits, onEditsChange]);
 
   async function loadLatest(baseRevision: number) {
     const [latestDraft, reloadError] = await source.get(draft.id).then(
@@ -59,11 +72,12 @@ export function useDraftEditor({ source, draft, initialEdits, onEditsChange, onS
     const files = Object.entries(edits).map(([path, text]) => ({ path, contentBase64: encodeTextToBase64(text) }));
     try {
       const saved = await source.edit(draft.id, { expectedRevision, files });
-      setEdits({});
-      setBase(saved.revision);
+      // What was typed since the request went out is not in it.
+      record({ revision: saved.revision, files: changedFrom(latest.current.files, edits) });
       setConflict(null);
       onSaved(saved);
     } catch (e) {
+      record({ ...latest.current, files: changedFrom(latest.current.files, savedTexts(draft)) });
       if (isStaleRevisionError(e)) await loadLatest(expectedRevision);
       else setSaveError(errorMessage(e, 'Could not save draft edits.'));
     } finally {
@@ -74,17 +88,20 @@ export function useDraftEditor({ source, draft, initialEdits, onEditsChange, onS
   function change(text: string) {
     if (!file || decoded?.text == null) return;
     setSaveError('');
-    if (!dirty) setBase(draft.revision);
-    setEdits(withEdit(edits, file.path, text, decoded.text));
+    const files = { ...latest.current.files, [file.path]: text };
+    // Until a save answers, going back to the old text is a change to what it saves.
+    record({
+      revision: dirty ? base : draft.revision,
+      files: saving ? files : changedFrom(files, { [file.path]: decoded.text }),
+    });
   }
 
   function discard() {
-    const latest = conflict?.latestDraft;
-    setEdits({});
+    const newer = conflict?.latestDraft;
+    record({ revision: newer?.revision ?? draft.revision, files: {} });
     setSaveError('');
-    setBase(latest?.revision ?? draft.revision);
     setConflict(null);
-    if (latest) onSaved(latest);
+    if (newer) onSaved(newer);
   }
 
   return { file, decoded, setPath, edits, dirty, saving, saveError, conflict, loadLatest, save, change, discard };
