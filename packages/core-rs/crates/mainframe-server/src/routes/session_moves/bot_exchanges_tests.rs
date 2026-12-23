@@ -172,6 +172,7 @@ async fn bot_exchanges_move_as_text_and_reach_the_other_workers_agent() {
     staged["rows"] = read["rows"].clone();
     staged["nextStep"] = json!("Carry on");
     let stage = format!("POST {}/stage", pair.target);
+    pair.send_files().await;
     let receipt = pair.dest.data(&stage, staged).await;
     let activate = format!("POST {}/activate", pair.target);
     pair.dest.data(&activate, &receipt).await;

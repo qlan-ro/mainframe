@@ -134,6 +134,7 @@ async fn staging_again_finishes_an_import_the_worker_stopped() {
 async fn an_import_outlives_the_request_that_started_it() {
     use axum::extract::{Path, State};
     let pair = Pair::start().await;
+    pair.send_files().await;
     let body = serde_json::to_vec(&pair.staged).unwrap();
     let ctx = pair.dest.ctx.clone();
     let mut request = Box::pin(super::super::destination::stage(

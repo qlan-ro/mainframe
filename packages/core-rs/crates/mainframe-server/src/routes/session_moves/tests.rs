@@ -1,8 +1,9 @@
 use crate::{
     chat_test_support::StubAdapter,
     ctx::AppCtx,
-    routes::route_test_support::{RouteClient, create_chat, new_chat},
+    routes::route_test_support::{RouteClient, answer, create_chat, new_chat},
 };
+use reqwest::StatusCode;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -102,11 +103,10 @@ impl Pair {
         assert_eq!(review["git"]["staged"]["items"][0]["path"], "file.txt");
         assert_eq!(review["git"]["unstaged"]["items"][0]["path"], "file.txt");
         let check = json!({"advert":advert,"fingerprint":review["git"]["manifest"]["fingerprint"],"updatedAt":review["updatedAt"]});
-        let payload = source.data(&format!("POST {origin}/export"), &check).await;
         let staged = json!({"adapterId":"claude","title":"Review","rows":[
             {"role":"user","text":"Review the update","complete":true},
             {"role":"assistant","text":"All clear","complete":true}
-        ],"manifest":payload["manifest"],"bundle":payload["bundle"],"moveId":MOVE_ID});
+        ],"manifest":review["git"]["manifest"],"moveId":MOVE_ID});
         Self {
             _dir: dir,
             source,
@@ -125,7 +125,12 @@ impl Pair {
     fn link(&self) -> Value {
         json!({"workerId":"server","projectId":self.project,"moveId":MOVE_ID,"fingerprint":self.check["fingerprint"]})
     }
+    async fn send_files(&self) {
+        let (status, refusal) = upload(self, download(self).await).await;
+        assert_eq!(status, StatusCode::OK, "{refusal}");
+    }
     async fn stage(&self) -> Value {
+        self.send_files().await;
         self.dest
             .data(&format!("POST {}/stage", self.target), &self.staged)
             .await
@@ -133,6 +138,27 @@ impl Pair {
     fn moved(&self) -> PathBuf {
         self.server.join(format!(".worktrees/move-{MOVE_ID}"))
     }
+}
+
+async fn download(pair: &Pair) -> Vec<u8> {
+    let route = format!("POST {}/export-stream", pair.origin);
+    let request = pair.source.request(&route).body(pair.check.to_string());
+    let response = request
+        .header("accept-encoding", "gzip, br")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers().get("content-encoding").is_none());
+    let length = response.content_length().unwrap();
+    let bytes = response.bytes().await.unwrap().to_vec();
+    assert_eq!(bytes.len() as u64, length);
+    bytes
+}
+
+async fn upload(pair: &Pair, bytes: Vec<u8>) -> (StatusCode, Value) {
+    let route = format!("PUT {}/{MOVE_ID}/bundle", pair.target);
+    answer(pair.dest.request(&route).body(bytes)).await
 }
 
 #[tokio::test]

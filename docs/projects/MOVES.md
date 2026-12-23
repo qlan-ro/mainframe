@@ -21,9 +21,7 @@ The source worker has no record of questions sent to a shared bot or to a bot on
 
 ## Files
 
-`POST /api/chats/{chat}/move/export-stream` answers with one binary stream: a short header with the manifest, then the bundle, at most 50 MB. `PUT /api/projects/{project}/continuations/{move}/bundle` takes the same bytes. The destination checks their length and hash and keeps them until staging, or for a day. Sending them again replaces them. Staging without a `bundle` field uses them. The writer and reader live in the Git library and work over any reliable transport, so a direct transfer between two people can reuse them.
-
-A client that still puts the bundle in JSON is limited to 16 MB.
+`POST /api/chats/{chat}/move/export-stream` answers with one binary stream: a short header with the manifest, then the bundle, at most 50 MB. `PUT /api/projects/{project}/continuations/{move}/bundle` takes the same bytes. The destination checks their length and hash and keeps them until staging, or for a day. Sending them again replaces them. Staging uses them. The writer and reader live in the Git library and work over any reliable transport, so a direct transfer between two people can reuse them.
 
 ## Cloning a missing project
 

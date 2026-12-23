@@ -139,7 +139,6 @@ fn source_routes() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/chats/{chat}/move", get(source::status))
         .route("/api/chats/{chat}/move/review", post(source::review))
-        .route("/api/chats/{chat}/move/export", post(source::export))
         .route(
             "/api/chats/{chat}/move/export-stream",
             post(transfer::export),
