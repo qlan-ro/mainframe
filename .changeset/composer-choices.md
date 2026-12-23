@@ -14,3 +14,5 @@ A permission mode you choose in a new session while another provider is loading 
 The Compact conversation button in the context card works for Claude sessions.
 
 When a session refuses a change of permission mode, effort or feature, the app says so and shows the reason.
+
+Antigravity chats without a chosen model keep the thinking level of the model they run on, and start even if your preferred level isn't available there.
