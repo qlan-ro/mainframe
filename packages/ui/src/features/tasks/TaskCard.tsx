@@ -108,7 +108,11 @@ export const TaskCard = React.memo(function TaskCard({
       {/* Row 1: #number + project avatar (multi-project only) + title + type badge, which wraps on a narrow card */}
       <div className="flex min-w-0 flex-wrap items-start gap-1.5">
         <span className="shrink-0 font-mono text-xs font-medium text-accent-ink leading-5">#{todo.number}</span>
-        {project != null && <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />}
+        {project != null && (
+          <span className="mt-0.5 inline-flex">
+            <TaskProjectBadge project={project} testId={`tasks-card-project-${todo.number}`} />
+          </span>
+        )}
         <span className="min-w-24 flex-1">
           <span
             className={cn(
@@ -134,7 +138,7 @@ export const TaskCard = React.memo(function TaskCard({
       )}
 
       {/* Row 2: priority pill + right-aligned updated timestamp */}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span
           className={cn(
             'inline-flex items-center gap-1 text-xs font-medium px-1.5 py-0.5 rounded capitalize leading-4',
@@ -147,7 +151,6 @@ export const TaskCard = React.memo(function TaskCard({
           />
           {todo.priority}
         </span>
-        <span className="flex-1" />
         <Hint label={`Updated ${new Date(todo.updated_at).toLocaleDateString()}`}>
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground shrink-0 whitespace-nowrap">
             <Clock size={12} aria-hidden />

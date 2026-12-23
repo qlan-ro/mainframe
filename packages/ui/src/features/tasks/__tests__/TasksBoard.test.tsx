@@ -224,7 +224,7 @@ describe('TasksBoard — project filter and shared tasks', () => {
     renderBoard(['proj-1']);
     const card = within(screen.getByTestId('tasks-column-open')).getByRole('button', { name: /Finalize launch brief/ });
     expect(card).toHaveTextContent('Olivia');
-    expect(screen.getByText('2 active · 0 done')).toBeVisible();
+    expect(within(screen.getByTestId('tasks-column-open')).getByText('2')).toBeVisible();
 
     fireEvent.drop(screen.getByTestId('tasks-column-done'), { dataTransfer: { getData: () => sampleIssue.id } });
     await waitFor(() => expect(shared.refresh).toHaveBeenCalled());

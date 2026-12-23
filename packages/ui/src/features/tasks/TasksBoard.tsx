@@ -3,10 +3,10 @@
  * 'tasks' (D1): this person's own tasks of every project on this worker and
  * the tasks of every shared project, narrowed by the filter bar.
  *
- * The app's header names the view, so the counts and the GitHub control sit in
- * the filter bar. GitHub sync belongs to one repo, so its control shows once
- * the filter (or the worker) leaves a single project. "New task" is in the
- * sidebar list.
+ * The app's header names the view and each column counts its tasks, so the
+ * board has no title row. GitHub sync belongs to one repo, so its control
+ * shows in the filter bar once the filter (or the worker) leaves a single
+ * project. "New task" is in the sidebar list.
  *
  * The board loads every project's bucket itself; the sidebar list does too,
  * and the store's per-project sequence guard keeps the two safe. The edit
@@ -77,8 +77,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
     todos.filter((t) => matchesFilters(t, filters)),
     sort,
   );
-  const listed = [...todos, ...shared.tasks.filter((t) => inProjects(t.projectId, filters)).map((t) => t.issue)];
-  const doneCount = listed.filter((t) => t.status === 'done').length;
+  const empty = todos.length === 0 && !shared.tasks.some((t) => inProjects(t.projectId, filters));
 
   function handleEdit(todo: Todo) {
     openEdit({ projectId: todo.project_id, todoId: todo.id });
@@ -116,9 +115,6 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
         todos={todos}
         projects={options}
       >
-        <span className="text-meta text-muted-foreground tabular-nums">
-          {listed.length - doneCount} active · {doneCount} done
-        </span>
         {singleProjectId != null && <GitHubSyncControl />}
       </TasksFilterBar>
       <TasksLoadError own={error !== null} shared={shared.failed} retry={reload} />
@@ -126,7 +122,7 @@ export function TasksBoard({ port, projectIds, onStartSession }: Props): React.R
       {/* Body — only blank to the loading state on the first load (no todos
           yet for ANY project in scope); a refetch (e.g. reopening the modal)
           keeps the previous list rendered. */}
-      {loading && listed.length === 0 ? (
+      {loading && empty ? (
         <div
           data-testid="tasks-board-loading"
           className="flex-1 flex items-center justify-center text-xs text-muted-foreground"

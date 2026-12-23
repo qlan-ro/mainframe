@@ -95,7 +95,7 @@ export function TaskColumn({
           default stretch alignment (see TaskBoardView) equalizes column
           heights once the modal itself has a min-height, so no per-column
           min-height is needed here. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-[9px] overflow-y-auto px-5 pb-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-[9px] overflow-y-auto px-3.5 pb-5">
         {shared.map((task) => (
           <SharedTaskCard key={task.issue.id} task={task} multi={multi} onOpen={onOpenShared} />
         ))}
