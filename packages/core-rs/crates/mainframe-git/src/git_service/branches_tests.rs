@@ -149,9 +149,11 @@ async fn checkout_local_branch() {
     svc.checkout("main").await.unwrap();
     assert!(ran(
         &calls,
-        &["checkout", "--end-of-options", "main"],
+        &["checkout", "main", "--"],
         GitTimeout::Default
     ));
+    let refused = svc.checkout("--force").await;
+    assert!(matches!(refused, Err(GitServiceError::InvalidRef(_))));
 }
 
 #[tokio::test]
@@ -175,10 +177,7 @@ async fn create_branch_works_on_older_git_and_refuses_an_option_as_start_point()
         GitTimeout::Default
     ));
     let refused = svc.create_branch("feat/new", Some("--force")).await;
-    assert!(matches!(
-        refused,
-        Err(GitServiceError::InvalidStartPoint(_))
-    ));
+    assert!(matches!(refused, Err(GitServiceError::InvalidRef(_))));
 }
 
 #[tokio::test]
@@ -187,7 +186,7 @@ async fn checkout_no_tracking_for_non_remote_slash_branch() {
     svc.checkout("feat/foo").await.unwrap();
     assert!(ran(
         &calls,
-        &["checkout", "--end-of-options", "feat/foo"],
+        &["checkout", "feat/foo", "--"],
         GitTimeout::Default
     ));
 }
@@ -204,7 +203,7 @@ async fn checkout_falls_back_to_plain_checkout_when_local_exists() {
     svc.checkout("origin/feat/bar").await.unwrap();
     assert!(ran(
         &calls,
-        &["checkout", "--end-of-options", "feat/bar"],
+        &["checkout", "feat/bar", "--"],
         GitTimeout::Default
     ));
 }

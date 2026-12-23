@@ -20,6 +20,14 @@ struct Worktrees {
     dir_names: Vec<String>,
 }
 
+/// `git checkout` in 2.43.0 reads `--end-of-options` as a path, so it can't guard a ref there.
+fn refuse_option(reference: &str) -> Result<(), GitServiceError> {
+    if reference.starts_with('-') {
+        return Err(GitServiceError::InvalidRef(reference.to_string()));
+    }
+    Ok(())
+}
+
 impl<E: GitExec> GitService<E> {
     pub async fn branches(&self) -> Result<BranchListResult, GitServiceError> {
         let info = self.branch_info(true).await?;
@@ -139,14 +147,17 @@ impl<E: GitExec> GitService<E> {
             match created {
                 Ok(_) => return Ok(()),
                 Err(err) if err.stderr().contains("already exists") => {
-                    self.git(argv!["checkout", END_OF_OPTIONS, local_name])
-                        .await?;
-                    return Ok(());
+                    return self.switch_to(local_name).await;
                 }
                 Err(err) => return Err(err.into()),
             }
         }
-        self.git(argv!["checkout", END_OF_OPTIONS, branch]).await?;
+        self.switch_to(branch).await
+    }
+
+    async fn switch_to(&self, branch: &str) -> Result<(), GitServiceError> {
+        refuse_option(branch)?;
+        self.git(argv!["checkout", branch, "--"]).await?;
         Ok(())
     }
 
@@ -158,10 +169,7 @@ impl<E: GitExec> GitService<E> {
         let _guard = acquire_project_lock(&self.project_path).await;
         let mut args = argv!["checkout", "-b", name];
         if let Some(start_point) = start_point {
-            // git 2.43.0 reads `--end-of-options` here as a path.
-            if start_point.starts_with('-') {
-                return Err(GitServiceError::InvalidStartPoint(start_point.to_string()));
-            }
+            refuse_option(start_point)?;
             if self.is_other_remote_branch(name, start_point).await {
                 args.push("--no-track".to_string());
             }
