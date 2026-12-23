@@ -27,7 +27,7 @@ interface Props {
 export function FormDialog({ title, description, submit, testId, ready, action, onSubmit, onClose, children }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && !action.busy && onClose()}>
-      <DialogContent showCloseButton={false} data-testid={testId}>
+      <DialogContent data-testid={testId}>
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {

@@ -115,10 +115,7 @@ function PublishReview(props: Props) {
         if (!open && !action.busy) onClose();
       }}
     >
-      <DialogContent
-        showCloseButton={false}
-        className="max-h-[90vh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 sm:max-w-xl"
-      >
+      <DialogContent className="max-h-[90vh] grid-rows-[auto_minmax(0,1fr)_auto] gap-4 sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Publish</DialogTitle>
           <DialogDescription>Everyone in this project can open it, with its earlier versions.</DialogDescription>
