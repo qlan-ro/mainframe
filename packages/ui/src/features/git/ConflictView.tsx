@@ -36,8 +36,8 @@ export function ConflictView({ conflictFiles, activeOperation, onAbort, aborting
   const abortLabel = activeOperation ? `Abort ${activeOperation}` : 'Abort';
 
   const headerLabel = operationInProgress
-    ? `${activeOperation === 'rebase' ? 'Rebase' : 'Merge'} in Progress`
-    : 'Merge / Rebase Conflicts';
+    ? `${activeOperation === 'rebase' ? 'Rebase' : 'Merge'} in progress`
+    : 'Merge / rebase conflicts';
 
   return (
     <div data-testid="git-conflict-view" className="min-w-[280px]">

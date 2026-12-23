@@ -51,7 +51,7 @@ export function ImageContextMenu({ src, children }: ImageContextMenuProps) {
         <ContextMenuGroup>
           <CopyMenuItem
             testId="image-copy"
-            label="Copy Image"
+            label="Copy image"
             status={statusFor('image-copy')}
             onSelect={onCopySelect('image-copy', handleCopy)}
           />

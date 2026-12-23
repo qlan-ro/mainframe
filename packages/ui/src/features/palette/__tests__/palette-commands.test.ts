@@ -24,7 +24,7 @@ it.each([
 });
 
 it('opens the cheat sheet', () => {
-  expect(command('keyboard-shortcuts')).toMatchObject({ label: 'Keyboard Shortcuts', hint: '⌘/' });
+  expect(command('keyboard-shortcuts')).toMatchObject({ label: 'Keyboard shortcuts', hint: '⌘/' });
   useCheatSheetStore.getState().setOpen(false);
   command('keyboard-shortcuts').run();
   expect(useCheatSheetStore.getState().open).toBe(true);

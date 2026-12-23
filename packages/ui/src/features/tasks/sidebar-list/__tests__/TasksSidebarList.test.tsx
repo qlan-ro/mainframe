@@ -141,6 +141,18 @@ describe('TasksSidebarList — a sole project', () => {
     expect(screen.getByTestId('tasks-sidebar-row-3')).toBeInTheDocument();
   });
 
+  it('says a failed load failed, never that there are no tasks, and Retry reads them again', async () => {
+    vi.mocked(todosApi.listTodos)
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValue([makeTodo({ id: 't-1', number: 1 })]);
+    render_();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
+    expect(screen.queryByTestId('tasks-sidebar-empty')).toBeNull();
+    fireEvent.click(screen.getByTestId('tasks-sidebar-retry'));
+    expect(await screen.findByTestId('tasks-sidebar-row-1')).toBeInTheDocument();
+  });
+
   it('a row opens the edit modal and its Start action starts a session, both in the row’s project', async () => {
     vi.mocked(todosApi.listTodos).mockResolvedValue([makeTodo({ id: 't-1', number: 1, status: 'open' })]);
     render_();
