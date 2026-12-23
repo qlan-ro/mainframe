@@ -124,8 +124,8 @@ function HomeButton({ group, name, openHome }: Pick<Props, 'group' | 'openHome'>
       data-active={group.open || !!group.current || undefined}
       aria-label={group.project ? name : 'No project. Open Home'}
       className={cn(
-        'flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-body font-medium text-sidebar-foreground outline-hidden',
-        'hover:bg-sidebar-accent focus-visible:focus-line-inset data-active:bg-chrome-selected',
+        'flex min-h-7.5 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left text-body font-medium text-sidebar-foreground outline-hidden focus-visible:focus-line-inset',
+        'hover:bg-sidebar-accent data-active:bg-chrome-selected',
         group.project
           ? 'group-hover/head:pr-20 group-has-focus-visible/head:pr-20'
           : 'group-hover/head:pr-14 group-has-focus-visible/head:pr-14',
