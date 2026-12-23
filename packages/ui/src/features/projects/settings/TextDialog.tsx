@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { Failure } from './Failure';
+import { useFocusBack } from './use-focus-back';
 
 interface TextDialogProps {
   title: string;
@@ -27,6 +28,7 @@ export function TextDialog({ title, description, value, maxLength, testId, save,
   const [text, setText] = useState(value);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const focusBack = useFocusBack();
   async function submit() {
     setBusy(true);
     setError('');
@@ -40,7 +42,7 @@ export function TextDialog({ title, description, value, maxLength, testId, save,
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
-      <DialogContent className="sm:max-w-lg" showCloseButton={!busy}>
+      <DialogContent className="sm:max-w-lg" showCloseButton={!busy} onCloseAutoFocus={focusBack}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

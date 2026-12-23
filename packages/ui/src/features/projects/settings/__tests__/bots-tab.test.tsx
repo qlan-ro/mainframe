@@ -160,6 +160,31 @@ it('removes a bot on its own worker and stops listing it, or keeps it with the r
   });
 });
 
+it('gives the focus back to the control that opened a dialog, or to the tab once its row is gone', async () => {
+  showSettings();
+  const pencil = await screen.findByRole('button', { name: 'Edit Iris' });
+  pencil.focus();
+  await userEvent.keyboard('{Enter}');
+  expect(await screen.findByLabelText('Instructions')).toHaveFocus();
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(pencil).toHaveFocus());
+
+  await openMenu('iris');
+  await userEvent.click(screen.getByTestId('bot-remove-iris'));
+  fireEvent.click(await screen.findByTestId('bot-remove-cancel'));
+  await waitFor(() => expect(screen.getByTestId('bot-menu-iris')).toHaveFocus());
+
+  net.answer = ({ method }) => {
+    if (method === 'DELETE') net.bots.local = listing(atlas);
+    return undefined;
+  };
+  await openMenu('iris');
+  await userEvent.click(screen.getByTestId('bot-remove-iris'));
+  fireEvent.click(await screen.findByTestId('bot-remove-confirm'));
+  await waitFor(() => expect(screen.queryByTestId('bot-row-iris')).toBeNull());
+  expect(document.body).not.toHaveFocus();
+});
+
 it('changes how the coordinator hands out work, and goes back when the worker refuses', async () => {
   net.answer = ({ path }) => (path.endsWith('/delegation') ? refuse(404) : undefined);
   showSettings();

@@ -15,6 +15,7 @@ import type { Origin } from '../placement/placement-store';
 import { useWorkerChoices, WorkerSelect } from '../placement/WorkerSelect';
 import type { BotRow } from './bot-rows';
 import { useBotEdit } from './use-bot-edit';
+import { useFocusBack } from './use-focus-back';
 import { Failure } from './Failure';
 
 interface Props {
@@ -33,9 +34,10 @@ function TextField(props: {
   testId: string;
   value: string;
   disabled: boolean;
+  autoFocus?: boolean;
   change: (text: string) => void;
 }) {
-  const { label, note, testId, value, disabled, change } = props;
+  const { label, note, testId, value, disabled, autoFocus, change } = props;
   return (
     <div className="grid gap-2">
       <Label htmlFor={testId}>{label}</Label>
@@ -43,6 +45,7 @@ function TextField(props: {
         id={testId}
         data-testid={testId}
         className="max-h-48 min-h-20"
+        autoFocus={autoFocus}
         disabled={disabled}
         value={value}
         onChange={(event) => change(event.target.value)}
@@ -85,6 +88,7 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
       <TextField
         label="Instructions"
         testId="bot-edit-instructions"
+        autoFocus
         note="Changes apply from its next turn."
         value={draft.instructions}
         disabled={edit.busy}
@@ -112,12 +116,14 @@ function Fields({ row, edit, draft }: { row: BotRow; edit: Edit; draft: BotEdit 
 export function EditBotDialog({ row, origin, projectName, close, saved }: Props) {
   const edit = useBotEdit(row, origin, projectName, saved);
   const { draft, busy, error } = edit;
+  const focusBack = useFocusBack();
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
       <DialogContent
         className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
         showCloseButton={!busy}
         data-testid={`bot-edit-${row.id}`}
+        onCloseAutoFocus={focusBack}
       >
         <DialogHeader className="pr-8">
           <DialogTitle>Edit {row.name}</DialogTitle>
