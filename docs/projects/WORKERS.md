@@ -103,6 +103,8 @@ Start a dedicated daemon in the bot’s environment with its own persistent data
 
 Set `MAINFRAME_SHARED_BOT_ID` to `bot_id`, `MAINFRAME_WORKER_ID` to `worker_id` and `MAINFRAME_WORKER_PROJECT_ID` to the Cloud project ID. Set `MAINFRAME_SHARED_PROJECT_ID` to the **local** project ID on that bot daemon. Set `MAINFRAME_CLOUD_URL` to the public HTTPS service. Leave `MAINFRAME_WORKSPACE_ID` and `MAINFRAME_QUEUE_CLOUD_URL` unset. Expose only `/shared-bot/` routes at the bot origin. Reject every other route, including the daemon API, pairing, sockets and MCP.
 
+With these variables set, the daemon itself answers only `/shared-bot/`, `/health` and `/mcp`, also on loopback. The bot's agent runs next to it and could otherwise read or steer other members' conversations through its port. `/mcp` takes the token each agent gets. Create the project and choose the provider's default model before you set the variables. To change either later, start the daemon once without them. The agent's commands still run as the daemon's login, so they can read its files.
+
 ## Check the connection
 
 1. As a member, open **Project settings → Workers** and choose **Check connection** in the worker’s menu. This checks access and provider installation. Verify sign-in separately with a test turn.

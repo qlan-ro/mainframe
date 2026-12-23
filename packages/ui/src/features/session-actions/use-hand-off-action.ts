@@ -7,7 +7,7 @@ import { movedToMember } from '../session-moves/person-transfer';
 import { useMoveStatus } from '../session-moves/status';
 import { useChatOffer } from '../session-moves/use-chat-offer';
 import { useHandOffTargets } from '../session-moves/use-hand-off-targets';
-import { knownLabel } from '../session-moves/worker-identity';
+import { useKnownLabel } from '../session-moves/worker-identity';
 import { handOffBlock } from './hand-off-block';
 
 export interface HandOffAction {
@@ -18,9 +18,10 @@ export interface HandOffAction {
 
 function useHandedTo(chatId: string, sent: ReturnType<typeof useChatOffer>): string | undefined {
   const link = useMoveStatus(chatId);
+  const label = useKnownLabel(link?.workerId ?? '');
   if (sent?.offer.status === 'completed') return sent.to;
   if (!link) return undefined;
-  return movedToMember(link) ? 'someone in the project' : (knownLabel(link.workerId) ?? 'another worker');
+  return movedToMember(link) ? 'someone in the project' : (label ?? 'another worker');
 }
 
 /** The hand-off of a listed chat; null for a draft or an archived one, which have no title bar actions. */

@@ -21,6 +21,8 @@ import {
   transcriptTools,
 } from './activity-model';
 import { useNow } from './background-activity-view';
+import { useActiveWorkerId } from '../projects/placement/worker-client';
+import { useHasMoved } from '../session-moves/moved-sessions';
 
 function fallbackTasks(liveTasks?: Readonly<Record<string, BackgroundActivityTask>>): BackgroundTask[] {
   return Object.values(liveTasks ?? {}).map((live) => ({
@@ -76,6 +78,7 @@ export function useActivityEntries() {
   const delegated = useMemo(() => (chatId ? delegatedTasksOf(sessionItems, chatId) : []), [chatId, sessionItems]);
   const hasActiveDelegated = delegated.some((row) => !isTerminalTaskStatus(row.status) || row.resumedState != null);
   const now = useNow(true);
+  const moved = useHasMoved(useActiveWorkerId(), chatId ?? '');
 
   useEffect(() => {
     if (!isSaved(chatId)) return;
@@ -94,12 +97,13 @@ export function useActivityEntries() {
       [
         ...markNeedsYou(taskEntries(tasks, tools), agentsAwaiting(messages, pending)),
         ...delegatedEntries(delegated, tools),
-        ...scheduledEntries(tools),
+        // The timers ended with the move, which the transcript doesn't show.
+        ...(moved ? [] : scheduledEntries(tools)),
       ],
       messages,
       hasMore,
     ).sort((a, b) => b.startedAt - a.startedAt);
-  }, [messages, loaded, chatId, liveTasks, delegated, permissions, hasMore]);
+  }, [messages, loaded, chatId, liveTasks, delegated, permissions, hasMore, moved]);
 
   const snapshot = loaded?.chatId === chatId ? loaded : undefined;
   return {
