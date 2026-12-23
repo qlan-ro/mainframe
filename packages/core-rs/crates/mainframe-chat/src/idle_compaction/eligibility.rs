@@ -13,6 +13,12 @@ impl IdleCompactor {
         self.eligible_for_claim(chat_id, now, None)
     }
 
+    fn read_only(&self, chat_id: &str) -> bool {
+        self.shared.maintenance.moving(chat_id)
+            || !matches!(self.shared.deps.session_move(chat_id), Ok(None))
+            || !matches!(self.shared.deps.removed_bot(chat_id), Ok(None))
+    }
+
     pub(super) fn eligible_for_claim(
         &self,
         chat_id: &str,
@@ -22,10 +28,7 @@ impl IdleCompactor {
         Arc<dyn AdapterSession>,
         mainframe_db::idle_compaction::RealRun,
     )> {
-        if self.shared.maintenance.moving(chat_id)
-            || !matches!(self.shared.deps.session_move(chat_id), Ok(None))
-            || !matches!(self.shared.deps.removed_bot(chat_id), Ok(None))
-        {
+        if self.read_only(chat_id) {
             return None;
         }
         let run = self

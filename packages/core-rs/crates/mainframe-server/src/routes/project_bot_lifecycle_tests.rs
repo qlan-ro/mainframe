@@ -8,6 +8,15 @@ use mainframe_types::content::LeafContent;
 use super::*;
 
 impl Bots {
+    /// Lets the provider read `asked` back once its chat is archived.
+    fn save_transcript(&self, asked: &str) {
+        let asked = json!({ "id": "q", "chatId": "native", "type": "user", "timestamp": "now",
+            "content": [{ "type": "text", "text": asked }] });
+        let transcript = vec![vec![serde_json::from_value(asked).unwrap()]];
+        let registry = &self.client.ctx.core.adapter_registry;
+        registry.register(StubAdapter::paged("claude", transcript));
+    }
+
     async fn history(&self, chat: &str) -> String {
         let route = format!("GET /api/chats/{chat}/messages");
         self.client.data(&route, "").await.to_string()
@@ -168,11 +177,7 @@ async fn a_new_coordinator_starts_afresh_under_the_same_project_instructions() {
     assert_eq!(directory["bots"].as_array().unwrap().len(), 1);
     assert_eq!(directory["removed"][0]["id"], json!(atlas));
 
-    let asked = json!({ "id": "q", "chatId": "native", "type": "user", "timestamp": "now",
-        "content": [{ "type": "text", "text": bots.sent_to(&home)[0] }] });
-    let transcript = vec![vec![serde_json::from_value(asked).unwrap()]];
-    let registry = &bots.client.ctx.core.adapter_registry;
-    registry.register(StubAdapter::paged("claude", transcript));
+    bots.save_transcript(&bots.sent_to(&home)[0]);
     let history = bots.history(&home).await;
     assert!(history.contains("Old plan"), "{history}");
 }
