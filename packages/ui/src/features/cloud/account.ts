@@ -96,7 +96,7 @@ export function followOtherWindows() {
 
 function unreachable(error: unknown): never {
   if (!(error instanceof TypeError)) throw error;
-  throw new TypeError('Couldn’t reach Mainframe Cloud. Check your connection and try again.', { cause: error });
+  throw new TypeError('Couldn’t reach Mainframe Cloud. Check your connection and try again.');
 }
 
 function transport(origin: string, signal: AbortSignal, token?: string): CloudTransport {

@@ -124,8 +124,8 @@ it('shows a comment somebody wrote after the page was opened', async () => {
   const stored = snapshot(1, 1);
   const { user } = open(stored);
   await screen.findByTestId('artifact-view-comments');
-  const { id, createdAt } = stored.version;
-  stored.comments.push({ id, createdAt, authorId: OTHER, body: 'Add the address', resolvedAt: null, resolvedBy: null });
+  const late = { ...stored.version, id: 'late', authorId: OTHER, body: 'Add the address' };
+  stored.comments.push({ ...late, resolvedAt: null, resolvedBy: null });
   await user.click(screen.getByTestId('artifact-view-comments'));
   expect(await screen.findByText('Add the address')).toBeVisible();
 });

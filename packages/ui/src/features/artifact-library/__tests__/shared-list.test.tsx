@@ -144,6 +144,6 @@ it('says that published artifacts wait for Cloud while it can’t be reached', a
   await user.click(await screen.findByRole('button', { name: /^Support FAQ/ }));
   await screen.findByTestId('artifact-view-comments');
   await outage(true);
-  expect(screen.getAllByText(notice).at(-1)).toBeVisible();
+  expect(screen.getAllByText(notice).pop()).toBeVisible();
   expect(screen.queryByText(/Project access is required/)).toBeNull();
 });

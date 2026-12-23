@@ -89,7 +89,7 @@ it.each<[what: string, (test: Rig) => void, kept: boolean]>([
   ['an expired sign-in', (test) => test.stop.abort(), true],
   ['a grant that was taken away', (test) => test.revoke(), false],
 ])('after %s, says so and drops what was written there only if access is over', async (_what, end, kept) => {
-  const notice = vi.spyOn(mfToast, 'info').mockReturnValue('notice');
+  const notice = vi.spyOn(mfToast, 'info').mockImplementation(() => {});
   const test = rig();
   await test.connect();
   halfWritten.keep('workspace:aB01', 'chat', 'half a thought');
