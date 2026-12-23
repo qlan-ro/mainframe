@@ -6,6 +6,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use axum::http::StatusCode;
+use mainframe_automations::ports::FileGuard;
 
 use crate::respond::ApiError;
 
@@ -70,6 +71,12 @@ impl OwnFiles {
     pub(crate) fn root_test(&self) -> impl Fn(&Path) -> bool + Send + Sync + 'static {
         let roots = self.roots();
         move |folder| identity(folder.symlink_metadata()).is_some_and(|id| roots.contains(&id))
+    }
+}
+
+impl FileGuard for OwnFiles {
+    fn refuses(&self, path: &Path) -> bool {
+        self.holds(path)
     }
 }
 

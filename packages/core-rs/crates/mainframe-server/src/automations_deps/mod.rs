@@ -22,6 +22,7 @@ use tokio::sync::broadcast;
 
 use crate::ctx::GitFactory;
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 
 pub use agent::DaemonAgentPort;
 pub(crate) use bridges::broadcast_and_push;
@@ -72,6 +73,7 @@ pub async fn build_automations_engine(
     push: Arc<PushService>,
     git: GitFactory,
     credentials: Arc<dyn CredentialStore>,
+    own_files: OwnFiles,
 ) -> Option<Arc<AutomationsEngine>> {
     let db_path = db
         .call(|db| db.file_path())
@@ -90,6 +92,7 @@ pub async fn build_automations_engine(
         notifier: Arc::new(DaemonNotifier::new(broadcast.clone(), push)),
         events: Arc::new(DaemonEventSink::new(broadcast.clone())),
         projects: Arc::new(DbProjectRegistry::new(db)),
+        files: Arc::new(own_files),
         clock: Arc::new(SystemClock),
         event_source: Some(DaemonEventSource::spawn(broadcast.subscribe())),
         registry: None,

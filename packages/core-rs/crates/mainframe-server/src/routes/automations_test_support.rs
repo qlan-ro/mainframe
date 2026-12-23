@@ -45,6 +45,7 @@ pub(crate) async fn automations_over(
             notifier: Arc::new(FakeNotifier::default()),
             events: Arc::new(DaemonEventSink::new(base.core.broadcast.clone())),
             projects: Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
+            files: Arc::new(base.core.own_files.clone()),
             clock: Arc::new(SystemClock),
             event_source: None,
             registry: None,

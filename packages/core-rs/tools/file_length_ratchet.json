@@ -15,7 +15,6 @@
   "mainframe-automations/src/domain/validate.rs": 357,
   "mainframe-automations/src/engine/test_support.rs": 359,
   "mainframe-automations/src/interactions_tests.rs": 447,
-  "mainframe-automations/src/service/service_tests.rs": 311,
   "mainframe-automations/src/tokens/compare_tests.rs": 306,
   "mainframe-automations/src/triggers/router_tests.rs": 454,
   "mainframe-chat/src/chat_manager/send.rs": 149,

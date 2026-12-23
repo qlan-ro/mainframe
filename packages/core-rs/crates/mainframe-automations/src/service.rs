@@ -16,7 +16,9 @@ use crate::domain::{AutomationCreateInput, ValidationError, ValidationLevel, val
 use crate::engine::{AgentVerb, Interpreter};
 use crate::error::StoreError;
 use crate::interactions::{InteractionError, InteractionService};
-use crate::ports::{AgentPort, Clock, EventSink, EventSource, Notifier, ProjectRegistry};
+use crate::ports::{
+    AgentPort, Clock, EventSink, EventSource, FileGuard, Notifier, ProjectRegistry,
+};
 use crate::store::{
     AutomationStore, InteractionRecord, InteractionStore, RunStore, WebhookStateStore,
 };
@@ -66,6 +68,7 @@ pub struct AutomationsPorts {
     pub notifier: Arc<dyn Notifier>,
     pub events: Arc<dyn EventSink>,
     pub projects: Arc<dyn ProjectRegistry>,
+    pub files: Arc<dyn FileGuard>,
     pub clock: Arc<dyn Clock>,
     /// Subscribed by `start()`; `None` disables event triggers.
     pub event_source: Option<Arc<dyn EventSource>>,

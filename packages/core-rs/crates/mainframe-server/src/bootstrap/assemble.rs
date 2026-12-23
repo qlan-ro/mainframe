@@ -28,9 +28,7 @@ pub(super) async fn assemble(
         resources.broadcast.clone(),
         &bound.input.version,
         bound.input.config.port,
-        OwnFiles::new(
-            [&bound.input.paths.data_dir, &bound.input.paths.config_dir].map(Clone::clone),
-        ),
+        own_files(&bound),
     );
     let orchestration_events = orchestration.spawn_event_loop();
     let credentials = credentials(&bound).await;
@@ -131,6 +129,11 @@ async fn credentials(bound: &BoundBootstrap) -> Arc<CredentialService> {
     CredentialService::start(bound.db.clone(), store, data_dir).await
 }
 
+fn own_files(bound: &BoundBootstrap) -> OwnFiles {
+    let paths = &bound.input.paths;
+    OwnFiles::new([&paths.data_dir, &paths.config_dir].map(Clone::clone))
+}
+
 async fn automations(
     bound: &BoundBootstrap,
     r: &Resources,
@@ -144,6 +147,7 @@ async fn automations(
         r.services.push.clone(),
         GitFactory,
         credentials.for_automations(),
+        own_files(bound),
     )
     .await;
     if let Some(engine) = &engine

@@ -18,7 +18,7 @@ use crate::engine::test_support::{
 use crate::error::StoreError;
 use crate::ports::{AgentHandle, AgentOutcome, AgentPort, AgentPortError, AgentRequest};
 use crate::store::RunStatus;
-use crate::testkit::{FakeAgentPort, FakeNotifier, FixedProjects};
+use crate::testkit::{AnyFile, FakeAgentPort, FakeNotifier, FixedProjects};
 
 use super::start::StartError;
 use super::{AutomationsConfig, AutomationsEngine, AutomationsPorts, EngineError};
@@ -26,36 +26,24 @@ use super::{AutomationsConfig, AutomationsEngine, AutomationsPorts, EngineError}
 pub(super) async fn engine() -> (Arc<AutomationsEngine>, Arc<CollectingSink>, TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let sink = Arc::new(CollectingSink::default());
-    let credentials =
-        Arc::new(FileCredentialStore::load(dir.path().join("automation-credentials.json")).await);
-    let engine = AutomationsEngine::new(
-        AutomationsConfig {
-            db_path: dir.path().join("automations.db"),
-            credentials,
-        },
-        AutomationsPorts {
-            agent: Arc::new(FakeAgentPort::failing_start("no agent in this test")),
-            notifier: Arc::new(FakeNotifier::default()),
-            events: sink.clone(),
-            projects: Arc::new(FixedProjects(dir.path().to_string_lossy().into_owned())),
-            clock: fake_clock(),
-            event_source: None,
-            registry: None,
-        },
+    let engine = build_engine(
+        &dir.path().join("automations.db"),
+        &dir.path().join("automation-credentials.json"),
+        Arc::new(FakeAgentPort::failing_start("no agent in this test")),
+        sink.clone(),
     )
-    .await
-    .unwrap();
+    .await;
     (engine, sink, dir)
 }
 
-/// Builds an engine over an explicit db/credentials path so a second engine
-/// can reconcile the SAME store after the first is dropped (a restart).
+/// Takes the paths so a second engine can reopen the same store (a restart).
 async fn build_engine(
     db_path: &Path,
     credentials_path: &Path,
     agent: Arc<dyn AgentPort>,
     sink: Arc<CollectingSink>,
 ) -> Arc<AutomationsEngine> {
+    let root = db_path.parent().unwrap();
     let credentials = Arc::new(FileCredentialStore::load(credentials_path.to_path_buf()).await);
     AutomationsEngine::new(
         AutomationsConfig {
@@ -66,7 +54,8 @@ async fn build_engine(
             agent,
             notifier: Arc::new(FakeNotifier::default()),
             events: sink,
-            projects: Arc::new(FixedProjects(".".to_string())),
+            projects: Arc::new(FixedProjects(root.to_string_lossy().into_owned())),
+            files: Arc::new(AnyFile),
             clock: fake_clock(),
             event_source: None,
             registry: None,

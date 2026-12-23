@@ -14,8 +14,8 @@ use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt as _;
 
 use crate::ports::{
-    AutomationEvent, Clock, EventSink, InteractionSummary, Notification, Notifier, NotifyError,
-    ProjectRegistry, RunSummary,
+    AutomationEvent, Clock, EventSink, FileGuard, InteractionSummary, Notification, Notifier,
+    NotifyError, ProjectRegistry, RunSummary,
 };
 
 pub use agent::FakeAgentPort;
@@ -164,5 +164,14 @@ impl ProjectRegistry for FixedProjects {
     ) -> BoxFuture<'a, Result<String, ProjectRootError>> {
         let root = self.0.clone();
         Box::pin(async move { Ok(root) })
+    }
+}
+
+/// Keeps no file from the `files.*` actions.
+pub struct AnyFile;
+
+impl FileGuard for AnyFile {
+    fn refuses(&self, _path: &std::path::Path) -> bool {
+        false
     }
 }

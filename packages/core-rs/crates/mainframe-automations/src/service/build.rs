@@ -99,6 +99,7 @@ fn build_interpreter(
             registry.clone(),
             refreshing_credentials,
             ports.projects.clone(),
+            ports.files.clone(),
             runs.clone(),
             automations.clone(),
         ),

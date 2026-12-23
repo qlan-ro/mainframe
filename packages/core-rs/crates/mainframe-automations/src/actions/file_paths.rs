@@ -1,0 +1,82 @@
+//! Where the path of a `files.*` step really leads.
+
+use std::io::{Error, ErrorKind, Result};
+use std::path::{Component, Path, PathBuf};
+use std::sync::Arc;
+
+use crate::ports::FileGuard;
+
+use super::expand_user_path;
+
+/// As many links as macOS and Linux follow in one path, at least.
+const MAX_LINKS: u8 = 40;
+
+/// The file `raw` names, without a link in its path, unless `guard` refuses it.
+/// Open this path, not `raw`.
+pub(super) async fn target(raw: &str, guard: &Arc<dyn FileGuard>) -> Result<PathBuf> {
+    let (path, guard) = (expand_user_path(raw), guard.clone());
+    let resolve = move || {
+        let target = resolved(&path, MAX_LINKS)?;
+        if guard.refuses(&target) {
+            let reason = "automations cannot use Mainframe's own folders";
+            return Err(Error::new(ErrorKind::PermissionDenied, reason));
+        }
+        Ok(target)
+    };
+    tokio::task::spawn_blocking(resolve)
+        .await
+        .map_err(Error::other)?
+}
+
+/// Like `canonicalize`, also for a file that a write would still have to create.
+fn resolved(path: &Path, links: u8) -> Result<PathBuf> {
+    match path.canonicalize() {
+        Err(err) if err.kind() == ErrorKind::NotFound => {}
+        found => return found,
+    }
+    let (Some(parent), Some(last)) = (path.parent(), path.components().next_back()) else {
+        return Err(ErrorKind::NotFound.into());
+    };
+    // A link to a file that does not exist yet: a write creates its target.
+    if let Ok(to) = path.read_link() {
+        let left = links.checked_sub(1);
+        let left = left.ok_or_else(|| Error::other("too many links"))?;
+        return resolved(&parent.join(to), left);
+    }
+    let mut folder = resolved(parent, links)?;
+    match last {
+        Component::ParentDir => {
+            folder.pop();
+        }
+        last => folder.push(last),
+    }
+    Ok(folder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn a_path_resolves_before_its_file_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        fs::create_dir_all(home.join("data")).unwrap();
+        symlink("data", home.join("alias")).unwrap();
+        symlink("alias/new.json", home.join("dangling")).unwrap();
+        symlink("loop", home.join("loop")).unwrap();
+        for (raw, expected) in [
+            ("data/new.json", "data/new.json"),
+            ("alias/new.json", "data/new.json"),
+            ("alias/a/b/new.json", "data/a/b/new.json"),
+            ("missing/../data/new.json", "data/new.json"),
+            ("dangling", "data/new.json"),
+        ] {
+            let found = resolved(&home.join(raw), MAX_LINKS).unwrap();
+            assert_eq!(found, home.join(expected), "{raw}");
+        }
+        assert!(resolved(&home.join("loop"), MAX_LINKS).is_err());
+    }
+}
