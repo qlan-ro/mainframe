@@ -23,7 +23,7 @@ import { useUiPrefs } from '@/store/ui-prefs';
 import { splitHiddenPrefix } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { ComposerToolbar } from '../config-toolbar/ComposerToolbar';
-import { StopShortcut } from '../send/SendControls';
+import { StopShortcut } from '../send/StopButton';
 import { useComposerStop } from '../send/use-stop';
 import { LazyChipTextEditor } from '../lexical/lazy-fields';
 import type { QueuedEdit } from './composer-edit-context';

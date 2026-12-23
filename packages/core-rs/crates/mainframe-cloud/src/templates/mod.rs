@@ -61,7 +61,7 @@ fn find(
         .optional()?)
 }
 
-fn validate_skills(raw: Vec<String>) -> Result<Vec<String>, ApiError> {
+pub(crate) fn validate_skills(raw: Vec<String>) -> Result<Vec<String>, ApiError> {
     if raw.len() > SKILLS_MAX {
         return Err(ApiError::bad_request(
             "invalid_request",
@@ -84,7 +84,7 @@ fn validate_skills(raw: Vec<String>) -> Result<Vec<String>, ApiError> {
     Ok(result)
 }
 
-fn optional_id(field: &str, value: Option<String>) -> Result<Option<String>, ApiError> {
+pub(crate) fn optional_id(field: &str, value: Option<String>) -> Result<Option<String>, ApiError> {
     match value {
         None => Ok(None),
         Some(v) if v.trim().is_empty() => Ok(None),

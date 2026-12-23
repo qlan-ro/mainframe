@@ -75,6 +75,7 @@ export function TrayHeader({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ expanded }}
+      accessibilityValue={{ text: label }}
       onPress={onToggle}
       className="flex-row items-center"
       style={{ gap: 7, minHeight: TRAY_ROW_HEIGHT, paddingHorizontal: 12 }}

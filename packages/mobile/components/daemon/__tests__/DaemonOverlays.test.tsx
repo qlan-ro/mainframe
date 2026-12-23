@@ -173,7 +173,7 @@ describe('DaemonOverlays', () => {
     dismiss.mockRestore();
   });
 
-  it('opens the DaemonSheet switcher from Switch Worker', () => {
+  it('opens the DaemonSheet switcher from Switch worker', () => {
     useServersStore.setState({ status: { s1: 'unreachable', s2: 'unreachable' } });
     const { getByTestId, queryByTestId } = render(<DaemonOverlays />);
     expect(queryByTestId('daemon-sheet')).toBeNull();

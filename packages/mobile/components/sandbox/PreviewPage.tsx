@@ -97,16 +97,17 @@ export function PreviewPage({ projectId, configName, refreshRef, isFullscreen }:
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const webViewRef = useRef<WebView>(null);
   const [webViewKey, setWebViewKey] = useState(0);
-  const [tunnelError, setTunnelError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const tunnelUrl = useSandboxStore((s) => s.tunnelUrls.get(`${projectId}:${configName}`) ?? null);
+  const tunnelError = useSandboxStore((s) => s.tunnelErrors.get(`${projectId}:${configName}`));
   const processStatus = useSandboxStore((s) => s.processStatuses.get(`${projectId}:${configName}`) ?? 'stopped');
 
   const isRunning = processStatus === 'running' || processStatus === 'starting';
 
   const handleRefresh = useCallback(() => {
-    setTunnelError(false);
+    setRetrying(false);
     setWebViewKey((k) => k + 1);
   }, []);
 
@@ -118,24 +119,24 @@ export function PreviewPage({ projectId, configName, refreshRef, isFullscreen }:
   }, [handleRefresh, refreshRef]);
 
   useEffect(() => {
-    setTunnelError(false);
+    setRetrying(false);
     return () => {
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     };
   }, [tunnelUrl]);
 
   const scheduleRetry = useCallback(() => {
-    setTunnelError(true);
+    setRetrying(true);
     if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     retryTimerRef.current = setTimeout(() => {
-      setTunnelError(false);
+      setRetrying(false);
       setWebViewKey((k) => k + 1);
     }, 4000);
   }, []);
 
   const handleRetryNow = useCallback(() => {
     if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-    setTunnelError(false);
+    setRetrying(false);
     setWebViewKey((k) => k + 1);
   }, []);
 
@@ -159,22 +160,22 @@ export function PreviewPage({ projectId, configName, refreshRef, isFullscreen }:
             icon={WifiOff}
             iconColor={t.amber}
             ringWell
-            title="Tunnel Unavailable"
-            subtitle="The dev server is still starting. The preview will load as soon as it's reachable."
+            title="Preview tunnel unavailable"
+            subtitle="The preview can’t be reached now. It loads as soon as the server answers."
           >
             <View className="mb-3 mt-3 h-[34px] flex-row items-center justify-center rounded-[10px] bg-mv-chip-bg px-3">
               <Text numberOfLines={1} style={{ fontFamily: MV_MONO, fontSize: 12, color: t.text2 }}>
                 {tunnelUrl.replace(/^https?:\/\//, '')}
               </Text>
             </View>
-            {tunnelError ? (
+            {retrying ? (
               <View className="mb-5 flex-row items-center gap-1.5">
                 <Spin size={12} color={t.text3} />
                 <Text style={{ color: t.text3, fontSize: 13 }}>Retrying automatically</Text>
               </View>
             ) : null}
             <Btn testID="preview-page-retry" kind="tinted" small onPress={handleRetryNow}>
-              Retry Now
+              Retry now
             </Btn>
           </EmptyState>
         )}
@@ -182,6 +183,16 @@ export function PreviewPage({ projectId, configName, refreshRef, isFullscreen }:
         domStorageEnabled
         startInLoadingState
         allowsBackForwardNavigationGestures
+      />
+    );
+  } else if (isRunning && tunnelError) {
+    body = (
+      <EmptyState
+        testID="preview-page-tunnel-failed"
+        icon={WifiOff}
+        iconColor={t.amber}
+        title="Preview tunnel unavailable"
+        subtitle={tunnelError}
       />
     );
   } else if (isRunning) {
@@ -194,12 +205,13 @@ export function PreviewPage({ projectId, configName, refreshRef, isFullscreen }:
       </EmptyState>
     );
   } else {
+    const failed = processStatus === 'failed';
     body = (
       <EmptyState
         testID="preview-page-stopped"
         icon={Play}
-        iconColor={t.text3}
-        title="Not running"
+        iconColor={failed ? t.red : t.text3}
+        title={failed ? 'Failed to start' : 'Not running'}
         subtitle="Start the server to preview it here"
       />
     );

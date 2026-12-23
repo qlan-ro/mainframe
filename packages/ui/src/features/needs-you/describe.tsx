@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
 import { RequestTitle } from '../credentials/RequestTitle';
 import type { IncomingOffer } from '../session-moves/offers';
+import { botChatTitle } from '../shared-bots/listed-chats';
 import type { NeedsYouItem } from './needs-you';
 import { describeNotice, isNotice } from './notices';
 
@@ -36,6 +37,12 @@ export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
         project: noProject ? 'No project' : project,
       };
     }
+    case 'bot':
+      return {
+        title: botChatTitle(item.entry, true),
+        ask: 'Waiting for your answer',
+        project: names.local(item.localId),
+      };
     case 'automation': {
       const projectId = names.run(item.interaction.runId);
       const project = projectId && names.local(projectId);

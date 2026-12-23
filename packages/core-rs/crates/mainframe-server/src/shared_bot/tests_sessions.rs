@@ -75,7 +75,7 @@ impl Worker {
             (&only["id"], &only["membershipId"], &only["kind"]),
             (&json!(session), &json!(member), &json!("direct"))
         );
-        assert_eq!(only["title"], "Shared Designer conversation");
+        assert_eq!(only["title"], "Draft a hero");
         assert!(only["updatedAt"].is_string());
         assert_eq!(
             (&only["running"], &only["waiting"]),
@@ -86,7 +86,7 @@ impl Worker {
 
     /// The same worker after a restart: nothing in memory, and each chat's
     /// provider transcript holding `transcript`.
-    async fn restarted(self, transcript: Vec<ChatMessage>) -> Self {
+    pub(super) async fn restarted(self, transcript: Vec<ChatMessage>) -> Self {
         let db = self.client.ctx.core.db.clone();
         let projects = db.call(|db| db.projects.list()).await.unwrap();
         let directory = tempfile::tempdir().unwrap().keep();

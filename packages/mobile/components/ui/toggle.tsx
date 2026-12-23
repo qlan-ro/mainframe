@@ -6,10 +6,12 @@ import { HEX_BLACK, MV_TOGGLE_TRACK } from '../../theme/tokens';
 interface ToggleProps {
   value: boolean;
   onValueChange?: (value: boolean) => void;
+  /** What it switches, read by a screen reader. */
+  label: string;
   testID?: string;
 }
 
-export function Toggle({ value, onValueChange, testID = 'toggle' }: ToggleProps) {
+export function Toggle({ value, onValueChange, label, testID = 'toggle' }: ToggleProps) {
   const progress = useSharedValue(value ? 1 : 0);
 
   useEffect(() => {
@@ -28,6 +30,8 @@ export function Toggle({ value, onValueChange, testID = 'toggle' }: ToggleProps)
     <Pressable
       testID={testID}
       accessibilityRole="switch"
+      accessibilityLabel={label}
+      hitSlop={7}
       accessibilityState={{ checked: value }}
       onPress={() => onValueChange?.(!value)}
       className="h-[31px] w-[51px] shrink-0 rounded-2xl"

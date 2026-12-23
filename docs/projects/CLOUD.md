@@ -222,6 +222,7 @@ JSON uses camelCase. Success returns `{data: T}`. Errors return `{error: string,
 - DELETE /v1/projects/{id}/members/{membershipId} removes a member or allows them to leave. POST /v1/projects/{id}/transfer accepts `{membershipId}` and returns Project. Only the owner can DELETE /v1/projects/{id}. A removed or deleted project must disappear from the caller’s accessible set immediately.
 - GET and POST /v1/projects/{id}/issues list or create a project issue. Creation accepts `{title, description?, assigneeId?, requestId}`. GET and PATCH /v1/projects/{id}/issues/{issueId} read or update. PATCH accepts `{revision, title?, description?, status?, assigneeId?}`. Omission preserves an assignee, null clears it. GET and POST under /comments list or append `{body,requestId}`. Only active members may use issues. Reject stale edits with 409. Removing a member clears unfinished assignments in that transaction. Finished issues keep their former assignee until reopened.
 - POST /v1/projects/{id}/artifacts/{artifactId}/versions/{version}/comments/{commentId}/resolve closes a comment on that version, and `/reopen` clears who resolved it and when. Any member can do either. Both return the comment and are safe to repeat.
+- An artifact snapshot has the comments on its own version. `earlierComments` lists `{version,count}` for each older version that has comments, newest first. Read that version to get their text.
 
 Cloud retires deleted project IDs so old URLs cannot open a different project.
 
@@ -326,7 +327,7 @@ type Notice = {id:number, kind:'session'|'artifact'|'chat', projectId:string, it
 - **Polling.** Send the `revision` of the snapshot you hold. While nothing in it changed and you have read every notice, the answer is `unchanged` and Cloud reads no issues.
 - **Notices.** Send the last `noticesCursor` as `since` and store the new one for that account on the device. Without `since` there are no notices, so a new device starts with the current cursor and no backlog. Up to 100 arrive at once, oldest first. The next request continues from the returned cursor. Numbers count only this person's notices, so they say nothing about projects the person can't see.
 - **When one is created.** `session`: someone shared a session with you or added you to its audience. `artifact`: someone published the first version of an artifact in your project. `chat`: someone offered you a chat. `itemId` is the share, artifact or offer.
-- **What is left out.** Titles and content never appear. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. An item has one notice per person, so adding someone to an audience again replaces the earlier one. Getting access to a project worker creates no notice for sessions shared there earlier.
+- **What is left out.** Titles and content never appear. The desktop reads a shared session's title from the project's shares, so it follows renames and disappears with the person's access. Neither does your own work, anything you can no longer open, and anything sent to a membership that has ended. An item has one notice per person, so adding someone to an audience again replaces the earlier one. Getting access to a project worker creates no notice for sessions shared there earlier.
 
 - **Project revisions.** `projectRevisions` has one entry per joined project, also when the workspace is unchanged. It changes with the project's members, shares, artifacts, reviews, shared bots, workers or hand-offs, and never says which. Read those lists again only when it does. Issues have their own revision inside `revision`. The desktop asks for the workspace every 10 seconds while a shared project is on screen and every 15 seconds otherwise. A changed project that nobody is looking at may wait a minute, except for its hand-offs.
 
@@ -352,7 +353,7 @@ A member can add a single line of up to 500 characters at `POST /v1/projects/{id
 
 A grant belongs to one membership on one worker. Cloud issues a short-lived access ticket for an isolated workspace. The gateway checks it at admission. It then asks every 15 seconds whether the [open connection](#open-connections) may stay. Losing access disconnects the client and invalidates affected branch shares. A running turn continues. A queued prompt needs a current grant from the same epoch. Restoring a grant never revives old tickets or shares.
 
-A shared bot runs in a separate environment with a copy of the template revision the owner reviewed. Every read or send checks a bot ticket against the current membership and worker grant. The public ingress for the dedicated worker must expose only the shared bot routes. A bot ticket never grants access to the private daemon. Keep transcripts on the worker. Use the membership ID to distinguish who can control a turn from who can follow it.
+A shared bot runs in a separate environment with the instructions, skills, provider and model the owner gave it. Every read or send checks a bot ticket against the current membership and worker grant. The public ingress for the dedicated worker must expose only the shared bot routes. A bot ticket never grants access to the private daemon. Keep transcripts on the worker. Use the membership ID to distinguish who can control a turn from who can follow it.
 
 A direct mention sends the selected question to a separate consult. Show the audience before Send. Do not send private memory, attachments, earlier messages or a private draft to a shared specialist. A member can also open their own continuing conversation with that specialist.
 
@@ -379,7 +380,7 @@ The owner can close the publishing desktop while the source worker remains onlin
 
 ### What Cloud can see and do
 
-Cloud sees the participants, public keys, invitation proofs, project, audience, share or offer IDs, revision, offer title and timing. The HTTPS endpoint can see client addresses. The relay sees handshake packets, encrypted message lengths, traffic patterns and whether one device refused the other. It forwards ciphertext in memory and writes no stream data to SQLite. A database copy or relay recording alone provides no transcript or Git bundle. Other Cloud APIs still store the project data described above.
+Cloud sees the participants, public keys, invitation proofs, project, audience, share or offer IDs, revision, timing and the titles of offers and shared sessions. The HTTPS endpoint can see client addresses. The relay sees handshake packets, encrypted message lengths, traffic patterns and whether one device refused the other. It forwards ciphertext in memory and writes no stream data to SQLite. A database copy or relay recording alone provides no transcript or Git bundle, but a database copy does hold those titles. Other Cloud APIs still store the project data described above.
 
 A stream opens only between two devices that each trust the exact user ID, membership ID and public key of the other. Cloud cannot add an entry to that set. It cannot read a stream by inventing a member, replacing a key or changing an ID, unless a person confirms the wrong device or Cloud also obtains a complete invitation link.
 
@@ -409,17 +410,29 @@ The code has 60 decimal digits in 12 groups, taken from SHA-512 over both device
 
 A device that refuses closes its relay connection with code 4001 and sends nothing else. Cloud passes that on, so the other person sees the code no matter who refused first. An owner who already trusts the viewer gets an entry with `trusted: true`, which only shows the code. It disappears once the stream opens. While waiting for the owner, retry with `waitingRetryDelay`.
 
-The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The routes for unverified devices, `trust` and `trusted` also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace and recipients of chats offered from it. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. Removing a device ends every stream to it at once, including a hand-off transfer. It then has to be confirmed again, and an invitation it hasn't used yet no longer proves it. Other devices of that person stay trusted. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
+The desktop takes trust back on its own computer when the membership behind it ends: the member left or was removed, or the whole project is gone. A person who joins again compares codes again. The keys a worker trusts live on that worker. Confirm a viewer on the daemon that serves the share. The routes for unverified devices, `trust` and `trusted` also work over a paired connection to a personal worker. A project worker lists only viewers of shares published from that workspace and recipients of chats offered from it. All `/api/relay` routes reject an `Origin` other than the app's own and require `application/json` for POST. The rest work only from the same computer. Removing a device ends every stream to it at once, including a hand-off transfer. It then has to be confirmed again, and an invitation it hasn't used yet no longer proves it. Other devices of that person stay trusted. Removing the member ends their access in Cloud, and rejoining creates a new membership that needs new trust.
 
 Only the person who started a shared bot turn can stop it or approve an ordinary tool request once. The shared session view never carries the arguments. The initiating member’s app fetches them separately for the pending request, with the same membership checks. Allow once remains disabled until the input is visible. A stale decision cannot authorize a later request. Other members, including the project owner, can only read the published transcript and see that the bot is waiting.
 
+### The title of a shared session
+
+A share carries the session's title, so its audience can tell sessions apart in lists before opening one. Besides that, Cloud stores who shares the session, from which project worker, with whom and since when, but nothing from inside it. Messages, file names, paths, the last activity and whether an agent is working stay on the worker. A title is sent as the person or the title generator wrote it, so one that names a file or a customer shows that name.
+
+- **Who sends it.** The desktop sends `title` when it creates the share. From then on the worker that runs the session sends `{action:"title",title}` to `POST /v1/branch-source` with the share's own ticket, after a rename or as soon as the session gets a title. After an outage it tries again. The author's PATCH takes no title and viewers have no route for it.
+- **Placeholders stay on the worker.** Until a real title exists, a chat is named after the start of its first message. That is part of the conversation, so the worker sends nothing and lists say "Shared session". With title generation turned off, that lasts until the owner renames the session. GET `/api/projects/{localProject}/branch-sources/{chat}/title` returns `{title}` as it would be listed, or null for a placeholder. The Share dialog shows the matching text.
+- **What Cloud does with it.** It turns control characters into spaces, drops invisible characters that change the text direction, joins the lines and keeps the first 200 characters. An empty result counts as no title.
+- **Who gets it.** `title` is part of the share in GET `/shares` and `/shares/{share_id}`, which answer only the author and the current audience. The project owner gets it only as one of them. It is in no notice, workspace answer or project revision. A rename changes the project's revision, as any change to a share does, but not the share's own `revision`.
+- **When it goes.** Cloud deletes the title in the same transaction that ends the share, whether the author, the worker, a retired project worker or a revoked grant ended it, and when the author leaves the project. A backup made earlier still holds it until the backup is deleted.
+
+Cloud schema 25 stores the title. It counts towards the project's records.
+
 ### Worker connection for one share
 
-The author requests a credential with POST `/v1/projects/{id}/shares/{share_id}/source`. It belongs to one source. A new credential invalidates the old one. Cloud schema 8 stores only its digest. The worker uses POST `/v1/branch-source` with its ticket and source ID to poll (`action: pending` plus `publicKey`), verify a connection (`check` plus `connectionId`) or end the share (`end`). Ending revokes only the share the credential was issued for. Each call checks the original membership and the current share, including worker access. The credential cannot read the project, create shares or act as a member. The member API and worker callbacks share one set of temporary connections per service instance.
+The author requests a credential with POST `/v1/projects/{id}/shares/{share_id}/source`. It belongs to one source. A new credential invalidates the old one. Cloud schema 8 stores only its digest. The worker uses POST `/v1/branch-source` with its ticket and source ID to poll (`action: pending` plus `publicKey`), verify a connection (`check` plus `connectionId`), read the share (`describe`), [name the session](#the-title-of-a-shared-session) (`title`) or end the share (`end`). Ending revokes only the share the credential was issued for. Each call checks the original membership and the current share, including worker access. The credential cannot read the project, create shares or act as a member. The member API and worker callbacks share one set of temporary connections per service instance.
 
 The viewer sends POST `/v1/projects/{id}/shares/{share_id}/relay` with `{publicKey}`. Each side presents its own one-use ticket as a bearer header on the WebSocket upgrade. Cloud checks both memberships, access, revision and source at admission and rechecks on database writes. Revocation cancels the forwarding task even during a blocked write. Pairing expires after 15 seconds. The relay uses 5-second pings, a 20-second peer timeout, a 30-second data timeout and a 10-second write deadline. It awaits each write before reading more, with 33 KiB messages, 8 KiB read buffers and 34 KiB write limits per socket. Kernel and proxy buffers are separate.
 
-The viewer asks for `{revision,after}` using its last transcript revision and row count. The first request asks for all rows. The worker returns an encrypted four-byte length followed by chunks of up to 32 KiB. The viewer's daemon writes an empty line for each chunk of an unfinished update, so the app can tell a slow connection from a lost one. Zero means unchanged. Otherwise the JSON update carries `{revision,title,keep,rows}`. Keep the matching prefix and replace the rest, including any unfinished row that changed. Restart with an empty cursor on reconnect.
+The viewer asks for `{revision,after}` using its last transcript revision and row count. The first request asks for all rows. The worker returns an encrypted four-byte length followed by chunks of up to 32 KiB. The viewer's daemon writes an empty line for each chunk of an unfinished update, so the app can tell a slow connection from a lost one. Zero means unchanged. Otherwise the JSON update carries `{revision,title,keep,rows}`. Keep the matching prefix and replace the rest, including any unfinished row that changed. Restart with an empty cursor on reconnect. A reply still being written is sent as it stands, in a row marked unfinished. The snapshot an owner reviews before sharing leaves it out, because it changes with every word.
 
 ### Running a shared session
 
@@ -472,24 +485,26 @@ A shared bot answers one message at a time in a conversation. Another message wh
 
 The bot reads the whole request before it checks the ticket. A message that waited for the member's earlier one is checked again when its turn comes.
 
-## Editing and removing a shared bot
+## Creating, editing and removing a shared bot
 
-The routes are under `/v1/projects/{id}/shared-bots`. Only the current project owner can read the settings, edit or remove, with or without access to the bot's worker. Use `createCloudBotsApi`.
+The routes are under `/v1/projects/{id}/shared-bots`. Only the current project owner can create a bot, which needs access to its worker, and read its settings, edit or remove it, which doesn't. Use `createCloudBotsApi`.
 
 | Route | Result |
 | --- | --- |
+| POST | Takes `{workerId,name,instructions,skills,adapterId,model,requestId}` and returns the new bot. |
 | GET `/{botId}` | The bot plus its `instructions`. |
 | PUT `/{botId}` | Takes `{revision,name,instructions,model,audience,membershipIds?}`, replaces all of them and returns the same shape as GET. |
 | DELETE `/{botId}?revision=N` | Removes the bot and returns it. Removing it again returns it unchanged. |
 | GET `?removed=true` | The removed bots whose conversations the caller can still read. The plain list leaves them out. |
 
+- **Creation.** The bot is created whole or not at all, and no template is created. The same `requestId` with the same bot returns the one it created. With a different bot it returns 409 `request_id_reused`.
 - **Revision.** A bot starts at `revision` 1. An edit or removal based on an older one returns 409 `stale_revision` and saves nothing. Editing a removed bot returns 409 `bot_removed`.
 - **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience, and ends the former owner's tickets unless they are in it.
 - **Earlier conversations.** Whoever joins the audience can read every conversation with the bot, including those from before they joined, so the client says so before the owner saves and in the bot's message box.
 - **Next turn.** The worker reads name, instructions, model and audience from Cloud with every message, so an edit applies to the next turn of open conversations too. A running turn keeps what it started with. `model: null` means the worker's default for that provider.
 - **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish, and its author can stop it or answer its requests. Keep the bot's environment while people need its conversations.
 
-The template a bot came from doesn't change with it. Provider and skills are fixed at creation. Cloud schema 20 stores these fields.
+Provider and skills are fixed at creation. Cloud schema 20 stores these fields. Schema 25 drops the template a bot came from.
 
 ## Project settings
 

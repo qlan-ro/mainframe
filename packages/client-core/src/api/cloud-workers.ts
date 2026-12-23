@@ -48,7 +48,7 @@ export function createCloudWorkersApi(transport: CloudTransport, projectId: stri
       request<CloudWorker>(`${worker(id)}/grants/${cloudId(membershipId)}`, 'PUT', { granted, revision, requestId }),
     retire: (id: string, { revision, requestId }: WorkerEdit) =>
       request<CloudWorker>(`${worker(id)}/retire`, 'POST', { revision, requestId }),
-    createShare: (workerId: string, { sourceId, requestId, audience, membershipIds }: NewCloudShare) => {
+    createShare: (workerId: string, { sourceId, requestId, audience, membershipIds, title }: NewCloudShare) => {
       if (!/^branch_[A-Za-z0-9_-]{21,64}$/.test(sourceId)) throw new Error('Use a branch ID from the worker.');
       if (!validWorkerId(workerId)) throw new Error('Choose a project worker.');
       return request<CloudWorkerShare>(`${project}/shares`, 'POST', {
@@ -57,6 +57,7 @@ export function createCloudWorkersApi(transport: CloudTransport, projectId: stri
         requestId,
         audience,
         membershipIds,
+        title,
       });
     },
   };

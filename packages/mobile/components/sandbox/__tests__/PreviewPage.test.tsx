@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, fireEvent } from '@testing-library/react';
+import { act, render, fireEvent } from '@testing-library/react';
 import React from 'react';
 
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
@@ -16,6 +16,7 @@ vi.mock('react-native-webview', () => ({
 }));
 
 import { PreviewPage } from '../PreviewPage';
+import { routeEvent } from '../../../lib/event-router';
 import { useSandboxStore } from '../../../store/sandbox';
 
 function resetStore() {
@@ -43,6 +44,20 @@ describe('PreviewPage', () => {
     expect(getByTestId('preview-page-starting')).toBeTruthy();
   });
 
+  it('says the tunnel failed instead of waiting for its address, until the config stops', () => {
+    const scope = { projectId: 'p1', effectivePath: '/p1', name: 'web' };
+    routeEvent({ type: 'launch.status', ...scope, status: 'running' });
+    routeEvent({ type: 'launch.tunnel.failed', ...scope, error: 'cloudflared exited' });
+    const { getByTestId, queryByTestId } = render(<PreviewPage projectId="p1" configName="web" />);
+    expect(getByTestId('preview-page-tunnel-failed').textContent).toContain('cloudflared exited');
+    expect(queryByTestId('preview-page-starting')).toBeNull();
+
+    act(() => routeEvent({ type: 'launch.status', ...scope, status: 'failed' }));
+    expect(getByTestId('preview-page-stopped').textContent).toContain('Failed to start');
+    act(() => routeEvent({ type: 'launch.status', ...scope, status: 'running' }));
+    expect(getByTestId('preview-page-starting')).toBeTruthy();
+  });
+
   it('renders the tunnel host with the scheme stripped on error', () => {
     useSandboxStore.getState().setProcessStatus('p1', 'web', 'running');
     useSandboxStore.getState().setTunnelUrl('p1', 'web', 'https://foo-bar.tunnel.dev');
@@ -51,7 +66,7 @@ describe('PreviewPage', () => {
     expect(getByTestId('preview-page-tunnel-error').textContent).not.toContain('https://');
   });
 
-  it('fires retry when the Retry Now button is pressed', () => {
+  it('fires retry when the Retry now button is pressed', () => {
     useSandboxStore.getState().setProcessStatus('p1', 'web', 'running');
     useSandboxStore.getState().setTunnelUrl('p1', 'web', 'https://foo-bar.tunnel.dev');
     const { getByTestId } = render(<PreviewPage projectId="p1" configName="web" />);

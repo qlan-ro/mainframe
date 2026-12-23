@@ -44,7 +44,7 @@ test.describe('§bots', () => {
   test('a new bot needs a name, and then joins the project’s list', async () => {
     const { page } = app;
     await openBotList(page);
-    await expect(page.getByTestId('project-bots')).toContainText('No specialists yet.');
+    await expect(page.getByTestId('project-bots')).toContainText('No other bots yet.');
     await page.getByTestId(`project-new-bot-${project.projectId}`).click();
     await expect(page.getByTestId('bot-create')).toBeDisabled();
     await page.getByTestId('bot-name').fill('Librarian');
@@ -68,14 +68,14 @@ test.describe('§bots', () => {
     await expect(page.getByTestId('sessions-row')).toHaveCount(0);
   });
 
-  test('project settings list both bots with their model and audience', async () => {
+  test('project settings list both bots with their audience', async () => {
     const { page } = app;
     await openProjectPage(page, project.projectId);
     await page.getByTestId('chat-header-project-settings').click();
     await page.getByTestId('project-settings-bots').click();
-    const table = page.getByRole('table', { name: 'Bots' });
-    await expect(table.locator('[data-testid^="bot-row-"]')).toHaveCount(2);
-    await expect(table.locator('[data-testid^="bot-row-"]').filter({ hasText: 'Librarian' })).toContainText('Only you');
+    const rows = page.getByTestId('project-settings-page').getByTestId(/^bot-row-(?!.*-open$)/);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.filter({ hasText: 'Librarian' })).toContainText('Only you');
     await page.getByTestId('project-settings-back').click();
     await expect(page.getByTestId('project-settings-page')).toHaveCount(0);
   });

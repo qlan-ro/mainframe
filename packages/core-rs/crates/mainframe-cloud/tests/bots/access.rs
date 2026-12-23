@@ -220,7 +220,7 @@ async fn at_the_limit_an_app_replaces_its_own_older_tickets_for_the_bot_and_no_o
     let t = team(&h).await;
     let s = setup(&t).await;
     let bot = create(&t.james, &s).await.str("id");
-    let mut body = super::new_bot(&s, 1, "other");
+    let mut body = super::new_bot(&s, "other");
     body["name"] = json!("Other");
     let other = t.james.post(BOTS, body).await.str("id");
     let (desktop, phone) = (signed_in(&h).await, signed_in(&h).await);
@@ -246,7 +246,7 @@ async fn one_account_can_hold_a_ticket_for_each_of_very_many_bots() {
     let s = setup(&t).await;
     let james = signed_in(&h).await;
     for n in 0..100 {
-        let mut body = super::new_bot(&s, 1, &format!("many-{n}"));
+        let mut body = super::new_bot(&s, &format!("many-{n}"));
         body["name"] = json!(format!("Bot {n}"));
         let bot = t.james.post(BOTS, body).await.str("id");
         issue(&james, &s, &bot).await;

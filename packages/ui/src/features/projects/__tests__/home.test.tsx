@@ -90,7 +90,7 @@ it('distinguishes handoff modes with the same project and message after reopenin
     })),
   );
   openMyWork();
-  fireEvent.keyDown(await screen.findByText('3 handoffs'), { key: 'Enter' });
+  fireEvent.keyDown(await screen.findByText('3 requests'), { key: 'Enter' });
   fireEvent.click(await screen.findByRole('menuitem', { name: /Delegate · Atlas in Northwind · Which date/ }));
   expect(await screen.findByLabelText('Reply from Atlas in Northwind')).toHaveTextContent('Answer in delegate');
 });

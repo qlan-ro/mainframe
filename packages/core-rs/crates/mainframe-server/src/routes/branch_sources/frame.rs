@@ -1,5 +1,6 @@
 use super::history::Reviewed;
 use super::rows::{Row, project_rows};
+use super::title::listed_title;
 use crate::{ctx::AppCtx, respond::ApiError};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use mainframe_db::branch_sources::Source;
@@ -15,6 +16,9 @@ pub(super) struct Frame {
     pub title: String,
     rows: Vec<Row>,
     pub revision: String,
+    /// The title Cloud may list. Viewers get `title` over the encrypted stream instead.
+    #[serde(skip)]
+    pub listed: Option<String>,
 }
 
 fn encode(value: impl Serialize) -> Result<Vec<u8>, ApiError> {
@@ -77,21 +81,23 @@ pub(super) fn assemble(
     chat: &Chat,
     messages: &[ChatMessage],
     running: bool,
-    title: Option<&str>,
 ) -> Result<Frame, ApiError> {
     let rows = project_rows(messages, running).rows;
-    let title = title
-        .or(chat.title.as_deref())
+    let title = chat
+        .title
+        .as_deref()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or("Shared session")
         .chars()
         .take(200)
         .collect::<String>();
     let revision = fingerprint((&title, &rows))?;
+    let listed = listed_title(chat.title.as_deref(), &rows);
     Ok(Frame {
         title,
         rows,
         revision,
+        listed,
     })
 }
 
@@ -99,7 +105,6 @@ pub(super) async fn snapshot(
     ctx: &AppCtx,
     id: &str,
     project: Option<&str>,
-    title: Option<&str>,
 ) -> Result<Frame, ApiError> {
     let manager = &ctx.chat.chat_manager;
     let chat = manager
@@ -115,7 +120,7 @@ pub(super) async fn snapshot(
         .try_get_messages(id, false)
         .await
         .map_err(|_| unreadable())?;
-    let frame = assemble(&chat, &messages, manager.is_chat_working(id), title)?;
+    let frame = assemble(&chat, &messages, manager.is_chat_working(id))?;
     if frame.rows.first().is_none_or(|r| r.role != ForkRole::User) {
         return Err(ApiError::Conflict(
             "Send a message before sharing this session.".into(),

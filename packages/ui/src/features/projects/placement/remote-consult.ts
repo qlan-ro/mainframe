@@ -125,7 +125,7 @@ export async function dispatchConsult(
     .consult(bot.projectId, bot.botId, { requestId, homeChatId: remoteHome, question, ...context })
     .catch((error: unknown) => {
       if (!(error instanceof WorkerUnavailable)) throw error;
-      throw new ConsultRefused(`${api.label} didn’t confirm the consult. Send again: it won’t be asked twice.`);
+      throw new ConsultRefused(`${api.label} didn’t confirm the question. Send again: it won’t be asked twice.`);
     });
   return linkConsult(home, bot, question, { remoteHome, chatId, build });
 }

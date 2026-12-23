@@ -27,7 +27,7 @@ function Proposal({ row, coordinator, busy, decide }: ProposalProps) {
   const retry = row.status === 'approved';
   return (
     <section
-      aria-label={`Proposed handoff to ${row.name}`}
+      aria-label={`${coordinator} proposes asking ${row.name}`}
       data-testid={`handoff-${row.id}`}
       className="my-3 flex min-w-0 flex-col gap-2 rounded-lg bg-card px-4 py-3 shadow-card"
     >
@@ -90,7 +90,7 @@ export function HandoffProposals({ port, home, coordinator, started, lastMessage
         started({ botId, name, question, chatId, messageId });
       },
       (error: unknown) =>
-        mfToast.error(decision === 'approve' ? 'Couldn’t start the handoff' : 'Couldn’t decline the handoff', {
+        mfToast.error(decision === 'approve' ? `Couldn’t ask ${row.name}` : 'Couldn’t decline', {
           description: error instanceof Error ? error.message : undefined,
         }),
     );

@@ -23,6 +23,8 @@ const cases = {
   'packages/core-rs/crates/mainframe-acp/fixtures/tool-first-replay.json': ['ui', 'daemon', 'changelog', 'acp-conformance'],
   'packages/core-rs/crates/mainframe-types/tests/fixtures/acp/binary-frame.golden.hex': ['static', 'ui', 'daemon', 'changelog', 'acp-conformance'],
   'packages/core-rs/crates/mainframe-server/src/routes/artifact_preview/picker.js': ['ui', 'daemon', 'changelog', 'acp-conformance'],
+  'packages/core-rs/crates/mainframe-server/src/routes/preview_guard.js': ['previews', 'daemon', 'changelog', 'acp-conformance'],
+  'packages/e2e/preview-network/pages.mjs': ['e2e', 'previews'],
   'packages/types/fixtures/automations/cases.json': ['static', 'ui', 'mobile', 'daemon'],
   'packages/e2e/fixtures/recordings/sample.ndjson': ['e2e', 'daemon'],
   'packages/app-tauri/src-tauri/Cargo.toml': ['ui', 'shell'],
@@ -32,7 +34,7 @@ const cases = {
   'docs/guides/acp-quickstart.md': ['acp-conformance', 'acp-harness'],
   'docs/guides/acp-quickstart/client.mjs': ['acp-conformance', 'acp-harness'],
   'tools/acp-conformance/README.md': [],
-  '.github/workflows/pr.yml': ['static', 'ui', 'mobile', 'e2e', 'daemon', 'shell', 'changelog', 'acp-conformance', 'acp-harness'],
+  '.github/workflows/pr.yml': ['static', 'ui', 'mobile', 'e2e', 'previews', 'daemon', 'shell', 'changelog', 'acp-conformance', 'acp-harness'],
 };
 
 for (const [file, areas] of Object.entries(cases)) {

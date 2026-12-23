@@ -39,17 +39,18 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
 
-  const reset = () => {
+  // Nothing of the code step may carry over: an old code would send itself, an old error would accuse the URL.
+  const backToUrl = () => {
     setStep('url');
-    setUrl('');
     setCode('');
     setError('');
-    setLoading(false);
-    submittingRef.current = false;
   };
 
+  /** A swipe closes the sheet as easily as a tap beside it, so the address stays for the next opening. */
   const handleClose = () => {
-    reset();
+    backToUrl();
+    setLoading(false);
+    submittingRef.current = false;
     onClose();
   };
 
@@ -102,6 +103,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
       await setToken(id, token);
       await switchServer(id);
 
+      setUrl('');
       handleClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pairing failed');
@@ -119,8 +121,9 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
         <View className="flex-row items-center justify-between px-2.5 pb-2.5 pt-0.5">
           <Pressable
             testID={`${testID}-back`}
-            onPress={() => setStep('url')}
-            className="flex-row items-center gap-0.5 p-1.5"
+            accessibilityRole="button"
+            onPress={backToUrl}
+            className="min-h-11 flex-row items-center gap-0.5 p-1.5"
           >
             <ChevronLeft size={22} strokeWidth={2.5} color={t.accent} />
             <Text className="text-[17px] text-mv-accent">Back</Text>
@@ -136,6 +139,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
           <View className="flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-4 py-[13px]">
             <BottomSheetTextInput
               testID={`${testID}-url-input`}
+              accessibilityLabel="Worker URL"
               className="flex-1 font-mono text-[15px] text-mv-text"
               placeholder="https://your-tunnel.trycloudflare.com"
               placeholderTextColor={t.text4}
@@ -157,12 +161,22 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
             <Text className="text-[12px] text-mv-text-4">Encrypted over your Cloudflare tunnel.</Text>
           </View>
           {error ? (
-            <Text testID={`${testID}-error`} className="pt-2 text-center text-[13px] text-mv-red">
+            <Text
+              testID={`${testID}-error`}
+              accessibilityRole="alert"
+              className="pt-2 text-center text-[13px] text-mv-red"
+            >
               {error}
             </Text>
           ) : null}
           <View className="mt-5">
-            <Btn testID={`${testID}-verify`} kind="primary" onPress={handleVerify} disabled={loading}>
+            <Btn
+              testID={`${testID}-verify`}
+              kind="primary"
+              accessibilityLabel="Verify"
+              onPress={handleVerify}
+              disabled={loading}
+            >
               {loading ? <Spin testID={`${testID}-verify-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Verify'}
             </Btn>
           </View>
@@ -179,12 +193,22 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
             onComplete={handlePair}
           />
           {error ? (
-            <Text testID={`${testID}-code-error`} className="mt-3 text-center text-[13px] text-mv-red">
+            <Text
+              testID={`${testID}-code-error`}
+              accessibilityRole="alert"
+              className="mt-3 text-center text-[13px] text-mv-red"
+            >
               {error}
             </Text>
           ) : null}
           <View className="mt-6 w-full">
-            <Btn testID={`${testID}-pair`} kind="primary" onPress={handlePair} disabled={loading}>
+            <Btn
+              testID={`${testID}-pair`}
+              kind="primary"
+              accessibilityLabel="Pair"
+              onPress={handlePair}
+              disabled={loading}
+            >
               {loading ? <Spin testID={`${testID}-pair-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Pair'}
             </Btn>
           </View>

@@ -19,6 +19,9 @@ pub(crate) struct Share {
     #[serde(skip_serializing_if = "Option::is_none")]
     membership_ids: Option<Vec<String>>,
     created_at: String,
+    /// Absent until the session has a title of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -30,7 +33,7 @@ pub(crate) struct ShareDetail {
 }
 
 const VISIBLE: &str = "
-    SELECT s.id, s.project_id, s.source_id, s.owner_id, s.revision, s.audience, s.created_at, s.worker_id
+    SELECT s.id, s.project_id, s.source_id, s.owner_id, s.revision, s.audience, s.created_at, s.worker_id, s.title
     FROM shares s
     JOIN memberships author ON author.id = s.owner_id AND author.project_id = s.project_id
     WHERE s.project_id = ?1 AND s.revoked_at IS NULL AND author.ended_at IS NULL
@@ -52,6 +55,7 @@ fn read(tx: &Transaction<'_>, viewer: &str, row: &Row<'_>) -> rusqlite::Result<S
         membership_ids: None,
         created_at: row.get(6)?,
         worker_id: row.get(7)?,
+        title: row.get(8)?,
     };
     if share.owner_id == viewer && share.audience == "selected" {
         let mut stmt = tx.prepare_cached(

@@ -6,6 +6,7 @@ import type { OwnDraft } from '../../projects/page/drafts';
 import type { SharedLibrary } from '../../projects/page/shared-library';
 import type { Notice } from '../../cloud/notices';
 import type { Proposal } from '../../projects/consults/use-pending-proposals';
+import type { WaitingBotChat } from '../../shared-bots/listed-chats';
 import type { SessionItem } from '../../sessions/view-model/chat-to-thread-custom';
 import { heldChat } from '../../session-moves/__tests__/person-worker';
 import { offerOf } from '../../session-moves/__tests__/hand-off-fixtures';
@@ -74,6 +75,10 @@ const proposal = {
   elsewhere: false,
   row: { id: 'h', question: 'Check the launch dates', name: 'Finch' },
 } as Proposal;
+const botChat = {
+  localId: 'local',
+  entry: { id: 'b', kind: 'direct', title: 'Check the logo', bot: { id: 'designer', name: 'Designer' } },
+} as WaitingBotChat;
 const names = {
   local: (id: string) => (id === 'local' ? 'Fieldnotes' : undefined),
   run: () => 'local',
@@ -85,6 +90,11 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
     'a session that asks',
     { sessions: [session({ hasPending: true })] },
     [['Check the export', 'Waiting for your answer', 'Fieldnotes']],
+  ],
+  [
+    'a shared bot that asks, by the bot’s name',
+    { botChats: [botChat] },
+    [['Designer', 'Waiting for your answer', 'Fieldnotes']],
   ],
   ['no working session', { sessions: [session({ displayStatus: 'working' })] }, []],
   [
@@ -138,7 +148,12 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
     [['Check the launch dates', 'Atlas proposes asking Finch', 'Fieldnotes']],
   ],
   [
-    'a session a teammate shared',
+    'a shared session by its title',
+    arrived([{ ...news, kind: 'session' }], { sharesOf: () => [{ id: 'share', title: 'Pricing copy' }] }),
+    [['Pricing copy', 'Olivia shared it with you', 'Northwind']],
+  ],
+  [
+    'a shared session whose title isn’t known',
     arrived([{ ...news, kind: 'session' }]),
     [['Shared session', 'Olivia shared it with you', 'Northwind']],
   ],
@@ -164,6 +179,7 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
 it('puts stopped work first, then what teammates wait for, then the person’s own tasks', () => {
   const items = needsYou({
     sessions: [session({ hasPending: true })],
+    botChats: [botChat],
     interactions: [interaction],
     projects: [ownerProject],
     issues: [mine],
@@ -172,9 +188,17 @@ it('puts stopped work first, then what teammates wait for, then the person’s o
     ...handOffs({ offers: [offered()], taken: [taken], devices: [device] }),
   });
   const forTeammates = ['review', 'offer', 'taken', 'device'];
-  expect(items.map(({ kind }) => kind)).toEqual(['session', 'automation', ...forTeammates, 'conflict', 'assigned']);
+  expect(items.map(({ kind }) => kind)).toEqual([
+    'session',
+    'bot',
+    'automation',
+    ...forTeammates,
+    'conflict',
+    'assigned',
+  ]);
   expect(neededIn(items, 'local', ownerProject.id, () => 'elsewhere').map(({ kind }) => kind)).toEqual([
     'session',
+    'bot',
     ...forTeammates,
     'conflict',
     'assigned',

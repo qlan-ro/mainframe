@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { chat, mockedPatchChatConfig, mockedSetChatOption } from './composer-config-rig';
 import { renderHook, act } from '@testing-library/react';
 import { useChatsStore } from '../../../../store/chats';
+import { useToastStore } from '../../../../store/toast';
 import { useAdaptersStore } from '../../../../store/adapters';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../../store/draft-session';
 import { useComposerConfig } from '../useComposerConfig';
@@ -59,7 +60,7 @@ describe('useComposerConfig', () => {
     expect(mockedPatchChatConfig).not.toHaveBeenCalled();
   });
 
-  it('puts the effort back when the session refuses it', async () => {
+  it('puts the effort back when the session refuses it, and says so', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     useChatsStore.setState({ chats: [{ ...chat, effort: 'low' }] });
     mockedSetChatOption.mockRejectedValueOnce(
@@ -70,6 +71,7 @@ describe('useComposerConfig', () => {
     await act(async () => result.current.setEffort('high'));
 
     await vi.waitFor(() => expect(useChatsStore.getState().chats[0]?.effort).toBe('low'));
+    expect(useToastStore.getState().message).toBe('Could not change the effort');
   });
 
   it('reverts the optimistic update when the daemon patch rejects', async () => {

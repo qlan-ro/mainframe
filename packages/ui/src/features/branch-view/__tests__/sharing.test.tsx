@@ -92,6 +92,39 @@ it('shares with chosen people, shows it on the icon, and never tells Cloud which
   expect(JSON.stringify(cloud.requests)).not.toContain('chat-secret');
 });
 
+it('says who sees the title and gives it to Cloud with the share', async () => {
+  const cloud = fakeCloud();
+  const user = open(cloud);
+  await user.click(screen.getByTestId('icon'));
+  expect(await screen.findByTestId('share-title-note')).toHaveTextContent(
+    'Only viewers see the session’s title in their lists. Mainframe Cloud keeps the title until you stop sharing',
+  );
+  await user.click(screen.getByTestId('share-audience-project'));
+  await user.click(screen.getByTestId('share-submit'));
+  await closed();
+  expect(cloud.shares[0]!.title).toBe('Launch copy');
+});
+
+it('keeps a placeholder title from Cloud and tells the owner what viewers see instead', async () => {
+  const cloud = fakeCloud();
+  cloud.worker.title = null;
+  const user = open(cloud);
+  await user.click(screen.getByTestId('icon'));
+  await waitFor(() => expect(screen.getByTestId('share-title-note')).toHaveTextContent('viewers see “Shared session”'));
+  await user.click(screen.getByTestId('share-audience-project'));
+  await user.click(screen.getByTestId('share-submit'));
+  await closed();
+  expect(cloud.shares).toHaveLength(1);
+  expect(JSON.stringify(cloud.requests)).not.toContain('Launch copy');
+});
+
+it('lists sessions by title, with whose each one is', async () => {
+  const titled = makeShare({ id: 'theirs', ownerId: OLIVIA.membershipId, title: 'Pricing copy' });
+  open(fakeCloud([titled, makeShare({ id: 'mine', audience: 'project', title: 'Release notes' })]));
+  expect(await screen.findByTestId('shared-session-row-theirs')).toHaveTextContent('Pricing copyOlivia · Read-only');
+  expect(screen.getByTestId('shared-session-row-mine')).toHaveTextContent('Release notesWith the whole project');
+});
+
 it('shows who has access, changes it and stops sharing from the same dialog', async () => {
   const cloud = fakeCloud();
   const user = open(cloud);

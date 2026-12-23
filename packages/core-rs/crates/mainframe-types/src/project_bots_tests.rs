@@ -99,8 +99,7 @@ fn text_the_blocks_were_not_rendered_with_is_unchanged() {
 
 #[test]
 fn bot_requests_read_what_the_clients_send_and_refuse_anything_else() {
-    let edit =
-        |memory: &str| json!({"instructions": "Review.", "skills": ["qa"], "memory": memory});
+    let edit = |memory: &str| json!({"name": "Finch", "instructions": "Review.", "skills": ["qa"], "memory": memory});
     let update: BotEditUpdate =
         serde_json::from_value(json!({"previous": edit(""), "next": edit("Prefers navy")}))
             .unwrap();

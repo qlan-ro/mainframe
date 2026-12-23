@@ -11,6 +11,7 @@ export function useNoticeItems(
   libraries: readonly SharedLibrary[],
 ): NoticeItem[] {
   const notices = useSavedNotices(account?.profile.id);
-  const sharesOf = useProjectShareLists(account);
+  const sharing = projects.filter((p) => notices.some((n) => n.kind === 'session' && n.projectId === p.id));
+  const sharesOf = useProjectShareLists(account, sharing);
   return noticeItems(notices, { projects, libraries, sharesOf });
 }

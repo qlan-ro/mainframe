@@ -4,33 +4,36 @@ use std::time::Duration;
 
 use reqwest::Method;
 use serde_json::{Value, json};
-use wiremock::Mock;
-use wiremock::matchers::{method, path};
 
 use crate::support::voice::{Ending, OFFER, VoiceHarness, created};
 
 const LIVE: &str = "/v1/live/sessions";
 
 #[tokio::test]
-async fn starting_a_second_session_ends_the_first() {
+async fn a_new_session_does_not_wait_for_the_one_it_replaces() {
     let voice = VoiceHarness::with_key().await;
-    Mock::given(method("POST"))
-        .and(path(LIVE))
-        .respond_with(created("live_1"))
-        .up_to_n_times(1)
-        .mount(&voice.openai)
-        .await;
+    voice.mock_once(LIVE, created("live_1")).await;
+    voice.mock("POST", LIVE, created("live_2")).await;
+    voice.start().await;
+    // The real service was seen to take six seconds to end a closing session.
+    voice.on_end(Ending::Silent);
+    let (status, _) = tokio::time::timeout(Duration::from_secs(3), voice.start())
+        .await
+        .expect("the new session waited for the old one to end");
+    assert_eq!(status, 200);
+    voice.wait_for("/v1/live/sessions/live_1/attach").await;
+    assert_eq!(voice.active().await, "live_2");
+}
+
+#[tokio::test]
+async fn a_late_end_of_a_replaced_session_leaves_its_successor_running() {
+    let voice = VoiceHarness::with_key().await;
+    voice.mock_once(LIVE, created("live_1")).await;
     voice.mock("POST", LIVE, created("live_2")).await;
     voice.start().await;
     voice.start().await;
-
-    let paths: Vec<String> = voice.sent().await.into_iter().map(|(at, _)| at).collect();
-    assert_eq!(paths, [LIVE, "/v1/live/sessions/live_1/attach", LIVE]);
-    let (_, status) = voice.call(Method::GET, "/status", None).await;
-    assert_eq!(status["data"]["activeSessionId"], "live_2");
-    // The replaced one is gone: its client cannot end its successor.
-    let (code, _) = voice.call(Method::DELETE, "/live/live_1", None).await;
-    assert_eq!(code, 404);
+    voice.wait_until_unknown("live_1").await;
+    assert_eq!(voice.active().await, "live_2");
 }
 
 #[tokio::test]

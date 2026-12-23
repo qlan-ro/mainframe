@@ -130,16 +130,11 @@ async fn access_expiry_allows_refresh_but_the_session_deadline_never_moves() {
 
 async fn shared_bot_ticket(s: &Service, grant: &Value, worker: &Value) -> Value {
     let auth = |path: &str| s.post(path).bearer_auth(access(grant));
-    let template = data(
-        auth("/projects/p/bot-templates").json(&json!({"name":"Designer",
+    let bot = data(auth("/projects/p/shared-bots").json(
+        &json!({"workerId":worker["id"], "name":"Designer",
         "instructions":"Review contrast.", "skills":[], "adapterId":"claude", "model":"sonnet",
-        "delegation":"ask", "requestId":"designer"})),
-    )
-    .await;
-    let bot = data(
-        auth("/projects/p/shared-bots").json(&json!({"workerId":worker["id"],
-        "templateId":template["id"], "templateRevision":1, "name":"Designer", "requestId":"bot"})),
-    )
+        "requestId":"bot"}),
+    ))
     .await;
     let path = format!(
         "/projects/p/shared-bots/{}/access",

@@ -25,6 +25,8 @@ const getGitCheckoutStatus = vi.hoisted(() =>
   })),
 );
 vi.mock('@/lib/api/git', () => ({ getGitCheckoutStatus }));
+const getProjectFolders = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []));
+vi.mock('@/lib/api/projects', async (original) => ({ ...(await original<object>()), getProjectFolders }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/lib/daemon/acp-clients', () => ({
   getAcpFacadeClient: vi.fn(() => ({
@@ -237,6 +239,17 @@ it('asks nothing of a draft that had no project', async () => {
   await runOnServer(before);
   expect(useRunOnStore.getState().handoff?.origin.project).toBeUndefined();
   expect(runOnBlocks(main())).toBe(false);
+});
+
+it.each([
+  ['has no folder', [], true],
+  ['links one', ['/src/web'], undefined],
+])('has no checkout to compare only when the named project %s', async (_what, folders, folderless) => {
+  useProjectsStore.setState({ projects: [{ id: 'p1', name: 'Website', path: '/src/web', kind: 'named' } as never] });
+  getProjectFolders.mockResolvedValueOnce(folders);
+  await runOnServer(await openDraft(SETUP));
+  expect(useRunOnStore.getState().handoff?.origin.project?.folderless).toBe(folderless);
+  expect(getGitCheckoutStatus).toHaveBeenCalledTimes(folderless ? 0 : 1);
 });
 
 it('reads the selected source worktree on the origin worker without leaking it to remote calls', async () => {

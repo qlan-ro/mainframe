@@ -93,6 +93,7 @@ pub struct Snapshot {
     pub bundle: Bundle,
     pub issue_ids: Vec<String>,
     pub comments: Vec<ArtifactComment>,
+    pub earlier_comments: Vec<CommentCount>,
     pub reviews: Vec<Review>,
 }
 
@@ -113,6 +114,13 @@ pub struct ArtifactComment {
     pub created_at: String,
     pub resolved_by: Option<String>,
     pub resolved_at: Option<String>,
+}
+
+/// How many comments an earlier version has.
+#[derive(Serialize)]
+pub struct CommentCount {
+    pub version: i64,
+    pub count: i64,
 }
 
 #[derive(Deserialize)]

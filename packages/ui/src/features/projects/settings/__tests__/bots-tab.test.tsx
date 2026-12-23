@@ -4,15 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { answerWorkerProject, useProjectQuestion } from '../../placement/choose-project';
-import {
-  addRemoteBot,
-  coordinatorSlot,
-  pinConversation,
-  recordOpened,
-  setCoordinatorWorker,
-  setDefaultWorker,
-  usePlacement,
-} from '../../placement/placement-store';
+import { addRemoteBot, usePlacement } from '../../placement/placement-store';
 import { useProjectSettings } from '../../project-settings-store';
 import { atlas, finch, iris, listing } from './fixtures';
 import { net, refuse, resetNet, showSettings, writes } from './worker-net';
@@ -32,25 +24,37 @@ const origin = { workerId: 'local', projectId: 'p' };
 const listFinch = () => addRemoteBot(origin, { workerId: 'studio', projectId: 'sp', botId: 'finch', name: 'Finch' });
 const row = (id: string) => screen.findByTestId(`bot-row-${id}`);
 
+const STUDIO = {
+  id: 'studio',
+  kind: 'remote',
+  label: 'Studio',
+  baseUrl: 'https://studio.example',
+  token: 't',
+} as const;
+
 beforeEach(resetNet);
 afterEach(() => vi.unstubAllGlobals());
 
 async function openMenu(id: string) {
   await userEvent.click(within(await row(id)).getByTestId(`bot-menu-${id}`));
 }
-async function editFinch() {
+async function showFinch() {
   listFinch();
   showSettings();
-  await waitFor(() => expect(screen.getByTestId('bot-edit-open-finch')).not.toHaveAttribute('aria-disabled'));
-  fireEvent.click(screen.getByTestId('bot-edit-open-finch'));
+  await waitFor(async () => expect(await row('finch')).toHaveTextContent('Review designs.'));
+  await openMenu('finch');
+}
+async function editFinch() {
+  await showFinch();
+  await userEvent.click(screen.getByTestId('bot-edit-open-finch'));
   return screen.findByLabelText('Instructions');
 }
 
-it('lists every bot with its model, worker and audience, and opens a bot’s chat from its row', async () => {
+it('lists every other bot with its audience and worker, and opens a bot’s chat from its row', async () => {
   listFinch();
   showSettings();
-  expect(await row('iris')).toHaveTextContent(/IrisCheck the palette\..*Opus 4\.8.*This Mac.*Only you/);
-  await waitFor(async () => expect(await row('finch')).toHaveTextContent(/FinchReview designs\..*Studio.*Only you/));
+  expect(await row('iris')).toHaveTextContent('IrisCheck the palette.Only you · This Mac');
+  await waitFor(async () => expect(await row('finch')).toHaveTextContent('FinchReview designs.Only you · Studio'));
 
   fireEvent.click(screen.getByRole('button', { name: 'Iris' }));
   await waitFor(() =>
@@ -63,20 +67,23 @@ it('says why a bot on an offline worker can’t be changed, and keeps it in the 
   net.offline = true;
   listFinch();
   showSettings();
-  await waitFor(async () => expect(await row('finch')).toHaveTextContent(/Studio.*Offline/));
-  const edit = screen.getByRole('button', { name: 'Edit Finch. Studio is offline or unreachable.' });
-  fireEvent.click(edit);
-  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(async () => expect(await row('finch')).toHaveTextContent('Only you · Studio · Offline'));
   await openMenu('finch');
-  expect(screen.getByRole('menuitem', { name: /Remove….*Studio is offline/ })).toHaveAttribute('aria-disabled', 'true');
+  for (const name of [/Edit….*Studio is offline/, /Remove….*Studio is offline/])
+    expect(screen.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
 });
 
 it('saves an edit on the bot’s own worker over the values it read', async () => {
   const input = await editFinch();
   expect(input).toHaveValue('Review designs.');
   expect(screen.getByTestId('bot-edit-save')).toBeDisabled();
-  expect(screen.getByRole('combobox', { name: 'Runs on' })).toBeDisabled();
+  expect(screen.getByTestId('bot-edit-worker')).toHaveTextContent('Runs onStudio');
+  expect(screen.getByTestId('bot-edit-provider')).toHaveTextContent('ProviderClaude');
   fireEvent.change(input, { target: { value: 'Review copy.' } });
+  const name = screen.getByLabelText('Name');
+  fireEvent.change(name, { target: { value: ' ' } });
+  expect(screen.getByTestId('bot-edit-save')).toBeDisabled();
+  fireEvent.change(name, { target: { value: 'Wren ' } });
   fireEvent.click(screen.getByTestId('bot-edit-save'));
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(writes()).toEqual([
@@ -85,8 +92,8 @@ it('saves an edit on the bot’s own worker over the values it read', async () =
       method: 'PUT',
       path: '/api/projects/sp/bots/finch',
       body: {
-        previous: { instructions: 'Review designs.', skills: [], memory: '' },
-        next: { instructions: 'Review copy.', skills: [], memory: '' },
+        previous: { name: 'Finch', instructions: 'Review designs.', skills: [], memory: '' },
+        next: { name: 'Wren', instructions: 'Review copy.', skills: [], memory: '' },
       },
     },
   ]);
@@ -108,8 +115,10 @@ it.each<[string, Response, string]>([
 
 async function moveIris() {
   showSettings();
-  fireEvent.click(await screen.findByTestId('bot-edit-open-iris'));
-  await userEvent.click(await screen.findByRole('combobox', { name: 'Runs on' }));
+  await openMenu('iris');
+  await userEvent.click(screen.getByTestId('bot-edit-open-iris'));
+  const dialog = within(await screen.findByTestId('bot-edit-iris'));
+  await userEvent.click(await dialog.findByRole('combobox', { name: 'Runs on' }));
   await userEvent.click(await screen.findByRole('option', { name: 'Studio' }));
   fireEvent.click(screen.getByTestId('bot-edit-save'));
 }
@@ -143,11 +152,8 @@ it('says that both copies exist when the first one couldn’t be removed after a
 });
 
 it('removes a bot on its own worker and stops listing it, or keeps it with the reason', async () => {
-  listFinch();
   net.answer = ({ method }) => (method === 'DELETE' ? refuse(500, 'Finch is still working.') : undefined);
-  showSettings();
-  await waitFor(() => expect(screen.getByTestId('bot-edit-open-finch')).not.toHaveAttribute('aria-disabled'));
-  await openMenu('finch');
+  await showFinch();
   await userEvent.click(screen.getByTestId('bot-remove-finch'));
   fireEvent.click(await screen.findByTestId('bot-remove-confirm'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Finch is still working.');
@@ -164,12 +170,12 @@ it('removes a bot on its own worker and stops listing it, or keeps it with the r
 
 it('gives the focus back to the control that opened a dialog, or to the tab once its row is gone', async () => {
   showSettings();
-  const pencil = await screen.findByRole('button', { name: 'Edit Iris' });
-  pencil.focus();
+  const edit = await screen.findByTestId('my-instructions-edit');
+  edit.focus();
   await userEvent.keyboard('{Enter}');
-  expect(await screen.findByLabelText('Instructions')).toHaveFocus();
+  expect(await screen.findByRole('textbox', { name: 'My instructions' })).toHaveFocus();
   await userEvent.keyboard('{Escape}');
-  await waitFor(() => expect(pencil).toHaveFocus());
+  await waitFor(() => expect(edit).toHaveFocus());
 
   await openMenu('iris');
   await userEvent.click(screen.getByTestId('bot-remove-iris'));
@@ -185,117 +191,6 @@ it('gives the focus back to the control that opened a dialog, or to the tab once
   fireEvent.click(await screen.findByTestId('bot-remove-confirm'));
   await waitFor(() => expect(screen.queryByTestId('bot-row-iris')).toBeNull());
   expect(document.body).not.toHaveFocus();
-});
-
-it('changes how the coordinator hands out work, and goes back when the worker refuses', async () => {
-  net.answer = ({ path }) => (path.endsWith('/delegation') ? refuse(404) : undefined);
-  showSettings();
-  fireEvent.click(await screen.findByRole('radio', { name: 'Manual' }));
-  expect(await screen.findByText('Update Mainframe on This Mac to make this change.')).toBeVisible();
-  expect(screen.getByRole('radio', { name: 'Ask first' })).toBeChecked();
-
-  net.answer = ({ path }) => {
-    if (path.endsWith('/delegation')) net.bots.local = listing({ ...atlas, delegation: 'manual' }, iris);
-    return undefined;
-  };
-  fireEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-  await waitFor(() => expect(screen.getByRole('radio', { name: 'Manual' })).toBeChecked());
-  expect(screen.getByTestId('delegation')).toHaveTextContent('Atlas never suggests work');
-  expect(writes().slice(-1)[0]?.body).toEqual({ previous: 'ask', next: 'manual' });
-});
-
-it('lets the person place a coordinator with no conversation, and locks it once it has a message', async () => {
-  setDefaultWorker('studio');
-  const view = showSettings();
-  expect(await screen.findByRole('combobox', { name: 'Runs on' })).toBeEnabled();
-  expect(await row('atlas')).toHaveTextContent('Studio');
-  view.unmount();
-
-  net.started = true;
-  showSettings();
-  expect(await screen.findByText('Your chat started on This Mac and stays there.')).toBeVisible();
-  expect(screen.getByRole('combobox', { name: 'Runs on' })).toBeDisabled();
-  expect(await row('atlas')).toHaveTextContent('This Mac');
-});
-
-const STUDIO = {
-  id: 'studio',
-  kind: 'remote',
-  label: 'Studio',
-  baseUrl: 'https://studio.example',
-  token: 't',
-} as const;
-
-it.each<[string, () => void]>([
-  [
-    'stays on',
-    () => pinConversation(coordinatorSlot(origin), { workerId: 'studio', projectId: 'sp', chatId: 'there' }),
-  ],
-  ['would start on', () => setCoordinatorWorker(origin, 'studio')],
-])('leads to the worker a coordinator %s instead of saving settings it never reads', async (_, place) => {
-  place();
-  showSettings();
-  expect(await screen.findByTestId('coordinator-elsewhere')).toHaveTextContent(
-    'Atlas runs on Studio and reads these there. Switch to Studio to change them.',
-  );
-  expect(screen.queryByTestId('my-instructions-edit')).toBeNull();
-  expect(screen.queryByTestId('delegation')).toBeNull();
-  fireEvent.click(screen.getByTestId('project-memory-edit'));
-  expect(await screen.findByRole('dialog')).toHaveTextContent('this project’s chats on This Mac');
-  fireEvent.click(screen.getByTestId('project-memory-cancel'));
-});
-
-it('takes the settings of a coordinator that a project elsewhere placed on this worker', async () => {
-  recordOpened(coordinatorSlot({ workerId: 'local', projectId: 'mac' }), {
-    workerId: 'studio',
-    projectId: 'p',
-    chatId: 'home',
-  });
-  net.bots.studio = listing(atlas);
-  act(() => setActiveDaemon(STUDIO));
-  showSettings();
-  expect(await screen.findByTestId('my-instructions-edit')).toBeVisible();
-  fireEvent.click(screen.getByRole('radio', { name: 'Manual' }));
-  await waitFor(() => expect(writes()).toMatchObject([{ worker: 'studio', path: '/api/projects/p/bots/delegation' }]));
-});
-
-it('offers no memory on a project worker, which never gets it', async () => {
-  net.bots.studio = listing(atlas);
-  act(() => setActiveDaemon({ ...STUDIO, id: 'workspace:w1' }));
-  showSettings();
-  expect(await screen.findByTestId('project-memory-off')).toHaveTextContent('Never sent to a project worker.');
-  expect(screen.queryByTestId('project-memory-edit')).toBeNull();
-});
-
-it('replaces the coordinator and opens a new conversation with it', async () => {
-  pinConversation(coordinatorSlot(origin), { ...origin, chatId: 'home' });
-  net.answer = ({ path }) => {
-    if (path.endsWith('/coordinator'))
-      net.bots.local = listing({ ...atlas, id: 'ada', name: 'Ada', chatId: null }, iris);
-    return undefined;
-  };
-  showSettings();
-  await openMenu('atlas');
-  await userEvent.click(screen.getByTestId('coordinator-replace-open'));
-  fireEvent.change(await screen.findByLabelText('Name'), { target: { value: ' Ada ' } });
-  fireEvent.click(screen.getByTestId('coordinator-replace-confirm'));
-  await waitFor(() =>
-    expect(writes().map((r) => r.path)).toEqual([
-      '/api/projects/p/bots/coordinator',
-      '/api/projects/p/bots/ada/conversation',
-    ]),
-  );
-  expect(writes()[0]!.body).toEqual({ previousId: 'atlas', name: 'Ada', adapterId: 'claude' });
-});
-
-it('brings the coordinator’s settings into focus from its pencil and from outside the page', async () => {
-  showSettings();
-  fireEvent.click(await screen.findByRole('button', { name: 'Edit Atlas' }));
-  expect(screen.getByTestId('my-instructions-edit')).toHaveFocus();
-  act(() => useProjectSettings.getState().open('p', 'members'));
-  expect(screen.queryByTestId('my-instructions-edit')).toBeNull();
-  act(() => useProjectSettings.getState().openCoordinator('p'));
-  expect(await screen.findByTestId('my-instructions-edit')).toHaveFocus();
 });
 
 it('on a Home elsewhere, asks which This Mac project to link before listing its bots', async () => {

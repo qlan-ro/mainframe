@@ -28,6 +28,8 @@ export function AttachmentThumbs({ images, onPreview, onRemove, testID = 'compos
         <View key={img.uri} style={{ position: 'relative' }}>
           <Pressable
             testID={`${testID}-item-${idx}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Preview ${img.name}`}
             disabled={!img.mediaType.startsWith('image/')}
             onPress={() => onPreview(idx)}
           >
@@ -47,6 +49,9 @@ export function AttachmentThumbs({ images, onPreview, onRemove, testID = 'compos
           </Pressable>
           <Pressable
             testID={`${testID}-remove-${idx}`}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${img.name}`}
+            hitSlop={12}
             onPress={() => onRemove(idx)}
             style={{
               position: 'absolute',

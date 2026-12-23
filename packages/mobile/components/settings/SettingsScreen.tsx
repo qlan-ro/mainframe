@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { View, Pressable, ScrollView, Alert } from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
 import { Text } from '../ui/text';
 import { useRouter } from 'expo-router';
-import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
 import { ChevronRight } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
@@ -20,8 +19,6 @@ import { ProviderCliGroup } from './ProviderCliGroup';
 import { UsageGroup } from './UsageGroup';
 import { useSettingsStore } from '../../store/settings';
 import { useServersStore, type Server } from '../../store/servers';
-import { clearAuth } from '../../lib/auth';
-import { daemonClient } from '../../lib/daemon-client';
 import { MV_DARK, MV_LIGHT, MV_TAB_BAR_CLEARANCE } from '../../theme/tokens';
 
 function ServersGroup() {
@@ -49,6 +46,7 @@ function ServersGroup() {
         {active ? (
           <Pressable
             testID="settings-servers-active-row"
+            accessibilityRole="button"
             onPress={() => setSwitcherOpen(true)}
             className="flex-row items-center gap-3 px-3.5 py-2.5"
           >
@@ -77,7 +75,7 @@ function ServersGroup() {
         <Divider inset={60} />
         <GroupRow
           testID="settings-servers-manage-row"
-          label="Manage Workers"
+          label="Manage workers"
           value={String(servers.length)}
           chevron
           onPress={() => setSwitcherOpen(true)}
@@ -114,8 +112,8 @@ const NOTIFICATION_KEYS = [
   { key: 'questions', label: 'Questions' },
   { key: 'plans', label: 'Plans' },
   { key: 'errors', label: 'Errors' },
-  { key: 'taskComplete', label: 'Task Complete' },
-  { key: 'sessionStarted', label: 'Session Started' },
+  { key: 'taskComplete', label: 'Task complete' },
+  { key: 'sessionStarted', label: 'Session started' },
 ] as const;
 
 const APPEARANCE_OPTIONS: readonly [string, Appearance][] = [
@@ -217,30 +215,28 @@ function DisplayGroups() {
 
 function AccountGroups() {
   const router = useRouter();
-  const handleDisconnect = () => {
-    Alert.alert('Disconnect', 'Are you sure you want to disconnect from the daemon?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Disconnect',
-        style: 'destructive',
-        onPress: async () => {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          daemonClient.disconnect();
-          await clearAuth();
-          router.replace('/welcome');
-        },
-      },
-    ]);
-  };
+  const active = useServersStore((s) => s.servers.find(({ id }) => id === s.activeId));
+  const remove = (server: Server) =>
+    confirmRemoveServer(server, (anyLeft) => {
+      if (!anyLeft) router.replace('/welcome');
+    });
   return (
     <>
       <Group testID="settings-about-group" header="About">
-        <GroupRow testID="settings-app-version" label="App Version" value={Constants.expoConfig?.version ?? '—'} last />
+        <GroupRow testID="settings-app-version" label="App version" value={Constants.expoConfig?.version ?? '—'} last />
       </Group>
 
-      <Group testID="settings-disconnect-group">
-        <GroupRow testID="settings-disconnect-row" label="Disconnect" danger last onPress={handleDisconnect} />
-      </Group>
+      {active ? (
+        <Group testID="settings-disconnect-group">
+          <GroupRow
+            testID="settings-disconnect-row"
+            label={`Remove ${active.label}`}
+            danger
+            last
+            onPress={() => remove(active)}
+          />
+        </Group>
+      ) : null}
     </>
   );
 }

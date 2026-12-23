@@ -11,16 +11,26 @@ function key(projectId: string, name: string): string {
   return `${projectId}:${name}`;
 }
 
+function without<V>(map: Map<string, V>, k: string): Map<string, V> {
+  const next = new Map(map);
+  next.delete(k);
+  return next;
+}
+
 interface SandboxState {
   logs: Map<string, LogEntry[]>;
   processStatuses: Map<string, string>;
   tunnelUrls: Map<string, string>;
+  /** Why a running config has no tunnel to preview it through. */
+  tunnelErrors: Map<string, string>;
   consoleVisible: boolean;
   appendLog: (projectId: string, name: string, entry: LogEntry) => void;
   setProcessStatus: (projectId: string, name: string, status: string) => void;
   setProcessStatuses: (projectId: string, statuses: Record<string, string>) => void;
   setTunnelUrl: (projectId: string, name: string, url: string) => void;
+  setTunnelError: (projectId: string, name: string, error: string) => void;
   setTunnelUrls: (projectId: string, urls: Record<string, string>) => void;
+  /** Drops the address and any error with it, so the next run starts clean. */
   clearTunnelUrl: (projectId: string, name: string) => void;
   clearLogs: (projectId: string, name: string) => void;
   toggleConsole: () => void;
@@ -31,6 +41,7 @@ export const useSandboxStore = create<SandboxState>((set) => ({
   logs: new Map(),
   processStatuses: new Map(),
   tunnelUrls: new Map(),
+  tunnelErrors: new Map(),
   consoleVisible: false,
 
   appendLog: (projectId, name, entry) =>
@@ -56,11 +67,13 @@ export const useSandboxStore = create<SandboxState>((set) => ({
 
   setTunnelUrl: (projectId, name, url) =>
     set((state) => {
-      console.log('[sandbox-store] setTunnelUrl:', projectId, name, url);
       const next = new Map(state.tunnelUrls);
       next.set(key(projectId, name), url);
-      return { tunnelUrls: next };
+      return { tunnelUrls: next, tunnelErrors: without(state.tunnelErrors, key(projectId, name)) };
     }),
+
+  setTunnelError: (projectId, name, error) =>
+    set((state) => ({ tunnelErrors: new Map(state.tunnelErrors).set(key(projectId, name), error) })),
 
   setTunnelUrls: (projectId, urls) =>
     set((state) => {
@@ -72,11 +85,10 @@ export const useSandboxStore = create<SandboxState>((set) => ({
     }),
 
   clearTunnelUrl: (projectId, name) =>
-    set((state) => {
-      const next = new Map(state.tunnelUrls);
-      next.delete(key(projectId, name));
-      return { tunnelUrls: next };
-    }),
+    set((state) => ({
+      tunnelUrls: without(state.tunnelUrls, key(projectId, name)),
+      tunnelErrors: without(state.tunnelErrors, key(projectId, name)),
+    })),
 
   clearLogs: (projectId, name) =>
     set((s) => {

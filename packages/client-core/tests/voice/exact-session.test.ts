@@ -17,6 +17,16 @@ describe('exact mode', () => {
     expect(reads(log)).toEqual(['Use this:', 'Code block.', 'See the guide.']);
   });
 
+  it('asks to say it again after a recording too short to hold a word', async () => {
+    const { engine, target, media, api } = await startExact();
+    media.recording = { ...media.recording, durationMs: 120 };
+    api.transcripts.push(new ApiRequestError('no', [], 400, 'voice_provider_refused'));
+    await engine.record();
+    await engine.finishRecording();
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'ready', notice: 'nothing-heard' });
+    expect(target.sent).toEqual([]);
+  });
+
   it('releases the microphone before it reads', async () => {
     const { engine, target, log, say } = await startExact();
     await say('first');

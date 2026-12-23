@@ -137,6 +137,16 @@ export function addRemoteBot(origin: Origin, bot: RemoteBot): void {
   });
 }
 
+export function renameRemoteBot(origin: Origin, workerId: string, botId: string, name: string): void {
+  const key = originKey(origin);
+  save(({ remoteBots }) => ({
+    remoteBots: {
+      ...remoteBots,
+      [key]: (remoteBots[key] ?? []).map((b) => (b.workerId === workerId && b.botId === botId ? { ...b, name } : b)),
+    },
+  }));
+}
+
 export function removeRemoteBot(origin: Origin, workerId: string, botId: string): void {
   const key = originKey(origin);
   save(({ remoteBots }) => ({

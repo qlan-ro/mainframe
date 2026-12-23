@@ -88,7 +88,7 @@ async fn require_room(ctx: &AppCtx, access: &Access) -> Result<(), ApiError> {
     )))
 }
 
-async fn create_chat(ctx: &AppCtx, access: &Access, kind: SharedKind) -> Result<String, ApiError> {
+async fn create_chat(ctx: &AppCtx, access: &Access) -> Result<String, ApiError> {
     let new_chat = NewChat {
         project_id: access.project_id.clone(),
         adapter_id: access.bot.adapter_id.clone(),
@@ -96,18 +96,12 @@ async fn create_chat(ctx: &AppCtx, access: &Access, kind: SharedKind) -> Result<
         permission_mode: Some(ExecutionMode::Default.as_str().to_owned()),
         ..NewChat::default()
     };
-    let manager = &ctx.chat.chat_manager;
-    let chat = manager
+    let chat = ctx
+        .chat
+        .chat_manager
         .create_chat_with_defaults(new_chat, None, None)
         .await
         .map_err(|error| ApiError::from_domain(&error))?;
-    let title = match kind {
-        SharedKind::Direct => format!("{} conversation", access.bot.name),
-        SharedKind::Consult => format!("{} consult", access.bot.name),
-    };
-    if let Err(error) = manager.rename_chat(&chat.id, &title) {
-        tracing::warn!(chat_id = chat.id, %error, "naming a shared bot chat failed");
-    }
     Ok(chat.id)
 }
 
@@ -194,7 +188,7 @@ async fn reserve(
             chat_id: None,
         } => {
             require_room(ctx, access).await?;
-            let chat = create_chat(ctx, access, body.kind).await?;
+            let chat = create_chat(ctx, access).await?;
             let (session, bound) = (session_id.clone(), chat.clone());
             ctx.core
                 .db

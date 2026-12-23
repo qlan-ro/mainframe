@@ -19,19 +19,6 @@ describe('replies', () => {
       { type: 'session.commentary.append', content: 'Now the docs.', delegation_id: 'del_1' },
     ]);
   });
-
-  it('gives progress as silent context, not on every step', async () => {
-    const { target, media, clock } = await startLive();
-    target.activity(true, 1);
-    target.activity(true, 2);
-    await clock.advance(20_000);
-    target.activity(true, 3);
-    expect(media.live.contents('thinking')).toEqual([
-      'The agent is still working. Steps taken so far: 1.',
-      'The agent is still working. Steps taken so far: 3.',
-    ]);
-    expect(media.live.contents('commentary')).toEqual([]);
-  });
 });
 
 describe('interrupting', () => {

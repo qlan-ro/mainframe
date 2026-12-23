@@ -37,7 +37,7 @@ export function NewSessionSheet({
       visible={visible}
       onClose={onClose}
       scroll
-      header={<SheetTitle title="New Session" onClose={onClose} testID={`${testID}-title`} />}
+      header={<SheetTitle title="New session" onClose={onClose} testID={`${testID}-title`} />}
     >
       <Text
         className="uppercase text-mv-text-3"
@@ -52,6 +52,7 @@ export function NewSessionSheet({
             {i > 0 ? <Divider /> : null}
             <Pressable
               testID={`${testID}-project-${p.id}`}
+              accessibilityRole="button"
               onPress={() => onSelect(p.id)}
               className="flex-row items-center"
               style={{ paddingVertical: 11, paddingHorizontal: 14, gap: 12 }}

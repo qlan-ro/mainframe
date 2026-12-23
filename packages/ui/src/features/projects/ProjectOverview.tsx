@@ -2,6 +2,7 @@ import { useAui } from '@assistant-ui/react';
 import type { BotDirectory, Project } from '@qlan-ro/mainframe-types';
 import { useDelayedVisible } from '@/lib/use-delayed-visible';
 import { BranchList } from '../branch-view';
+import { followShare } from '../branch-view/navigation';
 import { useProjectKnowledge } from '../cloud/project-knowledge';
 import { SharedIssues } from '../cloud/SharedWork';
 import { InstructionNotice } from '../cloud/InstructionNotice';
@@ -41,12 +42,13 @@ function Tasks({ projectId, todos }: { projectId: string; todos: Page['todos'] }
   );
 }
 
-function useOpenActivity(work: ReturnType<typeof useSharedWork>) {
+function useOpenActivity(localId: string, work: ReturnType<typeof useSharedWork>) {
   const aui = useAui();
   const visit = useVisitSharedProject();
   const openArtifact = useOpenArtifact();
   return ({ opens }: ActivityEntry) => {
     if (opens.kind === 'session') return void aui.threads.switchToThread(opens.id);
+    if (opens.kind === 'share') return followShare({ localId, share: opens.share });
     if (!work?.project) return;
     if (opens.kind === 'issue') return void visit(work.account, work.project, opens.id);
     const { artifactId, version } = opens;
@@ -65,7 +67,7 @@ export function ProjectOverview({ project, directory, conversation }: Props) {
   const access = useProjectKnowledge(work);
   const { needs, todos, issues, artifacts, activity } = useProjectPage(project.id, work, directory, conversation);
   const openArtifact = useOpenArtifact();
-  const openActivity = useOpenActivity(work);
+  const openActivity = useOpenActivity(project.id, work);
   const decided = useStartingTab(project.id, {
     found: [...todos.todos, ...(issues ?? [])].filter((t) => t.status !== 'done').length + artifacts.entries.length,
     loading: todos.loading || artifacts.loading,

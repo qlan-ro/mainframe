@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
@@ -15,8 +15,12 @@ interface RenameSessionSheetProps {
 export function RenameSessionSheet({ visible, chat, onClose }: RenameSessionSheetProps) {
   const [title, setTitle] = useState('');
 
+  // Once per opening: a session at work changes all the time, and that must not undo the typing.
+  const openedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (visible && chat) setTitle(chat.title ?? '');
+    const id = visible && chat ? chat.id : null;
+    if (chat && id && id !== openedFor.current) setTitle(chat.title ?? '');
+    openedFor.current = id;
   }, [visible, chat]);
 
   const handleSave = () => {
@@ -33,6 +37,7 @@ export function RenameSessionSheet({ visible, chat, onClose }: RenameSessionShee
           <View className="mt-4 rounded-r11 border-2 border-mv-accent bg-mv-content px-4 py-[13px]">
             <BottomSheetTextInput
               testID="rename-session-sheet-input"
+              accessibilityLabel="Session name"
               className="text-mv-17 text-mv-text"
               value={title}
               onChangeText={setTitle}

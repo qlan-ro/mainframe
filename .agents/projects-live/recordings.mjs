@@ -55,11 +55,26 @@ const actions = (session) => [
   ...reply(session),
 ];
 
-/** One step of a scripted turn: `{say}`, `{tool, args}`, `{cron: prompt}`, `{write: {path: text}}` or `{wait: seconds}`. */
-function step(session, id, { say: text, tool, args, cron, write, wait }) {
+/** A command that waits for the person's answer on screen. What they answer changes nothing in the script. */
+function permission(session, id, command) {
+  const toolUseId = `toolu_ask_${session}_${id}`;
+  const request = { requestId: `ask_${session}_${id}`, toolName: 'Bash', toolUseId, input: { command } };
+  const use = { type: 'tool_use', id: toolUseId, name: 'Bash', input: { command } };
+  const done = { type: 'tool_result', toolUseId, content: 'Done.', isError: false };
+  return [
+    { ...say(''), args: [[use], null] },
+    { dir: 'out', method: 'onPermission', args: [{ ...request, suggestions: [] }], delayMs: 80 },
+    { dir: 'in', method: 'respondToPermission', args: [{ requestId: request.requestId, toolUseId }], delayMs: 0 },
+    { dir: 'out', method: 'onToolResult', args: [[done], null], delayMs: 80 },
+  ];
+}
+
+/** One step of a scripted turn: `{say}`, `{tool, args}`, `{ask: command}`, `{cron: prompt}`, `{write: {path: text}}` or `{wait: seconds}`. */
+function step(session, id, { say: text, tool, args, ask, cron, write, wait }) {
+  if (ask) return permission(session, id, ask);
   if (write) return [{ dir: 'fx', method: '', args: [], delayMs: 0, files: files(write) }];
   if (tool) return [call(`${tool}_${session}_${id}`, tool, args ?? {})];
-  if (wait) return [{ ...say('Working on it.'), delayMs: wait * 1000 }];
+  if (wait) return [{ ...say('Working on it.\n\n'), delayMs: wait * 1000 }];
   if (!cron) return [say(text)];
   const toolUseId = `toolu_cron_${session}_${id}`;
   const input = { cron: '0 9 * * *', prompt: cron, recurring: true };

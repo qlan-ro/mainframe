@@ -23,7 +23,7 @@ async fn reject_private_identifiers_unexpected_content_and_invalid_selections() 
             .await
             .fails(StatusCode::BAD_REQUEST, "invalid_source");
     }
-    for field in ["title", "transcript", "workspaceId", "ownerId"] {
+    for field in ["transcript", "workspaceId", "ownerId"] {
         let mut input = grant();
         input[field] = json!("unexpected");
         t.james

@@ -39,7 +39,7 @@ function ConsultHistory({ history, select, consult }: ReceiptProps) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button data-testid="consult-history" variant="ghost" size="xs">
-          {history.length} {consult.handoff ? 'handoffs' : 'consults'}
+          {history.length} requests
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
@@ -113,7 +113,9 @@ export function useOpenConsult() {
     if (shared) return openSharedSession(shared.localId, botId, chatId);
     if (!link) return native ? native(chatId, 'consult') : void openSessionById(chatId);
     openSession({ workerId: link.workerId, projectId: link.projectId, chatId }).catch((error: unknown) =>
-      mfToast.error('Couldn’t open consult', { description: error instanceof Error ? error.message : undefined }),
+      mfToast.error('Couldn’t open the bot’s chat', {
+        description: error instanceof Error ? error.message : undefined,
+      }),
     );
   };
 }

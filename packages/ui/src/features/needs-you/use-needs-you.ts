@@ -7,13 +7,14 @@ import { usePendingProposals } from '../projects/consults/use-pending-proposals'
 import { useOwnDrafts } from '../projects/page/drafts';
 import { useSharedLibraries } from '../projects/page/shared-library';
 import { useWaitingHandOffs } from '../session-moves/waiting-hand-offs';
+import { useWaitingBotChats } from '../shared-bots/listed-chats';
 import { useThreadItems } from '../sessions/runtime/use-thread-items';
 import { useWorkerSessions } from '../sessions/runtime/worker-sessions';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
 import { needsYou, waitingElsewhere, type NeedsYouItem } from './needs-you';
 import { useNoticeItems } from './use-notice-items';
 
-/** What waits for this person: in every project of this worker, in every shared one, and in sessions on other workers. */
+/** What waits for this person: in every project of this worker, in every shared one, in sessions on other workers and with shared bots. */
 export function useNeedsYou(): NeedsYouItem[] {
   const threads = useThreadItems();
   const workers = useWorkerSessions((s) => s.workers);
@@ -22,6 +23,7 @@ export function useNeedsYou(): NeedsYouItem[] {
   const { libraries } = useSharedLibraries();
   const handOffs = useWaitingHandOffs();
   const projects = work?.snapshot?.projects ?? [];
+  const botChats = useWaitingBotChats();
   const proposals = usePendingProposals();
   const credentials = useWaitingRequests();
   const notices = useNoticeItems(work?.account, projects, libraries);
@@ -33,6 +35,7 @@ export function useNeedsYou(): NeedsYouItem[] {
   return needsYou({
     sessions,
     elsewhere,
+    botChats,
     interactions,
     projects,
     issues,

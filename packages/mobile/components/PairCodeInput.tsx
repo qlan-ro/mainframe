@@ -58,10 +58,12 @@ export function PairCodeInput({
   const focus = Math.min(value.length, length - 1);
 
   return (
-    <Pressable onPress={() => ref.current?.focus()} className="w-full">
+    // Not one element to a screen reader: the field inside is what takes the code.
+    <Pressable accessible={false} onPress={() => ref.current?.focus()} className="w-full">
       <CodeBoxes testID="pair-code-input-box" chars={chars} focus={focus} />
       <InputComponent
         testID="pair-code-input-hidden"
+        accessibilityLabel="Pairing code"
         ref={setRef}
         value={value}
         onChangeText={handleChange}

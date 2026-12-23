@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { openScreen } from '../../../lib/open-screen';
 import { ProjectGroupList } from '../../../components/projects/ProjectGroupList';
 import { Group, GroupRow } from '../../../components/ui/group';
 import { NavBar } from '../../../components/ui/nav-bar';
@@ -33,7 +33,7 @@ function Connections({ workers }: { workers: Worker[] }) {
         chevron
         last={!cloud}
         testID="projects-open-workers"
-        onPress={() => router.push('/workers')}
+        onPress={() => openScreen('/workers')}
       />
       {cloud && (
         <GroupRow
@@ -42,7 +42,7 @@ function Connections({ workers }: { workers: Worker[] }) {
           chevron
           last
           testID="projects-open-cloud"
-          onPress={() => router.push('/cloud')}
+          onPress={() => openScreen('/cloud')}
         />
       )}
     </Group>

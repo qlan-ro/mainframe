@@ -60,7 +60,7 @@ function SharedBotDialogs({ asked, project, access, audience, close, changed }: 
     return (
       <SharedBotSettings
         bot={bot}
-        model={`${row.providerName} · ${row.model}`}
+        runsWith={row.runsWith}
         audience={audience}
         mine={access.project.membershipId}
         close={close}
@@ -75,7 +75,6 @@ function SharedBotDialogs({ asked, project, access, audience, close, changed }: 
   return (
     <EditSharedBotDialog
       bot={bot}
-      providerName={row.providerName}
       scope={scope}
       audience={audience}
       close={close}

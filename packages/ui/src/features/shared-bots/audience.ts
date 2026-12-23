@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { createCloudWorkersApi } from '@qlan-ro/mainframe-client-core/api/cloud-workers';
-import { memberName, type Audience } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
+import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
+import { memberName, nameList, readersOf, type Audience } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
 import type { Account } from '../cloud/account';
 
 export {
@@ -37,4 +38,12 @@ export function useAudience({ account, project }: Scope, revision?: number) {
 export function personName(audience: Audience, membershipId: string, mine: string) {
   if (membershipId === mine) return 'You';
   return memberName(audience.members, membershipId) ?? 'Project member';
+}
+
+/** Who else can read the reader's chats with the bot, by name while they are few. */
+export function otherReaders(audience: Audience, bot: SharedBot, mine: string) {
+  const others = audience.members.length ? (readersOf(audience, bot) ?? []).filter((id) => id !== mine) : [];
+  if (others.length > 0 && others.length < 4) return nameList(audience, others);
+  if (bot.audience === 'selected') return `Only the people the owner chose for ${bot.name}`;
+  return `Everyone with access to ${bot.workerName}`;
 }

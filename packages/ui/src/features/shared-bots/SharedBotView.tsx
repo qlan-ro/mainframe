@@ -1,9 +1,10 @@
 import { WifiOffIcon } from 'lucide-react';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { conversationProps } from '@/lib/conversation-focus';
 import { GuestHeader } from '../chat/thread/GuestHeader';
 import { useSharedBotVoice } from '../voice/SharedBotVoice';
-import { audienceText, personName, useAudience, type Scope } from './audience';
+import { otherReaders, personName, useAudience, type Scope } from './audience';
 import { draftKey } from './drafts';
 import { SharedBotThread } from './SharedBotThread';
 import { useBotSession, type SessionState } from './use-bot-session';
@@ -63,9 +64,10 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
     <section
       aria-label={`Conversation with ${bot.name}`}
       data-testid="shared-bot-view"
+      {...conversationProps(`shared-bot:${sessionId ?? bot.id}`)}
       className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
     >
-      <GuestHeader kind="bot" projectId={localId} name={bot.name} note={`Shared · ${audienceText(audience, bot)}`} />
+      <GuestHeader kind="bot" projectId={localId} name={bot.name} note="Shared" />
       {state.status === 'ready' ? (
         <div className="min-h-0 flex-1">
           <SharedBotThread
@@ -75,6 +77,7 @@ export function SharedBotView({ scope, localId, bot, sessionId, onAsk }: Props) 
               session,
               mine: owner === reader,
               starter: personName(audience, owner, reader),
+              readers: otherReaders(audience, bot, reader),
               draft: draftKey(scope.account.profile.id, scope.project.id, reader, bot.id),
               voice,
               ask: onAsk,

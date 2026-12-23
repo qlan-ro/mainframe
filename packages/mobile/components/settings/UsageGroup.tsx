@@ -19,6 +19,7 @@ import {
   type QuotaSeverity,
   type QuotaWindowVm,
 } from '../../lib/quota-format';
+import { showToast } from '../../store/toast';
 import { applyProviderQuota, useQuotaStore } from '../../store/quota';
 
 function severityColor(t: MVTheme, severity: QuotaSeverity): string {
@@ -107,10 +108,18 @@ export function UsageGroup() {
       refreshProviderQuota(id)
         .then((quota) => {
           if (quota) applyProviderQuota(id, quota);
+          return true;
         })
-        .catch((err: unknown) => console.warn(`[settings] quota refresh failed for ${id}`, err)),
+        .catch((err: unknown) => {
+          console.warn(`[settings] quota refresh failed for ${id}`, err);
+          return false;
+        }),
     );
-    void Promise.all(pulls).finally(() => setRefreshing(false));
+    // One provider may have nothing to report; none answering means the worker didn't.
+    void Promise.all(pulls).then((answered) => {
+      setRefreshing(false);
+      if (!answered.includes(true)) showToast('Couldn’t refresh usage');
+    });
   }, []);
 
   if (!QUOTA_PROVIDERS.some(({ id }) => byId[id])) return null;

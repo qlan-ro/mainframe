@@ -13,15 +13,31 @@ import { deviceOwner, useKnownMembers, useTrustedDevices, type DeviceOwner } fro
 
 interface Device {
   worker: DaemonMeta;
-  peer: TrustedPeer;
+  /** The device under each membership of its owner, newest first. */
+  peers: readonly TrustedPeer[];
   owner: DeviceOwner;
+}
+
+/** Trust is kept per membership, so somebody who joined twice has the same device there twice. */
+function devicesOn(worker: DaemonMeta, trusted: readonly TrustedPeer[]) {
+  const byDevice = new Map<string, TrustedPeer[]>();
+  for (const peer of trusted) {
+    const key = JSON.stringify([peer.userId, peer.publicKey]);
+    byDevice.set(key, [...(byDevice.get(key) ?? []), peer]);
+  }
+  return [...byDevice].map(([key, peers]) => ({
+    key: `${worker.id}:${key}`,
+    worker,
+    peers: peers.sort((a, b) => b.trustedAt.localeCompare(a.trustedAt)),
+  }));
 }
 
 const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const titleOf = ({ name }: DeviceOwner) => (name ? `${name}’s device` : 'Unknown person’s device');
 
 function DeviceRow({ device, remove }: { device: Device; remove: () => void }) {
-  const { worker, peer, owner } = device;
+  const { worker, peers, owner } = device;
+  const peer = peers[0]!;
   const id = `trusted-device-${worker.id}-${peer.publicKey}`;
   const details = [owner.projects.join(', '), `Trusted ${day.format(new Date(peer.trustedAt))}`, `On ${worker.label}`];
   return (
@@ -49,7 +65,7 @@ function DeviceRow({ device, remove }: { device: Device; remove: () => void }) {
 }
 
 function RemoveDevice({ device, removed, close }: { device: Device; removed: () => void; close: () => void }) {
-  const { peer, owner, worker } = device;
+  const { peers, owner, worker } = device;
   const name = owner.name ?? 'this person';
   return (
     <ConfirmDialog
@@ -57,7 +73,7 @@ function RemoveDevice({ device, removed, close }: { device: Device; removed: () 
       action="Remove"
       testId="trusted-device-remove"
       confirm={async () => {
-        await relayDevice.distrust(peer);
+        await Promise.all(peers.map((peer) => relayDevice.distrust(peer)));
         removed();
       }}
       close={close}
@@ -92,13 +108,13 @@ export function TrustedDevices() {
   const signedIn = useCloudAccount((s) => !!s.account);
   const { daemons } = useDaemonRegistry();
   const { lists, reload } = useTrustedDevices(daemons);
-  const found = lists.flatMap(({ worker, peers = [] }) => peers.map((peer) => ({ worker, peer })));
+  const found = lists.flatMap(({ worker, peers = [] }) => devicesOn(worker, peers));
   const known = useKnownMembers(found.length > 0);
   const [removing, setRemoving] = useState<Device>();
   const failed = lists.filter((l) => l.failed).map(({ worker }) => worker);
   if (!found.length && !(signedIn && failed.length)) return null;
   const loading = lists.some((l) => !l.peers && !l.failed);
-  const devices = found.map((device) => ({ ...device, owner: deviceOwner(known, device.peer) }));
+  const devices = found.map((device) => ({ ...device, owner: deviceOwner(known, device.peers) }));
   return (
     <section aria-labelledby="trusted-devices" className="flex flex-col gap-1 border-t border-border py-5">
       <div>
@@ -109,11 +125,7 @@ export function TrustedDevices() {
       </div>
       <div>
         {devices.map((device) => (
-          <DeviceRow
-            key={`${device.worker.id}:${device.peer.membershipId}:${device.peer.publicKey}`}
-            device={device}
-            remove={() => setRemoving(device)}
-          />
+          <DeviceRow key={device.key} device={device} remove={() => setRemoving(device)} />
         ))}
         <Status loading={loading} failed={failed} retry={reload} />
       </div>

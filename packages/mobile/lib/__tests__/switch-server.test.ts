@@ -26,7 +26,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(() => 'uuid') }));
 
-import { disconnectWorker, loadInitialData, switchServer } from '../switch-server';
+import { disconnectWorker, loadInitialData, removeWorker, switchServer } from '../switch-server';
 import { daemonClient } from '../daemon-client';
 import { getProjects } from '../api';
 import { workerIdentity } from '../worker-projects';
@@ -88,6 +88,28 @@ describe('switchServer', () => {
     await switchServer('missing');
     expect(daemonClient.connectTo).not.toHaveBeenCalled();
     expect(useServersStore.getState().activeId).toBe('s1');
+  });
+});
+
+describe('removeWorker', () => {
+  const other = { id: 's3', label: 'Other', host: 'https://o.dev', pairedAt: 0 };
+
+  it('drops the sessions of the worker in use and goes on with the next connected one', async () => {
+    useServersStore.setState((s) => ({ servers: [...s.servers, other], activeId: 's2' }));
+    await expect(removeWorker('s2')).resolves.toBe(true);
+    expect(daemonClient.disconnect).toHaveBeenCalled();
+    expect(useChatsStore.getState().chats).toHaveLength(0);
+    expect(useServersStore.getState()).toMatchObject({ servers: [other], activeId: 's3' });
+    expect(daemonClient.connectTo).toHaveBeenCalledWith({ id: 's3', host: 'https://o.dev' });
+  });
+
+  it('leaves the worker in use alone when another one is removed, and says when none is left', async () => {
+    useServersStore.setState((s) => ({ servers: [...s.servers, other], activeId: 's2' }));
+    await removeWorker('s3');
+    expect(useChatsStore.getState().chats).toHaveLength(1);
+    expect(daemonClient.disconnect).not.toHaveBeenCalled();
+    await expect(removeWorker('s2')).resolves.toBe(false);
+    expect(useChatsStore.getState().chats).toHaveLength(0);
   });
 });
 

@@ -8,7 +8,7 @@ import { skillsReady, useAvailableSkills } from '../bot-skills/use-bot-skills';
 import { workerProject } from '../placement/open-placed';
 import type { Origin } from '../placement/placement-store';
 import { workerApi, workerLabel } from '../placement/worker-client';
-import { moveBot } from './bot-actions';
+import { editOf, moveBot, saveBot } from './bot-actions';
 import type { BotRow } from './bot-rows';
 
 const reasonOf = (e: unknown, fallback: string) => (e instanceof Error && e.message) || fallback;
@@ -29,7 +29,7 @@ function useCurrentBot(row: BotRow) {
         if (!live) return;
         if (!found) return setError(`${row.name} is no longer on ${row.worker}.`);
         setBot(found);
-        setDraft({ instructions: found.instructions, skills: found.skills, memory: found.memory });
+        setDraft(editOf(found));
       })
       .catch((e: unknown) => live && setError(reasonOf(e, `Couldn’t load ${row.name}.`)));
     return () => {
@@ -73,20 +73,19 @@ export function useBotEdit(row: BotRow, origin: Origin, projectName: string, don
   const available = useSkillsOn({ row, origin, projectName, worker, adapterId }, !!draft?.skills.length);
   const moved = worker !== row.place!.workerId;
   const sameSkills = !!bot && !!draft && JSON.stringify(bot.skills) === JSON.stringify(draft.skills);
-  const changed = moved || !sameSkills || draft?.instructions !== bot?.instructions || draft?.memory !== bot?.memory;
-  const ready = !!draft && changed && ((sameSkills && !moved) || skillsReady(draft.skills, available));
+  const changed = moved || (!!bot && !!draft && JSON.stringify(editOf(bot)) !== JSON.stringify(draft));
+  const ready = !!draft?.name.trim() && changed && ((sameSkills && !moved) || skillsReady(draft.skills, available));
   async function save() {
     if (!bot || !draft || !ready || busy) return;
     setBusy(true);
     setError('');
     try {
-      const { workerId, projectId } = row.place!;
+      const next = { ...draft, name: draft.name.trim() };
       if (moved) {
-        const move = { port, origin, projectName, row, bot, adapterId, next: draft, target: worker };
+        const move = { port, origin, projectName, row, bot, adapterId, next, target: worker };
         if (!(await moveBot(move))) return setBusy(false);
       } else {
-        const previous = { instructions: bot.instructions, skills: bot.skills, memory: bot.memory };
-        await (await workerApi(workerId)).changes.edit(projectId, bot.id, { previous, next: draft });
+        await saveBot(row, origin, bot, next);
       }
       done();
     } catch (e) {

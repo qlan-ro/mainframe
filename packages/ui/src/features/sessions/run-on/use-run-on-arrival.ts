@@ -11,7 +11,13 @@ import { useDaemonPort } from '../runtime/daemon-port-context';
 import { useDraftConfig } from '../runtime/draft-config';
 import { useSelectDraftProject } from '../new-thread/use-select-draft-project';
 import { useProjects } from '../use-projects';
-import { compareCheckouts, readCheckout, type CheckoutComparison, type CheckoutInfo } from './checkout';
+import {
+  compareCheckouts,
+  NOTHING_TO_COMPARE,
+  readCheckout,
+  type CheckoutComparison,
+  type CheckoutInfo,
+} from './checkout';
 import { acceptRunOnProject, bindingKeyOf, runOnTargetKey, useRunOnHandoff, type RunOnHandoff } from './run-on-handoff';
 import { linkCopy, linkedCopy } from '../../cloud/linked-copy';
 import { lacksCode } from '../../session-moves/landing';
@@ -112,10 +118,12 @@ export function useRunOnArrival(threadId: string | null): RunOnArrivalView | nul
   const workerLabel = getActiveDaemon().label;
   const comparison =
     onBound && checkout && origin?.project
-      ? compareCheckouts(origin.project.checkout, checkout.checkout, {
-          origin: origin.worker.label,
-          worker: workerLabel,
-        })
+      ? origin.project.folderless
+        ? NOTHING_TO_COMPARE
+        : compareCheckouts(origin.project.checkout, checkout.checkout, {
+            origin: origin.worker.label,
+            worker: workerLabel,
+          })
       : undefined;
   const accepted =
     handoff != null &&

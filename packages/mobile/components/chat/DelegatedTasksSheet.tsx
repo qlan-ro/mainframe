@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { SheetRow } from '../ui/sheet-row';
 import { Btn } from '../ui/btn';
-import { cancelDelegatedTask } from '../../lib/api';
+import { ApiRequestError, cancelDelegatedTask } from '../../lib/api';
 import { showToast } from '../../store/toast';
 import {
   taskStatusLabel,
@@ -28,9 +28,13 @@ export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: Delegate
     try {
       await cancelDelegatedTask(chatId, taskId);
     } catch (err) {
-      // Usually a 404: the task finished between the render and the tap.
+      // A 404: the task finished between the render and the tap. Anything else left it running.
       console.warn('[chat] cancelDelegatedTask failed', err);
-      showToast('That task already finished');
+      showToast(
+        err instanceof ApiRequestError && err.status === 404
+          ? 'That task already finished'
+          : 'Could not cancel the task. Try again.',
+      );
     } finally {
       setPending((prev) => {
         const next = new Set(prev);
@@ -61,11 +65,12 @@ export function DelegatedTasksSheet({ visible, onClose, chatId, rows }: Delegate
             onClose();
             router.push(`/chat/${row.itemId}`);
           }}
-          right={
+          action={
             !isTerminalTaskStatus(row.status) ? (
               <Btn
                 small
                 kind="danger"
+                accessibilityLabel={`Cancel ${row.title}`}
                 testID={`delegated-task-cancel-${row.taskId}`}
                 disabled={pending.has(row.taskId)}
                 onPress={() => void cancel(row.taskId)}

@@ -151,7 +151,11 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
     run(entryId, () =>
       cancelAgentOutboxEntry(chatId, entryId).catch((err: unknown) => {
         console.warn('[chat] cancelAgentOutboxEntry failed', err);
-        showToast('That message was already sent');
+        showToast(
+          err instanceof ApiRequestError && err.status === 404
+            ? 'That message was already sent'
+            : 'Could not cancel the message. Try again.',
+        );
       }),
     );
   return (

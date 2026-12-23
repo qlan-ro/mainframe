@@ -2,12 +2,13 @@ import { useEffect, useMemo } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useStableList } from '@/lib/use-stable-list';
+import { placeKey, showProjectNames } from '@/store/project-names';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useWorkerSessions } from '../runtime/worker-sessions';
 import { useOwnListReady } from '../runtime/use-worker-index';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
 import { sortByActivity, type SidebarProject } from './sidebar-projects';
-import { placeKey, useMergedProjects } from './use-merged-projects';
+import { useMergedProjects } from './use-merged-projects';
 
 /** Every project on every worker, most recently active first. */
 export function useSidebarProjects(own: readonly Project[], items: readonly SessionItem[]): SidebarProject[] {
@@ -19,6 +20,13 @@ export function useSidebarProjects(own: readonly Project[], items: readonly Sess
   useEffect(() => {
     const families = merged.map(({ places = [] }) => [...new Set(places.map((p) => p.projectId))]);
     useSidebarPrefs.getState().joinProjects(families.filter((family) => family.length > 1));
+  }, [merged]);
+
+  useEffect(() => {
+    const names = merged.flatMap(({ name, places = [] }) =>
+      places.map((p) => [placeKey(p.workerId, p.projectId), name] as const),
+    );
+    showProjectNames(new Map(names));
   }, [merged]);
 
   const sorted = useMemo(() => {

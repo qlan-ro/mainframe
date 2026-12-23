@@ -4,7 +4,7 @@ use axum::http::{Method, StatusCode};
 use mainframe_cloud::VerifiedMember;
 use serde_json::{Value, json};
 
-use crate::bots::{BOTS, create, setup};
+use crate::bots::{BOTS, TEMPLATES, create, setup};
 use crate::notices::{offer, publish, share};
 use crate::support::{Client, Harness, ISSUES, NORTHWIND, Team, person, team};
 
@@ -85,19 +85,20 @@ const OWNER: [Route; 18] = [
     ("POST", "/workers", r#"{"requestId":"r","name":"W","publicId":"w"}"#),
     ("PUT", "/workers/$worker/grants/$member", r#"{"revision":1,"requestId":"r","granted":true}"#),
     ("POST", "/workers/$worker/retire", r#"{"revision":1,"requestId":"r"}"#),
-    ("POST", "/shared-bots", r#"{"workerId":"$worker","templateId":"$template","templateRevision":1,"name":"B","requestId":"r"}"#),
+    ("POST", "/shared-bots", r#"{"workerId":"$worker","name":"B","instructions":"I","skills":[],"requestId":"r"}"#),
     ("GET", "/shared-bots/$bot", ""),
     ("PUT", "/shared-bots/$bot", r#"{"revision":1,"name":"B","instructions":"","model":null,"audience":"project"}"#),
     ("DELETE", "/shared-bots/$bot?revision=1", ""),
 ];
 
-struct Ids(Vec<(&'static str, String)>);
+pub(crate) struct Ids(Vec<(&'static str, String)>);
 
 impl Ids {
     /// One of everything a project holds, made by its owner.
-    async fn new(t: &Team) -> Self {
+    pub(crate) async fn new(t: &Team) -> Self {
         let s = setup(t).await;
         let issue = json!({"title":"Review", "requestId":"issue"});
+        let template = json!({"name":"Designer", "requestId":"designer"});
         Self(vec![
             ("$issue", t.james.post(ISSUES, issue).await.str("id")),
             ("$artifact", publish(t, "brief").await),
@@ -106,7 +107,10 @@ impl Ids {
             ("$offer", offer(t).await),
             ("$member", t.olivia_membership.clone()),
             ("$owner", t.james_membership.clone()),
-            ("$template", s.template),
+            (
+                "$template",
+                t.james.post(TEMPLATES, template).await.str("id"),
+            ),
             ("$worker", s.worker),
         ])
     }
@@ -114,6 +118,23 @@ impl Ids {
     fn fill(&self, text: &str) -> String {
         let filled = self.0.iter();
         filled.fold(text.to_owned(), |text, (name, id)| text.replace(name, id))
+    }
+
+    pub(crate) fn set(&mut self, name: &str, id: &str) {
+        let slot = self.0.iter_mut().find(|(known, _)| *known == name);
+        slot.unwrap().1 = id.to_owned();
+    }
+
+    /// What `client` hears from each route a member may use, whether it is refused or not.
+    pub(crate) async fn every_answer(&self, client: &Client) -> Vec<(String, Value)> {
+        let mut answers = Vec::new();
+        for (method, path, body) in &MEMBERS {
+            let path = self.fill(&format!("{NORTHWIND}{path}"));
+            let body = serde_json::from_str(&self.fill(body)).ok();
+            let reply = client.send(method.parse().unwrap(), &path, body, &[]).await;
+            answers.push((format!("{method} {path}"), reply.body));
+        }
+        answers
     }
 
     async fn refused(

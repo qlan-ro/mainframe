@@ -1,4 +1,4 @@
-import { useCallback, useRef, useEffect } from 'react';
+import { useRef, useEffect } from 'react';
 import { View, FlatList } from 'react-native';
 import { Text } from '../ui/text';
 import { Play } from 'lucide-react-native';
@@ -33,6 +33,19 @@ export function logLineColor(t: MVTheme, entry: LogEntry): string {
   return t.termCmt;
 }
 
+/** Whole and selectable: the end of a long line is often the error, and it has to be copied somewhere. */
+function LogLine({ entry }: { entry: LogEntry }) {
+  const { theme: colorScheme } = useUniwind();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <Text selectable style={{ color: logLineColor(t, entry), fontFamily: MV_MONO, fontSize: 11.5, lineHeight: 17 }}>
+      {entry.text}
+    </Text>
+  );
+}
+
+export const renderLogLine = ({ item }: { item: LogEntry }) => <LogLine entry={item} />;
+
 export function ConsolePage({ projectId, configName }: ConsolePageProps) {
   const listRef = useRef<FlatList>(null);
   const { theme: colorScheme } = useUniwind();
@@ -48,20 +61,7 @@ export function ConsolePage({ projectId, configName }: ConsolePageProps) {
     if (logs.length > 0) {
       listRef.current?.scrollToEnd({ animated: true });
     }
-  }, [logs.length]);
-
-  const renderItem = useCallback(
-    ({ item }: { item: LogEntry }) => (
-      <Text
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={{ color: logLineColor(t, item), fontFamily: MV_MONO, fontSize: 11.5, lineHeight: 17 }}
-      >
-        {item.text}
-      </Text>
-    ),
-    [t],
-  );
+  }, [logs]);
 
   return (
     <View style={{ flex: 1, backgroundColor: t.windowBg }}>
@@ -104,7 +104,7 @@ export function ConsolePage({ projectId, configName }: ConsolePageProps) {
             ref={listRef}
             data={logs}
             keyExtractor={(_, i) => String(i)}
-            renderItem={renderItem}
+            renderItem={renderLogLine}
             contentContainerStyle={{ paddingVertical: 10, paddingHorizontal: 14 }}
           />
         )}

@@ -13,7 +13,7 @@ export function ProviderCliGroup() {
     <Group
       testID="settings-provider-cli-group"
       header="Provider CLIs"
-      footer="Updates run on the server, not on this phone. Running sessions keep their version until they restart."
+      footer="Updates run on the worker, not on this phone. Running sessions keep their version until they restart."
     >
       {statuses.map((status, i) => (
         <Fragment key={status.adapterId}>

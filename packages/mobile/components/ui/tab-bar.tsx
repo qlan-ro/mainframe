@@ -34,6 +34,8 @@ export function TabBar({ items, testID = 'tab-bar' }: TabBarProps) {
           <Pressable
             key={item.key}
             testID={`${testID}-${item.key}`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: item.focused }}
             onPress={item.onPress}
             className={`h-11 flex-row items-center gap-[7px] rounded-[22px] px-4 ${
               item.focused ? 'bg-mv-accent/[0.13]' : ''

@@ -1,6 +1,7 @@
 use super::{
     cloud::{Cloud, Failure},
     health::{Ending, Health, inspect},
+    title::ListedTitle,
 };
 use crate::ctx::AppCtx;
 use mainframe_branch_channel::{Channel, Device, Grant, Kind, Side, transcript::Snapshot};
@@ -69,6 +70,7 @@ async fn watch(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) -> Endin
     let mut peers = HashMap::new();
     let mut tasks = JoinSet::new();
     let mut seen = None;
+    let mut title = ListedTitle::of(source);
     loop {
         while let Some(done) = tasks.try_join_next() {
             if let Ok(Some(ending)) = done {
@@ -91,10 +93,12 @@ async fn watch(ctx: &Weak<AppCtx>, cloud: &Cloud, source: &Arc<Source>) -> Endin
                 tokio::time::sleep(TICK).await;
                 continue;
             }
-            Health::Live(_) => {}
+            Health::Live(Some(frame)) => title.wants(frame.listed),
+            Health::Live(None) => {}
         }
         match cloud.pending(source, &dir).await {
             Ok(offers) => {
+                title.send(ctx, cloud, source).await;
                 for offer in offers.into_iter().take(64) {
                     peers.entry(offer.connection_id.clone()).or_insert_with(|| {
                         tasks.spawn(connect(ctx.clone(), cloud.clone(), source.clone(), offer))

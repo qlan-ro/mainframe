@@ -28,12 +28,12 @@ type Seat = Pick<ShareScope, 'account' | 'project' | 'member'>;
 const keyOf = ({ account, project, member }: Seat) => JSON.stringify([account.profile.id, project, member]);
 
 /** The one place a share client is built, for the lists, the dialog and the viewer alike. */
-export function sharesApi({ account, project }: ShareScope) {
+export function sharesApi({ account, project }: Pick<Seat, 'account' | 'project'>) {
   return createCloudSharesApi(account.transport, project);
 }
 
 /** Reads the project's shares again. Rejects when Cloud can't answer; the last list stays unless access ended. */
-export async function refreshShares(scope: ShareScope): Promise<CloudShare[]> {
+export async function refreshShares(scope: Seat): Promise<CloudShare[]> {
   const key = keyOf(scope);
   const revision = (revisions.get(key) ?? 0) + 1;
   revisions.set(key, revision);
@@ -53,7 +53,7 @@ export async function refreshShares(scope: ShareScope): Promise<CloudShare[]> {
   }
 }
 
-function watch(scope: ShareScope) {
+function watch(scope: Seat) {
   const key = keyOf(scope);
   const current = watchers.get(key);
   if (current) current.count++;
@@ -93,8 +93,19 @@ export function useProjectShares(scope: ShareScope | undefined): ProjectShares {
   return useLists((lists) => (stable ? lists[keyOf(stable)] : undefined)) ?? LOADING;
 }
 
-/** The live shares of any project as last read. Nothing for one that no screen shows. */
-export function useProjectShareLists(account: Account | undefined) {
+/** The live shares of these projects, kept current. Nothing for one that hasn't been read. */
+export function useProjectShareLists(
+  account: Account | undefined,
+  projects: readonly Pick<CloudProject, 'id' | 'membershipId'>[],
+) {
+  const seats = JSON.stringify(projects.map(({ id, membershipId }) => [id, membershipId]));
+  useEffect(() => {
+    if (!account) return;
+    const stops = (JSON.parse(seats) as [string, string][]).map(([project, member]) =>
+      watch({ account, project, member }),
+    );
+    return () => stops.forEach((stop) => stop());
+  }, [account, seats]);
   const lists = useLists();
   return ({ id, membershipId }: Pick<CloudProject, 'id' | 'membershipId'>) => {
     const list = account && lists[keyOf({ account, project: id, member: membershipId })];

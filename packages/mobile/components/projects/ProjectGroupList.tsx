@@ -1,8 +1,8 @@
 import { Fragment, useState } from 'react';
 import { Pressable } from 'react-native';
-import { router } from 'expo-router';
 import { Bot, MessageSquare } from 'lucide-react-native';
 import { formatRelativeTime } from '@qlan-ro/mainframe-client-core/sessions/view-model/relative-time';
+import { openScreen } from '../../lib/open-screen';
 import { useNow } from '../../hooks/useNow';
 import type { WorkerState } from '../../hooks/useWorkers';
 import type { ProjectGroup, ProjectRow } from '../../lib/project-groups';
@@ -43,7 +43,7 @@ function ConversationRow({ row, group, showWorker }: { row: ProjectRow; group: s
       context={group}
       detail={detailOf(row, showWorker, now)}
       warning={BLOCKED[worker.state]}
-      onPress={() => router.push({ pathname: '/conversation', params })}
+      onPress={() => openScreen({ pathname: '/conversation', params })}
     />
   );
 }

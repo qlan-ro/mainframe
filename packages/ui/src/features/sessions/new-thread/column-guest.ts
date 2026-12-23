@@ -6,6 +6,7 @@
 import { stopFollowing, useFollowedShare } from '../../branch-view/navigation';
 import { closeSharedBot, useOpenBot } from '../../shared-bots/api';
 import { leaveAwaySession, useAwaySession } from './away-session';
+import { useDirectChatId } from '../../shared-bots/listed-chats';
 
 export const shareRowKey = (shareId: string) => `share:${shareId}`;
 export const workerRowKey = (workerId: string, chatId: string) => `worker:${workerId}:${chatId}`;
@@ -16,9 +17,11 @@ export function useColumnGuest(): { row?: string } | undefined {
   const share = useFollowedShare((s) => s.followed?.share.id);
   const bot = useOpenBot((s) => s.open);
   const away = useAwaySession((s) => s.away);
+  const direct = useDirectChatId(bot?.localId, bot?.botId);
   if (away) return { row: workerRowKey(away.workerId, away.chatId) };
   if (share) return { row: shareRowKey(share) };
-  return bot ? { row: bot.sessionId && botRowKey(bot.botId, bot.sessionId) } : undefined;
+  const session = bot?.sessionId ?? direct;
+  return bot ? { row: session && botRowKey(bot.botId, session) } : undefined;
 }
 
 export const hasColumnGuest = () =>

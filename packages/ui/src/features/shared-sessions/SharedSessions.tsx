@@ -23,6 +23,9 @@ export interface SharedSessionsProps {
   onManage: (share: CloudShare) => void;
 }
 
+const theirs = ({ title }: CloudShare, owner: string) =>
+  title ? { title, detail: `${owner} · Read-only` } : { title: `${owner}’s session`, detail: 'Read-only' };
+
 export function SharedSessions(props: SharedSessionsProps) {
   const { status, shares, members, membershipId, titleOf, onRetry, onFollow, onManage } = props;
   return (
@@ -38,10 +41,12 @@ export function SharedSessions(props: SharedSessionsProps) {
         {(share) => {
           const own = share.ownerId === membershipId;
           const Icon = own ? UsersIcon : EyeIcon;
-          const title = own
-            ? (titleOf(share) ?? 'Your session')
-            : `${memberName(members, share.ownerId) ?? 'A teammate'}’s session`;
-          const detail = own ? `With ${audienceLabel(share, members)}` : 'Read-only';
+          const { title, detail } = own
+            ? {
+                title: titleOf(share) ?? share.title ?? 'Your session',
+                detail: `With ${audienceLabel(share, members)}`,
+              }
+            : theirs(share, memberName(members, share.ownerId) ?? 'A teammate');
           return (
             <OverviewRow
               key={share.id}
