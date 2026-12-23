@@ -233,7 +233,7 @@ it.each([
   await waitFor(() => expect(mfToast.error).toHaveBeenCalledWith(expect.any(String), { description: message }));
 });
 
-it('asks again for a request that could not be loaded', async () => {
+it('asks again for a request it couldn’t load', async () => {
   controlled({});
   const answer = fetcher.getMockImplementation()!;
   let online = false;
@@ -242,7 +242,7 @@ it('asks again for a request that could not be loaded', async () => {
     return answer(url, init);
   });
   show(scope(), 's-james');
-  const retry = await screen.findByRole('button', { name: 'Try again' });
+  const retry = await screen.findByRole('button', { name: 'Retry' });
   expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   online = true;
   await userEvent.click(retry);

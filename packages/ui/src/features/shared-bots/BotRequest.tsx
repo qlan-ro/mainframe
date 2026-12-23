@@ -50,9 +50,9 @@ export function BotRequest({ ask, review, decide }: Props) {
         className="mb-2 flex items-center gap-2 text-meta text-fail"
         data-testid="shared-bot-request-failed"
       >
-        The bot’s request could not be loaded.
+        Couldn’t load the bot’s request.
         <Button variant="outline" size="xs" data-testid="shared-bot-request-retry" onClick={retry}>
-          Try again
+          Retry
         </Button>
       </div>
     );
