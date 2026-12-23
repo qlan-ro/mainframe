@@ -9,32 +9,39 @@ struct CodeIdentity: Equatable {
     var signer: String?
     /// One for each slice, because macOS picks the one that runs.
     var hashes: Set<Data> = []
-    /// The team that signed it, checked against its certificate, or Apple. Anything else could be
-    /// signed by anybody under the same name, so there only the same code is the same app.
-    var identity: String?
+    /// The team that signed it, checked against its certificate, or Apple.
+    var developer: String?
+    /// Without a developer it could be signed by anybody under the same name, so there only the same
+    /// code is the same app.
+    var identity: String? {
+        let texts = hashes.map { $0.map { String(format: "%02x", $0) }.joined() }
+        return developer ?? (texts.isEmpty ? nil : "code:" + texts.sorted().joined(separator: ","))
+    }
 
     init(path: String) {
         let slices = Self.slices(of: path).map { (code: $0, info: Self.info(of: $0, kSecCSSigningInformation)) }
         bundleIds = Set(slices.flatMap { Self.bundleIds(in: $0.info) })
         hashes = Set(slices.compactMap { $0.info[kSecCodeInfoUnique] as? Data })
         signer = Self.shared(slices.map { Self.signer(of: $0.code, $0.info) })
-        guard !hashes.isEmpty else { return }
-        let texts = hashes.map { $0.map { String(format: "%02x", $0) }.joined() }
-        identity = Self.shared(slices.map { Self.developer(of: $0.code, $0.info) })
-            ?? "code:" + texts.sorted().joined(separator: ",")
+        developer = Self.shared(slices.map { Self.developer(of: $0.code) })
     }
 
-    /// The code a process runs. Without a hash when it no longer matches the file it came from.
-    static func running(_ pid: pid_t) -> (hash: Data?, bundleIds: Set<String>) {
+    /// Whether code with these IDs, signed by `developer`, is this app in another version. The app's
+    /// designated requirement can't tell: its author writes it, and Chrome's allows Chrome Beta too.
+    func isOtherVersion(_ developer: String?, _ bundleIds: Set<String>) -> Bool {
+        developer != nil && developer == self.developer && bundleIds == self.bundleIds
+    }
+
+    /// The code a process runs. `nil` when it isn't signed or no longer matches the file it came from.
+    static func running(_ pid: pid_t) -> RunningCode? {
         var code: SecCode?
         var file: SecStaticCode?
         let attributes = [kSecGuestAttributePid: pid] as CFDictionary
         guard SecCodeCopyGuestWithAttributes(nil, attributes, [], &code) == errSecSuccess, let code,
             SecCodeCheckValidity(code, [], nil) == errSecSuccess,
             SecCodeCopyStaticCode(code, [], &file) == errSecSuccess, let file
-        else { return (nil, []) }
-        let info = info(of: file)
-        return (info[kSecCodeInfoUnique] as? Data, bundleIds(in: info))
+        else { return nil }
+        return RunningCode(code: file, info: info(of: file))
     }
 
     /// Each by its offset: by path alone, macOS reads only the slice it would pick itself.
@@ -64,7 +71,7 @@ struct CodeIdentity: Equatable {
         return info as? [CFString: Any] ?? [:]
     }
 
-    private static func bundleIds(in info: [CFString: Any]) -> Set<String> {
+    fileprivate static func bundleIds(in info: [CFString: Any]) -> Set<String> {
         let plist = info[kSecCodeInfoPList] as? [String: Any]
         let ids = [info[kSecCodeInfoIdentifier] as? String, plist?["CFBundleIdentifier"] as? String]
         return Set(ids.compactMap(\.self))
@@ -76,14 +83,17 @@ struct CodeIdentity: Equatable {
         return all.count == 1 ? all.first ?? nil : nil
     }
 
-    private static func developer(of code: SecStaticCode, _ info: [CFString: Any]) -> String? {
+    fileprivate static func developer(of code: SecStaticCode) -> String? {
         if fits(code, "anchor apple") { return "apple" }
-        guard let team = info[kSecCodeInfoTeamIdentifier] as? String,
+        guard let team = info(of: code, kSecCSSigningInformation)[kSecCodeInfoTeamIdentifier] as? String,
             team.unicodeScalars.allSatisfy(CharacterSet.alphanumerics.contains),
-            fits(code, "anchor apple generic and certificate leaf[subject.OU] = \"\(team)\"")
+            fits(code, "anchor apple generic and (certificate leaf[subject.OU] = \"\(team)\" or \(appStore))")
         else { return nil }
         return "team:" + team
     }
+
+    /// There Apple signs, and vouches for the team.
+    private static let appStore = "certificate leaf[field.1.2.840.113635.100.6.1.9]"
 
     /// Without the resources, which would take seconds for a large app.
     private static func fits(_ code: SecStaticCode, _ text: String) -> Bool {
@@ -100,6 +110,23 @@ struct CodeIdentity: Equatable {
         guard info[kSecCodeInfoTeamIdentifier] is String else { return "Apple" }
         let name = SecCertificateCopySubjectSummary(leaf) as String?
         return name.map { $0.split(separator: ": ", maxSplits: 1).last.map(String.init) ?? $0 }
+    }
+}
+
+/// Its signature is valid and fits what the process runs.
+struct RunningCode {
+    fileprivate let code: SecStaticCode
+    fileprivate let info: [CFString: Any]
+
+    var hash: Data? { info[kSecCodeInfoUnique] as? Data }
+    var bundleIds: Set<String> { CodeIdentity.bundleIds(in: info) }
+    /// Reads all of the code, so only asked for when the hash doesn't settle it.
+    var developer: String? { CodeIdentity.developer(of: code) }
+    /// Where it runs from. Chrome runs from a copy, to outlast its own updates.
+    var bundle: Bundle? {
+        var url: CFURL?
+        SecCodeCopyPath(code, [], &url)
+        return (url as URL?).flatMap(Bundle.init(url:))
     }
 }
 

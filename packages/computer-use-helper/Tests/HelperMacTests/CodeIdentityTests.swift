@@ -74,7 +74,51 @@ final class CodeIdentityTests {
 
         let opened = try describe(process)
         #expect(opened.path == approved.path && opened.fileHashes == approved.fileHashes)
-        #expect(opened.codeHash != nil && !opened.isSameCode(as: approved))
+        #expect(opened.codeHash != nil && !opened.isSameCode(as: approved) && !opened.isOtherVersion)
+    }
+
+    /// `cat` and `tee` stand in for apps Apple signed: a file with only the slice that doesn't run
+    /// is another version of the one that does.
+    @Test func anotherVersionHasTheSameIDsAndTheSameSigner() throws {
+        let cat = try start(URL(filePath: "/bin/cat"))
+        try place("/bin/cat", id: "com.apple.cat")
+        let updated = try describe(cat)
+        #expect(updated.isOtherVersion && updated.identity == "apple" && updated.codeHash != nil && !updated.runsItsFile)
+
+        let ours = folder.appending(path: "ours")
+        try compile(["arm64", "x86_64"], 2, to: ours)
+        try sign(ours, as: "com.apple.cat")
+        #expect(try !describe(try start(ours)).isOtherVersion, "ad hoc code runs")
+        #expect(try !describe(try start(URL(filePath: "/usr/bin/tee"))).isOtherVersion, "another ID runs")
+        try sign(executable, as: "com.apple.cat")
+        #expect(try !describe(cat).isOtherVersion, "an ad hoc file")
+        try place("/usr/bin/tee", id: "com.apple.cat")
+        #expect(try !describe(cat).isOtherVersion, "a file with another ID")
+    }
+
+    @Test func anotherTeamIsNotAnotherVersion() {
+        var file = CodeIdentity(path: "/nowhere")
+        file.bundleIds = ["com.example.Shop"]
+        #expect(!file.isOtherVersion(nil, file.bundleIds))
+        file.developer = "team:ABCDE12345"
+        #expect(file.isOtherVersion("team:ABCDE12345", ["com.example.Shop"]))
+        #expect(!file.isOtherVersion("team:ZZZZZ99999", ["com.example.Shop"]))
+        #expect(!file.isOtherVersion("team:ABCDE12345", ["com.example.Shop", "com.example.Other"]))
+        #expect(!file.isOtherVersion(nil, ["com.example.Shop"]))
+    }
+
+    @Test func whatRunsIsBlockedByItsOwnIDsAndKind() throws {
+        try build(["arm64"], ["CFBundleURLTypes": [["CFBundleURLSchemes": ["ssh"]]]])
+        let terminal = try run()
+        try FileManager.default.moveItem(at: app, to: folder.appending(path: "Terminal.app"))
+        try build(["arm64"])
+        #expect(MacApps.describe(app, process: terminal, webApps: []) == .blocked)
+
+        let ours = folder.appending(path: "ours")
+        try compile(["arm64"], 2, to: ours)
+        try sign(ours, as: "com.apple.Terminal")
+        #expect(MacApps.describe(app, process: try start(ours), webApps: []) == .blocked)
+        #expect(MacApps.describe(app, process: nil, webApps: []) != .blocked)
     }
 
     @Test func aRunningAppleAppIsTheOneInItsFile() throws {
@@ -86,14 +130,28 @@ final class CodeIdentityTests {
 
     // MARK: The app
 
-    private func build(_ slices: [String]) throws {
-        try FileManager.default.createDirectory(
-            at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let info = ["CFBundleIdentifier": "com.example.Shop", "CFBundleExecutable": "Shop"]
-        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
-            .write(to: app.appending(path: "Contents/Info.plist"))
+    private func build(_ slices: [String], _ more: [String: Any] = [:]) throws {
+        try describeItself(more.merging(["CFBundleIdentifier": "com.example.Shop"]) { $1 })
         try compile(slices, 1, to: executable)
         try sign(app)
+    }
+
+    /// The app with a program of Apple's, cut down to the slice that doesn't run here.
+    private func place(_ program: String, id: String) throws {
+        try describeItself(["CFBundleIdentifier": id])
+        #if arch(arm64)
+            try tool("lipo", program, "-thin", "x86_64", "-output", executable.path)
+        #else
+            try tool("lipo", program, "-thin", "arm64e", "-output", executable.path)
+        #endif
+    }
+
+    private func describeItself(_ info: [String: Any]) throws {
+        try FileManager.default.createDirectory(
+            at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let info = info.merging(["CFBundleExecutable": "Shop"]) { $1 }
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+            .write(to: app.appending(path: "Contents/Info.plist"))
     }
 
     private func compile(_ slices: [String], _ version: Int, to file: URL) throws {
@@ -104,8 +162,8 @@ final class CodeIdentityTests {
         try tool("clang", args: slices.flatMap { ["-arch", $0] } + [source.path, "-o", file.path])
     }
 
-    private func sign(_ file: URL) throws {
-        try tool("codesign", "--force", "--sign", "-", "--identifier", "com.example.Shop", file.path)
+    private func sign(_ file: URL, as id: String = "com.example.Shop") throws {
+        try tool("codesign", "--force", "--sign", "-", "--identifier", id, file.path)
     }
 
     /// Puts other code, signed ad hoc, in the place of one slice and leaves the rest as it is.
@@ -119,14 +177,23 @@ final class CodeIdentityTests {
     }
 
     private func run(_ slice: String? = nil) throws -> ProcessName {
+        guard let slice else { return try start(executable) }
+        return try start(URL(filePath: "/usr/bin/arch"), "-" + slice, executable.path)
+    }
+
+    private func start(_ program: URL, _ args: String...) throws -> ProcessName {
         let process = Process()
-        process.executableURL = slice == nil ? executable : URL(filePath: "/usr/bin/arch")
-        process.arguments = slice.map { ["-" + $0, executable.path] } ?? []
+        let input = Pipe()
         let output = Pipe()
+        process.executableURL = program
+        process.arguments = args
+        process.standardInput = input
         process.standardOutput = output
         try process.run()
         running.append(process)
-        // It says so once it runs. Moved away earlier, it wouldn't start.
+        // `cat` and `tee` repeat it, and the apps built here say something themselves. Moved away
+        // before that, an app wouldn't start.
+        try input.fileHandleForWriting.write(contentsOf: Data("x".utf8))
         try #require(output.fileHandleForReading.readData(ofLength: 1).count == 1)
         let pid = process.processIdentifier
         return ProcessName(pid: pid, startedAt: try #require(pid.startedAt))

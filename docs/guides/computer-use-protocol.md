@@ -151,7 +151,7 @@ The daemon waits 3 seconds for `status`, 10 for `observe`, 5 per action but no m
 | `denied` | The person said no. Nothing else may be sent as `denied`. |
 | `expired` | Nobody answered within 5 minutes. |
 | `notFound` | No such app on this Mac. |
-| `notRunning` | The app didn't start within 10 seconds, quit again, or doesn't run the code in its file, because it was built anew or updated since it started. An app that already runs is refused for that without a panel. |
+| `notRunning` | The app didn't start within 10 seconds, quit again, or runs other code than the one in its file and isn't just another version (see "The process" below). An app that already runs is refused for that without a panel. |
 | `blocked` | A [blocked app](#blocked-apps). |
 | `busy` | Another chat has a question or a grant. |
 | `coolingDown` | Somebody said no less than 30 seconds ago. |
@@ -175,7 +175,9 @@ Only `approved`, `denied`, `expired` and `notRunning` come after a panel or an [
 - When several match, the one that was last in front wins, then the one started last.
 - When none runs, the helper opens the app, but only after the person approved. A `bundleId` opens the app macOS would open for it.
 - `grantId` matches `^[A-Za-z0-9_-]{1,64}$`, is never used twice, and is good for this chat, this process and this connection only. Bind the grant to the running process and its signature, so a replaced app needs a new answer. Take `name` from the app itself.
-- An app's file can hold code for several processors, each signed on its own, and macOS picks the one that runs. Read the code hash of every one. The grant is given only when these hashes are still the ones from the question and the running process's hash is among them. An app without any signature has no hash to compare.
+- An app's file can hold code for several processors, each signed on its own, and macOS picks the one that runs. Read the code hash of every one. An app the helper opened gets the grant only when these hashes are still the ones from the question and the running process's hash is among them. An app without any signature has no hash to compare.
+- **An app that already ran** may also be another version than its file, as Chrome is until it restarts after an update. Then the running code's own signature has to be valid, with the same IDs as the file and the same signer: Apple, or the same team by its Developer ID or App Store certificate. The panel and an always allowed entry name that shared signer. Don't use the app's designated requirement for this, because its author writes it. Without such a signer only the hash counts, so an app built anew while it runs has to be restarted.
+- Check the running code's own IDs and Info.plist against the [blocked apps](#blocked-apps) too, not only the file's.
 
 The daemon keeps an answer that comes while no tool call waits for it: an approval as the chat's grant, any other for its next call.
 

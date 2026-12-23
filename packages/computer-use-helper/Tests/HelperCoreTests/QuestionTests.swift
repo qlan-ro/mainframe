@@ -90,7 +90,7 @@ import Testing
         rig.apps.found = .app(shop(runs: nil, slices, isOpen: false))
         let refused = [
             nil, shop(runs: Data([2]), [Data([2])]), shop(runs: Data([1]), [Data([1])]), shop(runs: Data([9]), slices),
-            shop(runs: nil, slices),
+            shop(runs: nil, slices), shop(runs: Data([9]), slices, isOtherVersion: true),
         ]
         for opened in refused {
             rig.apps.opened = opened
@@ -112,6 +112,15 @@ import Testing
         #expect(rig.panels.count == 0)
     }
 
+    @Test func anotherVersionThatAlreadyRunsIsAllowed() async throws {
+        rig.apps.found = .app(shop(runs: Data([9]), [Data([1])], isOtherVersion: true))
+        rig.apps.opened = nil
+        let id = rig.ask()
+        try await rig.untilPanel()
+        rig.panels.press(.seeOnly)
+        guard case .approved = try await rig.answer(id) else { throw Rig.Unexpected() }
+    }
+
     @Test func anAppWithoutASignatureCanStillBeAllowed() async throws {
         rig.apps.found = .app(shop(runs: nil, [], isOpen: false))
         rig.apps.opened = shop(runs: Data([1]), [])
@@ -123,11 +132,11 @@ import Testing
         _ = try await rig.grant()
     }
 
-    private func shop(runs hash: Data?, _ slices: Set<Data>, isOpen: Bool = true) -> MacApp {
+    private func shop(runs hash: Data?, _ slices: Set<Data>, isOpen: Bool = true, isOtherVersion: Bool = false) -> MacApp {
         let shop = FakeApps.shop
         return MacApp(
             name: shop.name, bundleId: shop.bundleId, path: shop.path, signer: shop.signer, codeHash: hash,
-            fileHashes: slices, process: isOpen ? shop.process : nil)
+            fileHashes: slices, isOtherVersion: isOtherVersion, process: isOpen ? shop.process : nil)
     }
 
     @Test func aYesFromMacOSIsTriedAndNotBelieved() async throws {

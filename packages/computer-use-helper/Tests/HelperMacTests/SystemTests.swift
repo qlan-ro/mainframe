@@ -107,6 +107,6 @@ struct SystemTests {
         let own = try #require(getpid().startedAt)
         #expect(own == getpid().startedAt)
         #expect(pid_t(999_999).startedAt == nil)
-        #expect(CodeIdentity.running(getpid()).hash != nil)
+        #expect(CodeIdentity.running(getpid())?.hash != nil)
     }
 }

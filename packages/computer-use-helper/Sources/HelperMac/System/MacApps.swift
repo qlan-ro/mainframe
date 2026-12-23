@@ -45,7 +45,7 @@ public final class MacApps: Apps {
 
     public func change(of app: MacApp) -> TargetChange? {
         guard let process = app.process, process.pid.startedAt == process.startedAt else { return .quit }
-        return CodeIdentity.running(process.pid).hash == app.codeHash ? nil : .replaced
+        return CodeIdentity.running(process.pid)?.hash == app.codeHash ? nil : .replaced
     }
 
     public func watch(_ app: MacApp, changed: @escaping @MainActor () -> Void) {
@@ -108,10 +108,15 @@ public final class MacApps: Apps {
         let path = url.resolvingSymlinksInPath().path
         guard let bundle = Bundle(path: path), let bundleId = bundle.bundleIdentifier else { return .notFound }
         let file = CodeIdentity(path: path)
-        let running = process.map { CodeIdentity.running($0.pid) }
+        let running = process.flatMap { CodeIdentity.running($0.pid) }
         let claimed = file.bundleIds.union(running?.bundleIds ?? []).union([bundleId]).union(surroundingIds(of: url, bundleId))
-        let kind = AppKind(bundle, webApps: webApps)
-        if claimed.contains(where: Blocked.contains) || kind.isBlocked || isPartOfMacOS(path) { return .blocked }
+        let kinds = [bundle, running?.bundle].compactMap(\.self).map { AppKind($0, webApps: webApps) }
+        if claimed.contains(where: Blocked.contains) || kinds.contains(where: \.isBlocked) || isPartOfMacOS(path) {
+            return .blocked
+        }
+        let isOtherVersion = running.map {
+            !file.hashes.contains($0.hash ?? Data()) && file.isOtherVersion($0.developer, $0.bundleIds)
+        }
         let info = bundle.localizedInfoDictionary ?? [:]
         let plist = bundle.infoDictionary ?? [:]
         let name = [info, plist].lazy
@@ -121,7 +126,7 @@ public final class MacApps: Apps {
             MacApp(
                 name: name ?? url.deletingPathExtension().lastPathComponent, bundleId: bundleId, path: path,
                 signer: file.signer, codeHash: running?.hash, fileHashes: file.hashes, identity: file.identity,
-                isBrowser: kind.isBrowser, process: process))
+                isOtherVersion: isOtherVersion ?? false, isBrowser: kinds.contains(where: \.isBrowser), process: process))
     }
 
     /// The Dock, the installer and everything else that acts for macOS itself. Finder is an app for people.

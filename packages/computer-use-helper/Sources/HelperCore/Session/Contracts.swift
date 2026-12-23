@@ -71,12 +71,15 @@ public struct MacApp: Equatable, Sendable {
     /// Who signed it, in a form that stays the same in the next version of the app. The file's own
     /// hashes when no team did, and `nil` for an app without a signature.
     public let identity: String?
+    /// The code that runs isn't in the file, but `identity` signed both for the same IDs, as after an update.
+    public let isOtherVersion: Bool
     public let isBrowser: Bool
     public let process: ProcessName?
 
     public init(
         name: String, bundleId: String, path: String, signer: String?, codeHash: Data?,
-        fileHashes: Set<Data> = [], identity: String? = nil, isBrowser: Bool = false, process: ProcessName?
+        fileHashes: Set<Data> = [], identity: String? = nil, isOtherVersion: Bool = false, isBrowser: Bool = false,
+        process: ProcessName?
     ) {
         self.name = name
         self.bundleId = bundleId
@@ -85,6 +88,7 @@ public struct MacApp: Equatable, Sendable {
         self.codeHash = codeHash
         self.fileHashes = fileHashes
         self.identity = identity
+        self.isOtherVersion = isOtherVersion
         self.isBrowser = isBrowser
         self.process = process
     }

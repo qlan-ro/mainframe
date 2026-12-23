@@ -40,7 +40,7 @@ extension Session {
 
     private func decide(_ app: MacApp, for request: AppRequest) {
         question?.app = app
-        guard app.process == nil || app.runsItsFile else { return close(with: .notRunning) }
+        guard app.process == nil || app.runsItsFile || app.isOtherVersion else { return close(with: .notRunning) }
         if alwaysAllowed.covers(app, request.mode) {
             return allow(Allowed(request.mode, isAlways: true), app, for: request)
         }
@@ -85,10 +85,11 @@ extension Session {
             guard let opened = await parts.apps.open(app) else {
                 return isOver() ? () : close(with: .notRunning)
             }
+            guard isOver() || opened.isSameCode(as: asked.app) else { return close(with: .notRunning) }
             app = opened
         }
         guard !isOver() else { return }
-        guard app.isSameCode(as: asked.app), let process = app.process, !Blocked.contains(app.bundleId) else {
+        guard let process = app.process, !Blocked.contains(app.bundleId) else {
             return close(with: .notRunning)
         }
         let running = Question(chatTitle: asked.chatTitle, app: app, mode: asked.mode)
@@ -174,7 +175,7 @@ extension MacApp {
     /// Whether the process runs code from the app's file. Nothing can tell that for an unsigned app.
     var runsItsFile: Bool { codeHash.map(fileHashes.contains) ?? fileHashes.isEmpty }
 
-    /// Whether this running app is the one that was approved.
+    /// Whether this app, which the helper opened, is the one that was approved.
     func isSameCode(as approved: MacApp) -> Bool {
         bundleId == approved.bundleId && path == approved.path && fileHashes == approved.fileHashes && runsItsFile
     }
