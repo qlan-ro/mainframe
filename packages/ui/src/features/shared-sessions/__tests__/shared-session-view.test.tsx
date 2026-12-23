@@ -10,6 +10,10 @@ import { makeFrame, makeShare } from './fixtures';
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'p-local', name: 'Garden' }] }),
 }));
+vi.mock('../../sessions/runtime/use-worker-index', async (original) => ({
+  ...(await original<object>()),
+  useOwnListReady: () => true,
+}));
 
 const share = makeShare({ title: 'Pricing copy' });
 
