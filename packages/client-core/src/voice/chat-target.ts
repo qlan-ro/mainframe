@@ -12,6 +12,7 @@ export const AGENT_ERROR = 'The agent reported an error. It is on screen.';
 const REMOVED = new Set(['removed', 'request_cancel']);
 
 export interface VoiceChatState {
+  /** A user message carries its wire id, the one a send is answered with. */
   readonly messages: readonly TranscriptMessageLike[];
   readonly running: boolean;
   readonly waiting: boolean;
@@ -28,9 +29,13 @@ export interface VoiceChatSource {
   subscribe(listener: () => void): () => void;
 }
 
+/** The transcript lists messages under their container id. */
+const withWireId = (message: TranscriptMessageLike): TranscriptMessageLike =>
+  message.role === 'user' && message.id !== undefined ? { ...message, id: userMessageWireId(message.id) } : message;
+
 export function voiceChatState(state: ChatThreadState): VoiceChatState {
   return {
-    messages: state.messages,
+    messages: state.messages.map(withWireId),
     running: state.runState.type === 'running' || state.runState.type === 'cancelling',
     waiting: Object.keys(state.interactions.permissions).length > 0,
   };
@@ -58,7 +63,7 @@ function isInjected({ content }: TranscriptMessageLike): boolean {
   return parseAgentText(text) !== null;
 }
 
-/** `keys` maps the wire id of each message voice sent to its key. What came before the first of them is not voice's. */
+/** `keys` maps the id of each message voice sent to its key. What came before the first of them is not voice's. */
 export function voiceReplies({ messages, running }: VoiceChatState, keys: ReadonlyMap<string, string>) {
   const replies: VoiceReply[] = [];
   let sentKey: string | undefined;
@@ -66,7 +71,7 @@ export function voiceReplies({ messages, running }: VoiceChatState, keys: Readon
   messages.forEach((message, index) => {
     if (message.role === 'user' && !isInjected(message)) {
       // A message typed in between is not voice's, and neither is its answer.
-      sentKey = message.id === undefined ? undefined : keys.get(userMessageWireId(message.id));
+      sentKey = message.id === undefined ? undefined : keys.get(message.id);
       steps = 0;
     }
     if (sentKey === undefined || message.role !== 'assistant') return;

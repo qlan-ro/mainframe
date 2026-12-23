@@ -12,8 +12,6 @@ import { SharedBotVoiceTarget } from '../../src/voice/shared-bot-target';
 
 const text = (value: string, extra: object = {}) => ({ type: 'text', text: value, ...extra }) as TranscriptPart;
 const user = (id: string, value: string): TranscriptMessageLike => ({ role: 'user', id, content: [text(value)] });
-/** The id the daemon answers a send with: `user_message_id` in mainframe-acp. */
-const WIRE_ID = 'message:0:top:u1';
 const agent = (id: string, ...content: TranscriptPart[]): TranscriptMessageLike => ({ role: 'assistant', id, content });
 
 const repliesOf = (events: TargetEvent[]): VoiceReply[] =>
@@ -21,7 +19,7 @@ const repliesOf = (events: TargetEvent[]): VoiceReply[] =>
 
 function chat(initial: Partial<VoiceChatState> = {}) {
   let state: VoiceChatState = { messages: [], running: false, waiting: false, ...initial };
-  let outcome: PromptOutcome | Error = { kind: 'inserted', messageId: WIRE_ID };
+  let outcome: PromptOutcome | Error = { kind: 'inserted', messageId: 'u1' };
   let events: TargetEvent[] = [];
   const listeners = new Set<() => void>();
   const target = createChatVoiceTarget({
@@ -118,7 +116,7 @@ describe('the chat target', () => {
   });
 
   it.each<[PromptOutcome | Error, object]>([
-    [{ kind: 'inserted', messageId: WIRE_ID }, { kind: 'sent' }],
+    [{ kind: 'inserted', messageId: 'u1' }, { kind: 'sent' }],
     [{ kind: 'refused', error: null }, { kind: 'returned' }],
     [{ kind: 'uncertain', error: null }, { kind: 'uncertain' }],
     [{ kind: 'withdrawn', reason: 'removed', error: null }, { kind: 'dropped' }],
@@ -147,6 +145,9 @@ describe('the chat target', () => {
       running: true,
       waiting: true,
     });
+    const messages = [user('u1', 'hi'), agent('a1', text('Done.'))];
+    // What the daemon answers a send of `u1` with: `user_message_id` in mainframe-acp.
+    expect(voiceChatState({ ...state, messages }).messages.map(({ id }) => id)).toEqual(['message:0:top:u1', 'a1']);
   });
 });
 
