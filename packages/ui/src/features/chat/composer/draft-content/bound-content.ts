@@ -15,15 +15,17 @@ export interface BoundContent {
   readonly waiting: readonly Capture[];
 }
 
-export function takeBound(threadId: string): BoundContent {
+export const NOTHING_BOUND: BoundContent = { items: [], references: {}, waiting: [] };
+
+export function takeBound(threadId: string, onScreen = true): BoundContent {
   const bound = {
     items: draftItemsOf(threadId),
     references: useSessionReferences.getState().byThread[threadId] ?? {},
-    waiting: useSandboxStore.getState().captures,
+    waiting: onScreen ? useSandboxStore.getState().captures : [],
   };
   useDraftContent.getState().clear(threadId);
   useSessionReferences.getState().clear(threadId);
-  useSandboxStore.getState().clearCaptures();
+  if (onScreen) useSandboxStore.getState().clearCaptures();
   return bound;
 }
 

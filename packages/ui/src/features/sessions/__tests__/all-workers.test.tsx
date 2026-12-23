@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { resetHostForTesting } from '@/lib/host';
+import { forgetWorkers } from '@/lib/unsent-shelf';
 import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useRecentChats } from '../../recent-chats/recent-chats';
 import { rememberMove } from '../../session-moves/status';
@@ -27,6 +28,7 @@ function stock() {
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   localStorage.clear();
+  forgetWorkers(() => true);
   endTurn();
   resetWorkerRetries();
   useWorkerSessions.setState({ workers: {} });
@@ -206,16 +208,33 @@ it('goes back across workers with ⌃⇥', async () => {
   await waitFor(() => expect(onScreen()).toBe('local/own'));
 });
 
-it('keeps what was typed in a session until the person is back from another worker', async () => {
+it('keeps what was typed in every session and in a new one until the person is back from another worker', async () => {
+  local.chats.push(chat('own2', 'Own notes', 'p-local', 50));
   await ready();
   const message = () => screen.getByTestId<HTMLInputElement>('message');
-  fireEvent.change(message(), { target: { value: 'Half a thought' } });
+  const type = (value: string) => fireEvent.change(message(), { target: { value } });
+  type('Half a thought');
+  fireEvent.click(screen.getByText('Own notes'));
+  await waitFor(() => expect(onScreen()).toBe('local/own2'));
+  type('Another half');
+  fireEvent.click(screen.getByTestId('sidebar-action-new-thread'));
+  await waitFor(() => expect(onScreen()).toBe('local/draft'));
+  type('A new idea');
+
   fireEvent.click(await rowOf('den', 'c1'));
   await waitFor(() => expect(onScreen()).toBe('den/c1'));
   expect(message().value).toBe('');
+  type('To the garden');
   fireEvent.click(await rowOf('local', 'own'));
   await waitFor(() => expect(onScreen()).toBe('local/own'));
   await waitFor(() => expect(message().value).toBe('Half a thought'));
+  fireEvent.click(screen.getByText('Own notes'));
+  await waitFor(() => expect(message().value).toBe('Another half'));
+  fireEvent.click(screen.getByTestId('sidebar-action-new-thread'));
+  await waitFor(() => expect(onScreen()).toBe('local/draft'));
+  await waitFor(() => expect(message().value).toBe('A new idea'));
+  fireEvent.click(await rowOf('den', 'c1'));
+  await waitFor(() => expect(message().value).toBe('To the garden'));
 });
 
 it.each([

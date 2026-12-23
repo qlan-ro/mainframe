@@ -27,7 +27,7 @@ import { settleBootPrewarm } from '../runtime/boot-chat-prewarm';
 import { decideBootRestore } from '../runtime/boot-restore';
 import { useSessionListLoadState } from '../runtime/list-load-state';
 import { isCreateInFlight } from '../runtime/new-thread-coordinator';
-import { isCarriedDraft } from '../new-thread/draft-carry';
+import { isReopenedDraft } from '../new-thread/draft-carry';
 import { isDraftArriving } from '../new-thread/arriving-draft';
 import { hasColumnGuest } from '../new-thread/column-guest';
 import { useOpening } from '../navigation-turn';
@@ -64,7 +64,7 @@ export function useBootAutoSelect(
     if (
       !onBootDraft ||
       newThreadSwitchPending ||
-      isCarriedDraft(mainThreadId) ||
+      isReopenedDraft(mainThreadId) ||
       cameForSomething() ||
       (mainThreadId != null && isCreateInFlight(mainThreadId))
     ) {

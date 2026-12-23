@@ -1,17 +1,13 @@
 import type { ArtifactDraft } from '@/lib/api/artifacts';
 import { ApiRequestError } from '@/lib/api/http';
-import {
-  clearReceipt,
-  receiptState,
-  type PublicationReceipt,
-  type ReceiptScope,
-} from '../published-artifacts/publication-receipt';
+import { clearReceipt, receiptState, type PublicationReceipt } from '../published-artifacts/publication-receipt';
+import type { RecordScope } from '../published-artifacts/scoped-record';
 import type { DraftSource } from './draft-source';
 
 type Link = {
   source: DraftSource;
   draft: ArtifactDraft;
-  scope: ReceiptScope;
+  scope: RecordScope;
   receipt: PublicationReceipt;
   signal: AbortSignal;
 };

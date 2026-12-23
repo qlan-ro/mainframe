@@ -5,7 +5,7 @@ vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompleteAttachment, PendingAttachment } from '@assistant-ui/react';
 import { mfToast } from '@/lib/toast';
-import { createAttachmentAdapter, toCompleteAttachment, toUploadItems } from '../attachment-adapter';
+import { createAttachmentAdapter, fileOf, toCompleteAttachment, toUploadItems } from '../attachment-adapter';
 
 function attachment(name: string, content: CompleteAttachment['content']): CompleteAttachment {
   return { id: name, type: 'file', name, status: { type: 'complete' }, content };
@@ -32,6 +32,15 @@ describe('toUploadItems', () => {
   ])('uploads %s', (_case, attachments, items) => {
     expect(toUploadItems(attachments)).toEqual(items);
   });
+});
+
+it('adds an attachment again from what was read, though its file on disk has changed', async () => {
+  const file = new File(['x'], 'b.pdf', { type: 'application/pdf' });
+  file.text = () => Promise.reject(new DOMException('changed on disk', 'NotReadableError'));
+  const again = fileOf({ ...PDF, contentType: 'application/pdf', file })!;
+  expect([again.name, again.type, await again.text()]).toEqual(['b.pdf', 'application/pdf', '%PDF-']);
+  // Still being read: the file itself is all there is.
+  expect(fileOf({ ...PDF, content: [], file })).toBe(file);
 });
 
 function fileOfSize(name: string, type: string, size: number): File {

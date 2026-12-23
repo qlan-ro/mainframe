@@ -29,6 +29,7 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
 import { sessionAttentionId, sessionListNeedsReload } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { takeStash } from '@/features/chat/runtime/draft-stash';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
@@ -71,6 +72,7 @@ export class SessionListRouter {
       case 'chat.ended':
         // Gone from the lists: nothing it held may outlive it.
         useHeldQueue.getState().clearChat(event.chatId);
+        takeStash(event.chatId);
         dropUnsentOf(event.chatId);
         disclosureStore.clearAutomaticChat(event.chatId);
         releaseSubagentHistory(event.chatId);
