@@ -1,28 +1,30 @@
-// The scripts of a page without network. Its policy stops requests, but peer connections,
-// documents nested in the page and link hints are outside every policy. So none may exist.
-//
-// The page can replace any built-in function later. So these capture what they call, and
-// they run before the page's own scripts.
+// Keeps a preview self-contained, together with the content policy of its host page.
+// These functions run before the page's own scripts and keep the built-in functions they call.
 
-const CLOSED_TAGS = 'link,embed,frame,iframe,frameset,fencedframe,portal,object';
+const CLOSED_TAGS = 'link,meta,embed,frame,iframe,frameset,fencedframe,portal,object';
+// The page's own scripts carry this nonce. The policy runs only those.
+const NONCE = 'preview';
+const SCRIPT_POLICY = `script-src-elem 'nonce-${NONCE}' data: blob:`;
 
-// A tag, or the attribute that opens a shadow root from markup, only comes from its literal
-// name in the text. Renaming that name works in every parsing context, for a parser that is
-// already half way through a page, and for its look-ahead.
-function closedMarkup() {
+/** Renames closed tags in markup. `marks` gives scripts their nonce, once: a script with two is refused. */
+function closedMarkup(marks) {
   const { apply } = Reflect;
   const { exec } = RegExp.prototype;
   const { slice } = String.prototype;
   const names =
-    /<(\/?)(?:[^\s/<>:]*:)?(?:(link|embed|frame)|iframe|frameset|fencedframe|portal|object)(?=[\s/>])|shadowrootmode/gi;
+    /<(\/?)([^\s/<>:]*:)?(?:(link|meta|embed|frame)|(script)(?! nonce=preview | nonce="preview")(?: nonce="")?|iframe|frameset|fencedframe|portal|object)(?=[\s/>])|shadowrootmode|<!ENTITY/gi;
+  const renamed = ({ 0: found, 1: slash, 2: prefix = '', 3: isVoid, 4: isScript }) => {
+    if (slash === undefined) return found[0] === '<' ? '<!data-closed' : 'data-closed';
+    if (isScript) return marks && !slash ? `<${prefix}script nonce=${NONCE} ` : found;
+    return `<${slash}${isVoid ? 'basefont' : 'x-closed'}`;
+  };
   return (value) => {
     const text = `${value}`;
     let closed = '';
     let from = 0;
     names.lastIndex = 0;
     for (let match; (match = apply(exec, names, [text])); from = names.lastIndex) {
-      const tag = match[1] === undefined ? 'data-closed' : `<${match[1]}${match[2] ? 'meta' : 'x-closed'}`;
-      closed += apply(slice, text, [from, match.index]) + tag;
+      closed += apply(slice, text, [from, match.index]) + renamed(match);
     }
     return closed + apply(slice, text, [from]);
   };
@@ -55,20 +57,32 @@ function closeMarkup(closed) {
   }
   wrap(Range.prototype, 'createContextualFragment', markupAt(0));
   wrap(Document.prototype, 'execCommand', markupAt(2));
+  wrap(DataTransfer.prototype, 'setData', markupAt(1));
+  // With one argument it adds a file.
+  wrap(DataTransferItemList.prototype, 'add', (native, self, args) =>
+    (args.length > 1 ? markupAt(0) : apply)(native, self, args),
+  );
 }
 
 function closeWrites(closed) {
   const { apply } = Reflect;
   const { exec } = RegExp.prototype;
   const { slice } = String.prototype;
-  const partial = /<[^\s<>]*$/;
-  // A name cut in two by separate writes waits for its other half.
+  // A name that a write leaves unfinished waits for the next one. Other text goes through.
+  const partial = /<(?:\/?[a-z][^\s<>]*|\/?)$/i;
+  const attribute = 'shadowrootmod';
+  const partialInTemplate = new RegExp(
+    `${partial.source}|${attribute.replace(/./g, '(?:$&')}${')?'.repeat(attribute.length)}$`,
+    'i',
+  );
+  let template = false;
   let held = '';
   const write = (end) => (native, self, args) => {
     let text = held;
     for (let i = 0; i < args.length; i++) text += `${args[i]}`;
     text += end;
-    const match = apply(exec, partial, [text]);
+    template ||= apply(exec, /<template/i, [text]) !== null;
+    const match = apply(exec, template ? partialInTemplate : partial, [text]);
     held = match ? match[0] : '';
     if (match) text = apply(slice, text, [0, match.index]);
     return apply(native, self, [closed(text)]);
@@ -80,9 +94,10 @@ function closeWrites(closed) {
 function closeElements() {
   const { apply } = Reflect;
   const { createElement } = Document.prototype;
-  const { matches } = Element.prototype;
+  const { matches, setAttribute } = Element.prototype;
   const made = (native, self, args) => {
     const element = apply(native, self, args);
+    if (apply(matches, element, ['script'])) apply(setAttribute, element, ['nonce', NONCE]);
     return apply(matches, element, [CLOSED_TAGS]) ? apply(createElement, self, ['x-closed']) : element;
   };
   wrap(Document.prototype, 'createElement', made);
@@ -92,75 +107,100 @@ function closeElements() {
     if (base === undefined) return apply(native, self, [args[0], args[1]]);
     const name = `${base}`;
     if (apply(matches, apply(createElement, document, [name]), [CLOSED_TAGS])) throw new TypeError(`${name} is closed`);
-    return apply(native, self, [args[0], args[1], { extends: name }]);
+    return apply(native, self, [args[0], args[1], { __proto__: null, extends: name }]);
   });
 }
 
-/** Takes closed elements out of a document or shadow root, and out of the templates in it. */
+/** Takes closed elements out of a document or shadow root. */
 function stripper() {
   const { apply } = Reflect;
   const { remove } = Element.prototype;
   const { nodeType } = Object.getOwnPropertyDescriptors(Node.prototype);
-  const { content } = Object.getOwnPropertyDescriptors(HTMLTemplateElement.prototype);
-  const page = [Document.prototype.querySelector, Document.prototype.querySelectorAll];
-  const part = [DocumentFragment.prototype.querySelector, DocumentFragment.prototype.querySelectorAll];
-  const Template = HTMLTemplateElement;
-  return function strip(root, deep) {
-    const find = apply(nodeType.get, root, []) === 9 ? page : part;
-    for (let node; (node = apply(find[0], root, [CLOSED_TAGS]));) apply(remove, node, []);
-    if (!deep) return;
-    const templates = apply(find[1], root, ['template']);
-    for (let i = 0; templates[i]; i++) {
-      if (templates[i] instanceof Template) strip(apply(content.get, templates[i], []), true);
-    }
+  const inPage = Document.prototype.querySelector;
+  const inRoot = DocumentFragment.prototype.querySelector;
+  return (root) => {
+    const find = apply(nodeType.get, root, []) === 9 ? inPage : inRoot;
+    for (let node; (node = apply(find, root, [CLOSED_TAGS]));) apply(remove, node, []);
   };
 }
 
-/** An XML entity or a new document's root can name a tag without its literal text. */
+/** Documents that scripts make are read like the page itself. */
 function closeDocuments(closed, strip) {
   const { apply } = Reflect;
-  const made = (native, self, args) => {
+  wrap(DOMImplementation.prototype, 'createDocument', (native, self, args) => {
     const document = apply(native, self, args);
-    strip(document, true);
+    strip(document);
     return document;
-  };
-  wrap(DOMImplementation.prototype, 'createDocument', made);
-  wrap(DOMParser.prototype, 'parseFromString', (native, self, args) => made(native, self, [closed(args[0]), args[1]]));
+  });
+  wrap(DOMParser.prototype, 'parseFromString', (native, self, args) => apply(native, self, [closed(args[0]), args[1]]));
 }
 
-/** The functions above keep closed elements from existing. This removes one that still appears. */
+/** Removes closed elements from the page and its shadow roots as they appear. */
 function watchTree(strip) {
   const { apply } = Reflect;
   const Observer = MutationObserver;
   const { observe } = Observer.prototype;
-  const watch = (root) => apply(observe, new Observer(() => strip(root)), [root, { childList: true, subtree: true }]);
+  const options = { __proto__: null, childList: true, subtree: true };
+  const watch = (root) => apply(observe, new Observer(() => strip(root)), [root, options]);
   watch(document);
   wrap(Element.prototype, 'attachShadow', (native, self, args) => {
-    const root = apply(native, self, args);
+    const root = apply(native, self, [{ __proto__: args[0], clonable: false }]);
     watch(root);
     return root;
   });
+}
+
+/** A preview has no address of its own, so history entries and links stay on the page. */
+function keepPage() {
+  const { apply } = Reflect;
+  for (const name of ['pushState', 'replaceState']) {
+    wrap(History.prototype, name, (native, self, [state, , url]) => {
+      const address = `${url}`;
+      return apply(native, self, [state, '', address[0] === '#' ? address : '']);
+    });
+  }
+  const stay = (event) => {
+    if (event.composedPath().some(({ protocol }) => /^http/.test(protocol))) event.preventDefault();
+  };
+  addEventListener('click', stay, true);
+  addEventListener('auxclick', stay, true);
 }
 
 function closeNetwork() {
   for (const name of Object.getOwnPropertyNames(window)) {
     if (/^(webkit)?RTC|^XSLTProcessor$/.test(name)) delete window[name];
   }
-  const closed = closedMarkup();
+  const closed = closedMarkup(true);
   const strip = stripper();
   closeMarkup(closed);
   closeWrites(closed);
   closeElements();
-  closeDocuments(closed, strip);
+  closeDocuments(closedMarkup(false), strip);
   watchTree(strip);
+  keepPage();
 }
 
 /** The page a preview without network runs. `html` is the whole document. */
 function closedPage(html) {
-  const parts = [closedMarkup, wrap, closeMarkup, closeWrites, closeElements, stripper, closeDocuments, watchTree];
-  const guard = `(() => { const CLOSED_TAGS = '${CLOSED_TAGS}'; ${parts.join('\n')} (${closeNetwork})(); })();`;
-  const head = '<!doctype html><meta http-equiv="x-dns-prefetch-control" content="off">';
-  return `${head}<script>${guard} document.currentScript.remove();<\/script>${closedMarkup()(html)}`;
+  const parts = [
+    closedMarkup,
+    wrap,
+    closeMarkup,
+    closeWrites,
+    closeElements,
+    stripper,
+    closeDocuments,
+    watchTree,
+    keepPage,
+  ];
+  const constants = `const CLOSED_TAGS = '${CLOSED_TAGS}'; const NONCE = '${NONCE}';`;
+  const guard = `(() => { ${constants} ${parts.join('\n')} (${closeNetwork})(); })();`;
+  const ownNonce = /(<script\b[^>]*?)\snonce=(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+  const meta = (name, content) => `<meta http-equiv="${name}" content="${content}">`;
+  const head = meta('x-dns-prefetch-control', 'off') + meta('Content-Security-Policy', SCRIPT_POLICY);
+  const script = `<script nonce="${NONCE}">${guard} document.currentScript.remove();<\/script>`;
+  const base = '<base href="about:srcdoc">';
+  return `<!doctype html>${head}${script}${base}${closedMarkup(true)(html.replace(ownNonce, '$1'))}`;
 }
 
 /** Turns a bundled stylesheet's link into the style it loads, because the page keeps no links. */

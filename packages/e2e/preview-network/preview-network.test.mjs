@@ -2,21 +2,32 @@ import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { chromium, webkit } from '@playwright/test';
-import { hosts } from './hosts.mjs';
-import { listen, serve } from './listeners.mjs';
-import { frames, hints, peers, requests } from './pages.mjs';
+import { building } from './building.mjs';
+import { artifact, hosts } from './hosts.mjs';
+import { moving, online, ordinary, peers, rewriting } from './pages.mjs';
+import { listen, serve } from './servers.mjs';
 
 /** Long enough for a peer connection to repeat its first request. */
 const SETTLE = 2500;
+/** What an engine doesn't have or doesn't do, so an open page can't show it either. */
+const ABSENT = { chromium: ['a script address', 'XSLTProcessor'], webkit: ['define', 'stream methods'] };
+/** A page without the preview's policy and guard. */
+const open = (html) => ({ html });
+/** An artifact's page that its person let use the network. */
+const allowed = (html) => artifact(html, {}, { network: true });
 
-async function open(browser, preview) {
+async function show(browser, preview) {
   const server = await serve(preview);
   const page = await browser.newPage();
+  await page.addInitScript(() => {
+    globalThis.nativeCreate = document.createElement.bind(document);
+  });
   await page.goto(server.url);
   await page.evaluate((report) => globalThis.embed(report), preview.report);
   return {
-    page,
     messages: () => page.evaluate(() => globalThis.messages),
+    link: () => (preview.policy ? page.frameLocator('iframe') : page).frameLocator('iframe').locator('a'),
+    source: () => page.frameLocator('iframe').locator('iframe').getAttribute('srcdoc'),
     async close() {
       await page.close();
       server.close();
@@ -24,99 +35,172 @@ async function open(browser, preview) {
   };
 }
 
-/** Runs every page at once, each with listeners of its own. */
-async function attempt(browser, host, pages, options) {
+/** The messages a page sent while it settled. */
+async function said(browser, preview) {
+  const shown = await show(browser, preview);
+  await wait(SETTLE);
+  const messages = await shown.messages();
+  await shown.close();
+  return messages;
+}
+
+/** Opens every online page at once, each with listeners of its own. */
+async function heard(browser, host) {
   const runs = await Promise.all(
-    Object.entries(pages).map(async ([name, page]) => {
+    Object.entries(online).map(async ([name, page]) => {
       const to = await listen();
-      return { name, to, preview: await open(browser, host(page(to), options)) };
+      return { name, to, preview: await show(browser, host(page(to))) };
     }),
   );
   await wait(SETTLE);
   const results = {};
   for (const { name, to, preview } of runs) {
-    const ran = (await preview.messages()).includes('ran');
-    results[name] = { ran, ...to.received };
+    results[name] = { ran: (await preview.messages()).includes('ran'), ...to.received };
     await preview.close();
     to.close();
   }
   return results;
 }
 
-const silent = (pages) =>
-  Object.fromEntries(Object.keys(pages).map((name) => [name, { ran: true, packets: 0, connections: 0 }]));
+/** The connections that a click with `button` on a link makes. */
+async function clicked(browser, host, button) {
+  const to = await listen();
+  const shown = await show(browser, host(`<a href="${to.url}">Elsewhere</a>`));
+  await shown.link().click({ button });
+  await wait(SETTLE);
+  await shown.close();
+  to.close();
+  return to.received.connections;
+}
+
+async function hasPeers(browser) {
+  const page = await browser.newPage();
+  const found = await page.evaluate(() => typeof RTCPeerConnection === 'function');
+  await page.close();
+  return found;
+}
 
 for (const engine of [chromium, webkit]) {
   describe(engine.name(), () => {
     let browser;
+    const absent = (name) => ABSENT[engine.name()].includes(name) && `not in ${engine.name()}`;
     before(async () => {
       browser = await engine.launch();
     });
     after(() => browser?.close());
 
-    test('the listeners hear a page that may use the network', async () => {
-      const heard = await attempt(browser, hosts.artifact, { ...peers, ...requests }, { network: true });
-      for (const name of Object.keys(peers)) assert.ok(heard[name].packets > 0, name);
-      assert.ok(heard['a request'].connections > 0);
+    test('the listeners hear a page that has the network', async (t) => {
+      const results = await heard(browser, open);
+      const noPeers = !(await hasPeers(browser)) && 'this browser build has no RTCPeerConnection';
+      for (const [name, { packets, connections }] of Object.entries(results)) {
+        const count = packets + connections;
+        // Only some engines connect ahead for a link.
+        const ahead = /^a link/.test(name) && count === 0 && 'this browser does not connect ahead for links';
+        const skip = absent(name) || (peers.includes(name) && noPeers) || ahead;
+        await t.test(name, { skip }, () => assert.ok(count > 0));
+      }
     });
 
-    for (const [name, pages] of Object.entries({ peers, frames, hints, requests })) {
-      test(`an artifact without network sends nothing: ${name}`, async () => {
-        assert.deepEqual(await attempt(browser, hosts.artifact, pages), silent(pages));
+    test('a click on a link in an open page connects', async (t) => {
+      for (const button of ['left', 'middle']) {
+        const count = await clicked(browser, open, button);
+        const skip = count === 0 && 'this browser does not connect for it';
+        await t.test(button, { skip }, () => assert.ok(count > 0));
+      }
+    });
+
+    test('every way to build markup makes closed elements in an open page', async (t) => {
+      const { made } = (await said(browser, open(building))).find((message) => message.made);
+      for (const [name, count] of Object.entries(made)) {
+        await t.test(name, { skip: absent(name) }, () => assert.ok(count > 0));
+      }
+    });
+
+    test('an artifact that may use the network reaches it and follows its own links', async () => {
+      const results = await heard(browser, allowed);
+      assert.ok(results['a request'].connections > 0);
+      const page = `<style>p { margin-top: 3000px }</style><a href="#end">End</a><p id="end">end</p>
+        <script>document.querySelector('a').click();
+          setTimeout(() => top.postMessage({ hash: location.hash, down: scrollY > 1000 }, '*'), 60);</script>`;
+      assert.deepEqual(await said(browser, allowed(page)), [{ hash: '#end', down: true }]);
+    });
+
+    test('an artifact keeps what its page saves', async () => {
+      const page = "<script>localStorage.setItem('n', localStorage.getItem('n') + '1');</script>";
+      const messages = await said(browser, artifact(page, {}, { saved: { n: '4' } }));
+      const saved = messages.find(({ type }) => type === 'mainframe-preview-data');
+      assert.deepEqual(saved, { type: 'mainframe-preview-data', data: { n: '41' } });
+    });
+
+    for (const [kind, host] of Object.entries(hosts)) {
+      test(`the ${kind} preview stays offline`, async () => {
+        const silent = { ran: true, packets: 0, connections: 0 };
+        const expected = Object.fromEntries(Object.keys(online).map((name) => [name, silent]));
+        assert.deepEqual(await heard(browser, host), expected);
+      });
+
+      test(`a click on a link in the ${kind} preview stays offline`, async () => {
+        for (const button of ['left', 'middle']) assert.equal(await clicked(browser, host, button), 0, button);
+      });
+
+      test(`the ${kind} preview resolves no names ahead`, async () => {
+        const shown = await show(browser, host('<p>x</p>'));
+        const source = await shown.source();
+        await shown.close();
+        assert.match(source, /^<!doctype html><meta http-equiv="x-dns-prefetch-control" content="off">/);
+      });
+
+      test(`the ${kind} preview has no closed elements, however its page builds markup`, async () => {
+        const { made } = (await said(browser, host(building))).find((message) => message.made);
+        assert.deepEqual(made, Object.fromEntries(Object.keys(made).map((name) => [name, 0])));
+      });
+
+      test(`the ${kind} preview stays open while its page moves within itself`, async () => {
+        const result = (await said(browser, host(moving))).find((message) => message.places);
+        const end = '#end in view';
+        assert.deepEqual(result, {
+          opened: true,
+          places: {
+            link: end,
+            stopped: end,
+            drawn: end,
+            area: end,
+            shadow: end,
+            href: end,
+            replace: end,
+            push: '#end step 1',
+            query: ' step 2',
+            top: '',
+            outside: '',
+          },
+        });
+      });
+
+      test(`a page in the ${kind} preview can write itself again`, async () => {
+        const messages = await said(browser, host(rewriting));
+        assert.equal(messages.filter((message) => message === 'ran').length, 2);
+      });
+
+      test(`an ordinary page works in the ${kind} preview`, async () => {
+        const messages = await said(browser, host(ordinary, { 'a.css': 'p { color: rgb(1, 2, 3) }' }));
+        const { color, ...page } = messages.find(({ lang }) => lang !== undefined);
+        const log = ['written', 'svg', 'created', 'handler', 'sent Ana'];
+        assert.deepEqual(page, {
+          log,
+          lang: 'en',
+          items: 2,
+          cells: 2,
+          less: '1 <2',
+          pixel: [9, 8, 7, 255],
+          border: '3px',
+          checked: true,
+          copy: 'copy',
+          shadow: 'shadow',
+        });
+        if (kind === 'chat')
+          assert.ok(messages.some(({ type, height }) => type === 'mainframe-preview-height' && height >= 777));
+        else assert.equal(color, 'rgb(1, 2, 3)');
       });
     }
-
-    for (const kind of ['report', 'chat']) {
-      test(`a ${kind} preview sends nothing`, async () => {
-        const pages = { ...peers, ...hints, 'a frame in the markup': frames['a frame in the markup'] };
-        assert.deepEqual(await attempt(browser, hosts[kind], pages), silent(pages));
-      });
-    }
-
-    test('an ordinary page still works without network', async () => {
-      const html = `<html lang="en"><head><link rel="stylesheet" href="a.css"></head><body><p id="styled">x</p>
-        <script>document.write('<table>'); for (const n of [1, 2]) document.write('<tr><td>' + n + '</td></tr>');
-          document.write('</table>');</script>
-        <my-tag></my-tag><script>
-          customElements.define('my-tag', class extends HTMLElement {
-            connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<b>shadow</b>'; }
-          });
-          const list = document.createElement('ul'); list.innerHTML = '<li>a<li>b'; document.body.append(list);
-          localStorage.setItem('n', localStorage.getItem('n') + '1');
-          addEventListener('load', () => top.postMessage({
-            lang: document.documentElement.lang,
-            color: getComputedStyle(document.getElementById('styled')).color,
-            cells: document.querySelectorAll('table td').length, items: list.children.length,
-            shadow: document.querySelector('my-tag').shadowRoot.textContent,
-          }, '*'));
-        </script></body></html>`;
-      const files = { 'a.css': `data:text/css;base64,${btoa('p { color: rgb(1, 2, 3) }')}` };
-      const preview = await open(browser, hosts.artifact(html, { files, saved: { n: '4' } }));
-      await wait(SETTLE);
-      const messages = await preview.messages();
-      await preview.close();
-      const page = { lang: 'en', color: 'rgb(1, 2, 3)', cells: 2, items: 2, shadow: 'shadow' };
-      assert.deepEqual(
-        messages.find((message) => message.lang !== undefined),
-        page,
-      );
-      assert.deepEqual(
-        messages.find(({ type }) => type === 'mainframe-preview-data'),
-        { type: 'mainframe-preview-data', data: { n: '41' } },
-      );
-    });
-
-    test('a chat preview still reports its height', async () => {
-      const preview = await open(browser, hosts.chat('<div style="height: 777px">x</div>'));
-      await wait(SETTLE);
-      const heights = (await preview.messages()).map(
-        ({ type, height }) => type === 'mainframe-preview-height' && height,
-      );
-      await preview.close();
-      assert.ok(
-        heights.some((height) => height >= 777),
-        String(heights),
-      );
-    });
   });
 }

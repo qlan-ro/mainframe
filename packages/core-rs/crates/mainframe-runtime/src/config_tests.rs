@@ -14,8 +14,8 @@ fn boot_paths_put_database_and_logs_under_configured_data_dir() {
     assert_eq!(
         paths,
         BootPaths {
-            data_dir: PathBuf::from("/srv/mainframe-data"),
             config_dir: PathBuf::from("/home/dev/.mainframe"),
+            data_dir: PathBuf::from("/srv/mainframe-data"),
             db_path: PathBuf::from("/srv/mainframe-data/mainframe.db"),
             legacy_db_path: PathBuf::from("/home/dev/.mainframe/mainframe.db"),
             log_dir: PathBuf::from("/srv/mainframe-data/logs"),

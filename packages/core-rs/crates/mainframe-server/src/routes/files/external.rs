@@ -1,6 +1,6 @@
 use super::*;
 use crate::bounded_read::{self, MIB, ReadError, TEXT_LIMIT};
-use crate::own_files::refused;
+use crate::own_files::{OwnFiles, refused};
 use crate::respond::ApiError;
 
 pub(super) enum Source {
@@ -35,58 +35,6 @@ pub(super) async fn read_file(
         data["content"] = String::from_utf8_lossy(&bytes).into_owned().into();
     }
     ok(data)
-}
-
-pub(super) async fn external_file_content(
-    State(ctx): State<Arc<AppCtx>>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
-    let requested = match qget(&q, "path") {
-        Some(p) if !p.is_empty() => p.to_string(),
-        Some(_) => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Too small: expected string to have >=1 characters",
-            );
-        }
-        None => {
-            return fail(
-                StatusCode::BAD_REQUEST,
-                "Invalid input: expected string, received undefined",
-            );
-        }
-    };
-    // `encoding` is absent, or exactly "base64".
-    let encoding = qget(&q, "encoding");
-    if let Some(enc) = encoding
-        && enc != "base64"
-    {
-        return fail(
-            StatusCode::BAD_REQUEST,
-            "Invalid option: expected one of \"base64\"",
-        );
-    }
-    let is_base64 = encoding == Some("base64");
-    // Blocklist the raw path first so sensitive targets are rejected even when
-    // the file does not exist.
-    if is_blocked_external(&requested) {
-        return refused().into_response();
-    }
-    let own = &ctx.core.own_files;
-    let Ok(resolved) = tokio::fs::canonicalize(&requested).await else {
-        return match own.check(&requested).await {
-            Ok(()) => fail(StatusCode::NOT_FOUND, "File not found"),
-            Err(err) => err.into_response(),
-        };
-    };
-    if let Err(err) = own.check(&resolved).await {
-        return err.into_response();
-    }
-    let resolved = resolved.to_string_lossy().into_owned();
-    if is_blocked_external(&resolved) {
-        return refused().into_response();
-    }
-    read_file(&resolved, &resolved, is_base64, Source::External).await
 }
 
 pub(crate) fn is_html(path: &Path) -> bool {
@@ -132,4 +80,42 @@ pub(crate) fn is_blocked_external(resolved: &str) -> bool {
         || resolved.ends_with("/.aws/credentials")
         || resolved.ends_with("/.netrc")
         || resolved.contains("/.gnupg/")
+}
+
+/// The path with its links resolved. A path that leads nowhere is checked as given.
+fn resolve(own: &OwnFiles, requested: &str) -> Result<String, ApiError> {
+    if is_blocked_external(requested) {
+        return Err(refused());
+    }
+    let resolved = std::fs::canonicalize(requested);
+    let path = resolved.as_deref().unwrap_or(Path::new(requested));
+    if own.holds(path) || is_blocked_external(&path.to_string_lossy()) {
+        return Err(refused());
+    }
+    match resolved {
+        Ok(path) => Ok(path.to_string_lossy().into_owned()),
+        Err(_) => Err(ApiError::NotFound("File not found".into())),
+    }
+}
+
+/// `GET /api/files/external`
+pub(super) async fn content(
+    State(ctx): State<Arc<AppCtx>>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Response, ApiError> {
+    let invalid = |message: &str| Err(ApiError::BadRequest(message.into()));
+    let requested = match qget(&q, "path") {
+        Some("") => return invalid("Too small: expected string to have >=1 characters"),
+        Some(path) => path.to_string(),
+        None => return invalid("Invalid input: expected string, received undefined"),
+    };
+    let encoding = qget(&q, "encoding");
+    if encoding.is_some_and(|encoding| encoding != "base64") {
+        return invalid("Invalid option: expected one of \"base64\"");
+    }
+    let is_base64 = encoding.is_some();
+    let resolved = tokio::task::spawn_blocking(move || resolve(&ctx.core.own_files, &requested))
+        .await
+        .map_err(|err| ApiError::internal("resolve external file", err))??;
+    Ok(read_file(&resolved, &resolved, is_base64, Source::External).await)
 }

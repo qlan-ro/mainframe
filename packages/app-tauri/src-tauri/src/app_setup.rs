@@ -89,7 +89,10 @@ fn create_window(app: &tauri::App, port: u16) {
         .build()
         .expect("failed to create main window");
     #[cfg(target_os = "macos")]
-    crate::window_placement::finish(&_window, &window_config);
+    {
+        crate::link_preconnect::turn_off(&_window);
+        crate::window_placement::finish(&_window, &window_config);
+    }
     tracing::info!("main window created");
 }
 

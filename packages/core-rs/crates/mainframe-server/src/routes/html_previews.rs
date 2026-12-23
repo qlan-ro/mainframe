@@ -69,7 +69,7 @@ async fn load_preview(
 
 const POLICY: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; \
 style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; \
-frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
+frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri about:";
 
 #[derive(Deserialize)]
 struct DocumentQuery {
@@ -130,7 +130,7 @@ async fn workspace_host(
     let sources = report_tunnels::connections(&ctx, query.tunnels.as_deref());
     const HOST_POLICY: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' data:; \
         style-src 'unsafe-inline' data:; img-src data: blob:; font-src data:; connect-src {sources}; \
-        frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'";
+        frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri about:";
     (
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),

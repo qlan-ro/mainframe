@@ -142,8 +142,6 @@ export type CredentialErrorCode =
   | 'app_token_required'
   | 'device_token_required'
   | 'origin_not_allowed'
-  | 'host_not_allowed'
-  | 'json_required'
   | 'signature_missing'
   | 'signature_invalid'
   | 'signing_key_unknown'

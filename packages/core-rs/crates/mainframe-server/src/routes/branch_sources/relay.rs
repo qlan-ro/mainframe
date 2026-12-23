@@ -56,20 +56,12 @@ fn allowed(peer: SocketAddr, headers: &HeaderMap) -> bool {
         .is_none_or(|origin| crate::cors_origin::is_allowed_origin(origin.to_str().ok()))
 }
 
-fn is_json(headers: &HeaderMap) -> bool {
-    headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next())
-        .is_some_and(|kind| kind.trim().eq_ignore_ascii_case("application/json"))
-}
-
-/// A page in a browser can reach loopback, so only the app's own origins may use these routes.
+/// Only the app's own origins may use these routes.
 async fn guard(ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
     if !allowed(peer, req.headers()) {
         return crate::respond::fail(StatusCode::FORBIDDEN, "This origin is not allowed.");
     }
-    if req.method() == Method::POST && !is_json(req.headers()) {
+    if req.method() == Method::POST && !crate::middleware::json_body::is_json(req.headers()) {
         return crate::respond::fail(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Send JSON.");
     }
     next.run(req).await

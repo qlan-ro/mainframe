@@ -8,6 +8,8 @@ mod daemon_launch;
 mod env_boot;
 mod graphite;
 mod ipc;
+#[cfg(target_os = "macos")]
+mod link_preconnect;
 mod log_sink;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
