@@ -108,6 +108,14 @@ it('keeps planning with the trimmed feedback, once there is some', () => {
   expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny', message: 'please revise' }]]);
 });
 
+it('keeps its answers, and the feedback that takes their place, pinned over a long plan', () => {
+  showPlan();
+  const pinned = '[@container_(min-height:26rem)]:sticky';
+  expect(screen.getByTestId('chat-plan-approve').closest('[data-gate-actions]')).toHaveClass(pinned);
+  click('chat-plan-keep-planning');
+  expect(feedback()!.parentElement).toHaveClass(pinned);
+});
+
 it('rejects the plan at once, with no message', () => {
   showPlan();
 

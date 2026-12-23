@@ -11,7 +11,15 @@ import { gateEyebrow, type GateContext, type ReplyFn } from './gate-types';
 import { cn } from '@/lib/utils';
 import { UnattendedConfirmDialog } from '../composer/config-toolbar/UnattendedConfirmDialog';
 import { useUnattendedGuard } from '../composer/config-toolbar/use-unattended-confirm';
-import { GateActions, GateCardShell, GateHead, GATE_BUTTON, GATE_OUTLINE, GATE_PRIMARY } from './shared/GateShell';
+import {
+  GateActions,
+  GateCardShell,
+  GateHead,
+  GATE_BUTTON,
+  GATE_OUTLINE,
+  GATE_PINNED,
+  GATE_PRIMARY,
+} from './shared/GateShell';
 import { markdownComponents } from '../parts/markdown-text';
 import { urlTransform, remarkAppLinks } from '../parts/markdown-url-transform';
 import { buildPlanResponse } from './build-control-response';
@@ -106,7 +114,7 @@ function ActionRow({
     </Button>
   );
   return (
-    <GateActions className="flex-nowrap">
+    <GateActions className={cn('flex-nowrap', GATE_PINNED)}>
       {!touch && approve}
       <Button
         variant="outline"
@@ -147,7 +155,12 @@ function ReviseRow({
   onCancel: () => void;
 }) {
   return (
-    <div className="flex animate-in flex-col gap-2 px-4 pb-3 duration-150 fade-in-0 slide-in-from-top-1">
+    <div
+      className={cn(
+        'flex animate-in flex-col gap-2 bg-card px-4 pt-2 pb-3 duration-150 fade-in-0 slide-in-from-top-1',
+        GATE_PINNED,
+      )}
+    >
       <Textarea
         data-testid="chat-plan-feedback-input"
         rows={3}
