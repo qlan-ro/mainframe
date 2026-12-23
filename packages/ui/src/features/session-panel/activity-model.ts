@@ -21,6 +21,8 @@ export interface ActivityEntry {
   title: string;
   detail: string;
   state: ActivityState;
+  /** Why it ended, where the state alone doesn't say. */
+  outcome?: string;
   startedAt: number;
   endedAt?: number;
   nextAt?: number;

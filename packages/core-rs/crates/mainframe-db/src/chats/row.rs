@@ -100,6 +100,7 @@ chat_row! {
     ),
     has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
+    moved: bool = "EXISTS(SELECT 1 FROM session_moves m WHERE m.chat_id = chats.id)",
 }
 
 impl ChatRow {
@@ -168,6 +169,7 @@ impl ChatRow {
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
             side_chat_id: self.side_chat_id,
+            moved: self.moved,
             orchestration,
             ..Chat::default()
         }

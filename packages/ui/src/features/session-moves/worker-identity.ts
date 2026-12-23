@@ -23,7 +23,7 @@ export type PersonalWorker = { id: string; label: string };
 export const isWorkerLink = (id: string) => id.startsWith(PREFIX);
 
 /** The label this desktop last saw for a link, without asking any worker. */
-export const useKnownLabel = (linkId: string) => useLabels((labels) => labels[linkId]);
+export const useKnownLabel = (linkId: string): string | undefined => useLabels((labels) => labels[linkId]);
 
 export async function workerLink(moves: Pick<SessionMovesApi, 'identity'>, label: string): Promise<string> {
   const outdated = () => new OutdatedWorker(`Update ${label} to move sessions to it.`);
@@ -47,7 +47,7 @@ function notFound(linkId: string, silent: string[]): Error {
   if (known && silent.includes(known))
     return new Error(`${known} is offline or unreachable. Open the chat when it’s back.`);
   if (silent.length) return new Error(`${silent.join(' and ')} didn’t answer. If the chat is there, open it later.`);
-  return new Error('Pair the worker that holds this continuation with this Mac, then open it again.');
+  return new Error('Pair the worker that holds this chat with this Mac, then open it again.');
 }
 
 function firstMatch<T>(items: T[], test: (item: T) => Promise<boolean>): Promise<T | undefined> {

@@ -30,6 +30,7 @@ function useLinks(projects: readonly SidebarProject[]) {
       confirmed: (a: ProjectPlace, b: ProjectPlace) =>
         pairs.has([keyOf(a), keyOf(b)].join('\n')) || pairs.has([keyOf(b), keyOf(a)].join('\n')),
       cloudOf: (place: ProjectPlace) => copies.get(copyKey(place.workerId, place.projectId)),
+      sharedName: (cloud: string) => work?.snapshot?.projects.find(({ id }) => id === cloud)?.name,
     };
   }, [work?.account, work?.snapshot, bindings, projects]);
 }

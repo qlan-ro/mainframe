@@ -7,7 +7,6 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { createSessionMovesApi, type MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { keepMoved, movedKey } from './moved-sessions';
 import { moveRecords } from './recovery';
 
 export const sourceMoves = () => createSessionMovesApi({ apiBase, request }, 0);
@@ -19,7 +18,7 @@ export function requireWorker(id: string) {
 
 const links = new Map<string, MoveLink | null>();
 const listeners = new Set<() => void>();
-const keyOf = (chatId: string, workerId = getActiveDaemon().id) => movedKey(workerId, chatId);
+const keyOf = (chatId: string, workerId = getActiveDaemon().id) => JSON.stringify([workerId, chatId]);
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -57,5 +56,3 @@ export function useMoveStatus(chatId: string | undefined): MoveLink | null | und
 export function pendingMoves(chatId: string) {
   return moveRecords.of(getActiveDaemon().id, chatId);
 }
-
-listeners.add(() => keepMoved([...links].flatMap(([key, link]) => (link ? [key] : []))));

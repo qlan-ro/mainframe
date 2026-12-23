@@ -69,6 +69,7 @@ fn setup(layout: SegmentLayout, adapter: &str) -> (Arc<FakeDeps>, Arc<FakeStore>
 #[tokio::test]
 async fn switching_kills_the_cli_spawns_nothing_and_appends_the_divider() {
     let mut layout = SegmentLayout {
+        moved: None,
         segments: vec![segment("s0", 0, "ns_c", SegmentKind::Initial)],
         natives: vec![native("ns_c", "claude", Some("c-1"))],
         handoffs: vec![],
@@ -116,6 +117,7 @@ async fn switching_kills_the_cli_spawns_nothing_and_appends_the_divider() {
 #[tokio::test]
 async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
     let mut layout = SegmentLayout {
+        moved: None,
         segments: vec![
             segment("s0", 0, "ns_c", SegmentKind::Initial),
             segment("s1", 1, "ns_x", SegmentKind::ProviderSwitch),
@@ -209,6 +211,7 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
 #[tokio::test]
 async fn a_switch_before_the_first_message_clears_plan_mode_the_target_cannot_support() {
     let layout = SegmentLayout {
+        moved: None,
         segments: vec![segment("s0", 0, "ns_c", SegmentKind::Initial)],
         natives: vec![native("ns_c", "claude", None)],
         handoffs: vec![],

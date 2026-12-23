@@ -54,6 +54,7 @@ import { ChatThread } from '../../chat/thread/ChatThread';
 
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
+import { BotEmptyState } from './BotEmptyState';
 import { ChatEmptyState } from './ChatEmptyState';
 import { useProjects } from '../use-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
@@ -178,7 +179,7 @@ function OpenSession() {
   const { firstRun, waiting, initialization, isNewLocal } = useDraftSurface(mainThreadId);
   if (firstRun) return <FirstRunChat />;
   if (waiting) return <DraftInitializationView initialization={initialization} />;
-  const welcome = isNewLocal ? <ChatEmptyState variant="welcome" /> : undefined;
+  const empty = isNewLocal ? <ChatEmptyState variant="welcome" /> : <BotEmptyState />;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -193,7 +194,7 @@ function OpenSession() {
             <BotWorkspace conversation={conversation}>
               <OfflineWorker>
                 <ChatThread
-                  emptyState={welcome}
+                  emptyState={empty}
                   header={
                     <>
                       <FindBar />

@@ -46,10 +46,14 @@ function row(over: object = {}) {
   return <TurnFixture rootId={`draft-${roots}`} messages={messages} extras={extras} />;
 }
 
-it('opens the saved draft in the chat’s own project', () => {
+it.each([
+  ['the row under the reply, with the steps folded', 'fold', 'saved-draft-open-draft-7'],
+  ['the step that saved it', 'open', 'artifact-draft-open-capture'],
+] as const)('opens the saved draft in the chat’s own project from %s', (_from, finishedWork, testId) => {
+  useUiPrefs.setState({ finishedWork });
   render(row());
-  expect(screen.getByText('private · revision 1', { exact: false })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Open the draft' }));
+  expect(screen.queryByTestId('chat-row-capture') === null).toBe(finishedWork === 'fold');
+  fireEvent.click(screen.getByTestId(testId));
   expect(screen.getByTestId('library')).toBeInTheDocument();
   expect(library).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 'proj-a', draftId: 'draft-7' }));
 });
@@ -64,7 +68,7 @@ it('opens the draft to read on the phone, and says where to edit it', async () =
   });
   render(row());
   expect(screen.getByText(/Edit or publish it in Mainframe on your computer/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Open the draft' }));
+  fireEvent.click(screen.getByTestId('saved-draft-open-draft-7'));
   expect(await screen.findByRole('dialog', { name: 'Q4 report, renamed' })).toBeInTheDocument();
   expect(read).toHaveBeenCalledWith('proj-a', 'draft-7');
   expect(screen.getByTitle('Preview of index.html').getAttribute('srcdoc')).toContain('<h1>Q4</h1>');
@@ -76,7 +80,7 @@ it('says so when the phone can’t load the draft', async () => {
   document.documentElement.dataset.transcriptDensity = 'touch';
   read.mockRejectedValueOnce(new Error('gone'));
   render(row());
-  fireEvent.click(screen.getByRole('button', { name: 'Open the draft' }));
+  fireEvent.click(screen.getByTestId('saved-draft-open-draft-7'));
   expect(await screen.findByRole('alert')).toHaveTextContent('This draft couldn’t be loaded.');
 });
 
@@ -86,5 +90,5 @@ it.each([
   ['returned no draft', { result: 'Saved {"artifactId":"draft-7"}' }],
 ])('offers no draft to open for a call that %s', (_what, over) => {
   render(row(over));
-  expect(screen.queryByRole('button', { name: 'Open the draft' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Open / })).toBeNull();
 });

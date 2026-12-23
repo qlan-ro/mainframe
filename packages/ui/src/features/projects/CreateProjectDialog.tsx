@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Failure } from './settings/Failure';
+import { cloudConfigured } from '@/features/cloud/account';
 import { JoinProject } from '@/features/cloud/JoinProject';
 import { useDirectoryPicker } from '@/features/files/use-directory-picker';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
@@ -114,16 +115,18 @@ type ActionsProps = Pick<FormProps, 'busy' | 'close' | 'join'> & { ready: boolea
 function FormActions({ ready, busy, close, join }: ActionsProps) {
   return (
     <DialogFooter>
-      <Button
-        type="button"
-        variant="link"
-        className="px-0 sm:mr-auto"
-        data-testid="project-join-link"
-        disabled={busy}
-        onClick={join}
-      >
-        Join with a link…
-      </Button>
+      {cloudConfigured() && (
+        <Button
+          type="button"
+          variant="link"
+          className="px-0 sm:mr-auto"
+          data-testid="project-join-link"
+          disabled={busy}
+          onClick={join}
+        >
+          Join with a link…
+        </Button>
+      )}
       <Button type="button" data-testid="project-cancel" variant="outline" disabled={busy} onClick={close}>
         Cancel
       </Button>

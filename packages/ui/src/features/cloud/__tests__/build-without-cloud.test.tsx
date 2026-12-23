@@ -7,6 +7,9 @@ import { mfToast } from '@/lib/toast';
 import { AssignedSection } from '../../my-work/AssignedSection';
 import { CloudAccount } from '../../settings/panes/account/CloudAccount';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { CreateProjectDialog } from '../../projects/CreateProjectDialog';
+import { DaemonPortProvider } from '../../sessions/runtime/daemon-port-context';
+import { FirstRunState } from '../../sessions/new-thread/FirstRunState';
 import { AccessPage } from '../../worker-setup/AccessPage';
 import { newDraft } from '../../worker-setup/draft';
 import { cloudConfigured, useCloudAccount } from '../account';
@@ -15,6 +18,8 @@ import { SavedNotice } from '../SavedNotice';
 import { People } from '../SharedWork';
 
 vi.mock('../use-visit-shared-project', () => ({ useVisitSharedProject: () => vi.fn() }));
+
+vi.mock('../../sessions/new-thread/use-select-draft-project', () => ({ useSelectDraftProject: () => vi.fn() }));
 
 const nothing = () => undefined;
 const assigned = { failed: false, onToday: new Set<string>(), open: nothing, add: nothing };
@@ -32,6 +37,13 @@ const controls = [
   ['project-sign-in', <People local={{ id: 'p1', name: 'Northwind' }} />],
   ['cloud-saved-sign-in', <SavedNotice reason="expired" savedAt="2026-12-01T09:00:00Z" />],
   ['worker-setup-project', wizard],
+  [
+    'project-join-link',
+    <DaemonPortProvider port={1}>
+      <CreateProjectDialog close={nothing} />
+    </DaemonPortProvider>,
+  ],
+  ['sessions-firstrun-join', <FirstRunState />],
 ] as const;
 
 afterEach(() => {

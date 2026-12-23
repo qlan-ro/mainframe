@@ -4,7 +4,7 @@ use mainframe_git::check_out_branch;
 use mainframe_types::{
     chat::{Chat, NewChat},
     private_fork::{MovedCheckout, NewPrivateFork},
-    session_move::NextStepOutcome,
+    session_move::{MovedFrom, NAMED_FILES, NextStepOutcome},
 };
 
 async fn imported(record: &Staging) -> Result<mainframe_git::ImportedContinuation, ApiError> {
@@ -40,33 +40,40 @@ pub(in crate::routes::session_moves) async fn review(
     ))
 }
 
+/// The worktree and what it brought, while it still is what was `accepted`.
 async fn ready(
     checkout: mainframe_git::ImportedContinuation,
     contents: &Contents,
-    fingerprint: &str,
-    reviewed: Option<&str>,
-) -> Result<String, ApiError> {
-    if let Some(accepted) = reviewed {
-        let latest = snapshot(&checkout, contents).await?;
-        if latest.manifest.fingerprint != accepted {
-            return Err(conflict(
-                "The prepared files changed again. Review them before continuing.",
-            ));
-        }
-    } else {
-        check_files(
-            &checkout.worktree_path,
-            &contents.base,
-            &contents.format,
-            fingerprint,
-        )
-        .await?;
+    accepted: &str,
+) -> Result<(String, MovedFrom), ApiError> {
+    let latest = snapshot(&checkout, contents).await?;
+    if latest.manifest.fingerprint != accepted {
+        return Err(conflict(
+            "The prepared files changed. Review them before continuing.",
+        ));
     }
-    checkout
-        .worktree_path
-        .into_os_string()
-        .into_string()
-        .map_err(|_| invalid("Unsupported folder name."))
+    let path = checkout.worktree_path.into_os_string().into_string();
+    Ok((
+        path.map_err(|_| invalid("Unsupported folder name."))?,
+        brought(&latest),
+    ))
+}
+
+fn brought(latest: &mainframe_git::ContinuationReview) -> MovedFrom {
+    let (staged, unstaged) = (&latest.staged, &latest.unstaged);
+    let listed = staged.items.iter().chain(&unstaged.items);
+    let mut files: Vec<String> = listed.map(|file| file.path.clone()).collect();
+    files.sort();
+    files.dedup();
+    let unlisted = staged.total + unstaged.total - staged.items.len() - unstaged.items.len();
+    let file_count = files.len() + unlisted;
+    files.truncate(NAMED_FILES);
+    MovedFrom {
+        commits: latest.commits.total,
+        files,
+        file_count,
+        ..MovedFrom::default()
+    }
 }
 
 async fn snapshot(
@@ -94,6 +101,8 @@ pub(in crate::routes::session_moves) struct Activate {
     move_id: String,
     fingerprint: String,
     reviewed_fingerprint: Option<String>,
+    /// Who handed the chat over, by the name the project shows.
+    person: Option<String>,
 }
 
 pub(in crate::routes::session_moves) async fn activate(
@@ -105,14 +114,28 @@ pub(in crate::routes::session_moves) async fn activate(
         move_id,
         fingerprint,
         reviewed_fingerprint,
+        person,
     } = body.0?;
+    if person
+        .as_ref()
+        .is_some_and(|name| name.trim().is_empty() || name.chars().count() > MAX_NAME_CHARS)
+    {
+        return Err(invalid("Check who handed this chat over."));
+    }
     let receipt = Receipt {
         move_id,
         fingerprint,
     };
     // Its own task, so a client that goes away can't lose a claimed next step.
     let activated = tokio::spawn(async move {
-        let chat = open(&ctx, &project, &receipt, reviewed_fingerprint.as_deref()).await?;
+        let chat = open(
+            &ctx,
+            &project,
+            &receipt,
+            reviewed_fingerprint.as_deref(),
+            person,
+        )
+        .await?;
         let (move_id, chat_id) = (receipt.move_id, chat.id.clone());
         let next_step = next_step::deliver(ctx, project, move_id, chat_id).await?;
         Ok(ok(Activated { chat, next_step }))
@@ -142,12 +165,22 @@ struct Activated {
     next_step: Option<NextStepOutcome>,
 }
 
+/// Puts the copy on the source's branch name, or on a numbered one where that is taken.
+async fn check_out(record: &Staging) -> Result<Option<String>, ApiError> {
+    let Some(name) = &record.branch else {
+        return Ok(None);
+    };
+    let got = check_out_branch(&target(record), name).await;
+    Ok(Some(got.map_err(git_error)?))
+}
+
 /// The chat of this move, created on the first call and returned on every other.
 async fn open(
     ctx: &AppCtx,
     project: &str,
     receipt: &Receipt,
     reviewed: Option<&str>,
+    person: Option<String>,
 ) -> Result<Chat, ApiError> {
     let manager = &ctx.chat.chat_manager;
     let _guard = manager.lock_project_folders(project).await;
@@ -164,15 +197,9 @@ async fn open(
     require_adapter(ctx, &data.adapter_id)?;
     let checkout = imported(&record).await?;
     remember_completed(ctx, project, &receipt.move_id).await?;
-    let worktree_path = ready(checkout, data, &record.fingerprint, reviewed).await?;
-    let branch = match &record.branch {
-        Some(name) => Some(
-            check_out_branch(&target(&record), name)
-                .await
-                .map_err(git_error)?,
-        ),
-        None => None,
-    };
+    let accepted = reviewed.unwrap_or(&record.fingerprint);
+    let (worktree_path, brought) = ready(checkout, data, accepted).await?;
+    let branch = check_out(&record).await?;
     let new_chat = NewChat {
         project_id: project.to_owned(),
         adapter_id: data.adapter_id.clone(),
@@ -186,6 +213,12 @@ async fn open(
         continuation: Some(MovedCheckout {
             move_id: receipt.move_id.clone(),
             worktree_path,
+            from: MovedFrom {
+                worker: data.source.clone(),
+                person,
+                branch: branch.clone().filter(|_| branch != record.branch),
+                ..brought
+            },
             branch,
         }),
     };

@@ -59,6 +59,7 @@ async function createNorthwind() {
 }
 
 beforeEach(() => {
+  vi.stubEnv('VITE_MAINFRAME_CLOUD_URL', 'https://cloud.example.com');
   vi.mocked(getProjects).mockResolvedValue([northwind]);
 });
 afterEach(() => {

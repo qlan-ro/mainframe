@@ -34,6 +34,7 @@ fn conversation(ids: &[&str]) -> Vec<ChatMessage> {
 /// `before`, a switch to Codex (or a reset) as segment "s1", then `after`.
 fn switched(kind: SegmentKind, before: &[&str], after: &[&str]) -> Vec<ChatMessage> {
     let marker = ProviderSwitchMarker {
+        moved: None,
         segment_id: "s1".into(),
         kind,
         from_adapter_id: "claude".into(),

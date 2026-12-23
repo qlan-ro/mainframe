@@ -156,7 +156,7 @@ describe('RunOnPanel', () => {
     expect(screen.getByTestId('run-on-accept-checkout')).toBeTruthy();
   });
 
-  it('shows unavailable status when worker folder is not a git repo', async () => {
+  it('asks nothing when the folders can’t be compared and nothing stays behind', async () => {
     seedHandoff({ isGitRepo: true, branch: 'main', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 });
     getGitCheckoutStatus.mockResolvedValue({
       isGitRepo: false,
@@ -169,9 +169,11 @@ describe('RunOnPanel', () => {
 
     renderPanel();
 
-    await waitFor(() => expect(screen.getByTestId('run-on-revision-status').textContent).toBe('Revision unavailable'));
-    expect(screen.getByTestId('run-on-worker-revision').textContent).toContain('not a Git repo');
-    expect(screen.getByTestId('run-on-worker-revision').textContent).toContain('unavailable');
+    expect(await screen.findByTestId('run-on-own-copy')).toHaveTextContent(
+      'build-01 uses its own copy of the files. Nothing is copied from This Mac.',
+    );
+    expect(screen.queryByTestId('run-on-accept-checkout')).toBeNull();
+    await waitFor(() => expect(runOnBlocks(THREAD)).toBe(false));
   });
 
   it('reads the destination draft folder on the worker and requires fresh confirmation if it changes', async () => {

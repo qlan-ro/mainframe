@@ -5,7 +5,7 @@ use mainframe_display::shown_prompt;
 use mainframe_types::{
     chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode},
     content::{LeafContent, prompt_text},
-    private_fork::ForkRole,
+    private_fork::{ForkRole, IMPORTED_STEP_TOOL},
     transcript_presentation::PRESENTATION_CONTEXT_KEY,
 };
 use serde::Serialize;
@@ -178,13 +178,16 @@ fn part(
             MessageContent::Node(MessageContentNode::ToolUse {
                 id,
                 name,
+                input,
                 parent_tool_use_id: None,
                 ..
             }),
         ) => {
+            let copied = (name == IMPORTED_STEP_TOOL).then(|| input.get("tool")?.as_str());
+            let name = copied.flatten().unwrap_or(name);
             let text = match results.get(id.as_str()) {
                 Some(out) if !out.is_empty() => format!("{name}\n{out}"),
-                _ => name.clone(),
+                _ => name.to_owned(),
             };
             Some((ForkRole::Tool, text))
         }

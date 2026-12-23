@@ -27,6 +27,8 @@ export type RecoveryPort = { save: (record: MoveRecord) => void; drop: (moveId: 
 
 export interface MoveTarget {
   sourceId: string;
+  /** The source worker's own link, for the note that opens the moved chat. */
+  source?: string;
   chatId: string;
   workerId: string;
   projectId: string;
@@ -124,6 +126,7 @@ async function prepare({ plan, destination, transfer, onPhase }: RunMove, link: 
     rows: plan.rows,
     branch: plan.review.git.branch ?? undefined,
     nextStep: plan.nextStep,
+    source: plan.source,
   });
   if (receipt.moveId !== link.moveId || receipt.fingerprint !== link.fingerprint)
     throw new MoveRefused('The destination answered for a different move. Nothing moved.');

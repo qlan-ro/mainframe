@@ -15,6 +15,7 @@ use mainframe_types::http_status::StatusKind;
 /// Claude (s0 on ns_c), then Codex (s1 on ns_x, handoff delivered); Codex active.
 fn claude_then_codex() -> SegmentLayout {
     let mut layout = SegmentLayout {
+        moved: None,
         segments: vec![
             segment("s0", 0, "ns_c", SegmentKind::Initial),
             segment("s1", 1, "ns_x", SegmentKind::ProviderSwitch),
@@ -154,6 +155,7 @@ fn setup_unsent_fork() -> (Arc<FakeDeps>, Arc<FakeStore>, ChatManager) {
     fork.created_at = "2026-10-06T12:00:00Z".into();
     let deps = FakeDeps::with_chats(vec![fork]);
     let mut layout = SegmentLayout {
+        moved: None,
         segments: vec![segment("s0", 0, "ns_f", SegmentKind::Initial)],
         natives: vec![native("ns_f", "claude", None)],
         handoffs: vec![],

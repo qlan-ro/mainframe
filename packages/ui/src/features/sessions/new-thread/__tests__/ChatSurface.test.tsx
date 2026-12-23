@@ -53,7 +53,9 @@ vi.mock('@/features/session-panel/SessionPanel', () => ({
 vi.mock('@/features/side-chat/use-side-chat-tab', () => ({ useSideChatTab: fake.sideChatTab }));
 vi.mock('@/features/chat/runtime/chat-extras', () => ({
   useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
-    select(fake.chatId == null ? undefined : { state: { chatConfig: { id: fake.chatId } } }),
+    select(
+      fake.chatId == null ? undefined : { state: { chatConfig: { id: fake.chatId }, loadState: { type: 'ready' } } },
+    ),
 }));
 vi.mock('@/features/branch-view/SharedSessionPane', () => ({
   SharedSessionPane: ({ share }: { share: { id: string } }) => <div data-testid="shared">{share.id}</div>,

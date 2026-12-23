@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use mainframe_types::chat::{MessageContent, MessageContentNode};
+use mainframe_types::private_fork::IMPORTED_STEP_TOOL;
 use serde_json::Value;
 
 use super::items::{ItemKind, SpanInput};
@@ -61,6 +62,12 @@ pub(super) fn tool_item(
                 format!("{verb} {}", str_input(input, "file_path")),
             ))
         }
+        // A step that came with a moved or forked chat has only its tool's name and output.
+        IMPORTED_STEP_TOOL => {
+            let mut text = str_input(input, "tool").to_string();
+            append_output(&mut text, outcome);
+            Some((ItemKind::Command, text))
+        }
         "ExitPlanMode" => Some((ItemKind::Plan, str_input(input, "plan").to_string())),
         "TodoWrite" if ctx.latest_todos == Some(id) => Some((ItemKind::Todos, todos_text(input))),
         _ if ctx.subagent_tools.contains(name) => {
@@ -76,17 +83,19 @@ pub(super) fn tool_item(
 
 fn command_text(command: &str, outcome: Option<&ToolOutcome<'_>>) -> String {
     let mut text = format!("$ {command}");
-    let Some(outcome) = outcome else {
-        return text;
-    };
-    if outcome.is_error {
+    if outcome.is_some_and(|outcome| outcome.is_error) {
         text.push_str("\nexit: failed");
     }
-    if !outcome.content.is_empty() {
-        text.push('\n');
-        text.push_str(&output_tail(outcome.content, COMMAND_TAIL_BYTES));
-    }
+    append_output(&mut text, outcome);
     text
+}
+
+fn append_output(text: &mut String, outcome: Option<&ToolOutcome<'_>>) {
+    let Some(outcome) = outcome.filter(|outcome| !outcome.content.is_empty()) else {
+        return;
+    };
+    text.push('\n');
+    text.push_str(&output_tail(outcome.content, COMMAND_TAIL_BYTES));
 }
 
 /// The last `max` bytes (on a char boundary), prefixed with how much was cut.

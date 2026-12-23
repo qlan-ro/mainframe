@@ -55,6 +55,7 @@ const verbs: Record<ToolKind, Verb> = {
   'html-preview': ['Publishing', 'Published', 'publish'],
   'artifact-draft': ['Saving draft', 'Saved draft', 'save the draft'],
   'move-request': ['Suggesting a hand-off', 'Suggested a hand-off', 'suggest a hand-off'],
+  imported: ['Calling', 'Called', 'call'],
   mcp: ['Calling', 'Called', 'call'],
   unknown: ['Calling', 'Called', 'call'],
 };
@@ -116,10 +117,8 @@ function doneReceipt(part: ToolPart, kind: ToolKind): string | undefined {
       const steps = agentSteps(part);
       return steps ? count(steps, 'step') : undefined;
     }
-    case 'artifact-draft': {
-      const draft = savedDraft(part);
-      return draft ? `private · revision ${draft.revision}` : undefined;
-    }
+    case 'artifact-draft':
+      return savedDraft(part) ? 'private' : undefined;
     default:
       return imagesReceipt(part);
   }

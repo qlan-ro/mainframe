@@ -24,17 +24,18 @@ vi.mock('../../daemon/use-daemon-registry', () => ({
 }));
 
 const { connectDestination, linkDestination } = await import('../destinations');
-const fetch = vi.fn(async (url: string) => {
+const respond = async (url: string) => {
   const answer = answers[new URL(url).origin];
   if (typeof answer === 'number') return Response.json({ success: false, error: 'Unauthorized' }, { status: answer });
   return Response.json({ success: true, data: { id: answer } });
-});
+};
+const fetch = vi.fn(respond);
 
 describe('move link destinations', () => {
   beforeEach(() => vi.stubGlobal('fetch', fetch));
   afterEach(() => {
     vi.unstubAllGlobals();
-    fetch.mockClear();
+    fetch.mockReset().mockImplementation(respond);
   });
 
   it('stores a personal destination by its own id, not this desktop’s pairing id', async () => {
@@ -48,11 +49,7 @@ describe('move link destinations', () => {
   });
 
   it.each([
-    [
-      'a worker no live pairing answers for',
-      `worker:${'c'.repeat(32)}`,
-      /Pair the worker that holds this continuation/,
-    ],
+    ['a worker no live pairing answers for', `worker:${'c'.repeat(32)}`, /Pair the worker that holds this chat/],
     ['a legacy This Mac link', 'local', /saved before Mainframe could tell which worker holds it/],
     ['a legacy pairing id link', 'new-pairing', /saved before Mainframe could tell which worker holds it/],
   ])('refuses %s instead of guessing', async (_case, workerId, refusal) => {
