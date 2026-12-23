@@ -131,10 +131,7 @@ test.describe('§sidebar-chrome', () => {
     await advisorRail.click();
     await expect(advisorRail).toHaveAttribute('aria-pressed', 'true');
 
-    const pick = page.getByTestId('advisor-surface-pick');
-    if (await pick.isVisible({ timeout: 5_000 }).catch(() => false)) {
-      await page.getByTestId(`advisor-project-${project.projectId}`).click();
-    }
+    await page.getByTestId(`advisor-project-${project.projectId}`).click();
     await expect(page.getByTestId('advisor-surface')).toBeVisible({ timeout: 10_000 });
 
     // Back to Chats for the tests that follow.

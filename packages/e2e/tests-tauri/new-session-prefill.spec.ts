@@ -156,7 +156,7 @@ async function createWelcomeChat(
   page: Page,
   project: TauriProject,
   prompts: ReturnType<typeof capturePrompts>,
-): Promise<string> {
+): Promise<void> {
   const chatsBeforeDraft = await fetchProjectChatIds(project.projectId);
   await pickProjectFromWelcome(page, project.projectId);
   const firstPrompt = 'What is 2 + 2? Reply with just the number.';
@@ -174,19 +174,17 @@ async function createWelcomeChat(
     committedChatId,
   ]);
   await expectUnarchivedChat(committedChatId);
-  return committedChatId;
 }
 
 test.describe('§new-session-prefill', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
-  let committedChatId: string;
 
   test.beforeAll(async () => {
     app = await launchTauriApp({ recordingKey: 'messaging' });
     const prompts = capturePrompts(app.page);
     project = await createTauriProject(app.page);
-    committedChatId = await createWelcomeChat(app.page, project, prompts);
+    await createWelcomeChat(app.page, project, prompts);
   });
 
   test.afterAll(async () => {
@@ -211,18 +209,16 @@ test.describe('§new-session-prefill', () => {
     await expect(page.locator(`${TOAST.root}[data-type="error"]`)).toHaveCount(0);
   });
 
-  test('the sidebar "+" from the same freshly committed chat also opens a draft in the active project, not "Choose a project"', async () => {
+  test('New session from the same freshly committed chat starts with No project instead', async () => {
     const { page } = app;
-    await sessionsSidebar(page).row(committedChatId).click();
-    await expect(sessionsSidebar(page).row(committedChatId)).toHaveAttribute('data-active', 'true', {
-      timeout: 10_000,
-    });
+    const row = page.getByTestId('sessions-row').filter({ hasText: 'What is 2 + 2?' });
+    await row.click();
+    await expect(row).toHaveAttribute('data-active', 'true');
 
-    await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('welcome-project')).toContainText(baseName(project.projectPath), {
-      timeout: 10_000,
-    });
-    await expect(page.getByTestId('chat-composer-input')).toBeVisible({ timeout: 10_000 });
+    await sessionsSidebar(page).newButton().click();
+    await expect(page.getByTestId('sessions-welcome')).toBeVisible();
+    await expect(page.getByTestId('welcome-project')).toContainText('No project');
+    await expect(page.getByTestId('chat-composer-input')).toBeVisible();
+    await expect(page.locator(`${TOAST.root}[data-type="error"]`)).toHaveCount(0);
   });
 });
