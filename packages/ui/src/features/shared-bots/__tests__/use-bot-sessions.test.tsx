@@ -11,8 +11,6 @@ const base: Omit<SharedBot, 'id' | 'name'> = {
   workerId: 'studio',
   workerName: 'Studio Server',
   audienceRevision: 1,
-  templateId: 'tpl',
-  templateRevision: 1,
   adapterId: null,
   model: null,
   createdBy: 'owner',

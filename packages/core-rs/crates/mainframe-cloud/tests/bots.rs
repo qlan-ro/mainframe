@@ -12,36 +12,26 @@ const TEMPLATES: &str = "/v1/projects/northwind/bot-templates";
 
 pub(crate) struct Setup {
     pub worker: String,
-    pub template: String,
 }
 
-/// James registers Studio Server and publishes a Designer template at revision 1.
+/// James registers Studio Server.
 pub(crate) async fn setup(t: &Team) -> Setup {
     let worker = t.james.post(WORKERS, registration()).await.str("id");
-    let template = t
-        .james
-        .post(
-            TEMPLATES,
-            json!({"name":"Designer", "instructions":"Review contrast.",
-                "skills":["accessibility"], "adapterId":"claude", "model":"sonnet",
-                "delegation":"ask", "requestId":"designer"}),
-        )
-        .await
-        .str("id");
-    Setup { worker, template }
+    Setup { worker }
 }
 
-pub(crate) fn new_bot(s: &Setup, revision: i64, request_id: &str) -> Value {
-    json!({"workerId":s.worker, "templateId":s.template, "templateRevision":revision,
-        "name":"Shared Designer", "requestId":request_id})
+pub(crate) fn new_bot(s: &Setup, request_id: &str) -> Value {
+    json!({"workerId":s.worker, "name":"Shared Designer", "instructions":"Review contrast.",
+        "skills":["accessibility"], "adapterId":"claude", "model":"sonnet",
+        "requestId":request_id})
 }
 
 pub(crate) async fn create(owner: &Client, s: &Setup) -> Reply {
-    owner.post(BOTS, new_bot(s, 1, "shared")).await
+    owner.post(BOTS, new_bot(s, "shared")).await
 }
 
 #[tokio::test]
-async fn only_an_owner_with_a_live_worker_grant_creates_from_the_reviewed_revision() {
+async fn only_an_owner_with_a_live_worker_grant_creates_a_bot() {
     let h = Harness::new();
     let t = team(&h).await;
     let s = setup(&t).await;
@@ -49,68 +39,71 @@ async fn only_an_owner_with_a_live_worker_grant_creates_from_the_reviewed_revisi
         .await
         .data();
     t.olivia
-        .post(BOTS, new_bot(&s, 1, "olivia"))
+        .post(BOTS, new_bot(&s, "olivia"))
         .await
         .fails(StatusCode::FORBIDDEN, "owner_required");
-    let mut private = new_bot(&s, 1, "private");
-    private["transcript"] = json!("my question");
-    t.james
-        .post(BOTS, private)
-        .await
-        .fails(StatusCode::UNPROCESSABLE_ENTITY, "invalid_body");
-    let mut path = new_bot(&s, 1, "path");
-    path["name"] = json!("/Users/james/designer");
-    t.james
-        .post(BOTS, path)
-        .await
-        .fails(StatusCode::BAD_REQUEST, "invalid_request");
-    t.james
-        .post(BOTS, new_bot(&s, 2, "ahead"))
-        .await
-        .fails(StatusCode::CONFLICT, "stale_revision");
+    for (field, value, status, code) in [
+        ("transcript", json!("my question"), 422, "invalid_body"),
+        (
+            "name",
+            json!("/Users/james/designer"),
+            400,
+            "invalid_request",
+        ),
+        (
+            "instructions",
+            json!("x".repeat(50_001)),
+            400,
+            "invalid_request",
+        ),
+        ("skills", json!(["../secrets"]), 400, "invalid_request"),
+    ] {
+        let mut body = new_bot(&s, "refused");
+        body[field] = value;
+        let status = StatusCode::from_u16(status).unwrap();
+        t.james.post(BOTS, body).await.fails(status, code);
+    }
     grant(&t.james, &s.worker, &t.james_membership, 2, false)
         .await
         .data();
     create(&t.james, &s)
         .await
         .fails(StatusCode::NOT_FOUND, "worker_not_found");
+    assert!(t.olivia.list(BOTS).await.is_empty(), "nothing half-made");
     grant(&t.james, &s.worker, &t.james_membership, 3, true)
         .await
         .data();
     let bot = create(&t.james, &s).await;
-    let expected = json!({"projectId":"northwind", "workerId":s.worker,
-        "templateId":s.template, "templateRevision":1, "name":"Shared Designer",
+    let expected = json!({"projectId":"northwind", "workerId":s.worker, "name":"Shared Designer",
         "adapterId":"claude", "model":"sonnet", "createdBy":t.james_membership});
     for (key, value) in expected.as_object().unwrap() {
         assert_eq!(&bot.data()[key], value, "{key}");
     }
     assert!(bot.data().get("instructions").is_none());
-    assert_eq!(create(&t.james, &s).await.str("id"), bot.str("id"));
-    let mut renamed = new_bot(&s, 1, "shared");
-    renamed["name"] = json!("Other");
-    t.james
-        .post(BOTS, renamed)
-        .await
-        .fails(StatusCode::CONFLICT, "request_id_reused");
 }
 
 #[tokio::test]
-async fn a_changed_template_needs_a_fresh_review_but_a_retry_keeps_its_bot() {
+async fn a_retry_returns_the_bot_it_created_and_leaves_no_template() {
     let h = Harness::new();
     let t = team(&h).await;
     let s = setup(&t).await;
     let bot = create(&t.james, &s).await.str("id");
-    let replace = json!({"revision":1, "name":"Designer", "instructions":"Changed.",
-        "skills":[], "delegation":"ask"});
-    let path = format!("{TEMPLATES}/{}", s.template);
-    t.james.patch(&path, replace).await.data();
     assert_eq!(create(&t.james, &s).await.str("id"), bot);
-    t.james
-        .post(BOTS, new_bot(&s, 1, "again"))
-        .await
-        .fails(StatusCode::CONFLICT, "stale_revision");
-    let second = t.james.post(BOTS, new_bot(&s, 2, "again")).await;
-    assert_eq!(second.data()["templateRevision"], 2);
+    for (field, value) in [
+        ("name", json!("Other")),
+        ("instructions", json!("Other.")),
+        ("skills", json!([])),
+        ("adapterId", json!("codex")),
+    ] {
+        let mut other = new_bot(&s, "shared");
+        other[field] = value;
+        t.james
+            .post(BOTS, other)
+            .await
+            .fails(StatusCode::CONFLICT, "request_id_reused");
+    }
+    assert_eq!(t.james.list(BOTS).await.len(), 1);
+    assert!(t.james.list(TEMPLATES).await.is_empty());
     let ticket = t
         .james
         .post(&format!("{BOTS}/{bot}/access"), json!({}))
@@ -119,6 +112,7 @@ async fn a_changed_template_needs_a_fresh_review_but_a_retry_keeps_its_bot() {
     let check = json!({"projectId":"northwind", "workerId":s.worker, "botId":bot, "ticket":ticket});
     let reply = h.anonymous().post("/v1/bot-access/check", check).await;
     assert_eq!(reply.data()["bot"]["instructions"], "Review contrast.");
+    assert_eq!(reply.data()["bot"]["skills"], json!(["accessibility"]));
 }
 
 #[tokio::test]

@@ -49,7 +49,6 @@ export function SharedBotSettings({ bot, runsWith, audience, mine, close, open }
           <Fact label="Provider">{runsWith}</Fact>
           <Fact label="Runs on">{bot.workerName}</Fact>
           <Fact label="Created by">{personName(audience, bot.createdBy, mine)}</Fact>
-          <Fact label="Template">Version {bot.templateRevision}</Fact>
           <Fact label="Who can use it">
             {audienceText(audience, bot)}. They can all read every conversation with it, and so can people added later.
           </Fact>

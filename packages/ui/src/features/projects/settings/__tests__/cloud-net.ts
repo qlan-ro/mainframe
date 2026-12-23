@@ -17,8 +17,6 @@ const designer = {
   workerId: 'w',
   workerName: 'Build server',
   audienceRevision: 1,
-  templateId: 't',
-  templateRevision: 2,
   name: 'Designer',
   adapterId: 'claude',
   model: 'opus',

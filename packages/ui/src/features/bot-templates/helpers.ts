@@ -22,8 +22,3 @@ export function createRequestId(): string {
   }
   return `tpl-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
-
-export function formatProviderSummary(adapterId: string | null, model: string | null): string {
-  if (!adapterId) return 'Member’s default provider';
-  return model ? `${adapterId} · ${model}` : adapterId;
-}

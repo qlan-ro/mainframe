@@ -348,7 +348,7 @@ A member can add a single line of up to 500 characters at `POST /v1/projects/{id
 
 A grant belongs to one membership on one worker. Cloud issues a short-lived access ticket for an isolated workspace. The gateway checks it at admission. It then asks every 15 seconds whether the [open connection](#open-connections) may stay. Losing access disconnects the client and invalidates affected branch shares. A running turn continues. A queued prompt needs a current grant from the same epoch. Restoring a grant never revives old tickets or shares.
 
-A shared bot runs in a separate environment with a copy of the template revision the owner reviewed. Every read or send checks a bot ticket against the current membership and worker grant. The public ingress for the dedicated worker must expose only the shared bot routes. A bot ticket never grants access to the private daemon. Keep transcripts on the worker. Use the membership ID to distinguish who can control a turn from who can follow it.
+A shared bot runs in a separate environment with the instructions, skills, provider and model the owner gave it. Every read or send checks a bot ticket against the current membership and worker grant. The public ingress for the dedicated worker must expose only the shared bot routes. A bot ticket never grants access to the private daemon. Keep transcripts on the worker. Use the membership ID to distinguish who can control a turn from who can follow it.
 
 A direct mention sends the selected question to a separate consult. Show the audience before Send. Do not send private memory, attachments, earlier messages or a private draft to a shared specialist. A member can also open their own continuing conversation with that specialist.
 
@@ -466,24 +466,26 @@ The shared bot directory includes `workerName` and `audienceRevision`. Each mess
 
 A shared bot answers one message at a time in a conversation. Another message while it works returns 409 and is never queued, so nothing is left to run after a member loses access. Repeating a request that was already accepted still returns its conversation.
 
-## Editing and removing a shared bot
+## Creating, editing and removing a shared bot
 
-The routes are under `/v1/projects/{id}/shared-bots`. Only the current project owner can read the settings, edit or remove, with or without access to the bot's worker. Use `createCloudBotsApi`.
+The routes are under `/v1/projects/{id}/shared-bots`. Only the current project owner can create a bot, which needs access to its worker, and read its settings, edit or remove it, which doesn't. Use `createCloudBotsApi`.
 
 | Route | Result |
 | --- | --- |
+| POST | Takes `{workerId,name,instructions,skills,adapterId,model,requestId}` and returns the new bot. |
 | GET `/{botId}` | The bot plus its `instructions`. |
 | PUT `/{botId}` | Takes `{revision,name,instructions,model,audience,membershipIds?}`, replaces all of them and returns the same shape as GET. |
 | DELETE `/{botId}?revision=N` | Removes the bot and returns it. Removing it again returns it unchanged. |
 | GET `?removed=true` | The removed bots whose conversations the caller can still read. The plain list leaves them out. |
 
+- **Creation.** The bot is created whole or not at all, and no template is created. The same `requestId` with the same bot returns the one it created. With a different bot it returns 409 `request_id_reused`.
 - **Revision.** A bot starts at `revision` 1. An edit or removal based on an older one returns 409 `stale_revision` and saves nothing. Editing a removed bot returns 409 `bot_removed`.
 - **Audience.** `project` is everyone with access to the bot's worker. `selected` is the teammates in `membershipIds`, each of whom needs access to that worker, plus the project owner. Everyone in the audience sees `audience` and `membershipIds`, because they read each other's conversations. A change raises `audienceRevision`, so a message reviewed for the old audience returns 409. Someone who leaves the audience loses their tickets at once and needs a new one if they return. Transferring the project also raises it for a selected audience.
 - **Earlier conversations.** Whoever joins the audience can read every conversation with the bot, including those from before they joined, so the client says so before the owner saves and in the bot's message box.
 - **Next turn.** The worker reads name, instructions, model and audience from Cloud with every message, so an edit applies to the next turn of open conversations too. A running turn keeps what it started with. `model: null` means the worker's default for that provider.
 - **Removal.** The ticket check returns `bot.removed: true`. The worker still lists and shows the conversations and refuses every new message with 409. A running turn can finish, and its author can stop it or answer its requests. Keep the bot's environment while people need its conversations.
 
-The template a bot came from doesn't change with it. Provider and skills are fixed at creation. Cloud schema 20 stores these fields.
+Provider and skills are fixed at creation. Cloud schema 20 stores these fields. Schema 25 drops the template a bot came from.
 
 ## Project settings
 

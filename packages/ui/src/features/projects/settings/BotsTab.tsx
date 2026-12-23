@@ -120,7 +120,6 @@ function useChanged(projectId: string, reload: () => void) {
 
 function Bots(props: Props & { audience?: Audience; list?: BotList }) {
   const { project, directory, access, waiting, audience, list } = props;
-  const port = useDaemonPort();
   const open = useOpenRow(project.id);
   const { rows, origin, reload } = useBotRows(project.id, directory, audience);
   const [asked, ask] = useState<Asked>();
@@ -163,7 +162,6 @@ function Bots(props: Props & { audience?: Audience; list?: BotList }) {
           sharing={sharing}
           onShareClosed={() => share(undefined)}
           localId={project.id}
-          port={port}
         />
       )}
       <BotDialogs {...props} asked={asked} origin={origin} close={() => ask(undefined)} changed={changed} />

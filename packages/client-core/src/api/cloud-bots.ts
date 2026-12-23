@@ -6,8 +6,6 @@ export type SharedBot = {
   workerId: string;
   workerName: string;
   audienceRevision: number;
-  templateId: string;
-  templateRevision: number;
   name: string;
   adapterId: string | null;
   model: string | null;
@@ -34,13 +32,16 @@ export type SharedBotEdit = {
   model: string | null;
 } & ({ audience: 'project' } | { audience: 'selected'; membershipIds: string[] });
 
+/** Sending the same `requestId` again returns the bot it created. */
 export type NewSharedBot = {
   workerId: string;
-  templateId: string;
-  templateRevision: number;
   name: string;
+  /** Read by the bot and the project owner only. */
+  instructions: string;
+  skills: string[];
+  adapterId: string | null;
+  model: string | null;
   requestId: string;
-  confirmed: true;
 };
 
 export type SharedBotAccess = { ticket: string; expiresAt: string; botId: string };
@@ -50,12 +51,10 @@ function key(id: string) {
   return encodeURIComponent(id);
 }
 
-function createBody({ workerId, templateId, templateRevision, name, requestId, confirmed }: NewSharedBot) {
-  if (confirmed !== true) throw new Error('Review the template before creating a shared bot.');
+function createBody({ workerId, name, instructions, skills, adapterId, model, requestId }: NewSharedBot) {
   if (!/^[A-Za-z0-9_-]{1,128}$/.test(workerId)) throw new Error('Choose a project worker.');
-  if (!Number.isSafeInteger(templateRevision) || templateRevision < 1) throw new Error('Invalid template revision.');
   if (/[/\\]/.test(name)) throw new Error('Use a display name for the shared bot.');
-  return { workerId, templateId, templateRevision, name: name.trim(), requestId };
+  return { workerId, name: name.trim(), instructions, skills, adapterId, model, requestId };
 }
 
 function editBody(input: SharedBotEdit) {

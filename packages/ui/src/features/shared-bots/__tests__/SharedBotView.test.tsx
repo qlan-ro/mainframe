@@ -39,8 +39,6 @@ const bot: SharedBot = {
   workerId: 'studio',
   workerName: 'Studio Server',
   audienceRevision: 1,
-  templateId: 'tpl',
-  templateRevision: 2,
   name: 'Shared Designer',
   adapterId: null,
   model: null,
