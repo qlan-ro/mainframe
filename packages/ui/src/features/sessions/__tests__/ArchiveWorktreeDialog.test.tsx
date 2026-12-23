@@ -19,7 +19,12 @@ it.each([
   act(() => {
     choice = requestWorktreeArchiveChoice('chat-1');
   });
-  expect(screen.getByTestId('sessions-archive-confirm-dialog')).toHaveAccessibleName('Archive session');
+  expect(screen.getByTestId('sessions-archive-confirm-dialog')).toHaveAccessibleName('Archive this session?');
+  expect(screen.getAllByRole('button').map((action) => action.textContent)).toEqual([
+    'Cancel',
+    'Archive, keep worktree',
+    'Archive and delete worktree',
+  ]);
 
   await userEvent.click(screen.getByTestId(`sessions-archive-${button}`));
   expect(await choice).toEqual(answer);
