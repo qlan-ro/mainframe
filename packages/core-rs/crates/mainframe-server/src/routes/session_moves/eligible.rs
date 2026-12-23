@@ -4,13 +4,17 @@
 
 use crate::db::Db;
 use mainframe_db::{DatabaseManager, DbError, session_moves, shared_bots};
+use mainframe_orchestration::ports::BotKind;
 use mainframe_types::chat::{Chat, ChatStatus};
 
 const BOT: &str = "Bot conversations stay on their worker.";
 
-pub(crate) fn is_bot(db: &DatabaseManager, chat_id: &str) -> Result<bool, DbError> {
-    Ok(db.project_bots.turn_instructions(chat_id)?.is_some()
-        || shared_bots::turn_instructions(db.connection(), chat_id)?.is_some())
+pub(crate) fn bot_kind(db: &DatabaseManager, chat_id: &str) -> Result<Option<BotKind>, DbError> {
+    if shared_bots::turn_instructions(db.connection(), chat_id)?.is_some() {
+        return Ok(Some(BotKind::Shared));
+    }
+    let private = db.project_bots.turn_instructions(chat_id)?;
+    Ok(private.map(|_| BotKind::Private))
 }
 
 /// Why `chat` cannot move, or `None` when it can.
@@ -19,7 +23,10 @@ pub(crate) async fn refusal(db: &Db, chat: &Chat) -> Result<Option<&'static str>
     let (bot, moved) = db
         .call(move |db| {
             let conn = db.connection();
-            Ok((is_bot(db, &id)?, session_moves::get(conn, &id)?.is_some()))
+            Ok((
+                bot_kind(db, &id)?.is_some(),
+                session_moves::get(conn, &id)?.is_some(),
+            ))
         })
         .await?;
     Ok(if bot {
