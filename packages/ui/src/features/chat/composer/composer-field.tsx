@@ -6,7 +6,7 @@
  * the Lexical chip field. The chip field loads on first use, so with the
  * setting off nothing about the textarea path changes.
  */
-import { Suspense, useCallback, useContext, useMemo, type RefObject, type KeyboardEvent } from 'react';
+import { Suspense, useCallback, useContext, useMemo, useState, type RefObject, type KeyboardEvent } from 'react';
 import { ComposerPrimitive } from '@assistant-ui/react';
 import { useBotMentions } from './bot-mentions';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -32,10 +32,12 @@ const nativeSizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing'
 function ComposerInputField({
   textareaRef,
   onKeyDown,
+  onFocusChange,
   placeholder,
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onFocusChange: (focused: boolean) => void;
   placeholder: string;
 }) {
   const autoFocus = useContext(ComposerAutofocus);
@@ -88,6 +90,8 @@ function ComposerInputField({
       cancelOnEscape={false}
       unstable_focusOnThreadSwitched={false}
       onKeyDown={handleKeyDown}
+      onFocus={() => onFocusChange(true)}
+      onBlur={() => onFocusChange(false)}
       placeholder={placeholder}
       rows={1}
       autoFocus={autoFocus}
@@ -99,9 +103,9 @@ function ComposerInputField({
 
 export function useChipFieldBridge(): LexicalComposerBridge | null {
   const chips = useUiPrefs((s) => s.chipComposer);
-  const coordinator = useBotMentions() !== null;
-  const enabled = chips || coordinator;
-  return useMemo(() => (enabled ? createLexicalComposerBridge(coordinator) : null), [enabled, coordinator]);
+  const botMentions = useBotMentions() !== null;
+  const enabled = chips || botMentions;
+  return useMemo(() => (enabled ? createLexicalComposerBridge(botMentions) : null), [enabled, botMentions]);
 }
 
 /** Holds the field's first line while the chip field loads, so the card does not jump. */
@@ -130,17 +134,27 @@ export function ComposerField({
   onEnter: (altKey: boolean) => void;
   onShiftTab: () => void;
 }) {
+  const autoFocus = useContext(ComposerAutofocus);
+  // The project's bots load after the textarea shows: the chip field that replaces it keeps its focus, and takes none.
+  const [textareaFocused, setTextareaFocused] = useState<boolean>();
   if (!bridge) {
     return (
       <>
         <ComposerHighlight />
-        <ComposerInputField textareaRef={textareaRef} onKeyDown={onKeyDown} placeholder={placeholder} />
+        <ComposerInputField
+          textareaRef={textareaRef}
+          onKeyDown={onKeyDown}
+          onFocusChange={setTextareaFocused}
+          placeholder={placeholder}
+        />
       </>
     );
   }
   return (
     <Suspense fallback={<ChipFieldFallback placeholder={placeholder} />}>
-      <LazyComposerLexicalField bridge={bridge} placeholder={placeholder} onEnter={onEnter} onShiftTab={onShiftTab} />
+      <ComposerAutofocus.Provider value={textareaFocused ?? autoFocus}>
+        <LazyComposerLexicalField bridge={bridge} placeholder={placeholder} onEnter={onEnter} onShiftTab={onShiftTab} />
+      </ComposerAutofocus.Provider>
     </Suspense>
   );
 }

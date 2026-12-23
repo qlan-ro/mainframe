@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { Harness, settle } from './composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AssistantRuntime } from '@assistant-ui/react';
-import { $createNodeSelection, $getRoot, $setSelection } from 'lexical';
+import { $createNodeSelection, $getRoot, $getSelection, $setSelection } from 'lexical';
 import { searchFiles } from '@/lib/api/files';
 import { setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { BotMentionProvider, type BotMentionProviderProps } from '../bot-mentions';
@@ -295,4 +295,51 @@ it('cancels a pending checkout review when the question changes and keeps the ne
   await waitFor(() => expect(screen.queryByText('Sending bot consult…')).toBeNull());
   expect(fieldText(field)).toContain('tomorrow');
   expect(onNew).not.toHaveBeenCalled();
+});
+
+/** Lexical focuses its field by placing the caret, which jsdom doesn't turn into DOM focus. */
+const hasCaret = (field: HTMLElement) =>
+  editorOf(field)!
+    .getEditorState()
+    .read(() => $getSelection() !== null);
+
+it('keeps what is typed, and the field’s focus, when the project’s bots load late', async () => {
+  const tree = (off: boolean) => (
+    <BotMentionProvider
+      scope={SCOPE}
+      bots={[FINCH]}
+      off={off}
+      note="Only your question goes to the bot."
+      onConsult={vi.fn()}
+    >
+      <Harness />
+    </BotMentionProvider>
+  );
+  const { rerender } = render(tree(true));
+  const before = await findField();
+  act(() => before.focus());
+  typeInto(before, 'Hello ');
+  rerender(tree(false));
+  await waitFor(() => expect(editorOf(screen.getByTestId('chat-composer-input'))).not.toBeNull());
+  const field = await findField();
+  await waitFor(() => expect(hasCaret(field)).toBe(true));
+  expect(fieldText(field)).toBe('Hello ');
+  await selectFinch(field, 'click');
+  expect(screen.getByText('Only your question goes to the bot.')).toBeVisible();
+});
+
+it('leaves the focus where the person moved it when the project’s bots load late', async () => {
+  const tree = (off: boolean) => (
+    <BotMentionProvider scope={SCOPE} bots={[FINCH]} off={off} onConsult={vi.fn()}>
+      <Harness />
+    </BotMentionProvider>
+  );
+  const { rerender } = render(tree(true));
+  await findField();
+  act(() => screen.getByTestId('sidebar-row').focus());
+  rerender(tree(false));
+  await waitFor(() => expect(editorOf(screen.getByTestId('chat-composer-input'))).not.toBeNull());
+  await settle();
+  expect(hasCaret(screen.getByTestId('chat-composer-input'))).toBe(false);
+  expect(screen.getByTestId('sidebar-row')).toHaveFocus();
 });
