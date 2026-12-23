@@ -18,7 +18,7 @@ pub enum HandoffStatus {
 }
 
 impl HandoffStatus {
-    fn parse(raw: &str) -> Self {
+    pub(crate) fn parse(raw: &str) -> Self {
         match raw {
             "approved" => Self::Approved,
             "declined" => Self::Declined,
@@ -42,6 +42,21 @@ pub struct HandoffProposal {
     pub message_id: Option<String>,
     #[serde(skip)]
     pub home_chat_id: String,
+    /// Where its bot lives, when that is another worker.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elsewhere: Option<HandoffElsewhere>,
+}
+
+/// The bot's worker and project there, as the person's app names them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoffElsewhere {
+    pub worker_id: String,
+    pub worker_name: String,
+    pub project_id: String,
+    /// The Home there an approval named. Every try sends the question from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home_chat_id: Option<String>,
 }
 
 /// The consult request id an approved proposal runs under, so a retried
@@ -74,6 +89,7 @@ fn row_to_proposal(row: &Row<'_>) -> rusqlite::Result<HandoffProposal> {
         home_chat_id: row.get(5)?,
         chat_id: row.get(6)?,
         message_id: row.get(7)?,
+        elsewhere: None,
     })
 }
 
@@ -97,8 +113,10 @@ impl ProjectBotsRepository {
 
     pub fn pending_handoffs(&self, home: &str) -> Result<i64, DbError> {
         Ok(self.connection().query_row(
-            "SELECT COUNT(*) FROM project_handoff_proposals
-             WHERE home_chat_id = ? AND status = 'pending'",
+            "SELECT (SELECT COUNT(*) FROM project_handoff_proposals
+                     WHERE home_chat_id = ?1 AND status = 'pending')
+                  + (SELECT COUNT(*) FROM remote_handoff_proposals
+                     WHERE home_chat_id = ?1 AND status = 'pending')",
             [home],
             |row| row.get(0),
         )?)
@@ -132,20 +150,23 @@ impl ProjectBotsRepository {
             "{SELECT} WHERE b.project_id = ? AND h.home_chat_id = ?
              ORDER BY h.created_at, h.rowid"
         ))?;
-        Ok(stmt
+        let mut rows = stmt
             .query_map([project, home], row_to_proposal)?
-            .collect::<Result<_, _>>()?)
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.extend(self.remote_handoffs(home)?);
+        Ok(rows)
     }
 
     pub fn handoff(&self, project: &str, id: &str) -> Result<Option<HandoffProposal>, DbError> {
-        Ok(self
+        let here = self
             .connection()
             .query_row(
                 &format!("{SELECT} WHERE b.project_id = ? AND h.id = ?"),
                 [project, id],
                 row_to_proposal,
             )
-            .optional()?)
+            .optional()?;
+        here.map_or_else(|| self.remote_handoff(id), |found| Ok(Some(found)))
     }
 
     /// Moves a pending proposal to `status`. A decided one keeps its status,

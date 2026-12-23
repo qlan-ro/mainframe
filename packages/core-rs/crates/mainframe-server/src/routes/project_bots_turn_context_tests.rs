@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::Bots;
 
-fn submission(text: &str, context: Option<TurnContext>) -> PromptSubmission {
+pub(super) fn submission(text: &str, context: Option<TurnContext>) -> PromptSubmission {
     PromptSubmission {
         text: text.to_owned(),
         content: vec![LeafContent::Text {
@@ -31,7 +31,7 @@ fn context() -> TurnContext {
         project_memory: Some("Northwind launches in May.".into()),
         project_knowledge: Some(vec!["Use navy for launch buttons.".into()]),
         project_instructions: Some("Use American English.".into()),
-        file_reference: None,
+        ..TurnContext::default()
     }
 }
 

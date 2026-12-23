@@ -41,6 +41,7 @@ mod v76_artifact_routes;
 mod v78_person_handoffs;
 mod v80_handoffs_outlive_chats;
 mod v82_credentials;
+mod v83_remote_handoff_proposals;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -227,6 +228,7 @@ const MIGRATIONS: &[Migration] = &[
     // The Mainframe Cloud project the owner's desktop follows for this one.
     column!(81, "projects", "cloud_project_id", "TEXT"),
     Migration::new(82, v82_credentials::up),
+    Migration::new(83, v83_remote_handoff_proposals::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

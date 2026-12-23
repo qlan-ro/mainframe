@@ -33,6 +33,7 @@ pub struct HomeConsult {
     question: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     message_id: Option<String>,
+    request_id: String,
 }
 
 /// A question a chat asked a bot, whether or not its answer is still here.
@@ -92,7 +93,8 @@ impl ProjectBotsRepository {
     /// What was asked from `home`, which may have been archived since.
     pub fn consults(&self, project: &str, home: &str) -> Result<Vec<HomeConsult>, DbError> {
         let mut stmt = self.connection().prepare(
-            "SELECT r.bot_id, r.bot_name, r.chat_id, r.question, r.message_id FROM project_bot_consults r
+            "SELECT r.bot_id, r.bot_name, r.chat_id, r.question, r.message_id,
+             r.request_id FROM project_bot_consults r
              JOIN project_bots b ON b.id = r.bot_id JOIN chats c ON c.id = r.chat_id
              WHERE b.project_id = ?1 AND c.project_id = ?1 AND r.home_chat_id = ?2
              AND r.accepted_at IS NOT NULL AND c.deleted_at IS NULL AND c.status <> 'archived'
@@ -106,6 +108,7 @@ impl ProjectBotsRepository {
                     chat_id: row.get(2)?,
                     question: row.get(3)?,
                     message_id: row.get(4)?,
+                    request_id: row.get(5)?,
                 })
             })?
             .collect::<Result<_, _>>()?)

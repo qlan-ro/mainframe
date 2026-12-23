@@ -104,9 +104,9 @@ it('tells only the coordinator which private bots run on another worker', async 
     });
   listed(true);
   const context = await getTurnContext('a', chat);
-  expect(context?.projectKnowledge?.join()).toContain('Robin on This Mac');
+  expect(context?.remoteSpecialists).toMatchObject([{ name: 'Robin', workerName: 'This Mac' }]);
   listed(false);
-  expect((await getTurnContext('a', chat))?.projectKnowledge).toBeUndefined();
+  expect((await getTurnContext('a', chat))?.remoteSpecialists).toBeUndefined();
 });
 
 const proposal = { id: 'h1', botId: 'finch', name: 'Finch', question: 'Dates?', status: 'pending', chatId: null };

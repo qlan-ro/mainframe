@@ -115,6 +115,10 @@ export interface HandoffDecision extends ProjectContext {
   homeChatId: string;
   /** The message the approved consult's answer belongs under. */
   messageId?: string;
+  /** For a bot on another worker: the Home there its question is asked from. An approval needs it. */
+  remoteHomeChatId?: string;
+  /** For a bot on another worker: an approved question was looked for there and never arrived. */
+  neverStarted?: boolean;
 }
 
 export interface HomeConsult {
@@ -124,6 +128,8 @@ export interface HomeConsult {
   question: string;
   /** The message the question was asked from, when the chat named one. */
   messageId?: string;
+  /** The ID it was asked under. An older worker sends none. */
+  requestId?: string;
 }
 
 /** A question Home's coordinator proposed for a private specialist. */
@@ -137,6 +143,17 @@ export interface HandoffProposal {
   chatId: string | null;
   /** The message that consult's answer belongs under, when the approval named one. */
   messageId?: string;
+  /** Where the bot lives, when that is another worker. The app asks it there and reports the chat. */
+  elsewhere?: HandoffElsewhere;
+}
+
+/** A bot's worker and project there, by the IDs of the app that wrote to the coordinator. */
+export interface HandoffElsewhere {
+  workerId: string;
+  workerName: string;
+  projectId: string;
+  /** The Home there that the approval named. */
+  homeChatId?: string;
 }
 
 /** How My Work hands its text to a project coordinator. */

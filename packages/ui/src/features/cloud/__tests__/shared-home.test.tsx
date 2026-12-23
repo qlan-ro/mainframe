@@ -88,6 +88,18 @@ it('returns to the worker that has the project already, before the default one',
   expect(net.created).toEqual([]);
 });
 
+it('gives back the projects a person had before they left and joined again', async () => {
+  const account = signIn();
+  const before = { ...atlas, membershipId: 'mem-olivia-before' };
+  bindLocalProject(account, before, 'atlas-before');
+  bindLocalProject(account, before, 'atlas-studio', 'studio');
+  net.projects = [{ id: 'atlas-before' }];
+  expect(await openSharedHome(account, atlas, to)).toBe('atlas-before');
+  expect(boundProject(account, atlas)).toBe('atlas-before');
+  expect(boundProject(account, atlas, 'studio')).toBe('atlas-studio');
+  expect(net.created).toEqual([]);
+});
+
 it('stays and creates nothing when that worker can’t be reached, and says which one', async () => {
   const account = signIn();
   setDefaultWorker('studio');

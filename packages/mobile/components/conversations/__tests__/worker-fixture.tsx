@@ -1,7 +1,7 @@
 import { act } from '@testing-library/react';
 import { afterAll, beforeEach, vi } from 'vitest';
-import { useServersStore, type ServerStatus } from '../../store/servers';
-import { useTokenRevisions } from '../../lib/token-store';
+import { useServersStore, type ServerStatus } from '../../../store/servers';
+import { useTokenRevisions } from '../../../lib/token-store';
 
 const route = vi.hoisted(() => ({ params: {} }));
 vi.mock('expo-router', async () => ({
@@ -29,12 +29,12 @@ vi.mock('expo-secure-store', () => ({
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
 }));
-vi.mock('../../lib/daemon-client', () => ({
+vi.mock('../../../lib/daemon-client', () => ({
   daemonClient: { disconnect() {}, connect: async () => {}, connectTo: async () => {} },
 }));
-vi.mock('../../lib/provider-info', () => ({ loadProviderInfo() {}, resetProviderInfo() {} }));
-vi.mock('../chat/embed/EmbeddedChat', async () => {
-  const { ChatHeader } = await import('../chat/ChatHeader');
+vi.mock('../../../lib/provider-info', () => ({ loadProviderInfo() {}, resetProviderInfo() {} }));
+vi.mock('../../chat/embed/EmbeddedChat', async () => {
+  const { ChatHeader } = await import('../../chat/ChatHeader');
   return {
     EmbeddedChat: ({ chatId }: { chatId: string }) => (
       <>

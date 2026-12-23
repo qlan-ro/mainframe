@@ -27,6 +27,15 @@ pub trait ChatStore: Send + Sync {
         Ok(None)
     }
 
+    /// Whom on the person's other workers a coordinator in this chat can propose.
+    fn keep_remote_specialists(
+        &self,
+        _chat_id: &str,
+        _specialists: &[mainframe_types::project_bots::RemoteSpecialist],
+    ) -> Result<(), SeamError> {
+        Ok(())
+    }
+
     fn idle_markers(&self, _chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
         Ok(Vec::new())
     }
