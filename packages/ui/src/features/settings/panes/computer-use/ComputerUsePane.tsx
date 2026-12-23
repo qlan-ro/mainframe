@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ComputerState } from '@qlan-ro/mainframe-types';
 import { useComputerHost } from '@/features/computer-use/use-computer';
+import { useHelperApp } from '@/features/computer-use/use-helper-app';
 import { updateGeneralSettings } from '@/lib/api/settings';
 import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { errorMessage } from '@/lib/error-message';
@@ -48,6 +49,7 @@ export function ComputerUsePane({ port }: { port: number }) {
 function SupportedPane({ port, state }: { port: number; state: ComputerState }) {
   const enabled = useSettingsStore((s) => s.general.computerUse.enabled);
   const mac = useDaemonIsLocal() ? 'this Mac' : 'that Mac';
+  const app = useHelperApp();
   const [starting, setStarting] = useState(false);
   useEffect(() => {
     if (!starting) return;
@@ -63,7 +65,7 @@ function SupportedPane({ port, state }: { port: number; state: ComputerState }) 
             <li key={fact}>{fact}</li>
           ))}
         </ul>
-        {enabled && <HelperStatus state={state} starting={starting} mac={mac} />}
+        {enabled && <HelperStatus state={state} app={app} starting={starting} mac={mac} />}
       </section>
       {enabled && !AWAY.includes(state.state) && <AlwaysAllowedApps />}
     </div>

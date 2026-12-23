@@ -17,6 +17,7 @@ import type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } fr
 import type { AppInfoSchema, RegionSchema } from './host-contract.js';
 import type { z } from 'zod';
 import type { DaemonMeta } from './daemon-target.js';
+import type { ComputerPermission } from '../computer.js';
 export type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 export type { DaemonMeta } from './daemon-target.js';
 
@@ -164,7 +165,24 @@ export interface CredentialRequestEnded {
   outcome: 'approved' | 'declined' | 'expired' | 'failed' | 'closed';
 }
 
+/**
+ * What the desktop app knows of the Computer Use helper it starts. `unsupported`: not a Mac, not the
+ * desktop app, or the daemon isn't its own. `failed`: it kept ending, so it stays closed.
+ */
+export type ComputerHelperStatus = 'unsupported' | 'off' | 'missing' | 'starting' | 'running' | 'failed';
+
 export interface HostBridge {
+  /** The Computer Use helper on this Mac. The daemon's `ComputerHost` says how it stands with that helper. */
+  computerHelper: {
+    status(): Promise<ComputerHelperStatus>;
+    onStatus(callback: (status: ComputerHelperStatus) => void): Promise<Unsubscribe>;
+    /** Starts a `failed` helper again. */
+    tryAgain(): Promise<void>;
+    /** Shows the helper's own window, which says what macOS still has to allow. */
+    openSetup(): Promise<void>;
+    /** Opens that permission's page in System Settings. */
+    openPermission(permission: Exclude<ComputerPermission, 'unknown'>): Promise<void>;
+  };
   /**
    * Credential changes are approved in a window of the Mac app that this page cannot reach. It can only
    * ask for that window. Rejections are `{ code, message }`.

@@ -67,6 +67,15 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
     undefined,
     ['host_log', { level: 'warn', module: 'auth', message: 'token expired', data: { code: 401 } }],
   ],
+  ['computerHelper.status', () => host.computerHelper.status(), 'running', ['computer_helper_status']],
+  ['computerHelper.tryAgain', () => host.computerHelper.tryAgain(), undefined, ['computer_helper_try_again']],
+  ['computerHelper.openSetup', () => host.computerHelper.openSetup(), undefined, ['computer_helper_open_setup']],
+  [
+    'computerHelper.openPermission',
+    () => host.computerHelper.openPermission('accessibility'),
+    undefined,
+    ['computer_helper_open_permission', { permission: 'accessibility' }],
+  ],
 ])('%s runs its shell command and returns the answer', async (_name, call, answer, command) => {
   shell.invoke.mockResolvedValue(answer);
   expect(await call()).toEqual(answer);

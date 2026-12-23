@@ -79,6 +79,14 @@ export class FakeHostBridge implements HostBridge {
     onOpened: () => Promise.resolve(() => {}),
   };
 
+  computerHelper: HostBridge['computerHelper'] = {
+    status: () => Promise.resolve('unsupported'),
+    onStatus: () => Promise.resolve(() => {}),
+    tryAgain: () => notSupported('computerHelper.tryAgain'),
+    openSetup: () => notSupported('computerHelper.openSetup'),
+    openPermission: () => notSupported('computerHelper.openPermission'),
+  };
+
   app = {
     getInfo: (): Promise<AppInfo> => Promise.resolve(this.overrides.app?.getInfo ?? DEFAULT_APP_INFO),
     getHomedir: (): Promise<string> => Promise.resolve(this.overrides.app?.getHomedir ?? ''),

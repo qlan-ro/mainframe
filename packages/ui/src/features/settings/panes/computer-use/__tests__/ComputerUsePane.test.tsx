@@ -1,17 +1,20 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   GENERAL_DEFAULTS,
   type AlwaysAllowedApp,
+  type ComputerHelperStatus,
   type ComputerState,
   type DaemonEvent,
 } from '@qlan-ro/mainframe-types';
 import { updateGeneralSettings } from '@/lib/api/settings';
 import { daemonWs } from '@/lib/daemon/ws-client';
+import { resetHostForTesting, setHostForTesting } from '@/lib/host';
+import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useSettingsStore } from '@/store/settings';
 import { ComputerUsePane } from '../ComputerUsePane';
 
-const daemon = vi.hoisted(() => ({ host: {} as object, apps: [] as object[], remove: vi.fn() }));
+const daemon = vi.hoisted(() => ({ host: {} as object, apps: [] as object[], remove: vi.fn(), isLocal: true }));
 vi.mock('@/lib/api/computer', () => ({
   computerApi: {
     host: async () => daemon.host,
@@ -20,7 +23,7 @@ vi.mock('@/lib/api/computer', () => ({
   },
 }));
 vi.mock('@/lib/api/settings');
-vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => true }));
+vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => daemon.isLocal }));
 
 const app = (entryId: string, name: string, over: Partial<AlwaysAllowedApp> = {}): AlwaysAllowedApp => ({
   ...{ entryId, name, bundleId: `com.example.${name}`, mode: 'seeAndControl', allowedAt: 1 },
@@ -31,8 +34,27 @@ const host = (state: ComputerState) => ({ supported: true, state });
 const switchedOn = (enabled: boolean) =>
   useSettingsStore.setState({ general: { ...GENERAL_DEFAULTS, computerUse: { enabled } } });
 
+/** The desktop app on this Mac, with its helper. */
+function desktopApp(first: ComputerHelperStatus) {
+  const told = new Set<(status: ComputerHelperStatus) => void>();
+  const shell = {
+    status: async () => first,
+    onStatus: async (listener: (status: ComputerHelperStatus) => void) => {
+      told.add(listener);
+      return () => told.delete(listener);
+    },
+    tryAgain: vi.fn(async () => {}),
+    openSetup: vi.fn(async () => {}),
+    openPermission: vi.fn(async () => {}),
+  };
+  setHostForTesting(Object.assign(new FakeHostBridge(), { computerHelper: shell }));
+  return { ...shell, tell: (status: ComputerHelperStatus) => act(async () => told.forEach((hear) => hear(status))) };
+}
+
+afterEach(resetHostForTesting);
 beforeEach(() => {
   vi.resetAllMocks();
+  daemon.isLocal = true;
   heard.clear();
   daemon.apps = [];
   vi.spyOn(daemonWs, 'onEvent').mockImplementation((listener) => {
@@ -100,4 +122,50 @@ it('explains itself in place of the switch on a worker that cannot have it', asy
   render(<ComputerUsePane port={1} />);
   expect(await screen.findByTestId('computer-use-unsupported')).toBeInTheDocument();
   expect(screen.queryByRole('switch')).toBeNull();
+});
+
+it('opens the setup window and each missing permission’s page, and shows why one did not open', async () => {
+  switchedOn(true);
+  daemon.host = host({ state: 'permissionMissing', missing: ['screenRecording', 'accessibility', 'unknown'] });
+  const shell = desktopApp('running');
+  render(<ComputerUsePane port={1} />);
+  fireEvent.click(await screen.findByTestId('computer-use-open-screenRecording'));
+  fireEvent.click(screen.getByTestId('computer-use-open-accessibility'));
+  expect(shell.openPermission.mock.calls).toEqual([['screenRecording'], ['accessibility']]);
+  expect(screen.queryByTestId('computer-use-open-unknown')).toBeNull();
+
+  shell.openSetup.mockRejectedValueOnce('The helper isn’t running.');
+  fireEvent.click(screen.getByTestId('computer-use-setup'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('The helper isn’t running.');
+});
+
+it('offers another try once the app gave up on the helper, and follows it', async () => {
+  switchedOn(true);
+  daemon.host = host({ state: 'helperMissing' });
+  const shell = desktopApp('failed');
+  render(<ComputerUsePane port={1} />);
+  fireEvent.click(await screen.findByTestId('computer-use-try-again'));
+  expect(shell.tryAgain).toHaveBeenCalledOnce();
+
+  await shell.tell('starting');
+  expect(screen.getByTestId('computer-use-helper')).toHaveTextContent('Starting…');
+  expect(screen.queryByTestId('computer-use-try-again')).toBeNull();
+});
+
+it('says when this copy of the app has no helper', async () => {
+  switchedOn(true);
+  daemon.host = host({ state: 'helperMissing' });
+  desktopApp('missing');
+  render(<ComputerUsePane port={1} />);
+  expect(await screen.findByText(/doesn’t include it/)).toBeInTheDocument();
+});
+
+it('offers nothing to open for the helper of another Mac', async () => {
+  switchedOn(true);
+  daemon.isLocal = false;
+  daemon.host = host({ state: 'permissionMissing', missing: ['screenRecording'] });
+  desktopApp('running');
+  render(<ComputerUsePane port={1} />);
+  expect(await screen.findByTestId('computer-use-helper')).toHaveTextContent('On that Mac, open System Settings');
+  expect(screen.queryAllByRole('button').filter((b) => b.dataset.testid !== 'computer-use-enabled')).toEqual([]);
 });

@@ -2,6 +2,7 @@ mod app_links;
 mod app_setup;
 mod cloud_session;
 mod commands;
+mod computer_helper;
 mod credential_approval;
 mod daemon_binary;
 mod daemon_launch;
