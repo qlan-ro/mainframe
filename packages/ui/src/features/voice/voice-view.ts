@@ -42,6 +42,8 @@ const PROBLEMS: Record<NonNullable<VoiceSnapshot['notice']>, Problem> = {
   'send-refused': { text: 'Your words were not sent. They are in the message box.' },
   'nothing-heard': { text: 'No words came through. Say it again.' },
   'microphone-failed': { text: 'The microphone stopped. Nothing was sent.' },
+  'voice-error': { text: 'OpenAI reported a problem. If the voice went quiet, end it and start again.' },
+  'content-blocked': { text: 'OpenAI’s safety filter ended the voice session. The agent keeps working.' },
   'speech-failed': { text: 'This computer could not read the reply aloud. It is in the chat.' },
 };
 
@@ -88,6 +90,13 @@ function lookOf({ mode, phase, agentRunning }: VoiceSnapshot): Look {
   return (mode === 'exact' && EXACT[phase]) || LIVE[phase];
 }
 
+function lostLabel(notice: VoiceSnapshot['notice']): string {
+  if (notice === 'content-blocked') return 'Ended by OpenAI';
+  return notice === 'unreachable' || notice?.startsWith('voice_')
+    ? 'Voice did not start'
+    : LIVE['lost-connection'].label;
+}
+
 /** Everything the panel and the bar say about the session. */
 export function voiceView(snapshot: VoiceSnapshot, online: boolean): VoiceView {
   const { phase, notice, canRetryRecording } = snapshot;
@@ -95,7 +104,7 @@ export function voiceView(snapshot: VoiceSnapshot, online: boolean): VoiceView {
   const problem = notice ? PROBLEMS[notice] : undefined;
   const offline = phase === 'lost-connection' && !online;
   return {
-    label: phase === 'lost-connection' && notice ? 'Voice did not start' : look.label,
+    label: phase === 'lost-connection' ? lostLabel(notice) : look.label,
     tone: problem && look.tone === 'muted' ? 'fail' : look.tone,
     detail: offline ? 'You are offline. Try again once you are back online.' : (problem?.text ?? look.detail ?? null),
     fix: (offline ? undefined : problem?.fix) ?? FIXES[phase] ?? null,

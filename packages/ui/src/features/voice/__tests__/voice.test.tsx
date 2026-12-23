@@ -11,6 +11,7 @@ import type { LiveConnectionEvents } from '@qlan-ro/mainframe-client-core/voice/
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { setSessionNavigator } from '@/lib/session-nav';
+import { useUiPrefs } from '@/store/ui-prefs';
 import { connectLive } from '../platform/live-connection';
 import { startRecording } from '../platform/recorder';
 import { saveVoiceKey, voiceApi } from '../voice-client';
@@ -45,7 +46,7 @@ function fakeChat() {
     subscribeState: (listener: () => void) => (listeners.add(listener), () => listeners.delete(listener)),
     subscribeLive: () => () => {},
     holdActive: () => () => {},
-    sendKeyed: vi.fn(async (_text: string, _key: string) => inserted('m1')),
+    sendKeyed: vi.fn(async (_text: string, _key: string) => inserted('message:0:top:m1')),
     replyToPermission: vi.fn(),
     cancel: vi.fn(async () => {}),
   };
@@ -132,7 +133,7 @@ describe('first use', () => {
     await userEvent.click(screen.getByTestId('voice-setup-start'));
     expect(saveVoiceKey).toHaveBeenCalledWith('sk-something');
     await waitFor(() => expect(state()).toBe('Listening'));
-    expect(document.activeElement).toBe(screen.getByTestId('voice-panel'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('voice-panel')));
   });
 
   it('starts nothing when the person cancels, and asks again next time', async () => {
@@ -176,7 +177,9 @@ describe('a Live session', () => {
     expect(chat.controller.cancel).not.toHaveBeenCalled();
     await userEvent.click(screen.getByTestId('voice-end'));
     expect(screen.queryByTestId('voice-panel')).toBeNull();
-    expect(connection.close).toHaveBeenCalled();
+    expect(connection.setMicrophone).toHaveBeenLastCalledWith(false);
+    says({ type: 'session.closed' });
+    await waitFor(() => expect(connection.close).toHaveBeenCalled());
   });
 
   it('never answers an approval by voice', async () => {
@@ -207,11 +210,13 @@ describe('a Live session', () => {
     expect(connection.close).not.toHaveBeenCalled();
     chat.change({ interactions: asked });
     expect(screen.getByRole('status').textContent).toBe('Waiting for your approval');
+    useUiPrefs.setState({ sidebarView: 'tasks' });
     await userEvent.click(screen.getByTestId('voice-bar-open'));
     expect(opened).toHaveBeenCalledWith('chat-1');
+    expect(useUiPrefs.getState().sidebarView).toBe('chats');
     app.rerender(<App chat={chat} />);
     expect(screen.queryByTestId('voice-bar')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByTestId('voice-panel'));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('voice-panel')));
   });
 });
 

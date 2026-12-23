@@ -102,7 +102,8 @@ function usePanelPresence() {
   useEffect(() => {
     if (focus !== 'panel') return;
     useVoiceUi.setState({ focus: null });
-    panel.current?.focus();
+    // A chat that opens focuses its message box first.
+    requestAnimationFrame(() => panel.current?.focus());
   }, [focus]);
   return panel;
 }
