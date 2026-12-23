@@ -13,10 +13,12 @@ import { ResumeCursorTracker } from '@qlan-ro/mainframe-client-core/controller/a
 import { readResumeMeta } from '@qlan-ro/mainframe-client-core/controller/acp-resume-request';
 import { TranscriptConverter } from '@qlan-ro/mainframe-client-core/transcript/view-model/convert-acp-item';
 import { AcpItemAccumulator } from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
+import { parseItemMeta } from '@qlan-ro/mainframe-client-core/transcript/view-model/parse-item-meta';
 import type { VoiceChatSource, VoiceChatState } from '@qlan-ro/mainframe-client-core/voice/chat-target';
 import {
   isActiveTurnState,
   isIdleState,
+  MAINFRAME_META_NAMESPACE,
   REVISION_REPLAY_CURSOR,
   type Chat,
   type SessionUpdate,
@@ -67,8 +69,24 @@ export class ChatFollower implements VoiceChatSource {
   }
 
   getState(): VoiceChatState {
-    const messages = this.transcript.convert(this.items.itemsInOrder, () => new Date(0));
-    return { messages, running: this.running, waiting: this.waiting };
+    return { messages: this.messages(), running: this.running, waiting: this.waiting };
+  }
+
+  /** The transcript names a message by its container, and the answer to a send names it by its item. */
+  private messages(): VoiceChatState['messages'] {
+    const items = this.items.itemsInOrder;
+    const sent = new Map(
+      items.flatMap((item) => {
+        if (item.kind !== 'message' || item.role !== 'user') return [];
+        return [[parseItemMeta(item, MAINFRAME_META_NAMESPACE).containerId, item.id] as const];
+      }),
+    );
+    return this.transcript
+      .convert(items, () => new Date(0))
+      .map((message) => {
+        const id = message.role === 'user' ? sent.get(message.id) : undefined;
+        return id === undefined ? message : { ...message, id };
+      });
   }
 
   subscribe(listener: () => void): () => void {

@@ -98,8 +98,10 @@ export class FakeWorker {
     if (method === 'session/cancel') this.cancelled++;
     if (method === 'session/prompt') {
       this.prompts.push(params!);
-      const messageId = `sent-${this.prompts.length}`;
-      this.emit(user(messageId, (params!.prompt as { text: string }[])[0]!.text), state('running'));
+      // As the daemon names them: the message by its item, and its row in the transcript by the container.
+      const containerId = `sent-${this.prompts.length}`;
+      const messageId = `message:0:top:${containerId}`;
+      this.emit(user(messageId, (params!.prompt as { text: string }[])[0]!.text, { containerId }), state('running'));
       line.receive({ id, result: { messageId } });
     }
   }
