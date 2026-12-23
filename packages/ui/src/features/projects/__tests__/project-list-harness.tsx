@@ -1,4 +1,6 @@
 /** The sidebar's project list over real rows and the real Virtuoso. jsdom lays nothing out, so a mock context supplies the sizes. */
+import { useEffect } from 'react';
+import { useAui } from '@assistant-ui/react';
 import { act, render, screen } from '@testing-library/react';
 import { vi } from 'vitest';
 import { VirtuosoMockContext } from 'react-virtuoso';
@@ -18,12 +20,24 @@ interface Scene {
   linked?: LinkedTreeRow[];
   offline?: boolean;
   filtered?: boolean;
+  /** The project a new session is being written for. */
+  draft?: string;
 }
 
 const projects = ['web', 'api'].map((id) => ({ id, name: id === 'web' ? 'Web' : 'Api', path: `/${id}` }) as Project);
 const NOW = Date.now();
 const NONE: LinkedTreeRow[] = [];
 export const showBots = vi.fn();
+export const DRAFT = { selected: true, onSelect: vi.fn(), onDiscard: vi.fn() };
+
+/** Sends the first message of the thread on screen, which makes it a session. */
+export const sendFirst = () => client.threads!.item('main').initialize();
+const client: { threads?: ReturnType<typeof useAui>['threads'] } = {};
+function Sender() {
+  const { threads } = useAui();
+  useEffect(() => void (client.threads = threads), [threads]);
+  return null;
+}
 
 /** The first chat is the most recent. */
 const itemsOf = (chats: Chats) =>
@@ -34,10 +48,11 @@ function Linked({ rows }: { rows: LinkedTreeRow[] }) {
   return null;
 }
 
-const scene = ({ chats, linked = NONE, offline = false, filtered = false }: Scene) => (
+const scene = ({ chats, linked = NONE, offline = false, filtered = false, draft }: Scene) => (
   <VirtuosoMockContext.Provider value={{ viewportHeight: 900, itemHeight: 28 }}>
     <ConnectionStatusProvider value={{ state: offline ? 'disconnected' : 'connected', daemonStatus: '' }}>
       <SessionRowProviders>
+        <Sender />
         <Linked rows={linked} />
         <SidebarScrollRegion>
           <ProjectTree
@@ -47,6 +62,7 @@ const scene = ({ chats, linked = NONE, offline = false, filtered = false }: Scen
             filtered={filtered}
             colorOf={() => 'blue'}
             showBots={showBots}
+            draft={draft === undefined ? undefined : { ...DRAFT, model: { newThreadId: 'new', projectId: draft } }}
           />
         </SidebarScrollRegion>
       </SessionRowProviders>

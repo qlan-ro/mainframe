@@ -19,6 +19,7 @@ import {
 } from './destinations';
 import { dropHeld, type HeldHandoff } from './held-handoffs';
 import { senderOf } from './offers';
+import { sourceMoves } from './status';
 import { ApiRequestError } from '@qlan-ro/mainframe-client-core/api/http';
 
 export class ChangedCheckout extends Error {
@@ -122,10 +123,22 @@ export async function openHeld(held: HeldHandoff, change: Switch, reviewed?: str
   }
 }
 
+/** Tells the original's worker, still the one in use, which chat to list instead. A lost report leaves both listed. */
+async function reportArrival(source: string, original: string, { moveId, fingerprint }: MoveLink, chatId: string) {
+  if (getActiveDaemon().id !== source) return;
+  await sourceMoves()
+    .arrived(original, { moveId, fingerprint, chatId })
+    .catch((error: unknown) => console.warn('[session-moves] the original stays listed', error));
+}
+
+type Original = { id: string; projectId: string };
+
 /** The original stays read-only whatever happens here. */
-export async function openContinuation(link: MoveLink, localId: string, change: Switch, reviewed?: string) {
-  const dest = await linkDestination(link.workerId, localId);
+export async function openContinuation(link: MoveLink, original: Original, change: Switch, reviewed?: string) {
+  const source = getActiveDaemon().id;
+  const dest = await linkDestination(link.workerId, original.projectId);
   const { chat, target } = await activateOn(dest, link, reviewed);
+  await reportArrival(source, original.id, link, chat.id);
   await showOn(dest, target, chat.id, change);
   if (chat.nextStep?.status === 'failed')
     mfToast.error('The agent didn’t get its next step. Send it yourself.', { description: chat.nextStep.error });

@@ -1,5 +1,5 @@
 /** Chats that take no message any more, and who else reads the ones that do. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AppState } from 'react-native';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -9,7 +9,14 @@ import { composerDraftKey, updateDraft, useComposerDrafts } from '../../../store
 import { useServersStore } from '../../../store/servers';
 import { EmbeddedChat } from './EmbeddedChat';
 
-const api = vi.hoisted(() => ({ getMoveLink: vi.fn(), getProjectBots: vi.fn(), getChatShare: vi.fn() }));
+const api = vi.hoisted(() => ({
+  getMoveLink: vi.fn(),
+  getProjectBots: vi.fn(),
+  getChatShare: vi.fn(),
+  getChat: vi.fn(),
+}));
+const followed = vi.hoisted(() => vi.fn(async (_moved: object, _open: () => boolean) => {}));
+vi.mock('../../../lib/open-push', () => ({ followMove: followed }));
 const page = vi.hoisted(() => ({ queueRows: [] as object[], request: vi.fn(async () => true) }));
 const copied = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/api', () => api);
@@ -162,4 +169,23 @@ it('warns before a send that a missing additional folder would refuse', async ()
     'title',
     'This session can’t take a message until these folders are back on its worker: /work/docs.',
   );
+});
+
+const moved = { to: 'worker:db-studio', chatId: 'copy' };
+
+it('leads from an old notification to the chat that stands for this one', async () => {
+  api.getChat.mockResolvedValue(chat({ moved }));
+  useChatsStore.setState({ chats: [], chatsLoaded: true });
+  await act(async () => void render(<EmbeddedChat chatId="c1" readOnly={false} />));
+  expect(api.getChat).toHaveBeenCalledExactlyOnceWith('c1');
+  expect(followed).toHaveBeenCalledExactlyOnceWith(moved, expect.any(Function));
+  expect(followed.mock.calls[0]![1]()).toBe(true);
+  cleanup();
+  expect(followed.mock.calls[0]![1]()).toBe(false);
+});
+
+it('leaves a chat on screen that moves while someone reads it', async () => {
+  await open();
+  await act(async () => useChatsStore.getState().updateChat({ id: 'c1', moved }));
+  expect(followed).not.toHaveBeenCalled();
 });

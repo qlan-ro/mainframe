@@ -1,4 +1,5 @@
-import { findToolCall, type ActivitySource } from './activity-model';
+import { findToolCall } from './activity-anchor';
+import type { ActivitySource } from './activity-model';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
 import { messageElement, waitForMessage } from '@/features/chat/find/daemon-highlights';
 import { scrollToRow } from './scroll-to-row';

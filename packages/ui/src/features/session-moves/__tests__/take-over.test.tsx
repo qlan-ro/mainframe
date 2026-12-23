@@ -32,9 +32,12 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
+
+const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 async function chooseThisMac() {
   fireEvent.keyDown(screen.getByRole('combobox', { name: 'Run on' }), { key: 'Enter' });
@@ -63,6 +66,7 @@ it('shows the files first, and completes the offer in Cloud before the chat beco
   const { cloud, network, close, steps } = await copy();
   const files = await screen.findByRole('region', { name: 'Files' });
   expect(files).toHaveTextContent('src/cart/discount.ts');
+  expect(files).toHaveTextContent('Apply the discount before tax');
   files.focus();
   expect(files).toHaveFocus();
   expect(cloud.state.offers[0]!.status).toBe('accepted');
@@ -93,17 +97,23 @@ it('carries on when the answer to completing the offer is lost', async () => {
 });
 
 it('waits for the sender’s worker, and copies once it is back', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const { cloud } = await open(recipientWorker(), inbound());
   await chooseThisMac();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Accept and copy' })).toBeEnabled());
   cloud.state.online = false;
   press('Accept and copy');
-  expect(await screen.findByText(/Waiting for Olivia’s worker, which is offline/)).toBeVisible();
+  expect(await screen.findByText('Connecting to Olivia’s worker…')).toBeVisible();
+  await pass(29_000);
+  expect(screen.queryByText(/offline/)).toBeNull();
+  await pass(2000);
+  expect(screen.getByText(/Waiting for Olivia’s worker, which is offline/)).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Close' })[0]).toBeEnabled();
   expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
   cloud.state.online = true;
-  expect(await screen.findByTestId('take-over-review', {}, { timeout: 7000 })).toBeVisible();
-}, 10_000);
+  await pass(5000);
+  expect(await screen.findByTestId('take-over-review')).toBeVisible();
+});
 
 it('doesn’t call a sender offline who only has yet to send', async () => {
   const { cloud } = await open();

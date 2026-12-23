@@ -41,7 +41,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     isRunning: chat.isRunning ?? false,
     sideChatId: chat.sideChatId,
     sideChatWaiting: chat.sideChatWaiting ?? false,
-    moved: chat.moved ?? false,
+    moved: chat.moved,
     createdByChatId: chat.createdByChatId,
     delegation: chat.delegation,
     delegatedWaiting: chat.delegatedWaiting ?? false,

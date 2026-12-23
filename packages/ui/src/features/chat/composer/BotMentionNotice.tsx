@@ -116,7 +116,7 @@ export function BotMentionNotice({
           {!selected?.worker && <DraftPicker key={target.key} chip={target.key} pending={pending} />}
         </>
       )}
-      {pending && <p>{mentions?.sending ?? 'Sending bot consult…'}</p>}
+      {pending && <p>{mentions?.sending ?? 'Sending your question…'}</p>}
       {failure?.draft === draft && (
         <p className="text-fail" role="alert">
           {failure.message}

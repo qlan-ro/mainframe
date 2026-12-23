@@ -4,6 +4,7 @@ use crate::{
     background_task::BackgroundActivity,
     context::SessionMention,
     orchestration::ChatOrchestration,
+    session_move::MovedTo,
     settings::{ExecutionMode, PermissionMode},
 };
 use serde::{Deserialize, Serialize};
@@ -163,8 +164,8 @@ pub struct Chat {
     pub side_chat_waiting: Option<bool>,
     /// The chat carries on elsewhere and this original takes no more input.
     /// Derived on every read from the committed move, never a stored column.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub moved: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<MovedTo>,
     /// Agent provenance and delegated-task state (orchestration MCP server).
     #[serde(flatten)]
     pub orchestration: ChatOrchestration,

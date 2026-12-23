@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { DialogFooter } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { boundProject } from '../cloud/workspace';
 import { repositoryFolder } from './clone-project';
 import type { MoveDestination } from './destinations';
@@ -9,9 +9,10 @@ import { DeclineOffer } from './DeclineOffer';
 import type { OfferFacts } from './TakeOverDialog';
 import { takeOverPlaces } from './take-over-places';
 import { useDestinationOptions, useOwnWorkers } from './use-destinations';
-import { sourceOfflineText, useSourceOnline } from './use-source-online';
+import { useSourceState, type SourceState } from './use-source-state';
 import type { TakeOverStep, useTakeOver } from './use-take-over';
 import { Field, WorkerFailed, WorkerFields, workerChoice, type Picked } from './WorkerFields';
+import { WorkerOption } from './WorkerOption';
 
 type TakeOver = ReturnType<typeof useTakeOver>;
 
@@ -39,9 +40,7 @@ function WorkerSelect(props: {
         </SelectTrigger>
         <SelectContent>
           {props.workers.map((worker) => (
-            <SelectItem key={worker.id} value={worker.id} data-testid={`take-over-worker-${worker.id}`}>
-              <span className="truncate">{worker.label}</span>
-            </SelectItem>
+            <WorkerOption key={worker.id} worker={worker} value={worker.id} testId={`take-over-worker-${worker.id}`} />
           ))}
         </SelectContent>
       </Select>
@@ -73,11 +72,23 @@ function useEarlierPlace(offerId: string, workers: MoveDestination[], { dest, co
   }, [earlierId]);
 }
 
-function progressText(step: TakeOverStep, from: string, worker: string, offline: boolean): string | undefined {
-  if (step === 'waiting')
-    return offline
-      ? `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`
-      : `Waiting for ${from}’s worker to send the chat…`;
+const connectingText = (from: string) => `Connecting to ${from}’s worker…`;
+
+/** Before anything is asked of the sender's worker. */
+function sourceText(from: string, source: SourceState | undefined): string | undefined {
+  if (source === 'connecting') return connectingText(from);
+  if (source === 'offline') return `It’s on ${from}’s worker, which is offline. You can take it over when it’s back.`;
+  return undefined;
+}
+
+function waitingText(from: string, source: SourceState | undefined): string {
+  if (source === 'offline')
+    return `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`;
+  return source === 'online' ? `Waiting for ${from}’s worker to send the chat…` : connectingText(from);
+}
+
+function progressText(step: TakeOverStep, from: string, worker: string, source?: SourceState): string | undefined {
+  if (step === 'waiting') return waitingText(from, source);
   if (step === 'receiving') return `Copying the conversation and files to ${worker}…`;
   if (step === 'preparing') return `Preparing the files on ${worker}…`;
   return undefined;
@@ -90,10 +101,11 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
   const { dest, step, here } = takeOver;
   const workers = useOwnWorkers(localId);
   const { fields, failed, choice, reset } = useLanding(facts, takeOver);
-  const offline = useSourceOnline(account, offer, step === 'waiting') === false && !here;
+  const source = useSourceState(account, offer, step === 'waiting');
+  const offline = source === 'offline' && !here;
   useEarlierPlace(offer.id, workers, takeOver);
-  const progress = step && progressText(step, from, dest?.label ?? 'your worker', offline);
-  const status = progress ?? (offline && !step ? sourceOfflineText(from) : undefined);
+  const progress = step && progressText(step, from, dest?.label ?? 'your worker', source);
+  const status = progress ?? (step || here ? undefined : sourceText(from, source));
   return (
     <>
       <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto scroll-fade-y">

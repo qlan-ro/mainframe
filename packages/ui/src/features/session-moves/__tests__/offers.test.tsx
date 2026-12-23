@@ -32,6 +32,7 @@ const inbound = (over: Partial<CloudHandoffOffer> = {}) =>
   offerOf({ ownerId: 'm-olivia', recipientId: 'm-ana', ...over });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -104,13 +105,14 @@ it.each([
   ['pending', 'Accept and copy'],
   ['accepted', 'Continue'],
 ] as const)('lets the recipient decline an offer that is %s while the sender is offline', async (status, next) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const cloud = fakeCloud([inbound({ status })], 'm-ana', false);
   await signIn(cloud);
   const close = vi.fn();
   show(<TakeOverDialog offer={inbound({ status })} close={close} />);
-  expect(
-    await screen.findByText(/on Olivia’s worker, which is offline\. You can take it over when it’s back/),
-  ).toBeVisible();
+  expect(await screen.findByText('Connecting to Olivia’s worker…')).toBeVisible();
+  await act(async () => void (await vi.advanceTimersByTimeAsync(31_000)));
+  expect(screen.getByText(/on Olivia’s worker, which is offline\. You can take it over when it’s back/)).toBeVisible();
   expect(screen.getByRole('button', { name: next })).toBeDisabled();
   press('Decline');
   await waitFor(() => expect(close).toHaveBeenCalled());

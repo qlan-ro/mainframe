@@ -21,12 +21,15 @@ const allOpen = (projects: readonly SidebarProject[]) =>
 /**
  * Follows the open chat. One opened from a folded project's short list stays in
  * that list while it is open; one opened from anywhere else unfolds its project.
- * The chat restored at launch moves no fold.
+ * A new session unfolds its project once its first message is sent. The chat restored at launch moves no fold.
  */
 function useFollowOpenChat(groups: readonly ProjectGroup[], active: string | undefined, hold: (key?: string) => void) {
   const settled = useRef<string | undefined>(undefined);
   const restored = useRef(false);
+  const thread = useAuiState((s) => s.threadListItem?.id);
+  const draft = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (active == null) draft.current = thread;
     if (active === settled.current) return;
     if (active == null) {
       settled.current = undefined;
@@ -36,11 +39,12 @@ function useFollowOpenChat(groups: readonly ProjectGroup[], active: string | und
     const group = groups.find((g) => g.open || g.current || g.rows.some((row) => isActive(row, active)));
     if (!group) return;
     settled.current = active;
+    const started = thread !== undefined && thread === draft.current;
     hold(group.folded ? group.rows.find((row) => isActive(row, active))?.key : undefined);
-    if (restored.current && group.folded && group.current && !group.current.bot)
+    if (group.folded && (started || (restored.current && group.current && !group.current.bot)))
       useSidebarPrefs.getState().setFolded(group.id, false);
     restored.current = true;
-  }, [groups, active, hold]);
+  }, [groups, active, thread, hold]);
 }
 
 export function useProjectTree(
@@ -48,6 +52,7 @@ export function useProjectTree(
   groups: SessionGroupResult[],
   sort: SortMode,
   filtered: boolean,
+  draft?: { projectId: string | null },
 ) {
   const entries = useDirectoryEntries();
   const sources = useLinkedChats((s) => s.sources);
@@ -59,6 +64,8 @@ export function useProjectTree(
   const activityInFolded = useSidebarPrefs((s) => s.activityInFolded);
   const active = useAuiState((s) => s.threadListItem?.remoteId);
   const guest = useColumnGuest();
+  const drafting = draft !== undefined;
+  const draftProject = draft?.projectId;
   const shown = useIsSelectionElsewhere(active) ? undefined : active;
   const [held, setHeld] = useState<string>();
   const linked = useMemo(() => linkedByProject(sources), [sources]);
@@ -75,9 +82,10 @@ export function useProjectTree(
       active: shown,
       held,
       guest: guest?.row,
+      draft: drafting ? { projectId: draftProject ?? null } : undefined,
       byTime: sort === 'recent' || sort === 'project',
     });
-    return filtered ? tree.filter((group) => !group.empty) : tree;
+    return filtered ? tree.filter((group) => !group.empty || group.draft) : tree;
   }, [
     projects,
     groups,
@@ -92,6 +100,8 @@ export function useProjectTree(
     shown,
     held,
     guest?.row,
+    drafting,
+    draftProject,
     sort,
     filtered,
   ]);

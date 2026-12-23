@@ -11,7 +11,7 @@ const PHASE: Record<MovePhase | 'check', string> = {
   check: 'Checking the chat…',
   export: 'Reading the changes…',
   stage: 'Copying to a fresh worktree…',
-  commit: 'Making the original read-only…',
+  commit: 'Moving the chat over…',
   activate: 'Opening the chat…',
 };
 
@@ -53,7 +53,6 @@ export function HandOffReview(props: HandOffReviewProps) {
           </p>
         )}
         <TravelReview git={git} rows={props.rows} scheduled={props.scheduled} />
-        <p className="text-xs text-muted-foreground">Your sign-ins and private memory are not copied.</p>
       </div>
       {phase && (
         <p role="status" className="text-sm text-muted-foreground">

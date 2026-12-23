@@ -34,12 +34,26 @@ impl ChatManager {
     /// input lock. A session that will not stop keeps its handle, so a later
     /// call tries again.
     pub async fn stop_moved_source(&self, chat_id: &str, _held: &tokio::sync::OwnedMutexGuard<()>) {
-        if let Some(cell) = self.get_active(chat_id) {
-            cell.lock_recover().chat.moved = true;
-        }
+        self.reread_move(chat_id);
         self.lifecycle.orchestration().stopping(chat_id).await;
         if let Err(error) = self.lifecycle.stop_with_tasks(chat_id).await {
             tracing::warn!(chat_id, %error, "a moved session did not stop");
+        }
+    }
+
+    /// Tells every client where the chat went, after that was recorded.
+    pub fn announce_move(&self, chat_id: &str) {
+        self.reread_move(chat_id);
+        self.emit_chat_updated(chat_id);
+    }
+
+    fn reread_move(&self, chat_id: &str) {
+        let Some(cell) = self.get_active(chat_id) else {
+            return;
+        };
+        match self.shared.deps.chats_get(chat_id) {
+            Ok(stored) => cell.lock_recover().chat.moved = stored.and_then(|chat| chat.moved),
+            Err(error) => tracing::warn!(chat_id, %error, "couldn't read where a chat moved"),
         }
     }
 

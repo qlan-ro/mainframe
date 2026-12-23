@@ -4,7 +4,9 @@ import type { ThreadMessage } from '@assistant-ui/react';
 import type { BackgroundTask, TaskStatus } from '@qlan-ro/mainframe-types';
 import { delegatedTasksOf } from '@/features/sessions/view-model/agent-provenance';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
-import { anchorEntries, delegatedEntries, scheduledEntries, taskEntries, transcriptTools } from '../activity-model';
+import { anchorEntries } from '../activity-anchor';
+import { delegatedEntries, scheduledEntries, taskEntries } from '../activity-model';
+import { transcriptTools } from '../activity-tools';
 
 const call = (toolCallId: string, toolName: string, args: object, result?: string, minute = 0) =>
   ({

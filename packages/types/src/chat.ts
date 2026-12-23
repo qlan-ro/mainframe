@@ -41,6 +41,14 @@ export interface ResolvedTuning {
   adaptiveThinking: boolean;
 }
 
+/** Mirrors `MovedTo` in Rust. */
+export interface MovedTo {
+  /** `worker:`, `workspace:` or `member:` and the id of the one that has it. */
+  to: string;
+  /** The chat it became on the owner's own other worker, once it is there. It stands for this one in every list. */
+  chatId?: string;
+}
+
 export interface Chat {
   id: string;
   adapterId: string;
@@ -146,8 +154,8 @@ export interface Chat {
    * the parent's badge (todo #344).
    */
   sideChatWaiting?: boolean;
-  /** The chat carries on elsewhere and this original takes no more input. Absent when it didn't move. */
-  moved?: boolean;
+  /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
+  moved?: MovedTo;
   /**
    * The chat whose agent created this one through the orchestration MCP
    * server (`chat_launch` or `delegate_task`). Stored; absent for a chat the

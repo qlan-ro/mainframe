@@ -8,6 +8,18 @@ pub const MAX_MOVE_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_MOVE_REASON_CHARS: usize = 500;
 pub const MAX_MOVE_NEXT_STEP_CHARS: usize = 2_000;
 
+/// Where a moved chat went, on its read-only original.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedTo {
+    /// `worker:`, `workspace:` or `member:` and the id of the one that has it.
+    pub to: String,
+    /// The chat it became on the owner's own other worker, once it is there.
+    /// It stands for the original in every list from then on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chat_id: Option<String>,
+}
+
 /// How many of the files that came along the note names.
 pub const NAMED_FILES: usize = 3;
 

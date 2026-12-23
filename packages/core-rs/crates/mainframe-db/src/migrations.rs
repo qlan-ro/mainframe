@@ -229,6 +229,8 @@ const MIGRATIONS: &[Migration] = &[
     column!(81, "projects", "cloud_project_id", "TEXT"),
     Migration::new(82, v82_credentials::up),
     Migration::new(83, v83_remote_handoff_proposals::up),
+    // The chat a finished move became on the owner's other worker.
+    column!(84, "session_moves", "arrived_chat_id", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { pathEnd } from '../sessions/run-on/panel-parts';
 import { defaultCloneFolder } from './clone-project';
 import type { DestinationOptions } from './use-destinations';
 import { lacksCode, type Landing } from './landing';
@@ -66,7 +67,9 @@ function Picker(props: {
       <SelectTrigger id={props.id} data-testid={props.id} className="w-full min-w-0">
         <SelectValue placeholder={props.placeholder} />
       </SelectTrigger>
-      <SelectContent>{props.children}</SelectContent>
+      <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
+        {props.children}
+      </SelectContent>
     </Select>
   );
 }
@@ -147,9 +150,16 @@ export function WorkerFields(props: WorkerFieldsProps) {
           onChange={(value) => onPick({ project: value })}
         >
           {options?.projects.map((p) => (
-            <SelectItem key={p.id} value={p.id} data-testid={`hand-off-project-${p.id}`}>
-              <span className="max-w-2/3 shrink-0 truncate">{p.name}</span>
-              <span className="truncate font-mono text-muted-foreground">{p.path}</span>
+            <SelectItem
+              key={p.id}
+              value={p.id}
+              data-testid={`hand-off-project-${p.id}`}
+              className="*:[span]:last:min-w-0"
+            >
+              <span className="max-w-full shrink-0 truncate">{p.name}</span>
+              <span title={p.path} className="min-w-0 truncate font-mono text-muted-foreground">
+                {pathEnd(p.path)}
+              </span>
             </SelectItem>
           ))}
           {!empty && (

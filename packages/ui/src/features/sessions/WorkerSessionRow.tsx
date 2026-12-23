@@ -187,6 +187,7 @@ export function WorkerSessionRow({ row, session }: { row: LinkedTreeRow; session
             offline={row.offline}
             updatedAt={row.updatedAt}
             moved={item.custom.moved}
+            projectId={item.custom.projectId}
             yieldsToActions={hovered && !row.offline}
           />
         </SidebarMenuButton>

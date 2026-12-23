@@ -1,4 +1,7 @@
-import type { Chat, Project } from '@qlan-ro/mainframe-types';
+import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { memberName } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
+import type { Chat, MovedTo, Project } from '@qlan-ro/mainframe-types';
 import {
   applySessionFilters,
   type SessionFilters,
@@ -35,14 +38,27 @@ export interface MobileSessionGroup {
   rows: SessionRowVM[];
 }
 
+/** In place of the time: who has a chat that was handed over, or that a move isn't finished. */
+function whereItWent({ to }: MovedTo, members: readonly CloudMember[]): string {
+  if (!to.startsWith(MEMBER_LINK)) return 'Moving';
+  const name = memberName(members, to.slice(MEMBER_LINK.length));
+  return name ? `With ${name}` : 'Handed off';
+}
+
+interface ListState {
+  unread?: ReadonlySet<string>;
+  /** Everyone in the person's shared projects. */
+  members?: readonly CloudMember[];
+  now?: number;
+}
+
 export function mobileSessionGroups(
   items: ReturnType<typeof listedMobileSessions>,
   projects: Project[],
   filters: SessionFilters,
   sort: SortMode,
   search: string,
-  unread: ReadonlySet<string> = new Set(),
-  now = Date.now(),
+  { unread = new Set(), members = [], now = Date.now() }: ListState = {},
 ): MobileSessionGroup[] {
   const names = new Map(projects.map((project) => [project.id, project.name]));
   const query = search.trim().toLowerCase();
@@ -62,7 +78,7 @@ export function mobileSessionGroups(
         title: title ?? 'Untitled session',
         adapter: custom.adapterId,
         model: custom.model,
-        time: formatRelativeTime(custom.updatedAt, now),
+        time: custom.moved ? whereItWent(custom.moved, members) : formatRelativeTime(custom.updatedAt, now),
         depth: depths[id] ?? 0,
         working: status === 'running',
         attention: status === 'needs-you',

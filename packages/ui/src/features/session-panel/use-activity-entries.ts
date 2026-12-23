@@ -11,16 +11,9 @@ import {
   subscribeActivityTasks,
   updateActivityTasks,
 } from './activity-task-poll';
-import {
-  type ActivityEntry,
-  agentsAwaiting,
-  anchorEntries,
-  delegatedEntries,
-  markNeedsYou,
-  scheduledEntries,
-  taskEntries,
-  transcriptTools,
-} from './activity-model';
+import { agentsAwaiting, anchorEntries } from './activity-anchor';
+import { type ActivityEntry, delegatedEntries, markNeedsYou, scheduledEntries, taskEntries } from './activity-model';
+import { transcriptTools } from './activity-tools';
 import { useNow } from './background-activity-view';
 
 function fallbackTasks(liveTasks?: Readonly<Record<string, BackgroundActivityTask>>): BackgroundTask[] {
@@ -82,7 +75,7 @@ export function useActivityEntries() {
   const [loaded, setLoaded] = useState<ActivityTaskSnapshot>();
   const delegated = useMemo(() => (chatId ? delegatedTasksOf(sessionItems, chatId) : []), [chatId, sessionItems]);
   const hasActiveDelegated = delegated.some((row) => !isTerminalTaskStatus(row.status) || row.resumedState != null);
-  const moved = chatId !== undefined && findSession(sessionItems, chatId)?.custom.moved;
+  const moved = chatId !== undefined && findSession(sessionItems, chatId)?.custom.moved !== undefined;
   const now = useNow(true);
 
   useEffect(() => {

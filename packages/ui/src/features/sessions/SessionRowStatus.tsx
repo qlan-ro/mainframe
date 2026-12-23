@@ -1,16 +1,19 @@
 /**
- * The row's one trailing value (L3): what the chat is doing, otherwise that it
- * moved away, whose it is or its time. A status takes the time's place, so the right edge is the only
+ * The row's one trailing value (L3): what the chat is doing, otherwise where
+ * it went, whose it is or its time. A status takes the time's place, so the right edge is the only
  * thing to scan. While the hints show, the ⌘N that opens the row takes its place.
  *
  * No count and no Unattended mark: those live in the composer.
  */
 import type { ReactNode } from 'react';
+import { MEMBER_LINK } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
+import type { MovedTo } from '@qlan-ro/mainframe-types';
 import { CircleAlertIcon, CloudOffIcon, Loader2Icon } from 'lucide-react';
 import { ShortcutIndexBadge } from '@/features/shortcuts/ShortcutIndexBadge';
 import { cn } from '@/lib/utils';
 import { useNow } from '@/lib/use-now';
 import type { ChatState } from '../projects/project-tree';
+import { useHolder } from '../session-moves/use-members';
 import { formatCompactTime } from './compact-time';
 import { useRowHint } from './sidebar/row-order';
 
@@ -20,8 +23,9 @@ interface ValueProps {
   updatedAt: number;
   /** Whose chat it is, when it is someone else's. */
   person?: string;
-  /** It carries on in a copy on another worker. */
-  moved?: boolean;
+  /** Where the chat went, for an original that is still listed. */
+  moved?: MovedTo;
+  projectId?: string;
 }
 
 interface SessionRowTrailingProps extends ValueProps {
@@ -49,7 +53,7 @@ export function SessionRowTrailing({ rowKey, yieldsToActions = false, ...value }
   );
 }
 
-function Value({ state, offline, updatedAt, person, moved }: ValueProps) {
+function Value({ state, offline, updatedAt, person, moved, projectId = '' }: ValueProps) {
   const now = useNow();
   if (offline) return <Glyph label="Offline" icon={<CloudOffIcon aria-hidden />} />;
   if (state === 'running')
@@ -63,11 +67,22 @@ function Value({ state, offline, updatedAt, person, moved }: ValueProps) {
     return <Glyph label="Needs you" icon={<CircleAlertIcon aria-hidden className="text-warning" />} />;
   if (state === 'unread')
     return <Glyph label="Unread" icon={<span aria-hidden className="mx-1 size-2 rounded-full bg-accent-fill" />} />;
-  if (moved) return <span data-testid="sessions-row-moved">Moved</span>;
+  if (moved?.to.startsWith(MEMBER_LINK)) return <Holder projectId={projectId} link={moved.to} />;
+  if (moved) return <span data-testid="sessions-row-moved">Moving</span>;
   if (person) return <span className="truncate">{person}</span>;
   return (
     <span data-testid="sessions-row-relative-time" className="tabular-nums">
       {Number.isFinite(updatedAt) && formatCompactTime(updatedAt, now)}
+    </span>
+  );
+}
+
+/** Who has a chat this person handed over. */
+function Holder({ projectId, link }: { projectId: string; link: string }) {
+  const name = useHolder(projectId, link);
+  return (
+    <span data-testid="sessions-row-holder" className="truncate">
+      {name ? `With ${name}` : 'Handed off'}
     </span>
   );
 }

@@ -1,4 +1,4 @@
-use super::{SourceMove, commit, get};
+use super::{SourceMove, arrive, commit, get};
 use crate::{DatabaseManager, DbError};
 
 fn record(move_id: &str) -> SourceMove {
@@ -100,4 +100,34 @@ fn active_share_survives_reopen_and_blocks_moves_until_access_ends() {
     branch_sources::remove(conn, "branch_a", &binding.ticket).unwrap();
     commit(conn, "c", &record("m1")).unwrap();
     assert!(branch_sources::register(conn, &binding).is_err());
+}
+
+#[test]
+fn only_the_owners_own_finished_move_leads_to_another_chat() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open(&dir.path().join("mainframe.db"));
+    add_chat(&db);
+    let conn = db.connection();
+    let reached = |receipt, chat| arrive(conn, "c", receipt, chat).unwrap();
+    let listed = || {
+        let chats = db.chats.recent(10, true, &[]).unwrap();
+        chats.into_iter().map(|chat| chat.id).collect::<Vec<_>>()
+    };
+    assert!(!reached(("m1", "abc123"), "new"), "it hasn't moved");
+    commit(conn, "c", &record("m1")).unwrap();
+    assert!(!reached(("m2", "abc123"), "new"), "another move");
+    assert_eq!(listed(), ["c"], "nobody has seen the new chat yet");
+    for _ in 0..2 {
+        assert!(reached(("m1", "abc123"), "new"));
+    }
+    assert!(!reached(("m1", "abc123"), "other"), "it became one chat");
+    conn.execute("UPDATE chats SET pinned=1", []).unwrap();
+    assert!(listed().is_empty());
+
+    conn.execute("DELETE FROM session_moves", []).unwrap();
+    let mut handed = record("m3");
+    handed.worker_id = "member:james".into();
+    commit(conn, "c", &handed).unwrap();
+    assert!(!reached(("m3", "abc123"), "new"), "a person has it");
+    assert_eq!(listed(), ["c"]);
 }

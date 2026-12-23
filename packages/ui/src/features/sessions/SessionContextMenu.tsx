@@ -128,7 +128,7 @@ export function SessionContextMenu({
         {canOpenSideChat && (
           <ContextMenuItem data-testid="sessions-ctx-side-chat" onSelect={onOpenSideChat}>
             <MessageSquarePlus />
-            Open Side Chat
+            Open side chat
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />

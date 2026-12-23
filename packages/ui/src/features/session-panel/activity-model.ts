@@ -1,8 +1,8 @@
-import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { BackgroundTask } from '@qlan-ro/mainframe-types';
 import { parseDelegateResult } from '@qlan-ro/mainframe-client-core/transcript/orchestration/delegate-result';
-import { isErrorResult, resolveResultText } from '@/features/chat/tools/shared';
+import { resolveResultText } from '@/features/chat/tools/shared';
 import type { DelegatedTaskRow } from '@/features/sessions/view-model/agent-provenance';
+import { resultRecord, string, type ToolRef } from './activity-tools';
 
 export type ActivityKind = 'workflow' | 'subagent' | 'delegated' | 'monitor' | 'scheduled' | 'command' | 'background';
 /** `needs-you`, `running`, `queued` and `scheduled` are ongoing; the rest are finished. */
@@ -36,59 +36,6 @@ export interface ActivityEntry {
   source?: ActivitySource;
   task?: BackgroundTask;
   delegated?: DelegatedTaskRow;
-}
-
-interface ToolRef {
-  messageId: string;
-  toolCallId: string;
-  toolName: string;
-  args: Record<string, unknown>;
-  result: unknown;
-  isError: boolean;
-  createdAt: number;
-}
-
-const string = (value: unknown): string => (typeof value === 'string' ? value : '');
-const record = (value: unknown): Record<string, unknown> =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-
-function resultRecord(value: unknown): Record<string, unknown> {
-  const { text } = resolveResultText(value);
-  try {
-    return record(JSON.parse(text));
-  } catch {
-    return record(value);
-  }
-}
-
-/**
- * Tool refs per message. A settled message keeps its identity while the tail
- * streams, so a chunk re-scans only the message that moved, not the transcript.
- */
-const toolsByMessage = new WeakMap<TranscriptMessage, readonly ToolRef[]>();
-
-function messageTools(message: TranscriptMessage): readonly ToolRef[] {
-  const cached = toolsByMessage.get(message);
-  if (cached) return cached;
-  const tools: ToolRef[] = [];
-  for (const part of message.content) {
-    if (part.type !== 'tool-call') continue;
-    tools.push({
-      messageId: message.id,
-      toolCallId: part.toolCallId,
-      toolName: part.toolName,
-      args: record(part.args),
-      result: part.result,
-      isError: isErrorResult(part.result, part.isError),
-      createdAt: message.createdAt?.getTime() ?? 0,
-    });
-  }
-  toolsByMessage.set(message, tools);
-  return tools;
-}
-
-export function transcriptTools(messages: readonly TranscriptMessage[]): ToolRef[] {
-  return messages.flatMap((message) => (message.role === 'assistant' ? messageTools(message) : []));
 }
 
 function taskKind(task: BackgroundTask): ActivityKind {
@@ -260,27 +207,6 @@ export function scheduledEntries(tools: readonly ToolRef[]): ActivityEntry[] {
   return [...rows.values()];
 }
 
-function containsToolCall(messages: readonly TranscriptMessage[] | undefined, ids: ReadonlySet<string>): boolean {
-  return (messages ?? []).some((message) =>
-    message.content.some(
-      (part) => part.type === 'tool-call' && (ids.has(part.toolCallId) || containsToolCall(part.messages, ids)),
-    ),
-  );
-}
-
-/** The tool calls that started an agent now waiting on one of these requests. */
-export function agentsAwaiting(
-  messages: readonly TranscriptMessage[],
-  pendingToolIds: ReadonlySet<string>,
-): ReadonlySet<string> {
-  const awaiting = new Set<string>();
-  if (pendingToolIds.size === 0) return awaiting;
-  for (const message of messages)
-    for (const part of message.content)
-      if (part.type === 'tool-call' && containsToolCall(part.messages, pendingToolIds)) awaiting.add(part.toolCallId);
-  return awaiting;
-}
-
 /** A running agent with a request open above the composer needs you. */
 export function markNeedsYou(entries: ActivityEntry[], awaiting: ReadonlySet<string>): ActivityEntry[] {
   if (awaiting.size === 0) return entries;
@@ -289,56 +215,4 @@ export function markNeedsYou(entries: ActivityEntry[], awaiting: ReadonlySet<str
       ? { ...entry, state: 'needs-you' }
       : entry,
   );
-}
-
-/** A message as the thread or the controller holds it; only what the search reads. */
-interface MessageNode {
-  readonly id?: string;
-  readonly content:
-    | string
-    | readonly {
-        readonly type: string;
-        readonly toolCallId?: string;
-        readonly messages?: readonly MessageNode[];
-      }[];
-}
-
-function holdsCall(message: MessageNode, toolCallId: string): string | undefined {
-  if (typeof message.content === 'string') return undefined;
-  return message.content.find(
-    (part) =>
-      part.type === 'tool-call' &&
-      (part.toolCallId === toolCallId || part.messages?.some((child) => holdsCall(child, toolCallId) !== undefined)),
-  )?.toolCallId;
-}
-
-/** Where a loaded tool call shows: its message, and the call whose row stands for it (its sub-agent's, when nested). */
-export function findToolCall(
-  messages: readonly MessageNode[],
-  toolCallId: string,
-): { messageId: string; toolCallId: string } | undefined {
-  for (const message of messages) {
-    const row = holdsCall(message, toolCallId);
-    if (row && message.id) return { messageId: message.id, toolCallId: row };
-  }
-  return undefined;
-}
-
-/**
- * Work that names no call goes to the message nearest its start, as long as
- * that is in the loaded history (`hasMore`: there is an older part that isn't).
- */
-export function anchorEntries(
-  entries: ActivityEntry[],
-  messages: readonly TranscriptMessage[],
-  hasMore = false,
-): ActivityEntry[] {
-  const assistants = messages.filter((message) => message.role === 'assistant');
-  const candidates = assistants.length ? assistants : messages;
-  return entries.map((entry) => {
-    if (entry.source || !entry.task || candidates.length === 0) return entry;
-    const prior = candidates.filter((message) => (message.createdAt?.getTime() ?? Infinity) <= entry.startedAt);
-    const nearest = prior[prior.length - 1] ?? (hasMore ? undefined : candidates[0]);
-    return nearest ? { ...entry, source: { messageId: nearest.id, approximate: true } } : entry;
-  });
 }

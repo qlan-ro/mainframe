@@ -3,8 +3,9 @@
  * someone. Once the source worker confirms a committed move, a read-only marker
  * takes its place: it opens the continuation, or names who took the chat over.
  */
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
+import type { Chat } from '@qlan-ro/mainframe-types';
 import type { MoveLink } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import { Button } from '@/components/ui/button';
 import { BottomStrip } from '../chat/composer/strips/BottomStrip';
@@ -22,10 +23,10 @@ import { openContinuation } from './open-continuation';
 import { moveRecords } from './recovery';
 import { OfferBanner } from './OfferBanner';
 import { movedToMember } from './person-transfer';
-import { memberName, useOffersStore } from './offers';
+import { memberName } from './offers';
+import { useMembers } from './use-members';
 import { useChatOffer } from './use-chat-offer';
 import { useOpenChat } from './use-open-chat';
-import { useSharedWork } from '../cloud/workspace';
 import { pendingMoves, rememberMove, sourceMoves, useMoveStatus } from './status';
 
 function useRecovery(chatId: string | undefined, localId: string | undefined) {
@@ -81,11 +82,24 @@ function ProjectWorkerLabel({ localId, workerId }: { localId: string; workerId: 
   return granted?.workers.find((worker) => 'workspace:' + worker.workspaceId === workerId)?.name ?? 'a project worker';
 }
 
-function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
+/** An original that a chat elsewhere already stands for leads there by itself, as long as its worker answers. */
+function useFollow(replaced: boolean, ready: boolean, open: (quiet: boolean) => Promise<void>) {
+  const [follows] = useState(replaced);
+  const followed = useRef(false);
+  const openNow = useEffectEvent(open);
+  useEffect(() => {
+    if (!follows || !ready || followed.current) return;
+    followed.current = true;
+    void openNow(true);
+  }, [follows, ready]);
+}
+
+function MovedNote({ link, chat }: { link: MoveLink; chat: Chat }) {
   const label = useKnownLabel(link.workerId);
   const { ready, busy, changed, dismiss, open, confirm } = useOpenChat<MoveLink>((moved, change, reviewed) =>
-    openContinuation(moved, localId, change, reviewed),
+    openContinuation(moved, chat, change, reviewed),
   );
+  useFollow(chat.moved?.chatId != null, ready, (quiet) => open(link, undefined, quiet));
   return (
     <div
       data-testid="session-moved-note"
@@ -95,7 +109,7 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
       <span>
         Continued on{' '}
         {isWorkspace(link.workerId) ? (
-          <ProjectWorkerLabel localId={localId} workerId={link.workerId} />
+          <ProjectWorkerLabel localId={chat.projectId} workerId={link.workerId} />
         ) : (
           (label ?? 'another worker')
         )}{' '}
@@ -109,15 +123,14 @@ function MovedNote({ link, localId }: { link: MoveLink; localId: string }) {
         data-testid="session-moved-open"
       >
         <ArrowRightLeft />
-        Open chat
+        {busy ? 'Opening…' : 'Open chat'}
       </Button>
     </div>
   );
 }
 
 function HandedOffNote({ localId, member }: { localId: string; member: string }) {
-  const work = useSharedWork(localId);
-  const members = useOffersStore((s) => (work?.project ? s.projects[work.project.id]?.members : undefined));
+  const members = useMembers(localId);
   return (
     <p data-testid="session-handed-off-note" className="py-2 text-center text-xs text-muted-foreground">
       {members ? memberName(members, member) : 'Someone in the project'} took this chat over · This original is
@@ -143,7 +156,7 @@ export function MoveAwareComposer(props: { variant: ChatThreadVariant; readOnly:
   const sent = useChatOffer(chatId, chat?.projectId);
   const taken = sent?.offer.status === 'completed' ? sent.offer.recipientId : link && movedToMember(link);
   if (chat && taken) return <ReadOnly note={<HandedOffNote localId={chat.projectId} member={taken} />} />;
-  if (link && chat) return <ReadOnly note={<MovedNote key={link.moveId} link={link} localId={chat.projectId} />} />;
+  if (link && chat) return <ReadOnly note={<MovedNote key={link.moveId} link={link} chat={chat} />} />;
   return (
     <>
       {sent && chat && <OfferBanner key={sent.offer.id} sent={sent} chatId={chat.id} localId={chat.projectId} />}

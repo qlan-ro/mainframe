@@ -47,6 +47,7 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { SwitchOptions } from '@/features/daemon/switch-options';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { clearDraftConfig, setDraftConfig } from '../../runtime/draft-config';
+import { markOffline, recordWorker } from '../../runtime/worker-sessions';
 import { RunOnPicker } from '../RunOnPicker';
 import { useRunOnStore } from '../run-on-handoff';
 
@@ -79,4 +80,19 @@ it('sends a draft from a project worker to a personal worker through project and
   const handoff = useRunOnStore.getState().handoff;
   expect(handoff).toMatchObject({ workerId: LOCAL.id, origin: { project: { id: 'p1' } } });
   expect(handoff?.origin.worker).toMatchObject({ id: STUDIO.id, token: null });
+});
+
+it('doesn’t offer a worker that is offline', async () => {
+  setActiveDaemon(STUDIO);
+  recordWorker(LOCAL.id, { items: [], projects: [], bots: {}, unread: [] });
+  markOffline(LOCAL.id);
+  render(
+    <DaemonPortProvider port={2}>
+      <RunOnPicker threadId={THREAD} />
+    </DaemonPortProvider>,
+  );
+  fireEvent.pointerDown(screen.getByTestId('composer-run-on'), { button: 0 });
+  const offline = await screen.findByTestId('composer-run-on-local');
+  expect(offline).toHaveTextContent('This MacOffline');
+  expect(offline).toHaveAttribute('aria-disabled', 'true');
 });

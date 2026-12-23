@@ -78,3 +78,19 @@ describe('task chats', () => {
     expect(withoutTaskChats(items)).toEqual([ordinary]);
   });
 });
+
+describe('the original of a moved chat', () => {
+  it.each([
+    ['finished', { to: 'worker:s', chatId: 'copy' }, []],
+    ['unfinished', { to: 'worker:s' }, ['original']],
+    ['to a person', { to: 'member:m' }, ['original']],
+  ])('is listed only while it is the one entry: a move that is %s', (_, moved, listed) => {
+    expect(withoutTaskChats([item('original', { moved })]).map(({ id }) => id)).toEqual(listed);
+  });
+
+  it('is not what the app starts on once another chat stands for it', () => {
+    const original = item('original', { updatedAt: 2, moved: { to: 'worker:s', chatId: 'copy' } });
+    expect(pickInitialSession([original, item('other')], 'original')).toBe('other');
+    expect(pickInitialSession([original], 'original')).toBeNull();
+  });
+});

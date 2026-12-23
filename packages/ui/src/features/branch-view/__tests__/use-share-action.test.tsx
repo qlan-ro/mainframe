@@ -67,12 +67,13 @@ const local = getActiveDaemon();
 const NOT_SHARED = 'Only sessions in a shared project can be shared.';
 
 it.each([
-  ['a private project', { custom: { projectId: 'private' } }, NOT_SHARED],
+  ['a private project', { custom: { projectId: 'private' } }, 'Invite someone to Garden to share this.'],
   ['no project', { custom: { projectId: 'p', noProject: true } }, NOT_SHARED],
   ['a temporary session', { custom: { projectId: 'p', temporary: true } }, NOT_SHARED],
   ['an archived session', { status: 'archived' }, NOT_SHARED],
   ['a session that is not listed', { id: 'other', remoteId: 'other' }, NOT_SHARED],
 ])('says why it can’t share: %s', (_, change, reason) => {
+  useProjectsStore.setState({ projects: [{ id: 'private', name: 'Garden' }] as never });
   Object.assign(fake.item, change);
   const { result } = renderHook(() => useShareAction('chat'), { wrapper: DaemonPort });
   expect(result.current.state).toEqual({ kind: 'unavailable', reason });

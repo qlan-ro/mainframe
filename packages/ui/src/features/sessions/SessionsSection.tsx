@@ -17,7 +17,6 @@ import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
 import { useLinkedChats } from './sidebar/linked-chats';
 import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
 import { SharedProjectRows } from './SharedProjectRows';
-import { DraftSessionRow } from './DraftSessionRow';
 import { useSessionsFiltered, type TagChoices } from './view-menu/SessionOptions';
 import { ViewMenu } from './view-menu/ViewMenu';
 
@@ -65,23 +64,6 @@ function ProjectsLine({
   );
 }
 
-function DraftRow({ draft, projects }: Pick<SessionsSectionProps, 'draft' | 'projects'>) {
-  if (draft.model == null) return null;
-  const { projectId } = draft.model;
-  const name = projectId == null ? 'No project' : (projects.find((p) => p.id === projectId)?.name ?? projectId);
-  return (
-    <SidebarMenu className="px-2 pb-1">
-      <DraftSessionRow
-        projectId={projectId}
-        projectName={name}
-        selected={draft.selected}
-        onSelect={draft.onSelect}
-        onDiscard={draft.onDiscard}
-      />
-    </SidebarMenu>
-  );
-}
-
 function NoMatches() {
   return (
     <div
@@ -112,7 +94,6 @@ export function SessionsSection({ projects, groups, draft, tags }: SessionsSecti
       {creating && <CreateProjectDialog close={() => setCreating(false)} />}
       <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
         {listed && projects.length === 0 && <FirstProjectRow create={create} />}
-        <DraftRow draft={draft} projects={projects} />
         {filtered && !elsewhere && groups.every((group) => group.items.length === 0) && <NoMatches />}
         {(listed || projects.length > 0) && (
           <ProjectTree
@@ -122,6 +103,7 @@ export function SessionsSection({ projects, groups, draft, tags }: SessionsSecti
             filtered={filtered}
             colorOf={tags.registry.colorOf}
             showBots={setBots}
+            draft={draft}
           />
         )}
         {listed && !filtered && <SharedProjectRows projects={projects} />}
