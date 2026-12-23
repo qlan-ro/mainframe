@@ -106,7 +106,8 @@ pub(super) fn act_definition() -> ToolDef {
         description: "Press, set text, press a key or scroll in the approved app. Actions refer \
             to the latest computer_observe and run in order; the first that doesn't end as done \
             stops the rest. Each ends as done, refused, cancelled or unknown. After anything but \
-            done you have to look again. Never enter passwords or other secrets.",
+            done you have to look again. needsApproval means the person is being asked about that \
+            one button: wait for them, then look and press it again. Never enter passwords or other secrets.",
         input_schema: object_schema(
             json!({
                 "observationId": { "type": "string", "description": "From computer_observe." },

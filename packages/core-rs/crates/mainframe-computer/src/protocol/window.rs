@@ -119,6 +119,8 @@ pub enum Reason {
     OutsideWindow,
     SecureField,
     NotAllowed,
+    /// The helper is asking the person about this one action.
+    NeedsApproval,
     NoGrant,
     NoWindow,
     PersonTookOver,

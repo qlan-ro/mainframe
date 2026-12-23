@@ -23,7 +23,7 @@ Any other app may be asked for, with the person's approval each time.
 
 ## Lifecycle of the helper
 
-- **The desktop app starts the helper** when Computer Use is switched on, with `--data-dir <data folder>`, the same folder its daemon uses. It stops the helper when the setting goes off.
+- **The desktop app starts the helper** when Computer Use is switched on, with `--data-dir <data folder>`, the same folder its daemon uses, and `--app-pid <process ID>`, its own. It has to open the helper through Launch Services: as a child of the desktop app the helper would share that app's macOS permissions. Launch Services doesn't say who asked, so the helper needs the process ID to notice the app's end. It stops the helper when the setting goes off.
 - **One helper per data folder.** The helper takes an exclusive `flock` on `<data folder>/computer/helper.lock` before anything else and keeps it until it exits. A second one that can't get it exits.
 - **Stale sockets.** Whoever holds the lock deletes a `helper.sock` left behind by a crash, then binds its own.
 - **It exits** when the desktop app that started it exits, when it is told to, and when a verified daemon greets it with another `protocol` number. It deletes the socket, takes down its panel and ends its grant first.
@@ -117,7 +117,7 @@ The daemon waits 3 seconds for `status`, 10 for `observe`, 2 per action plus 2 f
 | `coolingDown` | Somebody said no less than 30 seconds ago. |
 | `permissionMissing` | macOS permissions are missing. Carries `missingPermissions`. |
 
-Only `approved`, `denied`, `expired` and `notRunning` come after a panel.
+Only `approved`, `denied`, `expired` and `notRunning` come after a panel, and `permissionMissing` when the person said yes but macOS, which asks about each app itself, still didn't let the helper in.
 
 **The panel**
 
@@ -191,6 +191,7 @@ An observation that breaks a limit is thrown away.
 - `key` is one printable ASCII character or `return`, `tab`, `space`, `escape`, `delete`, `forwardDelete`, `up`, `down`, `left`, `right`, `home`, `end`, `pageUp`, `pageDown` or `help`. `modifiers` are `command`, `shift`, `option` and `control`.
 - A character means itself, not a place on the keyboard. The helper finds its key in the current layout and adds the Shift or Option the layout needs: `A` is Shift and the A key, and so is `a` with `shift`. A character the layout doesn't have is refused with `notAllowed`.
 - Post keys to the app's process, never to the system.
+- **Risky actions need their own yes.** When the label of what an action presses says that it may send, delete, publish or buy something, the helper refuses it with `needsApproval`, answers the request, and shows a panel that names the button and the app. The person's yes allows that one button once, within a minute. Until they answer, every `act` is refused with `needsApproval`. After a no that button stays `notAllowed` for as long as the grant lasts, and the 30 seconds without a panel apply. The agent has to look and act again; nothing is pressed by itself. It works by the label, so a button without one isn't caught.
 - **Nothing goes into a secure text field**: neither `setText`, nor a `key` while one has the focus. Refuse with `secureField`.
 - **No shortcuts out of the app.** Command with C, X, V, O, S, P, Q, Tab or Space is refused with `notAllowed`, whatever other modifiers it has: the clipboard, file and print dialogs, the app's end and the other apps. The same goes for a menu item that has one of these shortcuts. Pressing a button named Save is fine.
 
@@ -201,7 +202,7 @@ An observation that breaks a limit is thrown away.
 | `cancelled` | It didn't happen, because something before it ended the batch. |
 | `unknown` | It may or may not have happened. |
 
-`reason` is one of `elementGone`, `windowChanged`, `outsideWindow`, `secureField`, `notAllowed`, `noGrant`, `noWindow`, `personTookOver`, `interrupted`, `timedOut`, `disconnected` or `other`. It is a code so that no text from the screen can travel as an error. An action stopped halfway is `unknown`, never `cancelled`.
+`reason` is one of `elementGone`, `windowChanged`, `outsideWindow`, `secureField`, `notAllowed`, `needsApproval`, `noGrant`, `noWindow`, `personTookOver`, `interrupted`, `timedOut`, `disconnected` or `other`. It is a code so that no text from the screen can travel as an error. An action stopped halfway is `unknown`, never `cancelled`.
 
 **An `unknown` action is never retried by either side.** Once the daemon has sent `act`, it reports every action it gets no outcome for as `unknown`: when no reply comes in time, when the connection ends, when the app goes away, and when the call is cancelled or stopped meanwhile. It sends nothing again. Only the agent decides what to do, after it has looked again.
 
