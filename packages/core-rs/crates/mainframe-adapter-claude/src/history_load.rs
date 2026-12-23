@@ -56,11 +56,9 @@ impl HistoryLoad {
 
         if let Some(synthesized) = synthesize_command_error(entry, session_id) {
             for m in synthesized {
-                if self.seen_uuids.contains(&m.id) {
-                    continue;
+                if self.seen_uuids.insert(m.id.clone()) {
+                    self.messages.push(m);
                 }
-                self.seen_uuids.insert(m.id.clone());
-                self.messages.push(m);
             }
             return;
         }

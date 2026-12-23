@@ -120,9 +120,11 @@ async fn the_helper_ends_exactly_the_grant_it_names_and_says_why() {
         rig.until_stopped("chat", reason).await;
         assert_eq!(rig.look("chat").await, Err(ComputerError::NoGrant));
     }
+}
 
-    // A takeover the helper reports for an earlier grant is as late.
-    rig.computer.person_spoke("chat");
+#[tokio::test]
+async fn a_takeover_counts_only_for_the_current_grant() {
+    let rig = Rig::start().await;
     rig.grant("chat", ComputerMode::SeeAndControl).await;
     let look = rig.look("chat").await.unwrap();
     rig.helper.event(FromHelper::PersonTookOver {

@@ -40,6 +40,15 @@ pub(super) fn observe_definition() -> ToolDef {
     }
 }
 
+fn scroll_schema(shows: &str) -> Value {
+    json!({
+        "type": "integer",
+        "minimum": -MAX_SCROLL,
+        "maximum": MAX_SCROLL,
+        "description": format!("Pixels of the image. Positive shows what is {shows}.")
+    })
+}
+
 fn actions_schema() -> Value {
     let element = json!({ "type": "string", "description": "An element ID of that observation." });
     let edge = json!({ "type": "integer", "minimum": 0 });
@@ -54,11 +63,10 @@ fn actions_schema() -> Value {
         "description": "An element, or a point in pixels of the image."
     });
     let kind = |name: &str| json!({ "const": name });
-    let delta = |shows: &str| {
-        json!({ "type": "integer", "minimum": -MAX_SCROLL, "maximum": MAX_SCROLL,
-            "description": format!("Pixels of the image. Positive shows what is {shows}.") })
-    };
-    let (dx, dy) = (delta("further right"), delta("further down"));
+    let (dx, dy) = (
+        scroll_schema("further right"),
+        scroll_schema("further down"),
+    );
     let modifiers = json!({
         "type": "array",
         "items": { "enum": ["command", "shift", "option", "control"] }
