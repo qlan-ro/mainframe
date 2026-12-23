@@ -14,7 +14,7 @@ import {
   GateHead,
 } from '../chat/gates/shared/GateShell';
 import { useHandOffAction } from '../session-actions/use-hand-off-action';
-import { decideMoveRequest } from './move-requests';
+import { declineMoveRequest } from './move-requests';
 
 function question({ target }: MoveRequest): string {
   if (!target) return 'Continue this chat somewhere else?';
@@ -47,7 +47,7 @@ export default function MoveRequestCard({ request }: { request: MoveRequest }) {
   async function decline() {
     setBusy(true);
     setFailed(false);
-    await decideMoveRequest(request.chatId, request.id, 'declined').catch(() => setFailed(true));
+    await declineMoveRequest(request.chatId, request.id).catch(() => setFailed(true));
     setBusy(false);
   }
   return (
