@@ -1,6 +1,12 @@
 //! An agent's request, from asking the person to the answer of the server.
 
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use axum::response::{IntoResponse as _, Response};
+use mainframe_automations::credentials::KeychainState;
+use mainframe_chat::credential_waits::CredentialWaits as _;
 use mainframe_orchestration::errors::{ErrorCode, PortError};
 use mainframe_orchestration::ports::{Approval, CredentialCall, CredentialUse, Sent};
 use mainframe_types::credential::{CredentialAccess, CredentialPurpose, GrantDuration, Grantee};
@@ -82,7 +88,7 @@ async fn a_chat_asks_once_and_sends_after_the_approval() {
         (grant.access, grant.duration),
         (CredentialAccess::Read, GrantDuration::Chat)
     );
-    assert_eq!(agent.asks(&chat, "GET").await, Approval::Ended);
+    assert_eq!(agent.asks(&chat, "GET").await, Approval::Approved);
     let sent = agent.tools.send(&chat, Agent::call("GET")).await.unwrap();
     let Sent::Answer(answer) = sent else {
         panic!("the grant covers it")
@@ -116,11 +122,46 @@ async fn a_declined_request_is_told_once_and_then_asked_again() {
     agent.asks(&chat, "GET").await;
     let id = agent.world.service.requests()[0].id.clone();
     agent.world.service.decline(&id).unwrap();
-    assert_eq!(agent.asks(&chat, "GET").await, Approval::Ended);
+    assert_eq!(agent.asks(&chat, "GET").await, Approval::Declined);
     assert!(!agent.sends(&chat, "GET").await);
     assert!(agent.world.service.requests().is_empty());
     assert_eq!(agent.asks(&chat, "GET").await, Approval::Waiting);
     assert_eq!(agent.world.service.requests().len(), 1);
+}
+
+#[derive(Default)]
+struct Told(Mutex<Vec<(&'static str, String)>>);
+
+impl ChatAttention for Told {
+    fn asked(&self, chat_id: &str) {
+        self.0.lock().unwrap().push(("asked", chat_id.into()));
+    }
+
+    fn settled(&self, chat_id: &str) {
+        self.0.lock().unwrap().push(("settled", chat_id.into()));
+    }
+}
+
+#[tokio::test]
+async fn a_request_nobody_answers_stops_waiting_and_is_told_as_expired() {
+    let agent = Agent::new().await;
+    let (service, chat) = (&agent.world.service, agent.world.chat.clone());
+    let told = Arc::new(Told::default());
+    service.attach_attention(told.clone());
+    agent.asks(&chat, "GET").await;
+    agent.asks(&chat, "HEAD").await;
+    assert_eq!(service.waiting_chats(), HashSet::from([chat.clone()]));
+
+    tokio::time::pause();
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(600)).await;
+    tokio::task::yield_now().await;
+    tokio::time::resume();
+    assert!(service.waiting_chats().is_empty());
+    let events = [("asked", chat.clone()), ("settled", chat.clone())];
+    assert_eq!(*told.0.lock().unwrap(), events, "asked once, ended once");
+    assert_eq!(agent.asks(&chat, "GET").await, Approval::Expired);
+    assert_eq!(agent.asks(&chat, "GET").await, Approval::Waiting);
 }
 
 #[tokio::test]
@@ -209,6 +250,32 @@ async fn a_call_nobody_can_approve_is_refused_without_asking() {
         assert_eq!(agent.refusal(chat, call.clone()).await, code, "{call:?}");
     }
     assert!(agent.server.got().is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_on_a_server_without_a_key_learns_how_a_mac_gets_control() {
+    let world = World::unregistered(KeychainState::Available).await;
+    let tools = DaemonCredentialUse::new(world.service.clone());
+    let get = Agent::call("GET");
+    let insert = world.db.call(|db| {
+        let new = mainframe_db::credentials::NewCredential {
+            id: "cred-1".into(),
+            name: "Example".into(),
+            purpose: CredentialPurpose::Agent,
+            hosts: vec![HOST.into()],
+            access: CredentialAccess::Read,
+            label: "credential:cred-1".into(),
+        };
+        mainframe_db::credentials::insert(db.connection(), &new)
+    });
+    insert.await.unwrap();
+    let PortError::Public(refused) = tools.ask(&world.chat, &get).await.unwrap_err() else {
+        panic!("the agent may read this")
+    };
+    assert_eq!(refused.code, ErrorCode::CredentialRefused);
+    for way in ["over SSH", "MAINFRAME_STRICT_AUTH=1"] {
+        assert!(refused.message.contains(way), "{}", refused.message);
+    }
 }
 
 #[tokio::test]

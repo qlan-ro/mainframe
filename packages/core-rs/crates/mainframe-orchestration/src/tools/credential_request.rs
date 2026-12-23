@@ -190,12 +190,8 @@ async fn wait(
         if let Sent::Answer(answer) = svc.stored_credentials.send(chat_id, call.clone()).await? {
             return Ok(Some(answer));
         }
-        if approval == Approval::Ended {
-            return Err(ToolError::new(
-                ErrorCode::CredentialRefused,
-                "The user did not approve this, or did not answer in time. Nothing was sent. Ask \
-                 them before you try again.",
-            ));
+        if let Some(end) = unsent(approval) {
+            return Err(end);
         }
         if Instant::now() >= deadline {
             return Ok(None);
@@ -205,6 +201,29 @@ async fn wait(
             () = tokio::time::sleep_until(deadline.min(Instant::now() + LOOK_EVERY)) => {}
         }
     }
+}
+
+/// Why a request that ended lets nothing through.
+fn unsent(approval: Approval) -> Option<ToolError> {
+    let (code, message) = match approval {
+        Approval::Waiting => return None,
+        Approval::Approved => (
+            ErrorCode::CredentialRefused,
+            "The user approved this, but the approval no longer holds. Nothing was sent. Call \
+             again to ask them once more.",
+        ),
+        Approval::Declined => (
+            ErrorCode::CredentialRefused,
+            "The user declined this. Nothing was sent. Ask them before you try again.",
+        ),
+        Approval::Expired => (
+            ErrorCode::ApprovalExpired,
+            "Nobody answered the request in time, so it expired. The user did not decline it and \
+             may not have seen it. Nothing was sent. Tell them that it has to be approved in \
+             Mainframe on their Mac, and call again when they are there.",
+        ),
+    };
+    Some(ToolError::new(code, message))
 }
 
 fn answered(answer: &CredentialAnswer) -> Result<Value, ToolError> {

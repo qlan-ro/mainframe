@@ -228,10 +228,11 @@ async fn a_task_tree_asks_for_permission_at_its_top_chat_and_stops_with_it() {
             body: body.into(),
             open_chat_id: caller.clone(),
         };
-        let push = delegated_permission_push(&ctx.core.db, chat).await;
+        let push = delegated_permission_push(&ctx.core.db, chat, "needs permission").await;
         assert_eq!(push, Some(expected));
     }
-    assert_eq!(delegated_permission_push(&ctx.core.db, &caller).await, None);
+    let own = delegated_permission_push(&ctx.core.db, &caller, "needs permission").await;
+    assert_eq!(own, None);
 
     ctx.chat.chat_manager.interrupt_chat(&caller).await.unwrap();
     let store = super::DbTaskStore::new(ctx.core.db.clone());

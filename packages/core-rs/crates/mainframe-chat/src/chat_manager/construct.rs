@@ -183,6 +183,16 @@ impl ChatManager {
         let _ = self.shared.viewers.set(viewers); // First attachment wins.
     }
 
+    /// Attach what knows the chats waiting for a stored credential
+    /// (`credential_waits.rs`). First attachment wins.
+    pub fn attach_credential_waits(
+        &self,
+        waits: Arc<dyn crate::credential_waits::CredentialWaits>,
+    ) {
+        /* expected */
+        let _ = self.shared.credential_waits.set(waits); // First attachment wins.
+    }
+
     /// A client started or stopped showing the chat: the idle display release
     /// counts it as use.
     pub fn note_viewing(&self, chat_id: &str) {

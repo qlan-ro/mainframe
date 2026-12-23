@@ -10,7 +10,7 @@ use mainframe_types::credential::{Credential, CredentialGrant, CredentialStorage
 use mainframe_types::time::now_ms;
 use serde::{Deserialize, Serialize};
 
-use super::pending::{PendingRequest, Taken};
+use super::pending::{Decision, PendingRequest, Taken};
 use super::{
     Action, Change, CheckedFields, CredentialFailure, CredentialService, LABEL_PREFIX, ValueSender,
     ValueSource, canonical, rules, text,
@@ -67,7 +67,9 @@ impl CredentialService {
 
     /// Declining needs no signature: it only keeps things as they are.
     pub fn decline(&self, id: &str) -> Result<(), CredentialFailure> {
-        self.pending.take(id, now_ms()).map(|_| ())
+        let taken = self.pending.take(id, now_ms(), Decision::Declined)?;
+        self.settled(taken.change.chat_id());
+        Ok(())
     }
 
     /// Checks `change` and keeps it, with a `value` already entered, until a
@@ -105,9 +107,7 @@ impl CredentialService {
             fields.storage = Some(self.storage_for_new().await?);
         }
         let request = self.pending.add(fields, change, value, now_ms())?;
-        if request.fields.value == ValueSource::Held {
-            self.pending.forget_on_expiry(&request, now_ms);
-        }
+        self.follow(&request);
         Ok(request)
     }
 
@@ -127,8 +127,12 @@ impl CredentialService {
             return Err(CredentialFailure::RequestStale);
         }
         let service = Arc::clone(self);
-        let task =
-            tokio::spawn(async move { service.apply(request, approval.value, &key_id).await });
+        let task = tokio::spawn(async move {
+            let chat = request.chat_id().map(str::to_string);
+            let applied = service.apply(request, approval.value, &key_id).await;
+            service.settled(chat.as_deref());
+            applied
+        });
         task.await.map_err(|err| {
             CredentialFailure::Storage(CredentialError::Io(std::io::Error::other(err)))
         })?
@@ -166,7 +170,9 @@ impl CredentialService {
         let _turn = self.changes.lock().await;
         // An approval that held the lock before may have replaced the key.
         self.key_named(key_id).await?;
-        let Taken { change, held } = self.pending.take(&request.id, now_ms())?;
+        let Taken { change, held } =
+            self.pending
+                .take(&request.id, now_ms(), Decision::Approved)?;
         let (id, value) = (request.credential_id().to_string(), held.or(sent));
         let (new_id, source) = (id.clone(), request.fields.value);
         let device = request.fields.value_from.clone();
