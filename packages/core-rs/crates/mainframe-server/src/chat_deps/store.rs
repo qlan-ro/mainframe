@@ -4,6 +4,8 @@ use mainframe_chat::{chat_manager::ForkCreateInput, fork::PendingForkState};
 use mainframe_db::chats::{ResultTotals, TurnResult};
 use mainframe_db::idle_compaction::{begin, commands, markers, provenance, record};
 use mainframe_db::idle_compaction_queue::{QueuePause, QueuedInput, pause};
+use mainframe_db::session_moves::{SourceMove, get as moved_to};
+use mainframe_db::{person_handoffs::is_prepared, session_move_requests::withdraw};
 use mainframe_types::{
     adapter::DetectedPr,
     chat::TodoItem,
@@ -125,18 +127,16 @@ impl ChatStore for DaemonChatDeps {
         use mainframe_db::idle_compaction::get;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| get(d.connection(), id))
     }
-    fn session_move(
-        &self,
-        chat_id: &str,
-    ) -> Result<Option<mainframe_db::session_moves::SourceMove>, SeamError> {
-        use mainframe_db::session_moves::get;
-        super::store_queue::on_chat(&self.db, chat_id, |d, id| get(d.connection(), id))
+    fn session_move(&self, chat_id: &str) -> Result<Option<SourceMove>, SeamError> {
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| moved_to(d.connection(), id))
+    }
+    fn handing_over(&self, chat_id: &str) -> Result<bool, SeamError> {
+        super::store_queue::on_chat(&self.db, chat_id, |d, id| is_prepared(d.connection(), id))
     }
     fn removed_bot(&self, chat_id: &str) -> Result<Option<String>, SeamError> {
         super::store_queue::on_chat(&self.db, chat_id, |d, id| d.project_bots.removed_bot(id))
     }
     fn withdraw_move_request(&self, chat_id: &str) -> Result<bool, SeamError> {
-        use mainframe_db::session_move_requests::withdraw;
         super::store_queue::on_chat(&self.db, chat_id, |d, id| withdraw(d.connection(), id))
     }
     fn chats_awaiting_decision(&self) -> Result<std::collections::HashSet<String>, SeamError> {

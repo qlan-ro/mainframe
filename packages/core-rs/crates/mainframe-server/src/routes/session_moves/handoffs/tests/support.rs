@@ -21,6 +21,7 @@ use tempfile::TempDir;
 use tower::ServiceExt as _;
 
 mod steps;
+mod turns;
 
 pub const DONE: &str = "Sign-in is fixed";
 const PROJECT: &str = "/v1/projects/northwind";

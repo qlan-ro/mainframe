@@ -20,16 +20,16 @@ mod git_service;
 mod project_lock;
 
 pub use continuation::{
-    BundleFile, ChangeKind, CloneOutcome, CloneRequest, CommitSummary, ContinuationError,
-    ContinuationManifest, ContinuationPayload, ContinuationResult, ContinuationReview,
-    ContinuationStatus, ContinuationTarget, DestinationAdvert, FORMAT_VERSION, FileChange,
-    GitNetwork, ImportedContinuation, Listing, MAX_ADVERTISED_TIPS, MAX_CAPTURE_BYTES,
-    MAX_PAYLOAD_BYTES, MAX_REVIEW_ITEMS, MAX_STREAM_BYTES, PreparedContinuation, RemoteAddress,
-    SourceRemote, UnsupportedKind, advertise_destination, advertise_remote, check_out_branch,
-    clone_folder, clone_repository, continuation_status, discard_continuation, fetch_destination,
-    has_commit, import_continuation, is_branch_name, load_continuation, prepare_continuation,
-    read_continuation, recheck_source, review_checkout, source_remote, stream_length,
-    write_continuation,
+    AgreedContent, BundleFile, ChangeKind, CloneOutcome, CloneRequest, CommitSummary,
+    ContinuationError, ContinuationManifest, ContinuationPayload, ContinuationResult,
+    ContinuationReview, ContinuationStatus, ContinuationTarget, DestinationAdvert, FORMAT_VERSION,
+    FileChange, GitNetwork, ImportedContinuation, Listing, MAX_ADVERTISED_TIPS, MAX_CAPTURE_BYTES,
+    MAX_PAYLOAD_BYTES, MAX_REVIEW_ITEMS, MAX_STREAM_BYTES, PreparedContinuation, PreparedOffer,
+    RemoteAddress, SourceRemote, UnseenContent, UnsupportedKind, advertise_destination,
+    advertise_remote, check_out_branch, clone_folder, clone_repository, continuation_status,
+    discard_continuation, fetch_destination, has_commit, import_continuation, is_branch_name,
+    load_continuation, prepare_continuation, prepare_offer, read_continuation, recheck_source,
+    review_checkout, source_remote, stream_length, write_continuation,
 };
 pub use git_exec::{GitExecError, GitTimeout, exec_git};
 pub use git_parse::{

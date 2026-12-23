@@ -6,6 +6,8 @@ use mainframe_db::chats::{ResultTotals, TurnResult};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadOnly {
     Moved,
+    /// Its final copy is on its way to another member. Ends when they have it or the offer ends.
+    HandingOver,
     /// The removed bot's name.
     Removed(String),
 }
@@ -55,6 +57,11 @@ pub trait ChatStore: Send + Sync {
         Ok(None)
     }
 
+    /// Whether the chat's final copy is on its way to another member; it accepts no input until that ends.
+    fn handing_over(&self, _chat_id: &str) -> Result<bool, SeamError> {
+        Ok(false)
+    }
+
     /// The name of the removed bot whose chat this is; it accepts no input.
     fn removed_bot(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
         Ok(None)
@@ -64,6 +71,9 @@ pub trait ChatStore: Send + Sync {
     fn read_only(&self, chat_id: &str) -> Result<Option<ReadOnly>, SeamError> {
         if self.session_move(chat_id)?.is_some() {
             return Ok(Some(ReadOnly::Moved));
+        }
+        if self.handing_over(chat_id)? {
+            return Ok(Some(ReadOnly::HandingOver));
         }
         Ok(self.removed_bot(chat_id)?.map(ReadOnly::Removed))
     }

@@ -229,6 +229,10 @@ const MIGRATIONS: &[Migration] = &[
     column!(81, "projects", "cloud_project_id", "TEXT"),
     Migration::new(82, v82_credentials::up),
     Migration::new(83, v83_remote_handoff_proposals::up),
+    // What the owner of an offered chat agreed to send, as JSON.
+    column!(84, "outgoing_handoffs", "agreed", "TEXT"),
+    // Since when the chat rests, because its accepted copy is on its way.
+    column!(85, "outgoing_handoffs", "prepared_at", "TEXT"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

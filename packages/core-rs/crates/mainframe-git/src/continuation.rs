@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::git_exec::GitExecError;
 
+mod agreed;
 mod arrived;
 mod branch;
 mod bundle;
@@ -53,6 +54,7 @@ mod tests;
 #[path = "continuation_transfer_tests.rs"]
 mod transfer_tests;
 
+pub use agreed::{AgreedContent, PreparedOffer, UnseenContent, prepare_offer};
 pub use branch::{check_out_branch, is_branch_name};
 pub use clone::{CloneOutcome, CloneRequest, clone_folder, clone_repository};
 pub use export::{

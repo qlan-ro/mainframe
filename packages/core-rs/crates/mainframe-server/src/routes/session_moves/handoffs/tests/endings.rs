@@ -12,6 +12,7 @@ async fn removing_the_project_keeps_the_offer_listed_and_its_files_gone() {
     let offer = world.offer().await;
     world.accept(&offer).await;
     assert_eq!(world.outgoing().await[0]["chatDeleted"], false);
+    assert_eq!(world.prepare(&offer).await["state"], "ready");
     assert_eq!(world.kept_files(), 1);
 
     world.remove_source_project().await;

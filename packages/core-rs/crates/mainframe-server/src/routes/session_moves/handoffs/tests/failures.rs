@@ -31,6 +31,7 @@ async fn taking_the_chat_back_during_the_transfer_leaves_nothing() {
     std::fs::write(world.mac.join("big.bin"), big).unwrap();
     let offer = world.offer().await;
     world.accept(&offer).await;
+    assert_eq!(world.prepare(&offer).await["state"], "ready");
     let (sent, received) = world.open(&offer).await;
     assert_eq!((sent.0, received.0), (StatusCode::OK, StatusCode::OK));
     assert_eq!(world.arrival(&offer).await["state"], "receiving");

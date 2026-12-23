@@ -23,9 +23,9 @@ const INLINE_BUNDLE_BYTES: u64 = 16 * 1024 * 1024;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Check {
-    advert: DestinationAdvert,
+    pub(super) advert: DestinationAdvert,
     pub(super) fingerprint: String,
-    updated_at: String,
+    pub(super) updated_at: String,
 }
 
 #[derive(Deserialize)]
