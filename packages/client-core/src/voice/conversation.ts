@@ -4,12 +4,21 @@ import { ReplyReader } from './speakable';
 /** Why a voice session ended without the person asking. */
 export type VoiceEnd = 'quiet' | 'audience-changed' | 'access-lost' | 'replaced';
 
-export type VoiceNotice = 'send-refused' | 'nothing-heard' | 'microphone-failed' | 'speech-failed';
+export type VoiceNotice =
+  | 'send-refused'
+  | 'nothing-heard'
+  | 'microphone-failed'
+  | 'speech-failed'
+  /** The voice provider reported an error. The session goes on unless the phase says otherwise. */
+  | 'voice-error'
+  /** The voice provider's safety filter ended the session. */
+  | 'content-blocked';
 
 export interface ConversationHost {
   /** New paragraphs of a reply, each given once. */
   paragraphs(texts: readonly string[], sentKey: string): void;
   attention(waiting: boolean): void;
+  notSent(sentKey: string): void;
   activity(running: boolean): void;
   /** The chat may no longer be spoken to. */
   cut(reason: VoiceEnd): void;
@@ -74,6 +83,7 @@ export class Conversation {
     if (result.kind === 'returned') {
       this.host.keepDraft(result.text ?? message.text);
       this.host.notice('send-refused');
+      this.host.notSent(message.key);
     }
     if (result.kind === 'audience-changed') {
       this.host.keepDraft(message.text);

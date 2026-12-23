@@ -51,6 +51,18 @@ describe('delegations', () => {
     expect(media.live.contents('commentary')).toEqual(['No words came through. Please say that again.']);
   });
 
+  it('knows quietly that a second request for the same words is already sent', async () => {
+    const { target, media, ask, clock } = await startLive();
+    await ask('deploy it', 'del_1', 1_000);
+    media.live.delegate('del_2', 1_300);
+    await clock.advance(10_000);
+    expect(target.sent).toHaveLength(1);
+    expect(media.live.contents('commentary')).toEqual([]);
+    expect(media.live.sent.filter(({ delegation_id }) => delegation_id === 'del_2').map(({ type }) => type)).toEqual([
+      'session.thinking.append',
+    ]);
+  });
+
   it('sends a request made while the agent works like any other message', async () => {
     const { target, ask } = await startLive();
     await ask('first', 'del_1', 1_000);

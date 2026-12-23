@@ -1,10 +1,8 @@
 /**
  * Every OpenAI Live event shape the clients use, in one place.
  *
- * Written from search extracts of OpenAI's reference, not from the pages themselves. Reported there:
- * the event names, `delegation.id`, `delegation.target` and `offset_ms`, transcript `delta` with
- * `start_ms` and `end_ms`, plain-string `content` of at most 500 tokens with a required, nullable
- * `delegation_id`, and the close reasons. Unverified: that every server event carries `event_id`.
+ * They follow OpenAI's Live reference: every event read here carries an `event_id`, and an append takes
+ * at most 500 tokens and a nullable `delegation_id`. No real session has confirmed them yet.
  */
 export interface TranscriptFragment {
   readonly id?: string;
@@ -16,7 +14,9 @@ export type LiveServerEvent =
   | { readonly type: 'heard'; readonly fragment: TranscriptFragment }
   | { readonly type: 'said' }
   | { readonly type: 'delegation'; readonly id: string; readonly offsetMs: number }
-  | { readonly type: 'closed'; readonly expired: boolean };
+  | { readonly type: 'error' }
+  /** `content`: the provider's safety filter ended it. */
+  | { readonly type: 'closed'; readonly reason: 'expired' | 'content' | 'other' };
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : undefined;
@@ -45,7 +45,12 @@ export function parseLiveEvent(data: unknown): LiveServerEvent | undefined {
     case 'session.delegation.created':
       return delegation(event);
     case 'session.closed':
-      return { type: 'closed', expired: event.reason === 'expired' };
+      return {
+        type: 'closed',
+        reason: event.reason === 'expired' || event.reason === 'content' ? event.reason : 'other',
+      };
+    case 'error':
+      return { type: 'error' };
     default:
       return undefined;
   }

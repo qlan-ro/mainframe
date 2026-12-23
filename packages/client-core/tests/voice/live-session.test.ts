@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from '../../src/api/http';
-import { NEEDS_YOU } from '../../src/voice/driver';
+import { NEEDS_YOU, NOT_SENT } from '../../src/voice/driver';
 import { MicrophoneDenied } from '../../src/voice/ports';
-import { createHarness, startLive } from './fakes';
+import { createHarness, settle, startLive } from './fakes';
 
 const MINUTE = 60_000;
 
@@ -60,7 +60,7 @@ describe('interrupting', () => {
 });
 
 describe('approvals', () => {
-  it('turns the microphone off, says so, and keeps the last words as a draft', async () => {
+  it('turns the microphone off, says so, and keeps the last words as one draft', async () => {
     const { target, media, engine, drafts, clock } = await startLive();
     media.live.hear('yes do', 1_000);
     media.live.delegate('del_1', 1_200);
@@ -71,14 +71,27 @@ describe('approvals', () => {
     expect(media.live.contents('commentary')).toEqual([NEEDS_YOU]);
 
     // Said before the microphone went off, but transcribed and delegated after it.
-    media.live.hear('it now', 1_300);
-    media.live.delegate('del_2', 1_400);
+    media.live.hear(' it', 1_300);
+    await clock.advance(300);
+    media.live.hear(' now', 1_400);
+    media.live.delegate('del_2', 1_500);
     await clock.advance(10_000);
     target.waiting(false);
     await clock.advance(10_000);
-    expect(drafts.map(({ text }) => text)).toEqual(['yes do', 'it now']);
+    expect(drafts.map(({ text }) => text)).toEqual(['yes do it now']);
     expect(target.sent).toEqual([]);
     expect(engine.getSnapshot()).toMatchObject({ phase: 'listening', microphoneOn: true });
+  });
+
+  it.each<[string, (live: Awaited<ReturnType<typeof startLive>>) => unknown]>([
+    ['the approval is given', ({ target }) => target.waiting(false)],
+    ['voice ends', ({ engine }) => engine.end()],
+  ])('drafts the held words at once when %s', async (_, act) => {
+    const live = await startLive();
+    live.media.live.hear('yes do it', 1_000);
+    live.target.waiting(true);
+    await act(live);
+    expect(live.drafts.map(({ text }) => text)).toEqual(['yes do it']);
   });
 
   it('leaves the microphone off afterwards when the person had muted it', async () => {
@@ -121,7 +134,65 @@ describe('a lost connection', () => {
   it('treats a session the provider closed as lost', async () => {
     const { media, engine } = await startLive();
     media.live.events.message({ type: 'session.closed', reason: 'connection_lost' });
-    expect(engine.getSnapshot().phase).toBe('lost-connection');
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'lost-connection', notice: null });
+  });
+
+  it('says when a safety filter closed it', async () => {
+    const { media, engine } = await startLive();
+    media.live.events.message({ type: 'session.closed', reason: 'content' });
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'lost-connection', notice: 'content-blocked' });
+    await engine.resume();
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'listening', notice: null });
+  });
+});
+
+describe('a provider error', () => {
+  it('is named while the session goes on', async () => {
+    const { media, engine } = await startLive();
+    media.live.fail('unknown_parameter');
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'listening', notice: 'voice-error' });
+  });
+
+  it('explains a connection that was refused', async () => {
+    const { media, engine, target } = createHarness();
+    media.connect = async (events) => {
+      events.message({ type: 'error', event_id: 'e1', error: { type: 'x', code: 'invalid_model', message: 'raw' } });
+      throw new Error('channel closed');
+    };
+    await engine.start('live', target);
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'lost-connection', notice: 'voice-error' });
+  });
+});
+
+describe('ending', () => {
+  it('goes silent at once and closes the connection when the provider confirms', async () => {
+    const { media, engine } = await startLive();
+    media.live.confirmsClose = false;
+    const ending = engine.end();
+    expect(media.live).toMatchObject({ microphone: false, playbackStops: 1, closed: false });
+    expect(media.live.sent.map(({ type }) => type)).toContain('session.close');
+    media.live.events.message({ type: 'session.closed', reason: 'close_requested' });
+    await ending;
+    expect(media.live.closed).toBe(true);
+  });
+
+  it('does not wait long for a provider that stays silent', async () => {
+    const { media, engine, clock } = await startLive();
+    media.live.confirmsClose = false;
+    const ending = engine.end();
+    await clock.advance(1_000);
+    await ending;
+    expect(media.live.closed).toBe(true);
+  });
+
+  it('closes the connection even when its channel cannot send any more', async () => {
+    const { media, engine, api } = await startLive();
+    media.live.send = () => {
+      throw new Error('InvalidStateError');
+    };
+    await engine.end();
+    expect(media.live.closed).toBe(true);
+    expect(api.ended).toEqual(['live_1']);
   });
 });
 
@@ -226,5 +297,60 @@ describe('starting', () => {
     expect(media.live.closed).toBe(true);
     expect(api.ended).toEqual(['live_1']);
     expect(engine.getSnapshot().phase).toBe('off');
+  });
+
+  /** Holds the daemon's answer back until `answer`, while `connect` rejects as `reject` says. */
+  async function startSlowly(reject: (signal: AbortSignal, fail: (error: Error) => void) => void) {
+    const harness = createHarness();
+    const { api, media, engine, target } = harness;
+    const startUpstream = api.startLive;
+    let answer = () => {};
+    api.startLive = async () => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      return startUpstream();
+    };
+    media.connect = (events) =>
+      new Promise((_, fail) => {
+        events.exchange('v=0 offer').catch(() => {});
+        reject(events.signal, fail);
+      });
+    const starting = engine.start('live', target);
+    await settle();
+    return { ...harness, starting, answer: () => answer() };
+  }
+
+  it('ends a paid session that only starts after the person gave up', async () => {
+    const { api, engine, starting, answer } = await startSlowly((signal, fail) =>
+      signal.addEventListener('abort', () => fail(new Error('aborted'))),
+    );
+    await engine.end();
+    await starting;
+    answer();
+    await settle();
+    expect(api.started).toBe(1);
+    expect(api.ended).toEqual(['live_1']);
+  });
+
+  it('ends a paid session that only starts after the connection failed', async () => {
+    const { api, engine, starting, answer } = await startSlowly((_, fail) => fail(new Error('no route')));
+    await starting;
+    answer();
+    await settle();
+    expect(api.ended).toEqual(['live_1']);
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'lost-connection', notice: 'unreachable' });
+  });
+});
+
+describe('a refused request', () => {
+  it('is said to be unsent, tied to its request', async () => {
+    const { target, media, drafts, ask } = await startLive();
+    target.results.push({ kind: 'returned' });
+    await ask('deploy it', 'del_1', 1_000);
+    expect(drafts.map(({ text }) => text)).toEqual(['deploy it']);
+    expect(media.live.sent).toContainEqual({
+      type: 'session.commentary.append',
+      content: NOT_SENT,
+      delegation_id: 'del_1',
+    });
   });
 });

@@ -88,6 +88,21 @@ describe('the chat target', () => {
     expect(replies().map(({ text: said }) => said)).toEqual(['Fast.']);
   });
 
+  it('leaves the answer to a typed message unread, but not one to a message Mainframe wrote', async () => {
+    const { target, show } = chat();
+    await target.send('hi', 'k1');
+    const result = '<mainframe-task-result task="t1" chat="c2" status="completed">\nok\n</mainframe-task-result>';
+    const messages = [
+      user('u1', 'hi'),
+      agent('a1', text('Started.')),
+      user('u2', result),
+      agent('a2', text('It finished.')),
+      user('u3', 'typed'),
+      agent('a3', text('Typed answer.')),
+    ];
+    expect(repliesOf(show({ messages })).map(({ text: said }) => said)).toEqual(['Started.', 'It finished.']);
+  });
+
   it('replaces an error with a fixed sentence', async () => {
     const { target, show } = chat();
     await target.send('hi', 'k1');

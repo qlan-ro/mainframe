@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { NEEDS_YOU } from '../../src/voice/driver';
+import { NEEDS_YOU, NOT_SENT } from '../../src/voice/driver';
+import { ApiRequestError } from '../../src/api/http';
 import { MicrophoneDenied } from '../../src/voice/ports';
 import { settle, startExact } from './fakes';
 
@@ -50,6 +51,36 @@ describe('exact mode', () => {
     target.reply('Four.', { id: 'part-2' });
     await settle();
     expect(reads(log)).toEqual(['One.', 'Four.']);
+  });
+
+  it('drops the rest of an answer the person talks over', async () => {
+    const { engine, target, speech, log, say } = await startExact();
+    await say('first');
+    speech.hold = true;
+    target.reply('One.\n\nTwo.\n\nThree.');
+    speech.hold = false;
+    await say('second');
+    target.reply('Four.', { id: 'part-2' });
+    await settle();
+    expect(reads(log)).toEqual(['One.', 'Four.']);
+  });
+
+  it('says when a request was refused', async () => {
+    const { target, drafts, log, say } = await startExact();
+    target.results.push({ kind: 'returned' });
+    await say('deploy it');
+    expect(drafts.map(({ text }) => text)).toEqual(['deploy it']);
+    expect(reads(log)).toEqual([NOT_SENT]);
+  });
+
+  it('retries a recording once the missing key was added', async () => {
+    const { engine, target, api, say } = await startExact();
+    api.transcripts.push(new ApiRequestError('no', [], 409, 'voice_no_key'));
+    await say('ignored');
+    expect(engine.getSnapshot().phase).toBe('no-key');
+    await engine.retryRecording();
+    expect(engine.getSnapshot()).toMatchObject({ phase: 'ready', notice: null });
+    expect(target.sent).toHaveLength(1);
   });
 
   it('drafts words recorded just before an approval, even when it is given meanwhile', async () => {

@@ -71,15 +71,18 @@ export interface LiveConnectionEvents {
   speaking(active: boolean): void;
   /** The peer connection or data channel failed or closed on its own. */
   lost(): void;
-  /** Aborted when the person gives up on connecting: release the microphone and reject. */
+  /** Aborted when the person gives up on connecting: release the microphone and reject at once. */
   readonly signal: AbortSignal;
 }
 
 export interface LiveConnection {
-  /** Sends one JSON message on the data channel. */
+  /**
+   * Sends one JSON message on the data channel. Must not throw: a message that can no longer go out is
+   * dropped, and `lost` reports the broken channel.
+   */
   send(message: object): void;
   setMicrophone(on: boolean): void;
-  /** Silences what is being said now; later speech plays again. */
+  /** Silences what is being said now, also just before `close`; later speech plays again. */
   stopPlayback(): void;
   /** Releases the microphone, the audio output and the connection. */
   close(): void;

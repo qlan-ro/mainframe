@@ -11,6 +11,8 @@ export const RECORDING_LIMIT_MS = 10 * 60_000;
 /** How long a request waits for words still being transcribed, and how often it waits again when it has none. */
 export const LATE_WORDS_MS = 800;
 export const LATE_WORDS_ROUNDS = 3;
+/** How long an ended Live session may take to confirm before its connection is closed anyway. */
+export const CLOSE_WAIT_MS = 1_000;
 export const PROGRESS_EVERY_MS = 15_000;
 
 /** The most the voice model takes in one append. */

@@ -1,14 +1,15 @@
-import { NEEDS_YOU, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
-import { LIVE_LIMIT_MS, PROGRESS_EVERY_MS, QUIET_IDLE_MS, QUIET_WORKING_MS } from './limits';
+import { NEEDS_YOU, NOT_SENT, type DriverHost, type DriverPhase, type VoiceDriver } from './driver';
+import { LATE_WORDS_MS, LIVE_LIMIT_MS, PROGRESS_EVERY_MS, QUIET_IDLE_MS, QUIET_WORKING_MS } from './limits';
+import { connectLive, endUpstream, type LiveLine } from './live-connect';
 import { LiveRequests } from './live-requests';
-import { closeEvent, contextEvent, muteEvent, parseLiveEvent, sayEvent, type LiveServerEvent } from './live-wire';
-import type { LiveConnection } from './ports';
+import { contextEvent, muteEvent, sayEvent, type LiveServerEvent } from './live-wire';
 import { voiceSendKey } from './send-key';
 import { voicePieces } from './speakable';
 
-interface Link {
-  readonly connection: LiveConnection;
-  readonly sessionId: string;
+/** An earlier delegation took the words of this one, or none could be made out. Both are true of it. */
+const NOTHING_NEW = 'No new words came with this request. What was said before it is already with the agent.';
+
+interface Link extends LiveLine {
   readonly requests: LiveRequests;
   /** The delegation each message of this Live session came from. */
   readonly delegations: Map<string, string>;
@@ -26,6 +27,9 @@ export class LiveSession implements VoiceDriver {
   private hushed = false;
   /** Finished paragraphs that arrived without a connection. */
   private backlog: { readonly text: string; readonly sentKey: string }[] = [];
+  /** The words of a request the agent's question overtook, until the last of them are transcribed. */
+  private cancelLate: (() => void) | null = null;
+  private ending: Promise<void> = Promise.resolve();
   private cancelLimit = () => {};
   private cancelQuiet = () => {};
   private lastVoiceAt = 0;
@@ -49,32 +53,28 @@ export class LiveSession implements VoiceDriver {
     if (this.stage === 'closed' || this.link) return;
     const attempt = ++this.attempt;
     this.setStage('connecting');
-    let sessionId = '';
     const current = () => attempt === this.attempt;
-    const { api, media } = this.host.deps;
     const connecting = new AbortController();
     this.connecting = connecting;
+    let explained = false;
     try {
-      const connection = await media.connect({
-        exchange: async (sdp) => {
-          const session = await api.startLive({ sdp });
-          sessionId = session.sessionId;
-          return session.sdp;
+      await this.ending;
+      const line = await connectLive(this.host.deps, connecting.signal, {
+        event: (event) => {
+          if (!current()) return;
+          this.receive(event);
+          explained = this.explain(event) || explained;
         },
-        message: (data) => current() && this.receive(parseLiveEvent(data)),
         speaking: (active) => current() && this.setSpeaking(active),
         lost: () => current() && this.lose('lost'),
-        signal: connecting.signal,
       });
-      if (current()) return this.opened(connection, sessionId);
-      connection.close();
+      this.opened(line);
     } catch (error) {
-      if (current()) {
-        this.setStage('lost');
-        this.host.failed(error);
-      }
+      if (!current()) return;
+      this.setStage('lost');
+      // What the provider said of it is clearer than the connection's own failure.
+      if (!explained) this.host.failed(error);
     }
-    this.endUpstream(sessionId);
   }
 
   paragraphs(texts: readonly string[], sentKey: string): void {
@@ -87,10 +87,15 @@ export class LiveSession implements VoiceDriver {
   }
 
   attention(waiting: boolean): void {
-    if (waiting) this.host.keepDraft(this.link?.requests.drain(true) ?? '');
+    if (waiting) this.collectLate();
+    else this.draftLate();
     this.applyMicrophone();
     if (waiting) this.link?.connection.send(sayEvent(NEEDS_YOU, null));
     this.touch();
+  }
+
+  notSent(sentKey: string): void {
+    this.append(NOT_SENT, sentKey);
   }
 
   activity(running: boolean): void {
@@ -126,18 +131,21 @@ export class LiveSession implements VoiceDriver {
     this.attempt++;
     this.disconnect(keepAll);
     this.stage = 'closed';
+    await this.ending;
   }
 
-  private opened(connection: LiveConnection, sessionId: string): void {
+  private opened(line: LiveLine): void {
     const { clock } = this.host.deps;
+    const { connection } = line;
     const delegations = new Map<string, string>();
     const requests = new LiveRequests({
       clock,
       send: (text, delegationId) => this.sendRequest(text, delegationId),
+      alreadySent: (delegationId) => connection.send(contextEvent(NOTHING_NEW, delegationId)),
       nothingHeard: (delegationId) =>
         connection.send(sayEvent('No words came through. Please say that again.', delegationId)),
     });
-    this.link = { connection, sessionId, requests, delegations };
+    this.link = { ...line, requests, delegations };
     this.connecting = null;
     this.host.usage.liveStarted(clock.now());
     this.cancelLimit = clock.schedule(() => this.lose('paused'), LIVE_LIMIT_MS);
@@ -148,21 +156,42 @@ export class LiveSession implements VoiceDriver {
     for (const { text, sentKey } of this.backlog.splice(0)) this.append(text, sentKey);
   }
 
-  private receive(event: LiveServerEvent | undefined): void {
+  private receive(event: LiveServerEvent): void {
     const requests = this.link?.requests;
-    if (!event || !requests) return;
+    if (!requests) return;
     this.touch();
-    if (event.type === 'closed') return this.lose(event.expired ? 'paused' : 'lost');
+    if (event.type === 'closed') return this.lose(event.reason === 'expired' ? 'paused' : 'lost');
     const { waiting } = this.host.conversation;
     if (event.type === 'heard') {
       requests.heard(event.fragment);
       // Said before the microphone went off, transcribed after it.
-      if (waiting) this.host.keepDraft(requests.drain(true));
+      if (waiting) this.collectLate();
     }
     if (event.type === 'delegation') {
       if (waiting) requests.ignore(event);
       else requests.delegated(event);
     }
+  }
+
+  /** Tells the person what the provider reported, if it is something they should know. */
+  private explain(event: LiveServerEvent): boolean {
+    const blocked = event.type === 'closed' && event.reason === 'content';
+    if (event.type !== 'error' && !blocked) return false;
+    this.host.notice(blocked ? 'content-blocked' : 'voice-error');
+    return true;
+  }
+
+  /** Holds back what was said until the last of it is transcribed, so that it becomes one draft. */
+  private collectLate(): void {
+    this.link?.requests.hold();
+    this.cancelLate ??= this.host.deps.clock.schedule(() => this.draftLate(), LATE_WORDS_MS);
+  }
+
+  private draftLate(): void {
+    if (!this.cancelLate) return;
+    this.cancelLate();
+    this.cancelLate = null;
+    this.host.keepDraft(this.link?.requests.drain(true) ?? '');
   }
 
   private sendRequest(text: string, delegationId: string): void {
@@ -215,17 +244,12 @@ export class LiveSession implements VoiceDriver {
     this.speaking = false;
     const link = this.link;
     if (!link) return;
+    this.draftLate();
     this.link = null;
     this.host.usage.liveEnded(this.host.deps.clock.now());
     this.host.keepDraft(link.requests.drain(keepAll));
-    link.connection.send(closeEvent());
-    link.connection.close();
-    this.endUpstream(link.sessionId);
-  }
-
-  /** The daemon ends it upstream too. It answers "not found" when the session is over already. */
-  private endUpstream(sessionId: string): void {
-    if (sessionId) void this.host.deps.api.endLive(sessionId).catch(() => {});
+    this.ending = link.farewell.close(link.connection);
+    endUpstream(this.host.deps, link.sessionId);
   }
 
   private touch(): void {
