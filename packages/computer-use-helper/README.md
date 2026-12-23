@@ -37,14 +37,14 @@ swift build -c release --product MeasureSpeed
 MeasureSpeed <data folder> com.apple.TextEdit --press bold --text "" --key x
 ```
 
-It takes the daemon's place, so stop the daemon first. As a guide, on a virtual Mac with four cores: a look 20 ms, a press with its check and the new view 160 to 230 ms, each further press of the same request about 80 ms in a page and 190 ms in AppKit, whose own press takes 100 ms of it.
+It takes the daemon's place, so stop the daemon first. The first time, the helper asks whether to turn Computer Use on. As a guide, on a virtual Mac with four cores: a look 20 ms, a press with its check and the new view 160 to 230 ms, each further press of the same request about 80 ms in a page and 190 ms in AppKit, whose own press takes 100 ms of it.
 
 ## Shipping it inside Mainframe
 
 - **Place:** `Mainframe.app/Contents/Helpers/Mainframe Computer Use.app`, bundle ID `ro.qlan.mainframe.computer-helper`. macOS ties the permissions to the bundle ID and the team, so neither may change later.
 - **Build:** `SIGN_IDENTITY="Developer ID Application: …" PROFILE=<file> VERSION=<version> ARCHS="arm64 x86_64" scripts/build-app.sh --release`, which prints the app's path. Copy it in and sign the outer app afterwards, without `--deep`, which would replace the helper's signature. The helper is notarized as part of the outer app.
-- **Signature:** Developer ID, hardened runtime, no sandbox. The daemon must be signed by the same team, with the identifier `mainframe-daemon` and the hardened runtime, or the helper refuses it.
-- **Profile:** "Always allow this app" needs a Developer ID provisioning profile for the bundle ID, for its keychain access group. The script adds the entitlements from the profile. Without one the panel doesn't offer that answer, and everything else works.
+- **Signature:** Developer ID, hardened runtime, no sandbox. The daemon must be signed by the same team, with the identifier `mainframe-daemon`, the hardened runtime and library validation, or the helper refuses it.
+- **Profile:** "Always allow this app" needs a Developer ID provisioning profile for the bundle ID, for its keychain access group. The script adds the entitlements from the profile. Without one the panel doesn't offer that answer, and the person confirms at each start of the helper that Computer Use is on.
 
 ## Starting and stopping it
 
@@ -60,8 +60,8 @@ The desktop app does this while `computerUse.enabled` is on and the daemon runs 
 Only in a virtual machine you can throw away: it takes over the screen and changes macOS permissions.
 
 1. Build with `--development` and a `SIGN_IDENTITY`. A self-signed one is enough, but signed ad hoc the app loses its permissions with every build. Build the daemon with `development-accepts-any-helper`.
-2. Copy both into the VM. Start the daemon there with its own data folder and switch on Computer Use, then start the helper with `open <app> --args --data-dir <folder> --app-pid <the daemon's process ID>`.
+2. Copy both into the VM. Start the daemon there with its own data folder and switch on Computer Use, then start the helper with `open <app> --args --data-dir <folder> --app-pid <the daemon's process ID>`. Its panel asks whether to turn Computer Use on.
 3. Allow Screen Recording for it and start it again after macOS's "Quit & Reopen".
 4. On macOS 27.3 or later, open Privacy & Security, then System & App Protection Override. Press +, pick the helper under "Recently Requested", choose "Choose Apps", and add each app to try. On older versions switch it on under Accessibility.
 5. Let a chat ask for an app and answer in the panel with the VM's real mouse. The panel ignores posted clicks, also those of remote control tools that post them.
-6. Try at least: a native app, an Electron app and a browser; Stop while it types; typing in the same app yourself; a keyboard layout other than US; "Always allow", then a restart of the helper; a blocked app such as Terminal.
+6. Try at least: a native app, an Electron app and a browser; Stop while it types; typing in the same app yourself; a window of another app over the panel; a keyboard layout other than US; "Always allow", then a restart of the helper; a blocked app such as Terminal.
