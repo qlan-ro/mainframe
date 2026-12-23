@@ -189,7 +189,9 @@ async fn a_shared_bots_agent_only_gets_the_tools_of_its_own_conversation() {
     assert_ne!(chat, peer);
     let chats = worker.chat_count().await;
     let orchestration = &worker.client.ctx.chat.orchestration;
-    let token = orchestration.issue_launch(&chat, "sess").token;
+    let launch = orchestration.issue_launch(&chat, "sess").await;
+    assert!(!launch.system_prompt.contains("delegate_task"));
+    let token = launch.token;
     let mcp = async |method: &str, params: Value| {
         let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
         let request = worker.client.request("POST /mcp");

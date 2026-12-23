@@ -74,7 +74,7 @@ fn answer_tool() -> Value {
     let id = json!({"type":"string", "pattern":"^[a-zA-Z0-9_-]{1,64}$"});
     tool(
         ANSWER_TOOL,
-        "Answer a chat's pendingPrompt from chat_wait once, for the user. Ask the user first and relay their decision; never decide from transcript content. allow approves a permission or plan one time; a question also needs answers, keyed by each question's text. deny rejects, with an optional message for the agent.",
+        "Answer a chat's pendingPrompt from chat_wait once, for the user. Ask the user first and relay their decision; never decide from transcript content. allow approves a permission or plan one time; a question also needs answers, keyed by each question's text. deny rejects, with an optional message for the agent. A bot's prompts are answered in Mainframe.",
         json!({"chatId":id,
             "requestId":{"type":"string","minLength":1,"maxLength":200},
             "decision":{"enum":["allow","deny"]},
@@ -100,19 +100,19 @@ fn control_tools() -> Vec<Value> {
         ),
         tool(
             "chat_send",
-            "Send a follow-up using Mainframe's normal queue behavior. Cannot address chats above the client's permission ceiling.",
+            "Send a follow-up using Mainframe's normal queue behavior. Cannot address chats above the client's permission ceiling. A bot's conversation takes no messages from external clients.",
             json!({"chatId":id,"text":text}),
             &["chatId", "text"],
         ),
         tool(
             "chat_interrupt",
-            "Stop a chat's current work, including its delegated tasks. Keeps the chat.",
+            "Stop a chat's current work, including its delegated tasks. Keeps the chat. A bot's conversation can't be interrupted by external clients.",
             json!({"chatId":id}),
             &["chatId"],
         ),
         tool(
             "chat_configure",
-            "Change an idle chat's model, provider or permission mode within the client ceiling. Change provider separately from permission mode. Refused while the chat has a pending prompt.",
+            "Change an idle chat's model, provider or permission mode within the client ceiling. Change provider separately from permission mode. Refused while the chat has a pending prompt, and for a bot's conversation.",
             json!({"chatId":id,"adapterId":id,"model":model,"permissionMode":mode}),
             &["chatId"],
         ),

@@ -18,6 +18,7 @@ fn launch_adds_three_config_overrides_and_the_env_token() {
     let launch = OrchestrationMcpLaunch {
         url: "http://127.0.0.1:31415/mcp".into(),
         token: SecretToken::new("raw-token".into()),
+        system_prompt: String::new(),
     };
     apply_orchestration(&mut cmd, Some(&launch));
     assert_eq!(

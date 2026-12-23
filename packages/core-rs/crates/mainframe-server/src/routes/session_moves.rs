@@ -149,6 +149,10 @@ fn source_routes() -> Router<Arc<AppCtx>> {
             get(conversation::read),
         )
         .route("/api/chats/{chat}/move/remote", get(source::remote))
+        .route(
+            "/api/projects/{project}/clone-source",
+            get(source::project_remote),
+        )
         .route("/api/chats/{chat}/move/commit", post(source::commit))
         .route("/api/chats/{chat}/move/resolve", post(source::resolve))
         .route("/api/chats/{chat}/move/requests", get(requests::list))

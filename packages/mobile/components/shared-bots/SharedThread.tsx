@@ -5,9 +5,10 @@ import { router } from 'expo-router';
 import type { SharedBot } from '@qlan-ro/mainframe-client-core/api/cloud-bots';
 import { useSharedBotSession, type SessionState } from '../../hooks/useSharedBotSession';
 import type { Account } from '../../lib/cloud/account';
-import { audienceText, personName, refreshSharedDirectory, type SharedProject } from '../../lib/shared-bots/directory';
+import { personName, refreshSharedDirectory, type SharedProject } from '../../lib/shared-bots/directory';
 import { draftKey, forgetDraft } from '../../lib/shared-bots/drafts';
-import type { BotRow } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
+import { audienceText } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
+import type { BotRow, BotSession } from '@qlan-ro/mainframe-client-core/api/shared-bot-types';
 import { useUniwind } from 'uniwind';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { NavBar } from '../ui/nav-bar';
@@ -97,6 +98,13 @@ function ReadRow({ text, chatId }: { text: string; chatId: string }) {
   );
 }
 
+/** Why this conversation takes no message. `starter` is set when someone else started it. */
+function readOnlyNote({ name, removedAt }: SharedBot, session: BotSession | undefined, starter?: string) {
+  if (removedAt) return `The project owner removed ${name}. You can still read this conversation.`;
+  if (starter) return `Started by ${starter} · Read only. You can’t send messages, approve or stop this run.`;
+  return session?.kind === 'consult' ? `You asked ${name} this from a session.` : undefined;
+}
+
 function useForgetOnLoss(lost: boolean, draft: string) {
   useEffect(() => {
     if (!lost) return;
@@ -116,7 +124,8 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
   const owner = session?.membershipId ?? mine;
   const initiator = owner === mine;
   const starter = personName(entry, owner);
-  const writable = state.status === 'ready' && (!session || (session.kind === 'direct' && initiator));
+  const readOnly = readOnlyNote(bot, session, initiator ? undefined : starter);
+  const writable = !bot.removedAt && state.status === 'ready' && (!session || (session.kind === 'direct' && initiator));
   return (
     <KeyboardAvoidingView className="flex-1 bg-mv-window-bg" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <NavBar
@@ -130,9 +139,9 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
         <Notice state={state} />
       ) : (
         <ScrollView className="flex-1" contentContainerStyle={{ padding: 16, gap: 12 }}>
-          {!initiator && (
+          {readOnly && (
             <Text testID="shared-bot-readonly" className="text-mv-13 text-mv-text-3">
-              Started by {starter} · Read only. You can’t send messages, approve or stop this run.
+              {readOnly}
             </Text>
           )}
           <Transcript
@@ -151,7 +160,7 @@ export function SharedThread({ account, entry, bot, sessionId }: Props) {
           voice={voice}
           draft={draft}
           botName={bot.name}
-          audience={audienceText(entry, bot.workerId)}
+          audience={audienceText(entry, bot)}
           busy={Boolean(session?.running)}
           send={send}
         />

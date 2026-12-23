@@ -1,7 +1,7 @@
 use super::*;
 
 #[rustfmt::skip]
-const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 40] = [
+const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 41] = [
     ("event socket", "GET", "/", true, Some(Kind::Socket)),
     ("lsp socket", "GET", "/lsp/p1/rust", true, Some(Kind::Socket)),
     ("chat read", "GET", "/api/chats/c1/messages", false, Some(Kind::Http)),
@@ -15,6 +15,7 @@ const ROUTES: [(&str, &str, &str, bool, Option<Kind>); 40] = [
     ("pairing", "POST", "/api/auth/pair", false, None),
     ("devices", "GET", "/api/auth/devices", false, None),
     ("choose a folder", "GET", "/api/filesystem/browse", false, Some(Kind::Http)),
+    ("add that folder", "POST", "/api/projects", false, Some(Kind::Http)),
     ("other file access", "GET", "/api/filesystem/read", false, None),
     ("open an HTML file", "POST", "/api/workspace-html/d1", false, Some(Kind::Http)),
     ("confirm a viewer", "POST", "/api/relay/trust", false, Some(Kind::Http)),

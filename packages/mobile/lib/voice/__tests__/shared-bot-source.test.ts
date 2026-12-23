@@ -98,7 +98,7 @@ async function talk() {
 
 it('names everyone who can read what is said', async () => {
   const { audience } = await talk();
-  expect(audience).toEqual({ revision: 1, readers: 'Everyone with access to Shed: James, Olivia' });
+  expect(audience).toEqual({ revision: 1, readers: 'Everyone with access to Shed: James and Olivia' });
 });
 
 it('follows only the person’s own conversation while others write to the same bot', async () => {

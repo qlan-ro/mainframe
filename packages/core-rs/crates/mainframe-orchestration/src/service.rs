@@ -119,12 +119,13 @@ impl OrchestrationService {
     }
 
     /// The credential for one spawn of `chat_id` (revoking any earlier one).
-    #[must_use]
-    pub fn issue_launch(&self, chat_id: &str, session_id: &str) -> OrchestrationMcpLaunch {
+    pub async fn issue_launch(&self, chat_id: &str, session_id: &str) -> OrchestrationMcpLaunch {
+        let system_prompt = crate::system_prompt(self.catalogue_bot(chat_id).await);
         self.release(chat_id);
         OrchestrationMcpLaunch {
             url: self.endpoint_url.clone(),
             token: self.credentials.issue(chat_id, session_id),
+            system_prompt,
         }
     }
 

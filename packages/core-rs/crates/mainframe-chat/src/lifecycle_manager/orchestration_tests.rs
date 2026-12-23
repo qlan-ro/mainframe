@@ -18,11 +18,18 @@ impl Recorder {
 }
 
 impl OrchestrationHooks for Recorder {
-    fn issue_credential(&self, chat_id: &str, session_id: &str) -> Option<OrchestrationMcpLaunch> {
+    fn issue_credential<'a>(
+        &'a self,
+        chat_id: &'a str,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Option<OrchestrationMcpLaunch>> {
         self.record(format!("issue {chat_id} {session_id}"));
-        Some(OrchestrationMcpLaunch {
-            url: "http://127.0.0.1:31415/mcp".into(),
-            token: SecretToken::new("secret".into()),
+        Box::pin(async {
+            Some(OrchestrationMcpLaunch {
+                url: "http://127.0.0.1:31415/mcp".into(),
+                token: SecretToken::new("secret".into()),
+                system_prompt: String::new(),
+            })
         })
     }
     fn revoke_credential(&self, chat_id: &str) {

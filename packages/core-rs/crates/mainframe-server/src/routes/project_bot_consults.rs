@@ -203,6 +203,7 @@ async fn start_consult(
                 .db
                 .call(move |db| db.project_bots.bind_consult(&bot, &request, &chat))
                 .await?;
+            ctx.chat.chat_manager.refresh_agent_lineage(&chat_id);
             chat_id
         }
     };

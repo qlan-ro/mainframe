@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { adapterCanSteer } from '@qlan-ro/mainframe-client-core/controller/can-steer';
 import { useAdaptersStore } from '../../../store/adapters';
@@ -11,10 +11,18 @@ import { QueueTray } from '../composer/QueueTray';
 import { useCopiedDrafts } from '../composer/useCopiedDrafts';
 import { HeldBatchChanged } from '../../../lib/transcript-bridge';
 import { Composer } from '../Composer';
+import { ComposerNotes } from '../composer/ComposerNotes';
 import { useTranscriptHost } from './TranscriptHost';
 import { useChatVoice } from '../../voice/useChatVoice';
 
-export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat }) {
+interface Props {
+  chatId: string;
+  chat?: Chat;
+  bots?: BotDirectory;
+  notice?: string;
+}
+
+export function EmbeddedComposer({ chatId, chat, bots, notice }: Props) {
   const { request, state, failure } = useTranscriptHost();
   const supportsSteer = useAdaptersStore((s) => adapterCanSteer(s.adapters, chat?.adapterId));
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === chat?.projectId));
@@ -66,6 +74,7 @@ export function EmbeddedComposer({ chatId, chat }: { chatId: string; chat?: Chat
           }}
         />
       )}
+      <ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />
       <Composer
         shared
         voice={voice}

@@ -7,6 +7,7 @@ fn launch() -> OrchestrationMcpLaunch {
     OrchestrationMcpLaunch {
         url: "http://127.0.0.1:31415/mcp".into(),
         token: SecretToken::new("raw-token-value".into()),
+        system_prompt: String::new(),
     }
 }
 
