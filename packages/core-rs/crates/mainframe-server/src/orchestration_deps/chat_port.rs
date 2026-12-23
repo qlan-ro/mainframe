@@ -94,7 +94,10 @@ impl OrchestrationPort for DaemonOrchestrationPort {
                 .map_err(|error| PortError::Internal(error.to_string()))?;
             let mut views = Vec::with_capacity(chats.len());
             for chat in chats {
-                if !chat.temporary && (include_archived || chat.status != ChatStatus::Archived) {
+                // Its chat on another worker stands for it, as in every other list.
+                let replaced = chat.moved.as_ref().is_some_and(|to| to.chat_id.is_some());
+                let wanted = include_archived || chat.status != ChatStatus::Archived;
+                if !chat.temporary && !replaced && wanted {
                     let view = self.view(chat).await;
                     if view.is_agent_addressable() {
                         views.push(view);

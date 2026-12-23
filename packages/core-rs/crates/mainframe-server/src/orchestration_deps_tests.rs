@@ -249,3 +249,30 @@ mod automation;
 
 #[path = "orchestration_deps_worktree_tests.rs"]
 mod worktree;
+
+#[tokio::test]
+async fn a_chat_that_opened_on_another_worker_leaves_the_list_but_can_still_be_read() {
+    use mainframe_db::session_moves::{SourceMove, arrive, commit};
+    let (ctx, port, project_id, moved) = setup().await;
+    let listed = async || {
+        let chats = port.list_chats(&project_id, true).await.unwrap();
+        chats.iter().any(|chat| chat.id == moved)
+    };
+    let id = moved.clone();
+    let record = SourceMove {
+        move_id: "move_1".into(),
+        worker_id: "worker:studio".into(),
+        project_id: "there".into(),
+        fingerprint: "print".into(),
+    };
+    let store = move |db: &mainframe_db::DatabaseManager| commit(db.connection(), &id, &record);
+    ctx.core.db.call(store).await.unwrap();
+    assert!(listed().await, "the move is not finished yet");
+    let id = moved.clone();
+    let store = move |db: &mainframe_db::DatabaseManager| {
+        arrive(db.connection(), &id, ("move_1", "print"), "chat_there")
+    };
+    assert!(ctx.core.db.call(store).await.unwrap());
+    assert!(!listed().await);
+    assert_eq!(port.chat(&moved).await.unwrap().unwrap().id, moved);
+}
