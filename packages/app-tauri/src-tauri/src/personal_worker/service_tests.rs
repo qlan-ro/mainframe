@@ -102,28 +102,27 @@ async fn ssh_refusals_stop_before_anything_is_installed() {
 
 #[tokio::test]
 async fn a_different_or_non_strict_process_behind_the_forward_is_never_connected() {
-    for (case, pid, strict, expected) in [
-        (
-            "other process",
-            DAEMON_PID + 1,
-            true,
-            WorkerError::ListenerNotVerified,
-        ),
+    let not_ours = WorkerError::ListenerNotVerified;
+    for (case, pid, version, strict, expected) in [
+        ("other process", DAEMON_PID + 1, VERSION, true, &not_ours),
+        ("other release", DAEMON_PID, "2.3.0", true, &not_ours),
         (
             "older worker",
             DAEMON_PID,
+            VERSION,
             false,
-            WorkerError::InsecureWorker,
+            &WorkerError::InsecureWorker,
         ),
     ] {
         let h = Harness::new();
         {
             let mut world = h.ports.world();
             world.health_pid = pid;
+            world.health_version = version.into();
             world.strict_auth = strict;
         }
         assert_eq!(
-            h.service.setup("box", None).await.unwrap_err(),
+            &h.service.setup("box", None).await.unwrap_err(),
             expected,
             "{case}"
         );
@@ -134,6 +133,20 @@ async fn a_different_or_non_strict_process_behind_the_forward_is_never_connected
             "{case}: master must close"
         );
     }
+}
+
+#[tokio::test]
+async fn a_newer_release_another_computer_installed_is_kept_and_listed() {
+    let h = Harness::new();
+    h.service.setup("box", None).await.unwrap();
+    {
+        let mut world = h.ports.world();
+        world.running_release = "2.5.0".into();
+        world.health_version = "2.5.0".into();
+    }
+    h.service.setup("box", None).await.unwrap();
+    let listed = h.service.list().unwrap();
+    assert_eq!(listed[0].version.as_deref(), Some("2.5.0"));
 }
 
 #[tokio::test]

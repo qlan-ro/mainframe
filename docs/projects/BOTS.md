@@ -48,3 +48,5 @@ A coordinator proposing work uses `handoff_propose` with a specialist and questi
 The worker holds private turn instructions in memory until delivery. A restart can leave the queued text and attachments without those instructions. Desktop and Pocket show `delivery: "context-lost"` and offer Copy and Remove. Copy leaves the original in place. Review the copy and remove the original before sending again. If the provider might already have received the message, `unconfirmed` takes precedence.
 
 A one-use file cannot wait in the queue or go to a shared conversation. If a prompt needs private context or a file and the worker cannot read its instructions, the prompt stays unsent.
+
+A command the provider runs itself, such as `/compact`, goes out without instructions or context, because the provider only recognizes a command at the start of the message. Shared bots keep their instructions in front of every message.

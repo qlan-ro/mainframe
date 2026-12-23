@@ -50,6 +50,8 @@ pub struct ExternalSessionService<D: ExternalSessionDeps + 'static> {
     shared: Arc<ChatShared>,
     scan_intervals: Arc<Mutex<HashMap<String, JoinHandle<()>>>>,
     last_counts: Arc<Mutex<HashMap<String, i64>>>,
+    /// Held from the ownership check until the new chat owns the session.
+    importing: Mutex<()>,
 }
 
 impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
@@ -59,6 +61,7 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
             shared,
             scan_intervals: Arc::new(Mutex::new(HashMap::new())),
             last_counts: Arc::new(Mutex::new(HashMap::new())),
+            importing: Mutex::new(()),
         }
     }
 
@@ -80,7 +83,8 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
         scan_page_impl(self.deps.as_ref(), project_id, offset, limit).await
     }
 
-    /// Import an external session, creating a Mainframe chat for it.
+    /// Import an external session, creating a Mainframe chat for it unless a
+    /// chat of any project already owns it.
     pub async fn import_session(
         &self,
         project_id: &str,
@@ -90,10 +94,8 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
         created_at: Option<&str>,
         modified_at: Option<&str>,
     ) -> Result<Chat, SeamError> {
-        if let Some(existing) = self
-            .deps
-            .find_by_external_session_id(session_id, project_id)?
-        {
+        let importing = self.importing.lock_recover();
+        if let Some(existing) = self.deps.find_by_external_session_id(session_id)? {
             return Ok(existing);
         }
 
@@ -123,6 +125,7 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
             updates.updated_at = Some(modified.to_string());
         }
         self.deps.chats_update(&chat.id, &updates)?;
+        drop(importing);
         apply_import_patch(&mut chat, &updates);
 
         info!(

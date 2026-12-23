@@ -226,13 +226,9 @@ pub trait ChatStore: Send + Sync {
 
     fn chats_find_or_create_side_chat(&self, parent: &Chat) -> Result<(Chat, bool), SeamError>;
 
-    fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, SeamError>;
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError>;
 
-    fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, SeamError>;
+    fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, SeamError>;
 
     fn segment_store(&self) -> Option<&dyn crate::segments::SegmentStore>;
 }

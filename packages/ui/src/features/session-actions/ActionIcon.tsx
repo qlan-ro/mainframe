@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { Hint } from '@/components/ui/hint';
+import { TitleBarButton } from '@/layout/TitleBarButton';
 import { cn } from '@/lib/utils';
 
 interface ActionIconProps {
@@ -19,24 +18,20 @@ interface ActionIconProps {
 export function ActionIcon({ label, reason, hint, lit = false, testId, onClick, children }: ActionIconProps) {
   const more = reason ?? hint;
   return (
-    <Hint label={more ?? label}>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-testid={testId}
-        data-lit={lit || undefined}
-        aria-label={more ? `${label.replace(/…$/, '')}. ${more}` : label}
-        aria-disabled={reason ? true : undefined}
-        data-no-drag
-        onClick={reason ? undefined : onClick}
-        className={cn(
-          'hover:bg-sidebar-accent',
-          lit ? 'text-accent-ink hover:text-accent-ink' : 'text-muted-foreground',
-          reason && 'opacity-50 hover:bg-transparent hover:text-muted-foreground active:translate-y-0!',
-        )}
-      >
-        {children}
-      </Button>
-    </Hint>
+    <TitleBarButton
+      testId={testId}
+      label={more ? `${label.replace(/…$/, '')}. ${more}` : label}
+      hint={more ?? label}
+      aria-disabled={reason ? true : undefined}
+      data-lit={lit || undefined}
+      data-no-drag
+      onClick={reason ? undefined : onClick}
+      className={cn(
+        lit && 'text-accent-ink hover:text-accent-ink',
+        reason && 'opacity-50 hover:bg-transparent hover:text-muted-foreground active:translate-y-0!',
+      )}
+    >
+      {children}
+    </TitleBarButton>
   );
 }

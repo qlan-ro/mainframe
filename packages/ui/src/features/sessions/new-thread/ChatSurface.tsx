@@ -32,7 +32,6 @@ import { useAui, useAuiState } from '@assistant-ui/react';
 import { SessionPanel } from '@/features/session-panel/SessionPanel';
 import { useSessionPanelState } from '@/features/session-panel/use-session-panel-state';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
-import { SessionDropLayer } from '@/features/workspace-chat/SessionDropLayer';
 import { useConversationShortcuts } from '@/features/workspace-chat/use-conversation-shortcuts';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { conversationProps } from '@/lib/conversation-focus';
@@ -166,7 +165,6 @@ export function ChatSurface() {
           </PanelColumnContext.Provider>
         </div>
         <SessionPanel state={panelState} />
-        <SessionDropLayer />
       </div>
     </div>
   );

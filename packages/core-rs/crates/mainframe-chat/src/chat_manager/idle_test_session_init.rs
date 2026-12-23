@@ -30,6 +30,7 @@ impl IdleTestSession {
             send_failure: Mutex::new(None),
             steer_failure: Mutex::new(None),
             acknowledge_by_echo: false,
+            reads_slash: false,
             replay_ack: false,
             capture_guard: false,
             write_guard: Default::default(),

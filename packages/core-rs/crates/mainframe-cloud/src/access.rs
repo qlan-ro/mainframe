@@ -9,6 +9,8 @@ use crate::store::ensure_user;
 #[derive(Debug, Clone)]
 pub(crate) struct Access {
     pub project: Project,
+    pub user_id: String,
+    pub session_id: Option<String>,
 }
 
 impl Access {
@@ -77,7 +79,11 @@ pub(crate) fn require_member(
 ) -> Result<Access, ApiError> {
     let user_id = ensure_user(tx, member)?;
     match project_view(tx, &user_id, project_id)? {
-        Some(project) => Ok(Access { project }),
+        Some(project) => Ok(Access {
+            project,
+            user_id,
+            session_id: member.session_id.clone(),
+        }),
         None => Err(project_not_found()),
     }
 }

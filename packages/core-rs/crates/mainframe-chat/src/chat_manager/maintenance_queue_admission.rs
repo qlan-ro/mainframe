@@ -55,6 +55,9 @@ impl ChatManager {
         if !running && !self.input_reserved(chat_id)? {
             return Ok(None);
         }
+        if message.unheld {
+            return Err(SendError::NotIdle);
+        }
         if message.references_file() {
             self.turn_preamble(chat_id, message.context)?;
             return Err(SendError::ReferenceNotHeld);
@@ -109,13 +112,9 @@ impl ChatManager {
             .context
             .filter(|_| !matches!(invocation, Some(Invocation::Builtin(_))));
         let preamble = self.turn_preamble(chat_id, context)?;
-        let mut outgoing = self
+        let outgoing = self
             .prepare_typed(chat_id, content, attachment_ids, typed.blocks)
             .await;
-        // The row stores no context: one that needs it is prefaced when it goes out.
-        if !preamble.private {
-            outgoing.text = preamble.apply(outgoing.text);
-        }
         let mut input = self.build_maintenance_input(
             chat_id,
             content,

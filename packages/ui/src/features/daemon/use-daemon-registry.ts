@@ -45,6 +45,7 @@ async function buildRemoteTarget(meta: DaemonMeta): Promise<DaemonTarget> {
 // immediately, without waiting for a reload/remount. Per-component useState made
 // each call site independent, so a paired daemon stayed invisible until reload.
 let remotesSnapshot: DaemonMeta[] = [];
+let remotesLoaded = false;
 const remotesListeners = new Set<() => void>();
 function subscribeRemotes(cb: () => void): () => void {
   remotesListeners.add(cb);
@@ -55,6 +56,7 @@ function subscribeRemotes(cb: () => void): () => void {
 async function loadRemotes(): Promise<void> {
   try {
     remotesSnapshot = await getHost().daemons.list();
+    remotesLoaded = true;
     remotesListeners.forEach((l) => l());
   } catch (e: unknown) {
     console.warn('[useDaemonRegistry] daemons.list failed', e);
@@ -72,6 +74,11 @@ export function useRemoteDaemons(): DaemonMeta[] {
 /** The paired remotes as last loaded, read outside React. */
 export function peekRemoteDaemons(): DaemonMeta[] {
   return remotesSnapshot;
+}
+
+/** False until the first load: an empty list then says nothing about what is paired. */
+export function remoteDaemonsLoaded(): boolean {
+  return remotesLoaded;
 }
 
 // `useDaemonPort()` tracks the CURRENTLY ACTIVE daemon's port (App.tsx's

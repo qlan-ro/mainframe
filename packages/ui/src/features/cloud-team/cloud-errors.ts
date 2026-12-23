@@ -20,10 +20,6 @@ export function isRevisionConflict(error: unknown): boolean {
   return error instanceof CloudError && (error.status === 409 || error.code === 'stale_revision');
 }
 
-export function isOwnerMustTransfer(error: unknown): boolean {
-  return error instanceof CloudError && error.code === 'owner_must_transfer';
-}
-
 export function createRequestId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -44,4 +40,10 @@ export function formatShortDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }

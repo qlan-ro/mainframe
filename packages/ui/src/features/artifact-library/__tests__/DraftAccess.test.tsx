@@ -7,7 +7,13 @@ import { createMockCloudApi, jamesMember, ownerProject } from '../../cloud-team/
 import { ArtifactLibrary } from '../ArtifactLibrary';
 import { getArtifactDraft, listArtifactDrafts, type ArtifactDraft } from '@/lib/api/artifacts';
 
-vi.mock('@/lib/api/artifacts', () => ({ getArtifactDraft: vi.fn(), listArtifactDrafts: vi.fn() }));
+vi.mock('@/lib/api/artifacts', () => ({
+  getArtifactDraft: vi.fn(),
+  listArtifactDrafts: vi.fn(),
+  editArtifactDraft: vi.fn(),
+  importArtifactDraft: vi.fn(),
+  markArtifactPublished: vi.fn(),
+}));
 
 const base = {
   cloudProjectId: ownerProject.id,
@@ -57,7 +63,7 @@ afterEach(() => {
 it('keeps unsaved local edits through a temporary Cloud outage without offering publication', async () => {
   const { workspace } = setup();
   const user = userEvent.setup();
-  await user.click(await screen.findByTestId('artifact-library-tab-edit'));
+  await user.click(await screen.findByTestId('artifact-view-edit'));
   const editor = () => screen.getByTestId('artifact-library-editor');
   fireEvent.change(editor(), { target: { value: 'Not saved yet' } });
   workspace.mockRejectedValueOnce(new TypeError('offline'));
@@ -73,12 +79,14 @@ it('keeps unsaved local edits through a temporary Cloud outage without offering 
 it('quarantines imported work on removal and keeps the local original only for the same account', async () => {
   const { workspace, close } = setup();
   const user = userEvent.setup();
-  await user.click(await screen.findByTestId('artifact-library-tab-edit'));
+  await user.click(await screen.findByTestId('artifact-view-edit'));
   fireEvent.change(screen.getByTestId('artifact-library-editor'), { target: { value: 'My edit' } });
   workspace.mockResolvedValueOnce({ ...initial, projects: [] });
   await act(refreshCloud);
   expect(screen.queryByTestId('artifact-library-editor')).toBeNull();
   expect(screen.queryByTestId('artifact-library-draft-copy')).toBeNull();
+  expect(screen.queryByTestId('artifact-library-dirty-guard')).toBeNull();
+  await user.click(screen.getByTestId('artifact-back'));
   expect(screen.getByTestId('artifact-library-draft-source')).toBeVisible();
   expect(screen.queryByTestId('draft-publish')).toBeNull();
   act(() => useCloudAccount.setState({ account: null }));

@@ -20,7 +20,7 @@ const BASE_KEY = 'mf:filterProjectIds';
 /** Pre-multi-select key (single id, plain string) — migrated on init. */
 const LEGACY_BASE_KEY = 'mf:filterProjectId';
 
-export { soleProjectId, projectsInScopeOrAll } from '@qlan-ro/mainframe-client-core/sessions/filter/project-scope';
+export { soleProjectId } from '@qlan-ro/mainframe-client-core/sessions/filter/project-scope';
 
 interface SessionFiltersState {
   filterProjectIds: ReadonlySet<string>;
@@ -40,6 +40,8 @@ interface SessionFiltersState {
   toggleTag: (t: string) => void;
   toggleSynthetic: (s: SyntheticTag) => void;
   setSortMode: (mode: SortMode) => void;
+  /** Drops the status and tag filters. */
+  clearSessionFilters: () => void;
   clearFilters: () => void;
 }
 
@@ -135,6 +137,8 @@ export const useSessionFilters = create<SessionFiltersState>((set) => ({
       }
       return { selectedSynthetic: next };
     }),
+
+  clearSessionFilters: () => set({ statusFilter: 'all', selectedTags: new Set(), selectedSynthetic: new Set() }),
 
   clearFilters: () => {
     persistProjectIds(new Set());

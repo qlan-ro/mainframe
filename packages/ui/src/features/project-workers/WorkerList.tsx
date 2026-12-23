@@ -154,9 +154,7 @@ function MemberRow({
           {member.name}
           {current && ' (you)'}
         </div>
-        <div className="text-xs text-muted-foreground">
-          {member.email} · {granted ? 'Has access' : 'No access'}
-        </div>
+        <div className="text-xs text-muted-foreground">{granted ? 'Has access' : 'No access'}</div>
       </div>
       <Button
         type="button"

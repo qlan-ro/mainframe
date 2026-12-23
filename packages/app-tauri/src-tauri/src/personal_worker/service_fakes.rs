@@ -27,6 +27,7 @@ pub struct World {
     pub uploads: Vec<Vec<u8>>,
     pub installed: bool,
     pub running_port: Option<u16>,
+    pub running_release: String,
     pub busy_remote_ports: HashSet<u16>,
     pub busy_local_ports: HashSet<u16>,
     pub forwards: Vec<u16>,
@@ -34,6 +35,7 @@ pub struct World {
     pub metadata: Vec<u8>,
     pub served_archive: Vec<u8>,
     pub health_pid: u32,
+    pub health_version: String,
     pub strict_auth: bool,
     pub masters: Vec<watch::Sender<bool>>,
     pub providers: ProviderHost,
@@ -61,6 +63,7 @@ impl Default for World {
             uploads: Vec::new(),
             installed: false,
             running_port: None,
+            running_release: VERSION.into(),
             busy_remote_ports: HashSet::new(),
             busy_local_ports: HashSet::new(),
             forwards: Vec::new(),
@@ -68,6 +71,7 @@ impl Default for World {
             metadata: metadata_with(Some(format!("sha256:{}", sha256_hex(ARCHIVE)))),
             served_archive: ARCHIVE.to_vec(),
             health_pid: DAEMON_PID,
+            health_version: VERSION.into(),
             strict_auth: true,
             masters: Vec::new(),
             providers: ProviderHost::default(),
@@ -110,13 +114,13 @@ impl World {
 
     fn start(&mut self, port: u16) -> String {
         if let Some(running) = self.running_port {
-            return format!("ok running {DAEMON_PID} {running}");
+            return format!("ok running {DAEMON_PID} {running} {}", self.running_release);
         }
         if self.busy_remote_ports.contains(&port) {
             return "fail port-busy".into();
         }
         self.running_port = Some(port);
-        format!("ok started {DAEMON_PID} {port}")
+        format!("ok started {DAEMON_PID} {port} {}", self.running_release)
     }
 
     fn control(&mut self, args: &[String]) -> bool {
@@ -180,7 +184,8 @@ impl Ports for FakePorts {
         if !url.ends_with("/health") {
             return Err(HttpFailure::NotFound);
         }
-        let mut body = serde_json::json!({ "status": "ok", "pid": world.health_pid });
+        let mut body =
+            serde_json::json!({ "pid": world.health_pid, "version": world.health_version });
         if world.strict_auth {
             body["strictAuth"] = true.into();
         }

@@ -18,7 +18,7 @@ export function Choice({ className, ...props }: ComponentProps<'select'>) {
 export function FolderOptions({ folders }: { folders: CloudArtifactFolder[] }) {
   return (
     <>
-      <option value="">Shared library</option>
+      <option value="">No folder</option>
       {folders.map((folder) => (
         <option key={folder.id} value={folder.id}>
           {folder.name}

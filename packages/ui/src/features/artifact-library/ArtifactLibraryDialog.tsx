@@ -1,4 +1,4 @@
-/** The artifact library of one project, in a dialog, optionally opened on one draft. */
+/** One project's artifacts in a dialog, optionally opened on one of them. */
 import { lazy, Suspense, useRef } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
@@ -9,7 +9,7 @@ export interface ArtifactLibraryDialogProps {
   /** The draft to open; the whole library when absent. */
   draftId?: string;
   initialVersion?: { artifactId: string; version?: number };
-  /** A linked personal worker whose private drafts open first. */
+  /** The worker holding `draftId`; the connected one when absent. */
   worker?: string;
   close: () => void;
   onChanged?: () => void;
@@ -37,7 +37,7 @@ export function ArtifactLibraryDialog({
         resizeKey="project-artifacts"
         className="flex h-[80vh] min-h-0 flex-col overflow-hidden p-0 sm:max-w-5xl"
       >
-        <DialogTitle className="sr-only">Artifact library</DialogTitle>
+        <DialogTitle className="sr-only">Artifacts</DialogTitle>
         <Suspense
           fallback={
             <div role="status" className="p-4">

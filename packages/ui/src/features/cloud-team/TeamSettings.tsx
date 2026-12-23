@@ -1,284 +1,136 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CloudIcon, UserPlusIcon } from 'lucide-react';
-import type { CloudApi, CloudInvitation, CloudMember, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useState, type ReactNode } from 'react';
+import { LinkIcon } from 'lucide-react';
+import type { CloudApi, CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { Button } from '@/components/ui/button';
-import { formatCloudError } from './cloud-errors';
+import type { SavedMembers } from '../cloud/known';
 import { InviteDialog } from './InviteDialog';
-import { MemberActionDialog, type MemberActionState } from './MemberActions';
-import { MemberList, PendingInvitesList } from './TeamRosterLists';
+import { TeamActionDialog } from './TeamActionDialog';
+import { InvitationRows, MemberRows, MembershipRows } from './TeamRows';
+import { useRoster, useTeamAction } from './use-team';
 
 export interface TeamSettingsProps {
-  api: CloudApi;
+  /** Null while Cloud can't be reached: `saved` is shown and nothing can change. */
+  api: CloudApi | null;
+  saved?: SavedMembers;
   local: { id: string; name: string };
   project: CloudProject | null;
   onChanged: () => void;
   onPromoted: (project: CloudProject) => void;
 }
 
-export function TeamSettings({ api, local, project, onChanged, onPromoted }: TeamSettingsProps) {
-  const scopeKey = `${local.id}:${project?.id ?? 'local'}:${project?.membershipId ?? 'none'}:${project?.role ?? 'none'}`;
-  const [inviteOpen, setInviteOpen] = useState(false);
-  const [promoted, setPromoted] = useState<CloudProject | null>(null);
-  if (project && promoted) setPromoted(null);
-  const effectiveProject = project ?? (promoted?.id === local.id ? promoted : null);
-
+export function TeamSettings({ api, saved, local, project, onChanged, onPromoted }: TeamSettingsProps) {
+  const [inviting, setInviting] = useState(false);
+  const [created, setCreated] = useState(0);
+  const invite = (
+    <Button
+      type="button"
+      size="sm"
+      disabled={!api}
+      onClick={() => setInviting(true)}
+      data-testid="cloud-team-invite-open"
+    >
+      <LinkIcon />
+      Invite with a link…
+    </Button>
+  );
   return (
-    <div className="grid gap-4 pt-2" data-testid="cloud-team-settings">
-      {effectiveProject ? (
-        <CloudMembershipPanel
-          key={scopeKey}
-          api={api}
-          project={effectiveProject}
-          onChanged={onChanged}
-          onOpenInvite={() => setInviteOpen(true)}
+    <div className="grid grid-cols-1 gap-5 pt-2" data-testid="cloud-team-settings">
+      {project ? (
+        <Team
+          key={`${project.id}:${project.membershipId}:${project.role}`}
+          {...{ api, saved, project, onChanged, invite, created }}
         />
       ) : (
-        <LocalProjectPanel local={local} onOpenInvite={() => setInviteOpen(true)} />
+        <TeamIntro action={invite}>
+          {local.name} is private to you. Inviting someone moves the project to Mainframe Cloud. You review what is
+          shared first.
+        </TeamIntro>
       )}
       <InviteDialog
         key={local.id}
-        open={inviteOpen}
-        onOpenChange={setInviteOpen}
+        open={inviting}
+        onOpenChange={setInviting}
         api={api}
         local={local}
-        project={effectiveProject}
-        onPromoted={(created) => {
-          setPromoted(created);
-          onPromoted(created);
+        project={project}
+        onPromoted={onPromoted}
+        onCreated={() => {
+          setCreated((n) => n + 1);
+          onChanged();
         }}
-        onInvited={onChanged}
       />
     </div>
   );
 }
 
-function LocalProjectPanel({ local, onOpenInvite }: { local: { id: string; name: string }; onOpenInvite: () => void }) {
+function TeamIntro({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="grid gap-3">
-      <Alert>
-        <CloudIcon />
-        <AlertDescription>
-          {local.name} is local to this device. Inviting a teammate moves the project record to Mainframe Cloud in place
-          while keeping existing local files, tasks, private drafts, instructions, sessions, and credentials on this
-          device.
-        </AlertDescription>
-      </Alert>
-      <div className="flex justify-end">
-        <Button type="button" onClick={onOpenInvite} data-testid="cloud-team-invite-open">
-          <UserPlusIcon />
-          Invite people…
-        </Button>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <p className="min-w-48 flex-1 text-xs text-muted-foreground">{children}</p>
+      {action}
     </div>
   );
 }
 
-interface RosterState {
-  status: 'loading' | 'ready' | 'error';
-  members: CloudMember[];
-  pending: CloudInvitation[];
-  error: string;
-}
-
-function useProjectRoster(api: CloudApi, project: CloudProject) {
-  const [state, setState] = useState<RosterState>({ status: 'loading', members: [], pending: [], error: '' });
-  const [reloadTick, setReloadTick] = useState(0);
-
-  const reload = useCallback(() => {
-    setState((prev) => ({ ...prev, status: 'loading', error: '' }));
-    setReloadTick((tick) => tick + 1);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const membersReq = api.members(project.id);
-    const pendingReq = project.role === 'owner' ? api.pending(project.id) : Promise.resolve<CloudInvitation[]>([]);
-    void Promise.all([membersReq, pendingReq]).then(
-      ([members, pending]) => {
-        if (!active) return;
-        setState({ status: 'ready', members, pending, error: '' });
-      },
-      (err) => {
-        if (!active) return;
-        setState({
-          status: 'error',
-          members: [],
-          pending: [],
-          error: formatCloudError(err, 'Couldn’t load project members.'),
-        });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [api, project, reloadTick]);
-
-  return { state, reload };
-}
-
-function executeMemberAction(api: CloudApi, project: CloudProject, action: MemberActionState) {
-  if (action.kind === 'remove') return api.remove(project.id, action.member.membershipId);
-  if (action.kind === 'transfer') return api.transfer(project.id, action.member.membershipId);
-  if (action.kind === 'leave') return api.remove(project.id, project.membershipId);
-  return api.deleteProject(project.id);
-}
-
-function CloudMembershipPanel({
-  api,
-  project,
-  onChanged,
-  onOpenInvite,
-}: {
-  api: CloudApi;
+type TeamProps = Pick<TeamSettingsProps, 'api' | 'saved' | 'onChanged'> & {
   project: CloudProject;
-  onChanged: () => void;
-  onOpenInvite: () => void;
-}) {
-  const { state, reload } = useProjectRoster(api, project);
-  const [action, setAction] = useState<MemberActionState | null>(null);
-  const [actionBusy, setActionBusy] = useState(false);
-  const [actionError, setActionError] = useState('');
-  const [revokingId, setRevokingId] = useState<string | null>(null);
-  const [inlineError, setInlineError] = useState('');
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  invite: ReactNode;
+  /** Grows with each new link, to read the pending ones again. */
+  created: number;
+};
 
-  const isOwner = project.role === 'owner';
-
-  async function handleRevoke(invitationId: string) {
-    if (revokingId) return;
-    setRevokingId(invitationId);
-    setInlineError('');
-    try {
-      await api.revoke(project.id, invitationId);
-      if (!mountedRef.current) return;
-      onChanged();
-      reload();
-    } catch (err) {
-      if (mountedRef.current) setInlineError(formatCloudError(err, 'Couldn’t cancel that invitation.'));
-    } finally {
-      if (mountedRef.current) setRevokingId(null);
-    }
-  }
-
-  async function handleConfirmAction() {
-    if (!action || actionBusy) return;
-    setActionBusy(true);
-    setActionError('');
-    try {
-      await executeMemberAction(api, project, action);
-      if (!mountedRef.current) return;
-      const shouldReload = action.kind === 'remove' || action.kind === 'transfer';
-      setAction(null);
-      onChanged();
-      if (shouldReload) reload();
-    } catch (err) {
-      if (mountedRef.current) setActionError(formatCloudError(err, 'Couldn’t complete that change.'));
-    } finally {
-      if (mountedRef.current) setActionBusy(false);
-    }
-  }
-
-  function openAction(next: MemberActionState) {
-    setActionError('');
-    setAction(next);
-  }
-
+function Team({ api, saved, project, onChanged, invite, created }: TeamProps) {
+  const { roster, reload } = useRoster(api, project, created);
+  const { action, busy, error, ask, confirm } = useTeamAction(api, project, () => {
+    onChanged();
+    reload();
+  });
+  const act = api ? ask : undefined;
+  const members = api ? roster.members : (saved?.list ?? []);
+  const owner = project.role === 'owner';
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-meta text-muted-foreground">
-          {isOwner
-            ? 'You own this shared project. Manage members, invitations, or ownership below.'
-            : 'You’re a member of this shared project. Only the owner can invite or remove people.'}
-        </p>
-        {isOwner && (
-          <Button type="button" size="sm" onClick={onOpenInvite} data-testid="cloud-team-invite-open">
-            <UserPlusIcon />
-            Invite people…
-          </Button>
-        )}
-      </div>
-
-      {state.status === 'loading' && (
-        <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-team-loading">
-          Loading members…
-        </p>
+    <>
+      <TeamIntro action={owner && invite}>
+        {owner
+          ? 'Members can read and edit shared work. They never see your private sessions, drafts or files.'
+          : 'Only the owner can invite or remove people.'}
+      </TeamIntro>
+      {api && <RosterStatus status={roster.status} error={roster.error} retry={reload} />}
+      {!api && !saved && (
+        <p className="text-sm text-muted-foreground">The member list hasn’t been opened on this device yet.</p>
       )}
-      {state.status === 'error' && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="alert" className="text-sm text-fail" data-testid="cloud-team-load-error">
-            {state.error}
-          </p>
-          <Button type="button" size="xs" variant="outline" onClick={reload} data-testid="cloud-team-retry">
-            Retry
-          </Button>
-        </div>
-      )}
-      {inlineError && (
-        <p role="alert" className="text-sm text-fail" data-testid="cloud-team-inline-error">
-          {inlineError}
-        </p>
-      )}
-
-      {state.status === 'ready' && (
-        <MemberList
-          members={state.members}
-          project={project}
-          isOwner={isOwner}
-          onRemove={(member) => openAction({ kind: 'remove', member })}
-          onTransfer={(member) => openAction({ kind: 'transfer', member })}
-        />
-      )}
-
-      {state.status === 'ready' && isOwner && state.pending.length > 0 && (
-        <PendingInvitesList
-          invitations={state.pending}
-          revokingId={revokingId}
-          onRevoke={(id) => void handleRevoke(id)}
-        />
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => openAction({ kind: 'leave' })}
-          data-testid="cloud-team-leave"
-        >
-          Leave project
-        </Button>
-        {isOwner && (
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            onClick={() => openAction({ kind: 'delete' })}
-            data-testid="cloud-team-delete-project"
-          >
-            Delete project…
-          </Button>
-        )}
-      </div>
-
-      <MemberActionDialog
+      {members.length > 0 && <MemberRows members={members} project={project} act={act} />}
+      <InvitationRows links={roster.links} act={act} />
+      <MembershipRows project={project} act={act} />
+      <TeamActionDialog
         action={action}
         project={project}
-        busy={actionBusy}
-        error={actionError}
-        onClose={() => {
-          setAction(null);
-          setActionError('');
-        }}
-        onConfirm={() => void handleConfirmAction()}
+        pendingLinks={roster.links.length}
+        busy={busy}
+        error={error}
+        onClose={() => ask(null)}
+        onConfirm={() => void confirm()}
       />
+    </>
+  );
+}
+
+function RosterStatus({ status, error, retry }: { status: string; error: string; retry: () => void }) {
+  if (status === 'loading')
+    return (
+      <p role="status" className="text-sm text-muted-foreground" data-testid="cloud-team-loading">
+        Loading members…
+      </p>
+    );
+  if (status !== 'error') return null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <p role="alert" className="text-sm text-fail" data-testid="cloud-team-load-error">
+        {error}
+      </p>
+      <Button type="button" size="xs" variant="outline" onClick={retry} data-testid="cloud-team-retry">
+        Retry
+      </Button>
     </div>
   );
 }

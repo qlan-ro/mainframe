@@ -111,7 +111,6 @@ interface Live {
   row: DraftRowState;
 }
 const live = {} as { current: Live };
-const NO_FILTER = new Set<string>();
 
 /** The failed messages' own notices, as the transcript draws them. */
 function Bubbles() {
@@ -130,7 +129,7 @@ function Bubbles() {
 }
 
 function Body({ tabId, liveRef }: { tabId?: string; liveRef: typeof live }) {
-  liveRef.current = { client: useAui(), submit: useSubmitComposition(), row: useDraftRow([], NO_FILTER) };
+  liveRef.current = { client: useAui(), submit: useSubmitComposition(), row: useDraftRow([]) };
   return (
     <>
       <section aria-label="main">

@@ -51,6 +51,9 @@ pub enum SendError {
         "A message with a file reference can’t wait in the queue. Send it again once the session is idle."
     )]
     ReferenceNotHeld,
+    /// The prompt may only start a turn at once, and the session is busy.
+    #[error("This session is still working. Send the message again once it has finished.")]
+    NotIdle,
     /// Teammates read a shared session, so a referenced file never reaches it.
     #[error(
         "A file reference can’t be sent to a shared session, where teammates can read it. Remove the file and send again."
@@ -88,6 +91,7 @@ impl SendError {
             | Self::CommandNotSteerable
             | Self::HandoffTooLarge(_)
             | Self::ReferenceNotHeld
+            | Self::NotIdle
             | Self::ReferenceNotShared
             | Self::ContextUnavailable
             | Self::QueueAccessUnconfirmed => true,

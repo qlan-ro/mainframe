@@ -20,8 +20,6 @@ const EXCEPTIONS: Record<string, Record<string, number>> = {
     // Brand hues: a theme change must not re-tint them.
     'features/shared/provider-avatar.ts': 5,
     // The graphite sidebar's translucent material, one per mode.
-    'styles/graphite.css: rgba(226,228,233,.82)': 1,
-    'styles/graphite.css: rgba(40,42,46,.82)': 1,
   },
   'CSS named colours in styles': {
     // An SVG mask reads luminance only.

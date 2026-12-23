@@ -25,30 +25,26 @@ export const SHORTCUTS = [
   },
   {
     id: 'sessions.tab-by-index',
-    // ⌘1…⌘9 is the platform's "switch to the Nth tab" (Safari, VS Code, Slack),
-    // and session tabs are that. The surface toggles held these digits first but
-    // have no such convention behind them, so they moved to ⌘⇧C / ⌘⇧W rather
-    // than keep the chord issue #374 asked for.
     chord: TAB_BY_INDEX_CHORDS,
-    label: 'Switch to tab N',
+    label: 'Open session N in the sidebar',
     group: 'Sessions',
   },
   {
     id: 'sessions.tab-next',
     chord: { code: 'Tab', ctrl: true },
-    label: 'Next session tab',
+    label: 'Previous chat (also ⌘W in the desktop app)',
     group: 'Sessions',
   },
   {
     id: 'sessions.tab-prev',
     chord: { code: 'Tab', ctrl: true, shift: true },
-    label: 'Previous session tab',
+    label: 'Step forward again through recent chats',
     group: 'Sessions',
   },
   {
     id: 'sessions.open-beside',
     chord: { code: 'Backslash', mod: true, shift: true },
-    label: 'Open next tab in the workspace',
+    label: 'Open the last chat in the workspace',
     group: 'Sessions',
     editorYielding: true,
   },

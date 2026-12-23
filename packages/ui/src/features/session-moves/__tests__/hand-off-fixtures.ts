@@ -15,7 +15,6 @@ const member = (membershipId: string, name: string, role: CloudMember['role'] = 
   role,
   name,
   id: `user-${membershipId}`,
-  email: `${name.toLowerCase()}@example.com`,
 });
 export const members = [member('m-ana', 'Ana', 'owner'), member('m-olivia', 'Olivia'), member('m-noah', 'Noah')];
 
@@ -107,7 +106,7 @@ export function fakeCloud(offers: CloudHandoffOffer[] = [], membershipId = 'm-an
   };
   const me = members.find((m) => m.membershipId === membershipId)!;
   const account: Account = {
-    profile: { id: me.id, email: me.email, name: me.name },
+    profile: { id: me.id, name: me.name },
     api: createCloudApi(transport),
     signal: new AbortController().signal,
     transport,

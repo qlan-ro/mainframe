@@ -18,7 +18,7 @@ import { Plus, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AutomationsHeaderSlot } from './header-slot';
 import { useAutomationsNav } from './data/use-automations-nav';
-import { useAutomationsLibraryView } from './data/use-automations-scope';
+import { selectModalLibrary, useAutomationsStore } from './data/use-automations-store';
 import { DescribeFlow } from './describe/DescribeFlow';
 import { BlankState } from './library/BlankState';
 import { DESCRIBE_ENABLED } from './flags';
@@ -65,7 +65,7 @@ export function AutomationsView(): React.ReactElement {
   const describeOpen = useAutomationsNav((s) => s.describeOpen);
   const detailsAutomationId = useAutomationsNav((s) => s.detailsAutomationId);
   const openEditor = useAutomationsNav((s) => s.openEditor);
-  const { definitions } = useAutomationsLibraryView();
+  const { definitions } = useAutomationsStore(selectModalLibrary);
 
   // Only Details uses the shared header slot — editor/describe draw their own.
   const showDetailsHeader = editorTarget == null && !describeOpen && detailsAutomationId != null;

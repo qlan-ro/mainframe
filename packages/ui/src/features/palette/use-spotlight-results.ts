@@ -5,11 +5,12 @@ import { getGitStatus, type GitStatusFile } from '@/lib/api/git';
 import { gitStatusKind, KIND_LABEL } from '@/lib/git-status-kind';
 import type { SessionItem } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { symbolKindLabel } from '@/lib/lsp/symbol-kind';
+import { botChatIds, destinationRows, openChatLast, type Destinations } from './destination-rows';
 import type { ParsedQuery } from './palette-modes';
 import { getPaletteCommands, filterCommands } from './palette-commands';
 import { useWorkspaceSymbols } from './use-workspace-symbols';
 
-export type RowType = 'session' | 'file' | 'command' | 'symbol' | 'change';
+export type RowType = 'session' | 'project' | 'bot' | 'file' | 'command' | 'symbol' | 'change';
 
 export interface SpotlightRow {
   type: RowType;
@@ -34,6 +35,7 @@ interface Args {
   /** Project id → name, for a session row's `sub`. Absent entries (a no-project chat's scratch id) render no sub via `sessionProjectLabel`. */
   projectNames?: ReadonlyMap<string, string>;
   switchToThread: (id: string) => void;
+  destinations: Destinations;
 }
 
 /** Working-tree changes, fetched only while in `chg` mode. */
@@ -121,10 +123,14 @@ function fileModeRows(
   files: ReturnType<typeof useFileSearch>['results'],
   term: string,
   switchToThread: (id: string) => void,
+  destinations: Destinations,
+  chatId: string | undefined,
 ): SpotlightRow[] {
   const t = term.toLowerCase();
   const cap = term ? 10 : 5;
-  const sessionRows: SpotlightRow[] = sessions
+  const ofBots = botChatIds(destinations.bots);
+  const listed = sessions.filter((s) => !ofBots.has(s.remoteId ?? s.id));
+  const sessionRows: SpotlightRow[] = (term ? listed : openChatLast(listed, chatId))
     .filter((s) => (s.title ?? 'Untitled').toLowerCase().includes(t))
     .slice(0, cap)
     .map((s) => {
@@ -135,10 +141,7 @@ function fileModeRows(
         testid: `search-palette-session-row-${targetId}`,
         title: s.title ?? 'Untitled',
         sub: sessionProjectLabel(s, projectNames),
-        run: () => {
-          switchToThread(targetId);
-          emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' });
-        },
+        run: () => switchToThread(targetId),
       };
     });
   const fileRows: SpotlightRow[] = files.map((r) => ({
@@ -149,7 +152,8 @@ function fileModeRows(
     sub: dirOf(r.path),
     run: () => emitSurfaceIntent({ type: 'open-file', path: r.path, resolved: true }),
   }));
-  return [...sessionRows, ...fileRows];
+  const elsewhere = destinationRows(destinations, term);
+  return term ? [...elsewhere, ...sessionRows, ...fileRows] : [...sessionRows, ...elsewhere];
 }
 
 export function useSpotlightResults({
@@ -161,6 +165,7 @@ export function useSpotlightResults({
   sessions,
   projectNames = new Map(),
   switchToThread,
+  destinations,
 }: Args): {
   rows: SpotlightRow[];
   loading: boolean;
@@ -183,7 +188,7 @@ export function useSpotlightResults({
     if (mode === 'cmd') return commandRows(term, projectId);
     if (mode === 'sym') return symbolRows(symbolSearch.symbols);
     if (mode === 'chg') return changeRows(changes, term);
-    return fileModeRows(sessions, projectNames, fileSearch.results, term, switchToThread);
+    return fileModeRows(sessions, projectNames, fileSearch.results, term, switchToThread, destinations, chatId);
   }, [
     mode,
     term,
@@ -194,6 +199,8 @@ export function useSpotlightResults({
     symbolSearch.symbols,
     changes,
     switchToThread,
+    destinations,
+    chatId,
   ]);
 
   const loading =

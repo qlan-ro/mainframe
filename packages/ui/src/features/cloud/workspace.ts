@@ -6,7 +6,9 @@ import type { CloudWorkspace, CloudProject } from '@qlan-ro/mainframe-client-cor
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { createNamedProject } from '@/lib/api/projects';
 import { reloadProjects, useProjectsStore } from '@/store/projects';
-import { useCloudAccount, type Account } from './account';
+import { mfToast } from '@/lib/toast';
+import { followOtherWindows, restoreCloudSession, useCloudAccount, type Account } from './account';
+import { rememberProjects } from './known';
 
 type Binding = Pick<CloudProject, 'id' | 'membershipId'>;
 
@@ -15,12 +17,22 @@ type Shared = {
   account: Account | null;
   snapshot?: CloudWorkspace;
   failed: boolean;
+  /** The last refresh failed because Cloud couldn't be reached, not because it refused. */
+  offline?: boolean;
   openIssue?: { id: string; membershipId: string };
 };
 const initial: Shared = { account: null, failed: false };
 const useShared = create<Shared>(() => initial);
 let request = 0;
 let loading = false;
+
+function reportLostAccess(projects: CloudProject[]) {
+  for (const { name } of projects)
+    mfToast.info('You no longer have access to ' + name, {
+      description:
+        'Its shared work is gone from this app. Your forks, private sessions and local files are still yours.',
+    });
+}
 
 export async function refreshCloud() {
   const account = useCloudAccount.getState().account;
@@ -31,15 +43,23 @@ export async function refreshCloud() {
     const snapshot = await account.api.workspace();
     if (revision !== request || account.signal.aborted) return;
     forgetKnowledge(account, snapshot.projects);
+    reportLostAccess(rememberProjects(account.profile, snapshot.projects));
     const draftMemberships = snapshot.projects.map(({ id, membershipId }) => ({ id, membershipId }));
-    useShared.setState({ account, snapshot, draftMemberships, failed: false });
+    useShared.setState({ account, snapshot, draftMemberships, failed: false, offline: false });
   } catch (error) {
     if (revision === request && !account.signal.aborted) {
       forgetKnowledge(account, []);
       const current = useShared.getState();
-      const draftMemberships =
-        current.account === account && transientCloudFailure(error) ? current.draftMemberships : undefined;
-      useShared.setState({ account, snapshot: undefined, draftMemberships, failed: true, openIssue: undefined });
+      const offline = transientCloudFailure(error);
+      const draftMemberships = current.account === account && offline ? current.draftMemberships : undefined;
+      useShared.setState({
+        account,
+        snapshot: undefined,
+        draftMemberships,
+        failed: true,
+        offline,
+        openIssue: undefined,
+      });
     }
   } finally {
     if (revision === request) loading = false;
@@ -48,6 +68,10 @@ export async function refreshCloud() {
 
 export function CloudSync() {
   const account = useCloudAccount((s) => s.account);
+  useEffect(() => {
+    void restoreCloudSession();
+    return followOtherWindows();
+  }, []);
   useEffect(() => {
     useShared.setState(initial, true);
     if (!account) return;
@@ -58,6 +82,7 @@ export function CloudSync() {
     const timer = setInterval(refresh, 15000);
     window.addEventListener('focus', refresh);
     window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       forgetKnowledge(account, []);
@@ -66,6 +91,7 @@ export function CloudSync() {
       clearInterval(timer);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', refresh);
       document.removeEventListener('visibilitychange', refresh);
       useShared.setState(initial, true);
     };
@@ -73,13 +99,15 @@ export function CloudSync() {
   return null;
 }
 
-function bindingKey(account: Account, project: Binding) {
+type Person = { profile: Pick<Account['profile'], 'id'> };
+
+function bindingKey(account: Person, project: Binding) {
   return (
     'mf:project-link:' + JSON.stringify([getActiveDaemon().id, account.profile.id, project.id, project.membershipId])
   );
 }
 
-export function boundProject(account: Account, project: Binding) {
+export function boundProject(account: Person, project: Binding) {
   return localStorage.getItem(bindingKey(account, project));
 }
 
@@ -133,12 +161,13 @@ export function useSharedWork(localId?: string) {
   const account = useCloudAccount((s) => s.account);
   const state = useShared();
   if (!account) return null;
-  const { snapshot, failed, openIssue } = state.account === account ? state : initial;
+  const { snapshot, failed, offline, openIssue } = state.account === account ? state : initial;
   const project = localId ? snapshot?.projects.find((p) => boundProject(account, p) === localId) : undefined;
   return {
     account,
     snapshot,
     failed,
+    offline,
     project,
     openIssue: project && project.membershipId === openIssue?.membershipId ? openIssue.id : undefined,
   };
@@ -155,8 +184,11 @@ export function projectAccess(localId: string) {
 
 export function hasLocalBinding(localId: string) {
   const account = useCloudAccount.getState().account;
-  if (!account) return false;
-  const prefix = 'mf:project-link:' + JSON.stringify([getActiveDaemon().id, account.profile.id]).slice(0, -1) + ',';
+  return account ? hasBinding(account, localId) : false;
+}
+
+export function hasBinding(person: Person, localId: string) {
+  const prefix = 'mf:project-link:' + JSON.stringify([getActiveDaemon().id, person.profile.id]).slice(0, -1) + ',';
   for (let i = 0; i < localStorage.length; i++) {
     const name = localStorage.key(i);
     if (name?.startsWith(prefix) && localStorage.getItem(name) === localId) return true;

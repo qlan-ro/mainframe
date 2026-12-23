@@ -17,6 +17,7 @@ import { WorkerProvidersDialog } from './WorkerProvidersDialog';
 import { isPersonalSsh } from './personal-worker';
 import { useWorkerDisconnect } from './use-worker-disconnect';
 import { CloudMenuItem, CloudSignIn } from '../cloud/CloudAccess';
+import { SignOutEverywhere } from '../cloud/SignOutEverywhere';
 import { useCloudAccount } from '../cloud/account';
 import { CircleUserRound } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -73,9 +74,9 @@ function SwitcherTrigger({
       {profile ? (
         <span
           className="flex size-6 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground"
-          aria-label={profile.email}
+          aria-label={profile.name}
         >
-          {Array.from(profile.name || profile.email)[0]?.toUpperCase()}
+          {Array.from(profile.name)[0]?.toUpperCase()}
         </span>
       ) : (
         <CircleUserRound aria-hidden className="size-5 text-current" />
@@ -99,6 +100,7 @@ export function DaemonSwitcher() {
   const [ssh, setSsh] = useState<{ repair?: DaemonMeta }>();
   const [providersOf, setProvidersOf] = useState<string>();
   const [login, setLogin] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const closeLogin = useCallback(() => setLogin(false), []);
   const owned = useOwnedProjects();
   const [choosing, setChoosing] = useState(false);
@@ -163,7 +165,7 @@ export function DaemonSwitcher() {
           </DropdownMenuTrigger>
         </Hint>
         <DropdownMenuContent side="right" align="end" className="w-80">
-          <CloudMenuItem onSignIn={() => setLogin(true)} />
+          <CloudMenuItem onSignIn={() => setLogin(true)} onSignOutEverywhere={() => setLeaving(true)} />
           <DaemonMenuItems
             daemons={registry.daemons}
             statusOf={statusOf}
@@ -205,6 +207,7 @@ export function DaemonSwitcher() {
       )}
       {providersWorker && <WorkerProvidersDialog worker={providersWorker} close={() => setProvidersOf(undefined)} />}
       {login && <CloudSignIn close={closeLogin} />}
+      {leaving && <SignOutEverywhere close={() => setLeaving(false)} />}
       <WorkerProjectDialog />
       {dialog != null && (
         <DaemonSmallDialog kind={dialog.kind} target={dialog.target} onClose={closeDialog} onConfirm={handleConfirm} />
