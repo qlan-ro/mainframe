@@ -59,7 +59,11 @@ Open Activity agents with their live transcript steps and status. Use the task t
 
 - Show the commit column only in Uncommitted. A commit takes every uncommitted file, so its button counts them all.
 - Until the changed files are known, show a loading line, or the error with Retry, and no counts.
-- A comment goes to the agent at once. Its button says "Send to agent", and a toast confirms it.
+- Comments work as in the Diff tab. They stay on their lines as notes, open from their dot, and can be edited or removed. A note has no Send of its own.
+- One bar along the bottom sends the notes of every file in one message, and a toast confirms it. With no notes, a line there says how to add one.
+- Notes belong to their session. They stay when Review closes, when sending fails and when their file leaves the list. Restarting the app clears them.
+- A note follows its code when lines are added or removed around it. If the code itself has changed or is gone, or its file is not listed, the note also shows above the bar with the reason, Edit and Remove. The message tells the agent too.
+- While a note is open in a narrow window, the old side of the diff gives it its room.
 - A commit prefix button changes only the type at the start of the message.
 
 ## Branch menu
@@ -68,6 +72,8 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - Mark a branch without a remote copy "not pushed". Show nothing beside one in sync.
 - An action the branch cannot take says why under its label.
 - When a merge or rebase is in progress, a dialog replaces the menu. It opens with no button focused, and "Abort merge" or "Abort rebase" asks for confirmation.
+- With conflicted files, the main button is "Ask agent to resolve", and Abort comes second. It puts a message naming the files in the composer of the session the menu belongs to, below anything typed there, closes the dialog and moves the focus to the message. The person sends it.
+- When that session is read-only, or a new session will run in another folder, the dialog says to open a session in this folder in place of the button.
 
 ## Branch menu worktrees
 

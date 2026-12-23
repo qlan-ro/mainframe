@@ -7,7 +7,7 @@
  * ReviewFileTree,ReviewDiffPane,ReviewFileToolbar,ReviewDiffView,ReviewCommitRail,
  * use-review-data,git-status-to-files}.tsx, features/editor/CmDiffEditor.tsx,
  * features/chat/messages/{UserMessage,ReviewCommentCard}.tsx,
- * features/chat/view-model/parse-review-comment.ts, lib/format-line-comment.ts,
+ * features/chat/view-model/parse-review-comment.ts, lib/editor/format-line-comment.ts,
  * store/{overlays,intent-subscriber}.ts, app/use-global-overlay-hotkeys.ts,
  * lib/git-status-kind.ts, packages/core/src/server/routes/types.ts (getEffectivePath),
  * packages/core/src/git/git-service.ts (workingStat/commitAll).
@@ -56,9 +56,12 @@
  *   review-open-in-workspace     — toolbar "Open in workspace"
  *   review-viewed-toggle         — toolbar Viewed checkbox (aria-pressed)
  *   editor-diff                  — CmDiffEditor (MergeView) host
- *   review-comment-selected-line — "Line N — snippet" once a diff line is clicked
- *   review-comment-input         — comment textarea
- *   review-comment-submit        — comment submit button (disabled until line+text)
+ *   editor-comment-widget-*      — the note card, shared with the editor and the Diff tab
+ *   editor-submit-review(-btn)   — the bar that sends every note. An open Diff tab can
+ *                                  show its own behind the modal, so scope to review-modal
+ *   review-notes-hint            — how to add a note, while there is none
+ *   review-notes-apart           — notes whose line changed or is gone, or whose file is
+ *                                  not listed
  *   review-commit-input          — commit message textarea
  *   review-commit-suggestion-<word> — prefix chip (feat/fix/refactor/chore/docs)
  *   review-commit-unviewed-warning  — "{n} files not viewed"
@@ -213,14 +216,12 @@ test.describe('§review-panel — layout, files, diff, viewed toggle', () => {
   });
 });
 
-// ─── Comment on a diff line → posted to chat ──────────────────────────────────
+// ─── Notes on diff lines → one message to the chat ────────────────────────────
 //
-// Posting a comment goes through the real runtime.append → onNew →
-// controller.sendMessage path (ReviewPanel.tsx handleAppend), the same one a
-// composer send uses — so it needs a live chat and, when E2E_MODE=mock, a
-// recording. `thread` is reused (content-agnostic replay — see mock-cli
-// DESIGN.md's "positional is sufficient"); this test never inspects the
-// assistant's reply, only that the user turn it produces renders.
+// The send goes through the chat controller, as a composer send does, so it
+// needs a live chat and, when E2E_MODE=mock, a recording. `thread` is reused:
+// replay is positional, and this test never inspects the assistant's reply,
+// only that the user turn it produces renders.
 
 test.describe('§review-panel — comment to chat', () => {
   let app: TauriAppFixture;
@@ -238,43 +239,46 @@ test.describe('§review-panel — comment to chat', () => {
     await closeTauriApp(app);
   });
 
-  test('selecting a diff line and submitting a comment appends a ReviewCommentCard to the chat', async () => {
+  test('notes stay on their lines across a close, then go to the chat in one ReviewCommentCard', async () => {
     const { page } = app;
+    const modal = page.getByTestId('review-modal');
+    const markers = modal.locator('.cm-comment-gutter-marker');
+    const input = modal.getByTestId('editor-comment-widget-input');
     await openReview(page);
 
-    await page.getByTestId('review-file-row-index.ts').click();
-    const diffRoot = page.getByTestId('editor-diff');
-    const modifiedPane = diffRoot.locator('.cm-content').nth(1);
-    // 3, not 2: `dirtyRepo()`'s `appendFileSync` writes a trailing '\n' after the
-    // 2nd (real) line — same on-disk-hygiene pattern documented in
-    // editor-diff.spec.ts ("the file is written with a trailing '\n' ... which
-    // CM6 shows as an Nth extra empty line"). CM6 renders that trailing newline
-    // as a 3rd, empty `.cm-line`. Fixed after a live failing run confirmed
-    // "Received: 3" reproducibly (not flaky — every retry agreed).
-    await expect(modifiedPane.locator('.cm-line')).toHaveCount(3, { timeout: 10_000 });
+    await modal.getByTestId('review-file-row-index.ts').click();
+    await expect(modal.locator('.cm-content').nth(1)).toContainText('farewell', { timeout: 10_000 });
 
     // Line 2 is the appended line (`export const farewell = "bye";` — see dirtyRepo()).
-    await modifiedPane.locator('.cm-line').nth(1).click();
-    await expect(page.getByTestId('review-comment-selected-line')).toHaveText(/Line 2/, { timeout: 5_000 });
-
-    await page.getByTestId('review-comment-input').fill('Should this be a template literal?');
-    const submit = page.getByTestId('review-comment-submit');
-    await expect(submit).toBeEnabled();
-    await submit.click();
-
-    // The form clears; the panel itself stays open (only the commit flow closes it).
-    await expect(page.getByTestId('review-comment-input')).toHaveValue('');
-    await expect(page.getByTestId('review-comment-selected-line')).toHaveCount(0);
+    // The add button shows only on hover, but is always in the gutter.
+    await modal.locator('.cm-comment-gutter-add').nth(1).click();
+    await input.fill('Should this be a template literal?');
+    await modal.getByTestId('editor-comment-widget-save').click();
+    await modal.locator('.cm-comment-gutter-add').nth(0).click();
+    await input.fill('Keep this one as it is.');
+    await modal.getByTestId('editor-comment-widget-save').click();
+    await expect(markers).toHaveCount(2);
 
     await page.getByTestId('review-close').click();
-    await expect(page.getByTestId('review-modal')).toHaveCount(0);
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByTestId('chat-user-review-comment')).toHaveCount(0);
+
+    await openReview(page);
+    await modal.getByTestId('review-file-row-index.ts').click();
+    await expect(markers).toHaveCount(2, { timeout: 10_000 });
+    await expect(modal.getByTestId('editor-submit-review')).toContainText('2 agent notes');
+    await modal.getByTestId('editor-submit-review-btn').click();
+    await expect(modal.getByTestId('editor-submit-review')).toHaveCount(0, { timeout: 15_000 });
+    await expect(markers).toHaveCount(0);
+
+    await page.getByTestId('review-close').click();
+    await expect(modal).toHaveCount(0);
 
     const card = page.getByTestId('chat-user-review-comment');
-    await expect(card).toBeVisible({ timeout: 15_000 });
+    await expect(card).toHaveCount(1, { timeout: 15_000 });
     await expect(card).toContainText('index.ts');
-    const section = page.getByTestId('chat-user-review-comment-L2');
-    await expect(section).toBeVisible();
-    await expect(section).toContainText('Should this be a template literal?');
+    await expect(page.getByTestId('chat-user-review-comment-L1')).toContainText('Keep this one as it is.');
+    await expect(page.getByTestId('chat-user-review-comment-L2')).toContainText('Should this be a template literal?');
   });
 });
 

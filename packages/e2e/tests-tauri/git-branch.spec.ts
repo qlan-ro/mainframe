@@ -663,6 +663,15 @@ test.describe('§git-branch — session branch popover', () => {
     await expect(conflictView).toContainText('conflict.txt');
     await expect(page.getByTestId('git-branch-search')).toHaveCount(0);
 
+    // The agent's button leaves a message to send in this session's composer, and sends nothing.
+    await page.getByTestId('git-conflict-ask-agent').click();
+    await expect(conflictView).toHaveCount(0, { timeout: 10_000 });
+    const composer = page.getByTestId('chat-composer-input');
+    await expect(composer).toHaveValue(/Resolve the merge conflicts in this file:\n\n- `conflict\.txt`/);
+    await composer.fill('');
+    await openTriggerMenu(branchRow(page));
+    await expect(conflictView).toBeVisible({ timeout: 15_000 });
+
     // Abort asks first, then closes the dialog outright — it does not fall back to the branch list.
     await page.getByTestId('git-conflict-abort').click();
     await page.getByTestId('git-confirm-dialog-confirm').click();
