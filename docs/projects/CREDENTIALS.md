@@ -1,6 +1,6 @@
 # Credentials
 
-A user adds a named credential. An agent can later make requests with it and never sees the value. This page is the contract between the daemon, the clients and the Mac app that signs decisions.
+A user adds a named credential. An agent can then make requests with it through [two tools](#the-agent-tools) and never sees the value. This page is the contract between the daemon, the clients and the Mac app that signs decisions.
 
 ## What this protects, and what it does not
 
@@ -163,6 +163,7 @@ The code is in `packages/app-tauri/src-tauri/src/credential_approval`, the page 
 - The main window can say which request to open, by worker and request id, and ask whether this Mac's key controls a worker. It cannot see the token or the key, sign or approve. Only the window `credential-approval` may call the commands that do, through its own capability file.
 - The app fetches the request itself, and again right before it signs. A different worker, key or field ends it without a signature.
 - A worker reached over SSH or HTTPS can be approved for. One paired over plain HTTP cannot. A worker without strict auth takes its first key only from the app on that computer, so its changes are approved there.
+- A waiting request shows as a notification and stays under **Needs you** until it is decided. A project's page lists only the grants asked for that project.
 - On Linux and Windows the app has no approval window yet. Settings lists credentials there and can remove them, decline requests and take grants away.
 
 ## Canonical bytes
@@ -289,29 +290,55 @@ A fourth vector is a value from the phone: the same request with `"action": "rep
 vMvY0djaDfmlmpMhOmLopkoNcBejADgKAEj3+k47XA3SOXzrZLOZfv+I7jyH2IxvPlRtyyLPc7OHS8BJS735Cg==
 ```
 
+## The agent tools
+
+Every chat has them on the `mainframe` MCP server. The CLIs run its tools without a prompt, so the approval comes from this store instead.
+
+`credential_list` answers the name, hosts and access of every agent credential, and in `approved` what this chat may already do.
+
+`credential_request` makes one HTTPS request:
+
+| Argument | Meaning |
+|---|---|
+| `credential`, `url` | The name, and the full address. |
+| `method` | `GET` (default), `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE`. In plan mode only the first two. |
+| `headers`, `body` | Text. The body is for the methods that write. |
+| `auth` | Where the value goes. `{"type": "bearer"}` is the default. `{"type": "basic", "username"?}` sends the value as the password, or as the whole pair without `username`. `{"type": "header", "name", "prefix"?}` uses another header. |
+| `timeoutMs` | How long to wait for an approval, 10 minutes by default. |
+
+**Approval.** If no grant covers the call, the daemon asks for one with the duration `chat`: for the bot when the chat belongs to one, otherwise for the project. It asks for `read` or `read_write`, whichever the method needs. The same call asks only once while it waits. Each call waits up to 20 seconds and then answers `waiting_for_approval` with `remainingMs`, and nothing was sent. After a decline or an expiry the next call fails with `credential_refused`. The one after that asks again. An `always` grant for a bot is made in Settings.
+
+**Where the request goes.** Only to a public address. The daemon refuses a private, local or reserved one, also when a public name points to it, and connects to the address it checked. That holds even if the user put a private address among the hosts. It uses no proxy. A redirect is not followed: the agent gets the status and the `location`, and the next hop is a new call with all checks.
+
+**What the agent cannot set.** The header that carries the value, `Authorization`, `Host` and the other connection headers, `Range` and `Accept-Encoding`, which could split or hide an echoed value, and the headers that turn a `GET` into another method.
+
+**What comes back.** The status, the headers without cookies, and up to about 14 KB of the body. The whole request has 30 seconds. The value is replaced by `[credential removed]` in headers and body: as it is and in percent, form, JSON, HTML, hex and Base64 encoding. A body that is compressed or not plain text is left out. A server can still return the value in a form nobody recognizes, for example backwards. The approved hosts are trusted not to.
+
+The log has the chat, the credential's name, the host, the method and the status. It never has the path, the query, the headers or the body.
+
 ## Using a value inside the daemon
 
-`CredentialService::resolve(Lookup)` in `packages/core-rs/crates/mainframe-server/src/credentials/` is the only way to an agent value. The caller passes the credential's id or name, the chat, its bot, its project, the full URL and the method. It gets a `SecretValue`, which prints as `[redacted]` and is wiped on drop, or a `Refusal`:
+`CredentialService::resolve(Lookup)` in `packages/core-rs/crates/mainframe-server/src/credentials/` is the only way to an agent value. The tools use it through `resolve_in`, which reads the bot and the project of a chat from the database, and send through `credential_http`. The caller passes the credential's id or name, the chat, its bot, its project, the full URL and the method. It gets a `SecretValue`, which prints as `[redacted]` and is wiped on drop, or a `Refusal`:
 
 | Refusal | Meaning |
 |---|---|
 | `Missing` | There is no agent credential of that name, or its value is gone. |
 | `WrongHost` | The URL is not HTTPS, or its host and port are not on the list. |
-| `ReadOnly` | The credential or the grant does not cover the method. |
+| `ReadOnly` | The credential does not cover the method. |
 | `NoGrant` | This caller cannot be granted anything: an unknown chat, a chat that is not the claimed bot's or project's, or no registered key. |
-| `NeedsApproval` | A person has to approve a grant. Ask for one with `ask`. |
+| `NeedsApproval` | No grant covers the method. A person has to approve one. Ask with `ask`, or `ask_in` for a chat. |
 | `Locked` | The keychain is locked. |
 | `Unavailable` | The keychain or the database failed. |
 
 Rules for callers:
 
-- Take the bot and the project from the running session, never from the agent's arguments.
+- Take the bot and the project from what is stored about the chat, never from the agent's arguments.
 - Resolve right before each request. Do not store the value.
 - Pass the exact URL the request goes to, and send the value only there. Do not follow a redirect with it. Resolve again for each hop.
 - A `once` grant is used up when the value is handed out, even if the request then fails.
 - Remove the value from response bodies and errors before an agent sees them.
 
-`voice_key(url)` returns the voice key under the same address rule. A Live session keeps the key it was started with in memory until it ends, because ending it needs that key. `list_for_agents()` lists only what agents may know about.
+`voice_key(url)` returns the voice key under the same address rule. A Live session keeps the key it was started with in memory until it ends, because ending it needs that key. `usable_in(chat)` lists only what agents may know about.
 
 ## Voice key
 

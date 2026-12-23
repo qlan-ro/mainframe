@@ -51,7 +51,7 @@ const TEXT: Record<string, (worker: string) => string> = {
   storage_failed: (worker) => `${worker} couldn’t save this. Its log says why.`,
   too_many_requests: () => 'Too many requests are waiting. Approve or decline some, then try again.',
   name_taken: () => 'Another credential has this name.',
-  invalid_name: () => 'Use a name without line breaks or invisible characters.',
+  invalid_name: () => 'Use a name without line breaks, double spaces or invisible characters.',
   invalid_hosts: () => 'Enter exact host names like api.example.com, one per line. No paths, no wildcards.',
   signing_key_missing: (worker) => `${worker} doesn’t know this Mac yet. Open this page again to connect it.`,
   credential_not_found: () => 'This credential is gone.',

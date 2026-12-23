@@ -1,5 +1,5 @@
-//! The one way to a value. Later packages call [`CredentialService::resolve`]
-//! right before they send a request, and never keep what it returns.
+//! The one way to a value. Callers use [`CredentialService::resolve`] right
+//! before they send a request, and never keep what it returns.
 
 use mainframe_automations::credentials::{CredentialError, SecretValue};
 use mainframe_db::credentials::{self as records, CredentialRecord};
@@ -121,21 +121,18 @@ fn authorize(
     let Some(chat) = chat else {
         return Ok(Err(Refusal::NoGrant));
     };
-    let grants = credential_grants::usable_by(db, &credential.id, &chat)?;
-    if grants.is_empty() {
-        let can_ask = records::signing_key(db)?.is_some();
-        return Ok(Err(if can_ask {
-            Refusal::NeedsApproval
-        } else {
-            Refusal::NoGrant
-        }));
-    }
-    let grant = grants
+    let grant = credential_grants::usable_by(db, &credential.id, &chat)?
         .into_iter()
         .find(|grant| grant.access.allows_method(method));
-    Ok(grant
-        .map(|grant| (credential, grant))
-        .ok_or(Refusal::ReadOnly))
+    if let Some(grant) = grant {
+        return Ok(Ok((credential, grant)));
+    }
+    let can_ask = records::signing_key(db)?.is_some();
+    Ok(Err(if can_ask {
+        Refusal::NeedsApproval
+    } else {
+        Refusal::NoGrant
+    }))
 }
 
 fn record_use(

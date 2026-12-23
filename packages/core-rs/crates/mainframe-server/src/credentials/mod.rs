@@ -14,6 +14,7 @@ use mainframe_types::ids::is_safe_identifier;
 
 use crate::db::Db;
 
+mod agents;
 mod automation_view;
 mod canonical;
 mod change;
@@ -41,8 +42,11 @@ pub use fields::{
 pub use lookup::{Lookup, Refusal};
 pub(crate) use origin::{check_native, check_origin};
 pub use pending::PendingRequest;
+pub(crate) use pending::Standing;
 pub(crate) use transport::is_private_transport;
 
+#[cfg(test)]
+mod agents_tests;
 #[cfg(test)]
 mod canonical_tests;
 #[cfg(test)]
@@ -118,13 +122,6 @@ impl CredentialService {
     pub async fn list(&self) -> Result<Vec<Credential>, CredentialFailure> {
         let rows = self.query(|db| Ok(records::list(db.connection())?)).await?;
         self.describe(rows).await
-    }
-
-    /// What an agent may be told exists: never a voice or automation credential.
-    pub async fn list_for_agents(&self) -> Result<Vec<Credential>, CredentialFailure> {
-        let mut found = self.list().await?;
-        found.retain(|credential| credential.purpose == CredentialPurpose::Agent);
-        Ok(found)
     }
 
     async fn describe(

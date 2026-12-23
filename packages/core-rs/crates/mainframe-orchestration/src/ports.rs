@@ -14,12 +14,18 @@ use crate::errors::PortError;
 use crate::policy::Privileges;
 
 mod catalog;
+mod credentials;
 mod drafts;
 mod handoffs;
 mod move_requests;
 mod previews;
 
 pub use catalog::{AdapterView, LaunchDefaults};
+pub(crate) use credentials::NoCredentials;
+pub use credentials::{
+    Approval, CredentialAnswer, CredentialAuth, CredentialCall, CredentialUse, Sent,
+    UsableCredential,
+};
 pub use drafts::{
     CapturedDraft, DraftCapture, DraftCaptureRequest, DraftFileView, DraftRevisionRequest,
     DraftView,

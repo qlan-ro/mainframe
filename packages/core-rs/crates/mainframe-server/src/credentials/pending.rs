@@ -13,6 +13,10 @@ use tokio::time::Instant;
 
 use super::{Change, CheckedFields, CredentialFailure};
 
+mod standing;
+
+pub(crate) use standing::Standing;
+
 const LIFETIME_MS: i64 = 10 * 60 * 1000;
 /// How long a finished request still answers with why it ended.
 const REMEMBERED_MS: i64 = 10 * 60 * 1000;
@@ -39,6 +43,8 @@ struct Entry {
     change: Change,
     held: Option<SecretValue>,
     used: bool,
+    /// The agent that asked knows how it ended.
+    told: bool,
 }
 
 /// A request taken out for its approval, which happens once.
@@ -111,6 +117,7 @@ impl PendingRequests {
             change,
             held,
             used: false,
+            told: false,
         };
         entries.insert(request.id.clone(), entry);
         Ok(request)

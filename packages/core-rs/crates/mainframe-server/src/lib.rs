@@ -24,6 +24,7 @@ mod cli_defaults;
 pub mod cli_update;
 mod codex_home;
 pub mod cors_origin;
+mod credential_http;
 pub mod credentials;
 pub mod ctx;
 pub mod db;

@@ -1,0 +1,114 @@
+//! Credentials as the agent of one chat may use them. Which project and bot
+//! the chat belongs to is read from the database, never taken from the agent.
+
+use mainframe_automations::credentials::SecretValue;
+use mainframe_db::credential_grants::{self, ChatIdentity};
+use mainframe_db::credentials as records;
+use mainframe_orchestration::ports::UsableCredential;
+use mainframe_types::credential::{CredentialAccess, GrantDuration, Grantee, GranteeKind};
+use mainframe_types::time::now_ms;
+use reqwest::{Method, Url};
+
+use super::pending::Standing;
+use super::{Change, CredentialFailure, CredentialService, Lookup, Refusal};
+
+impl CredentialService {
+    async fn identity(&self, chat_id: &str) -> Result<Option<ChatIdentity>, CredentialFailure> {
+        let id = chat_id.to_string();
+        self.query(move |db| Ok(credential_grants::chat_identity(db.connection(), &id)?))
+            .await
+    }
+
+    /// Every agent credential, with what this chat may already do. Never a
+    /// voice or automation credential.
+    pub async fn usable_in(
+        &self,
+        chat_id: &str,
+    ) -> Result<Vec<UsableCredential>, CredentialFailure> {
+        let Some(chat) = self.identity(chat_id).await? else {
+            return Ok(Vec::new());
+        };
+        self.query(move |db| {
+            let db = db.connection();
+            let mut usable = Vec::new();
+            for found in records::for_agents(db)? {
+                let grants = credential_grants::usable_by(db, &found.id, &chat)?;
+                let writes = grants
+                    .iter()
+                    .any(|grant| grant.access == CredentialAccess::ReadWrite);
+                let approved = match (writes, grants.is_empty()) {
+                    (_, true) => None,
+                    (true, _) if found.access == CredentialAccess::ReadWrite => {
+                        Some(CredentialAccess::ReadWrite)
+                    }
+                    _ => Some(CredentialAccess::Read),
+                };
+                usable.push(UsableCredential {
+                    name: found.name,
+                    hosts: found.hosts,
+                    access: found.access,
+                    approved,
+                });
+            }
+            Ok(usable)
+        })
+        .await
+    }
+
+    /// [`Self::resolve`] for whoever the chat belongs to.
+    pub async fn resolve_in(
+        &self,
+        chat_id: &str,
+        credential: &str,
+        url: &Url,
+        method: &Method,
+    ) -> Result<SecretValue, Refusal> {
+        let chat = self.identity(chat_id).await?.ok_or(Refusal::NoGrant)?;
+        self.resolve(Lookup {
+            credential: credential.to_string(),
+            chat_id: chat.chat_id,
+            bot_id: chat.bot_id,
+            project_id: chat.project_id,
+            url: url.clone(),
+            method: method.clone(),
+        })
+        .await
+    }
+
+    /// Asks a person to let this chat use `credential`, unless it already
+    /// waits for that. A bot's chat asks for the bot.
+    pub async fn ask_in(
+        &self,
+        chat_id: &str,
+        credential: &str,
+        access: CredentialAccess,
+    ) -> Result<Standing, CredentialFailure> {
+        let chat = self.identity(chat_id).await?;
+        let chat = chat.ok_or(CredentialFailure::InvalidGrant("no such chat"))?;
+        let key = credential.to_string();
+        let found = self
+            .query(move |db| {
+                records::find_for_agent(db.connection(), &key)?.ok_or(CredentialFailure::NotFound)
+            })
+            .await?;
+        let (kind, id) = match chat.bot_id {
+            Some(bot) => (GranteeKind::Bot, bot),
+            None => (GranteeKind::Project, chat.project_id),
+        };
+        let change = Change::Grant {
+            credential_id: found.id,
+            grantee: Grantee { kind, id },
+            access,
+            duration: GrantDuration::Chat,
+            chat_id: Some(chat.chat_id),
+        };
+        // An approval uses its request up before it stores the grant, and holds
+        // this meanwhile. It also keeps two calls from asking twice.
+        let _turn = self.changes.lock().await;
+        if let Some(standing) = self.pending.standing(&change, now_ms()) {
+            return Ok(standing);
+        }
+        self.ask(change, None).await?;
+        Ok(Standing::Waiting)
+    }
+}

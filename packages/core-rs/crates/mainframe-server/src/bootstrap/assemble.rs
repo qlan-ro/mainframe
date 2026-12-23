@@ -1,5 +1,6 @@
 use super::*;
 use crate::credentials::CredentialService;
+use crate::orchestration_deps::OrchestrationParts;
 use crate::own_files::OwnFiles;
 use mainframe_automations::AutomationsEngine;
 use mainframe_automations::credentials::build_credential_store;
@@ -21,17 +22,20 @@ pub(super) async fn assemble(
     let ws_clients = attach_viewers(&chats, &facade);
     chats.recover_stale_working_state();
     chats.sweep_unreferenced_fork_snapshots().await;
+    let credentials = credentials(&bound).await;
     let orchestration = build_orchestration(
         chats.clone(),
         bound.db.clone(),
         resources.adapters.clone(),
         resources.broadcast.clone(),
-        &bound.input.version,
-        bound.input.config.port,
-        own_files(&bound),
+        OrchestrationParts {
+            version: &bound.input.version,
+            daemon_port: bound.input.config.port,
+            own_files: own_files(&bound),
+            credentials: Some(credentials.clone()),
+        },
     );
     let orchestration_events = orchestration.spawn_event_loop();
-    let credentials = credentials(&bound).await;
     let automations = automations(&bound, &resources, &chats, &credentials).await;
     let plugins = plugins(&bound, &resources, &automations).await;
     let builder = context_builder(&bound, &resources)

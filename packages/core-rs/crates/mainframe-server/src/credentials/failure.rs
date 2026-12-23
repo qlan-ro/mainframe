@@ -12,7 +12,7 @@ pub enum CredentialFailure {
     NotRunning,
     #[error("Invalid request body")]
     InvalidBody,
-    #[error("Use a name of 1 to 80 visible characters.")]
+    #[error("Use a name of 1 to 80 visible characters, with single spaces.")]
     InvalidName,
     #[error(
         "Name 1 to 20 hosts, each a host name with an optional port, without a scheme or path."

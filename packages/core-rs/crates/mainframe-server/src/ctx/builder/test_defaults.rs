@@ -1,4 +1,5 @@
 use super::*;
+use crate::orchestration_deps::OrchestrationParts;
 use crate::{RegistryLaunchStopper, RegistryScopeTunnelStopper, build_orchestration};
 use mainframe_services::quota::{QuotaManager, QuotaManagerDeps};
 
@@ -176,9 +177,12 @@ impl AppCtxBuilder {
                 core.db.clone(),
                 core.adapter_registry.clone(),
                 core.broadcast.clone(),
-                &core.version,
-                core.port,
-                core.own_files.clone(),
+                OrchestrationParts {
+                    version: &core.version,
+                    daemon_port: core.port,
+                    own_files: core.own_files.clone(),
+                    credentials: services.credentials.clone(),
+                },
             )
         });
         let heartbeat_interval_ms = self

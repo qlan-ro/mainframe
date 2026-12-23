@@ -113,7 +113,10 @@ async fn a_grant_holds_only_for_its_hosts_and_methods() {
             secret(),
         ),
         (with(|l| l.method = Method::HEAD), secret()),
-        (with(|l| l.method = Method::POST), Err(Refusal::ReadOnly)),
+        (
+            with(|l| l.method = Method::POST),
+            Err(Refusal::NeedsApproval),
+        ),
         (
             with(|l| l.url = url("https://evil.example.com/")),
             Err(Refusal::WrongHost),
@@ -228,7 +231,7 @@ async fn voice_and_agent_values_do_not_exist_outside_their_purpose() {
         ..world.by_finch()
     };
     assert_eq!(world.get(by_id).await, Err(Refusal::Missing));
-    let for_agents = world.service.list_for_agents().await.unwrap();
+    let for_agents = world.service.usable_in(&world.chat).await.unwrap();
     let names: Vec<_> = for_agents.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["Agent key"]);
 
@@ -273,7 +276,7 @@ async fn existing_automation_labels_join_with_their_purpose_and_stay_in_step() {
         .map(|c| (c.name.as_str(), c.purpose))
         .collect();
     assert_eq!(rows, [("github", CredentialPurpose::Automation)]);
-    assert!(service.list_for_agents().await.unwrap().is_empty());
+    assert!(service.usable_in(&world.chat).await.unwrap().is_empty());
 
     let automations = service.for_automations();
     assert_eq!(automations.get("github").await.unwrap(), Some(token("ghp")));

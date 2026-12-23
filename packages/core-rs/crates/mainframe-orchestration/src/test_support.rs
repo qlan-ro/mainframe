@@ -92,17 +92,27 @@ pub(crate) fn service_with_all(
     drafts: FakeDrafts,
     caller_chat_id: &str,
 ) -> (Arc<OrchestrationService>, CallCtx) {
+    let svc = Arc::new(service_parts(port, tasks, previews, drafts));
+    let ctx = call_ctx(&svc, caller_chat_id);
+    (svc, ctx)
+}
+
+/// A service a test can still attach something to.
+pub(crate) fn service_parts(
+    port: FakePort,
+    tasks: FakeTasks,
+    previews: FakePreviews,
+    drafts: FakeDrafts,
+) -> OrchestrationService {
     port.lock().queued_tasks = Some(tasks.clone());
-    let svc = Arc::new(OrchestrationService::new(
+    OrchestrationService::new(
         Arc::new(port),
         Arc::new(tasks),
         Arc::new(previews),
         Arc::new(drafts),
         "test",
         1,
-    ));
-    let ctx = call_ctx(&svc, caller_chat_id);
-    (svc, ctx)
+    )
 }
 
 /// A live call context for another chat on the same service.
