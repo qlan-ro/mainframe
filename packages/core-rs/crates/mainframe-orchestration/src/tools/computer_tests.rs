@@ -44,6 +44,17 @@ async fn the_tools_are_listed_while_the_setting_is_on_also_without_a_helper() {
 }
 
 #[tokio::test]
+async fn claude_has_these_tools_at_once_and_looks_for_the_others() {
+    let c = Computer::start().await;
+    let list = c.rpc("chat", "tools/list", json!({})).await;
+    for tool in list["tools"].as_array().unwrap() {
+        let is_loaded = tool["_meta"]["anthropic/alwaysLoad"] == true;
+        let name = tool["name"].as_str().unwrap();
+        assert_eq!(is_loaded, name.starts_with("computer_"), "{name}");
+    }
+}
+
+#[tokio::test]
 async fn side_and_temporary_chats_have_the_tools_and_automation_runs_do_not() {
     let c = Computer::start().await;
     for id in ["side", "temporary", "run"] {

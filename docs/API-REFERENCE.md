@@ -769,7 +769,8 @@ while the helper is away, and never for a shared bot, a delegated chat, an autom
 or an external MCP client. Side chats and temporary chats have them. A chat in the permission mode that skips all
 approvals has them too, and the helper's panel comes up there as well. In plan mode a chat can only look, with a `seeOnly` approval. The CLIs read
 the tool list when their process starts, so a chat that runs already gets the tools
-with its next process.
+with its next process. Claude Code loads them at the start instead of searching for them
+(`anthropic/alwaysLoad`), which saves a turn.
 
 `computer_observe` and `computer_act` have no `structuredContent`. A transcript keeps
 one line of them, such as "Pressed Save in Notes", never the image, the screen's text
