@@ -11,13 +11,15 @@ type Moved = { keys: readonly string[] };
 
 export const useMovedSessions = create<Moved>()(persist((): Moved => ({ keys: [] }), { name: 'mf-moved-sessions' }));
 
-/** `keys` are `[workerId, chatId]` as JSON. */
+/** Adds keys made by `movedKey`. */
 export function keepMoved(keys: readonly string[]) {
   const known = useMovedSessions.getState().keys;
   const fresh = keys.filter((key) => !known.includes(key));
   if (fresh.length > 0) useMovedSessions.setState({ keys: [...known, ...fresh].slice(-KEPT) });
 }
 
+export const movedKey = (workerId: string, chatId: string) => JSON.stringify([workerId, chatId]);
+
 export function useHasMoved(workerId: string, chatId: string): boolean {
-  return useMovedSessions((s) => s.keys.includes(JSON.stringify([workerId, chatId])));
+  return useMovedSessions((s) => s.keys.includes(movedKey(workerId, chatId)));
 }

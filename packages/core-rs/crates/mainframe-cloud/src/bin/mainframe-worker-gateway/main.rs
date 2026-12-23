@@ -15,7 +15,7 @@ mod upgrade;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 
-use access::{Checker, Denied, Guard};
+use access::{Checker, Guard};
 use axum::Router;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -23,7 +23,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use config::Config;
 use policy::Kind;
-use proxy::fail;
+use proxy::{fail, refuse};
 use tower_http::limit::RequestBodyLimitLayer;
 
 const BODY_LIMIT: usize = 30 * 1024 * 1024;
@@ -68,10 +68,7 @@ async fn admit(checker: Arc<Checker>, request: Request) -> Response {
     };
     let proof = match checker.admit(&ticket).await {
         Ok(proof) => proof,
-        Err(Denied::Inactive) => return fail(StatusCode::UNAUTHORIZED, "Unauthorized"),
-        Err(Denied::Unavailable) => {
-            return fail(StatusCode::SERVICE_UNAVAILABLE, "Access check unavailable");
-        }
+        Err(denied) => return refuse(denied),
     };
     checker.enroll(ticket);
     let target = match query {

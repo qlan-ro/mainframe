@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use axum::http::{HeaderMap, header};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
@@ -162,7 +163,17 @@ impl Gate {
         Self { config, http }
     }
 
-    pub(super) async fn check(&self, ticket: &str) -> Result<Access, Denied> {
+    /// Asks Cloud about the bearer ticket in `headers`.
+    pub(super) async fn admit(&self, headers: &HeaderMap) -> Result<Access, Denied> {
+        let ticket = headers
+            .get(header::AUTHORIZATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .ok_or(Denied::Unauthorized)?;
+        self.check(ticket).await
+    }
+
+    async fn check(&self, ticket: &str) -> Result<Access, Denied> {
         if ticket.is_empty()
             || ticket.len() > MAX_TICKET
             || !ticket.bytes().all(|b| b.is_ascii_graphic())

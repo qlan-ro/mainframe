@@ -63,7 +63,7 @@ impl Detail {
     }
 }
 
-fn is_running(ctx: &AppCtx, chat_id: &str) -> bool {
+pub(super) fn is_running(ctx: &AppCtx, chat_id: &str) -> bool {
     let manager = &ctx.chat.chat_manager;
     manager.is_chat_working(chat_id) || !manager.get_queued_for_chat(chat_id).is_empty()
 }

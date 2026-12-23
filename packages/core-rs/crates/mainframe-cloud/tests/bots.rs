@@ -8,7 +8,7 @@ use crate::support::{Client, Harness, Reply, Team, person, team};
 use crate::workers::{WORKERS, grant, registration};
 
 pub(crate) const BOTS: &str = "/v1/projects/northwind/shared-bots";
-const TEMPLATES: &str = "/v1/projects/northwind/bot-templates";
+pub(crate) const TEMPLATES: &str = "/v1/projects/northwind/bot-templates";
 
 pub(crate) struct Setup {
     pub worker: String,

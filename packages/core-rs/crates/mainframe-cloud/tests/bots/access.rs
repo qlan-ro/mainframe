@@ -137,6 +137,30 @@ async fn revocation_and_removal_end_tickets_and_regrant_needs_a_fresh_one() {
 }
 
 #[tokio::test]
+async fn a_former_owner_outside_the_audience_needs_a_new_ticket_once_they_own_the_project_again() {
+    let h = Harness::new();
+    let t = team(&h).await;
+    let s = setup(&t).await;
+    let bot = create(&t.james, &s).await.str("id");
+    let (james, olivia) = (&t.james_membership, &t.olivia_membership);
+    grant(&t.james, &s.worker, olivia, 1, true).await.data();
+    let edit = json!({"revision":1, "name":"Designer", "instructions":"", "model":null,
+        "audience":"selected", "membershipIds":[olivia]});
+    t.james.put(&format!("{BOTS}/{bot}"), edit).await.data();
+    let callback = h.anonymous();
+    let old = issue(&t.james, &s, &bot).await;
+    let kept = issue(&t.olivia, &s, &bot).await;
+    let transfer = format!("{NORTHWIND}/transfer");
+    let to = |member: &str| json!({ "membershipId": member });
+    t.james.post(&transfer, to(olivia)).await.data();
+    assert!(!active(&callback, &old).await);
+    t.olivia.post(&transfer, to(james)).await.data();
+    assert!(!active(&callback, &old).await, "the ticket came back");
+    assert!(active(&callback, &kept).await);
+    assert!(active(&callback, &issue(&t.james, &s, &bot).await).await);
+}
+
+#[tokio::test]
 async fn only_the_holder_releases_a_ticket() {
     let h = Harness::new();
     let t = team(&h).await;

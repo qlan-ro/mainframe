@@ -11,7 +11,7 @@ import { takeOverPlaces } from './take-over-places';
 import { useDestinationOptions, useOwnWorkers } from './use-destinations';
 import { sourceOfflineText, useSourceOnline } from './use-source-online';
 import type { TakeOverStep, useTakeOver } from './use-take-over';
-import { Field, WorkerFields, workerChoice, type Picked } from './WorkerFields';
+import { Field, WorkerFailed, WorkerFields, workerChoice, type Picked } from './WorkerFields';
 
 type TakeOver = ReturnType<typeof useTakeOver>;
 
@@ -49,7 +49,7 @@ function WorkerSelect(props: {
   );
 }
 
-function useLanding({ name, localId }: OfferFacts, { client, dest }: TakeOver) {
+function useLanding({ name, localId }: OfferFacts, { client, dest, failed: lost }: TakeOver) {
   const active = useActiveWorkerId();
   const { options, failed } = useDestinationOptions(client, localId);
   const [picked, setPicked] = useState<Picked>({});
@@ -60,7 +60,7 @@ function useLanding({ name, localId }: OfferFacts, { client, dest }: TakeOver) {
     adapter: options?.adapters[0]?.id,
   });
   const fields = { name, options, ...shown, onPick: (next: Picked) => setPicked({ ...picked, ...next }) };
-  return { fields, failed, choice, reset: () => setPicked({}) };
+  return { fields, failed: lost ?? failed, choice, reset: () => setPicked({}) };
 }
 
 /** Returns to the worker an earlier try used, where the chat may be waiting already. */
@@ -73,9 +73,11 @@ function useEarlierPlace(offerId: string, workers: MoveDestination[], { dest, co
   }, [earlierId]);
 }
 
-function progressText(step: TakeOverStep, from: string, worker: string): string | undefined {
+function progressText(step: TakeOverStep, from: string, worker: string, offline: boolean): string | undefined {
   if (step === 'waiting')
-    return `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`;
+    return offline
+      ? `Waiting for ${from}’s worker, which is offline. Leave this open, or close it and come back later.`
+      : `Waiting for ${from}’s worker to send the chat…`;
   if (step === 'receiving') return `Copying the conversation and files to ${worker}…`;
   if (step === 'preparing') return `Preparing the files on ${worker}…`;
   return undefined;
@@ -88,9 +90,9 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
   const { dest, step, here } = takeOver;
   const workers = useOwnWorkers(localId);
   const { fields, failed, choice, reset } = useLanding(facts, takeOver);
-  const offline = useSourceOnline(account, offer) === false && !here;
+  const offline = useSourceOnline(account, offer, step === 'waiting') === false && !here;
   useEarlierPlace(offer.id, workers, takeOver);
-  const progress = step && progressText(step, from, dest?.label ?? 'your worker');
+  const progress = step && progressText(step, from, dest?.label ?? 'your worker', offline);
   const status = progress ?? (offline && !step ? sourceOfflineText(from) : undefined);
   return (
     <>
@@ -109,12 +111,10 @@ export function TakeOverChoose({ facts, takeOver, close }: TakeOverChooseProps) 
             void takeOver.connect(next);
           }}
         />
-        {failed && (
-          <p role="alert" className="text-sm text-fail">
-            {failed}
-          </p>
+        {dest && failed && <WorkerFailed text={failed} retry={() => void takeOver.connect(dest)} />}
+        {dest && !failed && (
+          <WorkerFields worker={dest.label} {...fields} cloning={takeOver.cloning} disabled={!!step} />
         )}
-        {dest && <WorkerFields worker={dest.label} {...fields} cloning={takeOver.cloning} disabled={!!step} />}
       </div>
       <DialogFooter>
         {account && (!step || step === 'waiting') && <DeclineOffer offer={offer} account={account} close={close} />}

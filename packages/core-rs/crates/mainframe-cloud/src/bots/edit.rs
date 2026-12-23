@@ -130,9 +130,31 @@ fn change_audience(
          WHERE id = ?1",
         [id, &edit.audience],
     )?;
+    end_outsiders(tx, tickets, id)
+}
+
+/// Ends the tickets of everyone the bot's audience no longer includes.
+fn end_outsiders(tx: &Transaction<'_>, tickets: &BotTickets, id: &str) -> Result<(), ApiError> {
     let mut stmt = tx.prepare("SELECT membership_id FROM shared_bot_viewers WHERE bot_id = ?1")?;
     let viewers = stmt.query_map([id], |row| row.get(0))?;
     tickets.keep_only(id, &viewers.collect::<Result<Vec<_>, _>>()?)
+}
+
+/// The owner always belongs to a selected audience, so a transfer changes it.
+pub(crate) fn follow_owner(
+    tx: &Transaction<'_>,
+    tickets: &BotTickets,
+    project: &str,
+) -> Result<(), ApiError> {
+    let mut stmt = tx.prepare(
+        "UPDATE shared_bots SET audience_changes = audience_changes + 1
+         WHERE project_id = ?1 AND audience = 'selected' RETURNING id",
+    )?;
+    let bots = stmt.query_map([project], |row| row.get(0))?;
+    for bot in bots.collect::<Result<Vec<String>, _>>()? {
+        end_outsiders(tx, tickets, &bot)?;
+    }
+    Ok(())
 }
 
 /// Replaces every editable field at once. Nothing is saved when `revision` is stale.

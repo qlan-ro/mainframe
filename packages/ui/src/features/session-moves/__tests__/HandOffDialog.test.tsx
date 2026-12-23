@@ -13,6 +13,7 @@ import {
   SOURCE_ID,
   tooLarge,
   withEnv,
+  WORKER_ID,
   type Routes,
 } from './hand-off-fixtures';
 import { show, signIn } from './hand-off-harness';
@@ -59,14 +60,11 @@ const offerRoutes: Routes = {
 };
 
 /** The project isn't bound yet, so an ordinary worker hand-off has to name it. */
-const bound = () =>
-  localStorage.setItem(
-    'mf:worker-bindings',
-    JSON.stringify({ [JSON.stringify(['local', 'p1', 'studio'])]: 'dest-north' }),
-  );
+const bind = (from = ['local', 'p1', 'studio'], to = 'dest-north') =>
+  localStorage.setItem('mf:worker-bindings', JSON.stringify({ [JSON.stringify(from)]: to }));
 async function openWorker(req: HandOffRequest, routes: Routes = {}) {
   const worker = await signIn(fakeCloud(), routes);
-  bound();
+  bind();
   show(<HandOffDialog request={req} close={close} />);
   return worker;
 }
@@ -120,6 +118,38 @@ it('hands off to a worker with the branch and the agent’s next step, and settl
   const { moveId } = staged as { moveId: string };
   expect(uploaded.key).toContain(`/dest-north/continuations/${moveId}/bundle`);
   expect(worker.calls.find((call) => call.key.endsWith('/accept'))!.body).toEqual({ moveId });
+});
+
+it('connects again to a worker that was offline', async () => {
+  let offline = true;
+  await openWorker(suggestion('worker', 'Studio server'), {
+    'GET /api/projects/continuation-worker-id': () => (offline ? new TypeError('Failed to fetch') : { id: WORKER_ID }),
+  });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Studio server is offline or unreachable.');
+  expect(screen.queryByText(/Connecting to/)).toBeNull();
+  offline = false;
+  press('Try again');
+  await review();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('starts on the project a chat came from when it goes back', async () => {
+  await signIn(fakeCloud());
+  bind(['studio', 'dest-north', 'local'], 'p1');
+  show(<HandOffDialog request={suggestion('worker', 'Studio server')} close={close} />);
+  await review();
+});
+
+it('says it couldn’t connect when the original worker is gone too', async () => {
+  await openWorker(suggestion('worker', 'Studio server'), {
+    'POST /api/chats/c1/move/commit': new TypeError('Failed to fetch'),
+    'GET /api/chats/c1/move': new TypeError('Failed to fetch'),
+    'POST /api/chats/c1/move/resolve': new TypeError('Failed to fetch'),
+  });
+  await review();
+  press('Hand off to Studio server');
+  fireEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn’t connect.*this chat’s worker is running/);
 });
 
 it('opens the chat when the reply to the commit is lost', async () => {
