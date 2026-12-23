@@ -4,7 +4,7 @@ import { ArtifactMenu, type ArtifactActions } from '../published-artifacts/Artif
 import { memberName } from '../published-artifacts/members';
 import type { Shelf } from '../published-artifacts/use-shelf';
 import { formatCompactTime } from '../sessions/compact-time';
-import { LibraryRow, LibrarySection } from './LibraryRow';
+import { LibraryRow, LibrarySection, ON_HOVER } from './LibraryRow';
 
 interface Props extends Omit<ArtifactActions, 'folders'> {
   shelf: Shelf;
@@ -13,10 +13,6 @@ interface Props extends Omit<ArtifactActions, 'folders'> {
   now: number;
   onOpen: (artifactId: string, version?: number) => void;
 }
-
-/** Row menus stay out of the way until the row is hovered, focused or open. */
-const ON_HOVER =
-  'opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100';
 
 function ArtifactRows({ items, shelf, now, onOpen, ...actions }: Omit<Props, 'query'> & { items: CloudArtifact[] }) {
   return (

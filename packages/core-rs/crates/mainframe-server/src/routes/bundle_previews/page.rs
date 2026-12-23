@@ -8,6 +8,7 @@ use serde_json::value::RawValue;
 
 use super::policy;
 use crate::respond::ApiError;
+use crate::routes::preview_guard;
 
 const HOST: &str = include_str!("host.html");
 const SLOT: &str = "\"__PREVIEW__\"";
@@ -107,7 +108,7 @@ impl Page {
         })
         .map_err(broken)?;
         // The page's own `</script>` must not end the script that carries it.
-        Ok(HOST.replacen(SLOT, &embedded.replace('<', "\\u003c"), 1))
+        Ok(preview_guard::host(HOST).replacen(SLOT, &embedded.replace('<', "\\u003c"), 1))
     }
 }
 

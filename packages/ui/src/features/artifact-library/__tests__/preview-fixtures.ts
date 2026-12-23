@@ -1,0 +1,34 @@
+import type { ArtifactPreviewPermissions, ArtifactPreviewTarget } from '@qlan-ro/mainframe-types';
+import type { ArtifactPreviewsApi } from '@/lib/api/artifact-previews';
+
+const NOTHING = { network: false, savedData: false, actions: false };
+
+/** A worker that keeps permissions and saved data per version, as the real one does. */
+export function previewWorker() {
+  const permissions = new Map<string, ArtifactPreviewPermissions>();
+  const saved: Record<string, string>[] = [];
+  const opened: { target: ArtifactPreviewTarget; path?: string; bundled: boolean }[] = [];
+  const key = (target: ArtifactPreviewTarget) => JSON.stringify(target);
+  const of = (target: ArtifactPreviewTarget) => permissions.get(key(target)) ?? NOTHING;
+  const api: ArtifactPreviewsApi = {
+    getPreviewPermissions: async (target) => of(target),
+    setPreviewPermissions: async (target, allow) => {
+      permissions.set(key(target), allow);
+      return allow;
+    },
+    savePreviewData: async (target, data) => {
+      if (!of(target).savedData) throw new Error('This version may not save data.');
+      saved.push(data);
+    },
+    openPreview: async (target, input) => {
+      opened.push({ target, path: input?.path, bundled: !!input?.bundle });
+      const allowed = of(target);
+      return {
+        permissions: allowed,
+        sandbox: allowed.actions ? 'allow-scripts allow-downloads' : 'allow-scripts',
+        src: `about:blank#${opened.length}`,
+      };
+    },
+  };
+  return { api, saved, opened, permissionsOf: of };
+}
