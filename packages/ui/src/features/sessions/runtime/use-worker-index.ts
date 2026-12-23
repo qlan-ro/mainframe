@@ -6,6 +6,7 @@ import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { isWorkspace } from '@/lib/daemon/workspace';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { useStableList } from '@/lib/use-stable-list';
+import { underOwnNames } from '@/store/project-names';
 import { useProjectsStore } from '@/store/projects';
 import { useUnreadStore } from '@/store/unread-store';
 import { useCloudAccount } from '../../cloud/account';
@@ -66,7 +67,7 @@ function useRecordActive(workerId: string): void {
     for (const { data } of directories.values())
       for (const { chatId, removedAt, name, coordinator } of data?.bots ?? [])
         if (chatId && !removedAt) bots[chatId] = { name, coordinator };
-    recordWorker(workerId, { items, projects, bots, unread: [...unread] });
+    recordWorker(workerId, { items, projects: underOwnNames(projects), bots, unread: [...unread] });
   }, [ready, connected, workerId, threads, projects, directories, unread]);
 }
 

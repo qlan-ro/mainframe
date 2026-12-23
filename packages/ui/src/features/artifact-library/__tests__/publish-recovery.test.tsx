@@ -50,7 +50,14 @@ const source = activeDraftSource('worker-a', fixture.projectId);
 function renderPublish(draft: ArtifactDraft, access = cloud().access) {
   const onUpdate = vi.fn();
   const view = render(
-    <PublishDraft access={access} source={source} draft={draft} disabled={false} onUpdate={onUpdate} />,
+    <PublishDraft
+      access={access}
+      source={source}
+      draft={draft}
+      disabled={false}
+      onUpdate={onUpdate}
+      onPublished={vi.fn()}
+    />,
   );
   return { onUpdate, ...view };
 }
@@ -210,7 +217,14 @@ describe('PublishDraft after an answer that never came', () => {
     markArtifactPublishedMock.mockResolvedValue({ ...draft, base: landed });
     const onUpdate = vi.fn();
     render(
-      <Publish access={shared.access(create)} source={source} draft={draft} disabled={false} onUpdate={onUpdate} />,
+      <Publish
+        access={shared.access(create)}
+        source={source}
+        draft={draft}
+        disabled={false}
+        onUpdate={onUpdate}
+        onPublished={vi.fn()}
+      />,
     );
     await user.click(screen.getByTestId('draft-publish'));
     await screen.findByLabelText('Folder');

@@ -107,6 +107,19 @@ describe('RunOnPanel', () => {
     expect(useRunOnStore.getState().handoff?.acceptedProjectId).toBe('w1');
   });
 
+  it('asks nothing about the checkout of a project that had no folder', async () => {
+    seedHandoff(undefined);
+    const handoff = useRunOnStore.getState().handoff!;
+    const project = { ...handoff.origin.project!, folderless: true };
+    useRunOnStore.setState({ handoff: { ...handoff, origin: { ...handoff.origin, project } } });
+    getGitCheckoutStatus.mockResolvedValue({ isGitRepo: false, branch: null, commit: null });
+    renderPanel();
+    await waitFor(() => expect(runOnBlocks(THREAD)).toBe(false));
+    expect(screen.getByTestId('run-on-location')).toBeTruthy();
+    expect(screen.queryByTestId('run-on-accept-checkout')).toBeNull();
+    expect(screen.queryByTestId('run-on-revisions')).toBeNull();
+  });
+
   it('reviews the project from a project worker and refuses Back once its access has ended', async () => {
     const studio: DaemonTarget = { ...SERVER, id: 'workspace:aB01', label: 'Studio', token: null };
     setDraftConfig(THREAD, { projectId: null, adapterId: 'claude' });

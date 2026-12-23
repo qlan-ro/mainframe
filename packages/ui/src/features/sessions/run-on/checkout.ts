@@ -50,6 +50,13 @@ export async function readCheckout(
   }
 }
 
+export const NOTHING_TO_COMPARE: CheckoutComparison = {
+  status: 'match',
+  originCommit: null,
+  workerCommit: null,
+  differences: [],
+};
+
 const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
 export function formatCommitPair(a: string, b: string): [string, string] {

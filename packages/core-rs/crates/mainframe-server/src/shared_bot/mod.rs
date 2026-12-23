@@ -19,6 +19,7 @@ mod access;
 mod control;
 mod messages;
 mod model;
+mod rows;
 mod sessions;
 
 pub use access::{ConfigError, SharedBotConfig};

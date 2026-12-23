@@ -74,6 +74,7 @@ function Transcript({
               {labels[row.role]}
             </Text>
             {!row.complete && <Text className="text-mv-13 text-mv-accent">Writing…</Text>}
+            {row.stopped && <Text className="text-mv-13 text-mv-text-3">Stopped</Text>}
             {row.complete && <RowActions row={row} chatId={chatId} />}
           </View>
           <Text selectable className="text-mv-15 text-mv-text">

@@ -30,7 +30,7 @@ mod viewer;
 pub(crate) use cloud::Cloud;
 pub(crate) use end::end_shares;
 pub(crate) use relay::{device as relay_device, refusal as relay_refusal};
-pub(crate) use rows::{Projection, Row, project_rows};
+pub(crate) use rows::{Projection, Row, project_rows, turn_state};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
