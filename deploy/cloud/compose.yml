@@ -25,16 +25,7 @@ services:
       MAINFRAME_CLOUD_LOG_LEVEL: ${MAINFRAME_CLOUD_LOG_LEVEL:-info}
     volumes:
       - data:/data
-    networks: [proxy]
     expose: ['8080']
-    labels:
-      traefik.enable: 'true'
-      traefik.docker.network: ${CLOUD_PROXY_NETWORK:-coolify}
-      traefik.http.routers.mainframe-cloud.rule: Host(`${CLOUD_DOMAIN}`)
-      traefik.http.routers.mainframe-cloud.entrypoints: ${CLOUD_PROXY_ENTRYPOINT:-https}
-      traefik.http.routers.mainframe-cloud.tls: 'true'
-      traefik.http.routers.mainframe-cloud.tls.certresolver: ${CLOUD_CERT_RESOLVER:-letsencrypt}
-      traefik.http.services.mainframe-cloud.loadbalancer.server.port: '8080'
     logging:
       driver: json-file
       options:
@@ -63,14 +54,14 @@ services:
     volumes:
       - data:/data
       - ./litestream.yml:/etc/litestream.yml:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
     depends_on:
       cloud:
         condition: service_healthy
 
 volumes:
   data:
-
-networks:
-  proxy:
-    external: true
-    name: ${CLOUD_PROXY_NETWORK:-coolify}
