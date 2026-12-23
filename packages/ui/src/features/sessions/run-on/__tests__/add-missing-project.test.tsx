@@ -25,6 +25,8 @@ vi.mock('../../new-thread/draft-carry', () => ({
 vi.mock('../../new-thread/use-select-draft-project', () => ({
   useSelectDraftProject: () => (projectId: string) => setDraftConfig(THREAD, { projectId, adapterId: 'claude' }),
 }));
+// Links the project to its Cloud project, which needs a signed-in account.
+vi.mock('../../../project-workers/workspace-project', () => ({ bindWorkspaceProject: vi.fn() }));
 
 const THREAD = '__LOCALID_1';
 const LOCAL: DaemonTarget = {
@@ -51,7 +53,8 @@ let clone: ProjectClone;
 let changes: [string, Record<string, unknown>][];
 
 function answer(method: string, url: URL, body: Record<string, unknown>): unknown {
-  if (url.origin === LOCAL.baseUrl) return { remotes: [{ name: 'origin', owner: 'northwind', repo: 'storefront' }] };
+  if (url.pathname === '/api/projects/p1/clone-source' && url.origin === LOCAL.baseUrl)
+    return { remote: { name: 'origin', url: 'https://git.test/northwind/storefront.git' }, reason: null };
   if (method !== 'GET') changes.push([`${method} ${url.pathname.replace(/clones\/[^/]+/, 'clones/:id')}`, body]);
   if (url.pathname === '/api/projects' && method === 'POST') {
     listed = [DOCS, ADDED];
@@ -116,12 +119,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('adds a folder picked on that worker and uses it as the project', async () => {
-  arriveOn(STUDIO);
+it.each([STUDIO, TEAM])('adds a folder picked on $label and uses it as the project', async (worker) => {
+  arriveOn(worker);
   await screen.findByTestId('run-on-project-docs');
   await press('run-on-add-folder');
   act(() => useDirectoryPicker.getState().resolve(ADDED.path));
-  await waitFor(() => expect(boundOn('studio')).toBe('new'));
+  await waitFor(() => expect(boundOn(worker.id)).toBe('new'));
+  expect(changes).toEqual([['POST /api/projects', { path: ADDED.path }]]);
   expect(await screen.findByTestId('run-on-accept-checkout')).toBeInTheDocument();
 });
 
@@ -131,7 +135,7 @@ it('clones the origin’s repository there, says why it can’t, and uses it onc
   clone = { ...base, status: 'failed', failure: { reason: 'noAccess', message: 'Sign in to Git on that worker.' } };
   await press('run-on-clone');
   await waitFor(() =>
-    expect(screen.getByTestId('run-on-clone-url')).toHaveValue('https://github.com/northwind/storefront.git'),
+    expect(screen.getByTestId('run-on-clone-url')).toHaveValue('https://git.test/northwind/storefront.git'),
   );
   expect(screen.getByTestId('run-on-clone-folder')).toHaveValue('~/storefront');
   await press('run-on-clone-start');
@@ -145,7 +149,7 @@ it('clones the origin’s repository there, says why it can’t, and uses it onc
   await press('run-on-clone-start');
   await waitFor(() => expect(boundOn('studio')).toBe('new'));
   expect(changes.map(([request, { url, folder, name }]) => [request, url, folder, name])).toEqual([
-    ['POST /api/projects/clones', 'https://github.com/northwind/storefront.git', '~/storefront', 'Storefront'],
+    ['POST /api/projects/clones', 'https://git.test/northwind/storefront.git', '~/storefront', 'Storefront'],
     ['POST /api/projects/clones', 'git@git.test:shop/web.git', '~/web', 'Storefront'],
   ]);
 });
@@ -165,10 +169,10 @@ it('cancels a clone under way and goes back to the choice', async () => {
   expect(boundOn('studio')).toBeUndefined();
 });
 
-it('offers only cloning on a project worker, whose folders a member can’t browse', async () => {
+it('offers a folder or a clone on a project worker without projects', async () => {
   listed = [];
   arriveOn(TEAM);
   expect(await screen.findByTestId('run-on-clone')).toBeInTheDocument();
-  expect(screen.queryByTestId('run-on-add-folder')).toBeNull();
+  expect(screen.getByTestId('run-on-add-folder')).toBeInTheDocument();
   expect(screen.queryByTestId('run-on-confirm')).toBeNull();
 });

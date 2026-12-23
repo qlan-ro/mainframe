@@ -10,7 +10,7 @@ import { createArtifactsApi } from '@qlan-ro/mainframe-client-core/api/artifacts
 import { createArtifactPreviewsApi } from '@qlan-ro/mainframe-client-core/api/artifact-previews';
 import { createPrivateForkApi } from '@qlan-ro/mainframe-client-core/api/private-fork';
 import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
-import type { GitHubRemote } from '@qlan-ro/mainframe-client-core/api/git-types';
+import { createSessionMovesApi, type MoveRemote } from '@qlan-ro/mainframe-client-core/api/session-moves';
 import type { ClientFetch } from '@qlan-ro/mainframe-client-core/api/http-port';
 import type {
   ArtifactDraft,
@@ -159,7 +159,8 @@ export interface WorkerApi {
   releaseForks(projectId: string): Promise<ReleasedForks>;
   /** The project's checkout on that worker: exact revision and dirty-file count. */
   checkout(projectId: string): Promise<GitCheckoutStatus>;
-  remotes(projectId: string): Promise<GitHubRemote[]>;
+  /** Where another worker could clone the project from. */
+  cloneSource(projectId: string): Promise<MoveRemote>;
 }
 
 export async function workerApi(workerId: string): Promise<WorkerApi> {
@@ -211,7 +212,7 @@ export async function workerApi(workerId: string): Promise<WorkerApi> {
       call(createRelayDevice((path) => http.request('GET', `${http.apiBase()}/api/relay/${path}`)).trusted()),
     releaseForks: (projectId) => call(createPrivateForkApi(http).release(0, projectId)),
     checkout: (projectId) => call(git.getGitCheckoutStatus(0, projectId)),
-    remotes: (projectId) => call(git.listGitHubRemotes(0, projectId)),
+    cloneSource: (projectId) => call(createSessionMovesApi(http, 0).projectRemote(projectId)),
   };
 }
 
