@@ -4,8 +4,10 @@
 use std::collections::HashSet;
 
 use super::render::{escape, strip_marker};
-use super::tool_items::{MapCtx, latest_todo_write, tool_item, tool_outcomes};
-use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
+use super::tool_items::{MapCtx, latest_todo_write, saved_todos_text, tool_item, tool_outcomes};
+use mainframe_types::chat::{
+    ChatMessage, ChatMessageType, MessageContent, MessageContentNode, TodoItem,
+};
 use mainframe_types::content::{LeafContent, markdown_link};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,9 +64,18 @@ pub struct MappedHistory {
     pub providers: Vec<String>,
 }
 
-pub fn map_items(spans: &[SpanInput<'_>], subagent_tools: &HashSet<String>) -> MappedHistory {
+/// `saved_todos` is the chat's own task list. It ends the history and replaces
+/// any `TodoWrite`: Task tools and plans never put a whole list in the transcript.
+pub fn map_items(
+    spans: &[SpanInput<'_>],
+    saved_todos: Option<&[TodoItem]>,
+    subagent_tools: &HashSet<String>,
+) -> MappedHistory {
     let outcomes = tool_outcomes(spans);
-    let latest_todos = latest_todo_write(spans);
+    let latest_todos = match saved_todos {
+        Some(_) => None,
+        None => latest_todo_write(spans),
+    };
     let mut out = MappedHistory::default();
     let mut turn = 0u32;
     for span in spans {
@@ -94,7 +105,21 @@ pub fn map_items(spans: &[SpanInput<'_>], subagent_tools: &HashSet<String>) -> M
             map_message(msg, &ctx, &mut out.items);
         }
     }
+    let last_turn = out.turns.map_or(turn, |t| t.1);
+    out.items
+        .extend(saved_todos_item(saved_todos, spans, last_turn));
     out
+}
+
+fn saved_todos_item(
+    saved_todos: Option<&[TodoItem]>,
+    spans: &[SpanInput<'_>],
+    turn: u32,
+) -> Option<HandoffItem> {
+    let todos = saved_todos.filter(|todos| !todos.is_empty())?;
+    let last = spans.iter().rfind(|span| span.covered)?;
+    let text = saved_todos_text(todos);
+    Some(item(ItemKind::Todos, turn, last.provider, text))
 }
 
 pub(super) fn item(kind: ItemKind, turn: u32, provider: &str, text: String) -> HandoffItem {

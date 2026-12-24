@@ -228,7 +228,14 @@ impl ChatManager {
             .get_tool_categories(&chat.id)
             .map(|c| c.subagent)
             .unwrap_or_default();
-        build_handoff(identity, &spans, &subagents, planned.budget).map_err(|_| {
+        build_handoff(
+            identity,
+            &spans,
+            chat.todos.as_deref(),
+            &subagents,
+            planned.budget,
+        )
+        .map_err(|_| {
             SendError::HandoffTooLarge(self.shared.deps.adapter_fork_info(&chat.adapter_id).name)
         })
     }

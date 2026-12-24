@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use mainframe_types::chat::{MessageContent, MessageContentNode};
+use mainframe_types::chat::{MessageContent, MessageContentNode, TodoItem, TodoStatus};
 use mainframe_types::private_fork::IMPORTED_STEP_TOOL;
 use serde_json::Value;
 
@@ -128,18 +128,30 @@ fn todos_text(input: &HashMap<String, Value>) -> String {
     let Some(todos) = input.get("todos").and_then(Value::as_array) else {
         return String::new();
     };
+    todo_lines(todos.iter().map(|t| {
+        let status = match t.get("status").and_then(Value::as_str) {
+            Some("completed") => TodoStatus::Completed,
+            Some("in_progress") => TodoStatus::InProgress,
+            _ => TodoStatus::Pending,
+        };
+        let content = t.get("content").and_then(Value::as_str).unwrap_or("");
+        (status, content)
+    }))
+}
+
+pub(super) fn saved_todos_text(todos: &[TodoItem]) -> String {
+    todo_lines(todos.iter().map(|t| (t.status, t.content.as_str())))
+}
+
+fn todo_lines<'a>(todos: impl Iterator<Item = (TodoStatus, &'a str)>) -> String {
     todos
-        .iter()
-        .map(|t| {
-            let mark = match t.get("status").and_then(Value::as_str) {
-                Some("completed") => "x",
-                Some("in_progress") => "~",
-                _ => " ",
+        .map(|(status, content)| {
+            let mark = match status {
+                TodoStatus::Completed => "x",
+                TodoStatus::InProgress => "~",
+                TodoStatus::Pending => " ",
             };
-            format!(
-                "- [{mark}] {}",
-                t.get("content").and_then(Value::as_str).unwrap_or("")
-            )
+            format!("- [{mark}] {content}")
         })
         .collect::<Vec<_>>()
         .join("\n")

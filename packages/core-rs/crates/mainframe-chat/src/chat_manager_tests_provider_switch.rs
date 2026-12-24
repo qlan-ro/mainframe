@@ -4,6 +4,7 @@
 //! keeps only the user's text; the turn result marks the handoff delivered.
 
 use mainframe_types::adapter::{AdapterInfo, SessionResult};
+use mainframe_types::chat::{TodoItem, TodoStatus};
 use mainframe_types::segment::{
     HandoffStatus, OpenNative, SegmentKind, SegmentLayout, SwitchProviderRequest,
 };
@@ -135,6 +136,14 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
     mgr.shared.messages.lock().unwrap().append("c1", divider);
     let session = RecSession::new("codex", false, true);
     seed_active(&mgr, "c1", mgr.get_chat("c1").unwrap(), session.clone());
+    mgr.event_handler
+        .build_sink("c1", None)
+        .on_todo_update(vec![TodoItem {
+            content: "wire it".into(),
+            status: TodoStatus::Pending,
+            active_form: "Wiring it".into(),
+            priority: None,
+        }]);
 
     mgr.send_message("c1", "next step", None, None)
         .await
@@ -146,7 +155,9 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
         "{sent}"
     );
     assert!(sent.contains("[user · turn 1 · claude]\nfirst question"));
-    assert!(sent.ends_with("</mainframe-context-handoff>\n\nnext step"));
+    assert!(sent.ends_with(
+        "[todos · turn 1 · claude]\n- [ ] wire it\n</mainframe-context-handoff>\n\nnext step"
+    ));
     let cached = mgr
         .shared
         .messages
@@ -166,7 +177,7 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
     let pending = store.layout.lock().unwrap().handoffs[0].clone();
     assert_eq!(
         (pending.status, pending.item_count, pending.omitted_count),
-        (HandoffStatus::Pending, 2, 0)
+        (HandoffStatus::Pending, 3, 0)
     );
 
     let sink = mgr.event_handler.build_sink("c1", None);

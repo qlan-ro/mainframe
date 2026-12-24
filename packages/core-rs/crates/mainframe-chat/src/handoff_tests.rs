@@ -209,6 +209,7 @@ fn a_transcript_becomes_this_block() {
     let built = build_handoff(
         &identity(HandoffStrategy::Delta, true),
         &spans,
+        None,
         &subagent_tools,
         64_000,
     )
@@ -253,6 +254,7 @@ fn a_tight_budget_omits_items_and_is_never_exceeded() {
         build_handoff(
             &identity(HandoffStrategy::Full, false),
             &[covered("Claude", &messages)],
+            None,
             &HashSet::new(),
             budget,
         )

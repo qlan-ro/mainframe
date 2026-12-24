@@ -13,3 +13,5 @@ In a shared project, a bot no longer follows your old private project instructio
 A message waiting for background agents now offers Send now even when an older task result is stuck ahead of it.
 
 After you switch a chat to another provider, the new agent is told when an earlier file edit was refused or failed, instead of being told it was made.
+
+When you switch a chat to another provider, the agent's current task list is now passed on, including Claude tasks and Codex or Antigravity plans.

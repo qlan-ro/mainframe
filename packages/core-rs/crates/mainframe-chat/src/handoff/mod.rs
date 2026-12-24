@@ -16,6 +16,7 @@ mod tests;
 
 use std::collections::HashSet;
 
+use mainframe_types::chat::TodoItem;
 use mainframe_types::segment::HandoffStrategy;
 
 pub use items::{HandoffItem, ItemKind, SpanInput};
@@ -50,10 +51,11 @@ pub struct HandoffTooLarge;
 pub fn build_handoff(
     identity: &HandoffIdentity,
     spans: &[SpanInput<'_>],
+    saved_todos: Option<&[TodoItem]>,
     subagent_tools: &HashSet<String>,
     budget: u64,
 ) -> Result<BuiltHandoff, HandoffTooLarge> {
-    let mapped = items::map_items(spans, subagent_tools);
+    let mapped = items::map_items(spans, saved_todos, subagent_tools);
     let header = HeaderInput {
         segment_marker: identity.segment_marker.clone(),
         handoff_id: identity.handoff_id.clone(),
