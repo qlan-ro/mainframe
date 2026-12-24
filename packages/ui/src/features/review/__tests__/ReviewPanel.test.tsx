@@ -190,6 +190,27 @@ it('commits with the typed message, showing progress, a failure and the committe
 });
 
 it.each([
+  ['the folder', { projectPath: '/repos/docs' }, '/repos/docs'],
+  ['the worktree', { projectPath: '/repos/docs', worktreePath: '/wt/docs' }, '/wt/docs'],
+])('reads and commits in %s chosen for an unsent session', async (_place, chosen, folder) => {
+  identity.current = { projectId: 'proj-1', noProject: false, ...chosen };
+  git.getBranchDiffs.mockResolvedValue({ branch: 'feat/x', baseBranch: null, mergeBase: null, files: [] });
+  git.gitCommit.mockResolvedValue({ commit: 'abc' });
+  await openReview();
+  for (const read of [git.getGitStatus, git.getWorkingStat, git.getGitBranch]) {
+    expect(read).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', { folder });
+  }
+  expect(git.getWorkingDiff).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'src/a.ts', { folder });
+
+  await userEvent.type(byId('commit-input'), 'docs: x');
+  await click('commit-submit');
+  expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'docs: x', { folder });
+
+  chooseScope('branch');
+  await waitFor(() => expect(git.getBranchDiffs).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', { folder }));
+});
+
+it.each([
   ['', 'fix: '],
   ['keep the page', 'fix: keep the page'],
   ['feat: keep the page', 'fix: keep the page'],

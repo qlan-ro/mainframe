@@ -48,7 +48,8 @@ export function ReviewPanel() {
   const setReviewOpen = useOverlaysStore((s) => s.setReviewOpen);
 
   const port = useDaemonPort();
-  const { projectId, chatId, noProject } = useActiveIdentity();
+  const { projectId, chatId, worktreePath, projectPath, noProject } = useActiveIdentity();
+  const draftFolder = chatId ? undefined : (worktreePath ?? projectPath);
   const notesSession = reviewSessionKey(useActiveThreadId(), projectId);
 
   const [scope, setScope] = useState<ChangeScope>(DEFAULT_SCOPE);
@@ -62,9 +63,17 @@ export function ReviewPanel() {
     pending,
     error: loadError,
     refetch,
-  } = useWorkingChanges({ port, projectId, chatId, scope, enabled: reviewOpen, noProject });
+  } = useWorkingChanges({ port, projectId, chatId, draftFolder, scope, enabled: reviewOpen, noProject });
 
-  const notes = useReviewNotes({ session: notesSession, port, projectId, chatId, files, open: reviewOpen });
+  const notes = useReviewNotes({
+    session: notesSession,
+    port,
+    projectId,
+    chatId,
+    draftFolder,
+    files,
+    open: reviewOpen,
+  });
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [viewed, setViewed] = useState<Set<string>>(new Set());
@@ -128,7 +137,7 @@ export function ReviewPanel() {
     setCommitting(true);
     setCommitError(null);
     try {
-      await gitCommit(port, projectId, message.trim(), chatId);
+      await gitCommit(port, projectId, message.trim(), draftFolder ? { folder: draftFolder } : chatId);
       setCommitted(true);
     } catch (err: unknown) {
       console.warn('[ReviewPanel] commit failed', err);
@@ -181,6 +190,7 @@ export function ReviewPanel() {
               port={port}
               projectId={projectId ?? ''}
               chatId={chatId}
+              draftFolder={draftFolder}
               file={selectedFile}
               source={diffSource(scope, mergeBase, selected?.oldPath)}
               additions={selected?.additions}

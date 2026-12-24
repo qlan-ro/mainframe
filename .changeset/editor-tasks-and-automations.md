@@ -30,3 +30,5 @@ Automations that start when another automation finishes or fails no longer offer
 Automations that start when a chat session finishes no longer start for the chats of automation steps or for tasks an agent delegates, so they can't restart themselves through those chats.
 
 Adding a result or form field to an earlier automation step no longer changes which value a later step sends.
+
+Review opened from a new session now shows and commits the changes in the folder or worktree chosen for that session, not the project's main folder.

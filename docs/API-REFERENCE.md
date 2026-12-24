@@ -261,6 +261,9 @@ Source: `routes/git.rs`. Also hosts the shared "effective path" resolution
 `git_chat.rs` reuse — worktree-aware: a chat with a live worktree resolves
 there, otherwise to the project root.
 
+Without a chat, the project-scoped read and write routes take `folder`: one of
+the project's folders, or a linked worktree of one.
+
 | Method & Path | Purpose | Response |
 |---|---|---|
 | `GET /api/projects/{id}/git/status` | Working-tree status | Status summary |

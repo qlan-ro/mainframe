@@ -16,7 +16,7 @@
  * `getSessionDiff`) rather than reading git.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getBranchDiffs, getGitBranch, getGitStatus, getWorkingStat } from '@/lib/api/git';
+import { getBranchDiffs, getGitBranch, getGitStatus, getWorkingStat, type GitScope } from '@/lib/api/git';
 import { getSessionFiles } from '@/lib/api/files';
 import { gitStatusKind } from '@/lib/git-status-kind';
 import { daemonWs } from '@/lib/daemon/ws-client';
@@ -57,6 +57,8 @@ export interface UseWorkingChangesOptions {
   port: number;
   projectId: string | null | undefined;
   chatId?: string;
+  /** Where an unsent session will run: it has no chat to find its checkout by. */
+  draftFolder?: string;
   /** Defaults to `uncommitted` — the scope every existing consumer wanted. */
   scope?: ChangeScope;
   /** Defaults to true; the review modal only fetches while it is open. */
@@ -92,13 +94,13 @@ export function toChangesSummary(
 async function fetchUncommitted(
   port: number,
   projectId: string,
-  chatId: string | undefined,
+  checkout: string | GitScope | undefined,
   withBranch: boolean,
 ): Promise<ChangesPayload> {
   const [statusFiles, stat, branchRes] = await Promise.all([
-    getGitStatus(port, projectId, chatId),
-    getWorkingStat(port, projectId, chatId).catch(() => undefined),
-    withBranch ? getGitBranch(port, projectId, chatId).catch(() => ({ branch: null })) : { branch: null },
+    getGitStatus(port, projectId, checkout),
+    getWorkingStat(port, projectId, checkout).catch(() => undefined),
+    withBranch ? getGitBranch(port, projectId, checkout).catch(() => ({ branch: null })) : { branch: null },
   ]);
   return {
     files: gitStatusToFiles(statusFiles, stat),
@@ -118,8 +120,8 @@ async function fetchSession(port: number, projectId: string, chatId: string): Pr
   return { ...EMPTY, files, branch: branchRes.branch };
 }
 
-async function fetchBranch(port: number, projectId: string, chatId?: string): Promise<ChangesPayload> {
-  const data = await getBranchDiffs(port, projectId, chatId);
+async function fetchBranch(port: number, projectId: string, checkout?: string | GitScope): Promise<ChangesPayload> {
+  const data = await getBranchDiffs(port, projectId, checkout);
   return {
     files: data.files.map((file) => ({
       path: file.path,
@@ -142,6 +144,7 @@ export function useWorkingChanges({
   port,
   projectId,
   chatId,
+  draftFolder,
   scope = 'uncommitted',
   enabled = true,
   noProject = false,
@@ -174,12 +177,13 @@ export function useWorkingChanges({
     let cancelled = false;
     setLoading(true);
     setError(false);
+    const checkout = draftFolder ? { folder: draftFolder } : chatId;
     const request =
       scope === 'session'
         ? fetchSession(port, projectId!, chatId!)
         : scope === 'branch'
-          ? fetchBranch(port, projectId!, chatId)
-          : fetchUncommitted(port, projectId!, chatId, withBranch);
+          ? fetchBranch(port, projectId!, checkout)
+          : fetchUncommitted(port, projectId!, checkout, withBranch);
     request
       .then((next) => {
         if (cancelled) return;
@@ -196,7 +200,7 @@ export function useWorkingChanges({
     return () => {
       cancelled = true;
     };
-  }, [canFetch, port, projectId, chatId, scope, withBranch, refreshKey]);
+  }, [canFetch, port, projectId, chatId, draftFolder, scope, withBranch, refreshKey]);
 
   // One invalidation policy for every consumer: the agent editing the tree, and
   // the user coming back to the window after editing it themselves. An edit made

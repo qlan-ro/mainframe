@@ -31,6 +31,7 @@ interface ReviewDiffViewProps {
   port: number;
   projectId: string;
   chatId?: string;
+  draftFolder?: string;
   file: string;
   source: DiffSource;
   /** Whose notes show on the lines; see review-notes-store. */
@@ -60,7 +61,15 @@ function NotedDiff({ session, file, diff, fromGit }: NotedDiffProps) {
   );
 }
 
-export function ReviewDiffView({ port, projectId, chatId, file, source, notesSession }: ReviewDiffViewProps) {
+export function ReviewDiffView({
+  port,
+  projectId,
+  chatId,
+  draftFolder,
+  file,
+  source,
+  notesSession,
+}: ReviewDiffViewProps) {
   const [diff, setDiff] = useState<LoadedDiff | null>(null);
   // Primitive effect deps: a fresh `source` object each render must not refetch.
   const sourceKind = source.kind;
@@ -75,7 +84,7 @@ export function ReviewDiffView({ port, projectId, chatId, file, source, notesSes
     const request: Promise<LoadedDiff> =
       sourceKind === 'session'
         ? getSessionDiff(port, chatId ?? '', file).then((d) => ({ ...d, fellBackToGit: d.source === 'git' }))
-        : getWorkingDiff(port, projectId, file, { chatId, base, oldPath }).then((d) => ({
+        : getWorkingDiff(port, projectId, file, { chatId, folder: draftFolder, base, oldPath }).then((d) => ({
             ...d,
             fellBackToGit: false,
           }));
@@ -92,7 +101,7 @@ export function ReviewDiffView({ port, projectId, chatId, file, source, notesSes
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, file, chatId, sourceKind, base, oldPath]);
+  }, [port, projectId, file, chatId, draftFolder, sourceKind, base, oldPath]);
 
   return (
     <div className="flex flex-col h-full">

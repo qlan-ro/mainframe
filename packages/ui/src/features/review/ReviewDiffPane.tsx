@@ -11,6 +11,7 @@ interface ReviewDiffPaneProps {
   port: number;
   projectId: string;
   chatId?: string;
+  draftFolder?: string;
   file: string | null;
   source: DiffSource;
   /** Absent for scopes with no per-file stat. */
@@ -26,6 +27,7 @@ export function ReviewDiffPane({
   port,
   projectId,
   chatId,
+  draftFolder,
   file,
   source,
   additions,
@@ -58,6 +60,7 @@ export function ReviewDiffPane({
           port={port}
           projectId={projectId}
           chatId={chatId}
+          draftFolder={draftFolder}
           file={file}
           source={source}
           notesSession={notesSession}
