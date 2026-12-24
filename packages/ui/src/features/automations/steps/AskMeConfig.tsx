@@ -37,7 +37,12 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
   }
 
   function removeField(index: number) {
-    onChange({ ...step, fields: step.fields.filter((_, i) => i !== index) });
+    const rest = step.fields.filter((_, i) => i !== index);
+    const keys = new Set(rest.map((field) => field.key));
+    const fields = rest.map((field) =>
+      field.showWhen && !keys.has(field.showWhen.key) ? { ...field, showWhen: undefined } : field,
+    );
+    onChange({ ...step, fields });
   }
 
   return (

@@ -54,3 +54,5 @@ You can now save a token for an HTTP request step in an automation, and each HTT
 The command preview in an automation now shows where values are filled in and warns when quotes would stop that.
 
 Adding a question to an Ask me step after removing another no longer makes two questions share one answer.
+
+Removing a question from an Ask me step no longer hides the questions that depended on it.
