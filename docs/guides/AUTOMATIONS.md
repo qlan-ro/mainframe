@@ -38,6 +38,10 @@ references — substituted literally at run time (no filters, no functions).
 Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 `current` (the Repeat item).
 
+An event trigger's `result` depends on the event: how a finished chat ended
+(`completed`, `error` or `interrupted`, not the agent's reply), what a finished
+automation's last step returned, or the error a failed automation stopped with.
+
 ## What has to be filled in
 
 `POST` and `PUT /api/automations` refuse a definition with an empty part, such

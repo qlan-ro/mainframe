@@ -22,3 +22,5 @@ In a Markdown file's preview, links to other files and to headings now work, and
 If a GitHub sync is interrupted, the sync report now keeps the task text that the sync had already replaced.
 
 Unlinking a GitHub repository while an import or publish is running no longer leaves tasks paired with issues from the old repository.
+
+The Result value of an automation's event trigger now says what it holds: how the chat session ended, what the other automation's last step returned, or the error it stopped with.

@@ -2,7 +2,7 @@
 //! produces (run_action outputs come from the launch action manifests via
 //! `catalog`), plus builtin/trigger tokens and the comparator/type
 //! compatibility table (the TypeScript copy is
-//! packages/types/src/automation-domain/{tokens,comparators}.ts).
+//! packages/types/src/automation-domain/{tokens,trigger-tokens,comparators}.ts).
 
 use super::catalog::{action_outputs, capitalize, output_label};
 use super::form::FormFieldType;

@@ -19,14 +19,8 @@
  *   where the `then` arm wins and the `otherwise` arm renders empty.
  */
 import type { ActionCatalogEntry, AutomationDefinition, AutomationStep } from '../automation.js';
-import {
-  builtinTokens,
-  findStepById,
-  outputNameOrdinal,
-  stepProduces,
-  triggerTokens,
-  type TokenDescriptor,
-} from './tokens.js';
+import { builtinTokens, findStepById, outputNameOrdinal, stepProduces } from './tokens.js';
+import { triggerTokens } from './trigger-tokens.js';
 import { variableNameFor, variableNamesInScope } from './variables.js';
 
 /** Steps that carry an `outputName`. `set_variable` is excluded on purpose — its `name` is the user's, explicit and never suffixed. */
