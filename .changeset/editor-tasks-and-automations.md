@@ -12,3 +12,5 @@ The desktop app's log now records why something failed, including the error, cod
 Changing the update channel now checks for updates right away, so the update button no longer offers a version from the old channel.
 
 The window keeps its size and position when you quit with it slightly past the left edge of the screen.
+
+Diff tabs are now read-only, so you can no longer type changes there that could never be saved.

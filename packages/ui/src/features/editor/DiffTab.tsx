@@ -126,6 +126,7 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
         language={language}
         path={path}
         filePath={path}
+        readOnly
         onChunksChange={handleChunksChange}
       />
     </div>

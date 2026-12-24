@@ -54,6 +54,12 @@ describe('DiffTab', () => {
     expect(screen.queryByText(/No diff available/)).toBeNull();
   });
 
+  it('takes no edits, because a diff tab cannot save them', async () => {
+    render(<DiffTab path="src/index.ts" original="before" modified="after" />);
+    await expectSides('before', 'after');
+    expect(diffProps[diffProps.length - 1]?.readOnly).toBe(true);
+  });
+
   it.each([
     {
       name: 'both sides are empty',
