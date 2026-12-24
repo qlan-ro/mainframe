@@ -9,9 +9,10 @@ use serde_json::{Map, Value};
 
 use crate::actions::{ActionCtx, ActionRegistry, known_manifest};
 use crate::credentials::RefreshingCredentialStore;
+use crate::domain::scoped_walk::agents_before;
 use crate::domain::{ChipPart, ChipText, RunActionStep};
 use crate::ports::{FileGuard, ProjectRegistry};
-use crate::store::{AutomationStore, RunStore};
+use crate::store::{AutomationCheckpoint, AutomationStore, RunStore};
 use crate::tokens::{NameMap, Scope, render};
 
 use super::{StepOutcome, VerbContext};
@@ -81,8 +82,8 @@ impl RunActionVerb {
             },
         };
 
-        let project_root = match self.resolve_project_root(ctx.run_id).await {
-            Ok(root) => root,
+        let (project_root, worktree_path) = match self.resolve_folders(step, &ctx).await {
+            Ok(folders) => folders,
             Err(error) => return StepOutcome::Failed { error },
         };
         let input = build_action_input(step, ctx.scope, ctx.names);
@@ -91,9 +92,7 @@ impl RunActionVerb {
             credential_label,
             idempotency_key: format!("{}:{}", ctx.run_id, ctx.step_ref),
             project_root,
-            // Nothing populates run-in `worktree` yet; run_command fails
-            // loudly.
-            worktree_path: None,
+            worktree_path,
             files: self.files.clone(),
         };
 
@@ -108,11 +107,16 @@ impl RunActionVerb {
         }
     }
 
-    /// Resolves the project root: run → automation → its project.
-    async fn resolve_project_root(&self, run_id: &str) -> Result<String, String> {
+    /// The project root (run → automation → its project), and the worktree
+    /// when the step runs in one.
+    async fn resolve_folders(
+        &self,
+        step: &RunActionStep,
+        ctx: &VerbContext<'_>,
+    ) -> Result<(String, Option<String>), String> {
         let run = self
             .runs
-            .get_run(run_id)
+            .get_run(ctx.run_id)
             .await
             .map_err(|err| err.to_string())?
             .ok_or_else(|| "automation run not found".to_string())?;
@@ -123,10 +127,64 @@ impl RunActionVerb {
             .map_err(|err| err.to_string())?
             .ok_or_else(|| "automation not found".to_string())?;
         let project_id = automation.project_id;
-        self.projects
+        let project_root = self
+            .projects
             .resolve_project_root(project_id.as_deref())
             .await
-            .map_err(|err| err.to_string())
+            .map_err(|err| err.to_string())?;
+        let worktree = if runs_in_worktree(step) {
+            self.agent_worktree(&run.checkpoint, step, ctx.step_ref)
+                .await?
+        } else {
+            None
+        };
+        Ok((project_root, worktree))
+    }
+
+    /// The worktree of the nearest earlier agent step that worked in one.
+    async fn agent_worktree(
+        &self,
+        checkpoint: &AutomationCheckpoint,
+        step: &RunActionStep,
+        step_ref: &str,
+    ) -> Result<Option<String>, String> {
+        let suffix = step_ref.strip_prefix(step.id.as_str()).unwrap_or_default();
+        let agents = agents_before(&checkpoint.definition.steps, &step.id);
+        for agent in agents.iter().rev() {
+            let Some(chat_id) = agent_chat(checkpoint, agent, suffix) else {
+                continue;
+            };
+            let worktree = self
+                .projects
+                .chat_worktree(chat_id)
+                .await
+                .map_err(|err| err.to_string())?;
+            if worktree.is_some() {
+                return Ok(worktree);
+            }
+        }
+        Ok(None)
+    }
+}
+
+fn runs_in_worktree(step: &RunActionStep) -> bool {
+    matches!(
+        step.params.get("runIn").map(Vec::as_slice),
+        Some([ChipPart::Text(folder)]) if folder == "worktree"
+    )
+}
+
+/// The chat `agent` started in this iteration, or in the closest one around it.
+fn agent_chat<'c>(
+    checkpoint: &'c AutomationCheckpoint,
+    agent: &str,
+    mut suffix: &str,
+) -> Option<&'c str> {
+    loop {
+        if let Some(entry) = checkpoint.steps.get(&format!("{agent}{suffix}")) {
+            return entry.chat_id.as_deref();
+        }
+        suffix = suffix.rsplit_once('#')?.0;
     }
 }
 

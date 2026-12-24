@@ -56,3 +56,5 @@ The command preview in an automation now shows where values are filled in and wa
 Adding a question to an Ask me step after removing another no longer makes two questions share one answer.
 
 Removing a question from an Ask me step no longer hides the questions that depended on it.
+
+A Run command step set to run in the worktree now runs where the nearest earlier agent step worked, instead of always failing.

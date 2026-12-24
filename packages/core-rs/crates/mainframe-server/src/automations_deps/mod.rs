@@ -60,6 +60,19 @@ impl ProjectRegistry for DbProjectRegistry {
                 .ok_or_else(|| ProjectRootError("automation project not found".to_string()))
         })
     }
+
+    fn chat_worktree<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, ProjectRootError>> {
+        let id = chat_id.to_string();
+        Box::pin(async move {
+            self.db
+                .call(move |d| Ok(d.chats.get(&id)?.and_then(|chat| chat.worktree_path)))
+                .await
+                .map_err(|err| ProjectRootError(format!("chat lookup failed: {err}")))
+        })
+    }
 }
 
 /// Assemble the production engine from the daemon's live collaborators.

@@ -179,4 +179,7 @@ mod resume_tests;
 mod run_action_verb_tests;
 
 #[cfg(test)]
+mod run_action_worktree_tests;
+
+#[cfg(test)]
 mod wait_tests;
