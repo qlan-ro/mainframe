@@ -64,6 +64,8 @@ mod acp_ws_resource_links;
 mod acp_ws_session_commands;
 #[path = "acp_ws_session_config.rs"]
 mod acp_ws_session_config;
+#[path = "acp_ws_session_config_defaults.rs"]
+mod acp_ws_session_config_defaults;
 #[path = "acp_ws_session_config_effort.rs"]
 mod acp_ws_session_config_effort;
 #[path = "acp_ws_session_config_refusal.rs"]

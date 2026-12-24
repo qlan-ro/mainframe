@@ -26,7 +26,7 @@ export function CombinedSelect({ disabled, className, ...menu }: CombinedSelectP
   const [open, setOpen] = useState(false);
   const active = activeModel(menu);
   const { modelLabel } = active;
-  const { mode, planning, requestHint } = permissionDisplay(menu.chat, menu.providerDefaults);
+  const { mode, planning, requestHint } = permissionDisplay(menu.chat);
   const status = permissionStatus(mode, planning);
   const { label, notes } = nextTurnNotes(active, disabled);
   const rest = [status, requestHint].filter(Boolean);

@@ -141,7 +141,9 @@ export function useComposerConfig(
     : supportedEfforts.length > 0 && providerDefaults?.configuredModel !== null;
   const effort = chat?.sessionEffort || modelKnown ? effortDisplay.value : null;
 
-  const permissionMode = (chat?.permissionMode ?? providerDefaults?.defaultMode ?? 'default') as ExecutionMode;
+  // The daemon gives a chat created without a mode the provider's default.
+  const startingMode = isDraft ? providerDefaults?.defaultMode : undefined;
+  const permissionMode = (chat?.permissionMode ?? startingMode ?? 'default') as ExecutionMode;
 
   const features: ComposerFeature[] = useMemo(() => {
     if (!model) return [];

@@ -46,3 +46,5 @@ A session opened in an existing worktree now remembers which project folder it b
 A skill sent as the first message of a new Codex chat now runs, even when the skill list is still loading.
 
 A message sent right after stopping an unresponsive Claude turn now starts a new turn instead of staying paused in the queue.
+
+A chat saved without a permission mode now shows Interactive, the mode its agent really runs in, instead of your current default.

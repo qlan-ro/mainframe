@@ -5,6 +5,7 @@ import { useChatsStore } from '../../../../store/chats';
 import { useToastStore } from '../../../../store/toast';
 import { useAdaptersStore } from '../../../../store/adapters';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../../../store/draft-session';
+import { useProviderSettingsStore } from '../../../../store/provider-settings';
 import { useComposerConfig } from '../useComposerConfig';
 
 it('shows the reported mode and keeps Auto as the request when the snapshot changes', () => {
@@ -20,6 +21,17 @@ it('shows the reported mode and keeps Auto as the request when the snapshot chan
   act(() => useChatsStore.getState().applyChatSnapshot(requested));
   expect(result.current.effectivePermissionLabel).toBeUndefined();
   expect(result.current.permissionMode).toBe('auto');
+});
+
+it.each([
+  ['a draft shows the provider default it will start in', DRAFT_CHAT_ID, 'yolo'],
+  ['a saved chat shows Interactive, which its agent runs in', 'chat-1', 'default'],
+])('without a chosen mode, %s', (_name, chatId, mode) => {
+  useProviderSettingsStore.setState({ settings: { claude: { defaultMode: 'yolo' } } });
+  useDraftSessionStore.setState({ projectId: 'proj-1', config: { adapterId: 'claude' } });
+  const { result } = renderHook(() => useComposerConfig(chatId));
+
+  expect(result.current.permissionMode).toBe(mode);
 });
 
 describe('useComposerConfig', () => {

@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use mainframe_acp::session_config::{ConfigInputs, build_options};
 use mainframe_chat::resolve_tuning_for_chat::resolve_tuning_for_chat;
-use mainframe_services::settings::get_provider_config;
 use mainframe_types::acp::config::SessionConfigOption;
 use mainframe_types::adapter::AdapterModel;
 use mainframe_types::chat::{Chat, ResolvedTuning};
@@ -45,7 +44,6 @@ async fn build(
     };
     let models = adapter.catalog();
     let capabilities = adapter.capabilities();
-    let provider = get_provider_config(&ctx.core.db, &chat.adapter_id).await;
     let running = running(ctx, &chat, &models, how).await;
     let options = build_options(&ConfigInputs {
         adapter_name: adapter.name(),
@@ -55,10 +53,7 @@ async fn build(
         stored_model: chat.model.as_deref(),
         inherited_model: running.inherited.as_deref(),
         running: running.model,
-        requested_mode: chat
-            .permission_mode
-            .or(provider.default_mode)
-            .unwrap_or(ExecutionMode::Default),
+        requested_mode: chat.permission_mode.unwrap_or(ExecutionMode::Default),
         effective_mode: chat.effective_permission_mode,
         plan_mode: chat.plan_mode.unwrap_or(false),
         tuning: &running.tuning,
