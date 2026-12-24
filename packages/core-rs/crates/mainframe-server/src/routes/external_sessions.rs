@@ -8,6 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::{get, post};
+use mainframe_chat::external_session_service::ImportTitle;
 use serde::Deserialize;
 
 use crate::ctx::AppCtx;
@@ -47,6 +48,7 @@ struct ImportBody {
     session_id: Option<String>,
     #[serde(rename = "adapterId")]
     adapter_id: Option<String>,
+    name: Option<String>,
     title: Option<String>,
     #[serde(rename = "createdAt")]
     created_at: Option<String>,
@@ -81,12 +83,14 @@ async fn import(
     let Some(service) = ctx.chat.chat_manager.external_session_service() else {
         return fail(StatusCode::INTERNAL_SERVER_ERROR, SERVICE_UNAVAILABLE);
     };
+    let name = body.name.as_deref().map(ImportTitle::Name);
+    let prompt = body.title.as_deref().map(ImportTitle::FirstPrompt);
     let chat = service
         .import_session(
             &project_id,
             &session_id,
             &adapter_id,
-            body.title.as_deref(),
+            name.or(prompt),
             body.created_at.as_deref(),
             body.modified_at.as_deref(),
         )

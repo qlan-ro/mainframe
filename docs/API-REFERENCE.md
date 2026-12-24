@@ -490,7 +490,7 @@ discovered on disk.
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects/{projectId}/external-sessions` | Paginated list of discovered external sessions; also kicks off a background disk scan | `?offset=&limit=` (limit capped 0–200) | Page of sessions |
-| `POST /api/projects/{projectId}/external-sessions/import` | Import an external session as a Mainframe chat | `{ sessionId, adapterId, title?, createdAt?, modifiedAt? }` | Imported chat |
+| `POST /api/projects/{projectId}/external-sessions/import` | Import an external session as a Mainframe chat. It keeps `name` as its title; without one it is titled from `title`, the first prompt | `{ sessionId, adapterId, name?, title?, createdAt?, modifiedAt? }` | Imported chat |
 
 ### Session Transcripts
 

@@ -8,7 +8,7 @@ fn external_session(id: &str) -> mainframe_types::adapter::ExternalSession {
         cwd: None,
         first_prompt: None,
         title: None,
-        summary: None,
+        name: None,
         message_count: None,
         created_at: "now".to_string(),
         modified_at: "now".to_string(),
@@ -70,7 +70,9 @@ async fn import_session_title_drops_the_session_reference_preamble() {
             "p1",
             "s1",
             "claude",
-            Some("Referenced session @session[Model Identity]: /repo/a.jsonl\n\nlook at this"),
+            Some(crate::external_session_service::ImportTitle::FirstPrompt(
+                "Referenced session @session[Model Identity]: /repo/a.jsonl\n\nlook at this",
+            )),
             None,
             None,
         )

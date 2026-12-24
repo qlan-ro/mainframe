@@ -41,3 +41,5 @@ Pressing Escape while renaming or recoloring a tag cancels only that change and 
 A fork or side chat now opens beside the session you started it from, even if you switch to another one before it is ready.
 
 Text and files from a new session you discarded no longer reappear in the next one.
+
+An imported session keeps the name shown in the import dialog.

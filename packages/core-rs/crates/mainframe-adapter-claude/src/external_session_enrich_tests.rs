@@ -72,5 +72,12 @@ async fn a_session_is_hidden_or_titled_by_its_best_source() {
             .as_ref()
             .map(|s| (s.title.as_deref().unwrap(), s.first_prompt.as_deref()));
         assert_eq!(shown, expected, "{case}");
+        let named = matches!(
+            case,
+            "custom title" | "ai title" | "renamed past the head, then blanked"
+        );
+        let name = session.as_ref().and_then(|s| s.name.as_deref());
+        let title = shown.map(|(title, _)| title);
+        assert_eq!(name, title.filter(|_| named), "{case}");
     }
 }

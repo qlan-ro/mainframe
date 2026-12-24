@@ -11,6 +11,9 @@ import type { createHttpClient } from './http';
 export interface ImportExternalSessionBody {
   sessionId: string;
   adapterId: string;
+  /** The session's own name, kept as the chat's title. */
+  name?: string;
+  /** Without a name: the first prompt, to title the chat from. */
   title?: string;
   createdAt?: string;
   modifiedAt?: string;
