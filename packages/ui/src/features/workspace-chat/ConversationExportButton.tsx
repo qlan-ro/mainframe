@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DownloadIcon } from 'lucide-react';
+import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { Button } from '@/components/ui/button';
 import { downloadMarkdown } from '@/features/chat/messages/transcript-markdown';
@@ -20,8 +21,8 @@ export function ConversationExportButton({
     setBusy(true);
     try {
       await downloadMarkdown(await load(), name);
-    } catch {
-      mfToast.error('Could not export the transcript');
+    } catch (error) {
+      mfToast.error('Could not export the transcript', { description: errorMessage(error) });
     } finally {
       setBusy(false);
     }

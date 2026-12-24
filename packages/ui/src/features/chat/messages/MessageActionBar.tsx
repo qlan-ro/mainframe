@@ -14,6 +14,7 @@ import { ActionBarPrimitive, ActionBarMorePrimitive } from '@assistant-ui/react'
 import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
 import { CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
 import { downloadMarkdown } from './transcript-markdown';
+import { errorMessage } from '@/lib/error-message';
 import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { quoteSource } from '../thread/quote-source';
@@ -98,7 +99,7 @@ function QuoteItem() {
 const exportReply = (text: string) =>
   downloadMarkdown(text, 'message').catch((error: unknown) => {
     console.warn('[MessageActionBar] export failed', error);
-    mfToast.error('Could not export the message');
+    mfToast.error('Could not export the message', { description: errorMessage(error) });
   });
 
 const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkAction> }> = ({ user, bookmark }) => {
