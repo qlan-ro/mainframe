@@ -118,7 +118,7 @@ describe('background tasks', () => {
     const before = reduce([upsert(task('stale')), snapshot(task('a'), task('w', { kind: 'workflow' }))]);
     expect(before.backgroundTasks).toEqual({ a: task('a'), w: task('w', { kind: 'workflow' }) });
     expect(reduce([snapshot(task('a'), task('w', { kind: 'workflow' }))], before)).toBe(before);
-    const changes = [{ workflowName: 'deploy' }, { runId: 'run_1' }, { id: 'other' }];
+    const changes = [{ recovered: true as const }, { workflowName: 'deploy' }, { runId: 'run_1' }, { id: 'other' }];
     for (const changed of changes.map((change) => task('w', { kind: 'workflow', ...change }))) {
       const after = reduce([snapshot(task('a'), changed)], before);
       expect(after.backgroundTasks).toEqual({ a: task('a'), [changed.id]: changed });

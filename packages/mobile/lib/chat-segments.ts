@@ -105,7 +105,7 @@ export function providerSwitchBlockedReason(
     return 'Wait for the current turn to finish or interrupt it';
   }
   if (live.queuedCount > 0) return 'Send or cancel queued messages before switching providers';
-  if ((chat.backgroundActivity?.total ?? 0) > 0) {
+  if (chat.backgroundActivity?.tasks.some((task) => !task.recovered)) {
     return `${fromName} is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch.`;
   }
   return null;

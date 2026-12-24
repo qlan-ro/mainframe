@@ -36,3 +36,5 @@ Codex chats now ask you before running a tool from your own MCP server that need
 When Codex asks for network access, the permission card now names the site.
 
 Quitting or updating the app now gives agents time to shut down, so a dev server they started no longer keeps running.
+
+You can switch provider, or to a model that restarts the session, while a command from before an app restart is still running.

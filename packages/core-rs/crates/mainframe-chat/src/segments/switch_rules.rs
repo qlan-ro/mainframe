@@ -110,7 +110,7 @@ pub fn check_switch_allowed(c: &SwitchCheck<'_>) -> Result<(), SwitchError> {
     if c.chat
         .background_activity
         .as_ref()
-        .is_some_and(|a| a.total > 0)
+        .is_some_and(|a| a.tasks.iter().any(|task| task.recovered != Some(true)))
     {
         return Err(SwitchError::BackgroundWork(c.from_name.to_string()));
     }

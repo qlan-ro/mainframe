@@ -61,6 +61,8 @@ export interface BackgroundActivityTask {
   kind: BackgroundWorkKind;
   description: string;
   startedAt: number;
+  /** True for a task from before a daemon restart: no live CLI session owns it. */
+  recovered?: true;
   workflowName?: string;
   runId?: string;
 }
@@ -77,6 +79,7 @@ export const BackgroundActivityTaskSchema: z.ZodType<BackgroundActivityTask> = z
   kind: BackgroundWorkKindSchema,
   description: z.string(),
   startedAt: z.number(),
+  recovered: z.literal(true).optional(),
   workflowName: z.string().optional(),
   runId: z.string().optional(),
 });
@@ -94,6 +97,7 @@ export function toActivityTask(task: BackgroundTask): BackgroundActivityTask {
     kind: task.kind,
     description: task.description || task.command,
     startedAt: task.startedAt,
+    recovered: task.recovered,
     workflowName: task.workflowName,
     runId: task.runId,
   };

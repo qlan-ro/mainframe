@@ -61,6 +61,12 @@ async fn moving_a_live_chat_onto_an_endpoint_model_respawns_instead_of_setting_t
     let session = Arc::new(FakeSession::spawned());
     let cell = cell_with(session.clone());
     let manager = Harness::new(Setup::new(cell.clone()));
+    let left_from_before_a_restart = serde_json::from_value(serde_json::json!({
+        "id": "b-1", "kind": "bash", "toolName": "Bash", "toolUseId": "tu-1",
+        "command": "pnpm dev", "description": "dev server", "startedAt": 1000,
+        "status": "running", "recovered": true
+    }));
+    *manager.deps.emitter.live_tasks.lock().unwrap() = vec![left_from_before_a_restart.unwrap()];
 
     manager
         .update_chat_config(

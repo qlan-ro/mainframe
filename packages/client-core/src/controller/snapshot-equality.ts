@@ -20,6 +20,7 @@ export function sameBackgroundTasks(
       c.kind === t.kind &&
       c.description === t.description &&
       c.startedAt === t.startedAt &&
+      c.recovered === t.recovered &&
       // A workflow's name and run id are learned after the first projection, so
       // ignoring them would freeze the reconnect snapshot on the anonymous row.
       c.workflowName === t.workflowName &&

@@ -23,7 +23,7 @@ pub(crate) fn canonical_model(model: String) -> String {
     }
 }
 
-/// The refusal when a respawn would end live background tasks.
+/// The refusal when a respawn would end the session's `live_tasks`.
 pub(crate) fn respawn_refusal(
     session_spawned: bool,
     live_tasks: usize,

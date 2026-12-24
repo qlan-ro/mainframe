@@ -97,6 +97,9 @@ pub struct BackgroundActivityTask {
     pub kind: BackgroundWorkKind,
     pub description: String,
     pub started_at: i64,
+    /// True for a task from before a daemon restart: no live CLI session owns it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovered: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub workflow_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -125,6 +128,7 @@ pub fn to_activity_task(task: &BackgroundTask) -> BackgroundActivityTask {
             task.description.clone()
         },
         started_at: task.started_at,
+        recovered: task.recovered,
         workflow_name: task.workflow_name.clone(),
         run_id: task.run_id.clone(),
     }
