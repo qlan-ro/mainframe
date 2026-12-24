@@ -128,13 +128,13 @@ pub(super) struct ExitWatch {
 }
 
 /// Reap the child, then retire it in two steps: the process entry is removed
-/// and the exit published as soon as the pid is reaped, so a concurrent
-/// `stop()` never signals a reaped (possibly reused) pid while the output
-/// pumps finish; the final status is emitted only after the pumps delivered
-/// their last chunk. The entry's removal lets a new start of the same name
-/// begin during the drain, so the final status and the preview-tunnel stop
-/// happen under the spawn gate and only while this start is still the
-/// latest generation of the name.
+/// and the exit published as soon as the pid is reaped (and, after a crash,
+/// the rest of its group ended), so a concurrent `stop()` never signals a
+/// reaped (possibly reused) pid while the output pumps finish; the final
+/// status is emitted only after the pumps delivered their last chunk. The
+/// entry's removal lets a new start of the same name begin during the drain,
+/// so the final status and the preview-tunnel stop happen under the spawn
+/// gate and only while this start is still the latest generation of the name.
 pub(super) async fn wait_for_exit_task(
     mut child: tokio::process::Child,
     watch: ExitWatch,
@@ -152,6 +152,9 @@ pub(super) async fn wait_for_exit_task(
         recorded,
     } = watch;
     let code = child.wait().await.ok().and_then(|s| s.code());
+    if code != Some(0) {
+        end_crashed_group(&name, pid, &status, inner.timings.stop_grace).await;
+    }
     inner.processes.remove(&name);
     exit_tx.send_replace(true);
     // Forget the pid only after its record landed, or a child that exits
@@ -193,6 +196,42 @@ pub(super) async fn wait_for_exit_task(
     }
 
     inner.stop_preview(&name).await;
+}
+
+/// End the processes a crashed leader left in its group, unless a stop is
+/// already ending them. The entry is still listed meanwhile, so a stop, a new
+/// start and a shutdown all wait for the old group.
+async fn end_crashed_group(
+    name: &str,
+    pid: Option<u32>,
+    status: &Mutex<LaunchProcessStatus>,
+    grace: Duration,
+) {
+    use mainframe_runtime::process::{Target, Terminated, is_group_alive, terminate};
+    let Some(pid) = pid.filter(|pid| is_group_alive(*pid)) else {
+        return;
+    };
+    {
+        let mut status = status.lock_recover();
+        if *status == LaunchProcessStatus::Stopped {
+            return;
+        }
+        *status = LaunchProcessStatus::Failed;
+    }
+    tracing::info!(
+        name,
+        pid,
+        "launch leader crashed, stopping the rest of its group"
+    );
+    let ended = terminate(Target::Group(pid), grace, wait_until_group_gone(Some(pid))).await;
+    if !matches!(ended, Ok(Terminated::Exited | Terminated::Killed)) {
+        tracing::warn!(
+            name,
+            pid,
+            ?ended,
+            "launch group outlived its crashed leader"
+        );
+    }
 }
 
 pub(super) async fn wait_until_exited(rx: &mut watch::Receiver<bool>) {
