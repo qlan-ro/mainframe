@@ -26,3 +26,5 @@ Unlinking a GitHub repository while an import or publish is running no longer le
 The Result value of an automation's event trigger now says what it holds: how the chat session ended, what the other automation's last step returned, or the error it stopped with.
 
 Automations that start when another automation finishes or fails no longer offer a Chat value, which was always blank.
+
+Automations that start when a chat session finishes no longer start for the chats of automation steps or for tasks an agent delegates, so they can't restart themselves through those chats.

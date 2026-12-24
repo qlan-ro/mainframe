@@ -8,6 +8,7 @@ use mainframe_automations::ports::{
 };
 use mainframe_services::push::{PushMessage, PushPriority, PushService};
 use mainframe_types::BoxFuture;
+use mainframe_types::chat::Chat;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use tokio::sync::broadcast;
 
@@ -109,8 +110,8 @@ pub(crate) fn map_automation_event(event: AutomationEvent) -> DaemonEvent {
 }
 
 /// Daemon bus → `CuratedEvent` stream for the trigger router: terminal
-/// `chat.updated` frames become `session.finished` (app events only; chaining
-/// rides the CompletionEmitter, not this bridge).
+/// `chat.updated` frames, helper chats aside, become `session.finished` (app
+/// events only; chaining rides the CompletionEmitter, not this bridge).
 pub struct DaemonEventSource {
     tx: broadcast::Sender<CuratedEvent>,
     pump: tokio::task::JoinHandle<()>,
@@ -126,7 +127,7 @@ impl DaemonEventSource {
                     Ok(DaemonEvent::ChatUpdated {
                         chat,
                         reason: Some(reason),
-                    }) => {
+                    }) if !is_helper_chat(&chat) => {
                         let _ = pump_tx.send(CuratedEvent::SessionFinished {
                             chat_id: chat.id,
                             reason: reason_str(reason).to_string(),
@@ -154,6 +155,11 @@ impl EventSource for DaemonEventSource {
     fn subscribe(&self) -> broadcast::Receiver<CuratedEvent> {
         self.tx.subscribe()
     }
+}
+
+/// Each run opens new ones, so counting them would let an automation restart itself.
+fn is_helper_chat(chat: &Chat) -> bool {
+    chat.automation_run_id.is_some() || chat.is_delegated()
 }
 
 fn reason_str(reason: ChatUpdatedReason) -> &'static str {

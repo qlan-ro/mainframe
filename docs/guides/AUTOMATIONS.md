@@ -103,6 +103,8 @@ tests of each side run.
 - When an automation's project is removed from Mainframe, its triggers stop
   firing. They fire again once the same folder is added back. Slots missed in
   between are not made up.
+- "A chat session finishes" ignores the chats of `ask_agent` steps and the tasks
+  an agent delegates, so an automation cannot start itself through them.
 
 ## REST API
 

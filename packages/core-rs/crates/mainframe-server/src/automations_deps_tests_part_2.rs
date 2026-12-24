@@ -113,6 +113,44 @@ async fn event_source_projects_terminal_chat_updates_only() {
     );
 }
 
+#[tokio::test]
+async fn event_source_skips_automation_steps_and_delegated_tasks() {
+    let (tx, _rx) = broadcast::channel(16);
+    let source = DaemonEventSource::spawn(tx.subscribe());
+    let mut curated = source.subscribe();
+
+    let mut step = chat("step");
+    step.automation_run_id = Some("run_1".to_string());
+    let mut task = chat("task");
+    task.parent_chat_id = Some(Some("boss".to_string()));
+    task.orchestration.created_by_chat_id = Some("boss".to_string());
+    let mut fork = chat("fork");
+    fork.parent_chat_id = Some(Some("boss".to_string()));
+    let mut launched = chat("launched");
+    launched.orchestration.created_by_chat_id = Some("boss".to_string());
+    for chat in [step, task, fork, launched] {
+        tx.send(DaemonEvent::ChatUpdated {
+            chat,
+            reason: Some(ChatUpdatedReason::Completed),
+        })
+        .unwrap();
+    }
+
+    for expected in ["fork", "launched"] {
+        let event = tokio::time::timeout(Duration::from_secs(1), curated.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            event,
+            CuratedEvent::SessionFinished {
+                chat_id: expected.to_string(),
+                reason: "completed".to_string(),
+            }
+        );
+    }
+}
+
 fn busy_chat() -> Arc<FakeChatPort> {
     Arc::new(FakeChatPort {
         busy: true,
