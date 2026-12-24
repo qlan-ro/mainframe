@@ -159,6 +159,7 @@ function EditorFile(props: EditorFileProps) {
       </div>
     );
   }
+  const outsideProject = state.external && props.identity.projectId !== undefined;
   return (
     <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
       {saveError !== null && <SaveErrorBanner message={saveError} />}
@@ -166,7 +167,9 @@ function EditorFile(props: EditorFileProps) {
       {watch.diskConflict !== null && <DiskConflictBanner onReload={watch.reload} onKeepMine={watch.keepMine} />}
       <ViewerRouter
         path={path}
-        renderCode={() => <SourceEditor path={path} value={state.value} external={state.external} editor={editor} />}
+        renderCode={() => (
+          <SourceEditor path={path} value={state.value} outsideProject={outsideProject} editor={editor} />
+        )}
       />
     </div>
   );
@@ -175,16 +178,16 @@ function EditorFile(props: EditorFileProps) {
 interface SourceProps {
   path: string;
   value: string;
-  external: boolean;
+  outsideProject: boolean;
   editor: ReturnType<typeof useFileEditor>;
 }
 
-function SourceEditor({ path, value, external, editor }: SourceProps) {
+function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
   const { buffer, edits, viewRef, lspConfig, extraExtensions } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
   const dirty = !edits.readOnly && (buffer?.dirty ?? false);
-  const readOnlyBanner = edits.readOnly && <ReadOnlyBanner external={external} />;
+  const readOnlyBanner = edits.readOnly && <ReadOnlyBanner outsideProject={outsideProject} />;
   if (language === 'markdown') {
     return (
       <>

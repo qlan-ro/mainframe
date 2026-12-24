@@ -202,7 +202,7 @@ describe('EditorTab — read-only', () => {
     await screen.findByTestId('cm-editor-mock');
     expect(getExternalFile).toHaveBeenCalledExactlyOnceWith(31415, '/scratch/chat-1/notes.txt');
     expect(lastCm()).toMatchObject({ value: 'agent notes', readOnly: true });
-    expect(screen.getByTestId('editor-tab-readonly')).toBeVisible();
+    expect(screen.getByTestId('editor-tab-readonly')).toHaveTextContent(/^Read-only$/);
   });
 });
 
