@@ -14,3 +14,5 @@ Changing the update channel now checks for updates right away, so the update but
 The window keeps its size and position when you quit with it slightly past the left edge of the screen.
 
 Diff tabs are now read-only, so you can no longer type changes there that could never be saved.
+
+In a chat without a project, files now open from the computer the chat runs on and are marked read-only, instead of accepting edits that could not be saved.

@@ -239,7 +239,6 @@ export interface HostBridge {
     platform(): Promise<Platform>;
   };
   fs: {
-    readFile(path: string): Promise<string | null>;
     readFileBase64(path: string): Promise<string | null>;
     showItemInFolder(path: string): Promise<void>;
     /** Open a file with its default application (e.g. HTML in the browser), or a folder in the file manager. */

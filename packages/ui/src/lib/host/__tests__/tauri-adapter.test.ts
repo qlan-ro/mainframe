@@ -40,7 +40,6 @@ beforeEach(() => {
 
 it.each<[string, () => unknown, unknown, unknown[]]>([
   ['app.getInfo', () => host.app.getInfo(), { version: '1.0', author: 'q', homedir: '/h' }, ['get_app_info']],
-  ['fs.readFile', () => host.fs.readFile('/p'), 'contents', ['read_file', { path: '/p' }]],
   [
     'shell.openExternal',
     () => host.shell.openExternal('https://x.test'),

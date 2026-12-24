@@ -34,8 +34,7 @@ interface UseFileWatchReloadOptions {
    *  this path; D3 maps resolved paths back so the listener fires correctly. */
   path: string;
   bufferKey: string;
-  /** Set to true when a real project context is available. When false the
-   *  watcher is not registered (no-project / Tauri-bridge fallback mode). */
+  /** False for a file outside the project: it is read-only and not watched. */
   enabled: boolean;
   port: number;
   projectId: string | undefined;

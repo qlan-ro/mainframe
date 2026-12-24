@@ -29,7 +29,6 @@ export interface FakeHostOverrides {
     platform?: Platform;
   };
   fs?: {
-    readFile?: string | null;
     readFileBase64?: string | null;
   };
   daemon?: {
@@ -87,7 +86,6 @@ export class FakeHostBridge implements HostBridge {
   };
 
   fs = {
-    readFile: (_path: string): Promise<string | null> => Promise.resolve(this.overrides.fs?.readFile ?? null),
     readFileBase64: (_path: string): Promise<string | null> =>
       Promise.resolve(this.overrides.fs?.readFileBase64 ?? null),
     showItemInFolder: (_path: string): Promise<void> => Promise.resolve(),

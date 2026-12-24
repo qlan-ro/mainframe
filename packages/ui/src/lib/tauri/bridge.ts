@@ -127,15 +127,6 @@ export async function openPath(path: string): Promise<void> {
 }
 
 /**
- * Reads a text file from disk. Path must be under the user home directory.
- * Returns null in browser dev mode or when the file is not found.
- */
-export async function readFile(path: string): Promise<string | null> {
-  if (!IS_TAURI) return null;
-  return invoke<string | null>('read_file', { path });
-}
-
-/**
  * Reads a binary file from disk and returns its contents as a base64 string.
  * Path must be under the user home directory.
  * Returns null in browser dev mode or when the file is not found.

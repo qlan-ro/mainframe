@@ -1,9 +1,10 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import { Toaster } from '@/components/ui/sonner';
 import type { ComponentProps } from 'react';
 
 vi.mock('@/lib/api/files', () => ({
+  getExternalFile: vi.fn(),
   getFileForView: vi.fn(),
   saveProjectFile: vi.fn().mockResolvedValue(undefined),
 }));
@@ -103,10 +104,8 @@ vi.mock('../lsp/cm-lsp-extensions', () => ({
 
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { EditorTab } from '../EditorTab';
-import { saveProjectFile, getFileForView } from '@/lib/api/files';
+import { saveProjectFile, getExternalFile, getFileForView } from '@/lib/api/files';
 import { lspClientManager } from '@/lib/lsp';
-import { setHostForTesting, resetHostForTesting } from '@/lib/host';
-import { FakeHostBridge } from '@/lib/host/fake-adapter';
 
 const lastCm = () => cmProps[cmProps.length - 1]!;
 
@@ -121,7 +120,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(getFileForView).mockResolvedValue({ content: 'content', external: false });
 });
-afterEach(() => resetHostForTesting());
 
 it('names the failed file and explains the error in a toast as well as the tab', async () => {
   vi.mocked(getFileForView).mockRejectedValueOnce(new Error('Access denied'));
@@ -190,11 +188,21 @@ describe('EditorTab — read-only', () => {
     },
   );
 
-  it('keeps an external markdown file read-only in MarkdownEditorTab', async () => {
+  it('keeps an external markdown file read-only, and says so', async () => {
     vi.mocked(getFileForView).mockResolvedValue({ content: 'external content', external: true });
     render(<EditorTab tabId="t" path="/tmp/outside/README.md" />);
-    await screen.findByTestId('markdown-editor-mock');
-    expect(mdProps[mdProps.length - 1]?.readOnly).toBe(true);
+    expect(await screen.findByTestId('editor-tab-readonly')).toHaveTextContent('outside the project');
+    expect(lastMd().readOnly).toBe(true);
+  });
+
+  it('reads the file of a chat without a project from the daemon, and says it is read-only', async () => {
+    identity.projectId = undefined;
+    vi.mocked(getExternalFile).mockResolvedValue('agent notes');
+    render(<EditorTab tabId="t" path="/scratch/chat-1/notes.txt" />);
+    await screen.findByTestId('cm-editor-mock');
+    expect(getExternalFile).toHaveBeenCalledExactlyOnceWith(31415, '/scratch/chat-1/notes.txt');
+    expect(lastCm()).toMatchObject({ value: 'agent notes', readOnly: true });
+    expect(screen.getByTestId('editor-tab-readonly')).toBeVisible();
   });
 });
 
@@ -271,7 +279,7 @@ describe('EditorTab — routing and LSP', () => {
       name: 'there is no project',
       setup: () => {
         identity.projectId = undefined;
-        setHostForTesting(new FakeHostBridge({ fs: { readFile: 'host content' } }));
+        vi.mocked(getExternalFile).mockResolvedValue('x');
       },
     },
     {
