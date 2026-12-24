@@ -97,6 +97,7 @@ it.each<[string, Partial<DraftCfg> | undefined, Partial<DraftCfg>, string | unde
   ['another worktree', { worktreePath: '/w/x' }, { worktreePath: '/w/y' }, 'Removed 1 code note from x'],
   ['a new worktree', {}, NEW_WORKTREE, FROM_ATLAS],
   ['not: that worktree’s name', NEW_WORKTREE, { pendingWorktree: { baseBranch: 'dev', branchName: 's-2' } }, undefined],
+  ['not: the project’s own folder, spelled out', {}, { boundProjectPath: '/p/atlas' }, undefined],
   ['not: a temporary session', {}, { temporary: true }, undefined],
   ['not: the model', {}, { model: 'sonnet' }, undefined],
   ['not: the same project again', {}, {}, undefined],

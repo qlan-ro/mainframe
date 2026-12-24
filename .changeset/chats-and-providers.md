@@ -47,3 +47,5 @@ An imported session keeps the name shown in the import dialog.
 A new session waits for the branch you just picked before it starts, and tells you if the switch didn't happen.
 
 A brief connection problem no longer resets the folder and worktree you chose for a new session.
+
+Adding another folder to a new session keeps the screenshots, notes and session mentions in your message.
