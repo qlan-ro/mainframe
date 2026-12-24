@@ -57,7 +57,7 @@ describe('pairing a new daemon', () => {
   it.each([
     ['https://tunnel.example.com/', 'https', 'tunnel.example.com'],
     // The webview CSP admits 127.0.0.1 only.
-    ['http://localhost:31500', 'http', '127.0.0.1:31500'],
+    ['http://localhost:31600', 'http', '127.0.0.1:31600'],
     // Rewriting this one would break TLS hostname verification.
     ['https://localhost:8443', 'https', 'localhost:8443'],
   ] as const)('%s is stored as %s %s, and the window stays on the worker it was on', async (typed, scheme, address) => {
@@ -91,6 +91,25 @@ describe('pairing a new daemon', () => {
     await waitFor(() =>
       expect(screen.getAllByTestId(/^worker-row-[\w-]+$/).map((r) => r.textContent)).toContain(`${row}Connected`),
     );
+  });
+
+  it.each([
+    { daemon: STUDIO, typed: 'https://studio.example.com/', name: ' ', label: 'Studio Mac' },
+    { daemon: QA, typed: 'http://localhost:31500', name: 'Shed', label: 'Shed' },
+  ])('renews $daemon.label when its address is added again, and lists it as $label', async (row) => {
+    const { daemon, typed, name, label } = row;
+    renderRevoked(daemon);
+    await verifyUrl(typed);
+    await click('daemon-add-continue');
+    await type('daemon-add-name', name);
+    await submitCode();
+
+    expect(await screen.findByText('Paired')).toBeInTheDocument();
+    expect(await host.daemons.list()).toEqual(
+      REMOTES.map((d) => (d === daemon ? { ...d, label, device: 'This Mac' } : d)),
+    );
+    expect(await host.daemons.getToken(daemon.id)).toBe(NEW_TOKEN);
+    expect(getActiveDaemon()).toMatchObject({ id: daemon.id, token: NEW_TOKEN });
   });
 
   it('tells a refused URL from an unreachable one, and retries only the latter', async () => {

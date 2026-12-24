@@ -115,3 +115,5 @@ Sessions that finished or began to wait for you while the app was disconnected a
 The phone's Sandbox now shows and controls the servers of the folder its session works in, so a worktree's server is no longer mixed up with the main project's.
 
 Pairing an SSH worker again while you are using it now reconnects the app to it, without switching away and back.
+
+Adding a worker by an address you already paired on the desktop now renews that worker instead of listing it twice.
