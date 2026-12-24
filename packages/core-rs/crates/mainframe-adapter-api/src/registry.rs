@@ -12,6 +12,7 @@ use mainframe_runtime::sync::SingleFlight;
 use mainframe_types::adapter::{AdapterInfo, CatalogSource};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::sync::LockExt;
+use tokio::task::JoinSet;
 
 use crate::resolve_executable::{ResolvedExecutable, Runner};
 use crate::{Adapter, BoxFuture};
@@ -75,6 +76,23 @@ impl AdapterRegistry {
     pub fn kill_all(&self) {
         for a in self.adapters.iter() {
             a.value().kill_all();
+        }
+    }
+
+    /// Stops every session at once, each with its own grace period, and waits for all of them.
+    pub async fn stop_sessions(&self) {
+        let mut stops = JoinSet::new();
+        for session in self.get_all().iter().flat_map(|a| a.live_sessions()) {
+            stops.spawn(async move {
+                if let Err(error) = session.kill().await {
+                    tracing::warn!(session_id = session.id(), %error, "session did not stop");
+                }
+            });
+        }
+        while let Some(result) = stops.join_next().await {
+            if let Err(error) = result {
+                tracing::warn!(%error, "session stop task failed");
+            }
         }
     }
 

@@ -244,4 +244,10 @@ impl Adapter for CodexAdapter {
             });
         }
     }
+
+    fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
+        let sessions = self.sessions.lock_recover();
+        let live = sessions.iter().cloned();
+        live.map(|s| s as Arc<dyn AdapterSession>).collect()
+    }
 }

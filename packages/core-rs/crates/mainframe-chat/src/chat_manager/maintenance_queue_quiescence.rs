@@ -42,11 +42,18 @@ impl ChatShared {
 
 impl ChatManager {
     /// The queue head, when nothing (a pause, maintenance, an earlier
-    /// unconfirmed write) stops it from going out.
+    /// unconfirmed write, the daemon stopping) stops it from going out.
     pub(super) fn dispatchable_head(
         &self,
         chat_id: &str,
     ) -> Result<Option<mainframe_db::idle_compaction_queue::QueuedInput>, SendError> {
+        if self
+            .shared
+            .stopping
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Ok(None);
+        }
         let mut queue = self.shared.deps.idle_queue_list(chat_id)?;
         queue.retain(|input| self.shared.participates_in_dispatch(chat_id, input));
         if queue

@@ -168,7 +168,9 @@ impl SessionSink for SessionSinkImpl {
 
     fn on_exit(&self, _code: Option<i32>) {
         self.forget_live_compaction();
-        self.handle_exit(_code);
+        if !self.shared.stopping.load(Ordering::SeqCst) {
+            self.handle_exit(_code);
+        }
     }
     fn on_error(&self, error: mainframe_adapter_api::AdapterError) {
         self.handle_error(error);

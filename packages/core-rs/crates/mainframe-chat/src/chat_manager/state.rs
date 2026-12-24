@@ -10,6 +10,8 @@ pub(crate) struct ChatShared {
     pub(crate) deps: Arc<dyn ChatManagerDeps>,
     pub(crate) maintenance: crate::idle_compaction::MaintenanceState,
     pub(crate) manager: std::sync::OnceLock<std::sync::Weak<ChatManager>>,
+    /// The daemon is ending the agents itself.
+    pub(crate) stopping: std::sync::atomic::AtomicBool,
     pub(crate) active_chats: Registry,
     pub(crate) messages: Arc<Mutex<MessageCache>>,
     pub(crate) permissions: Arc<Mutex<PermissionManager>>,
@@ -58,6 +60,7 @@ impl ChatShared {
             maintenance: Default::default(),
             manager: Default::default(),
             history_cache,
+            stopping: Default::default(),
             active_chats: Arc::new(DashMap::new()),
             messages,
             permissions: Arc::new(Mutex::new(PermissionManager::new())),
