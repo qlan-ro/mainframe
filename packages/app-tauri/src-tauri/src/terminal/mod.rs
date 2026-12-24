@@ -182,7 +182,6 @@ impl TerminalManager {
         ensure_utf8_locale(&mut cmd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("TERM_PROGRAM", "Mainframe");
-        cmd.env("ZSH_DOTENV_PROMPT", "false");
 
         let child = pair.slave.spawn_command(cmd).map_err(|e| format!("spawn failed: {e}"))?;
         let cloned_reader = pair.master.try_clone_reader().map_err(|e| format!("reader clone failed: {e}"))?;

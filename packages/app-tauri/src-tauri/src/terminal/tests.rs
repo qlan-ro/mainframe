@@ -259,3 +259,17 @@ fn a_terminal_uses_utf8_unless_the_user_chose_a_locale() {
         assert_eq!(output_of(env, &["/usr/bin/locale", "charmap"]), charmap, "chosen: {chosen:?}");
     }
 }
+
+/// oh-my-zsh's dotenv plugin asks before it loads a project's `.env`, unless
+/// this variable is "false". Only the user may answer that question.
+#[cfg(unix)]
+#[test]
+fn a_terminal_leaves_the_dotenv_question_to_the_user() {
+    let script = r#"printf %s "${ZSH_DOTENV_PROMPT-unset}""#;
+    let inherited = std::env::var("ZSH_DOTENV_PROMPT").unwrap_or_else(|_| "unset".to_string());
+    assert_eq!(output_of(test_env(), &["/bin/sh", "-c", script]), inherited);
+
+    let mut env = test_env();
+    env.insert("ZSH_DOTENV_PROMPT".to_string(), "true".to_string());
+    assert_eq!(output_of(env, &["/bin/sh", "-c", script]), "true");
+}

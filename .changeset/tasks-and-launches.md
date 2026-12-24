@@ -121,3 +121,5 @@ Adding a worker by an address you already paired on the desktop now renews that 
 Agents and terminal programs can now ask to control other Mac apps, such as Finder; macOS asks you before it allows each app.
 
 Accented letters now show and copy correctly in the built-in terminal on Macs whose shell files set no language.
+
+The built-in terminal now follows your own oh-my-zsh dotenv plugin settings.
