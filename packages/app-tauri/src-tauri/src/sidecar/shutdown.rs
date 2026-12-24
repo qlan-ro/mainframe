@@ -9,10 +9,9 @@ pub(super) fn stop_child(
 ) -> std::io::Result<Option<ExitStatus>> {
     let sent_term = {
         let mut owned = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if owned.stopping || owned.process.is_none() {
+        if std::mem::replace(&mut owned.stopping, true) || owned.process.is_none() {
             return Ok(None);
         }
-        owned.stopping = true;
         owned
             .process
             .as_ref()
@@ -40,6 +39,7 @@ pub(super) fn stop_child(
 
 pub(super) fn kill_child(slot: &Mutex<OwnedChild>) -> std::io::Result<()> {
     let mut owned = slot.lock().unwrap_or_else(|e| e.into_inner());
+    owned.stopping = true;
     if owned.kill_sent {
         return Ok(());
     }

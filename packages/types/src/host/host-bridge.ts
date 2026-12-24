@@ -256,6 +256,8 @@ export interface HostBridge {
   daemon: {
     port(): Promise<number>;
     status(): Promise<DaemonStatus>;
+    /** Why this computer's daemon last went down, in words for a person. Null once it runs steadily. */
+    failure(): Promise<string | null>;
     onStatus(cb: (status: DaemonStatus) => void): Promise<Unsubscribe>;
   };
   updates: {

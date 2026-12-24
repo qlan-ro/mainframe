@@ -2,6 +2,7 @@
 "@qlan-ro/mainframe-app-tauri": patch
 "@qlan-ro/mainframe-ui": patch
 "@qlan-ro/mainframe-types": patch
+"@qlan-ro/mainframe-mobile": patch
 ---
 
 Running a launch configuration whose port is already taken now says so instead of showing the other server's app.
@@ -13,3 +14,5 @@ Stopping a remote preview while it is still connecting no longer shows a tunnel 
 A remote preview whose tunnel dies gets a new one by itself, and says so when it can't.
 
 Closing a remote localhost tab and opening it again right away no longer fails.
+
+If the background service stops, the app now starts it again and shows why it went down.

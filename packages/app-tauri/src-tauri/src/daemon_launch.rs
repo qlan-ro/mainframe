@@ -57,6 +57,17 @@ impl DaemonSlot {
         }
     }
 
+    /// Why the daemon last went down or never started, in words for a person.
+    pub fn failure(&self) -> Option<String> {
+        if let Some(handle) = self.handle.get() {
+            return handle.failure();
+        }
+        match &*self.lock() {
+            Slot::Failed(err) => Some(format!("The daemon cannot start: {err}")),
+            Slot::Pending | Slot::Launched | Slot::Closed => None,
+        }
+    }
+
     /// Run `spawn` unless the slot was closed or already launched. The state
     /// lock is held across the spawn so [`close`](Self::close) either prevents
     /// it or waits for it, and then sees the handle to stop.
@@ -119,6 +130,10 @@ mod tests {
         let result = slot.launch(|| Err("no daemon binary".into())).unwrap();
         assert!(result.is_err());
         assert_eq!(slot.status(), "error:no daemon binary");
+        assert_eq!(
+            slot.failure().as_deref(),
+            Some("The daemon cannot start: no daemon binary")
+        );
         assert!(slot.get().is_none());
     }
 

@@ -53,6 +53,7 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
     ['save_download', { name: 'chat-1.md', content: '# Plan' }],
   ],
   ['daemon.port', () => host.daemon.port(), 31500, ['get_daemon_port']],
+  ['daemon.failure', () => host.daemon.failure(), 'Port taken', ['get_daemon_failure']],
   ['updates.check', () => host.updates.check(), { state: 'available', version: '2.0.0' }, ['updater_check']],
   [
     'presence.reportActivity',

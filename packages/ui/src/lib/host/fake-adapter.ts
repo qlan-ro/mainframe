@@ -150,6 +150,7 @@ export class FakeHostBridge implements HostBridge {
       return Promise.resolve(port);
     },
     status: (): Promise<DaemonStatus> => Promise.resolve(this.overrides.daemon?.status ?? 'ready'),
+    failure: (): Promise<string | null> => Promise.resolve(null),
     onStatus: (cb: (status: DaemonStatus) => void): Promise<Unsubscribe> => {
       cb(this.overrides.daemon?.status ?? 'ready');
       return Promise.resolve(() => {});

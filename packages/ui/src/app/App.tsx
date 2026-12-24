@@ -53,7 +53,7 @@ const ToastDetailsHost = lazy(() =>
  * in scope. It is suppressed when the active daemon is REMOTE — the remote case
  * is shown by OfflineWorker, over the open session alone.
  */
-function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
+function DaemonGatedShell({ fallbackPort, failure }: { fallbackPort: number; failure: string | null }) {
   const { target } = useActiveDaemon();
   const { state } = useConnectionStatus();
   const parsedUrl = new URL(target.baseUrl);
@@ -95,7 +95,7 @@ function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   return (
     <DaemonPortProvider port={activePort}>
       <AppShell key={target.id} port={activePort} />
-      <ConnectionOverlay open={showReconnectOverlay} />
+      <ConnectionOverlay open={showReconnectOverlay} subtitle={failure ?? undefined} />
     </DaemonPortProvider>
   );
 }
@@ -106,7 +106,7 @@ export const STARTUP_CARD_DELAY_MS = 200;
 export const STARTUP_CARD_MIN_VISIBLE_MS = 300;
 
 export function App() {
-  const { state, daemonStatus, port, ready } = useConnectionState();
+  const { state, daemonStatus, failure, port, ready } = useConnectionState();
   const showStartupCard = useDelayedVisible(!(ready && port != null), {
     delay: STARTUP_CARD_DELAY_MS,
     minVisible: STARTUP_CARD_MIN_VISIBLE_MS,
@@ -158,7 +158,7 @@ export function App() {
               loads. `ready` latches, so a later blip won't unmount the shell. */}
           {ready && port != null ? (
             <ActiveDaemonProvider>
-              <DaemonGatedShell fallbackPort={port} />
+              <DaemonGatedShell fallbackPort={port} failure={failure} />
             </ActiveDaemonProvider>
           ) : (
             // The window ground until the shell exists.
@@ -171,7 +171,7 @@ export function App() {
           open={showStartupCard}
           testId="app-waiting-daemon"
           title="Starting up…"
-          subtitle="Connecting to the daemon. This only takes a moment."
+          subtitle={failure ?? 'Connecting to the daemon. This only takes a moment.'}
         />
         {painted && (
           <Suspense fallback={null}>

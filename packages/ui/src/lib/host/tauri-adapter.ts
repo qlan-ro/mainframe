@@ -78,6 +78,7 @@ export class TauriAdapter implements HostBridge {
   daemon = {
     port: (): Promise<number> => bridge.getDaemonPort(),
     status: async (): Promise<DaemonStatus> => mapDaemonStatus(await bridge.getDaemonStatus()),
+    failure: (): Promise<string | null> => bridge.getDaemonFailure(),
     onStatus: (cb: (s: DaemonStatus) => void): Promise<Unsubscribe> =>
       bridge.onDaemonStatus((s) => cb(mapDaemonStatus(s))),
   };
