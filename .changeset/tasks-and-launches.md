@@ -59,3 +59,5 @@ Inside a Repeat within a Repeat, automation steps can now use the outer item as 
 A Claude workflow that ends while you are disconnected or in another chat now shows as finished when you return.
 
 A chat you opened while offline now loads by itself when the connection returns.
+
+Find in chat now scrolls to the matching words in long replies instead of the middle of the reply.

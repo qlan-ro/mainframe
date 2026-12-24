@@ -4,7 +4,7 @@ import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcrip
 import { useChatExtras } from '../runtime/chat-extras';
 import { indexAtPosition, useFindInChatStore, type FindMatch } from './find-in-chat-store';
 import { showAbsorbedMatch } from './absorbed-match';
-import { paintDaemonMatch, messageElement, waitForMessage } from './daemon-highlights';
+import { paintDaemonMatch, messageElement, scrollToMatch, waitForMessage } from './daemon-highlights';
 import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
 import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
@@ -55,6 +55,14 @@ function chooseMatch(matches: FindMatch[], chatId: string | undefined, previous:
     if (element && viewport && element.getBoundingClientRect().top <= viewport.getBoundingClientRect().bottom) return i;
   }
   return Math.max(0, matches.length - 1);
+}
+
+/** How many matches the search counted in the match's own item. */
+function hitsInItem(matches: FindMatch[], match: FindMatch | undefined): number {
+  return Math.max(
+    0,
+    ...matches.filter(({ itemId }) => itemId === match?.itemId).map(({ occurrence }) => (occurrence ?? -1) + 1),
+  );
 }
 
 function useDaemonSearch(
@@ -145,11 +153,7 @@ function useDaemonStep(
   useEffect(() => {
     if (!enabled || !isOpen || !chatId) return;
     const active = matches[activeIndex];
-    const itemHits = Math.max(
-      0,
-      ...matches.filter((match) => match.itemId === active?.itemId).map((match) => (match.occurrence ?? -1) + 1),
-    );
-    return paintDaemonMatch(chatId, query, active, itemHits);
+    return paintDaemonMatch(chatId, query, active, hitsInItem(matches, active));
   }, [enabled, isOpen, chatId, query, matches, activeIndex, paint]);
 }
 
@@ -213,7 +217,7 @@ async function revealMatch(
     message.querySelector<HTMLButtonElement>('button[aria-label="Read more"]')?.click();
     requestAnimationFrame(() => {
       if (!isCancelled()) {
-        message.scrollIntoView({ block: 'center' });
+        scrollToMatch(message, query, match, hitsInItem(useFindInChatStore.getState().matches, match));
         paint();
       }
     });

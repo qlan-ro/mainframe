@@ -42,6 +42,8 @@ function mountMessage(id: string, itemId = id) {
   document.body.append(column);
 }
 
+const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect;
+
 beforeEach(() => {
   f.search.mockReset().mockResolvedValue(result('old', 57));
   f.load.mockReset();
@@ -50,7 +52,10 @@ beforeEach(() => {
   useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   useFindInChatStore.setState({ ...useFindInChatStore.getInitialState(), isOpen: true, query: 'needle' });
 });
-afterEach(() => document.querySelector('[data-chat-column]')?.remove());
+afterEach(() => {
+  document.querySelector('[data-chat-column]')?.remove();
+  vi.restoreAllMocks();
+});
 
 // The virtualized list is asked again once the row has mounted; the rows of the plain list are all real.
 it.each([
@@ -71,6 +76,20 @@ it.each([
   window.removeEventListener('jump', onJump);
   expect(onJump).toHaveBeenCalledTimes(jumps);
   expect(f.load.mock.calls).toEqual([['old']]);
+});
+
+it('scrolls to the matching words of a reply that is taller than the screen', async () => {
+  f.load.mockResolvedValue(true);
+  mountMessage('old');
+  const viewport = document.querySelector<HTMLElement>('[data-mf-chat-thread]')!;
+  viewport.scrollTop = 5000;
+  vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(rect(100, 700));
+  // The reply starts 4,000 px above the screen, and the word is near its start.
+  vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(rect(-3910, -3890));
+  render(ui);
+  await waitFor(() => expect(find().serverTotal).toBe(57));
+  fireEvent.click(screen.getByTestId('thread-find-next'));
+  await waitFor(() => expect(viewport.scrollTop).toBe(700));
 });
 
 it('loads a missing item even when its partial container is already visible', async () => {
