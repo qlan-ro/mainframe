@@ -10,6 +10,7 @@ pub(crate) struct InterruptFallback {
     pub(crate) state: Arc<Mutex<ClaudeSessionState>>,
     pub(crate) turn: u64,
     pub(crate) child: ChildHandle,
+    pub(crate) sink: Option<Weak<dyn SessionSink>>,
 }
 
 impl InterruptFallback {
@@ -30,6 +31,9 @@ impl InterruptFallback {
         if !(quiescence.fallback_applies(self.turn) && same && !self.child.exited()) {
             return false;
         }
+        if let Some(sink) = self.sink.as_ref().and_then(Weak::upgrade) {
+            sink.on_force_stopping();
+        }
         self.child.signal(Signal::Int);
         true
     }
@@ -40,11 +44,13 @@ impl ClaudeSession {
         let Some(turn) = self.quiescence.lock_recover().interrupt_target() else {
             return;
         };
+        let sink = self.permission_report.lock_recover().sink.clone();
         let fallback = InterruptFallback {
             quiescence: Arc::clone(&self.quiescence),
             state: self.state.clone(),
             turn,
             child,
+            sink,
         };
         let session_id = self.id.clone();
         let mut current = self.state();

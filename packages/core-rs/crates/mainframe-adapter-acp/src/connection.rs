@@ -173,6 +173,9 @@ impl Wire {
     pub fn stop_if_stuck(&self, id: &str, process: &ManagedProcess) {
         let turn = self.turn.lock_recover();
         if turn.as_ref().is_some_and(|t| t.id == id && t.stopping) {
+            if let Some(sink) = &self.sink {
+                sink.on_force_stopping();
+            }
             process.signal(Signal::Kill);
         }
     }

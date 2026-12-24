@@ -49,6 +49,9 @@ impl SessionSink for Sink {
     fn on_permission_cancelled(&self, id: &str) {
         let _ = self.0.send(json!({"cancel":id}));
     }
+    fn on_force_stopping(&self) {
+        let _ = self.0.send(json!("force-stopping"));
+    }
     fn on_exit(&self, code: Option<i32>) {
         let _ = self.0.send(json!({"exit":code}));
     }
@@ -268,24 +271,6 @@ async fn a_plain_agent_needs_no_google_model_or_session_mode() {
     session.kill().await.unwrap();
 }
 
-#[tokio::test]
-async fn a_peer_ignoring_cancel_does_not_hold_input_forever() {
-    let fixture = Fixture::new();
-    let s = fixture.session(false);
-    let mut rx = start(s.as_ref()).await;
-    s.send_message("stuck".into(), vec![], None).await.unwrap();
-    let form = event(&mut rx).await;
-    assert_eq!(form["toolName"], "AskUserQuestion");
-    s.interrupt().await.unwrap();
-    assert_eq!(event(&mut rx).await["cancel"], form["requestId"]);
-    let exit = tokio::time::timeout(Duration::from_secs(15), rx.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(exit, json!({"exit":null}));
-    assert!(!s.is_spawned());
-}
-
 #[path = "catalog_tests.rs"]
 mod catalog_tests;
 
@@ -297,3 +282,6 @@ mod google_tools_tests;
 
 #[path = "unattended_tests.rs"]
 mod unattended_tests;
+
+#[path = "stop_tests.rs"]
+mod stop_tests;

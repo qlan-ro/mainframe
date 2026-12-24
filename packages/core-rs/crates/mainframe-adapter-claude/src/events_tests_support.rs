@@ -55,6 +55,7 @@ impl SessionSink for RecordingSink {
         });
         on_permission_cancelled(request_id: &str) => request_id;
         on_result(data: SessionResult) => data;
+        on_force_stopping() => Value::Null;
         on_error(error: AdapterError) => error.to_string();
         on_compact(id: Option<&str>) => id;
         on_compact_start() => Value::Null;
