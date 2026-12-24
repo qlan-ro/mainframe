@@ -7,3 +7,5 @@ A chat you keep open at its newest message no longer grows for as long as it sta
 A chat that loses its connection to a slow daemon loads again by itself. It used to stay frozen, and memory grew with everything that arrived meanwhile.
 
 Typing and animations stutter less while an agent answers in a turn with many steps. Only the text that grows is drawn again, not every step above it.
+
+A chat with many sub-agents uses less memory. Their rows are removed when the turn folds and come back when you open it.

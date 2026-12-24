@@ -44,7 +44,7 @@ it('keeps every step of the turn in place when it ends on a failure, and folds i
 
   update([...turn('a', ok('a1'), bad('a2')), ...working('b', bash('b1', 'ls', running))]);
   expect(opened()).toEqual([false]);
-  expect(row('a1')).not.toBeVisible();
+  expect(row('a1')).toBeNull();
 });
 
 it.each([

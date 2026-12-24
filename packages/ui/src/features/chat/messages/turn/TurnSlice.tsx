@@ -1,6 +1,6 @@
 import { useTraceExplored } from './use-trace-turn-state';
 import { BotThreadName } from '../bot-thread-context';
-import { memo, useContext, useMemo, useState, type ReactNode } from 'react';
+import { memo, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { shallow } from 'zustand/shallow';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
@@ -19,6 +19,7 @@ import { WorkHeader, workId } from './WorkHeader';
 import { TRACE_GUIDE } from './RowDisclosure';
 import { useTranscriptScroll } from '../../thread/transcript-scroll-context';
 import { TranscriptScopeProvider, useTranscriptScope } from './transcript-scope';
+import { disclosureStore } from './disclosure-store';
 import { useTurnSelector } from './turn-context';
 import { sameStep, useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
@@ -82,13 +83,18 @@ const WorkStep = memo(
   ({ step: before, ...a }, { step: after, ...b }) => sameStep(before, after) && shallow(a, b),
 );
 
+interface StepState {
+  open: boolean;
+  mounted: boolean;
+  ended: string;
+  running: boolean;
+  retained: boolean;
+}
+
 function stepEntries(
   slice: MessageSlice,
   step: Step,
-  open: boolean,
-  ended: string,
-  running: boolean,
-  retained: boolean,
+  { open, mounted, ended, running, retained }: StepState,
 ): ReactNode[] {
   const unit = step.type === 'single' ? step.unit : step.units[0]!;
   if (slice.answer.includes(unit))
@@ -111,7 +117,7 @@ function stepEntries(
   const { part } = unit;
   if (step.type === 'single' && part.type === 'tool-call' && toolKind(part.toolName) === 'html-preview') {
     const wrapWork = (row: ReactNode) =>
-      (open || retained) && (
+      mounted && (
         <SliceWork key={step.key} {...work}>
           {row}
         </SliceWork>
@@ -121,7 +127,7 @@ function stepEntries(
       ...(open ? completedRows(step, ended, slice.turnKey) : []),
     ];
   }
-  if (!open && !retained) return [];
+  if (!mounted) return [];
   return [
     <WorkStep key={step.key} step={step} compact={!leadingProse} {...work} />,
     ...(open ? completedRows(step, ended, slice.turnKey) : []),
@@ -130,11 +136,23 @@ function stepEntries(
 
 const ignoreOpenChange = () => undefined;
 
-function useKeepStepsMounted(open: boolean) {
-  const plain = useTranscriptScroll()?.owned === true;
+const rowsOf = (step: Step): string[] =>
+  step.type === 'single' ? [step.unit.key] : step.units.map((unit) => `group:${unit.key}`);
+
+/** The steps a fold hides instead of removing: an open row's body may hold state of its own, a closed row has none. */
+function useHiddenSteps(steps: readonly Step[], open: boolean, plain: boolean): readonly string[] {
   const [visited, setVisited] = useState(open);
   if (plain && open && !visited) setVisited(true);
-  return plain && (open || visited);
+  const folded = plain && visited && !open;
+  const keys = useSyncExternalStore(disclosureStore.subscribe, () =>
+    folded
+      ? steps
+          .filter((step) => rowsOf(step).some(disclosureStore.shows))
+          .map((step) => step.key)
+          .join('\n')
+      : '',
+  );
+  return useMemo(() => keys.split('\n'), [keys]);
 }
 
 function useEntries(slice: MessageSlice): ReactNode[] {
@@ -142,15 +160,19 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   // The running turn has no record yet: its steps show as they come, and its progress indicator says it runs.
   const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
   const open = useTurnSelector((state) => running || state.open(slice.turnKey), true);
-  const retained = useKeepStepsMounted(open);
+  const plain = useTranscriptScroll()?.owned === true;
   const steps = useSliceSteps(slice);
+  const hidden = useHiddenSteps(steps, open, plain);
   const ended = useTurnSelector(({ model }) => endedIn(model, slice.turnKey, steps), '');
   useTraceExplored(slice.turnKey, steps, open);
   const entries: ReactNode[] = [];
   const opener = openerOf(slice);
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
-  for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running, retained));
+  for (const step of steps) {
+    const mounted = open || hidden.includes(step.key);
+    entries.push(...stepEntries(slice, step, { open, mounted, ended, running, retained: plain }));
+  }
   if (slice.footer && !running)
     entries.push(
       <MentionedFiles key="files" units={slice.answer} />,

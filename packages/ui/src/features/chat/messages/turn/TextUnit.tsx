@@ -73,7 +73,7 @@ const Picture = ({ src }: { src: string }) => (
 export function ThoughtRow({ unit }: { unit: TurnUnit }) {
   const { part } = unit;
   const running = part.status.type === 'running';
-  const seconds = useReasoningDuration(running);
+  const seconds = useReasoningDuration(unit.key, running);
   if (part.type !== 'reasoning') return null;
   const verb = running ? 'Thinking' : 'Thought';
   const took = running || seconds === undefined ? undefined : formatElapsedSeconds(seconds);
