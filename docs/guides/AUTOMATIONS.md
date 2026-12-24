@@ -94,6 +94,9 @@ tests of each side run.
   still starts a new attempt, as it does for any failure. The same check runs
   when the watch falls behind on the event bus and its terminal frame was
   dropped.
+- An `if` that reads `today` or `now` keeps its first answer while the run waits,
+  also past midnight. A `loop` keeps the answer for the pass it is in and tests
+  again before the next one.
 - A schedule fires only for a slot that came due at or after the
   automation's last save (create, edit, enable or disable). A slot that
   passed before the save never fires, even within the 5-minute fresh window

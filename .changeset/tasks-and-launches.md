@@ -20,3 +20,5 @@ Deleting a task, or clearing completed tasks, now also removes its attached file
 GitHub sync no longer removes a task's labels when your account cannot set labels on the repository.
 
 A Run command or Read file step set to treat its output as Lines can now be used in Repeat for each, and an If on it offers the list comparisons.
+
+An automation that waits past midnight inside an If or loop on today's date now continues in the branch it started, instead of switching to the other one.

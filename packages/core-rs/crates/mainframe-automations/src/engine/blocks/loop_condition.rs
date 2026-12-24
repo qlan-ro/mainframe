@@ -1,12 +1,12 @@
 use super::*;
 
-pub(super) fn loop_continues(
+pub(super) async fn loop_continues(
     block: &LoopBlock,
-    current: &AutomationCheckpoint,
+    current: AutomationCheckpoint,
     ctx: &WalkCtx<'_>,
     frame: &WalkFrame,
     index: u32,
-) -> bool {
+) -> Result<(bool, AutomationCheckpoint), StoreError> {
     // The test reads the PREVIOUS pass's outputs, so it must be built in
     // that pass's frame — a body step writes `probe#0`, which is invisible
     // from the block's own frame.
@@ -15,8 +15,8 @@ pub(super) fn loop_continues(
         None => frame.clone(),
     };
 
-    {
-        let scope = build_scope(current, &test_frame, ctx.clock.clone());
+    let keep_going = {
+        let scope = build_scope(&current, &test_frame, ctx.clock.clone());
         // Before the first pass there is nothing for a condition about the
         // body to read. Running it is the only useful reading: it is what
         // makes "while the build is running" work at all, and it costs
@@ -37,5 +37,15 @@ pub(super) fn loop_continues(
                 LoopMode::Until => !matched,
             }
         }
-    }
+    };
+    let pass_frame = frame.pass(index as usize);
+    settle_condition(
+        ctx,
+        &block.id,
+        &block.conditions,
+        &pass_frame,
+        current,
+        keep_going,
+    )
+    .await
 }
