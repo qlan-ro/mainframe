@@ -20,10 +20,11 @@
  *   CommentGutterCallbacks — callback interface for gutter interaction
  *   buildCommentGutter    — factory that returns the full CM6 Extension array
  */
-import { GutterMarker, gutter, EditorView, ViewPlugin } from '@codemirror/view';
+import { GutterMarker, gutter, EditorView, keymap, ViewPlugin } from '@codemirror/view';
 import { StateField, StateEffect } from '@codemirror/state';
-import type { Extension } from '@codemirror/state';
+import type { EditorState, Extension } from '@codemirror/state';
 import { commentField } from './comment-gutter-state';
+import { resolveCommentRange } from './resolve-comment-range';
 
 // ── Hovered-line StateField ──────────────────────────────────────────────────
 
@@ -89,8 +90,10 @@ export class AddCommentMarker extends GutterMarker {
     this.visible = visible;
   }
 
-  toDOM(): Text | Element {
+  toDOM(view: EditorView): Text | Element {
     const btn = document.createElement('button');
+    // Enter stands in for it there, and a tab stop per line would keep Tab from the text.
+    if (view.state.readOnly) btn.tabIndex = -1;
     btn.className = 'cm-comment-gutter-add';
     btn.setAttribute('aria-label', 'Add comment');
     btn.setAttribute('type', 'button');
@@ -160,6 +163,30 @@ const visibleWidth = ViewPlugin.define((view) => {
   };
 });
 
+// ── Lines ────────────────────────────────────────────────────────────────────
+
+function commentOnLine(state: EditorState, lineNumber: number) {
+  return state.field(commentField).anchors.find((a) => state.doc.lineAt(a.pos).number === lineNumber);
+}
+
+/** In a read-only view Enter types nothing, so it comments on the cursor's line or the selected ones. */
+function commentOnEnter({ onAddComment, onOpenComment }: CommentGutterCallbacks): Extension {
+  return keymap.of([
+    {
+      key: 'Enter',
+      run({ state }) {
+        if (!state.readOnly) return false;
+        const line = state.doc.lineAt(state.selection.main.from).number;
+        // A comment sits on the last line of its range.
+        const comment = commentOnLine(state, resolveCommentRange(state, line).endLine);
+        if (comment) onOpenComment(comment.id);
+        else onAddComment(line);
+        return true;
+      },
+    },
+  ]);
+}
+
 // ── Extension factory ────────────────────────────────────────────────────────
 
 export interface CommentGutterCallbacks {
@@ -187,6 +214,7 @@ export function buildCommentGutter(callbacks: CommentGutterCallbacks): Extension
     hoveredLineField,
     commentField,
     visibleWidth,
+    commentOnEnter(callbacks),
     // Track hovered line number via domEventHandlers on the scroller.
     EditorView.domEventHandlers({
       mousemove(event, view) {
@@ -218,12 +246,8 @@ export function buildCommentGutter(callbacks: CommentGutterCallbacks): Extension
     gutter({
       class: 'cm-comment-gutter',
       lineMarker(view, line) {
-        const { anchors } = view.state.field(commentField);
         const lineInfo = view.state.doc.lineAt(line.from);
-        const hit = anchors.find((a) => {
-          const commentLine = view.state.doc.lineAt(a.pos);
-          return commentLine.number === lineInfo.number;
-        });
+        const hit = commentOnLine(view.state, lineInfo.number);
         if (hit) {
           // Line has a comment — show the ● open-marker.
           return new CommentGutterMarker(hit.id, onOpenComment);

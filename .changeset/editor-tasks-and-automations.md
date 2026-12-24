@@ -40,3 +40,5 @@ The GitHub button on the Tasks board no longer stays on "syncing…" after a syn
 A full disk or a crash while saving no longer erases your list of paired computers, and the app tells you when pairing, renaming or removing one could not be saved.
 
 Review now updates the open diff when the file changes again, and keeps your comments on their lines.
+
+You can now comment on a line in Review from the keyboard: put the cursor on it, or select lines, and press Enter.
