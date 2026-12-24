@@ -176,6 +176,7 @@ final class AnswerButton: NSButton {
 
     override var acceptsFirstResponder: Bool { true }
     override func accessibilityPerformPress() -> Bool { false }
-    // Would switch a checkbox without its answer.
+    // Both would switch a checkbox without its answer.
     override func performClick(_: Any?) {}
+    override func mouseDown(with _: NSEvent) {}
 }
