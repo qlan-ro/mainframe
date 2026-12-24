@@ -46,3 +46,5 @@ You can now comment on a line in Review from the keyboard: put the cursor on it,
 The changes button now updates after a commit in Review and when the agent finishes a turn.
 
 The changes button stays visible while the agent edits, and Mainframe scans the repository less often.
+
+If you close Review or switch sessions during a commit, a message now tells you whether the commit succeeded.
