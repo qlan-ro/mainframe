@@ -2,7 +2,7 @@ use super::*;
 use mainframe_adapter_api::{ContextFiles, SessionSink};
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::{
-    adapter::{AdapterProcess, SessionSpawnOptions},
+    adapter::{AdapterProcess, ContextUsage, SessionSpawnOptions},
     compaction::*,
     settings::ExecutionMode,
 };
@@ -48,6 +48,8 @@ pub(super) struct IdleTestSession {
     /// Runs inside the next steer, before it answers.
     pub during_steer: Mutex<Option<BoxFuture<'static, ()>>>,
     pub interrupt_failure: Mutex<Option<AdapterError>>,
+    /// What the next context refresh reports.
+    pub context_report: Mutex<Option<ContextUsage>>,
 }
 #[path = "idle_test_session_init.rs"]
 mod init;
@@ -58,6 +60,12 @@ pub(super) use write::{attempt_write, write_through};
 impl AdapterSession for IdleTestSession {
     fn stop_background_task(&self, id: String) -> BoxFuture<'_, Result<(), AdapterError>> {
         self.inner.stop_background_task(id)
+    }
+    fn refresh_context_usage(&self) {
+        let report = self.context_report.lock_recover().take();
+        if let (Some(report), Some(sink)) = (report, self.sink.lock_recover().as_ref()) {
+            sink.on_context_usage(report);
+        }
     }
     fn supports_native_compaction(&self) -> bool {
         self.supported

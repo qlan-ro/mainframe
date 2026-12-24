@@ -46,7 +46,12 @@ pub fn handle_stdout(session: &ClaudeSession, chunk: &[u8], sink: &dyn SessionSi
                     "stream-json line"
                 );
             }
-            if !session.compaction_suppressing() && !session.is_retired_maintenance_event(&event) {
+            // Mainframe also measures an idle chat, which must not keep its process alive.
+            let measured = event.pointer("/response/response/totalTokens").is_some();
+            if !measured
+                && !session.compaction_suppressing()
+                && !session.is_retired_maintenance_event(&event)
+            {
                 session.bump_last_activity();
             }
             handle_event(session, &event, sink);

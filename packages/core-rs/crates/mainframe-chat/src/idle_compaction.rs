@@ -78,7 +78,7 @@ impl IdleCompactor {
         if !self.enabled().await {
             return;
         }
-        let Some(_claim) = self.lifecycle.try_claim_maintenance(chat_id) else {
+        let Some(claim) = self.lifecycle.try_claim_maintenance(chat_id) else {
             return;
         };
         let Some((session, run)) = self.eligible(chat_id, (self.now)()) else {
@@ -104,7 +104,10 @@ impl IdleCompactor {
         match session.native_compact(request.clone()).await {
             Ok(metadata) => {
                 self.correlate_legacy(chat_id, &session, metadata, boundaries)
-                    .await
+                    .await;
+                // Usage reports are ignored under the claim, and no turn follows to send one.
+                drop(claim);
+                session.refresh_context_usage();
             }
             Err(_) => tracing::warn!(chat_id, "idle compaction request failed"),
         }

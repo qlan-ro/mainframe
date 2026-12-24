@@ -241,7 +241,7 @@ mod failure_tests {
         assert!(session.ready_for_input());
     }
     #[tokio::test]
-    async fn late_internal_echo_and_boundary_do_not_touch_activity_or_emit_again() {
+    async fn late_compaction_events_do_not_touch_activity_or_emit_again() {
         let session = session();
         let sink = RecordingSink::default();
         session
@@ -253,6 +253,8 @@ mod failure_tests {
         for event in [
             json!({"type":"user","uuid":"internal","message":{"content":"echo"}}),
             json!({"type":"system","subtype":"compact_boundary","uuid":"internal"}),
+            json!({"type":"control_response","response":{"subtype":"success","request_id":"usage",
+                "response":{"totalTokens":30_000,"maxTokens":200_000,"percentage":15.0}}}),
         ] {
             let mut bytes = serde_json::to_vec(&event).unwrap();
             bytes.push(b'\n');
