@@ -87,3 +87,5 @@ Automation steps that use Codex now run the skill you pick with / at the start o
 Long automation notifications now reach your phone, shortened to fit.
 
 Tapping an automation notification on your phone now opens the agent's session.
+
+If the network is not ready when Mainframe starts, remote access now keeps trying until it connects.

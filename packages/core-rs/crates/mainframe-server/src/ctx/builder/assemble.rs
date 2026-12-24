@@ -57,6 +57,7 @@ impl AppCtxBuilder {
             core,
             infra: InfraCtx {
                 tunnel_boot: Default::default(),
+                tunnel_decided: Default::default(),
                 tunnel_manager: required!(self, tunnel_manager),
                 port_tunnels: required!(self, port_tunnels),
                 launch_registry: required!(self, launch_registry),

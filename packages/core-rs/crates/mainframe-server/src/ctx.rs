@@ -117,6 +117,8 @@ impl ChatCtx {
 
 pub struct InfraCtx {
     pub(crate) tunnel_boot: tokio::sync::RwLock<()>,
+    /// A client started or stopped the daemon's tunnel, so the boot leaves it alone.
+    pub(crate) tunnel_decided: std::sync::atomic::AtomicBool,
     pub launch_registry: Arc<LaunchRegistry>,
     pub tunnel_manager: Arc<TunnelManager>,
     pub port_tunnels: Arc<PortTunnelRegistry>,

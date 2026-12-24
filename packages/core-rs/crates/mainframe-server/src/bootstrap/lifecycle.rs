@@ -127,37 +127,6 @@ impl Daemon {
         scheduler
     }
 
-    async fn start_tunnel(ctx: &AppCtx, config: &MainframeConfig) {
-        let _boot = ctx.infra.tunnel_boot.write().await;
-        if config.tunnel == Some(true) {
-            let options = config.tunnel_token.clone().map(|token| TunnelStartOptions {
-                token: Some(token),
-                url: config.tunnel_url.clone(),
-                ..TunnelStartOptions::default()
-            });
-            match ctx
-                .infra
-                .tunnel_manager
-                .start(ctx.core.port, "daemon", options)
-                .await
-            {
-                Ok(url) => {
-                    ctx.set_tunnel_url(Some(url.clone()));
-                    info!(tunnel_url = %url, "Daemon tunnel started");
-                    tracing::warn!(
-                        "Daemon is publicly accessible via tunnel — do not share this URL in untrusted environments"
-                    );
-                }
-                Err(error) => {
-                    tracing::error!(%error, "Failed to start daemon tunnel — continuing without tunnel")
-                }
-            }
-        } else if let Some(url) = config.tunnel_url.clone() {
-            ctx.set_tunnel_url(Some(url.clone()));
-            info!(tunnel_url = %url, "Using configured tunnel URL (no auto-start)");
-        }
-    }
-
     pub async fn serve(self, signal: impl Future<Output = ()>) -> std::io::Result<()> {
         self.post_bind().await.serve(signal).await
     }
@@ -228,7 +197,7 @@ impl ReadyDaemon {
         // Claim the tunnel before accepting control requests, without delaying local chat reads.
         tokio::select! {
             biased;
-            () = Daemon::start_tunnel(&ctx, &daemon.config) => server.await,
+            () = boot_tunnel::open(&ctx, &daemon.config, boot_tunnel::FIRST_WAIT) => server.await,
             result = &mut server => result,
         }
     }
