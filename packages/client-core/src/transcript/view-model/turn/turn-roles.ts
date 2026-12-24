@@ -81,10 +81,11 @@ function childOf(tool: ToolPart, pending: ReadonlySet<string>, live: boolean): T
   const status = nestedPending(tool, pending) ? 'awaiting-approval' : settledStatus(tool, pending, live);
   const kind = toolKind(tool.toolName);
   const base = { toolCallId: tool.toolCallId, kind: kind === 'workflow' ? 'workflow' : 'agent', status } as const;
-  const text = resolveResultText(tool.result).text;
-  if (kind === 'workflow') return { ...base, workflowTaskId: parseWorkflowLaunch(text).taskId };
+  if (kind === 'workflow') {
+    return { ...base, workflowTaskId: parseWorkflowLaunch(resolveResultText(tool.result).text).taskId };
+  }
   if (kind === 'delegate') {
-    const launch = parseDelegateResult(text);
+    const launch = parseDelegateResult(resolveResultText(tool.result).text);
     return { ...base, taskChatId: launch?.childChatId, taskId: launch?.taskId, taskStatus: launch?.status };
   }
   return { ...base, call: callFacts({ part: tool, messageId: '' }, pending) };

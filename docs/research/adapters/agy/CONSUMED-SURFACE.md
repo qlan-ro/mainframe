@@ -22,7 +22,7 @@ Select Google Antigravity and choose a model from your account. The agent checks
 
 ## Scope
 
-At startup and on catalog refresh, Mainframe reads the tab-separated IDs and labels from `agy models`. The picker lists models in CLI order and groups recognized effort variants under their model. It uses the first model and the first listed effort per model as picker defaults. A chat with no explicit model follows the current ACP session model. The adapter checks each choice against the session options and requires confirmation when changing a setting.
+At startup and on catalog refresh, Mainframe reads the tab-separated IDs and labels from `agy models`. The picker lists models in CLI order and groups recognized effort variants under their model. It uses the first model and the first listed effort per model as picker defaults. A chat with no explicit model follows the current ACP session model and its thinking level. A thinking level chosen for such a chat is fitted to what that model offers. The adapter checks each choice against the session options and requires confirmation when changing a setting.
 
 A live CLI 1.5.29 session confirmed Hydrogen at Low, Extra, Medium and High, then streamed a complete reply at High. Availability varies by account.
 

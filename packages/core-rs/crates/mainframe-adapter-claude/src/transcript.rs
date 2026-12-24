@@ -1,4 +1,4 @@
-//! The canonical `~/.claude/projects/<encoded>/<sessionId>.jsonl` path helper
+//! The canonical `<Claude folder>/projects/<encoded>/<sessionId>.jsonl` path helper
 //! plus the transcript-presence probe used by degraded-chat recovery.
 
 use std::path::{Path, PathBuf};
@@ -13,15 +13,20 @@ pub struct SessionJsonlPath {
     pub project_dir: String,
 }
 
-/// `~/.claude/projects` — the parent of every per-project transcript directory.
-fn claude_projects_root() -> PathBuf {
-    home_dir()
-        .unwrap_or_default()
-        .join(".claude")
-        .join("projects")
+/// The CLI's own folder: `$CLAUDE_CONFIG_DIR` when set, else `~/.claude`.
+pub fn claude_config_dir() -> PathBuf {
+    std::env::var_os("CLAUDE_CONFIG_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home_dir().unwrap_or_default().join(".claude"))
 }
 
-/// Canonical `~/.claude/projects/<encoded>/<sessionId>.jsonl` path for a session.
+/// The parent of every per-project transcript directory.
+pub(crate) fn claude_projects_root() -> PathBuf {
+    claude_config_dir().join("projects")
+}
+
+/// Canonical `<projects root>/<encoded>/<sessionId>.jsonl` path for a session.
 pub fn get_session_jsonl_path(session_id: &str, project_path: &str) -> SessionJsonlPath {
     let encoded = mainframe_types::paths::encode_claude_project_path(project_path);
     let project_dir = claude_projects_root().join(&encoded);

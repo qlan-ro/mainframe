@@ -73,6 +73,7 @@ pub struct ChatView {
     pub task_id: Option<String>,
     pub worktree_path: Option<String>,
     pub branch_name: Option<String>,
+    pub scratch_path: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -107,6 +108,10 @@ pub enum LaunchWorkspace {
     Shared {
         worktree_path: Option<String>,
         branch_name: Option<String>,
+    },
+    /// Share the directory of a caller that has no project.
+    SharedScratch {
+        scratch_path: String,
     },
     NewWorktree {
         base_branch: String,

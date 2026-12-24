@@ -65,9 +65,10 @@ pub(crate) async fn apply_tuning_impl(
     deps: &Arc<dyn ChatManagerDeps>,
     chat_id: &str,
 ) {
-    let session = active_chats
-        .get(chat_id)
-        .and_then(|c| c.lock_recover().session.clone());
+    let Some(cell) = active_chats.get(chat_id).map(|c| c.value().clone()) else {
+        return;
+    };
+    let session = cell.lock_recover().session.clone();
     let Some(session) = session else {
         return;
     };
@@ -75,8 +76,14 @@ pub(crate) async fn apply_tuning_impl(
     let Some(resolved) = deps.resolve_tuning(chat_id, model.as_deref()).await else {
         return;
     };
-    if let Err(err) = session.apply_tuning(resolved).await {
+    if let Err(err) = session.apply_tuning(resolved.clone()).await {
         tracing::warn!(error = ?err, chat_id, "live applyTuning failed");
+        return;
+    }
+    let mut active = cell.lock_recover();
+    let current = active.session.as_ref();
+    if current.is_some_and(|current| Arc::ptr_eq(current, &session)) {
+        active.tuning = Some(resolved);
     }
 }
 

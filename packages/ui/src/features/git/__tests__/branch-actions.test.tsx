@@ -14,6 +14,7 @@ import {
   type,
   untilIdle,
 } from './branch-popover-fixture';
+import { pendingCheckout } from '../pending-checkouts';
 
 const chatId = 'chat';
 const tracked = { remote: 'upstream', branch: 'team/login', localBranch: 'feat/login', chatId };
@@ -117,6 +118,21 @@ it.each([
   expect(confirm).toHaveBeenCalledTimes(1);
   expect(git[api]).not.toHaveBeenCalled();
   expect(raised).toEqual([]);
+});
+
+it.each<[string, () => void, boolean]>([
+  ['is done', () => {}, true],
+  ['is declined', () => confirm.mockResolvedValue(false), false],
+  ['fails', () => git.gitCheckout.mockRejectedValue(new Error('index.lock exists')), false],
+])('lets a new session wait for a checkout until it %s', async (_how, arrange, switched) => {
+  git.getGitStatus.mockResolvedValue([{ path: 'src/a.ts', status: 'M' }]);
+  arrange();
+  await renderPopover({ chatId: undefined });
+  run('checkout');
+  const checkout = pendingCheckout('project');
+  await untilIdle();
+  await expect(checkout).resolves.toBe(switched);
+  expect(pendingCheckout('project')).toBeUndefined();
 });
 
 const plain = { remote: false, chatId };

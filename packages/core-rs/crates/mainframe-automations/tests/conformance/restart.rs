@@ -273,7 +273,7 @@ async fn restart_mid_fan_out_resumes_both_agent_watches_and_completes() {
 }
 
 #[tokio::test]
-async fn restart_mid_running_idempotent_reruns() {
+async fn restart_mid_running_idempotent_reruns_without_holding_up_boot() {
     let dir = tempfile::tempdir().unwrap();
     let (db, creds) = db_paths(&dir);
 
@@ -287,11 +287,11 @@ async fn restart_mid_running_idempotent_reruns() {
 
     // list_prs is idempotent → the walk blindly re-runs it, then completes.
     let b2 = boot(&db, &creds, FakeAgentPort::completing("reviewed")).await;
-    b2.engine.start().await.unwrap();
+    b2.actions.gate("github.list_prs").hold();
+    let started = tokio::time::timeout(std::time::Duration::from_secs(10), b2.engine.start());
+    let started = started.await.expect("start waited for the re-run step");
+    started.unwrap();
+    b2.actions.gate("github.list_prs").release();
     wait_status(&b2.engine, &run_id, RunStatus::Succeeded).await;
-    assert_eq!(
-        b2.actions.recorder.count("github.list_prs"),
-        1,
-        "the idempotent step is re-run on restart"
-    );
+    assert_eq!(b2.actions.recorder.count("github.list_prs"), 1);
 }

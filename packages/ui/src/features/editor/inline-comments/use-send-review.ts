@@ -8,11 +8,11 @@ import { useAui, type AppendMessage } from '@assistant-ui/react';
 
 /**
  * 'no-session' signals the caller to keep every note and draft intact — the
- * send never reached the daemon, so nothing was submitted to clear. So does
- * 'refused': the chat's working directory is missing, which the controller has
- * already said in a toast.
+ * send never reached the daemon, so nothing was submitted to clear. So do
+ * 'read-only' (a delegated task's chat) and 'refused': the chat's working
+ * directory is missing, which the controller has already said in a toast.
  */
-export type SendReviewOutcome = 'sent' | 'no-session' | 'empty' | 'refused';
+export type SendReviewOutcome = 'sent' | 'no-session' | 'read-only' | 'empty' | 'refused';
 
 export function useSendReview() {
   const port = useDaemonPort();
@@ -36,6 +36,8 @@ export function useSendReview() {
         targetId = remoteId;
       }
       const controller = chatControllerRegistry.getOrCreate(targetId, port);
+      const { chatConfig } = controller.getState();
+      if (chatConfig?.delegation) return 'read-only';
 
       const message: AppendMessage = {
         role: 'user',
@@ -48,9 +50,8 @@ export function useSendReview() {
         runConfig: undefined,
       };
 
-      const refused = controller.getState().chatConfig?.directoryMissing === true;
       await controller.sendMessage(message);
-      return refused ? 'refused' : 'sent';
+      return chatConfig?.directoryMissing === true ? 'refused' : 'sent';
     },
     [chatId, draft, aui, port],
   );

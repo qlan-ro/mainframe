@@ -30,10 +30,10 @@ export function useOpenSideChat(): OpenSideChatFn {
     async (parentChatId: string, activateParent = true) => {
       const { mainThreadId } = aui.threads.getState();
       if (activateParent && mainThreadId !== parentChatId) aui.threads.switchToThread(parentChatId);
+      const sessionId = activateParent ? parentChatId : useLayoutStore.getState().activeSessionId;
       try {
         const sideChat = await openSideChat(port, parentChatId);
         registerSideChat(sideChat.id, parentChatId);
-        const sessionId = activateParent ? parentChatId : useLayoutStore.getState().activeSessionId;
         // Opened by hand: never opened for the user again.
         if (sessionId != null) claimFirstOpen(sessionId, sideChat.id, parentChatId);
         openSideChatTab(sideChat.id, sessionId);

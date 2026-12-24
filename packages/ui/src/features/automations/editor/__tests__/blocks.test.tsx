@@ -156,6 +156,23 @@ it('Repeat: runs over a list picked from scope, and its steps can read the field
   expect(steps()).toEqual([repeat({ items: ISSUES.ref, steps: [inner] })]);
 });
 
+it('Repeat: a step in a Repeat inside another can read the outer item as well as its own', async () => {
+  const nested = (output: string, field?: string) => {
+    const check = ifBlock({
+      id: 'c1',
+      conditions: [{ token: { stepId: 'current', output, field }, comparator: 'is' }],
+    });
+    return repeat({ steps: [repeat({ id: 'b2', items: ISSUES.ref, steps: [check] })] });
+  };
+  const steps = renderRecipe([nested('item')], { tokens: [OPEN_PRS, ISSUES] });
+
+  await click('automations-condition-c1-0-token-picker');
+  await click('automations-condition-c1-0-token-picker-option-current-outer_item');
+  await click('automations-condition-c1-0-token-picker-option-current-outer_item-url');
+  expect(steps()).toEqual([nested('outer_item', 'url')]);
+  expect(field('condition-c1-0-token')).toHaveTextContent('Outer item');
+});
+
 it('Repeat: runs one at a time unless told how many may overlap', async () => {
   const mode = (id: string) => field(`repeat-concurrency-mode-b1-${id}`);
   const steps = renderRecipe([repeat({ concurrency: 5 })], { tokens: [OPEN_PRS] });

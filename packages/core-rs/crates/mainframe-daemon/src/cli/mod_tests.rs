@@ -51,7 +51,12 @@ fn no_arguments_or_the_desktop_flags_start_the_daemon() {
         &[][..],
         &["--shell-env-resolved"],
         &["--sidecar-parent-pid=123"],
-        &["--sidecar-parent-pid=123", "--shell-env-resolved"],
+        &["--quiet-stdout"],
+        &[
+            "--sidecar-parent-pid=123",
+            "--quiet-stdout",
+            "--shell-env-resolved",
+        ],
     ] {
         assert_eq!(Invocation::parse(&args(values)), Ok(Invocation::Daemon));
     }

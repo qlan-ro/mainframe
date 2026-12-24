@@ -139,6 +139,20 @@ fn a_codex_chat_keeps_its_share_after_a_restart() {
     ]));
     assert!(format!("{reloaded:?}").contains("Image unavailable"));
     assert!(holds(&live, &reloaded));
+
+    let picture = message(
+        "user",
+        json!([{"type":"image","mediaType":"image/png","data":"AA=="}]),
+    );
+    let reloaded = codex(json!([
+        {"id":"q","type":"userMessage","content":[{"type":"localImage","path":"/gone.png"}]},
+        {"id":"a","type":"agentMessage","text":"Checked"}
+    ]));
+    assert!(holds(&[picture.clone(), agent("Checked")], &reloaded));
+    for unanswered in [vec![picture.clone()], vec![picture, stopped("Che")]] {
+        assert!(holds(&unanswered, &reloaded), "shared before a full reply");
+        assert!(!holds(&unanswered, &[you("Hello"), agent("Hi")]));
+    }
 }
 
 #[test]

@@ -1,7 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { DaemonMeta } from '@qlan-ro/mainframe-types';
+import type { DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { hasAuthFailure, markAuthFailure } from '@/lib/daemon/auth-failure-store';
+import { buildLocalTarget } from '@/lib/daemon/local-target';
 import { setHostForTesting, resetHostForTesting, type HostBridge } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
@@ -51,6 +54,7 @@ async function pairAgain(change: Partial<NonNullable<HostBridge['personalWorkers
 afterEach(() => {
   cleanup();
   resetHostForTesting();
+  setActiveDaemon(buildLocalTarget(0));
   vi.unstubAllGlobals();
 });
 
@@ -64,6 +68,22 @@ it('pairs again while signed out and resolves the new forward after the original
   expect(resolved).toMatchObject({ baseUrl: 'http://127.0.0.1:39102', token: 'test-pairing' });
   workers.reconnect = async () => ({ ...started, workerId: 'unrelated' });
   await expect(daemonTarget(entry!.id)).rejects.toThrow();
+});
+
+it('moves the app to the new connection and token when it is using the worker', async () => {
+  const inUse: DaemonTarget = {
+    id: studio.id,
+    kind: 'remote',
+    label: 'Old name',
+    baseUrl: 'http://127.0.0.1:39100',
+    token: 'revoked',
+  };
+  setActiveDaemon(inUse);
+  markAuthFailure(inUse.id);
+  const { close } = await pairAgain();
+  await waitFor(() => expect(close).toHaveBeenCalled());
+  expect(getActiveDaemon()).toEqual({ ...inUse, baseUrl: started.baseUrl, token: 'test-pairing' });
+  expect(hasAuthFailure(inUse.id)).toBe(false);
 });
 
 it.each([

@@ -1,6 +1,7 @@
 //! Renderer→host log sink. Writes a daily-rotating JSON-lines file matching the
 //! desktop pino format exactly: top-level `level` (UPPERCASE), `time` (ISO),
-//! `pid`, `module`, `msg`; optional top-level `data` only when present.
+//! `pid`, `module`, `msg`; optional top-level `data` only when present. Any other
+//! field of the event (`error`, `code`, `path`, …) follows under its own name.
 //!
 //! Reference: packages/app-electron/src/main/logger.ts (Plan 3, decision 3).
 //!
@@ -23,17 +24,17 @@ const LOG_PREFIX: &str = "app-tauri";
 
 // ── Pino-exact JSON formatter ─────────────────────────────────────────────────
 
-/// Formats each tracing event as one JSON line with exactly the keys pino emits:
-/// `level` (UPPERCASE), `time` (ISO-8601 UTC), `pid`, `module`, `msg`, and
-/// optionally `data` (only when present in the event fields).
+/// Formats each tracing event as one JSON line with the keys pino emits: `level`
+/// (UPPERCASE), `time` (ISO-8601 UTC), `pid`, `module`, `msg`, optionally `data`
+/// (only when present in the event fields), then the event's other fields.
 struct PinoFormat;
 
-/// Visitor that extracts `module`, `msg`, and optionally `data` from the event
-/// fields without allocating unless needed.
+/// Visitor that sorts the event fields into `module`, `msg`, `data` and the rest.
 struct FieldVisitor {
     module: Option<String>,
     msg: Option<String>,
     data: Option<String>,
+    rest: Vec<(&'static str, String)>,
 }
 
 impl FieldVisitor {
@@ -42,6 +43,14 @@ impl FieldVisitor {
             module: None,
             msg: None,
             data: None,
+            rest: Vec::new(),
+        }
+    }
+
+    /// `log.*` is the bridge's metadata on records from the `log` crate.
+    fn keep(&mut self, name: &'static str, value: String) {
+        if !name.starts_with("log.") {
+            self.rest.push((name, value));
         }
     }
 }
@@ -56,7 +65,7 @@ impl tracing::field::Visit for FieldVisitor {
                     self.data = Some(value.to_owned());
                 }
             }
-            _ => {}
+            name => self.keep(name, value.to_owned()),
         }
     }
 
@@ -71,7 +80,7 @@ impl tracing::field::Visit for FieldVisitor {
                     self.data = Some(s);
                 }
             }
-            _ => {}
+            name => self.keep(name, format!("{value:?}")),
         }
     }
 }
@@ -115,6 +124,9 @@ where
         obj.insert("msg".into(), json!(msg));
         if let Some(data) = visitor.data {
             obj.insert("data".into(), json!(data));
+        }
+        for (name, value) in visitor.rest {
+            obj.entry(name).or_insert(json!(value));
         }
 
         // Serialize; on a (theoretically impossible) serialization error, fall
@@ -458,7 +470,7 @@ mod tests {
         let subscriber = tracing_subscriber::registry().with(layer);
         let _guard = tracing::subscriber::set_default(subscriber);
 
-        tracing::info!(module = "auth", "hello world");
+        tracing::info!(module = "auth", error = %"keychain locked", code = 7, pid = 1, "hello world");
 
         let output = buf.lock().unwrap();
         let line = std::str::from_utf8(&output)
@@ -490,6 +502,8 @@ mod tests {
         assert_eq!(parsed["pid"], std::process::id() as u64);
         assert_eq!(parsed["module"], "auth");
         assert_eq!(parsed["msg"], "hello world");
+        assert_eq!(parsed["error"], "keychain locked");
+        assert_eq!(parsed["code"], "7");
 
         // `data` must NOT be present when not supplied.
         assert!(

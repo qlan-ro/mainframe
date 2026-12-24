@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::{closed_port, web_server};
 
 #[tokio::test]
 async fn restart_during_stop_teardown_respawns_after_exit() {
@@ -95,12 +96,6 @@ async fn signal_group_does_not_fall_back_to_the_pid_when_the_group_is_gone() {
     assert!(still_running, "the bare pid was signalled");
 }
 
-/// A localhost port nothing listens on.
-fn closed_port() -> i64 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    i64::from(listener.local_addr().unwrap().port())
-}
-
 fn port_timings(port_timeout: Duration) -> LaunchTimings {
     LaunchTimings {
         port_poll: Duration::from_millis(20),
@@ -111,8 +106,6 @@ fn port_timings(port_timeout: Duration) -> LaunchTimings {
 
 #[tokio::test]
 async fn running_waits_for_the_port_and_survives_a_caller_that_stops_waiting() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let open_port = i64::from(listener.local_addr().unwrap().port());
     let (broadcast, _events) = recorder();
     let manager = LaunchManager::with_timings(
         "proj-1",
@@ -123,11 +116,13 @@ async fn running_waits_for_the_port_and_survives_a_caller_that_stops_waiting() {
         None,
         port_timings(Duration::from_secs(10)),
     );
-    let config = cfg("web", "sleep 100", Some(open_port));
-    tokio::time::timeout(Duration::from_secs(2), manager.start(&config))
-        .await
-        .expect("a listening port ends the wait well before its timeout")
-        .unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        manager.start(&web_server(closed_port())),
+    )
+    .await
+    .expect("a listening port ends the wait well before its timeout")
+    .unwrap();
     assert_eq!(manager.get_status("web"), LaunchProcessStatus::Running);
     manager.stop_all().await;
 
@@ -195,4 +190,44 @@ async fn stopping_a_preview_while_its_port_is_awaited_opens_no_tunnel() {
         "a stopped launch must not open a preview tunnel"
     );
     assert_eq!(tunnels.get_url("preview:web"), None);
+}
+
+#[tokio::test]
+async fn a_restart_waits_for_the_stopped_server_to_let_go_of_its_port() {
+    let (broadcast, _events) = recorder();
+    let timings = port_timings(Duration::from_millis(100));
+    let manager =
+        LaunchManager::with_timings("proj-1", "/tmp", broadcast, None, None, None, timings);
+    let port = closed_port();
+    let config = cfg("web", "sleep 100", Some(port));
+    manager.start(&config).await.unwrap();
+    let still_held = std::net::TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
+    manager.stop("web").await;
+
+    let mut restart = Box::pin(manager.start(&config));
+    let early = tokio::time::timeout(Duration::from_millis(200), &mut restart).await;
+    assert!(early.is_err(), "the port is still held: {early:?}");
+    drop(still_held);
+    restart.await.unwrap();
+
+    assert_eq!(manager.get_status("web"), LaunchProcessStatus::Running);
+    manager.stop_all().await;
+}
+
+/// The stand-in only sleeps; no container engine is involved.
+#[tokio::test]
+async fn compose_starts_on_a_port_its_running_containers_already_publish() {
+    let containers = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = i64::from(containers.local_addr().unwrap().port());
+    let dir = tempfile::tempdir().unwrap();
+    let docker = dir.path().join("docker");
+    write_executable(&docker, "exec sleep 100\n");
+    let mut config = launch_cfg("stack", &docker.to_string_lossy(), &["compose", "up"]);
+    config.port = Some(port);
+    let manager = manager(recorder().0);
+
+    manager.start(&config).await.unwrap();
+
+    assert_eq!(manager.get_status("stack"), LaunchProcessStatus::Running);
+    manager.stop_all().await;
 }

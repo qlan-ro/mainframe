@@ -154,7 +154,8 @@ impl Notifier for FakeNotifier {
     }
 }
 
-/// Resolves every project to one fixed containment root (usually a tempdir).
+/// Resolves every project to one fixed containment root (usually a tempdir). A
+/// chat works in a worktree when the root holds a folder named after it.
 pub struct FixedProjects(pub String);
 
 impl ProjectRegistry for FixedProjects {
@@ -164,6 +165,15 @@ impl ProjectRegistry for FixedProjects {
     ) -> BoxFuture<'a, Result<String, ProjectRootError>> {
         let root = self.0.clone();
         Box::pin(async move { Ok(root) })
+    }
+
+    fn chat_worktree<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, ProjectRootError>> {
+        let path = std::path::Path::new(&self.0).join(chat_id);
+        let worktree = path.is_dir().then(|| path.to_string_lossy().into_owned());
+        Box::pin(async move { Ok(worktree) })
     }
 }
 

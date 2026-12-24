@@ -11,6 +11,7 @@
 //! A stop writes its disabled flag and cleared credentials atomically.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use axum::Json;
 use axum::Router;
@@ -97,6 +98,7 @@ async fn start_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfig
         .await
     {
         Ok(url) => {
+            ctx.infra.tunnel_decided.store(true, Ordering::Relaxed);
             ctx.set_tunnel_url(Some(url.clone()));
             // Only persist new credentials when the caller explicitly provided them.
             let (tunnel_token, tunnel_url) = match (body_token, body_url) {
@@ -126,6 +128,7 @@ async fn stop_with(ctx: &AppCtx, body: Option<Value>, store: &impl TunnelConfigS
         Err(error) => return fail_with(&error),
     };
 
+    ctx.infra.tunnel_decided.store(true, Ordering::Relaxed);
     manager.stop("daemon").await;
     ctx.set_tunnel_url(None);
 

@@ -93,13 +93,15 @@ export function useGateQueue(): GateQueue {
   const adapterId = extras?.state.chatConfig?.adapterId;
   const mode = extras?.state.chatConfig?.permissionMode;
   const reply = extras?.replyToPermission;
+  const history = extras?.state.historyWindow;
+  const hasOlder = history?.hasMore === true || history?.detached !== undefined;
   const byTask = useDelegatedGates((s) => s.byTask);
   const adapters = useAdapters();
 
   return useMemo(() => {
     const own = Object.values(permissions ?? {})
       .filter((entry): entry is ChatPermissionEntry => entry != null)
-      .map((entry) => ({ entry, agent: subagentOf(messages, entry.request.toolUseId) }));
+      .map((entry) => ({ entry, agent: subagentOf(messages, entry.request, hasOlder) }));
     const ranked = [
       ...own.map(({ entry, agent }) => ({
         apart: agent?.background === true,
@@ -113,7 +115,8 @@ export function useGateQueue(): GateQueue {
           from: agent && {
             name: agent.name,
             title: agent.title,
-            matches: (row: ActivityEntry) => row.source?.toolCallId === agent.toolCallId,
+            matches: (row: ActivityEntry) =>
+              agent.toolCallId !== undefined && row.source?.toolCallId === agent.toolCallId,
           },
         },
       })),
@@ -124,7 +127,7 @@ export function useGateQueue(): GateQueue {
     return {
       front: queue[0],
       more: Math.max(0, queue.length - 1),
-      waitingCalls: new Set(own.flatMap(({ agent }) => (agent ? [agent.toolCallId] : []))),
+      waitingCalls: new Set(own.flatMap(({ agent }) => agent?.toolCallId ?? [])),
     };
-  }, [permissions, messages, reply, adapterId, mode, byTask, chatId, adapters]);
+  }, [permissions, messages, hasOlder, reply, adapterId, mode, byTask, chatId, adapters]);
 }

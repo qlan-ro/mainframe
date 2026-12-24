@@ -11,6 +11,7 @@ import type {
   LogLevel,
   DaemonStatus,
   DaemonMeta,
+  DaemonTarget,
   TerminalOpts,
   TerminalHandlers,
   TerminalHandle,
@@ -52,10 +53,10 @@ export class TauriAdapter implements HostBridge {
   };
 
   fs = {
-    readFile: (path: string): Promise<string | null> => bridge.readFile(path),
     readFileBase64: (path: string): Promise<string | null> => bridge.readFileBase64(path),
     showItemInFolder: (path: string): Promise<void> => bridge.showItemInFolder(path),
     openPath: (path: string): Promise<void> => bridge.openPath(path),
+    saveDownload: (name: string, content: string): Promise<void> => bridge.saveDownload(name, content),
   };
 
   shell = {
@@ -79,6 +80,8 @@ export class TauriAdapter implements HostBridge {
   daemon = {
     port: (): Promise<number> => bridge.getDaemonPort(),
     status: async (): Promise<DaemonStatus> => mapDaemonStatus(await bridge.getDaemonStatus()),
+    failure: (): Promise<string | null> => bridge.getDaemonFailure(),
+    owns: (pid: number): Promise<boolean> => bridge.ownsDaemon(pid),
     onStatus: (cb: (s: DaemonStatus) => void): Promise<Unsubscribe> =>
       bridge.onDaemonStatus((s) => cb(mapDaemonStatus(s))),
   };
@@ -94,6 +97,7 @@ export class TauriAdapter implements HostBridge {
 
   presence = {
     reportActivity: (state: PresenceState): Promise<void> => bridge.reportActivity(state),
+    follow: (daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> => bridge.followPresence(daemon),
   };
 
   personalWorkers = personalWorkers;

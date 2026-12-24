@@ -13,9 +13,9 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 2011 |
+| Defined | 2022 |
 | Referenced | 666 |
-| Unused | 1345 |
+| Unused | 1356 |
 | Dead selectors | 7 |
 
 ## Dead selectors
@@ -38,7 +38,7 @@ read in both directions._
 | chat.spec.ts | 29 | 0 |
 | chats.ts | 0 | 0 |
 | composer-advanced.spec.ts | 89 | 0 |
-| composer-catalog.spec.ts | 3 | 0 |
+| composer-catalog.spec.ts | 2 | 0 |
 | composer-providers.spec.ts | 15 | 0 |
 | composer.spec.ts | 71 | 0 |
 | daemon.ts | 0 | 0 |
@@ -68,26 +68,28 @@ read in both directions._
 | home.spec.ts | 11 | 2 |
 | layout.spec.ts | 37 | 0 |
 | live-adapter.spec.ts | 1 | 0 |
-| mcp-delegate.spec.ts | 23 | 0 |
+| mcp-delegate.spec.ts | 24 | 0 |
 | menus.ts | 0 | 0 |
+| model-picker.ts | 2 | 0 |
 | navigation.ts | 6 | 0 |
 | new-session-prefill.spec.ts | 16 | 0 |
 | overlay-scrollbars.spec.ts | 7 | 0 |
 | page-objects.ts | 18 | 0 |
 | pages.ts | 7 | 0 |
-| personal-workers.spec.ts | 34 | 0 |
+| personal-workers.spec.ts | 31 | 0 |
 | plan-clear-context.spec.ts | 7 | 0 |
 | port-guard.ts | 0 | 0 |
 | preview.spec.ts | 49 | 0 |
 | project-page.spec.ts | 12 | 0 |
 | projects.ts | 11 | 0 |
-| provider-switch.spec.ts | 9 | 0 |
+| provider-switch.spec.ts | 7 | 0 |
 | raw-ws-client.ts | 0 | 0 |
 | recent-chats.spec.ts | 5 | 0 |
 | review-panel.spec.ts | 69 | 0 |
 | selection-hold.spec.ts | 11 | 0 |
 | session-panel-jumps.spec.ts | 10 | 0 |
-| session-panel.spec.ts | 126 | 0 |
+| session-panel.spec.ts | 128 | 0 |
+| session-panel.ts | 1 | 0 |
 | sessions-draft-empty.spec.ts | 24 | 0 |
 | sessions-draft-helpers.ts | 11 | 0 |
 | sessions-draft-navigation.spec.ts | 12 | 0 |
@@ -96,14 +98,14 @@ read in both directions._
 | sessions-rows.spec.ts | 33 | 0 |
 | sessions-tags.spec.ts | 46 | 0 |
 | sessions.spec.ts | 50 | 0 |
-| settings.spec.ts | 67 | 0 |
-| setup.ts | 1 | 0 |
+| settings.spec.ts | 65 | 0 |
+| setup.ts | 2 | 0 |
 | sidebar-chrome.spec.ts | 17 | 0 |
 | sidebar-view.spec.ts | 31 | 0 |
 | spotlight.spec.ts | 40 | 0 |
 | stress-matrix.spec.ts | 12 | 0 |
 | tasks-projects.spec.ts | 18 | 0 |
-| tasks.spec.ts | 161 | 0 |
+| tasks.spec.ts | 160 | 0 |
 | testids.ts | 0 | 3 |
 | title-bar.spec.ts | 15 | 0 |
 | todos.ts | 0 | 0 |
@@ -123,9 +125,9 @@ read in both directions._
 | windowed-history.spec.ts | 21 | 0 |
 | windowed-history.ts | 0 | 0 |
 | windowed-history.ts | 0 | 0 |
-| workers.ts | 14 | 0 |
+| workers.ts | 17 | 0 |
 | workspace-chats.spec.ts | 23 | 0 |
-| workspace-surface.spec.ts | 47 | 0 |
+| workspace-surface.spec.ts | 46 | 0 |
 | ws-control.ts | 0 | 0 |
 
 ## Untested surfaces, ranked
@@ -144,32 +146,33 @@ read in both directions._
 | worker | 45 | 42 |
 | voice | 39 | 39 |
 | settings | 52 | 32 |
-| credentials | 31 | 31 |
 | session | 78 | 31 |
+| credentials | 30 | 30 |
 | run | 30 | 29 |
 | sessions | 88 | 26 |
 | skills | 24 | 24 |
 | workspace | 51 | 23 |
 | published | 22 | 22 |
 | approval | 21 | 21 |
+| hand | 28 | 17 |
 | preview | 33 | 15 |
 | external | 15 | 14 |
 | share | 14 | 14 |
 | url | 14 | 14 |
 | take | 12 | 12 |
-| hand | 22 | 11 |
 | placement | 11 | 11 |
 | review | 29 | 11 |
+| editor | 32 | 10 |
 | title | 14 | 10 |
 | consult | 9 | 9 |
 | coordinator | 10 | 9 |
-| editor | 31 | 9 |
 | viewer | 27 | 9 |
 | device | 7 | 7 |
 | html | 7 | 7 |
 | search | 15 | 7 |
 | handoff | 6 | 6 |
 | image | 8 | 6 |
+| offer | 6 | 6 |
 | remote | 6 | 6 |
 | automation | 5 | 5 |
 | daemon | 22 | 5 |
@@ -180,7 +183,6 @@ read in both directions._
 | error | 4 | 4 |
 | mac | 4 | 4 |
 | move | 4 | 4 |
-| offer | 4 | 4 |
 | sidebar | 21 | 4 |
 | tool | 8 | 4 |
 | content | 3 | 3 |
@@ -202,6 +204,7 @@ read in both directions._
 | home | 3 | 2 |
 | idle | 2 | 2 |
 | md | 2 | 2 |
+| news | 2 | 2 |
 | page | 3 | 2 |
 | pairing | 3 | 2 |
 | pasted | 2 | 2 |
@@ -223,6 +226,7 @@ read in both directions._
 | hide | 1 | 1 |
 | knowledge | 1 | 1 |
 | linked | 1 | 1 |
+| markdown | 4 | 1 |
 | needs | 2 | 1 |
 | new | 1 | 1 |
 | permission | 1 | 1 |
@@ -244,7 +248,6 @@ read in both directions._
 | diff | 4 | 0 |
 | import | 1 | 0 |
 | main | 2 | 0 |
-| markdown | 3 | 0 |
 | plan | 1 | 0 |
 | quick | 1 | 0 |
 | read | 1 | 0 |

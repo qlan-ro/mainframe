@@ -53,6 +53,33 @@ fn reset_epoch_replaces_the_log_with_a_fresh_one() {
 }
 
 #[test]
+fn the_byte_budget_drops_the_oldest_logs_and_spares_the_ones_on_screen() {
+    let registry = RevisionRegistry::default();
+    for chat in ["on-screen", "old", "newer", "newest"] {
+        let log = registry.get_or_create(chat);
+        let mut log = log.lock().unwrap();
+        // A message that grew counts once, at its last size.
+        for size in [600, 1_000] {
+            log.record_delta(&full(vec![msg("m1", &"x".repeat(size))]), Vec::new);
+        }
+    }
+
+    registry.trim_to(5_000, |_| false);
+    assert!(registry.get("on-screen").is_some(), "within the budget");
+    registry.locked().order = ["on-screen", "old", "newer", "newest"]
+        .map(String::from)
+        .into();
+
+    registry.trim_to(2_500, |chat| chat == "on-screen");
+
+    let kept = |chat| registry.get(chat).is_some();
+    assert_eq!(
+        ["on-screen", "old", "newer", "newest"].map(kept),
+        [true, false, false, true]
+    );
+}
+
+#[test]
 fn drop_chat_forgets_the_log_entirely() {
     let registry = RevisionRegistry::default();
     registry.get_or_create("chat-1");

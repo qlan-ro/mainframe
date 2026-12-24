@@ -117,6 +117,13 @@ it('shows a pending send’s files from the composer’s bytes, until it fails: 
   expect(afterFailure!.attachments).toEqual([]);
 });
 
+it('shows an image the daemon keeps as a file as a file from the start', () => {
+  const svg = { name: 'logo.svg', mediaType: 'image/svg+xml', data: 'aGVsbG8=' };
+  const [turn] = project(sending('p1', 1, { attachments: [svg] }));
+  expect(turn!.content).toEqual([{ type: 'text', text: 'text p1' }]);
+  expect(turn!.attachments).toMatchObject([{ name: 'logo.svg', type: 'file', contentType: 'image/svg+xml' }]);
+});
+
 const NOT_AUTHORIZED = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
 const httpError = (status: number) => Object.assign(new Error('raw'), { status });
 const refusal = (failure: object) => ({

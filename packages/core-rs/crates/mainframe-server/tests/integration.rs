@@ -64,6 +64,8 @@ mod acp_ws_resource_links;
 mod acp_ws_session_commands;
 #[path = "acp_ws_session_config.rs"]
 mod acp_ws_session_config;
+#[path = "acp_ws_session_config_defaults.rs"]
+mod acp_ws_session_config_defaults;
 #[path = "acp_ws_session_config_effort.rs"]
 mod acp_ws_session_config_effort;
 #[path = "acp_ws_session_config_refusal.rs"]
@@ -133,6 +135,8 @@ mod http_integration;
 mod image_payload_sharing;
 #[path = "image_wire_golden.rs"]
 mod image_wire_golden;
+#[path = "launch_port_in_use.rs"]
+mod launch_port_in_use;
 #[path = "live_vs_cold_reload_golden.rs"]
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
@@ -175,6 +179,8 @@ mod routes_git_write;
 mod routes_own_files;
 #[path = "routes_projects.rs"]
 mod routes_projects;
+#[path = "routes_projects_linked.rs"]
+mod routes_projects_linked;
 #[path = "routes_projects_named.rs"]
 mod routes_projects_named;
 #[path = "routes_request_source.rs"]
@@ -199,6 +205,7 @@ mod routes_skills_registry;
 mod routes_suggestions;
 #[path = "routes_tags.rs"]
 mod routes_tags;
+mod routes_tags_loaded;
 #[path = "routes_tunnel_port_consumers.rs"]
 mod routes_tunnel_port_consumers;
 #[path = "routes_tunnel_port_dns.rs"]
@@ -242,6 +249,8 @@ mod turn_parity_claude_wake;
 mod turn_parity_codex;
 #[path = "turn_parity_codex_rounds.rs"]
 mod turn_parity_codex_rounds;
+#[path = "unsent_session_launch.rs"]
+mod unsent_session_launch;
 #[path = "workflow_agent_files_route.rs"]
 mod workflow_agent_files_route;
 #[path = "workflow_runs_history.rs"]

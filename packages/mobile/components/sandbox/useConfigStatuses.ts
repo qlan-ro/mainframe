@@ -14,14 +14,14 @@ export interface ConfigStatus {
  * defeats its one-level compare, so `getSnapshot` returns a new reference on every
  * render and React re-subscribes forever ("Maximum update depth exceeded").
  */
-export function useConfigStatuses(projectId: string | undefined, configNames: string[]): ConfigStatus[] {
+export function useConfigStatuses(scope: string, configNames: string[]): ConfigStatus[] {
   const processStatuses = useSandboxStore((s) => s.processStatuses);
   return useMemo(
     () =>
       configNames.map((name) => ({
         name,
-        status: projectId ? (processStatuses.get(`${projectId}:${name}`) ?? 'stopped') : 'stopped',
+        status: processStatuses.get(`${scope}:${name}`) ?? 'stopped',
       })),
-    [projectId, configNames, processStatuses],
+    [scope, configNames, processStatuses],
   );
 }

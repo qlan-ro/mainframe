@@ -34,6 +34,15 @@ impl<'a> NewMessage<'a> {
     }
 }
 
+/// Who a turn's text comes from.
+#[derive(Clone, Copy)]
+pub(super) enum TurnSource<'a> {
+    /// A person's client, with the private context it sent along.
+    Client(Option<&'a TurnContext>),
+    /// The daemon itself, for a delegated task that ended.
+    TaskResult,
+}
+
 /// How a plain-text send reaches the adapter.
 pub(super) enum Delivery<'a> {
     /// A new turn (or a CLI-queued one). `handoff` is the pending provider
@@ -76,10 +85,12 @@ impl Delivery<'_> {
         }
     }
 
-    pub(super) fn context(&self) -> Option<&TurnContext> {
+    pub(super) fn source(&self) -> TurnSource<'_> {
         match self {
-            Self::Turn { message, .. } | Self::Steer(message) => message.context,
-            Self::InputSteer(_) => None,
+            Self::Turn { message, .. } | Self::Steer(message) => {
+                TurnSource::Client(message.context)
+            }
+            Self::InputSteer(_) => TurnSource::TaskResult,
         }
     }
 }
@@ -93,6 +104,20 @@ pub(super) struct Typed<'a> {
 }
 
 impl ChatManager {
+    /// [`Self::send_message`] that also runs `skill`, selected for the runtime.
+    pub async fn send_skill_message(
+        &self,
+        chat_id: &str,
+        content: &str,
+        skill: SkillInvocation,
+    ) -> Result<(), SendError> {
+        let invocation = Some(Invocation::Skill(skill));
+        let message = NewMessage::default();
+        self.send_turn(chat_id, content, None, invocation, false, message)
+            .await
+            .map(|_| ())
+    }
+
     /// Runs a built-in, or sends the typed text with any skill it selects.
     pub(super) async fn send_live(
         &self,

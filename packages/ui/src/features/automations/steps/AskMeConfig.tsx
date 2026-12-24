@@ -29,12 +29,20 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
   }
 
   function addField() {
-    const field: AutomationFormField = { key: `field_${step.fields.length + 1}`, label: '', type: 'text' };
+    const taken = new Set(step.fields.map((field) => field.key));
+    let n = step.fields.length + 1;
+    while (taken.has(`field_${n}`)) n += 1;
+    const field: AutomationFormField = { key: `field_${n}`, label: '', type: 'text' };
     onChange({ ...step, fields: [...step.fields, field] });
   }
 
   function removeField(index: number) {
-    onChange({ ...step, fields: step.fields.filter((_, i) => i !== index) });
+    const rest = step.fields.filter((_, i) => i !== index);
+    const keys = new Set(rest.map((field) => field.key));
+    const fields = rest.map((field) =>
+      field.showWhen && !keys.has(field.showWhen.key) ? { ...field, showWhen: undefined } : field,
+    );
+    onChange({ ...step, fields });
   }
 
   return (

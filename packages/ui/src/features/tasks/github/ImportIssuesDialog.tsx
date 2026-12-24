@@ -15,10 +15,13 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import type { RemoteIssue } from '@/lib/api/todos-github';
 import { runOrToast } from './run-or-toast';
 import { useGitHubSyncStore } from './use-github-sync-store';
+
+const issueCount = (count: number): string => `${count} ${count === 1 ? 'issue' : 'issues'}`;
 
 interface RowProps {
   issue: RemoteIssue;
@@ -90,8 +93,12 @@ export function ImportIssuesDialog(): React.ReactElement | null {
 
   const runImport = (): Promise<void> =>
     runOrToast('Import failed', async () => {
-      await importIssues(chosen);
+      const { imported, skipped } = await importIssues(chosen);
       closeDialog();
+      if (skipped.length === 0) return;
+      mfToast.error(`Imported ${imported.length} of ${issueCount(chosen.length)}`, {
+        description: skipped.map(({ issueNumber, reason }) => `#${issueNumber}: ${reason}`).join('\n'),
+      });
     });
 
   return (
@@ -162,7 +169,7 @@ export function ImportIssuesDialog(): React.ReactElement | null {
             disabled={chosen.length === 0}
             onClick={() => void runImport()}
           >
-            {`Import ${chosen.length} ${chosen.length === 1 ? 'issue' : 'issues'}`}
+            {`Import ${issueCount(chosen.length)}`}
           </Button>
         </DialogFooter>
       </DialogContent>

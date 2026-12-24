@@ -1,6 +1,6 @@
 /** A sub-agent: its name, what it was asked, its steps as rows, and what it answered (T1c). */
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useRetainedValue } from '@/components/ui/disclosure-state';
 import {
   hasEarlierSteps,
   resumedAgentId,
@@ -121,7 +121,7 @@ export function AgentRow({ unit, part, turnKey }: ToolRowProps) {
       title: historical?.title || argText(part, 'description') || facts.verb,
     });
   // The row holds the card's last steps (todo #467); the rest load from its history on request.
-  const [allSteps, setAllSteps] = useState(false);
+  const [allSteps, setAllSteps] = useRetainedValue(`all-steps:${unit.key}`, false);
   const earlier = hasEarlierSteps(part);
   const fromHistory = stepsFromHistory(part, Boolean(historical) && status !== 'running');
   const Steps = chatId && (fromHistory || (earlier && allSteps)) ? HistoricalAgentSteps : AgentSteps;

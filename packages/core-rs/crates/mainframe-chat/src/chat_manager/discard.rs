@@ -3,6 +3,7 @@
 use super::*;
 use crate::chat_teardown::TeardownMode;
 use mainframe_types::http_status::NotFound;
+use mainframe_types::seam_error::SeamError;
 use mainframe_types::sync::LockExt as _;
 
 impl ChatManager {
@@ -42,8 +43,8 @@ impl ChatManager {
             .deps
             .kill_tasks_for_chat(&chat.id, worktree_sweep_path, session.clone())
             .await;
-        if let Some(session) = &session {
-            session.kill().await?;
+        if let (Some(cell), Some(session)) = (&cell, &session) {
+            crate::types::kill_expected(cell, session.as_ref(), false).await?;
         }
         Ok(())
     }
@@ -72,7 +73,8 @@ impl ChatManager {
     /// `scratch_path` rather than minting a fresh one) — and re-syncs the
     /// parent's `side_chat_id` to `None` after the row is gone (rule 4). Any
     /// other temporary chat discards its own side chat first (AC 7), so a side
-    /// chat never outlives the chat it belongs to.
+    /// chat never outlives the chat it belongs to. The directory stays while a
+    /// chat its agent launched still runs there.
     pub async fn discard_chat(&self, chat_id: &str) -> Result<(), DiscardError> {
         let Some(chat) = self.shared.deps.chats_get(chat_id)? else {
             return Err(NotFound::unnamed("Chat").into());
@@ -88,7 +90,10 @@ impl ChatManager {
             .await
             .map_err(DiscardError::SessionWouldNotStop)?;
         self.shared.deps.attachment_delete_chat(chat_id).await;
-        if !side_chat && let Some(scratch_path) = &chat.scratch_path {
+        if !side_chat
+            && let Some(scratch_path) = &chat.scratch_path
+            && !self.scratch_shared(&chat, scratch_path)?
+        {
             // NotFound counts as success (already gone); any other error stops
             // here so the row is not deleted and a retry stays possible.
             self.shared
@@ -106,5 +111,12 @@ impl ChatManager {
             self.sync_parent_side_chat_id(&parent_id, None);
         }
         Ok(())
+    }
+
+    fn scratch_shared(&self, chat: &Chat, scratch_path: &str) -> Result<bool, SeamError> {
+        let chats = self.shared.deps.chats_list(&chat.project_id)?;
+        Ok(chats.iter().any(|other| {
+            other.id != chat.id && other.scratch_path.as_deref() == Some(scratch_path)
+        }))
     }
 }

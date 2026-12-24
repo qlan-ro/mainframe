@@ -106,7 +106,8 @@ export function useComposerTuning(adapters: AdapterInfo[]): ComposerTuningHook {
   });
 
   return {
-    chat,
+    // The daemon gives a chat created without a mode the provider's default.
+    chat: draftMode && chat ? { ...chat, permissionMode: chat.permissionMode ?? providerDefaults?.defaultMode } : chat,
     adapter,
     model,
     nextModel,

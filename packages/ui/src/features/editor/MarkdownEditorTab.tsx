@@ -93,7 +93,7 @@ export function MarkdownEditorTab({
               model={model}
             />
           ) : (
-            <MarkdownPreview value={value} notes={{ model, openNoteId, openNote, handleSendOne }} />
+            <MarkdownPreview value={value} path={path} notes={{ model, openNoteId, openNote, handleSendOne }} />
           )}
         </div>
       </div>

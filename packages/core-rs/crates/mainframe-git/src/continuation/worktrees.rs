@@ -4,11 +4,13 @@
 use std::path::{Path, PathBuf};
 
 use super::ContinuationResult;
-use super::exec::MoveGit;
+use super::exec::{MoveGit, is_exit_one};
 use super::repo::RepoLayout;
 use crate::git_parse::parse_worktree_list;
 
-/// Pathspecs that exclude every linked worktree below `layout`'s root.
+/// Pathspecs that exclude every linked worktree below `layout`'s root. Ignored
+/// ones are left out: git skips them, and `git add` fails on a pathspec that
+/// names one.
 pub(super) async fn excluded(
     git: &MoveGit,
     layout: &RepoLayout,
@@ -27,11 +29,21 @@ pub(super) async fn excluded(
         let Some(below) = below(&path, &layout.root) else {
             continue;
         };
-        if is_linked(&path, &admin).await {
+        if is_linked(&path, &admin).await && !is_ignored(git, below).await? {
             specs.push(format!(":(exclude,top,literal){below}"));
         }
     }
     Ok(specs)
+}
+
+async fn is_ignored(git: &MoveGit, below: &str) -> ContinuationResult<bool> {
+    let path = format!("./{below}");
+    let check = ["check-ignore", "-q", "--no-index", "--", &path];
+    match git.run(&check, None).await {
+        Ok(_) => Ok(true),
+        Err(error) if is_exit_one(&error) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
 }
 
 fn below<'a>(path: &'a Path, root: &Path) -> Option<&'a str> {

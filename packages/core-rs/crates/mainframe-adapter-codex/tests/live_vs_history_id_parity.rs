@@ -215,3 +215,34 @@ fn web_search_open_page_reload_matches_the_live_tool_use_id_name_and_empty_resul
     assert_eq!(live_result["content"], json!(""));
     assert_eq!(live_result["content"], reload_result["content"]);
 }
+
+/// Plan mode's finished plan is an item of its own, shown as the answer's text.
+#[test]
+fn plan_reload_matches_the_live_message() {
+    let item = json!({ "id": "plan_1", "type": "plan", "text": "1. Fix it" });
+    let rec = Recorder::new();
+    let mut live_state = CodexSessionState {
+        thread_id: Some("t1".to_string()),
+        current_turn_id: Some("turn_1".to_string()),
+        ..CodexSessionState::default()
+    };
+    handle_notification(
+        "item/completed",
+        &json!({ "threadId": "t1", "turnId": "turn_1", "item": item.clone() }),
+        &rec.sink(),
+        &mut live_state,
+    );
+
+    let thread_item: ThreadItem = serde_json::from_value(item).unwrap();
+    let reloaded = convert_thread_items(
+        std::slice::from_ref(&thread_item),
+        "chat1",
+        &HashMap::new(),
+        &HashMap::new(),
+    );
+    assert_eq!(reloaded.len(), 1);
+    assert_eq!(rec.message_vendor_ids(), [Some(reloaded[0].id.clone())]);
+    assert_eq!(rec.messages(), [reloaded[0].content.clone()]);
+    let text = serde_json::to_value(&reloaded[0].content[0]).unwrap();
+    assert_eq!(text["text"], "1. Fix it");
+}

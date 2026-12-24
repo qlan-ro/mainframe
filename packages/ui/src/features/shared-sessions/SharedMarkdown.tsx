@@ -1,20 +1,10 @@
 import type { ComponentProps } from 'react';
 import remarkGfm from 'remark-gfm';
 import { Streamdown } from 'streamdown';
+import { InertLink } from '../chat/links/InertLink';
 import { MARKDOWN_ROOT_CLASS, markdownComponents } from '../chat/parts/markdown-text';
 
 type Node = { node?: unknown };
-
-/** A link in someone else's session shows where it leads and goes nowhere: it may name a file on this machine. */
-function InertLink({ href, children }: ComponentProps<'a'> & Node) {
-  const shown = href && children !== href ? ` (${href})` : '';
-  return (
-    <span className="wrap-anywhere">
-      {children}
-      {shown && <span className="text-muted-foreground">{shown}</span>}
-    </span>
-  );
-}
 
 /** Loading a remote image would tell its host who is reading. */
 function InertImage({ alt }: ComponentProps<'img'> & Node) {

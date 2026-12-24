@@ -14,8 +14,12 @@ const config = (chat: Chat) => ({ type: 'chat.config.updated', chat }) as const;
 const chat = { id: 'c1', adapterId: 'claude', permissionMode: 'default' } as Chat;
 
 describe('chat config', () => {
-  const COMPOSER_FIELDS: Partial<Chat> = {
+  const VIEW_FIELDS: Partial<Chat> = {
     adapterId: 'codex',
+    claudeSessionId: 'sess-1',
+    displayStatus: 'working',
+    isRunning: true,
+    status: 'archived',
     model: 'opus',
     permissionMode: 'auto',
     effectivePermissionMode: 'acceptEdits',
@@ -30,7 +34,7 @@ describe('chat config', () => {
     sideChatId: 'side-1',
     delegation: { taskId: 'task-1', role: 'review', status: 'completed' },
   };
-  it.each(Object.entries(COMPOSER_FIELDS))('adopts a chat that differs only in %s, then back', (field, value) => {
+  it.each(Object.entries(VIEW_FIELDS))('adopts a chat that differs only in %s, then back', (field, value) => {
     const changed = { ...chat, [field]: value };
     const restored = { ...chat };
     const after = reduce([config(chat), config(changed)]);
@@ -38,7 +42,7 @@ describe('chat config', () => {
     expect(reduce([config(restored)], after).chatConfig).toBe(restored);
   });
 
-  it('ignores a chat whose composer fields did not change', () => {
+  it('ignores a chat that only cost more', () => {
     const adopted = reduce([config(chat)]);
     expect(reduce([config({ ...chat, totalCost: 42 })], adopted)).toBe(adopted);
   });
@@ -79,6 +83,16 @@ describe('context usage', () => {
     expect(reduce([config(chat)], before).contextUsage).toBe(before.contextUsage);
     expect(reduce([config(chat)]).contextUsage).toBeNull();
   });
+
+  it.each([
+    ['the chat moves to a provider that has not reported yet', { ...chat, adapterId: 'codex' } as Chat],
+    ['the context of the same provider is cleared', chat],
+  ])('drops the old totals when %s', (_name, next) => {
+    const cleared = reduce([config(persisted), live(16, 155_000), config(next)]);
+    expect(cleared.contextUsage).toBeNull();
+    expect(reduce([config({ ...next })], cleared)).toBe(cleared);
+    expect(reduce([live(5, 50_000)], cleared).contextUsage?.percentage).toBe(5);
+  });
 });
 
 describe('background tasks', () => {
@@ -104,7 +118,7 @@ describe('background tasks', () => {
     const before = reduce([upsert(task('stale')), snapshot(task('a'), task('w', { kind: 'workflow' }))]);
     expect(before.backgroundTasks).toEqual({ a: task('a'), w: task('w', { kind: 'workflow' }) });
     expect(reduce([snapshot(task('a'), task('w', { kind: 'workflow' }))], before)).toBe(before);
-    const changes = [{ workflowName: 'deploy' }, { runId: 'run_1' }, { id: 'other' }];
+    const changes = [{ recovered: true as const }, { workflowName: 'deploy' }, { runId: 'run_1' }, { id: 'other' }];
     for (const changed of changes.map((change) => task('w', { kind: 'workflow', ...change }))) {
       const after = reduce([snapshot(task('a'), changed)], before);
       expect(after.backgroundTasks).toEqual({ a: task('a'), [changed.id]: changed });

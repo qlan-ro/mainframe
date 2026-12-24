@@ -34,7 +34,7 @@ export function post(event: EventPayload): void {
   window.ReactNativeWebView?.postMessage(JSON.stringify({ ...event, version: EMBED_VERSION }));
 }
 
-type Result = Pick<Extract<EmbedEvent, { type: 'result' }>, 'ok' | 'code'>;
+type Result = Pick<Extract<EmbedEvent, { type: 'result' }>, 'ok' | 'code' | 'failedId'>;
 
 type Controller = Pick<
   AcpChatController,
@@ -92,6 +92,7 @@ function observe(controller: Controller): () => void {
           heldByWork,
         })),
       heldRows: heldRows(state),
+      pendingSends: Object.keys(state.pendingUserMessages),
       gatePending: Object.keys(state.interactions.permissions).length > 0,
       canSend: canSend(state),
     };
@@ -170,11 +171,11 @@ async function submit(controller: Controller, command: Extract<EmbedComposerComm
     );
     return true;
   } catch (error) {
-    const failed = Object.values(controller.getState().pendingUserMessages).some(
+    const failed = Object.values(controller.getState().pendingUserMessages).find(
       (pending) => pending.status === 'failed' && pending.error === error && pending !== previous[pending.clientId],
     );
     if (!failed) throw error;
-    return 'send_failed' as const;
+    return { failedId: failed.clientId };
   }
 }
 
@@ -282,7 +283,8 @@ async function execute(session: Session, command: z.output<typeof embedCommand> 
         ok = true;
       } else if (controller && command.type !== 'init' && command.type !== 'open-chat') {
         const outcome = await act(controller, command);
-        if (outcome === 'send_failed' || outcome === 'held_changed') return { ok: false, code: outcome };
+        if (outcome === 'held_changed') return { ok: false, code: outcome };
+        if (typeof outcome === 'object') return { ok: false, code: 'send_failed', ...outcome };
         ok = outcome;
       }
     }

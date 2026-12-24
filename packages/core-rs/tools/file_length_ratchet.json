@@ -25,7 +25,7 @@
   "mainframe-server/src/acp_ws/hub/fanout.rs": 172,
   "mainframe-server/src/routes/files.rs": 382,
   "mainframe-server/src/routes/git_write.rs": 393,
-  "mainframe-server/src/websocket.rs": 333,
+  "mainframe-server/src/websocket.rs": 311,
   "mainframe-server/tests/chat_fork.rs": 332,
   "mainframe-server/tests/routes_auth.rs": 381,
   "mainframe-server/tests/routes_tunnel_ports.rs": 303,

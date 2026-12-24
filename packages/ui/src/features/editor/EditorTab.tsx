@@ -12,7 +12,7 @@ import { ViewerRouter } from '@/features/viewers/viewer-router';
 import { lspClientManager, getLspLanguage } from '@/lib/lsp';
 import type { EditorHistory } from './CmEditor';
 import { EditorContextMenu } from './context-menu/EditorContextMenu';
-import { DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
+import { DeletedOnDiskBanner, DiskConflictBanner, ReadOnlyBanner, SaveErrorBanner } from './editor-banners';
 import { CmEditorWithComments } from './inline-comments/CmEditorWithComments';
 import { SourceTabNotes, useFileNotes } from './inline-comments/use-file-notes';
 import { MarkdownEditorTab } from './MarkdownEditorTab';
@@ -66,7 +66,7 @@ type EditorFileProps = EditorTabProps & {
   identity: ReturnType<typeof useActiveIdentity>;
 };
 
-function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, readOnly: boolean) {
+function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, readOnly: boolean, onSaved: () => void) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const setBuffer = useEditorStore((s) => s.setBuffer);
   const promoteTab = useLayoutStore((s) => s.promoteFileTab);
@@ -88,14 +88,18 @@ function useFileEdits({ path, tabId, bufferKey, identity }: EditorFileProps, rea
       const saving = store.getBuffer(bufferKey);
       try {
         await saveProjectFile(port, projectId, path, value, chatId);
-        if (!saving || store.getBuffer(bufferKey) !== saving) return;
+        onSaved();
+        if (!saving || store.getBuffer(bufferKey) !== saving) {
+          store.rebaseBuffer(bufferKey, value);
+          return;
+        }
         setBuffer(bufferKey, value, false);
         setSaveError(null);
       } catch (error) {
         setSaveError(error instanceof Error ? error.message : String(error));
       }
     },
-    [bufferKey, port, projectId, path, chatId, setBuffer, readOnly],
+    [bufferKey, port, projectId, path, chatId, setBuffer, readOnly, onSaved],
   );
   return { saveError, onChange, onSave, readOnly };
 }
@@ -133,7 +137,11 @@ function useFileEditor(props: EditorFileProps) {
   });
   const language = scoped ? getLspLanguage(path) : null;
   const lspConfig = scoped && language ? { projectId: scoped, language, lspReady } : undefined;
-  const { saveError, ...edits } = useFileEdits({ ...props, path: writePath, bufferKey }, !!props.readOnly || external);
+  const { saveError, ...edits } = useFileEdits(
+    { ...props, path: writePath, bufferKey },
+    !!props.readOnly || external,
+    watch.onSaved,
+  );
   const documentKey = isHtmlFile(path) ? bufferKey : undefined;
   const historyRef = edits.readOnly ? undefined : props.historyRef;
   return { state, buffer, historyRef, documentKey, viewRef, watch, lspConfig, extraExtensions, edits, saveError };
@@ -151,13 +159,17 @@ function EditorFile(props: EditorFileProps) {
       </div>
     );
   }
+  const outsideProject = state.external && props.identity.projectId !== undefined;
   return (
     <div data-testid="editor-tab" className="flex h-full flex-col overflow-hidden">
       {saveError !== null && <SaveErrorBanner message={saveError} />}
+      {watch.deletedOnDisk && <DeletedOnDiskBanner />}
       {watch.diskConflict !== null && <DiskConflictBanner onReload={watch.reload} onKeepMine={watch.keepMine} />}
       <ViewerRouter
         path={path}
-        renderCode={() => <SourceEditor path={path} value={state.value} external={state.external} editor={editor} />}
+        renderCode={() => (
+          <SourceEditor path={path} value={state.value} outsideProject={outsideProject} editor={editor} />
+        )}
       />
     </div>
   );
@@ -166,21 +178,27 @@ function EditorFile(props: EditorFileProps) {
 interface SourceProps {
   path: string;
   value: string;
-  external: boolean;
+  outsideProject: boolean;
   editor: ReturnType<typeof useFileEditor>;
 }
 
-function SourceEditor({ path, value, external, editor }: SourceProps) {
+function SourceEditor({ path, value, outsideProject, editor }: SourceProps) {
   const { buffer, edits, viewRef, lspConfig, extraExtensions } = editor;
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
   const language = inferLanguage(path);
   const dirty = !edits.readOnly && (buffer?.dirty ?? false);
+  const readOnlyBanner = edits.readOnly && <ReadOnlyBanner outsideProject={outsideProject} />;
   if (language === 'markdown') {
-    return <MarkdownEditorTab value={buffer?.value ?? value} path={path} dirty={dirty} {...edits} />;
+    return (
+      <>
+        {readOnlyBanner}
+        <MarkdownEditorTab value={buffer?.value ?? value} path={path} dirty={dirty} {...edits} />
+      </>
+    );
   }
   return (
     <ViewerShell path={path} status={`Ln ${cursor.line}, Col ${cursor.col}`} actions={<SaveStatusChip dirty={dirty} />}>
-      {edits.readOnly && <ReadOnlyBanner external={external} />}
+      {readOnlyBanner}
       <EditorContextMenu
         filePath={path}
         viewRef={viewRef}

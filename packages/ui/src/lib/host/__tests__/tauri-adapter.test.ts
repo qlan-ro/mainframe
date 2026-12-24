@@ -40,20 +40,33 @@ beforeEach(() => {
 
 it.each<[string, () => unknown, unknown, unknown[]]>([
   ['app.getInfo', () => host.app.getInfo(), { version: '1.0', author: 'q', homedir: '/h' }, ['get_app_info']],
-  ['fs.readFile', () => host.fs.readFile('/p'), 'contents', ['read_file', { path: '/p' }]],
   [
     'shell.openExternal',
     () => host.shell.openExternal('https://x.test'),
     undefined,
     ['plugin:opener|open_url', { url: 'https://x.test' }],
   ],
+  [
+    'fs.saveDownload',
+    () => host.fs.saveDownload('chat-1.md', '# Plan'),
+    undefined,
+    ['save_download', { name: 'chat-1.md', content: '# Plan' }],
+  ],
   ['daemon.port', () => host.daemon.port(), 31500, ['get_daemon_port']],
+  ['daemon.failure', () => host.daemon.failure(), 'Port taken', ['get_daemon_failure']],
+  ['daemon.owns', () => host.daemon.owns(4242), false, ['owns_daemon', { pid: 4242 }]],
   ['updates.check', () => host.updates.check(), { state: 'available', version: '2.0.0' }, ['updater_check']],
   [
     'presence.reportActivity',
     () => host.presence.reportActivity('idle'),
     undefined,
     ['report_activity', { state: 'idle' }],
+  ],
+  [
+    'presence.follow',
+    () => host.presence.follow({ baseUrl: 'https://studio.example', token: 't' }),
+    undefined,
+    ['presence_follow', { daemon: { baseUrl: 'https://studio.example', token: 't' } }],
   ],
   [
     'log',

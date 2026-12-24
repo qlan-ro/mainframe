@@ -118,6 +118,10 @@ impl WorkspacePort for DaemonChatDeps {
         self.launch
             .stop_launch_processes(project_id, effective_path)
     }
+    fn unsent_session_launched(&self, project_id: &str, effective_path: &str, since: &str) -> bool {
+        self.launch
+            .unsent_session_launched(project_id, effective_path, since)
+    }
     fn stop_scope_tunnels<'a>(
         &'a self,
         project_id: &'a str,

@@ -10,3 +10,5 @@ Work on a project with other people through Mainframe Cloud. Sign in from the ac
 You can share a session with chosen members or the whole project. They read it live while its worker is online, and they can continue from it in a private copy. The title bar shows who can read a session, and you can stop sharing at any time.
 
 This needs a version of Mainframe that is set up with a Mainframe Cloud address. Without one, private projects, bots and your own workers still work, and you don't need an account for them.
+
+A shared session is listed as Shared session until it has a title of its own.

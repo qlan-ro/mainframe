@@ -12,8 +12,9 @@
  *   - `dir/leaf` otherwise → PROJECT-TREE autocomplete (`getFileTree`).
  *
  * Async sources are bridged to the synchronous adapter via a query-keyed cache
- * (mirrors the original file cache): `request(body)` fires the right fetch once
- * per key and notifies subscribers; `getItems(body)` reads the cache synchronously.
+ * (mirrors the original file cache): `request(body)` fires the right fetch, at
+ * most once per key every `FRESH_MS`, and notifies subscribers of a changed
+ * answer; `getItems(body)` reads the cache synchronously.
  *
  * Directory items keep the `@dir/` token OPEN for drill-down (see
  * `mentionDirectiveFormatter`); files/agents close it.
@@ -74,7 +75,7 @@ export interface MentionCacheDeps {
 export interface MentionCache {
   /** Items for the parsed body, read synchronously from cache (agents merged by the adapter). */
   getItems(body: string): TriggerItem[];
-  /** Kick off the fetch for the parsed body (deduped per key); no-op for an empty fuzzy query. */
+  /** Kick off the fetch for the parsed body unless a fresh answer is held; no-op for an empty fuzzy query. */
   request(body: string): void;
   subscribe(listener: () => void): () => void;
 }
@@ -90,8 +91,21 @@ function fetchPlan(deps: MentionCacheDeps, c: Classified): { key: string; run: (
   return { key: `t:${c.dir}`, run: () => deps.getFileTree(c.dir).then((r) => r.map(treeItem)) };
 }
 
+const FRESH_MS = 2000;
+
+interface CachedItems {
+  items: TriggerItem[];
+  loadedAt: number;
+}
+
+/** In any order: the daemon's file search does not sort what it finds. */
+function sameItems(a: TriggerItem[], b: TriggerItem[]): boolean {
+  const ids = new Set(a.map(({ id }) => id));
+  return a.length === b.length && b.every(({ id }) => ids.has(id));
+}
+
 export function createMentionCache(deps: MentionCacheDeps): MentionCache {
-  const cache = new Map<string, TriggerItem[]>();
+  const cache = new Map<string, CachedItems>();
   const inflight = new Set<string>();
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
@@ -99,13 +113,17 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
   return {
     request: (body) => {
       const plan = fetchPlan(deps, classifyMention(body));
-      if (!plan || cache.has(plan.key) || inflight.has(plan.key)) return;
+      if (!plan || inflight.has(plan.key)) return;
+      const held = cache.get(plan.key);
+      if (held && Date.now() - held.loadedAt < FRESH_MS) return;
       inflight.add(plan.key);
       plan.run().then(
         (items) => {
-          cache.set(plan.key, items);
+          const unchanged = held && sameItems(held.items, items) ? held.items : undefined;
+          cache.set(plan.key, { items: unchanged ?? items, loadedAt: Date.now() });
           inflight.delete(plan.key);
-          emit();
+          // A re-list moves the highlight back to the first row.
+          if (!unchanged) emit();
         },
         (err: unknown) => {
           console.warn('[mention] fetch failed', err);
@@ -116,7 +134,7 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
     getItems: (body) => {
       const c = classifyMention(body);
       const plan = fetchPlan(deps, c);
-      const items = plan ? (cache.get(plan.key) ?? []) : [];
+      const items = plan ? (cache.get(plan.key)?.items ?? []) : [];
       // Autocomplete: filter the cached directory listing by the current leaf.
       if (c.mode === 'tree' || c.mode === 'fs') {
         const leaf = c.leaf.toLowerCase();

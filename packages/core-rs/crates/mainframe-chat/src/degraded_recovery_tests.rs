@@ -52,6 +52,8 @@ async fn continue_here_clears_session_drops_messages_and_broadcasts() {
         c.vendor_session_id = Some("dead-sess".to_string());
         c.session_file_path = Some("/x/dead-sess.jsonl".to_string());
         c.transcript_missing = Some(true);
+        c.last_context_total_tokens = Some(90);
+        c.last_context_max_tokens = Some(100);
     });
 
     continue_here(&deps.shared, &deps.handler, "chat-1")
@@ -65,7 +67,10 @@ async fn continue_here_clears_session_drops_messages_and_broadcasts() {
     assert_eq!(deps.shared.messages.lock().unwrap().get("chat-1"), None);
     assert_eq!(deps.deps.events().len(), 1);
     let active = deps.shared.active("chat-1").unwrap();
-    assert_eq!(active.lock().unwrap().chat.vendor_session_id, None);
+    let live = active.lock().unwrap().chat.clone();
+    assert_eq!(live.vendor_session_id, None);
+    assert_eq!(live.last_context_total_tokens, None);
+    assert_eq!(live.last_context_max_tokens, None);
 }
 
 #[tokio::test]

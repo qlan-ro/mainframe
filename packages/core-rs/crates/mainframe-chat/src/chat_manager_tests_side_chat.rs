@@ -4,6 +4,9 @@
 use super::*;
 use mainframe_types::http_status::StatusKind;
 
+#[path = "chat_manager_tests_side_chat_worktree.rs"]
+mod worktree;
+
 fn parent_chat(id: &str) -> Chat {
     // `enrich_chat`'s directory-missing check stats the real filesystem against
     // FakeDeps's fixed "/tmp/test" project path — make sure it exists so every
@@ -161,6 +164,23 @@ async fn discarding_the_side_chat_deletes_its_row_and_leaves_the_parents_scratch
         .await
         .expect("reopen should succeed");
     assert_ne!(reopened.id, side.id);
+}
+
+#[tokio::test]
+async fn discarding_a_temporary_chat_keeps_the_directory_a_delegated_chat_shares() {
+    let mut temporary = parent_chat("c1");
+    temporary.temporary = true;
+    temporary.scratch_path = Some("/tmp/mf-scratch/c1".to_string());
+    let mut child = parent_chat("child");
+    child.scratch_path = temporary.scratch_path.clone();
+    let deps = FakeDeps::with_chats(vec![temporary, child]);
+    let mgr = ChatManager::new(deps.clone());
+
+    mgr.discard_chat("c1").await.unwrap();
+
+    assert!(mgr.get_chat("c1").is_none());
+    let removed = deps.workspace.remove_scratch_dir_calls.lock().unwrap();
+    assert!(removed.is_empty(), "the child's files must stay");
 }
 
 #[tokio::test]

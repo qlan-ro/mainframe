@@ -1,24 +1,62 @@
-//! The `PlanModeActionHandler`/`PlanActionContext` traits and the `Adapter::
-//! create_plan_mode_handler` seam this handler needs all exist
-//! (`mainframe_adapter_api::plan_mode_actions`, wired for Claude in
-//! `mainframe-chat`). This type doesn't implement `PlanModeActionHandler` yet,
-//! so `CodexAdapter` deliberately keeps the trait's default
-//! `create_plan_mode_handler` (`None`) rather than returning a handler with no
-//! logic. The four action methods (approve / approve-and-clear-context /
-//! reject / revise) are still a behavioral TODO.
-//!
-//! `CodexAdapter::create_plan_mode_handler` (an inherent method, not the trait
-//! override) already returns this unit type; wiring it into the trait comes with
-//! those four methods.
+//! What the chat does once a Codex plan is approved. The session has answered
+//! the plan's card by then (`session_plan.rs`); a revision is its next turn,
+//! and a rejection leaves the chat planning.
 
-/// Codex plan-mode handler. See the module note — the four
-/// `PlanModeActionHandler` methods are not implemented yet; `CodexAdapter` does
-/// not yet expose this via the `Adapter::create_plan_mode_handler` trait method.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct CodexPlanModeHandler;
+use mainframe_adapter_api::{
+    AdapterError, BoxFuture, ControlResponse, PlanActionContext, PlanChatUpdate,
+    PlanModeActionHandler, clear_context_and_restart,
+};
+use mainframe_types::settings::ExecutionMode;
 
-impl CodexPlanModeHandler {
-    pub fn new() -> Self {
-        Self
+pub(crate) struct CodexPlanModeHandler;
+
+impl PlanModeActionHandler for CodexPlanModeHandler {
+    fn on_approve<'a>(
+        &'a self,
+        response: ControlResponse,
+        ctx: &'a dyn PlanActionContext,
+    ) -> BoxFuture<'a, Result<(), AdapterError>> {
+        Box::pin(async move {
+            let mode = response.execution_mode.unwrap_or(ExecutionMode::Default);
+            ctx.session_set_permission_mode(mode).await?;
+            ctx.update_chat(PlanChatUpdate {
+                plan_mode: Some(false),
+                permission_mode: Some(mode),
+                clear_vendor_session_id: false,
+            })?;
+            ctx.send_message("Implement the plan.".to_owned()).await
+        })
+    }
+
+    fn on_approve_and_clear_context<'a>(
+        &'a self,
+        response: ControlResponse,
+        ctx: &'a dyn PlanActionContext,
+    ) -> BoxFuture<'a, Result<(), AdapterError>> {
+        Box::pin(async move {
+            ctx.permissions_shift();
+            if ctx.session_is_spawned() {
+                ctx.session_kill().await?;
+                ctx.clear_active_session();
+            }
+            clear_context_and_restart(&response, ctx).await
+        })
+    }
+
+    fn on_reject<'a>(
+        &'a self,
+        _response: ControlResponse,
+        _ctx: &'a dyn PlanActionContext,
+    ) -> BoxFuture<'a, Result<(), AdapterError>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn on_revise<'a>(
+        &'a self,
+        _feedback: String,
+        _response: ControlResponse,
+        _ctx: &'a dyn PlanActionContext,
+    ) -> BoxFuture<'a, Result<(), AdapterError>> {
+        Box::pin(async { Ok(()) })
     }
 }

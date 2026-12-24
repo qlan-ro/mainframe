@@ -8,7 +8,7 @@ import { useThreadMessagesSelector } from '../view-model/message-data';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { useSideAwareThreadId } from '@/features/side-chat/side-chat-scope';
 import { TurnTranscript } from '../messages/turn/TurnTranscript';
-import { useChatExtras } from '../runtime/chat-extras';
+import { isTurnOpen, useChatExtras } from '../runtime/chat-extras';
 import { useAwayFromTail } from '../runtime/use-away-from-tail';
 import { ContextNotPreservedNotice } from './ContextNotPreservedNotice';
 import { TranscriptEdgeFades } from './TranscriptEdgeFades';
@@ -56,7 +56,7 @@ function TranscriptFrame({ owner, emptyState, variant }: TranscriptFrameProps & 
   const chatId = extras?.state.chatId;
   const away = useAwayFromTail();
   const covered = useTranscriptCovered();
-  useTrimAtTail(owner, extras?.trimToNewestPage, away);
+  useTrimAtTail(owner, extras?.trimToNewestPage, away, extras !== undefined && isTurnOpen(extras.state));
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const footerHeight = useElementHeight(footerEl);
   const [overlayHost, setOverlayHost] = useState<HTMLDivElement | null>(null);

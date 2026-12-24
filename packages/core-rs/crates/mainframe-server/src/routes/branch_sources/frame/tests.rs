@@ -186,3 +186,44 @@ fn a_stopped_or_failed_last_reply_is_never_offered_to_a_fork_as_complete() {
         assert_eq!(last.complete, complete, "{case}");
     }
 }
+
+#[test]
+fn a_prompt_with_only_an_attachment_starts_a_turn_like_any_other() {
+    let image = json!([{"type":"image","mediaType":"image/png","data":"AA=="}]);
+    let mut file = message("file", "user", json!([]));
+    file.metadata = Some(HashMap::from([(
+        "attachments".into(),
+        json!([{"name":"plan.pdf","kind":"file"}]),
+    )]));
+    let tag = r#"<attached_file_path name="plan.pdf" path="/data/plan.pdf" />"#;
+    for (case, prompt) in [
+        ("image", message("image", "user", image)),
+        ("file", file),
+        ("reloaded file", question("reloaded", tag)),
+    ] {
+        let messages = [
+            prompt.clone(),
+            reply("half", "Half", Some("cancelled"), false),
+            prompt,
+            reply("done", "Done", None, false),
+        ];
+        let projection = project_rows(&messages, false);
+        assert!(!projection.stopped, "{case}");
+        let rows: Vec<_> = projection
+            .rows
+            .iter()
+            .map(|row| (row.role, row.text.as_str()))
+            .collect();
+        let asked = (ForkRole::User, "[Attachment unavailable]");
+        assert_eq!(
+            rows,
+            [
+                asked,
+                (ForkRole::Assistant, "Half"),
+                asked,
+                (ForkRole::Assistant, "Done"),
+            ],
+            "{case}"
+        );
+    }
+}

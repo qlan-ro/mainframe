@@ -18,7 +18,7 @@ import { linter, type Diagnostic } from '@codemirror/lint';
 import type { Extension } from '@codemirror/state';
 import type { LspProviders, LspPosition } from '@/lib/lsp';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { jumpHistory } from './navigation';
+import { activeJumpHistory } from './navigation';
 import { fileUriToPath } from '@/lib/files/file-uri';
 
 // ---------------------------------------------------------------------------
@@ -131,6 +131,8 @@ function buildGoToDefExtension(providers: LspProviders, opts: LspExtensionOption
         ...offsetToLspPos(view, clickPos),
       };
 
+      const history = activeJumpHistory();
+
       // Fire async — don't block the event.
       void (async () => {
         const lspPos = offsetToLspPos(view, clickPos);
@@ -150,11 +152,11 @@ function buildGoToDefExtension(providers: LspProviders, opts: LspExtensionOption
 
         // Push BOTH the from-position and the destination onto the jump history
         // so back() returns A and forward() returns B (standard editor semantics).
-        jumpHistory.push(fromEntry);
+        history.push(fromEntry);
         const targetPath = fileUriToPath(target.uri);
         const targetLine = target.range.start.line;
         const targetCharacter = target.range.start.character;
-        jumpHistory.push({ path: targetPath, line: targetLine, character: targetCharacter });
+        history.push({ path: targetPath, line: targetLine, character: targetCharacter });
 
         emitSurfaceIntent({ type: 'open-file', path: targetPath, line: targetLine, character: targetCharacter });
       })();

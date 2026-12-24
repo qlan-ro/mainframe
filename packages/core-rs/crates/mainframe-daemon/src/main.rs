@@ -42,7 +42,10 @@ async fn run_daemon(args: &[String]) {
             .find(|arg| arg.starts_with(SIDECAR_PARENT_ARG)),
     );
     let (config, paths) = load_config();
-    let _log_guard = mainframe_runtime::logging::init(&paths.log_dir);
+    let quiet_stdout = args
+        .iter()
+        .any(|arg| arg == mainframe_runtime::logging::QUIET_STDOUT_ARG);
+    let _log_guard = mainframe_runtime::logging::init(&paths.log_dir, quiet_stdout);
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     log_fd_limit(fd_limit);
 

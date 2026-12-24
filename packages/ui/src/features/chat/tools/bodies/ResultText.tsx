@@ -1,32 +1,25 @@
 /** A call's result as text: one the daemon cut short offers the whole of it. */
 import type { ReactNode } from 'react';
-import { resolveResultText, stripErrorXml } from '../shared';
+import { printedText, resolveResultText } from '../shared';
 import { useChatId } from '../chat-tool-context';
 import { useTranscriptScope } from '../../messages/turn/transcript-scope';
 import { ToolResultExpand } from '../ToolResultExpand';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { KeyValue, Surface } from './Surface';
 
-const cleanPreservingWhitespace = (text: string) => stripErrorXml(text, false);
-
 /** The text alone, where a surface already holds it. */
 export function ResultText({
   part,
   renderPreview,
-  preserveText,
   lead,
 }: {
   part: ToolPart;
   renderPreview?: (content: string) => ReactNode;
-  preserveText?: boolean;
   lead?: ReactNode;
 }) {
   const chatId = useChatId();
   const { subagentId } = useTranscriptScope();
-  const { text, truncated, fullBytes } = resolveResultText(
-    part.result,
-    preserveText ? cleanPreservingWhitespace : undefined,
-  );
+  const { text, truncated, fullBytes } = resolveResultText(part.result, printedText);
   if (truncated && chatId)
     return (
       <ToolResultExpand
@@ -47,13 +40,11 @@ export function ResultBlock({
   failed,
   testId,
   renderPreview,
-  preserveText,
 }: {
   part: ToolPart;
   failed: boolean;
   testId: string;
   renderPreview?: (content: string) => ReactNode;
-  preserveText?: boolean;
 }) {
   return (
     <Surface className="max-h-96 overflow-y-auto">
@@ -63,7 +54,7 @@ export function ResultBlock({
         tone={failed ? 'fail' : undefined}
         testId={testId}
       >
-        <ResultText part={part} renderPreview={renderPreview} preserveText={preserveText} />
+        <ResultText part={part} renderPreview={renderPreview} />
       </KeyValue>
     </Surface>
   );

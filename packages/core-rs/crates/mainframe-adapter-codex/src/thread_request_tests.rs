@@ -91,11 +91,12 @@ fn no_persistence_spawn_keeps_the_persist_history_params() {
 // ---- build_fork_request ----
 
 #[test]
-fn fork_request_sends_the_source_thread_id_and_persist_flags_with_no_last_turn_id() {
-    let req = build_fork_request("parent-thread", None);
+fn fork_request_sends_the_source_thread_id_folder_and_persist_flags_with_no_last_turn_id() {
+    let req = build_fork_request("parent-thread", None, base_params());
     assert_eq!(req.method(), "thread/fork");
     let p = params_of(req);
     assert_eq!(p["threadId"], json!("parent-thread"));
+    assert_eq!(p["cwd"], json!("/tmp/proj"));
     assert!(!p.contains_key("lastTurnId"));
     assert_eq!(p["persistExtendedHistory"], json!(true));
     assert_eq!(p["persistFullHistory"], json!(true));

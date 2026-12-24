@@ -183,6 +183,7 @@ async fn create(
                 automation_run_id: None,
                 temporary: b.temporary.unwrap_or(false),
                 scratch_root: None,
+                scratch_path: None,
                 bound_project_path,
                 input_folders,
             },

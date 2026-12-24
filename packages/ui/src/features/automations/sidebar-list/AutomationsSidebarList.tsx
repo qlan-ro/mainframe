@@ -16,6 +16,7 @@ import { useProjects } from '@/features/sessions/use-projects';
 import { useAutomationsLibrary } from '../data/use-automations-library';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
+import { useWaitingAgents } from '../data/use-waiting-agents';
 import { LoadState } from '../parts/LoadState';
 import { AutomationSidebarRow } from './AutomationSidebarRow';
 import { deriveAutomationRows } from './automation-row-view';
@@ -40,6 +41,7 @@ export function AutomationsSidebarList() {
   const loadLibrary = useAutomationsStore((s) => s.loadLibrary);
   const { projects } = useProjects();
   const interactions = useAutomationsStore((s) => s.interactions);
+  const waitingAgents = useWaitingAgents(library.runs);
   const openHost = useAutomationsNav((s) => s.openHost);
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
   const describeOpen = useAutomationsNav((s) => s.describeOpen);
@@ -49,8 +51,8 @@ export function AutomationsSidebarList() {
   // Ticks so the "last ran" column keeps counting while the list is idle.
   const now = useNow();
   const rows = useMemo(
-    () => deriveAutomationRows(library.definitions, library.runs, interactions),
-    [library.definitions, library.runs, interactions],
+    () => deriveAutomationRows(library.definitions, library.runs, interactions, waitingAgents),
+    [library.definitions, library.runs, interactions, waitingAgents],
   );
 
   // Highlights the row for whatever the body is actually showing: editing an

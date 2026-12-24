@@ -43,13 +43,15 @@ pub fn parent_pid() -> Option<u32> {
 }
 
 /// A CLI child the way every adapter spawns one: the resolved `PATH`, colour
-/// output off, all three stdio pipes, and `kill_on_drop` as the last resort.
+/// output off, all three stdio pipes, and `kill_on_drop` as the last resort. A
+/// server the agent starts must not take the daemon's own port setting.
 pub fn cli_command(exe: &str, path: &crate::ResolvedPath) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(exe);
     path.apply(&mut command);
     command
         .env("FORCE_COLOR", "0")
         .env("NO_COLOR", "1")
+        .env_remove("DAEMON_PORT")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())

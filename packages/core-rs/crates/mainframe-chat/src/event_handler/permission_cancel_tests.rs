@@ -124,6 +124,25 @@ fn cancelling_a_shown_request_resolves_it_and_raises_the_next() {
     );
 }
 
+/// A push held for an active desktop is only worth sending later for a
+/// request nobody answered.
+#[test]
+fn a_permission_push_waits_only_until_its_own_request_is_settled() {
+    let (sink, _surface, h) = sink();
+    *h.deps.push.permission.lock().unwrap() = true;
+    sink.on_permission(request("r1"));
+    sink.on_permission(request("r2"));
+    let waiting = || -> Vec<bool> {
+        let checks = h.deps.push.waiting.lock().unwrap();
+        checks.iter().map(|still_waiting| still_waiting()).collect()
+    };
+    assert_eq!(waiting(), [true]);
+
+    sink.on_permission_cancelled("r1");
+
+    assert_eq!(waiting(), [false, true]);
+}
+
 #[test]
 fn cancelling_the_last_request_resolves_it_and_raises_nothing() {
     let (sink, surface, h) = sink();

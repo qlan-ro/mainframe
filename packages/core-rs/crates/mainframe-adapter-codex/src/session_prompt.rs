@@ -45,7 +45,9 @@ impl CodexSession {
         if let Some(uuid) = &uuid {
             p.insert("clientUserMessageId".into(), Value::String(uuid.clone()));
         }
+        let plan = self.state.lock_recover().finished_plan.clone();
         self.start_turn(&client, p, uuid.as_deref()).await?;
+        self.withdraw_finished_plan(plan);
         self.accepted.lock_recover().effort = Some(cfg.tuning.and_then(|t| t.effort));
 
         self.touch_activity();
@@ -140,9 +142,7 @@ impl CodexSession {
         if let Some(m) = model {
             p.insert("model".into(), json!(m));
         }
-        if let Some(st) = &turn_cfg.service_tier {
-            p.insert("serviceTier".into(), json!(st));
-        }
+        p.insert("serviceTier".into(), json!(turn_cfg.service_tier));
         if let Some(pers) = &turn_cfg.personality {
             p.insert("personality".into(), json!(pers));
         }

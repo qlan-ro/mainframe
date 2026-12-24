@@ -28,8 +28,7 @@ pub struct FileEdit<'a> {
 
 impl FileEdit<'_> {
     /// A Write with no prior content: no recorded original, and no hunk with an
-    /// old side. Codex records a new file as one header-less hunk of its raw
-    /// lines, so the line prefixes cannot be trusted; the old-side count can.
+    /// old side.
     pub fn creates_file(&self) -> bool {
         self.is_write
             && self.original_file.is_none()

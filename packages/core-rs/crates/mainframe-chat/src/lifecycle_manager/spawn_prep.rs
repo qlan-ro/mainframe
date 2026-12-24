@@ -252,8 +252,8 @@ impl ChatLifecycleManager {
         let mut options = self
             .session_spawn_options(chat_id, &chat, plan.no_persistence)
             .await;
-        cell.lock_recover().inherited_model =
-            options.model.clone().filter(|_| chat.model.is_none());
+        cell.lock_recover()
+            .starting_on(&options, chat.model.is_none());
 
         self.apply_no_persistence_flag(&chat.id, &cell, plan.no_persistence);
 

@@ -183,6 +183,27 @@ async fn a_running_model_outside_the_catalog_keeps_the_effort_chosen_for_it() {
 }
 
 #[tokio::test]
+async fn an_unnamed_session_model_is_not_taken_for_the_pickers_first_one() {
+    let mut first = model("gemini-first", true, &[Low, High]);
+    first.default_effort = Some(Low);
+    let models = [first];
+    for (case, own, stored, expected) in [
+        ("nothing chosen", None, "", None),
+        ("the chat's own", Some(Max), "", Some(Max)),
+        ("the provider default", None, "medium", Some(Medium)),
+    ] {
+        let mut chat = crate::test_support::test_chat("c");
+        chat.adapter_id = "agy".into();
+        chat.model = None;
+        chat.tuning.effort = own.map(Some);
+        let settings = MemorySettings::default().with("provider", "agy.defaultEffort", stored);
+        let cli = async { Some(CliDefaults::default()) };
+        let tuning = resolve_tuning_for_chat(&chat, None, &settings, &models, cli).await;
+        assert_eq!(tuning.effort, expected, "{case}");
+    }
+}
+
+#[tokio::test]
 async fn ultracode_runs_at_xhigh_whatever_the_cli_is_configured_for() {
     let mut probed = model("opus", true, &[Low, High, Xhigh]);
     probed.supports_ultracode = Some(true);

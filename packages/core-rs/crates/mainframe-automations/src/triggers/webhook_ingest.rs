@@ -154,13 +154,28 @@ impl WebhookProcessor {
             Err(decision) => return decision,
         };
 
-        // Disabled stays a silent accept (TriggerFirer's enabled check made
-        // loud here would leak the automation's existence via the status).
-        if !automation.enabled {
-            return WebhookDecision::Accepted { run_id: None };
-        }
-        self.start_run(automation, &trigger.id, payload, &delivery)
+        self.start_if_armed(&automation.id, &trigger.id, payload, &delivery)
             .await
+    }
+
+    /// Disarmed is a silent accept: any other status would leak that the automation exists.
+    async fn start_if_armed(
+        &self,
+        automation_id: &str,
+        trigger_id: &str,
+        payload: Value,
+        delivery: &str,
+    ) -> WebhookDecision {
+        match self.automations.armed(automation_id).await {
+            Ok(Some(automation)) => {
+                self.start_run(automation, trigger_id, payload, delivery)
+                    .await
+            }
+            Ok(None) => WebhookDecision::Accepted { run_id: None },
+            Err(err) => WebhookDecision::StartFailed {
+                error: err.to_string(),
+            },
+        }
     }
 
     /// Bypasses TriggerFirer so a duplicate (200 no-op) and a start failure

@@ -54,6 +54,12 @@ export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<
           });
           return false;
         }
+        if (outcome === 'read-only') {
+          mfToast.warning('This session is read-only', {
+            description: 'Comments can’t be sent to a delegated task.',
+          });
+          return false;
+        }
         return outcome === 'sent';
       } catch (err) {
         console.warn('[editor] review send failed', err);

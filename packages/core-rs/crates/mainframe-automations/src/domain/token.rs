@@ -3,14 +3,19 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Reserved stepId: the firing trigger's tokens (`result`/`chatId` for event
-/// triggers, `payload` for webhooks; schedule triggers produce none).
+/// Reserved stepId: the firing trigger's tokens (`result` for event triggers, with
+/// `chatId` for a finished chat; `payload` for webhooks; none for schedules).
 pub const TOKEN_STEP_TRIGGER: &str = "trigger";
 /// Reserved stepId: always-in-scope builtins (`today`, `now`).
 pub const TOKEN_STEP_BUILTIN: &str = "builtin";
 /// Reserved stepId: the Repeat block's current item, valid only inside the
 /// block's own `steps`.
 pub const TOKEN_STEP_CURRENT: &str = "current";
+
+/// An item output as seen from one Repeat further in: `item` → `outer_item`.
+pub(crate) fn outer_item(output: &str) -> String {
+    format!("outer_{output}")
+}
 
 /// Which producer family a value came from. Not on the wire: it exists so
 /// `$name` derivation can prefix implicit outputs (`agent_result`) and read a

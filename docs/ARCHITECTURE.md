@@ -217,14 +217,14 @@ Rust modules under `src-tauri/src/`:
 
 | Module | Responsibility |
 |---|---|
-| `sidecar.rs` | Spawns and supervises the daemon child process; merges the resolved login-shell environment over the process env before spawn. Supports `MAINFRAME_EXTERNAL_DAEMON` to skip spawning and attach to a daemon the user started themselves. |
-| `env_boot.rs`, `shell_env/` | Capture the login-shell environment (`$SHELL -lic env`) on a background thread at launch, and cache what the shell adds to the app's env (inherited launchd and terminal values are never part of it) in `<data dir>/shell-env.json`, so neither the window nor the daemon waits for a slow shell. A real capture is handed to the sidecar flagged as resolved, so the daemon skips its own probe. A changed environment reaches new terminals at once and the daemon on its next start. |
-| `daemon_launch.rs` | Starts the sidecar off the main thread once its environment is ready, and answers `get_daemon_status` (`starting`, `running:<pid>`, `error:<reason>`) in the meantime. |
+| `sidecar.rs` | Spawns the daemon child process and starts it again whenever it dies on its own; merges the resolved login-shell environment over the process env before spawn. Supports `MAINFRAME_EXTERNAL_DAEMON` to skip spawning and attach to a daemon the user started themselves. |
+| `env_boot.rs`, `shell_env/` | Capture the login-shell environment (`env` in `$SHELL -lic`) on a background thread at launch, and cache what the shell adds to the app's env (inherited launchd and terminal values are never part of it) in `<data dir>/shell-env.json`, so neither the window nor the daemon waits for a slow shell. A real capture is handed to the sidecar flagged as resolved, so the daemon skips its own probe. A changed environment reaches new terminals at once and the daemon on the next app launch. |
+| `daemon_launch.rs` | Starts the sidecar off the main thread once its environment is ready, and answers `get_daemon_status` (`starting`, `running:<pid>`, `error:<reason>`) in the meantime. Tells the window whether the daemon that answers on the port is the app's own (`owns_daemon`); the window stays out of any other, such as another account's. |
 | `computer_helper/` | macOS only: starts the signed Computer Use helper from `Contents/Helpers` through Launch Services while the setting is on, starts it again when it ends, ever later and at most six times in a row, and quits it when the setting goes off. The daemon connects to it on its own. |
-| `commands/` | `#[tauri::command]` handlers invoked from the webview (`app_info.rs`, `auth.rs`, `daemons.rs`, `fs.rs`) — desktop-native primitives like reading files, the app's OS keychain-backed daemon token, and multi-daemon bookkeeping. |
+| `commands/` | `#[tauri::command]` handlers invoked from the webview (`app_info.rs`, `auth.rs`, `daemons.rs`, `download.rs`, `fs.rs`) — desktop-native primitives like reading files and saving exports, the app's OS keychain-backed daemon token, and multi-daemon bookkeeping. |
 | `terminal/` | A native pty (embedded terminal pane in the Workspace surface). |
 | `preview/` | Manages an embedded child webview used to preview a launched dev server, plus screen-region capture for it. |
-| `presence/` | OS idle-time detection (macOS implementation + a stub for other platforms). |
+| `presence/` | OS idle-time detection (macOS implementation + a stub for other platforms), reported to this computer's daemon and to the paired one the window works with. |
 | `updater/` | Auto-update channel resolution and error classification. |
 | `mcp_bridge.rs` | Registers a `tauri-mcp` bridge plugin (dev/QA builds only, feature-gated) on a fixed loopback port so automated UI testing tools can drive the app. |
 

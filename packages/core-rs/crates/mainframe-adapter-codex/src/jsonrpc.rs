@@ -365,7 +365,9 @@ impl JsonRpcClient {
     }
     pub(crate) fn test_acknowledge(&self, id: i64) {
         if let Some(sender) = self.pending.lock_recover().remove(&RequestId::Number(id)) {
-            let _ = sender.send(Ok(serde_json::json!({})));
+            let _ = sender.send(Ok(
+                serde_json::json!({"turn": {"id": "t", "status": "started"}}),
+            ));
         }
     }
 }

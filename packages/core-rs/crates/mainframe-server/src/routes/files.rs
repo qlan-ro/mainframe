@@ -21,10 +21,10 @@ use serde::Serialize;
 use crate::ctx::AppCtx;
 use crate::fs_utils::{is_ignored_dir, path_resolve, relative};
 use crate::input_error::InputError;
-use crate::path_utils::{missing_project_file, resolve_readable_path};
+use crate::path_utils::{missing_project_file, resolve_readable_path, resolve_writable_path};
 use crate::respond::{fail, ok};
 use crate::ripgrep::{ListFilesOptions, list_files_with_ripgrep};
-use mainframe_runtime::fs::resolve_and_validate_path;
+use mainframe_runtime::fs::{resolve_and_validate_path, save_file};
 
 /// A tree / browse directory entry (`{ name, type, path }`).
 #[derive(Serialize)]
@@ -194,7 +194,7 @@ async fn file_content(
             }
             read_file(&full, file_path, is_base64, Source::Project { contained }).await
         }
-        None if missing_project_file(&base, file_path).await => {
+        None if missing_project_file(&base, file_path).await.is_some() => {
             fail(StatusCode::NOT_FOUND, "File not found")
         }
         None => fail(StatusCode::FORBIDDEN, "Path outside project"),
@@ -232,13 +232,13 @@ async fn write_file(
         Ok(b) => b,
         Err(resp) => return resp.into_response(),
     };
-    let Some(full) = resolve_and_validate_path(&base, file_path).await else {
+    let Some(full) = resolve_writable_path(&base, file_path).await else {
         return fail(StatusCode::FORBIDDEN, "Path outside project");
     };
     if let Err(err) = ctx.core.own_files.check(&full).await {
         return err.into_response();
     }
-    match tokio::fs::write(&full, content).await {
+    match save_file(Path::new(&full), content.as_bytes()).await {
         Ok(()) => ok(serde_json::json!({ "path": file_path })),
         Err(err) => crate::respond::fail_internal(
             format!("Failed to write file path={}", file_path),

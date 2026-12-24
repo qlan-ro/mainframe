@@ -28,6 +28,7 @@ vi.mock('../../../../lib/daemon/ws-client', () => ({ daemonWs: ws }));
 vi.mock('../../../../lib/host', () => ({ getHost: () => ({ notify: async () => {} }) }));
 vi.mock('@/lib/api/chats', () => ({ listChats, chatExists: vi.fn(async () => true), getChat: vi.fn() }));
 
+import { chatControllerRegistry } from '../../runtime/chat-controller-registry';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { makeChatsRemoteAdapter } from '../../runtime/chats-remote-adapter';
 import { resetSessionListLoadState } from '../../runtime/list-load-state';
@@ -127,6 +128,32 @@ it('moves an archived chat out of the sessions, and back once it is restored', a
   expect(listed()).toHaveLength(499);
   await emit({ type: 'chat.updated', chat: chat('c2') });
   await waitFor(() => expect(listed()).toHaveLength(500));
+  expect(fullLists()).toBe(1);
+});
+
+it.each([
+  ['archived', true],
+  ['archived', false],
+  ['deleted', true],
+  ['deleted', false],
+])('drops a chat created in this run once another client has %s it (open here: %s)', async (change, open) => {
+  const { threads } = held.client!;
+  await act(() => threads.switchToNewThread());
+  const localId = threads.getState().mainThreadId;
+  stored.set('mine', chat('mine'));
+  chatControllerRegistry.getOrCreate(localId, 1).setRemoteId('mine');
+  await act(async () => void (await threads.item({ id: localId }).initialize()));
+  await emit({ type: 'chat.created', chat: stored.get('mine') });
+  const mine = () => listed().filter((item) => item.remoteId === 'mine');
+  await waitFor(() => expect(mine().map((item) => item.id)).toEqual([localId]));
+  if (!open) await act(() => threads.switchToThread('c9'));
+  await settle();
+
+  if (change === 'archived') stored.set('mine', chat('mine', { status: 'archived' }));
+  else stored.delete('mine');
+  await emit({ type: 'chat.ended', chatId: 'mine' });
+  await waitFor(() => expect(mine()).toEqual([]));
+  await waitFor(() => expect(row(threads.getState().mainThreadId)?.remoteId).toMatch(/^c\d+$/));
   expect(fullLists()).toBe(1);
 });
 

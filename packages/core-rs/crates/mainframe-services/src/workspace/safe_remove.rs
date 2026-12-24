@@ -5,14 +5,16 @@ use serde::Serialize;
 
 use super::branch_delete::{BranchAt, branch_tip, delete_branch_at};
 use super::removal_hazards::OWN_REFS;
-use super::worktree::{branch_exists, run_worktree_git};
+use super::removal_target::head_ref;
+use super::worktree::{branch_exists, run_worktree_git, run_worktree_remove, short_branch};
 
 /// What a removal that keeps unsaved work did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WorktreeRemoval {
     Removed,
-    /// The worktree is gone; its branch holds commits no other ref has.
+    /// The worktree is gone; its branch holds commits no other ref has, or it
+    /// had another branch checked out than the one named.
     BranchKept,
     /// Another open chat is bound to the worktree.
     InUse,
@@ -73,19 +75,23 @@ impl RemovalLoss {
 }
 
 /// Removes the worktree only when it is clean, and its branch only when every
-/// commit on it is reachable from another branch, a tag or a remote.
+/// commit on it is reachable from another branch, a tag or a remote. A worktree
+/// switched away from `branch_name` loses no branch.
 pub async fn remove_worktree_keeping_work(
     project_path: &str,
     worktree_path: &str,
     branch_name: Option<&str>,
 ) -> WorktreeRemoval {
+    let head = head_ref(worktree_path).await;
+    let checked_out = head.as_deref().map(short_branch);
+    let switched = checked_out.is_some() && checked_out != branch_name;
     // expected: an unreadable path reads as present, so the checks below decide
     if tokio::fs::try_exists(worktree_path).await.unwrap_or(true) {
         if let Some(kept) = unsaved_work(worktree_path).await.first() {
             return kept.kept_as();
         }
         let remove = ["worktree", "remove", "--", worktree_path];
-        if let Err(error) = run_worktree_git(&remove, project_path, GitTimeout::Default).await {
+        if let Err(error) = run_worktree_remove(&remove, project_path).await {
             tracing::warn!(%error, path = %worktree_path, "git refused to remove the worktree; leaving it in place");
             return WorktreeRemoval::Refused;
         }
@@ -95,6 +101,7 @@ pub async fn remove_worktree_keeping_work(
         tracing::warn!(%error, path = %project_path, operation = "worktree_prune", "failed to prune removed worktree references");
     }
     match branch_name {
+        Some(_) if switched => WorktreeRemoval::BranchKept,
         Some(branch) if branch_exists(project_path, branch).await => {
             delete_branch_without_own_commits(project_path, branch).await
         }

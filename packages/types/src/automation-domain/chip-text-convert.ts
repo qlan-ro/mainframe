@@ -14,10 +14,12 @@ import type { ActionCatalogEntry, AutomationDefinition, ChipText, TokenRef } fro
 import { isTokenPart } from './chip-parts.js';
 import { mapStepChipText } from './step-chip-text.js';
 import { scopeAt } from './token-scope.js';
+import { findStepById } from './tokens.js';
 import {
   buildVariableNamespace,
   extractVariableRefs,
   formatVariableRef,
+  mapVariableRefNames,
   sanitizeVariableName,
   type VariableNamespace,
 } from './variables.js';
@@ -34,16 +36,15 @@ import {
  */
 export function chipTextToText(parts: ChipText, nameFor: (ref: TokenRef) => string | null): string {
   let text = '';
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     if (!isTokenPart(part)) {
       text += part;
       continue;
     }
     const name = nameFor(part.token) ?? sanitizeVariableName(part.token.output);
     const path = part.token.field ? part.token.field.split('.') : [];
-    // A token landing mid-word (`todo/` + ref) has to be written `${name}`:
-    // a bare `$` there is literal text no extractor would ever see.
-    text += formatVariableRef(name, path, text);
+    const next = parts[index + 1];
+    text += formatVariableRef(name, path, text, typeof next === 'string' ? next : '');
   }
   return text;
 }
@@ -116,4 +117,37 @@ export function definitionTextToRefs(
   return convertDefinition(definition, catalog, (value, namespace) =>
     textToRefs(chipTextToText(value, namespace.nameFor), namespace),
   );
+}
+
+/** The name that means in `after` what `name` meant in `before`. Set-value names are left to their own rename. */
+function nameAfterEdit(name: string, before: VariableNamespace, after: VariableNamespace): string {
+  const meant = before.byName.get(name);
+  if (!meant || meant.sourceKind === 'variable') return name;
+  const now = after.byName.get(name);
+  if (now && now.ref.stepId === meant.ref.stepId && now.ref.output === meant.ref.output) return name;
+  return after.nameFor(meant.ref) ?? name;
+}
+
+/**
+ * `next` with each `$name` still addressing the value it addressed in
+ * `previous`. An output added to an earlier step can take a name a later step
+ * held, and the text has to follow the value to its new name. A ref whose value
+ * is gone keeps its text.
+ */
+export function keepRefTargets(
+  previous: AutomationDefinition,
+  next: AutomationDefinition,
+  catalog: ActionCatalogEntry[],
+): AutomationDefinition {
+  const steps = next.steps.map((step) =>
+    mapStepChipText(step, (value, owner) => {
+      if (!findStepById(previous.steps, owner.id)) return value;
+      const before = buildVariableNamespace(scopeAt(previous, catalog, owner.id));
+      const after = buildVariableNamespace(scopeAt(next, catalog, owner.id));
+      return value.map((part) =>
+        isTokenPart(part) ? part : mapVariableRefNames(part, (name) => nameAfterEdit(name, before, after)),
+      );
+    }),
+  );
+  return { ...next, steps };
 }

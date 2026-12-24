@@ -55,7 +55,7 @@ pub trait PromptPort: Send + Sync {
 /// is admitted.
 pub trait SlashResolver: Send + Sync {
     fn invocation<'a>(
-        &'a self,
+        self: Arc<Self>,
         session: &'a str,
         slash: &'a SlashInvocation,
     ) -> BoxFuture<'a, Option<Invocation>>;
@@ -68,7 +68,7 @@ pub(crate) struct NoCommands;
 #[cfg(test)]
 impl SlashResolver for NoCommands {
     fn invocation<'a>(
-        &'a self,
+        self: Arc<Self>,
         _: &'a str,
         _: &'a SlashInvocation,
     ) -> BoxFuture<'a, Option<Invocation>> {

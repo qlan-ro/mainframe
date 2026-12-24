@@ -155,6 +155,10 @@ pub trait Adapter: Send + Sync {
 
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession>;
     fn kill_all(&self);
+    /// The sessions a stopping daemon ends one by one, waiting for each.
+    fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
+        Vec::new()
+    }
 
     /// Initial transcript path when this adapter has a predictable file layout.
     fn initial_transcript_path(&self, _session_id: &str, _cwd: &str) -> Option<String> {

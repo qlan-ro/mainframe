@@ -11,8 +11,8 @@ use mainframe_types::chat::{TodoItem, TodoStatus};
 use crate::collab_card;
 use crate::event_mapper::{CodexSessionState, Owner, resolve_owner};
 use crate::history::{
-    file_change_input, mcp_call, parse_unified_diff, reasoning_text, text_block, thinking_block,
-    tool_result_block, tool_use_block, vendor_metadata,
+    file_change_input, file_change_patch, reasoning_text, text_block, thinking_block,
+    tool_use_block, vendor_metadata,
 };
 use crate::image_generation_render::handle_image_generation;
 use crate::item_outcome::item_result_block;
@@ -20,6 +20,8 @@ use crate::item_types::{
     CommandExecutionItem, DynamicToolCallItem, FileChangeItem, McpToolCallItem, ReasoningItem,
     ThreadItem, TodoListItem,
 };
+use crate::mcp_result::{mcp_result_block, mcp_tool_name};
+use crate::session_state::CurrentTurnPlan;
 use crate::web_search_render::render_web_search;
 
 /// Dispatches one parsed `ThreadItem` from `item/completed` to the sink. `sink` is
@@ -35,6 +37,7 @@ pub(crate) fn render_completed_item(
 ) {
     match item {
         ThreadItem::AgentMessage(m) => render_agent_message(&m.id, &m.text, thread_id, sink, state),
+        ThreadItem::Plan(plan) => render_plan(plan, thread_id, sink, state),
         ThreadItem::Reasoning(r) => render_reasoning(&r, sink),
         ThreadItem::CommandExecution(mut c) => {
             let thread = thread_id.or(state.thread_id.as_deref()).unwrap_or_default();
@@ -96,6 +99,19 @@ fn render_agent_message(
     sink.on_message(vec![text_block(text)], vendor_metadata(id));
     if let Some(tid) = thread_id {
         collab_card::record_child_message(tid, text, state);
+    }
+}
+
+/// Only the parent's plan is kept for the approval card its turn ends with.
+fn render_plan(
+    plan: CurrentTurnPlan,
+    thread_id: Option<&str>,
+    sink: &Arc<dyn SessionSink>,
+    state: &mut CodexSessionState,
+) {
+    sink.on_message(vec![text_block(&plan.text)], vendor_metadata(&plan.id));
+    if matches!(resolve_owner(thread_id, state), Owner::Parent) {
+        state.current_turn_plan = Some(plan);
     }
 }
 
@@ -167,8 +183,7 @@ fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
             vendor_metadata(&tool_id),
         );
         if is_completed {
-            let sp = parse_unified_diff(&change.diff);
-            let sp = if sp.is_empty() { None } else { Some(sp) };
+            let sp = file_change_patch(change);
             sink.on_tool_result(
                 vec![item_result_block(&tool_id, "OK", &f.status, is_error, sp)],
                 Some(format!("{tool_id}:result")),
@@ -178,15 +193,12 @@ fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
 }
 
 fn render_mcp_tool_call(m: &McpToolCallItem, sink: &Arc<dyn SessionSink>) {
-    let (tool_name, content) = mcp_call(m);
+    let tool_name = mcp_tool_name(m);
     sink.on_message(
         vec![tool_use_block(&m.id, &tool_name, m.arguments.clone())],
         vendor_metadata(&m.id),
     );
-    sink.on_tool_result(
-        vec![tool_result_block(&m.id, &content, m.error.is_some(), None)],
-        Some(format!("{}:result", m.id)),
-    );
+    sink.on_tool_result(vec![mcp_result_block(m)], Some(format!("{}:result", m.id)));
 }
 
 fn render_todo_list(item: &TodoListItem, sink: &Arc<dyn SessionSink>) {

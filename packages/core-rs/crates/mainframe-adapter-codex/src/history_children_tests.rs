@@ -159,3 +159,39 @@ fn child_rollout_keeps_recorded_user_input_without_exposing_injected_context() {
         "Read the diff."
     );
 }
+
+#[test]
+fn a_childs_file_edits_show_their_changes() {
+    let patch = "*** Begin Patch\n*** Update File: src/a.rs\n*** Move to: src/b.rs\n@@ fn one() {\n-old\n+new\n\n@@\n keep\n+added\n*** End of File\n*** End Patch\n";
+    let diff = "@@ -40,2 +40,2 @@\n-old\n+new\n \n@@ -90 +90,2 @@\n keep\n+added";
+    let changes = json!({"src/a.rs":{"type":"update","unified_diff":diff,"move_path":"src/b.rs"}});
+    let legacy = json!({"type":"patch_apply_end","call_id":"call-1","changes":changes});
+    let paged = json!({"type":"item_completed","item":{"type":"FileChange","id":"call-1","changes":changes}});
+    for (name, event, starts) in [
+        ("call only", json!({"type":"token_count"}), [1, 3]),
+        ("legacy event", legacy, [40, 90]),
+        ("completed item", paged, [40, 90]),
+    ] {
+        let raw = [
+            json!({"type":"response_item","payload":{"type":"custom_tool_call","name":"apply_patch","call_id":"call-1","input":patch}}),
+            json!({"type":"event_msg","payload":event}),
+            json!({"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"call-1","output":"Exit code: 0"}}),
+        ]
+        .map(|line| line.to_string())
+        .join("\n");
+        let (items, _) = rollout::child_turns(&raw, "child");
+        let [ThreadItem::FileChange(item)] = &items[..] else {
+            panic!("{name}: {items:?}");
+        };
+        assert_eq!(
+            json!(item.changes[0].kind),
+            json!({"type":"update","move_path":"src/b.rs"}),
+            "{name}"
+        );
+        let hunks = crate::history::file_change_patch(&item.changes[0]).unwrap();
+        assert_eq!(hunks[0].lines, ["-old", "+new", " "], "{name}");
+        assert_eq!(hunks[1].lines, [" keep", "+added"], "{name}");
+        assert_eq!([0, 1].map(|at| hunks[at].old_start), starts, "{name}");
+        assert_eq!((hunks[1].old_lines, hunks[1].new_lines), (1, 2), "{name}");
+    }
+}

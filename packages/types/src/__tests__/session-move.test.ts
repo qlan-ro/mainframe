@@ -32,6 +32,6 @@ it('reads the requests and limits the daemon writes', () => {
 
 it('reads a proposal from the tool result and nothing from a refusal', () => {
   const result = { requestId: 'req_1', status: 'pending', note: 'Waiting for the user.' };
-  expect(parseMoveProposeResult(JSON.stringify([{ type: 'text', text: JSON.stringify(result) }]))).toEqual(result);
+  expect(parseMoveProposeResult(JSON.stringify(result))).toEqual(result);
   expect(parseMoveProposeResult('Bot conversations stay on their worker.')).toBeNull();
 });

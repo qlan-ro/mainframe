@@ -34,6 +34,19 @@ export interface UseLaunchActionsResult {
   refetch: () => void;
 }
 
+/** Adds each live server whose configuration was removed, or deleted with its worktree: it is still there to stop. */
+function withUnlisted(
+  configs: LaunchConfiguration[],
+  statuses: Record<string, LaunchProcessStatus>,
+): LaunchConfiguration[] {
+  const unlisted = Object.keys(statuses).filter(
+    (name) => isLaunchStatusLive(statuses[name]) && !configs.some((config) => config.name === name),
+  );
+  if (unlisted.length === 0) return configs;
+  const bare = { runtimeExecutable: '', runtimeArgs: [], port: null, url: null };
+  return [...configs, ...unlisted.map((name) => ({ ...bare, name }))];
+}
+
 export function useLaunchActions(
   port: number,
   projectId: string | undefined,
@@ -71,7 +84,7 @@ export function useLaunchActions(
       try {
         await startLaunchConfig(port, projectId, config.name, chatId ?? undefined);
       } catch (err) {
-        mfToast.error(`Failed to start "${config.name}"`);
+        mfToast.error(`Failed to start "${config.name}": ${err instanceof Error ? err.message : String(err)}`);
         console.warn('[launch] start failed', err);
       } finally {
         // Re-sync from the daemon's REST status right after starting. This is
@@ -118,7 +131,7 @@ export function useLaunchActions(
   };
 
   return {
-    configs,
+    configs: withUnlisted(configs, scopeStatuses),
     configsState,
     scopeStatuses,
     selectedConfigName,

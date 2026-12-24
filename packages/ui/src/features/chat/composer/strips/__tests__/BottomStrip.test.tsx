@@ -6,7 +6,7 @@ import { CHAT, changesOptions, renderStrip, state } from './bottom-strip-fixture
 
 const WORKTREE = { worktreePath: '/repo/.worktrees/q' };
 const RECORDED = { ...WORKTREE, branchName: 'feat/quota', baseBranch: 'release/stable' };
-const CHANGED = { files: [{ path: 'a.ts' }], totalAdditions: 1, totalDeletions: 0, loading: false, error: false };
+const CHANGED = { files: [{ path: 'a.ts' }], totalAdditions: 1, totalDeletions: 0, pending: false, error: false };
 
 const DOT = ['·', 'aria-hidden'];
 const LOCAL = ['Local', 'Runs in the local checkout, repo. Move to a worktree', '/Users/me/repo'];

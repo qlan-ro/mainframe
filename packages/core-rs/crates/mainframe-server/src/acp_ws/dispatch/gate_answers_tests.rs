@@ -41,11 +41,21 @@ fn allow_once() -> Value {
 
 /// A hub with one connection holding the gate for `req-1` on `chat-1`.
 fn holding_a_gate() -> (FacadeHub, std::sync::Arc<FacadeConnection>, String) {
+    let (hub, connection, rpc_id, _frames) = receiving_a_gate();
+    (hub, connection, rpc_id)
+}
+
+fn receiving_a_gate() -> (
+    FacadeHub,
+    std::sync::Arc<FacadeConnection>,
+    String,
+    tokio::sync::mpsc::UnboundedReceiver<String>,
+) {
     let hub = FacadeHub::new(100);
-    let (_client_id, connection, _rx) = hub.register("mock-cli".to_string());
+    let (_client_id, connection, frames) = hub.register("mock-cli".to_string());
     let request = control_request("req-1");
     connection.deliver_gate("chat-1", &request);
-    (hub, connection, rpc_id_string(&request.request_id))
+    (hub, connection, rpc_id_string(&request.request_id), frames)
 }
 
 /// Errs on its first call, then succeeds — a retried answer must reach it.
@@ -104,6 +114,30 @@ async fn a_failed_apply_leaves_the_gate_answerable() {
         connection.peek_gate(&rpc_id).is_none(),
         "a successful apply must clear the gate"
     );
+}
+
+/// A client drops the request it answered, so it is asked again.
+#[tokio::test]
+async fn an_answer_refused_for_background_work_asks_the_client_again() {
+    struct Refusing;
+    impl GatePort for Refusing {
+        fn respond_to_permission<'a>(
+            &'a self,
+            _chat_id: &'a str,
+            _response: ControlResponse,
+        ) -> mainframe_types::BoxFuture<'a, Result<(), PermissionError>> {
+            Box::pin(async { Err(PermissionError::BackgroundWork("Claude".to_string())) })
+        }
+    }
+    let (hub, connection, rpc_id, mut frames) = receiving_a_gate();
+    let asked = frames.try_recv().unwrap();
+
+    handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &Refusing, &connection).await;
+    assert_eq!(frames.try_recv().unwrap(), asked);
+
+    let ports = FlakyPort::new(0);
+    handle_gate_answer(reply(&rpc_id, allow_once()), &hub, &ports, &connection).await;
+    assert_eq!(ports.call_count(), 1);
 }
 
 /// Whatever approves nothing still answers the provider, once, with a deny:

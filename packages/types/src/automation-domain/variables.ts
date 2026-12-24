@@ -34,6 +34,8 @@ export interface VariableRef {
 
 const NAME_START = /[A-Za-z_]/;
 const NAME_CHAR = /[A-Za-z0-9_]/;
+/** Text a bare ref right before it would read as more of its name or path. */
+const EXTENDS_REF = /^\.?[A-Za-z0-9_]/;
 
 function scanName(text: string, from: number): number {
   if (from >= text.length || !NAME_START.test(text[from]!)) return from;
@@ -106,12 +108,13 @@ export function opensVariableRef(text: string, index: number): boolean {
 
 /**
  * A ref as text, in the spelling that survives at this insertion point: bare
- * `$name` after whitespace or at the start, braced `${name}` otherwise, where a
- * bare `$` would be literal text.
+ * `$name` between word boundaries, braced `${name}` where a bare `$` would be
+ * literal text or where the ref would swallow the text after it (`$name.log`).
  */
-export function formatVariableRef(name: string, path: string[], precededBy: string): string {
+export function formatVariableRef(name: string, path: string[], precededBy: string, followedBy = ''): string {
   const body = [name, ...path].join('.');
-  return opensRef(precededBy + '$', precededBy.length) ? `$${body}` : `\${${body}}`;
+  const bareSurvives = opensRef(precededBy + '$', precededBy.length) && !EXTENDS_REF.test(followedBy);
+  return bareSurvives ? `$${body}` : `\${${body}}`;
 }
 
 /** Dot-path descent: records by key, lists by integer index. Any miss along the way is `undefined`, never an error. */
@@ -239,17 +242,21 @@ export function variableNamesInScope(scope: TokenDescriptor[]): Set<string> {
   return new Set(buildVariableNamespace(scope).byName.keys());
 }
 
-/** Rewrites `$old`, `$old.path` and `${old}` occurrences, each in the spelling it already used; `$older` and mid-word `$old` are left alone. */
-export function renameVariableRefs(text: string, oldName: string, newName: string): string {
-  const refs = extractVariableRefs(text).filter((ref) => ref.name === oldName);
+/** `text` with every ref's name passed through `nameOf`, each ref in the spelling it already used. */
+export function mapVariableRefNames(text: string, nameOf: (name: string) => string): string {
   let out = '';
   let cursor = 0;
-  for (const ref of refs) {
-    const body = [newName, ...ref.path].join('.');
+  for (const ref of extractVariableRefs(text)) {
+    const body = [nameOf(ref.name), ...ref.path].join('.');
     out += text.slice(cursor, ref.start) + (ref.delimited ? `\${${body}}` : `$${body}`);
     cursor = ref.end;
   }
   return out + text.slice(cursor);
+}
+
+/** Rewrites `$old`, `$old.path` and `${old}` occurrences; `$older` and mid-word `$old` are left alone. */
+export function renameVariableRefs(text: string, oldName: string, newName: string): string {
+  return mapVariableRefNames(text, (name) => (name === oldName ? newName : name));
 }
 
 /** A new definition with every `$oldName` text reference rewritten, at any depth. Legacy `{token}` parts are untouched — they address a step structurally, not by name. */

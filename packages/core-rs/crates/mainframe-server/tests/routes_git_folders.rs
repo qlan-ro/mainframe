@@ -172,6 +172,23 @@ async fn folder_scoped_git_reads_and_branch_ops_target_only_selected_folder() {
     assert_folder_mutations_and_rejections(&server, &id, &site, &print, &outside).await;
 }
 
+async fn assert_worktree_as_folder(server: &TestServer, id: &str, site: &str, site_wt: &str) {
+    for (dir, file) in [(site, "site.txt"), (site_wt, "wt.txt")] {
+        std::fs::write(std::path::Path::new(dir).join(file), "draft\n").unwrap();
+    }
+    let (_, body) = git_get(server, id, "status", &[("folder", site_wt)]).await;
+    assert_eq!(body["data"]["files"][0]["path"], "wt.txt", "{body}");
+
+    let commit = json!({ "message": "from review", "folder": site_wt });
+    let (status, body) = git_post(server, id, "commit", commit).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let (_, body) = git_get(server, id, "status", &[("folder", site_wt)]).await;
+    assert_eq!(body["data"]["files"], json!([]));
+    let (_, body) = git_get(server, id, "status", &[("folder", site)]).await;
+    assert_eq!(body["data"]["files"][0]["path"], "site.txt");
+}
+
 async fn assert_worktree_folder_isolation(
     server: &TestServer,
     id: &str,
@@ -266,6 +283,7 @@ async fn folder_scoped_worktrees_and_checkout_reject_cross_folder_paths() {
     );
     let id = create_named_project(&server, &[&site, &print]).await;
 
+    assert_worktree_as_folder(&server, &id, &site, &site_wt).await;
     assert_worktree_folder_isolation(&server, &id, &print, &site_wt, &print_wt).await;
     assert!(!print_wt_path.exists());
     assert!(site_wt_path.exists());

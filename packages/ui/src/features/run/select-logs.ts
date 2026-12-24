@@ -1,8 +1,7 @@
 /**
- * select-logs — pure log-entry selector.
+ * select-logs — pure log-entry selectors.
  *
- * Filters the sandbox log output to entries matching an exact scope key and
- * process name. Kept pure so it is trivially unit-testable without React.
+ * An entry holds one chunk of output as the process wrote it: part of a line, or many.
  */
 import type { LogEntry } from '@/store/sandbox';
 
@@ -12,4 +11,19 @@ import type { LogEntry } from '@/store/sandbox';
  */
 export function selectLogs(logs: ReadonlyArray<LogEntry>, scopeKey: string, name: string): LogEntry[] {
   return logs.filter((l) => l.scopeKey === scopeKey && l.name === name);
+}
+
+/** The last line with anything on it, put together from the chunks its stream sent it in. */
+export function lastLine(logs: ReadonlyArray<LogEntry>): string | undefined {
+  let line = '';
+  let stream: LogEntry['stream'] | undefined;
+  for (let i = logs.length - 1; i >= 0; i--) {
+    const entry = logs[i]!;
+    if (line && entry.stream !== stream) break;
+    stream = entry.stream;
+    line = (entry.data + line).trimEnd();
+    const start = line.lastIndexOf('\n');
+    if (start >= 0) return line.slice(start + 1);
+  }
+  return line || undefined;
 }

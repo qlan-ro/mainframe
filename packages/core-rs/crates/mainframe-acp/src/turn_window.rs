@@ -257,25 +257,12 @@ fn tool_images(item: &EncodedItem) -> (usize, usize) {
         })
 }
 
-struct Counter(usize);
-
-impl std::io::Write for Counter {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0 += buf.len();
-        Ok(buf.len())
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 /// JSON size of `item`, counted without building the string.
 pub fn encoded_bytes<T: serde::Serialize + ?Sized>(item: &T) -> usize {
-    let mut counter = Counter(0);
-    if let Err(error) = serde_json::to_writer(&mut counter, item) {
+    mainframe_types::encoded_size::encoded_size(item).unwrap_or_else(|error| {
         tracing::warn!(error = %error, "could not measure an encoded window");
-    }
-    counter.0
+        0
+    })
 }
 
 #[cfg(test)]

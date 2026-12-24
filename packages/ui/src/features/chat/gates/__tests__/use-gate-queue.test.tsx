@@ -128,6 +128,28 @@ it.each([
   expect(more).toBe(1);
 });
 
+it.each<[string, object, Partial<ChatPermissionEntry['request']>, string | undefined]>([
+  ['asks from a turn that is not loaded', { hasMore: true }, {}, 'Sub-agent'],
+  ['asks while the reader is in a window around a jump target', { hasMore: false, detached: {} }, {}, 'Sub-agent'],
+  ['cannot be a sub-agent of an unloaded turn', { hasMore: false }, {}, undefined],
+  ['is the plan of the session itself', { hasMore: true }, { toolName: 'ExitPlanMode' }, undefined],
+  ['names no call of its own', { hasMore: true }, { toolUseId: 'other' }, undefined],
+])('when whoever asks %s, the card says so', (_who, historyWindow, request, name) => {
+  mockMessages = [message(call('tu-own'))];
+  const other = entry('other', 10);
+  setOwn({ ...other, request: { ...other.request, ...request } }, entry('own', 20));
+  Object.assign((mockExtras as { state: object }).state, { historyWindow });
+
+  const { front, waitingCalls } = queue().current;
+
+  expect(front!.entry.requestId).toBe(name ? 'own' : 'other');
+  expect(front!.from).toBeNull();
+  expect(waitingCalls.size).toBe(0);
+  setOwn({ ...other, request: { ...other.request, ...request } });
+  Object.assign((mockExtras as { state: object }).state, { historyWindow });
+  expect(queue().current.front!.from?.name).toBe(name);
+});
+
 it('a request without a tool call comes from no sub-agent', () => {
   mockMessages = [message(call('agent-1', {}, call('')))];
   setOwn(entry('r1', 10, ''));

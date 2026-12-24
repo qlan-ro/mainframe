@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getFileForView } from '@/lib/api/files';
+import { getExternalFile, getFileForView } from '@/lib/api/files';
 import { getWorkspaceHtmlSource } from '@/lib/api/workspace-html';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { dismissFileLoadError, reportFileLoadError } from '@/lib/files/file-load-error';
 import { isHtmlFile } from '@/lib/files/file-ref';
 import { useFileLoadRetry } from '@/lib/files/use-file-load-retry';
-import { useHost } from '@/lib/host';
 import { htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { HtmlLocation } from '@/store/run-pane-file-tabs';
@@ -29,7 +28,6 @@ interface FileRequest {
 
 async function readSource(
   { path, projectId, chatId, port }: FileRequest,
-  host: ReturnType<typeof useHost>,
   signal: AbortSignal,
 ): Promise<{ content: string | null; external: boolean; location?: HtmlLocation }> {
   if (isHtmlFile(path)) {
@@ -38,7 +36,7 @@ async function readSource(
     return { content, location, external: location.access === 'external' };
   }
   if (projectId) return getFileForView(port, projectId, path, chatId);
-  return { content: await host.fs.readFile(path), external: false };
+  return { content: await getExternalFile(port, path), external: true };
 }
 
 function htmlTarget({ access, absolutePath }: HtmlLocation, projectId?: string, base?: string): SourceTarget {
@@ -75,7 +73,6 @@ export function useEditorSource(
       ? { status: 'ready', bufferKey: key, writePath: path, value: cached.value, external: false }
       : { status: 'loading' };
   });
-  const host = useHost();
   const retry = useFileLoadRetry(openRequest, state.status === 'error');
   const bufferKey = state.status === 'ready' ? state.bufferKey : key;
   const writePath = state.status === 'ready' ? state.writePath : path;
@@ -92,7 +89,7 @@ export function useEditorSource(
     const controller = new AbortController();
     const daemonId = getActiveDaemon().id;
     const current = () => !controller.signal.aborted && getActiveDaemon().id === daemonId;
-    void readSource({ path, projectId, chatId, port }, host, controller.signal)
+    void readSource({ path, projectId, chatId, port }, controller.signal)
       .then(({ content, external, location }) => {
         if (!current()) return;
         if (location && !resolveTab(tabId, path, location)) return;
@@ -104,7 +101,7 @@ export function useEditorSource(
         setState(reportFileLoadError(key, path, error instanceof Error ? error.message : String(error)));
       });
     return () => controller.abort();
-  }, [key, path, port, projectId, chatId, host, retry, resolveTab, tabId, base]);
+  }, [key, path, port, projectId, chatId, retry, resolveTab, tabId, base]);
 
   useCleanBufferOnUnmount(bufferKey);
   return { state, reload, bufferKey, writePath };

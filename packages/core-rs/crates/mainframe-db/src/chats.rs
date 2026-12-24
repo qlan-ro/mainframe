@@ -108,8 +108,8 @@ impl ChatsRepository {
             .ok_or_else(|| DbError::Invariant(format!("chat {id} insert did not round-trip")))
     }
 
-    /// `new_chat.scratch_root` is required and used only when `project_id ==
-    /// NO_PROJECT_ID`: the row's `scratch_path` becomes `<scratch_root>/<id>`.
+    /// Only when `project_id == NO_PROJECT_ID`, the row's `scratch_path` is
+    /// `new_chat.scratch_path`, else `<scratch_root>/<id>`.
     /// Nothing is created on disk here — the directory is created lazily on
     /// first spawn (rule 6).
     pub fn create(&self, new_chat: &NewChat) -> Result<Chat, DbError> {
@@ -149,10 +149,9 @@ impl ChatsRepository {
             .as_deref()
             .filter(|s| !s.is_empty());
         let scratch_path = if new_chat.project_id == NO_PROJECT_ID {
-            new_chat
-                .scratch_root
-                .as_deref()
-                .map(|root| format!("{root}/{id}"))
+            let root = new_chat.scratch_root.as_deref();
+            let own = root.map(|root| format!("{root}/{id}"));
+            new_chat.scratch_path.clone().or(own)
         } else {
             None
         };
@@ -203,6 +202,7 @@ impl ChatsRepository {
             )?,
             None => chat_segments::ensure_seeded(&tx, &id)?,
         }
+        crate::idle_compaction::inherit(&tx, insert.parent_chat_id, &id)?;
         let chat = self.get_inserted(&id)?;
         tx.commit()?;
         Ok(chat)

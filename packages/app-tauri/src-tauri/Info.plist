@@ -4,6 +4,8 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Mainframe uses the microphone when you start a voice conversation.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Agents and terminal programs in Mainframe use this to control other apps, such as Finder.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

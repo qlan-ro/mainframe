@@ -1,15 +1,29 @@
 import * as Notifications from 'expo-notifications';
+import { useChatsStore } from '../store/chats';
+import { activeServer } from '../store/servers';
 import { openPushedChat } from './open-push';
 import { pushTargetChatId, pushWorkerId } from './push-target';
 
+/** Whether the push is about the chat on screen. Another worker can have a copy of it under the same id. */
+function isOnScreen(data: Record<string, unknown> | null | undefined): boolean {
+  const chatId = pushTargetChatId(data);
+  if (chatId === null || chatId !== useChatsStore.getState().focusedChatId) return false;
+  const sender = pushWorkerId(data);
+  const active = activeServer()?.workerId;
+  return !sender || !active || sender === active;
+}
+
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
+  handleNotification: async ({ request }) => {
+    const show = !isOnScreen(request.content.data);
+    return {
+      shouldShowAlert: show,
+      shouldPlaySound: show,
+      shouldSetBadge: false,
+      shouldShowBanner: show,
+      shouldShowList: show,
+    };
+  },
 });
 
 /** Call it once the screens are up: a tap that started the app is waiting by then. */

@@ -80,8 +80,20 @@ async fn cleanup_preserves_unresolved_references_and_numbers() {
         ('old',4,'old','done','[]','2001-01-01','2001-01-01')",
     )
     .await;
+    let data_dir = &client.ctx.core.data_dir;
+    let attachments = data_dir.join("plugins/todos/attachments");
+    for id in ["old", "open"] {
+        std::fs::create_dir_all(attachments.join(id)).unwrap();
+        std::fs::write(attachments.join(id).join("a.png"), "png").unwrap();
+    }
     let body = confirmed(&client, "todos").await;
+    assert!(
+        attachments.join("old").exists(),
+        "a preview deletes nothing"
+    );
     assert_eq!(client.data(DELETE, body).await["todos"], 1);
+    assert!(!attachments.join("old").exists());
+    assert!(attachments.join("open").exists());
     client
         .ctx
         .core

@@ -10,6 +10,9 @@ use super::network::{Finished, GitNetwork, run};
 use super::remote::RemoteAddress;
 use super::repo::Scratch;
 use super::{ContinuationError, ContinuationResult};
+use crate::project_lock::acquire_project_lock;
+
+const PARTIAL_PREFIX: &str = ".mainframe-clone-";
 
 #[derive(Debug, Clone)]
 pub struct CloneRequest {
@@ -63,7 +66,7 @@ pub async fn clone_repository(
         Ok(created) => created,
         Err(_) => return CloneOutcome::Failed(GitRemoteFailure::FolderUnavailable),
     };
-    let partial = parent.join(format!(".mainframe-clone-{}", request.id));
+    let partial = parent.join(format!("{PARTIAL_PREFIX}{}", request.id));
     let outcome = build(network, request, &partial, cancel, on_progress).await;
     if outcome != CloneOutcome::Cloned {
         clean_up(&partial, &created).await;
@@ -114,6 +117,46 @@ async fn clean_up(partial: &Path, created: &[PathBuf]) {
     }
 }
 
+/// Creates the folder a clone is built in, and removes those of clones that a
+/// stopped worker left beside it. The returned lock marks the clone as running.
+async fn claim(parent: &Path, partial: &Path) -> std::io::Result<std::fs::File> {
+    // Guards the new folder until it is locked. A pull can hold `parent`'s own key.
+    let key = parent.join(PARTIAL_PREFIX);
+    let _guard = acquire_project_lock(&key.to_string_lossy()).await;
+    remove_abandoned(parent).await;
+    tokio::fs::create_dir(partial).await?;
+    let folder = tokio::fs::File::open(partial).await?.into_std().await;
+    if let Err(error) = folder.try_lock() {
+        tracing::warn!(error = %error, "partial clone not locked");
+    }
+    Ok(folder)
+}
+
+async fn remove_abandoned(parent: &Path) {
+    let Ok(mut entries) = tokio::fs::read_dir(parent).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        if is_abandoned(&entry).await {
+            clean_up(&entry.path(), &[]).await;
+        }
+    }
+}
+
+/// The system releases a clone's lock when its worker stops, even in a crash.
+async fn is_abandoned(entry: &tokio::fs::DirEntry) -> bool {
+    let name = entry.file_name();
+    if !name.to_string_lossy().starts_with(PARTIAL_PREFIX)
+        || !entry.file_type().await.is_ok_and(|kind| kind.is_dir())
+    {
+        return false;
+    }
+    match tokio::fs::File::open(entry.path()).await {
+        Ok(folder) => folder.into_std().await.try_lock().is_ok(),
+        Err(_) => false,
+    }
+}
+
 const CLONE_CONFIG: &[&str] = &[
     "protocol.allow=never",
     "protocol.https.allow=always",
@@ -132,8 +175,9 @@ async fn build(
     let (Ok(scratch), Some(parent)) = (Scratch::new(), partial.parent()) else {
         return failed;
     };
-    // A worker that stopped mid-clone leaves its own partial behind.
-    clean_up(partial, &[]).await;
+    let Ok(_running) = claim(parent, partial).await else {
+        return CloneOutcome::Failed(GitRemoteFailure::FolderUnavailable);
+    };
     let mut cmd = network
         .command(parent, &scratch.hooks(), CLONE_CONFIG)
         .await;

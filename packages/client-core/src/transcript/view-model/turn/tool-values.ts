@@ -9,7 +9,7 @@ import {
 } from '@qlan-ro/mainframe-types';
 import { resumedAgentId } from '../subagent-facts';
 import { describeArtifactCall } from '../../tools/cards/artifact-call';
-import { extractResultContent, isStructuredResult, resolveResultText } from '../../tools/shared/result';
+import { extractResultContent, isStructuredResult, resolveResultText, stripErrorXml } from '../../tools/shared/result';
 import { summarizeCommandActions } from './command-actions';
 import { normalizedPath } from './file-summary';
 import { toolKind } from './tool-kind';
@@ -120,12 +120,16 @@ export function runsInBackground(part: LaunchFacts): boolean {
 export const agentLaunched = (result: string): boolean =>
   /^(?:Async agent launched|Agent (?:is )?(?:running|started))/i.test(result);
 
+/** Only the first words tell a launch, and this is read for every agent of a turn on every streamed chunk. */
+const openingWords = (result: string): string => stripErrorXml(result.slice(0, 200));
+
 /** A call that returned once its work had started: it says nothing of how that went. */
 export function launchedOnly(part: LaunchFacts): boolean {
   const kind = toolKind(part.toolName);
   if (kind === 'shell') return runsInBackground(part);
   return (
-    kind === 'subagent' && (Boolean(resumedAgentId(part.result)) || agentLaunched(resolveResultText(part.result).text))
+    kind === 'subagent' &&
+    (Boolean(resumedAgentId(part.result)) || agentLaunched(resolveResultText(part.result, openingWords).text))
   );
 }
 

@@ -21,7 +21,7 @@ use mainframe_services::push::{PushMessage, PushPriority};
 use mainframe_types::events::{DaemonEvent, NotificationLinks};
 use serde::Deserialize;
 
-use crate::automations_deps::broadcast_and_push;
+use crate::automations_deps::{broadcast_and_push, opening_first_chat};
 use crate::ctx::AppCtx;
 use crate::respond::{fail, ok_empty};
 use crate::routes::body::parse_body;
@@ -48,17 +48,20 @@ async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
         return fail(StatusCode::BAD_REQUEST, "title is required");
     }
 
+    let chat_ids = parsed.links.map(|links| links.chat_ids);
+    let data = opening_first_chat(
+        serde_json::json!({}),
+        chat_ids.as_deref().unwrap_or_default(),
+    );
     let event = DaemonEvent::NotificationCreated {
         title: parsed.title.clone(),
         body: parsed.body.clone(),
-        links: parsed.links.map(|links| NotificationLinks {
-            chat_ids: links.chat_ids,
-        }),
+        links: chat_ids.map(|chat_ids| NotificationLinks { chat_ids }),
     };
     let message = PushMessage {
         title: parsed.title,
         body: parsed.body,
-        data: serde_json::json!({}),
+        data,
         priority: PushPriority::Default,
     };
     broadcast_and_push(&ctx.core.broadcast, &ctx.services.push, event, message).await;

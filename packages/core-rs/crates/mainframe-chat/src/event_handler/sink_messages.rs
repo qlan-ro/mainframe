@@ -1,5 +1,11 @@
 use super::*;
 
+impl EventHandler {
+    pub(crate) fn turn_began(&self, chat_id: &str) {
+        self.session_sink(chat_id, None).promote_working();
+    }
+}
+
 impl SessionSinkImpl {
     pub(super) fn handle_message(
         &self,

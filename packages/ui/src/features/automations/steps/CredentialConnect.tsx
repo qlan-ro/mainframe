@@ -23,18 +23,28 @@ import { providerDisplayName } from './provider-copy';
 import { TokenCredentialField } from './TokenCredentialField';
 
 export interface CredentialConnectProps {
+  /** The credential's storage label. */
   service: string;
+  displayName?: string;
+  /** False while the step does not name the credential, so a run would not send it. */
+  inUse?: boolean;
   onChange: (label: string | undefined) => void;
   testId: string;
 }
 
-export function CredentialConnect({ service, onChange, testId }: CredentialConnectProps) {
+export function CredentialConnect({
+  service,
+  displayName = providerDisplayName(service),
+  inUse = true,
+  onChange,
+  testId,
+}: CredentialConnectProps) {
   const credentials = useAutomationsStore((s) => s.credentials);
   const gateway = useAutomationsStore((s) => s.gateway);
   const removeCredential = useAutomationsStore((s) => s.removeCredential);
   const worker = workerLabel(useActiveWorkerId());
   const [busy, setBusy] = useState(false);
-  const connected = credentials.includes(service);
+  const connected = inUse && credentials.includes(service);
 
   async function disconnect() {
     if (busy) return;
@@ -44,7 +54,7 @@ export function CredentialConnect({ service, onChange, testId }: CredentialConne
       removeCredential(service);
       onChange(undefined);
     } catch (err) {
-      mfToast.error(`Could not disconnect ${providerDisplayName(service)}`, {
+      mfToast.error(`Could not disconnect ${displayName}`, {
         description: removalText(err, worker),
       });
     } finally {
@@ -59,13 +69,13 @@ export function CredentialConnect({ service, onChange, testId }: CredentialConne
         className="inline-flex h-[28px] items-center gap-1.5 rounded-full border-[0.5px] border-success/40 bg-success/10 pl-2.5 pr-1"
       >
         <span className="size-1.5 rounded-full bg-success" aria-hidden />
-        <span className="text-xs text-foreground">{providerDisplayName(service)}</span>
+        <span className="text-xs text-foreground">{displayName}</span>
         <button
           type="button"
           data-testid={`${testId}-disconnect`}
           onClick={() => void disconnect()}
           disabled={busy}
-          aria-label={`Disconnect ${providerDisplayName(service)}`}
+          aria-label={`Disconnect ${displayName}`}
           className="flex size-[18px] shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-black/10 dark:hover:bg-white/10"
         >
           <X size={10} aria-hidden />
@@ -77,5 +87,5 @@ export function CredentialConnect({ service, onChange, testId }: CredentialConne
   if (service === 'github') {
     return <GithubCredentialConnect onChange={onChange} testId={testId} />;
   }
-  return <TokenCredentialField service={service} onChange={onChange} testId={testId} />;
+  return <TokenCredentialField service={service} displayName={displayName} onChange={onChange} testId={testId} />;
 }

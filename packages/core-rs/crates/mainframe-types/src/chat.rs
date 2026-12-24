@@ -56,6 +56,9 @@ pub struct NewChat {
     /// id under. Only meaningful when `project_id == NO_PROJECT_ID`; ignored
     /// otherwise.
     pub scratch_root: Option<String>,
+    /// Another non-project chat's directory to share, instead of a new one
+    /// under `scratch_root`.
+    pub scratch_path: Option<String>,
     /// Selected linked working folder for a named project, validated at
     /// creation against `project_folders` and persisted into `bound_project_path`.
     pub bound_project_path: Option<String>,

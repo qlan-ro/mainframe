@@ -8,10 +8,11 @@ use mainframe_automations::ports::{
 };
 use mainframe_services::push::{PushMessage, PushPriority, PushService};
 use mainframe_types::BoxFuture;
+use mainframe_types::chat::Chat;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use tokio::sync::broadcast;
 
-/// WS `automation.notification` + mobile push (`data: {runId}`, default
+/// WS `automation.notification` + mobile push (`data: {runId, chatId?}`, default
 /// priority). Best-effort by contract.
 pub struct DaemonNotifier {
     broadcast: broadcast::Sender<DaemonEvent>,
@@ -30,7 +31,10 @@ impl Notifier for DaemonNotifier {
             let message = PushMessage {
                 title: notification.title.clone(),
                 body: notification.body.clone(),
-                data: serde_json::json!({ "runId": notification.run_id }),
+                data: opening_first_chat(
+                    serde_json::json!({ "runId": notification.run_id }),
+                    &notification.links.chat_ids,
+                ),
                 priority: PushPriority::Default,
             };
             let event = DaemonEvent::AutomationNotification {
@@ -44,6 +48,17 @@ impl Notifier for DaemonNotifier {
             Ok(())
         })
     }
+}
+
+/// A push's `data` with the chat a tap on it opens: the first linked one, as in the desktop toast.
+pub(crate) fn opening_first_chat(
+    mut data: serde_json::Value,
+    chat_ids: &[String],
+) -> serde_json::Value {
+    if let Some(chat_id) = chat_ids.first() {
+        data["chatId"] = chat_id.as_str().into();
+    }
+    data
 }
 
 /// The shared half of every "tell the user" path: broadcast on the WS bus,
@@ -109,8 +124,8 @@ pub(crate) fn map_automation_event(event: AutomationEvent) -> DaemonEvent {
 }
 
 /// Daemon bus → `CuratedEvent` stream for the trigger router: terminal
-/// `chat.updated` frames become `session.finished` (app events only; chaining
-/// rides the CompletionEmitter, not this bridge).
+/// `chat.updated` frames, helper chats aside, become `session.finished` (app
+/// events only; chaining rides the CompletionEmitter, not this bridge).
 pub struct DaemonEventSource {
     tx: broadcast::Sender<CuratedEvent>,
     pump: tokio::task::JoinHandle<()>,
@@ -126,7 +141,7 @@ impl DaemonEventSource {
                     Ok(DaemonEvent::ChatUpdated {
                         chat,
                         reason: Some(reason),
-                    }) => {
+                    }) if !is_helper_chat(&chat) => {
                         let _ = pump_tx.send(CuratedEvent::SessionFinished {
                             chat_id: chat.id,
                             reason: reason_str(reason).to_string(),
@@ -154,6 +169,11 @@ impl EventSource for DaemonEventSource {
     fn subscribe(&self) -> broadcast::Receiver<CuratedEvent> {
         self.tx.subscribe()
     }
+}
+
+/// Each run opens new ones, so counting them would let an automation restart itself.
+fn is_helper_chat(chat: &Chat) -> bool {
+    chat.automation_run_id.is_some() || chat.is_delegated()
 }
 
 fn reason_str(reason: ChatUpdatedReason) -> &'static str {

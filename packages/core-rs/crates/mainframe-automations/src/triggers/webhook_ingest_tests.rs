@@ -1,11 +1,11 @@
 //! The webhook ingest pipeline end-to-end over a real store: valid+matching starts a run with the
 //! payload Record + captures the in-memory sample; bad signature 401s; preset mismatch 204s; a
-//! replayed delivery id is a 200 no-op; stale deliveries drop; disabled automations accept silently
-//! without a run. It also covers the durable delivery stamp the editor's registration panel reads.
+//! replayed delivery id is a 200 no-op; stale deliveries drop; disabled automations and those of a
+//! removed project accept silently without a run. It also covers the durable delivery stamp the editor's registration panel reads.
 
 use serde_json::json;
 
-use crate::domain::WebhookPreset;
+use crate::domain::{AutomationCreateInput, WebhookPreset};
 use crate::store::RunTriggerKind;
 
 use super::webhook_ingest::WebhookDecision;
@@ -218,6 +218,28 @@ async fn disabled_automation_accepts_silently_without_a_run() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn an_automation_of_a_removed_project_accepts_silently_without_a_run() {
+    let h = harness(Some(WebhookPreset::GithubPrOpened)).await;
+    let saved = h.automations.list().await.unwrap().remove(0);
+    let input = AutomationCreateInput {
+        name: saved.name,
+        description: None,
+        scope: saved.scope,
+        project_id: Some("removed".to_string()),
+        definition: saved.definition,
+    };
+    h.automations.update(&saved.id, input).await.unwrap();
+
+    let body = opened_body();
+    let decision = h
+        .processor
+        .process("hook-1", &headers(&h, &body, "d-1"), &body, NOW_MS)
+        .await;
+    assert_eq!(decision, WebhookDecision::Accepted { run_id: None });
+    assert!(h.runs.list_runs(&saved.id, 10).await.unwrap().is_empty());
 }
 
 #[tokio::test]

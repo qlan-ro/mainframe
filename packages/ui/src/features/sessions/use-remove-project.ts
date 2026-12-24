@@ -24,6 +24,12 @@ import { useSidebarPrefs } from '@/store/sidebar-prefs';
 import { useDaemonPort } from './runtime/daemon-port-context';
 import { projectChatIds } from './view-model/chat-to-thread-custom';
 
+function whatRemains(project: Project): string {
+  return project.kind === 'named'
+    ? 'Its tasks are lost too, and its automations no longer start on their own.'
+    : 'Its tasks come back and its automations start again if you add the same folder again.';
+}
+
 export function useRemoveProject(
   removeProjectFromList: (projectId: string) => void,
   chatIdsOf: (projectId: string) => readonly string[],
@@ -34,7 +40,7 @@ export function useRemoveProject(
     async (project: Project) => {
       const confirmed = await requestConfirm({
         title: `Remove "${project.name}"?`,
-        body: 'Its sessions stop and the project is removed from Mainframe. Files on disk are not affected. This cannot be undone.',
+        body: `Its sessions are stopped and deleted. This cannot be undone. Files on disk are not affected. ${whatRemains(project)}`,
         confirmLabel: 'Remove',
         destructive: true,
         testid: 'sessions-remove-project-dialog',

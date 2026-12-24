@@ -9,8 +9,9 @@ use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use crate::agent_message_partial::AgentMessagePartialState;
 use crate::thread_registry::ThreadRegistryDeps;
 
-/// The `{ id, text }` plan captured incrementally across a turn.
-#[derive(Debug, Clone, PartialEq)]
+/// The `{ id, text }` plan captured incrementally across a turn, and the
+/// `plan` item that completes it.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CurrentTurnPlan {
     pub id: String,
     pub text: String,
@@ -54,6 +55,8 @@ pub struct CodexSessionState {
     pub turn_start_pending: bool,
     pub running_tools: std::collections::HashSet<(String, String)>,
     pub current_turn_plan: Option<CurrentTurnPlan>,
+    /// The request id of the open approval card for a finished turn's plan.
+    pub finished_plan: Option<String>,
     pub last_usage: Option<LastUsage>,
     /// The id `turn_model::resolve_turn_model` settled on for the current/last
     /// turn — the id whose window the context percentage divides by.
@@ -117,7 +120,7 @@ impl CodexSessionState {
             || self
                 .background_tasks
                 .as_ref()
-                .is_some_and(|tracker| !tracker.list_live(&self.mainframe_chat_id).is_empty())
+                .is_some_and(|tracker| tracker.has_session_tasks(&self.mainframe_chat_id))
     }
 
     pub fn card_for_thread(&self, tid: &str) -> Option<&SubAgentCard> {
@@ -132,6 +135,7 @@ impl CodexSessionState {
     /// mid-message.
     pub fn clear_transient(&mut self) {
         self.turn_start_pending = false;
+        self.finished_plan = None;
         self.running_tools.clear();
         self.maintenance.finish(false);
         self.presentation.clear();

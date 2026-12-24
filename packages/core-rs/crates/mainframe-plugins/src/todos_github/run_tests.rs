@@ -126,10 +126,38 @@ async fn an_error_about_github_itself_stops_the_run_and_keeps_what_was_synced() 
     }
 }
 
+/// GitHub drops them without an error when the account cannot set labels.
+#[tokio::test]
+async fn labels_github_dropped_stay_on_the_task_and_are_sent_again() {
+    let h = Harness::new().await;
+    h.link().await;
+    h.github.drop_labels(true);
+    let labels = json!(["bug", "route:frontend"]);
+    let todo = h
+        .create_todo(json!({ "title": "T", "labels": labels }))
+        .await;
+    let body = json!({ "projectId": h.project, "todoId": todo["id"] });
+    let (status, _) = h.call("POST /github/publish", body).await;
+    assert_eq!(status, StatusCode::OK);
+    for run in 1..=2 {
+        h.sync().await;
+        let todos = h.get("/todos").await;
+        assert_eq!(todos["todos"][0]["labels"], labels, "sync {run}");
+    }
+
+    h.github.drop_labels(false);
+    h.sync().await;
+
+    let issues = h.get("/github/issues").await;
+    assert_eq!(issues["issues"][0]["labels"], json!(["bug"]));
+    let todos = h.get("/todos").await;
+    assert_eq!(todos["todos"][0]["labels"], labels);
+}
+
 #[tokio::test]
 async fn a_project_syncs_once_at_a_time_and_a_dropped_run_frees_it() {
     let h = edited(1).await;
-    let (reached, _resume) = h.github.pause_next_get();
+    let (reached, _resume) = h.github.pause_next_call();
     let mut run = Box::pin(h.sync());
     tokio::select! {
         run = &mut run => panic!("finished while GitHub was paused: {run}"),
@@ -149,10 +177,47 @@ async fn a_project_syncs_once_at_a_time_and_a_dropped_run_frees_it() {
 }
 
 #[tokio::test]
+async fn an_interrupted_run_keeps_the_text_it_replaced() {
+    let h = Harness::new().await;
+    h.link().await;
+    let body = |text: &str| json!({ "title": "T", "body": text, "state": "open", "labels": [] });
+    h.add_pair(1, &body("Old"), &body("Mine")).await;
+    h.add_pair(2, &body("Old"), &body("Old")).await;
+    h.github.edit_issue(1, |issue| issue.body = "Theirs".into());
+    let (first, resume) = h.github.pause_next_call();
+    let reach_second = async {
+        first.await.unwrap();
+        let (second, hold) = h.github.pause_next_call();
+        resume.send(()).unwrap();
+        second.await.unwrap();
+        hold
+    };
+
+    tokio::select! {
+        run = h.sync() => panic!("finished while GitHub was paused: {run}"),
+        _hold = reach_second => {}
+    }
+
+    let task = h.sql("SELECT json_quote(body) FROM todos WHERE id = 't1'", &[]);
+    assert_eq!(task.await, ["Theirs"]);
+    let report = h.get("/github/report").await["report"].take();
+    assert_eq!(report["rows"].as_array().unwrap().len(), 1, "{report}");
+    assert_eq!(report["rows"][0]["replacedValue"], "Mine");
+    assert_eq!(report["pairsReconciled"], 1);
+    let failure = json!({
+        "kind": "network", "message": "The sync had not finished when this report was saved.",
+        "reached": 1, "total": 2,
+    });
+    assert_eq!(report["failure"], failure);
+}
+
+#[tokio::test]
 async fn a_run_that_outlives_its_link_leaves_no_trace() {
     for relink in [false, true] {
         let h = edited(1).await;
-        let (reached, resume) = h.github.pause_next_get();
+        h.github
+            .edit_issue(1, |issue| issue.title = "Theirs".into());
+        let (reached, resume) = h.github.pause_next_call();
         let replace_link = async {
             reached.await.unwrap();
             h.unlink().await;
@@ -172,6 +237,11 @@ async fn a_run_that_outlives_its_link_leaves_no_trace() {
             "relinked: {relink}"
         );
         assert_eq!(link["latestRunId"], Value::Null, "relinked: {relink}");
+        let todos = h.get("/todos").await;
+        assert_eq!(
+            todos["todos"][0]["title"], "New",
+            "nothing is replaced without a report"
+        );
     }
 }
 

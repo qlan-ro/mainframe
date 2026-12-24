@@ -13,6 +13,7 @@ fn instructions(project: &str, bot: &str, personal: Option<&str>) -> TurnInstruc
         shared: false,
         skills: Vec::new(),
         memory: String::new(),
+        linked: false,
     }
 }
 

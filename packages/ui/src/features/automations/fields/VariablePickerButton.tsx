@@ -35,10 +35,9 @@ export function VariablePickerButton({ scope, testId, value, onChange, textareaR
     const el = textareaRef.current;
     const caret = el?.selectionStart ?? value.length;
     const before = value.slice(0, caret);
-    // Mid-word (`todo/` + name) a bare `$` is literal text; `formatVariableRef`
-    // picks the braced spelling there, so the insertion always resolves.
-    const literal = formatVariableRef(name, [], before);
-    onChange(before + literal + value.slice(caret));
+    const after = value.slice(caret);
+    const literal = formatVariableRef(name, [], before, after);
+    onChange(before + literal + after);
     setOpen(false);
     const nextCaret = caret + literal.length;
     el?.focus();

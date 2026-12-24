@@ -103,6 +103,7 @@ export function ImportSessionList({ port, projectId, projectPath, onDone, onBack
         const chat = await importExternalSession(port, projectId, {
           sessionId: session.sessionId,
           adapterId: session.adapterId,
+          name: session.name,
           title: session.firstPrompt?.slice(0, 80),
           createdAt: session.createdAt,
           modifiedAt: session.modifiedAt,

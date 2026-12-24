@@ -38,6 +38,7 @@ pub fn chat_view(id: &str) -> ChatView {
         task_id: None,
         worktree_path: None,
         branch_name: None,
+        scratch_path: None,
         created_at: "2026-10-06T00:00:00.000Z".into(),
         updated_at: "2026-10-06T00:00:00.000Z".into(),
     }

@@ -34,3 +34,26 @@ async fn deleted_worktree_keeps_disk_workflow_runs_in_messages() {
     assert_eq!(runs[0]["runId"], "run-deleted");
     assert_eq!(runs[0]["source"], "record");
 }
+
+#[tokio::test]
+async fn runs_from_before_a_cleared_context_stay_in_messages() {
+    let h = harness("sess-before-clear").await;
+    let _cleanup = write_record(
+        &h.project_path,
+        "sess-before-clear",
+        "run-before",
+        "task-before",
+    );
+    let id = h.chat_id.clone();
+    let cleared = h
+        .ctx
+        .core
+        .db
+        .call(move |db| db.segments.record_native_id(&id, "sess-after-clear", None));
+    cleared.await.unwrap();
+
+    let body = h.messages().await;
+    let runs = body["data"]["workflowRuns"].as_array().unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["runId"], "run-before");
+}

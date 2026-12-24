@@ -7,7 +7,7 @@ mod link;
 mod pairs;
 mod runs;
 
-pub(crate) use link::{Link, delete_link, insert_link, read_link};
+pub(crate) use link::{Link, delete_link, insert_link, is_linked_in, read_link};
 pub(crate) use pairs::{
     Pair, PairState, delete_pair, insert_pair, insert_pair_in, paired_todo_numbers,
     pairs_for_project, pairs_with_todo_numbers, read_pair_by_issue, read_pair_by_todo,
@@ -15,4 +15,5 @@ pub(crate) use pairs::{
 };
 pub(crate) use runs::{
     ReportRow, Run, finish_run, latest_run, prune_runs_in, read_report, read_run,
+    save_report_rows_in,
 };

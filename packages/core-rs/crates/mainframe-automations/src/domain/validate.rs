@@ -110,7 +110,7 @@ pub fn validate(definition: &AutomationDefinition) -> Vec<ValidationError> {
     ctx.errors
 }
 
-pub(super) fn for_each_step<'a>(steps: &'a [Step], visit: &mut dyn FnMut(&'a Step)) {
+pub(crate) fn for_each_step<'a>(steps: &'a [Step], visit: &mut dyn FnMut(&'a Step)) {
     for step in steps {
         visit(step);
         for body in step.child_bodies() {

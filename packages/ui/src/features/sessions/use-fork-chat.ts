@@ -2,10 +2,11 @@
  * useForkChat — the Fork action's single daemon call + hand-off (todo #343),
  * also used by "Fork from here" on an assistant turn.
  *
- * On success the fork opens as a workspace tab beside the conversation on
- * screen, which stays where it is (W9). It is a session like any other, so the
- * sidebar lists it and its tab can move it into the chat column. With no
- * conversation to stand beside (a draft), it opens in the column instead.
+ * On success the fork opens as a workspace tab beside the conversation that was
+ * on screen when it was asked for, which stays where it is (W9). It is a session
+ * like any other, so the sidebar lists it and its tab can move it into the chat
+ * column. With no conversation to stand beside (a draft), it opens in the column
+ * instead, unless the user has left the draft since.
  *
  * The fork is read at once so the list picks it up promptly; until
  * it does, the tab says it is opening.
@@ -23,6 +24,7 @@ import { forkChat } from '@/lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import { isDraftThread } from '@/features/workspace-chat/open-session';
 import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
+import { useLayoutStore } from '@/store/layout';
 import { refreshChats } from './ws/refresh-chats';
 import { useDaemonPort } from './runtime/daemon-port-context';
 
@@ -41,6 +43,9 @@ export function useForkChat(): ForkChatFn {
   return useCallback(
     async (chatId: string, from?: ForkFromMessage) => {
       try {
+        const { mainThreadId, threadItems } = aui.threads.getState();
+        const beside = mainThreadId != null && !isDraftThread(threadItems, mainThreadId);
+        const sessionId = useLayoutStore.getState().activeSessionId;
         const chat = await (from == null
           ? forkChat(port, chatId)
           : forkChat(port, chatId, { fromMessageId: from.fromMessageId }));
@@ -48,10 +53,8 @@ export function useForkChat(): ForkChatFn {
           openNative(chat.id, 'fork');
           return;
         }
-        const { mainThreadId, threadItems } = aui.threads.getState();
-        const beside = mainThreadId != null && !isDraftThread(threadItems, mainThreadId);
-        if (beside) openChatTab({ chatId: chat.id, role: 'fork', title: chat.title ?? 'Fork' });
-        else aui.threads.switchToThread(chat.id);
+        if (beside) openChatTab({ chatId: chat.id, role: 'fork', title: chat.title ?? 'Fork' }, sessionId);
+        else if (aui.threads.getState().mainThreadId === mainThreadId) aui.threads.switchToThread(chat.id);
         void refreshChats(aui.threads, [chat.id]);
       } catch (err) {
         mfToast.error(err instanceof Error ? err.message : 'Fork failed');

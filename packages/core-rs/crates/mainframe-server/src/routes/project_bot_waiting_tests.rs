@@ -86,6 +86,56 @@ async fn a_chat_waits_until_its_proposals_are_settled() {
 }
 
 #[tokio::test]
+async fn an_approval_that_never_started_is_retried_after_the_chat_moved_on() {
+    let bots = Bots::start("waiting-retry").await;
+    let (atlas, finch) = (bots.coordinator().await, bots.finch().await);
+    let (home, token) = bots.working(&atlas).await;
+    let id = bots.proposed(&token, "Check the dates").await;
+    bots.approve_only(&id).await;
+    let (bot, from) = (finch, home.clone());
+    let request = mainframe_db::handoff_request_id(&id);
+    let reserved = bots.client.ctx.core.db.call(move |db| {
+        let asked = mainframe_db::ConsultQuestion {
+            home: &from,
+            message_id: Some("m4"),
+            question: "Check the dates",
+            draft: None,
+        };
+        db.project_bots.reserve_consult(&bot, &request, &asked)
+    });
+    reserved.await.unwrap();
+
+    let route = format!("POST {}/handoffs/{id}/approve", bots.base);
+    let retry = json!({ "homeChatId": home, "messageId": "m9" });
+    let started = bots.client.data(&route, retry).await;
+
+    assert_eq!(started["messageId"], "m4", "the answer keeps its place");
+    let child = started["chatId"].as_str().unwrap();
+    assert_eq!(bots.sent_to(child).len(), 1);
+}
+
+#[tokio::test]
+async fn a_question_is_announced_once_the_chat_that_asked_lists_it() {
+    let bots = Bots::start("waiting-consult").await;
+    let (finch, session) = (bots.finch().await, bots.session().await);
+    let (_, asked) = bots.consult(&finch, &session, "r1", "Check dates").await;
+    let child = &asked["data"]["chatId"];
+    let (db, broadcast) = (&bots.client.ctx.core.db, &bots.client.ctx.core.broadcast);
+    let unlist = "UPDATE project_bot_consults SET accepted_at = NULL";
+    let unlisted = db.call(move |db| Ok(db.connection().execute(unlist, [])?));
+    assert_eq!(unlisted.await.unwrap(), 1);
+
+    let mut events = broadcast.subscribe();
+    let (_, again) = bots.consult(&finch, &session, "r1", "Check dates").await;
+    assert_eq!(&again["data"]["chatId"], child);
+    let told = std::iter::from_fn(|| events.try_recv().ok())
+        .map(|event| serde_json::to_value(event).unwrap())
+        .find(|event| event["type"] == "chat.updated" && event["chat"]["id"] == *child)
+        .expect("nobody was told");
+    assert_eq!(told["chat"]["askedByChatId"], json!(session));
+}
+
+#[tokio::test]
 async fn a_new_proposal_and_a_suggested_move_each_push_once() {
     let (bots, mut expo) = with_phone().await;
     let (atlas, _) = (bots.coordinator().await, bots.finch().await);

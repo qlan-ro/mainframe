@@ -16,7 +16,7 @@ Each `session/new` and `session/resume` sends the session's absolute cwd on the 
 | Without a project | `scratchPath`        |
 | In a project      | the project's `path` |
 
-`scratchPath` is the directory the daemon stored for the chat. A side chat stores its parent's directory, so a client must not build one from the root and its own id. The desktop loads the project list when a project is missing. Mobile reads its projects store and falls back to `GET /api/projects`. When no cwd is known, the action fails before `session/new` or `session/resume` is sent.
+`scratchPath` is the directory the daemon stored for the chat. A side chat stores its parent's directory, and so does a delegated task's chat, so a client must not build one from the root and its own id. The desktop loads the project list when a project is missing. Mobile reads its projects store and falls back to `GET /api/projects`. When no cwd is known, the action fails before `session/new` or `session/resume` is sent.
 
 ## Creating a chat
 
@@ -72,6 +72,8 @@ Retry sends the same prompt under the same key, down to the uploaded attachment 
 A held row stores the key its prompt went out under, so sending it again after a lost reply or a reload carries the same key. Editing its text drops the key. A Stop is written before any send made while it is on its way.
 
 Mobile's draft path keeps one `DraftSubmission` per message, holding its key and, once uploaded, its attachment ids. A lost reply there, or an embedded send whose page reloaded before the answer, shows a "Not confirmed" alert and keeps the message in the composer. The bridge does not write that send again.
+
+A failed bubble in the embedded transcript lives in the page's memory. `useFailedSends` keeps the phone's copy while `chat-state.pendingSends` lists the message, and puts it back in the draft when the page is replaced. After an app restart only its text comes back.
 
 ## Slash commands
 

@@ -171,6 +171,17 @@ async fn draft_once(
     Ok(text.clone().unwrap_or_default())
 }
 
+/// Lists the consult in `chat` under the chat that asked, then tells every device.
+async fn accept(ctx: &AppCtx, chat: &str) -> Result<(), ApiError> {
+    let id = chat.to_owned();
+    ctx.core
+        .db
+        .call(move |db| db.project_bots.accept_consult(&id))
+        .await?;
+    ctx.chat.chat_manager.emit_chat_updated(chat);
+    Ok(())
+}
+
 /// Starts `body`'s consult once, in its own chat, and returns that chat.
 /// A repeated request id returns the same chat without asking again.
 async fn start_consult(
@@ -219,11 +230,7 @@ async fn start_consult(
         let text = draft_once(&mut text, ctx, project, body).await?;
         ask_once(ctx, &chat_id, &key, text, body.turn_context()).await?;
     }
-    let accepted = chat_id.clone();
-    ctx.core
-        .db
-        .call(move |db| db.project_bots.accept_consult(&accepted))
-        .await?;
+    accept(ctx, &chat_id).await?;
     Ok(chat_id)
 }
 

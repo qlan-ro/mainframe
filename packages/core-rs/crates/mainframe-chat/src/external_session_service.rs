@@ -14,8 +14,9 @@ use mainframe_types::events::DaemonEvent;
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 
-use crate::message_markers::visible_message_text;
+use crate::lifecycle_manager::normalize_title;
 use crate::title_generator::{derive_title_from_message, resolve_title_binary};
+use mainframe_types::message_markers::visible_message_text;
 
 /// 5 minutes.
 const SCAN_INTERVAL_MS: u64 = 5 * 60 * 1000;
@@ -43,6 +44,15 @@ pub trait ExternalSessionDeps: ChatManagerDeps {
         offset: i64,
         limit: i64,
     ) -> BoxFuture<'a, Result<ExternalSessionPage, AdapterError>>;
+}
+
+/// What an imported chat is titled from.
+#[derive(Debug, Clone, Copy)]
+pub enum ImportTitle<'a> {
+    /// The session's own name, which the chat keeps.
+    Name(&'a str),
+    /// Titled like a new chat's first message.
+    FirstPrompt(&'a str),
 }
 
 pub struct ExternalSessionService<D: ExternalSessionDeps + 'static> {
@@ -90,7 +100,7 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
         project_id: &str,
         session_id: &str,
         adapter_id: &str,
-        title: Option<&str>,
+        title: Option<ImportTitle<'_>>,
         created_at: Option<&str>,
         modified_at: Option<&str>,
     ) -> Result<Chat, SeamError> {
@@ -105,19 +115,8 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
             ..Default::default()
         };
 
-        // Drop the composer's markers (message_markers.rs) — an imported session's
-        // first message carries them verbatim, and they address the agent or the
-        // renderer, not the reader. This runs before strip_xml_tags because that
-        // collapses newlines, which would fuse a marker block with the body into one
-        // line the line-based strip then swallows whole. Both title paths consume it.
-        let clean_title = title
-            .map(visible_message_text)
-            .map(|t| strip_xml_tags(&t))
-            .filter(|s| !s.is_empty());
-        if let Some(ct) = &clean_title {
-            updates.title = Some(derive_title_from_message(ct));
-        }
-
+        let (title, prompt) = resolve_title(title);
+        updates.title = title;
         if let Some(created) = created_at {
             updates.created_at = Some(created.to_string());
         }
@@ -137,14 +136,14 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
             source: Some(mainframe_types::events::ChatCreatedSource::Import),
         });
 
-        self.schedule_import_title(&chat, adapter_id, clean_title);
+        self.schedule_import_title(&chat, adapter_id, prompt);
 
         Ok(chat)
     }
 
-    fn schedule_import_title(&self, chat: &Chat, adapter_id: &str, clean_title: Option<String>) {
+    fn schedule_import_title(&self, chat: &Chat, adapter_id: &str, prompt: Option<String>) {
         // Fire-and-forget LLM title generation to replace the truncated title
-        if let Some(ct) = clean_title {
+        if let Some(prompt) = prompt {
             let deps = self.deps.clone();
             let mut chat_for_title = chat.clone();
             let shared = self.shared.clone();
@@ -154,7 +153,7 @@ impl<D: ExternalSessionDeps + 'static> ExternalSessionService<D> {
                     deps.as_ref(),
                     &shared,
                     &mut chat_for_title,
-                    &ct,
+                    &prompt,
                     &adapter_id,
                 )
                 .await;
@@ -208,6 +207,25 @@ use scan::{emit_count, generate_import_title, scan_page_impl, strip_xml_tags};
 #[cfg(test)]
 #[path = "external_session_service_tests.rs"]
 mod tests;
+
+/// The title to store, and the prompt a better one is generated from.
+fn resolve_title(title: Option<ImportTitle<'_>>) -> (Option<String>, Option<String>) {
+    let text = match title {
+        Some(ImportTitle::FirstPrompt(text)) => text,
+        Some(ImportTitle::Name(name)) => return (normalize_title(name), None),
+        None => return (None, None),
+    };
+    // Drop the composer's markers (message_markers.rs) — an imported session's
+    // first message carries them verbatim, and they address the agent or the
+    // renderer, not the reader. This runs before strip_xml_tags because that
+    // collapses newlines, which would fuse a marker block with the body into one
+    // line the line-based strip then swallows whole. Both title paths consume it.
+    let prompt = strip_xml_tags(&visible_message_text(text));
+    if prompt.is_empty() {
+        return (None, None);
+    }
+    (Some(derive_title_from_message(&prompt)), Some(prompt))
+}
 
 fn apply_import_patch(chat: &mut Chat, updates: &ChatPatch) {
     chat.vendor_session_id = updates.vendor_session_id.clone();

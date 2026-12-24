@@ -21,11 +21,11 @@ const PROJECT: Project = { id: 'p1', name: 'alpha', path: '/alpha', createdAt: '
 const removeFromList = vi.fn();
 
 /** Removes p1, whose chat `opened` is in the sidebar's list until the daemon answers. */
-async function remove() {
+async function remove(project = PROJECT) {
   let chats = ['opened'];
   removeProject.mockImplementationOnce(async () => void (chats = []));
   const { result } = renderHook(() => useRemoveProject(removeFromList, (id) => (id === 'p1' ? chats : [])));
-  await act(() => result.current(PROJECT));
+  await act(() => result.current(project));
 }
 const prefs = useSidebarPrefs.getState;
 const kept = () => ({
@@ -61,6 +61,16 @@ it('removes a project with its sidebar choices and everything waiting in its cha
   expect(kept()).toEqual({ sidebar: [['p2'], ['p2'], ['p2']], held: ['elsewhere'], unsent: ['elsewhere'] });
   expect(toast.success).toHaveBeenCalledExactlyOnceWith('Project removed', { description: 'alpha' });
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['path', 'Its tasks come back and its automations start again if you add the same folder again.'],
+  ['named', 'Its tasks are lost too, and its automations no longer start on their own.'],
+] as const)('says what happens to the tasks and automations of a %s project', async (kind, note) => {
+  requestConfirm.mockResolvedValue(false);
+  await remove({ ...PROJECT, kind });
+
+  expect(requestConfirm.mock.lastCall?.[0].body).toContain(note);
 });
 
 it.each([

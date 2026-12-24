@@ -109,11 +109,14 @@ async function openHere(port: number, id: string, bot: ProjectBot, adapterId: st
   const chat = await projectBots.open(port, id, bot.id, { adapterId: bot.adapterId ?? adapterId });
   if (!isCurrent()) return;
   const current = useDirectory.getState().entries.get(id)?.data;
+  const reading = pending.has(id);
   if (current)
     commitDirectory(id, {
       ...current,
       bots: current.bots.map((b) => (b.id === bot.id ? { ...b, chatId: chat.id } : b)),
     });
+  // The read under way carries a change made before, but may not know this chat yet.
+  if (reading) void refreshBots(port, id);
   if (!openSessionById(chat.id)) throw new Error('Try opening the conversation again.');
 }
 

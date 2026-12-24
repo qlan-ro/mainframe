@@ -13,6 +13,7 @@ use mainframe_git::{
     DestinationAdvert, advertise_destination, continuation_status, discard_continuation,
     fetch_destination, import_continuation, is_branch_name, recheck_source,
 };
+use mainframe_services::workspace::hide_worktree_dir;
 use mainframe_types::{
     private_fork::{
         ForkRow, IMPORTED_HISTORY_ADAPTER_ID, MAX_FORK_BODY_BYTES, MAX_FORK_ROWS, completed_turns,
@@ -179,6 +180,8 @@ pub(super) async fn place(
             .await
             .map_err(git_error)?;
     }
+    let root = destination.repo_root.to_string_lossy();
+    hide_worktree_dir(&root, &destination.worktree_dir).await;
     import_continuation(destination, payload, fingerprint)
         .await
         .map_err(git_error)?;

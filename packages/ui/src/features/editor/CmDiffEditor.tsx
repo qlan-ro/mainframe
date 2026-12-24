@@ -18,6 +18,7 @@ import { useEffect, useRef } from 'react';
 import { EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { MergeView } from '@codemirror/merge';
+import { applyTextEdits } from '@/lib/editor/apply-text-edits';
 import type { LangPackId } from '@/lib/editor/file-types';
 import { useTheme } from '@/store/theme';
 import { buildBaseExtensions, createEditorCompartments, makeWarmTheme, resolveLanguage } from './cm-setup';
@@ -223,13 +224,7 @@ export function CmDiffEditor({
     // The mv object itself is long-lived; diff-nav reads mv.chunks at call time,
     // so registering once at mount is sufficient.
     setActiveMergeView(mv);
-    // Hand the modified pane's live view to any host (e.g. the comment gutter)
-    // so it can dispatch effects / read state fields on the pane carrying
-    // extraExtensions.
     onViewReadyRef.current?.(mv.b);
-    // Report the initial chunk count synchronously after construction so that
-    // parent controls (DiffHeader) can display an accurate count without
-    // polling the global singleton or using a timer.
     onChunksChange?.(mv.chunks.length);
     // Compute and report add/del line statistics from chunks.
     if (onStats) {
@@ -247,9 +242,18 @@ export function CmDiffEditor({
       mv.destroy();
       mergeViewRef.current = null;
     };
-    // Mount-only: language/readOnly are kept in sync by separate effects below.
+    // Mount-only: text/language/readOnly are kept in sync by separate effects below.
     // onLineSelect is read via ref so no dep needed.
   }, []);
+
+  // ── Sync text changes ────────────────────────────────────────────────────
+
+  useEffect(() => {
+    const mv = mergeViewRef.current;
+    if (!mv) return;
+    applyTextEdits(mv.a, original);
+    applyTextEdits(mv.b, modified);
+  }, [original, modified]);
 
   // ── Sync language changes ────────────────────────────────────────────────
 

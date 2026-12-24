@@ -19,7 +19,8 @@ it.each([
   ['/a/b.PNG', 'image/png'],
   ['/a/b.jpeg', 'image/jpeg'],
   ['/a/b.webp', 'image/webp'],
-  ['/a/b.svg', null],
+  ['/a/b.svg', 'image/svg+xml'],
+  ['/a/b.pdf', null],
   ['/a/b', null],
 ])('imageMimeForPath("%s") is %s', (path, mime) => {
   expect(imageMimeForPath(path)).toBe(mime);

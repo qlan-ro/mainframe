@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mainframe_adapter_api::BoxFuture;
 use serde_json::{Value, json};
@@ -34,6 +35,7 @@ pub(crate) struct FakeGitHub {
     renamed_at: Mutex<HashMap<u64, String>>,
     outage: Mutex<Option<GitHubPortError>>,
     pause: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+    drops_labels: AtomicBool,
 }
 
 impl FakeGitHub {
@@ -72,9 +74,15 @@ impl FakeGitHub {
         *self.outage.lock().unwrap() = Some(error);
     }
 
-    /// Holds the next `get_issue` open: the receiver resolves once it is
-    /// reached, and it answers when the sender fires.
-    pub(crate) fn pause_next_get(&self) -> (Receiver<()>, Sender<()>) {
+    /// Whether labels sent from now on are ignored, as for an account that
+    /// cannot set them.
+    pub(crate) fn drop_labels(&self, drop: bool) {
+        self.drops_labels.store(drop, Ordering::SeqCst);
+    }
+
+    /// Holds the next `get_issue` or `create_issue` open: the receiver resolves
+    /// once it is reached, and it answers when the sender fires.
+    pub(crate) fn pause_next_call(&self) -> (Receiver<()>, Sender<()>) {
         let (reached, waiting) = channel();
         let (resume, resumed) = channel();
         *self.pause.lock().unwrap() = Some((reached, resumed));
@@ -89,6 +97,15 @@ impl FakeGitHub {
     fn record(&self, repo: &RepoRef, credential: &str, call: Value) {
         assert_eq!((repo, credential), (&self::repo(), CREDENTIAL), "{call}");
         self.calls.lock().unwrap().push(call);
+    }
+
+    /// Waits out the pause that applies to the call being made, if any.
+    async fn hold(&self) {
+        let pause = self.pause.lock().unwrap().take();
+        if let Some((reached, resumed)) = pause {
+            reached.send(()).unwrap();
+            resumed.await.unwrap();
+        }
     }
 
     fn read(&self, number: u64) -> Result<IssueSnapshot, GitHubPortError> {
@@ -114,12 +131,8 @@ impl GitHubIssues for FakeGitHub {
         credential: &str,
     ) -> Answer<'_, IssueSnapshot> {
         self.record(repo, credential, json!(["get", number]));
-        let pause = self.pause.lock().unwrap().take();
         Box::pin(async move {
-            if let Some((reached, resumed)) = pause {
-                reached.send(()).unwrap();
-                resumed.await.unwrap();
-            }
+            self.hold().await;
             self.read(number)
         })
     }
@@ -148,14 +161,20 @@ impl GitHubIssues for FakeGitHub {
     ) -> Answer<'_, IssueSnapshot> {
         let number = self.issues.lock().unwrap().len() as u64 + 1;
         self.record(repo, credential, json!(["create", number, input]));
+        let labels = if self.drops_labels.load(Ordering::SeqCst) {
+            vec![]
+        } else {
+            input.labels
+        };
         self.put_issue(
             number,
-            &json!({
-                "title": input.title, "body": input.body, "labels": input.labels, "state": "open",
-            }),
+            &json!({ "title": input.title, "body": input.body, "labels": labels, "state": "open" }),
         );
         let outage = self.outage.lock().unwrap().clone();
-        Box::pin(async move { outage.map_or_else(|| self.read(number), Err) })
+        Box::pin(async move {
+            self.hold().await;
+            outage.map_or_else(|| self.read(number), Err)
+        })
     }
 
     fn update_issue(
@@ -169,7 +188,9 @@ impl GitHubIssues for FakeGitHub {
         self.edit_issue(number, |issue| {
             issue.title = patch.title.unwrap_or_else(|| issue.title.clone());
             issue.body = patch.body.unwrap_or_else(|| issue.body.clone());
-            issue.labels = patch.labels.unwrap_or_else(|| issue.labels.clone());
+            if !self.drops_labels.load(Ordering::SeqCst) {
+                issue.labels = patch.labels.unwrap_or_else(|| issue.labels.clone());
+            }
             issue.state = patch.state.unwrap_or(issue.state);
         });
         Box::pin(async move { self.read(number) })

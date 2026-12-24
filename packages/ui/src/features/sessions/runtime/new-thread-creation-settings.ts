@@ -1,8 +1,11 @@
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { AdapterModel, Chat } from '@qlan-ro/mainframe-types';
 import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
 import { createAcpSession } from '../../../lib/daemon/acp-sessions';
 import { applySetupConfig } from '../../../lib/daemon/acp-session-config';
+import { getEffectiveModel } from '../../../lib/api/adapters';
 import { enableWorktree } from '../../../lib/api/git';
+import { selectedModel, supportsCliModel, withCliModel } from '../../../lib/cli-model';
+import { useAdaptersStore } from '../../../store/adapters';
 import type { DraftCfg } from './draft-config';
 
 export type InitializedDraft = DraftCfg &
@@ -19,9 +22,24 @@ export function requireInitializedDraft(localId: string, cfg: DraftCfg): Initial
   return cfg as InitializedDraft;
 }
 
+/** The model the picker shows; a draft moved to the CLI's own model does not hold which one that is. */
+async function shownModel(port: number, cfg: InitializedDraft): Promise<AdapterModel | null> {
+  const adapter = useAdaptersStore.getState().byId[cfg.adapterId];
+  if (!adapter) return null;
+  let cliModel: string | null | undefined = cfg.cliModel;
+  if (!cliModel && cfg.model === 'default' && supportsCliModel(adapter.id)) {
+    cliModel = await getEffectiveModel(port, adapter.id, cfg.projectId ?? undefined).catch((error: unknown) => {
+      console.warn('[new-thread/applyDraftTuning] model resolution failed', error);
+      return null;
+    });
+  }
+  return selectedModel(withCliModel(adapter, cliModel), cfg.model);
+}
+
 /** The draft's settings on the new chat, through `session/set_config_option` on its adapter's connection. */
-export function applyDraftTuning(port: number, chatId: string, cfg: InitializedDraft): Promise<void> {
-  return applySetupConfig(port, cfg.adapterId, chatId, draftConfigValues(cfg));
+export async function applyDraftTuning(port: number, chatId: string, cfg: InitializedDraft): Promise<void> {
+  const model = cfg.effort ? await shownModel(port, cfg) : null;
+  await applySetupConfig(port, cfg.adapterId, chatId, draftConfigValues(cfg, model));
 }
 
 export async function applyPendingWorktree(port: number, chatId: string, cfg: DraftCfg): Promise<void> {

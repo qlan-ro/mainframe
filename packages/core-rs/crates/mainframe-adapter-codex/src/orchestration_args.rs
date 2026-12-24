@@ -74,15 +74,17 @@ pub(crate) fn additional_context(system_prompt: &str) -> Value {
     })
 }
 
-/// The answer to `mcpServer/elicitation/request`. Mainframe's own server is
-/// accepted without a prompt because the daemon enforces the privilege
-/// ceiling itself; any other server's elicitation is declined, in the shape
-/// elicitation answers take (not the approval `decision` shape).
+/// The answer to an `mcpServer/elicitation/request` that raises no gate.
+/// Mainframe's own server is accepted without a prompt because the daemon
+/// enforces the privilege ceiling itself; a form or link of any other server
+/// is declined, in the shape elicitation answers take (not the approval
+/// `decision` shape).
 pub(crate) fn elicitation_response(params: &Value) -> Value {
     let server = params.get("serverName").and_then(Value::as_str);
     if server == Some(MCP_SERVER_NAME) {
         json!({ "action": "accept" })
     } else {
+        tracing::warn!(server, "declined an MCP server's request for user input");
         json!({ "action": "decline" })
     }
 }

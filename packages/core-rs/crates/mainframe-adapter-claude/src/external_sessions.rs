@@ -28,14 +28,13 @@ pub struct ExternalSessionListOpts {
     pub limit: Option<i64>,
 }
 
-/// Stat-only candidate pass: UUID-named jsonl across matching dirs, deduped +
-/// sorted mtime desc.
+/// Stat-only candidate pass over the real project path: UUID-named jsonl across
+/// matching dirs, deduped + sorted mtime desc.
 pub(crate) async fn scan_lite_candidates(
     project_path: &str,
     exclude_set: &HashSet<String>,
 ) -> Vec<Candidate> {
-    let canonical = canonicalize_project_path(project_path).await;
-    let dirs = discover_project_dirs(&canonical).await;
+    let dirs = discover_project_dirs(project_path).await;
     let mut by_session: HashMap<String, Candidate> = HashMap::new();
 
     for dir in dirs {
@@ -155,7 +154,8 @@ pub async fn list_external_sessions(
     // scan_lite_candidates is infallible here (all fallible steps are handled
     // internally), so there is no lite-scan error branch to handle.
     let exclude_set: HashSet<String> = exclude_session_ids.iter().cloned().collect();
-    let candidates = scan_lite_candidates(project_path, &exclude_set).await;
+    let project_path = canonicalize_project_path(project_path).await;
+    let candidates = scan_lite_candidates(&project_path, &exclude_set).await;
 
     let total = i64::try_from(candidates.len()).unwrap_or(i64::MAX);
     if limit <= 0 {
@@ -172,7 +172,7 @@ pub async fn list_external_sessions(
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     let end = start.saturating_add(limit).min(candidates.len());
     let window: Vec<Candidate> = candidates[start..end].to_vec();
-    let sessions = enrich_window(window, project_path, cache).await;
+    let sessions = enrich_window(window, &project_path, cache).await;
     let next_offset = (end < candidates.len())
         .then(|| i64::try_from(end).ok())
         .flatten();

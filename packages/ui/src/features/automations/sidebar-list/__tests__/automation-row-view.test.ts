@@ -56,7 +56,7 @@ it("reads the first trigger's kind and the latest of the automation's own runs",
     run('scheduled'),
     run('b', { startedAt: 9000 }),
   ];
-  expect(deriveAutomationRows([scheduled, definition('never-ran')], runs, [])).toEqual([
+  expect(deriveAutomationRows([scheduled, definition('never-ran')], runs, [], {})).toEqual([
     {
       id: 'scheduled',
       name: 'The scheduled one',
@@ -76,20 +76,22 @@ it('sorts needs-you, running, idle, then disabled, keeping the library order wit
       definition('idle-b'),
       definition('idle-a'),
       definition('answered'),
+      definition('agent-working'),
       definition('asking'),
-      definition('waiting'),
     ],
     [
+      run('idle-a'),
       run('answered', { status: 'running' }),
-      run('asking', { status: 'running' }),
-      run('waiting', { status: 'waiting' }),
+      run('agent-working', { status: 'waiting' }),
+      run('asking', { status: 'waiting' }),
     ],
     [interaction('run-answered', 'answered'), interaction('run-asking', 'pending')],
+    { 'chat-of-a-finished-run': 'run-idle-a' },
   );
   expect(rows.map((row) => [row.id, row.status])).toEqual([
     ['asking', 'needs-you'],
-    ['waiting', 'needs-you'],
     ['answered', 'running'],
+    ['agent-working', 'running'],
     ['idle-b', 'idle'],
     ['idle-a', 'idle'],
     ['off', 'disabled'],

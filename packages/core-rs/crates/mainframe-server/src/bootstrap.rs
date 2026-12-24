@@ -16,8 +16,7 @@ use mainframe_background_tasks::tracker::BackgroundTaskTracker;
 use mainframe_claude_workflows::{bridge::spawn_workflow_run_bridge, store::ClaudeWorkflowStore};
 use mainframe_launch::{
     BroadcastFn, ChildRegistryPort, FileChildRegistry, LaunchRegistry, PortTunnelRegistry,
-    TunnelManager, TunnelStartOptions, default_sweep_deps, shutdown_launches_and_tunnels,
-    sweep_stray_children,
+    TunnelManager, default_sweep_deps, shutdown_launches_and_tunnels, sweep_stray_children,
 };
 use mainframe_lsp::{LspManager, LspRegistry};
 use mainframe_plugins::manager::PluginManagerDeps;
@@ -42,6 +41,7 @@ use crate::worker_role::Gateway;
 use mainframe_runtime::config::{BootPaths, MainframeConfig};
 
 mod assemble;
+pub(crate) mod boot_tunnel;
 mod lifecycle;
 mod resources;
 pub use lifecycle::ReadyDaemon;

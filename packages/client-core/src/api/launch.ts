@@ -49,11 +49,16 @@ export function createLaunchApi(
     return http.request<LaunchConfiguration[]>('GET', `${projLaunch(port, projectId)}/configs${chatParam(chatId)}`);
   }
 
-  function startLaunchConfig(port: number, projectId: string, name: string, chatId?: string): Promise<void> {
-    return http.requestEmpty(
-      'POST',
-      `${projLaunch(port, projectId)}/${encodeURIComponent(name)}/start${chatParam(chatId)}`,
-    );
+  /** `unsentSession`: no saved chat speaks for the caller, so its server outlives the folder's last saved chat. */
+  function startLaunchConfig(
+    port: number,
+    projectId: string,
+    name: string,
+    chatId?: string,
+    unsentSession = false,
+  ): Promise<void> {
+    const query = unsentSession ? '?unsentSession=true' : chatParam(chatId);
+    return http.requestEmpty('POST', `${projLaunch(port, projectId)}/${encodeURIComponent(name)}/start${query}`);
   }
 
   function stopLaunchConfig(port: number, projectId: string, name: string, chatId?: string): Promise<void> {

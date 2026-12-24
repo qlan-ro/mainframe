@@ -46,8 +46,9 @@ rejected on direct `/name`), `isHidden`, `isEnabled()`, `aliases`.
 ## Dispatch and Wire Format
 
 - Routing: `processUserInputBase` checks `inputString.startsWith('/')`
-  (`processUserInput.ts:536`) → `parseSlashCommand` (whitespace split) →
-  `processSlashCommand`.
+  (`processUserInput.ts:536`) → `parseSlashCommand` → `processSlashCommand`.
+  It splits on the space character only, so a newline right after the name
+  becomes part of the name. Separate arguments with a space.
 - Unknown-but-command-shaped names (`^[a-zA-Z0-9:\-_]+$`) → user-visible
   `Unknown skill: <name>`, `shouldQuery: false`. Path-like strings (`/Users/x`)
   fall through to the model as prose.

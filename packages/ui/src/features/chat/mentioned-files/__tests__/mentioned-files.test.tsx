@@ -1,11 +1,12 @@
 /** The HTML pages and images a reply mentions: shown under it with the setting on. */
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AcpChatController } from '../../controller/acp-chat-controller';
-import { assistant, stamps, text, user } from '../../messages/turn/__tests__/fixtures';
+import { FromAnotherWorker } from '../../links/another-worker';
+import { assistant, stamps, text, TurnFixture, user } from '../../messages/turn/__tests__/fixtures';
 import { show } from '../../messages/turn/__tests__/transcript-harness';
 import { buildChatExtras } from '../../runtime/chat-extras';
 
@@ -79,6 +80,17 @@ it.each([
 ])('reads nothing %s', async (_name, arrange, running) => {
   arrange();
   show(reply('In /tmp/x.html', running), { extras, isRunning: running });
+  await settle();
+  expect(files()).toEqual([]);
+  expect(mocks.page).not.toHaveBeenCalled();
+});
+
+it('reads nothing for a reply from another worker', async () => {
+  render(
+    <FromAnotherWorker value={true}>
+      <TurnFixture rootId="another-worker" messages={reply('In /tmp/x.html')} extras={extras} />
+    </FromAnotherWorker>,
+  );
   await settle();
   expect(files()).toEqual([]);
   expect(mocks.page).not.toHaveBeenCalled();

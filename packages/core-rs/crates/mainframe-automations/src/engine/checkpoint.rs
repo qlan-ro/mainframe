@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::domain::TOKEN_STEP_TRIGGER;
+use crate::domain::{TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER, token::outer_item};
 use crate::ports::Clock;
 use crate::store::{AutomationCheckpoint, RunTriggerKind};
 use crate::tokens::{Scope, TokenValue};
@@ -52,7 +52,7 @@ impl WalkFrame {
 /// Builds the frame's flat token scope: trigger payload keys, every plain-ref
 /// entry's outputs, this frame's own exact-suffix iteration entries under their
 /// plain id (other iterations and deeper-nested entries stay invisible), and
-/// the innermost `current` item.
+/// the `current` item of every Repeat around the frame.
 pub(crate) fn build_scope(
     checkpoint: &AutomationCheckpoint,
     frame: &WalkFrame,
@@ -73,15 +73,17 @@ pub(crate) fn build_scope(
             }
         }
     }
-    if let Some(item) = frame.current_items.last() {
-        scope.set_current(item.clone());
+    let mut output = "item".to_string();
+    for item in frame.current_items.iter().rev() {
+        scope.bind(TOKEN_STEP_CURRENT, &output, item.clone());
+        output = outer_item(&output);
     }
     scope
 }
 
 /// Trigger-token exposure (domain `trigger_tokens`): a webhook delivery is one
 /// `payload` object token (fields dig in — `⟨PR URL⟩` = `payload.pull_request
-/// .html_url`); an event trigger spreads its flat `{result, chatId}` bag;
+/// .html_url`); an event trigger spreads its flat `{result, chatId?}` bag;
 /// schedule/manual produce none.
 fn bind_trigger_tokens(scope: &mut Scope<'static>, checkpoint: &AutomationCheckpoint) {
     let Some(payload) = &checkpoint.trigger.payload else {

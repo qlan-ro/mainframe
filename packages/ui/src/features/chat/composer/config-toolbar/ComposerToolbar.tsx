@@ -121,7 +121,7 @@ interface MenuInput {
 }
 
 function permissionControl({ tuning, chat, unattended, choosePermission }: MenuInput): PermissionControl {
-  const { mode, planning, requested, requestedPlanning } = permissionDisplay(chat, tuning.providerDefaults);
+  const { mode, planning, requested, requestedPlanning } = permissionDisplay(chat);
   return {
     mode,
     planning,
@@ -129,6 +129,7 @@ function permissionControl({ tuning, chat, unattended, choosePermission }: MenuI
     requestedPlanning,
     autoAllowed: tuning.adapter?.capabilities.autoMode === true,
     asking: unattended.open,
+    resendsSame: tuning.draftMode,
     onSelect: choosePermission,
   };
 }
@@ -181,12 +182,7 @@ function LeadingGroup({ menu, tuning, announced, unattended }: LeadingGroupProps
   return (
     <div ref={controls} className="relative flex min-w-0 shrink-0 items-center gap-0.5 @max-[400px]/composer:shrink">
       <PermissionAnnouncement announced={announced} planMode={menu.chat.planMode === true} />
-      <PermissionSelect
-        chat={menu.chat}
-        control={menu.permissions}
-        providerDefaults={menu.providerDefaults}
-        className="@max-[400px]/composer:hidden"
-      />
+      <PermissionSelect chat={menu.chat} control={menu.permissions} className="@max-[400px]/composer:hidden" />
       <CombinedSelect {...menu} disabled={tuning.disabled} className="@min-[400px]/composer:hidden" />
       <TuningWarningDialog
         pending={tuning.tuningWarning.pending}
@@ -220,10 +216,10 @@ export function ComposerToolbar({
 }) {
   const adapters = useAdapters();
   const tuning = useComposerTuning(adapters);
-  const { chat, providerDefaults, setPermissionMode } = tuning;
+  const { chat, setPermissionMode } = tuning;
   const extras = useChatExtras();
   const queuedCount = Object.values(extras?.queued ?? {}).filter((q) => q != null).length;
-  const mode: ExecutionMode = chat ? currentPermission(chat, providerDefaults) : 'default';
+  const mode: ExecutionMode = chat ? currentPermission(chat) : 'default';
   const unattended = useUnattendedGuard(chat?.id ?? null);
   const choosePermission = (next: ExecutionMode) => unattended.run(next, mode, () => setPermissionMode(next));
   const announced = usePermissionCycle(ref, chat, mode, setPermissionMode);

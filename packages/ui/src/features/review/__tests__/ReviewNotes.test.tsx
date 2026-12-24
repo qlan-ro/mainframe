@@ -1,6 +1,7 @@
 /** Notes in Review, over the real diff editor: on their lines, across files and openings, sent together. */
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { EditorView } from '@codemirror/view';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useOverlaysStore } from '@/store/overlays';
 import { ReviewPanel } from '../ReviewPanel';
@@ -98,6 +99,31 @@ it('keeps notes on their lines, and sends those of every file in one message', a
   expect(toast.success).toHaveBeenCalledExactlyOnceWith('Sent to the agent');
 });
 
+it('comments from the keyboard: Enter takes the cursor’s line or the selected ones, and opens a note there', async () => {
+  const view = EditorView.findFromDOM(document.querySelector<HTMLElement>('.cm-merge-b')!)!;
+  const enterOn = (anchorLine: number, headLine = anchorLine) => {
+    const { doc } = view.state;
+    act(() => view.dispatch({ selection: { anchor: doc.line(anchorLine).from, head: doc.line(headLine).from } }));
+    fireEvent.keyDown(view.contentDOM, { key: 'Enter', keyCode: 13 });
+  };
+  enterOn(3);
+  typeInNote('on three');
+  await click('editor-comment-widget-save');
+  enterOn(3);
+  expect(byId('editor-comment-widget-input')).toHaveValue('on three');
+  await click('editor-comment-widget-save');
+  // The end of the selection is before line 3, which is not part of it.
+  enterOn(1, 3);
+  typeInNote('on one and two');
+  await click('editor-comment-widget-save');
+  enterOn(1, 3);
+  expect(byId('editor-comment-widget-input')).toHaveValue('on one and two');
+  await click('editor-submit-review-btn');
+  expect(sentText()).toContain('At line 3:\n```\na three\n```\non three');
+  expect(sentText()).toContain('```\na one\na two\n```\non one and two');
+  expect(document.querySelector('.cm-comment-gutter-add:not([tabindex="-1"])')).toBeNull();
+});
+
 it('removes a note from its card', async () => {
   await addNote('a.ts', 2, 'never mind');
   await openLine('a.ts', 2);
@@ -173,6 +199,18 @@ it('moves a note with its line, and says when its line has changed or is gone', 
   expect(sentText()).toContain('At line 2:\n```\na one\n```\non one\n\n---');
   expect(sentText()).toContain('```\na two\n```\non two\n\n(This code has changed since the comment was written.');
   expect(sentText()).toMatch(/on b$/);
+});
+
+it('keeps the editor, and a note on its line, when the file changes around it', async () => {
+  await addNote('a.ts', 2, 'on two');
+  const editor = byId('editor-diff');
+  // The added line starts like the noted one, as neighbouring lines of code do.
+  disk['a.ts'] = 'a one\na tree\na two\na three!';
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(editor).toHaveTextContent('a three!'));
+  await openLine('a.ts', 3);
+  expect(byId('editor-diff')).toBe(editor);
+  expect(byId('editor-comment-widget-input')).toHaveValue('on two');
 });
 
 it('lets a note be edited or removed when its line, or its file, is gone', async () => {

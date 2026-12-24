@@ -23,6 +23,7 @@ import { runAfterFirstPaint } from '@/lib/after-first-paint';
 import type { AcpClientHandle } from './acp-chat-controller';
 import { ReplayCancelledError } from '@qlan-ro/mainframe-client-core/controller/acp-replay-window';
 import type { ChatStateEvent } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import type { WorkflowRunsSlice } from '@qlan-ro/mainframe-client-core/controller/chat-workflow-runs';
 
 export interface ChatLoaderHost {
   getPort(): number;
@@ -32,8 +33,10 @@ export interface ChatLoaderHost {
   isDisposed(): boolean;
   /** loadState already 'ready' — a non-forced load resolves immediately. */
   isReady(): boolean;
+  hasFailed(): boolean;
   /** Whether this chat is the active thread right now (D2) — gates the attach half of load. */
   isActive(): boolean;
+  workflowRuns(): WorkflowRunsSlice;
   dispatch(event: ChatStateEvent): void;
   /** Test seam — production resolves the shared per-profile client. */
   resolveClient(profile: string): AcpClientHandle;
@@ -53,6 +56,7 @@ export class ChatPlaneLoader {
   private wanted: string | null = null;
   private moving: Promise<void> | null = null;
   private relocating: Promise<void> | null = null;
+  private runsReads = 0;
 
   constructor(private readonly host: ChatLoaderHost) {}
 
@@ -95,16 +99,7 @@ export class ChatPlaneLoader {
       host.dispatch({ type: 'chat.config.updated', chat });
       host.dispatch({ type: 'background.snapshot', tasks: chat.backgroundActivity?.tasks ?? [] });
     }
-    // Workflow runs have no facade frame family; their disk backfill is a
-    // dedicated REST read, deferred past the first paint so it does not compete with startup.
-    runAfterFirstPaint(() => {
-      if (host.isDisposed()) return;
-      void getChatWorkflowRuns(host.getPort(), host.getDaemonId())
-        .then((runs) => {
-          if (!host.isDisposed()) host.dispatch({ type: 'workflow.runs.seeded', runs });
-        })
-        .catch((err: unknown) => console.warn('[acp-chat] workflow-runs seed failed', err));
-    });
+    this.seedWorkflowRuns();
 
     const profile = chat?.adapterId ?? 'claude';
     const client = host.resolveClient(profile);
@@ -112,6 +107,37 @@ export class ChatPlaneLoader {
     if (host.isDisposed()) return;
     this.bind(client, profile);
     if (host.isActive()) await this.subscribeWhileActive(client, retryHistory);
+  }
+
+  /**
+   * The side-band started over. A workflow run that ended meanwhile is not announced again, so a loaded chat
+   * re-reads the runs. A load that failed, or fails yet, runs again: the daemon can be reached now.
+   */
+  async catchUp(): Promise<void> {
+    if (this.host.isReady()) return this.seedWorkflowRuns();
+    await this.loadPromise;
+    if (this.host.hasFailed() && !this.host.isDisposed()) await this.load();
+  }
+
+  /**
+   * Workflow runs have no facade frame family; their disk backfill is a
+   * dedicated REST read, deferred past the first paint so it does not compete with startup.
+   * Only the latest read counts, and a run whose event came during it stays.
+   */
+  private seedWorkflowRuns(): void {
+    const host = this.host;
+    runAfterFirstPaint(() => {
+      if (host.isDisposed()) return;
+      const read = ++this.runsReads;
+      const before = host.workflowRuns();
+      void getChatWorkflowRuns(host.getPort(), host.getDaemonId())
+        .then((runs) => {
+          if (host.isDisposed() || read !== this.runsReads) return;
+          const newer = Object.values(host.workflowRuns()).filter((run) => run !== before[run.taskId]);
+          host.dispatch({ type: 'workflow.runs.seeded', runs: [...runs, ...newer] });
+        })
+        .catch((err: unknown) => console.warn('[acp-chat] workflow-runs seed failed', err));
+    });
   }
 
   /**

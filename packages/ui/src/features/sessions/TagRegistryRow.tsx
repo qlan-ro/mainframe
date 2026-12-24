@@ -15,10 +15,9 @@ import { TagRegistryItemMenu } from './TagRegistryItemMenu';
 interface RenameInputProps {
   initial: string;
   onCommit: (to: string) => void;
-  onCancel: () => void;
 }
 
-function RenameInput({ initial, onCommit, onCancel }: RenameInputProps) {
+function RenameInput({ initial, onCommit }: RenameInputProps) {
   const [value, setValue] = useState(initial);
 
   return (
@@ -34,9 +33,6 @@ function RenameInput({ initial, onCommit, onCancel }: RenameInputProps) {
         if (e.key === 'Enter') {
           e.preventDefault();
           onCommit(value.trim().toLowerCase());
-        } else if (e.key === 'Escape') {
-          e.preventDefault();
-          onCancel();
         }
       }}
     />
@@ -53,7 +49,6 @@ interface TagRegistryRowProps {
   onRecolor: () => void;
   onDelete: () => void;
   onCommitRename: (to: string) => void;
-  onCancelRename: () => void;
 }
 
 export function TagRegistryRow({
@@ -65,10 +60,9 @@ export function TagRegistryRow({
   onRecolor,
   onDelete,
   onCommitRename,
-  onCancelRename,
 }: TagRegistryRowProps) {
   if (renaming) {
-    return <RenameInput initial={tag.name} onCommit={onCommitRename} onCancel={onCancelRename} />;
+    return <RenameInput initial={tag.name} onCommit={onCommitRename} />;
   }
 
   return (

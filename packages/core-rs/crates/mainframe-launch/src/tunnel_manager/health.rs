@@ -12,6 +12,15 @@ impl TunnelManager {
         self.tunnels.get(label).map(|t| t.url.clone())
     }
 
+    /// Returns once `label`'s established tunnel was stopped or died; at once
+    /// without one.
+    pub(crate) async fn closed(&self, label: &str) {
+        let process = self.tunnels.get(label).map(|t| t.process.clone());
+        if let Some(process) = process {
+            process.exited().await;
+        }
+    }
+
     /// The last DNS check's outcome for an established tunnel: `None` without
     /// a tunnel or while its first check runs.
     pub fn dns_verified(&self, label: &str) -> Option<bool> {

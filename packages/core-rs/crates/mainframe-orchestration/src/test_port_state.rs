@@ -163,7 +163,11 @@ pub(crate) fn check_workspace(
     project_id: &str,
     workspace: &LaunchWorkspace,
 ) -> Result<(), PortError> {
-    if project_id == NO_PROJECT_ID && !matches!(workspace, LaunchWorkspace::ProjectRoot) {
+    let loose = matches!(
+        workspace,
+        LaunchWorkspace::ProjectRoot | LaunchWorkspace::SharedScratch { .. }
+    );
+    if project_id == NO_PROJECT_ID && !loose {
         return Err(ToolError::new(
             ErrorCode::WorkspaceInvalid,
             "A non-project chat has no worktree to use",

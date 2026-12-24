@@ -24,6 +24,26 @@ import { UnlinkRepoConfirm } from './UnlinkRepoConfirm';
 import { useGitHubSyncStore } from './use-github-sync-store';
 
 const ITEM_ICON = 'size-3.5 shrink-0 text-muted-foreground';
+const RUN_CHECK_MS = 3000;
+
+function useRunCheck(running: boolean, checkRun: () => Promise<void>): void {
+  React.useEffect(() => {
+    if (!running) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      timer = setTimeout(async () => {
+        await checkRun();
+        if (active) schedule();
+      }, RUN_CHECK_MS);
+    };
+    schedule();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [running, checkRun]);
+}
 
 function LinkButton({ onClick }: { onClick: () => void }): React.ReactElement {
   return (
@@ -35,9 +55,10 @@ function LinkButton({ onClick }: { onClick: () => void }): React.ReactElement {
 }
 
 export function GitHubSyncControl(): React.ReactElement {
-  const { link, running, lastRun, openDialog, sync } = useGitHubSyncStore();
+  const { link, running, lastRun, openDialog, sync, checkRun } = useGitHubSyncStore();
   const [confirmUnlink, setConfirmUnlink] = React.useState(false);
   const now = useNow();
+  useRunCheck(running, checkRun);
 
   if (link === null) return <LinkButton onClick={() => openDialog({ kind: 'link' })} />;
 

@@ -251,7 +251,14 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedFindState>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
+  | {
+      type: 'result';
+      requestId: string;
+      ok: boolean;
+      code?: EmbedResultCode;
+      /** With `send_failed`: the message the transcript now shows as failed, as `pendingSends` lists it. */
+      failedId?: string;
+    }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
@@ -264,6 +271,8 @@ export type EmbedEvent = { version: typeof EMBED_VERSION } & (
       contextPercent?: number;
       queueRows?: z.output<typeof embedQueueRows>;
       heldRows?: z.output<typeof embedHeldRows>;
+      /** The sends only the page has: on their way, or failed with a Retry. */
+      pendingSends?: string[];
       gatePending: boolean;
       canSend: boolean;
     }

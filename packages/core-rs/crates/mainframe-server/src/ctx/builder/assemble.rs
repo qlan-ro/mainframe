@@ -57,12 +57,14 @@ impl AppCtxBuilder {
             core,
             infra: InfraCtx {
                 tunnel_boot: Default::default(),
+                tunnel_decided: Default::default(),
                 tunnel_manager: required!(self, tunnel_manager),
                 port_tunnels: required!(self, port_tunnels),
                 launch_registry: required!(self, launch_registry),
                 plugin_manager: required!(self, plugin_manager),
                 lsp_manager: required!(self, lsp_manager),
                 ws_clients: required!(self, ws_clients),
+                removed_devices: broadcast::channel(16).0,
                 tunnel_url: required!(self, tunnel_url),
             },
             chat: ChatCtx::new(

@@ -443,8 +443,8 @@ export interface ExternalSession {
   projectPath: string; // Project root the session was attributed to (Mainframe-side)
   cwd?: string; // Working directory the session actually ran in (worktree, subdir, or root)
   firstPrompt?: string; // First user message (truncated)
-  title?: string; // Resolved display title (customTitle > aiTitle > summary > firstPrompt > synthetic)
-  summary?: string; // AI-generated summary if available
+  title?: string; // Resolved display title (name > firstPrompt > synthetic)
+  name?: string; // Name the session has in its CLI (customTitle > aiTitle > summary); an import keeps it
   messageCount?: number;
   createdAt: string; // ISO-8601
   modifiedAt: string;

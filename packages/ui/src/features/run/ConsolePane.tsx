@@ -2,7 +2,7 @@
  * ConsolePane — scrollable log output for a single launch process.
  *
  * Reads `logsOutput` from the sandbox store, filters to the active scope +
- * process name via `selectLogs`, and renders each line with stream-aware color
+ * process name via `selectLogs`, and renders each chunk with stream-aware color
  * coding (stdout = default, stderr = text-destructive). Auto-scrolls on new
  * output.
  *
@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { useSandboxStore, type LogEntry } from '@/store/sandbox';
 import { setConsoleDrawerOpen, useConsoleDrawerOpen } from './console-drawer';
-import { selectLogs } from './select-logs';
+import { lastLine, selectLogs } from './select-logs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 
@@ -98,19 +98,19 @@ function LogLines({ entries, scrollRef }: { entries: LogEntry[]; scrollRef: Reac
     <div
       ref={scrollRef}
       data-testid="run-console-log-lines"
-      className="mf-editor-selectable min-h-0 flex-1 overflow-y-auto px-3 pt-0 pb-2.5 font-mono text-sm leading-relaxed"
+      className="mf-editor-selectable min-h-0 flex-1 overflow-y-auto px-3 pt-0 pb-2.5 font-mono text-sm leading-relaxed whitespace-pre-wrap"
     >
       {entries.length === 0 ? (
         <span className="text-muted-foreground">No output yet.</span>
       ) : (
         entries.map((entry) => (
-          <div
+          <span
             key={entry.seq}
             data-stream={entry.stream}
             className={entry.stream === 'stderr' ? 'text-destructive' : 'text-foreground'}
           >
             {entry.data}
-          </div>
+          </span>
         ))
       )}
     </div>
@@ -154,7 +154,7 @@ export function ConsolePane({ scopeKey, processName, variant = 'full' }: Console
   const onClear = () => clearLogsForProcess(scopeKey, processName);
 
   if (variant === 'drawer') {
-    const tail = entries.length > 0 ? entries[entries.length - 1]!.data : 'No output yet.';
+    const tail = lastLine(entries) ?? 'No output yet.';
     return (
       <div data-testid="run-console-drawer" className="flex shrink-0 flex-col bg-card">
         {expanded && (

@@ -4,8 +4,8 @@
  * The review modal, the session panel's Changes row and the change-scope
  * switcher all want the same thing at different fidelities, and used to fetch it
  * three ways with three staleness stories. This owns the fetches, the merge, and
- * a single invalidation policy (`context.updated` for the active chat, plus
- * window focus), gated by `enabled` so a closed modal still fetches nothing.
+ * a single invalidation policy (use-tree-signals), gated by `enabled` so a closed
+ * modal still fetches nothing.
  *
  * Scopes report different fidelities and the shape says so: where the daemon has
  * no counts or no per-file status, the field is `undefined`. A fabricated `0`
@@ -16,12 +16,12 @@
  * `getSessionDiff`) rather than reading git.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getBranchDiffs, getGitBranch, getGitStatus, getWorkingStat } from '@/lib/api/git';
+import { getBranchDiffs, getGitBranch, getGitStatus, getWorkingStat, type GitScope } from '@/lib/api/git';
 import { getSessionFiles } from '@/lib/api/files';
 import { gitStatusKind } from '@/lib/git-status-kind';
-import { daemonWs } from '@/lib/daemon/ws-client';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { gitStatusToFiles, type ReviewFile } from './git-status-to-files';
+import { useTreeSignals } from './use-tree-signals';
 
 export type ChangeScope = 'session' | 'uncommitted' | 'branch';
 
@@ -46,7 +46,6 @@ interface ChangesPayload {
 }
 
 export interface WorkingChanges extends ChangesPayload {
-  loading: boolean;
   /** The files are not known yet: no read of this scope has succeeded, and none has just failed. */
   pending: boolean;
   error: boolean;
@@ -57,6 +56,8 @@ export interface UseWorkingChangesOptions {
   port: number;
   projectId: string | null | undefined;
   chatId?: string;
+  /** Where an unsent session will run: it has no chat to find its checkout by. */
+  draftFolder?: string;
   /** Defaults to `uncommitted` — the scope every existing consumer wanted. */
   scope?: ChangeScope;
   /** Defaults to true; the review modal only fetches while it is open. */
@@ -92,13 +93,13 @@ export function toChangesSummary(
 async function fetchUncommitted(
   port: number,
   projectId: string,
-  chatId: string | undefined,
+  checkout: string | GitScope | undefined,
   withBranch: boolean,
 ): Promise<ChangesPayload> {
   const [statusFiles, stat, branchRes] = await Promise.all([
-    getGitStatus(port, projectId, chatId),
-    getWorkingStat(port, projectId, chatId).catch(() => undefined),
-    withBranch ? getGitBranch(port, projectId, chatId).catch(() => ({ branch: null })) : { branch: null },
+    getGitStatus(port, projectId, checkout),
+    getWorkingStat(port, projectId, checkout).catch(() => undefined),
+    withBranch ? getGitBranch(port, projectId, checkout).catch(() => ({ branch: null })) : { branch: null },
   ]);
   return {
     files: gitStatusToFiles(statusFiles, stat),
@@ -118,8 +119,8 @@ async function fetchSession(port: number, projectId: string, chatId: string): Pr
   return { ...EMPTY, files, branch: branchRes.branch };
 }
 
-async function fetchBranch(port: number, projectId: string, chatId?: string): Promise<ChangesPayload> {
-  const data = await getBranchDiffs(port, projectId, chatId);
+async function fetchBranch(port: number, projectId: string, checkout?: string | GitScope): Promise<ChangesPayload> {
+  const data = await getBranchDiffs(port, projectId, checkout);
   return {
     files: data.files.map((file) => ({
       path: file.path,
@@ -133,7 +134,8 @@ async function fetchBranch(port: number, projectId: string, chatId?: string): Pr
 }
 
 interface Loaded {
-  scope: ChangeScope;
+  /** The session and scope the files are of. */
+  place: string;
   payload: ChangesPayload;
   answered: boolean;
 }
@@ -142,15 +144,16 @@ export function useWorkingChanges({
   port,
   projectId,
   chatId,
+  draftFolder,
   scope = 'uncommitted',
   enabled = true,
   noProject = false,
   withBranch = true,
 }: UseWorkingChangesOptions): WorkingChanges {
-  // Tagged with the scope it was fetched for: right after a scope switch the
-  // previous scope's files must not be read as the new scope's.
-  const [loaded, setLoaded] = useState<Loaded>({ scope, payload: EMPTY, answered: false });
-  const payload = loaded.scope === scope ? loaded.payload : EMPTY;
+  // Right after a switch the previous session's or scope's files must not be read as the new one's.
+  const place = JSON.stringify([port, projectId, chatId, draftFolder, scope]);
+  const [loaded, setLoaded] = useState<Loaded>({ place, payload: EMPTY, answered: false });
+  const payload = loaded.place === place ? loaded.payload : EMPTY;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -162,11 +165,11 @@ export function useWorkingChanges({
   const painted = useAfterFirstPaint();
   const wanted = enabled && !noProject && Boolean(projectId) && (scope !== 'session' || Boolean(chatId));
   const canFetch = painted && wanted;
-  const pending = wanted && !error && !(loaded.answered && loaded.scope === scope);
+  const pending = wanted && !error && !(loaded.answered && loaded.place === place);
 
   useEffect(() => {
     if (!canFetch) {
-      setLoaded({ scope, payload: EMPTY, answered: false });
+      setLoaded({ place, payload: EMPTY, answered: false });
       setLoading(false);
       setError(false);
       return;
@@ -174,55 +177,32 @@ export function useWorkingChanges({
     let cancelled = false;
     setLoading(true);
     setError(false);
+    const checkout = draftFolder ? { folder: draftFolder } : chatId;
     const request =
       scope === 'session'
         ? fetchSession(port, projectId!, chatId!)
         : scope === 'branch'
-          ? fetchBranch(port, projectId!, chatId)
-          : fetchUncommitted(port, projectId!, chatId, withBranch);
+          ? fetchBranch(port, projectId!, checkout)
+          : fetchUncommitted(port, projectId!, checkout, withBranch);
     request
       .then((next) => {
         if (cancelled) return;
-        setLoaded({ scope, payload: next, answered: true });
+        setLoaded({ place, payload: next, answered: true });
         setLoading(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         console.warn('[use-working-changes] failed to load changes', scope, projectId, err);
-        setLoaded({ scope, payload: EMPTY, answered: false });
+        setLoaded({ place, payload: EMPTY, answered: false });
         setError(true);
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [canFetch, port, projectId, chatId, scope, withBranch, refreshKey]);
+  }, [canFetch, place, port, projectId, chatId, draftFolder, scope, withBranch, refreshKey]);
 
-  // One invalidation policy for every consumer: the agent editing the tree, and
-  // the user coming back to the window after editing it themselves. An edit made
-  // while nobody can see the window waits until somebody can.
-  useEffect(() => {
-    if (!canFetch) return;
-    let missed = false;
-    const off = daemonWs.onEvent((event) => {
-      if (event.type !== 'context.updated') return;
-      if (chatId && event.chatId !== chatId) return;
-      if (document.hidden) missed = true;
-      else refetch();
-    });
-    const onVisible = () => {
-      if (document.hidden || !missed) return;
-      missed = false;
-      refetch();
-    };
-    window.addEventListener('focus', refetch);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      off();
-      window.removeEventListener('focus', refetch);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [canFetch, chatId, refetch]);
+  useTreeSignals({ active: canFetch, reading: loading, chatId, refetch });
 
-  return useMemo(() => ({ ...payload, loading, pending, error, refetch }), [payload, loading, pending, error, refetch]);
+  return useMemo(() => ({ ...payload, pending, error, refetch }), [payload, pending, error, refetch]);
 }

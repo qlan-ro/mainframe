@@ -217,6 +217,7 @@ pub(crate) use compaction_progress::CompactionProgress;
 mod controls;
 #[path = "session_interrupt.rs"]
 mod interrupt;
+pub use interrupt::INTERRUPT_FALLBACK;
 #[path = "session_lifecycle.rs"]
 mod lifecycle;
 #[cfg(test)]

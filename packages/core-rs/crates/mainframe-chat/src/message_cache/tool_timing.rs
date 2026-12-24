@@ -19,6 +19,7 @@ impl MessageCache {
             next_generation: 0,
             order: Vec::new(),
             pinned: HashSet::new(),
+            unpinned_bytes: HashMap::new(),
             tool_timings: HashMap::new(),
             projections: HashMap::new(),
             release: Default::default(),
@@ -32,6 +33,7 @@ impl MessageCache {
         let store = self.tool_timings.entry(chat_id.to_owned()).or_default();
         store.observe(session, &message.content, now);
         self.track_key(chat_id);
+        self.weigh_appended(chat_id, &message);
         let messages = Arc::make_mut(self.cache.entry(chat_id.to_owned()).or_default());
         messages.push(message);
         let changed = self.tool_timings[chat_id].apply(messages);
@@ -39,7 +41,7 @@ impl MessageCache {
         for (id, timing) in changed {
             self.record_change(chat_id, mainframe_display::RawChange::Timing(id, timing));
         }
-        self.evict_if_needed();
+        self.evict_if_needed(chat_id);
     }
 
     pub(crate) fn append_nested_live(

@@ -24,37 +24,34 @@ async fn start_session_creates_the_chat_and_returns_its_first_message() {
             (status, &body["chatId"]),
             (StatusCode::OK, &json!("chat-1"))
         );
-        let chat = h.host.created.lock().unwrap().pop().unwrap();
-        assert_eq!(
-            (chat.project_id, chat.adapter_id),
-            (h.project.clone(), "claude".to_string())
-        );
-        (
-            body["initialMessage"].clone(),
-            chat.model,
-            chat.permission_mode,
-        )
+        let (chat, plan_mode) = h.host.created.lock().unwrap().pop().unwrap();
+        assert_eq!(chat.project_id, h.project);
+        let runs_on = json!([chat.adapter_id, chat.model, chat.permission_mode, plan_mode]);
+        (body["initialMessage"].clone(), runs_on)
     };
 
     let todo = json!({ "title": "Ship it", "body": "Do the thing", "labels": ["urgent"] });
     let message = "**#1 Ship it**\nType: Feature | Priority: Medium | Labels: urgent\n\n## Description\nDo the thing";
-    assert_eq!(start(todo).await, (json!(message), None, None));
+    let runs_on = json!(["claude", null, null, false]);
+    assert_eq!(start(todo).await, (json!(message), runs_on));
     let events = h.events.lock().unwrap().clone();
     assert!(
         events.iter().any(|event| event["type"] == "chat.created"),
         "{events:?}"
     );
 
-    for (key, value) in [
-        ("claude.defaultModel", "opus"),
-        ("claude.defaultMode", "plan"),
+    for (category, key, value) in [
+        ("general", "defaultAdapterId", "codex"),
+        ("provider", "codex.defaultModel", "gpt-5"),
+        ("provider", "codex.defaultMode", "yolo"),
+        ("provider", "codex.defaultPlanMode", "true"),
     ] {
-        h.host.settings.set("provider", key, value).await.unwrap();
+        h.host.settings.set(category, key, value).await.unwrap();
     }
     let todo = json!({ "title": "Main", "milestone": "v2", "dependencies": [1, 99] });
     let message = "**#2 Main**\nType: Feature | Priority: Medium | Labels: none\nMilestone: v2\nDependencies: #1 Ship it (open)";
-    let defaults = (Some("opus".to_string()), Some("plan".to_string()));
-    assert_eq!(start(todo).await, (json!(message), defaults.0, defaults.1));
+    let runs_on = json!(["codex", "gpt-5", "yolo", true]);
+    assert_eq!(start(todo).await, (json!(message), runs_on));
 }
 
 /// A JSON upload must not be mistaken for a metadata record, and its name is
@@ -112,6 +109,18 @@ async fn attachments_are_stored_listed_oldest_first_returned_and_deleted() {
         "the stored size, not the claimed one"
     );
     assert_eq!(stored["attachment"]["mimeType"], "application/octet-stream");
+
+    let kept = h.create_todo(json!({ "title": "Kept" })).await;
+    let kept = kept["id"].as_str().unwrap();
+    let upload = json!({ "filename": "kept.txt", "data": "" });
+    h.call(&format!("POST /todos/{kept}/attachments"), upload)
+        .await;
+    for _ in 0..2 {
+        let deleted = h.call(&format!("DELETE /todos/{id}"), Value::Null).await;
+        assert_eq!(deleted.0, StatusCode::NO_CONTENT);
+    }
+    assert!(!dir.exists(), "a deleted todo leaves no files");
+    assert!(h.dir.path().join("attachments").join(kept).exists());
 }
 
 #[tokio::test]

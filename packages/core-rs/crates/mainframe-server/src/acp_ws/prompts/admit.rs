@@ -60,7 +60,15 @@ impl PromptDesk {
         let admission = {
             let _turn = turn.guard().await;
             let _entered = entry.guard().await;
-            // Past the gate, so a withdrawal made while it waited still counts.
+            let invocation = match &prompt.slash {
+                // A withdrawn prompt frees the gate instead of holding the Stop behind it.
+                Some(slash) => tokio::select! {
+                    found = resolver.invocation(session, slash) => found,
+                    () = self.until_withdrawn(session, id) => None,
+                },
+                None => None,
+            };
+            // Past the gate and the lookup, so a withdrawal made while it waited still counts.
             let withdrawn = self.ledger.lock_recover().withdrawal(session, id);
             if let Some(reason) = withdrawn {
                 return self.finish(session, id, Outcome::Withdrawn(reason, None));
@@ -69,10 +77,6 @@ impl PromptDesk {
                 let missing = rpc::session_not_found(session);
                 return self.finish(session, id, Outcome::Failed(missing));
             }
-            let invocation = match &prompt.slash {
-                Some(slash) => resolver.invocation(session, slash).await,
-                None => None,
-            };
             let entered = self.enter(&prompt, invocation).await;
             if let Ok((PromptAdmission::Held(message_id, _), found)) = &entered {
                 self.held(session, id, message_id, *found).await;
@@ -85,6 +89,16 @@ impl PromptDesk {
             Err(error) => Outcome::Failed(super::port::refusal(&error)),
         };
         self.finish(session, id, outcome);
+    }
+
+    async fn until_withdrawn(&self, session: &str, id: SubmissionId) {
+        loop {
+            let recorded = self.withdrawn.notified();
+            if self.ledger.lock_recover().withdrawal(session, id).is_some() {
+                return;
+            }
+            recorded.await;
+        }
     }
 
     /// The prompt's admission, and whether it is a message its key found.

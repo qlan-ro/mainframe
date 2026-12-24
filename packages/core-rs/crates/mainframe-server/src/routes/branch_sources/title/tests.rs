@@ -10,7 +10,20 @@ fn only_a_title_of_its_own_is_listed_never_words_from_the_conversation() {
         "content":[{"type":"text","text":ASKED}]});
     let short = json!({"id":"r","chatId":"c","type":"user","timestamp":"now",
         "content":[{"type":"text","text":"Try again"}]});
-    let messages = [asked, short].map(|message| serde_json::from_value(message).unwrap());
+    let marked = [
+        "Referenced session @session[A]: /tmp/a.jsonl\n\nFix @session[A] bug",
+        "\0__MF_SANDBOX_CAPTURE__\n> **Preview captures**\n> - `element1` — selector `nav`\n\nFix the spacing",
+        "<mainframe-agent-message from=\"a\" kind=\"launch\">\nReview the diff\n</mainframe-agent-message>",
+    ]
+    .map(|text| {
+        json!({"id":"m","chatId":"c","type":"user","timestamp":"now",
+            "content":[{"type":"text","text":text}]})
+    });
+    let messages = [asked, short]
+        .into_iter()
+        .chain(marked)
+        .map(|message| serde_json::from_value(message).unwrap())
+        .collect::<Vec<_>>();
     let rows = project_rows(&messages, false).rows;
     let long = "x".repeat(300);
     for (title, listed) in [
@@ -26,6 +39,10 @@ fn only_a_title_of_its_own_is_listed_never_words_from_the_conversation() {
             None,
         ),
         (Some("Try again"), None),
+        (Some("Fix @session[A] bug"), None),
+        (Some("Fix the spacing"), None),
+        (Some("Fix the spacing (fork)"), None),
+        (Some("Review the diff"), None),
         (Some("Sign-in refactor"), Some("Sign-in refactor")),
         (
             Some("Sign-in refactor (fork)"),

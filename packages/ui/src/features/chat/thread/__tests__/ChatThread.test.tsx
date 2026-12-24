@@ -54,11 +54,17 @@ vi.mock('@assistant-ui/react', () => {
     },
   };
 });
-vi.mock('../../runtime/chat-extras', () => ({
+vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../runtime/chat-extras')>()),
   useChatExtras: () => {
     app.use();
     return {
-      state: { chatId: 'chat-42', chatConfig: app.now.chat, loadState: app.now.loadState },
+      state: {
+        chatId: 'chat-42',
+        chatConfig: app.now.chat,
+        loadState: app.now.loadState,
+        runState: { type: 'idle' },
+      },
       retry: app.now.retry,
     };
   },

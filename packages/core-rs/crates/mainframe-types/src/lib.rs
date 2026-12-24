@@ -33,6 +33,7 @@ pub mod context;
 pub mod credential;
 pub mod device;
 pub mod display;
+pub mod encoded_size;
 pub mod events;
 pub mod external_mcp;
 pub mod file_reference;

@@ -1,7 +1,8 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { getActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
 import type { FileHrefTarget } from '@/lib/files/file-href';
 import { useHost, type HostBridge } from '@/lib/host';
+import { FromAnotherWorker } from '../links/another-worker';
 import { FileRefLink } from './FileRefLink';
 import { replyPaths } from './reply-paths';
 
@@ -41,6 +42,9 @@ interface ReplyPathsProps {
 }
 
 export function ReplyPaths({ text, inlineCode }: ReplyPathsProps) {
+  const elsewhere = useContext(FromAnotherWorker);
+  const plain = inlineCode ? inlineCode(text) : text;
+  if (elsewhere) return plain;
   const result: ReactNode[] = [];
   let end = 0;
   for (const { start, label, target } of replyPaths(text, inlineCode !== undefined)) {
@@ -61,7 +65,7 @@ export function ReplyPaths({ text, inlineCode }: ReplyPathsProps) {
     );
     end = start + label.length;
   }
-  if (!end) return inlineCode ? inlineCode(text) : text;
+  if (!end) return plain;
   if (end < text.length) result.push(text.slice(end));
   return inlineCode && result.length > 1 ? inlineCode(result) : result;
 }

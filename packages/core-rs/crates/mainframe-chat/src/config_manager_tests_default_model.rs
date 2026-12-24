@@ -157,3 +157,57 @@ async fn default_aliases_against_a_stored_choice() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_model_chosen_while_no_agent_runs_measures_the_context_against_its_window() {
+    for (model, window) in [("haiku", 200_000), ("unlisted", 1_000_000)] {
+        let mut chat = test_chat("c1");
+        chat.last_context_total_tokens = Some(170_000);
+        chat.last_context_max_tokens = Some(1_000_000);
+        let cell = Arc::new(Mutex::new(ActiveChat::new(chat, None)));
+        let manager = Harness::new(Setup::new(cell));
+        let claude = serde_json::json!({
+            "id": "claude", "name": "claude", "description": "", "installed": true,
+            "models": [{"id": "haiku", "label": "Haiku", "contextWindow": 200_000}],
+            "capabilities": {"planMode": true, "autoMode": true}
+        });
+        manager
+            .deps
+            .set_adapter_info(serde_json::from_value(claude).unwrap());
+
+        manager
+            .update_chat_config("c1", None, Some(model.into()), None, None)
+            .await
+            .unwrap();
+
+        let events = manager.deps.events();
+        let [mainframe_types::events::DaemonEvent::ChatUpdated { chat, .. }] = events.as_slice()
+        else {
+            panic!("{model}: expected one chat update, got {events:?}");
+        };
+        assert_eq!(chat.last_context_total_tokens, Some(170_000), "{model}");
+        assert_eq!(chat.last_context_max_tokens, Some(window), "{model}");
+        let stored = manager.updates()[0].last_context_max_tokens;
+        assert_eq!(stored.unwrap_or(1_000_000), window, "{model}");
+    }
+}
+
+#[tokio::test]
+async fn a_live_model_switch_measures_the_context_again_after_its_tuning() {
+    let session = Arc::new(FakeSession::spawned());
+    let manager = Harness::new(Setup::new(cell_with(session.clone())));
+    let tuning = mainframe_types::chat::ResolvedTuning {
+        effort: None,
+        fast: false,
+        ultracode: false,
+        adaptive_thinking: false,
+    };
+    *manager.deps.adapters.resolved_tuning.lock().unwrap() = Some(tuning);
+
+    manager
+        .update_chat_config("c1", None, Some("haiku".into()), None, None)
+        .await
+        .unwrap();
+
+    assert_eq!(*session.context_usage_refreshes.lock().unwrap(), [1]);
+}

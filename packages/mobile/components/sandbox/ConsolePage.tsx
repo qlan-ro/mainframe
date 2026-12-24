@@ -16,7 +16,7 @@ interface LogEntry {
 const EMPTY_LOGS: LogEntry[] = [];
 
 interface ConsolePageProps {
-  projectId: string;
+  scope: string;
   configName: string;
 }
 
@@ -46,14 +46,14 @@ function LogLine({ entry }: { entry: LogEntry }) {
 
 export const renderLogLine = ({ item }: { item: LogEntry }) => <LogLine entry={item} />;
 
-export function ConsolePage({ projectId, configName }: ConsolePageProps) {
+export function ConsolePage({ scope, configName }: ConsolePageProps) {
   const listRef = useRef<FlatList>(null);
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
 
-  const processStatus = useSandboxStore((s) => s.processStatuses.get(`${projectId}:${configName}`) ?? 'stopped');
+  const processStatus = useSandboxStore((s) => s.processStatuses.get(`${scope}:${configName}`) ?? 'stopped');
 
-  const logs = useSandboxStore((s) => s.logs.get(`${projectId}:${configName}`) ?? EMPTY_LOGS);
+  const logs = useSandboxStore((s) => s.logs.get(`${scope}:${configName}`) ?? EMPTY_LOGS);
 
   const isRunning = processStatus === 'running' || processStatus === 'starting';
 

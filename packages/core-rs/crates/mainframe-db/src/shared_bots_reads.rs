@@ -97,6 +97,7 @@ pub fn turn_instructions(
                     shared: true,
                     skills: serde_json::from_str(&skills).unwrap_or_default(),
                     memory: String::new(),
+                    linked: false,
                 })
             },
         )

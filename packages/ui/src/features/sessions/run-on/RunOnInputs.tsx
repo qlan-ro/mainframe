@@ -18,10 +18,21 @@ export function RunOnInputs({ view, threadId }: { view: RunOnArrivalView; thread
   const draft = useDraftConfig(threadId);
   const origins = view.handoff.origin.setup?.inputFolders ?? [];
   const projectId = draft?.projectId ?? '';
-  const folders = useNamedProjectFolders(port, projectId, projectId !== '' && origins.length > 0, projectId);
+  const { folders, failed } = useNamedProjectFolders(
+    port,
+    projectId,
+    projectId !== '' && origins.length > 0,
+    projectId,
+  );
   if (origins.length === 0 || projectId === '') return null;
-  if (folders == null)
-    return <p className="text-muted-foreground">Loading folders on {workerInSentence(view.workerLabel)}…</p>;
+  if (folders == null) {
+    const worker = workerInSentence(view.workerLabel);
+    return (
+      <p role="status" className="text-muted-foreground">
+        {failed ? `Couldn’t read the folders on ${worker}. Trying again…` : `Loading folders on ${worker}…`}
+      </p>
+    );
+  }
 
   const primary = draft?.boundProjectPath ?? folders[0];
   const candidates = folders.filter((folder) => folder !== primary);

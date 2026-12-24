@@ -10,6 +10,12 @@ use tracing::{info, warn};
 
 use super::{ChatPermissionHandler, PermissionError, is_exit_plan_mode};
 
+fn clears_context(response: &ControlResponse) -> bool {
+    response.clear_context == Some(true)
+        && response.behavior == ControlBehavior::Allow
+        && is_exit_plan_mode(response)
+}
+
 impl ChatPermissionHandler {
     pub async fn respond_to_permission(
         &self,
@@ -50,7 +56,9 @@ impl ChatPermissionHandler {
         active: Option<std::sync::Arc<std::sync::Mutex<crate::types::ActiveChat>>>,
     ) -> Result<(), PermissionError> {
         let spawned = active.as_ref().is_some_and(Self::session_spawned);
-        if !spawned {
+        // A plan restored after a restart has no session, and clearing starts a new one.
+        let clears_context = active.is_some() && clears_context(&response);
+        if !spawned && !clears_context {
             warn!(
                 chat_id,
                 request_id = response.request_id,
@@ -63,7 +71,7 @@ impl ChatPermissionHandler {
                 .await;
         }
         let Some(active) = active else {
-            return Ok(()); // `spawned` implies `Some`; defensive early-out
+            return Ok(()); // both conditions imply `Some`; defensive early-out
         };
 
         info!(
@@ -74,16 +82,15 @@ impl ChatPermissionHandler {
             "forwarding to session"
         );
 
-        if let Some(text) = &response.message {
-            let message = self.transient_text(chat_id, ChatMessageType::User, text);
-            self.shared.messages.lock_recover().append(chat_id, message);
-            self.event_handler.emit_display(chat_id);
+        if clears_context {
+            self.refuse_to_end_background_work(chat_id, &active)?;
         }
 
-        if response.clear_context == Some(true)
-            && response.behavior == ControlBehavior::Allow
-            && is_exit_plan_mode(&response)
-        {
+        if let Some(text) = &response.message {
+            self.show_text(chat_id, ChatMessageType::User, text);
+        }
+
+        if clears_context {
             return self
                 .handle_clear_context_permission(chat_id, active, response)
                 .await;
@@ -93,20 +100,40 @@ impl ChatPermissionHandler {
             .await
     }
 
+    fn refuse_to_end_background_work(
+        &self,
+        chat_id: &str,
+        active: &std::sync::Mutex<crate::types::ActiveChat>,
+    ) -> Result<(), PermissionError> {
+        let deps = &self.shared.deps;
+        let live = deps.tracker_list_live(chat_id);
+        if live.iter().all(|task| task.recovered == Some(true)) {
+            return Ok(());
+        }
+        let adapter_id = active.lock_recover().chat.adapter_id.clone();
+        let refusal = PermissionError::BackgroundWork(deps.adapter_fork_info(&adapter_id).name);
+        self.show_text(chat_id, ChatMessageType::System, &refusal.to_string());
+        Err(refusal)
+    }
+
+    fn show_text(&self, chat_id: &str, kind: ChatMessageType, text: &str) {
+        let message = self.transient_text(chat_id, kind, text);
+        self.shared.messages.lock_recover().append(chat_id, message);
+        self.event_handler.emit_display(chat_id);
+    }
+
     /// A line in the session for what the answer asked to save and did not.
     fn report_withheld(&self, chat_id: &str, withheld: &[ControlUpdate]) {
         let what: Vec<String> = withheld.iter().map(ControlUpdate::withheld_label).collect();
         let what = what.join("; ");
         warn!(chat_id, withheld = what, "permission answer narrowed");
         let text = format!("Not saved with the permission answer: {what}.");
-        self.notice(chat_id, &text);
+        self.show_text(chat_id, ChatMessageType::System, &text);
     }
 
     /// One line of Mainframe's own in the session.
     pub(crate) fn notice(&self, chat_id: &str, text: &str) {
-        let message = self.transient_text(chat_id, ChatMessageType::System, text);
-        self.shared.messages.lock_recover().append(chat_id, message);
-        self.event_handler.emit_display(chat_id);
+        self.show_text(chat_id, ChatMessageType::System, text);
     }
 
     fn response_was_cancelled(&self, chat_id: &str, response: &ControlResponse) -> bool {

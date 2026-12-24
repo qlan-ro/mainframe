@@ -126,12 +126,17 @@ export const useSandboxStore = create<SandboxState>()((set) => ({
     })),
 
   setTunnelError: (scopeKey, name, error) =>
-    set((state) => ({
-      tunnelErrors: {
-        ...state.tunnelErrors,
-        [scopeKey]: { ...(state.tunnelErrors[scopeKey] ?? {}), [name]: error },
-      },
-    })),
+    set((state) => {
+      const nextUrls = { ...(state.tunnelUrls[scopeKey] ?? {}) };
+      delete nextUrls[name];
+      return {
+        tunnelUrls: { ...state.tunnelUrls, [scopeKey]: nextUrls },
+        tunnelErrors: {
+          ...state.tunnelErrors,
+          [scopeKey]: { ...(state.tunnelErrors[scopeKey] ?? {}), [name]: error },
+        },
+      };
+    }),
 
   clearTunnel: (scopeKey, name) =>
     set((state) => {

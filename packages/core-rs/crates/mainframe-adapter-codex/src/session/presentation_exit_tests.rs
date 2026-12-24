@@ -1,4 +1,4 @@
-use super::test_support::{Drawn, connected, handlers, next_line, session};
+use super::test_support::{Drawn, connected, handlers, next_line, open_child_card, session};
 use super::*;
 use mainframe_types::transcript_presentation::{PresentationState, PresentationUpdate};
 

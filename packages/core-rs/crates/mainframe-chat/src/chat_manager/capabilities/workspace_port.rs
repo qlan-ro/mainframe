@@ -67,6 +67,10 @@ pub trait WorkspacePort: Send + Sync {
         effective_path: &'a str,
     ) -> Option<BoxFuture<'a, ()>>;
 
+    /// Whether a launch process still runs that a session with no saved chat
+    /// started at or after `since`, a chat's `created_at`.
+    fn unsent_session_launched(&self, project_id: &str, effective_path: &str, since: &str) -> bool;
+
     fn stop_scope_tunnels<'a>(
         &'a self,
         project_id: &'a str,

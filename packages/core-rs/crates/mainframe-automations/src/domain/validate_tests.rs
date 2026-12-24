@@ -78,6 +78,10 @@ fn repeat(id: &str, steps: Value) -> Value {
     json!({"id": id, "kind": "repeat", "items": {"stepId": "prs", "output": "prs"}, "steps": steps})
 }
 
+fn repeat_over(step: &str, output: &str) -> Value {
+    json!({"id": "rep", "kind": "repeat", "items": {"stepId": step, "output": output}, "steps": []})
+}
+
 fn concurrent(id: &str, workers: u32, steps: Value) -> Value {
     let mut block = repeat(id, steps);
     block["concurrency"] = json!(workers);
@@ -201,9 +205,8 @@ fn a_token_resolves_only_where_its_step_is_in_scope() {
     nested["id"] = json!("gate-2");
     let otherwise = json!([nested, agent("a2")]);
     let branched = if_step(when("form", "mood", "is"), json!([agent("a1")]), otherwise);
-    let over_text = json!({
-        "id": "rep", "kind": "repeat", "items": {"stepId": "agent", "output": "result"}, "steps": []
-    });
+    let lines = json!({"id": "cmd", "kind": "run_action", "actionId": "run_command", "params": {},
+        "outputAs": "lines"});
     check(json!({
         "a later step": [
             [reader("form", "mood"), form],
@@ -217,6 +220,8 @@ fn a_token_resolves_only_where_its_step_is_in_scope() {
             [reader("current", "item")],
             "n: The \"Current item\" value only exists inside a Repeat block."
         ],
+        "the outer item in a nested repeat":
+            [[list_prs(), repeat("out", json!([repeat("in", json!([reader("current", "outer_item")]))]))]],
         "a repeat body's output after the block": [
             [
                 list_prs(),
@@ -229,9 +234,10 @@ fn a_token_resolves_only_where_its_step_is_in_scope() {
             [form, branched, reader("a1", "result")]
         ],
         "a repeat over text": [
-            [agent("agent"), over_text],
+            [agent("agent"), repeat_over("agent", "result")],
             "rep: \"Result\" isn't a list — pick a value that produces a list to repeat over."
         ],
+        "a repeat over a command's lines": [[lines, repeat_over("cmd", "output")]],
         "a text comparator on a list": [
             [list_prs(), gate("starts_with")],
             "gate: \"starts_with\" doesn't work on a list value — pick a different comparator."

@@ -7,7 +7,8 @@ import {
   reduceChatThreadState,
 } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
-import { publishCommands } from '../../../commands/command-registry';
+import { SkillsProvider } from '@/features/skills/use-chat-skills';
+import { getAcpFacadeClient, resetAcpFacadeClients } from '@/lib/daemon/acp-clients';
 // What the daemon serves for a `get_context_usage` response recorded from
 // Claude Code 2.1.318 after one turn (the adapter test pins the two together).
 import recorded from '../__fixtures__/context-breakdown-claude.json';
@@ -31,14 +32,16 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ thread: { append } }),
   useAuiState: () => scene.empty,
 }));
+function mockExtras() {
+  const { id, saved, usage } = scene;
+  let state = createChatThreadState(id);
+  if (saved) state = reduceChatThreadState(state, { type: 'chat.config.updated', chat: { id, ...saved } as Chat });
+  if (usage) state = reduceChatThreadState(state, { type: 'context.usage', ...usage });
+  return { state };
+}
 vi.mock('../../../runtime/chat-extras', () => ({
-  useChatExtras: () => {
-    const { id, saved, usage } = scene;
-    let state = createChatThreadState(id);
-    if (saved) state = reduceChatThreadState(state, { type: 'chat.config.updated', chat: { id, ...saved } as Chat });
-    if (usage) state = reduceChatThreadState(state, { type: 'context.usage', ...usage });
-    return { state };
-  },
+  useChatExtras: () => mockExtras(),
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) => select(mockExtras()),
 }));
 const getContextBreakdown = vi.fn<(port: number, chatId: string) => Promise<ContextBreakdown | null>>();
 vi.mock('@/lib/api/context', () => ({
@@ -50,13 +53,26 @@ import { resetContextBreakdownCache } from '../use-context-breakdown';
 
 const ui = () => (
   <DaemonPortProvider port={31999}>
-    <ComposerContext />
+    <SkillsProvider>
+      <ComposerContext />
+    </SkillsProvider>
   </DaemonPortProvider>
 );
 function show(next: Partial<Scene>) {
-  scene = { id: 'chat-1', saved: {}, usage: null, empty: true, ...next };
+  scene = { id: 'chat-1', saved: { adapterId: 'claude' }, usage: null, empty: true, ...next };
   return render(ui());
 }
+/** What the chat's session lists on this connection: Mainframe's own command, then the running agent's. */
+const listCommands = (adapterId: string, names: string[]) =>
+  getAcpFacadeClient(adapterId).commands.replace(
+    'chat-1',
+    ['launch-config', ...names].map((name, index) => ({
+      type: 'command',
+      name,
+      description: '',
+      _meta: { '_mainframe.dev': index === 0 ? { source: 'mainframe' } : { source: 'provider', adapterId } },
+    })),
+  );
 const at = (percentage: number): Partial<Scene> => ({
   usage: { percentage, totalTokens: percentage * 2000, maxTokens: 200_000 },
 });
@@ -80,7 +96,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetContextBreakdownCache();
   getContextBreakdown.mockResolvedValue(null);
-  publishCommands([{ name: 'compact', description: 'Compact', source: 'claude' }]);
+  resetAcpFacadeClients();
+  listCommands('claude', ['compact', 'review']);
 });
 
 it.each<[string, Partial<Scene>, string | null]>([
@@ -149,13 +166,19 @@ it('⇥ from the gauge reaches Compact, which sends /compact and closes the card
   expect(card()).toBeNull();
 });
 
-it('disables Compact, and says why, for an agent with no compact command', async () => {
-  publishCommands([]);
-  show(at(97));
+it.each<[string, string, string[], boolean]>([
+  ['a session that lists it', 'claude', ['compact'], true],
+  ['a Claude session whose process is not running', 'claude', [], true],
+  ['a Claude session that lists others but not it', 'claude', ['review'], false],
+  ['an agent with no compact command', 'codex', [], false],
+])('offers Compact by what the agent has: %s', async (_case, adapterId, names, enabled) => {
+  listCommands(adapterId, names);
+  show({ ...at(97), saved: { adapterId } });
   await open();
 
-  expect(screen.getByTestId('composer-context-compact')).toBeDisabled();
-  expect(screen.getByText('This agent has no compact command')).toBeVisible();
+  const compact = screen.getByTestId<HTMLButtonElement>('composer-context-compact');
+  expect(compact.disabled).toBe(!enabled);
+  expect(screen.queryAllByText('This agent has no compact command')).toHaveLength(enabled ? 0 : 1);
 });
 
 describe('what fills the window', () => {

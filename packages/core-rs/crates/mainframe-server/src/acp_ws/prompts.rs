@@ -21,6 +21,7 @@ use mainframe_types::acp::extensions::{PromptDraft, PromptWithdrawal};
 use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest, RequestId};
 use mainframe_types::sync::LockExt as _;
 use serde_json::Value;
+use tokio::sync::Notify;
 
 use super::facade_conn::{FacadeConnection, SessionLockWait};
 use super::hub::FacadeHub;
@@ -39,6 +40,8 @@ pub struct PromptDesk {
     ledger: Mutex<PromptLedger<Waiter>>,
     /// Per session: admissions and Stops take it one at a time.
     gates: KeyedMutex,
+    /// Told after the ledger records a withdrawal.
+    withdrawn: Notify,
     port: Arc<dyn PromptPort>,
 }
 
@@ -91,6 +94,7 @@ impl PromptDesk {
         Self {
             ledger: Mutex::default(),
             gates: KeyedMutex::default(),
+            withdrawn: Notify::new(),
             port,
         }
     }
@@ -162,6 +166,7 @@ impl PromptDesk {
             waiter.on(connection) && waiter.request_id.as_ref() == Some(&request_id)
         };
         let found = self.ledger.lock_recover().withdraw_request(named);
+        self.withdrawn.notify_waiters();
         if let Some((session, Some(message_id))) = found {
             let desk = Arc::clone(self);
             tokio::spawn(async move { desk.carry_out(&session, &message_id).await });

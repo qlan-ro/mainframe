@@ -14,10 +14,7 @@ import type {
   AcpSessionClientPort,
 } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 
-export type {
-  AcpSessionAttachmentHost,
-  AcpSessionClientPort,
-} from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
+export type { AcpSessionAttachmentHost, AcpSessionClientPort };
 
 /** How many times `ensureActive` re-checks after a superseded or failed catch-up before giving up. */
 const ACTIVATION_ATTEMPTS = 3;
@@ -46,6 +43,7 @@ export class AcpSessionAttachment {
     applyUpdate: (update) => applyAttachedUpdate(this.host, update),
     applyTurnRow: (info) => this.host.onTurnRow(info),
     isResumePending: () => this.pendingResumes.size > 0,
+    replayMissed: () => this.recoverMissedReplay(true),
   });
   private readonly fullReplay = new FullReplayRetry(
     (opts) => this.reattach(opts),
@@ -153,7 +151,12 @@ export class AcpSessionAttachment {
       await this.resume(cursor);
     } catch {
       console.warn('[acp-session] resume-on-gap failed', this.host.getChatId());
+      if (this.replay.isAbsorbingExpired) this.recoverMissedReplay(false);
     }
+  }
+
+  private recoverMissedReplay(ended: boolean): void {
+    if (this.subscribed && !this.host.isDisposed()) this.fullReplay.recover(ended);
   }
 
   /**

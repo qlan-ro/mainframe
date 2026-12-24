@@ -135,6 +135,36 @@ async fn late_stop_leaves_the_next_turn_running() {
     assert_eq!(state.current_turn_id.as_deref(), Some("next"));
 }
 
+#[tokio::test]
+async fn stop_ends_a_busy_helper_with_or_without_a_running_turn() {
+    for turn_runs in [true, false] {
+        let (session, client, mut lines) = connected();
+        session.state.lock().unwrap().thread_id = Some("parent".into());
+        open_child_card(&session);
+        let handlers = handlers(&session);
+        if turn_runs {
+            start(&handlers, "pending");
+        }
+        let helper = json!({"threadId":"child","turn":{"id":"helper-turn"}});
+        notify(&handlers, "turn/started", helper);
+        let stop = session.interrupt_inner();
+        tokio::pin!(stop);
+        if turn_runs {
+            let (_, rpc) = next_line(stop.as_mut(), &mut lines).await;
+            assert_eq!(rpc["params"]["threadId"], "parent");
+            complete(&handlers, "pending");
+        }
+        let (_, rpc) = next_line(stop.as_mut(), &mut lines).await;
+        assert_eq!(rpc["method"], "turn/interrupt");
+        assert_eq!(rpc["params"], json!({"threadId":"child","turnId":""}));
+        client.test_acknowledge(rpc["id"].as_i64().unwrap());
+        let ended = json!({"id":"helper-turn","status":"interrupted","items":[]});
+        let ended = json!({"threadId":"child","turn":ended});
+        notify(&handlers, "turn/completed", ended);
+        stopped(stop).await;
+    }
+}
+
 #[test]
 fn stall_health_exempts_a_silent_command_until_completion() {
     let (session, _sink, handlers) = setup();

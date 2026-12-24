@@ -7,7 +7,7 @@
 //! must be the reviewed ones, in order, and every finished reply must still
 //! follow its predecessor. A rewind or another branch breaks one of the two.
 
-use super::rows::Row;
+use super::rows::{LOST_ATTACHMENT, Row};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use mainframe_types::private_fork::ForkRole;
 use serde::{Deserialize, Serialize};
@@ -40,6 +40,7 @@ struct Reply {
 /// The characters that carry meaning, so no trimming or joining shows.
 fn essence(text: &str) -> String {
     text.replace(LOST_IMAGE, "")
+        .replace(LOST_ATTACHMENT, "")
         .chars()
         .filter(|c| !c.is_whitespace() && !c.is_control())
         .collect()
@@ -69,6 +70,12 @@ fn prompts(rows: &[Row]) -> impl Iterator<Item = Prompt> {
         })
 }
 
+/// Whether the first prompt is only an attachment, which has no hash.
+fn opens_without_words(rows: &[Row]) -> bool {
+    rows.first()
+        .is_some_and(|row| row.role == ForkRole::User && essence(&row.text).is_empty())
+}
+
 impl Reviewed {
     pub(super) fn of(rows: &[Row]) -> Self {
         let replies = rows
@@ -88,8 +95,9 @@ impl Reviewed {
     }
 
     pub(super) fn holds(&self, rows: &[Row]) -> bool {
+        let wordless = self.prompts.is_empty() && opens_without_words(rows);
         self.prompts_hold(rows)
-            .is_some_and(|matched| matched > 0 || !self.replies.is_empty())
+            .is_some_and(|matched| matched > 0 || !self.replies.is_empty() || wordless)
             && self.replies_hold(rows)
     }
 

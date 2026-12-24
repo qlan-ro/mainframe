@@ -83,11 +83,15 @@ function persistedContextUsage(chat: Chat | null): ChatThreadState['contextUsage
   return { percentage: (total / max) * 100, totalTokens: total, maxTokens: max };
 }
 
-/** True when every composer-toolbar field of two chats, and a delegated task's status, is equal (ignores cost/token/updatedAt churn). */
+/** True when every field of two chats that the chat view reads is equal (ignores cost/token/updatedAt churn). */
 function sameComposerConfig(a: Chat | null, b: Chat): boolean {
   return (
     a !== null &&
     a.adapterId === b.adapterId &&
+    a.claudeSessionId === b.claudeSessionId &&
+    a.displayStatus === b.displayStatus &&
+    a.isRunning === b.isRunning &&
+    a.status === b.status &&
     a.model === b.model &&
     a.permissionMode === b.permissionMode &&
     a.effectivePermissionMode === b.effectivePermissionMode &&
@@ -127,15 +131,18 @@ export function reduceEnvironmentEvent(state: ChatThreadState, event: Environmen
   switch (event.type) {
     case 'chat.config.updated': {
       // chat.updated also fires for cost/token/updatedAt churn during a run.
-      // Only adopt a new identity when a composer-relevant field actually changed,
+      // Only adopt a new identity when a field the chat view reads actually changed,
       // so the toolbar doesn't re-render on every broadcast. The persisted
       // context totals are adopted separately: they keep the meter truthful on
       // controller seed and after turns completed while this chat was dormant
       // (usage_update only reaches attached facade sessions; chat.updated is ungated).
+      // A first snapshot without totals can be older than a live report. A later
+      // one means they were reset: a provider switch or a cleared context.
       const persisted = persistedContextUsage(event.chat);
       const sameUsage =
-        persisted == null ||
-        (state.contextUsage != null &&
+        (persisted == null && (state.contextUsage == null || state.chatConfig == null)) ||
+        (persisted != null &&
+          state.contextUsage != null &&
           state.contextUsage.totalTokens === persisted.totalTokens &&
           state.contextUsage.maxTokens === persisted.maxTokens);
       const sameConfig = sameComposerConfig(state.chatConfig, event.chat);

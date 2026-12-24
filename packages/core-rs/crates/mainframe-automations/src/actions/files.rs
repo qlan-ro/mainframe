@@ -2,6 +2,7 @@
 //! outputs; read exposes `content` only (text, or trimmed non-empty lines with
 //! `outputAs: "lines"`).
 
+use mainframe_runtime::fs::save_file;
 use mainframe_types::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -75,7 +76,7 @@ impl Action for FilesAppendAction {
 /// The manifest, readable without building the action (see
 /// `actions::known_manifest`).
 pub(crate) fn overwrite_manifest() -> ActionManifest {
-    // Truncating write is restart-safe (idempotent: true) — blindly
+    // Overwriting is restart-safe (idempotent: true) — blindly
     // re-running converges on the same file body.
     write_manifest("files.write", "Write file (overwrite)", true)
 }
@@ -95,10 +96,7 @@ impl Action for FilesWriteAction {
             let resolved = file_paths::target(&input.path, &ctx.files)
                 .await
                 .map_err(|err| io_error("files.write", &input.path, &err))?;
-            ensure_parent_dir(&resolved)
-                .await
-                .map_err(|err| io_error("files.write", &input.path, &err))?;
-            tokio::fs::write(&resolved, input.content.as_bytes())
+            save_file(&resolved, input.content.as_bytes())
                 .await
                 .map_err(|err| io_error("files.write", &input.path, &err))?;
             Ok(ActionOutputs::new())

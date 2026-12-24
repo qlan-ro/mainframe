@@ -124,6 +124,34 @@ it('clears a stale selection when that folder is no longer linked', async () => 
   });
 });
 
+it('keeps the picker and the choice when the folders cannot be read again', async () => {
+  const pendingWorktree = { baseBranch: 'main', branchName: 'session-1' };
+  render(picker({ boundProjectPath: '/src/brochures', pendingWorktree }));
+  const trigger = await screen.findByTestId('composer-folder-picker');
+  getProjectFolders.mockClear();
+  getProjectFolders.mockRejectedValue(new Error('HTTP 502'));
+  fireEvent.pointerDown(trigger, { button: 0 });
+  await waitFor(() => expect(getProjectFolders).toHaveBeenCalled());
+  await act(async () => {});
+  expect(patch).not.toHaveBeenCalled();
+  expect(screen.getByTestId('composer-folder-picker')).toHaveTextContent('brochures');
+});
+
+it('reads the folders again after a failed first read, without touching the choice', async () => {
+  vi.useFakeTimers();
+  try {
+    getProjectFolders.mockRejectedValueOnce(new Error('HTTP 502'));
+    render(picker({ boundProjectPath: '/src/brochures' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(screen.getByTestId('composer-folder-picker')).toHaveTextContent('brochures');
+    expect(patch).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('ignores a folder list response from the previous daemon', async () => {
   const original = getActiveDaemon();
   let resolve!: (folders: string[]) => void;

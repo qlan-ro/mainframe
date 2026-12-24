@@ -8,6 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::credential_approval::KnownWorkers;
+use crate::personal_worker::replace_file;
 
 const KEYRING_SERVICE: &str = "ro.qlan.mainframe.daemon";
 
@@ -53,76 +54,69 @@ pub fn resolve_registry_path(data_dir: Option<String>) -> PathBuf {
 
 // ── File I/O ──────────────────────────────────────────────────────────────────
 
-/// Reads the registry file. Returns `vec![]` on any I/O or parse error (the
-/// file simply not existing is the expected initial state, so that is not
-/// logged as a warning — only malformed content is).
-pub fn read_registry(path: &Path) -> Vec<DaemonMeta> {
+/// Reads the registry file. A missing one is empty. An unreadable one is an
+/// error, so a save never replaces entries it could not read.
+pub fn read_registry(path: &Path) -> Result<Vec<DaemonMeta>, String> {
     let content = match std::fs::read_to_string(path) {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return vec![];
+            return Ok(vec![]);
         }
         Err(e) => {
             tracing::warn!(path = %path.display(), err = %e, "remote-daemons.json unreadable");
-            return vec![];
+            return Err(format!("read {}: {e}", path.display()));
         }
     };
-
-    match serde_json::from_str::<Vec<DaemonMeta>>(&content) {
-        Ok(v) => v,
-        Err(e) => {
-            tracing::warn!(path = %path.display(), err = %e, "remote-daemons.json parse failed");
-            vec![]
-        }
+    // Older versions left an empty file when the disk was full.
+    if content.is_empty() {
+        return Ok(vec![]);
     }
+
+    serde_json::from_str(&content).map_err(|e| {
+        tracing::warn!(path = %path.display(), err = %e, "remote-daemons.json parse failed");
+        format!("parse {}: {e}", path.display())
+    })
 }
 
 /// Writes the registry file, creating the parent directory if needed.
 pub fn write_registry(path: &Path, metas: &[DaemonMeta]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("create_dir_all {}: {e}", parent.display()))?;
-    }
-    let json = serde_json::to_string_pretty(metas)
-        .map_err(|e| format!("serialize daemons: {e}"))?;
-    std::fs::write(path, json)
-        .map_err(|e| format!("write {}: {e}", path.display()))?;
-    Ok(())
+    let json = serde_json::to_vec_pretty(metas).map_err(|e| format!("serialize daemons: {e}"))?;
+    replace_file(path, &json).map_err(|e| {
+        tracing::warn!(path = %path.display(), err = %e, "remote-daemons.json write failed");
+        format!("write {}: {e}", path.display())
+    })
 }
 
 // ── Tauri commands ────────────────────────────────────────────────────────────
 
 /// Returns the full list of registered daemons (no tokens).
 #[tauri::command]
-pub fn daemons_list(data_dir: Option<String>) -> Vec<DaemonMeta> {
+pub fn daemons_list(data_dir: Option<String>) -> Result<Vec<DaemonMeta>, String> {
     let path = resolve_registry_path(data_dir);
     read_registry(&path)
 }
 
 /// Inserts or replaces a daemon entry (matched by `meta.id`).
 #[tauri::command]
-pub fn daemons_upsert(data_dir: Option<String>, meta: DaemonMeta) {
+pub fn daemons_upsert(data_dir: Option<String>, meta: DaemonMeta) -> Result<(), String> {
     let path = resolve_registry_path(data_dir);
-    let mut list = read_registry(&path);
+    let mut list = read_registry(&path)?;
     if let Some(existing) = list.iter_mut().find(|d| d.id == meta.id) {
         *existing = meta;
     } else {
         list.push(meta);
     }
-    if let Err(e) = write_registry(&path, &list) {
-        tracing::warn!(err = %e, "daemons_upsert: write failed");
-    }
+    write_registry(&path, &list)
 }
 
-/// Removes a daemon entry and deletes its keyring token.
+/// Removes a daemon entry and deletes its keyring token. An entry that could
+/// not be removed keeps its token.
 #[tauri::command]
-pub fn daemons_remove(data_dir: Option<String>, id: String) {
+pub fn daemons_remove(data_dir: Option<String>, id: String) -> Result<(), String> {
     let path = resolve_registry_path(data_dir);
-    let mut list = read_registry(&path);
+    let mut list = read_registry(&path)?;
     list.retain(|d| d.id != id);
-    if let Err(e) = write_registry(&path, &list) {
-        tracing::warn!(err = %e, "daemons_remove: write failed");
-    }
+    write_registry(&path, &list)?;
     if let Err(e) = KnownWorkers::beside(&path).removed(&id) {
         tracing::warn!(err = %e, "daemons_remove: this address cannot be paired as the same worker");
     }
@@ -137,6 +131,7 @@ pub fn daemons_remove(data_dir: Option<String>, id: String) {
             tracing::warn!(id = %id, err = %e, "daemons_remove: failed to open keyring entry");
         }
     }
+    Ok(())
 }
 
 /// Returns the keyring token for a daemon, or `None` if absent or unavailable.

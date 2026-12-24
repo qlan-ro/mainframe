@@ -1,5 +1,8 @@
-//! Callers must hand these functions [`crate::message_markers::visible_message_text`]
+//! Callers must hand these functions [`mainframe_types::message_markers::visible_message_text`]
 //! output, not a raw wire body — a title has to read like the message did.
+
+use mainframe_services::settings::read_setting;
+use mainframe_types::settings_kv::SettingsKv;
 
 /// Deterministic fallback title: the first user message, cleaned and truncated at
 /// a word boundary.
@@ -18,14 +21,18 @@ pub(crate) fn derive_title_from_message(content: &str) -> String {
     mainframe_types::chat_text::with_ellipsis(&head)
 }
 
-/// Which CLI generates the title for `adapter_id`. The `provider.<adapterId>.titleBinary`
-/// setting wins; otherwise each adapter titles with its own binary. It used to fall back
-/// to `claude` for every adapter, which asked a Codex-only user's machine to shell out to
-/// a CLI it may not have installed (#275).
-pub(crate) fn resolve_title_binary(setting: Option<String>, adapter_id: &str) -> String {
-    setting
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| adapter_id.to_string())
+/// Which CLI generates the title for `adapter_id`: its `titleBinary` setting, else the
+/// `executablePath` its chats run, else its own name on `PATH`. Never another adapter's
+/// CLI, which may not be installed (#275).
+pub(crate) async fn resolve_title_binary(settings: &dyn SettingsKv, adapter_id: &str) -> String {
+    for field in ["titleBinary", "executablePath"] {
+        let key = format!("{adapter_id}.{field}");
+        let saved = read_setting(settings, "provider", &key).await;
+        if let Some(binary) = saved.filter(|binary| !binary.is_empty()) {
+            return binary;
+        }
+    }
+    adapter_id.to_string()
 }
 
 /// `content.replace(/\s+/g, ' ').trim()` — collapse whitespace runs to a single
@@ -50,20 +57,21 @@ fn collapse_whitespace(content: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mainframe_types::settings_kv::MemorySettings;
 
-    #[test]
-    fn title_binary_defaults_to_the_chats_own_adapter() {
-        assert_eq!(resolve_title_binary(None, "codex"), "codex");
-        assert_eq!(resolve_title_binary(None, "claude"), "claude");
-    }
-
-    #[test]
-    fn title_binary_setting_wins_when_non_empty() {
-        assert_eq!(
-            resolve_title_binary(Some("/custom/bin".to_string()), "codex"),
-            "/custom/bin"
-        );
-        assert_eq!(resolve_title_binary(Some(String::new()), "codex"), "codex");
+    #[tokio::test]
+    async fn title_binary_is_the_title_setting_then_the_chats_own_cli() {
+        for (title, executable, expected) in [
+            ("", "", "codex"),
+            ("", "/opt/codex", "/opt/codex"),
+            ("/custom/bin", "/opt/codex", "/custom/bin"),
+        ] {
+            let settings = MemorySettings::default()
+                .with("provider", "codex.titleBinary", title)
+                .with("provider", "codex.executablePath", executable);
+            assert_eq!(resolve_title_binary(&settings, "codex").await, expected);
+            assert_eq!(resolve_title_binary(&settings, "claude").await, "claude");
+        }
     }
 
     #[test]

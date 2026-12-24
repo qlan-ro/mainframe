@@ -170,7 +170,7 @@ export default function SessionsScreen() {
         onArchive={handleArchive}
         onOpenSandbox={(id) => {
           const chat = chats.find((c) => c.id === id);
-          if (chat) openScreen({ pathname: '/sandbox', params: { projectId: chat.projectId } });
+          if (chat) openScreen({ pathname: '/sandbox', params: { projectId: chat.projectId, chatId: chat.id } });
         }}
         onNewSession={handleNewSession}
         onRename={(id) => setRenameSessionId(id)}

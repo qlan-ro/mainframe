@@ -33,6 +33,7 @@ mod registration;
 mod runs;
 mod sign_in;
 mod start;
+mod step_tokens;
 mod summary;
 mod verb_ports;
 
@@ -164,6 +165,7 @@ impl AutomationsEngine {
         })?;
         validated(&input, Some(&saved.definition))?;
         let record = self.automations.update(id, input).await?;
+        self.forget_step_tokens(&saved.definition).await;
         Ok(summary::to_summary(&record))
     }
 
@@ -281,6 +283,8 @@ mod delete_tests;
 mod registration_tests;
 #[cfg(test)]
 mod service_tests;
+#[cfg(test)]
+mod step_tokens_tests;
 
 #[cfg(feature = "testkit")]
 impl AutomationsEngine {

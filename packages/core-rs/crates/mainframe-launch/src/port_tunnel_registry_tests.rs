@@ -133,8 +133,9 @@ async fn a_failed_start_leaves_no_entry_behind() {
     assert_eq!(registry.list(), vec![]);
 }
 
-#[tokio::test]
-async fn starts_during_cancelled_child_teardown_share_the_cancelled_outcome() {
+/// Opens port 5173 for consumer `a`, stops or releases it mid-start, and opens
+/// it again for `b` while the first cloudflared is being stopped.
+async fn reopen_during_teardown(stop: bool) -> [Result<String, TunnelStartError>; 2] {
     use crate::test_support::{recording_signal, write_ready_term_ignoring_cloudflared};
     let dir = tempfile::tempdir().unwrap();
     let mut manager = TunnelManager::with_config(
@@ -147,10 +148,14 @@ async fn starts_during_cancelled_child_teardown_share_the_cancelled_outcome() {
     let (signal, signals) = recording_signal();
     manager.set_signal(signal);
     let manager = Arc::new(manager);
-    let registry = Arc::new(PortTunnelRegistry::new(manager.clone()));
-    let mut starting = pin!(registry.start(5173, scope("chat-a")));
+    let registry = PortTunnelRegistry::new(manager.clone());
+    let mut starting = pin!(registry.start_with(5173, scope("chat-a"), consumer("a")));
     enter_mid_start(starting.as_mut()).await;
-    registry.stop(5173).await;
+    if stop {
+        registry.stop(5173).await;
+    } else {
+        registry.release(5173, "a").await;
+    }
     let second = async {
         mainframe_runtime::test_support::poll_until(
             Duration::from_secs(2),
@@ -159,13 +164,30 @@ async fn starts_during_cancelled_child_teardown_share_the_cancelled_outcome() {
         )
         .await
         .unwrap();
-        registry.start(5173, scope("chat-b")).await
+        registry
+            .start_with(5173, scope("chat-b"), consumer("b"))
+            .await
     };
     let (first, second) = tokio::join!(starting, second);
-    assert!(matches!(first, Err(TunnelStartError::Cancelled)));
-    assert!(matches!(second, Err(TunnelStartError::Cancelled)));
-    assert_eq!(manager.live_count(), 0);
-    assert!(registry.list().is_empty());
+    let open = usize::from(second.is_ok());
+    assert_eq!((manager.live_count(), registry.list().len()), (open, open));
+    registry.stop(5173).await;
+    [first, second]
+}
+
+#[tokio::test]
+async fn reopening_during_the_teardown_opens_a_new_tunnel_unless_it_was_stopped() {
+    let stopped = reopen_during_teardown(true).await;
+    assert!(matches!(
+        stopped,
+        [
+            Err(TunnelStartError::Cancelled),
+            Err(TunnelStartError::Cancelled)
+        ]
+    ));
+
+    let released = reopen_during_teardown(false).await;
+    assert!(matches!(released, [Ok(_), Ok(_)]), "{released:?}");
 }
 
 #[tokio::test]

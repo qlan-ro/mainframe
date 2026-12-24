@@ -143,6 +143,25 @@ async fn answering_needs_the_grant_the_ceiling_and_the_current_request() {
 }
 
 #[tokio::test]
+async fn a_prompt_restored_after_a_restart_is_left_to_mainframe() {
+    let s = Server::start_live().await;
+    let token = s.answering_key("default").await;
+    let id = "restored-chat-toolu_1";
+    raise(&s, &token, request(id, "Bash", json!({"command":"ls"}))).await;
+
+    let seen = s.call(&token, "chat_wait", json!({"chatId":s.chat})).await;
+    let prompt = &seen["result"]["structuredContent"]["pendingPrompt"];
+    assert_eq!(prompt["toolName"], "Bash");
+    assert_eq!(prompt["answerable"], false);
+    let refused = answer(&s, &token, json!({"requestId":id,"decision":"allow"})).await;
+    assert_eq!(
+        refused["structuredContent"]["error"]["code"],
+        "chat_not_sendable"
+    );
+    assert!(s.live().answers().is_empty());
+}
+
+#[tokio::test]
 async fn a_question_is_answered_per_question_and_nothing_else() {
     let s = Server::start_live().await;
     let token = s.answering_key("default").await;

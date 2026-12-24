@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use mainframe_types::events::DaemonEvent;
+use mainframe_types::launch::LaunchConfiguration;
 
 use crate::tunnel_manager::{BroadcastFn, SignalFn, kill_signal};
 use mainframe_runtime::process::Signal;
@@ -17,6 +18,28 @@ pub(crate) fn recorder() -> (BroadcastFn, Arc<Mutex<Vec<DaemonEvent>>>) {
     let sink = events.clone();
     let f: BroadcastFn = Arc::new(move |ev| sink.lock().unwrap().push(ev));
     (f, events)
+}
+
+/// A localhost port nothing listens on.
+pub(crate) fn closed_port() -> i64 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    i64::from(listener.local_addr().unwrap().port())
+}
+
+/// A launch config named `web` whose process listens on `port`.
+pub(crate) fn web_server(port: i64) -> LaunchConfiguration {
+    let script = format!(
+        "import socket, time; server = socket.create_server(('127.0.0.1', {port})); time.sleep(100)"
+    );
+    LaunchConfiguration {
+        name: "web".to_string(),
+        runtime_executable: "/usr/bin/python3".to_string(),
+        runtime_args: vec!["-c".to_string(), script],
+        port: Some(port),
+        url: None,
+        preview: Some(true),
+        env: None,
+    }
 }
 
 /// Recorded `(pid, signal)` pairs, in delivery order.

@@ -3,6 +3,7 @@ import {
   contentOf,
   EMPTY,
   fill,
+  flush,
   mount,
   notices,
   openDraft,
@@ -24,7 +25,9 @@ import { NotSentError } from '@qlan-ro/mainframe-client-core';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { sessionReferencesFor, useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
+import { trackCheckout } from '@/features/git/pending-checkouts';
 import { uploadAttachments } from '@/lib/api/attachments';
+import { applySetupConfig } from '@/lib/daemon/acp-session-config';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
 import { moveDraft } from '../../new-thread/move-draft';
 import { chatControllerRegistry } from '../chat-controller-registry';
@@ -129,6 +132,66 @@ it.each([
     expect(createAcpSession).toHaveBeenCalledTimes(creates);
   },
 );
+
+function switchBranch() {
+  let settle!: (switched: boolean) => void;
+  void trackCheckout('p1', () => new Promise<boolean>((resolve) => (settle = resolve)));
+  return async (switched: boolean) => {
+    await act(async () => settle(switched));
+    await flush();
+  };
+}
+
+it('a first message waits for the branch still being switched, and is not sent when that fails', async () => {
+  mount();
+  await openDraft();
+  const fails = switchBranch();
+  await type('first');
+  await send();
+  expect(create).not.toHaveBeenCalled();
+  await fails(false);
+  expect(notices()[0]).toHaveTextContent('The branch wasn’t switched, so the session didn’t start.');
+  expect(create).not.toHaveBeenCalled();
+
+  const succeeds = switchBranch();
+  await press('restore');
+  await send();
+  expect(create).not.toHaveBeenCalled();
+  await succeeds(true);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(prompts()).toEqual(['first']);
+});
+
+it('a retry on the session already created waits for the branch too', async () => {
+  mount();
+  await openDraft();
+  vi.mocked(applySetupConfig).mockRejectedValueOnce(new Error('no'));
+  await type('first');
+  await send();
+  expect(create).toHaveBeenCalledTimes(1);
+  const settle = switchBranch();
+  await press('restore');
+  await send();
+  expect(prompts()).toEqual([]);
+  await settle(true);
+  expect(prompts()).toEqual(['first']);
+  expect(create).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['for a worktree does not wait', {}, ['first']],
+  ['of a temporary session waits, whatever worktree it still holds,', { temporary: true }, []],
+])('a first message %s for the branch of the project folder', async (_what, cfg, sentAtOnce) => {
+  mount();
+  const id = await openDraft();
+  act(() => setDraftConfig(id, { ...SETUP, worktreePath: '/w/x', branchName: 'feat/x', ...cfg }));
+  const settle = switchBranch();
+  await type('first');
+  await send();
+  expect(prompts()).toEqual(sentAtOnce);
+  await settle(true);
+  expect(prompts()).toEqual(['first']);
+});
 
 it('the message can be copied, quotes included, and is restored above what was written since', async () => {
   const writeText = vi.fn().mockResolvedValue(undefined);

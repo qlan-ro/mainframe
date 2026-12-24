@@ -14,6 +14,9 @@ use serde_json::{Value, json};
 use super::store::{StoredTunnel, TunnelConfigStore};
 use super::*;
 
+#[path = "tunnel_boot_tests.rs"]
+mod boot_tests;
+
 /// A config write that fails the way a full or read-only disk does.
 fn io_error(message: &str) -> ConfigError {
     ConfigError::Io(std::io::Error::other(message.to_string()))
@@ -73,12 +76,15 @@ impl TunnelConfigStore for FakeStore {
 /// A ctx on a real port whose tunnel manager runs a stub that registers a
 /// named tunnel at once, with DNS that resolves at once.
 fn ctx_with_stub(dir: &std::path::Path) -> Arc<AppCtx> {
-    let script = dir.join("named-cloudflared.sh");
-    mainframe_runtime::test_support::write_shell_script(
-        &script,
+    ctx_running(
+        dir,
         "#!/bin/sh\necho 'Registered tunnel connection'\nsleep 100\n",
     )
-    .unwrap();
+}
+
+fn ctx_running(dir: &std::path::Path, stub: &str) -> Arc<AppCtx> {
+    let script = dir.join("named-cloudflared.sh");
+    mainframe_runtime::test_support::write_shell_script(&script, stub).unwrap();
     let manager = TunnelManager::with_config(
         None,
         TunnelConfig {

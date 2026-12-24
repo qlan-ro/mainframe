@@ -77,6 +77,8 @@ import { sendDraftPrompt } from '../send-draft-prompt';
 import { UnconfirmedSend } from '../unconfirmed-send';
 import { applyChatSettings, setChatOption } from '../acp-session-config';
 import { draftConfigValues } from '@qlan-ro/mainframe-client-core/sessions/session-config';
+import { persistDraftConfig } from '../../components/chat/composer/config-api';
+import { useAdaptersStore } from '../../store/adapters';
 
 const GARDEN = { id: 'garden', name: 'garden', path: '/garden', createdAt: '', lastOpenedAt: '' } as Project;
 const active = () => {};
@@ -217,6 +219,21 @@ describe('settings', () => {
       ['session/set_config_option', 'seedlings', 'effort', 'high'],
       ['session/set_config_option', 'seedlings', 'plan', true],
       ['disconnect'],
+    ]);
+  });
+
+  it('seeds the effort the sheet shows when the picked model lacks the chosen one', async () => {
+    const swift = { id: 'swift', label: 'Swift', supportedEfforts: ['low' as const, 'high' as const] };
+    useAdaptersStore.setState({ adapters: [{ id: 'codex', name: 'Codex', models: [swift] }] });
+    const running = listed.map((option) =>
+      option.configId === 'model' ? { ...option, currentValue: 'swift' } : option,
+    );
+    facade.behaviour.resume = async () => ({ configOptions: running });
+    facade.behaviour.set = async () => running;
+    await persistDraftConfig(chat, { adapterId: 'codex', model: 'swift', effort: 'xhigh' }, active);
+
+    expect(facade.calls.filter(([method]) => method === 'session/set_config_option')).toEqual([
+      ['session/set_config_option', 'seedlings', 'effort', 'high'],
     ]);
   });
 

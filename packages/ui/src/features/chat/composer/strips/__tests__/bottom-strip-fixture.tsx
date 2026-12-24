@@ -2,7 +2,7 @@ export const state = {
   mockChat: null as Partial<Chat> | null,
   mockListed: undefined as object | undefined,
   mockBranch: undefined as string | undefined,
-  mockChanges: { files: [], loading: false, error: false } as Changes & { loading: boolean; error: boolean },
+  mockChanges: { files: [], pending: false, error: false } as Changes & { pending: boolean; error: boolean },
 };
 
 import type { ComposerHandoff } from '../../use-composer-handoff';
@@ -83,7 +83,7 @@ beforeEach(() => {
   state.mockChat = CHAT;
   state.mockListed = undefined;
   state.mockBranch = 'feat/quota';
-  state.mockChanges = { files: [], loading: false, error: false };
+  state.mockChanges = { files: [], pending: false, error: false };
 });
 
 export { BottomStrip, composer, changesOptions, CHAT, emit, renderStrip };

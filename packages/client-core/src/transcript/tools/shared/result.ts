@@ -81,11 +81,17 @@ export function isTruncatedResult(result: unknown): result is TruncatedResult {
 
 /**
  * Strips `<tool_use_error>` and bare `<error>` XML sentinel tags injected by
- * the Claude CLI around error text. Trims the inner content by default.
+ * the Claude CLI around error text, and trims it.
  */
-export function stripErrorXml(text: string, trim = true): string {
-  const inner = text.replace(/<\/?(?:tool_use_error|error)>/g, '');
-  return trim ? inner.trim() : inner;
+export function stripErrorXml(text: string): string {
+  return text.replace(/<\/?(?:tool_use_error|error)>/g, '').trim();
+}
+
+/** What a tool printed, to show or copy: only the tags the Claude CLI itself put around an error are dropped. */
+export function printedText(text: string): string {
+  return text
+    .replace(/^<tool_use_error>([^]*)<\/tool_use_error>/, '$1')
+    .replace(/<error>(Command was aborted before completion)<\/error>(?=\s*$)/, '$1');
 }
 
 // ---------------------------------------------------------------------------
@@ -109,7 +115,7 @@ export function resultImages(result: unknown): ToolResultImage[] {
 // ---------------------------------------------------------------------------
 
 export interface ResolvedResult {
-  /** Cleaned display text (stripErrorXml applied). Empty string when no result yet. */
+  /** The text after `cleanText`. Empty string when no result yet. */
   text: string;
   /** True when the daemon truncated the output and provided a fullBytes count. */
   truncated: boolean;
@@ -129,7 +135,7 @@ export interface ResolvedResult {
  * structuredPatch/truncated) never falls into the JSON.stringify branch,
  * which would serialize the base64 `images` payload into visible text.
  *
- * The default display strips error wrappers and trims the text.
+ * The default strips error tags and trims the text, to parse it or put it in a row; a body passes `printedText`.
  */
 export function resolveResultText(
   result: unknown,

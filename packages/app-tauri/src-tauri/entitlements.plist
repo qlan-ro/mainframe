@@ -7,9 +7,10 @@
     these. Neither loads a library of another team, so library validation stays on: the
     Computer Use helper refuses a daemon without it.
 
-    These are CODE-SIGNING entitlements. The microphone also needs the usage text in
-    Info.plist and the person's consent, and src/media_permission.rs gives it to the
-    main window only. There is no camera entitlement and no camera usage text.
+    These are CODE-SIGNING entitlements. The microphone and control of other apps also
+    need the usage text in Info.plist and the person's consent. src/media_permission.rs
+    gives the microphone to the main window only. There is no camera entitlement and no
+    camera usage text.
   -->
 
   <!-- For code that is compiled while it runs. -->
@@ -20,6 +21,10 @@
 
   <!-- Voice conversations record in the main window. -->
   <key>com.apple.security.device.audio-input</key>
+  <true/>
+
+  <!-- macOS holds the app responsible for the Apple events of agents and terminals. -->
+  <key>com.apple.security.automation.apple-events</key>
   <true/>
 </dict>
 </plist>

@@ -85,6 +85,20 @@ describe('releaseRunScope', () => {
     expect(lit()).toBe(false);
   });
 
+  it('leaves an unsent session the terminals and tabs of its folder only', () => {
+    useLayoutStore.setState({ activeSessionId: '__LOCALID_1' });
+    const { run } = store();
+    store().releaseRunScope('p:/a');
+    expect(killSpy).not.toHaveBeenCalled();
+    expect(store().run).toBe(run);
+    expect(lit()).toBe(true);
+
+    useActiveBasesStore.setState({ scopeKey: 'p:/b' });
+    store().releaseRunScope('p:/a');
+    expect(killSpy).toHaveBeenCalledWith(['t2', 't4']);
+    expect(store().run!.panes.flatMap((pane) => pane.tabs.map((tab) => tab.id))).toEqual(['t3']);
+  });
+
   it('keeps the workspace for a chat tab left after the release, which every scope shows', () => {
     store().addRunTab({ id: 'chat-f', kind: 'chat', title: 'Fork', chatId: 'f', role: 'fork' });
     store().releaseRunScope('p:/a');

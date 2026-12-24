@@ -48,15 +48,19 @@ pub async fn linked_worktree(project_path: &str, real_path: &str) -> Option<Link
     let gitdir = tokio::fs::read_to_string(own.join("gitdir")).await.ok()?;
     let registered = lexical(&own.join(gitdir.trim()));
     let registered_at = registered.parent()?.to_string_lossy().into_owned();
-    let symbolic = ["symbolic-ref", "-q", "HEAD"];
-    let head = run_worktree_git(&symbolic, real_path, GitTimeout::Default)
-        .await
-        .ok()
-        .map(|head| head.trim().to_string());
     Some(LinkedWorktree {
         registered_at,
-        head,
+        head: head_ref(real_path).await,
     })
+}
+
+/// The branch ref HEAD names, or `None` when it is detached or unreadable.
+pub(super) async fn head_ref(worktree_path: &str) -> Option<String> {
+    let symbolic = ["symbolic-ref", "-q", "HEAD"];
+    run_worktree_git(&symbolic, worktree_path, GitTimeout::Default)
+        .await
+        .ok()
+        .map(|head| head.trim().to_string())
 }
 
 /// `path` with `.` and `..` folded away, without following links.

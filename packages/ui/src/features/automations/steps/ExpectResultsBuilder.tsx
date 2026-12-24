@@ -10,6 +10,7 @@
  * itself, so — same documented exception as `ConditionRow` — the caller's
  * `testId` is index-keyed.
  */
+import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Plus, X } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -22,6 +23,43 @@ export interface ExpectResultsBuilderProps {
   expects: AutomationExpectedOutput[];
   onChange: (next: AutomationExpectedOutput[]) => void;
   testId: string;
+}
+
+interface ResultKeyFieldProps {
+  value: string;
+  onCommit: (key: string) => void;
+  testId: string;
+}
+
+/** Commits on blur or Enter, like a set value's name: a half-typed key could rebind the `$name` text of later steps. */
+function ResultKeyField({ value, onCommit, testId }: ResultKeyFieldProps) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  function commit() {
+    if (draft !== value) onCommit(draft);
+  }
+
+  return (
+    <Input
+      data-testid={testId}
+      aria-label="Result name"
+      aria-required
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        commit();
+      }}
+      placeholder="key"
+      className="h-7 flex-1 px-2 font-mono text-xs"
+    />
+  );
 }
 
 export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResultsBuilderProps) {
@@ -50,15 +88,7 @@ export function ExpectResultsBuilder({ expects, onChange, testId }: ExpectResult
           className="flex flex-col gap-1.5 rounded-md border-[0.5px] border-border bg-card p-2"
         >
           <div className="flex items-center gap-2">
-            <Input
-              data-testid={`${testId}-key-${i}`}
-              aria-label="Result name"
-              aria-required
-              value={row.key}
-              onChange={(e) => setRow(i, { key: e.target.value })}
-              placeholder="key"
-              className="h-7 flex-1 px-2 font-mono text-xs"
-            />
+            <ResultKeyField value={row.key} onCommit={(key) => setRow(i, { key })} testId={`${testId}-key-${i}`} />
             <Select
               value={row.type}
               onValueChange={(next) => {

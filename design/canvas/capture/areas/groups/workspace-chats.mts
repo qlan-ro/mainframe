@@ -117,9 +117,8 @@ export const groups: CaptureArea['groups'] = [
       const { atlas } = await seedWorkbench(page, WORKSPACE_FILES);
       const id = await createCaptureChat(page, atlas, 'task-running', 'acceptEdits');
       await sendMessage(page, 'Delegate a long task, I will stop you after');
-      await page
-        .locator('[data-testid="chat-tool-delegate-task-card-receipt"] [data-status="running"]')
-        .waitFor({ state: 'attached', timeout: 60_000 });
+      await page.getByText('Delegated; it is running now.').waitFor({ timeout: 60_000 });
+      await waitForIdle(page, 60_000);
       await renameChat(page, id, 'Race review of the diff');
     },
     states: [

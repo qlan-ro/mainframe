@@ -4,24 +4,11 @@
 
 use super::*;
 use crate::launch_manager::preview_tunnel_label;
-use crate::test_support::{recorder, write_counting_cloudflared};
+use crate::test_support::{closed_port, recorder, web_server, write_counting_cloudflared};
 use crate::tunnel_manager::TunnelConfig;
 use mainframe_types::events::DaemonEvent;
-use mainframe_types::launch::LaunchConfiguration;
 use std::collections::HashMap;
 use std::time::Duration;
-
-fn web(port: u16) -> LaunchConfiguration {
-    LaunchConfiguration {
-        name: "web".to_string(),
-        runtime_executable: "sh".to_string(),
-        runtime_args: vec!["-c".to_string(), "sleep 100".to_string()],
-        port: Some(i64::from(port)),
-        url: None,
-        preview: Some(true),
-        env: None,
-    }
-}
 
 /// The latest `launch.tunnel` URL per `(project, path)`.
 fn tunnel_urls(events: &[DaemonEvent]) -> HashMap<(String, String), String> {
@@ -85,10 +72,7 @@ async fn same_named_previews_in_two_scopes_keep_their_own_tunnels() {
     ));
     let (broadcast, events) = recorder();
     let registry = LaunchRegistry::new(broadcast, Some(tunnels.clone()));
-    let listener_a = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let listener_b = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port_a = listener_a.local_addr().unwrap().port();
-    let port_b = listener_b.local_addr().unwrap().port();
+    let (web_a, web_b) = (web_server(closed_port()), web_server(closed_port()));
     let worktree_a = tempfile::tempdir().unwrap();
     let worktree_b = tempfile::tempdir().unwrap();
     let path_a = worktree_a.path().to_string_lossy().into_owned();
@@ -98,9 +82,9 @@ async fn same_named_previews_in_two_scopes_keep_their_own_tunnels() {
     let label_a = preview_tunnel_label("project-a", &path_a, "web");
     let label_b = preview_tunnel_label("project-b", &path_b, "web");
 
-    a.start(&web(port_a)).await.unwrap();
+    a.start(&web_a).await.unwrap();
     wait_for_tunnel_events(&events, 1).await;
-    b.start(&web(port_b)).await.unwrap();
+    b.start(&web_b).await.unwrap();
     wait_for_tunnel_events(&events, 2).await;
 
     let first = tunnel_urls(&events.lock().unwrap());
@@ -123,7 +107,7 @@ async fn same_named_previews_in_two_scopes_keep_their_own_tunnels() {
         Some(url_b.clone()),
         "stopping A left B alone"
     );
-    a.start(&web(port_a)).await.unwrap();
+    a.start(&web_a).await.unwrap();
     wait_for_tunnel_events(&events, 3).await;
     assert_eq!(tunnels.get_url(&label_b), Some(url_b.clone()));
     assert_eq!(tunnels.live_count(), 2);

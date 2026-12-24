@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager, RunEvent};
@@ -117,6 +118,9 @@ fn start(app: &AppHandle, exit: Exit) {
         .spawn(move || {
             let worker_app = supervisor_app.clone();
             let result = supervise(Duration::from_secs(13), move || {
+                if let Some(followed) = worker_app.try_state::<Arc<presence::remote::Followed>>() {
+                    followed.leave();
+                }
                 stop_daemon();
                 if let Some(manager) = worker_app.try_state::<TerminalManager>() {
                     manager.kill_all();

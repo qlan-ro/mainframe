@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::chat_teardown::TeardownMode;
+use crate::test_support::FakeSession;
 use mainframe_types::adapter::ControlRequest;
 
 fn prompt(request_id: &str) -> ControlRequest {
@@ -146,6 +147,45 @@ async fn discard_chat_forgets_the_chats_worktree_offers() {
     mgr.discard_chat("c1").await.unwrap();
 
     assert_eq!(left(&mgr), expected(TeardownMode::Discard));
+}
+
+#[tokio::test]
+async fn stopping_a_working_chat_does_not_alert_that_its_session_failed() {
+    for discard in [true, false] {
+        let mut chat = working_chat("c1", None, true);
+        chat.temporary = true;
+        let deps = FakeDeps::with_chats(vec![chat.clone()]);
+        *deps.push.session_error.lock().unwrap() = true;
+        let mgr = ChatManager::new(deps.clone());
+        let gate = Arc::new(tokio::sync::Semaphore::new(0));
+        let session = Arc::new(FakeSession {
+            spawned: true,
+            kill_gate: Some(gate.clone()),
+            ..Default::default()
+        });
+        seed_active(&mgr, "c1", chat, session.clone());
+        let sink = mgr
+            .event_handler
+            .build_sink("c1", Some(session.id().to_string()));
+
+        let stop = async {
+            if discard {
+                mgr.discard_chat("c1").await.unwrap();
+            } else {
+                mgr.continue_here("c1").await.unwrap();
+            }
+        };
+        let exit = async {
+            while session.kills() == 0 {
+                tokio::task::yield_now().await;
+            }
+            sink.on_exit(Some(143));
+            gate.add_permits(1);
+        };
+        tokio::join!(stop, exit);
+
+        assert!(deps.push.pushes().is_empty(), "discard: {discard}");
+    }
 }
 
 #[tokio::test]

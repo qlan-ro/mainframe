@@ -24,7 +24,7 @@ impl ChatManager {
                 typed.content,
                 typed.attachment_ids,
                 typed.message.blocks,
-                None,
+                TurnSource::Client(None),
             )
             .await?;
         let message = self.store_user_message(

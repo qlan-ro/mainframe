@@ -1,18 +1,29 @@
 /**
- * Scope walk — split out of tokens.ts (which owns token *shape*: builtins,
- * trigger tokens, and per-step `stepProduces`) to stay under the file-size
- * limit. `scopeAt` walks the step tree to answer "which tokens are visible
- * right here", including Repeat's `Current item` token, which only exists
- * inside that block's own `steps` (never returned by `stepProduces`).
+ * Scope walk — split out of tokens.ts (which owns token *shape*: builtins
+ * and per-step `stepProduces`) to stay under the file-size limit. `scopeAt`
+ * walks the step tree to answer "which tokens are visible right here",
+ * including Repeat's `Current item` token, which only exists inside that
+ * block's own `steps` (never returned by `stepProduces`).
  */
 import type { ActionCatalogEntry, AutomationDefinition, AutomationStep, TokenRef } from '../automation.js';
 import { TOKEN_STEP_CURRENT } from '../automation.js';
-import { builtinTokens, triggerTokens, stepProduces, type TokenDescriptor } from './tokens.js';
+import { builtinTokens, stepProduces, type TokenDescriptor } from './tokens.js';
+import { triggerTokens } from './trigger-tokens.js';
 
-/** Synthesize Repeat's `Current item` token from the list token its `items` ref points to (visible only inside `steps`; never returned by `stepProduces`). */
-function currentItemToken(itemsRef: TokenRef, scope: TokenDescriptor[]): TokenDescriptor | null {
+/** An enclosing Repeat's item as seen from one Repeat further in; any other token is unchanged. */
+function moveItemOut(token: TokenDescriptor): TokenDescriptor {
+  if (token.ref.stepId !== TOKEN_STEP_CURRENT) return token;
+  return {
+    ...token,
+    ref: { ...token.ref, output: `outer_${token.ref.output}` },
+    label: `Outer ${token.label.replace('Current ', '').toLowerCase()}`,
+    source: 'Outer repeat',
+  };
+}
+
+/** What a Repeat's own steps see: `scope` plus its `Current item`, which takes its fields from the list token `itemsRef` points to (never returned by `stepProduces`). */
+export function repeatBodyScope(itemsRef: TokenRef, scope: TokenDescriptor[]): TokenDescriptor[] {
   const listToken = scope.find((t) => t.ref.stepId === itemsRef.stepId && t.ref.output === itemsRef.output);
-  if (!listToken) return null;
   const descriptor: TokenDescriptor = {
     ref: { stepId: TOKEN_STEP_CURRENT, output: 'item' },
     label: 'Current item',
@@ -20,8 +31,8 @@ function currentItemToken(itemsRef: TokenRef, scope: TokenDescriptor[]): TokenDe
     sourceKind: 'item',
     source: 'Repeat',
   };
-  if (listToken.fields) descriptor.fields = listToken.fields;
-  return descriptor;
+  if (listToken?.fields) descriptor.fields = listToken.fields;
+  return [...scope.map(moveItemOut), descriptor];
 }
 
 interface WalkResult {
@@ -45,9 +56,7 @@ function walk(
       if (otherwiseResult.found) return otherwiseResult;
       running = running.concat(stepProduces(step, catalog));
     } else if (step.kind === 'repeat') {
-      const itemToken = currentItemToken(step.items, running);
-      const innerScope = itemToken ? running.concat([itemToken]) : running;
-      const repeatResult = walk(step.steps, innerScope, targetStepId, catalog);
+      const repeatResult = walk(step.steps, repeatBodyScope(step.items, running), targetStepId, catalog);
       if (repeatResult.found) return repeatResult;
       // Isolated: no leak after the block, even though repeatResult.scope may hold Current item.
     } else if (step.kind === 'loop' || step.kind === 'retry') {

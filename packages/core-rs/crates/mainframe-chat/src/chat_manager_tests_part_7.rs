@@ -40,6 +40,7 @@ mod background_activity {
             kind,
             description: description.to_string(),
             started_at: 5000,
+            recovered: None,
             workflow_name: None,
             run_id: None,
         }

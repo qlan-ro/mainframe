@@ -45,10 +45,10 @@ export default function GallerySbLaunch() {
         onRestart={() => {}}
       />
       <View style={{ flex: 1, opacity: 0.6 }} pointerEvents="none">
-        <PreviewPage projectId={MV_SANDBOX_PROJECT_ID} configName="web" />
+        <PreviewPage scope={MV_SANDBOX_PROJECT_ID} configName="web" />
       </View>
       <LaunchConfigSheet
-        projectId={MV_SANDBOX_PROJECT_ID}
+        scope={MV_SANDBOX_PROJECT_ID}
         configs={MV_LAUNCH_CONFIGS}
         visible
         onClose={() => {}}

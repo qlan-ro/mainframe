@@ -241,7 +241,7 @@ export const MV_ATTACH_IMAGES = [
 // Sandbox (P3) fixtures — mirror docs/design/v2/mainframe/mobile/mv3-sandbox.jsx
 // ---------------------------------------------------------------------------
 
-/** `projectId` used to key all sandbox-gallery store seeds. */
+/** The scope that keys all sandbox-gallery store seeds. */
 export const MV_SANDBOX_PROJECT_ID = 'mv-sandbox-project';
 
 export interface GalleryLaunchConfig {

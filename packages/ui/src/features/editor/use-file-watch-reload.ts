@@ -1,11 +1,9 @@
 /**
- * useFileWatchReload — subscribes to disk changes for a project file and
- * applies the new content either silently (clean buffer) or via a conflict
- * banner (dirty buffer).
- *
- * Extracted from EditorTab to keep that file under the 300-line limit.
+ * Applies disk changes of an open project file: silently to a clean buffer,
+ * through a conflict banner to an unsaved edit of another version. An unsaved
+ * edit is also checked when its file opens, for changes made in between.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { MutableRefObject } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { daemonWs } from '@/lib/daemon/ws-client';
@@ -21,6 +19,10 @@ export interface DiskConflict {
 export interface UseFileWatchReloadResult {
   /** Non-null when a dirty-buffer conflict is pending. */
   diskConflict: DiskConflict | null;
+  /** True from the file's deletion on disk until it is there again. */
+  deletedOnDisk: boolean;
+  /** Tells the hook that a save wrote the file. */
+  onSaved: () => void;
   /** Apply disk content and clear the conflict banner. */
   reload: () => void;
   /** Dismiss the conflict banner without applying disk content. */
@@ -32,8 +34,7 @@ interface UseFileWatchReloadOptions {
    *  this path; D3 maps resolved paths back so the listener fires correctly. */
   path: string;
   bufferKey: string;
-  /** Set to true when a real project context is available. When false the
-   *  watcher is not registered (no-project / Tauri-bridge fallback mode). */
+  /** False for a file outside the project: it is read-only and not watched. */
   enabled: boolean;
   port: number;
   projectId: string | undefined;
@@ -55,6 +56,8 @@ export function useFileWatchReload({
   onSilentReload,
 }: UseFileWatchReloadOptions): UseFileWatchReloadResult {
   const [diskConflict, setDiskConflict] = useState<DiskConflict | null>(null);
+  const [deletedOnDisk, setDeletedOnDisk] = useState(false);
+  const onSaved = useCallback(() => setDeletedOnDisk(false), []);
 
   useEffect(() => {
     if (!enabled || !path) return;
@@ -63,17 +66,18 @@ export function useFileWatchReload({
     const fileContext = projectId ? { projectId, chatId } : undefined;
     daemonWs.subscribeFile(path, fileContext);
 
-    const unregister = daemonWs.onFileChange(path, () => {
+    const buffer = () => useEditorStore.getState().getBuffer(bufferKey);
+    const readDisk = () => {
       if (!projectId) return;
       getProjectFile(port, projectId, path, chatId)
         .then((content) => {
           if (cancelled) return;
-          const buf = useEditorStore.getState().getBuffer(bufferKey);
-          if (buf?.dirty) {
-            // Dirty buffer: surface the conflict banner.
-            setDiskConflict({ diskContent: content });
+          setDeletedOnDisk(false);
+          const buf = buffer();
+          if (buf?.dirty && buf.value !== content) {
+            setDiskConflict(buf.base === content ? null : { diskContent: content });
           } else {
-            // Clean buffer: apply silently.
+            setDiskConflict(null);
             onSilentReload(content);
             if (viewRef.current) {
               applyValueUpdate(viewRef.current, content);
@@ -81,9 +85,17 @@ export function useFileWatchReload({
           }
         })
         .catch((err: unknown) => {
-          console.warn('[useFileWatchReload] failed to re-fetch after disk change', err);
+          if (cancelled) return;
+          if (err instanceof Error && err.message === 'File not found') {
+            setDiskConflict(null);
+            setDeletedOnDisk(true);
+            return;
+          }
+          console.warn('[useFileWatchReload] failed to read the file on disk', err);
         });
-    });
+    };
+    const unregister = daemonWs.onFileChange(path, readDisk);
+    if (buffer()?.dirty) readDisk();
 
     return () => {
       cancelled = true;
@@ -103,8 +115,9 @@ export function useFileWatchReload({
   };
 
   const keepMine = () => {
+    if (diskConflict) useEditorStore.getState().rebaseBuffer(bufferKey, diskConflict.diskContent);
     setDiskConflict(null);
   };
 
-  return { diskConflict, reload, keepMine };
+  return { diskConflict, deletedOnDisk, onSaved, reload, keepMine };
 }

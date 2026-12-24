@@ -277,7 +277,7 @@ test.describe('§editor-diff — bare-path diff (spotlight)', () => {
     await expect(topMarker).toBeInViewport({ timeout: 5_000 });
   });
 
-  test('the diff tab has no dirty chip and no save path, even after editing the modified pane', async () => {
+  test('the diff tab takes no edits: typing in the modified pane changes nothing', async () => {
     const { page } = app;
     const diffTab = page.getByTestId('diff-tab');
     const editorDiff = diffTab.getByTestId('editor-diff');
@@ -287,15 +287,12 @@ test.describe('§editor-diff — bare-path diff (spotlight)', () => {
     await expect(page.getByTestId('editor-save-status')).toHaveCount(0);
     await expect(page.getByTestId('editor-tab-save-error')).toHaveCount(0);
 
-    // The modified (b) pane is not literally CM6 readOnly (CmDiffEditor
-    // defaults readOnly=false and DiffTab never overrides it) — but with no
-    // save handler wired, typing + Cmd+S is a pure no-op: no chip appears and
-    // nothing is written to disk.
     const bPane = editorDiff.locator('.cm-editor').nth(1);
     await bPane.click();
     await page.keyboard.type('// should never persist\n');
     await page.keyboard.press('ControlOrMeta+s');
 
+    await expect(bPane).not.toContainText('should never persist');
     await expect(page.getByTestId('editor-save-status')).toHaveCount(0);
     await expect(page.getByTestId('editor-tab-save-error')).toHaveCount(0);
     const onDisk = readFileSync(path.join(project.projectPath, 'tall.ts'), 'utf8');

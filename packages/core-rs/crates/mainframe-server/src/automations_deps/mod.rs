@@ -14,7 +14,6 @@ use std::sync::Arc;
 use mainframe_automations::credentials::CredentialStore;
 use mainframe_automations::ports::{ProjectRegistry, SystemClock};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
-use mainframe_chat::chat_manager::ChatManager;
 use mainframe_services::push::PushService;
 use mainframe_types::BoxFuture;
 use mainframe_types::events::DaemonEvent;
@@ -25,8 +24,8 @@ use crate::db::Db;
 use crate::own_files::OwnFiles;
 
 pub use agent::DaemonAgentPort;
-pub(crate) use bridges::broadcast_and_push;
 pub use bridges::{DaemonEventSink, DaemonEventSource, DaemonNotifier};
+pub(crate) use bridges::{broadcast_and_push, opening_first_chat};
 pub use chat_port::{AgentChatPort, ChatManagerPort};
 
 /// `ActionCtx::project_root` resolution: the automation's own project when set,
@@ -60,6 +59,19 @@ impl ProjectRegistry for DbProjectRegistry {
                 .ok_or_else(|| ProjectRootError("automation project not found".to_string()))
         })
     }
+
+    fn chat_worktree<'a>(
+        &'a self,
+        chat_id: &'a str,
+    ) -> BoxFuture<'a, Result<Option<String>, ProjectRootError>> {
+        let id = chat_id.to_string();
+        Box::pin(async move {
+            self.db
+                .call(move |d| Ok(d.chats.get(&id)?.and_then(|chat| chat.worktree_path)))
+                .await
+                .map_err(|err| ProjectRootError(format!("chat lookup failed: {err}")))
+        })
+    }
 }
 
 /// Assemble the production engine from the daemon's live collaborators.
@@ -68,7 +80,7 @@ impl ProjectRegistry for DbProjectRegistry {
 /// everything else and the automation routes answer 503.
 pub async fn build_automations_engine(
     db: Db,
-    chats: Arc<ChatManager>,
+    chats: ChatManagerPort,
     broadcast: broadcast::Sender<DaemonEvent>,
     push: Arc<PushService>,
     git: GitFactory,
@@ -80,9 +92,8 @@ pub async fn build_automations_engine(
         .await
         .map_err(|error| tracing::error!(%error, "automation database unavailable"))
         .ok()?;
-    let chat_port = Arc::new(ChatManagerPort::new(chats));
     let agent = Arc::new(DaemonAgentPort::new(
-        chat_port,
+        Arc::new(chats),
         broadcast.clone(),
         db.clone(),
         git,

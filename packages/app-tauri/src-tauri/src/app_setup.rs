@@ -2,6 +2,7 @@ use crate::{
     daemon_port, env_boot, launch_daemon, menu, presence, preview_frame_policy, DaemonPort,
     PreviewManager, TerminalManager,
 };
+use std::sync::Arc;
 use tauri::Manager;
 
 pub(super) fn setup(
@@ -34,11 +35,27 @@ pub(super) fn setup(
         install_menu(app.handle());
     }
 
-    presence::start_presence_reporter(port);
+    let followed = Arc::new(presence::remote::Followed::default());
+    app.manage(Arc::clone(&followed));
+    presence::start_presence_reporter(port, followed);
 
     #[cfg(not(debug_assertions))]
     crate::updater::schedule_update_checks(app.handle().clone());
     Ok(())
+}
+
+/// Ends what the main page opened. A reload skips React cleanup, and the new page
+/// knows none of the old one's terminals and previews.
+pub(super) fn release_page<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(terminals) = app.try_state::<TerminalManager>() {
+        terminals.kill_all();
+    }
+    if let Some(previews) = app.try_state::<PreviewManager>() {
+        previews.kill_all();
+    }
+    if let Some(session) = app.try_state::<crate::cloud_session::CloudSession>() {
+        session.release_all();
+    }
 }
 
 fn install_menu(app: &tauri::AppHandle) {
@@ -129,5 +146,30 @@ mod tests {
         assert_eq!(cache_control_for_path("/index.html"), "no-store");
         assert_eq!(cache_control_for_path("/"), "no-store");
         assert_eq!(cache_control_for_path("/boot-theme.js"), "no-store");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reloading_the_page_ends_the_programs_in_its_terminals() {
+        use crate::TerminalManager;
+        use tauri::Manager;
+
+        let app = tauri::test::mock_app();
+        app.manage(TerminalManager::new(crate::shell_env::Env::new()));
+        let terminals = app.state::<TerminalManager>();
+        let (ended, exit) = std::sync::mpsc::channel();
+        let server = ["/bin/sleep".to_string(), "600".to_string()];
+        let on_exit = move |_code: Option<i32>| {
+            let _ = ended.send(());
+        };
+        terminals
+            .spawn_program("server", &server, 80, 24, |_| {}, on_exit)
+            .unwrap();
+
+        super::release_page(app.handle());
+
+        let wait = std::time::Duration::from_secs(30);
+        assert!(exit.recv_timeout(wait).is_ok(), "the server still runs");
+        assert_eq!(terminals.count(), 0);
     }
 }

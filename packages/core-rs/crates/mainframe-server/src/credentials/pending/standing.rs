@@ -44,17 +44,32 @@ impl PendingRequests {
     /// Ends every undecided request of the chat without telling its agent, so
     /// a later turn asks afresh. Whether there was one.
     pub(in crate::credentials) fn withdraw_chat(&self, chat_id: &str, now_ms: i64) -> bool {
+        let asked_there = |entry: &Entry| entry.change.chat_id() == Some(chat_id);
+        !self.withdraw(asked_there, now_ms).is_empty()
+    }
+
+    /// Ends every undecided request about the credential and returns the
+    /// chats that waited for one.
+    pub(in crate::credentials) fn withdraw_credential(
+        &self,
+        id: &str,
+        now_ms: i64,
+    ) -> HashSet<String> {
+        self.withdraw(|entry| entry.request.credential_id() == id, now_ms)
+    }
+
+    fn withdraw(&self, ends: impl Fn(&Entry) -> bool, now_ms: i64) -> HashSet<String> {
         let mut entries = self.current(now_ms);
-        let mut withdrawn = false;
+        let mut chats = HashSet::new();
         for entry in entries.values_mut() {
-            if entry.decided.is_none() && entry.change.chat_id() == Some(chat_id) {
+            if entry.decided.is_none() && ends(entry) {
                 entry.decided = Some(Decision::Declined);
                 entry.told = true;
                 entry.held = None;
-                withdrawn = true;
+                chats.extend(entry.change.chat_id().map(str::to_string));
             }
         }
-        withdrawn
+        chats
     }
 
     /// Approves the waiting requests `grant` covers and returns their chats.

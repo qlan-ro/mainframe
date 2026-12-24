@@ -136,6 +136,8 @@ mod clean_env;
 mod events_and_output;
 #[path = "launch_manager_tests_exit_order.rs"]
 mod exit_order;
+#[path = "launch_manager_tests_preview_tunnel.rs"]
+mod preview_tunnel;
 #[path = "launch_manager_tests_start_stop.rs"]
 mod start_stop;
 #[path = "launch_manager_tests_stop_group.rs"]

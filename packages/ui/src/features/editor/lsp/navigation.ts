@@ -6,13 +6,16 @@
  *   - findReferences(pos) → providers.getReferences → LspLocation[]
  *   - CM6 keymap bindings for ⌘< (back) and ⌘> (forward)
  *
- * The history is stored in a module-level singleton so it persists across
+ * Each project or worktree has its own history, because its entries can be
+ * paths relative to it. Histories live at module level so they persist across
  * tab switches (the editor view is recreated; the history survives).
  * Call `createJumpHistory()` to get an isolated instance in tests.
  */
 import { keymap } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
 import type { LspProviders, LspLocation, LspPosition } from '@/lib/lsp';
+import { daemonScopedKey } from '@/lib/daemon/daemon-scoped-storage';
+import { useActiveBasesStore } from '@/store/active-bases-store';
 import { emitSurfaceIntent } from '@/store/surface-intents';
 
 // ---------------------------------------------------------------------------
@@ -20,7 +23,7 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 // ---------------------------------------------------------------------------
 
 export interface JumpEntry {
-  /** Absolute file path. */
+  /** File path, absolute or relative to the history's project or worktree. */
   path: string;
   /** 0-based line number. */
   line: number;
@@ -81,8 +84,15 @@ export function createJumpHistory(): JumpHistory {
   };
 }
 
-// Module-level singleton (survives tab switches inside a single page load).
-export const jumpHistory: JumpHistory = createJumpHistory();
+const histories = new Map<string, JumpHistory>();
+
+/** The jump history of the project or worktree on screen. */
+export function activeJumpHistory(): JumpHistory {
+  const key = daemonScopedKey(useActiveBasesStore.getState().scopeKey ?? '');
+  const history = histories.get(key) ?? createJumpHistory();
+  histories.set(key, history);
+  return history;
+}
 
 // ---------------------------------------------------------------------------
 // findReferences — LSP references lookup
@@ -113,14 +123,14 @@ export async function findReferences(
 // ---------------------------------------------------------------------------
 
 function navigateBack(): boolean {
-  const entry = jumpHistory.back();
+  const entry = activeJumpHistory().back();
   if (!entry) return false;
   emitSurfaceIntent({ type: 'open-file', path: entry.path, line: entry.line, character: entry.character });
   return true;
 }
 
 function navigateForward(): boolean {
-  const entry = jumpHistory.forward();
+  const entry = activeJumpHistory().forward();
   if (!entry) return false;
   emitSurfaceIntent({ type: 'open-file', path: entry.path, line: entry.line, character: entry.character });
   return true;

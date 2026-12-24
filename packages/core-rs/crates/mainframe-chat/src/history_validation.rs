@@ -36,6 +36,14 @@ impl HistoryValidation {
     }
 }
 
+/// A transcript as last read, beside the in-memory history that already shows
+/// it: `validation` carries that history's generation.
+#[derive(Clone)]
+pub(crate) struct SeenTranscript {
+    pub(crate) newest: Option<String>,
+    pub(crate) validation: HistoryValidation,
+}
+
 impl HistorySnapshotCache {
     pub(crate) fn remember(&self, chat_id: &str, validation: HistoryValidation) {
         let mut entries = self.validated.lock_recover();
@@ -74,12 +82,28 @@ impl HistorySnapshotCache {
 
 impl crate::chat_manager::ChatShared {
     pub(crate) fn mark_history_restored(&self, chat_id: &str) {
-        let generation = self.messages.lock_recover().generation(chat_id);
+        let (generation, newest) = {
+            let messages = self.messages.lock_recover();
+            let newest = messages.get(chat_id).and_then(|m| m.last());
+            (messages.generation(chat_id), newest.map(|m| m.id.clone()))
+        };
         let permission_free = !self.permissions.lock_recover().has_pending(chat_id);
-        if let Some(validation) = self.history_cache.validated.lock_recover().get_mut(chat_id) {
+        let restored = {
+            let mut validated = self.history_cache.validated.lock_recover();
+            let Some(validation) = validated.get_mut(chat_id) else {
+                return;
+            };
             validation.generation = generation;
             validation.permission_free = permission_free;
-        }
+            validation.clone()
+        };
+        self.history_cache.mark_seen(
+            chat_id,
+            SeenTranscript {
+                newest,
+                validation: restored,
+            },
+        );
     }
 }
 
@@ -100,6 +124,17 @@ impl crate::message_cache::MessageCache {
 }
 
 impl HistorySnapshotCache {
+    pub(crate) fn mark_seen(&self, chat_id: &str, transcript: SeenTranscript) {
+        let mut seen = self.seen.lock_recover();
+        if seen.len() >= self.max_snapshots
+            && !seen.contains_key(chat_id)
+            && let Some(id) = seen.keys().next().cloned()
+        {
+            seen.remove(&id);
+        }
+        seen.insert(chat_id.to_owned(), transcript);
+    }
+
     pub(crate) fn mark_served(&self, chat_id: &str, validation: HistoryValidation) {
         let mut served = self.served.lock_recover();
         if served.len() >= self.max_snapshots

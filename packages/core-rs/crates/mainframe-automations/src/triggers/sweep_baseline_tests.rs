@@ -1,5 +1,6 @@
 //! The `run_once` baseline: a stale slot is made up only when it came due
-//! after the automation's last save (create, edit or enable).
+//! after the automation's last save (create, edit or enable). A removed project
+//! pauses its automations.
 
 use chrono::{DateTime, Duration, Utc};
 
@@ -184,4 +185,26 @@ async fn a_fresh_slot_before_an_edit_does_not_fire() {
         .updated_at;
 
     assert_fresh_pre_save_slot_skipped(&h, &id, saved).await;
+}
+
+#[tokio::test]
+async fn a_removed_project_pauses_its_automation_until_it_is_added_again() {
+    let h = harness().await;
+    let id = create(&h, "a", daily_definition("t1", "21:00", OnMissed::Skip)).await;
+    let write = async |sql: &'static str| {
+        let written = h.db.call(move |conn| Ok(conn.execute_batch(sql)?));
+        written.await.unwrap();
+    };
+    write("UPDATE automations SET project_id = 'p1'").await;
+
+    h.sweeper.sweep(at("2026-07-12T21:01:00+02:00")).await;
+    assert!(h.runs.list_runs(&id, 10).await.unwrap().is_empty());
+
+    write(
+        "INSERT INTO projects (id, name, path, created_at, last_opened_at)
+         VALUES ('p1', 'p', '/p', 't', 't')",
+    )
+    .await;
+    h.sweeper.sweep(at("2026-07-12T21:02:00+02:00")).await;
+    assert_eq!(h.runs.list_runs(&id, 10).await.unwrap().len(), 1);
 }

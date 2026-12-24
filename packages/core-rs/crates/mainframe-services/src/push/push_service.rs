@@ -1,12 +1,14 @@
 //! Mobile push delivery through the Expo push API.
 //!
-//! Pushes go to every registered device token while the desktop is idle. A
-//! desktop activity report suppresses them for six minutes, after which a
-//! timer resumes delivery unless the desktop reports again.
+//! Pushes go to every registered device token while nobody is at a desktop. A
+//! desktop's activity report suppresses them for six minutes, after which a
+//! timer resumes delivery unless a desktop reports again. A push about
+//! something that waits for the user is held for that moment instead.
 
+use mainframe_types::chat_text::truncate_with_ellipsis;
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +21,9 @@ const STALENESS: Duration = Duration::from_secs(6 * 60);
 /// Deadline for one Expo request. Automation notify steps await the send, so
 /// a stalled connection must not hold a run open.
 const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+/// Expo rejects a push of more than 4 KB, which these stay under in any script.
+const TITLE_MAX_CHARS: usize = 100;
+const BODY_MAX_CHARS: usize = 500;
 /// The ticket error Expo returns for a token whose app was uninstalled.
 const DEVICE_NOT_REGISTERED: &str = "DeviceNotRegistered";
 
@@ -74,8 +79,9 @@ struct ExpoTicketDetails {
 struct Inner {
     /// Push token per paired device id.
     devices: HashMap<String, String>,
-    desktop_active: bool,
-    staleness_handle: Option<JoinHandle<()>>,
+    /// The computers someone is at, each with the timer that ends its report.
+    active_desktops: HashMap<String, Option<JoinHandle<()>>>,
+    held: Vec<HeldPush>,
 }
 
 /// Told `(device_id, push_token)` for each token Expo reports as no longer
@@ -86,7 +92,7 @@ pub type DroppedTokenFn = Box<dyn Fn(String, String) + Send + Sync>;
 /// activity, the notification paths that send, and the staleness timer. No
 /// lock is held across an `.await`.
 pub struct PushService {
-    inner: Arc<Mutex<Inner>>,
+    inner: Mutex<Inner>,
     rt: Option<Handle>,
     client: Result<reqwest::Client, reqwest::Error>,
     url: String,
@@ -104,11 +110,11 @@ impl PushService {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            inner: Arc::new(Mutex::new(Inner {
+            inner: Mutex::new(Inner {
                 devices: HashMap::new(),
-                desktop_active: false,
-                staleness_handle: None,
-            })),
+                active_desktops: HashMap::new(),
+                held: Vec::new(),
+            }),
             rt: Handle::try_current().ok(),
             client: mainframe_runtime::http::client(),
             url: EXPO_PUSH_URL.to_string(),
@@ -153,34 +159,6 @@ impl PushService {
     #[must_use]
     pub fn has_registered_devices(&self) -> bool {
         !self.lock().devices.is_empty()
-    }
-
-    /// Record desktop activity. An active report suppresses pushes and
-    /// restarts the staleness timer; the timer is replaced under the same lock
-    /// so concurrent reports cannot leave an orphaned timer behind.
-    pub fn set_desktop_active(&self, active: bool) {
-        {
-            let mut inner = self.lock();
-            inner.desktop_active = active;
-            if let Some(handle) = inner.staleness_handle.take() {
-                handle.abort();
-            }
-            if active && let Some(rt) = &self.rt {
-                let shared = Arc::clone(&self.inner);
-                inner.staleness_handle = Some(rt.spawn(async move {
-                    tokio::time::sleep(STALENESS).await;
-                    let mut inner = shared.lock_recover();
-                    // A timer past its sleep outlives its abort; a newer report replaced it.
-                    if !is_current(inner.staleness_handle.as_ref()) {
-                        return;
-                    }
-                    inner.staleness_handle = None;
-                    inner.desktop_active = false;
-                    tracing::info!("desktop staleness timeout — resuming push");
-                }));
-            }
-        }
-        tracing::info!(active, "desktop active state changed");
     }
 
     /// Send `message` to every registered device unless the desktop is active.
@@ -259,7 +237,7 @@ impl PushService {
     fn collect_push_messages(&self, message: &PushMessage) -> Vec<ExpoPushMessage> {
         let tokens: Vec<String> = {
             let inner = self.lock();
-            if inner.desktop_active {
+            if inner.desktop_active() {
                 tracing::debug!("push suppressed — desktop is active");
                 return Vec::new();
             }
@@ -280,8 +258,8 @@ impl PushService {
             .into_iter()
             .map(|to| ExpoPushMessage {
                 to,
-                title: message.title.clone(),
-                body: message.body.clone(),
+                title: truncate_with_ellipsis(&message.title, TITLE_MAX_CHARS),
+                body: truncate_with_ellipsis(&message.body, BODY_MAX_CHARS),
                 data: data.clone(),
                 priority: message.priority,
                 sound,
@@ -290,10 +268,10 @@ impl PushService {
     }
 }
 
-/// Whether `handle` is the task this runs in.
-fn is_current(handle: Option<&JoinHandle<()>>) -> bool {
-    handle.map(JoinHandle::id) == tokio::task::try_id()
-}
+#[path = "desktop_activity.rs"]
+mod desktop_activity;
+use desktop_activity::HeldPush;
+pub use desktop_activity::StillWaiting;
 
 #[cfg(test)]
 #[path = "push_service_tests.rs"]

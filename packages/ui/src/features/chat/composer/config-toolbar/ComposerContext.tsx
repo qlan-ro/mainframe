@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { useContextPercent } from '@/features/session-panel/use-context-percent';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { formatTokenCount } from '@/features/session-panel/context-tokens';
+import { useChatSkills } from '@/features/skills/use-chat-skills';
 import { matchCommandInvocation } from '../../commands/command-registry';
 import { useChatExtras } from '../../runtime/chat-extras';
 import { ContextBreakdownView } from './ContextBreakdownView';
@@ -119,13 +120,21 @@ type BreakdownSource = {
   totals: { totalTokens: number; maxTokens: number } | null | undefined;
 };
 
+/** A provider's commands are listed only while its process runs; Claude has this one whether or not it does. */
+function useCanCompact(): boolean {
+  const { commands } = useChatSkills().slash;
+  const adapterId = useChatExtras()?.state.chatConfig?.adapterId;
+  const reported = commands.some((command) => command.source !== 'mainframe');
+  return reported ? matchCommandInvocation(COMPACT_COMMAND, commands) != null : adapterId === 'claude';
+}
+
 function ContextCard({ percent, tokens, descriptionId, compact, source }: ContextCardProps) {
   const { open, setVisible, trigger, content, focus, activate, dismiss, pointer } = useContextDisclosure();
   const breakdown = useContextBreakdown(open, source.port, source.chatId, source.totals);
   const action = useRef<HTMLButtonElement>(null);
   const displayPercent = Math.round(percent);
   const full = percent >= COMPACT_AT;
-  const canCompact = full && matchCommandInvocation(COMPACT_COMMAND) != null;
+  const canCompact = useCanCompact() && full;
   const tone = full ? 'text-crit!' : percent >= WARN_AT ? 'text-warning!' : QUIET;
 
   return (

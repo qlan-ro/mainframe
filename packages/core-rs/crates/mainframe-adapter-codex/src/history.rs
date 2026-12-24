@@ -1,20 +1,18 @@
 //! Hosts the crate-shared `MessageContent` block builders + the `with_parent`
 //! tagger (reused by `event_mapper`); re-exports `convert_thread_items` (from
-//! `history_convert.rs`) and `parse_unified_diff` (from `unified_diff.rs`) so
-//! external call sites keep compiling.
+//! `history_convert.rs`) so external call sites keep compiling.
 
 use std::collections::HashMap;
 
+use mainframe_display::parse_unified_diff::parse_unified_diff;
 use mainframe_types::adapter::MessageMetadata;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, DiffHunk, MessageContent};
-use mainframe_types::computer::{is_private_computer_tool, wrapped_computer_row};
 use mainframe_types::content::LeafContent;
 use serde_json::{Value, json};
 
-use crate::item_types::{McpToolCallItem, PatchChangeKind};
+use crate::item_types::{FileChange, PatchChangeKind};
 
 pub use crate::history_convert::convert_thread_items;
-pub(crate) use mainframe_display::parse_unified_diff::parse_unified_diff;
 
 /// The live-path counterpart to `make_message`'s id: wraps a Codex thread
 /// item's stable id as `on_message`'s vendor id, so the live `ChatMessage`
@@ -65,7 +63,7 @@ pub(crate) fn file_change_input(
     let mut m = HashMap::new();
     m.insert("file_path".to_string(), json!(path));
     if is_add {
-        m.insert("content".to_string(), json!(extract_added_content(diff)));
+        m.insert("content".to_string(), json!(diff));
     } else {
         m.insert("old_string".to_string(), json!(""));
         m.insert("new_string".to_string(), json!(""));
@@ -79,33 +77,40 @@ pub(crate) fn file_change_input(
     m
 }
 
-/// An MCP call's name in the transcript, and what the transcript keeps of its
-/// answer: of a look at the screen only its row.
-pub(crate) fn mcp_call(item: &McpToolCallItem) -> (String, String) {
-    let server = item.server.as_deref().unwrap_or("codex");
-    let name = format!("mcp__{server}__{}", item.tool);
-    if let Some(error) = &item.error {
-        return (name, error.message.clone());
-    }
-    let content = item.result.as_ref().map(|result| &result.content);
-    let content = match content {
-        // `JSON.stringify(item.result?.content ?? '')`
-        None | Some(Value::Null) => "\"\"".to_owned(),
-        Some(content) => serde_json::to_string(content).unwrap_or_default(),
+/// A change's hunks. Codex puts a unified diff in `diff` only for an update; an
+/// added or deleted file has its whole text there, without line prefixes.
+pub(crate) fn file_change_patch(change: &FileChange) -> Option<Vec<DiffHunk>> {
+    let hunks = match change.kind {
+        PatchChangeKind::Update { .. } => parse_unified_diff(&change.diff),
+        PatchChangeKind::Add => whole_file_hunk('+', &change.diff),
+        PatchChangeKind::Delete => whole_file_hunk('-', &change.diff),
     };
-    if is_private_computer_tool(&name) {
-        let row = wrapped_computer_row(&content);
-        return (name, row);
-    }
-    (name, content)
+    (!hunks.is_empty()).then_some(hunks)
 }
 
-pub(crate) fn extract_added_content(diff: &str) -> String {
-    diff.split('\n')
-        .filter(|line| line.starts_with('+') && !line.starts_with("+++"))
-        .map(|line| &line[1..])
-        .collect::<Vec<_>>()
-        .join("\n")
+fn whole_file_hunk(mark: char, text: &str) -> Vec<DiffHunk> {
+    if text.is_empty() {
+        return Vec::new();
+    }
+    let lines: Vec<String> = text
+        .strip_suffix('\n')
+        .unwrap_or(text)
+        .split('\n')
+        .map(|line| format!("{mark}{line}"))
+        .collect();
+    let count = lines.len() as i64;
+    let (old, new) = if mark == '+' {
+        ((0, 0), (1, count))
+    } else {
+        ((1, count), (0, 0))
+    };
+    vec![DiffHunk {
+        old_start: old.0,
+        old_lines: old.1,
+        new_start: new.0,
+        new_lines: new.1,
+        lines,
+    }]
 }
 
 // ── Crate-shared MessageContent block builders (reused by event_mapper) ──────────
@@ -189,13 +194,16 @@ pub(crate) fn collab_agent_tool_use(
 }
 
 /// Tag a block with `parentToolUseId`.
+pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
+    set_parent(block, Some(pid.to_string()))
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "exhaustive content variant mapping that preserves parent provenance"
 )]
-pub(crate) fn with_parent(block: MessageContent, pid: &str) -> MessageContent {
+pub(crate) fn set_parent(block: MessageContent, pid: Option<String>) -> MessageContent {
     use mainframe_types::chat::MessageContentNode as N;
-    let pid = Some(pid.to_string());
     match block {
         MessageContent::Leaf(mut leaf) => {
             *leaf.parent_tool_use_id_mut() = pid;

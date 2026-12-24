@@ -51,6 +51,7 @@ pub mod orchestration_hooks;
 pub mod permission_handler;
 pub mod resolve_tuning;
 pub mod resolve_tuning_for_chat;
+pub mod scheduled_work;
 pub mod segments;
 pub mod types;
 pub mod worktree_offer;
@@ -69,7 +70,6 @@ mod idle_compaction_history;
 mod idle_offload;
 mod idle_release;
 mod idle_scanner;
-mod message_markers;
 mod permission_manager;
 mod plan_mode_actions;
 mod plan_mode_handler;
@@ -82,6 +82,7 @@ mod worktree_offer_scan;
 mod worktree_sharing;
 
 pub use history_validation::HistoryValidation;
+pub use permission_manager::is_restored;
 pub use typed_history::typed_history;
 pub use worktree_sharing::WorktreeUser;
 

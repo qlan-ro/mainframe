@@ -1,6 +1,8 @@
 //! A composed chat's full history, pinned to everything it read
 //! (`segments::pins`), so it can back a persisted first window as a single
 //! session's history does.
+use std::sync::Arc;
+
 use mainframe_adapter_api::AdapterError;
 use mainframe_types::chat::Chat;
 use mainframe_types::segment::SegmentLayout;
@@ -26,7 +28,8 @@ impl ChatShared {
     }
 
     /// The compose a load into the message cache takes: the chat's pin is
-    /// replaced by this read's, or dropped when the read was partial.
+    /// replaced by this read's, or dropped when the read was partial. Held
+    /// prompts join the active segment and their queue rows are restored.
     pub(crate) async fn compose_and_pin(
         &self,
         chat_id: &str,
@@ -34,11 +37,14 @@ impl ChatShared {
         let (chat, layout) = composed_chat(self.deps.as_ref(), chat_id)?;
         self.history_cache.validated.lock_recover().remove(chat_id);
         let pinned = self.pin_compose(&chat, &layout, false).await;
-        Some(pinned.map(|(composed, validation)| {
+        Some(pinned.and_then(|(mut composed, validation)| {
+            let mut messages = Arc::new(composed.messages);
+            self.restore_held_queue(chat_id, &mut messages)?;
+            composed.messages = Arc::unwrap_or_clone(messages);
             if let Some(validation) = validation {
                 self.history_cache.remember(chat_id, validation);
             }
-            composed
+            Ok(composed)
         }))
     }
 

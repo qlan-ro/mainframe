@@ -2,15 +2,20 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::chat::{ChatMessage, ChatStatus, NewChat};
 use mainframe_types::chat_patch::ChatPatch;
+use mainframe_types::events::DaemonEvent;
 use mainframe_types::transcript::TranscriptLocation;
 use serde_json::{Value, json};
 
 use crate::chat_test_support::StubAdapter;
 use crate::ctx::AppCtx;
-use crate::routes::route_test_support::{RouteClient, new_chat};
+use crate::routes::route_test_support::{
+    RouteClient, create_chat, create_project, new_chat, send_and_disconnect,
+};
 
 /// The ids, by label, of projects `p` and `q` and of their chats.
 async fn seed(ctx: &AppCtx) -> HashMap<&'static str, String> {
@@ -177,6 +182,7 @@ async fn a_subagent_tool_result_comes_from_the_named_agents_transcript() {
     assert_eq!(image.await.unwrap().data, "AAAA");
 }
 include!("chats_tests_archive.rs");
+include!("chats_tests_tool_sessions.rs");
 
 #[tokio::test]
 async fn recent_sessions_expand_without_losing_ties_pins_or_open_tabs() {
@@ -254,4 +260,20 @@ async fn named_sessions_come_with_their_parents_and_without_side_chats_or_delete
     let mut expected = [child.as_str(), parent.as_str(), archived.as_str()];
     expected.sort_unstable();
     assert_eq!(named, expected);
+}
+
+#[tokio::test]
+async fn a_pin_reaches_every_connected_device() {
+    let (client, _, chat) = RouteClient::with_chat().await;
+    let mut events = client.ctx.core.broadcast.subscribe();
+    let route = format!("PATCH /api/chats/{}/pinned", chat.id);
+    for pinned in [true, false] {
+        let body = json!({ "pinned": pinned });
+        assert_eq!(client.data(&route, body).await["pinned"], pinned);
+        let told = std::iter::from_fn(|| events.try_recv().ok()).any(|event| {
+            matches!(event, DaemonEvent::ChatUpdated { chat: told, .. }
+                if told.id == chat.id && told.pinned == Some(pinned))
+        });
+        assert!(told, "pinned: {pinned}");
+    }
 }

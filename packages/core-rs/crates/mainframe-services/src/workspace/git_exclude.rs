@@ -7,12 +7,17 @@ use tokio::io::AsyncWriteExt;
 
 use super::worktree::{WorktreeError, run_worktree_git};
 
+/// Hides `<project>/<dir_name>/`, which holds linked worktrees, from git.
+pub async fn hide_worktree_dir(project_path: &str, dir_name: &str) {
+    // best-effort: commits leave linked worktrees out either way
+    if let Err(error) = exclude_worktree_dir(project_path, dir_name).await {
+        tracing::warn!(%error, path = %project_path, "failed to exclude the worktree directory from git");
+    }
+}
+
 /// Adds `<project>/<dir_name>/` to `.git/info/exclude`, unless git already
 /// ignores it or tracks files in it, whose new siblings must stay visible.
-pub(super) async fn exclude_worktree_dir(
-    project_path: &str,
-    dir_name: &str,
-) -> Result<(), WorktreeError> {
+async fn exclude_worktree_dir(project_path: &str, dir_name: &str) -> Result<(), WorktreeError> {
     if matches!(dir_name, "." | "..") {
         return Ok(());
     }

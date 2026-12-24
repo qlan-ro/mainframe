@@ -200,3 +200,76 @@ fn spawn_program_runs_the_given_argv_and_rejects_an_empty_one() {
     assert!(String::from_utf8_lossy(&output).contains("fixed-sign-in"));
     assert!(mgr.spawn_program("p2", &[], 80, 24, |_| {}, |_| {}).is_err());
 }
+
+/// A program that reads no input fills the PTY's input queue. The app's calls
+/// must return anyway, and closing the terminal must still end the program.
+#[cfg(unix)]
+#[test]
+fn a_large_paste_into_a_program_that_reads_nothing_blocks_no_call() {
+    let mgr = std::sync::Arc::new(TerminalManager::new(test_env()));
+    let (etx, erx) = channel::<Option<i32>>();
+    let argv = ["/bin/sleep".to_string(), "600".to_string()];
+    mgr.spawn_program("busy", &argv, 80, 24, |_| {}, move |code| { let _ = etx.send(code); }).unwrap();
+
+    let (dtx, drx) = channel::<()>();
+    let caller = std::sync::Arc::clone(&mgr);
+    std::thread::spawn(move || {
+        caller.write("busy", &"a pasted line\n".repeat(10_000)).unwrap();
+        caller.resize("busy", 100, 30).unwrap();
+        caller.kill("busy");
+        let _ = dtx.send(());
+    });
+
+    assert!(drx.recv_timeout(Duration::from_secs(5)).is_ok(), "a call waited for the program to read");
+    assert!(erx.recv_timeout(SHELL_WAIT).is_ok(), "closing the terminal did not end the program");
+}
+
+/// Runs `argv` in a terminal over `env` and returns what it printed.
+#[cfg(unix)]
+fn output_of(env: HashMap<String, String>, argv: &[&str]) -> String {
+    let mgr = TerminalManager::new(env);
+    let (dtx, drx) = channel::<Vec<u8>>();
+    let (etx, erx) = channel::<Option<i32>>();
+    let argv: Vec<String> = argv.iter().map(|arg| arg.to_string()).collect();
+    mgr.spawn_program("output", &argv, 80, 24,
+        move |bytes| { let _ = dtx.send(bytes); },
+        move |code| { let _ = etx.send(code); }).unwrap();
+    assert!(erx.recv_timeout(SHELL_WAIT).is_ok(), "{argv:?} did not exit");
+    let output: Vec<u8> = drx.try_iter().flatten().collect();
+    String::from_utf8_lossy(&output).trim().to_string()
+}
+
+/// An app opened from the Dock inherits no locale, and programs then read
+/// accented letters as single bytes. A locale the user did set stays.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_terminal_uses_utf8_unless_the_user_chose_a_locale() {
+    for (chosen, charmap) in [
+        (None, "UTF-8"),
+        (Some(("LANG", "fr_FR.ISO8859-1")), "ISO8859-1"),
+        (Some(("LC_ALL", "C")), "US-ASCII"),
+    ] {
+        let mut env = test_env();
+        for key in ["LC_ALL", "LC_CTYPE", "LANG"] {
+            env.insert(key.to_string(), String::new());
+        }
+        if let Some((key, value)) = chosen {
+            env.insert(key.to_string(), value.to_string());
+        }
+        assert_eq!(output_of(env, &["/usr/bin/locale", "charmap"]), charmap, "chosen: {chosen:?}");
+    }
+}
+
+/// oh-my-zsh's dotenv plugin asks before it loads a project's `.env`, unless
+/// this variable is "false". Only the user may answer that question.
+#[cfg(unix)]
+#[test]
+fn a_terminal_leaves_the_dotenv_question_to_the_user() {
+    let script = r#"printf %s "${ZSH_DOTENV_PROMPT-unset}""#;
+    let inherited = std::env::var("ZSH_DOTENV_PROMPT").unwrap_or_else(|_| "unset".to_string());
+    assert_eq!(output_of(test_env(), &["/bin/sh", "-c", script]), inherited);
+
+    let mut env = test_env();
+    env.insert("ZSH_DOTENV_PROMPT".to_string(), "true".to_string());
+    assert_eq!(output_of(env, &["/bin/sh", "-c", script]), "true");
+}

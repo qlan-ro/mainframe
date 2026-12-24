@@ -12,7 +12,7 @@ beforeEach(() => {
 it('overwrites a buffer, clears its dirty flag on save, and removes it', () => {
   store().setBuffer('/a.ts', 'v1', false);
   store().setBuffer('/a.ts', 'v2', true);
-  expect(store().getBuffer('/a.ts')).toEqual({ value: 'v2', dirty: true });
+  expect(store().getBuffer('/a.ts')).toMatchObject({ value: 'v2', dirty: true });
   store().setBuffer('/a.ts', 'v2', false);
   expect(store().getBuffer('/a.ts')?.dirty).toBe(false);
   store().clearBuffer('/a.ts');

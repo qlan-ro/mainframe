@@ -12,6 +12,7 @@ import { remoteHandoffConsult } from '../placement/remote-handoff';
 import { workerLabel } from '../placement/worker-client';
 import { useRemoteBots } from '../placement/mac-bots';
 import { useHandoffRows } from './pending-handoffs';
+import { useReread } from './use-reread';
 
 function merge(current: ConsultRow[], rows: ConsultRow[]) {
   const keys = new Set(rows.map(consultKey));
@@ -44,8 +45,10 @@ function useRemoteHandoffs({ workerId, projectId, chatId }: HomeRef) {
 /** A session's consults: those on this worker, then those it sent to other workers. */
 export function useConsults(port: number, home: HomeRef, { off, isHome }: { off: boolean; isHome: boolean }) {
   const [loaded, setLoaded] = useState<Loaded>();
-  const [refresh, reload] = useState(0);
   const { workerId, projectId, chatId } = home;
+  const [refresh, retry] = useReread(
+    (chat) => chat.askedByChatId === chatId && !loaded?.rows.some((row) => row.chatId === chat.id),
+  );
   const key = homeKey(home);
   useEffect(() => {
     if (off) return;
@@ -80,7 +83,7 @@ export function useConsults(port: number, home: HomeRef, { off, isHome }: { off:
     });
   }
   const { rows, failed, unavailable } = loaded?.key === key ? loaded : blank(key);
-  return { history: merge(rows, useRemoteHandoffs(home)), add, failed, unavailable, retry: () => reload((n) => n + 1) };
+  return { history: merge(rows, useRemoteHandoffs(home)), add, failed, unavailable, retry };
 }
 
 export const remoteMentionId = ({ workerId, projectId, botId }: RemoteBot) =>

@@ -120,6 +120,7 @@ impl ChatManager {
         ) -> R,
     {
         self.lifecycle.await_restoring(chat_id).await;
+        self.adopt_outside_turns(chat_id).await;
         self.lifecycle.await_offload(chat_id).await;
         let present = self
             .shared

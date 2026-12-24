@@ -110,6 +110,7 @@ impl AppCtxBuilder {
                 mainframe_plugins::manager::PluginManagerDeps {
                     host_db: Arc::new(crate::wiring::plugin_host_db::DaemonPluginHostDb::new(
                         core.db.clone(),
+                        core.adapter_registry.clone(),
                     )),
                     emit: Arc::new(move |event| {
                         let _ = tx.send(event);
@@ -120,6 +121,7 @@ impl AppCtxBuilder {
         });
         InfraCtx {
             tunnel_boot: Default::default(),
+            tunnel_decided: Default::default(),
             tunnel_manager,
             port_tunnels,
             launch_registry,
@@ -132,10 +134,8 @@ impl AppCtxBuilder {
                 .ws_clients
                 .take()
                 .unwrap_or_else(|| Arc::new(dashmap::DashMap::new())),
-            tunnel_url: self
-                .tunnel_url
-                .take()
-                .unwrap_or_else(|| Arc::new(RwLock::new(None))),
+            removed_devices: broadcast::channel(16).0,
+            tunnel_url: self.tunnel_url.take().unwrap_or_default(),
         }
     }
 

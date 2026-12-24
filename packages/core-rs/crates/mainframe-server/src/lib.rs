@@ -28,6 +28,7 @@ mod credential_http;
 pub mod credentials;
 pub mod ctx;
 pub mod db;
+mod default_adapter;
 pub mod external_mcp;
 mod fs_utils;
 pub mod http;

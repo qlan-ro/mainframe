@@ -167,6 +167,10 @@ async fn a_live_background_task_keeps_the_display() {
     scan(&f.mgr).await;
 
     assert!(projected(&f.mgr));
+
+    f.deps.emitter.live_tasks.lock().unwrap()[0].recovered = Some(true);
+    scan(&f.mgr).await;
+    assert!(!projected(&f.mgr), "a command from before a restart");
 }
 
 #[tokio::test]

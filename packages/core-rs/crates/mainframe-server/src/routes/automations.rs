@@ -213,9 +213,9 @@ fn project_timeline(run: &RunRecord) -> Vec<AutomationTimelineEntry> {
     run.checkpoint
         .steps
         .iter()
-        // Retry attempts and concurrent-branch outcomes are engine state, not
-        // user steps: neither has a verb the editor could render, and
-        // surfacing one would put an unknown kind in front of the run view.
+        // Engine markers are not user steps: none has a verb the editor could
+        // render, and surfacing one would put an unknown kind in front of the
+        // run view.
         .filter(|(_, entry)| !entry.kind.is_engine_marker())
         .map(|(step_ref, entry)| AutomationTimelineEntry {
             step_ref: step_ref.clone(),

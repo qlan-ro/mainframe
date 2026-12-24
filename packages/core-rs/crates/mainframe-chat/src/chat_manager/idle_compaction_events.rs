@@ -140,6 +140,39 @@ fn assert_marker_pages(surface: &Surface, earlier_id: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_finished_idle_compaction_updates_the_context_meter() {
+    let (manager, deps, session) = fixture(IdleTestSession::new()).await;
+    *session.context_report.lock_recover() = Some(ContextUsage {
+        total_tokens: 30_000,
+        max_tokens: 200_000,
+        percentage: 15.0,
+        breakdown: None,
+    });
+    let surface = Arc::new(Surface::default());
+    manager.event_handler.set_chat_surface(surface.clone());
+    session.finish.notify_one();
+
+    compactor(&manager).evaluate("c").await;
+
+    let events = surface.0.lock_recover();
+    let reported: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            ChatSurfaceEvent::Usage { usage, .. } => Some((usage.total_tokens, usage.max_tokens)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reported, [(30_000, 200_000)]);
+    let stored = deps.store.updates.lock_recover().last().unwrap().1.clone();
+    assert_eq!(stored.last_context_total_tokens, Some(30_000));
+    assert!(matches!(
+        deps.events().as_slice(),
+        [DaemonEvent::ChatUpdated { chat, reason: None }]
+            if chat.last_context_total_tokens == Some(30_000)
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn idle_compaction_only_proven_success_arms_completion() {
     let (manager, deps, session) = fixture(IdleTestSession::new()).await;
     let sink = session.sink.lock_recover().as_ref().unwrap().clone();

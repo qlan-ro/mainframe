@@ -76,7 +76,7 @@ function turnSteps(
   return steps;
 }
 
-function sameStep(a: Step, b: Step): boolean {
+export function sameStep(a: Step, b: Step): boolean {
   if (a.type !== b.type || a.key !== b.key) return false;
   if (a.type === 'single') return b.type === 'single' && a.unit === b.unit;
   if (b.type !== 'group' || a.live !== b.live || a.units.length !== b.units.length) return false;

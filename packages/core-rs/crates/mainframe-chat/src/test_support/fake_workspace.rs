@@ -35,6 +35,8 @@ pub(crate) struct FakeWorkspacePort {
     pub(crate) attachments: Mutex<Option<ProcessedAttachments>>,
     /// What `extract_mentions_from_text` returns.
     pub(crate) mentions_found: Mutex<bool>,
+    /// The chats whose attachments were deleted, in order.
+    pub(crate) attachments_deleted: Mutex<Vec<String>>,
     /// Every `remove_scratch_dir` path, in order.
     pub(crate) remove_scratch_dir_calls: Mutex<Vec<String>>,
     /// When `Some`, `remove_scratch_dir` fails with this message instead of
@@ -152,8 +154,11 @@ impl WorkspacePort for FakeDeps {
             Ok(())
         })
     }
-    fn attachment_delete_chat<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, ()> {
-        Box::pin(async {})
+    fn attachment_delete_chat<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
+        Box::pin(async move {
+            let mut deleted = self.workspace.attachments_deleted.lock_recover();
+            deleted.push(chat_id.to_string());
+        })
     }
     fn process_attachments<'a>(
         &'a self,
@@ -213,6 +218,9 @@ impl WorkspacePort for FakeDeps {
             .lock_recover()
             .push((project_id.to_string(), effective_path.to_string()));
         Some(Box::pin(async {}))
+    }
+    fn unsent_session_launched(&self, _: &str, _: &str, _: &str) -> bool {
+        false
     }
     fn stop_scope_tunnels<'a>(
         &'a self,

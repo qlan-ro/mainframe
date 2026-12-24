@@ -18,6 +18,12 @@ it.each<[string, AutomationFormField[], Edit[], Partial<AskMeStep>]>([
   ['edits the title', [], [{ into: 'title', type: '!' }], { title: 'Health check-in!' }],
   ['adds a text field', [MOOD], ['add'], { fields: [MOOD, { key: 'field_2', label: '', type: 'text' }] }],
   [
+    'gives a new field a key no other field has',
+    [MOOD, { ...SLEEP, key: 'field_3' }],
+    ['add'],
+    { fields: [MOOD, { ...SLEEP, key: 'field_3' }, { key: 'field_4', label: '', type: 'text' }] },
+  ],
+  [
     'edits a label',
     [SLEEP, MOOD],
     [{ into: 'field-1-label', type: '!' }],
@@ -25,6 +31,23 @@ it.each<[string, AutomationFormField[], Edit[], Partial<AskMeStep>]>([
   ],
   ['marks a field required', [MOOD], ['field-0-required'], { fields: [{ ...MOOD, required: true }] }],
   ['removes a field', [MOOD, SLEEP], ['field-0-remove'], { fields: [SLEEP] }],
+  [
+    'removes a field with the conditions on it, and keeps the other conditions',
+    [
+      CHOICE,
+      SLEEP,
+      { ...MOOD, key: 'reason', showWhen: { key: 'mood', equals: 'OK' } },
+      { ...MOOD, key: 'note', showWhen: { key: 'sleep', equals: '4' } },
+    ],
+    ['field-0-remove'],
+    {
+      fields: [
+        SLEEP,
+        { ...MOOD, key: 'reason', showWhen: undefined },
+        { ...MOOD, key: 'note', showWhen: { key: 'sleep', equals: '4' } },
+      ],
+    },
+  ],
   [
     'seeds options for a choice',
     [MOOD],

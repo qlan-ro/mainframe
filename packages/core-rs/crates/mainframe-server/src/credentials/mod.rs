@@ -175,11 +175,11 @@ impl CredentialService {
             })
             .await?;
         self.store.delete(&found.label).await?;
-        self.query(move |db| {
-            records::delete(db.connection(), &found.id)?;
-            Ok(found.purpose)
-        })
-        .await
+        let purpose = found.purpose;
+        self.query(move |db| Ok(records::delete(db.connection(), &found.id)?))
+            .await?;
+        self.settle_removed(id);
+        Ok(purpose)
     }
 
     pub async fn grants(&self, id: &str) -> Result<Vec<CredentialGrant>, CredentialFailure> {

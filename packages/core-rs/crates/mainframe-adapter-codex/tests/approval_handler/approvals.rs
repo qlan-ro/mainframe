@@ -115,3 +115,78 @@ fn an_unwritten_automatic_reply_is_reported_on_the_session() {
         vec!["Response to request 22 not written: child stdin queue full".to_string()]
     );
 }
+
+fn mcp_approval(persist: Value) -> Value {
+    json!({
+        "threadId": "t1", "turnId": "u1", "serverName": "linear", "mode": "form",
+        "message": "Allow the linear MCP server to run tool \"create_issue\"?",
+        "requestedSchema": { "type": "object", "properties": {} },
+        "_meta": {
+            "codex_approval_kind": "mcp_tool_call",
+            "tool_name": "create_issue",
+            "tool_params": { "title": "Bug" },
+            "persist": persist,
+        },
+    })
+}
+
+#[test]
+fn a_tool_of_the_users_mcp_server_asks_before_it_runs() {
+    for (decision, reply) in [
+        (
+            json!({ "behavior": "allow" }),
+            json!({ "action": "accept" }),
+        ),
+        (
+            json!({ "behavior": "allow", "scope": "session" }),
+            json!({ "action": "accept", "_meta": { "persist": "session" } }),
+        ),
+        (
+            json!({ "behavior": "deny" }),
+            json!({ "action": "decline" }),
+        ),
+    ] {
+        let rec = Recorder::new();
+        let handler = ApprovalHandler::new(rec.sink());
+        let (respond, calls) = recording_respond();
+        handler.handle_request(
+            "mcpServer/elicitation/request",
+            &mcp_approval(json!(["session", "always"])),
+            RequestId::Number(60),
+            respond,
+        );
+        let request = rec.permissions()[0].clone();
+        assert_eq!(request.tool_name, "mcp__linear__create_issue");
+        assert_eq!(request.input["arguments"], json!({ "title": "Bug" }));
+        assert!(calls.lock().unwrap().is_empty());
+
+        resolve(&handler, decision_for(&request, decision));
+
+        assert_eq!(*calls.lock().unwrap(), vec![(RequestId::Number(60), reply)]);
+    }
+}
+
+#[test]
+fn an_mcp_tool_is_accepted_for_the_session_only_when_codex_offers_it() {
+    for (persist, expected) in [
+        (
+            json!("session"),
+            vec!["accept", "acceptForSession", "decline"],
+        ),
+        (json!("always"), vec!["accept", "decline"]),
+        (Value::Null, vec!["accept", "decline"]),
+    ] {
+        let rec = Recorder::new();
+        let handler = ApprovalHandler::new(rec.sink());
+        let (respond, _) = recording_respond();
+        handler.handle_request(
+            "mcpServer/elicitation/request",
+            &mcp_approval(persist.clone()),
+            RequestId::Number(61),
+            respond,
+        );
+        let options = rec.permissions()[0].options.clone().unwrap();
+        let offered: Vec<_> = options.iter().map(|o| o.option_id.as_str()).collect();
+        assert_eq!(offered, expected, "{persist}");
+    }
+}

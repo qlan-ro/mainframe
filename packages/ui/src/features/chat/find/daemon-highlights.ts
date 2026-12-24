@@ -35,16 +35,8 @@ function shownRow(absorbed: HTMLElement): HTMLElement | undefined {
   );
 }
 
-export function paintDaemonMatch(
-  chatId: string,
-  query: string,
-  match: FindMatch | undefined,
-  itemHits: number,
-): () => void {
-  const own = match && messageElement(chatId, match.messageId);
-  // A message another element stands for is marked where it is shown.
-  const message = own?.dataset.absorbedBy ? shownRow(own) : own;
-  if (!message || !match?.itemId || match.occurrence === undefined) return () => undefined;
+/** Where the match's own text is drawn; undefined when the message does not draw every match of its item. */
+function matchRange(message: HTMLElement, query: string, match: FindMatch, itemHits: number): Range | undefined {
   const parts = [...message.querySelectorAll<HTMLElement>('[data-text-part]')].filter(
     (part) => part.closest<HTMLElement>('[data-search-item-id]')?.dataset.searchItemId === match.itemId,
   );
@@ -57,7 +49,46 @@ export function paintDaemonMatch(
       if (range) ranges.push(range);
     }
   }
-  const active = ranges.length === itemHits ? ranges[match.occurrence] : undefined;
+  return ranges.length === itemHits ? ranges[match.occurrence ?? -1] : undefined;
+}
+
+/** The part of the transcript its footer leaves in sight. */
+function visibleArea(viewport: HTMLElement) {
+  const { top, bottom } = viewport.getBoundingClientRect();
+  return { top, bottom: bottom - (viewport.querySelector<HTMLElement>('[data-chat-footer]')?.offsetHeight ?? 0) };
+}
+
+/** Whether the match is on screen: its text, else the message that draws it (a folded turn does not). */
+export function matchInSight(chatId: string, query: string, match: FindMatch, itemHits: number): boolean {
+  const message = messageElement(chatId, match.messageId);
+  const viewport = message?.closest<HTMLElement>('[data-mf-chat-thread]');
+  if (!message || !viewport || message.dataset.absorbedBy) return false;
+  if (!message.textContent?.toLowerCase().includes(query.toLowerCase())) return false;
+  const box = (matchRange(message, query, match, itemHits) ?? message).getBoundingClientRect();
+  const { top, bottom } = visibleArea(viewport);
+  return box.bottom > top && box.top < bottom;
+}
+
+/** Centres the match's own text, since its message can be taller than the screen. A Range has no `scrollIntoView`. */
+export function scrollToMatch(message: HTMLElement, query: string, match: FindMatch, itemHits: number): void {
+  const viewport = message.closest<HTMLElement>('[data-mf-chat-thread]');
+  const text = matchRange(message, query, match, itemHits)?.getBoundingClientRect();
+  if (!viewport || !text?.height) return message.scrollIntoView({ block: 'center' });
+  const { top, bottom } = visibleArea(viewport);
+  viewport.scrollTop += (text.top + text.bottom - top - bottom) / 2;
+}
+
+export function paintDaemonMatch(
+  chatId: string,
+  query: string,
+  match: FindMatch | undefined,
+  itemHits: number,
+): () => void {
+  const own = match && messageElement(chatId, match.messageId);
+  // A message another element stands for is marked where it is shown.
+  const message = own?.dataset.absorbedBy ? shownRow(own) : own;
+  if (!message || !match?.itemId || match.occurrence === undefined) return () => undefined;
+  const active = matchRange(message, query, match, itemHits);
   const outline = message.style.outline;
   if (active && typeof CSS !== 'undefined' && 'highlights' in CSS)
     CSS.highlights.set('mf-find-active', new Highlight(active));
