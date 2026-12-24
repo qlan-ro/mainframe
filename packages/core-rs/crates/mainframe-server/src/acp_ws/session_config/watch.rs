@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::{Chat, SessionTuning};
+use mainframe_types::chat::{Chat, ResolvedTuning, SessionTuning};
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::settings::{ExecutionMode, PermissionMode};
 use tokio::sync::broadcast::error::RecvError;
@@ -26,7 +26,7 @@ impl Drop for ConfigWatch {
     }
 }
 
-/// The chat fields a session's options are built from.
+/// The chat and session state a session's options are built from.
 #[derive(PartialEq)]
 struct Fingerprint {
     adapter_id: String,
@@ -36,10 +36,11 @@ struct Fingerprint {
     plan: Option<bool>,
     tuning: SessionTuning,
     session_effort: Option<Option<EffortLevel>>,
+    running: Option<ResolvedTuning>,
 }
 
 impl Fingerprint {
-    fn of(chat: Chat) -> Self {
+    fn of(chat: Chat, running: Option<ResolvedTuning>) -> Self {
         Self {
             adapter_id: chat.adapter_id,
             model: chat.model,
@@ -48,6 +49,7 @@ impl Fingerprint {
             plan: chat.plan_mode,
             tuning: chat.tuning,
             session_effort: chat.session_effort,
+            running,
         }
     }
 }
@@ -107,7 +109,7 @@ fn moved(
         seen.remove(chat_id);
         return false;
     };
-    let print = Fingerprint::of(chat);
+    let print = Fingerprint::of(chat, ctx.chat.chat_manager.running_tuning(chat_id));
     if seen.get(chat_id) == Some(&print) {
         return false;
     }

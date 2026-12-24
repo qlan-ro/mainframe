@@ -1,6 +1,6 @@
-//! The options a chat advertises right now. The tuning is resolved exactly
-//! as `apply_tuning` resolves it for the live session, so the reported effort
-//! and features are what the next turn runs with.
+//! The options a chat advertises right now. The tuning is what the live
+//! session holds or, without one, what the next start resolves, so the
+//! reported effort and features are what the next turn runs with.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -94,14 +94,19 @@ async fn running<'a>(
         true => read().await,
         false => None,
     };
-    let cli = async {
-        match from_cli {
-            true => early_cli.clone(),
-            false => read().await,
+    let tuning = match ctx.chat.chat_manager.running_tuning(&chat.id) {
+        Some(tuning) => tuning,
+        None => {
+            let model = session_model.as_deref();
+            let cli = async {
+                match from_cli {
+                    true => early_cli.clone(),
+                    false => read().await,
+                }
+            };
+            resolve_tuning_for_chat(chat, model, &ctx.core.db, models, cli).await
         }
     };
-    let tuning =
-        resolve_tuning_for_chat(chat, session_model.as_deref(), &ctx.core.db, models, cli).await;
     let configured = early_cli.and_then(|cli| cli.model);
     let (model, inherited) = running_model(models, chat, session_model, configured);
     Running {

@@ -1,6 +1,8 @@
 //! Config and worktree delegations off the `ChatManager` facade.
 use super::*;
 use mainframe_runtime::sync::FlightClaim;
+use mainframe_types::chat::ResolvedTuning;
+use mainframe_types::sync::LockExt as _;
 use tokio::sync::OwnedMutexGuard;
 
 impl ChatManager {
@@ -35,6 +37,15 @@ impl ChatManager {
         self.config
             .update_chat_config(chat_id, adapter_id, model, permission_mode, plan_mode)
             .await
+    }
+
+    /// The tuning the live session holds, whatever the provider defaults say since;
+    /// `None` without one, when the next start resolves it.
+    pub fn running_tuning(&self, chat_id: &str) -> Option<ResolvedTuning> {
+        let cell = self.get_active(chat_id)?;
+        let active = cell.lock_recover();
+        let live = active.session.as_ref().is_some_and(|s| s.is_spawned());
+        active.tuning.clone().filter(|_| live)
     }
 
     /// Refuses while the chat or its side chat answers or waits for the user. A
