@@ -137,7 +137,7 @@ it('starts history before mounting the shell and hands it over on the same conne
 });
 
 it('says why this computer’s daemon is down until it answers again, and nothing about it for a remote one', async () => {
-  const reason = 'The daemon stopped unexpectedly (signal: 9 (SIGKILL)). Starting it again.';
+  const reason = 'The daemon stopped unexpectedly. Starting it again.';
   host.daemon.failure = async () => reason;
   const result = await boot();
   expect(result.current.failure).toBeNull();

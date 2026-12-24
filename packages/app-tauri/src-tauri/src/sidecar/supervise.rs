@@ -64,12 +64,13 @@ impl DaemonHandle {
 }
 
 fn exit_reason(status: ExitStatus, port: u16) -> String {
+    tracing::warn!(%status, "daemon exited on its own");
     let taken = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .is_err_and(|error| error.kind() == ErrorKind::AddrInUse);
     if taken {
         format!("Another program is using port {port}. The daemon starts once that port is free.")
     } else {
-        format!("The daemon stopped unexpectedly ({status}). Starting it again.")
+        "The daemon stopped unexpectedly. Starting it again.".to_string()
     }
 }
 

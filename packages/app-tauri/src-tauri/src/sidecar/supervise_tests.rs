@@ -47,7 +47,7 @@ fn a_daemon_that_dies_is_started_again() {
     });
     assert_eq!(
         handle.failure().as_deref(),
-        Some("The daemon stopped unexpectedly (exit status: 7). Starting it again.")
+        Some("The daemon stopped unexpectedly. Starting it again.")
     );
     handle.stop();
     assert_eq!(handle.pid(), None);
