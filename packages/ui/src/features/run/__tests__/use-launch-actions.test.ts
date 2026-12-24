@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /** The launch hooks over the real sandbox and layout stores; only the launch API is faked. */
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
 import { fetchLaunchConfigs, fetchLaunchStatuses, startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
+import { daemonWs } from '@/lib/daemon/ws-client';
 import { mfToast } from '@/lib/toast';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
@@ -113,4 +114,30 @@ it('selects the config last started in this scope, and reads the daemon again af
   expect(fetchLaunchStatuses).toHaveBeenCalledTimes(2);
   await act(async () => result.current.handleStop(api));
   expect(fetchLaunchStatuses).toHaveBeenCalledTimes(3);
+});
+
+it('reads the configs again after the chat worked, and leaves a closed tab and a cleared console alone', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const onEvent = vi.spyOn(daemonWs, 'onEvent');
+  onTestFinished(() => {
+    vi.useRealTimers();
+    onEvent.mockRestore();
+  });
+  const outputBuffer = { dev: [{ stream: 'stdout', data: 'ready\n' }] };
+  vi.mocked(fetchLaunchConfigs).mockResolvedValue([dev]);
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status({ statuses: { dev: 'running' }, outputBuffer }));
+  const result = await launch();
+  expect(tabs()).toHaveLength(1);
+  act(() => {
+    useLayoutStore.setState({ run: null });
+    useSandboxStore.getState().clearLogsForProcess(SCOPE, 'dev');
+  });
+
+  vi.mocked(fetchLaunchConfigs).mockResolvedValue([dev, api]);
+  act(() => onEvent.mock.calls.forEach(([handler]) => handler({ type: 'context.updated', chatId: 'chat-1' })));
+  await act(async () => vi.advanceTimersByTime(1000));
+  await act(async () => {});
+  expect(result.current.configs).toEqual([dev, api]);
+  expect(tabs()).toEqual([]);
+  expect(useSandboxStore.getState().logsOutput).toEqual([]);
 });

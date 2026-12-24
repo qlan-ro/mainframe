@@ -3,10 +3,10 @@
  *
  * Takes the active {port, projectId, chatId} explicitly so it works both inside
  * the workspace surface (context-derived) and in the shell MainToolbar (prop-derived).
- * Fetches both configs and the current process statuses in a single effect, and
- * exposes a `refetch` callback for manual refresh (e.g. on popover open).
+ * Fetches both configs and the current process statuses in a single effect, again
+ * after the chat worked, and exposes a `refetch` callback for manual refresh.
  */
-import { useEffect, useCallback, useState } from 'react';
+import { useEffect, useCallback, useRef, useState } from 'react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import {
   fetchLaunchConfigs,
@@ -17,6 +17,8 @@ import {
 import { useSandboxStore } from '@/store/sandbox';
 import { useLayoutStore } from '@/store/layout';
 import { buildLaunchScope } from '@/lib/launch-scope';
+import { useTreeSignals } from '@/features/review/use-tree-signals';
+import { isLaunchStatusLive } from './derive-launch-control';
 import { runTabForConfig } from './run-tab-for-config';
 
 export type LaunchConfigsState = 'loading' | 'ready' | 'failed';
@@ -32,8 +34,7 @@ export interface UseLaunchConfigsResult {
 }
 
 /**
- * Apply one fetched config's status to the shared store, and reconcile a
- * missing run tab for a live process.
+ * Apply one fetched config's status to the shared store, and return the one that holds.
  *
  * A WS `launch.status` event can update the store while the REST fetch that
  * produced `status` was still in flight (e.g. Stop clicked right after the
@@ -42,34 +43,20 @@ export interface UseLaunchConfigsResult {
  * than this REST snapshot. `preScopeStatuses` is what the store held for this
  * scope right before the fetch started; if the live value has since diverged
  * from it, a WS event won the race and this stale `status` must not clobber
- * it — the live value is used for the tab-reconcile decision too.
+ * it — the live value is the one returned.
  */
 function reconcileFetchedStatus(
   name: string,
   status: LaunchProcessStatus,
   scope: string,
   preScopeStatuses: Record<string, LaunchProcessStatus>,
-  cfgs: LaunchConfiguration[],
-  tabbed: Set<string>,
-): void {
+): LaunchProcessStatus {
   const sandbox = useSandboxStore.getState();
   const liveStatus = sandbox.processStatuses[scope]?.[name];
   const supersededByWs = liveStatus !== undefined && liveStatus !== preScopeStatuses[name];
-  const effectiveStatus = supersededByWs ? liveStatus : status;
-
-  if (!supersededByWs) {
-    sandbox.setProcessStatus(scope, name, status);
-  }
-  // A running/starting config must always have a tab in the workspace surface —
-  // reconcile one if missing (e.g. after an app restart, where the run panes
-  // are empty but the process is still alive).
-  if ((effectiveStatus === 'running' || effectiveStatus === 'starting') && !tabbed.has(name)) {
-    const cfg = cfgs.find((c) => c.name === name);
-    if (cfg) {
-      useLayoutStore.getState().addRunTab(runTabForConfig(cfg, scope));
-      tabbed.add(name);
-    }
-  }
+  if (supersededByWs) return liveStatus;
+  sandbox.setProcessStatus(scope, name, status);
+  return status;
 }
 
 /**
@@ -90,12 +77,16 @@ function seedOutputBuffer(scope: string, name: string, entries: LaunchOutputEntr
   }
 }
 
-/** Puts what the daemon answered into the shared stores: tunnel URLs, statuses with their run tabs, and output. */
+/**
+ * Puts what the daemon answered into the shared stores: tunnel URLs and statuses,
+ * and with `restore` the run tabs and output too.
+ */
 function syncLaunchStores(
   projectId: string,
   configs: LaunchConfiguration[],
   statuses: LaunchStatusData,
   preFetchStatuses: Record<string, Record<string, LaunchProcessStatus>>,
+  restore: boolean,
 ): void {
   const scope = buildLaunchScope(projectId, statuses.effectivePath);
   // Seed tunnel URLs (remote-daemon preview): the WS launch.tunnel event
@@ -118,7 +109,15 @@ function syncLaunchStores(
 
   const preScopeStatuses = preFetchStatuses[scope] ?? {};
   for (const [name, status] of Object.entries(statuses.statuses)) {
-    reconcileFetchedStatus(name, status as LaunchProcessStatus, scope, preScopeStatuses, configs, tabbed);
+    const current = reconcileFetchedStatus(name, status as LaunchProcessStatus, scope, preScopeStatuses);
+    if (!restore) continue;
+    // A running/starting config must have a tab in the workspace surface —
+    // reconcile one if missing (e.g. after an app restart, where the run panes
+    // are empty but the process is still alive).
+    const config = configs.find((c) => c.name === name);
+    if (config && isLaunchStatusLive(current) && !tabbed.has(name)) {
+      useLayoutStore.getState().addRunTab(runTabForConfig(config, scope));
+    }
     seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
   }
 }
@@ -128,12 +127,14 @@ interface LaunchAnswer {
   key: string;
   /** The worker and project. */
   place: string;
+  /** The read it answers. */
+  tick: number;
   state: LaunchConfigsState;
   configs: LaunchConfiguration[];
   statusData: LaunchStatusData | null;
 }
 
-const NOTHING_READ: Omit<LaunchAnswer, 'key' | 'place'> = { state: 'loading', configs: [], statusData: null };
+const NOTHING_READ: Omit<LaunchAnswer, 'key' | 'place' | 'tick'> = { state: 'loading', configs: [], statusData: null };
 /** How long another chat of the project shows the last one's list while its own is read. */
 const KEEP_MS = 1000;
 
@@ -149,6 +150,20 @@ function useShownAnswer(answer: LaunchAnswer | undefined, key: string, place: st
   return { ...(answer && (own || isLastChats) ? answer : NOTHING_READ), isLastChats };
 }
 
+/**
+ * Every scope's statuses before a fetch starts — see `reconcileFetchedStatus`'s
+ * docstring for why this is needed. Guarded: a harness that stubs the sandbox
+ * store as a bare selector hook (no `getState`) shouldn't crash the effect over a
+ * snapshot that only matters for the staleness comparison.
+ */
+function statusesBeforeFetch(): Record<string, Record<string, LaunchProcessStatus>> {
+  try {
+    return useSandboxStore.getState().processStatuses;
+  } catch {
+    return {}; /* expected: sandbox store may be mocked without getState in tests */
+  }
+}
+
 export function useLaunchConfigs(
   port: number,
   projectId: string | undefined,
@@ -158,35 +173,33 @@ export function useLaunchConfigs(
   const key = JSON.stringify([place, chatId]);
   const [answer, setAnswer] = useState<LaunchAnswer>();
   const [tick, setTick] = useState(0);
+  // The key whose tabs and output were brought back: a reread nobody asked for leaves what was closed or cleared since.
+  const restored = useRef<string>(undefined);
 
-  const refetch = useCallback(() => setTick((t) => t + 1), []);
+  const reread = useCallback(() => setTick((t) => t + 1), []);
+  const refetch = useCallback(() => {
+    restored.current = undefined;
+    reread();
+  }, [reread]);
+  const reading = answer?.key !== key || answer?.tick !== tick;
+  useTreeSignals({ active: projectId != null, reading, chatId, refetch: reread });
 
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;
-
-    // Snapshot every scope's statuses before starting the fetch — see
-    // `reconcileFetchedStatus`'s docstring for why this is needed. Guarded:
-    // a harness that stubs the sandbox store as a bare selector hook (no
-    // `getState`) shouldn't crash the effect over a snapshot that only
-    // matters for the staleness comparison below.
-    let preFetchStatuses: Record<string, Record<string, LaunchProcessStatus>> = {};
-    try {
-      preFetchStatuses = useSandboxStore.getState().processStatuses;
-    } catch {
-      /* expected: sandbox store may be mocked without getState in tests */
-    }
+    const preFetchStatuses = statusesBeforeFetch();
 
     Promise.all([fetchLaunchConfigs(port, projectId, chatId), fetchLaunchStatuses(port, projectId, chatId)])
       .then(([configs, statusData]) => {
         if (cancelled) return;
-        setAnswer({ key, place, state: 'ready', configs, statusData });
-        syncLaunchStores(projectId, configs, statusData, preFetchStatuses);
+        setAnswer({ key, place, tick, state: 'ready', configs, statusData });
+        syncLaunchStores(projectId, configs, statusData, preFetchStatuses, restored.current !== key);
+        restored.current = key;
       })
       .catch((err) => {
         console.warn('[launch] configs/statuses fetch failed', err);
         if (cancelled) return;
-        setAnswer((last) => ({ ...(last?.key === key ? last : NOTHING_READ), key, place, state: 'failed' }));
+        setAnswer((last) => ({ ...(last?.key === key ? last : NOTHING_READ), key, place, tick, state: 'failed' }));
       });
 
     return () => {
