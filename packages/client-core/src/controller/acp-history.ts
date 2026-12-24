@@ -190,14 +190,14 @@ export class AcpHistory {
     });
   }
 
-  trim(mayStartAt?: (itemId: string) => boolean): Promise<boolean> {
+  trim(mayStartAt?: (messageId: string) => boolean): Promise<boolean> {
     if (this.around.state || this.inFlight.live || this.inFlight.detached || !this.host.active()) {
       return Promise.resolve(false);
     }
     return this.startTrim(mayStartAt).catch(() => false);
   }
 
-  private startTrim(mayStartAt?: (itemId: string) => boolean): Promise<boolean> {
+  private startTrim(mayStartAt?: (messageId: string) => boolean): Promise<boolean> {
     this.trimming = this.trimLive(mayStartAt);
     return this.track('live', this.trimming);
   }
@@ -214,7 +214,7 @@ export class AcpHistory {
    * cannot raise its floor keeps the window whole: cutting here alone would leave every later page
    * refused.
    */
-  private async trimLive(mayStartAt?: (itemId: string) => boolean): Promise<boolean> {
+  private async trimLive(mayStartAt?: (messageId: string) => boolean): Promise<boolean> {
     if (!this.canTrim()) return false;
     const start = this.host.newestPageStart(this.preferences.historyTurns(), mayStartAt);
     if (!start) return false;

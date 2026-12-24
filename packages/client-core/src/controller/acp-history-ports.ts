@@ -12,7 +12,7 @@ export interface HistoryLoadState extends HistoryState {
 /** What the history asks of the transcript store for windows: see `acp-plane-window-host.ts`. */
 export interface HistoryWindowHost {
   /** The item the newest `turns` turns start at in the live window, or null when it holds no more. `mayStartAt` can ask for more turns. */
-  newestPageStart(turns: number, mayStartAt?: (itemId: string) => boolean): string | null;
+  newestPageStart(turns: number, mayStartAt?: (messageId: string) => boolean): string | null;
   /** Drops everything above `start` from the live window and shows the cut: a live update is invisible while away, but the screen must follow it once the reader is back. */
   trimTo(start: string): void;
   /** Shows a window around a target, or the same window cut again, with what continues it. */

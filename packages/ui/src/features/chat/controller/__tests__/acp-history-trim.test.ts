@@ -1,6 +1,7 @@
 /** The live window: cutting it back to its newest page. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { HistoryPageResult, SessionUpdate } from '@qlan-ro/mainframe-types';
+import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 import { HISTORY_TURNS_DEFAULT, useUiPrefs } from '@/store/ui-prefs';
 import { around, historyRig, ids, turns, type HistoryRig } from './acp-history-kit';
 import { chunk, deferred } from './acp-plane-kit';
@@ -75,6 +76,22 @@ it('keeps older turns until the rows that stay may start at one', async () => {
   expect(asked).toEqual(['u5', 'u4', 'u3']);
   expect(h.liveIds()).toEqual(ids(3, 4, 5, 6));
   expect(h.historyTrim.mock.calls).toEqual([[{ sessionId: CHAT_ID, floorItemId: 'u3' }]]);
+});
+
+it('asks about a turn by the message on screen, not by its wire ID', async () => {
+  const h = await historyRig([1, 2, 3, 4]);
+  const sent = (containerId: string): SessionUpdate => ({
+    sessionUpdate: 'user_message',
+    messageId: userMessageWireId(containerId),
+    content: [{ type: 'text', text: 'sent' }],
+    ...inContainer(containerId),
+  });
+  h.client.emitUpdate(CHAT_ID, sent('m5'));
+  h.client.emitUpdate(CHAT_ID, sent('m6'));
+
+  expect(await h.history.trim((messageId) => messageId === 'm5')).toBe(true);
+
+  expect(h.liveIds()).toEqual(['m5', 'm6']);
 });
 
 it.each<[string, (h: HistoryRig) => Promise<boolean>]>([

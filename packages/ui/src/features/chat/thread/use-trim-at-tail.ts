@@ -25,7 +25,7 @@ export function useTrimAtTail(
     subscribePinned: (listener: () => void) => () => void;
     controller: { viewportElement: RefObject<HTMLElement | null> };
   },
-  trim: ((mayStartAt: (itemId: string) => boolean) => void) | undefined,
+  trim: ((mayStartAt: (messageId: string) => boolean) => void) | undefined,
   away: boolean,
   turnOpen: boolean,
 ): void {

@@ -112,7 +112,7 @@ export class AcpTranscriptStore {
   }
 
   /** The item the newest page of `turns` turns starts at in the live window, or null when it holds no more. */
-  newestPageStart(turns: number, mayStartAt?: (itemId: string) => boolean): string | null {
+  newestPageStart(turns: number, mayStartAt?: (messageId: string) => boolean): string | null {
     return newestPageStart(this.visible.itemsInOrder, turns, mayStartAt);
   }
 

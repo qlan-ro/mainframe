@@ -41,7 +41,7 @@ export interface ChatRuntimeExtras {
   /** Scrolling down from a window around a jump target. */
   readonly loadLater?: () => Promise<boolean>;
   readonly returnToTail?: () => void;
-  readonly trimToNewestPage?: (mayStartAt?: (itemId: string) => boolean) => void;
+  readonly trimToNewestPage?: (mayStartAt?: (messageId: string) => boolean) => void;
   readonly searchHistory?: (query: string) => Promise<HistorySearchResult>;
   readonly canSearchHistory?: boolean;
   readonly cancel: () => Promise<void>;
