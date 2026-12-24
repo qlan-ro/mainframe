@@ -34,3 +34,5 @@ Adding a result or form field to an earlier automation step no longer changes wh
 Review opened from a new session now shows and commits the changes in the folder or worktree chosen for that session, not the project's main folder.
 
 Importing GitHub issues now tells you how many were imported and why each of the others was not.
+
+The GitHub button on the Tasks board no longer stays on "syncing…" after a sync started on another device has ended, and the tasks that sync changed now load.

@@ -76,6 +76,7 @@ interface GitHubSyncState {
   publish: (todoId: string) => Promise<void>;
   unlinkPair: (todoId: string) => Promise<void>;
   sync: () => Promise<void>;
+  checkRun: () => Promise<void>;
   loadReport: (runId?: string) => Promise<void>;
   dismissBanner: () => void;
 }
@@ -219,6 +220,18 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
         await reloadWithTasks();
       } finally {
         set({ running: false });
+      }
+    },
+
+    /** Refetches both stores once a run has ended. The end of another client's run sends no event. */
+    checkRun: async () => {
+      const { port, projectId } = get();
+      if (port === null || projectId === null) return;
+      try {
+        const { running } = await getLink(port, projectId);
+        if (!running) await reloadWithTasks();
+      } catch {
+        /* expected — the control asks again while it still shows a run */
       }
     },
 
