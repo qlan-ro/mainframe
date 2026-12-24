@@ -4,7 +4,7 @@
  */
 import type { ToolTiming } from '../transcript-message';
 import { resolveToolDiff } from '../../tools/shared/diff-data';
-import { resolveResultText, resultImages } from '../../tools/shared/result';
+import { printedText, resolveResultText, resultImages } from '../../tools/shared/result';
 import { commandWords } from './command-words';
 import { toolKind, type ToolKind } from './tool-kind';
 import {
@@ -97,7 +97,7 @@ function doneReceipt(part: ToolPart, kind: ToolKind): string | undefined {
   switch (kind) {
     case 'read':
       if (resultImages(part.result).length) return 'image';
-      return whole ? count(lineCount(whole), 'line') : undefined;
+      return whole ? count(lineCount(resolveResultText(part.result, printedText).text), 'line') : undefined;
     case 'write': {
       const lines = lineCount(displayLines(part));
       return createsFile(part) ? `new · ${count(lines, 'line')}` : undefined;

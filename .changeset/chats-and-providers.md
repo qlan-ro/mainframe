@@ -31,3 +31,5 @@ After a restart, a waiting permission shows its tool and details again, and a wa
 On the phone, "Fork from here" appears under the newest reply as soon as the turn finishes.
 
 On the phone, Send works again as soon as an archived session you have open is restored.
+
+Command output, file contents and other tool results in a chat now appear and copy exactly as they were printed, including leading spaces and tags.

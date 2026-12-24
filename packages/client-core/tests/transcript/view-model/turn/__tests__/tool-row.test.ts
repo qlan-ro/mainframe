@@ -16,6 +16,7 @@ describe('verb, target and receipt by tool', () => {
       { verb: 'Read', target: 'src/a.ts', receipt: '2 lines' },
     ],
     ['one line', call('Read', { file_path: 'a' }, { result: 'one' }), { receipt: '1 line' }],
+    ['blank lines around', call('Read', { file_path: 'a' }, { result: '\none\n\n' }), { receipt: '3 lines' }],
     ['image', call('Read', { file_path: 'a.png' }, { result: { content: '', images: [{}] } }), { receipt: 'image' }],
     [
       'truncated read',

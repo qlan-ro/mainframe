@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { HostProvider } from '@/lib/host';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
@@ -178,6 +178,22 @@ it('prints a command and what it wrote without escape sequences, whole or cut sh
   expect(screen.getByTestId('chat-bash-output').textContent).toBe('okdocsplain\nlast');
 });
 
+const PRINTED = ' M a.ts\n<error>kept</error>';
+const ABORTED = 'Command was aborted before completion';
+it.each<[string, ToolPart, ToolStatus, string]>([
+  ['a command’s output', part('Bash', { command: 'git status -s' }, `${PRINTED}\n`), 'success', PRINTED],
+  ['a file without line numbers', read(`${PRINTED}\n`), 'success', PRINTED],
+  ['a stopped command', part('Bash', {}, ` M a\n<error>${ABORTED}</error>`), 'stopped', ` M a\n${ABORTED}`],
+])('shows and copies %s as it was printed', async (_case, value, status, text) => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText } });
+  const { container } = render(body(value, status));
+  const rows = [...container.querySelectorAll('[data-slot=code-block-line]')].map((row) => row.textContent);
+  expect(rows.slice(-2).join('\n')).toBe(text);
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Copy' })));
+  expect(writeText).toHaveBeenCalledWith(text);
+});
+
 const COMMAND = 'cd "C:\\\\tmp" && printf "a\\\\nb \\"q\\"" |\n  tail -2';
 const shell = (result?: unknown) => part('Bash', { command: COMMAND }, result);
 const output = () => screen.getByTestId('chat-bash-output').textContent;
@@ -244,16 +260,11 @@ it.each<[string, string, number | undefined, ToolStatus]>([
   expect(screen.getByTestId('background')).toHaveTextContent(launch);
 });
 
-const LOCATED = 'src/a.ts:12:  const foo = 1;\r\nplain:metadata\n./b.ts:9:  x:y';
+const LOCATED = 'src/a.ts:12:  const foo = 1;\r\nplain:<error>metadata</error>\n./b.ts:9:  x:y';
 const PADDED = '  src/a.ts:12: x\r\n  ';
 it.each([
   ['marks locations and matches', LOCATED, LOCATED, ['src/a.ts:12:', './b.ts:9:', 'x']],
-  [
-    'drops the error wrapper',
-    `<tool_use_error><error>${PADDED}</error></tool_use_error>`,
-    PADDED,
-    ['  src/a.ts:12:', 'x'],
-  ],
+  ['drops the error wrapper', `<tool_use_error>${PADDED}</tool_use_error>`, PADDED, ['  src/a.ts:12:', 'x']],
   ['leaves over 200 lines plain', 'a.ts:1: x\r\n'.repeat(201), undefined, []],
   ['leaves a line over 2,000 characters plain', 'a.ts:1: x' + 'a'.repeat(2_000) + '\n', undefined, []],
   ['leaves over 500 matches plain', 'a.ts:1: ' + 'x'.repeat(501) + '\n  ', undefined, []],
