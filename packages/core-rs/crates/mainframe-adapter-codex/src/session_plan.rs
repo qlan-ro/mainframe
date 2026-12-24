@@ -30,9 +30,13 @@ impl CodexSession {
         Ok(true)
     }
 
-    /// A new turn moves past a plan nobody answered.
-    pub(super) fn withdraw_finished_plan(&self) {
-        let open = self.state.lock_recover().finished_plan.take();
+    /// A new turn moves past `plan`, open when it was sent, but not past one it finished itself.
+    pub(super) fn withdraw_finished_plan(&self, plan: Option<String>) {
+        let mut state = self.state.lock_recover();
+        let open = state
+            .finished_plan
+            .take_if(|id| Some(&*id) == plan.as_ref());
+        drop(state);
         if let Some(request_id) = open {
             let sink = self.sink.lock_recover().clone();
             sink.on_permission_cancelled(&request_id);

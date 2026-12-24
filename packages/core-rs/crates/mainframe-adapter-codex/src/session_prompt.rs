@@ -45,8 +45,9 @@ impl CodexSession {
         if let Some(uuid) = &uuid {
             p.insert("clientUserMessageId".into(), Value::String(uuid.clone()));
         }
+        let plan = self.state.lock_recover().finished_plan.clone();
         self.start_turn(&client, p, uuid.as_deref()).await?;
-        self.withdraw_finished_plan();
+        self.withdraw_finished_plan(plan);
         self.accepted.lock_recover().effort = Some(cfg.tuning.and_then(|t| t.effort));
 
         self.touch_activity();
