@@ -16,11 +16,23 @@ import { AutomationsSidebarList } from '../AutomationsSidebarList';
 const local = vi.hoisted(() => ({ projects: [] as { id: string; name: string }[] }));
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: () => local }));
 
-const daemon = vi.hoisted(() => ({ emit: (_event: DaemonEvent): void => {}, getChat: vi.fn() }));
+const daemon = vi.hoisted(() => ({
+  emit: (_event: DaemonEvent): void => {},
+  getChat: vi.fn(),
+  connected: true,
+  connectionChanged: (): void => {},
+}));
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
     onEvent: (listener: (event: DaemonEvent) => void) => {
       daemon.emit = listener;
+      return () => {};
+    },
+    get connected() {
+      return daemon.connected;
+    },
+    subscribeConnection: (listener: () => void) => {
+      daemon.connectionChanged = listener;
       return () => {};
     },
   },
@@ -152,13 +164,13 @@ it.each([
 
 it('needs you while the agent of a run waits for a permission, also one asked before the app opened', async () => {
   const run = { id: 'r1', automationId: 'a1', status: 'waiting', trigger: { kind: 'schedule' } } as const;
+  const step = { stepRef: 's#0', stepId: 's', kind: 'ask_agent', chatId: 'chat-1' } as const;
+  const getRunTimeline = vi.fn().mockResolvedValue([{ ...step, status: 'waiting' }]);
   useAutomationsStore.setState({
     gateway: createFakeGateway({
       listAutomations: async () => [automation('a1', 'Daily standup')],
       listRuns: async () => [{ ...run, startedAt: 1, finishedAt: null, error: null }],
-      getRunTimeline: async () => [
-        { stepRef: 's#0', stepId: 's', kind: 'ask_agent', status: 'waiting', chatId: 'chat-1' },
-      ],
+      getRunTimeline,
     }),
   });
   const chat = { id: 'chat-1', automationRunId: 'r1' } as Chat;
@@ -173,4 +185,12 @@ it('needs you while the agent of a run waits for a permission, also one asked be
   expect(status()).toBe('running');
   update('waiting');
   expect(status()).toBe('needs-you');
+
+  getRunTimeline.mockResolvedValue([{ ...step, status: 'succeeded' }]);
+  daemon.getChat.mockResolvedValue({ ...chat, displayStatus: 'idle' });
+  for (const connected of [false, true]) {
+    daemon.connected = connected;
+    act(() => daemon.connectionChanged());
+  }
+  await waitFor(() => expect(status()).toBe('running'));
 });
