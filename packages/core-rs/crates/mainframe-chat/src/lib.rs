@@ -51,6 +51,7 @@ pub mod orchestration_hooks;
 pub mod permission_handler;
 pub mod resolve_tuning;
 pub mod resolve_tuning_for_chat;
+pub mod scheduled_work;
 pub mod segments;
 pub mod types;
 pub mod worktree_offer;

@@ -197,3 +197,65 @@ async fn a_reopened_chat_keeps_the_live_rows_of_its_own_turn_until_a_terminal_ad
     write_transcript(&deps, &transcript, &["m1", "m2", "m3"]).await;
     assert_eq!(shown(&manager).await, ["m1", "m2", "m3"]);
 }
+
+/// Gives the loaded chat a live process, as a sent turn would.
+fn run_process(manager: &ChatManager, fails_to_stop: bool) -> Arc<FakeSession> {
+    let session = Arc::new(FakeSession {
+        spawned: true,
+        ..Default::default()
+    });
+    session.fail_kill.store(fails_to_stop, Ordering::SeqCst);
+    let live = manager.shared.active_chats.get("c1").unwrap();
+    live.value().lock().unwrap().session = Some(session.clone());
+    session
+}
+
+#[tokio::test]
+async fn a_process_that_does_not_stop_for_a_terminal_turn_stays_the_chats_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let (deps, manager, _, transcript) = manager(&dir).await;
+    manager.get_messages("c1").await;
+    manager.load_chat("c1").await;
+    let session = run_process(&manager, true);
+    write_transcript(&deps, &transcript, &["m1", "m2"]).await;
+
+    assert_eq!(shown(&manager).await, ["m1"]);
+    assert!(manager.is_chat_running("c1"), "a second one must not start");
+
+    session.fail_kill.store(false, Ordering::SeqCst);
+    assert_eq!(shown(&manager).await, ["m1", "m2"]);
+    assert!(!manager.is_chat_running("c1"));
+}
+
+#[tokio::test]
+async fn a_terminal_turn_does_not_end_a_process_that_waits_for_a_timer() {
+    let dir = tempfile::tempdir().unwrap();
+    let (deps, manager, _, transcript) = manager(&dir).await;
+    let now = mainframe_types::time::now_iso8601();
+    let row = |kind: &str, block: serde_json::Value| -> ChatMessage {
+        serde_json::from_value(json!({"id":kind,"chatId":"c1","type":kind,"timestamp":now,
+            "content":[block]}))
+        .unwrap()
+    };
+    let call = json!({"type":"tool_use","id":"w","name":"ScheduleWakeup",
+        "input":{"delaySeconds":3600,"prompt":"Check the build"}});
+    let answer = json!({"type":"tool_result","toolUseId":"w","content":"ok","isError":false});
+    let mut turn = vec![
+        history(),
+        row("assistant", call),
+        row("tool_result", answer),
+        message("m2"),
+    ];
+    *deps.adapters.history.lock().unwrap() = Some(turn.clone());
+    manager.get_messages("c1").await;
+    manager.load_chat("c1").await;
+    let session = run_process(&manager, false);
+    write_transcript(&deps, &transcript, &[]).await;
+    turn.push(message("m3"));
+    *deps.adapters.history.lock().unwrap() = Some(turn);
+
+    shown(&manager).await;
+
+    assert_eq!(session.kills(), 0);
+    assert!(manager.is_chat_running("c1"));
+}

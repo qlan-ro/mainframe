@@ -3,7 +3,9 @@
 use super::*;
 use crate::history_validation::{HistoryValidation, SeenTranscript};
 use crate::message_cache::SharedHistory;
+use crate::scheduled_work::pending;
 use mainframe_types::sync::LockExt as _;
+use mainframe_types::time::now_ms;
 
 impl ChatManager {
     /// Reloads the cached history when the transcript gained messages the live
@@ -18,6 +20,10 @@ impl ChatManager {
         {
             return;
         }
+        // Those turns are shown once the timers of the live process are done.
+        if self.is_chat_running(chat_id) && self.has_timers(chat_id) {
+            return;
+        }
         let Some(claim) = self.lifecycle.try_claim_offload(chat_id) else {
             return;
         };
@@ -25,8 +31,11 @@ impl ChatManager {
             return;
         };
         // The live process does not know those turns; the next send resumes with them.
-        if self.is_chat_running(chat_id) {
-            self.detach_session(chat_id).await;
+        if self.is_chat_running(chat_id)
+            && let Err(error) = self.lifecycle.try_stop_chat(chat_id).await
+        {
+            tracing::warn!(chat_id, %error, "the session did not stop; keeping its history");
+            return;
         }
         self.finish_history_load(chat_id, history, active_from);
         drop(claim);
@@ -80,6 +89,11 @@ impl ChatManager {
 
     fn shown_generation(&self, chat_id: &str) -> Option<u64> {
         self.shared.messages.lock_recover().generation(chat_id)
+    }
+
+    fn has_timers(&self, chat_id: &str) -> bool {
+        let shown = self.shared.messages.lock_recover().shared(chat_id);
+        shown.is_some_and(|messages| !pending(&messages, now_ms()).is_empty())
     }
 
     fn settled_between_turns(&self, chat_id: &str) -> bool {
