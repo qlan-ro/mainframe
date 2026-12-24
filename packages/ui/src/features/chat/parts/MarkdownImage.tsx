@@ -16,10 +16,11 @@
  * A load that has not finished after `IMAGE_LOAD_TIMEOUT_MS` (a request that
  * hangs) gives up and shows the same fallback as a failed load.
  */
-import { useEffect, useState, type ComponentProps } from 'react';
+import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { parseFileHref } from '@/lib/files/file-href';
 import { cn } from '@/lib/utils';
 import { imageMimeForPath, loadLocalImage, localImagePath } from '@/lib/files/local-image';
+import { FromAnotherWorker } from '../links/another-worker';
 import { FileRefLink } from './FileRefLink';
 import { ZoomableImage } from './ZoomableImage';
 
@@ -35,6 +36,15 @@ export const IMAGE_LOAD_TIMEOUT_MS = 15_000;
 
 function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
+function UnavailableImage({ children }: { children: ReactNode }) {
+  return (
+    <span data-testid="chat-markdown-image-unavailable">
+      {children}
+      <span className="text-muted-foreground"> (image unavailable)</span>
+    </span>
+  );
 }
 
 function LocalMarkdownImage({ src, alt, path }: { src: string; alt?: string; path: string }) {
@@ -78,7 +88,7 @@ function LocalMarkdownImage({ src, alt, path }: { src: string; alt?: string; pat
   }
   const fileTarget = parseFileHref(src);
   return (
-    <span data-testid="chat-markdown-image-unavailable">
+    <UnavailableImage>
       {fileTarget ? (
         <FileRefLink href={src} fileTarget={fileTarget}>
           {alt || baseName(path)}
@@ -86,8 +96,7 @@ function LocalMarkdownImage({ src, alt, path }: { src: string; alt?: string; pat
       ) : (
         alt || baseName(path)
       )}
-      <span className="text-muted-foreground"> (image unavailable)</span>
-    </span>
+    </UnavailableImage>
   );
 }
 
@@ -99,14 +108,7 @@ function RemoteMarkdownImage({ className, ...props }: ComponentProps<'img'>) {
     const timeout = setTimeout(() => setStatus('error'), IMAGE_LOAD_TIMEOUT_MS);
     return () => clearTimeout(timeout);
   }, [status]);
-  if (status === 'error') {
-    return (
-      <span data-testid="chat-markdown-image-unavailable">
-        {props.alt || baseName(src)}
-        <span className="text-muted-foreground"> (image unavailable)</span>
-      </span>
-    );
-  }
+  if (status === 'error') return <UnavailableImage>{props.alt || baseName(src)}</UnavailableImage>;
   return (
     <span data-image-frame className={cn(FRAME, status === 'loading' && LOADING)}>
       <img
@@ -120,8 +122,10 @@ function RemoteMarkdownImage({ className, ...props }: ComponentProps<'img'>) {
 }
 
 export function MarkdownImage({ node: _node, ...props }: ComponentProps<'img'> & { node?: unknown }) {
+  const elsewhere = useContext(FromAnotherWorker);
   const src = typeof props.src === 'string' ? props.src : '';
   const path = src ? localImagePath(src) : null;
   if (path === null) return <RemoteMarkdownImage key={src} {...props} />;
+  if (elsewhere) return <UnavailableImage>{props.alt || baseName(path)}</UnavailableImage>;
   return <LocalMarkdownImage src={src} alt={props.alt} path={path} />;
 }

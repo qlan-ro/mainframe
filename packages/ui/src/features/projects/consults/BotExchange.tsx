@@ -4,6 +4,7 @@ import { ArrowUpRight, Bot, Square, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FadeLabel } from '@/components/ui/fade-label';
+import { FromAnotherWorker } from '../../chat/links/another-worker';
 import { Prose } from '../../chat/messages/turn/Prose';
 import { UserBubble } from '../../chat/messages/UserBubble';
 import type { ConsultLink } from '../placement/consult-links';
@@ -150,13 +151,15 @@ export function BotExchange({ consult }: { consult: ConsultRow }) {
       <div className="min-w-0">
         <Credit consult={consult} onOpen={() => open(consult)} />
         {shared.source}
-        {consult.shared ? (
-          <Answer result={shared.result} />
-        ) : link ? (
-          seen && <RemoteAnswer link={link} />
-        ) : (
-          seen && <LocalAnswer chatId={chatId} />
-        )}
+        <FromAnotherWorker value={Boolean(consult.shared || link)}>
+          {consult.shared ? (
+            <Answer result={shared.result} />
+          ) : link ? (
+            seen && <RemoteAnswer link={link} />
+          ) : (
+            seen && <LocalAnswer chatId={chatId} />
+          )}
+        </FromAnotherWorker>
       </div>
     </section>
   );

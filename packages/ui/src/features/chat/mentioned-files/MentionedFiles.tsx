@@ -3,6 +3,7 @@ import { Maximize2 } from 'lucide-react';
 import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { cn } from '@/lib/utils';
+import { FromAnotherWorker } from '../links/another-worker';
 import { RowAction } from '../messages/turn/RowDisclosure';
 import { ConversationVisibility } from '../runtime/conversation-visibility';
 import { useOpenFile } from '../tools/chat-tool-context';
@@ -41,7 +42,9 @@ function MentionedFile({ path }: { path: string }) {
 
 /** The HTML pages and images a finished reply mentions, under it. */
 export function MentionedFiles({ units }: { units: MessageSlice['answer'] }) {
-  const enabled = useUiPrefs((s) => s.showMentionedFiles);
+  const elsewhere = useContext(FromAnotherWorker);
+  const wanted = useUiPrefs((s) => s.showMentionedFiles);
+  const enabled = wanted && !elsewhere;
   const paths = useMemo(() => {
     if (!enabled) return [];
     return mentionedFiles(units.map(({ part }) => (part.type === 'text' ? part.text : '')).join('\n\n'));

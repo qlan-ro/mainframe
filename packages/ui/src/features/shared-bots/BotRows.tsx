@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { AssistantRuntimeProvider, useExternalStoreRuntime } from '@assistant-ui/react';
+import { FromAnotherWorker } from '../chat/links/another-worker';
 import { BotThreadName } from '../chat/messages/bot-thread-context';
 import type { ThreadComposer } from '../chat/thread/thread-composer-context';
 import { TranscriptThread } from '../chat/thread/TranscriptThread';
@@ -22,7 +23,9 @@ export function BotRows({ name, threadId, session, footer }: Props) {
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <BotThreadName value={name}>
-        <TranscriptThread composer={footer} />
+        <FromAnotherWorker value={true}>
+          <TranscriptThread composer={footer} />
+        </FromAnotherWorker>
       </BotThreadName>
     </AssistantRuntimeProvider>
   );
