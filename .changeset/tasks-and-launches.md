@@ -99,3 +99,5 @@ A session that starts with only an image or file can now be shared, and one sent
 Tasks delegated from a chat without a project now run in that chat's folder, so the helper agent sees its files and saves its work there.
 
 Codex chats show pictures from connected tools as pictures and their text as plain text.
+
+Files that Codex creates or deletes show their content in the chat.

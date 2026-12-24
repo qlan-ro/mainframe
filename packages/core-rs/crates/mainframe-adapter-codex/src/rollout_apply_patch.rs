@@ -42,11 +42,15 @@ fn flush_patch_block(
     current: &mut Option<(String, PatchChangeKind, Vec<&str>)>,
 ) {
     if let Some((path, kind, body)) = current.take() {
-        blocks.push(PatchFileBlock {
-            path,
-            kind,
-            diff: body.join("\n"),
-        });
+        let diff = match kind {
+            // The app-server sends an added file's plain text.
+            PatchChangeKind::Add => body
+                .iter()
+                .map(|line| format!("{}\n", line.strip_prefix('+').unwrap_or(line)))
+                .collect(),
+            _ => body.join("\n"),
+        };
+        blocks.push(PatchFileBlock { path, kind, diff });
     }
 }
 

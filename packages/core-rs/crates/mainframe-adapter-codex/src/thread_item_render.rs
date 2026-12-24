@@ -11,7 +11,7 @@ use mainframe_types::chat::{TodoItem, TodoStatus};
 use crate::collab_card;
 use crate::event_mapper::{CodexSessionState, Owner, resolve_owner};
 use crate::history::{
-    file_change_input, parse_unified_diff, reasoning_text, text_block, thinking_block,
+    file_change_input, file_change_patch, reasoning_text, text_block, thinking_block,
     tool_use_block, vendor_metadata,
 };
 use crate::image_generation_render::handle_image_generation;
@@ -183,8 +183,7 @@ fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
             vendor_metadata(&tool_id),
         );
         if is_completed {
-            let sp = parse_unified_diff(&change.diff);
-            let sp = if sp.is_empty() { None } else { Some(sp) };
+            let sp = file_change_patch(change);
             sink.on_tool_result(
                 vec![item_result_block(&tool_id, "OK", &f.status, is_error, sp)],
                 Some(format!("{tool_id}:result")),

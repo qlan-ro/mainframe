@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 
 use crate::history::{
-    file_change_input, make_message, reasoning_text, text_block, thinking_block, tool_use_block,
+    file_change_input, file_change_patch, make_message, reasoning_text, text_block, thinking_block,
+    tool_use_block,
 };
 use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
@@ -19,7 +20,6 @@ use crate::mcp_result::mcp_result_block;
 use crate::session_state::CurrentTurnPlan;
 use crate::thread_item_render::{dynamic_tool_call_input, dynamic_tool_call_name};
 use crate::thread_registry::AgentMetadata;
-use mainframe_display::parse_unified_diff::parse_unified_diff;
 
 #[expect(
     clippy::too_many_lines,
@@ -86,7 +86,6 @@ pub fn convert_thread_items<'a, 'i>(
                     let tool_id = format!("{}:{}", f.id, index);
                     let is_add = matches!(change.kind, PatchChangeKind::Add);
                     let tool_name = if is_add { "Write" } else { "Edit" };
-                    let structured_patch = parse_unified_diff(&change.diff);
                     let input = file_change_input(is_add, &change.path, &change.diff, &change.kind);
                     messages.push(make_message(
                         &tool_id,
@@ -94,11 +93,7 @@ pub fn convert_thread_items<'a, 'i>(
                         ChatMessageType::Assistant,
                         vec![tool_use_block(&tool_id, tool_name, input)],
                     ));
-                    let sp = if structured_patch.is_empty() {
-                        None
-                    } else {
-                        Some(structured_patch)
-                    };
+                    let sp = file_change_patch(change);
                     messages.push(make_message(
                         &format!("{tool_id}:result"),
                         chat_id,

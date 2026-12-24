@@ -61,3 +61,38 @@ fn connected_tool_text_reads_plainly_and_pictures_arrive_as_images() {
         }
     }
 }
+
+#[test]
+fn created_and_deleted_files_show_their_whole_text() {
+    let text = "one\n+two\n";
+    for (kind, name, content, hunk) in [
+        (
+            "add",
+            "Write",
+            json!(text),
+            json!({
+                "oldStart": 0, "oldLines": 0, "newStart": 1, "newLines": 2,
+                "lines": ["+one", "++two"],
+            }),
+        ),
+        (
+            "delete",
+            "Edit",
+            Value::Null,
+            json!({
+                "oldStart": 1, "oldLines": 2, "newStart": 0, "newLines": 0,
+                "lines": ["-one", "-+two"],
+            }),
+        ),
+    ] {
+        let item = json!({
+            "id": "f", "type": "fileChange", "status": "completed",
+            "changes": [{ "path": "a.txt", "kind": { "type": kind }, "diff": text }],
+        });
+        for (call, result) in live_and_reloaded(&item) {
+            assert_eq!(call["name"], name);
+            assert_eq!(call["input"]["content"], content, "{kind}");
+            assert_eq!(result["structuredPatch"], json!([hunk]), "{kind}");
+        }
+    }
+}
