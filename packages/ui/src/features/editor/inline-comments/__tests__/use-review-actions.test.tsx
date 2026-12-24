@@ -59,11 +59,14 @@ describe.each([
     expect(toast.error).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ description: 'boom' }));
   });
 
-  it('keeps notes and toasts on no-session', async () => {
-    mockSendReview.mockResolvedValue('no-session');
+  it.each([
+    ['no-session', 'Open a session first'],
+    ['read-only', 'This session is read-only'],
+  ])('keeps notes and toasts on %s', async (outcome, warning) => {
+    mockSendReview.mockResolvedValue(outcome);
     const { result, deleteNote } = setup('a.ts');
     await act(() => run(result));
     expect(deleteNote).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalled();
+    expect(toast.warning).toHaveBeenCalledExactlyOnceWith(warning, expect.anything());
   });
 });

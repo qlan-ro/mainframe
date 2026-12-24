@@ -95,6 +95,7 @@ export class FullReplayRetry {
   private delayMs = 0;
   private gaveUp = false;
   private wipePending = false;
+  private lateRetryUsed = false;
   /** The reason the CURRENT backoff streak started — every automatic retry inherits it until a resync/wipe explicitly restarts the streak. */
   private lastTrigger: FullReplayTrigger = 'resync';
   /** `needs-replay`'s own cooldown timer (re-review finding 2) — entirely separate from `timer`/`gaveUp`/`delayMs` above, which stay resync/wipe/failure-only. */
@@ -183,6 +184,18 @@ export class FullReplayRetry {
   reset(): void {
     this.delayMs = 0;
     this.gaveUp = false;
+    this.lateRetryUsed = false;
+  }
+
+  /**
+   * A request timed out and its frames were dropped, so only a full replay shows them. `ended`: its
+   * replay came to an end after all. That starts the backoff over once per successful resume, or a link
+   * on which every replay outlasts its request would reload forever.
+   */
+  recover(ended: boolean): void {
+    if (!ended || !this.lateRetryUsed) this.reset();
+    this.requestResync();
+    this.lateRetryUsed ||= ended;
   }
 
   /** Detach/dispose: drop an armed retry (and any running `needs-replay` cooldown) so a dormant attachment stays quiet. */

@@ -10,8 +10,8 @@
 use mainframe_types::chat_patch::ChatPatch;
 use rusqlite::Connection;
 
+use mainframe_db::RecordOutcome;
 use mainframe_db::migrations::run_migrations;
-use mainframe_db::{RecordOutcome, SegmentResultDelta};
 use mainframe_types::segment::{HandoffRecord, HandoffStatus, HandoffStrategy, SegmentKind};
 
 use crate::support::{chat_on, open};
@@ -121,16 +121,11 @@ fn record_native_id_sets_ignores_and_resets() {
         db.segments.record_native_id(&chat.id, "a", path).unwrap(),
         RecordOutcome::Unchanged
     );
-    // A turn must have actually run on "a" for a later, different id to be a
-    // genuine context reset (Claude `/clear` mid-conversation) rather than
-    // the adapter still resolving its own native id for this spawn.
-    db.segments
-        .add_result(&chat.id, &SegmentResultDelta::default())
-        .unwrap();
+    // No turn is counted yet, as in an imported chat whose first message is `/clear`.
     let RecordOutcome::Reset { segment_id } =
         db.segments.record_native_id(&chat.id, "b", None).unwrap()
     else {
-        panic!("a different id after a turn ran must open a context reset");
+        panic!("a different Claude id must open a context reset");
     };
     let layout = db.segments.layout(&chat.id).unwrap();
     assert_eq!(layout.segments.len(), 2);

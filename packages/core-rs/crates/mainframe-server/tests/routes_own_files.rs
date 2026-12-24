@@ -122,6 +122,11 @@ async fn a_save_leaves_the_data_folder_alone() {
         assert_refused(home.send(put).await, &path);
         assert_eq!(fs::read_to_string(home.home().join(&path)).unwrap(), KEPT);
     }
+    let new = format!("{}/new/a.json", home.data);
+    let put = reqwest::Client::new().put(&url);
+    let put = put.json(&json!({ "path": new, "content": "x" }));
+    assert_refused(home.send(put).await, &new);
+    assert!(!home.home().join(&home.data).join("new").exists());
 }
 
 #[tokio::test]

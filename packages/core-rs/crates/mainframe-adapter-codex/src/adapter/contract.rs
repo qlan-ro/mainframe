@@ -214,6 +214,10 @@ impl Adapter for CodexAdapter {
         })
     }
 
+    fn create_plan_mode_handler(&self) -> Option<Arc<dyn PlanModeActionHandler>> {
+        Some(Arc::new(CodexPlanModeHandler))
+    }
+
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
         let session = Arc::new(CodexSession::new(
             options,

@@ -1,4 +1,4 @@
-//! Callers must hand these functions [`crate::message_markers::visible_message_text`]
+//! Callers must hand these functions [`mainframe_types::message_markers::visible_message_text`]
 //! output, not a raw wire body — a title has to read like the message did.
 
 /// Deterministic fallback title: the first user message, cleaned and truncated at

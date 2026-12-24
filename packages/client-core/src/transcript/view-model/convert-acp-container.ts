@@ -17,6 +17,7 @@ import { keyOf, type AccumulatedItem, type EntityKey } from './acp-item-accumula
 import { type ContentPart, ensureNonEmpty, toJsonArgs } from './content';
 import { convertUserContainer } from './convert-acp-user';
 import { errorContainer, systemContainer } from './convert-acp-system';
+import { keptParts } from './item-parts-cache';
 import type { MainframeMessageMeta } from './message-meta';
 import type { TranscriptMessage, TranscriptMessageLike } from './transcript-message';
 import { toolCallResult } from './tool-call-result';
@@ -167,6 +168,21 @@ function subagentMessages(
   return normalizeMessages(likes);
 }
 
+function itemParts(
+  parsed: ParsedItem,
+  children: ChildrenMap,
+  normalizeMessages: NormalizeMessages,
+): readonly ContentPart[] {
+  const { item } = parsed;
+  if (item.kind === 'message') return messageParts(item.content, partStatus(parsed), item.id);
+  if (item.kind !== 'thought') return [toolPart(parsed, children, normalizeMessages)];
+  const status = partStatus(parsed);
+  return [{ type: 'reasoning', text: textOf(item.content), ...(status && { status }) }];
+}
+
+/** A message names its parts by block, so its text, image and text never share a key. */
+const PART_KEY: Partial<Record<AccumulatedItem['kind'], string>> = { thought: 'thought', 'tool-call': 'call' };
+
 /** Items → parts in item order, each named by its item (`partKeys`), plus where each part came from. */
 function assistantParts(
   items: readonly ParsedItem[],
@@ -185,29 +201,12 @@ function assistantParts(
   let streaming = false;
 
   for (const parsed of items) {
-    const { item } = parsed;
-    if (item.kind === 'message') {
-      const status = partStatus(parsed);
-      if (status?.type === 'running') streaming = true;
-      const added = messageParts(item.content, status, item.id);
-      parts.push(...added);
-      // One per block: an item's blocks (text, image, text) never share a key.
-      keys.push(...added.map((_, block) => `${item.id}#${block}`));
-      turns.push(...added.map(() => parsed.meta.turn));
-      continue;
-    }
-    if (item.kind === 'thought') {
-      const status = partStatus(parsed);
-      if (status?.type === 'running') streaming = true;
-      parts.push({ type: 'reasoning', text: textOf(item.content), ...(status && { status }) });
-      keys.push(`${item.id}#thought`);
-      turns.push(parsed.meta.turn);
-      continue;
-    }
-    const tool = toolPart(parsed, children, normalizeMessages);
-    parts.push(tool);
-    keys.push(`${item.id}#call`);
-    turns.push(parsed.meta.turn);
+    const { item, meta } = parsed;
+    if (item.kind !== 'tool-call' && partStatus(parsed)?.type === 'running') streaming = true;
+    const added = keptParts(parsed, children, () => itemParts(parsed, children, normalizeMessages));
+    parts.push(...added);
+    keys.push(...added.map((_, block) => `${item.id}#${PART_KEY[item.kind] ?? block}`));
+    turns.push(...added.map(() => meta.turn));
   }
 
   const mainframe = {

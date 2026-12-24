@@ -34,6 +34,12 @@ describe("arrangeSessions mode 'recent'", () => {
     expect(idsOf(groups, 'Today')).toEqual(['today1']);
   });
 
+  it('lists a session dated tomorrow under Today, as from a worker whose clock is ahead', () => {
+    const beforeMidnight = new Date(2026, 5, 7, 23, 59).getTime();
+    const ahead = item('ahead', { updatedAt: beforeMidnight + 5 * 60_000 });
+    expect(labels(arrangeSessions([ahead], 'recent', beforeMidnight))).toEqual(['Today']);
+  });
+
   it('orders within the Today bucket by updatedAt desc', () => {
     const items = [item('early', { updatedAt: TODAY_0900 }), item('late', { updatedAt: TODAY_1100 })];
     const groups = arrangeSessions(items, 'recent', NOW);

@@ -8,7 +8,7 @@
  * a large chat's folded turns held thousands of empty 1 px rows, and an older page mounted them all in one frame.
  */
 import { act, fireEvent, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
 import { createFlag } from '../../../thread/scroll-owner-state';
@@ -131,4 +131,40 @@ it.each([
   expect(rows()).toEqual(drawn);
   fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
   expect(rows()).toEqual(['a0', 'a1', 'a2', 'answer']);
+});
+
+it('holds no row of a turn that ran on screen once it folds, only the ones left open, and draws the rest again', () => {
+  const agent = (id: string) => tool({ toolCallId: id, toolName: 'Task', args: { description: id, prompt: 'Look' } });
+  const steps = [agent('one'), agent('two'), text('Checked.')];
+  const view = show([asked, assistant(steps, 'a1', { running: true })], { scroll: plainList() });
+  view.update([asked, assistant(steps, 'a1')]);
+  const agents = () => screen.queryAllByTestId(/^chat-row-(one|two)$/).map((element) => element.dataset.testid);
+  const record = () => screen.getByTestId(/^chat-work-toggle-/);
+  expect(opened()).toEqual([false]);
+  expect(agents()).toEqual([]);
+
+  fireEvent.click(record());
+  expect(agents()).toEqual(['chat-row-one', 'chat-row-two']);
+  fireEvent.click(screen.getByTestId('chat-row-two-toggle'));
+  const body = screen.getByTestId('chat-row-two-body');
+  fireEvent.click(record());
+  expect(agents()).toEqual(['chat-row-two']);
+  expect(body).not.toBeVisible();
+  fireEvent.click(record());
+  expect(agents()).toEqual(['chat-row-one', 'chat-row-two']);
+  expect(screen.getByTestId('chat-row-two-body')).toBe(body);
+  expect(body).toBeVisible();
+});
+
+it('still says how long a thought took after its turn folded and opened again', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => void vi.useRealTimers());
+  const thought = { type: 'reasoning', text: 'Check the managers first.' } as const;
+  const view = show([asked, assistant([thought], 'a1', { running: true })], { scroll: plainList() });
+  vi.setSystemTime(Date.now() + 12_000);
+  view.update([asked, assistant([thought, bash('b', 'ls', running)], 'a1', { running: true })]);
+  view.update([asked, assistant([thought, bash('b', 'ls'), text('Checked.')], 'a1')]);
+  expect(opened()).toEqual([false]);
+  fireEvent.click(screen.getByTestId(/^chat-work-toggle-/));
+  expect(screen.getByTestId(/^chat-thought-.*-toggle$/)).toHaveTextContent('Thought12s');
 });

@@ -8,6 +8,7 @@ import {
   modelRow,
   modelTrigger,
   openModelMenu,
+  openPermissions,
   providerTab,
   renderToolbar,
   seedCatalog,
@@ -108,6 +109,47 @@ it.each<[string, () => void, number[], Record<string, unknown>]>([
   }
 
   expect(getDraftConfig(DRAFT)).toMatchObject(expected);
+});
+
+type Toolbar = ReturnType<typeof renderToolbar>;
+
+it.each<[string, (toolbar: Toolbar) => void | Promise<void>, string]>([
+  ['a mode chosen while it loads', ({ cyclePermission }) => cyclePermission(), 'acceptEdits'],
+  [
+    'that mode through another pick on the loading provider',
+    ({ cyclePermission }) => {
+      cyclePermission();
+      pickGptAtLow();
+    },
+    'acceptEdits',
+  ],
+  [
+    'the Interactive already shown, picked again',
+    async () => {
+      await openPermissions();
+      fireEvent.click(screen.getByTestId('composer-permission-mode-select-option-default'));
+    },
+    'default',
+  ],
+  [
+    'Interactive for Auto, which Codex lacks',
+    async () => {
+      await openPermissions();
+      fireEvent.click(screen.getByTestId('composer-permission-mode-select-option-auto'));
+    },
+    'default',
+  ],
+])('after the Codex tile, its Unattended default gives way to %s', async (_case, choose, permissionMode) => {
+  seedCatalog({ ...CLAUDE, capabilities: { planMode: false, autoMode: true } }, CODEX);
+  const toolbar = renderToolbar(null);
+  await openModelMenu();
+  fireEvent.click(providerTab('codex'));
+  await choose(toolbar);
+
+  for (const load of loads) load.resolve({ codex: { defaultMode: 'yolo' } });
+  await act(() => new Promise((done) => setTimeout(done)));
+
+  expect(getDraftConfig(DRAFT)).toMatchObject({ adapterId: 'codex', permissionMode });
 });
 
 it('a load left behind by another draft settles that draft alone', async () => {

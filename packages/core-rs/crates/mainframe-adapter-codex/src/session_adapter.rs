@@ -180,7 +180,15 @@ impl AdapterSession for CodexSession {
         &self,
         response: ControlResponse,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        Box::pin((async move { self.respond_inner(&response) }).instrument(self.span.clone()))
+        Box::pin(
+            (async move {
+                if self.answer_finished_plan(&response).await? {
+                    return Ok(());
+                }
+                self.respond_inner(&response)
+            })
+            .instrument(self.span.clone()),
+        )
     }
 
     fn effective_model(&self) -> BoxFuture<'_, Option<String>> {

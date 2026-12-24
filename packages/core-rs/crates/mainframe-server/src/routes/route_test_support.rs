@@ -3,10 +3,15 @@
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
+use axum::body::Body;
+use axum::extract::ConnectInfo;
+use mainframe_runtime::test_support::poll_until;
 use mainframe_types::chat::{Chat, NewChat, Project};
 use reqwest::{RequestBuilder, StatusCode};
 use serde_json::{Value, json};
+use tower::ServiceExt;
 
 use crate::chat_test_support::StubAdapter;
 use crate::ctx::AppCtx;
@@ -88,6 +93,32 @@ impl RouteClient {
             assert_eq!((got.as_u16(), envelope), (status, expected), "{case}");
         }
     }
+}
+
+/// Sends `route` and drops the request, as a lost connection does, once `underway`.
+pub(crate) async fn send_and_disconnect(
+    ctx: &Arc<AppCtx>,
+    route: &str,
+    body: Value,
+    underway: impl Fn() -> bool,
+) {
+    let (method, path) = route.split_once(' ').unwrap();
+    let request = axum::http::Request::builder()
+        .method(method)
+        .uri(path)
+        .header("host", "127.0.0.1")
+        .header("content-type", "application/json")
+        .extension(ConnectInfo(SocketAddr::from(([127, 0, 0, 1], 5000))))
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let app = crate::http::build_app(Arc::clone(ctx));
+    let request = tokio::spawn(app.oneshot(request));
+    let started = async || underway();
+    poll_until(Duration::from_secs(10), Duration::from_millis(5), started)
+        .await
+        .unwrap_or_else(|_| panic!("{route} never got underway"));
+    request.abort();
+    assert!(request.await.unwrap_err().is_cancelled(), "{route}");
 }
 
 /// The status and JSON body of the answer; a body that isn't JSON is null.

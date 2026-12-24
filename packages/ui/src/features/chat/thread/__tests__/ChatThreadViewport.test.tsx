@@ -26,8 +26,13 @@ vi.mock('../ThreadFooter', () => ({
     <div ref={footerRef} data-testid="footer" />
   ),
 }));
-vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtras: () => ({ state: { chatId: 'chat-1', loadState: { type: 'ready' } } }),
+const extras = vi.hoisted(() => ({
+  state: { chatId: 'chat-1', loadState: { type: 'ready' }, runState: { type: 'idle', waiting: false } },
+  trimToNewestPage: vi.fn(),
+}));
+vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../runtime/chat-extras')>()),
+  useChatExtras: () => ({ ...extras }),
 }));
 vi.mock('@/features/side-chat/side-chat-scope', () => ({ useSideAwareThreadId: () => 'thread-1' }));
 
@@ -114,6 +119,27 @@ it.each(['plain', 'shadcn'] as const)('leaves a history jump in place before its
   resized();
   runFrame();
   expect(layout.top).toBe(400);
+});
+
+it('cuts the window when the turn ends, not while it waits on the user', async () => {
+  vi.useFakeTimers();
+  useUiPrefs.setState({ transcriptScroller: 'plain' });
+  extras.trimToNewestPage.mockClear();
+  extras.state.runState = { type: 'running', waiting: false };
+  const view = render(<Chat isRunning />);
+  const cuts = [
+    { type: 'running', waiting: true },
+    { type: 'running', waiting: false },
+    { type: 'idle', waiting: false },
+  ].map((runState) => {
+    extras.state.runState = runState;
+    view.rerender(<Chat isRunning={runState.type === 'running' && !runState.waiting} />);
+    act(() => void vi.runOnlyPendingTimers());
+    return extras.trimToNewestPage.mock.calls.length;
+  });
+  vi.useRealTimers();
+
+  expect(cuts).toEqual([0, 0, 1]);
 });
 
 it('fades the virtualized list above its footer, which sticks inside the scroller', () => {

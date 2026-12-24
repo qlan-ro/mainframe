@@ -47,9 +47,9 @@ const receive = (input: object) => window.mainframeTranscriptReceive!(input);
 async function command(fields: object) {
   const sent = { version: 1, requestId: 'test', ...fields };
   await receive(sent);
-  const { ok, code, ...envelope } = publish.mock.lastCall![0];
-  expect(envelope).toEqual({ version: 1, type: 'result', requestId: sent.requestId });
-  return { ok, code };
+  const { version, type, requestId, ...result } = publish.mock.lastCall![0];
+  expect({ version, type, requestId }).toEqual({ version: 1, type: 'result', requestId: sent.requestId });
+  return result;
 }
 
 async function openReadyChat() {
@@ -140,15 +140,25 @@ it('edits and removes a queued message of the open chat only, and says when it i
   expect(await command({ ...edit, chatId: 'first' })).toEqual({ ok: false, code: 'queued_message_gone' });
 });
 
-it('answers a refused send with `send_failed` only once the transcript owns the failure', async () => {
-  const { state, sendMessage } = await openReadyChat();
+it('names the failed message a refused send left in the transcript, and lists it for as long as it is there', async () => {
+  const { state, sendMessage, subscribeState } = await openReadyChat();
+  const changed = subscribeState.mock.calls[0]![0];
   const error = new Error('Thread archived');
   const send = { type: 'send', chatId: 'first', text: 'Check the rain plan' };
   sendMessage.mockImplementationOnce(async () => {
     state.pendingUserMessages = { local: { clientId: 'local', status: 'failed', error } };
     throw error;
   });
-  expect(await command({ ...send, requestId: 'send' })).toEqual({ ok: false, code: 'send_failed' });
+  expect(await command({ ...send, requestId: 'send' })).toEqual({
+    ok: false,
+    code: 'send_failed',
+    failedId: 'local',
+  });
+  changed();
+  expect(publish.mock.lastCall![0]).toMatchObject({ type: 'chat-state', pendingSends: ['local'] });
+  state.pendingUserMessages = {};
+  changed();
+  expect(publish.mock.lastCall![0]).toMatchObject({ type: 'chat-state', pendingSends: [] });
   sendMessage.mockRejectedValueOnce(error);
   expect(await command({ ...send, requestId: 'other' })).toEqual({ ok: false });
 });

@@ -21,6 +21,7 @@ import { applySetupConfig, setSessionOption } from '@/lib/daemon/acp-session-con
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 import { useSettingsStore } from '@/store/settings';
 import { supportsCliModel } from '@/lib/cli-model';
+import { FEATURE_LABELS } from '@/lib/model-tuning';
 import { mfToast } from '@/lib/toast';
 import type { TuningChangeRequest } from './tuning-warning';
 import { useDraftSetters } from './use-draft-setters';
@@ -64,12 +65,12 @@ function startingModel(adapters: AdapterInfo[], id: string): string {
   return adapters.find((candidate) => candidate.id === id)?.models.find((model) => model.isDefault)?.id ?? 'default';
 }
 
-/** Resolves true once the session took the value; a refusal is logged and resolves false. */
-function sendOption(chat: Chat, configId: string, value: SessionConfigValue, label: string): Promise<boolean> {
-  return setSessionOption(chat.adapterId, chat.id, configId, value).then(
-    () => true,
-    (err: unknown) => (warn(label, err), false),
-  );
+/** A refused control goes back to its old value by itself; `title` says that the change did not happen. */
+function sendOption(chat: Chat, configId: string, value: SessionConfigValue, label: string, title: string): void {
+  setSessionOption(chat.adapterId, chat.id, configId, value).catch((err: unknown) => {
+    warn(label, err);
+    mfToast.error(title, { description: errorText(err) });
+  });
 }
 
 const sendEffort = (chat: Chat, level: EffortLevel) =>
@@ -126,9 +127,8 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
     (effort: EffortLevel | null) => {
       if (!chat) return;
       guard({ kind: 'effort', to: effort }, () => {
-        void sendOption(chat, SESSION_CONFIG_IDS.effort, effort ?? PROVIDER_DEFAULT, 'setEffort').then((took) => {
-          if (!took && effort === null) mfToast.error('Could not return to the default effort');
-        });
+        const title = effort === null ? 'Could not return to the default effort' : 'Could not change the effort';
+        sendOption(chat, SESSION_CONFIG_IDS.effort, effort ?? PROVIDER_DEFAULT, 'setEffort', title);
       });
     },
     [chat, guard],
@@ -152,7 +152,8 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
       setFeature: (key: FeatureKey, on: boolean) => {
         if (!chat) return;
         guard({ kind: 'feature', key, to: on }, () => {
-          void sendOption(chat, FEATURE_CONFIG_IDS[key], on, `setFeature(${key})`);
+          const title = `Could not change ${FEATURE_LABELS[key].label}`;
+          sendOption(chat, FEATURE_CONFIG_IDS[key], on, `setFeature(${key})`, title);
         });
       },
       setAdapter: (id: string, model?: string, effort?: EffortLevel): Promise<void> =>
@@ -160,7 +161,8 @@ function useLiveSetters({ adapters, port, liveChat: chat, guard, reconcileModelR
           ? Promise.resolve()
           : moveProvider(port, chat, id, model ?? startingModel(adapters, id), effort),
       setPermissionMode: (mode: ExecutionMode) => {
-        if (chat) void sendOption(chat, SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode');
+        if (!chat) return;
+        sendOption(chat, SESSION_CONFIG_IDS.mode, mode, 'setPermissionMode', 'Could not change the permission mode');
       },
     }),
     [adapters, chat, guard, port, setEffort, setModel],

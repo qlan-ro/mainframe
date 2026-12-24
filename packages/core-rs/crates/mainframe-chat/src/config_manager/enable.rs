@@ -111,6 +111,7 @@ impl ChatConfigManager {
             base_branch,
             None,
         )?;
+        self.move_side_chat(chat_id).await;
         Ok(())
     }
     async fn enable_live_worktree(

@@ -140,6 +140,16 @@ pub fn markdown_link(label: &str, uri: &str) -> String {
     out
 }
 
+/// The only image formats the Claude API and the Codex CLI (checked on 0.144.3) accept in a prompt.
+const PROMPT_IMAGE_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+pub fn is_prompt_image_type(media_type: &str) -> bool {
+    let base = media_type.split(';').next().unwrap_or("").trim();
+    PROMPT_IMAGE_TYPES
+        .iter()
+        .any(|accepted| accepted.eq_ignore_ascii_case(base))
+}
+
 /// One base64-encoded image carried on a `tool_result`, in the
 /// order the CLI's `content` array presented it. Shared between the
 /// transcript-form `MessageContentNode::ToolResult` (`chat.rs`) and the

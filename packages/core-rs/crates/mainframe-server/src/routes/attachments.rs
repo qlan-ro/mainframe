@@ -3,7 +3,7 @@
 //!
 //! `AppCtx.services.attachments` is always present (an `Arc<AttachmentStore>`),
 //! so there is no "attachment store not configured" error path. The routes
-//! enforce the count/size/mediaType limits, default the kind, and 404 a missing
+//! enforce the count/size/mediaType limits, settle the kind, and 404 a missing
 //! attachment on GET.
 
 use std::sync::Arc;
@@ -16,6 +16,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use mainframe_services::attachment::StoredAttachment;
 use mainframe_services::attachment::attachment_store::AttachmentKind;
+use mainframe_types::content::is_prompt_image_type;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -56,13 +57,11 @@ fn prepare_item(item: UploadAttachmentItem) -> Result<StoredAttachment, &'static
     if size > MAX_ATTACHMENT_SIZE_BYTES {
         return Err("Attachment exceeds 5MB limit");
     }
-    let kind = item
-        .kind
-        .unwrap_or(if item.media_type.starts_with("image/") {
-            AttachmentKind::Image
-        } else {
-            AttachmentKind::File
-        });
+    let kind = match item.kind {
+        Some(AttachmentKind::File) => AttachmentKind::File,
+        _ if is_prompt_image_type(&item.media_type) => AttachmentKind::Image,
+        _ => AttachmentKind::File,
+    };
     Ok(StoredAttachment {
         size_bytes: size as i64,
         name: item.name,

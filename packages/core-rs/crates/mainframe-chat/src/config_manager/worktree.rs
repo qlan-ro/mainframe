@@ -49,7 +49,9 @@ impl ChatConfigManager {
             branch_name,
             None,
             None,
-        )
+        )?;
+        self.move_side_chat(chat_id).await;
+        Ok(())
     }
 
     pub async fn disable_worktree(&self, chat_id: &str) -> Result<(), ConfigError> {
@@ -91,6 +93,7 @@ impl ChatConfigManager {
         }
 
         self.apply_worktree_update(&cell, chat_id, None, None, None, None)?;
+        self.move_side_chat(chat_id).await;
         self.remove_disabled_worktree(chat_id, project_id, worktree_path, branch_name)
             .await;
         Ok(())

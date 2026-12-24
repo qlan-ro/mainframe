@@ -23,14 +23,21 @@ export interface LocalAttachmentProjection {
   attachmentPreviews?: MainframeMessageMeta['attachmentPreviews'];
 }
 
+/** The formats the daemon stores as images (`is_prompt_image_type`); it hands the agent any other as a file. */
+const PROMPT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+function isPromptImage({ mediaType }: LocalAttachmentPreview): boolean {
+  return PROMPT_IMAGE_TYPES.has(mediaType.split(';')[0]!.trim().toLowerCase());
+}
+
 function decodedSize(base64: string): number {
   const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
   return Math.floor((base64.length * 3) / 4) - padding;
 }
 
 export function projectLocalAttachments(previews: readonly LocalAttachmentPreview[]): LocalAttachmentProjection {
-  const images = previews.filter((p) => p.mediaType.startsWith('image/'));
-  const files = previews.filter((p) => !p.mediaType.startsWith('image/'));
+  const images = previews.filter(isPromptImage);
+  const files = previews.filter((p) => !isPromptImage(p));
   return {
     imageParts: images.map((p) => ({ type: 'image', image: `data:${p.mediaType};base64,${p.data}` })),
     attachments: files.map((p) => ({

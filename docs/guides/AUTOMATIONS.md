@@ -95,6 +95,9 @@ tests of each side run.
   or the `run_once` catch-up range. After the save, a slot within 5 minutes
   of the sweep fires, and `onMissed: run_once` makes up the latest slot
   missed while the daemon was off.
+- When an automation's project is removed from Mainframe, its triggers stop
+  firing. They fire again once the same folder is added back. Slots missed in
+  between are not made up.
 
 ## REST API
 

@@ -42,6 +42,7 @@ mod v78_person_handoffs;
 mod v80_handoffs_outlive_chats;
 mod v82_credentials;
 mod v83_remote_handoff_proposals;
+mod v88_removed_projects;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -237,6 +238,7 @@ const MIGRATIONS: &[Migration] = &[
     column!(86, "outgoing_handoffs", "prepared_at", "TEXT"),
     // The draft revision last published. Unknown for a draft published before this column.
     column!(87, "artifact_draft_bases", "published_revision", "INTEGER"),
+    Migration::new(88, v88_removed_projects::up),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

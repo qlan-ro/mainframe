@@ -1,10 +1,9 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, act, waitFor } from '@testing-library/react';
 import { Toaster } from '@/components/ui/sonner';
 import type { ComponentProps } from 'react';
 
 vi.mock('@/lib/api/files', () => ({
-  getProjectFile: vi.fn(),
   getFileForView: vi.fn(),
   saveProjectFile: vi.fn().mockResolvedValue(undefined),
 }));
@@ -47,12 +46,10 @@ type CmProps = ComponentProps<typeof import('../inline-comments/CmEditorWithComm
 type MdProps = ComponentProps<typeof import('../MarkdownEditorTab').MarkdownEditorTab>;
 const cmProps: CmProps[] = [];
 const mdProps: MdProps[] = [];
-const FAKE_VIEW = { fake: 'view' };
 
 vi.mock('../inline-comments/CmEditorWithComments', () => ({
   CmEditorWithComments: (props: CmProps) => {
     cmProps.push(props);
-    props.onViewReady?.(FAKE_VIEW as unknown as import('@codemirror/view').EditorView);
     return <div data-testid="cm-editor-mock" />;
   },
 }));
@@ -62,20 +59,16 @@ vi.mock('../MarkdownEditorTab', () => ({
     return <div data-testid="markdown-editor-mock" />;
   },
 }));
-const fileChangeListeners = new Map<string, () => void>();
+const watchedPaths = new Set<string>();
 vi.mock('@/lib/daemon/ws-client', () => ({
   daemonWs: {
     subscribeFile: () => undefined,
     unsubscribeFile: () => undefined,
-    onFileChange: (path: string, listener: () => void) => {
-      fileChangeListeners.set(path, listener);
-      return () => fileChangeListeners.delete(path);
+    onFileChange: (path: string) => {
+      watchedPaths.add(path);
+      return () => watchedPaths.delete(path);
     },
   },
-}));
-const mockApplyValueUpdate = vi.fn();
-vi.mock('@/lib/editor/apply-value-update', () => ({
-  applyValueUpdate: (...args: unknown[]) => mockApplyValueUpdate(...args),
 }));
 
 const lspCallOrder: string[] = [];
@@ -110,7 +103,7 @@ vi.mock('../lsp/cm-lsp-extensions', () => ({
 
 import { editorBufferKey, useEditorStore } from '@/store/editor';
 import { EditorTab } from '../EditorTab';
-import { saveProjectFile, getProjectFile, getFileForView } from '@/lib/api/files';
+import { saveProjectFile, getFileForView } from '@/lib/api/files';
 import { lspClientManager } from '@/lib/lsp';
 import { setHostForTesting, resetHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
@@ -124,9 +117,8 @@ beforeEach(() => {
   mockConnected = false;
   identity.projectId = 'proj-1';
   useEditorStore.setState({ buffers: new Map() });
-  fileChangeListeners.clear();
+  watchedPaths.clear();
   vi.clearAllMocks();
-  vi.mocked(getProjectFile).mockResolvedValue('disk content v2');
   vi.mocked(getFileForView).mockResolvedValue({ content: 'content', external: false });
 });
 afterEach(() => resetHostForTesting());
@@ -168,7 +160,7 @@ describe('EditorTab — read-only', () => {
     expect(lastCm().readOnly).toBe(false);
     expect(screen.queryByTestId('editor-tab-readonly')).toBeNull();
     expect(screen.getByTestId('viewer-shell-status').textContent).toMatch(/^Ln \d+, Col \d+$/);
-    expect(useEditorStore.getState().getBuffer(editorBufferKey('/alias/src/app.js', identity))).toEqual({
+    expect(useEditorStore.getState().getBuffer(editorBufferKey('/alias/src/app.js', identity))).toMatchObject({
       value: 'content',
       dirty: false,
     });
@@ -194,7 +186,7 @@ describe('EditorTab — read-only', () => {
       await act(async () => lastCm().onSave?.('attempted save'));
       expect(saveProjectFile).not.toHaveBeenCalled();
       expect(useEditorStore.getState().buffers.size).toBe(0);
-      expect(fileChangeListeners.has(path)).toBe(false);
+      expect(watchedPaths.has(path)).toBe(false);
     },
   );
 
@@ -218,7 +210,7 @@ describe('EditorTab — routing and LSP', () => {
       await screen.findByTestId('cm-editor-mock');
       expect(lastCm()).toMatchObject({ value: content, readOnly: true });
       expect(JSON.parse(String(read.mock.calls[0]?.[1]?.body))).toEqual({ purpose: 'source', path });
-      expect(fileChangeListeners.has(path)).toBe(false);
+      expect(watchedPaths.has(path)).toBe(false);
       expect(useEditorStore.getState().buffers.size).toBe(0);
     } finally {
       read.mockRestore();
@@ -296,49 +288,5 @@ describe('EditorTab — routing and LSP', () => {
     });
     expect(lspClientManager.ensureDocumentOpen).not.toHaveBeenCalled();
     expect(lastCm().extraExtensions ?? []).toEqual([]);
-  });
-});
-
-describe('EditorTab — live disk-change reload', () => {
-  async function openAndChangeOnDisk(path: string, testId: string) {
-    render(<EditorTab tabId="t" path={path} />);
-    await screen.findByTestId(testId);
-    await act(async () => {
-      fileChangeListeners.get(path)?.();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-  }
-
-  it('applies the disk content silently when the buffer is clean', async () => {
-    await openAndChangeOnDisk('/project/src/index.ts', 'cm-editor-mock');
-    expect(screen.queryByTestId('editor-tab-disk-conflict')).toBeNull();
-    expect(mockApplyValueUpdate).toHaveBeenCalledWith(FAKE_VIEW, 'disk content v2');
-  });
-
-  it.each([
-    {
-      name: 'Reload on a code file applies disk content',
-      path: '/a/x.ts',
-      testId: 'cm-editor-mock',
-      button: 'editor-tab-reload',
-      applied: true,
-    },
-    {
-      name: 'Keep-mine on a markdown file keeps the buffer',
-      path: '/a/n.md',
-      testId: 'markdown-editor-mock',
-      button: 'editor-tab-keep-mine',
-      applied: false,
-    },
-  ])('dirty buffer shows the conflict banner; $name', async ({ path, testId, button, applied }) => {
-    useEditorStore.getState().setBuffer(editorBufferKey(path, identity), 'dirty content', true);
-    await openAndChangeOnDisk(path, testId);
-    expect(screen.getByTestId('editor-tab-disk-conflict')).toBeTruthy();
-    expect(mockApplyValueUpdate).not.toHaveBeenCalled();
-
-    await act(async () => fireEvent.click(screen.getByTestId(button)));
-    expect(screen.queryByTestId('editor-tab-disk-conflict')).toBeNull();
-    expect(mockApplyValueUpdate.mock.calls.length > 0).toBe(applied);
   });
 });

@@ -144,7 +144,7 @@ fn a_new_segment_resuming_claude_reuses_its_baseline() {
 }
 
 #[test]
-fn a_rebound_session_starts_independently_and_rejects_late_results() {
+fn a_replaced_session_starts_independently_and_rejects_late_results() {
     let (_dir, db, pid) = open();
     let id = chat_on(&db, &pid, "claude").id;
     set_session(&db, &id, "a");
@@ -165,7 +165,7 @@ fn a_rebound_session_starts_independently_and_rejects_late_results() {
         .unwrap();
     assert_eq!((result.charge, result.total_cost), (8.0, 13.0));
     let segments = db.segments.list_wire(&id).unwrap();
-    assert_eq!((segments[1].turn_count, segments[1].total_cost), (1, 8.0));
+    assert_eq!((segments[2].turn_count, segments[2].total_cost), (1, 8.0));
 }
 
 #[test]

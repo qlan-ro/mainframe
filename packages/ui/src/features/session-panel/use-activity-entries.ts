@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { shallow } from 'zustand/shallow';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { isTerminalTaskStatus, type BackgroundActivityTask, type BackgroundTask } from '@qlan-ro/mainframe-types';
 import { useChatExtras } from '@/features/chat/runtime/chat-extras';
@@ -59,6 +60,48 @@ function endedByMove(entry: ActivityEntry): ActivityEntry {
   return { ...entry, state: 'stopped', outcome: 'stopped when the chat moved' };
 }
 
+interface EntryInputs {
+  readonly messages: readonly TranscriptMessage[];
+  readonly loaded: ActivityTaskSnapshot | undefined;
+  readonly liveTasks: Parameters<typeof fallbackTasks>[0];
+  readonly delegated: ReturnType<typeof delegatedTasksOf>;
+  readonly permissions: NonNullable<ReturnType<typeof useChatExtras>>['permissions'] | undefined;
+  readonly hasMore: boolean | undefined;
+  readonly moved: boolean;
+}
+
+function buildEntries(inputs: EntryInputs): ActivityEntry[] {
+  const { messages, loaded, liveTasks, delegated, permissions, hasMore, moved } = inputs;
+  const tools = transcriptTools(messages);
+  const pending = new Set(Object.values(permissions ?? {}).map((entry) => entry.request.toolUseId));
+  return anchorEntries(
+    [
+      ...markNeedsYou(taskEntries(reconcileTasks(loaded, liveTasks), tools), agentsAwaiting(messages, pending)),
+      ...delegatedEntries(delegated, tools),
+      ...(moved ? scheduledEntries(tools).map(endedByMove) : scheduledEntries(tools)),
+    ],
+    messages,
+    hasMore,
+  ).sort((a, b) => b.startedAt - a.startedAt);
+}
+
+/** Each caller derives its own delegated rows, so those compare by value. */
+const sameInputs = (a: EntryInputs, b: EntryInputs): boolean =>
+  shallow({ ...a, delegated: null }, { ...b, delegated: null }) &&
+  a.delegated.length === b.delegated.length &&
+  a.delegated.every((row, i) => shallow(row, b.delegated[i]));
+
+const built = new WeakMap<EntryInputs['messages'], { inputs: EntryInputs; entries: ActivityEntry[] }>();
+
+/** The panel and the composer strip show the same entries: the second one to ask takes what the first one built. */
+function sharedEntries(inputs: EntryInputs): ActivityEntry[] {
+  const last = built.get(inputs.messages);
+  if (last && sameInputs(last.inputs, inputs)) return last.entries;
+  const entries = buildEntries(inputs);
+  built.set(inputs.messages, { inputs, entries });
+  return entries;
+}
+
 const identity = (messages: readonly TranscriptMessage[]) => messages;
 
 /** A chat the daemon does not have yet has no tasks to read. */
@@ -87,22 +130,12 @@ export function useActivityEntries() {
     if (chatId) updateActivityTasks(chatId, liveTasks, hasActiveDelegated);
   }, [chatId, liveTasks, hasActiveDelegated]);
 
-  const entries = useMemo(() => {
-    const tools = transcriptTools(messages);
-    const tasks = reconcileTasks(loaded?.chatId === chatId ? loaded : undefined, liveTasks);
-    const pending = new Set(Object.values(permissions ?? {}).map((entry) => entry.request.toolUseId));
-    return anchorEntries(
-      [
-        ...markNeedsYou(taskEntries(tasks, tools), agentsAwaiting(messages, pending)),
-        ...delegatedEntries(delegated, tools),
-        ...(moved ? scheduledEntries(tools).map(endedByMove) : scheduledEntries(tools)),
-      ],
-      messages,
-      hasMore,
-    ).sort((a, b) => b.startedAt - a.startedAt);
-  }, [messages, loaded, chatId, liveTasks, delegated, permissions, hasMore, moved]);
-
   const snapshot = loaded?.chatId === chatId ? loaded : undefined;
+  const entries = useMemo(
+    () => sharedEntries({ messages, loaded: snapshot, liveTasks, delegated, permissions, hasMore, moved }),
+    [messages, snapshot, liveTasks, delegated, permissions, hasMore, moved],
+  );
+
   return {
     entries,
     chatId,

@@ -21,6 +21,15 @@ fn network(source: &Path) -> GitNetwork {
     ])
 }
 
+/// Creates the file `started` when it reaches [`ADDRESS`], which never answers.
+fn silent(started: &Path) -> GitNetwork {
+    let script = format!("touch {}; sleep 60 #", started.display());
+    GitNetwork::with_config(vec![
+        format!("url.ssh://example.com/.insteadOf={ADDRESS}"),
+        format!("core.sshCommand={script}"),
+    ])
+}
+
 fn never() -> std::future::Pending<()> {
     std::future::pending()
 }
@@ -90,11 +99,6 @@ async fn a_refused_clone_leaves_the_folder_as_it_was() {
 async fn a_cancelled_clone_stops_git_and_removes_its_files() {
     let root = tempfile::tempdir().unwrap();
     let started = root.path().join("started");
-    let script = format!("touch {}; sleep 60 #", started.display());
-    let stuck = GitNetwork::with_config(vec![
-        format!("url.ssh://example.com/.insteadOf={ADDRESS}"),
-        format!("core.sshCommand={script}"),
-    ]);
     let request = request(root.path().join("new/app"));
     let cancel = async {
         while !started.exists() {
@@ -102,10 +106,41 @@ async fn a_cancelled_clone_stops_git_and_removes_its_files() {
         }
     };
     let begun = std::time::Instant::now();
-    let outcome = clone_repository(&stuck, &request, cancel, |_| {}).await;
+    let outcome = clone_repository(&silent(&started), &request, cancel, |_| {}).await;
     assert_eq!(outcome, CloneOutcome::Cancelled);
     assert!(begun.elapsed() < std::time::Duration::from_secs(30));
     assert_eq!(entries(root.path()).await, ["started"]);
+}
+
+#[tokio::test]
+async fn a_new_clone_removes_only_what_a_stopped_worker_left() {
+    let fx = Fixture::new().await;
+    let root = tempfile::tempdir().unwrap();
+    let started = root.path().join("started");
+    let (network, silent) = (network(&fx.mac), silent(&started));
+    let running = CloneRequest {
+        id: "running".into(),
+        ..request(root.path().join("slow"))
+    };
+    let request = request(root.path().join("app"));
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let cancel = async { stopped.await.unwrap() };
+    let slow = clone_repository(&silent, &running, cancel, |_| {});
+    let next = async {
+        while !started.exists() {
+            tokio::task::yield_now().await;
+        }
+        let left = ".mainframe-clone-left/.git/objects/pack/tmp_pack";
+        write(root.path(), left, "half\n").await;
+        let outcome = clone_repository(&network, &request, never(), |_| {}).await;
+        let found = entries(root.path()).await;
+        stop.send(()).unwrap();
+        (outcome, found)
+    };
+    let (slow, (outcome, found)) = tokio::join!(slow, next);
+    assert_eq!(outcome, CloneOutcome::Cloned);
+    assert_eq!(found, [".mainframe-clone-running", "app", "started"]);
+    assert_eq!(slow, CloneOutcome::Cancelled);
 }
 
 #[test]

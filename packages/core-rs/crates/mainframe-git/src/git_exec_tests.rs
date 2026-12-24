@@ -29,3 +29,22 @@ async fn missing_directory_is_reported_before_spawning() {
         .unwrap_err();
     assert!(matches!(err, GitExecError::DirectoryNotAccessible { .. }));
 }
+
+/// Git takes the index lock to save what a status read found out about files.
+#[tokio::test]
+async fn a_status_read_leaves_the_index_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = dir.path().to_string_lossy();
+    let git = async |args: &[&str]| exec_git(args, &cwd, GitTimeout::Default).await.unwrap();
+    let file = dir.path().join("a.txt");
+    git(&["init", "-q"]).await;
+    std::fs::write(&file, "a\n").unwrap();
+    git(&["add", "a.txt"]).await;
+    let touched = std::fs::File::options().write(true).open(&file).unwrap();
+    touched.set_modified(std::time::UNIX_EPOCH).unwrap();
+    let index = dir.path().join(".git/index");
+    let before = std::fs::read(&index).unwrap();
+
+    assert_eq!(git(&["status", "--porcelain"]).await, "A  a.txt\n");
+    assert_eq!(std::fs::read(&index).unwrap(), before);
+}

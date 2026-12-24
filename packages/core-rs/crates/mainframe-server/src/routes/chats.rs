@@ -151,6 +151,7 @@ async fn set_pinned(
                 ..Default::default()
             },
         );
+        cm.emit_chat_updated(&id);
     }
     Ok(ok(chat))
 }

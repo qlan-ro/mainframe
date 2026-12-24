@@ -55,7 +55,7 @@ export type BridgeEvent =
   | ReturnType<typeof embedFindState.parse>
   | ReturnType<typeof embedRulesRequest.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode }
+  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode; failedId?: string }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
@@ -69,7 +69,10 @@ export type BridgeEvent =
       contextPercent?: number;
       queueRows?: ReturnType<typeof embedQueueRows.parse>;
       heldRows?: ReturnType<typeof embedHeldRows.parse>;
+      pendingSends?: string[];
     };
+
+const isTextList = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
   try {
@@ -100,7 +103,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
       case 'result':
         return typeof event.requestId === 'string' &&
           typeof event.ok === 'boolean' &&
-          (event.code === undefined || (!event.ok && RESULT_CODES.includes(event.code)))
+          (event.code === undefined || (!event.ok && RESULT_CODES.includes(event.code))) &&
+          (event.failedId === undefined || typeof event.failedId === 'string')
           ? event
           : undefined;
       case 'chat-state':
@@ -116,7 +120,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
           event.queuedCount >= 0 &&
           (event.contextPercent === undefined || Number.isFinite(event.contextPercent)) &&
           (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success) &&
-          (event.heldRows === undefined || embedHeldRows.safeParse(event.heldRows).success)
+          (event.heldRows === undefined || embedHeldRows.safeParse(event.heldRows).success) &&
+          (event.pendingSends === undefined || isTextList(event.pendingSends))
           ? event
           : undefined;
     }

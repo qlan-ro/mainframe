@@ -182,7 +182,10 @@ pub(super) async fn capture(
     let mut files = Vec::with_capacity(paths.len());
     for path in paths {
         let Some(full) = resolve_and_validate_path(base, &path).await else {
-            if crate::path_utils::missing_project_file(base, &path).await {
+            if crate::path_utils::missing_project_file(base, &path)
+                .await
+                .is_some()
+            {
                 return Err(ApiError::NotFound("File not found".into()));
             }
             return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));

@@ -4,6 +4,9 @@
 use super::*;
 use mainframe_types::http_status::StatusKind;
 
+#[path = "chat_manager_tests_side_chat_worktree.rs"]
+mod worktree;
+
 fn parent_chat(id: &str) -> Chat {
     // `enrich_chat`'s directory-missing check stats the real filesystem against
     // FakeDeps's fixed "/tmp/test" project path — make sure it exists so every

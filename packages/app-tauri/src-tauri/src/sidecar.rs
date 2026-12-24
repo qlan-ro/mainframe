@@ -27,6 +27,10 @@ const MIN_SIDECAR_BIN_BYTES: u64 = 1024;
 /// workspace, so the literal is repeated here; both sides pin it in a test).
 const SHELL_ENV_RESOLVED_ARG: &str = "--shell-env-resolved";
 
+/// Mirrors `mainframe_runtime::logging::QUIET_STDOUT_ARG`. A `NODE_ENV` here would
+/// put every command the agents run into production mode.
+const QUIET_STDOUT_ARG: &str = "--quiet-stdout";
+
 #[derive(Debug, PartialEq, Eq)]
 enum EnvOverride {
     Set(&'static str, String),
@@ -183,7 +187,7 @@ pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
 
     #[cfg(unix)]
     configure_parent_watch(&mut cmd);
-    configure_shell_env_handover(&mut cmd, config.shell_env_resolved);
+    configure_launch_args(&mut cmd, config.shell_env_resolved);
 
     tracing::info!(
         program = %config.program.daemon_bin.display(),
@@ -208,20 +212,15 @@ fn configure_parent_watch(cmd: &mut Command) {
     cmd.arg(format!("--sidecar-parent-pid={}", std::process::id()));
 }
 
-fn configure_shell_env_handover(cmd: &mut Command, shell_env_resolved: bool) {
+fn configure_launch_args(cmd: &mut Command, shell_env_resolved: bool) {
+    cmd.arg(QUIET_STDOUT_ARG);
     if shell_env_resolved {
         cmd.arg(SHELL_ENV_RESOLVED_ARG);
     }
 }
 
 fn daemon_env_overrides(daemon_port: u16, data_dir: Option<&Path>) -> Vec<EnvOverride> {
-    let port = daemon_port.to_string();
-    let mut overrides = vec![
-        EnvOverride::Set("NODE_ENV", "production".to_string()),
-        EnvOverride::Set("DAEMON_PORT", port.clone()),
-        EnvOverride::Set("VITE_DAEMON_HTTP_PORT", port.clone()),
-        EnvOverride::Set("VITE_DAEMON_WS_PORT", port),
-    ];
+    let mut overrides = vec![EnvOverride::Set("DAEMON_PORT", daemon_port.to_string())];
 
     match data_dir {
         Some(data_dir) => overrides.push(EnvOverride::Set(

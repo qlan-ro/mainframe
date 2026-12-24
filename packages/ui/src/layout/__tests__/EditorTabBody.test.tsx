@@ -101,6 +101,7 @@ it('keeps unsaved edits in their own worktree across opens, disk changes and sav
     .mockResolvedValueOnce({ content: 'First', external: false })
     .mockResolvedValueOnce({ content: 'Second', external: false })
     .mockResolvedValueOnce({ content: 'Saved', external: false });
+  vi.mocked(getProjectFile).mockResolvedValue('First');
   const open = renderLink('docs/a.md');
   open();
   await screen.findByText('First');
@@ -141,6 +142,7 @@ it.each([
   'shares a dirty file opened from $first then $second without resolving ..',
   async ({ first, second, path }) => {
     vi.mocked(getFileForView).mockResolvedValue({ content: 'Original', external: false });
+    vi.mocked(getProjectFile).mockResolvedValue('Original');
     const links = renderParentLinks();
     links[first]();
     await screen.findByText('Original');
@@ -186,6 +188,7 @@ it('preserves edits made after starting a save when the file is reopened', async
     }),
   );
   vi.mocked(getFileForView).mockResolvedValue({ content: 'Original', external: false });
+  vi.mocked(getProjectFile).mockResolvedValue('Original');
   const open = renderLink('docs/a.md');
   open();
   await screen.findByText('Original');
@@ -195,10 +198,13 @@ it('preserves edits made after starting a save when the file is reopened', async
   switchTo('/a');
   await screen.findByText('Saving');
   edit('Newer draft');
+  vi.mocked(getProjectFile).mockResolvedValue('Saving');
   await act(async () => finishSave());
   switchTo('/b');
   switchTo('/a');
   expect(await screen.findByText('Newer draft')).toBeVisible();
+  await act(async () => {});
+  expect(screen.queryByTestId('editor-tab-disk-conflict')).toBeNull();
 });
 
 it.each([

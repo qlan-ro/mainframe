@@ -25,6 +25,7 @@ use crate::ctx::AppCtx;
 use crate::lsp_websocket::lsp_ws_handler;
 use crate::middleware::auth::auth_middleware;
 use crate::middleware::compression::compression_layer;
+use crate::middleware::finish::finish_changes;
 use crate::middleware::json_body::require_json_body;
 use crate::middleware::source::check_source;
 use crate::routes;
@@ -173,14 +174,16 @@ fn apply_cors_headers(headers: &mut HeaderMap, origin: Option<&str>) {
     );
 }
 
-/// The per-chat lifecycle and action routes under `/api/chats`.
+/// The per-chat lifecycle and action routes under `/api/chats`, with the worktree routes.
 fn chat_routes() -> Router<Arc<AppCtx>> {
     Router::new()
         .merge(routes::chats::router())
+        .merge(routes::chat_discard::router())
+        .merge(routes::worktree::router())
+        .layer(from_fn(finish_changes))
         .merge(routes::chat_commands::router())
         .merge(routes::chat_fork::router())
         .merge(routes::chat_create::router())
-        .merge(routes::chat_discard::router())
         .merge(routes::chat_native_session::router())
         .merge(routes::chat_side_chat::router())
         .merge(routes::chat_switch::router())
@@ -193,6 +196,7 @@ fn git_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::git_remotes::router())
         .merge(routes::git_write::router())
         .merge(routes::git_chat::router())
+        .layer(from_fn(finish_changes))
 }
 
 fn credential_routes() -> Router<Arc<AppCtx>> {
@@ -226,7 +230,6 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::session_changes::router())
         .merge(routes::agent_outbox::router())
         .merge(routes::context::router())
-        .merge(routes::worktree::router())
         .merge(routes::worktree_offer::router())
         .merge(routes::chat_recovery::router())
         .merge(routes::session_transcripts::router())

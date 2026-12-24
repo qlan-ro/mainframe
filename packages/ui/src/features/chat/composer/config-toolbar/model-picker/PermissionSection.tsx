@@ -43,6 +43,7 @@ export function PermissionSection({ control, className }: { control: PermissionC
         stops={stops}
         value={control.requested}
         pending={control.asking ? 'yolo' : null}
+        resendsSame={control.resendsSame}
         describedBy={hintId}
         onCommit={(id) => control.onSelect(id as ExecutionMode)}
       />

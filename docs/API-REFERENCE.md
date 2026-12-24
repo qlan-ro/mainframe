@@ -227,7 +227,7 @@ Source: `routes/projects.rs`. Canonical type: `Project` in
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects` | List registered projects; each is stamped with a live `available` flag (path exists on disk) | — | `Project[]` |
-| `POST /api/projects` | Register a project by path | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
+| `POST /api/projects` | Register a project by path; a symbolic link is stored as the folder it points to | `{ path, name? }` | `Project`, or `409` with `data` (see [deviations](#envelope-and-status-code-deviations)) if already registered |
 | `GET /api/projects/{id}` | Get one project | — | `Project` |
 | `DELETE /api/projects/{id}` | Unregister a project — stops its live sessions and tears down worktrees first | — | `ok_empty`; `409` when one of its sessions will not stop, and nothing is removed (sessions stopped before it stay stopped) |
 
@@ -391,7 +391,7 @@ Source: `routes/attachments.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `POST /api/chats/{id}/attachments` | Upload one or more attachments | `{ attachments: [{ name, mediaType, sizeBytes?, data, kind?, originalPath? }] }` | Stored attachment metadata |
+| `POST /api/chats/{id}/attachments` | Upload one or more attachments | `{ attachments: [{ name, mediaType, sizeBytes?, data, kind?, originalPath? }] }` | Stored attachment metadata. Only PNG, JPEG, GIF and WebP get `kind: "image"`; the agent gets the path of every other file |
 | `GET /api/chats/{chatId}/attachments/{attachmentId}` | Serve an attachment's bytes | — | Raw bytes, `Content-Type` from `mediaType` |
 
 `data` is base64; count/size/media-type limits are enforced server-side (over
@@ -1281,8 +1281,8 @@ has none.
 
 **Streaming granularity (spec Decision 23).** Text and thought chunks are
 token-granularity when the Claude CLI supports `--include-partial-messages`
-(version-gated ≥ 1.0.109; the adapter probes and caches `claude --version`
-per executable): the in-flight block streams as tail-text chunks while it
+(version-gated ≥ 1.0.109; the adapter probes `claude --version` and caches
+each version it could read per executable): the in-flight block streams as tail-text chunks while it
 generates, throttled adapter-side (~50ms) and coalesced again per
 connection. On an older CLI, or for adapters without partial streaming,
 chunks degrade to one per completed content block — same grammar, coarser

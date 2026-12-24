@@ -15,6 +15,10 @@ use tracing_subscriber::prelude::*;
 /// full week.
 const RETAINED_LOG_FILES: usize = 8;
 
+/// Turns the stdout log off. An argument, so the agents the daemon starts don't
+/// inherit a production `NODE_ENV`. The desktop app repeats the literal.
+pub const QUIET_STDOUT_ARG: &str = "--quiet-stdout";
+
 /// Resolves a raw `LOG_LEVEL` value, falling back to `info` for anything else.
 /// Takes the value as an argument so tests need no `std::env::set_var`.
 fn resolve_level_from(raw: Option<&str>) -> &'static str {
@@ -38,7 +42,7 @@ fn resolve_level() -> &'static str {
 /// Returns the `WorkerGuard` for the file appender; the caller must keep it alive
 /// for the process lifetime or buffered log lines are lost on exit. Returns
 /// `None` if the file appender cannot be built (stdout-only fallback).
-pub fn init(log_dir: &Path) -> Option<WorkerGuard> {
+pub fn init(log_dir: &Path, quiet_stdout: bool) -> Option<WorkerGuard> {
     let level = resolve_level();
     let appender = match file_appender(log_dir) {
         Ok(appender) => appender,
@@ -54,9 +58,9 @@ pub fn init(log_dir: &Path) -> Option<WorkerGuard> {
     let file_layer = tracing_subscriber::fmt::layer()
         .with_ansi(false)
         .with_writer(non_blocking);
-    let is_prod = std::env::var("NODE_ENV").as_deref() == Ok("production");
+    let quiet = quiet_stdout || std::env::var("NODE_ENV").as_deref() == Ok("production");
     let force_stdout = std::env::var("LOG_TO_STDOUT").as_deref() == Ok("true");
-    let stdout_layer = (!is_prod || force_stdout)
+    let stdout_layer = (!quiet || force_stdout)
         .then(|| tracing_subscriber::fmt::layer().with_writer(std::io::stdout));
 
     tracing_subscriber::registry()

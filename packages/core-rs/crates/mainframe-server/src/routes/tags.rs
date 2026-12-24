@@ -96,8 +96,30 @@ async fn update(State(ctx): State<Arc<AppCtx>>, Path(name): Path<String>, body: 
         })
         .await;
     match result {
-        Ok(tag) => ok(tag),
+        Ok(tag) => {
+            sync_loaded_chats(&ctx).await;
+            ok(tag)
+        }
         Err(err) => fail_or_internal("update tag", &err),
+    }
+}
+
+/// Brings every loaded chat's tags up to date after a change to the tag itself.
+async fn sync_loaded_chats(ctx: &AppCtx) {
+    let manager = &ctx.chat.chat_manager;
+    let ids = manager.loaded_chat_ids();
+    let read = ctx.core.db.call(move |db| {
+        let tags = db.chat_tags.bulk_for_chats(&ids)?;
+        Ok((ids, tags))
+    });
+    match read.await {
+        Ok((ids, mut tags)) => {
+            for id in ids {
+                let tags = tags.remove(&id).unwrap_or_default();
+                manager.sync_chat_tags(&id, tags);
+            }
+        }
+        Err(error) => tracing::warn!(%error, "failed to refresh the tags of loaded chats"),
     }
 }
 
@@ -109,7 +131,10 @@ async fn remove(State(ctx): State<Arc<AppCtx>>, Path(name): Path<String>) -> Res
         Err(err) => return crate::async_err::internal_error("get tag", &err),
     }
     match ctx.core.db.call(move |db| db.tags.remove(&name)).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            sync_loaded_chats(&ctx).await;
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(err) => crate::async_err::internal_error("remove tag", &err),
     }
 }
@@ -139,18 +164,21 @@ async fn set_chat_tags(
         return Ok(response);
     }
     let tags = parsed.tags;
+    let chat_id = id.clone();
     let result = ctx
         .core
         .db
         .call(move |db| {
-            db.chat_tags.set_for_chat(&id, &tags, &db.tags)?;
-            db.chat_tags.list_for_chat(&id)
+            db.chat_tags.set_for_chat(&chat_id, &tags, &db.tags)?;
+            db.chat_tags.list_for_chat(&chat_id)
         })
         .await;
     match result {
-        // `ChatManager::sync_chat_tags` (mirrors the tags onto the cached active
-        // chat) is not called here.
-        Ok(persisted) => Ok(ok(persisted)),
+        Ok(persisted) => {
+            let manager = &ctx.chat.chat_manager;
+            manager.sync_chat_tags(&id, persisted.clone());
+            Ok(ok(persisted))
+        }
         Err(err) => Ok(fail_or_internal("set chat tags", &err)),
     }
 }

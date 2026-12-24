@@ -36,6 +36,8 @@ test.describe('§sessions-list Long list', () => {
       for (let i = 0; i < CHATS; i++) chats.push(await seedChat(project.projectId));
       await unfoldProject(app.page, project.projectId);
     }
+    // The list reads its sessions in batches: until the last one is in, a row further down is another project's.
+    await expect(sessionsSidebar(app.page).row(chats.at(-1)!)).toBeVisible({ timeout: 15_000 });
   });
 
   test.afterAll(async () => {

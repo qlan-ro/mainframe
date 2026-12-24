@@ -12,6 +12,9 @@ use crate::message_cache::SharedHistory;
 /// installs with a long chat history; newest-by-mtime wins a prune.
 const DEFAULT_MAX_SNAPSHOTS: usize = 200;
 
+/// The same bound in bytes: a long chat's snapshot alone can take over 100 MB.
+const DEFAULT_MAX_BYTES: u64 = 1 << 30;
+
 #[path = "history_cache_fingerprint.rs"]
 mod fingerprint;
 pub(crate) use fingerprint::HistoryFingerprint;
@@ -47,6 +50,7 @@ pub(crate) struct HistorySnapshotCache {
     windows: std::sync::Mutex<std::collections::BTreeMap<String, Vec<crate::window_marker::Mark>>>,
     dir: PathBuf,
     pub(crate) max_snapshots: usize,
+    max_bytes: u64,
 }
 
 impl HistorySnapshotCache {
@@ -57,20 +61,18 @@ impl HistorySnapshotCache {
             windows: std::sync::Mutex::default(),
             dir,
             max_snapshots: DEFAULT_MAX_SNAPSHOTS,
+            max_bytes: DEFAULT_MAX_BYTES,
             #[cfg(test)]
             writes: std::sync::Mutex::default(),
         }
     }
 
     #[cfg(test)]
-    fn with_max_snapshots(dir: PathBuf, max_snapshots: usize) -> Self {
+    fn with_limits(dir: PathBuf, max_snapshots: usize, max_bytes: u64) -> Self {
         Self {
-            validated: std::sync::Mutex::default(),
-            served: std::sync::Mutex::default(),
-            windows: std::sync::Mutex::default(),
-            dir,
             max_snapshots,
-            writes: std::sync::Mutex::default(),
+            max_bytes,
+            ..Self::new(dir)
         }
     }
 
@@ -212,14 +214,14 @@ impl HistorySnapshotCache {
         Ok(())
     }
 
-    /// Keeps only the newest `max_snapshots` `*.json` files by mtime. Runs
-    /// after every write, so the directory never grows past the bound by
-    /// more than the handful of writes in flight at once.
+    /// Keeps only the newest `*.json` files by mtime that fit both bounds, and
+    /// always the newest one. Runs after every write, so the directory never
+    /// grows past them by more than the handful of writes in flight at once.
     async fn prune(&self) {
         let Ok(mut entries) = tokio::fs::read_dir(&self.dir).await else {
             return;
         };
-        let mut files: Vec<(PathBuf, SystemTime)> = Vec::new();
+        let mut files: Vec<(PathBuf, SystemTime, u64)> = Vec::new();
         while let Ok(Some(entry)) = entries.next_entry().await {
             let path = entry.path();
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
@@ -228,14 +230,16 @@ impl HistorySnapshotCache {
             if let Ok(meta) = entry.metadata().await
                 && let Ok(modified) = meta.modified()
             {
-                files.push((path, modified));
+                files.push((path, modified, meta.len()));
             }
         }
-        if files.len() <= self.max_snapshots {
-            return;
-        }
-        files.sort_by_key(|(_, modified)| std::cmp::Reverse(*modified));
-        for (path, _) in files.into_iter().skip(self.max_snapshots) {
+        files.sort_by_key(|(_, modified, _)| std::cmp::Reverse(*modified));
+        let mut total = 0;
+        for (index, (path, _, bytes)) in files.into_iter().enumerate() {
+            total += bytes;
+            if index < self.max_snapshots && (index == 0 || total <= self.max_bytes) {
+                continue;
+            }
             if let Err(err) = tokio::fs::remove_file(&path).await {
                 tracing::warn!(error = ?err,
                     path = %path.display(),

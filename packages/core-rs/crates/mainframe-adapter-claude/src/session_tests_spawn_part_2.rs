@@ -129,3 +129,114 @@ fn a_spawn_with_an_orchestration_launch_gets_the_mcp_server_after_the_mode_flags
     let (plain, _) = build_args(&spawn_opts(None), &crate::fork::ResumeTarget::Fresh, false);
     assert!(!plain.iter().any(|a| a == "--mcp-config"));
 }
+
+#[cfg(unix)]
+fn tool_call(id: &str, name: &str, input: Value) -> Value {
+    json!({"type": "assistant", "message": {"content": [
+        {"type": "tool_use", "id": id, "name": name, "input": input}
+    ]}})
+}
+
+#[cfg(unix)]
+fn tool_output(id: &str, content: &str) -> Value {
+    json!({"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": id, "content": content}
+    ]}})
+}
+
+/// The todo lists a session resumed from `transcript` publishes while its CLI reports `live`.
+#[cfg(unix)]
+async fn todo_lists_after_resuming(transcript: &[Value], live: &[Value]) -> Vec<Value> {
+    let lines = |events: &[Value]| events.iter().map(|e| format!("{e}\n")).collect::<String>();
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    std::fs::write(path("vendor.jsonl"), lines(transcript)).unwrap();
+    std::fs::write(path("claude.live"), lines(live)).unwrap();
+    let script = r#"[ "$1" = --version ] && echo 2.1.346 || cat "$0.live""#;
+    mainframe_runtime::test_support::write_shell_script(&dir.path().join("claude"), script)
+        .unwrap();
+    let session = Arc::new(ClaudeSession::new(
+        SessionOptions {
+            codex_home: None,
+            project_path: dir.path().to_str().unwrap().to_owned(),
+            chat_id: Some("vendor".to_owned()),
+            mainframe_chat_id: "chat".to_owned(),
+            session_file_path: Some(path("vendor.jsonl")),
+            fork_source: None,
+        },
+        None,
+        Arc::new(BackgroundTaskTracker::new()),
+        Arc::new(ClaudeWorkflowStore::new()),
+        ResolvedPath::from_value("/usr/bin:/bin"),
+    ));
+    session.init_weak();
+    let sink = Arc::new(crate::events::tests::RecordingSink::default());
+    let mut options = spawn_opts(None);
+    options.executable_path = Some(path("claude"));
+    options.model = Some("opus".to_owned());
+    session.spawn(options, Some(sink.clone())).await.unwrap();
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(5),
+        Duration::from_millis(5),
+        async || !session.is_spawned(),
+    )
+    .await
+    .unwrap();
+    sink.all("on_todo_update")
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_resumed_session_updates_the_task_list_its_transcript_holds() {
+    let status = |task: &str, status: &str| json!({"taskId": task, "status": status});
+    let mut sidechain = tool_call("sub", "TaskUpdate", status("2", "completed"));
+    sidechain["isSidechain"] = json!(true);
+    let transcript = [
+        tool_call("a", "TaskCreate", json!({"subject": "Plan"})),
+        tool_output("a", "Task #1 created successfully: Plan"),
+        tool_call("b", "TaskCreate", json!({"subject": "Refused"})),
+        tool_output("b", "The user rejected this call"),
+        tool_call("c", "TaskCreate", json!({"subject": "Build"})),
+        tool_output("c", "Task #2 created successfully: Build"),
+        tool_call("d", "TaskUpdate", status("1", "in_progress")),
+        sidechain,
+    ];
+    let live = [
+        tool_call("e", "TaskUpdate", status("1", "completed")),
+        tool_call("f", "TaskCreate", json!({"subject": "Ship"})),
+        tool_call("g", "TaskUpdate", status("3", "in_progress")),
+    ];
+
+    let lists = todo_lists_after_resuming(&transcript, &live).await;
+
+    let item = |content: &str, status: &str| json!({"content": content, "status": status, "activeForm": content});
+    let (plan, build) = (item("Plan", "completed"), item("Build", "pending"));
+    assert_eq!(
+        lists,
+        [
+            json!([plan, build]),
+            json!([plan, build, item("Ship", "pending")]),
+            json!([plan, build, item("Ship", "in_progress")]),
+        ]
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_resumed_session_clears_only_a_card_that_shows_its_tasks() {
+    let created = [
+        tool_call("a", "TaskCreate", json!({"subject": "Plan"})),
+        tool_output("a", "Task #1 created successfully: Plan"),
+    ];
+    let written =
+        json!({"todos": [{"content": "Write", "status": "pending", "activeForm": "Writing"}]});
+    let replaced = [created.to_vec(), vec![tool_call("b", "TodoWrite", written)]].concat();
+    let delete = json!({"taskId": "1", "status": "deleted"});
+    let live = [tool_call("c", "TaskUpdate", delete)];
+
+    assert_eq!(
+        todo_lists_after_resuming(&created, &live).await,
+        [json!([])]
+    );
+    assert!(todo_lists_after_resuming(&replaced, &live).await.is_empty());
+}

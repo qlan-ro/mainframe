@@ -52,7 +52,12 @@ export class AcpItemAccumulator {
 
   /** The entities the transcript renders, in timeline order. */
   get itemsInOrder(): AccumulatedItem[] {
-    return this.entitiesInOrder.flatMap((entity) => renderedItem(entity) ?? []);
+    const items: AccumulatedItem[] = [];
+    for (const key of this.order) {
+      const item = renderedItem(this.entities.get(key)!);
+      if (item) items.push(item);
+    }
+    return items;
   }
 
   /** Every timeline entity, including session messages and compactions. */

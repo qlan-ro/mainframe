@@ -141,8 +141,8 @@ export class AcpChatController {
   returnToTail(): void {
     this.plane.history.returnToTail();
   }
-  trimToNewestPage(): void {
-    void this.plane.history.trim();
+  trimToNewestPage(mayStartAt?: (messageId: string) => boolean): void {
+    void this.plane.history.trim(mayStartAt);
   }
   loadEarlierLive(untilItemId?: string): Promise<boolean> {
     return this.plane.history.loadLive(untilItemId);

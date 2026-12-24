@@ -44,7 +44,7 @@ function save(id: string, patch: Partial<Chat> = {}): Chat {
 }
 
 beforeEach(() => {
-  // NEWEST is an hour ahead: after 23:00 that is tomorrow, and the sidebar lists it under Earlier.
+  // NEWEST is an hour ahead: a fixed clock keeps both chats on one day.
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 15, 12) });
   daemon.clear();
   save(NEWEST, { updatedAt: new Date(Date.now() + 3_600_000).toISOString() });

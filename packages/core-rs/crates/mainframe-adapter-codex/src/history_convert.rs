@@ -15,7 +15,8 @@ use crate::history_collab_resolve::{
     CardMap, CollabCtx, handle_collab_tool_call, handle_sub_agent_activity, resolve_open_cards,
 };
 use crate::item_outcome::item_result_block;
-use crate::item_types::{PatchChangeKind, ThreadItem};
+use crate::item_types::{AgentMessageItem, PatchChangeKind, ThreadItem};
+use crate::session_state::CurrentTurnPlan;
 use crate::thread_item_render::{dynamic_tool_call_input, dynamic_tool_call_name};
 use crate::thread_registry::AgentMetadata;
 use mainframe_display::parse_unified_diff::parse_unified_diff;
@@ -46,12 +47,13 @@ pub fn convert_thread_items<'a, 'i>(
 
     for item in items {
         match item {
-            ThreadItem::AgentMessage(m) => {
+            ThreadItem::AgentMessage(AgentMessageItem { id, text, .. })
+            | ThreadItem::Plan(CurrentTurnPlan { id, text }) => {
                 messages.push(make_message(
-                    &m.id,
+                    id,
                     chat_id,
                     ChatMessageType::Assistant,
-                    vec![text_block(&m.text)],
+                    vec![text_block(text)],
                 ));
             }
             ThreadItem::Reasoning(r) => {

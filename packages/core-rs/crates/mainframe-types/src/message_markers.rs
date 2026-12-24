@@ -82,3 +82,33 @@ pub fn strip_reference_lines(text: &str) -> String {
 pub fn visible_prose_text(text: &str) -> String {
     strip_sandbox_capture_block(&strip_reference_lines(text))
 }
+
+/// What the reader sees of a prompt: [`visible_prose_text`] of the body of an agent's message.
+pub fn visible_message_text(text: &str) -> String {
+    visible_prose_text(&unwrap_agent_message(text))
+}
+
+// ── Agent messages ──────────────────────────────────────────────────────────
+
+const AGENT_MESSAGE_OPEN: &str = "<mainframe-agent-message ";
+const AGENT_MESSAGE_CLOSE: &str = "</mainframe-agent-message>";
+
+/// The body of a whole-message agent marker (`chat_launch` and `chat_send`
+/// prompts from the orchestration MCP server), so a chat an agent launched is
+/// titled after the prompt, not the marker. Anything else passes through
+/// unchanged.
+fn unwrap_agent_message(text: &str) -> String {
+    let trimmed = text.trim();
+    let Some(rest) = trimmed.strip_prefix(AGENT_MESSAGE_OPEN) else {
+        return text.to_string();
+    };
+    let (Some(header_end), true) = (rest.find('>'), rest.ends_with(AGENT_MESSAGE_CLOSE)) else {
+        return text.to_string();
+    };
+    let body = &rest[header_end + 1..rest.len() - AGENT_MESSAGE_CLOSE.len()];
+    body.trim().to_string()
+}
+
+#[cfg(test)]
+#[path = "message_markers_tests.rs"]
+mod tests;

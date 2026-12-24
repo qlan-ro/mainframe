@@ -12,8 +12,9 @@ use axum::routing::get;
 use serde::Deserialize;
 use serde_json::json;
 
+use mainframe_db::DbError;
 use mainframe_services::workspace::worktree::is_directory_present_async;
-use mainframe_types::chat::Project;
+use mainframe_types::chat::{Project, ProjectKind};
 
 use mainframe_chat::chat_manager::RemoveProjectError;
 
@@ -57,6 +58,64 @@ async fn stamp_availability(project: &mut Project) {
     project.git = Some(tokio::fs::try_exists(git).await.unwrap_or(false));
 }
 
+/// Agents and language servers report real paths, so a project never keeps a link's.
+pub(super) async fn real_path(path: &str) -> String {
+    match tokio::fs::canonicalize(path).await {
+        Ok(real) => real.to_string_lossy().into_owned(),
+        Err(_) => path.to_owned(), // expected: a project may name a folder that is not there yet
+    }
+}
+
+/// The project of the folder `real`, also when it was registered through a link.
+pub(super) async fn registered_at(ctx: &AppCtx, real: &str) -> Result<Option<Project>, DbError> {
+    let path = real.to_owned();
+    let (exact, projects) = ctx
+        .core
+        .db
+        .call(move |db| Ok((db.projects.get_by_path(&path)?, db.projects.list()?)))
+        .await?;
+    if exact.is_some() {
+        return Ok(exact);
+    }
+    for project in projects {
+        if project.kind == ProjectKind::Path && real_path(&project.path).await == real {
+            return Ok(Some(project));
+        }
+    }
+    Ok(None)
+}
+
+/// A folder removed while it was registered through a link is added again under its real path.
+async fn resolve_removed_paths(ctx: &AppCtx) -> Result<(), DbError> {
+    let db = &ctx.core.db;
+    for path in db.call(|db| db.projects.removed_paths()).await? {
+        let real = real_path(&path).await;
+        if real != path {
+            db.call(move |db| db.projects.set_removed_path(&path, &real))
+                .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Registers the folder `real`, which no project has yet.
+pub(super) async fn add(
+    ctx: &AppCtx,
+    real: String,
+    name: Option<String>,
+) -> Result<Project, DbError> {
+    resolve_removed_paths(ctx).await?;
+    ctx.core
+        .db
+        .call(move |db| db.projects.create(&real, name.as_deref()))
+        .await
+}
+
+fn folder_name(path: &str) -> Option<String> {
+    let name = std::path::Path::new(path).file_name()?;
+    Some(name.to_string_lossy().into_owned())
+}
+
 async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
     let Some(parsed): Option<CreateProjectBody> = parse_body(&body) else {
         return fail(
@@ -71,13 +130,8 @@ async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
         );
     }
 
-    let path = parsed.path.clone();
-    let existing = match ctx
-        .core
-        .db
-        .call(move |db| db.projects.get_by_path(&path))
-        .await
-    {
+    let path = real_path(&parsed.path).await;
+    let existing = match registered_at(&ctx, &path).await {
         Ok(existing) => existing,
         Err(err) => return crate::async_err::internal_error("lookup project by path", &err),
     };
@@ -93,14 +147,11 @@ async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
             .into_response();
     }
 
-    let path = parsed.path;
-    let name = parsed.name;
-    match ctx
-        .core
-        .db
-        .call(move |db| db.projects.create(&path, name.as_deref()))
-        .await
-    {
+    let name = parsed
+        .name
+        .filter(|name| !name.is_empty())
+        .or_else(|| folder_name(&parsed.path));
+    match add(&ctx, path, name).await {
         Ok(project) => ok(project),
         Err(err) => crate::async_err::internal_error("create project", &err),
     }
@@ -116,8 +167,13 @@ fn removal_response(result: Result<(), RemoveProjectError>) -> Response {
 }
 
 async fn remove(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
-    let cm = &ctx.chat.chat_manager;
-    removal_response(cm.remove_project(&id).await)
+    let removed = ctx.chat.chat_manager.remove_project(&id).await;
+    if removed.is_ok()
+        && let Err(error) = resolve_removed_paths(&ctx).await
+    {
+        tracing::warn!(project_id = id, %error, "removed project keeps its linked path");
+    }
+    removal_response(removed)
 }
 
 pub fn router() -> Router<Arc<AppCtx>> {

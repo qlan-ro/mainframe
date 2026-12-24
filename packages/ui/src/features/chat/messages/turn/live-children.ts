@@ -112,7 +112,9 @@ export function liveChildren(model: TurnModel, given: Omit<ChildSources, 'result
   const failed = new Set<string>();
   const outcomes = new Map<string, ChildOutcome>();
   const unknown = new Set<string>();
-  for (const turn of model.turns.values())
+  for (const turn of model.turns.values()) {
+    if (turn.children.length === 0) continue;
+    const succeeded = new Set(turn.settledSteps.flatMap((step) => (step.succeeded ? [step.id] : [])));
     for (const child of turn.children) {
       const state = childState(child, sources, turn.live);
       const standing = child.call && standingOf(child, child.call, sources, turn.live);
@@ -124,18 +126,18 @@ export function liveChildren(model: TurnModel, given: Omit<ChildSources, 'result
           (!child.call.historical && agentWork(child.status, null).status === 'unknown'))
       )
         unknown.add(child.toolCallId);
-      const step = turn.settledSteps.find(({ id }) => id === child.toolCallId);
       const waitingForList =
         sources.listLive &&
         sources.listed === null &&
         child.status === 'success' &&
-        !step?.succeeded &&
+        !succeeded.has(child.toolCallId) &&
         (child.call || child.workflowTaskId);
       const outcome = childOutcome(child, sources, standing || undefined) ?? (waitingForList ? 'checking' : undefined);
       if (outcome) outcomes.set(child.toolCallId, outcome);
       if (state) byCall.set(child.toolCallId, state);
       else if (agentFailed || taskFailed(child, sources)) failed.add(child.toolCallId);
     }
+  }
   const listed = sources.listed ?? [];
   const background = new Map<string, number>();
   for (const task of listed)

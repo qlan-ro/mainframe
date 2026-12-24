@@ -38,6 +38,8 @@ export class FileWatchRegistry {
   private fileListeners = new Map<string, Set<FileChangeListener>>();
   /** Live watches, keyed by fileSubKey — replayed on every socket open. */
   private subscriptions = new Map<string, FileSubscription>();
+  /** Paths whose watch was lost with the socket and is not acknowledged again yet. */
+  private unwatched = new Set<string>();
 
   /** Returns the frame to send, or null when another holder already owns the watch. */
   subscribe(path: string, context?: FileWatchContext): ClientEvent | null {
@@ -81,6 +83,7 @@ export class FileWatchRegistry {
 
   /** One subscribe:file frame per live watch — sent on every socket open. */
   replayFrames(): ClientEvent[] {
+    this.unwatched = new Set([...this.subscriptions.values()].map(({ path }) => path));
     return [...this.subscriptions.values()].map(({ path, context }) => ({
       type: 'subscribe:file',
       path,
@@ -91,6 +94,8 @@ export class FileWatchRegistry {
   handleEvent(data: DaemonEvent): void {
     if (data.type === 'subscribe:file:ack') {
       this.filePathMap.set(data.requestedPath, data.resolvedPath);
+      // Nothing reported a change made while the watch was gone.
+      if (this.unwatched.delete(data.requestedPath)) this.notify(data.requestedPath);
       return;
     }
     if (data.type === 'file:changed') {
@@ -98,9 +103,13 @@ export class FileWatchRegistry {
       // Find all requested paths that resolved to this path and invoke listeners.
       for (const [requestedPath, mapped] of this.filePathMap) {
         if (mapped === resolvedPath) {
-          this.fileListeners.get(requestedPath)?.forEach((fn) => fn());
+          this.notify(requestedPath);
         }
       }
     }
+  }
+
+  private notify(path: string): void {
+    this.fileListeners.get(path)?.forEach((fn) => fn());
   }
 }

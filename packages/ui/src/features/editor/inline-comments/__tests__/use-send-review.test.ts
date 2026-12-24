@@ -14,7 +14,7 @@ vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threadListItem: () => ({ initialize: mockInitialize }) }),
 }));
 const mockSendMessage = vi.fn();
-const chatConfig = { directoryMissing: false };
+const chatConfig = { directoryMissing: false, delegation: undefined as unknown };
 const mockGetOrCreate = vi.fn();
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
   chatControllerRegistry: { getOrCreate: (...args: unknown[]) => mockGetOrCreate(...args) },
@@ -33,6 +33,7 @@ beforeEach(() => {
   mockInitialize.mockResolvedValue({ remoteId: 'chat-new', externalId: undefined });
   mockSendMessage.mockResolvedValue(undefined);
   chatConfig.directoryMissing = false;
+  chatConfig.delegation = undefined;
   mockGetOrCreate.mockReturnValue({ sendMessage: mockSendMessage, getState: () => ({ chatConfig }) });
 });
 
@@ -61,6 +62,13 @@ describe('useSendReview', () => {
     identity.chatId = 'chat-abc';
     chatConfig.directoryMissing = true;
     await expect(send()).resolves.toBe('refused');
+  });
+
+  it('sends nothing into the read-only chat of a delegated task', async () => {
+    identity.chatId = 'chat-abc';
+    chatConfig.delegation = { taskId: 't', status: 'completed' };
+    await expect(send()).resolves.toBe('read-only');
+    expect(mockSendMessage).not.toHaveBeenCalled();
   });
 
   it.each([

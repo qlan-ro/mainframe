@@ -188,15 +188,6 @@ fn handle_item_completed(
         .unwrap_or(sink);
     let sink = &sink;
 
-    // Plan deltas only ever describe the parent's own turn — a child's plan item
-    // falls through to the unhandled-item-type debug log below instead.
-    if matches!(owner, Owner::Parent)
-        && let Some((id, text)) = plan_item_fields(&params.item)
-    {
-        state.current_turn_plan = Some(crate::session_state::CurrentTurnPlan { id, text });
-        return;
-    }
-
     render_completed(params, sink, state);
 }
 fn render_completed(
@@ -245,17 +236,6 @@ fn owner_sink(
         }
         Owner::Parent => Some(sink.clone()),
     }
-}
-
-/// Plan items arrive as a terminal `item/completed` with `type === "plan"` (not
-/// part of the ThreadItem union) — checked before typed dispatch.
-fn plan_item_fields(item: &Value) -> Option<(String, String)> {
-    if item.get("type").and_then(|v| v.as_str()) != Some("plan") {
-        return None;
-    }
-    let text = item.get("text").and_then(|v| v.as_str())?.to_string();
-    let id = item.get("id").and_then(|v| v.as_str())?.to_string();
-    Some((id, text))
 }
 
 pub(crate) fn presentation_for_item(

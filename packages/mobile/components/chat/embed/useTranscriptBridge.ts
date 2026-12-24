@@ -15,6 +15,7 @@ import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-cli
 import { useBridgeRequests } from './bridge-requests';
 import { openEmbedLink } from './open-embed-link';
 import { answerRules, type RulesRequest } from './rules-answer';
+import { useFailedSends } from './useFailedSends';
 import { usePreferenceDelivery, type Preferences } from './usePreferenceDelivery';
 
 /** How the viewer wants the transcript shown; init carries it, and the host keeps the open page on it. */
@@ -28,6 +29,7 @@ export function useTranscriptBridge(
 ) {
   const { ready, state, failure, setReadyGeneration, setState, setFailure } = usePageState(generation);
   const { web, request, acknowledge } = useBridgeRequests(document, generation);
+  const trackFailedSends = useFailedSends(generation);
   const page = { ready, generation, changed: state };
   const { showRunningSteps, showMentionedFiles } = display;
   const preferences = useMemo(() => ({ showRunningSteps, showMentionedFiles }), [showRunningSteps, showMentionedFiles]);
@@ -40,9 +42,7 @@ export function useTranscriptBridge(
     setFailure,
     initialized,
   });
-
   useStartupTimeout(Boolean(document && !ready && !failure), generation, setFailure);
-
   const showActions = useNativeMessageActions(document, generation, opened, web, chatId);
 
   const receiver: Receiver = {
@@ -55,6 +55,7 @@ export function useTranscriptBridge(
     setReadyGeneration,
     setFailure,
     acknowledge,
+    trackFailedSends,
     setState,
     showActions,
     answerRules: (event) => void answerRules(event, request),
@@ -102,6 +103,7 @@ type Receiver = {
   setReadyGeneration: (generation: string) => void;
   setFailure: React.Dispatch<React.SetStateAction<BridgeFailure | null>>;
   acknowledge: ReturnType<typeof useBridgeRequests>['acknowledge'];
+  trackFailedSends: ReturnType<typeof useFailedSends>;
   setState: (state: typeof emptyTranscriptState) => void;
   showActions: ReturnType<typeof useNativeMessageActions>;
   answerRules: (event: RulesRequest) => void;
@@ -139,7 +141,11 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     setFailure((failure) => (failure === 'startup-timeout' ? null : failure));
   }
   if (event.type === 'project-rules') context.answerRules(event);
-  if (event.type === 'result') context.acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
+  const answered =
+    event.type === 'result'
+      ? context.acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'))
+      : undefined;
+  context.trackFailedSends(event, answered);
   if (event.type === 'chat-state' && event.chatId === followed) context.setState(transcriptState(event));
   if ((event.type === 'message-actions' || event.type === 'link-actions') && ready) context.showActions(event);
   receiveSessionLists(event, followed);

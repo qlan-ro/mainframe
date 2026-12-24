@@ -119,3 +119,29 @@ async fn archive_refuses_a_session_that_will_not_stop_and_the_worktree_stays_pro
         (json!("removed"), false)
     );
 }
+
+/// The archive has stopped the agent and waits for the chat's queue when its client goes away.
+#[tokio::test]
+async fn an_archive_finishes_after_its_client_disconnects() {
+    let ctx = AppCtx::test_ctx();
+    let adapter = StubAdapter::live("claude");
+    ctx.core.adapter_registry.register(adapter.clone());
+    let project = create_project(&ctx, "archive-disconnect").await;
+    let chat = create_chat(&ctx, new_chat(&project.id)).await;
+    let chats = &ctx.chat.chat_manager;
+    chats.start_chat(&chat.id).await;
+    let queue = chats.hold_result_queue(&chat.id).await;
+
+    let archive = format!("POST /api/chats/{}/archive", chat.id);
+    let stopped = || adapter.kills.load(std::sync::atomic::Ordering::SeqCst) > 0;
+    send_and_disconnect(&ctx, &archive, Value::Null, stopped).await;
+    drop(queue);
+
+    let archived = async || {
+        let stored = crate::worktree_base_tests::stored_chat(&ctx, &chat.id).await;
+        stored.status == ChatStatus::Archived
+    };
+    let (limit, pause) = (Duration::from_secs(10), Duration::from_millis(5));
+    let archived = poll_until(limit, pause, archived).await;
+    archived.expect("the archive stopped with its request");
+}

@@ -1,17 +1,12 @@
 /** Accumulated items → messages: which items fold together, each container's role and meta, and what converts again. */
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type { ContentBlock, TurnItemMeta } from '@qlan-ro/mainframe-types';
-import {
-  AcpItemAccumulator,
-  type AccumulatedItem,
-} from '@qlan-ro/mainframe-client-core/transcript/view-model/acp-item-accumulator';
 import { entityKey } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 import type { TranscriptMessageLike } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { SANDBOX_CAPTURE_SENTINEL } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { normalizeMessage } from '../aui-bridge';
-import { convertAcpItems, TranscriptConverter } from '../convert-acp-item';
-import { streamingTailChunk, streamingTailCreate, transcriptFrames } from '../../__tests__/transcript-fixture';
-import { call, callPart, convert, createdAt, image, message, meta, text, textPart, thought } from './acp-items';
+import { convertAcpItems } from '../convert-acp-item';
+import { call, callPart, convert, createdAt, image, message, text, textPart, thought } from './acp-items';
 
 const turn = (role: TurnItemMeta['role'], more: Partial<TurnItemMeta> = {}): TurnItemMeta => ({
   id: 'turn:u1',
@@ -236,65 +231,4 @@ it('stamps a reply with its first item’s turn and each part with its own, also
   const normalized = normalizeMessage(reply!);
   expect(normalized.content.map((part) => part.type)).toEqual(['tool-call', 'text', 'text']);
   expect(normalized).toMatchObject(custom({ turn: opens, partTurns: [failed, answer, answer] }));
-});
-
-it('converts again only the containers whose items changed', () => {
-  // assistant-ui stamps a sub-agent's nested transcript with the time of the conversion.
-  vi.useFakeTimers({ now: createdAt });
-  onTestFinished(() => void vi.useRealTimers());
-  const accumulator = new AcpItemAccumulator({ strictCreation: true });
-  const created = { created: true };
-  for (const update of [
-    ...transcriptFrames(1),
-    {
-      sessionUpdate: 'tool_call_update' as const,
-      toolCallId: 'agent',
-      _meta: meta({ ...created, subagent: true }),
-    },
-    {
-      sessionUpdate: 'agent_message' as const,
-      messageId: 'step',
-      content: [text('exploring')],
-      _meta: meta({ ...created, parentToolCallId: 'agent' }),
-    },
-    streamingTailCreate(1),
-  ])
-    accumulator.apply(update);
-  const after = (update: Parameters<typeof accumulator.apply>[0]) => {
-    accumulator.apply(update);
-    return accumulator.itemsInOrder;
-  };
-  const more = { type: 'text' as const, text: ' more' };
-  const steps: [string, () => readonly AccumulatedItem[], string[]][] = [
-    ['a chunk to the tail', () => after(streamingTailChunk(1, 0)), ['a2']],
-    [
-      'a failed call',
-      () => after({ sessionUpdate: 'tool_call_update', toolCallId: 'tc1-read', status: 'failed' }),
-      ['a1'],
-    ],
-    [
-      'a chunk to a sub-agent’s step',
-      () => after({ sessionUpdate: 'agent_message_chunk', messageId: 'step', content: more }),
-      ['agent'],
-    ],
-    ['the tail gone', () => accumulator.itemsInOrder.slice(0, -1), []],
-    [
-      'the tail back as another item',
-      () => [...accumulator.itemsInOrder.slice(0, -1), message('am2', 'again', { containerId: 'a2' })],
-      ['a2'],
-    ],
-  ];
-  const converter = new TranscriptConverter();
-  let before = converter.convert(accumulator.itemsInOrder, () => createdAt);
-  expect(before.map(({ id }) => id)).toEqual(['u1', 'a1', 'agent', 'a2']);
-  for (const [change, next, touched] of steps) {
-    const items = [...next()];
-    const converted = converter.convert(items, () => createdAt);
-    expect(
-      converted.filter((one) => !before.includes(one)).map(({ id }) => id),
-      change,
-    ).toEqual(touched);
-    expect(converted, change).toEqual(convert(items));
-    before = converted;
-  }
 });

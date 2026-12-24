@@ -4,18 +4,18 @@ use std::sync::Arc;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent};
 use mainframe_types::time::now_iso8601;
 
-const MAX_CHATS: usize = 50;
-
 /// Copied on write, so a reader or the snapshot writer never sees a later change.
 pub type SharedHistory = Arc<Vec<ChatMessage>>;
 
-/// Registry-pinned histories stay whole; unpinned histories are bounded by `MAX_CHATS`.
+/// Registry-pinned histories stay whole; unpinned ones are bounded in number and bytes (`eviction.rs`).
 pub struct MessageCache {
     cache: HashMap<String, SharedHistory>,
     pub(super) generations: HashMap<String, u64>,
     pub(super) next_generation: u64,
     order: Vec<String>,
     pinned: HashSet<String>,
+    /// Encoded bytes of each cached history that is not pinned.
+    unpinned_bytes: HashMap<String, usize>,
     tool_timings: HashMap<String, crate::tool_call_timing::ToolTimingStore>,
     /// Per-chat incremental-display-projection state: a display projector plus
     /// its mutation journal. See `projection.rs`.
@@ -46,6 +46,7 @@ impl MessageCache {
         self.tool_timings.remove(chat_id);
         self.drop_projection(chat_id);
         self.generations.remove(chat_id);
+        self.unpinned_bytes.remove(chat_id);
         if self.cache.remove(chat_id).is_some() {
             self.order.retain(|k| k != chat_id);
         }
@@ -56,12 +57,7 @@ impl MessageCache {
     /// insert).
     pub fn pin(&mut self, chat_id: &str) {
         self.pinned.insert(chat_id.to_string());
-    }
-
-    /// Unpin `chat_id` without touching its cache entry (`end_chat`: the
-    /// registry cell goes, but the cache stays, now evictable).
-    pub(crate) fn unpin(&mut self, chat_id: &str) {
-        self.pinned.remove(chat_id);
+        self.unpinned_bytes.remove(chat_id);
     }
 
     /// Test-only pin query: lets a test observe that `release` actually dropped
@@ -76,7 +72,7 @@ impl MessageCache {
     /// archive, discard) that tear a chat down as one unit.
     pub fn release(&mut self, chat_id: &str) {
         self.delete(chat_id);
-        self.unpin(chat_id);
+        self.pinned.remove(chat_id);
     }
 
     /// Appends `message`. No per-chat cap: a registry-pinned chat keeps its
@@ -88,6 +84,7 @@ impl MessageCache {
             .or_default()
             .merge_history(std::slice::from_mut(&mut message));
         self.track_key(chat_id);
+        self.weigh_appended(chat_id, &message);
         let messages = Arc::make_mut(self.cache.entry(chat_id.to_string()).or_default());
         messages.push(message);
         let changed = self.tool_timings[chat_id].apply(messages);
@@ -95,23 +92,7 @@ impl MessageCache {
         for (id, timing) in changed {
             self.record_change(chat_id, mainframe_display::RawChange::Timing(id, timing));
         }
-        self.evict_if_needed();
-    }
-
-    /// Drop the oldest *unpinned* chat while over `MAX_CHATS`. A chat with a
-    /// live registry cell is pinned and skipped, so the registry's own bound
-    /// (idle offload, end, archive, discard) is the real cap once every chat is
-    /// pinned.
-    fn evict_if_needed(&mut self) {
-        while self.cache.len() > MAX_CHATS {
-            let Some(idx) = self.order.iter().position(|k| !self.pinned.contains(k)) else {
-                break;
-            };
-            let oldest = self.order.remove(idx);
-            self.cache.remove(&oldest);
-            self.tool_timings.remove(&oldest);
-            self.drop_projection(&oldest);
-        }
+        self.evict_if_needed(chat_id);
     }
 
     /// Remove a message by ID. Returns true if found and removed.
@@ -236,6 +217,9 @@ mod tests;
 
 #[cfg(test)]
 pub(crate) mod timing_tests;
+
+mod eviction;
+pub(crate) use eviction::unpin;
 
 mod tool_timing;
 

@@ -131,17 +131,29 @@ async fn saves_a_valid_attachment_and_returns_metadata() {
 }
 
 #[tokio::test]
-async fn defaults_kind_to_file_for_non_image_media_type() {
+async fn anything_the_agents_cannot_take_inline_is_stored_as_a_file() {
     let server = spawn_test_server(None).await;
-    let res = post_attachments(
-        &server,
-        "c1",
-        json!({ "attachments": [{ "name": "doc.txt", "mediaType": "text/plain", "data": "aGVsbG8=" }] }),
-    )
-    .await;
-    assert_eq!(res.status(), StatusCode::OK);
-    let body: Value = res.json().await.unwrap();
-    assert_eq!(body["data"]["attachments"][0]["kind"], "file");
+    for (media_type, requested, stored) in [
+        ("text/plain", None, "file"),
+        ("image/svg+xml", None, "file"),
+        ("image/heic", None, "file"),
+        ("image/heic", Some("image"), "file"),
+        ("image/png", Some("file"), "file"),
+        ("image/webp", None, "image"),
+    ] {
+        let mut item = small_image();
+        item["mediaType"] = json!(media_type);
+        if let Some(kind) = requested {
+            item["kind"] = json!(kind);
+        }
+        let res = post_attachments(&server, "c1", json!({ "attachments": [item] })).await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let body: Value = res.json().await.unwrap();
+        assert_eq!(
+            body["data"]["attachments"][0]["kind"], stored,
+            "{media_type} {requested:?}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -191,4 +203,44 @@ async fn returns_400_when_the_chat_id_is_not_a_safe_path_segment() {
         body,
         json!({ "success": false, "error": "Invalid chatId path segment: \"bad.id\"" })
     );
+}
+
+#[tokio::test]
+async fn a_session_keeps_its_files_when_it_is_archived_and_restored() {
+    let server = spawn_test_server(None).await;
+    let chat = server
+        .ctx
+        .core
+        .db
+        .call(|db| {
+            let project = db.projects.create("/tmp/archived-files", None)?;
+            db.chats.create(&mainframe_types::chat::NewChat {
+                project_id: project.id,
+                adapter_id: "claude".to_string(),
+                ..Default::default()
+            })
+        })
+        .await
+        .unwrap()
+        .id;
+    let res = post_attachments(&server, &chat, json!({ "attachments": [small_image()] })).await;
+    let body: Value = res.json().await.unwrap();
+    let id = body["data"]["attachments"][0]["id"].as_str().unwrap();
+
+    for action in ["archive", "unarchive"] {
+        let res = reqwest::Client::new()
+            .post(server.http_url(&format!("/api/chats/{chat}/{action}")))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{action}");
+        let file = reqwest::get(server.http_url(&format!("/api/chats/{chat}/attachments/{id}")))
+            .await
+            .unwrap();
+        assert_eq!(file.status(), StatusCode::OK, "after {action}");
+        assert_eq!(
+            file.json::<Value>().await.unwrap()["data"]["data"],
+            SMALL_IMAGE_DATA
+        );
+    }
 }

@@ -20,6 +20,7 @@ use crate::item_types::{
     CommandExecutionItem, DynamicToolCallItem, FileChangeItem, McpToolCallItem, ReasoningItem,
     ThreadItem, TodoListItem,
 };
+use crate::session_state::CurrentTurnPlan;
 use crate::web_search_render::render_web_search;
 
 /// Dispatches one parsed `ThreadItem` from `item/completed` to the sink. `sink` is
@@ -35,6 +36,7 @@ pub(crate) fn render_completed_item(
 ) {
     match item {
         ThreadItem::AgentMessage(m) => render_agent_message(&m.id, &m.text, thread_id, sink, state),
+        ThreadItem::Plan(plan) => render_plan(plan, thread_id, sink, state),
         ThreadItem::Reasoning(r) => render_reasoning(&r, sink),
         ThreadItem::CommandExecution(mut c) => {
             let thread = thread_id.or(state.thread_id.as_deref()).unwrap_or_default();
@@ -96,6 +98,19 @@ fn render_agent_message(
     sink.on_message(vec![text_block(text)], vendor_metadata(id));
     if let Some(tid) = thread_id {
         collab_card::record_child_message(tid, text, state);
+    }
+}
+
+/// Only the parent's plan is kept for the approval card its turn ends with.
+fn render_plan(
+    plan: CurrentTurnPlan,
+    thread_id: Option<&str>,
+    sink: &Arc<dyn SessionSink>,
+    state: &mut CodexSessionState,
+) {
+    sink.on_message(vec![text_block(&plan.text)], vendor_metadata(&plan.id));
+    if matches!(resolve_owner(thread_id, state), Owner::Parent) {
+        state.current_turn_plan = Some(plan);
     }
 }
 

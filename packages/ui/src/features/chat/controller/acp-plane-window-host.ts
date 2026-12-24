@@ -13,7 +13,7 @@ export function planeWindowHost(
   chatId: () => string,
 ): HistoryWindowHost {
   return {
-    newestPageStart: (turns) => store.newestPageStart(turns),
+    newestPageStart: (turns, mayStartAt) => store.newestPageStart(turns, mayStartAt),
     trimTo: (start) => {
       store.trimTo(start);
       refresh.live();

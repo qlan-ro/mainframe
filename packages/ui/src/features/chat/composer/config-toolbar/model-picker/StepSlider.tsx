@@ -30,6 +30,8 @@ export interface StepSliderProps {
   /** A stop waiting on a question elsewhere. */
   pending?: string | null;
   disabled?: boolean;
+  /** Picking the applied stop again commits it, as it always does for an inherited one. */
+  resendsSame?: boolean;
   describedBy?: string;
   /** Arrow keys asked for a stop, or took it back. */
   onAsk?: (id: string | null) => void;
@@ -56,7 +58,7 @@ function useSliderPosition(props: StepSliderProps, look: SliderLook, locked: boo
     count,
     index,
     disabled: disabled || locked,
-    resendsSame: look === 'inherit',
+    resendsSame: props.resendsSame || look === 'inherit',
     commit: (to) => props.onCommit(stops[to]!.id),
   });
   const { drag, asked } = slider;
@@ -214,6 +216,7 @@ function Names({
   stopTestIdPrefix,
   disabled,
   look,
+  resendsSame,
   onCommit,
 }: StepSliderProps & { count: number; shown: number; tone?: string }) {
   const inert = disabled || look === 'locked';
@@ -226,7 +229,7 @@ function Names({
             data-testid={`${stopTestIdPrefix}${stop.id}`}
             data-state={stop.id === value ? 'checked' : 'unchecked'}
             style={pos(at(i, count))}
-            onClick={() => !inert && (stop.id !== value || look === 'inherit') && onCommit(stop.id)}
+            onClick={() => !inert && (stop.id !== value || resendsSame || look === 'inherit') && onCommit(stop.id)}
             className={cn(
               'absolute whitespace-nowrap',
               i === 0

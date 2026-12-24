@@ -82,6 +82,21 @@ it('shares one refresh per chat and stops polling when idle', async () => {
   expect(data.list).toHaveBeenCalledTimes(2);
 });
 
+it('builds the entries once for the panel and the strip while the answer streams', async () => {
+  const delegation = { taskId: 't', role: 'worker', status: 'running' };
+  data.items = [{ id: 'child', custom: { parentChatId: 'parent', delegation, updatedAt: 1 } }];
+  const views = [await mount(), await mount()];
+  data.messages = [...data.messages, message('m-2', [{ type: 'text', text: 'Streaming' }])];
+  for (const view of views) view.rerender();
+  const [panel, strip] = views.map((view) => view.result.current.entries);
+  expect(panel!.map(({ id }) => id).sort()).toEqual(['delegated:t', 'task:a-1', 'task:a-2']);
+  expect(strip).toBe(panel);
+
+  data.permissions = { r1: { request: { toolUseId: 'bash-2' } } };
+  for (const view of views) view.rerender();
+  expect(views[1]!.result.current.entries.find(({ id }) => id === 'task:a-2')?.state).toBe('needs-you');
+});
+
 it('keeps a live command visible and retries when a refresh fails', async () => {
   data.list.mockResolvedValueOnce([]);
   const view = await mount();

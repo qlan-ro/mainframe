@@ -149,7 +149,7 @@ async fn list_marks_a_project_whose_directory_is_gone_unavailable() {
     let client = reqwest::Client::new();
 
     let live_dir = TempDir::new().unwrap();
-    let live_path = live_dir.path().to_string_lossy().to_string();
+    let live_path = live_dir.path().canonicalize().unwrap();
 
     let dead_dir = TempDir::new().unwrap();
     let dead_path = dead_dir.path().to_string_lossy().to_string();

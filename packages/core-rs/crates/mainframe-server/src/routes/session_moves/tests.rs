@@ -10,7 +10,7 @@ use tempfile::TempDir;
 
 const MOVE_ID: &str = "move_123456789012345678901";
 
-pub(super) fn git(dir: &Path, args: &[&str]) {
+pub(super) fn git(dir: &Path, args: &[&str]) -> String {
     let out = std::process::Command::new("git")
         .current_dir(dir)
         .args([
@@ -27,6 +27,7 @@ pub(super) fn git(dir: &Path, args: &[&str]) {
         .output()
         .unwrap();
     assert!(out.status.success(), "{:?}", out.stderr);
+    String::from_utf8(out.stdout).unwrap()
 }
 
 pub(super) fn repos(dir: &TempDir) -> (PathBuf, PathBuf) {
@@ -165,8 +166,11 @@ async fn upload(pair: &Pair, bytes: Vec<u8>) -> (StatusCode, Value) {
 #[tokio::test]
 async fn one_location_after_lost_replies_and_worker_restart() {
     let pair = Pair::start().await;
+    // A personal ignore file that names the folder would hide the regression.
+    git(&pair.server, &["config", "core.excludesFile", "/dev/null"]);
     let receipt = pair.stage().await;
     assert_eq!(pair.stage().await, receipt);
+    assert_eq!(git(&pair.server, &["status", "--porcelain"]), "");
     assert_no_chat(&pair.dest).await;
     let commit = format!("POST {}/commit", pair.origin);
     let body = json!({"check":pair.check,"link":pair.link()});

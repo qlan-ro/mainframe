@@ -22,7 +22,7 @@ use super::sweep::ScheduleSweeper;
 
 pub(super) struct SweepHarness {
     _dir: TempDir,
-    db: AutomationDb,
+    pub(super) db: AutomationDb,
     pub(super) automations: AutomationStore,
     pub(super) runs: RunStore,
     pub(super) sweeper: ScheduleSweeper,

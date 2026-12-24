@@ -58,12 +58,12 @@ impl ChatTeardown {
             let mut messages = self.messages.lock_recover();
             // A chat loaded again starts with no release bookkeeping.
             messages.forget_release_state(chat_id);
-            match mode {
-                TeardownMode::End => messages.unpin(chat_id),
-                TeardownMode::Discard | TeardownMode::Archive | TeardownMode::Offload => {
-                    messages.release(chat_id)
-                }
+            if mode != TeardownMode::End {
+                messages.release(chat_id);
             }
+        }
+        if mode == TeardownMode::End {
+            crate::message_cache::unpin(&self.messages, chat_id);
         }
         {
             let mut permissions = self.permissions.lock_recover();

@@ -8,6 +8,7 @@ import { chatToThreadCustom, type SessionCustom } from '../view-model/chat-to-th
 import { isSideChat, recordSideChatsFromList } from '../../side-chat/side-chat-ids';
 import { sameData } from '../view-model/same-data';
 import { namedChats } from './named-chats';
+import { removeLocalRow } from './use-ghost-chat-prune';
 
 type Threads = ReturnType<typeof useAui>['threads'];
 type Entry = ReturnType<Threads['getState']>['threadItems'][number];
@@ -44,7 +45,11 @@ function applyRow(threads: Threads, entry: Entry | undefined, row: SessionRow): 
   return undefined;
 }
 
-const entriesOf = (threads: Threads) => threadIndex(threads.getState().threadItems).byId;
+/** The rows by their chat's id. A chat created in this run keeps the local id its draft had. */
+function entriesOf(threads: Threads): { get: (chatId: string) => Entry | undefined } {
+  const { byId, byRemote } = threadIndex(threads.getState().threadItems);
+  return { get: (chatId) => byId.get(chatId) ?? byRemote.get(chatId) };
+}
 
 /** The row of an updated chat, or the chats to read when the list has no row for it. */
 function updated(threads: Threads, chat: Chat, buffered: boolean): { place?: SessionRow; read?: string[] } {
@@ -84,8 +89,11 @@ function applyNamed(threads: Threads, { ids, chats, newer }: Named, place: (rows
     if (!entry && asked.has(chat.id) && unlisted) return [];
     return applyRow(threads, entry, toRow(chat, entry)) ?? [];
   });
-  const gone = ids.filter((id) => !newer.has(id) && !answered.has(id) && entries.has(id));
+  const gone = ids.filter((id) => !newer.has(id) && !answered.has(id) && entries.get(id));
   sessionRows.drop(gone);
+  // A reload takes every row it no longer lists, except the open one.
+  const open = gone.find((id) => entries.get(id)?.id === threads.getState().mainThreadId);
+  if (open) void removeLocalRow(threads, threads.getState().mainThreadId, open);
   if (rows.length + gone.length > 0) place(rows);
 }
 

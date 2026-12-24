@@ -6,7 +6,7 @@ use mainframe_git::{WorktreeEntry, parse_worktree_list};
 use mainframe_types::chat::Project;
 
 use super::branch_delete::{BranchAt, delete_branch_at};
-use super::git_exclude::exclude_worktree_dir;
+use super::git_exclude::hide_worktree_dir;
 use super::safe_remove::WorktreeRemoval;
 
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +34,20 @@ pub(super) async fn run_worktree_git(
                 WorktreeError::Git(error.to_string())
             }
         })
+}
+
+/// Runs `git worktree remove` to its end: a deadline or a dropped caller would
+/// stop it with part of the worktree's files already gone.
+pub(super) async fn run_worktree_remove(args: &[&str], cwd: &str) -> Result<(), WorktreeError> {
+    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+    let cwd = cwd.to_string();
+    tokio::spawn(async move {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        run_worktree_git(&args, &cwd, GitTimeout::Unbounded).await
+    })
+    .await
+    .map_err(std::io::Error::other)??;
+    Ok(())
 }
 
 /// True when `worktree_path` is a usable git worktree: the directory carries a
@@ -80,18 +94,21 @@ pub struct WorktreeInfo {
 }
 
 /// `<project>/<dir_name>/<branch with / as ->`, after creating its parent dir
-/// and hiding that dir from git.
+/// and hiding that dir from git. A missing project folder is never recreated.
 async fn prepare_worktree_path(
     project_path: &str,
     dir_name: &str,
     branch_name: &str,
 ) -> Result<String, WorktreeError> {
+    if !is_directory_present_async(project_path).await {
+        let missing = GitExecError::DirectoryNotAccessible {
+            cwd: project_path.to_string(),
+        };
+        return Err(WorktreeError::Git(missing.to_string()));
+    }
     let worktree_dir = Path::new(project_path).join(dir_name);
     tokio::fs::create_dir_all(&worktree_dir).await?;
-    // best-effort: commits leave linked worktrees out either way
-    if let Err(error) = exclude_worktree_dir(project_path, dir_name).await {
-        tracing::warn!(%error, path = %project_path, "failed to exclude the worktree directory from git");
-    }
+    hide_worktree_dir(project_path, dir_name).await;
     Ok(worktree_dir
         .join(branch_name.replace('/', "-"))
         .to_string_lossy()
@@ -242,7 +259,7 @@ pub async fn remove_worktree(
             remove.push("--force");
         }
         remove.extend(["--", worktree_path]);
-        run_worktree_git(&remove, project_path, GitTimeout::Default).await?;
+        run_worktree_remove(&remove, project_path).await?;
     } else {
         run_worktree_git(&["worktree", "prune"], project_path, GitTimeout::Default).await?;
     }

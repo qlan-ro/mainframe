@@ -1,24 +1,14 @@
+import { attachPage, chatState, DOCUMENT, renderTranscriptPage } from './transcript-page.test-utils';
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { getToken, setToken, useTokenRevisions } from '../../../lib/token-store';
 import { UnconfirmedSend } from '../../../lib/unconfirmed-send';
 import { useTranscriptBridge } from './useTranscriptBridge';
-import { attachPage, chatState, DOCUMENT, renderTranscriptPage } from './transcript-page.test-utils';
 
 vi.mock('./rules-answer', () => ({ answerRules: vi.fn() }));
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
-
-vi.mock('expo-secure-store', () => {
-  const values = new Map<string, string>();
-  return {
-    getItemAsync: async (key: string) => values.get(key) ?? null,
-    setItemAsync: async (key: string, value: string) => {
-      values.set(key, value);
-    },
-  };
-});
 
 vi.mock('../../../lib/auth', () => ({
   getActiveDaemonTarget: async () => ({

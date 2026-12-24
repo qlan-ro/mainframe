@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e references
-(666). Unused: 1345._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2021) minus e2e references
+(666). Unused: 1355._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -848,40 +848,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 - `settings-remote-access-port-tunnels-section`
 - `settings-request-toast-${…}`
 
-## credentials (31)
-
-- `credentials-accept-plaintext`
-- `credentials-access`
-- `credentials-add`
-- `credentials-cannot-approve`
-- `credentials-check-again`
-- `credentials-decline-${…}`
-- `credentials-empty`
-- `credentials-failed`
-- `credentials-form`
-- `credentials-form-cancel`
-- `credentials-form-submit`
-- `credentials-grant-${…}`
-- `credentials-grants`
-- `credentials-hosts`
-- `credentials-locked`
-- `credentials-locked-retry`
-- `credentials-name`
-- `credentials-no-keychain`
-- `credentials-no-keychain-retry`
-- `credentials-offer-plaintext`
-- `credentials-other-key`
-- `credentials-other-key-warning`
-- `credentials-plaintext`
-- `credentials-project-worker`
-- `credentials-remove`
-- `credentials-request-${…}`
-- `credentials-retry`
-- `credentials-review-${…}`
-- `credentials-row-${…}`
-- `credentials-signer-retry`
-- `credentials-stop-plaintext`
-
 ## session (31)
 
 - `session-action-share`
@@ -915,6 +881,39 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 - `session-panel-tasks-loading`
 - `session-panel-tasks-retry`
 - `session-panel-workflow-phaseless`
+
+## credentials (30)
+
+- `credentials-accept-plaintext`
+- `credentials-access`
+- `credentials-add`
+- `credentials-cannot-approve`
+- `credentials-check-again`
+- `credentials-decline-${…}`
+- `credentials-empty`
+- `credentials-failed`
+- `credentials-form`
+- `credentials-form-cancel`
+- `credentials-form-submit`
+- `credentials-grants`
+- `credentials-hosts`
+- `credentials-locked`
+- `credentials-locked-retry`
+- `credentials-name`
+- `credentials-no-keychain`
+- `credentials-no-keychain-retry`
+- `credentials-offer-plaintext`
+- `credentials-other-key`
+- `credentials-other-key-warning`
+- `credentials-plaintext`
+- `credentials-project-worker`
+- `credentials-remove`
+- `credentials-request-${…}`
+- `credentials-retry`
+- `credentials-review-${…}`
+- `credentials-row-${…}`
+- `credentials-signer-retry`
+- `credentials-stop-plaintext`
 
 ## run (29)
 
@@ -1079,6 +1078,26 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 - `approval-warning-plaintext`
 - `approval-worker`
 
+## hand (17)
+
+- `hand-off-check-again`
+- `hand-off-check-close`
+- `hand-off-check-dialog`
+- `hand-off-close`
+- `hand-off-done`
+- `hand-off-folder`
+- `hand-off-next-step`
+- `hand-off-person-note`
+- `hand-off-project-clone`
+- `hand-off-provider-${…}`
+- `hand-off-reconnect`
+- `hand-off-retry`
+- `hand-off-to-${…}`
+- `hand-off-unknown-target`
+- `hand-off-unseen`
+- `hand-off-unsent`
+- `hand-off-withdraws`
+
 ## preview (15)
 
 - `preview-annotation-backdrop`
@@ -1163,20 +1182,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 - `take-over-worker`
 - `take-over-worker-${…}`
 
-## hand (11)
-
-- `hand-off-close`
-- `hand-off-done`
-- `hand-off-folder`
-- `hand-off-next-step`
-- `hand-off-person-note`
-- `hand-off-project-clone`
-- `hand-off-provider-${…}`
-- `hand-off-reconnect`
-- `hand-off-retry`
-- `hand-off-to-${…}`
-- `hand-off-unknown-target`
-
 ## placement (11)
 
 - `placement-assistant-worker`
@@ -1204,6 +1209,19 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 - `review-notes-apart`
 - `review-notes-hint`
 - `review-session-diff-fallback`
+
+## editor (10)
+
+- `editor-comment-widget-notice`
+- `editor-comment-widget-remove`
+- `editor-comment-widget-send`
+- `editor-context-menu`
+- `editor-references-panel`
+- `editor-references-panel-close`
+- `editor-references-row-${…}`
+- `editor-tab`
+- `editor-tab-deleted-on-disk`
+- `editor-tab-readonly`
 
 ## title (10)
 
@@ -1241,18 +1259,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 - `coordinator-replace-cancel`
 - `coordinator-replace-confirm`
 - `coordinator-replace-open`
-
-## editor (9)
-
-- `editor-comment-widget-notice`
-- `editor-comment-widget-remove`
-- `editor-comment-widget-send`
-- `editor-context-menu`
-- `editor-references-panel`
-- `editor-references-panel-close`
-- `editor-references-row-${…}`
-- `editor-tab`
-- `editor-tab-readonly`
 
 ## viewer (9)
 
@@ -1313,6 +1319,15 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 - `image-lightbox-current`
 - `image-lightbox-next`
 - `image-lightbox-prev`
+
+## offer (6)
+
+- `offer-banner`
+- `offer-check`
+- `offer-dismiss`
+- `offer-hand-off-again`
+- `offer-take-back`
+- `offer-try-again`
 
 ## remote (6)
 
@@ -1390,13 +1405,6 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 - `move-request-hand-off`
 - `move-request-not-now`
 - `move-request-result`
-
-## offer (4)
-
-- `offer-banner`
-- `offer-dismiss`
-- `offer-hand-off-again`
-- `offer-take-back`
 
 ## sidebar (4)
 
@@ -1517,6 +1525,11 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2011) minus e2e ref
 
 - `md-note-add-${…}`
 - `md-note-marker-${…}`
+
+## news (2)
+
+- `news`
+- `news-${…}`
 
 ## page (2)
 

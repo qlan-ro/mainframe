@@ -14,6 +14,8 @@ export interface PermissionControl {
   autoAllowed: boolean;
   /** The Unattended question is open. */
   asking: boolean;
+  /** Picking the shown mode counts as a choice: a draft's next provider would otherwise bring its own. */
+  resendsSame: boolean;
   onSelect: (mode: ExecutionMode) => void;
 }
 

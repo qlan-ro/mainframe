@@ -210,3 +210,13 @@ async fn line_pump_survives_invalid_utf8() {
 async fn line_pump_strips_line_endings_and_keeps_an_unterminated_last_line() {
     assert_eq!(pumped_lines(b"a\r\nb\n\nc").await, ["a", "b", "", "c"]);
 }
+
+#[test]
+fn a_cli_child_does_not_get_the_daemons_port() {
+    let command = cli_command("unused", &crate::ResolvedPath::from_value("/bin"));
+    let removed = command
+        .as_std()
+        .get_envs()
+        .any(|(key, value)| key == "DAEMON_PORT" && value.is_none());
+    assert!(removed);
+}

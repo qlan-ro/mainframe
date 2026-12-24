@@ -6,7 +6,7 @@ import { EditorView, runScopeHandlers } from '@codemirror/view';
 import { CmEditor } from '../CmEditor';
 import { editorViewKey, useEditorStore } from '@/store/editor';
 import { useTheme } from '@/store/theme';
-import { jumpHistory } from '../lsp/navigation';
+import { activeJumpHistory } from '../lsp/navigation';
 import * as surfaceIntents from '@/store/surface-intents';
 
 type Props = ComponentProps<typeof CmEditor>;
@@ -93,8 +93,8 @@ describe('CmEditor', () => {
   it('Mod-Alt-ArrowLeft/Right open the previous and next jump-history entries', () => {
     const emitSpy = vi.spyOn(surfaceIntents, 'emitSurfaceIntent');
     act(() => {
-      jumpHistory.push({ path: '/origin.ts', line: 0, character: 0 });
-      jumpHistory.push({ path: '/dest.ts', line: 42, character: 5 });
+      activeJumpHistory().push({ path: '/origin.ts', line: 0, character: 0 });
+      activeJumpHistory().push({ path: '/dest.ts', line: 42, character: 5 });
     });
     const { view } = renderEditor({ path: '/dest.ts' });
     // jsdom sets navigator.platform = "" so CM6 treats Mod as Ctrl.

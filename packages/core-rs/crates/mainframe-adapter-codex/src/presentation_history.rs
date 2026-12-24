@@ -116,6 +116,7 @@ fn source_ids(item: &ThreadItem, value: &serde_json::Value) -> Vec<String> {
             .map(|(i, _)| format!("{}:{i}", f.id))
             .collect(),
         ThreadItem::AgentMessage(_)
+        | ThreadItem::Plan(_)
         | ThreadItem::Reasoning(_)
         | ThreadItem::CommandExecution(_)
         | ThreadItem::McpToolCall(_)

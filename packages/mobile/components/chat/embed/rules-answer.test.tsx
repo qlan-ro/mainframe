@@ -11,6 +11,7 @@ vi.mock('../../../lib/auth', () => ({
 vi.mock('../../../store/servers', () => ({ activeServer: () => ({ id: 'north' }) }));
 vi.mock('./useNativeMessageActions', () => ({ useNativeMessageActions: () => vi.fn() }));
 vi.mock('./session-lists', () => ({ receiveSessionLists: vi.fn() }));
+vi.mock('./useFailedSends', () => ({ useFailedSends: () => vi.fn() }));
 vi.mock('../../../store/composer-quote', () => ({ setComposerQuote: vi.fn() }));
 
 beforeEach(() => vi.clearAllMocks());

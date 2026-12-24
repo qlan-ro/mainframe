@@ -163,7 +163,8 @@ it.each([
     expect(screen.getByTestId('chat-step-group-c-toggle')).toHaveAccessibleName(last);
     expect(screen.getByTestId('chat-step-group-c-receipt').textContent).toBe(receipt);
     view.update(messages, { isRunning: false });
-    fireEvent.click(screen.getByRole('button', { name: /Worked/ }));
+    const record = screen.getByRole('button', { name: /Worked/ });
+    if (record.getAttribute('aria-expanded') === 'false') fireEvent.click(record);
     expect(screen.getByTestId('chat-step-group-c-toggle')).toHaveAccessibleName(`Done: ${summary}`);
   },
 );

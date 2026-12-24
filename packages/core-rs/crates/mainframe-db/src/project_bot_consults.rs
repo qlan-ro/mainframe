@@ -1,5 +1,5 @@
 use mainframe_types::time::now_iso8601;
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde::Serialize;
 
 use crate::DbError;
@@ -143,6 +143,25 @@ impl ProjectBotsRepository {
             [bot_id, request_id],
             |row| row.get(0),
         )?)
+    }
+
+    /// The message this consult's first try named, or `asked` when there was none.
+    pub fn consult_message(
+        &self,
+        bot_id: &str,
+        request_id: &str,
+        asked: Option<String>,
+    ) -> Result<Option<String>, DbError> {
+        let first = self
+            .connection()
+            .query_row(
+                "SELECT message_id FROM project_bot_consults
+                 WHERE bot_id = ?1 AND request_id = ?2",
+                [bot_id, request_id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(first.unwrap_or(asked))
     }
 
     pub fn reserve_consult(

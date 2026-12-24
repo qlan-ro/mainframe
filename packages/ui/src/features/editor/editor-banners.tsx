@@ -25,6 +25,17 @@ export function SaveErrorBanner({ message }: { message: string }) {
   );
 }
 
+export function DeletedOnDiskBanner() {
+  return (
+    <div
+      data-testid="editor-tab-deleted-on-disk"
+      className="shrink-0 bg-warning-surface px-3 py-1 text-xs text-foreground"
+    >
+      File deleted on disk. Saving creates it again.
+    </div>
+  );
+}
+
 export function DiskConflictBanner({ onReload, onKeepMine }: { onReload: () => void; onKeepMine: () => void }) {
   return (
     <div
