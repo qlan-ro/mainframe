@@ -2,6 +2,8 @@
 //! (30s poll, 5-min idle threshold, 4-min keepalive, POST /api/device/activity).
 //! Plan 3, decision 4.
 
+use crate::sidecar::DaemonHandle;
+
 // ── Per-platform idle reader ──────────────────────────────────────────────────
 
 #[cfg(target_os = "macos")]
@@ -14,6 +16,8 @@ mod idle;
 // ── Constants (mirrors idle-reporter.ts exactly) ─────────────────────────────
 
 pub const POLL_INTERVAL_MS: u64 = 30_000;
+/// The wait after a failed report. A daemon still starting would alert the phone until it hears one.
+const RETRY_INTERVAL_MS: u64 = 5_000;
 pub const IDLE_THRESHOLD_S: f64 = 5.0 * 60.0; // 300 s
 pub const KEEPALIVE_INTERVAL_MS: u128 = 4 * 60 * 1_000; // 240 000 ms
 
@@ -52,6 +56,38 @@ pub fn should_post(prev: Presence, next: Presence, elapsed_ms: u128) -> bool {
     next != prev || (next == Presence::Active && elapsed_ms >= KEEPALIVE_INTERVAL_MS)
 }
 
+/// What a daemon last heard. A failed report leaves it as it was, so it stays due.
+#[derive(Default)]
+struct Reported(Option<(Presence, std::time::Instant)>);
+
+impl Reported {
+    /// Reports `next` when it is due. True once the daemon knows it.
+    fn report(
+        &mut self,
+        next: Presence,
+        post: impl FnOnce(Presence) -> Result<(), String>,
+    ) -> bool {
+        let due = self
+            .0
+            .is_none_or(|(prev, at)| should_post(prev, next, at.elapsed().as_millis()));
+        if !due {
+            return true;
+        }
+        let state = next.as_str();
+        match post(next) {
+            Ok(()) => {
+                tracing::debug!(state, "presence report sent");
+                self.0 = Some((next, std::time::Instant::now()));
+                true
+            }
+            Err(error) => {
+                tracing::warn!(%error, state, "presence report failed; it is sent again");
+                false
+            }
+        }
+    }
+}
+
 // ── Public surface ────────────────────────────────────────────────────────────
 
 pub fn system_idle_seconds() -> f64 {
@@ -78,44 +114,32 @@ pub fn post_state_sync(daemon_port: u16, state: Presence) -> Result<(), String> 
         .map_err(|e| e.to_string())
 }
 
-/// Spawn a background thread replicating idle-reporter.ts cadence:
-/// - POST `active` on start
-/// - Poll every 30 s
-/// - POST on state change (active ↔ idle)
-/// - POST active keepalive every 4 min while still active
-/// - POST failures are logged and do not crash the thread
+/// Spawn a background thread that tells the daemon whether someone is at this computer:
+/// on start, on every change (active ↔ idle), and every 4 min while still active. It
+/// looks every 30 s, and sooner while a report has not arrived.
 pub fn start_presence_reporter(daemon_port: u16) {
     std::thread::spawn(move || {
-        let mut current = Presence::Active;
-        let mut last_reported = std::time::Instant::now();
+        let mut reported = Reported::default();
+        let mut pid = None;
 
         // Give the daemon and initial paint a moment before initializing the HTTP client.
         std::thread::sleep(std::time::Duration::from_secs(1));
 
-        // Initial active report on start (mirrors idle-reporter.ts line ~30).
-        if let Err(e) = post_state_sync(daemon_port, Presence::Active) {
-            tracing::warn!(err = %e, "initial presence report failed (daemon may still be starting)");
-        }
-
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(POLL_INTERVAL_MS));
-
-            let next = classify(system_idle_seconds());
-            let elapsed_ms = last_reported.elapsed().as_millis();
-
-            if should_post(current, next, elapsed_ms) {
-                current = next;
-                last_reported = std::time::Instant::now();
-                if let Err(e) = post_state_sync(daemon_port, current) {
-                    tracing::warn!(
-                        err = %e,
-                        state = current.as_str(),
-                        "presence report failed — will retry next poll"
-                    );
-                } else {
-                    tracing::debug!(state = current.as_str(), "presence report sent");
-                }
+            let running = crate::DAEMON.get().and_then(DaemonHandle::pid);
+            if std::mem::replace(&mut pid, running) != running {
+                // A daemon that was started again has heard nothing yet.
+                reported = Reported::default();
             }
+            let arrived = reported.report(classify(system_idle_seconds()), |state| {
+                post_state_sync(daemon_port, state)
+            });
+            let wait = if arrived {
+                POLL_INTERVAL_MS
+            } else {
+                RETRY_INTERVAL_MS
+            };
+            std::thread::sleep(std::time::Duration::from_millis(wait));
         }
     });
 }
@@ -200,5 +224,34 @@ mod tests {
             Presence::Idle,
             KEEPALIVE_INTERVAL_MS * 100
         ));
+    }
+
+    #[test]
+    fn a_report_that_failed_is_sent_again_on_the_next_look() {
+        let mut reported = Reported::default();
+        let mut heard = Vec::new();
+        for (next, answers) in [
+            (Presence::Active, false),
+            (Presence::Active, true),
+            (Presence::Active, true),
+            (Presence::Idle, false),
+            (Presence::Idle, true),
+            (Presence::Idle, true),
+        ] {
+            let arrived = reported.report(next, |state| {
+                heard.push((state, answers));
+                answers.then_some(()).ok_or_else(|| "timed out".to_string())
+            });
+            assert_eq!(arrived, answers);
+        }
+        assert_eq!(
+            heard,
+            [
+                (Presence::Active, false),
+                (Presence::Active, true),
+                (Presence::Idle, false),
+                (Presence::Idle, true),
+            ]
+        );
     }
 }

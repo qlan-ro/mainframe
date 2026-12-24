@@ -18,3 +18,5 @@ Closing a remote localhost tab and opening it again right away no longer fails.
 If the background service stops, the app now starts it again and shows why it went down.
 
 Reloading the window now ends the programs that were running in its terminal tabs.
+
+The app now repeats a failed 'at the desk' report within seconds, so your phone stops getting alerts while you work at the Mac.
