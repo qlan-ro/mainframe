@@ -22,9 +22,15 @@ export interface FileHrefTarget {
 }
 
 const SCHEME_RE = /^([A-Za-z][A-Za-z0-9+.-]*):/;
+// `package.json:12` also has the shape of a scheme; the dot tells it from `tel:12` and `localhost:12`.
+const ROOT_FILE_LINE_RE = /^[^:/?#]*\.[^:/?#]*:\d+(?::\d+)?$/;
 const SUFFIX_RE = /:(\d+)(?::(\d+))?$/;
 const CODEX_SUFFIX_RE = /#L(\d+)(?:C(\d+))?$/;
 type FileHrefSource = 'explicit' | 'bare';
+
+function schemeOf(href: string): string | undefined {
+  return ROOT_FILE_LINE_RE.test(href) ? undefined : SCHEME_RE.exec(href)?.[1]?.toLowerCase();
+}
 
 function splitSuffix(href: string): FileHrefTarget {
   const match = SUFFIX_RE.exec(href) ?? CODEX_SUFFIX_RE.exec(href);
@@ -59,8 +65,8 @@ export function safeDecode(value: string): string {
 export function parseFileHref(href: string, source: FileHrefSource = 'explicit'): FileHrefTarget | null {
   if (!href || href.startsWith('#') || href.startsWith('?')) return null;
 
-  const scheme = SCHEME_RE.exec(href)?.[1];
-  const isFileUri = scheme !== undefined && scheme.toLowerCase() === 'file';
+  const scheme = schemeOf(href);
+  const isFileUri = scheme === 'file';
   if (scheme !== undefined && !isFileUri) return null;
 
   if (!isFileUri && !href.startsWith('/') && looksLikeHostname(href, source)) return null;
@@ -82,7 +88,7 @@ function joinToFolderOf(file: string, relative: string): string {
 
 /** `parseFileHref` for a target written inside `file`, which a relative one starts from. Drops a heading anchor. */
 export function resolveFileHref(href: string, file: string): FileHrefTarget | null {
-  const isRelative = /^[^/#?]/.test(href) && !SCHEME_RE.test(href);
+  const isRelative = /^[^/#?]/.test(href) && schemeOf(href) === undefined;
   const address = href.replace(/[?#](?!L\d+(?:C\d+)?$).*$/, '');
   // The `./` marks `example.com/page` as a path: a document's link to a site has a scheme.
   const target = parseFileHref(isRelative ? `./${address}` : address, 'bare');

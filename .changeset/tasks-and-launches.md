@@ -71,3 +71,5 @@ Temporary chats no longer offer to move to a new worktree, which used to restart
 When an agent shows an image again at the same path, the new message shows the current picture, and an image that failed once is tried again.
 
 File links with a line number such as src/a.ts#L42 in a reply open the file at that line.
+
+Links to files in the project root with a line number, such as package.json:12, open the file at that line.
