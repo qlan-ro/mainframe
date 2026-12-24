@@ -74,15 +74,7 @@ pub(super) async fn generate_import_title<D: ExternalSessionDeps>(
         return;
     }
 
-    let binary = resolve_title_binary(
-        read_setting(
-            deps.settings(),
-            "provider",
-            &format!("{adapter_id}.titleBinary"),
-        )
-        .await,
-        adapter_id,
-    );
+    let binary = resolve_title_binary(deps.settings(), adapter_id).await;
     let Some(title) = deps.generate_title(adapter_id, content, &binary).await else {
         debug!(
             chat_id = %chat.id,

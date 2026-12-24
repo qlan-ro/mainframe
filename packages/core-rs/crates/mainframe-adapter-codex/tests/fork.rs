@@ -17,8 +17,8 @@ use crate::fork_support;
 
 use common::Recorder;
 use fork_support::{
-    captured_requests, message_texts, options, requests_with_method, spawn_options,
-    write_fake_app_server,
+    captured_requests, executable_setting, message_texts, options, requests_with_method,
+    spawn_options, write_fake_app_server,
 };
 use mainframe_adapter_api::{Adapter, AdapterSession, ForkPinRequest};
 use mainframe_adapter_codex::{CodexAdapter, CodexSession};
@@ -137,15 +137,10 @@ async fn pin_and_fork_both_succeed_against_a_server_that_never_resumed_the_paren
       ;;"#,
     );
     let project_dir = tempdir().unwrap();
-    let resolved_path = ResolvedPath::from_value("/usr/bin:/bin");
 
     // Pin: a brand-new temp app-server (spawned fresh by pin_fork_point) reads
     // the parent purely by id — it was never started or resumed anywhere.
-    let adapter = CodexAdapter::new(
-        Arc::new(BackgroundTaskTracker::new()),
-        resolved_path.clone(),
-    );
-    adapter.set_pin_executable(fake.to_str().unwrap());
+    let adapter = CodexAdapter::default().with_settings(executable_setting(&fake));
     let pinned = adapter
         .pin_fork_point(ForkPinRequest {
             codex_home: None,
@@ -170,7 +165,7 @@ async fn pin_and_fork_both_succeed_against_a_server_that_never_resumed_the_paren
             ..options(None, Some(pinned))
         },
         None,
-        resolved_path,
+        ResolvedPath::from_value("/usr/bin:/bin"),
         Arc::new(BackgroundTaskTracker::new()),
     );
     let rec = Recorder::new();

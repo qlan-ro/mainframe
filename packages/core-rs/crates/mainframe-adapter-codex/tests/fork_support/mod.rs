@@ -4,10 +4,12 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use mainframe_types::adapter::{ForkSource, SessionOptions, SessionSpawnOptions};
 use mainframe_types::chat::MessageContent;
 use mainframe_types::content::LeafContent;
+use mainframe_types::settings_kv::MemorySettings;
 use serde_json::Value;
 
 pub fn options(chat_id: Option<&str>, fork_source: Option<ForkSource>) -> SessionOptions {
@@ -40,13 +42,15 @@ pub fn spawn_options(executable_path: String) -> SessionSpawnOptions {
     }
 }
 
+/// Settings that name `fake` as the Codex CLI's Executable Path.
+pub fn executable_setting(fake: &Path) -> Arc<MemorySettings> {
+    let path = fake.to_str().unwrap();
+    Arc::new(MemorySettings::default().with("provider", "codex.executablePath", path))
+}
+
 /// Writes an executable `codex` fake app-server to `dir/codex`, teeing every
 /// stdin line to `capture_path` and dispatching `$method_cases` (a raw shell
-/// `case` body) by JSON-RPC method. Named literally `codex` so it doubles as
-/// both a `SessionSpawnOptions.executable_path` (spawn's explicit override)
-/// and, via `ResolvedPath::from_value(dir)`, the `"codex"` PATH lookup
-/// `load_history`'s and `pin_fork_point`'s hardcoded temp-app-server spawns
-/// use — neither takes an executable override.
+/// `case` body) by JSON-RPC method.
 pub fn write_fake_app_server(
     dir: &Path,
     capture_path: &Path,

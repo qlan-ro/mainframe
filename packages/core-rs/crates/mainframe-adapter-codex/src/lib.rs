@@ -28,6 +28,7 @@ mod collab_resolve;
 mod command_metadata;
 mod command_state;
 mod compaction;
+mod configured_cli;
 mod context_files;
 mod context_window;
 mod effective_model;

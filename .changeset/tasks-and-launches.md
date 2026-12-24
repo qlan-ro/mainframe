@@ -101,3 +101,5 @@ Tasks delegated from a chat without a project now run in that chat's folder, so 
 Codex chats show pictures from connected tools as pictures and their text as plain text.
 
 Files that Codex creates or deletes show their content in the chat.
+
+Reopening, forking and restoring Codex chats, listing Codex skills and generating titles use the Executable Path from Settings.

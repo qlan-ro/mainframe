@@ -4,6 +4,14 @@ use mainframe_types::transcript::TranscriptLocation;
 use std::path::PathBuf;
 
 impl CodexSession {
+    pub(super) async fn executable(&self) -> String {
+        let spawned = self.history_executable.lock_recover().clone();
+        match spawned {
+            Some(executable) => executable,
+            None => self.cli.executable().await,
+        }
+    }
+
     pub(super) async fn validate_registry_state(&self, state: &serde_json::Value) -> bool {
         let deps = self
             .scan_deps
@@ -35,7 +43,7 @@ impl CodexSession {
             } => (source_id, last_turn_id),
             ThreadTarget::Start => return Ok(Vec::new()),
         };
-        let executable = self.history_executable.lock_recover().clone();
+        let executable = self.executable().await;
         let temp = match spawn_temp_app_server(
             &executable,
             Some(Path::new(&self.project_path)),
@@ -118,7 +126,7 @@ impl CodexSession {
     /// an app-server: a thread to resume (not a fork that has not sent, not a
     /// thread never started) and a CLI not known to lack the method.
     pub(super) async fn will_page_history_inner(&self) -> bool {
-        let executable = self.history_executable.lock_recover().clone();
+        let executable = self.executable().await;
         !crate::history_page::known_to_lack(&executable)
             && matches!(self.resolve_target(false).await, ThreadTarget::Resume(_))
     }
@@ -132,7 +140,7 @@ impl CodexSession {
         let ThreadTarget::Resume(thread_id) = self.resolve_target(false).await else {
             return Ok(None);
         };
-        let executable = self.history_executable.lock_recover().clone();
+        let executable = self.executable().await;
         if crate::history_page::known_to_lack(&executable) {
             return Ok(None);
         }

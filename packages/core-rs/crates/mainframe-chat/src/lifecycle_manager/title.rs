@@ -34,10 +34,7 @@ impl ChatLifecycleManager {
             );
             return;
         }
-        let binary = resolve_title_binary(
-            self.provider_setting(&adapter_id, "titleBinary").await,
-            &adapter_id,
-        );
+        let binary = resolve_title_binary(self.shared.deps.settings(), &adapter_id).await;
 
         if let Some(title) = self
             .shared

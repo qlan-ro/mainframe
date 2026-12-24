@@ -36,11 +36,12 @@ struct SkillInterface {
 }
 
 pub async fn list_skills(
+    executable: &str,
     project_path: &str,
     resolved_path: &str,
 ) -> Result<Vec<Skill>, AdapterError> {
     let client = spawn_temp_app_server(
-        "codex",
+        executable,
         Some(Path::new(project_path)),
         false,
         resolved_path,

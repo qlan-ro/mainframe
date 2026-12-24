@@ -135,7 +135,7 @@ impl CodexSession {
             .executable_path
             .clone()
             .unwrap_or_else(|| "codex".to_string());
-        *self.history_executable.lock_recover() = executable.clone();
+        *self.history_executable.lock_recover() = Some(executable.clone());
         let mut cmd = build_app_server_command(
             &executable,
             Some(Path::new(&self.project_path)),

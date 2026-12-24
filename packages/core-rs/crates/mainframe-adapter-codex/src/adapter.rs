@@ -13,8 +13,10 @@ use mainframe_types::adapter::{
     AdapterCapabilities, AdapterModel, ExternalSessionPage, ForkSource, SessionOptions,
 };
 use mainframe_types::display::ToolCategories;
+use mainframe_types::settings_kv::SettingsKv;
 use mainframe_types::transcript::TranscriptLocation;
 
+use crate::configured_cli::ConfiguredCli;
 use crate::context_window::catalog_context_window;
 use crate::external_sessions::list_external_sessions;
 use crate::fork::{fork_supported, fork_unavailable_reason_for};
@@ -88,11 +90,7 @@ pub struct CodexAdapter {
     /// refresh, or when the version could not be determined; `capabilities().fork`
     /// is `false` in both cases.
     observed_version: Arc<Mutex<Option<String>>>,
-    /// Test seam only — `pin_fork_point`'s temp-app-server
-    /// executable. `"codex"` in production; see `CodexSession::
-    /// history_executable`'s doc comment for why bare-name PATH resolution
-    /// can't be overridden from a test.
-    pin_executable: Arc<Mutex<String>>,
+    cli: ConfiguredCli,
 }
 
 impl Default for CodexAdapter {
@@ -112,14 +110,15 @@ impl CodexAdapter {
             resolved_path,
             background_tasks,
             observed_version: Arc::new(Mutex::new(None)),
-            pin_executable: Arc::new(Mutex::new("codex".to_string())),
+            cli: ConfiguredCli::default(),
         }
     }
 
-    /// Test-only override for `pin_fork_point`'s temp-app-server executable — see
-    /// the field doc comment.
-    pub fn set_pin_executable(&self, executable: &str) {
-        *self.pin_executable.lock_recover() = executable.to_string();
+    /// Reads the CLI's Executable Path from `settings`.
+    #[must_use]
+    pub fn with_settings(mut self, settings: Arc<dyn SettingsKv>) -> Self {
+        self.cli = ConfiguredCli::new(settings);
+        self
     }
 
     /// Codex sessions are imported by scanning rollout JSONL on disk (#430), so this

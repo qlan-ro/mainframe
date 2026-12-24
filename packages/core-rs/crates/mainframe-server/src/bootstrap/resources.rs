@@ -143,10 +143,10 @@ fn adapters(
         )
         .with_history_cache_dir(bound.input.paths.data_dir.join("cache/history-sources")),
     ));
-    adapters.register(Arc::new(CodexAdapter::new(
-        Arc::clone(background_tasks),
-        resolved_path.clone(),
-    )));
+    adapters.register(Arc::new(
+        CodexAdapter::new(Arc::clone(background_tasks), resolved_path.clone())
+            .with_settings(Arc::new(db.clone())),
+    ));
     if std::env::var("E2E_MODE").as_deref() == Ok("mock") {
         tracing::warn!("E2E mock mode enabled; registering the native replay adapters");
         for mock in e2e_mock::mock_adapters(background_tasks, claude_workflows, |name| {

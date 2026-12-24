@@ -23,9 +23,10 @@ impl Adapter for CodexAdapter {
     }
 
     fn skills(&self) -> Option<Arc<dyn mainframe_adapter_api::SkillsProvider>> {
-        Some(Arc::new(crate::skills_provider::Provider(
-            self.resolved_path.clone(),
-        )))
+        Some(Arc::new(crate::skills_provider::Provider {
+            path: self.resolved_path.clone(),
+            cli: self.cli.clone(),
+        }))
     }
 
     fn display_decoders(&self) -> Arc<dyn mainframe_display::ToolResultDecoders> {
@@ -77,9 +78,10 @@ impl Adapter for CodexAdapter {
         &self,
         request: ForkPinRequest,
     ) -> BoxFuture<'_, Result<ForkSource, ForkPinError>> {
-        let path = self.resolved_path.clone();
-        let executable = self.pin_executable.lock_recover().clone();
-        Box::pin(async move { pin_fork_point(request, &executable, path.as_str()).await })
+        Box::pin(async move {
+            let executable = self.cli.executable().await;
+            pin_fork_point(request, &executable, self.resolved_path.as_str()).await
+        })
     }
 
     fn unarchive_native_session(
@@ -88,14 +90,12 @@ impl Adapter for CodexAdapter {
         cwd: String,
         codex_home: Option<std::path::PathBuf>,
     ) -> BoxFuture<'_, Result<(), AdapterError>> {
-        let path = self.resolved_path.clone();
-        let executable = self.pin_executable.lock_recover().clone();
         Box::pin(async move {
             crate::unarchive::unarchive_thread(
                 &session_id,
                 &cwd,
-                &executable,
-                path.as_str(),
+                &self.cli.executable().await,
+                self.resolved_path.as_str(),
                 codex_home.as_deref(),
             )
             .await
@@ -146,7 +146,10 @@ impl Adapter for CodexAdapter {
         executable_path: Option<String>,
     ) -> BoxFuture<'_, Result<Option<Vec<AdapterModel>>, AdapterError>> {
         Box::pin(async move {
-            let exe = executable_path.unwrap_or_else(|| "codex".to_string());
+            let exe = match executable_path {
+                Some(path) => path,
+                None => self.cli.executable().await,
+            };
             Ok(Some(self.load_models(&exe).await))
         })
     }
@@ -219,12 +222,13 @@ impl Adapter for CodexAdapter {
     }
 
     fn create_session(&self, options: SessionOptions) -> Arc<dyn AdapterSession> {
-        let session = Arc::new(CodexSession::new(
+        let session = CodexSession::new(
             options,
             None,
             self.resolved_path.clone(),
             Arc::clone(&self.background_tasks),
-        ));
+        );
+        let session = Arc::new(session.with_cli(self.cli.clone()));
         let sessions = self.sessions.clone();
         let id = session.id().to_string();
         session.set_on_exit(Box::new(move || {
