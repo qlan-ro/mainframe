@@ -24,3 +24,5 @@ The app now repeats a failed 'at the desk' report within seconds, so your phone 
 While you work on a paired computer from the desktop app, that computer now holds back its phone alerts. They stay held back until nobody is at any of the computers that work with it.
 
 Launch configurations your agent adds or changes show up in the list without switching chats.
+
+After the background service restarts or the connection drops, a dev server that no longer runs shows as stopped, on the desktop and on the phone.

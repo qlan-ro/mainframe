@@ -11,22 +11,35 @@ function key(projectId: string, name: string): string {
   return `${projectId}:${name}`;
 }
 
+function isLive(status: string): boolean {
+  return status === 'running' || status === 'starting';
+}
+
 function without<V>(map: Map<string, V>, k: string): Map<string, V> {
   const next = new Map(map);
   next.delete(k);
   return next;
 }
 
+interface StatusRead {
+  folder: string;
+  /** The statuses when the daemon was asked. */
+  before: Map<string, string>;
+}
+
 interface SandboxState {
   logs: Map<string, LogEntry[]>;
   processStatuses: Map<string, string>;
+  /** The folder each status came from. A server in a worktree has the same key as the project folder's. */
+  processFolders: Map<string, string>;
   tunnelUrls: Map<string, string>;
   /** Why a running config has no tunnel to preview it through. */
   tunnelErrors: Map<string, string>;
   consoleVisible: boolean;
   appendLog: (projectId: string, name: string, entry: LogEntry) => void;
-  setProcessStatus: (projectId: string, name: string, status: string) => void;
-  setProcessStatuses: (projectId: string, statuses: Record<string, string>) => void;
+  setProcessStatus: (projectId: string, name: string, status: string, folder?: string) => void;
+  /** What the daemon lists is all that runs in the folder it was asked about. */
+  setProcessStatuses: (projectId: string, statuses: Record<string, string>, asked?: StatusRead) => void;
   setTunnelUrl: (projectId: string, name: string, url: string) => void;
   setTunnelError: (projectId: string, name: string, error: string) => void;
   setTunnelUrls: (projectId: string, urls: Record<string, string>) => void;
@@ -40,6 +53,7 @@ interface SandboxState {
 export const useSandboxStore = create<SandboxState>((set) => ({
   logs: new Map(),
   processStatuses: new Map(),
+  processFolders: new Map(),
   tunnelUrls: new Map(),
   tunnelErrors: new Map(),
   consoleVisible: false,
@@ -53,16 +67,34 @@ export const useSandboxStore = create<SandboxState>((set) => ({
       return { logs };
     }),
 
-  setProcessStatus: (projectId, name, status) =>
-    set((s) => ({ processStatuses: new Map(s.processStatuses).set(key(projectId, name), status) })),
+  setProcessStatus: (projectId, name, status, folder) =>
+    set((s) => ({
+      processStatuses: new Map(s.processStatuses).set(key(projectId, name), status),
+      processFolders: folder ? new Map(s.processFolders).set(key(projectId, name), folder) : s.processFolders,
+    })),
 
-  setProcessStatuses: (projectId, statuses) =>
+  setProcessStatuses: (projectId, statuses, asked) =>
     set((s) => {
-      const next = new Map(s.processStatuses);
-      for (const [name, status] of Object.entries(statuses)) {
-        next.set(key(projectId, name), status);
+      const before = asked?.before ?? s.processStatuses;
+      const processStatuses = new Map(s.processStatuses);
+      const processFolders = new Map(s.processFolders);
+      const tunnelUrls = new Map(s.tunnelUrls);
+      const tunnelErrors = new Map(s.tunnelErrors);
+      for (const name of new Set([...filterByProject(before, projectId).keys(), ...Object.keys(statuses)])) {
+        const k = key(projectId, name);
+        // An event that came since the daemon was asked is newer than its answer.
+        if (s.processStatuses.get(k) !== before.get(k)) continue;
+        const status = statuses[name] ?? 'stopped';
+        const folder = s.processFolders.get(k);
+        // The answer says nothing about a worktree's server.
+        if (asked && folder && folder !== asked.folder && !isLive(status)) continue;
+        processStatuses.set(k, status);
+        if (asked) processFolders.set(k, asked.folder);
+        if (isLive(status)) continue;
+        tunnelUrls.delete(k);
+        tunnelErrors.delete(k);
       }
-      return { processStatuses: next };
+      return { processStatuses, processFolders, tunnelUrls, tunnelErrors };
     }),
 
   setTunnelUrl: (projectId, name, url) =>

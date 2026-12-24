@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { getLaunchConfigs, getLaunchStatus, startLaunch, stopLaunch, type LaunchConfigRow } from '../../lib/api';
+import { daemonClient } from '../../lib/daemon-client';
 import { useSandboxStore } from '../../store/sandbox';
 
 type Loading = 'loading' | 'ready' | 'failed';
 
-/** The project's launch configs and what runs now, read when the screen opens and again on `reload`. */
+/** The project's launch configs and what runs now, read when the screen opens, after a reconnect and on `reload`. */
 export function useLaunchConfigs(projectId: string | undefined) {
   const [configs, setConfigs] = useState<LaunchConfigRow[]>([]);
   const [state, setState] = useState<Loading>('loading');
   const [attempt, setAttempt] = useState(0);
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  useEffect(() => daemonClient.onConnectionChange((connected) => connected && reload()), [reload]);
 
   useEffect(() => {
     if (!projectId) return;
@@ -27,10 +29,11 @@ export function useLaunchConfigs(projectId: string | undefined) {
         if (current) setState('failed');
       },
     );
+    const before = useSandboxStore.getState().processStatuses;
     getLaunchStatus(projectId)
-      .then(({ statuses, tunnelUrls }) => {
+      .then(({ statuses, tunnelUrls, effectivePath }) => {
         const { setProcessStatuses, setTunnelUrls } = useSandboxStore.getState();
-        setProcessStatuses(projectId, statuses);
+        setProcessStatuses(projectId, statuses, { folder: effectivePath, before });
         if (tunnelUrls) setTunnelUrls(projectId, tunnelUrls);
       })
       .catch((err: unknown) => console.warn('[sandbox] failed to load launch statuses:', err));

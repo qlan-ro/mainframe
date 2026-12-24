@@ -4,7 +4,8 @@
  * Takes the active {port, projectId, chatId} explicitly so it works both inside
  * the workspace surface (context-derived) and in the shell MainToolbar (prop-derived).
  * Fetches both configs and the current process statuses in a single effect, again
- * after the chat worked, and exposes a `refetch` callback for manual refresh.
+ * after the chat worked or the daemon came back, and exposes a `refetch` callback
+ * for manual refresh.
  */
 import { useEffect, useCallback, useRef, useState } from 'react';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
@@ -14,6 +15,8 @@ import {
   type LaunchOutputEntry,
   type LaunchStatusData,
 } from '@/lib/api/launch';
+import { reseedOnReconnect } from '@/app/reseed-on-reconnect';
+import { daemonWs } from '@/lib/daemon/ws-client';
 import { useSandboxStore } from '@/store/sandbox';
 import { useLayoutStore } from '@/store/layout';
 import { buildLaunchScope } from '@/lib/launch-scope';
@@ -56,6 +59,7 @@ function reconcileFetchedStatus(
   const supersededByWs = liveStatus !== undefined && liveStatus !== preScopeStatuses[name];
   if (supersededByWs) return liveStatus;
   sandbox.setProcessStatus(scope, name, status);
+  if (!isLaunchStatusLive(status)) sandbox.clearTunnel(scope, name);
   return status;
 }
 
@@ -89,12 +93,6 @@ function syncLaunchStores(
   restore: boolean,
 ): void {
   const scope = buildLaunchScope(projectId, statuses.effectivePath);
-  // Seed tunnel URLs (remote-daemon preview): the WS launch.tunnel event
-  // only fires once on tunnel creation, so a client that subscribes later
-  // (reload, reconnect, tab opened after the tunnel came up) relies on this
-  // status-fetch seed to learn the URL.
-  useSandboxStore.getState().seedTunnelUrls(scope, statuses.tunnelUrls);
-
   // workspace tabs already open FOR THIS SCOPE, keyed by config name (don't
   // re-add/re-focus). Scope-scoped so a same-named config running in
   // another project/worktree still gets reconciled into its own tab.
@@ -108,8 +106,10 @@ function syncLaunchStores(
   );
 
   const preScopeStatuses = preFetchStatuses[scope] ?? {};
-  for (const [name, status] of Object.entries(statuses.statuses)) {
-    const current = reconcileFetchedStatus(name, status as LaunchProcessStatus, scope, preScopeStatuses);
+  // A daemon that restarted no longer lists what ran before: that is stopped.
+  for (const name of new Set([...Object.keys(preScopeStatuses), ...Object.keys(statuses.statuses)])) {
+    const status = (statuses.statuses[name] ?? 'stopped') as LaunchProcessStatus;
+    const current = reconcileFetchedStatus(name, status, scope, preScopeStatuses);
     if (!restore) continue;
     // A running/starting config must have a tab in the workspace surface —
     // reconcile one if missing (e.g. after an app restart, where the run panes
@@ -120,6 +120,11 @@ function syncLaunchStores(
     }
     seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
   }
+  // Seed tunnel URLs (remote-daemon preview): the WS launch.tunnel event
+  // only fires once on tunnel creation, so a client that subscribes later
+  // (reload, reconnect, tab opened after the tunnel came up) relies on this
+  // status-fetch seed to learn the URL.
+  useSandboxStore.getState().seedTunnelUrls(scope, statuses.tunnelUrls);
 }
 
 /** What was read for one project and chat, whose worktree can have configurations of its own. */
@@ -183,6 +188,7 @@ export function useLaunchConfigs(
   }, [reread]);
   const reading = answer?.key !== key || answer?.tick !== tick;
   useTreeSignals({ active: projectId != null, reading, chatId, refetch: reread });
+  useEffect(() => reseedOnReconnect(daemonWs, reread), [reread]);
 
   useEffect(() => {
     if (!projectId) return;

@@ -141,3 +141,22 @@ it('reads the configs again after the chat worked, and leaves a closed tab and a
   expect(tabs()).toEqual([]);
   expect(useSandboxStore.getState().logsOutput).toEqual([]);
 });
+
+it('marks a server stopped that a restarted daemon no longer lists, and forgets its tunnel', async () => {
+  const connection = vi.spyOn(daemonWs, 'subscribeConnection');
+  const online = vi.spyOn(daemonWs, 'connected', 'get').mockReturnValue(true);
+  onTestFinished(() => [connection, online].forEach((spy) => spy.mockRestore()));
+  const tunnelUrls = { dev: 'https://dev.trycloudflare.com' };
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status({ statuses: { dev: 'running' }, tunnelUrls }));
+  const result = await launch();
+  expect(result.current.scopeStatuses).toEqual({ dev: 'running' });
+
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status());
+  for (const connected of [false, true]) {
+    online.mockReturnValue(connected);
+    await act(async () => connection.mock.calls.forEach(([listener]) => listener()));
+  }
+  await act(async () => {});
+  expect(result.current.scopeStatuses).toEqual({ dev: 'stopped' });
+  expect(useSandboxStore.getState().tunnelUrls[SCOPE]).toEqual({});
+});
