@@ -277,4 +277,7 @@ impl AdapterSession for ClaudeSession {
     fn apply_tuning(&self, tuning: ResolvedTuning) -> BoxFuture<'_, Result<(), AdapterError>> {
         Box::pin((ClaudeSession::apply_tuning(self, tuning)).instrument(self.span.clone()))
     }
+    fn refresh_context_usage(&self) {
+        self.request_context_usage();
+    }
 }

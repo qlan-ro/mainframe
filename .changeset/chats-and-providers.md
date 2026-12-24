@@ -67,3 +67,5 @@ Archiving a session and deleting its worktree no longer deletes the branch it st
 Queued messages in a chat that switched provider are shown again after a restart, paused until you resume them.
 
 A message sent while a chat's worktree is being created now waits for the worktree instead of being cut off partway.
+
+The context meter now uses the new model's limit after you switch models in a Claude chat, instead of keeping the old one until the next turn ends.
