@@ -21,4 +21,4 @@ Reloading the window now ends the programs that were running in its terminal tab
 
 The app now repeats a failed 'at the desk' report within seconds, so your phone stops getting alerts while you work at the Mac.
 
-While you work on a paired computer from the desktop app, that computer now holds back its phone alerts.
+While you work on a paired computer from the desktop app, that computer now holds back its phone alerts. They stay held back until nobody is at any of the computers that work with it.
