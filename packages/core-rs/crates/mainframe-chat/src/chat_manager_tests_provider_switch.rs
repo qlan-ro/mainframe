@@ -203,6 +203,44 @@ async fn the_first_send_carries_the_block_and_the_result_delivers_it() {
     );
 }
 
+/// Codex starts on its old session as soon as the chat is opened. When that
+/// session has no room for the handoff, the fresh one gets the prompt.
+#[tokio::test]
+async fn a_full_session_started_on_open_gives_way_to_a_fresh_one() {
+    let mut full = native("ns_x", "codex", Some("x-1"));
+    full.last_context_total_tokens = Some(100_000);
+    full.last_context_max_tokens = Some(128_000);
+    let mut layout = SegmentLayout {
+        moved: None,
+        segments: vec![
+            segment("s0", 0, "ns_x", SegmentKind::Initial),
+            segment("s1", 1, "ns_c", SegmentKind::ProviderSwitch),
+            segment("s2", 2, "ns_x", SegmentKind::ProviderSwitch),
+        ],
+        natives: vec![full, native("ns_c", "claude", Some("c-1"))],
+        handoffs: vec![],
+    };
+    layout.segments[2].closed_at = None;
+    let (deps, store, mgr) = setup(layout, "codex");
+    let opened = RecSession::new("opened", false, true);
+    let mut chat = mgr.get_chat("c1").unwrap();
+    chat.vendor_session_id = Some("x-1".into());
+    seed_active(&mgr, "c1", chat, opened.clone());
+    deps.set_session_to_return(Arc::new(crate::test_support::FakeSession {
+        spawn_ok: true,
+        ..Default::default()
+    }));
+
+    mgr.send_message("c1", "next step", None, None)
+        .await
+        .unwrap();
+
+    assert_eq!(opened.kills.load(Ordering::SeqCst), 1);
+    assert!(opened.send_message_calls.lock().unwrap().is_empty());
+    assert_eq!(deps.created_sessions().last().unwrap().chat_id, None);
+    assert!(store.layout.lock().unwrap().handoffs[0].fell_back_to_fresh);
+}
+
 /// A switch before the first message is sent bypasses `plan_switch` (no
 /// native session exists yet to plan against) and writes the config
 /// directly. It must still apply the same narrowing rule `plan_switch` uses

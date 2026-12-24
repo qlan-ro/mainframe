@@ -143,6 +143,22 @@ impl ChatLifecycleManager {
         Ok(())
     }
 
+    /// Stops the chat's session and holds off other starts until the claim drops.
+    pub(crate) async fn stop_and_hold_start(
+        &self,
+        chat_id: &str,
+    ) -> Result<FlightClaim, LifecycleError> {
+        let claim = loop {
+            match self.claim_start(chat_id).await {
+                StartSlot::Claimed(claim) => break claim,
+                StartSlot::Joined => {}
+                StartSlot::Closing => return Err(LifecycleError::Closing(chat_id.to_owned())),
+            }
+        };
+        self.try_stop_chat(chat_id).await?;
+        Ok(claim)
+    }
+
     /// Stops the chat's session and marks it ended. The in-memory per-chat
     /// state is dropped afterwards by the facade's `ChatTeardown`.
     pub async fn end_chat(&self, chat_id: &str) {

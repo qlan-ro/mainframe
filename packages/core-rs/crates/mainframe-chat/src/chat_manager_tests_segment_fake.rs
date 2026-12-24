@@ -70,7 +70,17 @@ impl SegmentStore for FakeStore {
         Ok(self.layout.lock().unwrap().clone())
     }
     fn replace_active_native(&self, _chat_id: &str) -> Result<SegmentLayout, SeamError> {
-        Err(SeamError::msg("not expected in these tests"))
+        let mut l = self.layout.lock().unwrap();
+        let active = l.active().cloned().expect("an active segment");
+        let adapter = l
+            .native(&active.native_session_ref)
+            .map(|n| n.adapter_id.clone())
+            .unwrap_or_default();
+        l.natives.push(native("ns_fresh", &adapter, None));
+        for s in l.segments.iter_mut().filter(|s| s.id == active.id) {
+            s.native_session_ref = "ns_fresh".into();
+        }
+        Ok(l.clone())
     }
     fn insert_pending_handoff(
         &self,

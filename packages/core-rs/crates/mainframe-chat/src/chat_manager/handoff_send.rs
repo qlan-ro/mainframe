@@ -103,13 +103,7 @@ impl ChatManager {
                 fell_back: false,
             }));
         }
-        let layout = store.replace_active_native(&chat.id)?;
-        if let (Some(cell), Some(fresh)) = (
-            self.get_active(&chat.id),
-            self.shared.deps.chats_get(&chat.id)?,
-        ) {
-            cell.lock_recover().chat = fresh;
-        }
+        let layout = self.move_to_fresh_native(store, &chat.id).await?;
         let fresh_native = NativeSessionRecord {
             adapter_id: native.adapter_id.clone(),
             ..Default::default()
@@ -122,6 +116,28 @@ impl ChatManager {
             budget,
             fell_back: true,
         }))
+    }
+
+    /// Puts the active segment on a fresh native session. A session that already
+    /// runs on the old one, as Codex does once the chat is opened, stops first.
+    async fn move_to_fresh_native(
+        &self,
+        store: &dyn SegmentStore,
+        chat_id: &str,
+    ) -> Result<SegmentLayout, SendError> {
+        let _start = self
+            .lifecycle
+            .stop_and_hold_start(chat_id)
+            .await
+            .map_err(|error| AdapterError::DeliveryRejected(error.to_string()))?;
+        let layout = store.replace_active_native(chat_id)?;
+        if let (Some(cell), Some(fresh)) = (
+            self.get_active(chat_id),
+            self.shared.deps.chats_get(chat_id)?,
+        ) {
+            cell.lock_recover().chat = fresh;
+        }
+        Ok(layout)
     }
 
     fn budget_for(&self, chat: &Chat, native: &NativeSessionRecord, size: &OutgoingSize) -> u64 {
