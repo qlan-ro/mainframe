@@ -51,8 +51,12 @@ impl ChatManager {
         if let Some(pinned) = self.shared.compose_pinned(chat_id, background).await {
             let (composed, validation) = pinned.ok()?;
             let active = composed.active_from.min(composed.messages.len());
-            let read = self.refreshed(chat_id, &composed.messages, active, validation?);
-            self.mark_shown(chat_id, shown, composed.messages.last(), &read.validation);
+            let mut messages = Arc::new(composed.messages);
+            self.shared
+                .preview_held_queue(chat_id, &mut messages)
+                .ok()?;
+            let read = self.refreshed(chat_id, &messages, active, validation?);
+            self.mark_shown(chat_id, shown, messages.last(), &read.validation);
             return Some(read);
         }
         let chat = self.get_chat(chat_id)?;

@@ -63,3 +63,5 @@ Switching provider in a fork whose first reply was cut off keeps that first mess
 Switching a new fork to another provider and back keeps the effort you picked and removes the outdated switch notice.
 
 Archiving a session and deleting its worktree no longer deletes the branch it started on when the session had switched to another branch; both branches stay and you are told.
+
+Queued messages in a chat that switched provider are shown again after a restart, paused until you resume them.
