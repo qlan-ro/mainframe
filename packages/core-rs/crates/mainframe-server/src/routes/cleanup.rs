@@ -18,11 +18,12 @@ use mainframe_db::{
     DbError,
     cleanup::{Plan, Scope, cleanup},
 };
+use mainframe_plugins::attachment_context::FsAttachmentContext;
 use mainframe_types::events::DaemonEvent;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, sync::Arc};
+use std::{collections::HashSet, path::Path, sync::Arc};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -96,6 +97,15 @@ fn collect(
     )
 }
 
+async fn delete_todo_attachments(data_dir: &Path, plan: &Plan) {
+    let store = FsAttachmentContext::new(data_dir.join("plugins/todos/attachments"));
+    for todo_id in plan.todos.keys() {
+        if let Err(err) = store.delete_all(todo_id).await {
+            tracing::error!(todo_id, error = %err, "failed to remove a deleted task's attachments");
+        }
+    }
+}
+
 async fn run(
     ctx: Arc<AppCtx>,
     selection: Selection,
@@ -122,17 +132,23 @@ async fn run(
     }
     let ids = plan.chats.keys().map(String::as_str).collect::<Vec<_>>();
     let claims = ctx.chat.chat_manager.hold_for_cleanup(&ids).await;
-    db.call(move |db| {
-        let _claims = claims;
-        let checked = collect(db, &ctx, &selection, true)?;
-        if fingerprint(&selection, &checked)? != preview {
-            return Ok(None);
-        }
-        for id in checked.chats.into_keys() {
-            let event = DaemonEvent::ChatEnded { chat_id: id };
-            let _ = ctx.core.broadcast.send(event); /* expected */
-        }
-        Ok(Some(result))
-    })
-    .await
+    let data_dir = ctx.core.data_dir.clone();
+    let deleted = db
+        .call(move |db| {
+            let _claims = claims;
+            let checked = collect(db, &ctx, &selection, true)?;
+            if fingerprint(&selection, &checked)? != preview {
+                return Ok(None);
+            }
+            for id in checked.chats.into_keys() {
+                let event = DaemonEvent::ChatEnded { chat_id: id };
+                let _ = ctx.core.broadcast.send(event); /* expected */
+            }
+            Ok(Some(result))
+        })
+        .await?;
+    if deleted.is_some() {
+        delete_todo_attachments(&data_dir, &plan).await;
+    }
+    Ok(deleted)
 }

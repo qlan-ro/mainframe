@@ -147,7 +147,12 @@ pub(crate) async fn delete_todo(
     State(ctx): State<Arc<PluginContext>>,
     Path(id): Path<String>,
 ) -> Response {
-    match repo::delete(&ctx, &id).await {
+    // Files first: while the todo is still listed, a failed delete can be retried.
+    let deleted = async {
+        ctx.attachments()?.delete_all(&id).await?;
+        repo::delete(&ctx, &id).await
+    };
+    match deleted.await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(err) => server_error(err),
     }

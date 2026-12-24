@@ -109,6 +109,18 @@ async fn attachments_are_stored_listed_oldest_first_returned_and_deleted() {
         "the stored size, not the claimed one"
     );
     assert_eq!(stored["attachment"]["mimeType"], "application/octet-stream");
+
+    let kept = h.create_todo(json!({ "title": "Kept" })).await;
+    let kept = kept["id"].as_str().unwrap();
+    let upload = json!({ "filename": "kept.txt", "data": "" });
+    h.call(&format!("POST /todos/{kept}/attachments"), upload)
+        .await;
+    for _ in 0..2 {
+        let deleted = h.call(&format!("DELETE /todos/{id}"), Value::Null).await;
+        assert_eq!(deleted.0, StatusCode::NO_CONTENT);
+    }
+    assert!(!dir.exists(), "a deleted todo leaves no files");
+    assert!(h.dir.path().join("attachments").join(kept).exists());
 }
 
 #[tokio::test]
