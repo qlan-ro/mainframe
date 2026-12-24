@@ -25,6 +25,7 @@ import { seedPortTunnels } from '@/store/port-tunnels-seed';
 import { initLspPort } from '../lib/lsp';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { DaemonPortProvider } from '../features/sessions/runtime/daemon-port-context';
+import { installPresenceFollower } from '../features/daemon/follow-presence';
 import { ActiveDaemonProvider, useActiveDaemon } from '../features/daemon/active-daemon-context';
 import { AppShell } from './AppShell';
 import { reseedOnReconnect } from './reseed-on-reconnect';
@@ -140,6 +141,7 @@ export function App() {
   useEffect(() => installProviderCliStatusSubscriber(), []);
 
   useEffect(() => installAppUpdateSubscriber(), []);
+  useEffect(() => installPresenceFollower(), []);
 
   // Always-on port-tunnel subscriber (tunnel:status, `port:*` labels). Chips
   // mount and unmount with the messages that hold them, so the store — not a

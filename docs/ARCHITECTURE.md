@@ -221,7 +221,7 @@ Rust modules under `src-tauri/src/`:
 | `commands/` | `#[tauri::command]` handlers invoked from the webview (`app_info.rs`, `auth.rs`, `daemons.rs`, `download.rs`, `fs.rs`) — desktop-native primitives like reading files and saving exports, the app's OS keychain-backed daemon token, and multi-daemon bookkeeping. |
 | `terminal/` | A native pty (embedded terminal pane in the Workspace surface). |
 | `preview/` | Manages an embedded child webview used to preview a launched dev server, plus screen-region capture for it. |
-| `presence/` | OS idle-time detection (macOS implementation + a stub for other platforms). |
+| `presence/` | OS idle-time detection (macOS implementation + a stub for other platforms), reported to this computer's daemon and to the paired one the window works with. |
 | `updater/` | Auto-update channel resolution and error classification. |
 | `mcp_bridge.rs` | Registers a `tauri-mcp` bridge plugin (dev/QA builds only, feature-gated) on a fixed loopback port so automated UI testing tools can drive the app. |
 

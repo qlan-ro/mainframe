@@ -2,7 +2,13 @@
 //! (30s poll, 5-min idle threshold, 4-min keepalive, POST /api/device/activity).
 //! Plan 3, decision 4.
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use crate::sidecar::DaemonHandle;
+
+pub mod remote;
+use remote::{Followed, RemoteReports};
 
 // ── Per-platform idle reader ──────────────────────────────────────────────────
 
@@ -97,30 +103,46 @@ pub fn system_idle_seconds() -> f64 {
 // ── Reporter thread ───────────────────────────────────────────────────────────
 
 pub fn post_state_sync(daemon_port: u16, state: Presence) -> Result<(), String> {
-    let url = format!("http://127.0.0.1:{daemon_port}/api/device/activity");
+    let base_url = format!("http://127.0.0.1:{daemon_port}");
+    post(&base_url, None, Duration::from_millis(1_500), state)
+}
+
+fn post(
+    base_url: &str,
+    token: Option<&str>,
+    timeout: Duration,
+    state: Presence,
+) -> Result<(), String> {
     let body = serde_json::json!({ "state": state.as_str() }).to_string();
-    let agent = ureq::Agent::config_builder()
-        .proxy(None)
-        .timeout_connect(Some(std::time::Duration::from_millis(500)))
-        .timeout_recv_response(Some(std::time::Duration::from_millis(500)))
-        .timeout_recv_body(Some(std::time::Duration::from_millis(500)))
-        .build()
-        .new_agent();
-    agent
-        .post(&url)
-        .header("Content-Type", "application/json")
+    let mut config = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_global(Some(timeout));
+    if base_url.starts_with("http:") {
+        // Plain HTTP stays on this computer, and a proxy would see the token.
+        config = config.proxy(None);
+    }
+    let agent = config.build().new_agent();
+    let mut request = agent
+        .post(format!("{base_url}/api/device/activity"))
+        .header("Content-Type", "application/json");
+    if let Some(token) = token {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    request
         .send(body.as_str())
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
 
-/// Spawn a background thread that tells the daemon whether someone is at this computer:
-/// on start, on every change (active ↔ idle), and every 4 min while still active. It
-/// looks every 30 s, and sooner while a report has not arrived.
-pub fn start_presence_reporter(daemon_port: u16) {
+/// Spawn a background thread that tells this computer's daemon, and the paired one the
+/// window works with, whether someone is here: on start, on every change (active ↔ idle),
+/// and every 4 min while still active. It looks every 30 s, sooner while the report to
+/// this computer's daemon has not arrived, and at once when the window changes daemons.
+pub fn start_presence_reporter(daemon_port: u16, followed: Arc<Followed>) {
     std::thread::spawn(move || {
         let mut reported = Reported::default();
         let mut pid = None;
+        let mut paired = RemoteReports::default();
 
         // Give the daemon and initial paint a moment before initializing the HTTP client.
         std::thread::sleep(std::time::Duration::from_secs(1));
@@ -131,15 +153,16 @@ pub fn start_presence_reporter(daemon_port: u16) {
                 // A daemon that was started again has heard nothing yet.
                 reported = Reported::default();
             }
-            let arrived = reported.report(classify(system_idle_seconds()), |state| {
-                post_state_sync(daemon_port, state)
-            });
+            let state = classify(system_idle_seconds());
+            let arrived = reported.report(state, |state| post_state_sync(daemon_port, state));
+            let current = followed.current();
+            paired.report(current.clone(), state, remote::post_remote);
             let wait = if arrived {
                 POLL_INTERVAL_MS
             } else {
                 RETRY_INTERVAL_MS
             };
-            std::thread::sleep(std::time::Duration::from_millis(wait));
+            followed.wait(current.as_ref(), Duration::from_millis(wait));
         }
     });
 }

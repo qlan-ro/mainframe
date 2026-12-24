@@ -12,7 +12,7 @@ export type Unsubscribe = () => void;
 import type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 import type { AppInfoSchema, RegionSchema } from './host-contract.js';
 import type { z } from 'zod';
-import type { DaemonMeta } from './daemon-target.js';
+import type { DaemonMeta, DaemonTarget } from './daemon-target.js';
 export type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 export type { DaemonMeta } from './daemon-target.js';
 
@@ -268,6 +268,8 @@ export interface HostBridge {
   };
   presence: {
     reportActivity(state: PresenceState): Promise<void>;
+    /** Name the paired daemon the window works with, or null. The shell tells it when someone is here. */
+    follow(daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void>;
   };
   daemons: {
     list(): Promise<DaemonMeta[]>;

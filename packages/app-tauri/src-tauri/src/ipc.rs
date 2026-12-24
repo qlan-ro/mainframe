@@ -42,6 +42,7 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         terminal::terminal_kill,
         log_sink::host_log,
         presence::report_activity,
+        presence::remote::presence_follow,
         preview::preview_create,
         preview::preview_navigate,
         preview::preview_set_bounds,

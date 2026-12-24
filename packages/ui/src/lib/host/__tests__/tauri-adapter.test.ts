@@ -62,6 +62,12 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
     ['report_activity', { state: 'idle' }],
   ],
   [
+    'presence.follow',
+    () => host.presence.follow({ baseUrl: 'https://studio.example', token: 't' }),
+    undefined,
+    ['presence_follow', { daemon: { baseUrl: 'https://studio.example', token: 't' } }],
+  ],
+  [
     'log',
     () => host.log('info', 'test-module', 'hello'),
     undefined,

@@ -163,12 +163,17 @@ export async function showNotification(title: string, body?: string): Promise<vo
   sendNotification({ title, body });
 }
 
-import type { UpdateStatus, DaemonMeta } from '@qlan-ro/mainframe-types';
+import type { UpdateStatus, DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 
 /** Reports user activity state to the daemon sidecar. No-op in browser dev mode. */
 export async function reportActivity(state: 'active' | 'idle'): Promise<void> {
   if (!IS_TAURI) return;
   await invoke('report_activity', { state });
+}
+
+/** Names the paired daemon the window works with, or null. */
+export async function followPresence(daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> {
+  await invoke('presence_follow', { daemon });
 }
 
 /** Triggers an update check. Returns the current update status. No-op in browser dev mode. */

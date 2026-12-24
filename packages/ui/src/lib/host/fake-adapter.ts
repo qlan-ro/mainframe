@@ -13,6 +13,7 @@ import type {
   LogLevel,
   DaemonStatus,
   DaemonMeta,
+  DaemonTarget,
   TerminalHandle,
   Unsubscribe,
   UpdateStatus,
@@ -169,6 +170,7 @@ export class FakeHostBridge implements HostBridge {
 
   presence = {
     reportActivity: (_state: PresenceState): Promise<void> => Promise.resolve(),
+    follow: (_daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> => Promise.resolve(),
   };
 
   daemons = {

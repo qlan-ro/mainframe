@@ -2,6 +2,7 @@ use crate::{
     daemon_port, env_boot, launch_daemon, menu, presence, preview_frame_policy, DaemonPort,
     PreviewManager, TerminalManager,
 };
+use std::sync::Arc;
 use tauri::Manager;
 
 pub(super) fn setup(
@@ -31,7 +32,9 @@ pub(super) fn setup(
         install_menu(app.handle());
     }
 
-    presence::start_presence_reporter(port);
+    let followed = Arc::new(presence::remote::Followed::default());
+    app.manage(Arc::clone(&followed));
+    presence::start_presence_reporter(port, followed);
 
     #[cfg(not(debug_assertions))]
     crate::updater::schedule_update_checks(app.handle().clone());

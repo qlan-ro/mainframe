@@ -11,6 +11,7 @@ import type {
   LogLevel,
   DaemonStatus,
   DaemonMeta,
+  DaemonTarget,
   TerminalOpts,
   TerminalHandlers,
   TerminalHandle,
@@ -94,6 +95,7 @@ export class TauriAdapter implements HostBridge {
 
   presence = {
     reportActivity: (state: PresenceState): Promise<void> => bridge.reportActivity(state),
+    follow: (daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> => bridge.followPresence(daemon),
   };
 
   personalWorkers = personalWorkers;
