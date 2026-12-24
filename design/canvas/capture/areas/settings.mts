@@ -1,7 +1,9 @@
+import { openView } from '../../../../packages/e2e/helpers/tauri/navigation.js';
 import { addSettingsFlow } from './groups/navigation.mts';
 import { addDialogs } from './groups/settings-dialogs.mts';
 import { addStaticState } from '../static-states.mts';
-import { fail, openTab, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
+import { fail, openSession, parkPointer, seedWorkbench, stubUsage } from '../seed.mts';
+import { addCredentials, addVoice, addWorkers } from './groups/settings-worker.mts';
 import type { CaptureArea } from '../types.mts';
 
 const area: CaptureArea = {
@@ -32,7 +34,7 @@ const area: CaptureArea = {
       before: stubUsage,
       seed: async ({ page }) => {
         await seedWorkbench(page);
-        await page.getByTestId('shell-rail-settings').click();
+        await openView(page, 'settings');
         await page.getByTestId('settings-nav-chat').click();
         await page.getByTestId('settings-pane-chat').waitFor();
         await parkPointer(page);
@@ -77,7 +79,7 @@ const area: CaptureArea = {
       },
       seed: async ({ page }) => {
         await seedWorkbench(page);
-        await page.getByTestId('shell-rail-settings').click();
+        await openView(page, 'settings');
         await page.getByTestId('settings-pane-general').waitFor();
       },
       states: [
@@ -106,7 +108,7 @@ const area: CaptureArea = {
       before: stubUsage,
       seed: async ({ page }) => {
         await seedWorkbench(page);
-        await page.getByTestId('shell-rail-settings').click();
+        await openView(page, 'settings');
         await page.getByTestId('settings-pane-general').waitFor();
         await parkPointer(page);
       },
@@ -137,14 +139,14 @@ for (const [file, title, pane] of [
   ['Settings-RequestToasts', 'Settings — notifications', 'notifications'],
 ]) {
   addStaticState(area, file, title, async ({ page }) => {
-    await page.getByTestId('shell-rail-settings').click();
+    await openView(page, 'settings');
     if (pane !== 'general') await page.getByTestId('settings-nav-' + pane).click();
     await page.getByTestId('settings-pane-' + pane).waitFor();
   });
 }
 
 addStaticState(area, 'Settings-SetupAdvisor', 'Setup Advisor', async ({ page }) => {
-  await page.getByTestId('shell-rail-advisor').click();
+  await openView(page, 'advisor');
 });
 
 area.groups.push({
@@ -152,7 +154,7 @@ area.groups.push({
   before: stubUsage,
   seed: async ({ page }) => {
     const { chats } = await seedWorkbench(page);
-    await openTab(page, chats.at(-1)!);
+    await openSession(page, chats.at(-1)!);
     await page.getByTestId('main-toolbar-search').click();
     await page.getByTestId('search-palette-input').waitFor();
     await parkPointer(page);
@@ -182,7 +184,7 @@ area.groups.push({
         headers: { 'access-control-allow-origin': '*' },
       }),
     );
-    await page.getByTestId('shell-rail-settings').click();
+    await openView(page, 'settings');
     await page.getByTestId('cleanup-preview').scrollIntoViewIfNeeded();
     await parkPointer(page);
   },
@@ -202,4 +204,8 @@ area.groups.push({
 
 addDialogs(area);
 addSettingsFlow(area);
+addWorkers(area);
+addCredentials(area);
+addVoice(area);
+
 export default area;

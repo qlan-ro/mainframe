@@ -36,6 +36,7 @@ Path parameters use axum's `{param}` syntax (the old Express docs wrote
   - [Context and Mentions](#context-and-mentions)
   - [Attachments](#attachments)
   - [Artifacts](#artifacts)
+  - [Artifact drafts and previews](#artifact-drafts-and-previews)
 - [Worktrees](#worktrees)
   - [Worktree Switch Offers](#worktree-switch-offers)
   - [Background Tasks](#background-tasks)
@@ -95,9 +96,11 @@ and saves one. Startup fails if the daemon cannot resolve the secret.
   origin `null`, which their sandboxed page sends. A request that counts as
   loopback must name `localhost`, `127.0.0.1` or `[::1]` in `Host`, or it gets
   `403`. So a proxy on the same machine must add `X-Forwarded-For`, and one that
-  rewrites `Host` must send the original in `X-Forwarded-Host`.
+  rewrites `Host` must send the original in `X-Forwarded-Host`. The routes under
+  `/shared-bot/` take any `Host`, because Cloud checks a ticket on every call.
 - **A request body must be JSON.** A body without `Content-Type:
   application/json` gets `415`. A request with no body needs no content type.
+  The one exception is the bundle of a moved session, which is raw bytes.
 - For ordinary HTTP routes, a caller from a loopback
   address (`127.0.0.1`, `::1`) needs no token, but a valid `Bearer
   <device token>` on the request attaches a `TokenPayload` the route handlers
@@ -403,6 +406,41 @@ Source: `routes/artifact_preview.rs`. See [the adapter note](research/adapters/c
 | `POST /api/artifacts/preview` | Download an artifact's current version if needed | `{ url }` (`https://claude.ai/artifact/<slug>`) | `{ status: "ready", path, title }`, or `{ status: "unsupported" }` when only claude.ai can show it |
 | `GET /api/artifact-preview/{slug}/{version}/{*path}` | Serve a cached version; `index` is its entry page | — | Sandboxed page content (not the JSON envelope) |
 
+### Artifact drafts and previews
+
+Sources: `routes/artifact_drafts.rs`, `routes/bundle_previews.rs`. Shapes: `packages/types/src/artifact.ts` and `artifact-preview.ts`. Every route except the page itself needs a loopback caller or a paired device.
+
+`{draft}` is `/api/projects/{id}/artifact-drafts/{draftId}`. `{preview}` is `/api/projects/{id}/artifact-previews/{kind}/{artifactId}/{version}`, where `kind` is `draft` (the version is the draft's revision) or `published`.
+
+| Method & Path | Purpose | Request | Response |
+|---|---|---|---|
+| `PATCH {draft}` | Rename a draft, or replace files in it | `{ title }`, or `{ expectedRevision, files }` | `ArtifactDraft`. A rename keeps the revision. |
+| `DELETE {draft}` | Delete a private draft. Published versions stay. | — | Empty success |
+| `POST /api/projects/{id}/artifact-drafts/import` | Start a draft from a published version | `{ title, entrypoint, files, base, sameFiles }`. `sameFiles` is false when the files are an older version's than `base`. | `ArtifactDraft` |
+| `POST {draft}/published` | Record that a person published the draft | `{ expectedRevision, publishedRevision, base }`. The two revisions differ when an edit landed after publishing. | `ArtifactDraft`, or 409 `artifact_draft_base_conflict` |
+| `GET {draft}/previous` | Read the files the agent's change replaced, to compare | — | `{ revision, files }`, or 409 `no_agent_change` |
+| `POST {draft}/undo` | Restore the files from before the agent's change, as a new revision | `{ expectedRevision }` | `ArtifactDraft`, or 409 `no_agent_change` |
+| `POST {draft}/keep` | Accept the agent's change. Safe to repeat. | `{ expectedRevision }` | `ArtifactDraft` |
+| `GET {preview}/permissions` | Read what this version may do | — | `{ network, savedData, actions }`, all false by default |
+| `PUT {preview}/permissions` | Replace what this version may do | `{ network, savedData, actions }` | The same object |
+| `PUT {preview}/data` | Store the page's `localStorage` | `{ data: Record<string, string> }`, up to 1 MiB | Empty success, or 403 without the permission |
+| `POST {preview}` | Prepare the page | `{ path?, bundle? }`. A published version needs its bundle. A draft must not have one. | `{ ticket, sandbox, permissions }` |
+| `GET /api/html-preview-document/artifact/page?ticket=` | Load the page once, within 60 seconds | — | Sandboxed HTML (not the JSON envelope) |
+
+A stale `expectedRevision` returns 409 `stale_draft_revision`.
+
+A draft holds changes that aren't published when its `publishedRevision` differs from its `revision`. It is absent for a draft that was never published, and for one published before the worker recorded it.
+
+An agent changes a draft with the `artifact_update` tool, after reading it with `artifact_read`. Undo returns to the last revision before any change the person has not decided on, so several agent writes in a row undo together. Saving an edit of your own leaves the previous files in place and sets `agentChange.editedSince`, because undo then drops that edit too. Only undo and keep end the change. Agents cannot read or change a draft imported from a shared artifact, because this worker cannot check that membership.
+
+The permissions belong to one version on this worker. They are never part of a draft or a publication, and a new version starts with none.
+
+- **Network** adds `https:` and `wss:` sources. Without it `connect-src` is `'none'`, and the page loses what its policy can't cover: peer connections, nested frames, embedded objects and links. Bundled stylesheets still load. Treat this as a strong barrier, not a guarantee: browsers have no switch that takes a running page fully offline.
+- **Saved data** gives the page a `localStorage` kept on the worker. The page posts each change to the window that embeds it, and that window sends it to `PUT {preview}/data`. Turning the permission off erases the data.
+- **Actions** lets the page submit forms to its own scripts, show dialogs and download files. It never adds network access or popups.
+
+The page always has an opaque origin, its files are inlined and no source in its policy names the daemon. Give the iframe exactly the returned `sandbox` value. Only the listed HTML attributes are inlined: `src` and stylesheet `href`. Files named inside CSS or fetched by a script do not load.
+
 ### Worktrees
 
 Source: `routes/worktree.rs`.
@@ -589,12 +627,12 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/automations` | List automations | `?projectId=` (scopes to that project plus unscoped/global automations; omitted returns everything) | Automation list |
-| `POST /api/automations` | Create an automation | Automation definition | Created automation |
+| `POST /api/automations` | Create an automation. [Every part has to be filled in](guides/AUTOMATIONS.md#what-has-to-be-filled-in) | Automation definition | Created automation |
 | `GET /api/automations/{id}` | Get one automation | — | Automation |
 | `PUT /api/automations/{id}` | Update an automation | Automation definition | Updated automation |
 | `DELETE /api/automations/{id}` | Delete an automation | — | `ok_empty` |
 | `PATCH /api/automations/{id}/enabled` | Enable/disable an automation | `{ enabled }` | `ok_empty` |
-| `POST /api/automations/{id}/webhooks/{triggerId}/register` | Provision (or rotate) a webhook trigger's HMAC secret and hook id | — | Webhook credentials |
+| `POST /api/automations/{id}/webhooks/{triggerId}/register` | Connect a webhook trigger. Stores its HMAC secret the first time, then answers with the same one | — | Webhook credentials |
 | `POST /api/automations/{id}/runs` | Start a run manually | Optional run inputs | `202 Accepted`, run summary |
 | `GET /api/automations/{id}/runs` | List an automation's runs | — | Run summaries |
 | `GET /api/automation-runs/{id}` | Get one run | — | Run detail, with a 32 KB truncated output preview per step |
@@ -611,6 +649,14 @@ Source: `routes/automations.rs`, `routes/automation_admin.rs`,
 Credential labels are restricted to `^[a-zA-Z0-9_-]+$` on purpose: it keeps
 the reserved `webhook:<hookId>` labels (colon-containing, provisioned only by
 the register-webhook route) out of reach of the user-facing credential CRUD.
+A keychain that cannot be used answers with a `code`: `503 keychain_locked`,
+`503 keychain_unavailable`, `503 keychain_delete_failed` or
+`409 plaintext_not_accepted`. Any other storage failure is `500 storage_failed`.
+Registering a webhook and polling the GitHub sign-in answer with the same codes.
+
+`/api/credentials` manages the credentials agents may use, their grants and the
+signed decisions behind them. Routes and codes:
+[credentials](projects/CREDENTIALS.md#routes).
 
 **No HTTP surface exists for the older Claude-CLI `/workflows` feature** —
 `chat_workflow_runs.rs` is an internal disk-backfill helper `chats.rs` calls

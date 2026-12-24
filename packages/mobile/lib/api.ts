@@ -1,7 +1,6 @@
-import type { SwitchProviderBody } from '@qlan-ro/mainframe-types';
+import type { GeneralConfigPatch, SwitchProviderBody } from '@qlan-ro/mainframe-types';
 import type { UploadAttachmentItem } from '@qlan-ro/mainframe-client-core/api/attachments';
 import { createProjectsApi } from '@qlan-ro/mainframe-client-core/api/projects';
-import { createGitApi } from '@qlan-ro/mainframe-client-core/api/git';
 import { createChatsApi } from '@qlan-ro/mainframe-client-core/api/chats';
 import { createAdaptersApi } from '@qlan-ro/mainframe-client-core/api/adapters';
 import { createSettingsApi } from '@qlan-ro/mainframe-client-core/api/settings';
@@ -19,6 +18,10 @@ import { createSessionTranscriptsApi } from '@qlan-ro/mainframe-client-core/api/
 import { createMentionsApi } from '@qlan-ro/mainframe-client-core/api/mentions';
 import { createQuotaApi } from '@qlan-ro/mainframe-client-core/api/quota';
 import { createCliUpdateApi } from '@qlan-ro/mainframe-client-core/api/cli-update';
+import { createProjectBotsApi } from '@qlan-ro/mainframe-client-core/api/project-bots';
+import { createSessionMovesApi } from '@qlan-ro/mainframe-client-core/api/session-moves';
+import { createHandoffArrivalsApi, createHandoffSourceApi } from '@qlan-ro/mainframe-client-core/api/person-handoffs';
+import { createChatShareApi } from '@qlan-ro/mainframe-client-core/api/chat-share';
 import { withDaemon } from './daemon-http';
 import { isProviderQuota } from './quota-format';
 import { isProviderCliStatus } from './cli-update-format';
@@ -31,9 +34,6 @@ const createQuery = (init?: Record<string, string>) => new URLSearchParams(init)
 
 export const getProjects = () =>
   withDaemon((http, fetchChecked) => createProjectsApi(http, fetchChecked).getProjects(0));
-
-export const getProjectBranch = (projectId: string) =>
-  withDaemon((http) => createGitApi(http, createQuery).getGitBranch(0, projectId)).then((result) => result.branch);
 
 export const getChats = (recent = 100, focused?: string | null) =>
   withDaemon((http) =>
@@ -52,6 +52,21 @@ export const archiveChat = (chatId: string, deleteWorktree: boolean) =>
 
 export const getChat = (chatId: string, assertActiveServer?: () => void) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).getChat(0, chatId), assertActiveServer);
+
+/** Where the chat went on, or null while it is still here. */
+export const getMoveLink = (chatId: string) => withDaemon((http) => createSessionMovesApi(http, 0).status(chatId));
+
+export const getOutgoingHandoffs = () =>
+  withDaemon((http) => createHandoffArrivalsApi(http, 0).list()).then(({ outgoing }) => outgoing);
+
+export const releaseHandoff = (chatId: string, offerId: string) =>
+  withDaemon((http) => createHandoffSourceApi(http, 0).release(chatId, offerId));
+
+export const getChatShare = (projectId: string, chatId: string) =>
+  withDaemon((http) => createChatShareApi(http).status(0, projectId, chatId));
+
+export const getProjectBots = (projectId: string) =>
+  withDaemon((http) => createProjectBotsApi(http).list(0, projectId));
 
 export const cancelAgentOutboxEntry = (chatId: string, entryId: string) =>
   withDaemon((http) => createChatsApi(http, createQuery, (url) => url).cancelAgentOutboxEntry(0, chatId, entryId));
@@ -72,6 +87,11 @@ export const getCliDefaults = (adapterId: string, projectId?: string, chatId?: s
 
 export const getProviderSettings = () => withDaemon((http) => createSettingsApi(http).getProviderSettings(0));
 
+export const getGeneralSettings = () => withDaemon((http) => createSettingsApi(http).getGeneralSettings(0));
+
+export const updateGeneralSettings = (patch: GeneralConfigPatch) =>
+  withDaemon((http) => createSettingsApi(http).updateGeneralSettings(0, patch));
+
 export const getCommands = () => withDaemon((http) => createCommandsApi(http).getCommands(0));
 
 export const getSkills = (adapterId: string, projectPath: string) =>
@@ -81,9 +101,6 @@ export const getAgents = (adapterId: string, projectPath: string) =>
   withDaemon((http) => createAgentsApi(http, createQuery).getAgents(0, adapterId, projectPath));
 
 export const getAuthStatus = () => withDaemon((http) => createDeviceAuthApi(http).getAuthStatus());
-
-export const registerPushToken = (deviceId: string, pushToken: string) =>
-  withDaemon((http) => createDeviceAuthApi(http).registerPushToken(deviceId, pushToken));
 
 export const getLaunchStatus = (projectId: string) =>
   withDaemon((http) => createLaunchApi(http).fetchLaunchStatuses(0, projectId));
@@ -127,8 +144,8 @@ export const sendHeldQueueNow = (chatId: string, messageId: string) =>
 export const getToolImage = (uri: string) =>
   withDaemon((http) => createToolImagesApi(http, () => () => {}).getToolImage(uri));
 
-export const searchFiles = (projectId: string, query: string, limit = 20) =>
-  withDaemon((http) => createFilesApi(http, createQuery).searchFiles(0, projectId, query, undefined, limit)).then(
+export const searchFiles = (projectId: string, query: string, limit = 20, chatId?: string) =>
+  withDaemon((http) => createFilesApi(http, createQuery).searchFiles(0, projectId, query, chatId, limit)).then(
     (files) => files.map(({ name, path, type }) => ({ name, path, type })),
   );
 

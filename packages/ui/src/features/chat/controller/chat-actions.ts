@@ -15,7 +15,7 @@ import { parseSendInput, type SendInput } from './parse-send-input';
 import { buildPendingMessage } from '@qlan-ro/mainframe-client-core/controller/chat-reconcile';
 import { sendErrorMessage, sendRefusal } from './describe-send-error';
 import { keyedMessageId } from './keyed-message-id';
-import { wantsSteer } from './steer';
+import { sendMetaOf } from './steer';
 import { restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { toUploadItems } from '../composer/attachment-adapter';
 import { failUnsent, getUnsent, markPrompted, markRetrying, unsentIdOf } from '../composer/unsent/unsent-store';
@@ -55,7 +55,7 @@ export interface ChatActionHost {
   announceUserSend(): void;
 }
 
-function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
+export function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
   const chat = host.getState().chatConfig;
   if (chat?.directoryMissing !== true) return false;
   mfToast.error('Can’t send — the working directory is missing', {
@@ -67,8 +67,8 @@ function refuseIfDirectoryMissing(host: ChatActionHost): boolean {
 /** A new send's optimistic message, under the key every attempt of it carries. A command mid-turn is held like any other send. */
 function newPending(host: ChatActionHost, message: AppendMessage, { text, uploadItems }: SendInput): KeyedPending {
   const running = host.getState().runState.type === 'running';
-  const steer = running && wantsSteer(message) && !matchCommandInvocation(text);
-  const sendMeta: PromptSendMeta = steer ? { delivery: 'steer' } : {};
+  const sendMeta = sendMetaOf(message, running && !matchCommandInvocation(text));
+  const steer = sendMeta.delivery === 'steer';
   const unsentId = unsentIdOf(message);
   return {
     ...buildPendingMessage(host.getDaemonId(), text, sendMeta, uploadItems),

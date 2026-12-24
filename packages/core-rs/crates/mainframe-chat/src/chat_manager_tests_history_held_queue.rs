@@ -31,6 +31,8 @@ async fn a_refresh_leaves_the_held_prompt_queue_alone() {
         attempt: None,
         task_results: Vec::new(),
         parked: false,
+        grant_epoch: None,
+        private_context: false,
     };
     // "m2" was delivered (the turn wrote it); "q9" is still waiting.
     deps.idle_queue_put("c1", &held("m2")).unwrap();

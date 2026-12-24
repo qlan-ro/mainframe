@@ -38,18 +38,41 @@ references — substituted literally at run time (no filters, no functions).
 Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 `current` (the Repeat item).
 
+## What has to be filled in
+
+`POST` and `PUT /api/automations` refuse a definition with an empty part, such
+as an agent without a prompt, an `if` without a condition, a condition without a
+value, an action without a required field, a block without steps, or a schedule
+without a time. The editor checks the same rules before it offers Create.
+
+On `PUT`, a step that was already stored with the same part empty, and that the
+edit leaves alone, is allowed. Output names, the project and `$name` text turned
+into tokens do not count as a change to a step. So an automation from before
+these rules keeps running and can still be renamed or rescheduled. Adding an
+empty step, or changing an unfinished one without finishing it, is refused.
+
+A refusal is a 400 with `errors: [{ level, stepId, message }]`. A problem with a
+trigger has `stepId: null` and a `triggerId`.
+
+The rules live in `mainframe-automations/src/domain/missing_parts.rs` and
+`packages/types/src/automation-domain/missing-parts.ts`. Change both, and the
+cases in `packages/types/fixtures/automations/missing-parts.json`, which the
+tests of each side run.
+
 ## Storage
 
 - `<dataDir>/mainframe.db` holds automations, runs, interactions and webhook state.
   Deleting an automation cancels its runs and removes their chats and delegates.
   Provider transcripts, files and worktrees stay on disk.
 - Action credentials and webhook signing secrets (reserved label
-  `webhook:<hookId>`) live in the OS keychain when one is available — the
-  daemon logs which backend won at boot. `<dataDir>/automation-credentials.json`
-  (mode 0600) is the fallback for a machine with no usable keychain (headless
-  Linux, no secret service running); an existing plaintext file migrates into
-  the keychain automatically the first time a usable one is found, and is
-  deleted once every credential has moved across.
+  `webhook:<hookId>`) live in the OS keychain. On a machine with no usable
+  keychain (headless Linux, no secret service running), a new value is refused
+  with `plaintext_not_accepted` until the user accepts
+  `<dataDir>/automation-credentials.json` (mode 0600). A Mac never writes new
+  values there and answers `keychain_unavailable`. Values already in that
+  file keep working. They move into the keychain at the first start that finds
+  a usable one. A locked keychain is an error of its own, never a missing
+  credential. See [credentials](../projects/CREDENTIALS.md#storage).
 - A run's `wakeAt` is resolved by a 30-second sweep, which is why it is also a
   `wait` step's resolution — a wait resumes on the first sweep at or after its
   deadline, so short waits round up. The same sweep enforces `ask_agent`'s
@@ -85,6 +108,7 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `PUT` | `/api/automations/:id` | Update an automation |
 | `DELETE` | `/api/automations/:id` | Delete an automation |
 | `PATCH` | `/api/automations/:id/enabled` | Arm/disarm triggers (`{ enabled }`); manual runs stay allowed either way |
+| `POST` | `/api/automations/:id/webhooks/:triggerId/register` | Connect a webhook trigger: stores its signing secret the first time and answers with the address and the secret. Calling it again answers with the same secret |
 | `POST` | `/api/automations/:id/runs` | Start a manual run (202 Accepted) |
 | `GET` | `/api/automations/:id/runs` | List runs for an automation |
 | `GET` | `/api/automation-runs/:id` | Run detail — status + step timeline |
@@ -98,7 +122,7 @@ All responses use the WS4 envelope (`{success, data}` or `{success:false, error}
 | `DELETE` | `/api/automation-credentials/:label` | Delete a credential |
 | `GET` | `/api/automation-credentials/github/device/status` | `{configured}` — whether a GitHub App client ID is registered; the editor uses this to decide whether to offer sign-in-with-GitHub alongside the always-available token field |
 | `POST` | `/api/automation-credentials/github/device/start` | Start a GitHub App device-flow session |
-| `POST` | `/api/automation-credentials/github/device/poll` | One poll attempt against the pending device-flow session (`{deviceCode}`); a `connected` result stores the token (plus, for a GitHub App, its refresh token and expiry) under the `github` label |
+| `POST` | `/api/automation-credentials/github/device/poll` | One poll attempt against the pending device-flow session (`{deviceCode}`); a `connected` result stores the token (plus, for a GitHub App, its refresh token and expiry) under the `github` label. A token that cannot be saved is refused with a storage code and kept in memory for 15 minutes; polling the same `deviceCode` again saves it |
 | `POST` | `/api/automation-webhooks/:hookId` | Webhook ingress (see below) |
 | `POST` | `/api/notifications` | Raise a standalone, run-less notification (`{title, body, links?}`) — see below |
 
@@ -137,6 +161,14 @@ sha256=<lowercase-hex of HMAC-SHA256(secret, rawBody)>
 Send it in `X-Signature` or GitHub's `X-Hub-Signature-256` header; the
 comparison uses `crypto.timingSafeEqual`. The per-hook secret is stored
 under the reserved credential label `webhook:<hookId>`.
+
+A webhook answers only once it is connected. The app does that right after
+Create, or after Save for a webhook added later: it opens the automation's page,
+calls the register route and shows the address and secret with Copy. If that
+fails, the automation stays, and its page says the webhook isn't connected yet
+and offers Try again. Only the register answer carries the secret. `GET
+/api/automations/:id` adds `registration` (address and last delivery) to a
+connected trigger.
 
 GitHub "PR opened"/"PR merged" triggers ship as webhook presets: the route
 matches the preset's predicate (event + action, e.g. `pull_request` +
@@ -189,6 +221,9 @@ the wire; a no-output action has an empty outputs list.
 | `ado.create_item` | `workItemId: number`, `url: text` |
 | `mcp:<server>:<tool>` | `result: text` (+ structured content when present) |
 | `ask_agent` (verb, not an action id) | `result: text`, `chatId: text`, plus any keys declared in `expects` |
+
+The `files.*` actions refuse Mainframe's own data and configuration folders,
+also through a link.
 
 The two `github.*` actions call the GitHub REST API directly (`POST
 /repos/:repo/pulls`, `GET /search/issues`) with a bearer token stored under

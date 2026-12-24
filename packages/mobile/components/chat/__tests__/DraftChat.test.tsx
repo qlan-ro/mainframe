@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
 /** The idempotency key each prompt went out under. */
 const sentKeys = () => mocks.send.mock.calls.map((call) => call[5].key);
 
+vi.mock('../../../hooks/useProjectBots', () => ({ useProjectBots: () => undefined }));
+vi.mock('../composer/ComposerNotes', () => ({ ComposerNotes: () => null }));
 vi.mock('expo-router', () => ({ router: { setParams: mocks.setParams } }));
 vi.mock('../../../lib/acp-session', () => ({ createSession: mocks.createSession }));
 vi.mock('../../../lib/send-draft-prompt', () => ({ sendDraftPrompt: mocks.send }));
@@ -52,6 +54,9 @@ vi.mock('../../../store/draft-session', () => ({
 }));
 vi.mock('../composer/config-api', () => ({ persistDraftConfig: mocks.persistConfig }));
 vi.mock('../ChatHeader', () => ({ ChatHeader: () => null }));
+vi.mock('../../voice/useNewSessionVoice', () => ({
+  useNewSessionVoice: () => ({ send: () => false, around: (_text: string, send: () => unknown) => send() }),
+}));
 vi.mock('../Composer', () => ({
   Composer: ({ onSend }: ComponentProps<typeof Composer>) => {
     mocks.onSend = onSend;
@@ -94,6 +99,33 @@ it('retries a failed first prompt on the created chat and adopts it after accept
   expect(mocks.send.mock.calls[1]![5]).toBe(mocks.send.mock.calls[0]![5]);
   expect(mocks.setParams).toHaveBeenCalledExactlyOnceWith({ chatId: 'seedlings' });
   expect(draft.clear).toHaveBeenCalledOnce();
+});
+
+it('reuses the created chat when a failed draft is left, reopened and sent again', async () => {
+  mocks.send.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(undefined);
+  const first = render(<DraftChat />);
+  await expect(mocks.onSend?.('Label the seedlings', [])).rejects.toThrow('Offline');
+  first.unmount();
+
+  render(<DraftChat />);
+  await act(async () => {
+    await mocks.onSend?.('Label the seedlings', []);
+  });
+  expect(mocks.createSession).toHaveBeenCalledOnce();
+  expect(new Set(sentKeys()).size).toBe(1);
+});
+
+it('stays where the person went when the first message is answered after they left', async () => {
+  let answer!: () => void;
+  mocks.send.mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)));
+  const view = render(<DraftChat />);
+  const sent = mocks.onSend?.('Label the seedlings', []);
+  await vi.waitFor(() => expect(mocks.send).toHaveBeenCalled());
+  view.unmount();
+  answer();
+  await sent;
+  expect(mocks.addChat).toHaveBeenCalled();
+  expect(mocks.setParams).not.toHaveBeenCalled();
 });
 
 it('sends a changed message, or the next one, under a new key', async () => {

@@ -95,9 +95,9 @@ it('keeps the grouped permission actionable and restores only the pending offer 
     }),
   );
   for (const branch of ['one', 'two', 'three']) raise(branch);
-  expect(await screen.findByText('4 pending requests')).toBeInTheDocument();
+  expect(await screen.findByText('1 tool request, 3 new worktrees')).toBeInTheDocument();
   showOffers(false);
-  await waitFor(() => expect(screen.queryByText('4 pending requests')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('1 tool request, 3 new worktrees')).toBeNull());
   await act(async () => fireEvent.click(await screen.findByRole('button', { name: 'Allow once' })));
   expect(rig.acpClient.respondCalls.map(({ id }) => id)).toEqual(['gate']);
   view.rerender(app(false, true));
@@ -106,7 +106,7 @@ it('keeps the grouped permission actionable and restores only the pending offer 
   expect(screen.queryByText('New worktree · Review')).toBeNull();
   showOffers(true);
   expect(await screen.findByText(/four\. Available after/)).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Switch session' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Move to worktree' })).toBeDisabled();
   expect(git.acceptWorktreeOffer).not.toHaveBeenCalled();
   expect(git.dismissWorktreeOffer).not.toHaveBeenCalled();
 });
@@ -120,7 +120,7 @@ it.each([true, false])('keeps restart progress and confirmation with offers enab
   view.rerender(app());
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Stay here' })));
   expect(git.dismissWorktreeOffer).toHaveBeenCalledExactlyOnceWith(PORT, CHAT_ID, '/work/design');
-  fireEvent.click(screen.getByRole('button', { name: 'Switch session' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Move to worktree' }));
   expect(await screen.findByText('Switching worktree · Review')).toBeVisible();
   expect(screen.getByRole('button', { name: 'Stay here' })).toBeDisabled();
   if (!enabled) {
@@ -138,7 +138,7 @@ it.each([true, false])('keeps restart progress and confirmation with offers enab
 });
 
 it.each([
-  ['Switch session', 'acceptWorktreeOffer', 'Could not switch worktree'],
+  ['Move to worktree', 'acceptWorktreeOffer', 'Could not switch worktree'],
   ['Stay here', 'dismissWorktreeOffer', 'Could not dismiss worktree offer'],
 ] as const)('reports a failed %s even after muting and restores the offer', async (name, action, error) => {
   const pending = deferred<void>();

@@ -1,5 +1,12 @@
 {
   "_provenance": "synthetic",
   "attachmentIds": ["att_01HZY3A", "att_01HZY3B"],
-  "delivery": "steer_only"
+  "delivery": "steer_only",
+  "turnContext": {
+    "globalMemory": "Prefers metric units.",
+    "projectMemory": "Northwind launches in May.",
+    "projectKnowledge": ["Use navy for launch buttons."],
+    "projectInstructions": "Use British English.",
+    "fileReference": { "name": "brief.md", "text": "Lauch on 20 January." }
+  }
 }

@@ -12,6 +12,8 @@
  * through this store. No reach-through into other stores.
  */
 import { create } from 'zustand';
+import type { CloudProject } from '@qlan-ro/mainframe-client-core/api/cloud';
+import type { SharedTask } from './shared/use-shared-tasks';
 
 export interface TaskEditTarget {
   projectId: string;
@@ -19,20 +21,29 @@ export interface TaskEditTarget {
   todoId: string | null;
 }
 
+/** An open shared task, or the shared project a new one goes to. */
+export type SharedTaskTarget = { task: SharedTask } | { newIn: CloudProject };
+
 interface TasksModalState {
   quickOpen: boolean;
   edit: TaskEditTarget | null;
+  shared: SharedTaskTarget | null;
   openQuick: () => void;
   closeQuick: () => void;
   openEdit: (target: TaskEditTarget) => void;
   closeEdit: () => void;
+  openShared: (target: SharedTaskTarget) => void;
+  closeShared: () => void;
 }
 
 export const useTasksModal = create<TasksModalState>((set) => ({
   quickOpen: false,
   edit: null,
+  shared: null,
   openQuick: () => set({ quickOpen: true }),
   closeQuick: () => set({ quickOpen: false }),
   openEdit: (edit) => set({ edit }),
   closeEdit: () => set({ edit: null }),
+  openShared: (shared) => set({ shared }),
+  closeShared: () => set({ shared: null }),
 }));

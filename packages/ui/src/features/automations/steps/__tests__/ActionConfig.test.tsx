@@ -47,7 +47,7 @@ describe('picking', () => {
       id: 'a',
       kind: 'run_action',
       actionId: 'run_command',
-      params: {},
+      params: { runIn: ['project root'] },
     });
     expect(screen.getByTestId('cfg-header')).toHaveTextContent('Run a command');
   });

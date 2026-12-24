@@ -17,6 +17,8 @@ export interface ApplyPairingArgs {
   mode: DialogMode;
   target?: DaemonMeta;
   targetUrl: string;
+  /** What the person calls a new worker. Empty names it after its address. */
+  name: string;
   device: string;
   token: string;
   registry: Pick<UseDaemonRegistryResult, 'add' | 'retoken'>;
@@ -26,25 +28,26 @@ export async function applyPairing({
   mode,
   target,
   targetUrl,
+  name,
   device,
   token,
   registry,
-}: ApplyPairingArgs): Promise<{ addedId?: string }> {
+}: ApplyPairingArgs): Promise<void> {
   if (mode === 'add') {
     const parts = parseRemoteUrl(targetUrl);
     const host = loopbackCanonicalHost(parts);
-    const label = host.split('.')[0] ?? 'New server';
+    const address = host.includes(':') || /^\d+\./.test(host) ? host : (host.split('.')[0] ?? host);
     const meta: DaemonMeta = {
       id: crypto.randomUUID(),
       kind: 'remote',
-      label,
+      label: name || address,
       host,
       scheme: parts.scheme,
       device,
       paired: 'Just now',
     };
     await registry.add(meta, token);
-    return { addedId: meta.id };
+    return;
   }
 
   if (target != null) {
@@ -54,5 +57,4 @@ export async function applyPairing({
     // the revoked token until the app restarts.
     await registry.retoken(target.id);
   }
-  return {};
 }

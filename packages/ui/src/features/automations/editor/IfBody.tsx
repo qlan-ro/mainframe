@@ -17,6 +17,7 @@ import { comparatorsFor } from '../domain/comparators';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
 import { ConditionRow } from './ConditionRow';
+import { gap } from './issue-focus';
 import { Recipe } from './Recipe';
 
 export interface IfBodyProps {
@@ -85,6 +86,7 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
             type="button"
             data-testid={`automations-if-add-condition-${step.id}`}
             onClick={addCondition}
+            {...gap(conditions.length === 0)}
             className="text-xs font-semibold text-accent-ink"
           >
             + Add condition
@@ -120,6 +122,7 @@ export function IfBody({ step, onChange, tokens, catalog, issues, depth }: IfBod
           catalog={catalog}
           issues={issues}
           depth={depth + 1}
+          needsStep={step.otherwise.length === 0}
           testId={`automations-recipe-${step.id}-then`}
         />
       </div>

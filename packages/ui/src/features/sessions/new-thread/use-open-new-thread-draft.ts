@@ -7,24 +7,23 @@ import { openNewThreadDraft, type OpenNewThreadDraftArgs } from './open-new-thre
 import { resetNewThreadDraft } from './reset-new-thread-draft';
 import { initializeDraft } from './initialize-draft';
 import { useDraftReturnTarget } from './use-draft-return-target';
-import { useSessionFilters } from '@/store/session-filters';
+import { showProject } from '@/store/sidebar-prefs';
 import { useSettingsStore } from '@/store/settings';
 import { useAdapters } from '@/store/adapters';
 import { useDaemonPort } from '../runtime/daemon-port-context';
+import { joinText } from '@/features/chat/composer/draft-content/draft-rest';
+import { readLiveComposerState } from '@/features/chat/composer/read-live-composer-state';
 import { mfToast } from '@/lib/toast';
 
 export function useOpenNewThreadDraft(): (args: OpenNewThreadDraftArgs) => Promise<void> {
   const aui = useAui();
-  const filterProjectIds = useSessionFilters((s) => s.filterProjectIds);
-  const clearProjectFilter = useSessionFilters((s) => s.clearProjectFilter);
   const defaultAdapterId = useSettingsStore((s) => s.general.defaultAdapterId);
   const adapters = useAdapters();
   const port = useDaemonPort();
 
   return (args: OpenNewThreadDraftArgs) =>
     openNewThreadDraft(args, {
-      filterProjectIds,
-      clearProjectFilter,
+      showProject,
       runtimeThreads: aui.threads,
       setReturnTarget: (id) => useDraftReturnTarget.getState().setReturnTarget(id),
       resetNewThreadDraft,
@@ -34,7 +33,11 @@ export function useOpenNewThreadDraft(): (args: OpenNewThreadDraftArgs) => Promi
       // message's edit composer inside a message (e.g. the instruction chip) and
       // is a scoped stand-in elsewhere. `threads.thread('main')` is a root scope
       // no provider shadows.
-      setText: (text) => aui.threads.thread('main').composer().setText(text),
+      // The slot can still hold what was typed in it before: a prefill goes under that.
+      setText: (text) => {
+        const composer = aui.threads.thread('main').composer();
+        composer.setText(joinText(readLiveComposerState(composer).text, text));
+      },
       mfToastError: (title, options) => mfToast.error(title, options),
     });
 }

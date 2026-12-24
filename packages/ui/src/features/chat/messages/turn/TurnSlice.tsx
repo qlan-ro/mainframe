@@ -1,11 +1,14 @@
 import { useTraceExplored } from './use-trace-turn-state';
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { BotThreadName } from '../bot-thread-context';
+import { memo, useContext, useMemo, useState, type ReactNode } from 'react';
 import { MessagePrimitive } from '@assistant-ui/react';
 import { useMessageId, useThreadMessagesSelector } from '../../view-model/message-data';
 import type { MessageSlice } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { TraceCollapsible, TraceCollapsibleContent } from '@/components/ui/trace';
 import { cn } from '@/lib/utils';
 import { EventMarker } from '../../tools/markers/EventMarker';
+import { BotExchangesAfter } from '../BotExchanges';
+import { CoordinatorForkMarkers } from '../CoordinatorForks';
 import { MessageFooter } from '../MessageFooter';
 import { MessagePathContextMenu } from '../MessagePathContextMenu';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
@@ -19,6 +22,7 @@ import { useTurnSelector } from './turn-context';
 import { useSliceSteps } from './use-slice-steps';
 import { completedRows, endedIn, openerOf } from './slice-late-results';
 import { MentionedFiles } from '../../mentioned-files/MentionedFiles';
+import { SavedDrafts } from './SavedDrafts';
 import type { Step } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
 
 function SliceWork({
@@ -121,12 +125,17 @@ function useEntries(slice: MessageSlice): ReactNode[] {
   if (opener) entries.push(opener);
   if (slice.header && turn && !running) entries.push(<WorkHeader key="header" turn={turn} />);
   for (const step of steps) entries.push(...stepEntries(slice, step, open, ended, running, retained));
-  if (slice.footer && !running) entries.push(<MentionedFiles key="files" units={slice.answer} />);
+  if (slice.footer && !running)
+    entries.push(
+      <MentionedFiles key="files" units={slice.answer} />,
+      <SavedDrafts key="drafts" turnKey={slice.turnKey} />,
+    );
   return entries;
 }
 
 function SliceBody({ slice }: { slice: MessageSlice }) {
   const entries = useEntries(slice);
+  const name = useContext(BotThreadName);
   const running = useTurnSelector(({ model }) => model.runningKey === slice.turnKey, false);
   const final = useThreadMessagesSelector((messages) => messages[messages.length - 1]?.id === slice.messageId);
   const empty = entries.length === 0 && !slice.footer;
@@ -158,8 +167,15 @@ function SliceBody({ slice }: { slice: MessageSlice }) {
         final && slice.header && !running && 'pt-3',
       )}
     >
+      {name && slice.startsAnswer && <span className="mb-1 text-body font-medium">{name}</span>}
       <MessagePathContextMenu>{entries}</MessagePathContextMenu>
-      {slice.footer && <MessageFooter hideTime={running} />}
+      {slice.footer && (
+        <>
+          <MessageFooter hideTime={running} />
+          <CoordinatorForkMarkers />
+          <BotExchangesAfter />
+        </>
+      )}
     </MessagePrimitive.Root>
   );
 }

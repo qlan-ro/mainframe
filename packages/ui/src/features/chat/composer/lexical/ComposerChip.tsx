@@ -14,7 +14,8 @@
  * A long path truncates; its full text is the chip's title and accessible name.
  */
 import type { DirectiveChipProps } from '@assistant-ui/react-lexical';
-import { AtSignIcon, FileIcon, FolderIcon, MessageSquare, Wrench } from 'lucide-react';
+import { Bot, Users, AtSignIcon, FileIcon, FolderIcon, MessageSquare, Wrench } from 'lucide-react';
+import { PRIVATE_BOT, SHARED_BOT } from '../bot-mention-items';
 import { cn } from '@/lib/utils';
 
 const ICONS: Record<string, typeof FileIcon> = {
@@ -24,6 +25,8 @@ const ICONS: Record<string, typeof FileIcon> = {
   mention: FileIcon,
   directory: FolderIcon,
   session: MessageSquare,
+  [PRIVATE_BOT]: Bot,
+  [SHARED_BOT]: Users,
 };
 
 const TINT: Record<string, string> = {
@@ -39,12 +42,14 @@ export function ComposerChip({ directiveType, label }: DirectiveChipProps) {
       data-directive-type={directiveType}
       title={label}
       className={cn(
-        'mx-px inline-flex h-5 max-w-[230px] min-w-0 items-center gap-1 rounded-4xl border border-border bg-muted px-1.5 align-[-3px] font-mono text-xs leading-none font-normal select-none',
+        'mx-px inline-flex h-5 min-w-0 items-center gap-1 rounded-4xl border border-border bg-muted px-1.5 align-[-3px] font-mono text-xs leading-none font-normal select-none',
+        directiveType === SHARED_BOT ? 'max-w-full' : 'max-w-[230px]',
         TINT[directiveType] ?? 'text-accent-ink',
       )}
     >
       <Icon size={12} className="shrink-0" aria-hidden />
       <span className="truncate">{label}</span>
+      {directiveType === SHARED_BOT && <span className="shrink-0 text-muted-foreground">Shared</span>}
     </span>
   );
 }

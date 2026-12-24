@@ -13,13 +13,22 @@ use crate::credentials::CredentialRegistry;
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::outbox::Outbox;
 use crate::policy::{CreationLimiter, MAX_DEPTH, SystemClock};
-use crate::ports::{ChatView, OrchestrationPort, PreviewStore, TaskStore};
+use crate::ports::{
+    ChatView, CredentialUse, DraftCapture, HandoffProposals, MoveRequests, NoCredentials,
+    NoHandoffs, NoMoveRequests, OrchestrationPort, PreviewStore, TaskStore,
+};
 use crate::state::{ChatState, derive_state};
+
+mod attach;
 
 pub struct OrchestrationService {
     pub(crate) port: Arc<dyn OrchestrationPort>,
     pub(crate) tasks: Arc<dyn TaskStore>,
     pub(crate) previews: Arc<dyn PreviewStore>,
+    pub(crate) drafts: Arc<dyn DraftCapture>,
+    pub(crate) handoffs: Arc<dyn HandoffProposals>,
+    pub(crate) move_requests: Arc<dyn MoveRequests>,
+    pub(crate) stored_credentials: Arc<dyn CredentialUse>,
     credentials: CredentialRegistry,
     pub(crate) limiter: CreationLimiter,
     pub(crate) outbox: Outbox,
@@ -56,6 +65,7 @@ impl OrchestrationService {
         port: Arc<dyn OrchestrationPort>,
         tasks: Arc<dyn TaskStore>,
         previews: Arc<dyn PreviewStore>,
+        drafts: Arc<dyn DraftCapture>,
         version: &str,
         daemon_port: u16,
     ) -> Self {
@@ -67,6 +77,10 @@ impl OrchestrationService {
             port,
             tasks,
             previews,
+            drafts,
+            handoffs: Arc::new(NoHandoffs),
+            move_requests: Arc::new(NoMoveRequests),
+            stored_credentials: Arc::new(NoCredentials),
             credentials: CredentialRegistry::default(),
             limiter: CreationLimiter::new(Box::new(SystemClock)),
             outbox,
@@ -95,12 +109,13 @@ impl OrchestrationService {
     }
 
     /// The credential for one spawn of `chat_id` (revoking any earlier one).
-    #[must_use]
-    pub fn issue_launch(&self, chat_id: &str, session_id: &str) -> OrchestrationMcpLaunch {
+    pub async fn issue_launch(&self, chat_id: &str, session_id: &str) -> OrchestrationMcpLaunch {
+        let system_prompt = crate::system_prompt(self.catalogue_bot(chat_id).await);
         self.release(chat_id);
         OrchestrationMcpLaunch {
             url: self.endpoint_url.clone(),
             token: self.credentials.issue(chat_id, session_id),
+            system_prompt,
         }
     }
 

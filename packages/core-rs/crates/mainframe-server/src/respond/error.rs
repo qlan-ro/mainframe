@@ -16,6 +16,9 @@ pub enum ApiError {
     Unavailable(String),
     #[error("{0}")]
     Unprocessable(String),
+    /// A conflict clients recognise by `code`, to explain it in their own words.
+    #[error("{message}")]
+    Refused { code: &'static str, message: String },
     #[error("{message}")]
     Http { status: StatusCode, message: String },
     #[error("{context}: {source}")]
@@ -69,7 +72,7 @@ impl ApiError {
         match self {
             Self::NotFound(_) => StatusCode::NOT_FOUND,
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
-            Self::Conflict(_) => StatusCode::CONFLICT,
+            Self::Conflict(_) | Self::Refused { .. } => StatusCode::CONFLICT,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Unprocessable(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
@@ -84,17 +87,21 @@ impl IntoResponse for ApiError {
         if status.is_server_error() {
             tracing::error!(error = %self, "request failed");
         }
+        let code = match &self {
+            Self::Refused { code, .. } => Some(*code),
+            _ => None,
+        };
         let message = match self {
             Self::Internal { public_message, .. } => {
                 public_message.unwrap_or_else(|| "Internal server error".into())
             }
             other => other.to_string(),
         };
-        (
-            status,
-            Json(serde_json::json!({"success": false, "error": message})),
-        )
-            .into_response()
+        let mut body = serde_json::json!({"success": false, "error": message});
+        if let Some(code) = code {
+            body["code"] = code.into();
+        }
+        (status, Json(body)).into_response()
     }
 }
 
@@ -153,6 +160,7 @@ impl From<mainframe_services::workspace::ScopeError> for ApiError {
         match error {
             ScopeError::Database(error) => error.into(),
             ScopeError::ChatNotFound => Self::chat_not_found(),
+            ScopeError::FolderMissing(_) => Self::NotFound(error.to_string()),
             ScopeError::WorktreeMissing(_) => Self::NotFound("Worktree missing".into()),
             ScopeError::ProjectNotFound | ScopeError::CrossProject => Self::project_not_found(),
         }

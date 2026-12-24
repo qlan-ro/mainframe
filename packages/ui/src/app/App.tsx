@@ -17,6 +17,7 @@ import { seedAdaptersFor } from '@/store/adapters-seed';
 import { installProviderQuotaSubscriber } from '@/store/quota';
 import { installArtifactPublishSubscriber } from '@/features/artifacts/artifact-publish-subscriber';
 import { seedQuota } from '@/store/quota-seed';
+import { installAppUpdateSubscriber } from '@/store/app-update';
 import { installProviderCliStatusSubscriber } from '@/store/cli-update';
 import { seedProviderCliStatusesFor } from '@/store/cli-update-seed';
 import { installPortTunnelSubscriber } from '@/store/port-tunnels';
@@ -50,7 +51,7 @@ const ToastDetailsHost = lazy(() =>
  *
  * Post-boot disconnect overlay lives here (not in App) so useActiveDaemon() is
  * in scope. It is suppressed when the active daemon is REMOTE — the remote case
- * is owned by the v2 DaemonSwitcher's DaemonUnreachableBody overlay.
+ * is shown by OfflineWorker, over the open session alone.
  */
 function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   const { target } = useActiveDaemon();
@@ -62,7 +63,7 @@ function DaemonGatedShell({ fallbackPort }: { fallbackPort: number }) {
   const activePort = urlPort > 0 ? urlPort : fallbackPort;
 
   // Only show the generic reconnect overlay for LOCAL daemon disconnects.
-  // REMOTE disconnects are handled by DaemonSwitcher → DaemonUnreachableBody.
+  // REMOTE disconnects are handled by OfflineWorker.
   const showReconnectOverlay = target.kind === 'local' && state !== 'connected';
 
   // Daemon switch / first port: reset baseline + reseed.
@@ -137,6 +138,8 @@ export function App() {
   // Always-on provider-CLI-update subscriber (provider.cli.updated). Mounted once so an
   // update's progress lines are never missed by a late-mounting Settings pane.
   useEffect(() => installProviderCliStatusSubscriber(), []);
+
+  useEffect(() => installAppUpdateSubscriber(), []);
 
   // Always-on port-tunnel subscriber (tunnel:status, `port:*` labels). Chips
   // mount and unmount with the messages that hold them, so the store — not a

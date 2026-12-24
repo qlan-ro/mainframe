@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { WORK_DIR } from '../../isolation.mts';
-import { openTab, openWorkspaceFiles, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
+import { openSession, openWorkspaceFiles, parkPointer, seedWorkbench, stub, stubUsage } from '../../seed.mts';
 import type { CaptureArea, CaptureContext, CaptureState } from '../../types.mts';
 import { addFlow } from './navigation.mts';
 import { VIEWER_FILES } from './workspace-seed.mts';
@@ -31,7 +31,7 @@ async function seed({ page }: CaptureContext) {
     }),
   });
   writeFileSync(join(root, 'index.ts'), 'export const greeting = "hello";\nexport const farewell = "bye";\n');
-  await openTab(page, chats.at(-1)!);
+  await openSession(page, chats.at(-1)!);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await page.getByTestId('composer-changes').waitFor();
   await page.getByTestId('surface-rail-workspace').click();
@@ -112,7 +112,7 @@ async function changes({ page }: CaptureContext, branch = false) {
   await stub(page, /\/git\/diff\?file=quota\.rs&/, { original: VIEWER_FILES['quota.rs'], modified: '' });
   writeFileSync(join(root, 'notes.md'), '# Notes\n\nCheck the weekly reset.\n');
   writeFileSync(join(root, 'index.ts'), 'export const greeting = "hello";\nexport const farewell = "bye";\n');
-  await openTab(page, chats.at(-1)!);
+  await openSession(page, chats.at(-1)!);
   await review(page);
 }
 const reviews = [
@@ -123,9 +123,8 @@ const reviews = [
     'comment',
     async (p) => {
       await p.getByTestId('review-file-row-index.ts').click();
-      await p.locator(commentLine).click();
-      await p.getByTestId('review-comment-selected-line').getByText('Line 2', { exact: true }).waitFor();
-      await p.getByTestId('review-comment-input').fill('Should we use a template literal here?');
+      await p.getByTestId('review-modal').locator('.cm-comment-gutter-add').nth(1).click();
+      await p.getByTestId('editor-comment-widget-input').fill('Should we use a template literal here?');
     },
     files,
   ),

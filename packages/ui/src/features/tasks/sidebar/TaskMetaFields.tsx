@@ -2,6 +2,7 @@
  * Labels, assignees, milestone and dependencies — the block below the fold of
  * the edit modal. Split out to keep that file inside the size limit.
  */
+import type { RefObject } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { Todo } from '@/lib/api/todos';
@@ -11,6 +12,11 @@ import { LabelAutocomplete } from './LabelAutocomplete';
 interface TaskMetaFieldsProps {
   labelList: string[];
   onLabelChange: (value: string[]) => void;
+  labelDraft: string;
+  onLabelDraftChange: (value: string) => void;
+  /** A save waits for the typed text to become a label or go. */
+  askLabel: boolean;
+  labelInput: RefObject<HTMLInputElement | null>;
   allLabels: string[];
   assignees: string;
   onAssigneesChange: (value: string) => void;
@@ -25,6 +31,10 @@ interface TaskMetaFieldsProps {
 export function TaskMetaFields({
   labelList,
   onLabelChange,
+  labelDraft,
+  onLabelDraftChange,
+  askLabel,
+  labelInput,
   allLabels,
   assignees,
   onAssigneesChange,
@@ -38,8 +48,16 @@ export function TaskMetaFields({
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="tasks-edit-labels">Labels</Label>
-        <LabelAutocomplete value={labelList} onChange={onLabelChange} allLabels={allLabels} />
+        <Label>Labels</Label>
+        <LabelAutocomplete
+          value={labelList}
+          onChange={onLabelChange}
+          draft={labelDraft}
+          onDraftChange={onLabelDraftChange}
+          ask={askLabel}
+          inputRef={labelInput}
+          allLabels={allLabels}
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">

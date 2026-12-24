@@ -104,6 +104,7 @@ fn launch() -> OrchestrationMcpLaunch {
     OrchestrationMcpLaunch {
         url: "http://127.0.0.1:31415/mcp".into(),
         token: SecretToken::new("tok".into()),
+        system_prompt: "How to delegate.".into(),
     }
 }
 
@@ -120,8 +121,5 @@ async fn carries_the_orchestration_prompt_in_additional_context_when_launched() 
     let params = send_and_capture(&dir, Some(launch())).await;
     let entry = &params["additionalContext"]["mainframe_orchestration"];
     assert_eq!(entry["kind"], "application");
-    assert_eq!(
-        entry["value"].as_str().unwrap(),
-        mainframe_orchestration::ORCHESTRATION_SYSTEM_PROMPT
-    );
+    assert_eq!(entry["value"], "How to delegate.");
 }

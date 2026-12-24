@@ -24,7 +24,7 @@ export interface Step0BodyProps {
 
 export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0BodyProps) {
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="daemon-add-url">Server URL</Label>
         <div className="relative flex items-center">
@@ -33,7 +33,7 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
             data-testid="daemon-add-url"
             type="url"
             value={url}
-            placeholder="https://your-tunnel.trycloudflare.com"
+            placeholder="https://worker.example.com"
             onChange={(e) => onUrlChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && url.trim()) onVerify();
@@ -46,14 +46,13 @@ export function Step0Body({ url, phase, version, onUrlChange, onVerify }: Step0B
           </div>
         </div>
         <p className="text-xs text-muted-foreground">
-          Use the <strong className="font-semibold text-foreground">named tunnel</strong> URL from the server's Remote
-          Access settings. Quick tunnels rotate their URL on restart.
+          Enter the worker’s HTTPS address. If you use a tunnel, choose its permanent URL in Remote access.
         </p>
       </div>
 
       {phase === 'reachable' && (
         <NoticeCard kind="success" testId="daemon-add-reachable">
-          Daemon reachable{version != null && ` — v${version}`}
+          The server answered{version != null && `. It runs Mainframe ${version}`}.
         </NoticeCard>
       )}
       {phase === 'unreachable' && (
@@ -89,10 +88,13 @@ export type Step1Phase = 'idle' | 'confirming' | 'invalid' | 'done' | 'unreachab
 export interface Step1BodyProps {
   lockedUrl: string;
   code: string;
+  /** Absent for a worker that has a name already. */
+  name?: string;
   device: string;
   phase: Step1Phase;
   pairedLabel?: string;
   onCodeChange: (v: string) => void;
+  onNameChange: (v: string) => void;
   onDeviceChange: (v: string) => void;
 }
 
@@ -101,10 +103,12 @@ const OTP_SLOT = 'h-11 w-9 font-mono text-lg font-bold';
 export function Step1Body({
   lockedUrl,
   code,
+  name,
   device,
   phase,
   pairedLabel,
   onCodeChange,
+  onNameChange,
   onDeviceChange,
 }: Step1BodyProps) {
   const isInvalid = phase === 'invalid';
@@ -112,7 +116,7 @@ export function Step1Body({
   const disabled = phase === 'confirming' || isDone;
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4">
       <UrlChip url={lockedUrl} />
 
       <div className="flex flex-col gap-1.5">
@@ -140,7 +144,7 @@ export function Step1Body({
         </InputOTP>
         <p className="text-xs text-muted-foreground">
           On the server, open{' '}
-          <strong className="font-semibold text-foreground">Remote Access → Generate pairing code</strong> (or{' '}
+          <strong className="font-semibold text-foreground">Remote access → Generate pairing code</strong> (or{' '}
           <code className="font-mono">mainframe-daemon pair</code>). It&apos;s valid for 5 minutes.
         </p>
       </div>
@@ -166,8 +170,23 @@ export function Step1Body({
 
       {isDone && pairedLabel != null && <NoticeCard kind="success">Paired with {pairedLabel}</NoticeCard>}
 
+      {name !== undefined && (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="daemon-add-name">Worker name (optional)</Label>
+          <Input
+            id="daemon-add-name"
+            data-testid="daemon-add-name"
+            value={name}
+            maxLength={64}
+            placeholder="Studio"
+            onChange={(e) => onNameChange(e.target.value)}
+            disabled={disabled}
+          />
+        </div>
+      )}
+
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="daemon-add-device">Device name</Label>
+        <Label htmlFor="daemon-add-device">This Mac’s name on the server</Label>
         <Input
           id="daemon-add-device"
           data-testid="daemon-add-device"
@@ -182,11 +201,11 @@ export function Step1Body({
   );
 }
 
-function TunnelNote() {
+function PairingNote() {
   return (
     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
       <ShieldIcon className="size-3 shrink-0" />
-      <span>Encrypted over your Cloudflare tunnel</span>
+      <span>Only pair with a server you trust.</span>
     </div>
   );
 }
@@ -204,9 +223,9 @@ export function FooterStep0({ phase, url, onCancel, onVerify, onContinue }: Foot
 
   return (
     <div className="flex w-full items-center justify-between">
-      <TunnelNote />
+      <PairingNote />
       <div className="flex items-center gap-1.5">
-        <Button variant="ghost" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
+        <Button variant="outline" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
           Cancel
         </Button>
         {phase === 'reachable' ? (
@@ -235,19 +254,19 @@ export interface FooterStep1Props {
 export function FooterStep1({ mode, phase, codeReady, onBack, onCancel, onConfirm }: FooterStep1Props) {
   const isConfirming = phase === 'confirming';
   const isDone = phase === 'done';
-  const label = mode === 'repair' ? 'Re-pair' : 'Pair daemon';
+  const label = mode === 'repair' ? 'Re-pair' : 'Pair worker';
   const loadingLabel = mode === 'repair' ? 'Re-pairing…' : 'Pairing…';
 
   return (
     <div className="flex w-full items-center justify-between">
-      <TunnelNote />
+      <PairingNote />
       <div className="flex items-center gap-1.5">
         {mode === 'add' ? (
-          <Button variant="ghost" size="sm" data-testid="daemon-add-back" onClick={onBack}>
+          <Button variant="outline" size="sm" data-testid="daemon-add-back" onClick={onBack}>
             Back
           </Button>
         ) : (
-          <Button variant="ghost" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
+          <Button variant="outline" size="sm" data-testid="daemon-add-cancel" onClick={onCancel}>
             Cancel
           </Button>
         )}

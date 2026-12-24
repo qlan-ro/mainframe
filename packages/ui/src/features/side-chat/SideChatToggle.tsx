@@ -13,7 +13,6 @@ import { ChatsIcon } from '@/components/ui/glyphs';
 import { useAuiState } from '@assistant-ui/react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { cn } from '@/lib/utils';
 import { activeSessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { closeChatTab, useChatTabInFront } from '@/features/workspace-chat/conversation-tabs';
 import { useOpenSideChat } from './use-open-side-chat';
@@ -25,8 +24,18 @@ import {
   useSideChatController,
 } from './use-side-chat-controller';
 
+type Status = 'none' | 'idle' | 'running' | 'waiting';
+
+const STATUS_TONE: Record<Status, string> = {
+  none: 'text-muted-foreground group-hover/button:text-foreground',
+  idle: 'text-accent-ink',
+  running: 'animate-pulse text-accent-ink motion-reduce:animate-none',
+  waiting: 'text-warning',
+};
+
 export function SideChatToggle() {
-  const parentChatId = useAuiState((s) => s.threadListItem?.id ?? null);
+  // A session started in this run keeps its local id as the item's id; the daemon knows it by `remoteId`.
+  const parentChatId = useAuiState((s) => s.threadListItem?.remoteId ?? s.threadListItem?.id ?? null);
   const itemStatus = useAuiState((s) => s.threadListItem?.status);
   const sideChatId = useAuiState(
     (s) => activeSessionCustom(s.threadListItem, s.threads.threadItems)?.sideChatId ?? null,
@@ -40,9 +49,9 @@ export function SideChatToggle() {
 
   if (parentChatId == null || itemStatus !== 'regular') return null;
 
-  const status: 'none' | 'idle' | 'running' | 'waiting' =
-    sideChatId == null ? 'none' : isWaiting ? 'waiting' : isRunning ? 'running' : 'idle';
-  const label = sideChatId == null ? 'Open side chat' : inFront ? 'Hide side chat' : 'Show side chat';
+  const status: Status = sideChatId == null ? 'none' : isWaiting ? 'waiting' : isRunning ? 'running' : 'idle';
+  const action = sideChatId == null ? 'Open side chat' : inFront ? 'Hide side chat' : 'Show side chat';
+  const label = status === 'waiting' ? 'Side chat needs you' : action;
 
   return (
     <Hint label={label}>
@@ -60,12 +69,7 @@ export function SideChatToggle() {
           else openSideChatTab(sideChatId);
         }}
       >
-        <ChatsIcon
-          className={cn(
-            status === 'none' ? 'text-muted-foreground group-hover/button:text-foreground' : 'text-accent-ink',
-            status !== 'idle' && status !== 'none' && 'animate-pulse motion-reduce:animate-none',
-          )}
-        />
+        <ChatsIcon className={STATUS_TONE[status]} />
       </Button>
     </Hint>
   );

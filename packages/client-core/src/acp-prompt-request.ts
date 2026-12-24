@@ -1,4 +1,11 @@
-import { MAINFRAME_META_NAMESPACE, type PromptDelivery, type PromptSendMeta } from '@qlan-ro/mainframe-types';
+import {
+  MAINFRAME_META_NAMESPACE,
+  TURN_CONTEXT_MAX_BYTES,
+  type PromptDelivery,
+  type PromptSendMeta,
+  type TurnContext,
+} from '@qlan-ro/mainframe-types';
+import { turnContextBytes } from './turn-context-budget';
 import { NotSentError } from './not-sent-error';
 import type { PromptExtensions } from './acp-prompt-client';
 import type { KeyedPromptRequest } from './controller/acp-prompt-submissions';
@@ -9,6 +16,34 @@ export class AttachmentsNotHonored extends NotSentError {
     super('This daemon can’t take attachments with a message.');
     this.name = 'AttachmentsNotHonored';
   }
+}
+
+/** The private context is over the daemon's limit, so nothing was sent. */
+export class TurnContextTooLarge extends NotSentError {
+  constructor() {
+    super('Private context is over the daemon limit.');
+    this.name = 'TurnContextTooLarge';
+  }
+}
+
+/** The worker cannot take a referenced file, so nothing was sent. */
+export class FileReferenceNotHonored extends NotSentError {
+  constructor() {
+    super('This worker can’t take a file reference. Update Mainframe on it, then try again.');
+    this.name = 'FileReferenceNotHonored';
+  }
+}
+
+/**
+ * Only a daemon that advertised it gets the private context; an older one sends the turn without it.
+ * A referenced file is never dropped that way: without support the turn is not sent.
+ */
+function wireTurnContext(context: TurnContext | undefined, extensions: PromptExtensions): TurnContext | undefined {
+  if (context?.fileReference && !(extensions.turnContext && extensions.fileReference))
+    throw new FileReferenceNotHonored();
+  if (!context || !extensions.turnContext) return undefined;
+  if (turnContextBytes(context) > TURN_CONTEXT_MAX_BYTES) throw new TurnContextTooLarge();
+  return context;
 }
 
 /**
@@ -32,10 +67,13 @@ export function promptRequest(
   idempotencyKey: string,
 ): KeyedPromptRequest {
   if (meta.attachmentIds?.length && !extensions.attachmentIds) throw new AttachmentsNotHonored();
-  const delivery = wireDelivery(meta.delivery, extensions.delivery);
+  const turnContext = wireTurnContext(meta.turnContext, extensions);
+  // A steer can be held by the daemon, and a referenced file must reach the turn it was chosen for.
+  const delivery = turnContext?.fileReference ? undefined : wireDelivery(meta.delivery, extensions.delivery);
   const send: PromptSendMeta = {
     ...(meta.attachmentIds?.length && { attachmentIds: meta.attachmentIds }),
     ...(delivery && { delivery }),
+    ...(turnContext && { turnContext }),
   };
   return {
     sessionId,

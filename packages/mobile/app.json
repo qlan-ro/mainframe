@@ -25,6 +25,7 @@
     },
     "android": {
       "package": "ro.qlan.mainframe.app",
+      "permissions": ["ACCESS_NETWORK_STATE", "MODIFY_AUDIO_SETTINGS"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
@@ -40,7 +41,15 @@
         {
           "photosPermission": "Mainframe attaches photos from your library to agent chats.",
           "cameraPermission": "Mainframe attaches photos you take to agent chats.",
-          "microphonePermission": false
+          "microphonePermission": "Mainframe uses the microphone when you start voice."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Mainframe uses the microphone when you start voice.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
         }
       ],
       [

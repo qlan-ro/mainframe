@@ -7,6 +7,8 @@
  */
 import type { DirectiveFormatter, TriggerItem } from '@/components/trigger-engine/types';
 
+import { isBotMentionType } from '../bot-mention-items';
+
 export function literalDirectiveFormatter(prefix: string): DirectiveFormatter {
   return { serialize: (item) => `${prefix}${item.id}` };
 }
@@ -31,6 +33,7 @@ export function literalDirectiveFormatter(prefix: string): DirectiveFormatter {
 export function mentionDirectiveFormatter(resolveSessionLabel?: (item: TriggerItem) => string): DirectiveFormatter {
   return {
     serialize: (item) => {
+      if (isBotMentionType(item.type)) return `@${item.label}`;
       if (item.type === 'session') return `@${resolveSessionLabel?.(item) ?? item.label}`;
       const isDir = item.type === 'directory';
       if (!/\s/u.test(item.id)) return isDir ? `@${item.id}/` : `@${item.id}`;

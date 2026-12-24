@@ -36,6 +36,14 @@ describe('RenameSessionSheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps what was typed when the session changes meanwhile', () => {
+    const { getByTestId, rerender } = render(<RenameSessionSheet visible chat={CHAT} onClose={vi.fn()} />);
+    const input = getByTestId('rename-session-sheet-input') as unknown as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'New ti' } });
+    rerender(<RenameSessionSheet visible chat={{ ...CHAT, displayStatus: 'working' } as Chat} onClose={vi.fn()} />);
+    expect(input.value).toBe('New ti');
+  });
+
   it('renders nothing when there is no target chat', () => {
     const { queryByTestId } = render(<RenameSessionSheet visible chat={null} onClose={vi.fn()} />);
     expect(queryByTestId('rename-session-sheet-input')).toBeNull();

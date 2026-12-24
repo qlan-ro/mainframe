@@ -1,9 +1,6 @@
 /**
  * useAutomationsLibrary — subscribe one surface to one scope's library entry,
- * loading it on mount and whenever the scope changes. The modal calls it with
- * its own project (gated on `open`) and the sidebar list with
- * `soleProjectId ?? 'all'`; the store keeps both entries, so neither evicts
- * the other.
+ * loading it on mount and whenever the scope changes. Null is every project.
  */
 import { useEffect } from 'react';
 import { scopeKeyOf, type LibraryEntry } from './library-cache';
@@ -15,4 +12,11 @@ export function useAutomationsLibrary(projectId: string | null, enabled = true):
     if (enabled) void loadLibrary(projectId);
   }, [enabled, projectId, loadLibrary]);
   return useAutomationsStore(selectLibrary(scopeKeyOf(projectId)));
+}
+
+/** Loads the open view's entry again, for a Retry. */
+export function useReloadLibrary(): () => void {
+  const loadLibrary = useAutomationsStore((s) => s.loadLibrary);
+  const scopeProjectId = useAutomationsStore((s) => s.scopeProjectId);
+  return () => void loadLibrary(scopeProjectId);
 }

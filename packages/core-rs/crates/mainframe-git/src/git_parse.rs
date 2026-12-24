@@ -13,7 +13,9 @@ mod summary;
 mod worktree;
 
 pub use branch::{BranchList, parse_branch_list};
-pub(crate) use branch::{BranchTracking, TRACKING_FORMAT, parse_branch_tracking};
+pub(crate) use branch::{
+    BranchTracking, COMMIT_TIME_FORMAT, TRACKING_FORMAT, parse_branch_tracking, parse_commit_times,
+};
 pub(crate) use push_config::PushConfig;
 pub(crate) use remote::without_url_credentials;
 pub use remote::{
@@ -38,7 +40,9 @@ pub struct DiffEntry {
 /// Whether git failed because `cwd` is not inside a repository. Callers use it
 /// to skip warnings for that expected case.
 pub fn is_not_git_repo(err: &GitExecError) -> bool {
-    err.stderr().contains("not a git repository")
+    err.stderr()
+        .to_ascii_lowercase()
+        .contains("not a git repository")
 }
 
 /// Parses `git diff --name-status -z` output: `status\0path\0` per entry, or

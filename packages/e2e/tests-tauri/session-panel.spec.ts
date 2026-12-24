@@ -83,10 +83,11 @@
  *                                    command's output, from its row menu
  *   session-panel-workflow-phase-<index> / -agent-<id> / -stop — an unfolded workflow
  *   session-panel-card-launch     — Launch section; ALWAYS rendered once the panel is open
- *   session-panel-launch-row-<name>   — a launch config row (whole row acts)
- *   session-panel-launch-start-<name> / -stop-<name> — the row's action glyph (a span
- *                                    INSIDE the row button; both are clickable)
- *   session-panel-launch-empty    — "No Launch Configurations"
+ *   session-panel-launch-row-<name>   — a launch config row: starts it, or opens a live one's console
+ *   session-panel-launch-start-<name> — a stopped row's glyph, inside the row button
+ *   session-panel-launch-stop-<name>  — a live row's own Stop button, shown on hover and focus
+ *   session-panel-launch-set-up   — "Set up launch configurations", when the project has none
+ *   session-panel-launch-empty    — why launch is off for a chat with no project
  *   session-panel-card-tasks      — Tasks section; ALWAYS rendered once the panel is open
  *   session-panel-tasks-new / -tasks-empty / -tasks-no-project / -task-row-<number>
  *                                  — the Tasks section (its content is tasks.spec.ts's)
@@ -108,6 +109,7 @@ import { appendFileSync, mkdirSync, writeFileSync } from 'fs';
 import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
 import { delegatedStatuses } from '../helpers/tauri/chats.js';
 import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
@@ -197,7 +199,7 @@ async function addAttachments(chatId: string, attachments: SeedAttachment[]): Pr
 
 /** Re-select a chat row after a reload, which does not preserve the active thread. */
 async function selectChat(page: Page, chatId: string): Promise<void> {
-  await sessionsSidebar(page).row(chatId).click();
+  await sessionsSidebar(page).open(chatId);
   await composer(page).input().waitFor({ timeout: 12_000 });
 }
 
@@ -363,8 +365,6 @@ test.describe('§session-panel — docking modes', () => {
   });
 
   test('OVERLAY: closing it gives the focus back to its toggle', async () => {
-    // TODO(bug): the toggle is looked for in the measured row, and the header it is in stands outside (use-session-panel-state.ts).
-    test.fail();
     const { page } = app;
     await page.setViewportSize(OVERLAY);
     const toggle = page.getByTestId('session-panel-toggle');
@@ -376,8 +376,6 @@ test.describe('§session-panel — docking modes', () => {
   });
 
   test('OVERLAY: the toggle that opened it closes it', async () => {
-    // TODO(bug): a press on the toggle counts as outside and closes the panel, and its click opens it again (use-session-panel-state.ts).
-    test.fail();
     const { page } = app;
     await page.setViewportSize(OVERLAY);
     const overlay = page.getByTestId('session-panel-overlay');
@@ -471,7 +469,7 @@ test.describe('§session-panel — sections', () => {
     await expect(page.getByTestId('session-panel-launch-stop-sleep-long')).toHaveCount(0);
     await expect(page.getByTestId('session-panel-launch-row-echo-once')).toBeVisible();
     await expect(page.getByTestId('session-panel-launch-start-echo-once')).toBeVisible();
-    await expect(page.getByTestId('session-panel-launch-empty')).toHaveCount(0);
+    await expect(page.getByTestId('session-panel-launch-set-up')).toHaveCount(0);
     // Launch lifecycle (start/stop, status, console) belongs to workspace-surface.spec.ts.
   });
 });
@@ -672,7 +670,6 @@ test.describe('§session-panel — Context section', () => {
     await expect(page.getByTestId('session-panel-section-mentions')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('session-panel-section-attachments')).toBeVisible();
     await expect(page.getByTestId('session-panel-section-skills')).toBeVisible();
-    await expect(page.getByTestId('session-panel-section-toggle-context')).toHaveCount(0);
     // No memory files here, so that section hides rather than showing empty.
     await expect(page.getByTestId('session-panel-section-memory')).toHaveCount(0);
   });
@@ -1077,6 +1074,7 @@ test.describe('§session-panel — Activity section (Stop)', () => {
     const { page } = app;
     await page.reload();
     await waitConnected(page);
+    await unfoldProject(page, project.projectId);
     await sessionsSidebar(page).row(chatId).click();
     await ensurePanelOpen(page);
     await expect(page.locator('[data-testid^="session-panel-activity-delegated:"]')).toBeVisible();

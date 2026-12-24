@@ -2,7 +2,42 @@ use super::*;
 use crate::config_transcripts::OwnedNativeSession;
 use mainframe_db::chats::{ResultTotals, TurnResult};
 
+/// Why a chat takes no more input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadOnly {
+    Moved,
+    /// Its final copy is on its way to another member. Ends when they have it or the offer ends.
+    HandingOver,
+    /// The removed bot's name.
+    Removed(String),
+}
+
 pub trait ChatStore: Send + Sync {
+    fn chats_create_private_fork(
+        &self,
+        _new_chat: &NewChat,
+        _fork: &mainframe_types::private_fork::NewPrivateFork,
+    ) -> Result<mainframe_types::private_fork::PrivateForkOutcome, SeamError> {
+        Err(SeamError::msg("Private forks are unavailable"))
+    }
+
+    /// A bot chat's instructions for each turn; `None` for any other chat.
+    fn turn_instructions(
+        &self,
+        _chat_id: &str,
+    ) -> Result<Option<mainframe_types::project_bots::TurnInstructions>, SeamError> {
+        Ok(None)
+    }
+
+    /// Whom on the person's other workers a coordinator in this chat can propose.
+    fn keep_remote_specialists(
+        &self,
+        _chat_id: &str,
+        _specialists: &[mainframe_types::project_bots::RemoteSpecialist],
+    ) -> Result<(), SeamError> {
+        Ok(())
+    }
+
     fn idle_markers(&self, _chat_id: &str) -> Result<Vec<ChatMessage>, SeamError> {
         Ok(Vec::new())
     }
@@ -12,6 +47,45 @@ pub trait ChatStore: Send + Sync {
         _chat_id: &str,
     ) -> Result<Vec<mainframe_types::compaction::NativeCompactionRequest>, SeamError> {
         Ok(Vec::new())
+    }
+
+    /// The destination this chat moved to; a moved chat accepts no input.
+    fn session_move(
+        &self,
+        _chat_id: &str,
+    ) -> Result<Option<mainframe_db::session_moves::SourceMove>, SeamError> {
+        Ok(None)
+    }
+
+    /// Whether the chat's final copy is on its way to another member; it accepts no input until that ends.
+    fn handing_over(&self, _chat_id: &str) -> Result<bool, SeamError> {
+        Ok(false)
+    }
+
+    /// The name of the removed bot whose chat this is; it accepts no input.
+    fn removed_bot(&self, _chat_id: &str) -> Result<Option<String>, SeamError> {
+        Ok(None)
+    }
+
+    /// Why this chat takes no more input; `None` while it does.
+    fn read_only(&self, chat_id: &str) -> Result<Option<ReadOnly>, SeamError> {
+        if self.session_move(chat_id)?.is_some() {
+            return Ok(Some(ReadOnly::Moved));
+        }
+        if self.handing_over(chat_id)? {
+            return Ok(Some(ReadOnly::HandingOver));
+        }
+        Ok(self.removed_bot(chat_id)?.map(ReadOnly::Removed))
+    }
+
+    /// Withdraws the move the chat's agent suggested, if one waits; returns whether it did.
+    fn withdraw_move_request(&self, _chat_id: &str) -> Result<bool, SeamError> {
+        Ok(false)
+    }
+
+    /// Chats where a proposal or a suggested move waits for the user.
+    fn chats_awaiting_decision(&self) -> Result<std::collections::HashSet<String>, SeamError> {
+        Ok(Default::default())
     }
 
     fn idle_queue_pause(
@@ -202,13 +276,9 @@ pub trait ChatStore: Send + Sync {
 
     fn chats_find_or_create_side_chat(&self, parent: &Chat) -> Result<(Chat, bool), SeamError>;
 
-    fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, SeamError>;
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError>;
 
-    fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, SeamError>;
+    fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, SeamError>;
 
     fn segment_store(&self) -> Option<&dyn crate::segments::SegmentStore>;
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { ParsedAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
+import { parseAgentText, type ParsedAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { AgentMessageCard } from '../AgentMessageCard';
 
@@ -20,7 +20,7 @@ const showMessage = (message: AgentMessage) => show({ type: 'agent-message', mes
 
 describe('AgentMessageCard', () => {
   it.each([
-    ['launch', 'chat_1', 'Started by chat chat_1'],
+    ['launch', 'chat_1', 'Started by another chat'],
     ['task', 'parent_1', 'From Fix the login flow'],
     ['send', 'parent_1', 'From Fix the login flow'],
   ] as const)('draws a %s from %s as an attributed user bubble', (kind, fromChatId, attribution) => {
@@ -33,6 +33,19 @@ describe('AgentMessageCard', () => {
     expect(screen.getByText('this').tagName).toBe('STRONG');
   });
 
+  it.each([
+    ['parent_1', 'From Fix the login flow'],
+    ['gone_1', 'From Say "hi" (twice)'],
+  ])('says who delegated a task once, by title, never by the id %s', (id, attribution) => {
+    const preface = `This is a task delegated by chat ${id} ("Say "hi" (twice)"). Your final reply is returned to it as the task result.`;
+    show(
+      parseAgentText(
+        `<mainframe-agent-message from="${id}" kind="task">\n${preface}\n\nReview it.\n</mainframe-agent-message>`,
+      )!,
+    );
+    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(`${attribution}Review it.`);
+  });
+
   it('clamps a long task prompt and expands it on demand', () => {
     showMessage({ kind: 'task', fromChatId: 'parent_1', body: 'Review it. '.repeat(60) });
     const toggle = screen.getByRole('button', { name: 'Read more' });
@@ -41,10 +54,15 @@ describe('AgentMessageCard', () => {
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('draws a dropped send as a notice: its chat is the one it was headed to, not a sender', () => {
-    const body = 'Your queued message to chat_2 was not delivered.';
-    showMessage({ kind: 'dropped', fromChatId: 'chat_2', body });
-    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(`Message not delivered${body}`);
+  it.each([
+    ['chat_2', 'another chat'],
+    ['c1', '“Review PR 12853”'],
+  ])('draws a send dropped on its way to %s as a notice that names the chat, never its id', (fromChatId, name) => {
+    const body = `Your queued message to ${fromChatId} was not delivered: ${fromChatId}'s permission mode changed.`;
+    showMessage({ kind: 'dropped', fromChatId, body });
+    expect(screen.getByTestId('chat-agent-message-card-m').textContent).toBe(
+      `Message not deliveredYour queued message to ${name} was not delivered: that chat's permission mode changed.`,
+    );
     expect(screen.queryByTestId('chat-agent-message-attribution')).toBeNull();
     expect(screen.queryByTestId('chat-user-bubble')).toBeNull();
   });

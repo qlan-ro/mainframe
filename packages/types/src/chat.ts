@@ -41,6 +41,14 @@ export interface ResolvedTuning {
   adaptiveThinking: boolean;
 }
 
+/** Mirrors `MovedTo` in Rust. */
+export interface MovedTo {
+  /** `worker:`, `workspace:` or `member:` and the id of the one that has it. */
+  to: string;
+  /** The chat it became on the owner's own other worker, once it is there. It stands for this one in every list. */
+  chatId?: string;
+}
+
 export interface Chat {
   id: string;
   adapterId: string;
@@ -80,6 +88,10 @@ export interface Chat {
    * names as `cwd`. A side chat shares its parent's. Absent for a project chat.
    */
   scratchPath?: string;
+  /** A named project's folder when this chat first started. An explicit worktree takes precedence. */
+  boundProjectPath?: string;
+  /** Further linked folders on this worker the session reads beside `boundProjectPath`; fixed at creation. */
+  inputFolders?: string[];
   processState?: 'working' | 'idle' | null;
   displayStatus?: 'idle' | 'working' | 'waiting';
   isRunning?: boolean;
@@ -88,11 +100,13 @@ export interface Chat {
   worktreeMissing?: boolean;
   /**
    * Derived per response over the chat's effective working directory
-   * (`worktreePath ?? project.path`); generalizes `worktreeMissing`, never persisted.
+   * (`worktreePath ?? boundProjectPath ?? project.path`); generalizes `worktreeMissing`, never persisted.
    */
   directoryMissing?: boolean;
   /** The absent directory. Set only when `directoryMissing` is true. */
   missingDirectoryPath?: string;
+  /** `inputFolders` absent on this worker, derived per response; a send is refused while any is missing. */
+  missingInputFolders?: string[];
   /** True when the CLI's transcript file for this session was deleted from disk (persisted flag). */
   transcriptMissing?: boolean;
   todos?: TodoItem[];
@@ -134,27 +148,39 @@ export interface Chat {
    */
   sideChatId?: string | null;
   /**
-   * True when this chat's side chat has a pending permission or question. Set
-   * only when `sideChatId` is present. `displayStatus`/`isRunning` stay this
+   * True when this chat's side chat has a pending permission, question or
+   * credential request. Set only when `sideChatId` is present. `displayStatus`/`isRunning` stay this
    * chat's own — this field alone carries the side chat's waiting state onto
    * the parent's badge (todo #344).
    */
   sideChatWaiting?: boolean;
+  /** Where the chat went, once this original takes no more input. Absent when it didn't move. */
+  moved?: MovedTo;
   /**
    * The chat whose agent created this one through the orchestration MCP
    * server (`chat_launch` or `delegate_task`). Stored; absent for a chat the
    * user started.
    */
   createdByChatId?: string;
+  /**
+   * Set on a chat a project bot answers a consult in: the chat that asked,
+   * while it is still there in the same project. Derived on every read.
+   */
+  askedByChatId?: string;
   /** Set on a delegated child: the task it runs. Derived on every read. */
   delegation?: ChatDelegation;
   /**
    * Set on a chat with unfinished delegated tasks: whether any of those
-   * children, or any unfinished task below them, waits on a permission or
-   * question gate. Same pattern as `sideChatWaiting` — this chat's own
+   * children, or any unfinished task below them, waits on a permission,
+   * question or credential request. Same pattern as `sideChatWaiting` — this chat's own
    * `displayStatus` is unaffected.
    */
   delegatedWaiting?: boolean;
+  /**
+   * The user has something to decide in this chat: a handoff its coordinator
+   * proposed, or a move its agent suggested. Absent when nothing waits.
+   */
+  decisionWaiting?: boolean;
   /** Messages Mainframe holds for this chat until it is idle, oldest first. Absent when none. */
   agentOutbox?: AgentOutboxEntry[];
 }
@@ -168,15 +194,23 @@ export interface ForkChatRequest {
   fromMessageId?: string | null;
 }
 
+/** `path`: one registered directory. `named`: linked folders plus a managed working directory. */
+export type ProjectKind = 'path' | 'named';
+
 export interface Project {
   id: string;
   name: string;
+  /** Where sessions run. A named project's first linked folder, else its managed directory. */
   path: string;
+  /** Always sent by the daemon. */
+  kind?: ProjectKind;
   createdAt: string;
   lastOpenedAt: string;
   parentProjectId?: string | null;
   /** Derived on read by stat-ing `path`; never persisted, absent on responses that do not derive it. */
   available?: boolean;
+  /** Whether `path` is the top level of a Git checkout. Derived like `available`. */
+  git?: boolean;
 }
 
 export interface ChatMessage {

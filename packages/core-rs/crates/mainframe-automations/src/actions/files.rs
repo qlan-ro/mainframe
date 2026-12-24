@@ -13,7 +13,7 @@ use super::manifest::{
     ActionAuth, ActionField, ActionGroup, ActionManifest, ActionMeta, ActionOutput,
     ActionOutputType, ActionParam,
 };
-use super::{Action, ActionCtx, ActionError, ActionOutputs, expand_user_path, parse_input};
+use super::{Action, ActionCtx, ActionError, ActionOutputs, file_paths, parse_input};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,11 +48,13 @@ impl Action for FilesAppendAction {
     fn execute<'a>(
         &'a self,
         params: &'a Value,
-        _ctx: &'a ActionCtx,
+        ctx: &'a ActionCtx,
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
             let input: WriteInput = parse_input("files.append", params)?;
-            let resolved = expand_user_path(&input.path);
+            let resolved = file_paths::target(&input.path, &ctx.files)
+                .await
+                .map_err(|err| io_error("files.append", &input.path, &err))?;
             ensure_parent_dir(&resolved)
                 .await
                 .map_err(|err| io_error("files.append", &input.path, &err))?;
@@ -86,11 +88,13 @@ impl Action for FilesWriteAction {
     fn execute<'a>(
         &'a self,
         params: &'a Value,
-        _ctx: &'a ActionCtx,
+        ctx: &'a ActionCtx,
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
             let input: WriteInput = parse_input("files.write", params)?;
-            let resolved = expand_user_path(&input.path);
+            let resolved = file_paths::target(&input.path, &ctx.files)
+                .await
+                .map_err(|err| io_error("files.write", &input.path, &err))?;
             ensure_parent_dir(&resolved)
                 .await
                 .map_err(|err| io_error("files.write", &input.path, &err))?;
@@ -138,11 +142,13 @@ impl Action for FilesReadAction {
     fn execute<'a>(
         &'a self,
         params: &'a Value,
-        _ctx: &'a ActionCtx,
+        ctx: &'a ActionCtx,
     ) -> BoxFuture<'a, Result<ActionOutputs, ActionError>> {
         Box::pin(async move {
             let input: ReadInput = parse_input("files.read", params)?;
-            let resolved = expand_user_path(&input.path);
+            let resolved = file_paths::target(&input.path, &ctx.files)
+                .await
+                .map_err(|err| io_error("files.read", &input.path, &err))?;
             let raw = tokio::fs::read_to_string(&resolved)
                 .await
                 .map_err(|err| io_error("files.read", &input.path, &err))?;

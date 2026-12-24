@@ -16,14 +16,14 @@ async fn commit_all_leaves_linked_worktrees_out() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     init_repo(dir).await;
-    git(dir, &["worktree", "add", "-q", "-b", "a", ".worktrees/a b"]).await;
-    git(dir, &["worktree", "add", "-q", "-b", "c", ".worktrees/c"]).await;
+    git(dir, &["worktree", "add", "-q", "-b", "a", ".trees/a b"]).await;
+    git(dir, &["worktree", "add", "-q", "-b", "c", ".trees/c"]).await;
     let svc = real_service(dir);
 
     write(dir, "new.ts", "x\n").await;
-    write(dir, ".worktrees/notes.md", "y\n").await;
+    write(dir, ".trees/notes.md", "y\n").await;
     svc.commit_all("real work").await.unwrap();
-    assert_eq!(committed_files(dir).await, ".worktrees/notes.md\nnew.ts");
+    assert_eq!(committed_files(dir).await, ".trees/notes.md\nnew.ts");
 }
 
 #[tokio::test]

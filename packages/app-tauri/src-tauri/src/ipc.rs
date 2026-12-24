@@ -1,0 +1,87 @@
+//! The commands the app's own pages may call.
+
+use crate::{
+    app_links, cloud_session, commands, credential_approval, graphite, log_sink, personal_worker,
+    presence, preview, terminal, updater,
+};
+
+pub(super) fn ipc_handler(
+) -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    let handler = app_commands();
+    move |invoke| {
+        // App commands are open to every local window, so the approval window,
+        // which needs none of them, is kept out here.
+        if invoke.message.webview_ref().window_ref().label() == credential_approval::WINDOW_LABEL {
+            invoke.resolver.reject("not available in this window");
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
+fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![
+        graphite::set_sidebar_material,
+        commands::app_info::get_app_info,
+        credential_approval::commands::credential_signer_check,
+        credential_approval::commands::credential_request_open,
+        commands::auth::get_local_voice_token,
+        commands::app_info::get_homedir,
+        commands::app_info::set_ui_zoom,
+        get_daemon_port,
+        get_daemon_status,
+        commands::fs::show_item_in_folder,
+        commands::fs::open_path,
+        commands::fs::read_file,
+        commands::fs::read_file_base64,
+        commands::fs::get_platform,
+        terminal::terminal_create,
+        terminal::terminal_write,
+        terminal::terminal_resize,
+        terminal::terminal_kill,
+        log_sink::host_log,
+        presence::report_activity,
+        preview::preview_create,
+        preview::preview_navigate,
+        preview::preview_set_bounds,
+        preview::preview_set_visible,
+        preview::preview_capture,
+        preview::preview_destroy,
+        preview::preview_eval,
+        updater::updater_check,
+        updater::updater_download,
+        updater::updater_install,
+        commands::daemons::daemons_list,
+        commands::daemons::daemons_upsert,
+        commands::daemons::daemons_remove,
+        commands::daemons::daemon_token_get,
+        commands::daemons::daemon_token_set,
+        cloud_session::cloud_session_get,
+        cloud_session::cloud_session_set,
+        cloud_session::cloud_session_delete,
+        cloud_session::cloud_session_lock,
+        cloud_session::cloud_session_unlock,
+        app_links::take_opened_link,
+        personal_worker::commands::personal_worker_check_server,
+        personal_worker::commands::personal_worker_install,
+        personal_worker::commands::personal_worker_start,
+        personal_worker::commands::personal_worker_start_workspace,
+        personal_worker::commands::personal_worker_reconnect,
+        personal_worker::commands::personal_worker_disconnect,
+        personal_worker::commands::personal_worker_stop,
+        personal_worker::commands::personal_worker_list,
+        personal_worker::commands::personal_worker_providers,
+        personal_worker::commands::personal_worker_install_provider,
+        personal_worker::commands::personal_worker_sign_in,
+    ]
+}
+
+#[tauri::command]
+fn get_daemon_port() -> u16 {
+    crate::daemon_port()
+}
+
+#[tauri::command]
+fn get_daemon_status() -> String {
+    crate::DAEMON.status()
+}

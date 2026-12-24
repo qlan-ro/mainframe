@@ -27,6 +27,7 @@ import { editQueued, removeQueuedMessage, resumeQueue, sendQueueNow } from './re
 import { ChatConfigReconciler, ChatPlaneLoader } from './chat-plane-loader';
 import { ChatActivation } from './chat-activation';
 import { ChatStop } from './chat-stop';
+import { sendKeyed } from './keyed-send';
 import { ChatLiveSubscription } from './chat-live-subscription';
 import { resolveChatCwd } from '../../../lib/daemon/acp-sessions';
 
@@ -59,6 +60,7 @@ export class AcpChatController {
     this.threadId = chatId;
     this.state = createChatThreadState(chatId);
     this.plane = new AcpSessionPlane({
+      getChat: () => this.state.chatConfig,
       getChatId: () => this.daemonId,
       resolveSessionCwd: () => this.resolveCwd(this.port, this.state.chatConfig),
       dispatch: (event) => this.dispatch(event),
@@ -214,15 +216,14 @@ export class AcpChatController {
   public load(force = false): Promise<void> {
     return this.loader.load(force);
   }
-  public refresh(): Promise<void> {
-    return this.load(true);
-  }
+  refresh = (): Promise<void> => this.load(true);
   public retrySegmentHistory(segmentId: string): Promise<void> {
     return this.plane.reattach(segmentId).catch((error: unknown) => this.dispatch({ type: 'history.failed', error }));
   }
   public sendMessage(message: AppendMessage, retainAttachmentsForRetry?: boolean): Promise<void> {
     return sendChatMessage(this.actionHost, message, retainAttachmentsForRetry);
   }
+  sendKeyed = (text: string, key: string) => sendKeyed(this.actionHost, text, key);
   private announceUserSend(): void {
     this.plane.history.returnToTail();
     emitUserSent([this.threadId, this.daemonId]);

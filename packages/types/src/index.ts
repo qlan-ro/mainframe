@@ -1,12 +1,19 @@
 export * from './acp/index.js';
 export * from './adapter.js';
 export * from './artifact.js';
+export * from './artifact-draft-tool.js';
+export * from './artifact-preview.js';
 export * from './html-preview.js';
 export * from './cli-update.js';
 export * from './content.js';
 export * from './tags.js';
+export * from './credential.js';
 export * from './device.js';
 export * from './chat.js';
+export * from './private-fork.js';
+export * from './chat-share.js';
+export * from './project-bots.js';
+export * from './session-move.js';
 export * from './command-execution.js';
 export * from './display.js';
 export * from './segment.js';
@@ -69,4 +76,5 @@ export * from './orchestration.js';
 
 export * from './compaction.js';
 export * from './external-mcp.js';
+export * from './voice.js';
 export * from './workspace-html.js';

@@ -69,7 +69,7 @@ it('tells a running tunnel from a saved one, and keeps the form to save again (#
   api.startTunnel.mockResolvedValueOnce({ url: URL, saved: false, saveError });
   api.startTunnel.mockResolvedValueOnce({ url: URL, saved: true });
   const view = await openPane();
-  expect(screen.queryByText('Remote Access')).toBeNull();
+  expect(screen.queryByText('Remote access')).toBeNull();
   expectSaved(false);
   fireEvent.change(screen.getByTestId('named-tunnel-token-input'), { target: { value: 'connector-token' } });
   fireEvent.change(screen.getByTestId('named-tunnel-url-input'), { target: { value: URL } });
@@ -98,7 +98,7 @@ it.each([
     'The tunnel stopped, but its configuration wasn’t cleared: disk full',
   ],
   ['cleared before failing', () => Promise.reject(new Error('read-only')), NO_CONFIG, 'read-only'],
-])('after Clear Configuration, shows what the daemon kept when it was %s', async (_name, stop, kept, message) => {
+])('after Clear configuration, shows what the daemon kept when it was %s', async (_name, stop, kept, message) => {
   api.getTunnelConfig.mockResolvedValueOnce(SAVED).mockResolvedValue(kept);
   api.stopTunnel.mockImplementation(stop);
   const view = await openPane();
@@ -163,7 +163,7 @@ it('always shows pairing, and says why it is off until the tunnel works', async 
   status({ state: 'dns_verified', dnsVerified: false });
   expectOff('Pairing is off until the tunnel address can be reached.');
   status({ state: 'dns_verified', dnsVerified: true });
-  expect(section).toHaveTextContent('Generate a code to pair a mobile device.');
+  expect(section).toHaveTextContent('Generate a code and enter it on your phone.');
   expect(button).toBeEnabled();
 });
 
@@ -252,15 +252,15 @@ it('lists the active port tunnels, and drops one only when the daemon says it st
   expect(section()).toBeUndefined();
 
   emit({ state: 'starting', label: 'port:5173' });
-  expect(section()).toBe('Active Port TunnelsPort 5173Starting…');
+  expect(section()).toBe('Active port tunnelsPort 5173Starting…');
   emit({ state: 'ready', label: 'port:5173', url: 'https://a.trycloudflare.com' });
   emit({ state: 'ready', label: 'port:8080', url: 'https://b.trycloudflare.com' });
-  const both = 'Active Port TunnelsPort 5173https://a.trycloudflare.comPort 8080https://b.trycloudflare.com';
+  const both = 'Active port tunnelsPort 5173https://a.trycloudflare.comPort 8080https://b.trycloudflare.com';
   expect(section()).toBe(both);
 
   await click('remote-access-port-tunnel-stop-5173');
   expect(stopPortTunnel).toHaveBeenCalledExactlyOnceWith(31415, 5173);
   expect(section()).toBe(both);
   emit({ state: 'stopped', label: 'port:5173' });
-  expect(section()).toBe('Active Port TunnelsPort 8080https://b.trycloudflare.com');
+  expect(section()).toBe('Active port tunnelsPort 8080https://b.trycloudflare.com');
 });

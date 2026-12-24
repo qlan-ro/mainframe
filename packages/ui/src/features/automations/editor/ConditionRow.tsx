@@ -22,6 +22,7 @@ import type { TokenDescriptor } from '../domain/tokens';
 import { TokenChip } from '../fields/TokenChip';
 import { TokenPicker } from '../fields/TokenPicker';
 import { COMPARATOR_LABELS } from './comparator-labels';
+import { gap } from './issue-focus';
 
 function resolve(tokens: TokenDescriptor[], ref: TokenRef): TokenDescriptor | null {
   return tokens.find((t) => t.ref.stepId === ref.stepId && t.ref.output === ref.output) ?? null;
@@ -41,13 +42,14 @@ function MultiValueEditor({
   if (descriptor?.type === 'choice' && descriptor.options) {
     return (
       <div data-testid={testId} className="flex flex-wrap gap-1">
-        {descriptor.options.map((option) => {
+        {descriptor.options.map((option, i) => {
           const active = value.includes(option);
           return (
             <button
               key={option}
               type="button"
               data-testid={`${testId}-option-${option}`}
+              {...gap(i === 0 && value.length === 0)}
               onClick={() => onChange(active ? value.filter((v) => v !== option) : [...value, option])}
               className={cn(
                 'h-6 rounded-full border-[0.5px] px-2.5 text-xs font-medium',
@@ -104,6 +106,8 @@ function ValueChipList({
       ))}
       <input
         data-testid={`${testId}-input`}
+        aria-label="Values"
+        {...gap(value.length === 0)}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
@@ -149,7 +153,7 @@ export function ConditionRow({ condition, tokens, onChange, testId }: ConditionR
       <TokenChip descriptor={descriptor} testId={`${testId}-token`} />
       <TokenPicker tokens={tokens} onInsert={handleTokenPick} testId={`${testId}-token-picker`} />
       <Select value={condition.comparator} onValueChange={(next) => handleComparator(next as Comparator)}>
-        <SelectTrigger data-testid={`${testId}-comparator`} className="h-[28px] w-[116px] text-xs">
+        <SelectTrigger size="sm" data-testid={`${testId}-comparator`} className="data-[size=sm]:h-7 w-[116px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -170,11 +174,12 @@ export function ConditionRow({ condition, tokens, onChange, testId }: ConditionR
           />
         ) : descriptor?.type === 'choice' && descriptor.options ? (
           <Select
-            value={typeof condition.value === 'string' ? condition.value : (descriptor.options[0] ?? '')}
+            required
+            value={typeof condition.value === 'string' ? condition.value : ''}
             onValueChange={(value) => onChange({ ...condition, value })}
           >
-            <SelectTrigger data-testid={`${testId}-value`} className="h-[28px] w-[130px] text-xs">
-              <SelectValue />
+            <SelectTrigger size="sm" data-testid={`${testId}-value`} className="data-[size=sm]:h-7 w-[130px]">
+              <SelectValue placeholder="Choose" />
             </SelectTrigger>
             <SelectContent>
               {descriptor.options.map((option) => (
@@ -187,12 +192,14 @@ export function ConditionRow({ condition, tokens, onChange, testId }: ConditionR
         ) : (
           <Input
             data-testid={`${testId}-value`}
+            aria-label="Value"
+            aria-required
             value={
               typeof condition.value === 'string' || typeof condition.value === 'number' ? String(condition.value) : ''
             }
             onChange={(e) => onChange({ ...condition, value: e.target.value })}
             placeholder="value"
-            className="h-[28px] w-[130px] px-2.5 py-0 text-xs"
+            className="h-7 w-[130px] px-2.5"
           />
         ))}
     </div>

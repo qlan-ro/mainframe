@@ -1,5 +1,12 @@
 /** A tool call's own words: its target, where it ran and what came back. Pure. */
-import { parseHtmlPreviewRef, type HtmlPreviewRef } from '@qlan-ro/mainframe-types';
+import {
+  parseArtifactCreateResult,
+  parseHtmlPreviewRef,
+  parseMoveProposeResult,
+  type ArtifactCreateResult,
+  type HtmlPreviewRef,
+  type MoveProposeResult,
+} from '@qlan-ro/mainframe-types';
 import { resumedAgentId } from '../subagent-facts';
 import { describeArtifactCall } from '../../tools/cards/artifact-call';
 import { extractResultContent, isStructuredResult, resolveResultText } from '../../tools/shared/result';
@@ -47,6 +54,11 @@ export function toolTarget(part: ToolPart): ToolTarget {
   const args = record(part.args) ?? {};
   const mono = (target: string, where?: string): ToolTarget => ({ target, mono: true, where });
   const prose = (target: string, where?: string): ToolTarget => ({ target, mono: false, where });
+  const called = (name: string): ToolTarget => {
+    if (toolKind(name) !== 'mcp') return mono(name || 'tool');
+    const { server, tool } = mcpName(name);
+    return mono(tool, `on ${server}`);
+  };
   switch (toolKind(part.toolName)) {
     case 'read':
     case 'edit':
@@ -74,12 +86,16 @@ export function toolTarget(part: ToolPart): ToolTarget {
       return prose(describeArtifactCall(args, resolveResultText(part.result).text).label ?? '');
     case 'html-preview':
       return prose(displayText(args.title) || 'HTML preview');
-    case 'mcp': {
-      const { server, tool } = mcpName(part.toolName);
-      return mono(tool, `on ${server}`);
+    case 'artifact-draft':
+      return prose(displayText(args.title) || 'Private draft');
+    case 'move-request': {
+      const name = displayText(record(args.to)?.name);
+      return prose(name && `to ${name}`);
     }
+    case 'imported':
+      return called(displayText(args.tool));
     default:
-      return mono(displayText(part.toolName) || 'tool');
+      return called(displayText(part.toolName));
   }
 }
 
@@ -149,4 +165,16 @@ export function describedWords(part: ToolPart): { verb: string; target: string }
 export function publishedPreview(part: ToolPart): HtmlPreviewRef | null {
   if (part.isError || part.result === undefined) return null;
   return parseHtmlPreviewRef(resolveResultText(part.result).text);
+}
+
+/** The private draft an `artifact_create` call saved: read from its own result, and none for a failed call. */
+export function savedDraft(part: ToolPart): ArtifactCreateResult | null {
+  if (part.isError || part.result === undefined) return null;
+  return parseArtifactCreateResult(resolveResultText(part.result).text);
+}
+
+/** The hand-off a `chat_move_propose` call asked for, and none for a refused one. */
+export function proposedMove(part: ToolPart): MoveProposeResult | null {
+  if (part.isError || part.result === undefined) return null;
+  return parseMoveProposeResult(resolveResultText(part.result).text);
 }

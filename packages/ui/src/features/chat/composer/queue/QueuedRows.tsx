@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { CircleAlert, Loader2, RotateCcwIcon, XIcon } from 'lucide-react';
+import { CircleAlert, Loader2, XIcon } from 'lucide-react';
 import { PencilIcon } from '@/components/ui/glyphs';
 import type { QueuedMessageRef } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
@@ -10,11 +10,12 @@ import { cn } from '@/lib/utils';
 import { mfToast } from '@/lib/toast';
 import { confirmQueuedMessage } from '@/lib/api/chats';
 import { useChatExtras } from '../../runtime/chat-extras';
-import { sendErrorMessage, sendRefusal } from '../../controller/describe-send-error';
+import { queueAction, report } from './queue-action';
 import { visibleMessageText } from '@qlan-ro/mainframe-client-core/transcript/markers/message-markers';
 import { ComposerHint } from '../composer-card-context';
 import { useComposerEdit } from '../edit/composer-edit-context';
-import { appendQueuedDraft, copyQueuedToComposer } from './copy-queued-to-composer';
+import { appendQueuedDraft } from './copy-queued-to-composer';
+import { sendHeldLabel } from './held-batch';
 import { focusVisibleComposer } from '../focus-composer';
 import { CLAIM_MS, settled, useHeldQueue, type HeldMessage } from './held-queue-store';
 
@@ -37,23 +38,19 @@ interface QueueRow {
 }
 
 const DELIVERY_FAILURE: Record<string, string> = {
-  rejected: 'Not sent: the agent refused it. The queue is paused.',
+  'context-lost':
+    'The worker restarted and lost the private instructions. Copy the message, then remove the queued original before sending.',
+  rejected: 'The message was not sent. The queue is paused.',
   unconfirmed: 'Not confirmed by the agent. It may have been received.',
 };
 
 const DELIVERY_NOTE: Partial<Record<string, string>> = {
+  'context-lost': 'Not sent',
   unconfirmed: 'Uncertain',
 };
 
 /** Why Send now on a row held by background work is not an ordinary send. */
 const SEND_NOW_DETAIL = 'Send now may add it to the work still running.';
-
-const report = (what: string) => (error: unknown) => {
-  console.warn(`[queue] ${what} failed`, { error });
-  mfToast.error(`Could not ${what} the queued message`, {
-    description: sendRefusal(error) ?? sendErrorMessage(error),
-  });
-};
 
 function IconAction({
   label,
@@ -158,55 +155,28 @@ function useQueuedRows(): QueueRow[] {
   const queued = Object.values(extras?.queued ?? {})
     .filter((ref): ref is QueuedMessageRef => ref != null && ref.steered !== true)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  const blockedHead = queued[0]?.delivery === 'unconfirmed';
+  const blockedHead = Boolean(queued[0]?.delivery);
   const resumeIndex = queued.findIndex((row) => row.pauseReason != null);
-  return queued.map(({ messageId, content, attachmentIds, delivery, pauseReason, heldByWork, chatId }, index) => {
-    const actionable = !blockedHead && delivery !== 'rejected' && pauseReason && extras && index === resumeIndex;
-    const sendNow = actionable && heldByWork === true;
+  return queued.map((row, index) => {
+    const { messageId, content, attachmentIds, delivery, pauseReason, heldByWork, chatId } = row;
+    const canResume = !blockedHead && !delivery && index === resumeIndex;
+    const sendNow = canResume && heldByWork === true;
     return {
       messageId,
       content,
       attachments: attachmentIds?.length ?? 0,
       detail: sendNow ? SEND_NOW_DETAIL : undefined,
-      note:
-        DELIVERY_NOTE[delivery ?? ''] ??
-        (blockedHead ? 'Waiting on the message above' : pauseReason && `Paused · ${pauseReason}`),
+      note: delivery
+        ? DELIVERY_NOTE[delivery]
+        : blockedHead
+          ? 'Waiting on the message above'
+          : pauseReason && `Paused · ${pauseReason}`,
       failure: delivery ? DELIVERY_FAILURE[delivery] : undefined,
       onMarkSent:
         delivery === 'unconfirmed' && extras
           ? () => void confirmQueuedMessage(extras.port, chatId, messageId).catch(report('mark as sent'))
           : undefined,
-      action:
-        delivery === 'unconfirmed' && extras
-          ? {
-              label: 'Copy to composer',
-              testId: 'chat-queued-copy',
-              onClick: () => {
-                void copyQueuedToComposer(composer, extras.port, chatId, content, attachmentIds).catch(
-                  report('copy to composer'),
-                );
-              },
-            }
-          : sendNow
-            ? {
-                label: 'Send now',
-                testId: 'chat-queue-send-now',
-                onClick: () => void extras.sendQueueNow(messageId).catch(report('send')),
-              }
-            : actionable
-              ? {
-                  label: 'Resume',
-                  testId: 'chat-queue-resume',
-                  onClick: () => void extras.resumeQueue().catch(report('resume')),
-                }
-              : delivery === 'rejected'
-                ? {
-                    label: 'Retry',
-                    testId: 'chat-queued-retry',
-                    icon: <RotateCcwIcon data-icon="inline-start" />,
-                    onClick: () => void extras?.editQueued(messageId, content).catch(report('retry')),
-                  }
-                : undefined,
+      action: extras && queueAction(row, extras, composer, canResume),
       onEdit: delivery
         ? undefined
         : () =>
@@ -262,7 +232,7 @@ function useHeldRows(): QueueRow[] {
       action:
         index === 0 && !busy
           ? {
-              label: row.unconfirmed ? 'Send again (may duplicate)' : 'Send now',
+              label: sendHeldLabel(rows),
               testId: 'chat-queued-send-now',
               onClick: () => {
                 void extras?.sendHeld(row.messageId).catch(report('send'));

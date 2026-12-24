@@ -14,21 +14,18 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use mainframe_db::DbError;
 use mainframe_git::{GitServiceError, is_not_git_repo, parse_status_lines};
+use mainframe_types::git::WorkingStat;
 use serde::Deserialize;
 use serde_json::json;
 
 use crate::async_err::internal_error;
 use crate::ctx::AppCtx;
 use crate::respond::ok;
+pub(crate) use crate::routes::git_scope::{GitScopeQuery as ChatIdQuery, resolve_git_path};
+#[path = "git_checkout.rs"]
+mod git_checkout;
 #[path = "git_diff.rs"]
 mod git_diff;
-
-/// `?chatId=` query param shared by the project-scoped git routes.
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ChatIdQuery {
-    pub(crate) chat_id: Option<String>,
-}
 
 // ── shared helpers (crate-local; used by git_write + git_chat) ────────────────
 
@@ -114,11 +111,11 @@ async fn status(
     Path(id): Path<String>,
     Query(q): Query<ChatIdQuery>,
 ) -> Response {
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
     match ctx
         .core
         .git
@@ -142,11 +139,11 @@ async fn working_stat(
     Path(id): Path<String>,
     Query(q): Query<ChatIdQuery>,
 ) -> Response {
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
     match ctx
         .core
         .git
@@ -155,6 +152,11 @@ async fn working_stat(
         .await
     {
         Ok(stat) => ok(stat),
+        Err(e) if is_not_git_repo_err(&e) => ok(WorkingStat {
+            files: Vec::new(),
+            total_additions: 0,
+            total_deletions: 0,
+        }),
         Err(e) => crate::respond::fail_internal(
             format!("Failed to compute working stat base_path={}", base_path),
             &e,
@@ -169,11 +171,11 @@ async fn branch(
     Path(id): Path<String>,
     Query(q): Query<ChatIdQuery>,
 ) -> Response {
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
     match ctx
         .core
         .git
@@ -197,11 +199,11 @@ async fn branch_diffs(
     Path(id): Path<String>,
     Query(q): Query<ChatIdQuery>,
 ) -> Response {
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
     let svc = ctx.core.git.for_project(base_path.clone());
     match compute_branch_diffs(&svc).await {
         Ok(v) => ok(v),
@@ -242,6 +244,10 @@ async fn compute_branch_diffs(
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/projects/{id}/git/branch-diffs", get(branch_diffs))
+        .route(
+            "/api/projects/{id}/git/checkout",
+            get(git_checkout::checkout),
+        )
         .route("/api/projects/{id}/git/status", get(status))
         .route("/api/projects/{id}/git/working-stat", get(working_stat))
         .route("/api/projects/{id}/git/branch", get(branch))

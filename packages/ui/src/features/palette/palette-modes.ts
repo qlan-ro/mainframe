@@ -9,7 +9,7 @@ export interface ParsedQuery {
   placeholder: string;
 }
 
-const FILE_PLACEHOLDER = 'Search files…  · type > commands  @ symbols  # changes';
+const FILE_PLACEHOLDER = 'Search sessions, projects, bots, files…  · > commands  @ symbols  # changes';
 
 export function parseQuery(raw: string): ParsedQuery {
   if (raw.startsWith('>')) {
@@ -22,4 +22,13 @@ export function parseQuery(raw: string): ParsedQuery {
     return { mode: 'chg', term: raw.slice(1).trim(), chip: 'Changes', placeholder: 'Filter changed files…' };
   }
   return { mode: 'file', term: raw.trim(), chip: null, placeholder: FILE_PLACEHOLDER };
+}
+
+/** What an empty result list says. */
+export function emptyText({ mode, term }: ParsedQuery, { loading, failed }: { loading: boolean; failed: boolean }) {
+  if (loading) return 'Searching…';
+  if (failed) return 'Search failed';
+  if (mode === 'sym' && !term) return 'Type a symbol name';
+  if (mode === 'chg' && !term) return 'No changed files';
+  return 'No matches';
 }

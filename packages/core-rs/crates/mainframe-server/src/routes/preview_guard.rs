@@ -15,6 +15,7 @@ mod tests {
     #[test]
     fn every_host_page_carries_the_guard_intact() {
         for template in [
+            include_str!("bundle_previews/host.html"),
             include_str!("html_previews/host.html"),
             include_str!("workspace_html/host.html"),
         ] {

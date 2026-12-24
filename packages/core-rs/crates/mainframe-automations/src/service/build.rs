@@ -30,10 +30,8 @@ pub(super) async fn build(
     // Only the execution path needs expiry-refresh — the admin/UI accessor
     // (`AutomationsEngine::credentials()`) and webhook secrets keep reading
     // `credentials` raw.
-    let refreshing_credentials = Arc::new(RefreshingCredentialStore::new(
-        credentials.clone(),
-        ports.clock.clone(),
-    ));
+    let clock = ports.clock.clone();
+    let refreshing = RefreshingCredentialStore::new(credentials.clone(), clock);
 
     let (agent_verb, interpreter, completion) = build_interpreter(
         &ports,
@@ -41,7 +39,7 @@ pub(super) async fn build(
         &interactions,
         &automations,
         registry.clone(),
-        refreshing_credentials,
+        Arc::new(refreshing),
     );
 
     let (router, sweeper) = trigger_services(&automations, &interpreter, &agent_verb, &completion);
@@ -65,6 +63,7 @@ pub(super) async fn build(
         interpreter,
         registry,
         credentials,
+        unsaved_sign_in: Default::default(),
         webhooks,
         webhook_deliveries,
         sweeper,
@@ -100,6 +99,7 @@ fn build_interpreter(
             registry.clone(),
             refreshing_credentials,
             ports.projects.clone(),
+            ports.files.clone(),
             runs.clone(),
             automations.clone(),
         ),

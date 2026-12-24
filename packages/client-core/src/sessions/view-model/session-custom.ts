@@ -1,4 +1,4 @@
-import type { Chat } from '@qlan-ro/mainframe-types';
+import type { Chat, MovedTo } from '@qlan-ro/mainframe-types';
 
 export interface SessionCustom {
   projectId: string;
@@ -15,6 +15,7 @@ export interface SessionCustom {
   hasPending: boolean;
   detectedPrs: NonNullable<Chat['detectedPrs']>;
   worktreePath?: string;
+  boundProjectPath?: string;
   worktreeMissing: boolean;
   /** True when the CLI's transcript file for this session was deleted from disk. */
   transcriptMissing: boolean;
@@ -62,6 +63,8 @@ export interface SessionCustom {
    * it), so the row's status ORs this in separately (see `sessionStatus`).
    */
   sideChatWaiting?: boolean;
+  /** Where the chat went; this original is read-only. */
+  moved?: MovedTo;
   /** The chat whose agent created this one (orchestration MCP server); absent for the user's own. */
   createdByChatId?: string;
   /** Set on a delegated child (a task chat): its task. Task chats have no sidebar row and never count as forks. */

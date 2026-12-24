@@ -37,7 +37,11 @@ fn update_keeps_the_arguments_after_the_subcommand() {
 
 #[test]
 fn pair_and_status_are_subcommands() {
-    assert_eq!(command(&["pair"]), Command::Pair);
+    assert_eq!(command(&["pair"]), Command::Pair { code_only: false });
+    assert_eq!(
+        command(&["pair", "--code"]),
+        Command::Pair { code_only: true }
+    );
     assert_eq!(command(&["status"]), Command::Status);
 }
 
@@ -62,6 +66,8 @@ fn unknown_arguments_are_rejected_before_the_daemon_starts() {
         (&["--sidecar-parent-pid=0"], "--sidecar-parent-pid=0"),
         (&["--sidecar-parent-pid=abc"], "--sidecar-parent-pid=abc"),
         (&["--sidecar-parent-pid", "123"], "--sidecar-parent-pid"),
+        (&["pair", "--qr"], "--qr"),
+        (&["pair", "--code", "x"], "--code"),
     ] {
         assert_eq!(
             Invocation::parse(&args(values)),

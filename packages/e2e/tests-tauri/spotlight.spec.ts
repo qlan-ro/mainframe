@@ -184,14 +184,14 @@ test.describe('§spotlight', () => {
   // animating its width to 0 with `overflow-hidden` and keeps the full-width content
   // mounted inside the clip, so `sidebar-action-new-thread` still has a bounding box
   // and Playwright would never call it hidden.
-  test('`>` command mode runs a command (Toggle Sidebar)', async () => {
+  test('`>` command mode runs a command (Toggle sidebar)', async () => {
     const { page } = app;
     await openPalette(page);
     await page.getByTestId('search-palette-input').fill('>sidebar');
     await expect(page.getByTestId('search-palette-mode-chip')).toHaveText('Commands');
 
     const commandRow = page.getByTestId('search-palette-command-row-sidebar');
-    await expect(commandRow).toContainText('Toggle Sidebar');
+    await expect(commandRow).toContainText('Toggle sidebar');
     await commandRow.click();
 
     await expect(page.getByTestId('search-palette')).toHaveCount(0, { timeout: 5_000 });

@@ -100,6 +100,19 @@ async fn a_request_that_cannot_be_served_names_the_reason() {
     assert_eq!(refused["success"], false);
     let error = json!({ "level": "error", "stepId": null, "message": "Add at least one step." });
     assert_eq!(refused["errors"], json!([error]));
+
+    let once = json!({ "id": "t1", "kind": "schedule", "onMissed": "skip",
+        "schedule": { "type": "once", "at": "" } });
+    let mut empty = notify_body("Empty", json!([once]));
+    empty["definition"]["steps"][0]["message"] = json!([]);
+    let (status, refused) = h.client.send("POST /api/automations", empty).await;
+    assert_eq!(status, 400);
+    let errors = json!([
+        { "level": "error", "stepId": null, "triggerId": "t1",
+          "message": "Pick a date and time for the one-off run." },
+        { "level": "error", "stepId": "n1", "message": "Write the message to send." },
+    ]);
+    assert_eq!(refused["errors"], errors);
 }
 
 #[tokio::test]
@@ -118,6 +131,36 @@ async fn a_manual_run_is_accepted_and_its_view_has_the_step_timeline() {
     assert_eq!(timeline[0]["stepRef"], "n1");
     assert_eq!(timeline[0]["kind"], "notify");
     assert_eq!(timeline[0]["status"], "succeeded");
+}
+
+#[tokio::test]
+async fn a_run_leaves_mainframes_own_files_alone() {
+    let h = automations_ctx().await;
+    let data_dir = &h.client.ctx.core.data_dir;
+    std::fs::create_dir_all(data_dir).unwrap();
+    let own = data_dir.join("config.json");
+    std::fs::write(&own, "kept to itself").unwrap();
+    for (action, params) in [
+        ("files.read", json!({ "path": [own] })),
+        ("files.write", json!({ "path": [own], "content": ["x"] })),
+        ("files.append", json!({ "path": [own], "content": ["x"] })),
+    ] {
+        let mut body = notify_body(action, json!([]));
+        body["definition"]["steps"] = json!([
+            { "id": "f1", "kind": "run_action", "actionId": action, "params": params }
+        ]);
+        let id = h.create(body).await;
+        let run = run_until(&h, &id, "failed").await;
+        let view = format!("GET /api/automation-runs/{run}");
+        let view = h.client.data(&view, "").await.to_string();
+        assert!(
+            view.contains("cannot use Mainframe's own folders"),
+            "{view}"
+        );
+        assert!(!view.contains("kept to itself"), "{view}");
+    }
+    assert_eq!(std::fs::read_to_string(&own).unwrap(), "kept to itself");
+    std::fs::remove_dir_all(data_dir).unwrap();
 }
 
 #[tokio::test]

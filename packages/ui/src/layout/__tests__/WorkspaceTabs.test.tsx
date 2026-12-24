@@ -1,17 +1,19 @@
 /** The workspace's tabs, driven through the title bar segment that shows the first pane's. */
-import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchConfiguration, LaunchProcessStatus } from '@qlan-ro/mainframe-types';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { claimTerminalFocus } from '@/features/terminal/terminal-focus';
+import { editorBufferKey, htmlBufferKey, useEditorStore } from '@/store/editor';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { onSurfaceIntent } from '@/store/surface-intents';
 
 const launch = vi.hoisted(() => ({
   configs: [] as LaunchConfiguration[],
+  configsState: 'ready',
   scopeStatuses: {} as Record<string, LaunchProcessStatus>,
-  handleLaunch: vi.fn(),
+  handleActivate: vi.fn(),
   handleStop: vi.fn(),
 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
@@ -19,6 +21,11 @@ vi.mock('@/features/sessions/use-active-identity', () => ({
 }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => launch }));
+const setUp = vi.hoisted(() => vi.fn());
+vi.mock('@/features/run/use-set-up-launch-configs', async (original) => ({
+  ...(await original<object>()),
+  useSetUpLaunchConfigs: () => setUp,
+}));
 
 import { TitleBarWorkspace } from '../TitleBarWorkspace';
 
@@ -37,7 +44,7 @@ const openMenu = () => fireEvent.pointerDown(screen.getByRole('button', { name: 
 
 beforeEach(() => {
   vi.clearAllMocks();
-  Object.assign(launch, { configs: [], scopeStatuses: {} });
+  Object.assign(launch, { configs: [], configsState: 'ready', scopeStatuses: {} });
   useLayoutStore.setState({
     layout: { top: ['chat', 'workspace'], topFlex: {} },
     run: null,
@@ -98,13 +105,15 @@ it('opens a launch config, a terminal or a typed URL from the +, in its own pane
   const receive = vi.fn();
   const unsubscribe = onSurfaceIntent(receive);
   launch.configs = [config('Web', true), config('Sleeper')];
+  launch.scopeStatuses = { Sleeper: 'running' };
   openTabs(SHELL);
   render();
 
   openMenu();
-  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toBeInTheDocument();
+  expect(screen.getByTestId('workspace-pane-launch-Web-pane-1')).toHaveTextContent('Webpreview');
+  expect(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1')).toHaveTextContent('Sleeperrunning');
   fireEvent.click(screen.getByTestId('workspace-pane-launch-Sleeper-pane-1'));
-  expect(launch.handleLaunch).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
+  expect(launch.handleActivate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sleeper' }));
 
   openMenu();
   fireEvent.click(screen.getByTestId('workspace-pane-new-terminal-pane-1'));
@@ -121,15 +130,16 @@ it('opens a launch config, a terminal or a typed URL from the +, in its own pane
   unsubscribe();
 });
 
-it('offers the + alone with nothing open, and says so when the project has no launch configs', () => {
+it('offers the + alone with nothing open, and to set up launch configs when the project has none', async () => {
   render();
   expect(screen.queryByRole('tablist')).toBeNull();
   openMenu();
   expect(screen.getByTestId('workspace-add-menu-empty')).toHaveAccessibleName('New tab');
-  expect(screen.getByTestId('workspace-add-menu-empty')).toHaveTextContent('No launch configs found.');
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Set up launch configurations' }));
+  await waitFor(() => expect(setUp).toHaveBeenCalledOnce());
 });
 
-it('takes keyboard focus off the tab that had it, in either strip, when another is pressed', () => {
+it('takes keyboard focus off the tab that had it, in either pane’s strip, when another is pressed', () => {
   openTabs(SHELL, WEB);
   render(
     <>
@@ -139,10 +149,10 @@ it('takes keyboard focus off the tab that had it, in either strip, when another 
       <TitleBarWorkspace />
     </>,
   );
-  const [session, first, second] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement];
+  const [other, first, second] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement, HTMLElement];
   for (const [name, focused, pressed, after] of [
     ['its own strip', first, second, document.body],
-    ['the session strip', session, first, document.body],
+    ['the other pane’s strip', other, first, document.body],
     ['the pressed tab keeps it', first, first, first],
   ] as const) {
     focused.focus();
@@ -173,6 +183,35 @@ it('is one tab stop: arrows move along it, and closing hands focus on, at the en
   expect(screen.getByRole('button', { name: 'Workspace' })).toHaveFocus();
 });
 
+it('Home and End reach the ends, and Enter selects the focused tab', () => {
+  openTabs(SHELL, WEB);
+  render();
+  pill('shell').focus();
+  fireEvent.keyDown(pill('shell'), { key: 'End' });
+  expect(pill('web')).toHaveFocus();
+  expect(pane().active).toBe('shell');
+  fireEvent.keyDown(pill('web'), { key: 'Enter' });
+  expect(pane().active).toBe('web');
+  fireEvent.keyDown(pill('web'), { key: 'Home' });
+  expect(pill('shell')).toHaveFocus();
+});
+
+it.each<[string, KeyboardEventInit, boolean]>([
+  ['a held key', { repeat: true }, true],
+  ['⌘', { metaKey: true }, true],
+  ['⌃', { ctrlKey: true }, true],
+  ['⌥', { altKey: true }, true],
+  ['⇧', { shiftKey: true }, true],
+  ['focus nobody can see', {}, false],
+])('Delete closes nothing with %s', (_, init, focusVisible) => {
+  openTabs(SHELL, WEB);
+  render();
+  pill('web').focus();
+  vi.spyOn(pill('web'), 'matches').mockReturnValue(focusVisible);
+  fireEvent.keyDown(pill('web'), { key: 'Delete', ...init });
+  expect(tabIds()).toEqual(['shell', 'web']);
+});
+
 it('scrolls to the selected tab, and to the next one when the selection moves', () => {
   const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
   const scrolled = () => scroll.mock.contexts.map((tab) => (tab as HTMLElement).dataset.testid);
@@ -181,4 +220,21 @@ it('scrolls to the selected tab, and to the next one when the selection moves', 
   expect(scrolled()).toEqual(['workspace-tab-shell']);
   act(() => useLayoutStore.getState().activateRunTab('pane-1', 'web'));
   expect(scrolled()).toEqual(['workspace-tab-shell', 'workspace-tab-web']);
+});
+
+it('marks a file tab with unsaved edits until they are saved, an HTML file by where the daemon found it', () => {
+  const htmlIdentity = JSON.stringify(['project', '/p/page.html']);
+  openTabs(
+    { id: 'ts', kind: 'code', title: 'a.ts', path: 'a.ts', mode: 'permanent' },
+    { id: 'html', kind: 'code', title: 'page.html', path: 'page.html', mode: 'permanent', htmlIdentity },
+  );
+  render();
+  const marked = () => screen.queryAllByRole('img', { name: 'Unsaved' }).map((dot) => dot.dataset.testid);
+  expect(marked()).toEqual([]);
+  const { setBuffer } = useEditorStore.getState();
+  const keys = [editorBufferKey('a.ts', { projectId: 'proj-1' }), htmlBufferKey(htmlIdentity, 'proj-1')];
+  act(() => keys.forEach((key) => setBuffer(key, 'x', true)));
+  expect(marked()).toEqual(['workspace-tab-unsaved-ts', 'workspace-tab-unsaved-html']);
+  act(() => keys.forEach((key) => setBuffer(key, 'x', false)));
+  expect(marked()).toEqual([]);
 });

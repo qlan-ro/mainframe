@@ -1,6 +1,7 @@
+import { buildLocalTarget } from './local-target';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 
-let active: DaemonTarget = { id: 'local', kind: 'local', label: 'Local', baseUrl: 'http://127.0.0.1:0', token: null };
+let active = buildLocalTarget(0);
 const listeners = new Set<(t: DaemonTarget) => void>();
 
 export function getActiveDaemon(): DaemonTarget {

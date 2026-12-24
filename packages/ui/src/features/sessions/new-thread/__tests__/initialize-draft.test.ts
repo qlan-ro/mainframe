@@ -2,11 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdapterInfo, AdapterModel, ProviderConfig } from '@qlan-ro/mainframe-types';
 
-const { getEffectiveModel, getProviderSettings } = vi.hoisted(() => ({
+const { getAdapters, getEffectiveModel, getProviderSettings } = vi.hoisted(() => ({
+  getAdapters: vi.fn(),
   getEffectiveModel: vi.fn(),
   getProviderSettings: vi.fn(),
 }));
-vi.mock('@/lib/api/adapters', () => ({ getEffectiveModel }));
+vi.mock('@/lib/api/adapters', () => ({ getAdapters, getEffectiveModel }));
 vi.mock('@/lib/api/settings', () => ({ getProviderSettings }));
 
 import { getDraftConfig, setDraftConfig, useDraftConfigStore, type DraftCfg } from '../../runtime/draft-config';
@@ -283,4 +284,10 @@ describe('reinitializeDraftAdapter', () => {
     const target = choice.model === OPUS_46.id ? OPUS_46 : OPUS_55;
     expect(startingEffort('claude', target, claude).level).toBe(draft.effort);
   });
+});
+
+it('initializes on the destination worker before its adapter list reaches the store', async () => {
+  getAdapters.mockResolvedValueOnce([adapter('codex', true, CODEX_MODELS)]);
+  await initializeDraft({ ...args, adapters: [] });
+  expect(getDraftConfig(ID)).toMatchObject({ adapterId: 'codex', projectId: 'p1' });
 });

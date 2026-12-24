@@ -222,3 +222,36 @@ async fn recent_sessions_expand_without_losing_ties_pins_or_open_tabs() {
         ["c1", "temporary", "c4", "c3", "c2"].map(|key| ids[key].clone())
     );
 }
+
+#[tokio::test]
+async fn named_sessions_come_with_their_parents_and_without_side_chats_or_deleted_ones() {
+    let client = RouteClient::start(AppCtx::test_ctx()).await;
+    let ids = seed(&client.ctx).await;
+    let [child, parent, side, deleted] =
+        ["c4", "c1", "temporary", "c3"].map(|key| ids[key].clone());
+    let seeded = client.ctx.core.db.call({
+        let (child, parent, side, deleted) =
+            (child.clone(), parent.clone(), side.clone(), deleted.clone());
+        move |db| {
+            let set = "UPDATE chats SET parent_chat_id=?1 WHERE id IN (?2, ?3)";
+            db.connection().execute(set, [&parent, &child, &side])?;
+            db.chats.mark_deleted(&deleted)?;
+            Ok(())
+        }
+    });
+    seeded.await.unwrap();
+    let archived = &ids["archived"];
+    let path =
+        format!("GET /api/chats?ids={child},{side},{deleted},{archived}&includeTemporary=true");
+    let answer = client.data(&path, "").await;
+    let mut named: Vec<&str> = answer
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|chat| chat["id"].as_str().unwrap())
+        .collect();
+    named.sort_unstable();
+    let mut expected = [child.as_str(), parent.as_str(), archived.as_str()];
+    expected.sort_unstable();
+    assert_eq!(named, expected);
+}

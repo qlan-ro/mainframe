@@ -1,5 +1,5 @@
 /**
- * GitHubSyncControl — the Tasks board header's link/sync control.
+ * GitHubSyncControl — the link/sync control in the Tasks board's filter bar.
  *
  * Unlinked it is an outline button; linked it is a connected pill that IS the
  * sync menu (there is no separate sync button). `CircleDot` is GitHub's own
@@ -27,14 +27,8 @@ const ITEM_ICON = 'size-3.5 shrink-0 text-muted-foreground';
 
 function LinkButton({ onClick }: { onClick: () => void }): React.ReactElement {
   return (
-    <Button
-      data-testid="tasks-github-link"
-      variant="outline"
-      size="sm"
-      onClick={onClick}
-      className="gap-1.5 border-[0.5px] bg-card font-semibold text-accent-ink"
-    >
-      <CircleDot size={12} aria-hidden />
+    <Button data-testid="tasks-github-link" variant="outline" size="sm" onClick={onClick}>
+      <CircleDot aria-hidden />
       Link GitHub repo
     </Button>
   );

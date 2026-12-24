@@ -9,7 +9,7 @@ use mainframe_types::model_choice::CliDefaults;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
 use crate::ports::{
-    AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
+    AdapterView, BotKind, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
 };
 use crate::test_port_steer::FakeSteering;
 use crate::test_support::model;
@@ -21,6 +21,9 @@ pub struct FakeState {
     pub adapters: Vec<AdapterView>,
     pub defaults: HashMap<String, LaunchDefaults>,
     pub projects: HashSet<String>,
+    /// Which chats are bots' conversations.
+    pub bots: HashMap<String, BotKind>,
+    pub bot_reads_fail: bool,
     pub sent: Vec<(String, String)>,
     pub steer_fails: bool,
     pub steer_attempts: usize,

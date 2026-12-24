@@ -54,6 +54,8 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
             <FieldRow key={field.key} label={field.label}>
               <Input
                 data-testid={fieldTestId}
+                aria-label={field.label}
+                aria-required={field.required}
                 value={singlePart(value)}
                 onChange={(e) => set(field.key, [e.target.value])}
                 placeholder={field.placeholder}
@@ -66,9 +68,14 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
           const options = field.options ?? [];
           return (
             <FieldRow key={field.key} label={field.label}>
-              <Select value={singlePart(value) || (options[0] ?? '')} onValueChange={(v) => set(field.key, [v])}>
-                <SelectTrigger data-testid={fieldTestId} className="h-[30px] w-[200px] text-xs">
-                  <SelectValue />
+              <Select
+                required={field.required}
+                // An optional choice runs with its first option; a needed one has to be saved.
+                value={singlePart(value) || (field.required ? '' : (options[0] ?? ''))}
+                onValueChange={(v) => set(field.key, [v])}
+              >
+                <SelectTrigger size="sm" data-testid={fieldTestId} className="w-[200px]">
+                  <SelectValue placeholder="Choose" />
                 </SelectTrigger>
                 <SelectContent>
                   {options.map((option) => (
@@ -89,6 +96,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                 onChange={(next) => set(field.key, textToChipText(next))}
                 scope={tokens}
                 placeholder={field.placeholder}
+                required={field.required}
                 testId={fieldTestId}
               />
             </FieldRow>
@@ -104,6 +112,7 @@ export function AutoForm({ schema, params, onChange, tokens, testId }: AutoFormP
                 placeholder={field.placeholder}
                 minHeight={field.control === 'code' ? 54 : 48}
                 mono={field.control === 'code'}
+                required={field.required}
                 testId={fieldTestId}
               />
             </FieldRow>

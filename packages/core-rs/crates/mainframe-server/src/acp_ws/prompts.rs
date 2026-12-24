@@ -28,6 +28,7 @@ use super::hub::FacadeHub;
 mod admit;
 mod port;
 mod stop;
+pub(crate) use admit::keyed_message_id;
 #[cfg(test)]
 pub(crate) use port::NoCommands;
 pub use port::{PromptPort, SlashResolver};

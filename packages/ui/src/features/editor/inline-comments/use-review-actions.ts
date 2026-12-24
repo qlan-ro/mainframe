@@ -11,7 +11,7 @@ import type { FileNote } from './use-file-notes';
 import { deleteCommentEffect } from './comment-gutter';
 import { useSendReview } from './use-send-review';
 import { mfToast } from '@/lib/toast';
-import type { LineCommentInput } from '@/lib/editor/format-line-comment';
+import type { FileReview, LineCommentInput } from '@/lib/editor/format-line-comment';
 
 interface ReviewActionsModel {
   notes: FileNote[];
@@ -34,39 +34,23 @@ export interface ReviewActions {
   removeComment: (noteId: string) => void;
 }
 
-export function useReviewActions({ filePath, model, viewRef, closePortal }: UseReviewActionsParams): ReviewActions {
+/** What a note says to the agent, an open draft winning over the saved text; null when it is blank. */
+export function noteToItem(note: FileNote, draft?: string): LineCommentInput | null {
+  const comment = draft ?? note.text;
+  if (!comment.trim()) return null;
+  return { startLine: note.startLine, endLine: note.endLine, lineContent: note.lineContent, comment };
+}
+
+/** Sends notes as one message. True only when it was actually sent; toasts on skip or failure. */
+export function useTrySendReview(): (reviews: readonly FileReview[]) => Promise<boolean> {
   const sendReview = useSendReview();
-
-  const buildItem = useCallback(
-    (note: FileNote): LineCommentInput | null => {
-      const draft = model.drafts[note.id];
-      const comment = draft !== undefined ? draft : note.text;
-      if (!comment.trim()) return null;
-      return { startLine: note.startLine, endLine: note.endLine, lineContent: note.lineContent, comment };
-    },
-    [model.drafts],
-  );
-
-  const removeComment = useCallback(
-    (noteId: string) => {
-      const view = viewRef?.current;
-      model.deleteNote(noteId);
-      if (view) {
-        view.dispatch({ effects: [deleteCommentEffect.of(noteId)] });
-      }
-      closePortal?.(noteId);
-    },
-    [model, viewRef, closePortal],
-  );
-
-  /** True only when the review was actually sent; toasts on skip or failure. */
-  const trySend = useCallback(
-    async (path: string, items: LineCommentInput[]): Promise<boolean> => {
+  return useCallback(
+    async (reviews) => {
       try {
-        const outcome = await sendReview(path, items);
+        const outcome = await sendReview(reviews);
         if (outcome === 'no-session') {
           mfToast.warning('Open a session first', {
-            description: 'Review comments need an active session to be sent.',
+            description: 'Comments are sent to the session that is open.',
           });
           return false;
         }
@@ -78,6 +62,24 @@ export function useReviewActions({ filePath, model, viewRef, closePortal }: UseR
       }
     },
     [sendReview],
+  );
+}
+
+export function useReviewActions({ filePath, model, viewRef, closePortal }: UseReviewActionsParams): ReviewActions {
+  const trySend = useTrySendReview();
+
+  const buildItem = useCallback((note: FileNote) => noteToItem(note, model.drafts[note.id]), [model.drafts]);
+
+  const removeComment = useCallback(
+    (noteId: string) => {
+      const view = viewRef?.current;
+      model.deleteNote(noteId);
+      if (view) {
+        view.dispatch({ effects: [deleteCommentEffect.of(noteId)] });
+      }
+      closePortal?.(noteId);
+    },
+    [model, viewRef, closePortal],
   );
 
   const handleSubmitReview = useCallback(async () => {
@@ -92,7 +94,7 @@ export function useReviewActions({ filePath, model, viewRef, closePortal }: UseR
     if (items.length === 0) return;
 
     // Only a confirmed send clears notes; a skip or failure keeps every note and draft.
-    if (!(await trySend(filePath, items))) return;
+    if (!(await trySend([{ filePath, items }]))) return;
 
     for (const note of model.notes) {
       removeComment(note.id);
@@ -110,7 +112,7 @@ export function useReviewActions({ filePath, model, viewRef, closePortal }: UseR
       const item = buildItem(note);
       if (!item) return;
 
-      if (!(await trySend(filePath, [item]))) return;
+      if (!(await trySend([{ filePath, items: [item] }]))) return;
 
       removeComment(noteId);
     },

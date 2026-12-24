@@ -1,9 +1,6 @@
 /**
  * What a modal shows when its scope resolves to no project: the list to pick
  * from, rather than an empty surface or a click that does nothing.
- *
- * The sidebar's filtered project sorts first — it is the likeliest target, the
- * same reasoning as the import dialog's picker.
  */
 import { useMemo } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -12,25 +9,17 @@ import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
 import { projectColor } from '@/features/sessions/sidebar/project-color';
 import { ProjectAvatar } from '@/features/sessions/ProjectAvatar';
+import { FadeLabel } from '@/components/ui/fade-label';
 
 interface ProjectPickListProps {
   /** Testid prefix — one per modal, so two open lists stay addressable. */
   surface: string;
   projects: Project[];
-  filterProjectId: string | null;
   onSelect: (projectId: string) => void;
 }
 
-export function ProjectPickList({ surface, projects, filterProjectId, onSelect }: ProjectPickListProps) {
-  const sorted = useMemo(
-    () =>
-      [...projects].sort((a, b) => {
-        if (a.id === filterProjectId) return -1;
-        if (b.id === filterProjectId) return 1;
-        return a.name.localeCompare(b.name);
-      }),
-    [projects, filterProjectId],
-  );
+export function ProjectPickList({ surface, projects, onSelect }: ProjectPickListProps) {
+  const sorted = useMemo(() => [...projects].sort((a, b) => a.name.localeCompare(b.name)), [projects]);
 
   if (sorted.length === 0) {
     return (
@@ -46,7 +35,7 @@ export function ProjectPickList({ surface, projects, filterProjectId, onSelect }
   }
 
   return (
-    <div data-testid={`${surface}-project-pick`} className="flex flex-col gap-0.5">
+    <div data-testid={`${surface}-project-pick`} className="flex min-w-0 flex-col gap-0.5">
       {sorted.map((project) => (
         <Hint key={project.id} label={project.path} side="right">
           <Button
@@ -57,7 +46,7 @@ export function ProjectPickList({ surface, projects, filterProjectId, onSelect }
             onClick={() => onSelect(project.id)}
           >
             <ProjectAvatar name={project.name} color={projectColor(project.id)} />
-            <span className="min-w-0 truncate">{project.name}</span>
+            <FadeLabel>{project.name}</FadeLabel>
           </Button>
         </Hint>
       ))}

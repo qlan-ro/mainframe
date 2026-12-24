@@ -20,11 +20,15 @@ use mainframe_types::http_status::{HttpStatus, StatusKind};
 use rusqlite::Connection;
 
 pub mod actor;
+pub mod artifact_drafts;
+pub mod artifact_previews;
+mod assistant_handoffs;
 pub mod idle_compaction;
 pub mod idle_compaction_queue;
 pub mod sql_types;
 mod sqlite;
 pub use sqlite::{OpenOptions, open_sqlite};
+pub mod branch_sources;
 mod chat_assignments;
 mod chat_handoffs;
 mod chat_native_sessions;
@@ -35,6 +39,9 @@ mod chat_segments_switch;
 mod chat_tags;
 pub mod chats;
 pub mod cleanup;
+pub mod continuations;
+pub mod credential_grants;
+pub mod credentials;
 mod delegated_tasks;
 mod devices;
 mod external_mcp;
@@ -43,18 +50,31 @@ mod external_mcp_tests;
 pub mod html_previews;
 pub mod migrate;
 pub mod migrations;
-mod orchestration;
+pub mod orchestration;
+pub mod person_handoffs;
+mod personal_bots;
+mod project_bot_consults;
+mod project_bot_lifecycle;
+mod project_bot_settings;
+mod project_bots;
+mod project_folders;
+mod project_handoffs;
 mod projects;
 mod relocation;
+mod remote_handoffs;
 pub mod schema;
+pub mod session_move_requests;
+pub mod session_moves;
 mod settings;
 mod settings_kv;
+pub mod shared_bots;
 mod side_chats;
 mod tag_color;
 mod tags;
 pub mod turn_bookmarks;
 mod validate_tag_name;
 
+pub use assistant_handoffs::{AssistantHandoff, HandoffMode};
 pub use chat_handoffs::HandoffsRepository;
 pub use chat_segments::{RecordOutcome, SegmentResultDelta, SegmentsRepository};
 pub use chat_tags::ChatTagsRepository;
@@ -65,6 +85,12 @@ pub use delegated_tasks::DelegatedTasksRepository;
 pub use devices::DevicesRepository;
 pub use external_mcp::ExternalMcpRepository;
 pub use html_previews::HtmlPreviewsRepository;
+pub use project_bot_consults::{AskedConsult, ConsultQuestion, ConsultReservation};
+pub use project_bot_lifecycle::{BotRemoval, CoordinatorReplace};
+pub use project_bot_settings::BotSettingsSave;
+pub use project_bots::{BotCreate, InstructionsSave, NameHolder, ProjectBotsRepository};
+pub use project_folders::NewNamedProject;
+pub use project_handoffs::{HandoffElsewhere, HandoffProposal, HandoffStatus, handoff_request_id};
 pub use projects::ProjectsRepository;
 pub use settings::SettingsRepository;
 pub use tags::TagsRepository;
@@ -138,6 +164,7 @@ pub struct DatabaseManager {
     pub handoffs: HandoffsRepository,
     pub delegated_tasks: DelegatedTasksRepository,
     pub html_previews: HtmlPreviewsRepository,
+    pub project_bots: ProjectBotsRepository,
 }
 
 impl DatabaseManager {
@@ -193,6 +220,7 @@ impl DatabaseManager {
         let handoffs = HandoffsRepository::new(Rc::clone(&db));
         let delegated_tasks = DelegatedTasksRepository::new(Rc::clone(&db));
         let html_previews = HtmlPreviewsRepository::new(Rc::clone(&db));
+        let project_bots = ProjectBotsRepository::new(Rc::clone(&db));
 
         Ok(Self {
             db,
@@ -207,6 +235,7 @@ impl DatabaseManager {
             handoffs,
             delegated_tasks,
             html_previews,
+            project_bots,
         })
     }
 

@@ -9,6 +9,7 @@
 import { test, expect, type Locator } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriChat, createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { openChats, openView } from '../helpers/tauri/navigation.js';
 
 /** The 2 px solid line on the focused element, or on the frame it sits in. */
 async function paintsFocusLine(field: Locator): Promise<boolean> {
@@ -28,7 +29,7 @@ test.describe('§focus-line', () => {
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    await app.page.getByTestId('shell-rail-automations').click();
+    await openView(app.page, 'automations');
     await app.page.getByTestId('automations-sidebar-new').click();
   });
 
@@ -58,6 +59,7 @@ test.describe('§focus-line', () => {
 
   test('a composer toolbar chip reached by keyboard shows the line', async () => {
     const { page } = app;
+    await openChats(page);
     await createTauriChat(page, project.projectId);
     await page.getByTestId('chat-composer-input').focus();
     const chip = page.getByTestId('composer-permission-mode-select');

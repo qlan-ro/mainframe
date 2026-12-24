@@ -28,10 +28,11 @@ import { useChatSkills, useChatAgents } from '@/features/skills/use-chat-skills'
 import { useDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { resolveDraftChatContext } from './resolve-draft-chat-context';
 import { useSessionMentionSource } from '../sessions/use-session-mention-source';
-import { createSessionInsertion, sessionItemGlyph, sessionItemTestId } from '../sessions/session-trigger-wiring';
+import { createSessionInsertion } from '../sessions/session-trigger-wiring';
 import { searchFiles, getFileTree, browseFilesystem } from '@/lib/api/files';
 import { buildSlashTriggerAdapter } from './slash-trigger-adapter';
 import { commandItemGlyph, commandItemTestId } from './command-trigger-wiring';
+import { mentionItemGlyph, mentionItemTestId, useMentionItems } from './bot-mention-wiring';
 import { createMentionCache } from './mention-adapter';
 import { useMentionTriggerAdapter } from './use-mention-trigger-adapter';
 import {
@@ -49,7 +50,10 @@ import { useMaskedText, type LexicalComposerBridge } from '../lexical/lexical-br
  * Builds the `/` skills and `@` mention trigger configs for the active chat,
  * plus the callback that re-asks the daemon which sessions are referenceable.
  */
-function useComposerTriggerConfigs(): { triggers: TriggerConfig[]; refreshSessions: () => void } {
+function useComposerTriggerConfigs(lexical: LexicalComposerBridge | null): {
+  triggers: TriggerConfig[];
+  refreshSessions: () => void;
+} {
   const extras = useChatExtras();
   const port = extras?.port ?? null;
   const activeChatId = extras?.state.chatId ?? null;
@@ -82,7 +86,8 @@ function useComposerTriggerConfigs(): { triggers: TriggerConfig[]; refreshSessio
   );
 
   const sessions = useSessionMentionSource({ port, projectId, activeChatId });
-  const mentionAdapter = useMentionTriggerAdapter(mentionCache, agents, sessions.items);
+  const mentionItems = useMentionItems(sessions.items, lexical);
+  const mentionAdapter = useMentionTriggerAdapter(mentionCache, agents, mentionItems);
 
   // The reference store and `useSubmitComposition` must key on the SAME id —
   // the aui thread item id, not the daemon chat id — or every reference line is
@@ -108,8 +113,8 @@ function useComposerTriggerConfigs(): { triggers: TriggerConfig[]; refreshSessio
         adapter: mentionAdapter,
         formatter: mentionDirectiveFormatter(insertion.resolveSessionLabel),
         itemTestIdPrefix: 'composer-file-item',
-        itemTestId: sessionItemTestId,
-        itemGlyph: sessionItemGlyph,
+        itemTestId: mentionItemTestId,
+        itemGlyph: mentionItemGlyph,
         onInserted: insertion.onInserted,
         closeOnInsert: shouldCloseTriggerOnInsert,
       },
@@ -166,7 +171,7 @@ export function ComposerTriggers({
   /** The chip field's bridge, when it is on: picks become chips, and detection ignores chips. */
   lexical?: LexicalComposerBridge | null;
 }) {
-  const { triggers, refreshSessions } = useComposerTriggerConfigs();
+  const { triggers, refreshSessions } = useComposerTriggerConfigs(lexical);
   const aui = useAui();
   const text = useAuiState((s) => (hasTrigger(s.composer.text) ? s.composer.text : ''));
   const masked = useMaskedText(lexical);

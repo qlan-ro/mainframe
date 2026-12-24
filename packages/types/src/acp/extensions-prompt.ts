@@ -17,11 +17,62 @@ export const PROMPT_REFUSED = -31001;
 export const PromptDeliverySchema = z.enum(['hold', 'steer', 'steer_only']);
 export type PromptDelivery = z.infer<typeof PromptDeliverySchema>;
 
+/** The most text one prompt's `turnContext` may carry, in UTF-8 bytes across all fields. */
+export const TURN_CONTEXT_MAX_BYTES = 32 * 1024;
+
+/**
+ * What each part may hold when it is saved, in UTF-8 bytes. Together they fit in `TURN_CONTEXT_MAX_BYTES`.
+ * Cloud enforces the first two (`mainframe-cloud/src/knowledge.rs`).
+ */
+export const TURN_CONTEXT_LIMITS = {
+  projectInstructions: 8000,
+  projectKnowledge: 16_000,
+  projectMemory: 4000,
+  globalMemory: 4000,
+} as const;
+
+/** The most text one file reference may carry, in UTF-8 bytes. */
+export const FILE_REFERENCE_MAX_BYTES = 128 * 1024;
+
+/** One text file the sender chose for one turn: its bare name, never a path, and its text. */
+export const FileReferenceSchema = z.object({ name: z.string(), text: z.string() }).strict();
+export type FileReference = z.infer<typeof FileReferenceSchema>;
+
+/** A private specialist on another of the person's workers, by the IDs of the app that sends it. */
+export const RemoteSpecialistSchema = z.object({
+  workerId: z.string(),
+  workerName: z.string(),
+  projectId: z.string(),
+  botId: z.string(),
+  name: z.string(),
+});
+export type RemoteSpecialist = z.infer<typeof RemoteSpecialistSchema>;
+
+/**
+ * The sender's private context for one turn: the provider reads it, Mainframe never stores or shows it.
+ * `projectInstructions` holds a shared project's team instructions, also when they are empty. They replace
+ * the ones stored on the worker on that turn. `fileReference` has its own limit. Both reach a private
+ * consult too, never a shared bot. `remoteSpecialists` goes to a coordinator, whose worker keeps the last
+ * list for `handoff_propose`; it doesn't count against the limit.
+ */
+export const TurnContextSchema = z
+  .object({
+    globalMemory: z.string().optional(),
+    projectMemory: z.string().optional(),
+    projectKnowledge: z.array(z.string()).optional(),
+    projectInstructions: z.string().optional(),
+    fileReference: FileReferenceSchema.optional(),
+    remoteSpecialists: z.array(RemoteSpecialistSchema).optional(),
+  })
+  .loose();
+export type TurnContext = z.infer<typeof TurnContextSchema>;
+
 /** A `session/prompt`'s `_meta["_mainframe.dev"]`. A plain ACP peer sends none of it. */
 export const PromptSendMetaSchema = z
   .object({
     attachmentIds: z.array(z.string()).optional(),
     delivery: PromptDeliverySchema.optional(),
+    turnContext: TurnContextSchema.optional(),
   })
   .loose();
 export type PromptSendMeta = z.infer<typeof PromptSendMetaSchema>;
@@ -34,6 +85,8 @@ export const PromptCapabilitiesMetaSchema = z
   .object({
     delivery: lenientArray(PromptDeliverySchema).catch([]),
     attachmentIds: z.boolean().catch(false),
+    turnContext: z.boolean().catch(false),
+    fileReference: z.boolean().catch(false),
   })
   .loose();
 export type PromptCapabilitiesMeta = z.infer<typeof PromptCapabilitiesMetaSchema>;

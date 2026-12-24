@@ -4,7 +4,7 @@
  * Renders a shadcn DropdownMenu with checkboxes for each option.
  * Shows per-option counts and highlights the trigger when any option is selected.
  *
- * Used by TasksFilterBar for Type, Priority, and Label filters.
+ * Used by TasksFilterBar for the Project, Type, Priority, and Label filters.
  */
 import React from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -74,7 +74,7 @@ export function FilterMenu({ label, options, selected, onChange }: Props): React
             onSelect={(e) => e.preventDefault()}
             onCheckedChange={() => onChange(toggleValue(selected, opt.value))}
           >
-            <span className="flex-1 capitalize">{opt.label.replace('_', ' ')}</span>
+            <span className="min-w-0 max-w-64 flex-1 truncate">{opt.label}</span>
             {opt.count > 0 && <span className="text-xs tabular-nums text-muted-foreground">{opt.count}</span>}
           </DropdownMenuCheckboxItem>
         ))}

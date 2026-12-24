@@ -167,7 +167,7 @@ impl ChatManager {
     /// Callers hold `queue-control`.
     pub(super) fn hold_queue_for_stop(&self, chat_id: &str) -> Result<StopHold, SendError> {
         let chat = self.get_chat(chat_id);
-        if chat.is_some_and(|chat| holds_turn_queue(&chat.adapter_id)) {
+        if chat.is_some_and(|chat| self.shared.holds_turn_queue(&chat.adapter_id)) {
             return self.pause_for_stop(chat_id).map(StopHold::Paused);
         }
         let queued = self.shared.deps.idle_queue_list(chat_id)?;

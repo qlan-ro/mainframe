@@ -1,3 +1,4 @@
+import { inProjectWorkspace } from '@/lib/daemon/workspace';
 import { listPortTunnels } from '@/lib/api/tunnel-ports';
 import {
   applyPortTunnelSnapshot,
@@ -33,6 +34,10 @@ function message(err: unknown, timedOut: boolean): string {
  */
 export function seedPortTunnels(port: number): void {
   const seedGen = ++seedGeneration;
+  if (inProjectWorkspace()) {
+    setPortTunnelSeedError('Port forwarding is unavailable on a project worker.');
+    return;
+  }
   const wsGen = portTunnelGeneration();
   setPortTunnelSeedError(null);
 

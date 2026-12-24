@@ -3,7 +3,8 @@
  *
  * Provides `target` (the current DaemonTarget in React state) and `switchTo`,
  * which runs the full teardown+reconnect sequence:
- *   0. The open draft's prose is taken along (`draft-carry.ts`).
+ *   0. Unsent messages wait for their worker's return; a draft the person sends to
+ *      the new one goes along (`draft-carry.ts`).
  *   1. disposeDaemonSession() — disconnect WS, dispose controllers and PTYs.
  *   2. setActiveDaemon(t)     — update the singleton (notifies all listeners).
  *   3. daemonWs.setPort(port) + daemonWs.connect() — reconnect to the new target.
@@ -12,6 +13,7 @@
  * The daemon-scoped subtree is wrapped with `key={target.id}` in App.tsx so
  * React REMOUNTS it on every switch, ensuring no stale per-session state leaks.
  */
+import { isWorkspace, liveWorkspace } from '../project-workers/workspace-access';
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
 import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getActiveDaemon, setActiveDaemon, subscribeActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -19,14 +21,15 @@ import { setLastDaemonId } from '@/lib/daemon/last-daemon';
 import { disposeDaemonSession } from '@/lib/daemon/dispose-daemon-session';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import { rebindLspToActiveDaemon } from '@/lib/lsp';
-import { canUndoDaemonDraft, leaveDaemonDraft, returnToDaemonDraft } from '@/features/sessions/new-thread/draft-carry';
+import { canUndoDaemonDraft, leaveWorker, type LeftDraft } from '@/features/sessions/new-thread/draft-carry';
 import { placeName } from '@/features/sessions/new-thread/draft-place';
 import { announceRemoved } from '@/features/sessions/new-thread/move-draft';
 import { resetDaemonScopedStores } from './reset-daemon-scoped-stores';
+import type { DaemonSwitch } from './switch-options';
 
 interface ActiveDaemonContextValue {
   target: DaemonTarget;
-  switchTo: (t: DaemonTarget) => Promise<void>;
+  switchTo: DaemonSwitch;
 }
 
 const ActiveDaemonContext = createContext<ActiveDaemonContextValue | null>(null);
@@ -42,16 +45,11 @@ function derivePort(target: DaemonTarget): number {
   return u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80;
 }
 
-/** The open draft goes to the new daemon, without what belongs to the old one; Undo goes back to it. */
-function bringDraftAlong(switchTo: (t: DaemonTarget) => Promise<void>): void {
-  const from = getActiveDaemon();
-  const left = leaveDaemonDraft();
-  if (!left) return;
-  announceRemoved(left.bound, left.setup && placeName(left.setup), () => {
-    if (!canUndoDaemonDraft(left)) return;
-    void switchTo(from);
-    // The switch has read the draft it leaves, and nothing has mounted yet.
-    returnToDaemonDraft(left);
+/** Says what a draft that went along left on `from`; Undo goes back to it. */
+function offerReturn(from: DaemonTarget, left: LeftDraft, switchTo: DaemonSwitch): void {
+  if (isWorkspace(from.id)) return;
+  announceRemoved(left.local.bound, left.setup && placeName(left.setup), () => {
+    if (canUndoDaemonDraft(left)) void switchTo(from, { carry: 'always', backTo: left });
   });
 }
 
@@ -72,15 +70,19 @@ export function ActiveDaemonProvider({ children, initialTarget }: ActiveDaemonPr
     return subscribeActiveDaemon((t) => setTarget(t));
   }, []);
 
-  const switchTo = useCallback(async (t: DaemonTarget): Promise<void> => {
-    if (getActiveDaemon().id === t.id) return;
-    bringDraftAlong(switchTo);
+  const switchTo = useCallback<DaemonSwitch>(async (t, options = {}) => {
+    if (isWorkspace(t.id) && !liveWorkspace(t.id)) throw new Error('Open the project worker again to check access.');
+    const from = getActiveDaemon();
+    if (from.id === t.id || options.isCurrent?.() === false) return;
+    const left = leaveWorker(t.id, options);
+    if (left) offerReturn(from, left, switchTo);
+    options.onLeave?.(left);
     disposeDaemonSession();
     setActiveDaemon(t);
     // Remember the user's choice so the next launch reconnects to it. Persisted
     // only on an explicit switch — the boot-time local seed does NOT go through
     // switchTo, so it can't clobber a saved remote before restore runs.
-    setLastDaemonId(t.id);
+    setLastDaemonId(isWorkspace(t.id) ? 'local' : t.id);
     resetDaemonScopedStores();
     try {
       const port = derivePort(t);
@@ -93,6 +95,11 @@ export function ActiveDaemonProvider({ children, initialTarget }: ActiveDaemonPr
   }, []);
 
   return <ActiveDaemonContext.Provider value={{ target, switchTo }}>{children}</ActiveDaemonContext.Provider>;
+}
+
+/** The switch, where a surface can render outside the provider. */
+export function useDaemonSwitch(): ActiveDaemonContextValue['switchTo'] | undefined {
+  return useContext(ActiveDaemonContext)?.switchTo;
 }
 
 export function useActiveDaemon(): ActiveDaemonContextValue {

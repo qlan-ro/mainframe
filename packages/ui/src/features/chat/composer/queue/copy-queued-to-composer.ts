@@ -9,12 +9,18 @@ export async function copyQueuedToComposer(
   port: number,
   chatId: string,
   content: string,
-  attachmentIds?: readonly string[],
+  attachmentIds: readonly string[] | undefined,
+  delivery: 'unconfirmed' | 'context-lost',
 ) {
   const names = await appendQueuedDraft(composer, port, chatId, content, attachmentIds);
-  mfToast.info('Copied to the composer. Mark the queued message as sent or remove it, then send the copy.', {
-    description: names.length ? `Could not copy: ${names.join(', ')}` : undefined,
-  });
+  mfToast.info(
+    delivery === 'context-lost'
+      ? 'Copied to the composer. Remove the queued original before sending the copy.'
+      : 'Copied to the composer. Mark the queued message as sent or remove it, then send the copy.',
+    {
+      description: names.length ? `Could not copy: ${names.join(', ')}` : undefined,
+    },
+  );
 }
 
 export async function appendQueuedDraft(

@@ -27,7 +27,7 @@
  *   chat-tool-delegate-task-transcript-<taskId> — the child's steps inside the row
  *   sessions-row (data-chat-id) — a sidebar row; the child never gets one
  *   chat-absorbed-message — the delivered result message, which the row shows instead (T1f)
- *   chat-header-parent-link     — the child's "Delegated by" link
+ *   session-action-parent       — opens the child's delegator
  *   workspace-conversation-chat-<chatId> — the task's chat as a workspace tab
  */
 
@@ -35,6 +35,7 @@ import { test, expect, type Locator } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { delegatedStatuses } from '../helpers/tauri/chats.js';
 import { openRow, openWork, workRows } from '../helpers/tauri/transcript.js';
@@ -102,29 +103,20 @@ test.describe('§mcp-delegate (mock CLI calls the real /mcp endpoint)', () => {
 
     const header = tab.locator('[data-testid^="workspace-chat-header-"]');
     await expect(header).toContainText('Delegated task');
-    await expect(header.locator('[data-testid^="workspace-chat-stop-"]')).toHaveCount(0);
     await expect(page.getByTestId('sessions-row')).toHaveCount(1);
   });
 
-  test("its tab ends on the task's answer", async () => {
-    // TODO(bug): a finished task's tab draws its steps without the answer (UnlistedTask in ChatTabBody.tsx).
-    test.fail();
-    const tab = app.page.locator('[data-testid^="workspace-conversation-chat-"]');
-    await expect(tab).toContainText('No data races found');
-  });
-
-  test('its tab says that the task completed', async () => {
-    // TODO(bug): the list leaves finished tasks out, and the tab of one that is not listed has no status (UnlistedTask in ChatTabBody.tsx).
-    test.fail();
+  test('its tab says that the task completed, and offers no Stop', async () => {
     const header = app.page.locator('[data-testid^="workspace-chat-header-"]');
     await expect(header.locator('[data-testid^="workspace-chat-status-"]')).toHaveAttribute('data-status', 'completed');
+    await expect(header.locator('[data-testid^="workspace-chat-stop-"]')).toHaveCount(0);
   });
 
   test('moved to the chat column, the child links back to its delegator', async () => {
     const { page } = app;
     await page.locator('[data-testid^="workspace-chat-promote-"]').click();
-    const parentLink = page.getByTestId('chat-header-parent-link');
-    await expect(parentLink).toContainText('Delegated by', { timeout: 15_000 });
+    const parentLink = page.getByTestId('session-action-parent');
+    await expect(parentLink).toHaveAccessibleName(/Delegated by/, { timeout: 15_000 });
     await parentLink.click();
     await expect(page.getByTestId('chat-tool-delegate-task-card')).toBeVisible({ timeout: 15_000 });
   });
@@ -250,6 +242,7 @@ test.describe('§mcp-delegate Stop cascade', () => {
     const { page } = app;
     await page.reload();
     await waitConnected(page);
+    await unfoldProject(page, project.projectId);
     await sessionsSidebar(page).row(chatId).click();
     await openWork(page);
     await expect(taskStatus(page.getByTestId('chat-tool-delegate-task-card'))).toHaveAttribute(

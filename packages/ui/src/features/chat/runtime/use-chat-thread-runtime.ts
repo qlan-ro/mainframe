@@ -32,7 +32,7 @@ import { chatControllerRegistry } from '../../sessions/runtime/chat-controller-r
 import { forgetSentCaptures, restoreSentCapture } from '../composer/draft-content/draft-content-store';
 import { failUnsent, moveUnsent, unsentIdOf } from '../composer/unsent/unsent-store';
 import { reportUnsent } from '../composer/unsent/report-unsent';
-import { captureIfMarked, handoffDraft, takeStash } from './draft-stash';
+import { useComposerDraft } from './use-composer-draft';
 
 // ---------------------------------------------------------------------------
 // Controller state → useSyncExternalStore
@@ -91,9 +91,6 @@ export function useChatThreadRuntime(
   opts?: { active?: boolean; chatId?: string; ownsComposer?: boolean; shownInTab?: boolean },
 ): AssistantRuntime {
   const state = useControllerState(controller); // uses controller.subscribeState (always)
-
-  // Match the thread item id used by OffloadRelease when marking the stash.
-  const stashKey = opts?.chatId ?? controller.getThreadId();
 
   // Seed from REST once on mount (deduped by loadPromise inside controller).
   // A __LOCALID_* thread is a no-op here — controller.load() early-returns until
@@ -181,67 +178,11 @@ export function useChatThreadRuntime(
   });
   runtimeRef.current = runtime;
 
-  // Draft continuity across an offload release (#178): a stash left by
-  // OffloadRelease for this SAME thread id (no id-flip on reopen — see the
-  // controller registry header) is restored into the composer once, mirroring
-  // the load-once effect above.
-  //
-  // Only the composer the user sees takes it (`useChatRuntimeHook`): a chat open
-  // in a workspace tab restores there instead (`DraftKeeper`).
-  const ownsComposer = opts?.ownsComposer ?? true;
-  const tookDraftRef = useRef(false);
-  useEffect(() => {
-    if (!ownsComposer) return;
-    const draft = takeStash(stashKey);
-    if (draft == null) return;
-    tookDraftRef.current = true;
-    const composer = runtimeRef.current?.thread?.composer;
-    if (composer == null) return;
-    composer.setText(draft.text);
-    for (const file of draft.attachments) {
-      void composer.addAttachment(file).catch((error: unknown) => {
-        console.warn('[chat-runtime] could not restore a stashed attachment', error);
-      });
-    }
-  }, [stashKey, ownsComposer]);
-
-  // Handoff: the chat just opened in a workspace tab, which has its own
-  // composer. Whatever this one holds (a restored draft, or text typed in the
-  // chat column) goes to the stash for the tab, and is cleared here so it cannot
-  // come back stale.
-  const shownInTab = opts?.shownInTab ?? false;
-  const wasShownInTabRef = useRef(shownInTab);
-  useEffect(() => {
-    const wasShownInTab = wasShownInTabRef.current;
-    wasShownInTabRef.current = shownInTab;
-    if (wasShownInTab || !shownInTab) return;
-    const composer = runtimeRef.current?.thread?.composer;
-    if (composer == null) return;
-    const composerState = composer.getState();
-    const attachments = composerState.attachments
-      .map((attachment) => attachment.file)
-      .filter((file): file is File => file != null);
-    if (!tookDraftRef.current && composerState.text === '' && attachments.length === 0) return;
-    handoffDraft(stashKey, { text: composerState.text, attachments });
-    tookDraftRef.current = false;
-    composer.setText('');
-    void composer.clearAttachments();
-  }, [stashKey, shownInTab]);
-
-  // Capture the composer draft on unmount, but only when OffloadRelease marked
-  // this thread first (markForStash) — an unmount from delete/archive never
-  // remounts, so stashing there would leak forever with nothing to restore.
-  useEffect(() => {
-    return () => {
-      const composer = runtimeRef.current?.thread?.composer;
-      if (composer == null) return;
-      const composerState = composer.getState();
-      const attachments = composerState.attachments
-        .map((attachment) => attachment.file)
-        .filter((file): file is File => file != null);
-      captureIfMarked(stashKey, { text: composerState.text, attachments });
-    };
-  }, [stashKey]);
+  useComposerDraft(runtime, {
+    threadId: opts?.chatId ?? controller.getThreadId(),
+    ownsComposer: opts?.ownsComposer ?? true,
+    shownInTab: opts?.shownInTab ?? false,
+  });
 
   return runtime;
 }

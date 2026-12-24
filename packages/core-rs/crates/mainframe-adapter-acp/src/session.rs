@@ -188,6 +188,9 @@ impl AdapterSession for Session {
             l.connection.wire.prompt(&l.id, prompt)
         })
     }
+    fn reads_slash_commands(&self) -> bool {
+        true
+    }
     fn respond_to_permission(&self, response: ControlResponse) -> Reply<'_, ()> {
         Box::pin(async move { self.active()?.connection.wire.answer(response) })
     }

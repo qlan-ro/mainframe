@@ -19,13 +19,17 @@
  * `session.finished` would silently never fire — hence the filter only
  * exists, and only survives an event change, for the two automation events.
  */
-import { Calendar, Globe, X, Zap } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { AutomationEventName, AutomationTrigger, EventTrigger } from '../contract';
 import { selectModalLibrary, useAutomationsStore } from '../data/use-automations-store';
+import type { ValidationIssue } from '../domain/validate';
+import { ISSUE_CARD, triggerKey, useIssueFocus } from './issue-focus';
+import { hasError, IssueStrip } from './IssueStrip';
 import { SchedulePicker } from './SchedulePicker';
+import { TRIGGER_META } from './trigger-meta';
 import { WebhookTriggerCard } from './WebhookTriggerCard';
 
 const EVENTS: Array<{ value: AutomationEventName; label: string }> = [
@@ -73,7 +77,7 @@ function EventTriggerFields({
   return (
     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
       <Select value={trigger.event} onValueChange={(next) => handleEvent(next as AutomationEventName)}>
-        <SelectTrigger data-testid={`${testId}-event-name`} className="h-[28px] w-[240px] text-xs">
+        <SelectTrigger size="sm" data-testid={`${testId}-event-name`} className="data-[size=sm]:h-7 w-[240px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -92,7 +96,7 @@ function EventTriggerFields({
         <>
           <span className="text-xs text-muted-foreground">from</span>
           <Select value={trigger.automationId ?? ANY_SOURCE} onValueChange={handleSource}>
-            <SelectTrigger data-testid={`${testId}-event-source`} className="h-[28px] w-[190px] text-xs">
+            <SelectTrigger size="sm" data-testid={`${testId}-event-source`} className="data-[size=sm]:h-7 w-[190px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -116,55 +120,72 @@ function EventTriggerFields({
   );
 }
 
-const TRIGGER_META: Record<AutomationTrigger['kind'], { icon: LucideIcon; label: string }> = {
-  schedule: { icon: Calendar, label: 'On a schedule' },
-  event: { icon: Zap, label: 'When something happens' },
-  webhook: { icon: Globe, label: 'Webhook' },
-};
-
 export interface TriggerRowProps {
   trigger: AutomationTrigger;
   onChange: (next: AutomationTrigger | null) => void;
   /** The owning automation, absent until it is saved — only the webhook card needs it. */
   automationId?: string;
+  issues: ValidationIssue[];
   testId: string;
 }
 
-export function TriggerRow({ trigger, onChange, automationId, testId }: TriggerRowProps) {
+function TriggerFields({ trigger, onChange, automationId, testId }: Omit<TriggerRowProps, 'issues'>) {
+  switch (trigger.kind) {
+    case 'schedule':
+      return (
+        <div className="mt-1.5">
+          <SchedulePicker
+            trigger={trigger}
+            onChange={onChange}
+            errorId={`${testId}-issues`}
+            testId={`${testId}-schedule`}
+          />
+        </div>
+      );
+    case 'event':
+      return <EventTriggerFields trigger={trigger} onChange={onChange} testId={testId} />;
+    case 'webhook':
+      return <WebhookTriggerCard trigger={trigger} automationId={automationId} testId={testId} />;
+  }
+}
+
+export function TriggerRow({ trigger, onChange, automationId, issues, testId }: TriggerRowProps) {
   const meta = TRIGGER_META[trigger.kind];
   const Icon = meta.icon;
+  const myIssues = issues.filter((issue) => issue.triggerId === trigger.id);
+  const ref = useIssueFocus(triggerKey(trigger.id));
 
   return (
     <div
+      ref={ref}
+      {...ISSUE_CARD}
       data-testid={testId}
-      className="flex items-start gap-2.5 rounded-md border-[0.5px] border-border bg-card p-2.5"
+      className={cn(
+        'overflow-hidden rounded-md border-[0.5px] bg-card focus-visible:focus-line-inset',
+        hasError(myIssues) ? 'border-fail/55' : 'border-border',
+      )}
     >
-      <span className="flex size-[28px] shrink-0 items-center justify-center rounded-sm bg-mf-auto-kind-call/12">
-        <Icon size={14} className="text-mf-auto-kind-call" aria-hidden />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="text-xs font-semibold text-foreground">{meta.label}</div>
-        {trigger.kind === 'schedule' && (
-          <div className="mt-1.5">
-            <SchedulePicker trigger={trigger} onChange={onChange} testId={`${testId}-schedule`} />
-          </div>
-        )}
-        {trigger.kind === 'event' && <EventTriggerFields trigger={trigger} onChange={onChange} testId={testId} />}
-        {trigger.kind === 'webhook' && (
-          <WebhookTriggerCard trigger={trigger} onChange={onChange} automationId={automationId} testId={testId} />
-        )}
+      <div className="flex items-start gap-2.5 p-2.5">
+        <span className="flex size-[28px] shrink-0 items-center justify-center rounded-sm bg-mf-auto-kind-call/12">
+          <Icon size={14} className="text-mf-auto-kind-call" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="text-xs font-semibold text-foreground">{meta.label}</div>
+          <TriggerFields trigger={trigger} onChange={onChange} automationId={automationId} testId={testId} />
+        </div>
+        <Hint label="Remove trigger">
+          <button
+            type="button"
+            data-testid={`${testId}-remove`}
+            onClick={() => onChange(null)}
+            aria-label="Remove trigger"
+            className="flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
+          >
+            <X size={12} aria-hidden />
+          </button>
+        </Hint>
       </div>
-      <Hint label="Remove trigger">
-        <button
-          type="button"
-          data-testid={`${testId}-remove`}
-          onClick={() => onChange(null)}
-          aria-label="Remove trigger"
-          className="flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
-        >
-          <X size={12} aria-hidden />
-        </button>
-      </Hint>
+      <IssueStrip issues={myIssues} testId={`${testId}-issues`} />
     </div>
   );
 }

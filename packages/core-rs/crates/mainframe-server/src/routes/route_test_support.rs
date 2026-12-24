@@ -26,10 +26,14 @@ impl Drop for RouteClient {
 
 impl RouteClient {
     pub(crate) async fn start(ctx: Arc<AppCtx>) -> Self {
+        let app = crate::http::build_app(Arc::clone(&ctx));
+        Self::serve(ctx, app).await
+    }
+
+    pub(crate) async fn serve(ctx: Arc<AppCtx>, app: axum::Router) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
-        let service = crate::http::build_app(Arc::clone(&ctx))
-            .into_make_service_with_connect_info::<SocketAddr>();
+        let service = app.into_make_service_with_connect_info::<SocketAddr>();
         let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
         Self {
             ctx,
@@ -55,8 +59,10 @@ impl RouteClient {
     }
 
     pub(crate) async fn send(&self, route: &str, body: impl ToString) -> (StatusCode, Value) {
-        let request = self.request(route).body(body.to_string());
-        answer(request.header("content-type", "application/json")).await
+        let request = self
+            .request(route)
+            .header("content-type", "application/json");
+        answer(request.body(body.to_string())).await
     }
 
     /// The `data` of a request that must succeed.

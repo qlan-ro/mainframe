@@ -1,0 +1,67 @@
+name: mainframe-cloud
+
+services:
+  cloud:
+    image: ${CLOUD_IMAGE:?Set CLOUD_IMAGE to a released tag}
+    restart: unless-stopped
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 1
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 256
+    ulimits:
+      nofile: 16384
+    environment:
+      MAINFRAME_CLOUD_PUBLIC_URL: https://${CLOUD_DOMAIN:?Set CLOUD_DOMAIN to the public host name}
+      MAINFRAME_CLOUD_ORIGINS: ${MAINFRAME_CLOUD_ORIGINS:?Set the desktop origins}
+      MAINFRAME_CLOUD_GITHUB_CLIENT_ID: ${MAINFRAME_CLOUD_GITHUB_CLIENT_ID:?Set the GitHub OAuth client ID}
+      MAINFRAME_CLOUD_TRUSTED_PROXIES: ${MAINFRAME_CLOUD_TRUSTED_PROXIES:?Set the network of the proxy}
+      MAINFRAME_CLOUD_STORAGE_GIB: ${MAINFRAME_CLOUD_STORAGE_GIB:-20}
+      MAINFRAME_CLOUD_LOG_LEVEL: ${MAINFRAME_CLOUD_LOG_LEVEL:-info}
+    volumes:
+      - data:/data
+    expose: ['8080']
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+  litestream:
+    profiles: [litestream]
+    image: litestream/litestream:0.5.21
+    command: [replicate]
+    restart: unless-stopped
+    user: '10001:10001'
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    cpus: 0.25
+    mem_limit: 128m
+    environment:
+      LITESTREAM_ENDPOINT: ${LITESTREAM_ENDPOINT:-}
+      LITESTREAM_REGION: ${LITESTREAM_REGION:-}
+      LITESTREAM_BUCKET: ${LITESTREAM_BUCKET:-}
+      LITESTREAM_ACCESS_KEY_ID: ${LITESTREAM_ACCESS_KEY_ID:-}
+      LITESTREAM_SECRET_ACCESS_KEY: ${LITESTREAM_SECRET_ACCESS_KEY:-}
+    volumes:
+      - data:/data
+      - ./litestream.yml:/etc/litestream.yml:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    depends_on:
+      cloud:
+        condition: service_healthy
+
+volumes:
+  data:

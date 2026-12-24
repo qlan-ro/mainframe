@@ -1,10 +1,83 @@
-//! Revision queries: merge bases, the base branch, and commits by date.
+//! Revision queries: merge bases, the base branch, checkout status, and commits by date.
+
+use mainframe_types::git::GitCheckoutStatus;
 
 use super::{
     DetectedBaseBranch, END_OF_OPTIONS, GitExec, GitExecError, GitService, GitServiceError,
 };
+use crate::git_parse::{is_not_git_repo, parse_status_lines};
 
 impl<E: GitExec> GitService<E> {
+    /// Exact revision, branch, upstream counts and dirty-file count for this
+    /// checkout. Returns `is_git_repo: false` for a real non-repo without
+    /// hiding other errors.
+    pub async fn checkout_status(&self) -> Result<GitCheckoutStatus, GitServiceError> {
+        let raw = match self.status_raw().await {
+            Ok(raw) => raw,
+            Err(GitServiceError::Exec(err)) if is_not_git_repo(&err) => {
+                return Ok(GitCheckoutStatus {
+                    is_git_repo: false,
+                    branch: None,
+                    commit: None,
+                    ahead: 0,
+                    behind: 0,
+                    uncommitted: 0,
+                });
+            }
+            Err(err) => return Err(err),
+        };
+        let uncommitted = i64::try_from(parse_status_lines(&raw).len()).unwrap_or(i64::MAX);
+        let commit = self.head_commit().await?;
+        let branch = self.head_branch().await?;
+        let (ahead, behind) = match branch.as_deref() {
+            Some(name) => self
+                .tracking_branches()
+                .await?
+                .into_iter()
+                .find(|t| t.branch == name)
+                .map_or((0, 0), |t| (t.ahead, t.behind)),
+            None => (0, 0),
+        };
+        Ok(GitCheckoutStatus {
+            is_git_repo: true,
+            branch,
+            commit,
+            ahead,
+            behind,
+            uncommitted,
+        })
+    }
+
+    /// Full HEAD commit hash, or `None` on an unborn branch.
+    async fn head_commit(&self) -> Result<Option<String>, GitServiceError> {
+        match self
+            .git(argv!["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
+            .await
+        {
+            Ok(out) => {
+                let sha = out.trim();
+                Ok((!sha.is_empty()).then(|| sha.to_string()))
+            }
+            Err(GitExecError::Failed { code: Some(1), .. }) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
+    /// Current branch name, or `None` when HEAD is detached.
+    async fn head_branch(&self) -> Result<Option<String>, GitServiceError> {
+        match self
+            .git(argv!["symbolic-ref", "--quiet", "--short", "HEAD"])
+            .await
+        {
+            Ok(out) => {
+                let name = out.trim();
+                Ok((!name.is_empty()).then(|| name.to_string()))
+            }
+            Err(GitExecError::Failed { code: Some(1), .. }) => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
     /// The newest commit on HEAD made before `when` (any date git parses, e.g.
     /// ISO 8601); `None` when HEAD has no commit that old or no commit at all.
     pub async fn last_commit_before(&self, when: &str) -> Result<Option<String>, GitServiceError> {

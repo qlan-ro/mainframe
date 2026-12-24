@@ -11,23 +11,30 @@ export interface Server {
   label: string;
   host: string;
   pairedAt: number;
+  /** The id this worker names itself by, in a push or a move link. Learned from it. */
+  workerId?: string;
 }
 
 interface ServersState {
   servers: Server[];
   activeId: string | null;
+  /** Workers the person disconnected from this phone. They stay paired. */
+  disconnected: string[];
   /** Live connection status, never persisted — reset to unknown on cold start. */
   status: Record<string, ServerStatus>;
   addServer: (input: { label: string; host: string; id?: string }) => string;
   renameServer: (id: string, label: string) => void;
+  setWorkerId: (id: string, workerId: string) => void;
   removeServer: (id: string) => void;
   setActive: (id: string | null) => void;
   setStatus: (id: string, status: ServerStatus) => void;
+  setDisconnected: (id: string, disconnected: boolean) => void;
 }
 
 interface PersistedServers {
   servers: Server[];
   activeId: string | null;
+  disconnected?: string[];
 }
 
 /** Ids seeded by `gallery/fixtures.ts`'s `MV_DAEMONS_SEED` (excluding `studio`, which
@@ -57,6 +64,7 @@ export const useServersStore = create<ServersState>()(
     (set) => ({
       servers: [],
       activeId: null,
+      disconnected: [],
       status: {},
 
       addServer: ({ label, host, id }) => {
@@ -71,6 +79,9 @@ export const useServersStore = create<ServersState>()(
           servers: s.servers.map((srv) => (srv.id === id ? { ...srv, label } : srv)),
         })),
 
+      setWorkerId: (id, workerId) =>
+        set((s) => ({ servers: s.servers.map((srv) => (srv.id === id ? { ...srv, workerId } : srv)) })),
+
       removeServer: (id) => {
         clearToken(id).catch(() => {
           /* expected: token wipe is best-effort; a missing key is not an error */
@@ -81,6 +92,7 @@ export const useServersStore = create<ServersState>()(
           return {
             servers: s.servers.filter((srv) => srv.id !== id),
             activeId: s.activeId === id ? null : s.activeId,
+            disconnected: s.disconnected.filter((item) => item !== id),
             status,
           };
         });
@@ -89,11 +101,18 @@ export const useServersStore = create<ServersState>()(
       setActive: (activeId) => set({ activeId }),
 
       setStatus: (id, status) => set((s) => ({ status: { ...s.status, [id]: status } })),
+
+      setDisconnected: (id, disconnected) =>
+        set((s) => {
+          const others = s.disconnected.filter((item) => item !== id);
+          return { disconnected: disconnected ? [...others, id] : others };
+        }),
     }),
     {
       name: 'mainframe-servers',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (s) => seedGuardSnapshot ?? { servers: s.servers, activeId: s.activeId },
+      partialize: (s) =>
+        seedGuardSnapshot ?? { servers: s.servers, activeId: s.activeId, disconnected: s.disconnected },
       onRehydrateStorage: () => (state) => {
         if (!state) return;
         const purged = purgeFixtureServers(state);
@@ -110,6 +129,10 @@ useServersStore.subscribe((state, previous) => {
 
 export function getActiveServerEpoch(): number {
   return activeServerEpoch;
+}
+
+export function isDisconnected(id: string | null): boolean {
+  return id !== null && useServersStore.getState().disconnected.includes(id);
 }
 
 export function activeServer(): Server | null {

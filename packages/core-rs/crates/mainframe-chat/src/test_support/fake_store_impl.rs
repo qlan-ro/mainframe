@@ -3,20 +3,16 @@ use mainframe_db::chats::{ResultTotals, TurnResult};
 
 impl ChatStore for FakeDeps {
     crate::test_support::fake_idle_store::idle_store_methods!();
-    fn get_imported_session_ids(&self, project: &str) -> Result<Vec<String>, SeamError> {
+    fn get_imported_session_ids(&self) -> Result<Vec<String>, SeamError> {
         Ok(self
-            .chats_list(project)?
+            .chats_list_all()?
             .into_iter()
             .filter_map(|c| c.vendor_session_id)
             .collect())
     }
-    fn find_by_external_session_id(
-        &self,
-        session: &str,
-        project: &str,
-    ) -> Result<Option<Chat>, SeamError> {
+    fn find_by_external_session_id(&self, session: &str) -> Result<Option<Chat>, SeamError> {
         Ok(self
-            .chats_list(project)?
+            .chats_list_all()?
             .into_iter()
             .find(|c| c.vendor_session_id.as_deref() == Some(session)))
     }
@@ -60,14 +56,14 @@ impl ChatStore for FakeDeps {
             self.store.created.lock_recover().push(new_chat.clone());
             // The repository persists before returning: offload-of-a-just-created
             // chat tests need `chats_get("new")` to find it afterward.
-            let chat = test_chat("new");
+            let mut chat = test_chat("new");
+            chat.bound_project_path = new_chat.bound_project_path.clone();
             self.store.insert(chat.clone());
             chat
         })
     }
     fn chats_delete(&self, chat_id: &str) -> Result<(), SeamError> {
         self.store.chats.lock_recover().remove(chat_id);
-
         Ok(())
     }
     /// Reads skip a deleted row, so the fake drops it.

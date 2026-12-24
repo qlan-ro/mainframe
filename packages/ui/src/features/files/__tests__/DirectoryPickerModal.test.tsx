@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useRecentDirectories } from '@/store/recent-directories';
 import { DirectoryPickerModal } from '../DirectoryPickerModal';
@@ -49,7 +50,7 @@ afterEach(() => act(() => useDirectoryPicker.getState().resolve(null)));
 
 it('picks a directory listed under home once its row is selected, then closes', async () => {
   const { picked } = await open();
-  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select Project Directory');
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select project directory');
   expect(browse).toHaveBeenCalledExactlyOnceWith(31415, '~', { includeFiles: false });
   expect(query('recent')).toBeNull();
   expect(get('selected-path').textContent).toBe('/Users/me');
@@ -68,7 +69,7 @@ it('accepts only a file in file mode, and leaves recent directories out of it', 
   useRecentDirectories.setState({ paths: ['/Users/me/alpha'] });
   const readme = { name: 'readme.md', path: '/Users/me/readme.md', type: 'file' };
   const { picked } = await open([folder(PROJ), readme], 'file');
-  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select File');
+  expect(screen.getByRole('dialog')).toHaveAccessibleName('Select file');
   expect(browse).toHaveBeenCalledWith(31415, '~', { includeFiles: true });
   expect(query('recent')).toBeNull();
 
@@ -204,4 +205,50 @@ it('a second request resolves the first with null and ignores its late listing',
   await click(get('row-/Users/me/second'));
   await click(get('confirm'));
   await expect(second).resolves.toBe('/Users/me/second');
+});
+
+it('accepts a pasted absolute folder after a successful browse even when empty', async () => {
+  const { picked } = await open();
+  typePath('/srv/artwork');
+  await press('Enter');
+  expect(get('empty')).toBeVisible();
+  expect(get('confirm')).toBeEnabled();
+  await click(get('confirm'));
+  await expect(picked).resolves.toBe('/srv/artwork');
+});
+
+it('never picks the open folder instead of a path typed without Enter', async () => {
+  const user = userEvent.setup();
+  const { picked } = await open([]);
+  await user.click(get('path-input'));
+  typePath('/srv/artwork');
+  let listed!: (entries: object[]) => void;
+  browse.mockReturnValueOnce(new Promise((resolve) => (listed = resolve)));
+  await user.click(get('confirm'));
+  await act(async () => listed([]));
+  await user.click(get('confirm'));
+  await expect(picked).resolves.toBe('/srv/artwork');
+});
+
+it('keeps recent folders on the worker where they were picked', async () => {
+  const { getActiveDaemon, setActiveDaemon } = await import('@/lib/daemon/active-daemon');
+  const previous = getActiveDaemon();
+  try {
+    useRecentDirectories.getState().addRecent('/Users/me/local-only');
+    setActiveDaemon({
+      id: 'remote-1',
+      label: 'Server',
+      kind: 'remote',
+      baseUrl: 'https://worker.example',
+      token: 'test',
+    });
+    const { picked } = await open([folder('/srv/on-worker')]);
+    expect(query('recent')).toBeNull();
+    await click(get('row-/srv/on-worker'));
+    await click(get('confirm'));
+    await expect(picked).resolves.toBe('/srv/on-worker');
+    expect(useRecentDirectories.getState().paths).toEqual(['/Users/me/local-only']);
+  } finally {
+    act(() => setActiveDaemon(previous));
+  }
 });

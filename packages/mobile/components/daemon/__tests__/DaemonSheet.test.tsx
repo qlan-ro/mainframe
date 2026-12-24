@@ -86,11 +86,12 @@ describe('DaemonSheet', () => {
     expect(getByTestId('daemon-sheet-row-s2')).toBeTruthy();
   });
 
-  it('shows the empty state and wires "pair your first server" to onAddServer', () => {
+  it('shows the empty state and wires "Add your first worker" to onAddServer', () => {
     useServersStore.setState({ servers: [], activeId: null, status: {} });
     const onAddServer = vi.fn();
     const { getByTestId } = render(<DaemonSheet visible onClose={vi.fn()} onAddServer={onAddServer} />);
     expect(getByTestId('daemon-sheet-empty')).toBeTruthy();
+    expect(getByTestId('daemon-sheet-pair-first').textContent).toBe('Add your first worker');
     fireEvent.click(getByTestId('daemon-sheet-pair-first'));
     expect(onAddServer).toHaveBeenCalled();
   });
@@ -121,7 +122,7 @@ describe('DaemonSheet', () => {
     expect(onRename).toHaveBeenCalledWith('s1');
 
     fireEvent.click(getByTestId('daemon-sheet-row-s1-manage'));
-    fireEvent.click(getByTestId('daemon-sheet-menu-row-Re-pair'));
+    fireEvent.click(getByTestId('daemon-sheet-menu-row-Pair again'));
     expect(onRepair).toHaveBeenCalledWith('s1');
 
     fireEvent.click(getByTestId('daemon-sheet-row-s2-manage'));
@@ -135,6 +136,12 @@ describe('DaemonSheet', () => {
     fireEvent.click(getByTestId('daemon-sheet-row-s2'));
     expect(switchServer).toHaveBeenCalledWith('s2');
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the manage button beside its row, where a screen reader reaches it', () => {
+    const { getAllByRole } = render(<DaemonSheet visible onClose={vi.fn()} onAddServer={vi.fn()} />);
+    const [manage] = getAllByRole('button', { name: /^Manage / });
+    expect(manage!.parentElement!.closest('button')).toBeNull();
   });
 
   it('does not call switchServer when tapping the already-active row', () => {
@@ -158,10 +165,10 @@ describe('DaemonSheet', () => {
     expect(getByTestId('daemon-sheet-row-s1').textContent).toContain('Connected');
     expect(getByTestId('daemon-sheet-row-s2').textContent).toContain('Connecting…');
     expect(getByTestId('daemon-sheet-row-s3').textContent).toContain('Offline');
-    expect(getByTestId('daemon-sheet-row-s4').textContent).toContain('Re-pair needed');
+    expect(getByTestId('daemon-sheet-row-s4').textContent).toContain('Pair again');
   });
 
-  it('routes "Add server…" to onAddServer', () => {
+  it('routes "Add worker…" to onAddServer', () => {
     const onAddServer = vi.fn();
     const { getByTestId } = render(<DaemonSheet visible onClose={vi.fn()} onAddServer={onAddServer} />);
     fireEvent.click(getByTestId('daemon-sheet-add'));

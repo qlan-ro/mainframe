@@ -5,8 +5,8 @@ import { resolveResultText } from '../../tools/shared/result';
 import { parseWorkflowLaunch } from '../../workflow/workflow-progress';
 import { isChildWork, isMarkerTool, toolKind, type ToolKind } from './tool-kind';
 import { settledStatus, wasCancelled } from './tool-status';
-import { launchedOnly } from './tool-values';
-import type { ToolPart, Turn, TurnChild, TurnUnit } from './types';
+import { launchedOnly, savedDraft } from './tool-values';
+import type { ToolPart, Turn, TurnChild, TurnDraft, TurnUnit } from './types';
 
 const isTool = (part: TurnUnit['part']): part is ToolPart => part.type === 'tool-call';
 
@@ -89,4 +89,11 @@ function childOf(tool: ToolPart, pending: ReadonlySet<string>, live: boolean): T
 
 export function turnChildren(tools: readonly ToolPart[], pending: ReadonlySet<string>, live: boolean): TurnChild[] {
   return tools.filter((tool) => isChildWork(tool.toolName)).map((tool) => childOf(tool, pending, live));
+}
+
+export function turnDrafts(tools: readonly ToolPart[]): TurnDraft[] {
+  return tools.flatMap((tool) => {
+    const draft = toolKind(tool.toolName) === 'artifact-draft' && savedDraft(tool);
+    return draft ? [{ id: draft.artifactId, title: draft.title }] : [];
+  });
 }

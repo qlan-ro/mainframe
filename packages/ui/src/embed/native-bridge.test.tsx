@@ -59,6 +59,14 @@ async function openReadyChat() {
   return controller;
 }
 
+it('tells Pocket when a queued message needs a fresh submission after a restart', async () => {
+  const controller = await openReadyChat();
+  const row = { messageId: 'm1', content: 'Review', delivery: 'context-lost' };
+  controller.state.interactions.queued = { m1: row };
+  controller.subscribeState.mock.calls[0]![0]();
+  expect(publish.mock.lastCall![0].queueRows).toMatchObject([row]);
+});
+
 it('validates commands before and after init, reports the run state and follows the open chat', async () => {
   const first = fixture('first', false);
   const second = fixture('second', false);

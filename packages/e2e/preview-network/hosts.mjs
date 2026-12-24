@@ -7,8 +7,8 @@ const template = (path) => read(path).replace('/*__GUARD__*/', () => read('previ
 const json = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
 
 /** The Rust string literal after `marker`. */
-function policy(marker) {
-  const source = read('html_previews.rs');
+function policy(marker, path = 'html_previews.rs') {
+  const source = read(path);
   const start = source.indexOf('"', source.indexOf(marker) + marker.length) + 1;
   const text = source.slice(start, source.indexOf('"', start)).replaceAll(/\\\n\s*/g, '');
   if (!text.includes("default-src 'none'")) throw new Error(`No policy after ${marker}`);
@@ -33,4 +33,20 @@ function report(html, styles = {}) {
   };
 }
 
-export const hosts = { chat, report };
+/** An artifact's page, with its bundled styles and what its person allowed. */
+export function artifact(html, styles = {}, { network = false, saved = null } = {}) {
+  const files = Object.fromEntries(
+    Object.entries(styles).map(([path, css]) => [path, `data:text/css;base64,${btoa(css)}`]),
+  );
+  const page = { path: 'index.html', html, files, sandbox: 'allow-scripts', network, saved };
+  return {
+    policy: policy('format!(', 'bundle_previews/policy.rs')
+      .replace('{sandbox}', page.sandbox)
+      .replaceAll('{remote}', network ? ' https:' : '')
+      .replace('{connect}', network ? 'https: wss:' : "'none'"),
+    html: template('bundle_previews/host.html').replace('"__PREVIEW__"', () => json(page)),
+  };
+}
+
+/** The previews without network. */
+export const hosts = { chat, report, artifact };

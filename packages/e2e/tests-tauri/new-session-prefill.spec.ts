@@ -18,13 +18,9 @@
  *
  * Testid reference (verified against source, mirrors sessions-draft.spec.ts /
  * composer-advanced.spec.ts):
- *   sidebar-action-new-thread  — the sidebar's "New session" row (the redesign retired
- *                                 the standalone sessions-new-button pill)
+ *   sidebar-action-new-thread  — the sidebar's "New session" row
  *   sessions-welcome           — NewSessionState root (the draft empty state)
- *   welcome-project            — the welcome screen's project trigger — the chat header's
- *                                 project chip died with ChatCardHeader, so this (already
- *                                 shown above a prefilled draft, since zero messages are
- *                                 sent yet) is the one place that still names the project
+ *   welcome-project            — the welcome screen's project trigger
  *   chat-selection-toolbar     — floating toolbar on a text selection
  *   chat-selection-new-session — its "New session" action
  *   chat-composer-input        — the composer (present only once a draft has a project)
@@ -37,6 +33,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { sendMessage, waitForIdle } from '../helpers/tauri/wait.js';
 import { daemonFetch } from '../fixtures/daemon.js';
@@ -209,16 +206,17 @@ test.describe('§new-session-prefill', () => {
     await expect(page.locator(`${TOAST.root}[data-type="error"]`)).toHaveCount(0);
   });
 
-  test('New session from the same freshly committed chat starts with No project instead', async () => {
+  test('the sidebar’s New session from the same freshly committed chat asks for a project instead', async () => {
     const { page } = app;
+    await unfoldProject(page, project.projectId);
     const row = page.getByTestId('sessions-row').filter({ hasText: 'What is 2 + 2?' });
     await row.click();
     await expect(row).toHaveAttribute('data-active', 'true');
 
     await sessionsSidebar(page).newButton().click();
     await expect(page.getByTestId('sessions-welcome')).toBeVisible();
-    await expect(page.getByTestId('welcome-project')).toContainText('No project');
-    await expect(page.getByTestId('chat-composer-input')).toBeVisible();
+    await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
+    await expect(page.getByTestId('chat-composer-input')).toHaveCount(0);
     await expect(page.locator(`${TOAST.root}[data-type="error"]`)).toHaveCount(0);
   });
 });

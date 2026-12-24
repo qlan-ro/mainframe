@@ -10,6 +10,7 @@
  * the draft row, the Welcome context line, and the new-session picker rows.
  */
 import type { ComponentPropsWithoutRef } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import { projectColor } from '@/features/sessions/sidebar/project-color';
 
@@ -34,7 +35,7 @@ export function ProjectChip({ projectId, name, size = 16, className, style, ...p
       {...props}
     >
       <span className="size-1.5 flex-shrink-0 rounded-full" style={{ background: color }} aria-hidden />
-      <span className="truncate">{name}</span>
+      <FadeLabel>{name}</FadeLabel>
     </span>
   );
 }

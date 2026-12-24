@@ -1,0 +1,1433 @@
+{
+  "$comment": "What the editor and the daemon each report as missing, NOT an automation definition. TS runs these through `automation-domain/missing-parts.ts::missingParts`; Rust runs them through `domain/missing_parts.rs::missing_parts`. `saved` is the stored definition an edit replaces. `actions` is the part of the daemon's catalog the cases use.",
+  "actions": [
+    {
+      "id": "run_command",
+      "required": ["script", "runIn"],
+      "fields": [
+        {
+          "key": "script",
+          "label": "Script",
+          "control": "code",
+          "placeholder": "pnpm test"
+        },
+        {
+          "key": "runIn",
+          "label": "Run in",
+          "control": "select",
+          "options": ["project root", "worktree", "custom"]
+        },
+        {
+          "key": "customPath",
+          "label": "Path",
+          "control": "chip",
+          "placeholder": "~/code/my-project",
+          "showWhen": {
+            "key": "runIn",
+            "equals": "custom"
+          }
+        }
+      ]
+    },
+    {
+      "id": "http.request",
+      "required": ["url"],
+      "fields": [
+        {
+          "key": "method",
+          "label": "Method",
+          "control": "select",
+          "options": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+        },
+        {
+          "key": "url",
+          "label": "URL",
+          "control": "chip",
+          "placeholder": "https://api.example.com/…"
+        },
+        {
+          "key": "body",
+          "label": "Body",
+          "control": "chiparea"
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "name": "complete leaf steps",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": ["go"]
+          },
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          },
+          {
+            "id": "f",
+            "kind": "ask_me",
+            "title": "Check-in",
+            "fields": [
+              {
+                "key": "mood",
+                "type": "text"
+              }
+            ]
+          },
+          {
+            "id": "v",
+            "kind": "set_variable",
+            "name": "x",
+            "value": ["1"]
+          },
+          {
+            "id": "w",
+            "kind": "wait",
+            "seconds": 5
+          }
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "an empty prompt",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "error",
+          "message": "Write what the agent should do."
+        }
+      ]
+    },
+    {
+      "name": "a prompt of spaces",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": ["  \n"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "error",
+          "message": "Write what the agent should do."
+        }
+      ]
+    },
+    {
+      "name": "a prompt that is only a value",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "a worktree without a branch",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": ["go"],
+            "worktree": {
+              "baseBranch": "main",
+              "branchName": []
+            }
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "error",
+          "message": "Name the branch for the worktree."
+        }
+      ]
+    },
+    {
+      "name": "expected results without a name or options",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": ["go"],
+            "expects": [
+              {
+                "key": " ",
+                "type": "text"
+              },
+              {
+                "key": "size",
+                "type": "choice",
+                "options": []
+              }
+            ]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "error",
+          "message": "An expected result needs a name."
+        },
+        {
+          "stepId": "a",
+          "level": "error",
+          "message": "\"size\" is a choice with no options."
+        }
+      ]
+    },
+    {
+      "name": "an empty message",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "n",
+          "level": "error",
+          "message": "Write the message to send."
+        }
+      ]
+    },
+    {
+      "name": "an empty value",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "v",
+            "kind": "set_variable",
+            "name": "x",
+            "value": [""]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "v",
+          "level": "error",
+          "message": "Fill in the value."
+        }
+      ]
+    },
+    {
+      "name": "a form without a title or fields",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "f",
+            "kind": "ask_me",
+            "title": " ",
+            "fields": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "f",
+          "level": "error",
+          "message": "Give the form a title."
+        },
+        {
+          "stepId": "f",
+          "level": "error",
+          "message": "Add a field to the form."
+        }
+      ]
+    },
+    {
+      "name": "form fields with a cleared label and an open show-when",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "f",
+            "kind": "ask_me",
+            "title": "Check-in",
+            "fields": [
+              {
+                "key": "field_1",
+                "type": "text",
+                "label": ""
+              },
+              {
+                "key": "why",
+                "type": "text",
+                "label": "Why",
+                "showWhen": {
+                  "key": "field_1",
+                  "equals": ""
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "f",
+          "level": "error",
+          "message": "A form field needs a label."
+        },
+        {
+          "stepId": "f",
+          "level": "error",
+          "message": "Fill in when to show \"Why\"."
+        }
+      ]
+    },
+    {
+      "name": "an action without its required fields",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "r",
+            "kind": "run_action",
+            "actionId": "run_command",
+            "params": {
+              "script": [""]
+            }
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "r",
+          "level": "error",
+          "message": "Fill in \"Script\"."
+        },
+        {
+          "stepId": "r",
+          "level": "error",
+          "message": "Fill in \"Run in\"."
+        }
+      ]
+    },
+    {
+      "name": "an action field needed for one choice only",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "r",
+            "kind": "run_action",
+            "actionId": "run_command",
+            "params": {
+              "script": ["ls"],
+              "runIn": ["custom"]
+            }
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "r",
+          "level": "error",
+          "message": "Fill in \"Path\"."
+        }
+      ]
+    },
+    {
+      "name": "optional action fields",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "r",
+            "kind": "run_action",
+            "actionId": "http.request",
+            "params": {
+              "url": ["https://example.com"]
+            }
+          }
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "an action this list does not know",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "r",
+            "kind": "run_action",
+            "actionId": "mcp:x:y",
+            "params": {}
+          }
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "an If without a condition",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["hi"]
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "if",
+          "level": "error",
+          "message": "Add a condition."
+        }
+      ]
+    },
+    {
+      "name": "a condition without a value",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "is"
+              }
+            ],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["hi"]
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "if",
+          "level": "error",
+          "message": "Fill in what to compare with."
+        }
+      ]
+    },
+    {
+      "name": "a condition with an empty list",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "is_one_of",
+                "value": []
+              }
+            ],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["hi"]
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "if",
+          "level": "error",
+          "message": "Fill in what to compare with."
+        }
+      ]
+    },
+    {
+      "name": "conditions that need no value, or compare with zero",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "not_empty"
+              },
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "gt",
+                "value": 0
+              }
+            ],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["hi"]
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "an If without steps",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "is",
+                "value": "2026-12-24"
+              }
+            ],
+            "then": [],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "if",
+          "level": "error",
+          "message": "Add a step under Then or Otherwise."
+        }
+      ]
+    },
+    {
+      "name": "an If with steps only under Otherwise",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "is",
+                "value": "2026-12-24"
+              }
+            ],
+            "then": [],
+            "otherwise": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["hi"]
+              }
+            ]
+          }
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "a loop without a value or steps",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "l",
+            "kind": "loop",
+            "mode": "until",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "is",
+                "value": " "
+              }
+            ],
+            "maxIterations": 5,
+            "steps": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "l",
+          "level": "error",
+          "message": "Fill in what to compare with."
+        },
+        {
+          "stepId": "l",
+          "level": "error",
+          "message": "Add a step inside this block."
+        }
+      ]
+    },
+    {
+      "name": "a repeat and a retry without steps",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "e",
+            "kind": "repeat",
+            "items": {
+              "stepId": "builtin",
+              "output": "today"
+            },
+            "steps": []
+          },
+          {
+            "id": "y",
+            "kind": "retry",
+            "maxAttempts": 3,
+            "steps": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "e",
+          "level": "error",
+          "message": "Add a step inside this block."
+        },
+        {
+          "stepId": "y",
+          "level": "error",
+          "message": "Add a step inside this block."
+        }
+      ]
+    },
+    {
+      "name": "a parallel block with an empty branch",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "p",
+            "kind": "parallel",
+            "branches": [
+              [
+                {
+                  "id": "in",
+                  "kind": "notify",
+                  "message": ["hi"]
+                }
+              ],
+              []
+            ]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "p",
+          "level": "error",
+          "message": "Add a step to every branch."
+        }
+      ]
+    },
+    {
+      "name": "an empty step inside a block",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "is",
+                "value": "2026-12-24"
+              }
+            ],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": []
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "in",
+          "level": "error",
+          "message": "Write the message to send."
+        }
+      ]
+    },
+    {
+      "name": "a schedule without its once setting",
+      "definition": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "once",
+              "at": ""
+            },
+            "onMissed": "skip"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "triggerId": "t",
+          "level": "error",
+          "message": "Pick a date and time for the one-off run."
+        }
+      ]
+    },
+    {
+      "name": "a schedule without its daily setting",
+      "definition": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "daily",
+              "at": ""
+            },
+            "onMissed": "skip"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "triggerId": "t",
+          "level": "error",
+          "message": "Pick a time for the schedule."
+        }
+      ]
+    },
+    {
+      "name": "a schedule without its weekdays setting",
+      "definition": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "weekdays",
+              "at": " "
+            },
+            "onMissed": "skip"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "triggerId": "t",
+          "level": "error",
+          "message": "Pick a time for the schedule."
+        }
+      ]
+    },
+    {
+      "name": "a schedule without its weekly setting",
+      "definition": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "weekly",
+              "days": [],
+              "at": "09:00"
+            },
+            "onMissed": "skip"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "triggerId": "t",
+          "level": "error",
+          "message": "Pick a day for the schedule."
+        }
+      ]
+    },
+    {
+      "name": "a schedule without its every_n_hours setting",
+      "definition": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "every_n_hours",
+              "n": 0
+            },
+            "onMissed": "skip"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "triggerId": "t",
+          "level": "error",
+          "message": "Pick how often this runs."
+        }
+      ]
+    },
+    {
+      "name": "complete triggers",
+      "definition": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "daily",
+              "at": "09:00"
+            },
+            "onMissed": "skip"
+          },
+          {
+            "id": "e",
+            "kind": "event",
+            "event": "automation.failed"
+          },
+          {
+            "id": "w",
+            "kind": "webhook",
+            "hookId": "h"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": []
+    },
+    {
+      "name": "edit: an untouched empty step only warns",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": []
+          },
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["new text"]
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": []
+          },
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "warning",
+          "message": "Write what the agent should do."
+        }
+      ]
+    },
+    {
+      "name": "edit: an added empty step blocks",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": []
+          },
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": []
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "warning",
+          "message": "Write what the agent should do."
+        },
+        {
+          "stepId": "n",
+          "level": "error",
+          "message": "Write the message to send."
+        }
+      ]
+    },
+    {
+      "name": "edit: another change to the empty step blocks",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": [],
+            "model": "opus"
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "error",
+          "message": "Write what the agent should do."
+        }
+      ]
+    },
+    {
+      "name": "edit: a cleared step blocks",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": []
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "n",
+          "level": "error",
+          "message": "Write the message to send."
+        }
+      ]
+    },
+    {
+      "name": "edit: moving an empty step into a block is no change to it",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "is",
+                "value": "2026-12-24"
+              }
+            ],
+            "then": [
+              {
+                "id": "a",
+                "kind": "ask_agent",
+                "prompt": []
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": []
+          },
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [
+              {
+                "token": {
+                  "stepId": "builtin",
+                  "output": "today"
+                },
+                "comparator": "is",
+                "value": "2026-12-24"
+              }
+            ],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["hi"]
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "warning",
+          "message": "Write what the agent should do."
+        }
+      ]
+    },
+    {
+      "name": "edit: a change inside an empty If leaves the If alone",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["new"]
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["hi"]
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "if",
+          "level": "warning",
+          "message": "Add a condition."
+        }
+      ]
+    },
+    {
+      "name": "edit: taking the last step out of an If blocks",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [],
+            "then": [],
+            "otherwise": []
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "if",
+            "kind": "if",
+            "match": "all",
+            "conditions": [],
+            "then": [
+              {
+                "id": "in",
+                "kind": "notify",
+                "message": ["hi"]
+              }
+            ],
+            "otherwise": []
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "if",
+          "level": "warning",
+          "message": "Add a condition."
+        },
+        {
+          "stepId": "if",
+          "level": "error",
+          "message": "Add a step under Then or Otherwise."
+        }
+      ]
+    },
+    {
+      "name": "edit: what the editor rewrites on every save is no change",
+      "definition": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": [],
+            "outputName": "agent_result",
+            "projectId": "p2"
+          },
+          {
+            "id": "r",
+            "kind": "run_action",
+            "actionId": "http.request",
+            "params": {
+              "url": [],
+              "body": [
+                "On ",
+                {
+                  "token": {
+                    "stepId": "builtin",
+                    "output": "today"
+                  }
+                }
+              ]
+            },
+            "outputName": "status"
+          },
+          {
+            "id": "v",
+            "kind": "set_variable",
+            "name": "x",
+            "value": []
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [],
+        "steps": [
+          {
+            "id": "a",
+            "kind": "ask_agent",
+            "prompt": [""],
+            "projectId": "p1"
+          },
+          {
+            "id": "r",
+            "kind": "run_action",
+            "actionId": "http.request",
+            "params": {
+              "url": [""],
+              "body": ["On $today"]
+            }
+          },
+          {
+            "id": "v",
+            "kind": "set_variable",
+            "name": "x",
+            "value": [""]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "stepId": "a",
+          "level": "warning",
+          "message": "Write what the agent should do."
+        },
+        {
+          "stepId": "r",
+          "level": "warning",
+          "message": "Fill in \"URL\"."
+        },
+        {
+          "stepId": "v",
+          "level": "warning",
+          "message": "Fill in the value."
+        }
+      ]
+    },
+    {
+      "name": "edit: an untouched schedule without a time only warns",
+      "definition": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "once",
+              "at": ""
+            },
+            "onMissed": "skip"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "once",
+              "at": ""
+            },
+            "onMissed": "skip"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "triggerId": "t",
+          "level": "warning",
+          "message": "Pick a date and time for the one-off run."
+        }
+      ]
+    },
+    {
+      "name": "edit: another change to that schedule blocks",
+      "definition": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "once",
+              "at": ""
+            },
+            "onMissed": "run_once"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "saved": {
+        "triggers": [
+          {
+            "id": "t",
+            "kind": "schedule",
+            "schedule": {
+              "type": "once",
+              "at": ""
+            },
+            "onMissed": "skip"
+          }
+        ],
+        "steps": [
+          {
+            "id": "n",
+            "kind": "notify",
+            "message": ["hi"]
+          }
+        ]
+      },
+      "issues": [
+        {
+          "triggerId": "t",
+          "level": "error",
+          "message": "Pick a date and time for the one-off run."
+        }
+      ]
+    }
+  ]
+}

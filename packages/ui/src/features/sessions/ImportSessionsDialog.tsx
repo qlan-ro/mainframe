@@ -3,8 +3,7 @@
  * been adopted as Mainframe chats.
  *
  * Two steps, because discovery is per project: pick the project, then the
- * transcript. An active project filter already answers the first question, so
- * the dialog opens straight on the list and offers no Back.
+ * transcript.
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
@@ -16,22 +15,12 @@ import { ProjectAvatar } from './ProjectAvatar';
 import { ImportSessionList } from './ImportSessionList';
 
 interface ProjectPickerProps {
-  projects: Project[];
-  /** The filtered project sorts first — it is the likeliest target. */
-  filterProjectId: string | null;
+  projects: readonly Project[];
   onSelect: (projectId: string) => void;
 }
 
-function ProjectPicker({ projects, filterProjectId, onSelect }: ProjectPickerProps) {
-  const sorted = useMemo(
-    () =>
-      [...projects].sort((a, b) => {
-        if (a.id === filterProjectId) return -1;
-        if (b.id === filterProjectId) return 1;
-        return a.name.localeCompare(b.name);
-      }),
-    [projects, filterProjectId],
-  );
+function ProjectPicker({ projects, onSelect }: ProjectPickerProps) {
+  const sorted = useMemo(() => [...projects].sort((a, b) => a.name.localeCompare(b.name)), [projects]);
 
   return (
     <div className="flex flex-col gap-0.5">
@@ -57,24 +46,16 @@ interface ImportSessionsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   port: number;
-  projects: Project[];
-  filterProjectId: string | null;
+  projects: readonly Project[];
 }
 
-export function ImportSessionsDialog({
-  open,
-  onOpenChange,
-  port,
-  projects,
-  filterProjectId,
-}: ImportSessionsDialogProps) {
-  const [projectId, setProjectId] = useState<string | null>(filterProjectId);
+export function ImportSessionsDialog({ open, onOpenChange, port, projects }: ImportSessionsDialogProps) {
+  const [projectId, setProjectId] = useState<string | null>(null);
 
-  // Reopening restarts the flow — a step-2 list left over from last time would
-  // silently ignore a filter changed in between.
+  // Reopening restarts the flow.
   useEffect(() => {
-    if (open) setProjectId(filterProjectId);
-  }, [open, filterProjectId]);
+    if (open) setProjectId(null);
+  }, [open]);
 
   const project = projects.find((p) => p.id === projectId) ?? null;
 
@@ -89,14 +70,14 @@ export function ImportSessionsDialog({
         </DialogHeader>
 
         {projectId === null ? (
-          <ProjectPicker projects={projects} filterProjectId={filterProjectId} onSelect={setProjectId} />
+          <ProjectPicker projects={projects} onSelect={setProjectId} />
         ) : (
           <ImportSessionList
             port={port}
             projectId={projectId}
             projectPath={project?.path}
             onDone={() => onOpenChange(false)}
-            onBack={filterProjectId === null ? () => setProjectId(null) : undefined}
+            onBack={() => setProjectId(null)}
           />
         )}
       </DialogContent>

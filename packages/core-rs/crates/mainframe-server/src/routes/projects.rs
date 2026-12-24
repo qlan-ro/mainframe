@@ -53,6 +53,8 @@ async fn get_one(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Resp
 async fn stamp_availability(project: &mut Project) {
     // Derived per response; never persisted.
     project.available = Some(is_directory_present_async(&project.path).await);
+    let git = std::path::Path::new(&project.path).join(".git");
+    project.git = Some(tokio::fs::try_exists(git).await.unwrap_or(false));
 }
 
 async fn create(State(ctx): State<Arc<AppCtx>>, body: Bytes) -> Response {
@@ -122,6 +124,8 @@ pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/projects", get(list).post(create))
         .route("/api/projects/{id}", get(get_one).delete(remove))
+        .merge(super::projects_named::router())
+        .merge(super::project_cloud_link::router())
 }
 
 #[cfg(test)]

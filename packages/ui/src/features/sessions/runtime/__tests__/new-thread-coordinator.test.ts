@@ -77,6 +77,12 @@ afterEach(() => resetNewThreadDraft(ID));
 it.each<[string, Partial<DraftCfg>, unknown[], unknown[][]]>([
   ['a project draft', {}, ['claude', DRAFT], []],
   [
+    'a mapped input on the worker’s default checkout',
+    { inputFolders: ['/srv/stock'] },
+    ['claude', { ...DRAFT, inputFolders: ['/srv/stock'] }],
+    [],
+  ],
+  [
     'an existing worktree',
     { projectId: 'p2', adapterId: 'codex', model: 'gpt-5', permissionMode: 'plan', ...WORKTREE },
     [
@@ -237,19 +243,22 @@ describe('an abandoned draft', () => {
   it.each<[string, (d: ReturnType<typeof deferred<void>>) => void]>([
     ['succeeds', (d) => d.resolve(undefined)],
     ['fails', (d) => d.reject(new Error('git failed'))],
-  ])('waits for an in-flight worktree creation that %s before archiving, without blocking abandon', async (_what, settle) => {
-    const worktree = deferred<void>();
-    vi.mocked(enableWorktree).mockReturnValueOnce(worktree.promise);
-    stash(PENDING_WORKTREE);
-    const abandoned = send();
-    await vi.waitFor(() => expect(enableWorktree).toHaveBeenCalledTimes(1));
+  ])(
+    'waits for an in-flight worktree creation that %s before archiving, without blocking abandon',
+    async (_what, settle) => {
+      const worktree = deferred<void>();
+      vi.mocked(enableWorktree).mockReturnValueOnce(worktree.promise);
+      stash(PENDING_WORKTREE);
+      const abandoned = send();
+      await vi.waitFor(() => expect(enableWorktree).toHaveBeenCalledTimes(1));
 
-    resetNewThreadDraft(ID);
-    expect(isCreateInFlight(ID)).toBe(false);
-    expect(archiveChat).not.toHaveBeenCalled();
+      resetNewThreadDraft(ID);
+      expect(isCreateInFlight(ID)).toBe(false);
+      expect(archiveChat).not.toHaveBeenCalled();
 
-    settle(worktree);
-    await expect(abandoned).rejects.toThrow();
-    expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-1', true]]);
-  });
+      settle(worktree);
+      await expect(abandoned).rejects.toThrow();
+      expect(vi.mocked(archiveChat).mock.calls).toEqual([[PORT, 'chat-1', true]]);
+    },
+  );
 });

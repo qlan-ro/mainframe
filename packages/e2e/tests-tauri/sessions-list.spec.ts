@@ -1,39 +1,23 @@
 /**
- * §sessions-list — the windowed list as a whole, in a real browser: what its
- * parked and stuck headers do to the rows under them, what a narrow panel does
+ * §sessions-list — the windowed list as a whole, in a real browser: what the
+ * parked project names do to the rows under them, what a narrow panel does
  * to a hovered row, and the row's hover card under the pointer and the keyboard.
  * jsdom lays nothing out, so none of this can be a unit test.
  *
  * Rows as such are sessions-rows.spec.ts.
- *
- * Source: SessionListVirtuoso.tsx, SessionGroupHeader.tsx, SidebarScrollRegion.tsx,
- * use-session-meta-card.ts, use-hover-card-wedge-guard.ts, use-scroll-memory.ts.
  */
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { seedChat } from '../helpers/tauri/chats.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 import { assertOwnDaemon, DAEMON_PORT, daemonFetch, fetchRoute } from '../fixtures/daemon.js';
+import { openChats, openView } from '../helpers/tauri/navigation.js';
 
-const CHATS = 40;
-/** The parked header's height; the stuck one below it ends at 52. */
-const PARKED = 28;
-const STACK = 52;
-
-async function post(path: string, body: unknown, method = 'POST'): Promise<{ id: string }> {
-  const res = await daemonFetch(path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`${method} ${path} failed (${res.status} ${await res.text()})`);
-  const json = (await res.json()) as { data?: { id: string } };
-  return json.data ?? { id: '' };
-}
-
-const createChat = (projectId: string) =>
-  post('/api/chats', { projectId, adapterId: 'mock-cli', permissionMode: 'default' }).then((chat) => chat.id);
+/** Per project: enough of them that the first one's end is far below the fold. */
+const CHATS = 25;
 
 const scroller = (page: Page) => page.getByTestId('sidebar-scroll');
 const scrollTo = (page: Page, top: number) => scroller(page).evaluate((el, y) => el.scrollTo({ top: y }), top);
@@ -41,79 +25,80 @@ const scrollTop = (page: Page) => scroller(page).evaluate((el) => el.scrollTop);
 
 test.describe('§sessions-list Long list', () => {
   let app: TauriAppFixture;
-  let project: TauriProject;
+  const projects: TauriProject[] = [];
   const chats: string[] = [];
 
   test.beforeAll(async () => {
     app = await launchTauriApp();
-    project = await createTauriProject(app.page);
-    for (let i = 0; i < CHATS; i++) chats.push(await createChat(project.projectId));
-    // Two groups: the first one's header parks, the second one's sticks below it.
-    for (const id of chats.slice(0, 5)) await post(`/api/chats/${id}/pinned`, { pinned: true }, 'PATCH');
-    await app.page.reload();
-    await waitConnected(app.page);
-    await expect(app.page.getByTestId('sessions-group-header-Today').first()).toBeVisible();
+    for (let p = 0; p < 2; p++) {
+      const project = await createTauriProject(app.page);
+      projects.push(project);
+      for (let i = 0; i < CHATS; i++) chats.push(await seedChat(project.projectId));
+      await unfoldProject(app.page, project.projectId);
+    }
   });
 
   test.afterAll(async () => {
     await closeTauriApp(app);
-    cleanupTauriProject(project);
+    projects.forEach(cleanupTauriProject);
   });
 
-  test('Shift+Tab never leaves the focused row under the headers', async () => {
-    const { page } = app;
-    await scrollTo(page, 500);
-    const rows = page.locator('[data-testid="sessions-row"] [data-sidebar="menu-button"]');
-    const start = await rows.evaluateAll((els, stack) => {
-      const top = document.querySelector('[data-testid="sidebar-scroll"]')!.getBoundingClientRect().top;
-      return els.findIndex((el) => el.getBoundingClientRect().top - top > stack + 40);
-    }, STACK);
-    await rows.nth(start).focus();
-
-    const covered: string[] = [];
-    for (let i = 0; i < 12; i++) {
-      await page.keyboard.press('Shift+Tab');
-      await page.waitForTimeout(60);
-      const depth = await page.evaluate(() => {
-        const row = document.activeElement?.closest('[data-testid="sessions-row"]');
-        if (row == null) return null;
-        const bounds = document.querySelector('[data-testid="sidebar-scroll"]')!.getBoundingClientRect();
-        const box = row.getBoundingClientRect();
-        const headers = [
-          ...document.querySelectorAll('[data-testid="sidebar-scroll"] [data-slot="sidebar-group-label"]'),
-        ];
-        const under = headers.some((header) => {
-          const h = header.getBoundingClientRect();
-          return h.bottom > box.top + 1 && h.top < box.bottom - 1 && h.top - bounds.top < 52;
-        });
-        return { top: Math.round(box.top - bounds.top), under };
+  /** Each project name's edges, from the top of the list. */
+  const heads = (page: Page) =>
+    scroller(page).evaluate((list) => {
+      const { top } = list.getBoundingClientRect();
+      return [...list.querySelectorAll('[data-project-head]')].map((head) => {
+        const box = head.getBoundingClientRect();
+        return { name: head.textContent, top: Math.round(box.top - top), bottom: Math.round(box.bottom - top) };
       });
-      if (depth == null) break;
-      if (depth.under || depth.top < PARKED) covered.push(`press ${i}: ${JSON.stringify(depth)}`);
+    });
+
+  const parked = async (page: Page) => (await heads(page)).find(({ top, bottom }) => top <= 1 && bottom > 1);
+
+  test('Shift+Tab never leaves the focused row under the parked project name', async () => {
+    const { page } = app;
+    await expect(async () => {
+      await scrollTo(page, 500);
+      expect(await scrollTop(page)).toBe(500);
+      expect(await parked(page)).toBeDefined();
+    }).toPass({ timeout: 10_000 });
+    const buttons = page.locator('[data-testid="sessions-row"] [data-sidebar="menu-button"]');
+    // In one step: the list draws only the rows near the view, so a row's index changes with the next draw.
+    await buttons.evaluateAll((els) => {
+      const { top } = document.querySelector('[data-testid="sidebar-scroll"]')!.getBoundingClientRect();
+      const row = els.find((el) => el.getBoundingClientRect().top - top > 90) as HTMLElement;
+      row.focus({ preventScroll: true });
+    });
+
+    for (let i = 0; i < 12; i++) {
+      const before = await page.evaluateHandle(() => document.activeElement);
+      await page.keyboard.press('Shift+Tab');
+      await expect.poll(() => before.evaluate((el) => el === document.activeElement)).toBe(false);
+      const focusedTop = () =>
+        page.evaluate(() => {
+          const row = document.activeElement?.closest('[data-testid="sessions-row"]');
+          const list = document.querySelector('[data-testid="sidebar-scroll"]')!;
+          return row ? Math.round(row.getBoundingClientRect().top - list.getBoundingClientRect().top) : null;
+        });
+      const { bottom } = (await parked(page))!;
+      await expect.poll(focusedTop, { message: `press ${i}` }).toBeGreaterThanOrEqual(bottom);
     }
-    expect(covered).toEqual([]);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   });
 
-  test('a group header stops below the parked one instead of sliding under it', async () => {
+  test('the project whose sessions are at the top has its name parked there', async () => {
     const { page } = app;
-    const tops: number[] = [];
-    for (let y = 60; y <= 260; y += 4) {
-      await scrollTo(page, y);
-      await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      tops.push(
-        await page.evaluate(() => {
-          const bounds = document.querySelector('[data-testid="sidebar-scroll"]')!.getBoundingClientRect();
-          const headers = [...document.querySelectorAll('[data-testid="sessions-group-header-Today"]')];
-          return Math.round(Math.min(...headers.map((h) => h.getBoundingClientRect().top)) - bounds.top);
-        }),
-      );
-    }
-    // Its 14px space goes behind the parked header; its label starts where that ends.
-    expect(Math.min(...tops)).toBe(PARKED - 14);
-    for (let i = 1; i < tops.length; i++)
-      expect(tops[i], `step ${i}: ${tops.join(' ')}`).toBeLessThanOrEqual(tops[i - 1]!);
-    expect(tops.at(-1)).toBe(PARKED - 14);
+    const parkedName = async () => (await parked(page))?.name;
+    const nameAt = (index: number) => page.getByTestId(`project-home-${projects[index]!.projectId}`).textContent();
+    await scrollTo(page, 200);
+    const first = await parkedName();
+    const order = [await nameAt(0), await nameAt(1)];
+    expect(order).toContain(first?.trim());
+
+    await scroller(page).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await expect.poll(parkedName).not.toBe(first);
+    await scrollTo(page, 200);
+    await expect.poll(parkedName).toBe(first);
   });
 
   test('the list is where it was after a trip to another view', async () => {
@@ -121,9 +106,9 @@ test.describe('§sessions-list Long list', () => {
     await scrollTo(page, 400);
     await expect.poll(() => scrollTop(page)).toBe(400);
 
-    await page.getByTestId('shell-rail-tasks').click();
+    await openView(page, 'tasks');
     await expect(page.locator('[data-view="tasks"]')).toBeVisible();
-    await page.getByTestId('shell-rail-chats').click();
+    await openChats(page);
 
     await expect.poll(() => scrollTop(page)).toBe(400);
     await expect(page.getByTestId('sessions-row').first()).toBeVisible();
@@ -132,9 +117,12 @@ test.describe('§sessions-list Long list', () => {
   test('a hovered row keeps its title readable at the narrowest panel', async () => {
     const { page } = app;
     await scrollTo(page, 0);
+    // Rows as narrow as a nested fork's in the narrowest panel (264px).
     const wrapper = page.locator('[data-slot="sidebar-wrapper"]').first();
-    await wrapper.evaluate((el) => el.style.setProperty('--sidebar-width', '208px'));
-    const row = sessionsSidebar(page).row(chats[0]!);
+    await wrapper.evaluate((el) => el.style.setProperty('--sidebar-width', '240px'));
+    const row = sessionsSidebar(page).row(
+      (await page.getByTestId('sessions-row').first().getAttribute('data-chat-id'))!,
+    );
 
     await row.hover();
     await expect(row.getByTestId('sessions-row-action-archive')).toBeVisible();
@@ -155,16 +143,20 @@ test.describe('§sessions-list Long list', () => {
 
   test('a menu acts on its own session when the list reorders under it', async () => {
     const { page } = app;
-    const target = chats[CHATS - 1]!;
-    const row = sessionsSidebar(page).row(target);
     await scrollTo(page, 0);
+    const top = page.getByTestId('sessions-row').first();
+    const target = (await top.getAttribute('data-chat-id'))!;
+    const row = sessionsSidebar(page).row(target);
     await row.click({ button: 'right' });
     const archive = page.getByTestId('sessions-ctx-archive');
     await expect(archive).toBeVisible();
 
-    // A new session tops the group, so every row below it moves down by one.
+    // A new session tops its project, so every row below it moves down by one.
     const before = (await row.boundingBox())!.y;
-    const added = await createChat(project.projectId);
+    const { data: chat } = (await (await daemonFetch(`/api/chats/${target}`)).json()) as {
+      data: { projectId: string };
+    };
+    const added = await seedChat(chat.projectId);
     await expect.poll(async () => (await row.boundingBox())!.y).toBeGreaterThan(before);
     await archive.click();
 
@@ -256,8 +248,15 @@ test.describe('§sessions-list Hover card', () => {
     await page.mouse.move(box.x + 60, box.y + box.height - 4);
     const link = page.getByTestId('sessions-meta-card-open-parent');
     await expect(link).toBeVisible();
-    // Let the open animation settle, so the aim is where the link ends up.
-    await page.waitForTimeout(300);
+    // Settled, so the aim is where the link ends up.
+    await link.evaluate((el) =>
+      Promise.all(
+        el
+          .closest('[data-slot="hover-card-content"]')!
+          .getAnimations()
+          .map((a) => a.finished),
+      ),
+    );
     const to = (await link.boundingBox())!;
     const from = { x: box.x + 60, y: box.y + box.height - 4 };
     const target = { x: to.x + 20, y: to.y + to.height / 2 };
@@ -302,7 +301,7 @@ test.describe('§sessions-list Hover card', () => {
   });
 });
 
-test.describe('§sessions-list Midnight', () => {
+test.describe('§sessions-list A day later', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
 
@@ -322,13 +321,11 @@ test.describe('§sessions-list Midnight', () => {
     cleanupTauriProject(project);
   });
 
-  test('today becomes yesterday at midnight, with nothing happening', async () => {
+  test('a row’s age moves on by itself', async () => {
     const { page } = app;
-    const label = page.getByTestId('sessions-section-jump');
-    await expect(label).toHaveText('Today');
-
+    const age = page.getByTestId('sessions-row-relative-time');
+    await expect(age).toHaveText('now');
     await page.clock.fastForward('24:00:00');
-
-    await expect(label).toHaveText('Yesterday', { timeout: 45_000 });
+    await expect(age).toHaveText('1d', { timeout: 45_000 });
   });
 });

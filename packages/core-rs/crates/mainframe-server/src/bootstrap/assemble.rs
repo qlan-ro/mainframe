@@ -1,5 +1,9 @@
 use super::*;
+use crate::credentials::CredentialService;
+use crate::orchestration_deps::OrchestrationParts;
+use crate::own_files::OwnFiles;
 use mainframe_automations::AutomationsEngine;
+use mainframe_automations::credentials::build_credential_store;
 use mainframe_chat::chat_manager::ChatManager;
 use resources::Resources;
 
@@ -18,16 +22,21 @@ pub(super) async fn assemble(
     let ws_clients = attach_viewers(&chats, &facade);
     chats.recover_stale_working_state();
     chats.sweep_unreferenced_fork_snapshots().await;
+    let credentials = credentials(&bound).await;
     let orchestration = build_orchestration(
         chats.clone(),
         bound.db.clone(),
         resources.adapters.clone(),
         resources.broadcast.clone(),
-        &bound.input.version,
-        bound.input.config.port,
+        OrchestrationParts {
+            version: &bound.input.version,
+            daemon_port: bound.input.config.port,
+            own_files: own_files(&bound),
+            credentials: Some(credentials.clone()),
+        },
     );
     let orchestration_events = orchestration.spawn_event_loop();
-    let automations = automations(&bound, &resources, &chats).await;
+    let automations = automations(&bound, &resources, &chats, &credentials).await;
     let plugins = plugins(&bound, &resources, &automations).await;
     let builder = context_builder(&bound, &resources)
         .ws_clients(ws_clients)
@@ -35,12 +44,13 @@ pub(super) async fn assemble(
         .chat_manager(chats)
         .orchestration(orchestration)
         .automations(automations)
+        .credentials(credentials)
         .plugin_manager(plugins)
         .quota(quota.clone());
     let ctx = Arc::new(builder.build()?);
     Ok(Daemon {
         ctx,
-        listener: bound.listener,
+        listeners: bound.listeners,
         config: bound.input.config,
         handles: DaemonHandles {
             child_registry: resources.child_registry,
@@ -117,10 +127,22 @@ fn chats(
     })
 }
 
+async fn credentials(bound: &BoundBootstrap) -> Arc<CredentialService> {
+    let data_dir = &bound.input.paths.data_dir;
+    let store = build_credential_store(data_dir).await;
+    CredentialService::start(bound.db.clone(), store, data_dir).await
+}
+
+fn own_files(bound: &BoundBootstrap) -> OwnFiles {
+    let paths = &bound.input.paths;
+    OwnFiles::new([&paths.data_dir, &paths.config_dir].map(Clone::clone))
+}
+
 async fn automations(
     bound: &BoundBootstrap,
     r: &Resources,
     chats: &Arc<ChatManager>,
+    credentials: &CredentialService,
 ) -> Option<Arc<AutomationsEngine>> {
     let engine = build_automations_engine(
         bound.db.clone(),
@@ -128,7 +150,8 @@ async fn automations(
         r.broadcast.clone(),
         r.services.push.clone(),
         GitFactory,
-        &bound.input.paths.data_dir,
+        credentials.for_automations(),
+        own_files(bound),
     )
     .await;
     if let Some(engine) = &engine
@@ -181,6 +204,8 @@ fn context_builder(bound: &BoundBootstrap, r: &Resources) -> crate::ctx::AppCtxB
         .version(input.version.clone())
         .port(input.config.port)
         .auth_secret(input.auth_secret.clone())
+        .strict_auth(input.strict_auth)
+        .gateway_key(input.gateway.as_ref().map(|gateway| gateway.key.clone()))
         .resolved_path(input.resolved_path.clone())
         .tunnel_url(Arc::new(RwLock::new(None)))
         .facade_heartbeat_interval_ms(mainframe_acp::DEFAULT_HEARTBEAT_INTERVAL_MS)

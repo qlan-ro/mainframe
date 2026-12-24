@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { getCommands, getSkills, getAgents, searchFiles, resolveSessionTranscripts } from '../lib/api';
-import type { CustomCommand, Skill, AgentConfig } from '@qlan-ro/mainframe-types';
+import { searchFiles, resolveSessionTranscripts } from '../lib/api';
+import { DRAFT_CHAT_ID } from '../store/draft-session';
+import { usePickerLists } from './usePickerLists';
 import { useChatsStore } from '../store/chats';
 import { useProjectsStore } from '../store/projects';
 import { useSessionCommandsStore } from '../store/session-commands';
@@ -62,9 +63,6 @@ export function useContextPicker({
   projectPath,
   adapterId,
 }: UseContextPickerOptions): UseContextPickerResult {
-  const [commands, setCommands] = useState<CustomCommand[]>([]);
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [agents, setAgents] = useState<AgentConfig[]>([]);
   const [fileResults, setFileResults] = useState<{ name: string; path: string }[]>([]);
   const [dismissed, setDismissed] = useState(false);
   const chats = useChatsStore((s) => s.chats);
@@ -77,28 +75,8 @@ export function useContextPicker({
   const resolveUnsupportedRef = useRef(false);
   /** label → transcript path for the chat mentions in the current draft. */
   const refsRef = useRef(new Map<string, string>());
-  const fetchedRef = useRef(false);
   const listed = useSessionCommandsStore((s) => (s.chatId === chatId ? s.commands : null));
-  const slash = useMemo(
-    () => (listed ? slashListFromSession(listed, skills) : { commands, skills }),
-    [listed, commands, skills],
-  );
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  // Fetch commands + skills + agents once per session
-  useEffect(() => {
-    if (fetchedRef.current || !adapterId || !projectPath) return;
-    fetchedRef.current = true;
-    getCommands()
-      .then(setCommands)
-      .catch(() => {});
-    getSkills(adapterId, projectPath)
-      .then(setSkills)
-      .catch(() => {});
-    getAgents(adapterId, projectPath)
-      .then(setAgents)
-      .catch(() => {});
-  }, [adapterId, projectPath]);
 
   // Detect trigger
   const slashMatch = text.match(/^\/(\S*)$/);
@@ -107,6 +85,12 @@ export function useContextPicker({
   const filterMode: FilterMode = slashMatch ? 'skills' : atQuery !== null ? 'agents-files' : null;
   const triggerQuery = slashMatch?.[1] ?? atQuery ?? '';
   const isOpen = filterMode !== null && !dismissed;
+
+  const { commands, skills, agents } = usePickerLists(adapterId, projectPath, filterMode !== null);
+  const slash = useMemo(
+    () => (listed ? slashListFromSession(listed, skills) : { commands, skills }),
+    [listed, commands, skills],
+  );
 
   // Reset dismissed when trigger changes
   useEffect(() => {
@@ -120,15 +104,18 @@ export function useContextPicker({
       setFileResults([]);
       return;
     }
+    // A slow answer to an earlier query must not replace this one's.
+    let current = true;
     debounceRef.current = setTimeout(() => {
-      searchFiles(projectId, triggerQuery, 20)
-        .then(setFileResults)
-        .catch(() => setFileResults([]));
+      searchFiles(projectId, triggerQuery, 20, chatId === DRAFT_CHAT_ID ? undefined : chatId)
+        .catch(() => [])
+        .then((found) => current && setFileResults(found));
     }, 200);
     return () => {
+      current = false;
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
-  }, [filterMode, triggerQuery, projectId]);
+  }, [filterMode, triggerQuery, projectId, chatId]);
 
   // Other chats whose title matches the `@` query, current project first. Chats
   // need a vendor session before their transcript can be attached.

@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
 
 /** A sub-agent's tab uses four of these (`agent-status`); a delegated task's record has them all. */
 export type AgentStatus = 'running' | 'needs-you' | 'queued' | 'completed' | 'failed' | 'stopped' | 'cancelled';
@@ -75,10 +76,10 @@ export function ConversationHeader({ testId, glyph, title, kind, children }: Con
     >
       {glyph}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-body font-semibold" title={title}>
+        <FadeLabel className="text-body font-semibold" title={title}>
           {title}
-        </span>
-        <span className="truncate text-meta/[1.45] text-muted-foreground">{kind}</span>
+        </FadeLabel>
+        <FadeLabel className="text-meta/[1.45] text-muted-foreground">{kind}</FadeLabel>
       </span>
       {children}
     </div>

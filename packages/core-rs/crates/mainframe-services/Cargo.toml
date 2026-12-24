@@ -8,6 +8,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 mainframe-db = { workspace = true }
 mainframe-runtime = { workspace = true }

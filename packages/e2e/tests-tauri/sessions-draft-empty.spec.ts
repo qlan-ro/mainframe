@@ -2,8 +2,10 @@ import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { composer } from '../helpers/tauri/page-objects.js';
-import { daemonFetch } from '../fixtures/daemon.js';
-import { pickProjectFromWelcome, openProjectlessDraft, baseName } from './sessions-draft-helpers.js';
+import { waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
+import { cancelCreateProjectDialog } from '../helpers/tauri/projects.js';
+import { seedTask } from '../helpers/tauri/todos.js';
+import { pickProjectFromWelcome, openUnpickedDraft, baseName } from './sessions-draft-helpers.js';
 
 test.describe('§sessions-draft — empty state', () => {
   let app: TauriAppFixture;
@@ -14,14 +16,7 @@ test.describe('§sessions-draft — empty state', () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
     chatId = await createTauriChat(app.page, project.projectId, 'default');
-    for (const title of ['Keep the retry timer', 'Round the export totals']) {
-      const res = await daemonFetch('/api/plugins/todos/todos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId: project.projectId, title }),
-      });
-      expect(res.ok).toBe(true);
-    }
+    for (const title of ['Keep the retry timer', 'Round the export totals']) await seedTask(project.projectId, title);
   });
 
   test.afterAll(async () => {
@@ -31,7 +26,7 @@ test.describe('§sessions-draft — empty state', () => {
 
   test('asks for a project when there is none, and is about the one that is picked', async () => {
     const { page } = app;
-    await openProjectlessDraft(page);
+    await openUnpickedDraft(page);
     const welcome = page.getByTestId('sessions-welcome');
     await expect(welcome).toContainText('Pick a project below', { timeout: 10_000 });
     await expect(page.getByTestId('sessions-welcome-recent')).toHaveCount(0);
@@ -41,7 +36,7 @@ test.describe('§sessions-draft — empty state', () => {
     await expect(welcome.getByRole('heading')).toContainText(`What’s next for ${baseName(project.projectPath)}`, {
       timeout: 10_000,
     });
-    await expect(page.getByTestId('sessions-welcome-where')).toContainText('Local checkout on');
+    await expect(page.getByTestId('sessions-welcome-where')).toHaveText('This Mac on main');
     await expect(page.getByTestId(`sessions-welcome-session-${chatId}`)).toBeVisible();
     await expect(page.getByTestId('sessions-welcome-task-2')).toContainText('Round the export totals');
   });
@@ -51,7 +46,7 @@ test.describe('§sessions-draft — empty state', () => {
     await page.getByTestId('composer-branch-picker').click();
     await page.getByTestId('composer-branch-new-worktree').click();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('sessions-welcome-where')).toContainText('New worktree from');
+    await expect(page.getByTestId('sessions-welcome-where')).toHaveText('New worktree from main');
   });
 
   test('a task goes under what was typed, and replaces nothing', async () => {
@@ -94,12 +89,17 @@ test.describe('§sessions-draft — FirstRunState (zero projects)', () => {
     await expect(page.getByTestId('welcome-project')).toHaveCount(0);
   });
 
-  test('the "Add project…" CTA opens the directory picker', async () => {
+  test('the "Create project…" CTA opens the name-first create dialog, and the sidebar offers the same', async () => {
     const { page } = app;
     await page.getByTestId('sessions-firstrun-add-project').click();
-    await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
-    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('directory-picker')).toHaveCount(0);
+    await cancelCreateProjectDialog(page);
+
+    await waitForDialogScrimsGone(page);
+    await page.getByTestId('project-create-first').click();
+    await expect(page.getByTestId('project-name')).toBeVisible({ timeout: 10_000 });
+    await cancelCreateProjectDialog(page);
   });
 });
 

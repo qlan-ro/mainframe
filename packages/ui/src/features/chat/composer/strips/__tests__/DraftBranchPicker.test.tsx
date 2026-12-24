@@ -5,11 +5,13 @@ import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { DraftCfg } from '@/features/sessions/runtime/draft-config';
 
-const { git, checkout, patch, abandon } = vi.hoisted(() => ({
+const { git, checkout, patch, abandon, branchActionsArgs, popoverFolder } = vi.hoisted(() => ({
   git: { getGitBranch: vi.fn(), getGitBranches: vi.fn(), getProjectWorktrees: vi.fn() },
   checkout: vi.fn(),
   patch: vi.fn(),
   abandon: vi.fn(),
+  branchActionsArgs: vi.fn(),
+  popoverFolder: vi.fn(),
 }));
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
@@ -18,17 +20,28 @@ vi.mock('@/features/sessions/runtime/new-thread-coordinator', () => ({
   abandonCreateForLocal: (...a: unknown[]) => abandon(...a),
   isCreatePending: () => false,
 }));
+vi.mock('../../thread-composer', () => ({ useThreadComposer: () => vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { info: vi.fn(), error: vi.fn() } }));
-vi.mock('@/features/git/use-branch-actions', () => ({ useBranchActions: () => ({ handleCheckout: checkout }) }));
+vi.mock('@/features/git/use-branch-actions', () => ({
+  useBranchActions: (args: unknown) => {
+    branchActionsArgs(args);
+    return { handleCheckout: checkout };
+  },
+}));
 vi.mock('@/features/git/BranchPopover', () => ({
-  BranchPopover: ({ open }: { open: boolean }) => (open ? <div data-testid="git-branch-popover" /> : null),
+  BranchPopover: ({ open, folder, agentComposer }: { open: boolean; folder?: string; agentComposer?: object }) => {
+    popoverFolder(folder);
+    return open ? (
+      <div data-testid="git-branch-popover" data-folder={folder ?? ''} data-agent={agentComposer != null} />
+    ) : null;
+  },
 }));
 
 import { useProjectsStore } from '@/store/projects';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { draftItemsOf, useDraftContent } from '../../draft-content/draft-content-store';
 import { DraftBranchPicker } from '../DraftBranchPicker';
-import { useProjectBranches } from '../project-branches';
+import { projectBranchKey, useProjectBranches } from '../project-branches';
 
 const NONE = { worktreePath: undefined, branchName: undefined, pendingWorktree: undefined, temporary: false };
 const PENDING = { pendingWorktree: { baseBranch: 'main', branchName: 'mine' } };
@@ -53,11 +66,11 @@ const rows = (selector: string) =>
   );
 const pick = (option: string) => fireEvent.click(screen.getByTestId(`composer-${option}`));
 const branches = (current: string, ...names: string[]) => ({ current, local: names.map((name) => ({ name })) });
-const knownBranch = () => useProjectBranches.getState().byProject.p1;
+const knownBranch = () => useProjectBranches.getState().byProject[projectBranchKey('p1', '/repo')];
 
 beforeEach(() => {
   vi.resetAllMocks();
-  useProjectsStore.setState({ projects: [{ id: 'p1', path: '/repo', name: 'repo' } as Project] });
+  useProjectsStore.setState({ projects: [{ id: 'p1', path: '/repo', name: 'repo' } as Project], listed: true });
   useProjectBranches.setState({ byProject: {} });
   useDraftContent.setState({ byThread: {} });
   useDraftContent.getState().add('local-1', [NOTE]);
@@ -75,9 +88,10 @@ it('lists branches and the project’s other worktrees, and shares the current b
   git.getGitBranches.mockResolvedValue(branches('feat/x', 'main', 'feat/x'));
   await openPicker();
   expect(rows('[cmdk-item], [cmdk-group-heading]')).toEqual([
-    'composer-branch-option-main',
-    'composer-branch-option-feat/x',
     'composer-branch-new-worktree',
+    'Switch your folder to a local branch',
+    'composer-branch-option-feat/x',
+    'composer-branch-option-main',
     'composer-temporary-toggle',
     'Previous worktrees',
     'composer-branch-worktree-feat/old',
@@ -103,7 +117,7 @@ it('still leaves out the project checkout if the worktree list ever includes it'
 it.each<[string, Partial<DraftCfg>, string[]]>([
   ['main', {}, ['branch-option-main']],
   ['Temporary', { temporary: true }, ['temporary-toggle']],
-  ['New worktree from main', { ...PENDING, temporary: true }, ['branch-option-main', 'branch-new-worktree']],
+  ['New worktree mine from main', { ...PENDING, temporary: true }, ['branch-new-worktree', 'branch-option-main']],
   ['feat/old worktree', ATTACHED, ['branch-worktree-feat/old']],
   ['detached worktree', { worktreePath: '/repo/.worktrees/loose' }, ['branch-worktree-loose (detached)']],
 ])('says where the session runs, %s, and checks it in the menu', async (text, draft, checked) => {
@@ -128,6 +142,17 @@ it.each<[string, Partial<DraftCfg>, Partial<DraftCfg>, number]>([
   expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, ...next });
   expect(draftItemsOf('local-1')).toHaveLength(notes);
   expect(checkout).not.toHaveBeenCalled();
+});
+
+it.each<[string, Partial<DraftCfg>, boolean]>([
+  ['this checkout', {}, true],
+  ['this checkout, for a while', { temporary: true }, true],
+  ['a new worktree', PENDING, false],
+  ['another worktree', ATTACHED, false],
+])('lets the branch menu hand conflicts to a session that will run in %s: %j', async (_where, draft, offered) => {
+  await openPicker(draft);
+  pick('branch-manage');
+  expect(screen.getByTestId('git-branch-popover').dataset.agent).toBe(String(offered));
 });
 
 it('disables detached-HEAD worktrees and says why in the row', async () => {
@@ -160,19 +185,31 @@ it('checks out another branch in place, and not the one already there', async ()
   expect(draftItemsOf('local-1')).toHaveLength(1);
 });
 
-it('refuses an invalid name for the new branch', async () => {
+it.each([
+  ['', 'false'],
+  ['a..b', 'true'],
+])('goes back to the suggested name while the field holds %j', async (value, invalid) => {
   await openPicker(PENDING);
   const name = screen.getByTestId('composer-worktree-branch-name');
-  fireEvent.change(name, { target: { value: 'a..b' } });
-  expect(patch).not.toHaveBeenCalled();
-  expect(name).toHaveAttribute('aria-invalid', 'true');
+  fireEvent.change(name, { target: { value } });
+  const pendingWorktree = { baseBranch: 'main', branchName: 'session-1' };
+  expect(patch).toHaveBeenLastCalledWith('local-1', { ...NONE, pendingWorktree });
+  expect(name).toHaveAttribute('aria-invalid', invalid);
+  fireEvent.blur(name);
+  expect(name).toHaveValue('session-1');
 });
 
-it('says why the branches could not be read', async () => {
+it('says why the branches could not be read and disallows worktree creation', async () => {
   git.getGitBranches.mockRejectedValue(new Error('not a git repository'));
   render(picker());
   fireEvent.click(trigger());
   expect(await screen.findByText('not a git repository')).toBeInTheDocument();
+  expect(screen.getByTestId('composer-branch-new-worktree')).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getByTestId('composer-branch-manage')).toHaveAttribute('aria-disabled', 'true');
+  pick('branch-new-worktree');
+  expect(patch).not.toHaveBeenCalled();
+  pick('temporary-toggle');
+  expect(patch).toHaveBeenCalledExactlyOnceWith('local-1', { ...NONE, temporary: true });
 });
 
 it('ignores a branch menu response from the previous daemon', async () => {
@@ -180,6 +217,7 @@ it('ignores a branch menu response from the previous daemon', async () => {
   let answer!: (result: object) => void;
   git.getGitBranches.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   render(picker());
+  await act(async () => {});
   fireEvent.click(trigger());
   try {
     setActiveDaemon({ ...original, id: 'another-daemon' });
@@ -197,4 +235,43 @@ it('hides loaded branch options immediately when the project changes', async () 
   app.rerender(picker({}, 'p2'));
   expect(screen.queryByTestId('composer-branch-option-main')).toBeNull();
   await act(async () => {});
+});
+
+it('uses the selected linked folder for branch reads, branch actions and worktrees', async () => {
+  useProjectsStore.setState({
+    projects: [{ id: 'p1', name: 'Layout', path: '/src/layout-site', kind: 'named', createdAt: '', lastOpenedAt: '' }],
+    listed: true,
+  });
+  git.getGitBranch.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) =>
+    Promise.resolve({ branch: scope?.folder === '/src/layout-print' ? 'layout-print' : 'layout-site' }),
+  );
+  git.getGitBranches.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) =>
+    Promise.resolve(
+      scope?.folder === '/src/layout-print'
+        ? branches('layout-print', 'layout-print', 'feat/print')
+        : branches('layout-site', 'layout-site'),
+    ),
+  );
+  git.getProjectWorktrees.mockImplementation((_port: number, _id: string, scope?: { folder?: string }) =>
+    Promise.resolve(
+      scope?.folder === '/src/layout-print'
+        ? [{ path: '/src/layout-print/.worktrees/wt-p', branch: 'refs/heads/wt/print' }]
+        : [{ path: '/src/layout-site/.worktrees/wt-s', branch: 'refs/heads/wt/site' }],
+    ),
+  );
+
+  const app = render(picker({ boundProjectPath: '/src/layout-site' }));
+  await act(async () => {});
+  expect(trigger()).toHaveTextContent('layout-site');
+
+  app.rerender(picker({ boundProjectPath: '/src/layout-print' }));
+  fireEvent.click(trigger());
+  expect(await screen.findByTestId('composer-branch-option-layout-print')).toBeInTheDocument();
+  expect(screen.queryByTestId('composer-branch-option-layout-site')).toBeNull();
+  expect(screen.getByTestId('composer-branch-worktree-wt/print')).toBeInTheDocument();
+  expect(screen.queryByTestId('composer-branch-worktree-wt/site')).toBeNull();
+  expect(trigger()).toHaveTextContent('layout-print');
+  expect(branchActionsArgs).toHaveBeenLastCalledWith({ port: 31415, projectId: 'p1', folder: '/src/layout-print' });
+  expect(popoverFolder).toHaveBeenLastCalledWith('/src/layout-print');
+  expect(useProjectBranches.getState().byProject[projectBranchKey('p1', '/src/layout-print')]).toBe('layout-print');
 });

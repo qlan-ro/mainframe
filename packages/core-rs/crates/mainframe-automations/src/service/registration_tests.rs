@@ -54,7 +54,10 @@ async fn arming_provisions_the_signing_secret_and_reports_no_delivery_yet() {
         .create(create_input(webhook_definition(None)))
         .await
         .unwrap();
-    assert_eq!(engine.credential_kind("webhook:hook-1").await, None);
+    assert_eq!(
+        engine.credential_kind("webhook:hook-1").await.unwrap(),
+        None
+    );
 
     let state = engine
         .arm_webhook(&created.id, "wt")
@@ -68,7 +71,7 @@ async fn arming_provisions_the_signing_secret_and_reports_no_delivery_yet() {
         "armed but never delivered is a real state the panel renders"
     );
     assert_eq!(
-        engine.credential_kind("webhook:hook-1").await,
+        engine.credential_kind("webhook:hook-1").await.unwrap(),
         Some(CredentialKind::Token)
     );
     assert_eq!(
@@ -77,6 +80,7 @@ async fn arming_provisions_the_signing_secret_and_reports_no_delivery_yet() {
             .credentials
             .get("webhook:hook-1")
             .await
+            .unwrap()
             .map(|c| c.token)
             .as_deref(),
         "arming hands back the provisioned secret — nothing else can, so a \
@@ -166,7 +170,7 @@ async fn an_unknown_automation_or_trigger_arms_nothing() {
             .is_none()
     );
     assert_eq!(
-        engine.credential_kind("webhook:hook-1").await,
+        engine.credential_kind("webhook:hook-1").await.unwrap(),
         None,
         "a miss must not provision a secret for a hook nobody asked about"
     );

@@ -13,11 +13,16 @@ import { useProjectsStore } from '../store/projects';
 import { getChat, getProjects } from './api';
 import { getActiveBaseUrl, getToken } from './auth';
 
-function facadeClient(url: string): AcpFacadeClient {
+/** `onClose` hears each socket end, also one the client closed. */
+export function facadeClient(url: string, onClose?: () => void): AcpFacadeClient {
   return new AcpFacadeClient(
     {
       url: () => url,
-      createSocket: (address) => new WebSocket(address) as unknown as ClientSocket,
+      createSocket: (address) => {
+        const socket = new WebSocket(address);
+        if (onClose) socket.addEventListener('close', onClose);
+        return socket as unknown as ClientSocket;
+      },
       clientInfo: { name: 'mainframe-mobile', version: '1' },
     },
     {
@@ -25,7 +30,7 @@ function facadeClient(url: string): AcpFacadeClient {
         const timer = setTimeout(callback, delay);
         return () => clearTimeout(timer);
       },
-      socketErrorMessage: () => 'Could not connect to the paired server',
+      socketErrorMessage: () => 'Could not connect to the paired worker',
       decodeBase64: (data) => Uint8Array.from(atob(data), (character) => character.charCodeAt(0)),
       warn: (message) => console.warn(message),
       reportListenerFailure: (message) => console.warn(message),
@@ -68,11 +73,15 @@ export async function createSession(
   projectId: string,
   adapterId: string,
   assertActiveServer: () => void,
+  boundProjectPath?: string,
 ): Promise<Chat> {
-  const path = await projectPath(projectId, assertActiveServer);
+  const path = boundProjectPath ? undefined : await projectPath(projectId, assertActiveServer);
   const client = await connectFacade(serverId, adapterId, assertActiveServer);
   try {
-    const request = newSessionRequest({ projectId }, { projectPath: path, scratchRoot: undefined });
+    const request = newSessionRequest(
+      { projectId, ...(boundProjectPath ? { boundProjectPath } : {}) },
+      { projectPath: path, scratchRoot: undefined },
+    );
     const { sessionId } = await client.newSession(request);
     assertActiveServer();
     return await getChat(sessionId, assertActiveServer);
@@ -81,15 +90,24 @@ export async function createSession(
   }
 }
 
+/** Where `chat` runs on the connected server. */
+export async function chatDirectory(chat: Chat, assertActiveServer: () => void): Promise<string> {
+  const path =
+    chat.noProject || chat.worktreePath || chat.boundProjectPath
+      ? undefined
+      : await projectPath(chat.projectId, assertActiveServer);
+  const cwd = sessionCwd(chat, path);
+  if (cwd === null) throw new Error('The session has no known working directory');
+  return cwd;
+}
+
 /** Makes `chat` active on this connection without a replay, so the daemon accepts its requests; returns its settings. */
 export async function activateSession(
   client: AcpFacadeClient,
   chat: Chat,
   assertActiveServer: () => void,
 ): Promise<SessionConfigOption[]> {
-  const path = chat.noProject || chat.worktreePath ? undefined : await projectPath(chat.projectId, assertActiveServer);
-  const cwd = sessionCwd(chat, path);
-  if (cwd === null) throw new Error('The session has no known working directory');
+  const cwd = await chatDirectory(chat, assertActiveServer);
   const reply = await client.resume({ sessionId: chat.id, cwd });
   assertActiveServer();
   return readConfigOptions(reply.configOptions);

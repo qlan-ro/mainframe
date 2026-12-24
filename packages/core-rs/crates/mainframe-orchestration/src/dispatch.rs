@@ -39,9 +39,20 @@ impl OrchestrationService {
         params: Value,
     ) -> Value {
         match method {
-            "initialize" => rpc_result(id, initialize_result(&params, self.version())),
+            "initialize" => {
+                let bot = self.catalogue_bot(&caller.chat_id).await;
+                rpc_result(id, initialize_result(&params, self.version(), bot))
+            }
             "ping" => rpc_result(id, json!({})),
-            "tools/list" => rpc_result(id, json!({ "tools": tools::list() })),
+            "tools/list" => {
+                let home = self
+                    .handoffs
+                    .is_home(&caller.chat_id)
+                    .await
+                    .unwrap_or(false);
+                let bot = self.catalogue_bot(&caller.chat_id).await;
+                rpc_result(id, json!({ "tools": tools::list(home, bot) }))
+            }
             "tools/call" => self.on_tools_call(caller, id, params).await,
             _ => rpc_error(id, error_codes::METHOD_NOT_FOUND, "Method not found"),
         }
@@ -86,7 +97,10 @@ impl OrchestrationService {
 
     async fn run_tool(&self, ctx: &CallCtx, tool: Tool, args: Value) -> Result<Value, ToolError> {
         let started = Instant::now();
-        let outcome = tool.run(self, ctx, args).await;
+        let outcome = match self.refuse_shared_bot_caller(ctx, tool).await {
+            Ok(()) => tool.run(self, ctx, args).await,
+            Err(refused) => Err(refused),
+        };
         let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         let chat_id = &ctx.caller.chat_id;
         match &outcome {

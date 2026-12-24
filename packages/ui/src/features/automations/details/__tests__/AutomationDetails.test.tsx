@@ -103,10 +103,10 @@ it('offers Retry for an automation the list could not load, and for a run histor
   open({ listAutomations, listRuns });
   expect(screen.getByTestId('automations-details-loading')).toBeInTheDocument();
   await act(() => useAutomationsStore.getState().loadLibrary(null));
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load this automation.down');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this automation.down');
 
   await click('details-retry');
-  expect(await screen.findByTestId('automations-runs-error')).toHaveTextContent('Could not load the runs.locked');
+  expect(await screen.findByTestId('automations-runs-error')).toHaveTextContent('Couldn’t load the runs.locked');
   expect(screen.queryByTestId('automations-runs-empty')).not.toBeInTheDocument();
 
   await click('runs-retry');
@@ -129,6 +129,21 @@ it('"Run now" starts a run of this automation and selects it in the column', asy
   open({ startRun: async (id) => run('run-new', Date.now(), id) });
   await click('details-run');
   expect(await screen.findByTestId('automations-runs-row-run-new')).toHaveAttribute('aria-pressed', 'true');
+});
+
+// The answer to "Run now" is a snapshot from before the run's first step.
+it('a run that already stopped to ask stays "Waiting" when the answer to "Run now" lands after its update', async () => {
+  const waiting = { ...run('run-new', Date.now()), status: 'waiting' as const, finishedAt: null };
+  open({
+    startRun: async () => {
+      useAutomationsStore.getState().patchRun(waiting);
+      return { ...waiting, status: 'running' };
+    },
+  });
+  await click('details-run');
+  const row = await screen.findByTestId('automations-runs-row-run-new');
+  await waitFor(() => expect(row).toHaveAttribute('aria-pressed', 'true'));
+  expect(row).toHaveTextContent('Waiting');
 });
 
 it('the switch disables an enabled automation', async () => {
@@ -179,6 +194,15 @@ it('opens the latest run expanded, an older run collapsed, and stays on Overview
   act(() => useAutomationsStore.getState().patchRun(run('r-newest', 2500)));
   expect(runRows()).toEqual(['r-newest', 'r-new', 'r-old']);
   expect(screen.getByTestId('automations-details-overview')).toBeInTheDocument();
+});
+
+it('shows a webhook that was just saved on the overview, not the latest run', async () => {
+  const hook = { id: 'w1', kind: 'webhook' as const, hookId: 'hook-1' };
+  seed({ ...AUTOMATION, definition: { triggers: [hook], steps: [] } }, [run('r1', 500)]);
+  useAutomationsNav.setState({ webhooksToConnect: ['w1'] });
+  open({ registerWebhook: async () => ({ hookId: 'hook-1', url: 'http://127.0.0.1/hook-1', lastDeliveryAt: null }) });
+  expect(await screen.findByTestId('automations-webhook-w1-url')).toHaveTextContent('http://127.0.0.1/hook-1');
+  expect(nav().selectedRunId).toBeNull();
 });
 
 describe('run status in words', () => {

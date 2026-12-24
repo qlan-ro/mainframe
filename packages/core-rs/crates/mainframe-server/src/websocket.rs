@@ -54,11 +54,11 @@ pub(crate) async fn authenticate_ws_upgrade(
     headers: &HeaderMap,
     token: Option<String>,
 ) -> Result<(), Response> {
-    let secret = match ctx.core.auth_secret.clone() {
-        Some(secret) if !is_loopback_request(*peer, headers) => secret,
-        _ => return Ok(()),
-    };
-    if let Some(token) = token
+    let secret = ctx.core.auth_secret.clone();
+    if !ctx.core.strict_auth && (secret.is_none() || is_loopback_request(*peer, headers)) {
+        return Ok(());
+    }
+    if let (Some(token), Some(secret)) = (token, secret)
         && validate_device_token(&ctx.core.db, secret, token)
             .await
             .map_err(|err| crate::middleware::auth::auth_unavailable(&err))?

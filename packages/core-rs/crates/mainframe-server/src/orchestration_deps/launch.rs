@@ -46,6 +46,8 @@ impl DaemonOrchestrationPort {
                     automation_run_id,
                     temporary: false,
                     scratch_root: None,
+                    bound_project_path: None,
+                    input_folders: Vec::new(),
                 },
                 placement.worktree_path.as_deref(),
                 placement.branch_name.as_deref(),

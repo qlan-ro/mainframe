@@ -21,6 +21,8 @@ export interface CommentEntry {
   endLine: number;
   lineContent: string;
   text: string;
+  /** Shown on the note's card, such as that its line has changed. */
+  notice?: string;
 }
 
 export interface AddCommentParams {

@@ -2,10 +2,15 @@
 //! and the delegation state `CHAT_SELECT_FIELDS` derives from
 //! `delegated_tasks` on every read.
 
+use std::collections::HashSet;
+
 use mainframe_types::orchestration::{ChatDelegation, ChatOrchestration, TaskRole, TaskStatus};
+
+use rusqlite::Connection;
 
 use crate::DbError;
 use crate::chats::ChatsRepository;
+use crate::project_handoffs::UNSTARTED;
 
 impl ChatsRepository {
     /// Records which chat's agent created `chat_id` (and, for a delegated
@@ -25,18 +30,36 @@ impl ChatsRepository {
     }
 }
 
-/// The orchestration fields a stored row holds. `delegated_waiting` and
-/// `agent_outbox` need live state, so the chat manager fills them in.
+/// Chats with an open handoff proposal or a suggested move the user hasn't decided on.
+pub fn chats_awaiting_decision(db: &Connection) -> Result<HashSet<String>, DbError> {
+    let mut stmt = db.prepare_cached(&format!(
+        "SELECT chat_id FROM session_move_requests r WHERE status = 'pending'
+           AND NOT EXISTS (SELECT 1 FROM session_moves m WHERE m.chat_id = r.chat_id)
+         UNION SELECT home_chat_id FROM project_handoff_proposals
+         WHERE status = 'pending' OR ({UNSTARTED})
+         UNION SELECT home_chat_id FROM remote_handoff_proposals
+         WHERE status = 'pending' OR (status = 'approved' AND chat_id IS NULL)"
+    ))?;
+    Ok(stmt
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?)
+}
+
+/// The orchestration fields a stored row holds. The chat manager fills in
+/// `delegated_waiting`, `decision_waiting` and `agent_outbox`, which follow live state.
 pub(crate) fn stored_orchestration(
     created_by_chat_id: Option<String>,
+    asked_by_chat_id: Option<String>,
     delegation: Option<String>,
     active_child_ids: Option<String>,
     has_running_delegated_task: bool,
 ) -> ChatOrchestration {
     ChatOrchestration {
         created_by_chat_id,
+        asked_by_chat_id,
         delegation: delegation.as_deref().and_then(parse_delegation),
         delegated_waiting: None,
+        decision_waiting: None,
         agent_outbox: None,
         active_child_ids: active_child_ids
             .map(|ids| ids.split(' ').map(str::to_string).collect())

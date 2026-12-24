@@ -1,0 +1,24 @@
+name: Cloud release guard
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Refuse a Cloud address before Cloud is released
+        env:
+          VITE_MAINFRAME_CLOUD_URL: ${{ vars.VITE_MAINFRAME_CLOUD_URL }}
+          VITE_MAINFRAME_WORKER_DOMAIN: ${{ vars.VITE_MAINFRAME_WORKER_DOMAIN }}
+          EXPO_PUBLIC_MAINFRAME_CLOUD_URL: ${{ vars.EXPO_PUBLIC_MAINFRAME_CLOUD_URL }}
+          EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN: ${{ vars.EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN }}
+          MAINFRAME_CLOUD_RELEASE_READY: ${{ vars.MAINFRAME_CLOUD_RELEASE_READY }}
+        run: .github/scripts/cloud-release-guard.sh

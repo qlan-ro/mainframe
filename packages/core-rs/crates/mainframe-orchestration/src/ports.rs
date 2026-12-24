@@ -5,7 +5,6 @@
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{ChatMessage, ChatStatus};
 use mainframe_types::events::DaemonEvent;
-use mainframe_types::html_preview::HtmlPreview;
 use mainframe_types::model_choice::CliDefaults;
 use mainframe_types::orchestration::{DelegatedTask, QueuedTaskResult};
 use mainframe_types::settings::ExecutionMode;
@@ -15,9 +14,28 @@ use crate::errors::PortError;
 use crate::policy::Privileges;
 
 mod catalog;
+mod credentials;
+mod drafts;
+mod handoffs;
+mod move_requests;
+mod previews;
 
 pub use catalog::{AdapterView, LaunchDefaults};
+pub(crate) use credentials::NoCredentials;
+pub use credentials::{
+    Approval, CredentialAnswer, CredentialAuth, CredentialCall, CredentialUse, Sent,
+    UsableCredential,
+};
+pub use drafts::{
+    CapturedDraft, DraftCapture, DraftCaptureRequest, DraftFileView, DraftRevisionRequest,
+    DraftView,
+};
+pub(crate) use handoffs::NoHandoffs;
+pub use handoffs::{HandoffProposals, HandoffRequest, ProposedHandoff};
 pub use mainframe_types::BoxFuture;
+pub(crate) use move_requests::NoMoveRequests;
+pub use move_requests::{BotKind, MoveRequests};
+pub use previews::{PreviewPublish, PreviewStore};
 
 /// A pending permission or question gate, as `chat_wait` reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,29 +197,6 @@ pub enum SteerReceipt {
     /// Gone without a receipt (the provider exited, say): only its own
     /// transcript can tell whether it read the input first.
     Lost,
-}
-
-/// How storing an `html_render` preview ended.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum PreviewPublish {
-    Stored(HtmlPreview),
-    /// The chat already holds this preview (a retried call).
-    Existing(HtmlPreview),
-    /// This tool call already published a different preview.
-    CallTaken,
-    /// Storing it would take the chat past `chat_budget` bytes.
-    OverBudget {
-        used: usize,
-    },
-}
-
-/// Persistence for `html_previews`. Failures are internal, like [`TaskStore`].
-pub trait PreviewStore: Send + Sync {
-    fn publish(
-        &self,
-        preview: HtmlPreview,
-        chat_budget: usize,
-    ) -> BoxFuture<'_, Result<PreviewPublish, PortError>>;
 }
 
 pub trait OrchestrationPort: Send + Sync {

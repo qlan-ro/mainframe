@@ -94,7 +94,8 @@ impl OrchestrationPort for DaemonOrchestrationPort {
                 .map_err(|error| PortError::Internal(error.to_string()))?;
             let mut views = Vec::with_capacity(chats.len());
             for chat in chats {
-                if !chat.temporary && (include_archived || chat.status != ChatStatus::Archived) {
+                let wanted = include_archived || chat.status != ChatStatus::Archived;
+                if !chat.temporary && !chat.is_replaced() && wanted {
                     let view = self.view(chat).await;
                     if view.is_agent_addressable() {
                         views.push(view);

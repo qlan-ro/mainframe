@@ -1,25 +1,16 @@
 /**
- * §window-states — toasts, the first-run tutorial tour, and the connection
- * overlay for app-tauri browser mode.
+ * §window-states — the first-run tutorial tour and the connection overlay for app-tauri browser mode.
  *
  * Spec: docs/plans/2026-07-03-tauri-e2e-test-plan.md #31 (Cluster D, P3).
  * UI-only surface — no recording needed (no agent turn is ever sent).
  *
- * Source: packages/ui/src/lib/toast.ts (mfToast) over the v2 sonner Toaster
- * (App.tsx, `position="bottom-right"`); packages/ui/src/features/tour/
+ * Source: packages/ui/src/features/tour/
  * {TutorialOverlay,WsTourLabel,use-first-run-tour} + packages/ui/src/store/tutorial.ts;
  * packages/ui/src/app/ConnectionOverlay.tsx + useConnectionState.ts;
  * packages/ui/src/features/shared/ErrorState.tsx.
  *
  * Testid reference (verified against source):
- *   sessions-scope-add                   — the scope strip's "+" action
- *                                         (features/sessions/ScopeStrip.tsx, shell redesign D14).
- *                                         The dropdown-era "Add project" row and its
- *                                         `sidebar-projects-add` id died with
- *                                         `ProjectScopeSelector`.
- *   directory-picker / -path-input / -row-<path> / -confirm  — DirectoryPickerModal (add-project UI flow)
- *   TOAST.* (helpers/tauri/testids.ts)  — sonner's own attribute contract; WsToastCard's
- *                                         toast-root/status-chip/countdown-rail/dismiss are gone
+ *   project-add                          — Projects header "+", the tour's first anchor
  *   tour-overlay / tour-spotlight / tour-label-card / tour-step-dot-<i> /
  *   tour-back-btn / tour-next-btn / tour-skip-btn                        — TutorialOverlay + WsTourLabel
  *   connection-overlay                  — ConnectionOverlay (default testId, App.tsx local-disconnect usage)
@@ -27,127 +18,12 @@
  * Not asserted (verified absent / not reachable from browser-mode e2e — see report):
  *   - ErrorState (`error-state-root` etc.) — no deliberate crash route exists to trip
  *     MfErrorBoundary from e2e; covered by unit tests. e2e-skip per plan.
- *   - Error-toast auto-dismiss-never behavior — the only client-reachable failure path
- *     for add-project (a non-2xx, non-409 POST /api/projects) requires either an invalid
- *     directory (which the picker's own browse step already rejects before "Select" is
- *     reachable) or a malformed request body (CreateProjectBody only requires a non-empty
- *     string — the daemon never validates the path exists on disk). No UI-reachable
- *     input produces a genuine failed POST without faking server state. e2e-skip.
  */
 
-import { test, expect, type Page } from '@playwright/test';
-import { mkdtempSync, mkdirSync, rmSync, realpathSync } from 'fs';
-import { homedir } from 'os';
-import path from 'path';
+import { test, expect } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { TOAST } from '../helpers/tauri/testids.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
-
-/** Create a fresh, real directory under `~/tmp` (same convention as helpers/tauri/setup.ts). */
-function makeTempProjectDir(prefix: string): string {
-  const tmpBase = path.join(homedir(), 'tmp');
-  mkdirSync(tmpBase, { recursive: true });
-  return realpathSync(mkdtempSync(path.join(tmpBase, prefix)));
-}
-
-/**
- * Add a project via the real UI flow (sessions-scope-add → DirectoryPickerModal),
- * not REST — this is the only path that produces an mfToast (see use-add-project.ts).
- * Navigates the picker to the directory's parent via the path-crumb input, then
- * selects the directory row and confirms.
- */
-async function addProjectViaUi(page: Page, projectPath: string): Promise<void> {
-  await page.getByTestId('sessions-scope-add').click();
-  await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
-
-  const pathInput = page.getByTestId('directory-picker-path-input');
-  await pathInput.fill(path.dirname(projectPath));
-  await pathInput.press('Enter');
-
-  const row = page.getByTestId(`directory-picker-row-${projectPath}`);
-  await row.waitFor({ timeout: 10_000 });
-  await row.click();
-
-  const confirm = page.getByTestId('directory-picker-confirm');
-  await expect(confirm).toBeEnabled({ timeout: 5_000 });
-  await confirm.click();
-
-  await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 10_000 });
-}
-
-// ─── §window-states Toasts ───────────────────────────────────────────────────
-
-test.describe('§window-states Toasts', () => {
-  let app: TauriAppFixture;
-  const createdDirs: string[] = [];
-
-  test.beforeAll(async () => {
-    app = await launchTauriApp();
-  });
-
-  test.afterAll(async () => {
-    for (const dir of createdDirs) rmSync(dir, { recursive: true, force: true });
-    await closeTauriApp(app);
-  });
-
-  test('a real add-project success flow raises a success-typed toast with the path', async () => {
-    const { page } = app;
-    const projectPath = makeTempProjectDir('mf-e2e-toast-success-');
-    createdDirs.push(projectPath);
-
-    await addProjectViaUi(page, projectPath);
-
-    const toast = page.locator(TOAST.root).filter({ hasText: 'Project added' });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
-    await expect(toast).toContainText(projectPath);
-    // The type is sonner's own attribute now; the old status chip (and its
-    // mf-success-tint classes) went with WsToastCard.
-    await expect(toast).toHaveAttribute('data-type', 'success');
-    await expect(toast.locator(TOAST.description)).toContainText(projectPath);
-  });
-
-  test('a success toast auto-dismisses on its own', async () => {
-    const { page } = app;
-    const projectPath = makeTempProjectDir('mf-e2e-toast-autodismiss-');
-    createdDirs.push(projectPath);
-
-    await addProjectViaUi(page, projectPath);
-
-    const toast = page.locator(TOAST.root).filter({ hasText: projectPath });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
-    // mfToast's policy table: non-persistent types carry AUTO_DISMISS_MS (~4.2s).
-    // The countdown rail that used to visualise it is gone with WsToastCard, so the
-    // expiry itself is the assertion.
-    await expect(toast).toHaveCount(0, { timeout: 15_000 });
-  });
-
-  test('a success toast carries no close button — only persistent types get one', async () => {
-    const { page } = app;
-    const projectPath = makeTempProjectDir('mf-e2e-toast-close-');
-    createdDirs.push(projectPath);
-
-    await addProjectViaUi(page, projectPath);
-
-    const toast = page.locator(TOAST.root).filter({ hasText: projectPath });
-    await expect(toast).toBeVisible({ timeout: 10_000 });
-    // `closeButton: persistent` in lib/toast.ts — error and permission toasts get an
-    // exit that isn't an action; a self-dismissing success toast does not.
-    await expect(toast.locator(TOAST.close)).toHaveCount(0);
-  });
-
-  test('error toast does not auto-dismiss', async () => {
-    // The only client-reachable failure for add-project is a non-2xx, non-409
-    // POST /api/projects. CreateProjectBody (packages/core/src/server/routes/schemas.ts)
-    // only requires a non-empty `path` string — the daemon never checks the path exists
-    // on disk — and the picker itself refuses to enable "Select" for a path it can't
-    // browse (a nonexistent directory surfaces `directory-picker-error` before a
-    // directory row ever exists to select). There is no UI-reachable input that
-    // produces a genuine failed POST without faking server state, which the shared
-    // brief disallows. See window-states-report.md.
-    test.skip(true, 'TODO(app-tauri): no UI-reachable path makes POST /api/projects fail non-409; see report');
-  });
-});
 
 // ─── §window-states First-run tour ───────────────────────────────────────────
 
@@ -193,21 +69,16 @@ test.describe('§window-states First-run tour', () => {
   // steps to composer anchors this workspace never mounts, counted "of 4"
   // anyway, and hopped 1 → 4. The label now counts the resolved plan, so a step
   // it cannot point at is never counted (unit-covered in steps.test.ts).
-  // Titles verified against features/tour/steps.ts, retargeted for the shell
-  // redesign (D24): "The session rail" → "Session details" (the step now
-  // anchors on `title-bar-details`, carrying `data-tut="session-rail"` still —
-  // only the copy changed) and "The Kanban board" → "Tasks" (the rail button
-  // opens the Tasks LIST now, not the board directly).
   const STEP_TITLES = [
-    'Add a project',
+    'Create a project',
     'Start a session',
-    'Sessions and their tabs',
+    'Projects and their sessions',
     'Session details',
     'The workspace',
     'Search anything',
     'Tasks',
     'Automations',
-    'Which machine you’re on',
+    'Account and workers',
   ];
 
   test('Next/Back walk all nine steps with no gaps; Done completes the tour', async () => {
@@ -221,6 +92,15 @@ test.describe('§window-states First-run tour', () => {
     await expect(page.getByTestId('tour-back-btn')).toHaveCount(0);
     await expect(spotlight).toBeVisible({ timeout: 5_000 });
     await expect(page.getByTestId('tour-next-btn')).toHaveText('Next');
+    // Step 1 rings the always-visible Projects header "+", not the filter popover's.
+    await expect(async () => {
+      const ring = (await spotlight.boundingBox())!;
+      const add = (await page.getByTestId('project-add').boundingBox())!;
+      expect(add.x).toBeGreaterThanOrEqual(ring.x);
+      expect(add.y).toBeGreaterThanOrEqual(ring.y);
+      expect(add.x + add.width).toBeLessThanOrEqual(ring.x + ring.width);
+      expect(add.y + add.height).toBeLessThanOrEqual(ring.y + ring.height);
+    }).toPass({ timeout: 5_000 });
 
     // Forward through every remaining step; each one must land on its own
     // title AND have a measured spotlight — no silent hops, no card pointing
@@ -232,22 +112,12 @@ test.describe('§window-states First-run tour', () => {
       await expect(spotlight).toBeVisible({ timeout: 5_000 });
     }
 
-    // "Start a session" is the multi-location step: two ways in (the sidebar's
-    // New session row, primary; the title bar's tab-strip "+", one secondary
-    // ring), but only the primary cuts the scrim. Walk back to it and check —
-    // the redesign dropped a second secondary ring the old tour carried
-    // (D24: one ring on `session-tabs-new`, not two).
-    for (let i = STEP_TITLES.length - 2; i >= 1; i--) {
+    // Back retraces the same steps, and disappears on the first.
+    for (let i = STEP_TITLES.length - 2; i >= 0; i--) {
       await page.getByTestId('tour-back-btn').click();
       await expect(label).toContainText(`Step ${i + 1} of 9`, { timeout: 5_000 });
+      await expect(label).toContainText(STEP_TITLES[i]!);
     }
-    await expect(label).toContainText(STEP_TITLES[1]!);
-    await expect(page.getByTestId('tour-spotlight-also-0')).toBeVisible();
-    await expect(page.getByTestId('tour-spotlight-also-1')).toHaveCount(0);
-
-    // Back once more reaches step 1, where Back disappears again.
-    await page.getByTestId('tour-back-btn').click();
-    await expect(label).toContainText('Step 1 of 9', { timeout: 5_000 });
     await expect(page.getByTestId('tour-back-btn')).toHaveCount(0);
 
     // Step dots — one per resolved step, and no tenth.

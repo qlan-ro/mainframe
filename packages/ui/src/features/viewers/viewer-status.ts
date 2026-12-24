@@ -119,16 +119,22 @@ export function formatSvgStatus({ viewBox, w, h, bytes }: SvgStatusArgs): string
 /**
  * Split SVG status for left/right footer slots.
  * left:  'SVG · viewBox 0 0 96 96'
- * right: '96×96 · 0.4 KB'
+ * right: '96×96 · 0.4 KB', or the file size alone when the SVG has no size of its own
  */
 export interface SvgStatusSplit {
   left: string;
   right: string;
 }
 
-export function splitSvgStatus({ viewBox, w, h, bytes }: SvgStatusArgs): SvgStatusSplit {
-  const left = `SVG · viewBox ${viewBox}`;
-  const right = `${w}×${h} · ${formatBytes(bytes)}`;
+export function splitSvgStatus({
+  viewBox,
+  w,
+  h,
+  bytes,
+}: Partial<SvgStatusArgs> & Pick<SvgStatusArgs, 'bytes'>): SvgStatusSplit {
+  const left = viewBox ? `SVG · viewBox ${viewBox}` : 'SVG';
+  const size = formatBytes(bytes);
+  const right = w !== undefined && h !== undefined ? `${w}×${h} · ${size}` : size;
   return { left, right };
 }
 

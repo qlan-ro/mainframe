@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * MessageActionBar — Copy, Fork and More for an agent's reply; Copy and More
+ * MessageActionBar — Copy, Read aloud, Fork and More for an agent's reply; Copy and More
  * for the user's own message (T1b). Native ActionBarPrimitive: the footer it
- * sits in owns showing and hiding. Reload, Edit, Feedback and Speak are NOT
- * rendered: they need daemon endpoints or agent capabilities we don't have.
+ * sits in owns showing and hiding. Reload, Edit and Feedback are NOT rendered:
+ * they need daemon endpoints or agent capabilities we don't have.
  *
  * More quotes the message into the composer and exports it as Markdown.
  */
@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { quoteSource } from '../thread/quote-source';
 import { useQuoteMessage } from './use-quote-message';
 import { useTurnSelector } from './turn/turn-context';
+import { ReadAloudAction } from '@/features/voice/ReadAloudAction';
 import { useReplyText } from './use-reply-text';
 import { ActionIconButton } from './action-icon-button';
 import { AssistantForkAction } from './AssistantForkAction';
@@ -158,6 +159,7 @@ export const MessageActionBar: FC<{ user?: boolean }> = ({ user = false }) => {
   return (
     <ActionBarPrimitive.Root autohide="never" className="flex items-center gap-0.5 text-muted-foreground">
       <CopyButton />
+      {!user && <ReadAloudAction />}
       {!user && <AssistantForkAction />}
       {bookmark && <TurnBookmarkButton action={bookmark} />}
       <MoreMenu user={user} bookmark={bookmark} />

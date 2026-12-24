@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build:embed": "vite build --mode transcript-embed && node scripts/check-embed-size.mjs",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && vite build --mode approval",
     "typecheck": "tsc --noEmit && tsc --noEmit -p benchmarks/transcript-list/tsconfig.json",
     "lint": "eslint src benchmarks/transcript-list",
     "test": "vitest run",

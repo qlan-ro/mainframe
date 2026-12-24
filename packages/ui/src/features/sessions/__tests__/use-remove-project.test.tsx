@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Project } from '@qlan-ro/mainframe-types';
-import { useSessionFilters } from '@/store/session-filters';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
 
 const { removeProject, requestConfirm, toast } = vi.hoisted(() => ({
   removeProject: vi.fn(),
@@ -27,14 +27,17 @@ async function remove() {
   const { result } = renderHook(() => useRemoveProject(removeFromList, (id) => (id === 'p1' ? chats : [])));
   await act(() => result.current(PROJECT));
 }
+const prefs = useSidebarPrefs.getState;
 const kept = () => ({
-  scope: [...useSessionFilters.getState().filterProjectIds],
+  sidebar: [Object.keys(prefs().folded), prefs().pinnedProjects, prefs().hiddenProjects],
   held: Object.keys(useHeldQueue.getState().byChat).sort(),
   unsent: useUnsentMessages.getState().entries.map((entry) => entry.threadId),
 });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  const both = ['p1', 'p2'];
+  useSidebarPrefs.setState({ folded: { p1: false, p2: true }, pinnedProjects: both, hiddenProjects: both });
   useHeldQueue.setState({ byChat: {} });
   for (const [chatId, projectId] of [
     ['opened', 'p1'],
@@ -49,30 +52,22 @@ beforeEach(() => {
   for (const threadId of ['opened', 'elsewhere']) holdUnsent({ threadId, draft, sent: [] });
 });
 
-it.each([
-  ['in scope', ['p1', 'p2'], ['p2']],
-  ['outside the scope', ['p2'], ['p2']],
-])(
-  'removes a project %s with everything waiting in its chats, and nothing of another',
-  async (_where, before, after) => {
-    useSessionFilters.setState({ filterProjectIds: new Set(before) });
-    requestConfirm.mockResolvedValue(true);
-    await remove();
+it('removes a project with its sidebar choices and everything waiting in its chats, and nothing of another', async () => {
+  requestConfirm.mockResolvedValue(true);
+  await remove();
 
-    expect(removeProject).toHaveBeenCalledExactlyOnceWith(31415, 'p1');
-    expect(removeFromList).toHaveBeenCalledExactlyOnceWith('p1');
-    expect(kept()).toEqual({ scope: after, held: ['elsewhere'], unsent: ['elsewhere'] });
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith('Project removed', { description: 'alpha' });
-    expect(toast.error).not.toHaveBeenCalled();
-  },
-);
+  expect(removeProject).toHaveBeenCalledExactlyOnceWith(31415, 'p1');
+  expect(removeFromList).toHaveBeenCalledExactlyOnceWith('p1');
+  expect(kept()).toEqual({ sidebar: [['p2'], ['p2'], ['p2']], held: ['elsewhere'], unsent: ['elsewhere'] });
+  expect(toast.success).toHaveBeenCalledExactlyOnceWith('Project removed', { description: 'alpha' });
+  expect(toast.error).not.toHaveBeenCalled();
+});
 
 it.each([
   ['the user cancels', false],
   ['the daemon refuses', true],
 ])('keeps everything when %s', async (_why, confirmed) => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  useSessionFilters.setState({ filterProjectIds: new Set(['p1']) });
   requestConfirm.mockResolvedValue(confirmed);
   if (confirmed) removeProject.mockRejectedValueOnce(new Error('database is locked'));
   const before = kept();

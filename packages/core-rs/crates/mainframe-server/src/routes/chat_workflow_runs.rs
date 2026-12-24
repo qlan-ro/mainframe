@@ -49,7 +49,10 @@ async fn resolve_session(ctx: &AppCtx, chat_id: &str) -> Result<Option<(String, 
     else {
         return Ok(None);
     };
-    let cwd = chat.worktree_path.unwrap_or(project.path);
+    let cwd = chat
+        .worktree_path
+        .or(chat.bound_project_path)
+        .unwrap_or(project.path);
     Ok(Some((session_id, cwd)))
 }
 

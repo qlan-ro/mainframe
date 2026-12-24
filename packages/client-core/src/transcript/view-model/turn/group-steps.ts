@@ -41,12 +41,12 @@ const NONE: ReadonlySet<string> = new Set();
  * A call that is over, whether it went well, failed or was denied (the row that stands for the run counts its
  * failures and denials), or one in progress while the work is. Anything else ends a run: text, a thought, a picture,
  * an event pill, a call that waits on the viewer or that was stopped, one with no outcome in work that is over, and the
- * calls with a row of their own kind (child work, artifacts and HTML previews).
+ * calls with a row of their own kind (child work, artifacts, private drafts and HTML previews).
  *
  * A command that returned while its work goes on (`runsInBackground`) keeps its row. The list of running work alone
  * does not say that: it names every command in progress, and the one the agent waits on is an ordinary step.
  */
-const OWN_ROWS: ReadonlySet<ToolKind> = new Set(['artifact', 'html-preview']);
+const OWN_ROWS: ReadonlySet<ToolKind> = new Set(['artifact', 'html-preview', 'artifact-draft']);
 
 export function canGroupTool({ part }: TurnUnit, { pending, background = NONE, open = false }: Grouping): boolean {
   return (

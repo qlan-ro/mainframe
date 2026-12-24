@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Segmented } from '@/components/ui/segmented';
 import { SettingRow } from './SettingRow';
 
 interface PickerRowProps<T extends string> {
@@ -26,26 +26,15 @@ export function PickerRow<T extends string>({
   const descriptionId = useId();
   return (
     <SettingRow label={label} description={description} descriptionId={descriptionId} error={error}>
-      <ToggleGroup
-        type="single"
-        aria-label={label}
-        aria-describedby={description ? descriptionId : undefined}
-        data-testid={`${prefix}-group`}
-        variant="outline"
-        size="sm"
+      <Segmented
+        label={label}
+        describedBy={description ? descriptionId : undefined}
+        testId={`${prefix}-group`}
+        options={options.map((option) => ({ ...option, testId: `${prefix}-${option.id}` }))}
         value={current}
         disabled={disabled}
-        onValueChange={(v) => {
-          // Pressing the selected option again reports ''.
-          if (v) onSelect(v as T);
-        }}
-      >
-        {options.map((opt) => (
-          <ToggleGroupItem key={opt.id} value={opt.id} data-testid={`${prefix}-${opt.id}`} className="flex-none px-3">
-            {opt.label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+        onChange={onSelect}
+      />
     </SettingRow>
   );
 }

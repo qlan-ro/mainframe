@@ -74,13 +74,15 @@ export function WaitConfig({ step, onChange, testId }: WaitConfigProps) {
         <div className="flex items-center gap-2">
           <Input
             data-testid={`${testId}-amount`}
+            aria-label="Wait for"
+            aria-required
             type="number"
             min={1}
             inputMode="numeric"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             placeholder="5"
-            className="h-[26px] w-[72px] px-2 py-0 text-xs"
+            className="h-7 w-[72px] px-2"
           />
           <div className="inline-flex gap-0.5 rounded-md bg-muted p-0.5">
             {UNITS.map((option) => (

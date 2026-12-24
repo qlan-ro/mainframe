@@ -21,12 +21,12 @@ fn clear_session_opens_a_context_reset_and_keeps_dedupe() {
     assert_eq!(layout.active().unwrap().kind, SegmentKind::ContextReset);
     // A session the chat used earlier still counts as imported.
     assert_eq!(
-        db.chats.get_imported_session_ids(&pid).unwrap(),
+        db.chats.get_imported_session_ids().unwrap(),
         vec!["old".to_string()]
     );
     assert_eq!(
         db.chats
-            .find_by_external_session_id("old", &pid)
+            .find_by_external_session_id("old")
             .unwrap()
             .unwrap()
             .id,

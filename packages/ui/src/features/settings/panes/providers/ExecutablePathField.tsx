@@ -32,7 +32,7 @@ export function ExecutablePathField({ adapterId, label, saved, error, onCommit }
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">
-        Executable Path
+        Executable path
       </Label>
       <Input
         id={id}

@@ -211,9 +211,15 @@ pub fn boot_paths(config: &MainframeConfig, config_dir: &Path) -> BootPaths {
 }
 
 /// The auth secret: `AUTH_TOKEN_SECRET` env, else `config.authSecret`.
-fn get_auth_secret() -> Result<Option<String>, ConfigError> {
+pub fn get_auth_secret() -> Result<Option<String>, ConfigError> {
     let env = std::env::var("AUTH_TOKEN_SECRET").ok();
     Ok(pick_auth_secret(env, get_config()?.auth_secret))
+}
+
+/// `MAINFRAME_STRICT_AUTH=1`: loopback callers need a device token too. Set by
+/// the personal worker launcher, whose loopback other logins can reach.
+pub fn strict_auth_requested() -> bool {
+    std::env::var("MAINFRAME_STRICT_AUTH").as_deref() == Ok("1")
 }
 
 /// An empty value counts as unset: HMAC accepts an empty key, and anyone could

@@ -2,16 +2,19 @@
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Alert } from 'react-native';
+import { useComposerDrafts } from '../../../store/composer-drafts';
 import { EmbeddedComposer } from './EmbeddedComposer';
 
 const { request, getQueuedAttachment } = vi.hoisted(() => ({ request: vi.fn(), getQueuedAttachment: vi.fn() }));
 
+vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
+vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => ({ send: () => false, expect() {} }) }));
 vi.mock('react-native', async (original) => {
   const rn = await original<typeof import('react-native')>();
   return {
     ...rn,
     Alert: { alert: vi.fn() },
-    Keyboard: { addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
+    Keyboard: { isVisible: () => false, addListener: () => ({ remove: () => undefined }), dismiss: () => undefined },
     KeyboardAvoidingView: rn.View,
   };
 });
@@ -61,6 +64,7 @@ vi.mock('./TranscriptHost', () => ({
 const image = { name: 'a.png', mediaType: 'image/png', data: 'aGVsbG8=' };
 
 beforeEach(() => {
+  useComposerDrafts.setState({ drafts: {}, sending: {} });
   request.mockReset();
   vi.mocked(Alert.alert).mockReset();
   getQueuedAttachment.mockResolvedValue(image);

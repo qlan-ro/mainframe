@@ -1,36 +1,26 @@
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { openViewMenu } from './projects.js';
 import { T, WORKSPACE } from './testids.js';
 
 export function sessionsSidebar(page: Page) {
+  const row = (chatId: string) => page.locator(`[data-testid="${T.sessionRow}"][data-chat-id="${chatId}"]`);
   return {
-    row: (chatId: string) => page.locator(`[data-testid="${T.sessionRow}"][data-chat-id="${chatId}"]`),
-    /** The "New session" row (`sidebar-action-new-thread`) — the standalone
-     *  `SessionsNewButton` pill this replaced is gone with the shell redesign. */
-    newButton: () => page.getByTestId(T.sessionsNewButton),
-    async openMore() {
-      await page.getByTestId(T.sessionsMoreButton).click();
+    row,
+    /** Picks a session and waits until the chat column shows it. Until then the previous session's composer is there and takes text. */
+    async open(chatId: string) {
+      await row(chatId).click();
+      await page.locator(`[data-chat-column][data-conversation="${chatId}"]`).waitFor({ timeout: 12_000 });
     },
+    newButton: () => page.getByTestId(T.sessionsNewButton),
     async openImport() {
-      await this.openMore();
+      await openViewMenu(page);
       await page.getByTestId('sessions-more-import').click();
     },
     async openArchived() {
-      await this.openMore();
+      await openViewMenu(page);
       await page.getByTestId('sessions-more-archived').click();
     },
     importProjectOption: (projectId: string) => page.getByTestId(`sessions-import-project-${projectId}`),
-    /** A project's avatar in the scope strip (`ScopeStrip.tsx`, shell redesign D14) —
-     *  always mounted, no menu to open first. Click toggles it in/out of scope;
-     *  toggling never switches the active session (scope, not switcher). This
-     *  replaced the `ProjectScopeSelector` dropdown and its `sidebar-project-<id>`
-     *  checkbox items. */
-    scopeAvatar: (projectId: string) => page.getByTestId(`sessions-scope-avatar-${projectId}`),
-    /** ⌥-click a scope avatar: scope to that project alone. */
-    async soloScope(projectId: string) {
-      await this.scopeAvatar(projectId).click({ modifiers: ['Alt'] });
-    },
-    /** The strip's own summary — "All projects" (empty scope) or "N of M". */
-    scopeLabel: () => page.getByTestId('sessions-scope-label'),
   };
 }
 
@@ -38,6 +28,11 @@ export function composer(page: Page) {
   return {
     input: () => page.getByTestId(T.composerInput),
     send: () => page.getByTestId(T.composerSend),
+    /** The unsent message. The box is a text area, or an editor where bots can be mentioned. */
+    async expectText(text: string) {
+      const read = (el: HTMLElement) => (el instanceof HTMLTextAreaElement ? el.value : el.innerText.trim());
+      await expect.poll(() => this.input().evaluate(read)).toBe(text);
+    },
     async type(text: string) {
       await this.input().fill(text);
     },

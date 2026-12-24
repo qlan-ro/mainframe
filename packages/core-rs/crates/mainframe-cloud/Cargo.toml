@@ -1,0 +1,52 @@
+[package]
+name = "mainframe-cloud"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish.workspace = true
+autotests = false
+
+[features]
+# Test only: a loopback stand-in for GitHub. A release build with it does not compile.
+stub-sign-in = []
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+mainframe-branch-channel.workspace = true
+mainframe-runtime.workspace = true
+sha2 = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+# Only to recognize a TLS error inside a reqwest one.
+rustls = { version = "0.23", default-features = false }
+tower-http = { workspace = true }
+axum = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true }
+nanoid = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+futures-util = "0.3"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+percent-encoding = { workspace = true }
+rustix = { workspace = true }
+
+[dev-dependencies]
+mainframe-runtime = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["test-util"] }
+tempfile = { workspace = true }
+tower = { version = "0.5", features = ["util"] }
+tokio-tungstenite = "0.29"

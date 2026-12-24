@@ -136,7 +136,13 @@ async fn unforced_delete_route_refuses_a_worktree_another_project_runs_in() {
     ctx.chat.chat_manager.archive_chat(&a, false).await;
 
     let body = axum::body::Bytes::from(serde_json::json!({ "worktreePath": wt }).to_string());
-    let response = delete_worktree(State(ctx.clone()), Path(p1), body).await;
+    let response = delete_worktree(
+        State(ctx.clone()),
+        Path(p1),
+        Query(GitScopeQuery::default()),
+        body,
+    )
+    .await;
     let (status, body) = read(response).await.unwrap();
 
     assert!(
@@ -171,9 +177,17 @@ async fn the_conflict_message_names_every_loss() {
     ctx.chat.chat_manager.archive_chat(&a, false).await;
 
     let body = axum::body::Bytes::from(serde_json::json!({ "worktreePath": wt }).to_string());
-    let (status, body) = read(delete_worktree(State(ctx.clone()), Path(p1.clone()), body).await)
-        .await
-        .unwrap();
+    let (status, body) = read(
+        delete_worktree(
+            State(ctx.clone()),
+            Path(p1.clone()),
+            Query(GitScopeQuery::default()),
+            body,
+        )
+        .await,
+    )
+    .await
+    .unwrap();
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(
         body["error"],

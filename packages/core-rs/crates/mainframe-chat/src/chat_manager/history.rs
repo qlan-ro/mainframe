@@ -13,7 +13,7 @@ impl ChatManager {
             .unwrap_or_default()
     }
 
-    pub(super) async fn try_get_messages(
+    pub async fn try_get_messages(
         &self,
         chat_id: &str,
         explicit_retry: bool,
@@ -61,6 +61,23 @@ impl ChatManager {
         self.lifecycle.touch(chat_id);
         drop(claim);
         result
+    }
+
+    /// The history with the reply being written at its end, as the chat shows it.
+    pub async fn try_get_live_messages(
+        &self,
+        chat_id: &str,
+    ) -> Result<SharedHistory, AdapterError> {
+        let settled = self.try_get_messages(chat_id, false).await?;
+        let cache = self.shared.messages.lock_recover();
+        let cached = cache.shared(chat_id).filter(|c| !c.is_empty());
+        let settled = cached.unwrap_or(settled);
+        let Some(partial) = self.event_handler.current_overlay_message(chat_id) else {
+            return Ok(settled);
+        };
+        let mut live = settled.to_vec();
+        live.push(partial);
+        Ok(Arc::new(live))
     }
 
     fn recent_history_failure(&self, chat_id: &str) -> Option<String> {
@@ -234,9 +251,11 @@ impl ChatManager {
         raw: &[ChatMessage],
     ) -> Vec<mainframe_types::display::DisplayMessage> {
         let categories = self.shared.deps.get_tool_categories(chat_id);
-        self.shared
-            .deps
-            .prepare_messages_for_client(chat_id, raw, categories.as_ref())
+        self.shared.deps.prepare_messages_for_client(
+            chat_id,
+            &crate::typed_history::typed_view(raw),
+            categories.as_ref(),
+        )
     }
 
     /// Build a stateless history-load session using the chat's worktree,

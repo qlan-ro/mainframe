@@ -48,18 +48,18 @@ export function getPaletteCommands(projectId?: string): PaletteCommand[] {
     },
     {
       id: 'settings',
-      label: 'Open Settings…',
+      label: 'Open settings…',
       hint: chordHint('app.settings') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'open-settings' }),
     },
     {
       id: 'sidebar',
-      label: 'Toggle Sidebar',
+      label: 'Toggle sidebar',
       hint: chordHint('sessions.toggle-sidebar') ?? undefined,
       run: () => emitSurfaceIntent({ type: 'toggle-sidebar' }),
     },
     ...(projectId ? [openFile] : []),
-    { id: 'files', label: 'Toggle Files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
+    { id: 'files', label: 'Toggle files', run: () => emitSurfaceIntent({ type: 'toggle-workspace-files' }) },
     {
       id: 'workspace',
       label: 'Reveal Workspace surface',
@@ -67,7 +67,7 @@ export function getPaletteCommands(projectId?: string): PaletteCommand[] {
     },
     {
       id: 'keyboard-shortcuts',
-      label: 'Keyboard Shortcuts',
+      label: 'Keyboard shortcuts',
       hint: chordHint('app.cheat-sheet') ?? undefined,
       // Opens directly rather than through `toggleCheatSheet()`: the palette is
       // itself a Dialog, so the toggle's "another modal is open" guard would

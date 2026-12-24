@@ -14,27 +14,19 @@ const git = vi.hoisted(() => ({
   gitCommit: vi.fn(),
 }));
 const files = vi.hoisted(() => ({ getSessionFiles: vi.fn(), getSessionDiff: vi.fn() }));
-const append = vi.hoisted(() => vi.fn());
 const identity = vi.hoisted(() => ({ current: {} }));
 
 vi.mock('@/lib/api/git', () => git);
 vi.mock('@/lib/api/files', async (orig) => ({ ...(await orig<object>()), ...files }));
 vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
 vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => identity.current }));
-vi.mock('@assistant-ui/react', async (orig) => ({
-  ...(await orig<object>()),
-  useAui: () => ({ threads: { thread: (id: string) => ({ main: { append } })[id] } }),
-}));
-// A click on the stub is a click on line 3 of the diff.
+vi.mock('@/features/chat/runtime/use-active-thread-id', () => ({ useActiveThreadId: () => 'chat-1' }));
+vi.mock('@/features/editor/inline-comments/use-send-review', () => ({ useSendReview: () => vi.fn() }));
 vi.mock('@/features/editor/CmDiffEditor', () => ({
-  CmDiffEditor: (props: {
-    original: string;
-    modified: string;
-    onLineSelect: (selection: { line: number; text: string }) => void;
-  }) => (
-    <button data-testid="diff" onClick={() => props.onLineSelect({ line: 3, text: 'const x = 1;' })}>
+  CmDiffEditor: (props: { original: string; modified: string }) => (
+    <div data-testid="diff">
       {props.original} → {props.modified}
-    </button>
+    </div>
   ),
 }));
 
@@ -86,8 +78,8 @@ it('reads nothing until it opens, then shows the working tree against HEAD, firs
   ]);
   expect(screen.getByText('Changed files')).toBeInTheDocument();
   expect(rows()).toEqual(['Ma.tssrc', 'AREADME.md']);
-  expect(byId('file-row-src/a.ts')).toHaveClass('bg-sidebar-selection');
-  expect(byId('file-row-README.md')).not.toHaveClass('bg-sidebar-selection');
+  expect(byId('file-row-src/a.ts')).toHaveClass('bg-chrome-selected');
+  expect(byId('file-row-README.md')).not.toHaveClass('bg-chrome-selected');
   expect(byId('file-counts').textContent).toBe('2 files · +18 −7');
   expect(byId('file-toolbar-stat').textContent).toBe('+18−7');
   expect(screen.getAllByTestId(/^review-file-stat-/)).toHaveLength(2);
@@ -138,7 +130,8 @@ it('compares the branch with its merge base, and starts on Uncommitted again whe
   });
   expect(rows()).toEqual(['Rnew-name.tssrc']);
   expect(byId('file-counts').textContent).toBe('1 file');
-  expect(byId('commit-submit').textContent).toBe('Commit 1 file');
+  // A commit takes every uncommitted file, not the ones this scope lists.
+  missing('review-commit-submit');
   missing(/^review-file-(toolbar-stat$|stat-)/);
 
   setOpen(false);
@@ -149,10 +142,14 @@ it('compares the branch with its merge base, and starts on Uncommitted again whe
 it('counts the viewed files, marks them in the list and warns about the rest', async () => {
   await openReview();
   expect(byId('viewed-counter')).toHaveTextContent('0/2 viewed');
-  expect(byId('commit-unviewed-warning')).toHaveTextContent('2 files not yet reviewed.');
+  expect(byId('commit-unviewed-warning')).toHaveTextContent(/^2 files not viewed$/);
+  expect(byId('viewed-toggle')).toHaveTextContent('Mark viewed');
+  expect(byId('viewed-toggle').querySelector('svg')).toBeNull();
   expect(screen.getByText('src/')).toBeInTheDocument();
   await click('viewed-toggle');
   expect(byId('viewed-toggle')).toHaveAttribute('aria-pressed', 'true');
+  expect(byId('viewed-toggle')).toHaveTextContent(/^Viewed$/);
+  expect(byId('viewed-toggle').querySelector('svg')).toBeInTheDocument();
 
   await click('file-row-README.md');
   expect(byId('viewed-toggle')).toHaveAttribute('aria-pressed', 'false');
@@ -164,18 +161,6 @@ it('counts the viewed files, marks them in the list and warns about the rest', a
   await click('viewed-toggle');
   expect(byId('viewed-counter')).toHaveTextContent('2/2 viewed');
   missing('review-commit-unviewed-warning');
-});
-
-it('sends a comment with its file, line and code once a line and a text are chosen', async () => {
-  await openReview();
-  expect(byId('comment-submit')).toBeDisabled();
-  await userEvent.click(screen.getByTestId('diff'));
-  expect(byId('comment-selected-line')).toHaveTextContent('Line 3');
-  expect(byId('comment-submit')).toBeDisabled();
-  await userEvent.type(byId('comment-input'), 'looks off');
-  await click('comment-submit');
-  const text = 'Diff of `src/a.ts`\n\nAt line 3:\n```\nconst x = 1;\n```\nlooks off';
-  expect(append).toHaveBeenCalledExactlyOnceWith({ role: 'user', content: [{ type: 'text', text }] });
 });
 
 it('commits with the typed message, showing progress, a failure and the committed state', async () => {
@@ -202,6 +187,40 @@ it('commits with the typed message, showing progress, a failure and the committe
   missing(/^review-commit-(input|submit|error)$/);
   await click('commit-done');
   expect(useOverlaysStore.getState().reviewOpen).toBe(false);
+});
+
+it.each([
+  ['', 'fix: '],
+  ['keep the page', 'fix: keep the page'],
+  ['feat: keep the page', 'fix: keep the page'],
+  ['feat(login)!: keep the page', 'fix(login)!: keep the page'],
+  ['note: keep the page', 'fix: note: keep the page'],
+])('the fix button turns the message "%s" into "%s"', async (before, after) => {
+  await openReview();
+  fireEvent.change(byId('commit-input'), { target: { value: before } });
+  await click('commit-suggestion-fix');
+  expect(byId('commit-input')).toHaveValue(after);
+});
+
+it('says it is loading, then that it failed, without counts, and loads again on Retry', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  let fail!: (error: Error) => void;
+  git.getGitStatus.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  render(<ReviewPanel />);
+  setOpen(true);
+  const unknown = () => {
+    missing('review-file-tree-empty');
+    missing('review-file-counts');
+    expect(byId('commit-submit')).toHaveTextContent(/^Commit$/);
+  };
+  expect(screen.getByRole('status')).toHaveTextContent('Loading changes…');
+  unknown();
+  await act(async () => fail(new Error('offline')));
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load the changes.');
+  unknown();
+  await click('load-retry');
+  await waitFor(() => expect(rows()).toHaveLength(2));
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it.each([

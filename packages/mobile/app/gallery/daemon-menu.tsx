@@ -35,7 +35,7 @@ export default function GalleryDaemonMenu() {
   return (
     <View testID="gallery-daemon-menu" className="flex-1 bg-mv-window-bg">
       <Sheet visible onClose={() => {}} testID="gallery-daemon-menu-sheet">
-        <SheetTitle title="Servers" onClose={() => {}} testID="gallery-daemon-menu-sheet-title" />
+        <SheetTitle title="Workers" onClose={() => {}} testID="gallery-daemon-menu-sheet-title" />
         <Text className="-mt-1.5 px-5 pb-3 text-[13px] text-mv-text-3">
           Agents and code run on the server you pick — one connected at a time.
         </Text>
@@ -98,7 +98,7 @@ export default function GalleryDaemonMenu() {
           onClose={() => {}}
           rows={[
             { label: 'Rename', icon: <Pencil size={18} color={t.text3} />, onPress: () => {} },
-            { label: 'Re-pair', icon: <Lock size={18} color={t.text3} />, onPress: () => {} },
+            { label: 'Pair again', icon: <Lock size={18} color={t.text3} />, onPress: () => {} },
             { label: '', sep: true },
             { label: 'Remove', danger: true, icon: <Trash2 size={18} color={t.red} />, onPress: () => {} },
           ]}

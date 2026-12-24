@@ -5,6 +5,7 @@
 pub mod agent;
 pub mod clock;
 pub mod events;
+pub mod files;
 pub mod notify;
 pub mod projects;
 
@@ -16,5 +17,6 @@ pub use events::{
     AutomationEvent, CompletedStatus, CuratedEvent, EventSink, EventSource, InteractionSummary,
     RunSummary, RunTriggerSummary, to_interaction_summary, to_run_summary,
 };
+pub use files::FileGuard;
 pub use notify::{Notification, NotificationLinks, Notifier, NotifyError};
 pub use projects::ProjectRegistry;

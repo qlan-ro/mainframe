@@ -1,11 +1,26 @@
 /** The prompts the plane writes: what each carries to the daemon, and when it writes nothing. */
-import { expect, it } from 'vitest';
-import { AttachmentsNotHonored, NotSentError, type PromptExtensions } from '@qlan-ro/mainframe-client-core';
-import type { PromptSendMeta } from '@qlan-ro/mainframe-types';
+import { expect, it, vi } from 'vitest';
+import {
+  AttachmentsNotHonored,
+  FileReferenceNotHonored,
+  NotSentError,
+  TurnContextTooLarge,
+  type PromptExtensions,
+} from '@qlan-ro/mainframe-client-core';
+import { TURN_CONTEXT_MAX_BYTES, type PromptSendMeta, type TurnContext } from '@qlan-ro/mainframe-types';
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { ReferenceNotSent } from '../../file-reference/reference-not-sent';
 import { planeRig } from './acp-plane-kit';
 import { CHAT_ID, MAINFRAME_PROMPTS } from './acp-test-kit';
 
-const PLAIN: PromptExtensions = { delivery: [], attachmentIds: false };
+const turnContext = vi.hoisted(() => ({ byChat: new Map<string, TurnContext>() }));
+vi.mock('../../../projects/turn-context', () => ({
+  getTurnContext: (chatId: string) => turnContext.byChat.get(chatId),
+}));
+const grant = vi.hoisted(() => ({ confirm: vi.fn(async (_id: string) => undefined) }));
+vi.mock('../../../project-workers/workspace-access', () => ({ confirmWorkspaceGrant: grant.confirm }));
+
+const PLAIN: PromptExtensions = { delivery: [], attachmentIds: false, turnContext: false, fileReference: false };
 const EVERYTHING: PromptSendMeta = { attachmentIds: ['a1'], delivery: 'steer' };
 it.each<[string, PromptExtensions, PromptSendMeta, object]>([
   [
@@ -47,4 +62,79 @@ it('writes nothing, and says so, with no client or attachments a peer cannot tak
   await plane.bindClient(client);
   await expect(plane.sendPrompt('text', { attachmentIds: ['a1'] }, 'key-2')).rejects.toThrow(AttachmentsNotHonored);
   expect(client.promptCalls).toEqual([]);
+});
+
+const PRIVATE: TurnContext = {
+  globalMemory: 'Prefers metric units.',
+  projectKnowledge: ['Use navy for launch buttons.'],
+  projectInstructions: 'Use British English.',
+};
+it.each<[string, PromptExtensions, object]>([
+  ['carries the chat’s private context to a daemon that takes it', MAINFRAME_PROMPTS, { turnContext: PRIVATE }],
+  ['sends the turn without it to a daemon that does not', { ...MAINFRAME_PROMPTS, turnContext: false }, {}],
+])('%s', async (_name, extensions, sent) => {
+  turnContext.byChat.set(CHAT_ID, PRIVATE);
+  const { client, plane } = planeRig();
+  client.prompts.extensions = extensions;
+  await plane.bindClient(client);
+
+  await plane.sendPrompt('text', {}, 'key-1');
+  turnContext.byChat.clear();
+
+  const [call] = client.promptCalls;
+  expect(call?.request._meta?.['_mainframe.dev']).toEqual(Object.keys(sent).length ? sent : undefined);
+});
+
+it('writes nothing when the private context is over the limit', async () => {
+  turnContext.byChat.set(CHAT_ID, { projectKnowledge: ['é'.repeat(TURN_CONTEXT_MAX_BYTES / 2 + 1)] });
+  const { client, plane } = planeRig();
+  client.prompts.extensions = MAINFRAME_PROMPTS;
+  await plane.bindClient(client);
+
+  await expect(plane.sendPrompt('text', {}, 'key-1')).rejects.toThrow(TurnContextTooLarge);
+  turnContext.byChat.clear();
+  expect(client.promptCalls).toEqual([]);
+});
+
+const BRIEF = { name: 'brief.md', text: 'Lauch on 20 January.' };
+const LOCAL = { id: 'local', kind: 'local', label: 'Local', baseUrl: 'http://127.0.0.1:0', token: null } as const;
+const remote = (id: string) =>
+  ({ id, kind: 'remote', label: 'Studio Server', baseUrl: 'https://w', token: 't' }) as const;
+const revoked = () => Promise.reject(new Error('Your access to this project worker changed.'));
+it.each([
+  ['to a personal worker, never as a steer', remote('studio'), MAINFRAME_PROMPTS, undefined, undefined],
+  ['to a project worker that still grants it', remote('workspace:w1'), MAINFRAME_PROMPTS, undefined, undefined],
+  ['nowhere once the project worker grant ends', remote('workspace:w1'), MAINFRAME_PROMPTS, revoked, ReferenceNotSent],
+  ['nowhere on This Mac', LOCAL, MAINFRAME_PROMPTS, undefined, ReferenceNotSent],
+  [
+    'nowhere on a worker that cannot take it',
+    remote('studio'),
+    { ...MAINFRAME_PROMPTS, fileReference: false },
+    undefined,
+    FileReferenceNotHonored,
+  ],
+] as const)('sends a referenced file %s', async (_name, worker, extensions, confirm, refused) => {
+  setActiveDaemon(worker);
+  grant.confirm.mockImplementation(confirm ?? (async () => undefined));
+  const { client, plane } = planeRig();
+  client.prompts.extensions = extensions;
+  await plane.bindClient(client);
+
+  const sent = plane.sendPrompt(
+    'Where is the typo?',
+    { delivery: 'steer', turnContext: { fileReference: BRIEF } },
+    'k',
+  );
+
+  if (refused) {
+    await expect(sent).rejects.toThrow(refused);
+    expect(client.promptCalls).toEqual([]);
+  } else {
+    await sent;
+    const [call] = client.promptCalls;
+    expect(call?.request._meta?.['_mainframe.dev']).toEqual({ turnContext: { fileReference: BRIEF } });
+  }
+  expect(grant.confirm).toHaveBeenCalledTimes(worker.id.startsWith('workspace:') ? 1 : 0);
+  grant.confirm.mockClear();
+  setActiveDaemon(LOCAL);
 });

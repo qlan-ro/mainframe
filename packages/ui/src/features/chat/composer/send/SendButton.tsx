@@ -1,0 +1,35 @@
+import { ArrowUpIcon } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { InputGroupButton } from '@/components/ui/input-group';
+import { ComposerHint } from '../composer-card-context';
+
+export const ROUND =
+  'grid size-7 shrink-0 place-items-center rounded-full p-0 transition-[background-color,border-color,color,opacity] active:not-aria-[haspopup]:translate-y-0 disabled:opacity-100';
+/** The action the composer offers: a foreground disc, so it inverts with the theme (#626). */
+export const FILLED = 'border-foreground bg-foreground text-card hover:bg-foreground hover:text-card hover:opacity-85';
+export const IDLE = 'border-input text-faint';
+
+export function SendButton({
+  ready,
+  label = 'Send',
+  testId = 'chat-composer-send',
+}: {
+  ready: boolean;
+  label?: string;
+  testId?: string;
+}) {
+  return (
+    <ComposerHint label={`${label} ↵`}>
+      <InputGroupButton
+        size="sm"
+        type="submit"
+        data-testid={testId}
+        aria-label={label}
+        disabled={!ready}
+        className={cn(ROUND, ready ? FILLED : IDLE)}
+      >
+        <ArrowUpIcon className="size-4" />
+      </InputGroupButton>
+    </ComposerHint>
+  );
+}

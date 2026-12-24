@@ -1,12 +1,15 @@
 /**
- * AppSidebar — the sidebar as a VIEW HOST. The nav rail chooses which list it
- * shows (`sidebarView` in ui-prefs); this renders that view's header + body
- * inside the one `Sidebar` shell. Each view owns its own data.
+ * AppSidebar — the sidebar as a VIEW HOST. `sidebarView` in ui-prefs says which
+ * list it shows; this renders that view's header + body, and the shared footer,
+ * inside the one `Sidebar` shell. Each view owns its own data. Every view but
+ * the chats starts with a row that leads back to them.
  */
 import { lazy, Suspense } from 'react';
-import { Sidebar, SidebarRail } from '@/components/ui/sidebar';
+import { Sidebar, SidebarRail, useSidebar } from '@/components/ui/sidebar';
 import { SessionSidebar } from '@/features/sessions/SessionSidebar';
 import { useUiPrefs, type SidebarView } from '@/store/ui-prefs';
+import { AppSidebarFooter } from './AppSidebarFooter';
+import { BackRow } from './BackRow';
 
 const AutomationsSidebarList = lazy(() =>
   import('@/features/automations/sidebar-list/AutomationsSidebarList').then((m) => ({
@@ -26,7 +29,7 @@ const TasksSidebarList = lazy(() =>
 function SidebarViewBody({ view }: { view: SidebarView }) {
   if (view === 'chats') return <SessionSidebar />;
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<div className="flex-1" />}>
       {view === 'tasks' && <TasksSidebarList />}
       {view === 'automations' && <AutomationsSidebarList />}
       {view === 'advisor' && <AdvisorSidebarList />}
@@ -36,10 +39,16 @@ function SidebarViewBody({ view }: { view: SidebarView }) {
 }
 
 export function AppSidebar() {
+  const { open } = useSidebar();
   const view = useUiPrefs((s) => s.sidebarView);
+  const setView = useUiPrefs((s) => s.setSidebarView);
   return (
     <Sidebar collapsible="offcanvas" data-view={view}>
-      <SidebarViewBody view={view} />
+      <div className="flex min-h-0 flex-1 flex-col" inert={!open}>
+        {view !== 'chats' && <BackRow onClick={() => setView('chats')} />}
+        <SidebarViewBody view={view} />
+        <AppSidebarFooter />
+      </div>
       <SidebarRail />
     </Sidebar>
   );

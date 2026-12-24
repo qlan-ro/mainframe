@@ -8,37 +8,29 @@ impl ChatConfigManager {
         branch_name: Option<&str>,
     ) -> Result<(), ConfigError> {
         let cell = self.require_active_chat(chat_id)?;
-        let (current_worktree, project_id, vendor_session_id, adapter) = {
-            let guard = cell.lock_recover();
-            (
-                guard.chat.worktree_path.clone(),
-                guard.chat.project_id.clone(),
-                guard.chat.vendor_session_id.clone(),
-                guard.chat.adapter_id.clone(),
-            )
-        };
-        if current_worktree.as_deref() == Some(worktree_path) {
+        let chat = cell.lock_recover().chat.clone();
+        if chat.worktree_path.as_deref() == Some(worktree_path) {
             return Ok(());
         }
         let branch_name = branch_name.map(str::to_string);
 
-        if let Some(session_id) = vendor_session_id {
+        if let Some(session_id) = &chat.vendor_session_id {
             let project = self
                 .shared
                 .deps
-                .projects_get_path(&project_id)
+                .chat_project_path(&chat)
                 .ok_or_else(|| NotFound::unnamed("Project"))?;
             return self
                 .rebind_live_session(
                     &cell,
                     chat_id,
                     LiveRebind {
-                        project_id: &project_id,
-                        old_dir: effective_dir(current_worktree.as_deref(), &project),
-                        old_worktree: current_worktree.as_deref(),
+                        project_id: &chat.project_id,
+                        old_dir: effective_dir(chat.worktree_path.as_deref(), &project),
+                        old_worktree: chat.worktree_path.as_deref(),
                         active: ActiveSession {
-                            adapter_id: &adapter,
-                            session_id: Some(&session_id),
+                            adapter_id: &chat.adapter_id,
+                            session_id: Some(session_id),
                         },
                         worktree_path: worktree_path.to_string(),
                         branch_name,

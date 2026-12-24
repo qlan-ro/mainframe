@@ -10,12 +10,13 @@
  *   workspace-tab-chat-<chatId>         — a chat's tab pill (role=tab)
  *   workspace-tab-close-chat-<chatId>   — its close button
  *   workspace-conversation-chat-<chatId> — its body
- *   session-tab-ctx-open-workspace      — the session tab menu's Open in Workspace
+ *   sessions-ctx-open-workspace         — the sidebar row's Open in Workspace
  *   chat-task-open-<toolCallId>         — a sub-agent row's Open in workspace
  *   workspace-agent-<header|brief|status|result>-<toolCallId> — the agent tab's parts
  */
 import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
+import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sendMessage, waitConnected, waitForIdle } from '../helpers/tauri/wait.js';
 import { openWork, toolRow, workRows } from '../helpers/tauri/transcript.js';
@@ -32,12 +33,6 @@ async function closeChatTab(page: Page, chatId: string): Promise<void> {
   await expect(chatTab(page, chatId)).toHaveCount(0);
 }
 
-/** Keep a session's tab open: a double click on the preview pins it. */
-async function pinTab(page: Page, chatId: string): Promise<void> {
-  await page.locator(`[data-testid="sessions-row"][data-chat-id="${chatId}"]`).click();
-  await page.getByTestId(`session-tab-${chatId}`).dblclick();
-}
-
 test.describe('§workspace-chats', () => {
   let app: TauriAppFixture;
   let project: TauriProject;
@@ -49,8 +44,7 @@ test.describe('§workspace-chats', () => {
     project = await createTauriProject(app.page);
     chatA = await createTauriChat(app.page, project.projectId, 'default');
     chatB = await createTauriChat(app.page, project.projectId, 'default');
-    await pinTab(app.page, chatB);
-    await pinTab(app.page, chatA);
+    await sessionsSidebar(app.page).open(chatA);
   });
 
   test.afterEach(async () => {
@@ -78,9 +72,9 @@ test.describe('§workspace-chats', () => {
     await toggle.click();
     await expect(field).toHaveValue('a thought for later');
 
-    await page.getByTestId(`session-tab-${chatB}`).click();
+    await sessionsSidebar(page).open(chatB);
     await expect(page.locator(CHAT_TABS)).toHaveCount(0);
-    await page.getByTestId(`session-tab-${chatA}`).click();
+    await sessionsSidebar(page).open(chatA);
     await expect(field).toHaveValue('a thought for later');
 
     await page.getByTestId('surface-rail-workspace').click();
@@ -124,24 +118,28 @@ test.describe('§workspace-chats', () => {
 
   test('another session opens beside the conversation, and its draft follows it into the chat column', async () => {
     const { page } = app;
-    await page.getByTestId(`session-tab-${chatB}`).click({ button: 'right' });
-    await page.getByTestId('session-tab-ctx-open-workspace').click();
+    await sessionsSidebar(page).row(chatB).click({ button: 'right' });
+    await page.getByTestId('sessions-ctx-open-workspace').click();
     const field = chatBody(page, chatB).getByTestId('chat-composer-input');
     await field.fill('written beside');
     // Still the same conversation.
-    await expect(page.getByTestId(`session-tab-${chatA}`)).toHaveAttribute('aria-selected', 'true');
+    await expect(sessionsSidebar(page).row(chatA)).toHaveAttribute('data-active', 'true');
 
-    await page.getByTestId(`session-tab-${chatB}`).click();
+    await sessionsSidebar(page).open(chatB);
     const column = conversation(page).getByTestId('chat-composer-input');
     await expect(column).toHaveValue('written beside');
     await column.fill('written beside, then here');
 
-    await page.getByTestId(`session-tab-${chatA}`).click();
+    await sessionsSidebar(page).open(chatA);
     await expect(field).toHaveValue('written beside, then here');
   });
 
   test('⌘\\ takes the chat in the workspace away', async () => {
     const { page } = app;
+    // The other chat is the last one visited once this one has the column.
+    await expect(sessionsSidebar(page).row(chatA)).toHaveAttribute('data-active', 'true');
+    await expect(page.locator(`[data-chat-column][data-conversation="${chatA}"]`)).toBeVisible();
+    await expect(chatTab(page, chatB)).toHaveCount(0);
     await page.keyboard.press('ControlOrMeta+Shift+Backslash');
     await expect(chatTab(page, chatB)).toBeVisible();
     await page.keyboard.press('ControlOrMeta+Backslash');
@@ -149,41 +147,11 @@ test.describe('§workspace-chats', () => {
     await expect(page.getByTestId('workspace-surface')).toHaveCount(0);
   });
 
-  test('upgrading with a split pair open shows each session beside the other', async () => {
-    const { page } = app;
-    // What the split-view release left in storage.
-    await page.evaluate(
-      ([a, b]) => {
-        localStorage.setItem(
-          'mf:session-tabs',
-          JSON.stringify({ v: 3, ids: [a, b], preview: null, zones: [a, b], zonesFrac: 0.6 }),
-        );
-      },
-      [chatA, chatB],
-    );
-    await page.reload();
-    await waitConnected(page);
-
-    await page.getByTestId(`session-tab-${chatA}`).click();
-    await expect(chatBody(page, chatB)).toBeVisible();
-    await expect(conversation(page).getByTestId('chat-thread')).toHaveCount(1);
-    await page.getByTestId(`session-tab-${chatB}`).click();
-    await expect(chatBody(page, chatA)).toBeVisible();
-
-    // Once only: closing it there sticks over the next restart.
-    await closeChatTab(page, chatA);
-    await page.reload();
-    await waitConnected(page);
-    await page.getByTestId(`session-tab-${chatB}`).click();
-    await expect(conversation(page).getByTestId('chat-header')).toBeVisible();
-    await expect(page.locator(CHAT_TABS)).toHaveCount(0);
-  });
-
   test('upgrading with a side chat showing opens its tab; one folded away stays closed', async () => {
     const { page } = app;
     await page.getByTestId(`side-chat-toggle-${chatA}`).click();
     await expect(page.locator(CHAT_TABS)).toHaveCount(1);
-    await page.getByTestId(`session-tab-${chatB}`).click();
+    await sessionsSidebar(page).open(chatB);
     await page.getByTestId(`side-chat-toggle-${chatB}`).click();
     await expect(page.locator(CHAT_TABS)).toHaveCount(1);
 
@@ -197,9 +165,9 @@ test.describe('§workspace-chats', () => {
     await page.reload();
     await waitConnected(page);
 
-    await page.getByTestId(`session-tab-${chatA}`).click();
+    await sessionsSidebar(page).open(chatA);
     await expect(page.locator(BODIES)).toHaveCount(1);
-    await page.getByTestId(`session-tab-${chatB}`).click();
+    await sessionsSidebar(page).open(chatB);
     const toggle = page.getByTestId(`side-chat-toggle-${chatB}`);
     await expect(toggle).toHaveAttribute('data-side-chat-status', 'idle');
     await expect(page.locator(CHAT_TABS)).toHaveCount(0);

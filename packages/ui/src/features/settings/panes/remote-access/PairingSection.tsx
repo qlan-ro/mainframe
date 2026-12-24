@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { RotateCw } from 'lucide-react';
 import { generatePairingCode } from '../../../../lib/api/remote-access';
+import { SettingRow } from '../shared/SettingRow';
 import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { CopyButton } from './CopyButton';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 
 const PAIRING_EXPIRY_MS = 5 * 60 * 1000;
 
@@ -64,17 +64,25 @@ export function PairingSection({ port, offReason }: PairingSectionProps): React.
 
   const minutes = Math.floor(remaining / 60000);
   const seconds = Math.floor((remaining % 60000) / 1000);
+  const shown = code !== null && offReason === null;
 
   return (
-    <div data-testid="settings-remote-access-pairing-section" className="flex flex-col gap-3">
-      <div>
-        <Label className="text-xs font-medium text-muted-foreground">Mobile Pairing</Label>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          {offReason ?? 'Generate a code to pair a mobile device.'}
-        </p>
-      </div>
-
-      {code && offReason === null ? (
+    <div data-testid="settings-remote-access-pairing-section">
+      <SettingRow label="Pair a device" description={offReason ?? 'Generate a code and enter it on your phone.'}>
+        {!shown && (
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="pairing-generate-code"
+            onClick={handleGenerate}
+            disabled={generating || offReason !== null}
+          >
+            {generating && <RotateCw className="animate-spin" />}
+            {generating ? 'Generating…' : 'Generate pairing code'}
+          </Button>
+        )}
+      </SettingRow>
+      {shown && (
         <PairingCodeDisplay
           code={code}
           minutes={minutes}
@@ -82,22 +90,6 @@ export function PairingSection({ port, offReason }: PairingSectionProps): React.
           generating={generating}
           onGenerate={handleGenerate}
         />
-      ) : (
-        <Button
-          size="sm"
-          data-testid="pairing-generate-code"
-          onClick={handleGenerate}
-          disabled={generating || offReason !== null}
-        >
-          {generating ? (
-            <span className="flex items-center gap-1.5">
-              <RotateCw className="animate-spin" />
-              Generating...
-            </span>
-          ) : (
-            'Generate Pairing Code'
-          )}
-        </Button>
       )}
       <SaveError message={error} />
     </div>

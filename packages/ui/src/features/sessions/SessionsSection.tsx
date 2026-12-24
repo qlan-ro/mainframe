@@ -1,86 +1,126 @@
-/**
- * The sessions list, mounted straight into the sidebar.
- *
- * There is no "Sessions" section wrapping it: the group-by groups (Pinned /
- * Today / … , or one per project) ARE the sections, so the panel is one level
- * shallower. The first group's header is parked at the top of the scroll region
- * rather than drawn in the list — it carries filter / sort / more, and those have
- * to stay reachable from the bottom of a long list, the same way Tasks and Tags
- * stay reachable from the top.
- */
-import type { SYNTHETIC_TAGS } from '@qlan-ro/mainframe-types';
-import { SidebarMenu } from '@/components/ui/sidebar';
-import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
-import { SidebarJumpSection } from '../shared/SidebarJumpSection';
+/** The sidebar's projects under their own title line, or one project's bots in their place. */
+import { useState } from 'react';
+import { FolderPlus, Plus } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { Hint } from '@/components/ui/hint';
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import type { SessionGroupResult } from '@/features/sessions/view-model/group-sessions';
 import type { DraftRowState } from '@/features/sessions/sidebar/use-draft-row';
+import { useProjectsStore } from '@/store/projects';
 import { useSessionFilters } from '@/store/session-filters';
-import { DraftSessionRow } from './DraftSessionRow';
-import { SessionList } from './SessionList';
-import { SessionSortMenu } from './SessionSortMenu';
-import { SessionsMoreMenu } from './SessionsMoreMenu';
-import { SessionsFilterMenu } from './SessionsFilterMenu';
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
+import { BotList } from '../projects/BotList';
+import { CreateProjectDialog } from '../projects/CreateProjectDialog';
+import { ProjectTree } from '../projects/ProjectTree';
+import { SidebarScrollRegion } from '../shared/SidebarScrollRegion';
+import { useLinkedChats } from './sidebar/linked-chats';
+import { isHere, type SidebarProject } from './sidebar/sidebar-projects';
+import { SharedProjectRows } from './SharedProjectRows';
+import { useSessionsFiltered, type TagChoices } from './view-menu/SessionOptions';
+import { ViewMenu } from './view-menu/ViewMenu';
+
+/** The height of a parked project name, which a focused row must scroll clear of. */
+const HEAD = 42;
 
 interface SessionsSectionProps {
+  projects: readonly SidebarProject[];
   groups: SessionGroupResult[];
-  /** Project id → name, for the row letters, hover cards and the draft row. */
-  projectNames: Record<string, string>;
   draft: DraftRowState;
-  /** True when any filter narrows the list — changes the empty copy. */
-  hasFilters: boolean;
-  /** Tag names in use / synthetic kinds present — what the filter menu offers. */
-  tagNames: string[];
-  syntheticTags: (typeof SYNTHETIC_TAGS)[number][];
-  registry: TagRegistry;
+  tags: TagChoices;
 }
 
-export function SessionsSection({
-  groups,
-  projectNames,
-  draft,
-  hasFilters,
-  tagNames,
-  syntheticTags,
-  registry,
-}: SessionsSectionProps) {
-  const sortMode = useSessionFilters((s) => s.sortMode);
-  const setSortMode = useSessionFilters((s) => s.setSortMode);
+function ProjectsLine({
+  projects,
+  tags,
+  create,
+}: Pick<SessionsSectionProps, 'projects' | 'tags'> & { create: () => void }) {
+  const shown = useSidebarPrefs((s) => projects.filter((p) => !s.hiddenProjects.includes(p.id)).length);
+  return (
+    <div className="flex h-9 shrink-0 items-center gap-0.5 pt-1.5 pr-3.5 pl-4 text-meta font-semibold text-muted-foreground">
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        Projects
+        {shown < projects.length && (
+          <span data-testid="sidebar-projects-tally" className="font-normal tabular-nums">
+            {shown} of {projects.length}
+          </span>
+        )}
+      </span>
+      <ViewMenu projects={projects} tags={tags} />
+      <Hint label="Create project">
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="text-muted-foreground"
+          aria-label="Create project"
+          data-testid="project-add"
+          data-tut="add-project"
+          onClick={create}
+        >
+          <Plus className="size-3.5" />
+        </Button>
+      </Hint>
+    </div>
+  );
+}
 
-  // The first group header's controls; hidden until hover or keyboard focus.
-  const actions = (
+function NoMatches() {
+  return (
+    <div
+      data-testid="sidebar-sessions-empty"
+      className="flex flex-col items-center gap-1 px-2 py-6 text-center text-meta text-muted-foreground"
+    >
+      No sessions match these filters.
+      <Button variant="link" size="xs" onClick={useSessionFilters((s) => s.clearSessionFilters)}>
+        Clear filters
+      </Button>
+    </div>
+  );
+}
+
+export function SessionsSection({ projects, groups, draft, tags }: SessionsSectionProps) {
+  const listed = useProjectsStore((s) => s.listed);
+  const sort = useSessionFilters((s) => s.sortMode);
+  const filtered = useSessionsFiltered();
+  const [creating, setCreating] = useState(false);
+  const [bots, setBots] = useState<string>();
+  const create = () => setCreating(true);
+  const elsewhere = useLinkedChats((s) => Object.values(s.sources).some(({ rows }) => rows.some((r) => r.session)));
+  if (bots && projects.some((p) => p.id === bots && isHere(p)))
+    return <BotList id={bots} close={() => setBots(undefined)} />;
+  return (
     <>
-      <SessionsFilterMenu inUse={tagNames} synthetic={syntheticTags} registry={registry} />
-      <SessionSortMenu mode={sortMode} onChange={setSortMode} />
-      <SessionsMoreMenu />
+      <ProjectsLine projects={projects} tags={tags} create={create} />
+      {creating && <CreateProjectDialog close={() => setCreating(false)} />}
+      <SidebarScrollRegion className="@container/tree" tut="sessions-list" memoryKey="chats" scrollPaddingTop={HEAD}>
+        {listed && projects.length === 0 && <FirstProjectRow create={create} />}
+        {filtered && !elsewhere && groups.every((group) => group.items.length === 0) && <NoMatches />}
+        {(listed || projects.length > 0) && (
+          <ProjectTree
+            projects={projects}
+            groups={groups}
+            sort={sort}
+            filtered={filtered}
+            colorOf={tags.registry.colorOf}
+            showBots={setBots}
+            draft={draft}
+          />
+        )}
+        {listed && !filtered && <SharedProjectRows projects={projects} />}
+      </SidebarScrollRegion>
     </>
   );
+}
 
+function FirstProjectRow({ create }: { create: () => void }) {
   return (
-    <SidebarJumpSection
-      label={groups[0]?.label ?? 'Sessions'}
-      testId="sessions-section"
-      sticky="top-0"
-      actions={actions}
-    >
-      <>
-        {draft.visible && draft.model != null && (
-          <SidebarMenu>
-            <DraftSessionRow
-              projectId={draft.model.projectId}
-              projectName={
-                draft.model.projectId != null
-                  ? (projectNames[draft.model.projectId] ?? draft.model.projectId)
-                  : 'No project'
-              }
-              selected={draft.selected}
-              onSelect={draft.onSelect}
-              onDiscard={draft.onDiscard}
-            />
-          </SidebarMenu>
-        )}
-
-        <SessionList groups={groups} projectNames={projectNames} colorOf={registry.colorOf} hasFilters={hasFilters} />
-      </>
-    </SidebarJumpSection>
+    <SidebarMenu className="px-2">
+      <SidebarMenuItem>
+        <SidebarMenuButton className="gap-2.5 pr-1.5 text-body" data-testid="project-create-first" onClick={create}>
+          <FolderPlus className="text-ink-secondary" />
+          <FadeLabel className="flex-1">Create your first project</FadeLabel>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
   );
 }

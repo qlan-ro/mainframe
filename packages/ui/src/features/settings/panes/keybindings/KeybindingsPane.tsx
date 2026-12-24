@@ -12,7 +12,6 @@
  */
 import { useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
-import { SectionHeader } from '@/components/ui/section-header';
 import { SHORTCUTS, visibleShortcuts } from '@/features/shortcuts/registry';
 import type { Chord, ShortcutDescriptor, ShortcutGroup } from '@/features/shortcuts/shortcut-types';
 import { isMacPlatform } from '@/features/shortcuts/platform';
@@ -74,8 +73,8 @@ export function KeybindingsPane() {
       </div>
 
       {sections.map(({ group, rows }) => (
-        <section key={group} data-testid={`settings-keybindings-group-${group.toLowerCase()}`}>
-          <SectionHeader>{group}</SectionHeader>
+        <section key={group} className="-mx-2 pt-3" data-testid={`settings-keybindings-group-${group.toLowerCase()}`}>
+          <h2 className="px-2 pb-1 text-sm font-semibold text-foreground">{group}</h2>
           {rows.map((binding) => (
             <KeybindingRow
               key={binding.entry.id}

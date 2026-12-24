@@ -135,6 +135,10 @@ function automationCredentials(http: Http, b: () => string) {
   const startGithubDeviceFlow = (): Promise<GithubDeviceStart> =>
     http.request('POST', `${b()}/automation-credentials/github/device/start`);
 
+  /**
+   * A refusal with a `CredentialStorageErrorCode` keeps the token on the worker: once the user
+   * accepted the plaintext file or unlocked the keychain, poll again with the same `deviceCode`.
+   */
   const pollGithubDeviceFlow = (deviceCode: string): Promise<GithubDevicePollResult> =>
     http.request('POST', `${b()}/automation-credentials/github/device/poll`, { deviceCode });
 

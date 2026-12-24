@@ -18,6 +18,7 @@ import { classifyLocalhostUrl, isTunnelEligiblePort } from '@qlan-ro/mainframe-t
 import { parseFileHref } from '@/lib/files/file-href';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useTunnelDaemonPort } from '@/store/port-tunnels';
+import { OPEN_ARTIFACT, parseArtifactLink } from '../../published-artifacts/artifact-link';
 import { FileRefLink } from '../parts/FileRefLink';
 import { FootnoteLink } from '../links/FootnoteLink';
 import { LocalServerLink } from '../links/LocalServerLink';
@@ -43,6 +44,18 @@ export function SmartLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorEle
   if (!href) return <WebLink {...props} />;
   if (href.startsWith('#')) return <FootnoteLink href={href} {...props} />;
 
+  if (parseArtifactLink(href))
+    return (
+      <a
+        {...props}
+        href={href}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          window.dispatchEvent(new CustomEvent(OPEN_ARTIFACT, { detail: href }));
+        }}
+      />
+    );
   const fileTarget = parseFileHref(href);
   if (fileTarget) return <FileRefLink href={href} fileTarget={fileTarget} {...props} />;
 

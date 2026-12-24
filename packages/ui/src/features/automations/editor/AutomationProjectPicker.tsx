@@ -9,8 +9,8 @@
  *
  * Hidden entirely when there is only one project to choose — the sole
  * project is the only sane default, so showing a one-option radio group is
- * pure noise. Keyboard: ←/→ moves AND selects (a roving-tabindex radiogroup,
- * same as the scope strip); Space/Enter is the chip button's own default.
+ * pure noise. Keyboard: ←/→ moves AND selects (a roving-tabindex
+ * radiogroup); Space/Enter is the chip button's own default.
  */
 import { Globe } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -29,18 +29,6 @@ interface Entry {
 
 function domId(id: string | null): string {
   return `automations-editor-project-chip-${id ?? ALL_KEY}`;
-}
-
-/**
- * Default selection for a brand-new automation: the sole project when
- * exactly one is in scope; otherwise the given "active" project if it's one
- * of the scoped ones, else the first scoped project; `null` (global) only
- * when there are no projects to default to at all.
- */
-export function resolveDefaultProjectId(scopedProjects: Project[], activeProjectId: string | null): string | null {
-  if (scopedProjects.length === 1) return scopedProjects[0]!.id;
-  if (activeProjectId && scopedProjects.some((p) => p.id === activeProjectId)) return activeProjectId;
-  return scopedProjects[0]?.id ?? null;
 }
 
 export interface AutomationProjectPickerProps {
@@ -92,12 +80,12 @@ export function AutomationProjectPicker({ projects, value, onChange }: Automatio
                 data-testid={`automations-editor-project-${entry.id ?? ALL_KEY}`}
                 onClick={() => onChange(entry.id)}
                 onKeyDown={(e) => handleKeyDown(e, i)}
-                className="flex items-center justify-center rounded-full focus-visible:focus-line"
+                className="flex items-center justify-center rounded-md focus-visible:focus-line"
               >
                 {entry.id == null ? (
                   <span
                     className={cn(
-                      'flex items-center justify-center rounded-full bg-muted text-muted-foreground',
+                      'flex items-center justify-center rounded-md bg-muted text-muted-foreground',
                       selected && 'ring-2 ring-primary ring-offset-1 ring-offset-background',
                     )}
                     style={{ width: CHIP_SIZE, height: CHIP_SIZE }}

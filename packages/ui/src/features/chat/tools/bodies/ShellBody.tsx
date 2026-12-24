@@ -12,7 +12,8 @@ export function ShellBody({ part, status }: { part: ToolPart; status: ToolStatus
   const { text, truncated } = resolveResultText(part.result);
   const background = useBackgroundStart(part.toolCallId) !== undefined || runsInBackground(part);
   const command = argText(part, 'command') || argText(part, 'input');
-  const description = argText(part, 'description');
+  // Every other row is named by the description already.
+  const description = status === 'awaiting-approval' && argText(part, 'description');
   const touch = isTouchTranscript();
   const settled = status === 'success' || status === 'failed';
   return (

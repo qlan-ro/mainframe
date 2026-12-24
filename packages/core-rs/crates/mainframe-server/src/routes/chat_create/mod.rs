@@ -15,6 +15,9 @@ use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
 use crate::ctx::AppCtx;
 use crate::respond::ok;
 use crate::routes::body::RequestJson;
+use crate::routes::project_folders::{
+    FolderSelectionError, SessionFolders, resolve_session_folders,
+};
 
 #[derive(Deserialize)]
 struct CreateChatBody {
@@ -31,6 +34,10 @@ struct CreateChatBody {
     worktree_path: Option<String>,
     #[serde(rename = "branchName")]
     branch_name: Option<String>,
+    #[serde(rename = "boundProjectPath")]
+    bound_project_path: Option<String>,
+    #[serde(rename = "inputFolders", default)]
+    input_folders: Vec<String>,
     temporary: Option<bool>,
 }
 
@@ -80,21 +87,80 @@ fn validate_shape(b: &CreateChatBody) -> Result<(String, ChatHome), crate::respo
             "a non-project chat cannot have a worktree",
         ));
     }
+    validate_bound_folder(b, &home)?;
     Ok((adapter_id, home))
 }
 
-/// Resolves to the hidden scratch id for a non-project chat, else the real
-/// project's id after confirming it exists (an unknown or scratch id 404s,
-/// since `projects.get` excludes the hidden row).
-async fn resolve_project_id(
+fn validate_bound_folder(
+    b: &CreateChatBody,
+    home: &ChatHome,
+) -> Result<(), crate::respond::ApiError> {
+    let Some(folder) = b.bound_project_path.as_deref() else {
+        if b.input_folders.is_empty() {
+            return Ok(());
+        }
+        return Err(crate::respond::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "inputFolders need a boundProjectPath",
+        ));
+    };
+    if folder.is_empty() {
+        return Err(crate::respond::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "boundProjectPath must not be empty",
+        ));
+    }
+    if matches!(home, ChatHome::NoProject) {
+        return Err(crate::respond::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "a non-project chat cannot bind a project folder",
+        ));
+    }
+    if b.worktree_path.is_some() {
+        return Err(crate::respond::ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "boundProjectPath and worktreePath cannot be combined",
+        ));
+    }
+    Ok(())
+}
+
+type Home = (String, Option<String>, Vec<String>);
+
+async fn resolve_home(
     ctx: &Arc<AppCtx>,
     home: ChatHome,
-) -> Result<String, crate::respond::ApiError> {
+    b: &CreateChatBody,
+) -> Result<(Home, Option<tokio::sync::OwnedMutexGuard<()>>), crate::respond::ApiError> {
     let pid = match home {
-        ChatHome::NoProject => return Ok(NO_PROJECT_ID.to_string()),
+        ChatHome::NoProject => return Ok(((NO_PROJECT_ID.to_string(), None, Vec::new()), None)),
         ChatHome::Project(pid) => pid,
     };
-    Ok(ctx.require_project(&pid).await?.id)
+    let Some(folder) = b.bound_project_path.as_deref() else {
+        let project = ctx.require_project(&pid).await?;
+        return Ok(((project.id, None, Vec::new()), None));
+    };
+    let guard = ctx.chat.chat_manager.lock_project_folders(&pid).await;
+    let SessionFolders {
+        project,
+        bound,
+        inputs,
+    } = resolve_session_folders(ctx, &pid, folder, &b.input_folders)
+        .await
+        .map_err(folder_api_error)?;
+    Ok(((project.id, bound, inputs), Some(guard)))
+}
+
+fn folder_api_error(error: FolderSelectionError) -> crate::respond::ApiError {
+    match error {
+        FolderSelectionError::Project(err) => err,
+        FolderSelectionError::Invalid(msg) => {
+            crate::respond::ApiError::new(StatusCode::BAD_REQUEST, msg)
+        }
+        FolderSelectionError::Internal(msg) => {
+            crate::respond::ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, msg)
+        }
+    }
 }
 
 async fn create(
@@ -103,7 +169,8 @@ async fn create(
 ) -> Result<Response, crate::respond::ApiError> {
     let b = body.0?;
     let (adapter_id, home) = validate_shape(&b)?;
-    let resolved_project_id = resolve_project_id(&ctx, home).await?;
+    let ((resolved_project_id, bound_project_path, input_folders), _folder_guard) =
+        resolve_home(&ctx, home, &b).await?;
 
     let cm = &ctx.chat.chat_manager;
     let chat = cm
@@ -116,6 +183,8 @@ async fn create(
                 automation_run_id: None,
                 temporary: b.temporary.unwrap_or(false),
                 scratch_root: None,
+                bound_project_path,
+                input_folders,
             },
             b.worktree_path.as_deref(),
             b.branch_name.as_deref(),

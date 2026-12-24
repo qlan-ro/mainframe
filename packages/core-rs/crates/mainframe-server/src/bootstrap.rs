@@ -36,7 +36,9 @@ use crate::wiring::events::spawn_task_event_bridge;
 use crate::wiring::quota::register_quota_sources;
 use crate::wiring::reconcile::{spawn_reconcile, spawn_worktree_backfill};
 use crate::wiring::refresh::DaemonRefreshDeps;
+use crate::wiring::shutdown::Listeners;
 use crate::wiring::{builtin_plugins, e2e_mock, github_issues_port};
+use crate::worker_role::Gateway;
 use mainframe_runtime::config::{BootPaths, MainframeConfig};
 
 mod assemble;
@@ -61,12 +63,14 @@ pub struct Bootstrap {
     paths: BootPaths,
     resolved_path: mainframe_runtime::ResolvedPath,
     auth_secret: Option<String>,
+    strict_auth: bool,
+    gateway: Option<Gateway>,
     version: String,
 }
 
 pub struct BoundBootstrap {
     input: Bootstrap,
-    listener: tokio::net::TcpListener,
+    listeners: Listeners,
     db: Db,
 }
 
@@ -83,8 +87,20 @@ impl Bootstrap {
             paths,
             resolved_path,
             auth_secret,
+            strict_auth: false,
+            gateway: None,
             version,
         }
+    }
+
+    pub fn strict_auth(mut self, strict: bool) -> Self {
+        self.strict_auth = strict;
+        self
+    }
+
+    pub fn gateway(mut self, gateway: Option<Gateway>) -> Self {
+        self.gateway = gateway;
+        self
     }
 
     pub async fn bind(self) -> Result<BoundBootstrap, BootError> {
@@ -99,9 +115,16 @@ impl Bootstrap {
                 })
             })
             .await?;
+        let gateway = match &self.gateway {
+            Some(gateway) => Some(crate::wiring::gateway_socket::bind(&gateway.socket).await?),
+            None => None,
+        };
         Ok(BoundBootstrap {
             input: self,
-            listener,
+            listeners: Listeners {
+                tcp: listener,
+                gateway,
+            },
             db: db?,
         })
     }
@@ -116,7 +139,7 @@ impl BoundBootstrap {
 
 pub struct Daemon {
     pub ctx: Arc<AppCtx>,
-    listener: tokio::net::TcpListener,
+    listeners: Listeners,
     config: MainframeConfig,
     handles: DaemonHandles,
 }

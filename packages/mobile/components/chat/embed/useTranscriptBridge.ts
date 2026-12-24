@@ -3,11 +3,9 @@ import { setComposerQuote } from '../../../store/composer-quote';
 import { receiveSessionLists } from './session-lists';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { router } from 'expo-router';
-import { Linking } from 'react-native';
-import { getActiveBaseUrl, getActiveToken } from '../../../lib/auth';
+import { getActiveDaemonTarget } from '../../../lib/auth';
 import {
   decodeEmbedEvent,
-  embedExternalLink,
   emptyTranscriptState,
   type BridgeEvent,
   type BridgeFailure,
@@ -15,6 +13,8 @@ import {
 } from '../../../lib/transcript-bridge';
 import type { EmbedComposerCommand as ChatCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
 import { useBridgeRequests } from './bridge-requests';
+import { openEmbedLink } from './open-embed-link';
+import { answerRules, type RulesRequest } from './rules-answer';
 import { usePreferenceDelivery, type Preferences } from './usePreferenceDelivery';
 
 /** How the viewer wants the transcript shown; init carries it, and the host keeps the open page on it. */
@@ -57,6 +57,7 @@ export function useTranscriptBridge(
     acknowledge,
     setState,
     showActions,
+    answerRules: (event) => void answerRules(event, request),
   };
   return {
     web,
@@ -83,7 +84,7 @@ function usePageState(generation: string) {
   return { ready, state, failure, setReadyGeneration, setState, setFailure };
 }
 
-function useStartupTimeout(waiting: boolean, generation: string, setFailure: (failure: BridgeFailure) => void) {
+export function useStartupTimeout(waiting: boolean, generation: string, setFailure: (failure: BridgeFailure) => void) {
   useEffect(() => {
     if (!waiting) return;
     const timeout = setTimeout(() => setFailure('startup-timeout'), 15000);
@@ -103,6 +104,7 @@ type Receiver = {
   acknowledge: ReturnType<typeof useBridgeRequests>['acknowledge'];
   setState: (state: typeof emptyTranscriptState) => void;
   showActions: ReturnType<typeof useNativeMessageActions>;
+  answerRules: (event: RulesRequest) => void;
 };
 
 function transcriptState(event: Extract<BridgeEvent, { type: 'chat-state' }>): typeof emptyTranscriptState {
@@ -136,6 +138,7 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     context.setReadyGeneration(generation);
     setFailure((failure) => (failure === 'startup-timeout' ? null : failure));
   }
+  if (event.type === 'project-rules') context.answerRules(event);
   if (event.type === 'result') context.acknowledge(event.requestId, event.ok ? 'accepted' : (event.code ?? 'rejected'));
   if (event.type === 'chat-state' && event.chatId === followed) context.setState(transcriptState(event));
   if ((event.type === 'message-actions' || event.type === 'link-actions') && ready) context.showActions(event);
@@ -144,10 +147,8 @@ function receiveTranscriptEvent(data: string, context: Receiver) {
     router.push({ pathname: '/chat/[chatId]', params: { chatId: event.targetChatId, kind: event.kind } });
   }
   if (event.type === 'quote' && current && event.chatId === chatId) setComposerQuote(event.text);
-  if (event.type === 'open-link' && current && chatId && endpoint.current) {
-    const url = embedExternalLink(event.url, document, endpoint.current);
-    if (url) void Linking.openURL(url).catch(() => undefined);
-  }
+  if (event.type === 'open-link' && current && chatId && endpoint.current)
+    openEmbedLink(event.url, document, endpoint.current);
   return event;
 }
 
@@ -230,11 +231,11 @@ function initFailure(outcome: CommandOutcome): BridgeFailure {
 }
 
 async function daemonConnection() {
-  const [baseUrl, token] = await Promise.all([getActiveBaseUrl(), getActiveToken()]);
+  const { baseUrl, token, label } = await getActiveDaemonTarget();
   if (!baseUrl || !token) throw new Error('Pairing required');
   const url = new URL(baseUrl);
   if (!['http:', 'https:'].includes(url.protocol) || url.href !== url.origin + '/') {
     throw new Error('Invalid daemon origin');
   }
-  return { endpoint: url.origin, token };
+  return { endpoint: url.origin, token, label: label || undefined };
 }

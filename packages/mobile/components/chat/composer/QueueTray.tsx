@@ -20,7 +20,8 @@ interface QueueTrayProps {
   editingId: string | null;
   /** An ordinary send is out: Edit would take the composer from under it. */
   editLocked?: boolean;
-  onEdit: (row: TrayRow) => void;
+  /** Absent in a chat that takes no message: its rows can only be copied or removed. */
+  onEdit?: (row: TrayRow) => void;
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
   /** The held rows shown when the user pressed Send: the page sends exactly these, or none. */
@@ -44,7 +45,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
   const head = rows[0];
   if (!head) return null;
   const holding = heldRows.length > 0;
-  const count = holding ? heldSummary(heldRows) : queueCount(queued);
+  const count = holding ? heldSummary(heldRows) : lostContext(head) ? 'Not sent' : queueCount(queued);
   const icon = holding ? (
     <CircleAlert size={14} color={t.amber} />
   ) : 'pauseReason' in head && head.pauseReason ? (
@@ -71,7 +72,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
           />
         </View>
         {holding && onSendHeld && <HeldSend rows={heldRows} onSend={onSendHeld} />}
-        {!holding && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
+        {!holding && onEdit && queued[0] && <QueueHeadAction chatId={chatId} head={queued[0]} />}
       </View>
       {holding && <QueueLine chatId={chatId} rows={queued} />}
       {expanded && (
@@ -94,7 +95,7 @@ export function QueueTray({ chatId, rows: queued, heldRows = [], editingId, edit
                 queueHead={row === queued[0]}
                 editing={row.messageId === editingId}
                 editLocked={editLocked === true}
-                onEdit={fold(onEdit)}
+                onEdit={onEdit && fold(onEdit)}
                 onCopy={fold(onCopy)}
                 onRemove={onRemove}
               />
@@ -112,9 +113,13 @@ interface QueuedMessageProps {
   queueHead: boolean;
   editing: boolean;
   editLocked: boolean;
-  onEdit: (row: TrayRow) => void;
+  onEdit?: (row: TrayRow) => void;
   onCopy: (row: TrayRow) => void;
   onRemove: (row: TrayRow) => void;
+}
+
+function lostContext(row: TrayRow) {
+  return 'delivery' in row && row.delivery === 'context-lost';
 }
 
 function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onCopy, onRemove }: QueuedMessageProps) {
@@ -125,6 +130,12 @@ function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onC
   const pause = queueHead && 'pauseReason' in row && row.pauseReason ? row : null;
   const notes = [
     held ? { text: held, color: t.amber } : null,
+    lostContext(row)
+      ? {
+          text: 'The worker restarted and lost the private instructions. Copy the message, then remove the queued original before sending.',
+          color: t.amber,
+        }
+      : null,
     editing ? { text: 'Editing in the composer', color: t.amber } : null,
     pause ? { text: `Paused · ${pause.pauseReason}`, color: t.text3 } : null,
     pause?.heldByWork ? { text: SEND_NOW_DETAIL, color: t.text3 } : null,
@@ -147,13 +158,15 @@ function QueuedMessage({ row, index, queueHead, editing, editLocked, onEdit, onC
         ))}
       </View>
       <View className="flex-row justify-end">
-        <RowAction
-          icon={Pencil}
-          label="Edit"
-          name={`Edit queued message ${n}`}
-          disabled={editLocked}
-          onPress={() => onEdit(row)}
-        />
+        {onEdit && !lostContext(row) && (
+          <RowAction
+            icon={Pencil}
+            label="Edit"
+            name={`Edit queued message ${n}`}
+            disabled={editLocked}
+            onPress={() => onEdit(row)}
+          />
+        )}
         <RowAction icon={Copy} label="Copy" name={`Copy queued message ${n} to composer`} onPress={() => onCopy(row)} />
         <RowAction icon={X} label="Remove" name={`Remove queued message ${n}`} onPress={() => onRemove(row)} />
       </View>

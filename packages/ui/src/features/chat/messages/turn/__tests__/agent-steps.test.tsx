@@ -100,7 +100,7 @@ describe('what its transcript holds', () => {
     expect(agent().getAllByText(PROMPT)).toHaveLength(1);
     const taskPrompt = within(agent().getByTestId('chat-agent-prompt'));
     expect(taskPrompt.getByTestId('chat-user-bubble')).toHaveTextContent(PROMPT);
-    expect(taskPrompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
+    expect(taskPrompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From another chat');
     expect(screen.getByTestId('agent')).not.toHaveTextContent('mainframe-agent-message');
   });
 

@@ -8,6 +8,7 @@ use axum::response::Response;
 use axum::routing::{get, post};
 use serde::Deserialize;
 
+use mainframe_services::workspace::ScopeError;
 use mainframe_types::context::{MentionKind, MentionSource, SessionMention};
 use mainframe_types::time::now_iso8601;
 
@@ -20,13 +21,15 @@ async fn context(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
 ) -> Result<Response, ApiError> {
-    let lookup = id.clone();
-    let chat = ctx.require_chat(&lookup).await?;
-    let project_id = chat.project_id.clone();
-    let project = ctx.require_project(&project_id).await?;
+    let chat = ctx.require_chat(&id).await?;
+    // The path only shortens names here, so a deleted folder must not hide the rest.
+    let path = match ctx.resolve_scope(&chat.project_id, Some(&id)).await {
+        Ok(scope) | Err(ScopeError::WorktreeMissing(scope)) => scope.path,
+        Err(ScopeError::FolderMissing(path)) => path,
+        Err(error) => return Err(error.into()),
+    };
     let cm = &ctx.chat.chat_manager;
-    let effective_path = chat.worktree_path.clone().unwrap_or(project.path);
-    Ok(ok(cm.get_session_context(&id, &effective_path).await?))
+    Ok(ok(cm.get_session_context(&id, &path).await?))
 }
 
 /// The breakdown behind the composer's context card, fetched when the card
@@ -50,18 +53,16 @@ async fn session_file(
     Path(id): Path<String>,
     Query(q): Query<SessionFileQuery>,
 ) -> Result<Response, ApiError> {
-    let lookup = id.clone();
-    let chat = ctx.require_chat(&lookup).await?;
-    let project_id = chat.project_id.clone();
-    let project = ctx.require_project(&project_id).await?;
+    let chat = ctx.require_chat(&id).await?;
+    let scope = ctx.resolve_scope(&chat.project_id, Some(&id)).await?;
     let Some(file_path) = q.path.filter(|p| !p.is_empty()) else {
         return Err(ApiError::BadRequest("path query required".into()));
     };
 
-    let session_base = chat.worktree_path.clone().unwrap_or(project.path);
-    let Some((full_path, _)) = resolve_readable_path(&session_base, &file_path).await else {
+    let Some((full_path, _)) = resolve_readable_path(&scope.path, &file_path).await else {
         return Err(ApiError::new(StatusCode::FORBIDDEN, "Path outside project"));
     };
+    ctx.core.own_files.check(&full_path).await?;
     match tokio::fs::read_to_string(&full_path).await {
         Ok(content) => Ok(ok(
             serde_json::json!({ "path": file_path, "content": content }),
@@ -118,3 +119,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/chats/{id}/session-file", get(session_file))
         .route("/api/chats/{id}/mentions", post(add_mention))
 }
+
+#[cfg(test)]
+#[path = "context_tests.rs"]
+mod tests;

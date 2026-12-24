@@ -37,6 +37,7 @@ mod tool_grouping;
 mod turn_boundary;
 
 pub use decoders::{ParsedCommand, ToolResultDecoders};
+pub use display_user::shown_prompt;
 pub use projection::{
     DisplayDelta, DisplayProjector, DisplaySnapshot, FullRebuildProjector, ProjectionInput,
     ProjectionStats, RawChange, RawChanges,

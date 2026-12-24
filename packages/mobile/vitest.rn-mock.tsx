@@ -88,11 +88,13 @@ export const Text = ({
   style,
   className,
   maxFontSizeMultiplier,
+  accessibilityRole,
   onPress,
   onLongPress,
 }: BaseProps) => (
   <span
     data-testid={testID}
+    role={accessibilityRole === 'header' ? 'heading' : (accessibilityRole as string | undefined)}
     data-max-font-scale={maxFontSizeMultiplier}
     style={flattenStyle(style)}
     className={className ?? ''}
@@ -114,9 +116,12 @@ export const Pressable = ({
   accessibilityLabel,
   accessibilityRole,
   accessibilityState,
+  accessible,
 }: BaseProps) => (
   <button
     data-testid={testID}
+    data-accessible={accessible as boolean | undefined}
+    aria-checked={(accessibilityState as { checked?: boolean } | undefined)?.checked}
     aria-label={accessibilityLabel as string | undefined}
     role={accessibilityRole as string | undefined}
     aria-expanded={(accessibilityState as { expanded?: boolean } | undefined)?.expanded}
@@ -188,6 +193,7 @@ type FlatListProps = BaseProps & {
   keyExtractor?: (item: unknown, index: number) => string;
   ListHeaderComponent?: React.ReactNode;
   ListFooterComponent?: React.ReactNode;
+  ListEmptyComponent?: React.ReactNode;
   ref?: React.Ref<unknown>;
 };
 
@@ -205,6 +211,7 @@ function FlatListImpl(props: FlatListProps) {
   return (
     <div data-testid={testID}>
       {ListHeaderComponent}
+      {data.length === 0 && props.ListEmptyComponent}
       {data.map((item, index) => (
         <div key={keyExtractor ? keyExtractor(item, index) : index}>{renderItem?.({ item, index })}</div>
       ))}
@@ -289,4 +296,4 @@ export const Alert = { alert: (_title: string, _message?: string) => {} };
 
 export const Share = { share: async () => ({ action: 'sharedAction' }) };
 
-export const Linking = { openURL: async (_url: string) => undefined };
+export const Linking = { openURL: async (_url: string) => undefined, openSettings: async () => undefined };

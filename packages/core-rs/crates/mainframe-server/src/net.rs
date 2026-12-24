@@ -35,7 +35,7 @@ const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 pub const LOCALHOST_IPS: [&str; 3] = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
 
 /// True when `ip` is one of the trusted loopback addresses.
-fn is_localhost(ip: &str) -> bool {
+pub(crate) fn is_localhost(ip: &str) -> bool {
     LOCALHOST_IPS.contains(&ip)
 }
 

@@ -1,154 +1,17 @@
 /**
- * §tasks — Tasks feature specs: quick-create, the board, the sidebar's "New
- * task" row, the create form's avatar project chips, the session panel's
- * Tasks card, full edit modal, filters/sort, and start-session.
+ * §tasks — the board, the sidebar's list, quick add, the edit form, the session
+ * panel's Tasks section, filters and order. Tasks live in the daemon's REST and
+ * a store, so no agent turn is needed.
  *
- * Scope: docs/plans/2026-07-03-tauri-e2e-test-plan.md spec #29 (Cluster D).
- * UI-only — no agent-turn recording needed (Tasks live entirely in daemon REST
- * + a zustand store; no CLI/adapter involvement).
+ * The window is wide so the session panel docks beside the chat: floating, it
+ * closes on the first click elsewhere.
  *
- * BOARD-ONLY since the 2026-10 redesign (verified against source): the List
- * view, the List/Board switch (`tasks-view-list`/`tasks-view-board`), and the
- * board header's own "New task" button (`tasks-board-new`) are ALL GONE —
- * `TaskListView`/`TaskListRow`/`TaskRowActions` were deleted outright. The
- * body always renders `TaskBoardView`'s three columns; `tasks-list-row-*`,
- * `tasks-list-empty`, `tasks-list-group-<status>` are retired, do not
- * re-assert. The one remaining per-task row elsewhere is the sidebar's own
- * compact list (`tasks-sidebar-row-<n>`, unchanged) — the board's cards are
- * `tasks-card-<n>` (also the GitHub pairing glyph's only prefix now;
- * `PairGlyph`/`UnlinkPairButton` dropped their `surface` prop since the list
- * variant they used to also serve is gone).
+ * A task's number is issued per project and never reused, so the tests below
+ * share numbers 1 to 6 and delete last. Tasks of several projects have a spec
+ * of their own (tasks-projects).
  *
- * Entry points (verified against source):
- *   ControlOrMeta+Shift+T (window keydown, TasksModalHost.tsx)      → tasks-quick-dialog
- *   shell-rail-tasks → switches BOTH the sidebar (`TasksSidebarList`) and the
- *     body (`TasksSurface`, the `SidebarInset` content while `sidebarView` is
- *     'tasks', D1) to Tasks. The board is body content now, not a dialog
- *     opened by a second click — `tasks-board` renders directly, merging every
- *     project in the shared session scope (the ONE shared `ScopeStrip`;
- *     multi-project, same semantics as Chats/Automations — empty scope = every
- *     project). There is no project pick-list fallback any more: with more
- *     than one project in scope, each card/row gets a project avatar
- *     (`tasks-card-project-<n>` / `tasks-sidebar-row-project-<n>`) and the
- *     GitHub sync control (`tasks-github-link`/`-pill`) hides (it is a
- *     single-repo feature).
- *   tasks-sidebar-new → the sidebar's "New task" action row (same shape as
- *     Chats' "New session" row — ONE CLICK, always) — the single entry point
- *     for creating a task now; it opens the full create form
- *     (`TaskEditModal`, `tasks-edit-*`) seeded with the scope's default
- *     project (`resolveDefaultTaskProject`), not an inline input. The old
- *     inline quick-add input that used to live at this same testid, and its
- *     project chooser chip (`tasks-sidebar-new-project`/`-project-<id>`), are
- *     BOTH GONE — retired with the board's own "New task" button in the same
- *     pass. (⌘⇧T's QuickTaskDialog, a third, separate creation path, is
- *     unaffected and still `tasks-quick-dialog`.)
- *   title-bar-details → the session panel's ONE switch now (the floating rail
- *     died with the redesign, D20) — opening the panel renders every section
- *     together, including the Tasks section (features/session-panel/TasksSection.tsx,
- *     `session-panel-card-tasks`) — where the left sidebar's OLD Tasks section
- *     went before this redesign added the sidebar list back as a second, separate
- *     surface (see below). The session panel's Tasks card keeps its OWN inline
- *     quick-add (`session-panel-tasks-new`, `use-quick-add-todo.ts`) — that one
- *     did not move, only the separate sidebar list's did.
- *
- * ── Three surfaces, and `tasks-sidebar-*` is reused for a NEW one ──
- * The pre-redesign history: a left-sidebar Tasks SECTION (`tasks-sidebar-section`
- * / `-new` / `-empty` / `-row-<n>` / `-overflow` / `-section-jump`) was deleted and
- * replaced by the session panel's Tasks CARD. Those ids are still gone — do not
- * revive them. The shell redesign then added a THIRD surface, a compact sidebar
- * Tasks LIST (`features/tasks/sidebar-list/TasksSidebarList.tsx`, reached via
- * `shell-rail-tasks`), which happens to reuse the retired `tasks-sidebar-*`
- * PREFIX for an entirely different, new component tree:
- * `tasks-sidebar-new` (now the "New task" action row — see above),
- * `tasks-sidebar-row-<n>`, `tasks-sidebar-cycle-<n>`, `tasks-sidebar-start-<n>`,
- * `tasks-sidebar-edit-<n>`, `tasks-sidebar-group-toggle-<label>`,
- * `tasks-sidebar-empty`. None of these is the old section reborn — this
- * spec does not drive the new list's rows directly (it is covered by its own
- * unit tests); the session panel's Tasks SECTION (`session-panel-tasks-new`,
- * `session-panel-tasks-empty`, `session-panel-tasks-no-project`,
- * `session-panel-task-row-<number>`) is still this file's main board-adjacent
- * coverage. It lists the newest five active tasks and keeps the rest behind
- * `session-panel-tasks-all`.
- *
- * The panel sits on the chat surface's right edge and only docks inline when the
- * chat host clears `INLINE_MIN_WIDTH` (1044, panel-mode.ts); narrower,
- * `title-bar-details` FLOATS it and any outside pointerdown light-dismisses it —
- * which every board/dialog interaction here would do. Hence the explicit wide
- * viewport in `beforeAll`: the panel has to be inline to survive the tests that
- * drive other surfaces around it.
- *
- * TWO TaskEditModal implementations are still in play, and both are exercised
- * here: the board (via the sidebar's "New task" row) opens
- * `features/tasks/sidebar/TaskEditModal.tsx`, the SAME file the Tasks card
- * opens — there is only one `TaskEditModal` left (the board-local one was
- * never a separate file; `use-tasks-modal.ts`'s single `openEdit` target is
- * what both callers share). The quick dialog is a third body of its own,
- * `QuickTaskDialog.tsx`. Project retargeting in the create form is now avatar
- * chips (`TaskProjectChips`, `tasks-edit-project` group + `tasks-edit-project-<id>`
- * per avatar, `aria-checked`) rather than a `Select` dropdown — `TaskProjectPicker`
- * is deleted.
- *
- * Testid reference (verified against source):
- *   tasks-quick-dialog / tasks-quick-feature / tasks-quick-bug / tasks-quick-title /
- *     tasks-quick-body / tasks-quick-priority-<low|medium|high> / tasks-quick-create
- *   tasks-board (body content, D1/D7 — no `-modal` suffix, no `-close` button:
- *     TasksSurface passes TasksBoard no `onClose`) / tasks-board-loading
- *   tasks-sidebar-new — the sidebar's "New task" action row (opens the create form)
- *   tasks-filter-search / tasks-filter-clear / tasks-filter-<type|priority|label> /
- *     tasks-filter-opt-<value> / tasks-sort-menu / tasks-sort-option-<priority|number|updated|type>
- *   tasks-column-<status> / tasks-card-<n> / tasks-card-project-<n> /
- *     tasks-card-start-<n> / tasks-card-edit-<n> / tasks-card-delete-<n>
- *   tasks-edit-title / tasks-edit-body / tasks-edit-type / tasks-edit-priority /
- *     tasks-edit-status / tasks-edit-assignees / tasks-edit-milestone / tasks-edit-delete /
- *     tasks-edit-start / tasks-edit-cancel / tasks-edit-save /
- *     tasks-edit-project (group, create-mode + multi-project scope only) /
- *     tasks-edit-project-<id> (each avatar, aria-checked)
- *   tasks-label-pill-<label> / tasks-label-remove-<label> / tasks-label-input
- *   tasks-dep-pill-<n> / tasks-dep-remove-<n> / tasks-dep-input / tasks-dep-opt-<n>
- *   tasks-attach-add / tasks-attach-<id> (root) / tasks-attach-delete-<id>
- *   title-bar-details / session-panel-card-tasks
- *     — the panel's one switch, and the Tasks section it always renders once
- *     open (there is no per-card toggle or close any more, D20)
- *   session-panel-tasks-new / session-panel-tasks-empty /
- *     session-panel-tasks-no-project / session-panel-task-row-<n> — the section's body
- *
- * Deliberately deleted (do not re-assert): `tasks-sidebar-expand`,
- * `-section-toggle`, `-view-all`, `-section`, `-overflow`, `-section-jump` — the
- * OLD left-sidebar Tasks section's ids, from before either the panel card or the
- * new sidebar list existed; `tasks-sidebar-open-board` / `tasks-board-modal`
- * / `tasks-board-close`, retired when the board moved into the body (D1/D7;
- * see the header note above); and, from THIS redesign, `tasks-view-list` /
- * `tasks-view-board` / `tasks-board-new` / `tasks-list-row-*` / `tasks-list-empty`
- * / `tasks-list-group-<status>` / `tasks-sidebar-new-project` / `-project-<id>`.
- *
- * v2 interaction contracts that changed how these controls are driven:
- *   - FilterMenu/SortMenu are native `DropdownMenu`s whose items `preventDefault()`
- *     on select, so the menu STAYS OPEN across picks. Never re-click the trigger to
- *     "reopen" it (that toggles it shut); pick again in place, and close with Escape
- *     so the modal menu's `pointer-events: none` never leaks into the next test.
- *
- * shadcn <Select> (TaskSelectFields type/priority/status): SelectItem forwards no
- * data-testid, so options are selected via Radix's own `role="option"` (verified
- * against @radix-ui/react-select dist source) + exact display text.
- *
- * Testid gaps found (not fixed here — out of scope, flagged in the report):
- *   - TaskEditModal's DialogContent has no root data-testid (only its field children do).
- *   - The inline search-box "Clear search" button (TasksFilterBar.tsx) has an
- *     aria-label but no data-testid; avoided by using `.fill('')` instead.
- *   - The hidden `<input type="file">` in TaskAttachments has no data-testid; driven
- *     via `page.waitForEvent('filechooser')` + the `tasks-attach-add` button, matching
- *     composer.spec.ts's existing pattern for the same problem.
- *   - `tasks-card-<n>`/`tasks-sidebar-row-<n>` key by the todo's `number` alone,
- *     which is unique PER PROJECT, not globally — two projects can each have a
- *     "#1", and a merged (multi-project) board then renders two DOM nodes
- *     sharing the same data-testid. The multi-project scenario below works
- *     around it by asserting on title text and avatar PRESENCE (a `^=` prefix
- *     locator) rather than a specific numbered testid.
- *
- * Task-numbering note: todo `number` is issued once PER PROJECT and never reused
- * after a delete (todos plugin high-water mark), so a todo created after the
- * overflow fixture's #6 is deleted would be #7. Deletions are deferred to the END
- * of this file so every earlier test can rely on stable, sequential numbers (1..5).
+ * FilterMenu and SortMenu stay open across picks: pick again in place, and
+ * close with Escape before the next click.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -156,6 +19,7 @@ import { writeFileSync } from 'fs';
 import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
+import { openChats, openView } from '../helpers/tauri/navigation.js';
 
 // Minimal 1x1 red PNG — valid image, tiny payload (matches composer.spec.ts's fixture).
 const TINY_PNG_BASE64 =
@@ -182,6 +46,16 @@ async function openTasksCard(page: Page): Promise<void> {
 async function selectOption(page: Page, triggerTestId: string, optionText: string): Promise<void> {
   await page.getByTestId(triggerTestId).click();
   await page.getByRole('option', { name: optionText, exact: true }).click();
+}
+
+const COLUMN_NAMES = { open: 'Open', in_progress: 'In progress', done: 'Done' };
+
+/** The number beside each column's name, which an empty column leaves out. */
+async function expectColumnCounts(page: Page, counts: Record<keyof typeof COLUMN_NAMES, number>): Promise<void> {
+  for (const status of ['open', 'in_progress', 'done'] as const)
+    await expect(page.getByTestId(`tasks-column-${status}`)).toHaveText(
+      new RegExp(`^${COLUMN_NAMES[status]}${counts[status] || ''}(?!\\d)`),
+    );
 }
 
 /** Attachment tile roots — excludes the `tasks-attach-add` button and the
@@ -215,21 +89,13 @@ test.describe('§tasks', () => {
     await closeTauriApp(app);
   });
 
-  /**
-   * The board is the body now (D1, TasksSurface) — the rail switches
-   * `sidebarView` and the body renders directly, merging every project in
-   * the shared scope (empty throughout this file until the multi-project
-   * scenario at the end, so it is just `project`'s own tasks until then).
-   */
   async function openBoard(page: Page): Promise<void> {
-    await page.getByTestId('shell-rail-tasks').click();
+    await openView(page, 'tasks');
     await page.getByTestId('tasks-board').waitFor({ timeout: 10_000 });
   }
 
-  /** Tasks is a rail view, not a dialog — there is no close button any more;
-   *  "closing" the board means picking another view. */
   async function closeBoard(page: Page): Promise<void> {
-    await page.getByTestId('shell-rail-chats').click();
+    await openChats(page);
     await expect(page.getByTestId('tasks-board')).toHaveCount(0, { timeout: 5_000 });
   }
 
@@ -237,11 +103,9 @@ test.describe('§tasks', () => {
     const { page } = app;
 
     await openBoard(page);
-    // Board-only: the empty state is per-column now (TaskColumn's own
-    // `-empty` placeholder), not one list-wide `tasks-list-empty` banner.
-    const emptyColumn = page.getByTestId('tasks-column-open-empty');
-    await expect(emptyColumn).toBeVisible({ timeout: 10_000 });
-    await expect(emptyColumn).toContainText('Nothing here');
+    const emptyBoard = page.getByTestId('tasks-board-empty');
+    await expect(emptyBoard).toBeVisible({ timeout: 10_000 });
+    await expect(emptyBoard).toContainText('No tasks yet');
     await closeBoard(page);
 
     // The Tasks card replaced the left-sidebar section; a project is active, so
@@ -287,26 +151,24 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-edit-save')).toHaveText('Create task');
 
     await title.fill('Second task');
-    await selectOption(page, 'tasks-edit-type', 'bug');
-    await selectOption(page, 'tasks-edit-priority', 'high');
-    await selectOption(page, 'tasks-edit-status', 'in progress');
+    await selectOption(page, 'tasks-edit-type', 'Bug');
+    await selectOption(page, 'tasks-edit-priority', 'High');
+    await selectOption(page, 'tasks-edit-status', 'In progress');
     await page.getByTestId('tasks-edit-save').click();
 
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
     const card = page.getByTestId('tasks-card-2');
     await expect(card).toBeVisible({ timeout: 10_000 });
     // TaskCard has no per-field type testid — assert its text instead.
-    await expect(card).toContainText('bug');
+    await expect(card).toContainText('Bug');
     await expect(page.getByTestId('tasks-column-in_progress').getByTestId('tasks-card-2')).toBeVisible();
     await closeBoard(page);
   });
 
-  test("the rail's Tasks view shows the board populated with both seeded tasks", async () => {
+  test('each column counts its tasks', async () => {
     const { page } = app;
     await openBoard(page);
-    const board = page.getByTestId('tasks-board');
-    await expect(board).toContainText('2 active');
-    await expect(board).toContainText('0 done');
+    await expectColumnCounts(page, { open: 1, in_progress: 1, done: 0 });
     await expect(page.getByTestId('tasks-card-1')).toBeVisible();
     await expect(page.getByTestId('tasks-card-2')).toBeVisible();
     await closeBoard(page);
@@ -355,9 +217,9 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-card-edit-1').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Fix the login redirect');
 
-    await selectOption(page, 'tasks-edit-type', 'enhancement');
-    await selectOption(page, 'tasks-edit-priority', 'low');
-    await selectOption(page, 'tasks-edit-status', 'in progress');
+    await selectOption(page, 'tasks-edit-type', 'Enhancement');
+    await selectOption(page, 'tasks-edit-priority', 'Low');
+    await selectOption(page, 'tasks-edit-status', 'In progress');
 
     await page.getByTestId('tasks-label-input').fill('urgent');
     await page.getByTestId('tasks-label-input').press('Enter');
@@ -384,13 +246,11 @@ test.describe('§tasks', () => {
     await expect(page.getByTestId('tasks-edit-milestone')).toHaveValue('v1.0');
     await expect(page.getByTestId('tasks-label-pill-urgent')).toBeVisible();
     await expect(page.getByTestId('tasks-label-pill-backend')).toHaveCount(0);
-    // `tasks-edit-start` only renders once the ORIGINAL todo (not the in-form
-    // draft) is 'in_progress' — true now that the save above round-tripped it.
     await expect(page.getByTestId('tasks-edit-start')).toBeVisible();
     await page.getByTestId('tasks-edit-cancel').click();
 
     // TaskCard has no per-field type testid — assert its text instead.
-    await expect(page.getByTestId('tasks-card-1')).toContainText('enhancement');
+    await expect(page.getByTestId('tasks-card-1')).toContainText('Enhancement');
     await closeBoard(page);
   });
 
@@ -472,8 +332,8 @@ test.describe('§tasks', () => {
     await openBoard(page);
     await page.getByTestId('tasks-sidebar-new').click();
     await page.getByTestId('tasks-edit-title').fill('Zulu security review');
-    await selectOption(page, 'tasks-edit-type', 'enhancement');
-    await selectOption(page, 'tasks-edit-priority', 'critical');
+    await selectOption(page, 'tasks-edit-type', 'Enhancement');
+    await selectOption(page, 'tasks-edit-priority', 'Critical');
     await page.getByTestId('tasks-edit-save').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
 
@@ -629,6 +489,7 @@ test.describe('§tasks', () => {
     await openBoard(page);
     await page.getByTestId('tasks-card-6').hover();
     await page.getByTestId('tasks-card-delete-6').click();
+    await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-6')).toHaveCount(0, { timeout: 5_000 });
     await closeBoard(page);
 
@@ -644,8 +505,9 @@ test.describe('§tasks', () => {
 
     await page.getByTestId('tasks-card-2').hover();
     await page.getByTestId('tasks-card-delete-2').click();
+    await page.getByTestId('tasks-delete-confirm-confirm').click();
     await expect(page.getByTestId('tasks-card-2')).toHaveCount(0, { timeout: 5_000 });
-    await expect(page.getByTestId('tasks-board')).toContainText('4 active');
+    await expectColumnCounts(page, { open: 3, in_progress: 1, done: 0 });
 
     await closeBoard(page);
   });
@@ -658,39 +520,22 @@ test.describe('§tasks', () => {
     await page.getByTestId('tasks-card-edit-4').click();
     await expect(page.getByTestId('tasks-edit-title')).toHaveValue('Beta enhancement idea');
     await page.getByTestId('tasks-edit-delete').click();
+    await page.getByTestId('tasks-delete-confirm-confirm').click();
 
     await expect(page.getByTestId('tasks-edit-title')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('tasks-card-4')).toHaveCount(0, { timeout: 5_000 });
-    await expect(page.getByTestId('tasks-board')).toContainText('3 active');
+    await expectColumnCounts(page, { open: 2, in_progress: 1, done: 0 });
 
     await closeBoard(page);
   });
 
   // ─── Start session ───────────────────────────────────────────────────────
 
-  // TODO(bug): the composer is reproducibly EMPTY after start-session, not
-  // prefilled. Live-verified twice (initial attempt failed cleanly at its own
-  // bounded 15s timeout with `Received: ""` — a real empty value, not a
-  // cascade artifact): the new chat/session row DOES get created (the prior
-  // assertion, `sessions-row` count +1, passes every time), so
-  // `useStartTodoSession`'s create → reload → switchToThread sequence works —
-  // only the LAST step, `aui.composer().setText(initialMessage)`
-  // (use-start-todo-session.ts:44-46), fails to land. `switchToThread` is a
-  // synchronous, `void`-returning call everywhere else in this codebase
-  // (`use-spotlight-results.ts:34`'s own type signature confirms it), so it
-  // only flips an internal "active thread" pointer — it does not itself wait
-  // for the new thread's ComposerRuntimeProvider to actually mount. Calling
-  // `aui.composer().setText(...)` in the very same synchronous tick right
-  // after is a plausible race against that mount (same class of "fire an
-  // action, then immediately read/write derived state before React has
-  // re-rendered" gap as `use-launch-configs.ts`'s already-documented races
-  // in workspace-surface.spec.ts/preview.spec.ts) — though unlike those two, I could
-  // not fully confirm this exact mechanism by reading assistant-ui's
-  // (minified, vendored) internals within this session's budget. Not
-  // touchable from this spec (packages/ui/.../use-start-todo-session.ts).
-  test.skip('start-session CTA creates a chat prefilled with the task message', async () => {
+  test('start-session CTA creates a chat prefilled with the task message', async () => {
     const { page } = app;
-    const rowsBefore = await page.getByTestId('sessions-row').count();
+    const rows = page.getByTestId('sessions-row');
+    await expect(rows.first()).toBeVisible();
+    const rowsBefore = await rows.count();
 
     await openBoard(page);
     await page.getByTestId('tasks-card-3').hover();
@@ -700,51 +545,9 @@ test.describe('§tasks', () => {
     // (useStartTodoSession: create -> reload threads -> switchToThread ->
     // composer().setText(initialMessage)); the D3 seam then brings Chats back
     // on its own once the new session activates — no explicit rail click.
-    await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore + 1, { timeout: 20_000 });
+    await expect(rows).toHaveCount(rowsBefore + 1, { timeout: 20_000 });
 
     const composerInput = page.getByTestId('chat-composer-input');
     await expect(composerInput).toHaveValue(/#3 Alpha bug report/, { timeout: 15_000 });
-  });
-
-  // ─── Multi-project scope ─────────────────────────────────────────────────
-
-  // Placed LAST: `createTauriProject` reloads the page, and the shared scope
-  // is persisted + still empty at this point (narrowing it was never needed
-  // above — `project` was always the only project around), so every test
-  // from here on would otherwise see a merged, two-project board and the
-  // sequential task numbering the earlier tests rely on would no longer hold.
-  test('multi-project scope: an empty scope merges every project, with a project avatar per card', async () => {
-    const { page } = app;
-    const project2 = await createTauriProject(page);
-
-    await page.getByTestId('shell-rail-tasks').click();
-    await page.getByTestId('tasks-sidebar-new').click();
-    const title = page.getByTestId('tasks-edit-title');
-    await title.waitFor({ timeout: 5_000 });
-
-    // More than one project in scope now — the create form grows the avatar
-    // project-chip row (`TaskProjectChips`), defaulted to the first project;
-    // retarget to project2.
-    await expect(page.getByTestId('tasks-edit-project')).toBeVisible();
-    await page.getByTestId(`tasks-edit-project-${project2.projectId}`).click();
-    await title.fill('Second project task');
-    await page.getByTestId('tasks-edit-save').click();
-    await expect(title).toHaveCount(0, { timeout: 5_000 });
-
-    // The merged body board shows the new task alongside `project`'s
-    // survivors (#1/#3/#5) — asserted by title text, not a numbered testid:
-    // todo numbers are per-project, so project2's first task (#1) collides
-    // with `project`'s surviving #1 (see the file-header testid-gaps note).
-    const board = page.getByTestId('tasks-board');
-    await expect(board.getByText('Second project task')).toBeVisible({ timeout: 10_000 });
-    await expect(board.getByText('Zulu security review')).toBeVisible();
-
-    // Every card carries a project avatar now that more than one project is
-    // in scope, and the single-repo GitHub control hides.
-    await expect(page.locator('[data-testid^="tasks-card-project-"]').first()).toBeVisible();
-    await expect(page.getByTestId('tasks-github-link')).toHaveCount(0);
-    await expect(page.getByTestId('tasks-github-pill')).toHaveCount(0);
-
-    cleanupTauriProject(project2);
   });
 });

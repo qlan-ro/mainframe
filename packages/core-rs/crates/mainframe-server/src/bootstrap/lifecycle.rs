@@ -5,6 +5,9 @@ use super::*;
 /// stop (about 9 s at worst), so it adds to the total only if it outlasts it.
 const HISTORY_FLUSH_BUDGET: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// How long shutdown waits for OpenAI to confirm the end of a Live call, beside the LSP stop.
+const VOICE_END_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub struct ReadyDaemon {
     daemon: Daemon,
     liveness: mainframe_background_tasks::liveness::LivenessSchedulerHandle,
@@ -33,6 +36,7 @@ impl Daemon {
         self.spawn_recent_tail_prewarm();
         self.ctx.chat.orchestration.reconcile_boot().await;
         spawn_worktree_backfill(self.ctx.core.db.clone());
+        crate::routes::session_moves::watch_kept(&self.ctx);
         self.start_catalog_refresh();
         if std::env::var_os("E2E_MODE").is_none() {
             tokio::spawn(self.ctx.services.cli_updates.clone().run_periodic_checks());
@@ -159,27 +163,51 @@ impl Daemon {
 
     async fn shutdown(ctx: Arc<AppCtx>, handles: DaemonHandles) {
         info!("Shutting down...");
-        if let Some(automations) = &ctx.services.automations {
+        handles.orchestration_events.abort();
+        ctx.stop_work().await;
+        drop(handles.keepalive);
+    }
+}
+
+impl AppCtx {
+    /// Ends everything the daemon runs or pays for.
+    pub async fn stop_work(&self) {
+        if let Some(automations) = &self.services.automations {
             automations.stop();
         }
-        ctx.chat.orchestration.credentials().revoke_all();
-        handles.orchestration_events.abort();
+        self.chat.orchestration.credentials().revoke_all();
         // The LSP stop (its grace periods run concurrently, about 9 s at worst)
         // is the long pole, so the history flush and everything else run
         // beside it instead of ahead of it. The flush must finish before the
         // chat manager is disposed and the adapters are killed.
-        tokio::join!(ctx.infra.lsp_manager.shutdown_all(), async {
-            ctx.chat
-                .facade_hub
-                .flush_history_refreshes(HISTORY_FLUSH_BUDGET)
+        tokio::join!(
+            self.infra.lsp_manager.shutdown_all(),
+            self.end_voice(),
+            async {
+                self.chat
+                    .facade_hub
+                    .flush_history_refreshes(HISTORY_FLUSH_BUDGET)
+                    .await;
+                self.chat.chat_manager.dispose();
+                self.infra.plugin_manager.unload_all();
+                self.core.adapter_registry.kill_all();
+                shutdown_launches_and_tunnels(
+                    &self.infra.launch_registry,
+                    &self.infra.tunnel_manager,
+                )
                 .await;
-            ctx.chat.chat_manager.dispose();
-            ctx.infra.plugin_manager.unload_all();
-            ctx.core.adapter_registry.kill_all();
-            shutdown_launches_and_tunnels(&ctx.infra.launch_registry, &ctx.infra.tunnel_manager)
-                .await;
-        });
-        drop(handles.keepalive);
+            }
+        );
+    }
+
+    async fn end_voice(&self) {
+        let ending = self.services.voice.end_sessions();
+        if tokio::time::timeout(VOICE_END_BUDGET, ending)
+            .await
+            .is_err()
+        {
+            tracing::warn!("voice sessions may still be open at the provider");
+        }
     }
 }
 
@@ -190,7 +218,7 @@ impl ReadyDaemon {
         let app = build_app(daemon.ctx.clone());
         info!(port = daemon.ctx.core.port, "Daemon ready");
         let ctx = daemon.ctx.clone();
-        let server = crate::wiring::shutdown::serve(daemon.listener, app, signal, async {
+        let server = crate::wiring::shutdown::serve(daemon.listeners, app, signal, async {
             Daemon::shutdown(daemon.ctx, daemon.handles).await;
             self.liveness.stop();
         });

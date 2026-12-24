@@ -1,6 +1,6 @@
 /**
- * TasksSection — the project's active tasks, newest first. It owns the
- * project-scoped todos load; the store's own sequence guard makes the board's
+ * TasksSection — the project's active tasks: the shared ones, then this
+ * person's own, each newest first. It owns the project-scoped todos load; the store's own sequence guard makes the board's
  * loader harmless rather than racy.
  *
  * Reminder-style entry: the first row IS the create input — type a title,
@@ -12,12 +12,15 @@
  */
 import { useEffect, useState } from 'react';
 import { Paperclip, Plus, X } from 'lucide-react';
+import { Hint } from '@/components/ui/hint';
+import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
-import { useTodosStore, selectProjectTodos } from '@/features/tasks/use-todos-store';
+import { useTodosStore, selectProjectTodos, type TodosEntry } from '@/features/tasks/use-todos-store';
 import { useTasksModal } from '@/features/tasks/use-tasks-modal';
 import { useQuickAddTodo } from '@/features/tasks/use-quick-add-todo';
-import { newestFirst } from '@/features/tasks/todos-filters';
+import { filterShared, useSharedTasks } from '@/features/tasks/shared/use-shared-tasks';
+import { newestFirst, NO_FILTERS } from '@/features/tasks/todos-filters';
 import { PanelEmpty, PanelRow, PanelSection, RowIcon, ShowAllRow } from './PanelSection';
 
 /** The newest tasks; the rest wait behind Show all. */
@@ -45,6 +48,9 @@ function AttachmentCountChip({ count, onClear }: { count: number; onClear: () =>
     </span>
   );
 }
+
+/** The row can be the last one in view, with the message below the edge. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 
 /** The reminder-style first row: type, Enter, task exists, focus stays. */
 function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
@@ -74,8 +80,58 @@ function QuickAddRow({ port, projectId }: { port: number; projectId: string }) {
         />
       </div>
       {quick.pending.length > 0 && <AttachmentCountChip count={quick.pending.length} onClear={quick.clearPending} />}
+      {quick.error && (
+        <p
+          ref={bringIntoView}
+          role="alert"
+          data-testid="session-panel-tasks-error"
+          className="ml-6 text-xs wrap-anywhere text-fail"
+        >
+          {quick.error}
+        </p>
+      )}
     </div>
   );
+}
+
+function LoadStatus({ entry, empty, onRetry }: { entry: TodosEntry; empty: boolean; onRetry: () => void }) {
+  if (entry.error !== null) {
+    return (
+      <div className="px-4 py-1">
+        <LoadError message="Couldn’t load tasks." onRetry={onRetry} testId="session-panel-tasks-retry" />
+      </div>
+    );
+  }
+  if (!empty) return null;
+  if (entry.loaded) return <PanelEmpty data-testid="session-panel-tasks-empty">No open project tasks</PanelEmpty>;
+  return (
+    <PanelEmpty data-testid="session-panel-tasks-loading">
+      <LoadingLine label="Loading tasks…" />
+    </PanelEmpty>
+  );
+}
+
+/** What is still to do in the project. A shared task says who has it, the person's own its number. */
+function useOpenTasks(projectId: string | null | undefined, entry: TodosEntry) {
+  const openEdit = useTasksModal((s) => s.openEdit);
+  const openShared = useTasksModal((s) => s.openShared);
+  const { tasks } = useSharedTasks();
+  if (projectId == null) return [];
+  const shared = filterShared(tasks, { ...NO_FILTERS, projects: [projectId] })
+    .filter(({ issue }) => issue.status !== 'done')
+    .map((task) => ({
+      id: `shared-${task.issue.id}`,
+      title: task.issue.title,
+      value: task.assignee,
+      open: () => openShared({ task }),
+    }));
+  const own = newestFirst(entry.todos.filter((t) => t.status !== 'done')).map((todo) => ({
+    id: `${todo.number}`,
+    title: todo.title,
+    value: `#${todo.number}`,
+    open: () => openEdit({ projectId, todoId: todo.id }),
+  }));
+  return [...shared, ...own];
 }
 
 export function TasksSection() {
@@ -84,14 +140,13 @@ export function TasksSection() {
   const load = useTodosStore((s) => s.load);
   // The card follows the active session while the Kanban modal follows its own
   // scope, so it reads its project's bucket rather than a shared list.
-  const { todos } = useTodosStore(selectProjectTodos(projectId ?? null));
-  const openEdit = useTasksModal((s) => s.openEdit);
+  const entry = useTodosStore(selectProjectTodos(projectId ?? null));
 
   useEffect(() => {
     if (projectId != null) void load(port, projectId);
   }, [port, projectId, load]);
 
-  const active = newestFirst(todos.filter((t) => t.status !== 'done'));
+  const active = useOpenTasks(projectId, entry);
   const [expandedIn, setExpandedIn] = useState<string>();
   const all = projectId != null && expandedIn === projectId;
 
@@ -102,17 +157,16 @@ export function TasksSection() {
       ) : (
         <>
           <QuickAddRow port={port} projectId={projectId} />
-          {active.length === 0 && (
-            <PanelEmpty data-testid="session-panel-tasks-empty">No open project tasks</PanelEmpty>
-          )}
-          {(all ? active : active.slice(0, TASKS_SHOWN)).map((todo) => (
-            <PanelRow
-              key={todo.id}
-              data-testid={`session-panel-task-row-${todo.number}`}
-              onClick={() => openEdit({ projectId, todoId: todo.id })}
-              label={todo.title}
-              value={`#${todo.number}`}
-            />
+          <LoadStatus entry={entry} empty={active.length === 0} onRetry={() => void load(port, projectId)} />
+          {(all ? active : active.slice(0, TASKS_SHOWN)).map((task) => (
+            <Hint key={task.id} label={task.title}>
+              <PanelRow
+                data-testid={`session-panel-task-row-${task.id}`}
+                onClick={task.open}
+                label={task.title}
+                value={task.value}
+              />
+            </Hint>
           ))}
           {active.length > TASKS_SHOWN && (
             <ShowAllRow

@@ -13,6 +13,7 @@ use crate::engine::{RunAdvancer, StepOutcome, VerbContext};
 use crate::error::StoreError;
 use crate::ports::{
     AutomationEvent, EventSink, Notification, NotificationLinks, Notifier, to_interaction_summary,
+    to_run_summary,
 };
 use crate::store::{
     AutomationStore, InteractionRecord, InteractionStatus, InteractionStore, RunStore, StepKind,
@@ -101,7 +102,9 @@ impl AskMeVerb {
 
     /// Parks the entry `waiting` + stamps the interactionId BEFORE the
     /// created event goes out, so a respond can never hit a checkpoint that
-    /// has no entry to answer.
+    /// has no entry to answer. The run reports `waiting` right here: the walk
+    /// itself says so only once the push is sent and every sibling branch has
+    /// stopped.
     async fn park(
         &self,
         step: &AskMeStep,
@@ -134,7 +137,12 @@ impl AskMeVerb {
             })
             .await;
         match parked {
-            Ok(_) => Ok(()),
+            Ok(run) => {
+                self.events.emit(AutomationEvent::RunUpdated {
+                    run: to_run_summary(&run),
+                });
+                Ok(())
+            }
             Err(StoreError::TerminalRun { .. }) => {
                 // Cancel raced the pause: finalize already swept pendings,
                 // so sweep the row created after it. The walk's own commit

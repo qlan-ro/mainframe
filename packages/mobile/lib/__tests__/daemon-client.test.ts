@@ -54,6 +54,7 @@ const seed = () => {
   useServersStore.setState({
     servers: [{ id: 's1', label: 'S', host: 'https://h.dev', pairedAt: 0 }],
     activeId: 's1',
+    disconnected: [],
     status: {},
   });
 };
@@ -121,6 +122,12 @@ describe('DaemonClient status machine', () => {
     await client.connect();
     expect(FakeWS.instances.length).toBe(0);
   });
+});
+
+it('connect() leaves a worker alone after the person disconnected it', async () => {
+  useServersStore.setState({ disconnected: ['s1'] });
+  await new DaemonClient().connect();
+  expect(FakeWS.instances).toHaveLength(0);
 });
 
 describe('DaemonClient foreground wake', () => {

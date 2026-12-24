@@ -45,10 +45,10 @@ export function WorktreeTabBar({ active, onChange }: TabBarProps) {
   return (
     <Tabs value={active} onValueChange={(v) => onChange(v as WorktreeTab)} activationMode="manual">
       <TabsList className="w-full group-data-horizontal/tabs:h-7">
-        <TabsTrigger value="new" data-testid="composer-worktree-tab-new" className="text-xs">
+        <TabsTrigger value="new" data-testid="composer-worktree-tab-new" className="flex-1 text-xs">
           New
         </TabsTrigger>
-        <TabsTrigger value="existing" data-testid="composer-worktree-tab-existing" className="text-xs">
+        <TabsTrigger value="existing" data-testid="composer-worktree-tab-existing" className="flex-1 text-xs">
           Existing
         </TabsTrigger>
       </TabsList>
@@ -92,9 +92,7 @@ export function WorktreeExistingTab({ worktrees, disabled, onAttach, error }: Ex
             className={cn(MENU_ITEM, 'min-w-0 flex-col gap-0')}
             title={wt.path}
           >
-            <span className="max-w-full truncate font-mono text-small/[20px] font-normal text-foreground">
-              {title}
-            </span>
+            <span className="max-w-full truncate font-mono text-small/[20px] font-normal text-foreground">{title}</span>
             <span className={cn(MENU_DETAIL, 'max-w-full truncate')}>
               {detached ? DETACHED_WORKTREE_REASON : wt.path}
             </span>

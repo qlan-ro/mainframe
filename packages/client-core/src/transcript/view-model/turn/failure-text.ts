@@ -15,6 +15,7 @@ const NOUNS: Record<ToolKind, readonly [string, string]> = {
   list: ['listing', 'listings'],
   fetch: ['fetch', 'fetches'],
   'web-search': ['web search', 'web searches'],
+  imported: ['tool call', 'tool calls'],
   mcp: ['tool call', 'tool calls'],
   unknown: ['tool call', 'tool calls'],
   subagent: ['agent', 'agents'],
@@ -22,6 +23,8 @@ const NOUNS: Record<ToolKind, readonly [string, string]> = {
   workflow: ['workflow', 'workflows'],
   artifact: ['artifact', 'artifacts'],
   'html-preview': ['tool call', 'tool calls'],
+  'artifact-draft': ['draft', 'drafts'],
+  'move-request': ['hand-off', 'hand-offs'],
 };
 
 export function failureText(failed: readonly ToolKind[], retried: number): string {

@@ -18,6 +18,8 @@ export type AgentMessageKind = 'send' | 'launch' | 'task' | 'dropped';
 
 export interface AgentMessage {
   fromChatId: string;
+  /** The sender's title when it wrote the message; only a delegated task says it. */
+  fromTitle?: string;
   kind: AgentMessageKind;
   body: string;
 }
@@ -35,6 +37,10 @@ export type ParsedAgentText =
 const AGENT_MESSAGE_RE =
   /^<mainframe-agent-message from="([A-Za-z0-9_-]{1,64})" kind="(send|launch|task|dropped)">\n?([\s\S]*?)\n?<\/mainframe-agent-message>$/;
 
+/** What `delegate_task` tells the agent about its caller. The attribution line says it to the reader. */
+const TASK_PREFACE_RE =
+  /^This is a task delegated by chat [A-Za-z0-9_-]{1,64} \("([\s\S]*?)"\)\. Your final reply is returned to it as the task result\.\s*/;
+
 const TASK_RESULT_OPEN_RE =
   /<mainframe-task-result task="([A-Za-z0-9_-]{1,128})" chat="([A-Za-z0-9_-]{1,64})" status="([a-z_]+)"(?: effort="[a-z_]+")?>/y;
 const TASK_RESULT_CLOSE = '</mainframe-task-result>';
@@ -43,7 +49,10 @@ const TASK_RESULT_TAG_RE = /<mainframe-task-result |<\/mainframe-task-result>/g;
 export function parseAgentMessage(text: string): AgentMessage | null {
   const match = AGENT_MESSAGE_RE.exec(text.trim());
   if (!match) return null;
-  return { fromChatId: match[1]!, kind: match[2] as AgentMessageKind, body: match[3]!.trim() };
+  const message = { fromChatId: match[1]!, kind: match[2] as AgentMessageKind, body: match[3]!.trim() };
+  const preface = message.kind === 'task' ? TASK_PREFACE_RE.exec(message.body) : null;
+  if (!preface) return message;
+  return { ...message, fromTitle: preface[1], body: message.body.slice(preface[0].length) };
 }
 
 /**

@@ -32,3 +32,54 @@ async fn start_reconciles_live_runs_and_reattaches_agent_watches() {
         "reconcile must re-attach the existing chat, not open a new one"
     );
 }
+
+/// What an older daemon stored: an empty message inside an If without a condition.
+fn unfinished_input() -> AutomationCreateInput {
+    let mut input = notify_input("Old");
+    input.definition = serde_json::from_value(serde_json::json!({ "triggers": [], "steps": [
+        { "id": "gate", "kind": "if", "match": "all", "conditions": [], "otherwise": [],
+          "then": [{ "id": "n1", "kind": "notify", "message": [] }] }
+    ]}))
+    .unwrap();
+    input
+}
+
+fn rejected(result: Result<super::AutomationSummary, EngineError>) -> Vec<String> {
+    match result {
+        Err(EngineError::Validation { errors }) => errors.into_iter().map(|e| e.message).collect(),
+        other => panic!("expected validation errors, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_unfinished_automation_cannot_be_created_but_a_stored_one_runs_and_takes_other_changes()
+{
+    let (engine, _sink, _dir) = engine().await;
+    assert_eq!(
+        rejected(engine.create(unfinished_input()).await),
+        ["Add a condition.", "Write the message to send."]
+    );
+
+    let stored = engine.automations.create(unfinished_input()).await.unwrap();
+    let run = engine.run_manually(&stored.id).await.unwrap();
+    let done = wait_for_status(&engine, &run.id, RunStatus::Succeeded).await;
+    assert!(
+        done.checkpoint.steps.contains_key("n1"),
+        "an If without a condition still passes"
+    );
+
+    let mut edited = unfinished_input();
+    edited.name = "Renamed".to_string();
+    edited
+        .definition
+        .steps
+        .push(notify_step("n2", vec![text("done")]));
+    let saved = engine.update(&stored.id, edited.clone()).await.unwrap();
+    assert_eq!(saved.name, "Renamed");
+
+    edited.definition.steps.push(notify_step("n3", vec![]));
+    assert_eq!(
+        rejected(engine.update(&stored.id, edited).await),
+        ["Write the message to send."]
+    );
+}

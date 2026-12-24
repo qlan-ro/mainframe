@@ -36,10 +36,23 @@ pub const BODY_LIMIT_BYTES: usize = 30 * 1024 * 1024;
 
 /// Builds the axum app: the HTTP routes (health + the route modules) sit behind
 /// the source check, the auth middleware and the JSON body check. The WS upgrades
-/// share the source check and authenticate themselves. CORS and the body limit
-/// wrap everything.
+/// share the source check and authenticate themselves, as do the preview pages and
+/// the shared bot routes. CORS and the body limit wrap everything.
 pub fn build_app(ctx: Arc<AppCtx>) -> Router {
-    let mut http = http_routes().merge(routes::artifact_preview::router());
+    build_app_with(ctx, crate::shared_bot::SharedBotConfig::from_env())
+}
+
+/// [`build_app`] with `/shared-bot` mounted, and little else, when `shared_bot` configures it.
+pub fn build_app_with(
+    ctx: Arc<AppCtx>,
+    shared_bot: Option<crate::shared_bot::SharedBotConfig>,
+) -> Router {
+    let confined = shared_bot.is_some();
+    let mut http = http_routes()
+        .merge(routes::artifact_preview::router())
+        .merge(routes::bundle_previews::router())
+        .merge(routes::branch_sources::router(&ctx))
+        .merge(routes::voice::router(&ctx));
 
     // Plugin routes — the PluginManager owns a parent router (listing + per-plugin
     // sub-routers) mounted under `/api/plugins`, behind the auth layer. Its state
@@ -59,24 +72,47 @@ pub fn build_app(ctx: Arc<AppCtx>) -> Router {
         // must never pass through the compressor.
         .layer(compression_layer());
 
-    Router::new()
+    let app = Router::new()
         .merge(http)
         .merge(socket_routes())
+        // A frame loads these pages and can't send a token, so each takes a ticket for one load.
+        .merge(routes::html_previews::document_router())
+        .merge(routes::bundle_previews::document_router())
+        // Authorized per call by Cloud, never by the daemon token or loopback.
+        .merge(
+            crate::shared_bot::router(shared_bot)
+                .layer(from_fn(require_json_body))
+                .layer(compression_layer()),
+        )
         .layer(from_fn_with_state(Arc::clone(&ctx), check_source))
         // Orchestration MCP endpoint — authenticates itself with per-spawn
         // bearer tokens; outside the auth layer (its loopback bypass would
         // admit any local process) and outside the compressor.
         .merge(routes::mcp::router())
-        .merge(routes::html_previews::document_router())
         .merge(crate::external_mcp::router())
         // axum's built-in 2 MB extractor limit shadows the layer below unless
         // disabled — without this, any body over ~2 MB (a ~1.5 MB attachment,
         // base64-inflated) gets an empty-bodied 413 before the handler runs.
         .layer(DefaultBodyLimit::disable())
         .layer(RequestBodyLimitLayer::new(BODY_LIMIT_BYTES))
+        .merge(move_uploads(&ctx))
         // CORS is the outermost layer so `OPTIONS` is answered (204) before auth.
-        .layer(from_fn(cors_middleware))
-        .with_state(ctx)
+        .layer(from_fn(cors_middleware));
+    let app = if confined {
+        app.layer(from_fn(crate::shared_bot::confine))
+    } else {
+        app
+    };
+    crate::middleware::gateway::guard(app, &ctx).with_state(ctx)
+}
+
+/// A moved session's files as raw bytes, which may be larger than the JSON body limit.
+fn move_uploads(ctx: &Arc<AppCtx>) -> Router<Arc<AppCtx>> {
+    let auth = from_fn_with_state(Arc::clone(ctx), auth_middleware);
+    let source = from_fn_with_state(Arc::clone(ctx), check_source);
+    routes::session_moves::upload_router()
+        .layer(auth)
+        .layer(source)
 }
 
 /// The WS upgrades. Each reads its token from the query, never from the
@@ -151,23 +187,39 @@ fn chat_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::chat_workflow_runs::router())
 }
 
+fn git_routes() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .merge(routes::git::router())
+        .merge(routes::git_remotes::router())
+        .merge(routes::git_write::router())
+        .merge(routes::git_chat::router())
+}
+
+fn credential_routes() -> Router<Arc<AppCtx>> {
+    Router::new()
+        .merge(routes::automation_admin::router())
+        .merge(routes::automation_credentials_github::router())
+        .merge(routes::credentials::router())
+}
+
 fn http_routes() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/health", get(routes::health::get_health))
         .merge(routes::auth::router())
         .merge(routes::device::router())
         .merge(routes::projects::router())
+        .merge(routes::project_bots::router())
+        .merge(routes::private_forks::router())
+        .merge(routes::session_moves::router())
         .merge(routes::tags::router())
         .merge(routes::turn_bookmarks::router())
         .merge(routes::settings::router())
         .merge(crate::external_mcp::clients::router())
         .merge(routes::commands::router())
+        .merge(routes::artifact_drafts::router())
         .merge(routes::files::router())
         .merge(routes::search::router())
-        .merge(routes::git::router())
-        .merge(routes::git_remotes::router())
-        .merge(routes::git_write::router())
-        .merge(routes::git_chat::router())
+        .merge(git_routes())
         .merge(routes::attachments::router())
         .merge(chat_routes())
         .merge(routes::tool_images::router())
@@ -201,8 +253,7 @@ fn http_routes() -> Router<Arc<AppCtx>> {
         // which middleware/auth.rs exempts by path (HMAC-verified instead).
         .merge(routes::automations::router())
         .merge(routes::cleanup::router())
-        .merge(routes::automation_admin::router())
-        .merge(routes::automation_credentials_github::router())
+        .merge(credential_routes())
         .merge(routes::automation_webhook::router())
         // Standalone notifications for work launched outside a chat/run (e.g.
         // an ask_agent-spawned CLI session). Behind auth like everything

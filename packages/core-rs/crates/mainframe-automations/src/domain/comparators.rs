@@ -37,6 +37,11 @@ pub(crate) fn comparators_for(token_type: TokenType) -> &'static [Comparator] {
     }
 }
 
+/// `is_empty` and `not_empty` compare with nothing.
+pub(crate) fn needs_value(comparator: Comparator) -> bool {
+    !matches!(comparator, Comparator::IsEmpty | Comparator::NotEmpty)
+}
+
 pub(crate) fn comparator_wire_name(comparator: Comparator) -> &'static str {
     match comparator {
         Comparator::Is => "is",

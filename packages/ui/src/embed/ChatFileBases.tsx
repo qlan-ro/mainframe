@@ -8,7 +8,7 @@ export function ChatFileBases() {
   const chat = useChatExtrasSelector((extras) => extras?.state.chatConfig);
   const { projects } = useProjects();
   const worktreePath = chat?.worktreePath ?? chat?.scratchPath;
-  const projectPath = projects.find((project) => project.id === chat?.projectId)?.path;
+  const projectPath = chat?.boundProjectPath ?? projects.find((project) => project.id === chat?.projectId)?.path;
   useEffect(
     () => useActiveBasesStore.getState().setActiveBases({ worktreePath, projectPath }, null),
     [worktreePath, projectPath],

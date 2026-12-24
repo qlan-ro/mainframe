@@ -36,7 +36,7 @@ impl ChatLifecycleManager {
         if chat.status != ChatStatus::Active {
             return;
         }
-        if let Some(project) = self.shared.deps.projects_get_path(&chat.project_id) {
+        if let Some(project) = self.shared.deps.chat_project_path(&chat) {
             self.worktree_offers.seed_baseline(chat_id, &project).await;
         }
     }
@@ -202,12 +202,8 @@ impl ChatLifecycleManager {
         // return just past it fires and no session is created).
         self.mark_context_lost_if_needed(chat_id, &mut chat);
 
-        let project_path = self.shared.deps.projects_get_path(&chat.project_id);
-        let effective_path = chat_cwd(
-            chat.worktree_path.as_deref(),
-            chat.scratch_path.as_deref(),
-            project_path.clone(),
-        )?;
+        let project_path = self.shared.deps.chat_project_path(&chat);
+        let effective_path = chat_cwd(&chat, project_path)?;
         if let Some(wt) = &chat.worktree_path
             && !self.shared.deps.path_exists(wt)
         {

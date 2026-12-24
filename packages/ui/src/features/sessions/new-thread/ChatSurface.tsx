@@ -1,17 +1,16 @@
 /**
  * ChatSurface — chooses what the right pane shows for the active thread.
  *
- * - Zero projects, once the daemon has said so → the first-run hero (no
+ * - Zero projects on any worker, once the daemon has said so → the first-run hero (no
  *   ChatThread, no composer) — there is nowhere to send a message yet. Gated on
  *   `listed` so neither a cold boot nor a failed request (after a daemon switch,
  *   say) takes a draft's composer away.
  * - A brand-new local thread (__LOCALID_* / status 'new' / no messages) whose
- *   draft already resolved a project (seeded by useNewThreadAutoConfig when a
- *   project pill is active, or by the ChatEmptyState welcome flow itself —
- *   Tasks 11-13) shows the ChatThread with the Welcome empty-state in its
- *   message column; the composer stays live so the first send still flows
- *   through onNew → coordinator → ONE `session/new` (no chat is created until the
- *   first send, D3).
+ *   draft already resolved a project (explicitly scoped by a project action or
+ *   picked in the welcome picker) shows the ChatThread with the Welcome
+ *   empty-state in its message column; the composer stays live so the first send
+ *   still flows through onNew → coordinator → ONE `session/new` (no chat is
+ *   created until the first send, D3).
  * - A new local thread with NO project resolved shows the same Welcome
  *   empty-state in its choose-project form: the welcome screen owns the
  *   project picker (the old anchored "NEW SESSION IN…" popover is gone), and
@@ -30,11 +29,9 @@
  */
 import { useEffect } from 'react';
 import { useAui, useAuiState } from '@assistant-ui/react';
-import { soleProjectId, useSessionFilters } from '@/store/session-filters';
 import { SessionPanel } from '@/features/session-panel/SessionPanel';
 import { useSessionPanelState } from '@/features/session-panel/use-session-panel-state';
 import { PanelColumnContext } from '@/features/session-panel/panel-control-store';
-import { SessionDropLayer } from '@/features/workspace-chat/SessionDropLayer';
 import { useConversationShortcuts } from '@/features/workspace-chat/use-conversation-shortcuts';
 import { useShortcutAction } from '@/features/shortcuts/action-store';
 import { conversationProps } from '@/lib/conversation-focus';
@@ -44,23 +41,35 @@ import { emitSurfaceIntent } from '@/store/surface-intents';
 import { FindBar } from '@/features/chat/find/FindBar';
 import { DaemonFind } from '@/features/chat/find/DaemonFind';
 import { useFindInChatStore } from '@/features/chat/find/find-in-chat-store';
+import { SharedSessionPane } from '@/features/branch-view/SharedSessionPane';
+import { useFollowedShare } from '@/features/branch-view/navigation';
+import { SharedBotMain } from '@/features/shared-bots';
+import { OfflineWorker } from '@/features/daemon/OfflineWorker';
+import { cn } from '@/lib/utils';
+import { useAwaySession } from './away-session';
+import { AwaySession } from './AwaySession';
+import { useColumnGuest } from './column-guest';
+import { BotWorkspace } from '../../projects/BotWorkspace';
 import { ChatThread } from '../../chat/thread/ChatThread';
 
 import { useSideChatTab } from '@/features/side-chat/use-side-chat-tab';
 import { useChatExtrasSelector } from '@/features/chat/runtime/chat-extras';
+import { BotEmptyState } from './BotEmptyState';
 import { ChatEmptyState } from './ChatEmptyState';
-import { useNewThreadAutoConfig } from './use-new-thread-auto-config';
 import { useProjects } from '../use-projects';
 import { useDraftConfigStore } from '../runtime/draft-config';
+import { elsewhere, useWorkerSessions } from '../runtime/worker-sessions';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { IDLE_INITIALIZATION, useNewThreadReady } from '../runtime/new-thread-ready-store';
 import { useIsNewThreadSwitchPending } from './new-thread-switch-pending';
 
 function useChatBindings() {
-  // Seeds the draft + marks-ready when a project pill is active (skips the picker).
-  useNewThreadAutoConfig();
   const aui = useAui();
   useConversationShortcuts(aui);
+  const hasGuest = useColumnGuest() != null;
   useShortcutAction('chat.find', () => {
+    // Find belongs to the open session, which is out of sight.
+    if (hasGuest) return;
     flushSync(() => emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' }));
     useFindInChatStore.getState().open();
     document.querySelector<HTMLElement>('[data-chat-column] [data-testid="thread-find-input"]')?.focus();
@@ -76,27 +85,23 @@ function useDraftSurface(mainThreadId: string | null | undefined) {
   const messageCount = useAuiState((s) => s.thread.messages.length);
   const draftCfg = useDraftConfigStore((s) => (mainThreadId ? s.drafts.get(mainThreadId) : undefined));
   const { projects, listed } = useProjects();
-  // Paired with use-new-thread-auto-config's seed condition: both read the SOLE
-  // scoped project, so a multi-project scope can never show "Initializing…" for
-  // a seed that will not fire.
-  const filterProjectId = useSessionFilters((s) => soleProjectId(s.filterProjectIds));
+  const projectsElsewhere = useWorkerSessions((s) => elsewhere(s, getActiveDaemon().id, 'projects'));
   const switchPending = useIsNewThreadSwitchPending();
   const initialization = useNewThreadReady((s) =>
     mainThreadId ? s.getInitialization(mainThreadId) : IDLE_INITIALIZATION,
   );
-  const isReady = useNewThreadReady((s) => (mainThreadId ? s.readyIds.has(mainThreadId) : false));
 
   const isNewLocal =
     mainThreadId != null && mainThreadId.startsWith('__LOCALID_') && itemStatus === 'new' && messageCount === 0;
 
   const isInitializing = switchPending || initialization.status === 'initializing';
   const initializationFailed = initialization.status === 'error';
-  const waitingForProject = initialization.status === 'idle' && filterProjectId != null && draftCfg == null && !isReady;
-  const waiting = isNewLocal && (isInitializing || initializationFailed || waitingForProject);
+  const waiting = isNewLocal && (isInitializing || initializationFailed);
   const firstRun =
     isNewLocal &&
     listed &&
     projects.length === 0 &&
+    !projectsElsewhere &&
     draftCfg?.projectId !== null &&
     !isInitializing &&
     !initializationFailed;
@@ -133,8 +138,34 @@ function FirstRunChat() {
   );
 }
 
+/** What has the column in place of the open session. */
+function ColumnGuest() {
+  const followed = useFollowedShare((s) => s.followed);
+  const away = useAwaySession((s) => s.away);
+  return (
+    <div data-testid="column-guest" className="absolute inset-0 flex min-h-0 flex-col *:min-h-0 *:flex-1">
+      <SharedBotMain>
+        {away ? <AwaySession away={away} /> : followed && <SharedSessionPane {...followed} />}
+      </SharedBotMain>
+    </div>
+  );
+}
+
+/** The main column. The open session stays mounted behind a guest: its draft, find and place in the transcript wait there. */
 export function ChatSurface() {
   useChatBindings();
+  const hasGuest = useColumnGuest() != null;
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div className={cn('flex min-h-0 flex-1 flex-col', hasGuest && 'invisible')} inert={hasGuest}>
+        <OpenSession />
+      </div>
+      {hasGuest && <ColumnGuest />}
+    </div>
+  );
+}
+
+function OpenSession() {
   const panelState = useSessionPanelState('main');
 
   const mainThreadId = useAuiState((s) => s.threads.mainThreadId);
@@ -148,7 +179,7 @@ export function ChatSurface() {
   const { firstRun, waiting, initialization, isNewLocal } = useDraftSurface(mainThreadId);
   if (firstRun) return <FirstRunChat />;
   if (waiting) return <DraftInitializationView initialization={initialization} />;
-  const welcome = isNewLocal ? <ChatEmptyState variant="welcome" /> : undefined;
+  const empty = isNewLocal ? <ChatEmptyState variant="welcome" /> : <BotEmptyState />;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -160,21 +191,22 @@ export function ChatSurface() {
       >
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <PanelColumnContext.Provider value="main">
-            <div className="flex min-h-0 flex-1 flex-col *:min-h-0 *:flex-1">
-              <ChatThread
-                emptyState={welcome}
-                header={
-                  <>
-                    <FindBar />
-                    <DaemonFind />
-                  </>
-                }
-              />
-            </div>
+            <BotWorkspace conversation={conversation}>
+              <OfflineWorker>
+                <ChatThread
+                  emptyState={empty}
+                  header={
+                    <>
+                      <FindBar />
+                      <DaemonFind />
+                    </>
+                  }
+                />
+              </OfflineWorker>
+            </BotWorkspace>
           </PanelColumnContext.Provider>
         </div>
         <SessionPanel state={panelState} />
-        <SessionDropLayer />
       </div>
     </div>
   );

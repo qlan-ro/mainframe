@@ -18,7 +18,8 @@ import { Plus, Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AutomationsHeaderSlot } from './header-slot';
 import { useAutomationsNav } from './data/use-automations-nav';
-import { useAutomationsLibraryView, useReloadLibrary } from './data/use-automations-scope';
+import { useReloadLibrary } from './data/use-automations-library';
+import { selectModalLibrary, useAutomationsStore } from './data/use-automations-store';
 import { DescribeFlow } from './describe/DescribeFlow';
 import { BlankState } from './library/BlankState';
 import { DESCRIBE_ENABLED } from './flags';
@@ -66,7 +67,7 @@ export function AutomationsView(): React.ReactElement {
   const describeOpen = useAutomationsNav((s) => s.describeOpen);
   const detailsAutomationId = useAutomationsNav((s) => s.detailsAutomationId);
   const openEditor = useAutomationsNav((s) => s.openEditor);
-  const library = useAutomationsLibraryView();
+  const library = useAutomationsStore(selectModalLibrary);
   const reload = useReloadLibrary();
 
   // Only Details uses the shared header slot — editor/describe draw their own.
@@ -75,7 +76,10 @@ export function AutomationsView(): React.ReactElement {
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
 
   return (
-    <div data-testid="automations-view" className="flex h-full min-h-0 flex-col bg-background font-sans">
+    <div
+      data-testid="automations-view"
+      className="@container/automations flex h-full min-h-0 flex-col bg-background font-sans"
+    >
       {showDetailsHeader && (
         <div className="flex h-[52px] flex-shrink-0 items-center gap-2.5 border-b px-4">
           <Zap size={16} className="text-accent-ink" aria-hidden />

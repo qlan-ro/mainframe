@@ -1,33 +1,32 @@
-/**
- * recent-directories — the N most-recently-picked project directories, for the
- * DirectoryPickerModal "Recent" section. Persisted to localStorage under
- * `mf:recent-directories` via zustand's persist middleware (mirrors
- * store/ui-prefs.ts). Only directory picks are recorded (file picks are noise
- * for the add-project flow).
- */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+
+import { isWorkspace } from '@/lib/daemon/workspace';
 
 export const RECENT_DIRECTORIES_MAX = 5;
 
 interface RecentDirectoriesState {
   paths: string[];
+  workers: Record<string, string[]>;
   /** Record a picked directory: dedupes and moves it to the front, capped at MAX. */
-  addRecent: (path: string) => void;
+  addRecent: (path: string, workerId?: string) => void;
 }
 
 export const useRecentDirectories = create<RecentDirectoriesState>()(
   persist(
     (set) => ({
       paths: [],
-      addRecent: (path) =>
+      workers: {},
+      addRecent: (path, workerId = 'local') =>
         set((state) => {
           const trimmed = path.trim();
-          if (!trimmed) return state;
-          const next = [trimmed, ...state.paths.filter((p) => p !== trimmed)].slice(0, RECENT_DIRECTORIES_MAX);
-          return { paths: next };
+          if (!trimmed || isWorkspace(workerId)) return state;
+          const local = workerId === 'local';
+          const paths = local ? state.paths : (state.workers[workerId] ?? []);
+          const next = [trimmed, ...paths.filter((p) => p !== trimmed)].slice(0, RECENT_DIRECTORIES_MAX);
+          return local ? { paths: next } : { workers: { ...state.workers, [workerId]: next } };
         }),
     }),
-    { name: 'mf:recent-directories' },
+    { name: 'mf:recent-directories', version: 1, migrate: () => ({ paths: [], workers: {} }) },
   ),
 );

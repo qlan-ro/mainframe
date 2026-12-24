@@ -12,6 +12,8 @@ vi.mock('react-native-teleport', () => ({
 }));
 
 const state = vi.hoisted(() => ({
+  server: 'paired',
+  selected: vi.fn(),
   fontScale: 1,
   colorScheme: 'light',
   injectJavaScript: vi.fn(),
@@ -27,7 +29,7 @@ vi.mock('react-native', async (original) => ({
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: state.colorScheme }) }));
 vi.mock('../../../store/servers', () => ({
   useServersStore: (select: (value: object) => unknown) =>
-    select({ activeId: 'paired', servers: [{ id: 'paired', host: 'https://daemon.example' }] }),
+    select({ activeId: state.server, servers: [{ id: state.server, host: 'https://daemon.example' }] }),
 }));
 vi.mock('../../../lib/token-store', () => ({ useTokenRevisions: () => 0 }));
 vi.mock('./useTranscriptDocument', () => ({
@@ -35,7 +37,12 @@ vi.mock('./useTranscriptDocument', () => ({
 }));
 vi.mock('./useTranscriptBridge', () => {
   const web = { current: { injectJavaScript: state.injectJavaScript } };
-  return { useTranscriptBridge: () => ({ state: { chatId: 'active', load: 'ready' }, web }) };
+  return {
+    useTranscriptBridge: (_document: string, chatId?: string) => {
+      state.selected(chatId);
+      return { state: { chatId: 'active', load: 'ready' }, web };
+    },
+  };
 });
 vi.mock('./TranscriptWebView', async () => {
   const { useEffect } = await import('react');
@@ -99,4 +106,28 @@ it('parks the WebView at window size below the navigation stack', async () => {
   expect(park).toHaveStyle({ width: '402px', height: '874px', pointerEvents: 'none' });
   expect(park).toHaveAttribute('data-important-for-accessibility', 'no-hide-descendants');
   expect(park?.nextElementSibling).toBe(view.getByTestId('stack'));
+});
+
+it('does not open a departing worker’s chat on the next worker', async () => {
+  let host: ReturnType<typeof useTranscriptHost>;
+  function Probe() {
+    host = useTranscriptHost();
+    return null;
+  }
+  const tree = () => (
+    <TranscriptContainer>
+      <Probe />
+    </TranscriptContainer>
+  );
+  const view = render(tree());
+  await view.findByTestId('transcript-webview');
+  act(() => {
+    host.activate('active', 'bot');
+  });
+  expect(view.getByTestId('portal')).toHaveAttribute('data-host', 'bot');
+  state.selected.mockClear();
+  state.server = 'second';
+  view.rerender(tree());
+  expect(view.getByTestId('portal')).not.toHaveAttribute('data-host');
+  expect(state.selected).not.toHaveBeenCalledWith('active');
 });

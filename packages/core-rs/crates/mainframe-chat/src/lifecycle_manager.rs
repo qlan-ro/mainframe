@@ -37,8 +37,8 @@ mod title_store;
 pub use title_store::normalize_title;
 mod transcript_ready;
 
-/// True when no chat OTHER than `exclude_chat_id` is still active (non-archived)
-/// and resolves to the same launch scope (`worktreePath ?? projectPath`).
+/// True when no chat OTHER than `exclude_chat_id` is still active (neither archived
+/// nor replaced by a chat elsewhere) and resolves to the same launch scope (`worktreePath ?? projectPath`).
 pub(crate) fn is_last_active_chat_for_scope(
     chats: &[Chat],
     project_path: &str,
@@ -48,7 +48,8 @@ pub(crate) fn is_last_active_chat_for_scope(
     !chats.iter().any(|c| {
         c.id != exclude_chat_id
             && c.status != ChatStatus::Archived
-            && c.worktree_path.as_deref().unwrap_or(project_path) == effective_path
+            && !c.is_replaced()
+            && c.directory_override().unwrap_or(project_path) == effective_path
     })
 }
 
@@ -103,6 +104,7 @@ pub struct ChatLifecycleManager {
     /// Seeded with the worktrees a chat already knows when it activates.
     worktree_offers: Arc<WorktreeOfferRegistry>,
     guards: Arc<Mutex<Guards>>,
+    pub(crate) folder_locks: mainframe_runtime::sync::KeyedMutex,
     /// Set post-construction via [`Self::set_chat_surface`] — mirrors
     /// `EventHandler`'s identical `OnceLock` pattern so a manager built with
     /// no surface attached (most unit tests) is a no-op, not a construction
@@ -122,6 +124,7 @@ impl ChatLifecycleManager {
             event_handler,
             worktree_offers,
             guards: Arc::new(Mutex::new(Guards::default())),
+            folder_locks: Default::default(),
             chat_surface: Arc::new(OnceLock::new()),
             titles: Default::default(),
         }
@@ -217,7 +220,7 @@ impl ChatLifecycleManager {
         let project_path = self
             .shared
             .deps
-            .projects_get_path(&source_chat.project_id)
+            .chat_project_path(&source_chat)
             .ok_or_else(|| NotFound::unnamed("Project"))?;
 
         if self.shared.deps.is_working_tree_dirty(&project_path).await {
@@ -236,6 +239,8 @@ impl ChatLifecycleManager {
                     temporary: false,
                     automation_run_id: None,
                     scratch_root: None,
+                    bound_project_path: source_chat.bound_project_path.clone(),
+                    input_folders: source_chat.input_folders.clone().unwrap_or_default(),
                 },
                 None,
                 None,

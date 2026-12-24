@@ -74,12 +74,9 @@ function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOut
     );
   return (
     <View className="flex-row items-center" style={{ minHeight: TRAY_ROW_HEIGHT, paddingLeft: 12, gap: 8 }}>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ color: t.text, fontSize: 13.5 }}>
-          {entry.preview}
-        </Text>
-        <Text style={{ color: t.amber, fontSize: 12, fontWeight: '600' }}>Task result not delivered</Text>
-      </View>
+      <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, color: t.text, fontSize: 13.5 }}>
+        {entry.preview}
+      </Text>
       <Pressable
         testID={`chat-agent-outbox-retry-${entry.entryId}`}
         accessibilityRole="button"
@@ -93,7 +90,7 @@ function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOut
           opacity: pending.has(entry.entryId) ? 0.4 : 1,
         }}
       >
-        <Text style={{ color: t.accent, fontSize: 13, fontWeight: '600' }}>Retry</Text>
+        <Text style={{ color: t.accentInk, fontSize: 13, fontWeight: '600' }}>Retry</Text>
       </Pressable>
       <IconAction
         testID={`chat-agent-outbox-hide-${entry.entryId}`}
@@ -104,7 +101,7 @@ function StalledRow({ chatId, entry, onHide }: { chatId: string; entry: AgentOut
   );
 }
 
-/** One stalled result shows as is; more fold under an amber summary and scroll, four rows at a time. */
+/** Stalled results fold under an amber summary, open at first when there is one, and scroll four rows at a time. */
 function StalledResults({
   chatId,
   entries,
@@ -115,16 +112,10 @@ function StalledResults({
   onHide: (entryId: string) => void;
 }) {
   const t = useTrayTheme();
-  const [expanded, setExpanded] = useState(false);
-  const rows = (divided: boolean) =>
-    entries.map((entry, i) => (
-      <View key={entry.entryId}>
-        {(divided || i > 0) && <TrayDivider />}
-        <StalledRow chatId={chatId} entry={entry} onHide={() => onHide(entry.entryId)} />
-      </View>
-    ));
-  if (entries.length === 1) return rows(false);
-  const summary = `${entries.length} task results not delivered`;
+  const [choice, setChoice] = useState<boolean>();
+  const single = entries.length === 1;
+  const expanded = choice ?? single;
+  const summary = single ? 'Task result not delivered' : `${entries.length} task results not delivered`;
   return (
     <>
       <TrayHeader
@@ -132,13 +123,18 @@ function StalledResults({
         label={summary}
         labelColor={t.amber}
         expanded={expanded}
-        onToggle={() => setExpanded((value) => !value)}
+        onToggle={() => setChoice(!expanded)}
         toggleTestID="chat-agent-outbox-stalled-toggle"
-        accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${entries.length} undelivered task results`}
+        accessibilityLabel={`${expanded ? 'Hide' : 'Show'} ${single ? 'undelivered task result' : `${entries.length} undelivered task results`}`}
       />
       {expanded && (
         <ScrollView testID="chat-agent-outbox-stalled-list" style={{ maxHeight: TRAY_ROW_HEIGHT * 4 }}>
-          {rows(true)}
+          {entries.map((entry) => (
+            <View key={entry.entryId}>
+              <TrayDivider />
+              <StalledRow chatId={chatId} entry={entry} onHide={() => onHide(entry.entryId)} />
+            </View>
+          ))}
         </ScrollView>
       )}
     </>
@@ -155,7 +151,11 @@ function HeldMessages({ chatId, entries }: { chatId: string; entries: AgentOutbo
     run(entryId, () =>
       cancelAgentOutboxEntry(chatId, entryId).catch((err: unknown) => {
         console.warn('[chat] cancelAgentOutboxEntry failed', err);
-        showToast('That message was already sent');
+        showToast(
+          err instanceof ApiRequestError && err.status === 404
+            ? 'That message was already sent'
+            : 'Could not cancel the message. Try again.',
+        );
       }),
     );
   return (

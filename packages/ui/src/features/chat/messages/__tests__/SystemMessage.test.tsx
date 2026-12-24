@@ -8,6 +8,7 @@ import type { MainframeMessageMeta } from '@qlan-ro/mainframe-client-core/transc
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useAdaptersStore } from '@/store/adapters';
 import { convertAcpItems } from '../../view-model/convert-acp-item';
+import { workerLink } from '@/features/session-moves/worker-identity';
 import { SystemMessage } from '../SystemMessage';
 
 const state = vi.hoisted(() => ({ meta: {} }));
@@ -99,6 +100,15 @@ it('keeps the ordinary compaction’s own label', () => {
   expect(screen.queryByText('Compacted while idle')).toBeNull();
 });
 
+it('draws both compactions in one style', () => {
+  show({ isCompacted: true });
+  const ordinary = screen.getByTestId('chat-compaction-pill');
+  show(idle({}));
+  const line = screen.getByTestId('idle-compaction-m');
+  expect(line.className).toBe(ordinary.className);
+  expect(line.querySelector('svg')?.outerHTML).toBe(ordinary.querySelector('svg')?.outerHTML);
+});
+
 it.each<[Partial<ProviderSwitchMarker>, string]>([
   [{}, 'Switched to Codex · context hands off with your next message'],
   [{ handoff: handoff(12, 3) }, 'Switched to Codex · context handed off (12 items, 3 omitted)'],
@@ -126,4 +136,28 @@ it('explains a divider on hover', async () => {
   expect(await hint(switched({ toModel: null, handoff: handoff(1, 0, true) }))).toBe(
     `Codex${previous}Codex's earlier session was too full to catch up, so a new one started.`,
   );
+});
+
+const STUDIO = 'a'.repeat(32);
+it.each([
+  [
+    'a worker this desktop knows',
+    { worker: `worker:${STUDIO}`, commits: 2, files: ['src/cart.ts'], fileCount: 5, branch: 'cart-2' },
+    'Moved from Studio2 commits, src/cart.ts and 4 more files came along. The branch here is cart-2.',
+  ],
+  [
+    'a worker it never saw, with nothing but the conversation',
+    { worker: 'worker:b2', commits: 0, files: [], fileCount: 0 },
+    'Moved from another worker',
+  ],
+  [
+    'another person',
+    { person: 'Olivia Hart', commits: 0, files: ['src/cart.ts'], fileCount: 1 },
+    'Handed off by Olivia Hartsrc/cart.ts came along. Later edits to the original stay separate.',
+  ],
+])('says that a chat came from %s', async (_from, moved, text) => {
+  await workerLink({ identity: async () => ({ id: STUDIO }) }, 'Studio');
+  show(switched({ moved }));
+  expect(screen.getByTestId('chat-moved-note-seg_1').textContent).toBe(text);
+  expect(screen.queryByText(/Switched to/)).toBeNull();
 });

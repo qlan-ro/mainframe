@@ -19,6 +19,7 @@ import { useChatTitle } from '@/features/chat/orchestration/use-session-items';
 import { ChatThread } from '@/features/chat/thread/ChatThread';
 import { useChatController } from '@/features/sessions/runtime/use-chat-controller';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
+import { SideChatEmpty } from '@/features/side-chat/SideChatEmpty';
 import { SideChatNotice } from '@/features/side-chat/SideChatNotice';
 import { SideChatScopeProvider } from '@/features/side-chat/side-chat-scope';
 import { parentOfSideChat, unregisterSideChat } from '@/features/side-chat/side-chat-ids';
@@ -97,7 +98,7 @@ export function SideChatTabBody({ chatId, active }: { chatId: string; active: bo
         <SideChatNotice parentChatId={parentChatId} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <OwnFiles chatId={parentChatId}>
-            <ChatThread variant="side" />
+            <ChatThread variant="side" emptyState={<SideChatEmpty />} />
           </OwnFiles>
         </div>
       </SideChatScopeProvider>

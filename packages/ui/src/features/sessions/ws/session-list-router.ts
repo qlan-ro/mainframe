@@ -2,10 +2,13 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
 /**
  * SessionListRouter — maps daemon WS chat events to sessions-list actions.
  *
- * Membership changes reload the window. Metadata updates patch the loaded row.
- * chat.prDetected → reload. The Summary PR row, the session-row PR glyph and
+ * An event that only names a chat has that chat read again; no event reads the
+ * whole list. Metadata updates patch the loaded row.
+ * chat.ended → read again. An archived or ended chat is still there, and only
+ *   the daemon knows which are gone for good.
+ * chat.prDetected → read again. The Summary PR row, the session-row PR glyph and
  *   the "has PR" filter all read custom.detectedPrs off the list projection, so
- *   only a reload makes a live-detected PR visible. The event is subscriber-
+ *   only a read makes a live-detected PR visible. The event is subscriber-
  *   gated — it arrives only for the chat the user has open — so background
  *   sessions keep relying on the daemon's rescan when their chat is loaded.
  * chat.notification / waiting-or-terminal chat.updated → markUnread. A gate
@@ -16,32 +19,30 @@ import { releaseSubagentHistory } from '@/features/chat/messages/turn/subagent-h
  *   carrying kind 'attention_request' (Claude's PushNotification tool)
  *   additionally raises an OS notification via onOsNotify; the other kinds
  *   keep their unread-only behavior.
- * background_task.started / .updated / .ended → reload. A background-only
+ * background_task.started / .updated / .ended → read again. A background-only
  *   window (only a subagent running, no foreground turn) never emits
  *   chat.updated, so without this the sidebar badge freezes at idle even
  *   though the daemon's displayStatus is already "working" (D1).
  *
- * The class is dependency-injected (onReload / onChatUpdated / onMarkUnread) so
+ * The class is dependency-injected (onChatsNamed / onChatUpdated / onMarkUnread) so
  * it is testable with no React or zustand. useSessionListRouter (a sibling hook)
  * wires it to the live runtime, unread store, and daemon WS — call it once under
  * <AssistantRuntimeProvider>.
  */
-import { sessionAttentionId, sessionListNeedsReload } from '@qlan-ro/mainframe-client-core/side-band/session-events';
+import { chatsNamedBy, sessionAttentionId } from '@qlan-ro/mainframe-client-core/side-band/session-events';
 import { disclosureStore } from '@/features/chat/messages/turn/disclosure-store';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { takeStash } from '@/features/chat/runtime/draft-stash';
 import { dropUnsentOf } from '@/features/chat/composer/unsent/unsent-store';
 import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import type { DaemonWsClient } from '../../../lib/daemon/ws-client';
 import { isRegisteredSideChatId } from '../../side-chat/side-chat-ids';
 
 export interface SessionListRouterDeps {
-  onReload: () => void;
+  /** These chats changed, or are gone. */
+  onChatsNamed: (ids: string[]) => void;
   onMarkUnread: (chatId: string) => void;
-  /**
-   * chat.updated handler. Optional; when omitted, chat.updated falls back to
-   * onReload (the corrected contract still reloads — see the D6 deviation).
-   */
-  onChatUpdated?: (chat: Chat) => void;
+  onChatUpdated: (chat: Chat) => void;
   /**
    * OS-notification handler for attention requests. Fires once per connected
    * client and is deliberately NOT deduped here — the daemon already deduped at
@@ -71,10 +72,11 @@ export class SessionListRouter {
       case 'chat.ended':
         // Gone from the lists: nothing it held may outlive it.
         useHeldQueue.getState().clearChat(event.chatId);
+        takeStash(event.chatId);
         dropUnsentOf(event.chatId);
         disclosureStore.clearAutomaticChat(event.chatId);
         releaseSubagentHistory(event.chatId);
-        this.deps.onReload();
+        this.deps.onChatsNamed([event.chatId]);
         return;
 
       case 'chat.updated':
@@ -82,11 +84,7 @@ export class SessionListRouter {
           disclosureStore.clearAutomaticChat(event.chat.id);
           releaseSubagentHistory(event.chat.id);
         }
-        if (this.deps.onChatUpdated) {
-          this.deps.onChatUpdated(event.chat);
-        } else {
-          this.deps.onReload();
-        }
+        this.deps.onChatUpdated(event.chat);
         this.markAttention(event);
         return;
 
@@ -95,8 +93,10 @@ export class SessionListRouter {
         this.markAttention(event);
         return;
 
-      default:
-        if (sessionListNeedsReload(event)) this.deps.onReload();
+      default: {
+        const ids = chatsNamedBy(event);
+        if (ids.length > 0) this.deps.onChatsNamed(ids);
+      }
     }
   }
 

@@ -28,6 +28,7 @@ import { TaskProjectChips } from './TaskProjectChips';
 import { TaskAttachments } from './TaskAttachments';
 import { TaskMetaFields } from './TaskMetaFields';
 import { TaskSelectFields } from './TaskSelectFields';
+import { useDiscardGuard } from '@/features/shared/use-discard-guard';
 import { useTaskForm } from './use-task-form';
 
 interface ModalFooterProps {
@@ -35,11 +36,10 @@ interface ModalFooterProps {
   saving: boolean;
   canSave: boolean;
   onDelete: () => void;
-  onClose: () => void;
   onStartSession?: (todoId: string) => void;
 }
 
-function ModalFooter({ todo, saving, canSave, onDelete, onClose, onStartSession }: ModalFooterProps) {
+function ModalFooter({ todo, saving, canSave, onDelete, onStartSession }: ModalFooterProps) {
   return (
     <DialogFooter className="items-center">
       {todo && (
@@ -55,15 +55,12 @@ function ModalFooter({ todo, saving, canSave, onDelete, onClose, onStartSession 
           <Trash2Icon />
         </Button>
       )}
-      {todo?.status === 'in_progress' && onStartSession && (
+      {todo && todo.status !== 'done' && onStartSession && (
         <Button
           type="button"
           data-testid="tasks-edit-start"
           variant="secondary"
-          onClick={() => {
-            onStartSession(todo.id);
-            onClose();
-          }}
+          onClick={() => onStartSession(todo.id)}
         >
           <PlayIcon />
           Start session
@@ -106,31 +103,40 @@ export function TaskEditModal({
   onStartSession,
 }: TaskEditModalProps) {
   const [projectId, setProjectId] = useState(initialProjectId);
-  const form = useTaskForm({ port, projectId, todo, onClose });
+  const form = useTaskForm({ port, projectId, todo, allLabels, onClose });
   const { fields, set } = form;
+  const { leave, keepOpen } = useDiscardGuard({
+    changed: form.changed || projectId !== initialProjectId,
+    saving: form.saving,
+    body: 'What you wrote in this task is not saved.',
+    onClose,
+  });
+  const projectName = projects.find((p) => p.id === projectId)?.name ?? 'this project';
   const showProjectField = todo == null && projects.length > 1;
 
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
-      {/* The dialog scrolls as one, the way stock does — a pinned header and
-          footer would mean re-plumbing padding out of DialogContent again. */}
-      <DialogContent resizeKey="tasks-sidebar-edit" className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+    <Dialog open onOpenChange={(next) => !next && leave()}>
+      <DialogContent
+        resizeKey="tasks-sidebar-edit"
+        className="flex max-h-[85vh] flex-col sm:max-w-lg"
+        onInteractOutside={keepOpen}
+      >
         <DialogHeader>
           <DialogTitle>{todo ? `Edit task #${todo.number}` : 'New task'}</DialogTitle>
           <DialogDescription>
-            {todo ? 'Update this task and save when you are done.' : 'Add a task to this project.'}
+            {todo ? 'Update this task and save when you are done.' : `Goes to ${projectName}. Only you see this task.`}
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={form.submit} className="flex flex-col gap-6">
-          <div className="flex flex-col gap-3">
+        <form onSubmit={form.submit} className="flex min-h-0 flex-1 flex-col gap-6">
+          <div className="-mx-6 -my-1 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-1">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="tasks-edit-title">Title</Label>
               <Input
                 id="tasks-edit-title"
                 data-testid="tasks-edit-title"
                 value={fields.title}
-                onChange={(e) => set.title(e.target.value)}
+                onChange={(e) => set('title')(e.target.value)}
                 placeholder="Task title"
                 autoFocus
                 required
@@ -146,11 +152,11 @@ export function TaskEditModal({
 
             <TaskSelectFields
               type={fields.type}
-              onTypeChange={set.type}
+              onTypeChange={set('type')}
               priority={fields.priority}
-              onPriorityChange={set.priority}
+              onPriorityChange={set('priority')}
               status={fields.status}
-              onStatusChange={set.status}
+              onStatusChange={set('status')}
             />
 
             <div className="flex flex-col gap-1.5">
@@ -163,7 +169,7 @@ export function TaskEditModal({
                 data-testid="tasks-edit-body"
                 rows={4}
                 value={fields.body}
-                onChange={(e) => set.body(e.target.value)}
+                onChange={(e) => set('body')(e.target.value)}
                 onPaste={(e) => void form.attachPasted(e)}
                 placeholder="Describe the task…"
                 className="max-h-[min(16rem,40dvh)] overflow-y-auto resize-none"
@@ -182,14 +188,18 @@ export function TaskEditModal({
 
             <TaskMetaFields
               labelList={fields.labelList}
-              onLabelChange={set.labelList}
+              onLabelChange={set('labelList')}
+              labelDraft={fields.labelDraft}
+              onLabelDraftChange={set('labelDraft')}
+              askLabel={form.askLabel}
+              labelInput={form.labelInput}
               allLabels={allLabels}
               assignees={fields.assignees}
-              onAssigneesChange={set.assignees}
+              onAssigneesChange={set('assignees')}
               milestone={fields.milestone}
-              onMilestoneChange={set.milestone}
+              onMilestoneChange={set('milestone')}
               dependencies={fields.dependencies}
-              onDepsChange={set.dependencies}
+              onDepsChange={set('dependencies')}
               currentNumber={todo?.number}
               allTodos={allTodos}
             />
@@ -200,8 +210,14 @@ export function TaskEditModal({
             saving={form.saving}
             canSave={fields.title.trim().length > 0}
             onDelete={() => void form.destroy()}
-            onClose={onClose}
-            onStartSession={onStartSession}
+            onStartSession={
+              onStartSession &&
+              ((id) =>
+                leave(() => {
+                  onStartSession(id);
+                  onClose();
+                }))
+            }
           />
         </form>
       </DialogContent>

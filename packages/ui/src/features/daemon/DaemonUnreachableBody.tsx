@@ -1,13 +1,11 @@
 /**
- * The card shown while the active REMOTE daemon is unreachable — rendered
- * inside `ConnectionOverlay`'s body slot (the overlay itself is still the
- * legacy app-level one; it ports with the window-states pass).
+ * The card shown over the open session while its REMOTE daemon is unreachable,
+ * in the body slot of `OfflineWorker`'s embedded `ConnectionOverlay`.
  *
  * Warning-toned on purpose: the daemon being down is wrong-but-not-broken —
  * the app is retrying and offers the local fallback.
  */
 import { LaptopIcon, ServerIcon } from 'lucide-react';
-import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
 
 function WarningSpinner() {
@@ -21,11 +19,11 @@ function WarningSpinner() {
 }
 
 export interface DaemonUnreachableBodyProps {
-  target: DaemonMeta;
+  label: string;
   onSwitchLocal: () => void;
 }
 
-export function DaemonUnreachableBody({ target, onSwitchLocal }: DaemonUnreachableBodyProps) {
+export function DaemonUnreachableBody({ label, onSwitchLocal }: DaemonUnreachableBodyProps) {
   return (
     <div
       data-testid="daemon-unreachable"
@@ -34,11 +32,10 @@ export function DaemonUnreachableBody({ target, onSwitchLocal }: DaemonUnreachab
       <WarningSpinner />
 
       <div className="flex flex-col gap-1">
-        <p className="font-semibold text-foreground">Can't reach {target.label}</p>
+        <p className="font-semibold text-foreground">{label} is offline</p>
         <p className="max-w-64 text-xs text-muted-foreground">
-          Retrying over the tunnel. This usually means the server is offline or the tunnel restarted.
+          Its sessions stay there and open again when {label} is back.
         </p>
-        {target.host != null && <p className="mt-0.5 font-mono text-xs text-muted-foreground">{target.host}</p>}
       </div>
 
       <div className="h-1 w-48 overflow-hidden rounded-full bg-warning-surface">
@@ -47,7 +44,7 @@ export function DaemonUnreachableBody({ target, onSwitchLocal }: DaemonUnreachab
 
       <Button data-testid="daemon-unreachable-switchlocal" className="w-full" onClick={onSwitchLocal}>
         <LaptopIcon aria-hidden />
-        Switch to This Mac
+        Switch to this Mac
       </Button>
     </div>
   );

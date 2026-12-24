@@ -1,5 +1,6 @@
 use super::*;
 use crate::bounded_read::{self, ReadError, TEXT_LIMIT};
+use crate::own_files::OwnFiles;
 use crate::respond::fail;
 use mainframe_runtime::fs::resolve_and_validate_path;
 
@@ -9,6 +10,7 @@ use mainframe_runtime::fs::resolve_and_validate_path;
 #[serde(rename_all = "camelCase")]
 pub(super) struct GitDiffQuery {
     chat_id: Option<String>,
+    folder: Option<String>,
     file: Option<String>,
     old_path: Option<String>,
     source: Option<String>,
@@ -26,11 +28,11 @@ pub(super) async fn diff(
     {
         return fail(StatusCode::BAD_REQUEST, "Invalid source");
     }
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
 
     let svc = ctx.core.git.for_project(base_path.clone());
     let base = match q.base {
@@ -43,10 +45,19 @@ pub(super) async fn diff(
         },
         None => None,
     };
-    render_diff(&svc, &base_path, q.file, q.old_path, base).await
+    render_diff(
+        &ctx.core.own_files,
+        &svc,
+        &base_path,
+        q.file,
+        q.old_path,
+        base,
+    )
+    .await
 }
 
 async fn render_diff(
+    own: &OwnFiles,
     svc: &mainframe_git::GitService,
     base_path: &str,
     file: Option<String>,
@@ -72,7 +83,7 @@ async fn render_diff(
     let Some(file) = file else {
         return ok(json!({ "diff": diff, "original": "", "modified": "", "source": "git" }));
     };
-    match diff_sides(svc, base_path, &file, old_path.as_deref(), base).await {
+    match diff_sides(own, svc, base_path, &file, old_path.as_deref(), base).await {
         Ok((original, modified)) => {
             ok(json!({ "diff": diff, "original": original, "modified": modified, "source": "git" }))
         }
@@ -81,6 +92,7 @@ async fn render_diff(
 }
 
 async fn diff_sides(
+    own: &OwnFiles,
     svc: &mainframe_git::GitService,
     base_path: &str,
     file: &str,
@@ -90,6 +102,9 @@ async fn diff_sides(
     let Some(resolved) = resolve_and_validate_path(base_path, file).await else {
         return Err(fail(StatusCode::FORBIDDEN, "Path outside project"));
     };
+    own.check(&resolved)
+        .await
+        .map_err(IntoResponse::into_response)?;
     let modified = match bounded_read::read(&resolved, TEXT_LIMIT).await {
         Ok(bytes) => String::from_utf8(bytes).unwrap_or_else(|_| String::new()),
         Err(ReadError::TooLarge) => return Err(diff_too_large()),

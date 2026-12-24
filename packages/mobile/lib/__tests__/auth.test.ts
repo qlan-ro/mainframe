@@ -18,7 +18,6 @@ import {
   getActiveToken,
   setDaemonUrl,
   setAuthToken,
-  clearAuth,
   getToken,
   removePairedServer,
 } from '../auth';
@@ -106,20 +105,6 @@ describe('first-run pairing shims', () => {
     useServersStore.getState().setActive(id);
     await setAuthToken('rotated');
     expect(await getToken('s3')).toBe('rotated');
-  });
-});
-
-describe('clearAuth', () => {
-  it('removes the active server and wipes its token', async () => {
-    const id = useServersStore.getState().addServer({ label: 'S', host: 'hs', id: 's4' });
-    useServersStore.getState().setActive(id);
-    secure.set('daemon_token_s4', 'tok');
-
-    await clearAuth();
-
-    expect(useServersStore.getState().servers).toHaveLength(0);
-    expect(useServersStore.getState().activeId).toBeNull();
-    expect(secure.has('daemon_token_s4')).toBe(false);
   });
 });
 

@@ -1,0 +1,11 @@
+---
+"@qlan-ro/mainframe-app-tauri": minor
+"@qlan-ro/mainframe-types": minor
+"@qlan-ro/mainframe-ui": minor
+---
+
+Clicking a running launch process opens its console instead of stopping it. Stop is now a separate button. A project without launch configurations offers to set them up.
+
+Files with unsaved edits are marked on their tab, and previews fill the pane. In the editor, hover and Go to definition come back on their own after a lost connection. Lists that can't load say so and offer Retry instead of looking empty, and search tells you when it failed. The folder picker uses the path you typed even if you did not press Enter.
+
+Mainframe is faster with many sessions, because a change in one no longer reloads the whole list.

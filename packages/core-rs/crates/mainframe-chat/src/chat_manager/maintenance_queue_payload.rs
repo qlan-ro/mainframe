@@ -19,9 +19,9 @@ impl ChatManager {
             .handoff_locks
             .acquire(&format!("maintenance:{chat_id}"))
             .await;
-        self.refuse_if_closing(chat_id)?;
+        self.admit_message(chat_id)?;
         self.shared.restore_queue_pause(chat_id)?;
-        let outgoing = self.prepare_outgoing(chat_id, content, None, None).await;
+        let outgoing = self.prepare_typed(chat_id, content, None, None).await;
         let mut input = self.build_maintenance_input(chat_id, content, None, None, outgoing, None);
         input
             .message
@@ -89,6 +89,8 @@ impl ChatManager {
             attempt: None,
             task_results: Vec::new(),
             parked: false,
+            grant_epoch: None,
+            private_context: false,
         }
     }
 }
@@ -131,11 +133,13 @@ fn metadata(uuid: &str, previews: &[serde_json::Value]) -> HashMap<String, serde
     metadata
 }
 
+/// `text` is what the provider reads for the row; a built-in renders its own.
 pub(super) async fn dispatch(
     session: &Arc<dyn AdapterSession>,
     input: &QueuedInput,
+    text: String,
 ) -> Result<(), AdapterError> {
-    let result = write(session, input).await;
+    let result = write(session, input, text).await;
     info!(
         chat_id = input.message.chat_id,
         uuid = input.uuid,
@@ -147,7 +151,11 @@ pub(super) async fn dispatch(
     result
 }
 
-async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result<(), AdapterError> {
+async fn write(
+    session: &Arc<dyn AdapterSession>,
+    input: &QueuedInput,
+    text: String,
+) -> Result<(), AdapterError> {
     let images = input
         .images
         .iter()
@@ -175,15 +183,11 @@ async fn write(session: &Arc<dyn AdapterSession>, input: &QueuedInput) -> Result
             session.send_message(text, images, uuid).await
         }
         (None, Some(skill)) => {
-            let text = input.prepared_text.clone();
             session
                 .send_skill_message(text, images, skill.clone(), uuid)
                 .await
         }
-        (None, None) => {
-            let text = input.prepared_text.clone();
-            session.send_message(text, images, uuid).await
-        }
+        (None, None) => session.send_message(text, images, uuid).await,
     }
 }
 

@@ -10,11 +10,11 @@ export async function sendMessage(page: Page, text: string): Promise<void> {
  * Wait until the app shows a connected daemon.
  *
  * The old `app-status-bar` ("Daemon Connected" text) was retired (~2026-06-23) — connection
- * status now lives in the sidebar footer's daemon trigger (`DaemonFooterStatus.tsx`), whose
+ * status now lives in the sidebar footer's avatar (`AccountButton.tsx`), whose
  * `ConnDot` renders `aria-label="Connected"` once `useConnectionStatus().state === 'connected'`.
  */
 export async function waitConnected(page: Page, timeout = 20_000): Promise<void> {
-  await page.locator('[data-testid="shell-rail-daemon"]').locator('[aria-label="Connected"]').waitFor({ timeout });
+  await page.locator('[data-testid="sidebar-account"]').locator('[aria-label="Connected"]').waitFor({ timeout });
 }
 
 /**

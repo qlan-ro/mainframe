@@ -16,15 +16,20 @@ import { startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
 import { buildLaunchScope } from '@/lib/launch-scope';
 import { useSandboxStore } from '@/store/sandbox';
 import { useLayoutStore } from '@/store/layout';
-import { useLaunchConfigs } from './use-launch-configs';
+import { setConsoleDrawerOpen } from './console-drawer';
+import { isLaunchStatusLive } from './derive-launch-control';
+import { useLaunchConfigs, type LaunchConfigsState } from './use-launch-configs';
 import { runTabForConfig } from './run-tab-for-config';
 
 export interface UseLaunchActionsResult {
   configs: LaunchConfiguration[];
+  configsState: LaunchConfigsState;
   /** Status by config name for the active project/worktree scope. */
   scopeStatuses: Record<string, LaunchProcessStatus>;
   selectedConfigName: string | null;
   handleLaunch: (config: LaunchConfiguration) => void;
+  /** What a click on a config's row does: opens the console of a live one, starts any other. */
+  handleActivate: (config: LaunchConfiguration) => void;
   handleStop: (config: LaunchConfiguration) => void;
   refetch: () => void;
 }
@@ -34,7 +39,7 @@ export function useLaunchActions(
   projectId: string | undefined,
   chatId: string | undefined,
 ): UseLaunchActionsResult {
-  const { configs, statusData, refetch } = useLaunchConfigs(port, projectId, chatId);
+  const { configs, configsState, isLastChats, statusData, refetch } = useLaunchConfigs(port, projectId, chatId);
   const processStatuses = useSandboxStore((s) => s.processStatuses);
   const selectedConfigByScope = useSandboxStore((s) => s.selectedConfigByScope);
   const setSelectedConfig = useSandboxStore((s) => s.setSelectedConfig);
@@ -55,7 +60,7 @@ export function useLaunchActions(
 
   const handleLaunch = useCallback(
     async (config: LaunchConfiguration) => {
-      if (!projectId) return;
+      if (!projectId || isLastChats) return;
       if (scopeKey) setSelectedConfig(scopeKey, config.name);
       // Every launch config opens (or focuses, via addRunTab's dedup) its own Run
       // tab: a `preview` config gets a webview tab, a process config gets a
@@ -80,12 +85,12 @@ export function useLaunchActions(
         refetch();
       }
     },
-    [port, projectId, chatId, scopeKey, addRunTab, setSelectedConfig, refetch],
+    [port, projectId, chatId, isLastChats, scopeKey, addRunTab, setSelectedConfig, refetch],
   );
 
   const handleStop = useCallback(
     async (config: LaunchConfiguration) => {
-      if (!projectId) return;
+      if (!projectId || isLastChats) return;
       try {
         await stopLaunchConfig(port, projectId, config.name, chatId ?? undefined);
       } catch (err) {
@@ -101,8 +106,25 @@ export function useLaunchActions(
         refetch();
       }
     },
-    [port, projectId, chatId, refetch],
+    [port, projectId, chatId, isLastChats, refetch],
   );
 
-  return { configs, scopeStatuses, selectedConfigName, handleLaunch, handleStop, refetch };
+  const handleActivate = (config: LaunchConfiguration) => {
+    if (isLastChats) return;
+    if (!isLaunchStatusLive(scopeStatuses[config.name])) return handleLaunch(config);
+    addRunTab(runTabForConfig(config, scopeKey));
+    // A preview's console is the drawer under the page.
+    if (config.preview && scopeKey) setConsoleDrawerOpen(scopeKey, config.name, true);
+  };
+
+  return {
+    configs,
+    configsState,
+    scopeStatuses,
+    selectedConfigName,
+    handleLaunch,
+    handleActivate,
+    handleStop,
+    refetch,
+  };
 }

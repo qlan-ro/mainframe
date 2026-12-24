@@ -1,105 +1,30 @@
+import { attachPhoto, click, deferBridge, draftField, editRow, request } from './composer-fixture';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Alert } from 'react-native';
-import type { ComponentProps } from 'react';
-import { beforeEach, expect, it, vi } from 'vitest';
-import type { ComposerToolbar } from '../composer/ComposerToolbar';
-import type { AttachmentSheet } from '../AttachmentSheet';
+import { expect, it } from 'vitest';
 import { ApiRequestError } from '../../../lib/api';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
+import { OpenedConversation } from '../../conversations/OpenedConversation';
 import { Composer } from '../Composer';
 import { KeyboardDock } from '../KeyboardDock';
 import { EmbeddedComposer } from './EmbeddedComposer';
 
-const { request, rows } = vi.hoisted(() => ({
-  request: vi.fn(),
-  rows: [
-    { messageId: 'queued-1', content: 'Water the ferns' },
-    { messageId: 'queued-2', content: 'Repot the basil' },
-  ],
-}));
-
-vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
-vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
-}));
-vi.mock('expo-image-picker', () => ({
-  launchImageLibraryAsync: async () => ({
-    canceled: false,
-    assets: [{ uri: 'file:///fern.jpg', base64: 'ZmVybg==', mimeType: 'image/jpeg', fileName: 'fern.jpg' }],
-  }),
-}));
-vi.mock('../composer/pasted-images', () => ({ imagesFromPaste: async () => [] }));
-vi.mock('../../../lib/api', async () => ({
-  ApiRequestError: (await import('@qlan-ro/mainframe-client-core/api/http')).ApiRequestError,
-}));
-vi.mock('../../../store/adapters', () => ({
-  useAdaptersStore: (select: (state: { adapters: [] }) => unknown) => select({ adapters: [] }),
-}));
-vi.mock('../composer/useComposerConfig', () => ({ useComposerConfig: () => ({}) }));
-vi.mock('../composer/ComposerSheets', () => ({ ComposerSheets: () => null }));
-vi.mock('../composer/PasteInputWrapper', () => ({
-  PasteInputWrapper: ({ children }: { children: React.ReactNode }) => children,
-}));
-vi.mock('../AttachmentSheet', () => ({
-  AttachmentSheet: ({ visible, onPickPhoto }: ComponentProps<typeof AttachmentSheet>) =>
-    visible ? (
-      <button type="button" onClick={onPickPhoto}>
-        Photo library
-      </button>
-    ) : null,
-}));
-vi.mock('../ImageLightbox', () => ({ ImageLightbox: () => null }));
-vi.mock('../composer/ComposerToolbar', () => ({
-  ComposerToolbar: ({ onSend, onAttach, isEditing }: ComponentProps<typeof ComposerToolbar>) => (
-    <>
-      <button type="button" onClick={onAttach}>
-        Attach
-      </button>
-      <button type="button" onClick={onSend}>
-        {isEditing ? 'Save edit' : 'Send'}
-      </button>
-    </>
-  ),
-}));
-vi.mock('./TranscriptHost', () => ({
-  useTranscriptHost: () => ({
-    request,
-    failure: null,
-    state: { chatId: 'garden', canSend: true, queueRows: rows, queuedCount: rows.length, running: true },
-  }),
-}));
-
-beforeEach(() => {
-  request.mockReset().mockResolvedValue(true);
-  useComposerQuoteStore.setState({ quote: null });
-  vi.spyOn(Alert, 'alert').mockReset();
-});
-
-const draftField = () => screen.getByTestId('composer-input');
 const avoiding = (container: HTMLElement) => container.querySelectorAll('[data-keyboard-avoiding="padding"]');
 
 it.each([
   { name: 'inside the chat dock', ui: () => <KeyboardDock>{<EmbeddedComposer chatId="garden" />}</KeyboardDock> },
-  { name: 'on its own', ui: () => <Composer chatId="garden" onSend={() => {}} /> },
+  { name: 'on its own', ui: () => <Composer draftKey="[]" chatId="garden" onSend={() => {}} /> },
 ])('lifts the composer above the keyboard exactly once $name', ({ ui }) => {
   const { container } = render(ui());
   expect(avoiding(container)).toHaveLength(1);
   expect(avoiding(container)[0]).toContainElement(draftField());
 });
 
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-const editRow = (n: number) => {
-  click('Show queued messages');
-  click(`Edit queued message ${n}`);
-};
-
 async function writeDraft() {
   render(<EmbeddedComposer chatId="garden" />);
   fireEvent.change(draftField(), { target: { value: 'Half-written note' } });
   act(() => useComposerQuoteStore.getState().setQuote('The frost came early'));
-  click('Attach');
-  click('Photo library');
-  await waitFor(() => expect(screen.getByTestId('composer-thumbs')).toBeTruthy());
+  await attachPhoto();
 }
 
 function expectDraft(text: string) {
@@ -162,24 +87,6 @@ it('keeps both the draft and the edit when the queued message was already sent',
   await waitFor(() => expectDraft('Half-written note\n\nRepot the basil'));
 });
 
-function deferBridge() {
-  let settle!: (outcome: () => boolean) => void;
-  request.mockImplementationOnce(
-    () =>
-      new Promise<boolean>(
-        (resolve, reject) =>
-          (settle = (outcome) => {
-            try {
-              resolve(outcome());
-            } catch (error) {
-              reject(error);
-            }
-          }),
-      ),
-  );
-  return (outcome: () => boolean) => act(async () => settle(outcome));
-}
-
 const gone = () => {
   throw new ApiRequestError('Gone', [], 409, 'queued_message_gone');
 };
@@ -238,4 +145,16 @@ it('closes the edit when the reply arrives for an untouched save', async () => {
     'garden',
     expect.objectContaining({ type: 'edit-queued', messageId: 'queued-2' }),
   );
+});
+
+it('names the bot in the reply prompt only inside a bot thread', () => {
+  const plain = render(<EmbeddedComposer chatId="garden" />);
+  expect(draftField()).toHaveAttribute('placeholder', 'Reply to Mainframe…');
+  plain.unmount();
+  render(
+    <OpenedConversation.Provider value={{ name: 'Iris', title: 'Home · Iris', subtitle: 'Garden' }}>
+      <EmbeddedComposer chatId="garden" />
+    </OpenedConversation.Provider>,
+  );
+  expect(draftField()).toHaveAttribute('placeholder', 'Reply to Iris…');
 });

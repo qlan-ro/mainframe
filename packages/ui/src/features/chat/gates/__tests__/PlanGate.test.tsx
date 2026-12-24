@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import type { AdapterInfo, ExecutionMode } from '@qlan-ro/mainframe-types';
 import { seedAdapters } from '@/store/adapters';
-import { click, gate, reply, show } from './gate-fixture';
+import { arm, click, gate, reply, show } from './gate-fixture';
 
 type Capabilities = AdapterInfo['capabilities'];
 
@@ -53,6 +53,17 @@ it.each<[ExecutionMode | undefined, Capabilities, string[], string]>([
   expect(pressed()).toEqual([preselected]);
 });
 
+it('follows the composer’s mode until one is picked on the card', () => {
+  const plan = (mode: ExecutionMode) => gate(input, { toolName: 'ExitPlanMode', mode, chatId: 'follow' });
+  const { next } = show(plan('default'));
+  next(plan('acceptEdits'));
+  expect(pressed()).toEqual(['Auto-Edits']);
+
+  fireEvent.click(screen.getByTestId('chat-plan-execmode-default'));
+  next(plan('yolo'));
+  expect(pressed()).toEqual(['Interactive']);
+});
+
 it('moves the selection, and inks the two modes that stop asking as a warning', () => {
   showPlan();
   const inks = modes().map((button) => {
@@ -97,6 +108,14 @@ it('keeps planning with the trimmed feedback, once there is some', () => {
   expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny', message: 'please revise' }]]);
 });
 
+it('keeps its answers, and the feedback that takes their place, pinned over a long plan', () => {
+  showPlan();
+  const pinned = '[@container_(min-height:26rem)]:sticky';
+  expect(screen.getByTestId('chat-plan-approve').closest('[data-gate-actions]')).toHaveClass(pinned);
+  click('chat-plan-keep-planning');
+  expect(feedback()!.parentElement).toHaveClass(pinned);
+});
+
 it('rejects the plan at once, with no message', () => {
   showPlan();
 
@@ -104,4 +123,28 @@ it('rejects the plan at once, with no message', () => {
 
   expect(reply.mock.calls).toStrictEqual([[{ ...ids, behavior: 'deny' }]]);
   expect(feedback()).toBeNull();
+});
+
+it('keeps the feedback and the choices when the connection drops and the daemon asks again', () => {
+  const front = gate(input, { toolName: 'ExitPlanMode', chatId: 'dropped' });
+  const { next } = show(front);
+  click('chat-plan-execmode-acceptEdits');
+  click('chat-plan-clear-context');
+  click('chat-plan-keep-planning');
+  fireEvent.change(feedback()!, { target: { value: 'Split step 2' } });
+  next(undefined);
+  expect(feedback()).toBeNull();
+  next(front);
+  arm();
+
+  expect(feedback()).toHaveValue('Split step 2');
+  click('chat-plan-revise-cancel');
+  click('chat-plan-approve');
+  expect(reply.mock.calls).toStrictEqual([[{ ...approval, executionMode: 'acceptEdits', clearContext: true }]]);
+
+  next(undefined);
+  next(gate({ plan: 'Another plan' }, { toolName: 'ExitPlanMode', chatId: 'dropped' }));
+  arm();
+  click('chat-plan-keep-planning');
+  expect(feedback()).toHaveValue('');
 });

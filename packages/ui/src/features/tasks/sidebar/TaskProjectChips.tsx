@@ -1,12 +1,10 @@
 /**
  * TaskProjectChips — the create-form's project picker when more than one
  * project is in scope (replaces the `TaskProjectPicker` Select dropdown,
- * 2026-10 redesign): a row of the scoped projects' avatars (the same
- * `ProjectAvatar` the scope strip uses), side by side with a small gap — NOT
- * the strip's overlapping `ground`/stacked mode, which is for a different
- * surface. The default project arrives pre-selected (via `value`, resolved by
- * the caller — `resolveDefaultTaskProject`) with the scope strip's own
- * selected treatment (the primary halo); one click or arrow key moves it.
+ * 2026-10 redesign): a row of the scoped projects' avatars,
+ * side by side with a small gap. The default project arrives pre-selected (via
+ * `value`, resolved by the caller — `resolveDefaultTaskProject`) with a primary
+ * halo; one click or arrow key moves it.
  *
  * ARIA radiogroup: ←/→ move AND select (roving tabindex), Space/Enter selects
  * the focused avatar. The selected project's name renders below the row so
@@ -83,7 +81,7 @@ export function TaskProjectChips({ projects, value, onChange }: Props) {
                 data-testid={`tasks-edit-project-${project.id}`}
                 onClick={() => onChange(project.id)}
                 onKeyDown={(event) => handleKeyDown(event, index)}
-                className="rounded-full focus-visible:focus-line"
+                className="rounded-md focus-visible:focus-line"
               >
                 <ProjectAvatar
                   name={project.name}

@@ -8,13 +8,23 @@ import { useStableList } from '@/lib/use-stable-list';
 import { useSessionListLoadState } from '../runtime/list-load-state';
 import { useThreadItems } from '../runtime/use-thread-items';
 import type { SessionItem } from '../view-model/chat-to-thread-custom';
-import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
+import { useDirectoryEntries } from '../../projects/bot-directory';
+import { useListedSessions } from '../../projects/consults/consult-chats';
 
 const SHOWN = 3;
 
-export function recentSessions(items: readonly SessionItem[], projectId: string): SessionItem[] {
+/** A bot's own chat is not a session to continue. */
+function useBotChats(): ReadonlySet<string> {
+  const directories = useDirectoryEntries();
+  return useMemo(() => {
+    const bots = [...directories.values()].flatMap(({ data }) => [...(data?.bots ?? []), ...(data?.removed ?? [])]);
+    return new Set(bots.flatMap(({ chatId }) => chatId ?? []));
+  }, [directories]);
+}
+
+function recentSessions(items: readonly SessionItem[], projectId: string, bots: ReadonlySet<string>): SessionItem[] {
   return items
-    .filter((item) => item.custom.projectId === projectId)
+    .filter(({ id, remoteId, custom }) => custom.projectId === projectId && !custom.moved && !bots.has(remoteId ?? id))
     .sort((a, b) => b.custom.updatedAt - a.custom.updatedAt)
     .slice(0, SHOWN);
 }
@@ -26,14 +36,15 @@ export interface RecentSessions {
 }
 
 export function useRecentSessions(projectId: string | null): RecentSessions {
-  const threadItems = useThreadItems();
+  const listed = useListedSessions(useThreadItems());
+  const bots = useBotChats();
   const loading = useAuiState((s) => s.threads.isLoading);
   const { loaded, failed } = useSessionListLoadState();
   const sessions = useStableList(
-    useMemo(
-      () => (projectId == null ? [] : recentSessions(listedThreadItemsToSessionItems(threadItems), projectId)),
-      [threadItems, projectId],
-    ),
+    useMemo(() => {
+      if (projectId == null) return [];
+      return recentSessions(listed, projectId, bots);
+    }, [listed, projectId, bots]),
   );
   if (sessions.length > 0) return { sessions, state: 'ready' };
   return { sessions, state: loading && !loaded ? 'loading' : failed ? 'failed' : 'ready' };

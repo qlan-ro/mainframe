@@ -99,7 +99,7 @@ export const groups: CaptureArea['groups'] = [
     },
     seed: async ({ page }) => {
       await seedWorkbench(page);
-      await page.getByText('Could not load earlier tasks').waitFor();
+      await page.getByText('Couldn’t load all activity').waitFor();
     },
     states: [
       {

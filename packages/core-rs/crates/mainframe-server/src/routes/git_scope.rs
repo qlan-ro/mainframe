@@ -1,0 +1,170 @@
+//! Project/chat/folder target resolution for Git and worktree routes.
+//!
+//! When `folder` is given (pre-send draft selection), it is validated against
+//! the project's current registered folders via `resolve_working_folder` with
+//! no fallback to the primary folder.
+
+use axum::http::StatusCode;
+use mainframe_acp::session_setup::same_path;
+use mainframe_services::workspace::ScopeError;
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::ctx::AppCtx;
+use crate::respond::ApiError;
+use crate::routes::project_folders::{FolderSelectionError, resolve_working_folder};
+
+/// `?chatId=&folder=` query params shared by project-scoped git and worktree routes.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GitScopeQuery {
+    pub(crate) chat_id: Option<String>,
+    pub(crate) folder: Option<String>,
+}
+
+pub(crate) struct ResolvedGitScope {
+    pub(crate) path: String,
+    pub(crate) root: String,
+}
+
+async fn resolve_git_scope(
+    ctx: &AppCtx,
+    project_id: &str,
+    chat_id: Option<&str>,
+    folder: Option<&str>,
+    allow_missing_worktree_root: bool,
+) -> Result<ResolvedGitScope, ApiError> {
+    if chat_id.is_some() && folder.is_some() {
+        ctx.require_project(project_id).await?;
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "chatId and folder cannot be combined",
+        ));
+    }
+    if let Some(requested) = folder {
+        if requested.is_empty() {
+            ctx.require_project(project_id).await?;
+            return Err(ApiError::new(
+                StatusCode::BAD_REQUEST,
+                "folder must not be empty",
+            ));
+        }
+        return match resolve_working_folder(ctx, project_id, requested).await {
+            Ok((project, bound)) => {
+                let root = bound.unwrap_or(project.path);
+                Ok(ResolvedGitScope {
+                    path: root.clone(),
+                    root,
+                })
+            }
+            Err(FolderSelectionError::Project(err)) => Err(err),
+            Err(FolderSelectionError::Invalid(reason)) => {
+                Err(ApiError::new(StatusCode::BAD_REQUEST, reason))
+            }
+            Err(FolderSelectionError::Internal(reason)) => {
+                Err(ApiError::internal("Failed to resolve project path", reason))
+            }
+        };
+    }
+    match ctx.resolve_scope(project_id, chat_id).await {
+        Ok(scope) => Ok(ResolvedGitScope {
+            path: scope.path,
+            root: scope.project_path,
+        }),
+        Err(ScopeError::WorktreeMissing(scope)) if allow_missing_worktree_root => {
+            Ok(ResolvedGitScope {
+                path: scope.project_path.clone(),
+                root: scope.project_path,
+            })
+        }
+        Err(ScopeError::Database(err)) => {
+            Err(ApiError::internal("Failed to resolve project path", &err))
+        }
+        Err(_) => Err(ApiError::project_not_found()),
+    }
+}
+
+/// Effective working directory for working-tree/branch git routes.
+pub(crate) async fn resolve_git_path(
+    ctx: &AppCtx,
+    project_id: &str,
+    chat_id: Option<&str>,
+    folder: Option<&str>,
+) -> Result<String, ApiError> {
+    resolve_git_scope(ctx, project_id, chat_id, folder, false)
+        .await
+        .map(|scope| scope.path)
+}
+
+/// Repository root for project-scoped worktree listing and deletion.
+pub(crate) async fn resolve_git_root(
+    ctx: &AppCtx,
+    project_id: &str,
+    chat_id: Option<&str>,
+    folder: Option<&str>,
+) -> Result<String, ApiError> {
+    resolve_git_scope(ctx, project_id, chat_id, folder, true)
+        .await
+        .map(|scope| scope.root)
+}
+
+fn body_folder(body: &Value) -> Result<Option<&str>, ApiError> {
+    match body.get("folder") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) => Ok(Some(value.as_str())),
+        Some(_) => Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "folder must be a string",
+        )),
+    }
+}
+
+fn merge_folder<'a>(
+    query: Option<&'a str>,
+    body: Option<&'a str>,
+) -> Result<Option<&'a str>, ApiError> {
+    match (query, body) {
+        (Some(a), Some(b)) if !same_path(a, b) => Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "conflicting folder values",
+        )),
+        (Some(a), _) => Ok(Some(a)),
+        (None, b) => Ok(b),
+    }
+}
+
+/// Parse the JSON body once so `chatId`/`folder` from either query or body
+/// resolve the git target before route-specific schema validation.
+pub(crate) async fn resolve_git_body(
+    ctx: &AppCtx,
+    project_id: &str,
+    query: &GitScopeQuery,
+    bytes: &[u8],
+    use_root: bool,
+) -> Result<(String, Value), ApiError> {
+    let body: Value = serde_json::from_slice(bytes).unwrap_or(Value::Null);
+    let chat_id = query
+        .chat_id
+        .as_deref()
+        .or_else(|| body.get("chatId").and_then(Value::as_str));
+    let body_folder = match body_folder(&body) {
+        Ok(value) => value,
+        Err(err) => {
+            ctx.require_project(project_id).await?;
+            return Err(err);
+        }
+    };
+    let folder = match merge_folder(query.folder.as_deref(), body_folder) {
+        Ok(value) => value,
+        Err(err) => {
+            ctx.require_project(project_id).await?;
+            return Err(err);
+        }
+    };
+    let path = if use_root {
+        resolve_git_root(ctx, project_id, chat_id, folder).await?
+    } else {
+        resolve_git_path(ctx, project_id, chat_id, folder).await?
+    };
+    Ok((path, body))
+}

@@ -60,6 +60,32 @@ fn explicit_history_turns_preserve_source_context_without_changing_content() {
 }
 
 #[test]
+fn a_reloaded_message_shows_when_its_turn_ran() {
+    let messages = convert(json!([
+        {"id":"one","status":"completed","startedAt":1_790_323_200,"completedAt":1_790_323_290,"items":[
+            {"type":"userMessage","id":"ask","content":[{"type":"text","text":"Fix it"}]},
+            {"type":"commandExecution","id":"run","command":"ls","status":"completed","aggregatedOutput":"a"},
+            {"type":"fileChange","id":"edit","status":"completed","changes":[{"path":"a","kind":{"type":"add"},"diff":"x"}]},
+            {"type":"userMessage","id":"steer","content":[{"type":"text","text":"Faster"}]},
+            {"type":"agentMessage","id":"done","text":"Done"}]},
+        {"id":"two","status":"inProgress","startedAt":1_790_326_800,"items":[
+            {"type":"userMessage","id":"next","content":[{"type":"text","text":"And now?"}]},
+            {"type":"agentMessage","id":"working","text":"Working"}]}
+    ]));
+    let (start, end) = ("2026-09-25T08:00:00.000Z", "2026-09-25T08:01:30.000Z");
+    let second = "2026-09-25T09:00:00.000Z";
+    for message in &messages {
+        let expected = match message.id.as_str() {
+            "ask" => start,
+            "next" | "working" => second,
+            _ => end,
+        };
+        assert_eq!(message.timestamp, expected, "{}", message.id);
+    }
+    assert!(messages.len() > 7, "each step has its own messages");
+}
+
+#[test]
 fn old_schema_and_malformed_optional_fields_keep_text_visible() {
     for extras in [
         json!({}),

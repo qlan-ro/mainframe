@@ -4,7 +4,7 @@
  * WorktreeNewForm — the "New" tab body inside WorktreePopover.
  *
  * Contains the base-branch selector, branch-name input, validation, and
- * the Enable / Cancel button pair. Extracted so WorktreePopover.tsx stays
+ * the Create and move / Cancel button pair. Extracted so WorktreePopover.tsx stays
  * under 300 lines.
  *
  * Validation rules (ported verbatim from the desktop WorktreePopover):
@@ -40,6 +40,7 @@ export function validateBranchName(name: string): string | null {
 export interface WorktreeNewFormProps {
   branches: string[];
   currentBranch: string;
+  suggestedName: string;
   submitting: boolean;
   /** Withhold the form without hiding it (e.g. a turn is in flight). */
   disabled?: boolean;
@@ -51,6 +52,7 @@ export interface WorktreeNewFormProps {
 export function WorktreeNewForm({
   branches,
   currentBranch,
+  suggestedName,
   submitting,
   disabled = false,
   apiError,
@@ -58,7 +60,7 @@ export function WorktreeNewForm({
   onCancel,
 }: WorktreeNewFormProps) {
   const [baseBranch, setBaseBranch] = useState<string>(currentBranch || branches[0] || '');
-  const [branchName, setBranchName] = useState('');
+  const [branchName, setBranchName] = useState(suggestedName);
   const [touched, setTouched] = useState(false);
 
   // Sync baseBranch when branches load after mount
@@ -109,7 +111,7 @@ export function WorktreeNewForm({
           autoComplete="off"
           // The control styles its own invalid state off aria-invalid.
           aria-invalid={validationError != null}
-          className="h-8 text-xs md:text-xs"
+          className="h-8 text-xs"
         />
         {validationError && <p className="text-xs text-fail">{validationError}</p>}
       </div>
@@ -118,7 +120,7 @@ export function WorktreeNewForm({
 
       {/* Actions */}
       <div className="flex items-center justify-end gap-1.5">
-        <Button variant="ghost" size="sm" data-testid="composer-worktree-cancel" onClick={onCancel}>
+        <Button variant="outline" size="sm" data-testid="composer-worktree-cancel" onClick={onCancel}>
           Cancel
         </Button>
         <Button size="sm" data-testid="composer-worktree-enable" disabled={!canSubmit} onClick={handleEnable}>
@@ -127,7 +129,7 @@ export function WorktreeNewForm({
           ) : (
             <Check data-icon="inline-start" />
           )}
-          Enable
+          Create and move
         </Button>
       </div>
     </div>

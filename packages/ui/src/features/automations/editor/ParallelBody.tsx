@@ -60,6 +60,7 @@ function Branch({ stepId, index, branch, canRemove, onChange, onRemove, tokens, 
         catalog={catalog}
         issues={issues}
         depth={depth + 1}
+        needsStep
         testId={`automations-parallel-recipe-${stepId}-${index}`}
       />
     </div>

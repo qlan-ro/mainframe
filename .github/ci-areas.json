@@ -10,6 +10,7 @@
     "^packages/core-rs/crates/mainframe-acp/fixtures/",
     "^packages/core-rs/crates/mainframe-types/tests/fixtures/acp/",
     "^packages/core-rs/crates/mainframe-display/src/question_reply_vectors\\.json$",
+    "^packages/core-rs/crates/mainframe-cloud/src/knowledge\\.rs$",
     "^packages/core-rs/crates/mainframe-server/src/routes/artifact_preview/(canvas|picker)\\.js$",
     "^design/redesign/DECISIONS\\.md$"
   ],
@@ -17,7 +18,7 @@
   "e2e": ["^packages/(ui|e2e)/", "^design/canvas/capture(/|$)"],
   "previews": [
     "^packages/e2e/(preview-network/|package\\.json$)",
-    "^packages/core-rs/crates/mainframe-server/src/routes/(preview_guard|html_previews|workspace_html)(/|\\.)"
+    "^packages/core-rs/crates/mainframe-server/src/routes/(preview_guard|bundle_previews|html_previews|workspace_html)(/|\\.)"
   ],
   "daemon": [
     "^packages/core-rs/",

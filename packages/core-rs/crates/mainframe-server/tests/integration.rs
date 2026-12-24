@@ -72,6 +72,10 @@ mod acp_ws_session_config_refusal;
 mod acp_ws_session_delete;
 #[path = "acp_ws_session_detach.rs"]
 mod acp_ws_session_detach;
+#[path = "acp_ws_session_folders.rs"]
+mod acp_ws_session_folders;
+#[path = "acp_ws_session_inputs.rs"]
+mod acp_ws_session_inputs;
 #[path = "acp_ws_session_lifecycle.rs"]
 mod acp_ws_session_lifecycle;
 #[path = "acp_ws_session_setup.rs"]
@@ -113,6 +117,8 @@ mod deleted_worktree_launch;
 mod display_projection_scaling;
 #[path = "edit_contents_sharing.rs"]
 mod edit_contents_sharing;
+#[path = "gateway_key.rs"]
+mod gateway_key;
 #[path = "handoff_marker_roundtrip.rs"]
 mod handoff_marker_roundtrip;
 #[path = "hidden_tool_paragraph_boundary.rs"]
@@ -131,6 +137,8 @@ mod image_wire_golden;
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
 mod presentation_hidden_boundary;
+mod routes_artifact_drafts;
+mod routes_artifact_previews;
 #[path = "routes_attachments.rs"]
 mod routes_attachments;
 #[path = "routes_auth.rs"]
@@ -153,14 +161,22 @@ mod routes_files_external;
 mod routes_git;
 #[path = "routes_git_chat.rs"]
 mod routes_git_chat;
+#[path = "routes_git_checkout.rs"]
+mod routes_git_checkout;
 #[path = "routes_git_diff_submodule.rs"]
 mod routes_git_diff_submodule;
+#[path = "routes_git_folders.rs"]
+mod routes_git_folders;
 #[path = "routes_git_remotes.rs"]
 mod routes_git_remotes;
 #[path = "routes_git_write.rs"]
 mod routes_git_write;
+#[path = "routes_own_files.rs"]
+mod routes_own_files;
 #[path = "routes_projects.rs"]
 mod routes_projects;
+#[path = "routes_projects_named.rs"]
+mod routes_projects_named;
 #[path = "routes_request_source.rs"]
 mod routes_request_source;
 #[path = "routes_search.rs"]
@@ -191,6 +207,14 @@ mod routes_tunnel_port_dns;
 mod routes_tunnel_port_scheme;
 #[path = "routes_tunnel_ports.rs"]
 mod routes_tunnel_ports;
+#[path = "routes_voice.rs"]
+mod routes_voice;
+#[path = "routes_voice_ending.rs"]
+mod routes_voice_ending;
+#[path = "routes_voice_key.rs"]
+mod routes_voice_key;
+#[path = "routes_voice_recordings.rs"]
+mod routes_voice_recordings;
 mod routes_workspace_html;
 #[path = "scope_routes.rs"]
 mod scope_routes;
@@ -200,6 +224,8 @@ mod side_chat_lifecycle;
 mod skills_cli_catalog;
 #[path = "skills_cli_unit.rs"]
 mod skills_cli_unit;
+#[path = "strict_auth.rs"]
+mod strict_auth;
 #[path = "temporary_chat_lifecycle.rs"]
 mod temporary_chat_lifecycle;
 #[path = "transcript_presence_wiring.rs"]

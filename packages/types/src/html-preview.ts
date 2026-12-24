@@ -10,6 +10,7 @@
  * replaces `html` with `htmlBytes` (its size), live and on replay.
  */
 import { z } from 'zod';
+import { parseToolResultObject } from './mcp-tool-result.js';
 
 /** The tool's name as both adapters report it in the transcript. */
 export const HTML_RENDER_TOOL = 'mcp__mainframe__html_render';
@@ -47,21 +48,6 @@ export interface HtmlPreview {
   createdAt: string;
 }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    /* expected: a failed call's text is prose, not a reference */
-    return undefined;
-  }
-}
-
-function textBlock(value: unknown): string | undefined {
-  if (typeof value !== 'object' || value === null) return undefined;
-  const { type, text } = value as Record<string, unknown>;
-  return type === 'text' && typeof text === 'string' ? text : undefined;
-}
-
 /**
  * The reference in an `html_render` tool result's text. Claude keeps the
  * reference object as the text; Codex keeps the MCP content array encoded as
@@ -70,13 +56,5 @@ function textBlock(value: unknown): string | undefined {
  * model wrote is never a reference.
  */
 export function parseHtmlPreviewRef(text: string): HtmlPreviewRef | null {
-  const value = parseJson(text.trim());
-  const candidates = Array.isArray(value)
-    ? value.map(textBlock).flatMap((t) => (t === undefined ? [] : [parseJson(t)]))
-    : [value];
-  for (const candidate of candidates) {
-    const parsed = HtmlPreviewRefSchema.safeParse(candidate);
-    if (parsed.success) return parsed.data;
-  }
-  return null;
+  return parseToolResultObject(text, HtmlPreviewRefSchema);
 }

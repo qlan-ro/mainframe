@@ -20,6 +20,7 @@ async fn held(mgr: &ChatManager, content: Vec<LeafContent>) -> (String, PromptWa
         invocation: None,
         route: PromptRoute::Hold,
         message_id: None,
+        turn_context: None,
     };
     match mgr.submit_prompt("c1", submission).await.unwrap() {
         PromptAdmission::Held(id, watch) => (id, watch),

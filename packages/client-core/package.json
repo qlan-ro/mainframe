@@ -9,10 +9,13 @@
     "./controller/*": "./src/controller/*.ts",
     "./transcript/*": "./src/transcript/*.ts",
     "./test/turn-fixtures": "./tests/transcript/view-model/turn/__tests__/fixtures.ts",
+    "./test/voice-fakes": "./tests/voice/fakes.ts",
     "./test/synthetic-history": "./tests/synthetic-history.ts",
     "./sessions/*": "./src/sessions/*.ts",
+    "./projects/*": "./src/projects/*.ts",
     "./api/*": "./src/api/*.ts",
-    "./side-band/*": "./src/side-band/*.ts"
+    "./side-band/*": "./src/side-band/*.ts",
+    "./voice/*": "./src/voice/*.ts"
   },
   "scripts": {
     "lint": "eslint src",

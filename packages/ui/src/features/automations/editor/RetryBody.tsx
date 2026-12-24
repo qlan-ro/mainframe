@@ -35,6 +35,8 @@ export function RetryBody({ step, onChange, tokens, catalog, issues, depth }: Re
         <span className="text-xs font-medium text-muted-foreground">Try up to</span>
         <Input
           data-testid={`automations-retry-attempts-${step.id}`}
+          aria-label="Attempts"
+          aria-required
           type="number"
           min={1}
           max={500}
@@ -44,7 +46,7 @@ export function RetryBody({ step, onChange, tokens, catalog, issues, depth }: Re
             const parsed = Number.parseInt(e.target.value, 10);
             onChange({ maxAttempts: Number.isNaN(parsed) || parsed < 0 ? 0 : parsed });
           }}
-          className="h-[26px] w-[72px] px-2 py-0 text-xs"
+          className="h-7 w-[72px] px-2"
         />
         <span className="text-xs text-muted-foreground">{step.maxAttempts === 1 ? 'time (no retry)' : 'times'}</span>
       </div>
@@ -66,6 +68,7 @@ export function RetryBody({ step, onChange, tokens, catalog, issues, depth }: Re
         catalog={catalog}
         issues={issues}
         depth={depth + 1}
+        needsStep
         testId={`automations-retry-recipe-${step.id}`}
       />
     </div>

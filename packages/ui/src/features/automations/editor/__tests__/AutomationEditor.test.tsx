@@ -6,7 +6,6 @@ import { useProjects } from '@/features/sessions/use-projects';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { ApiRequestError } from '@/lib/api/http';
 import { mfToast } from '@/lib/toast';
-import { useSessionFilters } from '@/store/session-filters';
 import type { AutomationCreateInput, AutomationStep, AutomationSummary } from '../../contract';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { EMPTY_LIBRARY } from '../../data/library-cache';
@@ -16,6 +15,8 @@ import { AutomationEditor } from '../AutomationEditor';
 import { action, click } from './recipe-harness';
 
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: vi.fn() }));
+const active = vi.hoisted(() => ({ projectId: undefined as string | undefined }));
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => active }));
 vi.mock('@/lib/confirm-bridge', () => ({ requestConfirm: vi.fn() }));
 vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
@@ -32,7 +33,7 @@ const inBranches = (then: AutomationStep[], otherwise: AutomationStep[] = []): A
   id: 'if1',
   kind: 'if',
   match: 'all',
-  conditions: [],
+  conditions: [{ token: { stepId: 'builtin', output: 'today' }, comparator: 'is', value: '2026-12-24' }],
   then,
   otherwise,
 });
@@ -85,7 +86,6 @@ beforeEach(() => {
   vi.mocked(requestConfirm).mockReset();
   useAutomationsNav.setState({ detailsAutomationId: null, selectedRunId: null, editorDirty: false });
   useAutomationsStore.setState({ catalog: CATALOG, scopeProjectId: null });
-  useSessionFilters.setState({ filterProjectIds: new Set() });
 });
 
 it('creates a new automation once it has a name and a step, in the only project there is', async () => {
@@ -98,12 +98,21 @@ it('creates a new automation once it has a name and a step, in the only project 
   await userEvent.type(screen.getByTestId('automations-editor-name'), 'My automation');
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
+  await userEvent.click(screen.getByRole('button', { name: 'Notify me: Write the message to send.' }));
+  await userEvent.keyboard('Ready');
   expect(screen.getByText('Looks good · ready to create')).toBeInTheDocument();
 
   await saveAndClose();
   expect(sent).toMatchObject([
     { name: 'My automation', scope: 'project', projectId: 'beta', definition: { steps: [{ kind: 'notify' }] } },
   ]);
+});
+
+it('starts a new automation in the active project, not the first one', () => {
+  active.projectId = 'beta';
+  open();
+  active.projectId = undefined;
+  expect(screen.getByTestId('automations-editor-project-beta')).toHaveAttribute('aria-checked', 'true');
 });
 
 it('opens an existing automation in its own project and stamps that project on every agent step', async () => {
@@ -173,7 +182,7 @@ it('renaming a value rewrites the later steps that use it, but not a longer look
 
   await click('automations-step-setup-n1');
   expect(screen.getByTestId('automations-step-config-n1-message')).toHaveValue('Ship $title, not $headliner');
-  expect(issues().textContent).toBe('This step uses $headliner, but no earlier step defines it.');
+  expect(issues().textContent).toBe('Notify me: This step uses $headliner, but no earlier step defines it.');
 });
 
 // The editor shows `$name` text, but a saved ref addresses its step: as a bare name it would rebind when a producer moves.
@@ -231,9 +240,11 @@ it('a one-off is ready with the date it starts with, and cannot be created with 
   await userEvent.type(screen.getByTestId('automations-editor-name'), 'Once');
   await click('automations-recipe-root-add');
   await click('automations-recipe-root-add-verb-notify');
+  await userEvent.click(screen.getByRole('button', { name: 'Notify me: Write the message to send.' }));
+  await userEvent.keyboard('Ready');
   await click('automations-when-add');
   await click('automations-when-add-schedule');
-  await userEvent.click(screen.getByRole('tab', { name: 'One-off' }));
+  await userEvent.click(screen.getByRole('radio', { name: 'One-off' }));
   const date = screen.getByLabelText<HTMLInputElement>('Date and time');
   const at = date.value;
   expect(save()).toBeEnabled();

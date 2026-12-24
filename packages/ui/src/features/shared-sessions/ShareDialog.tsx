@@ -1,0 +1,177 @@
+import { useState } from 'react';
+import { AlertTriangleIcon } from 'lucide-react';
+import type { CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+import { MemberDevices, type DeviceTrust } from '../device-trust';
+import { AudienceSection } from './ShareAudience';
+import { accessSentence } from './types';
+import { useShareForm, type ShareBusy, type ShareFormInput } from './use-share-form';
+
+export interface ShareDialogProps extends ShareFormInput {
+  /** The session's title, when this device knows it. */
+  title?: string;
+  /** What viewers see it called in their lists: null while it only has a placeholder, undefined until known. */
+  listed?: string | null;
+  projectName: string;
+  membershipId: string;
+  members: readonly CloudMember[];
+  /** Readers' devices that this worker doesn't trust yet. */
+  devices: DeviceTrust;
+  /** Whether who has access is known yet. Nothing can be chosen before it is. */
+  status: 'loading' | 'ready' | 'failed';
+  loadError?: string;
+  onRetry: () => void;
+  onClose: () => void;
+}
+
+function VisibilityNotice() {
+  return (
+    <div className="flex gap-2.5 rounded-md border border-warning-border bg-warning-surface p-3">
+      <AlertTriangleIcon className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+      <div className="min-w-0 space-y-1">
+        <p className="font-medium">Viewers see the whole conversation</p>
+        <p className="text-muted-foreground">
+          That includes tool output and anything private already in it. New replies appear as they arrive while this
+          worker is online. Viewers can’t send, approve or stop anything, or see your files. They can keep a private
+          fork, even after you stop sharing.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+type FormProps = ShareDialogProps & { busy: ShareBusy; setBusy: (busy: ShareBusy) => void };
+
+function TitleNote({ listed }: Pick<ShareDialogProps, 'listed'>) {
+  return (
+    <p className="text-meta text-muted-foreground" data-testid="share-title-note">
+      {listed === null
+        ? 'This session has no title of its own yet, so viewers see “Shared session” in their lists. Rename it to give it one. Words from your messages are never used.'
+        : 'Only viewers see the session’s title in their lists. Mainframe Cloud keeps the title until you stop sharing, but never the conversation.'}
+    </p>
+  );
+}
+
+const READERS = {
+  label: 'Who can read this session',
+  testId: 'share-audience',
+  project: { title: 'Whole project', detail: 'Every member, including people who join later.' },
+  selected: { title: 'Selected members', detail: 'Only the people you choose.' },
+  empty: 'Nobody else is in this project yet.',
+};
+
+interface ShareActionsProps {
+  form: ReturnType<typeof useShareForm>;
+  busy: ShareBusy;
+  onClose: () => void;
+}
+
+function ShareActions({ form, busy, onClose }: ShareActionsProps) {
+  const { current } = form;
+  return (
+    <DialogFooter>
+      {current && (
+        <Button
+          size="sm"
+          variant="destructive"
+          className="sm:mr-auto"
+          data-testid="share-stop"
+          disabled={busy !== null}
+          onClick={form.stop}
+        >
+          {busy === 'stop' ? 'Stopping…' : 'Stop sharing'}
+        </Button>
+      )}
+      <Button size="sm" variant="outline" data-testid="share-cancel" disabled={busy !== null} onClick={onClose}>
+        Cancel
+      </Button>
+      <Button size="sm" data-testid="share-submit" disabled={!form.canSave} onClick={form.save}>
+        {current ? (busy === 'save' ? 'Saving…' : 'Save') : busy === 'save' ? 'Sharing…' : 'Share'}
+      </Button>
+    </DialogFooter>
+  );
+}
+
+function ShareForm({ busy, setBusy, ...props }: FormProps) {
+  const form = useShareForm(props, busy, setBusy);
+  const others = props.members.filter((member) => member.membershipId !== props.membershipId);
+  const { current } = form;
+  return (
+    <>
+      <div className="-mx-1 min-h-0 space-y-4 overflow-auto px-1">
+        <DialogDescription data-testid="share-access">
+          {accessSentence(current, props.members, props.projectName)}
+        </DialogDescription>
+        {!current && <VisibilityNotice />}
+        {current &&
+          others.map((member) => <MemberDevices key={member.membershipId} member={member} devices={props.devices} />)}
+        <AudienceSection
+          {...READERS}
+          mode={form.mode}
+          members={others}
+          selectedIds={form.selected}
+          disabled={busy !== null}
+          onModeChange={form.setMode}
+          onToggle={form.toggle}
+        />
+        <TitleNote listed={props.listed} />
+        {form.error && (
+          <Alert variant="fail" data-testid="share-error">
+            <AlertDescription>{form.error}</AlertDescription>
+          </Alert>
+        )}
+      </div>
+      <ShareActions form={form} busy={busy} onClose={props.onClose} />
+    </>
+  );
+}
+
+function Waiting({ status, loadError, onRetry }: ShareDialogProps) {
+  if (status === 'loading')
+    return (
+      <DialogDescription role="status" data-testid="share-loading">
+        Checking who has access…
+      </DialogDescription>
+    );
+  return (
+    <Alert variant="fail" data-testid="share-load-error">
+      <AlertDescription className="gap-2">
+        <p>{loadError || 'Couldn’t check who has access.'}</p>
+        <Button size="xs" variant="outline" data-testid="share-load-retry" onClick={onRetry}>
+          Try again
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+export function ShareDialog(props: ShareDialogProps) {
+  const [busy, setBusy] = useState<ShareBusy>(null);
+  const ready = props.status === 'ready';
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && props.onClose()}>
+      <DialogContent
+        className={cn('max-h-[90vh] gap-4 sm:max-w-lg', ready && 'grid-rows-[auto_minmax(0,1fr)_auto]')}
+        data-testid="share-dialog"
+        {...(props.status === 'failed' && { 'aria-describedby': undefined })}
+      >
+        <DialogHeader className="pr-8">
+          <DialogTitle className="line-clamp-2 wrap-anywhere">
+            {props.title ? `Share “${props.title}”` : 'Share session'}
+          </DialogTitle>
+        </DialogHeader>
+        {ready ? <ShareForm {...props} busy={busy} setBusy={setBusy} /> : <Waiting {...props} />}
+      </DialogContent>
+    </Dialog>
+  );
+}

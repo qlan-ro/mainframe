@@ -90,6 +90,8 @@ it.each<[string, Partial<DraftCfg> | undefined, Partial<DraftCfg>, string | unde
   ['no project', {}, { projectId: null }, FROM_ATLAS],
   ['a project, from none', { projectId: null }, {}, 'Removed 1 code note'],
   ['into a worktree', {}, { worktreePath: '/w/x' }, FROM_ATLAS],
+  ['another linked folder', {}, { boundProjectPath: '/p/brochures' }, FROM_ATLAS],
+  ['back from a linked folder', { boundProjectPath: '/p/brochures' }, {}, 'Removed 1 code note from brochures'],
   ['out of a worktree', { worktreePath: '/w/x', branchName: 'feat/x' }, {}, 'Removed 1 code note from feat/x'],
   ['out of a detached worktree', { worktreePath: '/w/detached' }, {}, 'Removed 1 code note from detached'],
   ['another worktree', { worktreePath: '/w/x' }, { worktreePath: '/w/y' }, 'Removed 1 code note from x'],

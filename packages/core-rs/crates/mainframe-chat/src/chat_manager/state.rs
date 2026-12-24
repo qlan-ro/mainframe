@@ -14,6 +14,7 @@ pub(crate) struct ChatShared {
     pub(crate) messages: Arc<Mutex<MessageCache>>,
     pub(crate) permissions: Arc<Mutex<PermissionManager>>,
     pub(crate) queued_refs: QueuedRefs,
+    pub(crate) queued_contexts: super::queued_context::QueuedContexts,
     /// Steered inputs awaiting the provider's receipt, by chat and input id:
     /// true once the provider replayed one (`input_receipts.rs`).
     pub(crate) input_receipts: DashMap<String, bool>,
@@ -32,8 +33,11 @@ pub(crate) struct ChatShared {
     #[cfg(test)]
     pub(crate) before_send_now_gate: Mutex<Option<SharedHook>>,
     pub(crate) orchestration: OrchestrationSlot,
+    pub(crate) queue_grant: super::maintenance_queue_grant::GrantSlot,
     pub(crate) history_cache: Arc<HistorySnapshotCache>,
     pub(crate) viewers: std::sync::OnceLock<Arc<dyn crate::chat_viewers::ChatViewers>>,
+    pub(crate) credential_waits:
+        std::sync::OnceLock<Arc<dyn crate::credential_waits::CredentialWaits>>,
     pub(crate) history_failures: Mutex<HashMap<String, (tokio::time::Instant, String)>>,
     storage_errors: Mutex<HashMap<String, std::time::Instant>>,
 }
@@ -58,6 +62,7 @@ impl ChatShared {
             messages,
             permissions: Arc::new(Mutex::new(PermissionManager::new())),
             queued_refs: Arc::new(Mutex::new(Vec::new())),
+            queued_contexts: Default::default(),
             input_receipts: DashMap::new(),
             active_queue_echoes: DashMap::new(),
             queue_pauses: DashMap::new(),
@@ -70,7 +75,9 @@ impl ChatShared {
             #[cfg(test)]
             before_send_now_gate: Mutex::new(None),
             orchestration: OrchestrationSlot::default(),
+            queue_grant: Default::default(),
             viewers: std::sync::OnceLock::new(),
+            credential_waits: std::sync::OnceLock::new(),
             history_failures: Default::default(),
             storage_errors: Mutex::new(HashMap::new()),
         })

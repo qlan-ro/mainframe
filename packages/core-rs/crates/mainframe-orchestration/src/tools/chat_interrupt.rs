@@ -19,7 +19,8 @@ pub(super) fn definition() -> ToolDef {
         title: "Interrupt a Mainframe chat",
         description: "Stop a chat's active turn. Its delegated tasks are cancelled first, deepest \
             first, and messages Mainframe was holding for it are dropped. The chat itself is \
-            kept and can be continued. An idle Codex chat returns nothingToStop. Other idle chats return no_active_turn.",
+            kept and can be continued. An idle Codex chat returns nothingToStop. Other idle chats return no_active_turn. \
+            A bot's conversation can't be interrupted by agents.",
         input_schema: object_schema(
             json!({
                 "chatId": id_schema("The chat to interrupt."),
@@ -55,6 +56,7 @@ pub(super) async fn run(
     let input: Input = parse_args(args)?;
     let caller = svc.active_caller(ctx).await?;
     let target = svc.target_chat(&input.chat_id, &caller).await?;
+    svc.refuse_bot_target(&target.id).await?;
     check_ceiling(&caller.privileges(), &target.privileges())?;
     let codex = target.adapter_id == "codex";
     let (outcome, cancelled) = if matches!(

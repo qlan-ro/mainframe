@@ -1,65 +1,32 @@
 /**
  * §directory-picker — DirectoryPickerModal (plan spec #25) for app-tauri browser mode.
  *
- * Entry point: the scope strip's "+" action in the sidebar header
- * (`sessions-scope-add`, features/sessions/ScopeStrip.tsx) opens the picker
- * via `pickDirectory({ mode: 'directory' })` (features/files/use-directory-picker.ts).
- * The dropdown-era "Add project" row and its `sidebar-projects-add` id died with
- * `ProjectScopeSelector` — the redesigned scope strip is a row of avatars with its
- * own trailing "+" button instead. This is still the ONLY reachable UI entry point:
- * `features/sessions/use-add-project.ts` is the sole `pickDirectory` caller and is
- * hardcoded to `mode: 'directory'`, so the file-mode scenario is `test.skip`'d below.
+ * Entry point: the Projects header's "+" (`project-add`) or its filter's "+"
+ * (`sessions-scope-add`, features/projects/ProjectTree.tsx) opens the name-first
+ * CreateProjectDialog, whose "Add folder" (`project-folder-add`) opens the picker via
+ * `pickDirectory({ mode: 'directory' })`. Confirming a directory only lists it in
+ * the dialog; nothing reaches the daemon until Create posts `POST /api/projects/named`
+ * with the name and folders. The picker sits on top of the open create dialog, so
+ * dismissing the picker leaves the dialog behind.
  *
- * KNOWN SIDE EFFECT: confirming a directory in the add-project flow calls
- * `createProject` on the daemon (features/sessions/use-add-project.ts) — the daemon
- * does not validate that the path is a git repo, it just stores it
- * (packages/core/src/server/routes/projects.ts POST /api/projects). Tests that only
- * need to exercise navigation/selection use Cancel/Close/Escape instead of Confirm;
- * the one test that does Confirm asserts the resulting toast instead of avoiding it.
- * Each describe below runs its own daemon (fresh SQLite per `launchTauriApp`), so
- * registered projects never leak across describes.
+ * Each describe runs its own daemon and seeds one chat it never reads, so the app
+ * boots on a normal chat surface instead of the zero-session welcome draft.
  *
- * Testid reference (verified against packages/ui/src/v2/features/files/ — the picker
- * is v2-native now; the v1 components/overlays/ tree it used to live in is gone,
- * and only the non-visual `use-picker-tree`/`picker-tree-model` are still imported
- * from there):
- *   directory-picker                     — dialog root (DirectoryPickerModal.tsx)
- *   dialog-close                         — the STOCK v2 DialogContent close button. The
- *                                          picker's own `directory-picker-close` header X is
- *                                          gone: it dropped `showCloseButton={false}`, so
- *                                          the primitive's built-in close (one shared
- *                                          `dialog-close` testid for whatever dialog is
- *                                          open) is the only X. Scope it to the picker root.
- *   directory-picker-path-input          — PathCrumbInput editable crumb
- *   directory-picker-row-<path>          — a tree row (PickerTree.tsx FlatTreeView)
- *   directory-picker-node-empty-<path>   — per-node "Empty" state (expanded, 0 children)
- *   directory-picker-node-loading-<path> — per-node "Loading…" state (expanding)
- *   directory-picker-load-error-<path>   — per-node "Failed to load" state
- *   directory-picker-empty               — root-level empty state
- *   directory-picker-loading             — root-level "Loading…" state
- *   directory-picker-error               — root-level load error
- *   directory-picker-selected-path       — footer path readout
- *   directory-picker-cancel              — footer Cancel button
- *   directory-picker-confirm             — footer Select (confirm) button
- *   directory-picker-recent              — RecentDirs section root (home root only)
- *   directory-picker-recent-<path>       — a Recent row (RecentDirs.tsx)
- *   sessions-scope-add                   — the scope strip's "+" action (entry point)
- *   TOAST.root (helpers/tauri/testids.ts) — native sonner toast; WsToastCard is gone
+ * Testid reference (features/files/ and features/projects/CreateProjectDialog.tsx):
+ *   project-add                          — Projects header "+" (opens CreateProjectDialog)
+ *   project-name / project-create / project-cancel — the create dialog's name, submit, cancel
+ *   project-folder-add                   — the dialog's "Add folder" (opens the picker)
+ *   project-folder-remove-<index>        — one listed folder's detach button
+ *   project-home-<projectId>             — the created project's sidebar header
+ *   directory-picker[-*]                 — DirectoryPickerModal, PickerTree and RecentDirs;
+ *                                          `-row-<path>`, `-recent-<path>` and
+ *                                          `-node-empty-<path>` carry the absolute path
+ *   dialog-close                         — the stock close button every dialog shares;
+ *                                          scope it to the picker root
  *
- * TWO STRAY LAYERS make clicks inside this dialog time out on elements Playwright
- * itself calls "visible, enabled and stable". Both are handled in setup, not with
- * retries:
- *
- *  1. THE ZERO-SESSION BOOT PICKER — hence each describe seeds a session it never
- *     looks at. A registered project with ZERO sessions is the app's boot dead-end,
- *     and `ChatSurface`'s `useZeroSessionBootPicker` force-opens the
- *     `sessions-new-picker` DropdownMenu 1.5s after the app settles there. It is a
- *     modal layer that takes over the page's pointer events, and it re-arms whenever
- *     that condition is re-entered (e.g. after this suite registers another project),
- *     so dismissing it once is not enough — one real session removes the condition.
- *  2. THE DYING DIALOG SCRIM — hence `openPicker` below. See its doc comment: the
- *     overlay outlives the content's unmount, so the next picker opens underneath
- *     the previous one's fading scrim and every click in it is intercepted.
+ * THE DYING DIALOG SCRIM — hence `openCreateProjectDialog` waits for scrims first. A
+ * dialog's overlay outlives its content's unmount, so a dialog opened in that window
+ * sits under the previous one's fading scrim and every click in it is intercepted.
  */
 
 import { test, expect, type Page } from '@playwright/test';
@@ -67,33 +34,25 @@ import { mkdirSync } from 'fs';
 import path from 'path';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, createTauriChat, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
-import { waitForDialogScrimsGone } from '../helpers/tauri/menus.js';
-import { TOAST } from '../helpers/tauri/testids.js';
-import { daemonFetch } from '../fixtures/daemon.js';
+import {
+  cancelCreateProjectDialog,
+  listTauriProjects,
+  openCreateProjectDialog,
+  tauriProjectFolders,
+} from '../helpers/tauri/projects.js';
 
-/** Number of projects currently registered with the daemon. */
-async function projectCount(): Promise<number> {
-  const res = await daemonFetch('/api/projects');
-  const body = (await res.json()) as { data?: unknown[] };
-  return body.data?.length ?? 0;
+/** Open the picker from the open create dialog, once only that dialog's scrim is left. */
+async function openPicker(page: Page): Promise<void> {
+  await expect(page.locator('[data-slot="dialog-overlay"]')).toHaveCount(1, { timeout: 5_000 });
+  await page.getByTestId('project-folder-add').click();
+  await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
 }
 
-/**
- * Open the picker from the Projects section's "+", never on top of a dying scrim.
- *
- * A dialog's content and its overlay are separate elements with separate exit
- * animations, so `directory-picker` reaching count 0 proves only that the CONTENT
- * unmounted — the `bg-black/10` scrim can still be fading. Open the next picker in
- * that window and every click inside it is intercepted by the previous dialog's
- * overlay (measured live on `directory-picker-confirm`, retried for the full 60s
- * budget on a button Playwright itself calls "visible, enabled and stable"). Since
- * this describe opens and dismisses the picker in nearly every test, the wait
- * belongs on the OPEN side, once.
- */
-async function openPicker(page: Page): Promise<void> {
-  await waitForDialogScrimsGone(page);
-  await page.getByTestId('sessions-scope-add').click();
-  await expect(page.getByTestId('directory-picker')).toBeVisible({ timeout: 10_000 });
+async function goTo(page: Page, dir: string): Promise<void> {
+  const input = page.getByTestId('directory-picker-path-input');
+  await input.fill(dir);
+  await input.press('Enter');
+  await expect(input).toHaveValue(dir);
 }
 
 // ─── §directory-picker Open, browse, select, confirm ─────────────────────────
@@ -114,8 +73,6 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     srcPath = path.join(projectTree.projectPath, 'src');
     libPath = path.join(srcPath, 'lib');
     mkdirSync(libPath, { recursive: true });
-    // Keeps the app off its zero-session boot dead-end for the whole describe —
-    // see the header note. Nothing below reads this chat.
     await createTauriChat(app.page, projectTree.projectId);
   });
 
@@ -125,21 +82,18 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
     await closeTauriApp(app);
   });
 
-  test('opens seeded at the home root with the directory-mode title', async () => {
+  test('"Add folder" opens the picker at the home root with the directory-mode title', async () => {
     const { page } = app;
+    await openCreateProjectDialog(page);
     await openPicker(page);
 
-    await expect(page.getByText('Select Project Directory')).toBeVisible();
+    await expect(page.getByText('Select project directory')).toBeVisible();
     await expect(page.getByTestId('directory-picker-path-input')).toHaveValue('~');
   });
 
   test("pasting the temp project's absolute path re-seeds the tree there", async () => {
     const { page } = app;
-    const input = page.getByTestId('directory-picker-path-input');
-    await input.fill(projectTree.projectPath);
-    await input.press('Enter');
-
-    await expect(input).toHaveValue(projectTree.projectPath);
+    await goTo(page, projectTree.projectPath);
     await expect(page.getByTestId(`directory-picker-row-${srcPath}`)).toBeVisible({ timeout: 10_000 });
   });
 
@@ -163,57 +117,68 @@ test.describe('§directory-picker Open, browse, select, confirm', () => {
 
   test('navigating to a directory with no subfolders shows the root Empty state', async () => {
     const { page } = app;
-    const input = page.getByTestId('directory-picker-path-input');
-    await input.fill(projectEmpty.projectPath);
-    await input.press('Enter');
+    await goTo(page, projectEmpty.projectPath);
 
     const rootEmpty = page.getByTestId('directory-picker-empty');
     await expect(rootEmpty).toBeVisible({ timeout: 10_000 });
     await expect(rootEmpty).toHaveText('No folders here.');
   });
 
-  test('Cancel closes the dialog without registering a project', async () => {
+  test('Cancel returns to the create dialog with no folder listed', async () => {
     const { page } = app;
-    const before = await projectCount();
-
     await page.getByTestId('directory-picker-cancel').click();
 
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
-    expect(await projectCount()).toBe(before);
+    await expect(page.getByTestId('project-name')).toBeVisible();
+    await expect(page.getByTestId('project-folder-remove-0')).toHaveCount(0);
+    await cancelCreateProjectDialog(page);
   });
 
-  test('confirming a directory registers it as a project and adds it to Recents', async () => {
+  test('a confirmed folder is only listed until Create registers the named project with it', async () => {
     const { page } = app;
+    const before = await listTauriProjects();
+    await openCreateProjectDialog(page);
+    await page.getByTestId('project-name').fill('Picker E2E');
     await openPicker(page);
-
-    const input = page.getByTestId('directory-picker-path-input');
-    await input.fill(projectTree.projectPath);
-    await input.press('Enter');
+    await goTo(page, projectTree.projectPath);
     await page.getByTestId(`directory-picker-row-${srcPath}`).click();
     await expect(page.getByTestId('directory-picker-confirm')).toBeEnabled();
 
     await page.getByTestId('directory-picker-confirm').click();
 
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
-    await expect(page.locator(TOAST.root).filter({ hasText: 'Project added' })).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(page.getByTestId('project-folder-remove-0')).toHaveAttribute('aria-label', `Detach ${srcPath}`);
+    expect(await listTauriProjects()).toHaveLength(before.length);
 
-    // Recents only render at the home root — reopen and land back at '~'.
-    await openPicker(page);
-    await expect(page.getByTestId('directory-picker-recent')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId(`directory-picker-recent-${srcPath}`)).toBeVisible();
+    await page.getByTestId('project-create').click();
+
+    await expect(page.getByTestId('project-name')).toHaveCount(0, { timeout: 10_000 });
+    const created = (await listTauriProjects()).find((p) => !before.some((b) => b.id === p.id));
+    expect(created?.name).toBe('Picker E2E');
+    expect(await tauriProjectFolders(created!.id)).toEqual([srcPath]);
+    await expect(page.getByTestId(`project-home-${created!.id}`)).toContainText('Picker E2E', { timeout: 10_000 });
   });
 
-  test('clicking a Recent row re-picks it in one click', async () => {
+  test('a Recent row re-picks a folder in one click, and a repeat pick is listed once', async () => {
     const { page } = app;
+    const before = await listTauriProjects();
+    await openCreateProjectDialog(page);
+    await openPicker(page);
+    await expect(page.getByTestId('directory-picker-recent')).toBeVisible({ timeout: 10_000 });
+
     await page.getByTestId(`directory-picker-recent-${srcPath}`).click();
 
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
-    // `src` was already registered by the previous test — the daemon reports a duplicate.
-    await expect(page.locator(TOAST.root).filter({ hasText: 'Project already added' })).toBeVisible({
-      timeout: 10_000,
-    });
+    await expect(page.getByTestId('project-folder-remove-0')).toHaveAttribute('aria-label', `Detach ${srcPath}`);
+
+    await openPicker(page);
+    await page.getByTestId(`directory-picker-recent-${srcPath}`).click();
+    await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByTestId('project-folder-remove-0')).toBeVisible();
+    await expect(page.getByTestId('project-folder-remove-1')).toHaveCount(0);
+
+    await cancelCreateProjectDialog(page);
+    expect(await listTauriProjects()).toHaveLength(before.length);
   });
 });
 
@@ -226,7 +191,6 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
   test.beforeAll(async () => {
     app = await launchTauriApp();
     project = await createTauriProject(app.page);
-    // Zero-session boot dead-end again — see the header note.
     await createTauriChat(app.page, project.projectId);
   });
 
@@ -235,10 +199,17 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
     await closeTauriApp(app);
   });
 
+  test.beforeEach(async () => {
+    await openCreateProjectDialog(app.page);
+    await openPicker(app.page);
+  });
+
+  test.afterEach(async () => {
+    await cancelCreateProjectDialog(app.page);
+  });
+
   test('an unreachable path shows an inline load error, not stale rows', async () => {
     const { page } = app;
-    await openPicker(page);
-
     const input = page.getByTestId('directory-picker-path-input');
     await input.fill('/definitely/not/a/real/path/xyz-e2e');
     await input.press('Enter');
@@ -251,14 +222,10 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  // Previously: Escape always closed the whole dialog, even with an edited
-  // (unsaved) crumb draft — Radix Dialog's capture-phase Escape-close listener
-  // ran before `PathCrumbInput`'s own bubble-phase handler could
-  // preventDefault/stopPropagation. Fixed by the product-bug-fix campaign;
-  // Escape now reverts the draft in place and leaves the dialog open.
-  test('Escape reverts an edited crumb draft without closing the dialog', async () => {
+  // Radix's capture-phase Escape once closed the dialog before PathCrumbInput could
+  // revert its draft; Escape must revert in place and leave the picker open.
+  test('Escape reverts an edited crumb draft without closing the picker', async () => {
     const { page } = app;
-    await openPicker(page);
     const input = page.getByTestId('directory-picker-path-input');
     await expect(input).toHaveValue('~', { timeout: 10_000 });
 
@@ -274,34 +241,28 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
   });
 
-  test('Escape with an unedited crumb closes the dialog', async () => {
+  test('Escape with an unedited crumb closes only the picker, not the create dialog', async () => {
     const { page } = app;
-    await openPicker(page);
-
-    await page.keyboard.press('Escape');
-
-    await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
+    await expect(page.getByTestId('directory-picker-path-input')).toHaveValue('~', { timeout: 10_000 });
+    const picker = page.getByTestId('directory-picker');
+    // The key does nothing in the instant the picker opens, and never reaches the dialog under it.
+    await expect(async () => {
+      if (await picker.count()) await page.keyboard.press('Escape');
+      await expect(picker).toHaveCount(0, { timeout: 1_000 });
+    }).toPass({ timeout: 5_000 });
+    await expect(page.getByTestId('project-name')).toBeVisible();
   });
 
-  // The picker's own header X (`directory-picker-close`) is gone — DirectoryPickerModal
-  // no longer passes `showCloseButton={false}`, so the close affordance is the v2
-  // DialogContent's built-in one. Its testid (`dialog-close`) is shared by every
-  // dialog in the app, hence the scoping to the picker root.
-  test('the built-in Close button dismisses without registering a project', async () => {
+  test('the built-in Close button dismisses the picker without listing a folder', async () => {
     const { page } = app;
-    const before = await projectCount();
-
-    await openPicker(page);
-    const picker = page.getByTestId('directory-picker');
-    await picker.getByTestId('dialog-close').click();
+    await page.getByTestId('directory-picker').getByTestId('dialog-close').click();
 
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
-    expect(await projectCount()).toBe(before);
+    await expect(page.getByTestId('project-folder-remove-0')).toHaveCount(0);
   });
 
   test('shows a loading indicator while a browse request is in flight', async () => {
     const { page } = app;
-    await openPicker(page);
     // Let the initial home-root browse settle before delaying the next one.
     await expect(page.getByTestId('directory-picker-loading')).toHaveCount(0, { timeout: 15_000 });
 
@@ -320,20 +281,5 @@ test.describe('§directory-picker Path-crumb edge cases + dismiss', () => {
     await page.unroute('**/api/filesystem/browse*');
     await page.getByTestId('directory-picker-cancel').click();
     await expect(page.getByTestId('directory-picker')).toHaveCount(0, { timeout: 5_000 });
-  });
-});
-
-// ─── §directory-picker File mode ───────────────────────────────────────────────
-
-test.describe('§directory-picker File mode', () => {
-  test('file-mode is not reachable from any UI entry point', () => {
-    test.skip(
-      true,
-      'TODO(app-tauri): no UI consumer calls pickDirectory({ mode: "file" }) today — ' +
-        'features/sessions/use-add-project.ts is the only pickDirectory call site and it is ' +
-        'hardcoded to mode: "directory" (grepped every pickDirectory/useDirectoryPicker call site). ' +
-        'Unskip once a file-pick consumer (e.g. an attach-file flow) wires useDirectoryPicker with ' +
-        'mode: "file".',
-    );
   });
 });

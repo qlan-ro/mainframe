@@ -89,6 +89,7 @@ mod bridges;
 mod build;
 mod codex_home;
 mod external_sessions;
+mod imported_history;
 mod scan;
 #[path = "../chat_deps_segments.rs"]
 mod segments;
@@ -97,6 +98,7 @@ mod store_queue;
 mod tuning;
 mod workspace;
 use bridges::AttachmentListerHandle;
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use build::build_with_codex_owner;
 pub use build::{ChatManagerParams, build_chat_manager};
 #[cfg(test)]

@@ -11,8 +11,10 @@
  * badge on a file nobody classified, or a flat meter on a file nobody counted,
  * both state something the payload never said.
  */
+import { LoadError, LoadingLine } from '@/features/settings/panes/shared/LoadState';
 import { TruncatedWithTooltip } from '@/components/ui/truncated-with-tooltip';
 import { KIND_LABEL } from '@/lib/git-status-kind';
+import { FadeLabel } from '@/components/ui/fade-label';
 import type { ReviewFile } from './git-status-to-files';
 import type { WorkingChangeFile } from './use-working-changes';
 
@@ -37,6 +39,9 @@ interface ReviewFileTreeProps {
   selectedFile: string | null;
   onSelectFile: (path: string) => void;
   viewedFiles?: Set<string>;
+  loading?: boolean;
+  failed?: boolean;
+  onRetry: () => void;
 }
 
 /** GitHub-style 5-square +/- proportion meter. */
@@ -56,13 +61,38 @@ function StatMeter({ path, additions, deletions }: { path: string; additions: nu
   );
 }
 
-export function ReviewFileTree({ files, selectedFile, onSelectFile, viewedFiles }: ReviewFileTreeProps) {
+/** What the list says while it has no files to show. */
+function NoFiles({ loading, failed, onRetry }: Pick<ReviewFileTreeProps, 'loading' | 'failed' | 'onRetry'>) {
+  if (failed) {
+    return (
+      <div data-testid="review-load-error">
+        <LoadError message="Couldn’t load the changes." onRetry={onRetry} testId="review-load-retry" />
+      </div>
+    );
+  }
+  if (loading) return <LoadingLine label="Loading changes…" />;
+  return (
+    <div data-testid="review-file-tree-empty" className="text-xs text-muted-foreground">
+      No changes to review
+    </div>
+  );
+}
+
+export function ReviewFileTree({
+  files,
+  selectedFile,
+  onSelectFile,
+  viewedFiles,
+  loading,
+  failed,
+  onRetry,
+}: ReviewFileTreeProps) {
   return (
     <div className="flex h-full flex-col">
       <div className="shrink-0 px-3.5 pb-1.5 pt-3 text-xs font-medium text-muted-foreground">Changed files</div>
       {files.length === 0 ? (
-        <div data-testid="review-file-tree-empty" className="px-3.5 py-4 text-xs text-muted-foreground">
-          No changes to review
+        <div className="px-3.5 py-4">
+          <NoFiles loading={loading} failed={failed} onRetry={onRetry} />
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
@@ -77,8 +107,8 @@ export function ReviewFileTree({ files, selectedFile, onSelectFile, viewedFiles 
                 type="button"
                 data-testid={`review-file-row-${f.path}`}
                 onClick={() => onSelectFile(f.path)}
-                className={`mb-px flex w-full items-center gap-2.5 rounded-md border-none px-2.5 py-1.5 text-left hover:bg-accent ${
-                  isSelected ? 'bg-sidebar-selection' : 'bg-transparent'
+                className={`mb-px flex w-full items-center gap-2.5 rounded-md border-none px-2.5 py-1.5 text-left ${
+                  isSelected ? 'bg-chrome-selected' : 'bg-transparent hover:bg-accent'
                 } ${isViewed && !isSelected ? 'opacity-55' : ''}`}
               >
                 {f.status && (
@@ -95,7 +125,7 @@ export function ReviewFileTree({ files, selectedFile, onSelectFile, viewedFiles 
                     tooltip={f.path}
                     className={`font-mono text-xs text-foreground ${isSelected ? 'font-semibold' : 'font-medium'} ${isViewed ? 'line-through' : ''}`}
                   />
-                  {dirPath && <span className="truncate text-xs text-muted-foreground">{dirPath}</span>}
+                  {dirPath && <FadeLabel className="text-xs text-muted-foreground">{dirPath}</FadeLabel>}
                 </span>
                 {f.additions !== undefined && f.deletions !== undefined && (
                   <StatMeter path={f.path} additions={f.additions} deletions={f.deletions} />

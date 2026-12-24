@@ -78,8 +78,10 @@ mod lifecycle_api;
 #[cfg(test)]
 mod maintenance_delivery_tests;
 mod maintenance_queue;
+mod maintenance_queue_admission;
 mod maintenance_queue_close;
 mod maintenance_queue_edit;
+mod maintenance_queue_grant;
 mod maintenance_queue_hold;
 mod maintenance_queue_park;
 mod maintenance_queue_pause;
@@ -90,21 +92,25 @@ mod maintenance_queue_recovery;
 mod maintenance_queue_stop;
 pub use maintenance_queue_stop::PendingStop;
 mod maintenance_queue_write;
+mod move_requests;
 pub(crate) mod notifications;
 mod plan_host;
 mod prompt_submit;
 pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};
+mod queued_context;
 mod queued_message_actions;
 mod reads;
 mod resume_history;
 mod task_result_retry;
 pub use resume_history::HistoryRetry;
+mod release_forks;
 mod send;
 mod send_entry;
 mod send_outgoing;
 mod send_queue;
 pub(crate) mod shared;
 mod side_chat;
+mod source_move;
 mod state;
 mod steer;
 mod switch_api;
@@ -114,7 +120,10 @@ mod unarchive;
 mod update;
 mod worktree_users;
 
-pub use capabilities::{AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, WorkspacePort};
+pub use capabilities::{
+    AdapterPort, ChatStore, EventEmitter, ProjectPaths, Pusher, QueueGrant, QueueGrantPort,
+    ReadOnly, WorkspacePort,
+};
 pub use deps::ChatManagerDeps;
 pub use errors::{
     ArchiveError, CommandMeta, DeleteError, DiscardError, ForkError, Invocation,

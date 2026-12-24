@@ -60,6 +60,12 @@ vi.mock('../use-task-chat', async () => {
 });
 vi.mock('@/features/chat/thread/ChatThread', () => ({ ChatThread: () => null }));
 vi.mock('@/features/workspace-chat/use-conversation-thread', () => ({ useConversationThread: () => ({}) }));
+vi.mock('@/features/sessions/runtime/daemon-port-context', () => ({ useDaemonPort: () => 31415 }));
+vi.mock('@/features/sessions/runtime/use-chat-controller', async () => {
+  const { createChatThreadState } = await import('@qlan-ro/mainframe-client-core/controller/chat-thread-state');
+  const state = createChatThreadState('kid');
+  return { useChatController: () => ({ getState: () => state, subscribeState: () => () => undefined }) };
+});
 vi.mock('@/features/workspace-chat/DraftKeeper', () => ({ DraftKeeper: () => null }));
 vi.mock('@/features/workspace-chat/OwnFiles', () => ({
   OwnFiles: ({ children }: { children: React.ReactNode }) => children,

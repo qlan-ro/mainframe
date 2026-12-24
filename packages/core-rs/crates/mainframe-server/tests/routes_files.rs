@@ -66,6 +66,20 @@ async fn tree_returns_array_wrapped_in_envelope_on_success() {
 }
 
 #[tokio::test]
+async fn tree_paths_stay_project_relative_when_root_is_an_alias() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = dir.path().join("real");
+    let alias = dir.path().join("alias");
+    std::fs::create_dir_all(real.join("notes")).unwrap();
+    std::fs::write(real.join("notes/brief.md"), "Brief").unwrap();
+    std::os::unix::fs::symlink(&real, &alias).unwrap();
+    let server = spawn_test_server(None).await;
+    let id = server.create_project(&alias.to_string_lossy()).await;
+    let (_, body) = get(&server, &format!("/api/projects/{id}/tree?path=notes")).await;
+    assert_eq!(body["data"][0]["path"], "notes/brief.md");
+}
+
+#[tokio::test]
 async fn tree_returns_403_envelope_when_path_is_outside_project() {
     let (server, id, _dir) = project_server().await;
     let (status, body) = get(&server, &format!("/api/projects/{id}/tree?path=../../etc")).await;

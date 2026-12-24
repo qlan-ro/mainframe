@@ -18,6 +18,7 @@ import { comparatorsFor } from '../domain/comparators';
 import type { TokenDescriptor } from '../domain/tokens';
 import type { ValidationIssue } from '../domain/validate';
 import { ConditionRow } from './ConditionRow';
+import { gap } from './issue-focus';
 import { Recipe } from './Recipe';
 
 const MODES = [
@@ -106,6 +107,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
           type="button"
           data-testid={`automations-condition-add-${step.id}`}
           onClick={addCondition}
+          {...gap(conditions.length === 0)}
           className="self-start text-xs font-medium text-muted-foreground hover:text-foreground"
         >
           + Add condition
@@ -116,6 +118,8 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
         <span className="text-xs font-medium text-muted-foreground">Give up after</span>
         <Input
           data-testid={`automations-loop-max-${step.id}`}
+          aria-label="Passes"
+          aria-required
           type="number"
           min={1}
           max={500}
@@ -125,7 +129,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
             const parsed = Number.parseInt(e.target.value, 10);
             onChange({ maxIterations: Number.isNaN(parsed) || parsed < 0 ? 0 : parsed });
           }}
-          className="h-[26px] w-[72px] px-2 py-0 text-xs"
+          className="h-7 w-[72px] px-2"
         />
         <span className="text-xs text-muted-foreground">passes, and fail</span>
       </div>
@@ -137,6 +141,7 @@ export function LoopBody({ step, onChange, tokens, catalog, issues, depth }: Loo
         catalog={catalog}
         issues={issues}
         depth={depth + 1}
+        needsStep
         testId={`automations-loop-recipe-${step.id}`}
       />
     </div>

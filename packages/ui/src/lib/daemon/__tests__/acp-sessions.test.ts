@@ -60,6 +60,11 @@ it.each<[string, string | undefined, number]>([
 
 it.each<[string, Parameters<typeof createAcpSession>[2], string]>([
   [
+    'a selected linked folder directly, without listing projects',
+    { projectId: 'garden', boundProjectPath: '/brochures' },
+    '/brochures',
+  ],
+  [
     'a worktree chat in the worktree, without listing projects',
     { projectId: 'garden', worktree: { path: '/wt/feat', branchName: 'feat' } },
     '/wt/feat',
@@ -79,6 +84,7 @@ it('creates nothing for a project the daemon does not list', async () => {
 
 it.each<[string, Partial<Chat>, string]>([
   ['a project chat: its project root, listed on demand', { projectId: 'garden' }, '/garden'],
+  ['a bound folder chat: its bound folder', { projectId: 'garden', boundProjectPath: '/brochures' }, '/brochures'],
   ['a worktree chat: its worktree', { projectId: 'garden', worktreePath: '/wt/feat' }, '/wt/feat'],
   [
     'a scratch chat: the directory its record names',

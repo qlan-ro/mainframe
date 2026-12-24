@@ -185,6 +185,34 @@ The app talks to a Mainframe daemon over two channels:
 - The native shell uses REST for projects, chat creation, settings, attachments and launch configuration. Its daemon socket carries session-list updates, notifications and process events.
 - The WebView runs the desktop transcript, including history, search and permission gates. The native composer sends through the bridge in existing chats and uses the shared ACP client for a draft's first prompt. Find in chat has a native bar in the composer's place; the WebView searches the daemon's history, highlights matches and reports the count back through the bridge.
 
+## Mainframe Cloud
+
+Projects lists Cloud projects and their shared bots next to those of paired workers. Set `EXPO_PUBLIC_MAINFRAME_CLOUD_URL` to the Cloud's HTTPS address at build time, and `EXPO_PUBLIC_MAINFRAME_WORKER_DOMAIN` to the domain that serves shared bots. Without a valid Cloud address, Projects hides the Cloud row. Without the worker domain, shared bots can't be opened. The Mobile release workflow refuses both until [Cloud is released](../../docs/projects/CLOUD.md#addresses-in-public-releases).
+
+The refresh token is kept in the device keychain. Access tokens and bot access tickets stay in memory. An invitation link opens the app through the `mainframe://` scheme and can be pasted under Projects → Mainframe Cloud → Open an invitation, or from the welcome screen. The phone shows and declines invitations. Joining needs Mainframe on a computer, whose worker proves the link with its own key and accepts that request only from the computer itself. The part of the link after the dot never goes to Cloud.
+
+## Projects, bots and hand-offs
+
+The phone follows these and answers what waits. It has no management screens.
+
+- **Projects** and **Sessions** mark a bot or session that waits for the person, also when a coordinator's proposal or an agent's suggested hand-off waits. The worker sends a push for both, under the setting for permission requests. A chat someone hands over is listed under its project. It can be declined there and taken over in Mainframe on a computer.
+- A chat that moved to another worker or person, or belongs to a removed bot, stays readable. `lib/chat-standing.ts` asks the chat's worker, and the reason replaces the composer. A chat shared live says who reads it.
+- The transcript shows what was asked of the project's bots, their answers and the coordinator's proposals. An agent's suggestion to hand the chat off can be declined. Accepting it needs a computer. An agent's private draft opens read-only, without its scripts.
+- The phone can't ask a bot from another chat. The composer says so when a bot's name is mentioned.
+- A push names its worker by the id move links use, which the phone reads from each worker it connects to. `lib/open-push.ts` opens the chat there. When an older worker leaves the name out, it asks the worker in use first, then the other connected ones, and switches to the one that has the chat.
+- A `mainframe://projects/…/artifacts/…` link leads to a screen that says to open it on a computer.
+- In a shared project, everything sent from the phone carries the team's current instructions and knowledge, as on the desktop: `lib/project-rules.ts` reads them from Cloud just before each send, for the transcript page too. When it can't, the message is held back and says why. [Instructions and knowledge](../../docs/projects/CLOUD.md#instructions-and-knowledge) lists what the phone leaves out.
+
+## Voice
+
+The voice button in a chat talks to that agent through OpenAI, on the person's own key. The key stays on a paired worker: the phone asks the chat's worker first, then the others, and uses the first one that has a key. The key is added in Mainframe on the computer.
+
+- **Live** streams audio between the phone and OpenAI over WebRTC. **Exact** records one message at a time and reads the reply in the phone's own voice. "Read aloud" on a reply needs no key.
+- `lib/voice/platform` holds the audio code behind the ports of `client-core/src/voice`. `modules/voice-audio` is a local Expo module for what no library reports to JavaScript: calls, lost headsets and the speaker.
+- Calls, a lost headset and the background turn the microphone off until the person taps. A Live session ends after 20 seconds in the background.
+- Voice needs a new native build. An app built before it was added cannot start voice, even with newer JavaScript. Expo Go has none of these modules.
+- `/gallery/voice?show=` shows voice without a session: `live`, `exact`, `shared`, `offline`, `bar` or `setup`.
+
 ## Shared transcript
 
 From `packages/mobile`, `pnpm start`, `pnpm android` and the `pnpm ios` launch

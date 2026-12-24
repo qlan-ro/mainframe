@@ -4,29 +4,27 @@
  *
  * The project is mirrored into `store.scopeProjectId` while the editor is open,
  * because the project-scoped field pickers (skills, files, branches) read it
- * there; the ambient scope comes back on close.
+ * there; it means every project again on close.
  *
  * Another view (Chats, Tasks, Settings) unmounts the editor, so unsaved changes
  * are parked in the nav store and picked up when it returns.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
-import { soleProjectId, useSessionFilters } from '@/store/session-filters';
 import type { AutomationSummary } from '../contract';
 import { useAutomationsNav, type ParkedEditor } from '../data/use-automations-nav';
 import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
 import type { ValidationIssue } from '../domain/validate';
-import { resolveDefaultProjectId } from './AutomationProjectPicker';
+import { resolveDefaultTaskProject } from '../../tasks/resolve-default-project';
 import { draftFrom, EMPTY_DRAFT, type DraftState } from './draft';
 
-function useMirroredScope(projectId: string | null, ambientProjectId: string | null): void {
+function useMirroredScope(projectId: string | null): void {
   const setScopeProjectId = useAutomationsStore((s) => s.setScopeProjectId);
-  const ambientRef = useRef(ambientProjectId);
-  ambientRef.current = ambientProjectId;
   useEffect(() => {
     setScopeProjectId(projectId);
   }, [projectId, setScopeProjectId]);
-  useEffect(() => () => setScopeProjectId(ambientRef.current), []);
+  useEffect(() => () => setScopeProjectId(null), []);
 }
 
 function useParkOnLeave(unsaved: ParkedEditor | null): void {
@@ -43,15 +41,18 @@ export function useEditorDraft() {
   const existing: AutomationSummary | undefined = useAutomationsStore(selectAutomationById(editKey));
 
   const { projects } = useProjects();
-  const sessionScope = useSessionFilters((s) => s.filterProjectIds);
-  const scopedProjects = sessionScope.size > 0 ? projects.filter((p) => sessionScope.has(p.id)) : projects;
-  const ambientProjectId = soleProjectId(sessionScope);
+  const activeProjectId = useActiveIdentity().projectId ?? null;
 
   function openingState(): ParkedEditor['state'] {
     const source = existing ?? (editorTarget?.mode === 'new' ? editorTarget.draft : undefined);
     return {
       draft: source ? draftFrom(source, catalog) : EMPTY_DRAFT,
-      projectId: existing ? existing.projectId : resolveDefaultProjectId(scopedProjects, ambientProjectId),
+      projectId: existing
+        ? existing.projectId
+        : resolveDefaultTaskProject(
+            projects.map((p) => p.id),
+            activeProjectId,
+          ),
     };
   }
 
@@ -71,7 +72,7 @@ export function useEditorDraft() {
     setSaveIssues([]);
   }, [editorTarget]);
 
-  useMirroredScope(state.projectId, ambientProjectId);
+  useMirroredScope(state.projectId);
 
   const dirty = JSON.stringify(state) !== JSON.stringify(opened);
   useEffect(() => setEditorDirty(dirty), [dirty, setEditorDirty]);
@@ -80,7 +81,7 @@ export function useEditorDraft() {
   return {
     ...state,
     existing,
-    scopedProjects,
+    projects,
     saveIssues,
     setSaveIssues,
     updateDraft(patch: (draft: DraftState) => DraftState) {

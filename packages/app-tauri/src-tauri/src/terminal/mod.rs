@@ -116,19 +116,57 @@ impl TerminalManager {
         D: Fn(Vec<u8>) + Send + 'static,
         E: Fn(Option<i32>) + Send + 'static,
     {
-        self.drain_reaped();
         let canonical_cwd = validate_cwd(cwd)?;
+        let shell_env = self.shell_env.snapshot();
+        let mut cmd = CommandBuilder::new(resolve_shell(&shell_env));
+        cmd.cwd(&canonical_cwd);
+        self.start(id, cmd, cols, rows, on_data, on_exit)
+    }
 
+    /// Runs a fixed `argv` instead of the shell, with the same env overlay.
+    /// Callers own the argument list; nothing here comes from the renderer.
+    pub fn spawn_program<D, E>(
+        &self,
+        id: &str,
+        argv: &[String],
+        cols: u16,
+        rows: u16,
+        on_data: D,
+        on_exit: E,
+    ) -> Result<(), String>
+    where
+        D: Fn(Vec<u8>) + Send + 'static,
+        E: Fn(Option<i32>) + Send + 'static,
+    {
+        let (program, args) = argv.split_first().ok_or("empty command")?;
+        let mut cmd = CommandBuilder::new(program);
+        cmd.args(args);
+        if let Some(home) = std::env::var_os("HOME") {
+            cmd.cwd(home);
+        }
+        self.start(id, cmd, cols, rows, on_data, on_exit)
+    }
+
+    fn start<D, E>(
+        &self,
+        id: &str,
+        mut cmd: CommandBuilder,
+        cols: u16,
+        rows: u16,
+        on_data: D,
+        on_exit: E,
+    ) -> Result<(), String>
+    where
+        D: Fn(Vec<u8>) + Send + 'static,
+        E: Fn(Option<i32>) + Send + 'static,
+    {
+        self.drain_reaped();
         let pty_system = native_pty_system();
         let pair = pty_system
             .openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })
             .map_err(|e| format!("openpty failed: {e}"))?;
 
-        let shell_env = self.shell_env.snapshot();
-        let shell = resolve_shell(&shell_env);
-        let mut cmd = CommandBuilder::new(&shell);
-        cmd.cwd(&canonical_cwd);
-        for (k, v) in &shell_env {
+        for (k, v) in &self.shell_env.snapshot() {
             cmd.env(k, v);
         }
         cmd.env("TERM", "xterm-256color");

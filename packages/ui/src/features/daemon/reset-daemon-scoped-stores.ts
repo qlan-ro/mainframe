@@ -1,3 +1,4 @@
+import { resetBotDirectories } from '@/features/projects/bot-directory';
 /**
  * resetDaemonScopedStores — clears all daemon-scoped zustand singletons.
  *
@@ -54,7 +55,6 @@ export function resetDaemonScopedStores(): void {
   });
 
   useSessionFilters.setState({
-    filterProjectIds: new Set<string>(),
     statusFilter: 'all',
     selectedTags: new Set<string>(),
     selectedSynthetic: new Set(),
@@ -73,6 +73,7 @@ export function resetDaemonScopedStores(): void {
   resetProjectBranches();
   resetSessionListLoadState();
   resetProjectsStore();
+  resetBotDirectories();
 
   useSetupAdvisorStore.setState({
     report: null,

@@ -7,6 +7,9 @@ use reqwest::{Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+#[path = "routes_request_source/project_routes.rs"]
+mod project_routes;
+
 const SECRET: &str = "test-secret-key-at-least-32-chars-long!!";
 const TUNNEL: &[(&str, &str)] = &[
     ("Host", "studio.example.com"),
@@ -55,6 +58,15 @@ async fn every_client_reads_and_writes() {
         ("CLI, hooks and scripts", vec![]),
         ("localhost by name", vec![("Host", "localhost:31415")]),
         ("localhost by IPv6 address", vec![("Host", "[::1]:31415")]),
+        ("project workspace's gateway", vec![("Host", "localhost")]),
+        (
+            "desktop app on a worker over SSH",
+            vec![
+                ("Host", "127.0.0.1:52011"),
+                ("Origin", "tauri://localhost"),
+                device,
+            ],
+        ),
         ("desktop app", vec![("Origin", "tauri://localhost")]),
         (
             "desktop app on Windows",
@@ -77,6 +89,7 @@ async fn every_client_reads_and_writes() {
         let route = "/api/device/activity";
         let write = send(&server, Method::POST, route, &headers, state).await;
         assert_eq!(write, StatusCode::OK, "{client}");
+        project_routes::assert_reached(&server, client, &headers).await;
     }
 }
 
@@ -100,6 +113,7 @@ async fn requests_from_elsewhere_are_refused_before_the_route_runs() {
             let read = send(&server, Method::GET, path, headers, None).await;
             assert_eq!(read, StatusCode::FORBIDDEN, "{headers:?} {path}");
         }
+        project_routes::assert_refused(&server, headers).await;
     }
     assert_eq!(projects(&server).await, Vec::<Value>::new());
 }

@@ -2,7 +2,7 @@
  * The DirectoryPickerModal's editable path crumb.
  *
  * Replaces the read-only `~` crumb with a type/paste-able input: entering an
- * absolute path and pressing Enter re-seeds the tree there (via `onNavigate`),
+ * absolute path and pressing Enter or leaving the field re-seeds the tree there (via `onNavigate`),
  * which is how the picker reaches roots outside `~`. Escape reverts to the
  * current root. Styled to read like the original mono crumb row.
  *
@@ -69,6 +69,7 @@ export function PathCrumbInput({ value, onNavigate }: PathCrumbInputProps) {
         value={draft}
         placeholder="Type or paste a path…"
         onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => draft !== value && onNavigate(draft)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();

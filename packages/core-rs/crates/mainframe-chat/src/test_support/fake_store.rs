@@ -27,6 +27,8 @@ pub(crate) struct FakeChatStore {
     claude_costs: Mutex<HashMap<(String, String), f64>>,
     pub(crate) write_failure: Mutex<Option<String>>,
     pub(crate) owned_sessions: Mutex<Vec<crate::config_transcripts::OwnedNativeSession>>,
+    /// What `turn_instructions` answers: a bot's instructions, or a read failure.
+    pub(crate) bot: Mutex<Option<Result<mainframe_types::project_bots::TurnInstructions, String>>>,
     pub(crate) native_paths: Arc<Mutex<Vec<(String, String)>>>,
     /// The chat rows, keyed by id, `sideChatId` NOT yet derived (raw DB row
     /// shape); reads apply `derive_side_chat_id` the way the DB subquery does.

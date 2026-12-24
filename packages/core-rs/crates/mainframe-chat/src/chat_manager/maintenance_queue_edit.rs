@@ -123,7 +123,7 @@ impl ChatManager {
             || retry
             || !self
                 .get_chat(chat_id)
-                .is_some_and(|chat| holds_turn_queue(&chat.adapter_id))
+                .is_some_and(|chat| self.shared.holds_turn_queue(&chat.adapter_id))
         {
             self.shared.schedule_maintenance_drain(chat_id);
         }
@@ -151,6 +151,7 @@ impl ChatManager {
         };
         self.disarm_queue_write(chat_id, &input.uuid);
         if self.shared.deps.idle_queue_remove(chat_id, &input.uuid)? {
+            self.shared.queued_contexts.forget(chat_id, &input.uuid);
             self.remove_queued_ref(chat_id, &input.uuid);
             self.confirm_queued_message(chat_id, message_id, true);
             self.notify_queue_changed(chat_id);
@@ -204,6 +205,7 @@ impl ChatManager {
         input: &mainframe_db::idle_compaction_queue::QueuedInput,
         removal: Removal,
     ) {
+        self.shared.queued_contexts.forget(chat_id, &input.uuid);
         let queued = self.take_queued_ref(chat_id, &input.uuid);
         self.settle_taken_prompt(chat_id, &input.message.id, removal, queued);
     }

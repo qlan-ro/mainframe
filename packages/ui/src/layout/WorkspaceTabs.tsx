@@ -17,7 +17,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useLaunchActions } from '@/features/run/use-launch-actions';
-import { keepFocusOnTabPress, onTabListKeyDown } from '@/features/session-tabs/tab-shape';
+import { keepFocusOnTabPress, onTabListKeyDown } from './tab-shape';
 import { WorkspaceAddMenu } from './WorkspaceAddMenu';
 import { WorkspaceTabPill } from './WorkspaceTabPill';
 import { WorkspaceUrlEntry } from './WorkspaceUrlEntry';
@@ -55,7 +55,7 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
   const [urlEntryOpen, setUrlEntryOpen] = useState(false);
   const { projectId, chatId } = useActiveIdentity();
   const port = useDaemonPort();
-  const { configs, scopeStatuses, handleLaunch, handleStop } = useLaunchActions(
+  const { configs, configsState, scopeStatuses, handleActivate, handleStop } = useLaunchActions(
     port,
     projectId ?? undefined,
     chatId ?? undefined,
@@ -102,7 +102,9 @@ export function WorkspaceTabs({ pane }: { pane: RunPane | null }) {
         projectId={projectId}
         paneId={pane?.id}
         configs={configs}
-        onLaunch={handleLaunch}
+        configsState={configsState}
+        scopeStatuses={scopeStatuses}
+        onLaunch={handleActivate}
         onOpenUrl={() => setUrlEntryOpen(true)}
       />
     </>

@@ -1,24 +1,22 @@
 /**
  * AutomationsSidebarList — the sidebar's Automations view (the nav rail's
- * third list). Header: "Automations" + the shared scope strip (D7). "New
+ * third list), for every project. "New
  * automation" is its own action row (`NewAutomationRow`, mirroring Chats'
  * `NewSessionRow`) — there is no "Open the library" affordance any more
  * (2026-10 redesign: the body never lists automations, so there is nothing
- * to open). Rows come from the D7 scope-resolution helper
- * (`useScopedAutomationsLibrary`, shared with the body) — the sole project's
- * library, 'all', or 'all' filtered to the scope. A row opens the
- * automation's details in the body; "needs you" rows sort first. The
+ * to open). A row opens the automation's details in the body; "needs you" rows sort first. The
  * pending dot lives on the rail.
  */
 import { useMemo } from 'react';
 import { Plus, Zap } from 'lucide-react';
 import { SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
-import { SidebarScopeStrip } from '@/features/sessions/SidebarScopeStrip';
 import { SidebarScrollRegion } from '@/features/shared/SidebarScrollRegion';
 import { useNow } from '@/lib/use-now';
-import { useScopedAutomationsLibrary } from '../data/use-automations-scope';
+import { useProjects } from '@/features/sessions/use-projects';
+import { useAutomationsLibrary } from '../data/use-automations-library';
 import { useAutomationsNav } from '../data/use-automations-nav';
 import { useAutomationsStore } from '../data/use-automations-store';
+import { LoadState } from '../parts/LoadState';
 import { AutomationSidebarRow } from './AutomationSidebarRow';
 import { deriveAutomationRows } from './automation-row-view';
 
@@ -38,7 +36,9 @@ function NewAutomationRow({ onClick }: { onClick: () => void }) {
 }
 
 export function AutomationsSidebarList() {
-  const library = useScopedAutomationsLibrary();
+  const library = useAutomationsLibrary(null);
+  const loadLibrary = useAutomationsStore((s) => s.loadLibrary);
+  const { projects } = useProjects();
   const interactions = useAutomationsStore((s) => s.interactions);
   const openHost = useAutomationsNav((s) => s.openHost);
   const editorTarget = useAutomationsNav((s) => s.editorTarget);
@@ -76,20 +76,17 @@ export function AutomationsSidebarList() {
           <span className="text-base font-semibold">Automations</span>
         </div>
         <NewAutomationRow onClick={openNew} />
-        <SidebarScopeStrip />
       </SidebarHeader>
       <SidebarScrollRegion>
         <div className="flex flex-col gap-0.5 px-2">
-          {library.loading && rows.length === 0 ? (
-            <div
-              data-testid="automations-sidebar-loading"
-              className="px-2 py-6 text-center text-xs text-muted-foreground"
-            >
-              Loading automations…
-            </div>
-          ) : library.error && rows.length === 0 ? (
-            <div data-testid="automations-sidebar-error" className="px-2 py-6 text-center text-xs text-fail">
-              {library.error}
+          {rows.length === 0 && (library.error != null || library.loadedAt == null) ? (
+            <div className="px-2 py-3">
+              <LoadState
+                what="automations"
+                error={library.error}
+                onRetry={() => void loadLibrary(null)}
+                testId="automations-sidebar"
+              />
             </div>
           ) : rows.length === 0 ? (
             <div
@@ -103,6 +100,7 @@ export function AutomationsSidebarList() {
               <AutomationSidebarRow
                 key={row.id}
                 row={row}
+                project={projects.length > 1 ? projects.find((p) => p.id === row.projectId) : undefined}
                 now={now}
                 selected={row.id === activeAutomationId}
                 onOpen={() => {

@@ -18,6 +18,8 @@ use crate::respond::fail;
 
 /// Files of a saved artifact. Its page runs in a sandbox, so its own requests carry the origin `null`.
 const SANDBOXED_FILES: &str = "/api/artifact-preview/";
+/// Cloud checks the caller's ticket on every call here, also on this machine.
+const SHARED_BOT: &str = "/shared-bot/";
 
 /// Native clients (the CLI, curl, the phone app's requests) send no `Origin`. Webhook
 /// senders are verified by signature in their route.
@@ -36,7 +38,7 @@ pub(crate) async fn check_source(
     }
     // A local request also names this machine.
     let trusted = ctx.core.auth_secret.is_none() || is_loopback_request(peer, req.headers());
-    if trusted && !has_local_host(req.headers()) {
+    if trusted && !path.starts_with(SHARED_BOT) && !has_local_host(req.headers()) {
         return refused(path, "Host not allowed");
     }
     next.run(req).await

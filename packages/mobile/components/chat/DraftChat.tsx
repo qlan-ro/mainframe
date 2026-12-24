@@ -1,66 +1,61 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Chat } from '@qlan-ro/mainframe-types';
-import * as Crypto from 'expo-crypto';
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import { createSession } from '../../lib/acp-session';
-import { sendDraftPrompt, type DraftSubmission } from '../../lib/send-draft-prompt';
-import { useChatsStore } from '../../store/chats';
+import { sendFirstMessage } from '../../lib/first-message';
+import { composerDraftKey } from '../../store/composer-drafts';
 import { DRAFT_CHAT_ID, useDraftSessionStore } from '../../store/draft-session';
-import { getActiveServerEpoch, useServersStore } from '../../store/servers';
+import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { ChatHeader } from './ChatHeader';
 import { Composer } from './Composer';
-import { persistDraftConfig } from './composer/config-api';
+import { ComposerNotes } from './composer/ComposerNotes';
+import { useProjectBots } from '../../hooks/useProjectBots';
+import { useNewSessionVoice } from '../voice/useNewSessionVoice';
 
 export function DraftChat() {
-  const created = useRef<{ serverEpoch: number; chat: Chat }>(undefined);
-  const submission = useRef<DraftSubmission & { identity: string }>(undefined);
   const projectId = useDraftSessionStore((s) => s.projectId);
   const adapterId = useDraftSessionStore((s) => s.config.adapterId);
   const project = useProjectsStore((s) => s.projects.find((item) => item.id === projectId));
+  // Fixed while the screen is open: sending clears the chosen project before the screen closes.
+  const [draftKey] = useState(() =>
+    composerDraftKey(useServersStore.getState().activeId, DRAFT_CHAT_ID, projectId ?? ''),
+  );
+  const bots = useProjectBots(projectId);
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
+
+  /** Once: a first message sent while voice is on is reported by both. */
+  const show = (chat: Chat) => {
+    if (!open.current) return;
+    open.current = false;
+    useDraftSessionStore.getState().clear();
+    router.setParams({ chatId: chat.id });
+  };
+  const voice = useNewSessionVoice(draftKey, projectId, show);
 
   return (
     <View className="flex-1 bg-mv-content">
       <ChatHeader chat={undefined} isWorking={false} title="New session" />
       <View className="flex-1" />
+      <ComposerNotes chatId={DRAFT_CHAT_ID} draftKey={draftKey} projectId={projectId ?? undefined} bots={bots} />
       <Composer
         shared
+        voice={voice}
         chatId={DRAFT_CHAT_ID}
+        draftKey={draftKey}
         projectId={projectId ?? undefined}
         projectPath={project?.path}
         adapterId={adapterId}
         onSend={async (text, images) => {
-          const draft = useDraftSessionStore.getState();
-          if (!draft.projectId) throw new Error('Choose a project before sending');
-          const serverId = useServersStore.getState().activeId;
-          if (!serverId) throw new Error('Pairing required');
-          const serverEpoch = getActiveServerEpoch();
-          const assertActiveServer = () => {
-            if (getActiveServerEpoch() !== serverEpoch) throw new Error('Active server changed');
-          };
-          const adapter = draft.config.adapterId ?? 'claude';
-          const previous = created.current;
-          const chat =
-            previous?.serverEpoch === serverEpoch &&
-            previous.chat.projectId === draft.projectId &&
-            previous.chat.adapterId === adapter
-              ? previous.chat
-              : await createSession(serverId, draft.projectId, adapter, assertActiveServer);
-          assertActiveServer();
-          created.current = { serverEpoch, chat };
-          useChatsStore.getState().addChat(chat);
-          await persistDraftConfig(chat, draft.config, assertActiveServer);
-          assertActiveServer();
-          // A retry of the same message keeps its key and uploads: a first prompt that did arrive goes in once.
-          const identity = JSON.stringify([chat.id, text, images.map(({ uri }) => uri)]);
-          if (submission.current?.identity !== identity) submission.current = { identity, key: Crypto.randomUUID() };
-          await sendDraftPrompt(serverId, assertActiveServer, chat, text, images, submission.current);
-          submission.current = undefined;
-          assertActiveServer();
-          draft.clear();
-          assertActiveServer();
-          router.setParams({ chatId: chat.id });
+          // What voice cannot take, it gives back to this draft.
+          if (!images.length && voice.send(text)) return;
+          show(await voice.around(text, () => sendFirstMessage(draftKey, text, images)));
         }}
       />
     </View>

@@ -19,6 +19,8 @@ import { ComposerEditProvider } from '../edit/composer-edit-context';
 export const cyclePermission = vi.fn();
 /** Whether the chat's agent takes a message mid-turn. */
 export const steering = { can: true };
+/** Whether the turn waits on an open request. */
+export const turn = { waiting: false };
 vi.mock('../config-toolbar/ComposerToolbar', () => ({
   ComposerToolbar: ({
     ref,
@@ -41,7 +43,7 @@ vi.mock('../config-toolbar/ComposerToolbar', () => ({
 vi.mock('../strips/TopStrip', () => ({ TopStrip: () => <div data-testid="top-strip-stub" /> }));
 vi.mock('../queue/QueuedRows', () => ({ QueuedRows: () => null }));
 vi.mock('../config-toolbar/ComposerContext', () => ({ ComposerContext: () => null }));
-vi.mock('../send/SendControls', () => ({ SendControls: () => <div data-testid="send-controls-stub" /> }));
+vi.mock('../../orchestration/use-session-items', () => ({ useSessionItems: () => [] }));
 vi.mock('../attachments/ComposerAddMenu', () => ({ ComposerAddMenu: () => null }));
 vi.mock('../send/use-enter-mode', async () => {
   const { useUiPrefs: prefs } = await import('@/store/ui-prefs');
@@ -51,8 +53,10 @@ vi.mock('../send/use-enter-mode', async () => {
   };
   return { useCanSteer: () => steering.can, useEnterMode };
 });
-vi.mock('../../runtime/chat-extras', () => ({
-  useChatExtrasSelector: () => undefined,
+vi.mock('../../runtime/chat-extras', async (importOriginal) => ({
+  isTurnOpen: (await importOriginal<typeof import('../../runtime/chat-extras')>()).isTurnOpen,
+  useChatExtrasSelector: (select: (extras: unknown) => unknown) =>
+    select(turn.waiting ? { state: { runState: { type: 'running', waiting: true } } } : undefined),
   useChatExtras: () => ({
     port: 31415,
     state: { chatId: 'chat-1', chatConfig: { projectId: 'proj-1', adapterId: 'claude' }, runState: { type: 'idle' } },

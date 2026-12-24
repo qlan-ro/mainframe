@@ -1,4 +1,7 @@
 import { useEffect } from 'react';
+import type { Worker } from '../hooks/useWorkers';
+import type { ProjectGroup } from '../lib/project-groups';
+import type { Conversation } from '../lib/worker-projects';
 import { useServersStore, setServersSeedGuard, type Server as ServerModel, type ServerStatus } from '../store/servers';
 
 export interface GallerySession {
@@ -61,7 +64,7 @@ export const MV_DAEMON_STATUS: Record<GalleryDaemon['status'], { word: string; t
   connected: { word: 'Connected', tone: 'green' },
   connecting: { word: 'Connecting…', tone: 'amber' },
   unreachable: { word: 'Offline', tone: 'red' },
-  'needs-repair': { word: 'Re-pair needed', tone: 'amber' },
+  'needs-repair': { word: 'Pair again', tone: 'amber' },
 };
 
 /** Seeds `useServersStore` from `GalleryDaemon` fixtures for the daemon gallery pages;
@@ -77,7 +80,7 @@ export function useSeedServers(
 ) {
   useEffect(() => {
     const prev = useServersStore.getState();
-    setServersSeedGuard({ servers: prev.servers, activeId: prev.activeId });
+    setServersSeedGuard({ servers: prev.servers, activeId: prev.activeId, disconnected: prev.disconnected });
     const servers: ServerModel[] = daemons.map((d, i) => ({
       id: d.id,
       label: d.label,
@@ -96,15 +99,12 @@ export function useSeedServers(
 export interface GalleryProject {
   name: string;
   path: string;
-  branch: string;
-  sessions: number;
-  time: string;
 }
 
 export const MV_PROJECTS: GalleryProject[] = [
-  { name: 'mainframe', path: '~/dev/mainframe', branch: 'main', sessions: 4, time: '4m ago' },
-  { name: 'mainframe-mobile', path: '~/dev/mainframe-mobile', branch: 'feat/redesign', sessions: 2, time: '28m ago' },
-  { name: 'dotfiles', path: '~/dotfiles', branch: 'main', sessions: 1, time: '3h ago' },
+  { name: 'mainframe', path: '~/dev/mainframe' },
+  { name: 'mainframe-mobile', path: '~/dev/mainframe-mobile' },
+  { name: 'dotfiles', path: '~/dotfiles' },
 ];
 
 /** `SessionRowVM[]` view of `MV_SESSIONS`, for components that render session rows directly. */
@@ -118,7 +118,7 @@ export const MV_SESSIONS_VM = MV_SESSIONS.map((s, i) => ({
   attention: s.attention,
 }));
 
-/** `Project[]` (from `@qlan-ro/mainframe-types`) view of `MV_PROJECTS`, for `ProjectCard`/`NewSessionSheet`. */
+/** `Project[]` (from `@qlan-ro/mainframe-types`) view of `MV_PROJECTS`, for `NewSessionSheet`. */
 export const MV_PROJECTS_FULL = MV_PROJECTS.map((p, i) => ({
   id: `mv-project-${i}`,
   name: p.name,
@@ -126,6 +126,57 @@ export const MV_PROJECTS_FULL = MV_PROJECTS.map((p, i) => ({
   createdAt: new Date(Date.now() - (i + 1) * 86_400_000).toISOString(),
   lastOpenedAt: new Date(Date.now() - (i + 1) * 60_000).toISOString(),
 }));
+
+const studio: Worker = {
+  server: { id: 'studio', label: 'Studio', host: 'studio.mainframe.dev', pairedAt: 0 },
+  origin: 'studio',
+  state: 'connected',
+};
+const laptop: Worker = {
+  server: { id: 'laptop', label: 'Laptop', host: 'laptop.mainframe.dev', pairedAt: 0 },
+  origin: 'laptop',
+  state: 'offline',
+};
+const galleryBot = (kind: 'assistant' | 'coordinator' | 'bot', name: string, title = name): Conversation => ({
+  kind,
+  chatId: `mv-${name}`,
+  projectId: 'mv-project-0',
+  botId: name,
+  name,
+  title,
+  shared: false,
+});
+const gallerySession = (title: string, minutes: number, status: 'running' | 'idle' = 'idle'): Conversation => ({
+  kind: 'session',
+  chatId: `mv-${title}`,
+  projectId: 'mv-project-0',
+  title,
+  status,
+  updatedAt: Date.now() - minutes * 60_000,
+});
+
+/** One project on two workers, one of them asleep. */
+export const MV_PROJECT_GROUPS: ProjectGroup[] = [
+  {
+    key: 'personal',
+    name: 'Personal',
+    shared: [],
+    hasOlder: false,
+    rows: [{ worker: studio, conversation: galleryBot('assistant', 'Personal assistant') }],
+  },
+  {
+    key: 'name:mainframe',
+    name: 'mainframe',
+    shared: [],
+    hasOlder: false,
+    rows: [
+      { worker: studio, conversation: galleryBot('coordinator', 'Atlas', 'Home · Atlas') },
+      { worker: laptop, conversation: galleryBot('bot', 'Iris') },
+      { worker: studio, conversation: gallerySession('Fix flaky retry test in daemon client', 4, 'running') },
+      { worker: laptop, conversation: gallerySession('Refactor event router types', 60) },
+    ],
+  },
+];
 
 // ---------------------------------------------------------------------------
 // Chat (P2) fixtures — mirror docs/design/v2/mainframe/mobile/mv2-chat.jsx

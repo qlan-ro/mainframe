@@ -33,7 +33,7 @@
  *     rather than the `disabled` attribute of a real control.
  *   • Branch rows are `DropdownMenuSubTrigger`s (BranchRow.tsx) and the per-branch
  *     actions are a `DropdownMenuSubContent` flyout — clicking a row opens it.
- *   • Forms don't live inside Radix menus: New Branch and Rename are v2 **Dialogs**
+ *   • Forms don't live inside Radix menus: New branch and Rename are v2 **Dialogs**
  *     (NewBranchDialog / RenameBranchDialog), and an active merge/rebase conflict is
  *     a third Dialog wrapping ConflictView. `git-new-branch-start` is a Select
  *     TRIGGER (a button), so its value is text, not `toHaveValue`.
@@ -663,8 +663,18 @@ test.describe('§git-branch — session branch popover', () => {
     await expect(conflictView).toContainText('conflict.txt');
     await expect(page.getByTestId('git-branch-search')).toHaveCount(0);
 
-    // Abort closes the dialog outright — it does not fall back to the branch list.
+    // The agent's button leaves a message to send in this session's composer, and sends nothing.
+    await page.getByTestId('git-conflict-ask-agent').click();
+    await expect(conflictView).toHaveCount(0, { timeout: 10_000 });
+    const composer = page.getByTestId('chat-composer-input');
+    await expect(composer).toHaveValue(/Resolve the merge conflicts in this file:\n\n- `conflict\.txt`/);
+    await composer.fill('');
+    await openTriggerMenu(branchRow(page));
+    await expect(conflictView).toBeVisible({ timeout: 15_000 });
+
+    // Abort asks first, then closes the dialog outright — it does not fall back to the branch list.
     await page.getByTestId('git-conflict-abort').click();
+    await page.getByTestId('git-confirm-dialog-confirm').click();
     await expect(conflictView).toHaveCount(0, { timeout: 10_000 });
 
     expect(git(worktreePath, ['status', '--porcelain']).trim()).toBe('');
@@ -791,9 +801,10 @@ test.describe('§git-branch — session branch popover', () => {
     await expect(picker).toContainText('main', { timeout: 15_000 });
     await picker.click();
     await expect(page.getByTestId('composer-branch-search')).toBeFocused();
-    // Every branch, including the one the fixtures created above; the search filters them.
-    await expect(page.getByTestId('composer-branch-option-feature/e2e-created')).toBeVisible({ timeout: 10_000 });
+    // The menu lists a few recent branches; the search finds any, such as the one the fixtures created above.
+    await expect(page.getByTestId('composer-branch-option-main')).toBeVisible({ timeout: 10_000 });
     await page.getByTestId('composer-branch-search').fill('e2e-created');
+    await expect(page.getByTestId('composer-branch-option-feature/e2e-created')).toBeVisible();
     await expect(page.getByTestId('composer-branch-option-main')).toHaveCount(0);
     await page.getByTestId('composer-branch-search').fill('');
   });

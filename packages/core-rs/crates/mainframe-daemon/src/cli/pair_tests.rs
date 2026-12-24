@@ -2,7 +2,7 @@
 //! daemon for the pairing outcome. Expectations are hardcoded.
 
 use serde_json::json;
-use wiremock::matchers::{method, path, query_param};
+use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
@@ -52,6 +52,25 @@ fn reports_a_payload_too_large_for_a_qr_code() {
         rendered.starts_with("  (could not render QR code:"),
         "{rendered:?}"
     );
+}
+
+#[tokio::test]
+async fn presents_the_local_pairing_key_when_requesting_a_code() {
+    let server = MockServer::start().await;
+    let key = local_pairing_key("owner-secret").unwrap();
+    Mock::given(method("POST"))
+        .and(path("/api/auth/pair"))
+        .and(header(LOCAL_PAIRING_HEADER, key.as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "success": true,
+            "data": { "pairingCode": "K7Q2ZP" },
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = DaemonClient::with_base_url(server.uri()).unwrap();
+    let code = request_pairing_code(&client, Some(key)).await.unwrap();
+    assert_eq!(code, "K7Q2ZP");
 }
 
 const FAST: Duration = Duration::from_millis(10);

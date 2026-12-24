@@ -1,11 +1,13 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures/app-tauri.js';
 import { createTauriProject, cleanupTauriProject, type TauriProject } from '../helpers/tauri/setup.js';
 import { sessionsSidebar, composer } from '../helpers/tauri/page-objects.js';
+import { expectOnlyProjectShown, openViewMenu, showOnlyProject, unfoldProject } from '../helpers/tauri/projects.js';
+import { closeMenus } from '../helpers/tauri/menus.js';
 import {
-  scopeAvatar,
+  expectUnpicked,
   pickProjectFromWelcome,
-  openProjectlessDraft,
+  openUnpickedDraft,
   fetchProjectChatIds,
   waitForCreatedChat,
   baseName,
@@ -31,39 +33,29 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
     await closeTauriApp(app);
   });
 
-  // FIXED (commit 3368d065): discard (✕) never cleared the draft row when a
-  // project filter was active. `use-draft-row.ts`'s `onDiscard` now marks
-  // the draft in a discarded-drafts suppression set before resetting, so the
-  // row clears reliably under an active project filter.
-  test('New preserves a selected project scope and opens No project', async () => {
-    const { page } = app;
-    const sidebar = sessionsSidebar(page);
+  for (const [how, start] of [
+    ['New session', (page: Page) => sessionsSidebar(page).newButton().click()],
+    ['⌘N', (page: Page) => page.keyboard.press('ControlOrMeta+n')],
+  ] as const) {
+    test(`${how} asks for a project and leaves the hidden projects hidden`, async () => {
+      const { page } = app;
+      await showOnlyProject(page, projectA.projectId);
 
-    await scopeAvatar(page, projectA.projectId).click();
-    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 5_000,
+      await start(page);
+      await expectUnpicked(page);
+      await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0);
+      await expectOnlyProjectShown(page, projectA.projectId);
+
+      await openViewMenu(page);
+      await page.getByTestId('sidebar-view-show-all').click();
+      await closeMenus(page);
+      await expect(page.getByTestId('sidebar-projects-tally')).toHaveCount(0);
     });
-
-    await sidebar.newButton().click();
-
-    const draftRow = page.getByTestId('sessions-draft-row');
-    await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('welcome-project')).toContainText('No project');
-    await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
-    await expect(draftRow.getByTestId('sessions-row-project-tile')).toHaveText('–');
-
-    await draftRow.hover();
-    await page.getByTestId('sessions-draft-row-discard').click();
-    await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await expect(scopeAvatar(page, projectA.projectId)).toHaveAttribute('aria-pressed', 'true');
-  });
+  }
 
   test('abandoning a draft in project A does not leak into a second New picking project B', async () => {
     const { page } = app;
-    // Guarantee "All" view.
-    await expect(page.getByTestId('sidebar-action-new-thread')).toBeVisible();
-
+    await unfoldProject(page, projectB.projectId);
     const rowsBefore = await page.getByTestId('sessions-row').count();
     const chatsBeforeA = await fetchProjectChatIds(projectA.projectId);
     const chatsBeforeB = await fetchProjectChatIds(projectB.projectId);
@@ -73,17 +65,16 @@ test.describe('§sessions-draft — selected-project skip + no leak across New c
     // them apart) — the welcome screen's project chip is what names the draft's
     // project (the chat header it used to share that with is gone, D7).
     const headerProject = page.getByTestId('welcome-project');
-    await openProjectlessDraft(page);
+    await openUnpickedDraft(page);
     await pickProjectFromWelcome(page, projectA.projectId);
     const draftRow = page.getByTestId('sessions-draft-row');
     await expect(draftRow).toBeVisible({ timeout: 10_000 });
     await expect(headerProject).toContainText(baseName(projectA.projectPath));
 
-    await openProjectlessDraft(page);
-    await expect(draftRow).toBeVisible({ timeout: 10_000 });
+    await openUnpickedDraft(page);
+    await expect(draftRow).toHaveCount(0);
 
-    // Retarget through the welcome chip's own picker — the stale A config
-    // must be fully replaced, not merged.
+    // The stale A config must be replaced, not merged.
     await pickProjectFromWelcome(page, projectB.projectId);
     await expect(page.getByTestId('sessions-draft-row')).toHaveCount(1);
     await expect(headerProject).toContainText(baseName(projectB.projectPath), { timeout: 10_000 });
@@ -113,20 +104,13 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
     await closeTauriApp(app);
   });
 
-  test('⌘N opens No project without creating a chat', async () => {
+  test('⌘N asks for a project without creating a chat', async () => {
     const { page } = app;
     const rowsBefore = await page.getByTestId('sessions-row').count();
-    // Guarantee "All" view (no project selected) — the scope strip's own
-    // summary reads "All projects" when the scope is empty.
-    await expect(sessionsSidebar(page).scopeLabel()).toHaveText('All projects');
 
     await page.keyboard.press('ControlOrMeta+n');
 
-    await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('welcome-project')).toContainText('No project', { timeout: 10_000 });
-    await expect(composer(page).input()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
-    // Still no new chat created — the draft is unsent.
+    await expectUnpicked(page);
     await expect(page.getByTestId('sessions-row')).toHaveCount(rowsBefore);
   });
 
@@ -135,8 +119,8 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
     const rowsBefore = await page.getByTestId('sessions-row').count();
     const chatsBefore = await fetchProjectChatIds(project.projectId);
 
-    // Continues from the previous test's ⌘N-picked draft.
-    await expect(page.getByTestId('sessions-draft-row')).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('ControlOrMeta+n');
+    await expectUnpicked(page);
     await pickProjectFromWelcome(page, project.projectId);
     await composer(page).submit('e2e cmd-n picker test');
 
@@ -146,26 +130,5 @@ test.describe('§sessions-draft — ⌘N takes the same one-click path as "+"', 
     // wrong source (this test failed with a bare `expect(undefined).toBeTruthy()`
     // from exactly that DOM snapshot).
     await waitForCreatedChat(project.projectId, chatsBefore);
-  });
-
-  test('⌘N preserves a selected project scope and opens No project', async () => {
-    const { page } = app;
-
-    await scopeAvatar(page, project.projectId).click();
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true', {
-      timeout: 5_000,
-    });
-
-    await page.keyboard.press('ControlOrMeta+n');
-
-    const draftRow = page.getByTestId('sessions-draft-row');
-    await expect(draftRow).toBeVisible({ timeout: 10_000 });
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('welcome-project')).toContainText('No project');
-
-    await draftRow.hover();
-    await page.getByTestId('sessions-draft-row-discard').click();
-    await expect(page.getByTestId('sessions-draft-row')).toHaveCount(0, { timeout: 10_000 });
-    await expect(scopeAvatar(page, project.projectId)).toHaveAttribute('aria-pressed', 'true');
   });
 });

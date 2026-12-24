@@ -40,6 +40,7 @@ impl ChatShared {
     /// The ref of a row restored from the store.
     pub(crate) fn restored_ref(&self, chat_id: &str, input: &QueuedInput) -> QueuedMessageRef {
         let mut row = input.queued_ref(chat_id);
+        row.delivery = self.queued_contexts.delivery_label(chat_id, input);
         row.pause_reason = input.parked.then(|| STOPPED.to_owned());
         row
     }

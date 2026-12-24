@@ -5,12 +5,12 @@ import { useSessionCommandsStore } from '../../../store/session-commands';
 import { useSessionConfigStore } from '../../../store/session-config';
 import { chatState, renderTranscriptPage } from './transcript-page.test-utils';
 
+vi.mock('./rules-answer', () => ({ answerRules: vi.fn() }));
 vi.mock('expo-haptics', () => ({ selectionAsync: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('expo-router', () => ({ router: { push: vi.fn() } }));
 vi.mock('../../../lib/copy', () => ({ copyText: vi.fn() }));
 vi.mock('../../../lib/auth', () => ({
-  getActiveBaseUrl: async () => 'https://daemon.example',
-  getActiveToken: async () => 'fixture-token',
+  getActiveDaemonTarget: async () => ({ baseUrl: 'https://daemon.example', token: 'fixture-token' }),
 }));
 
 it('pushes only a distinct destination from the acknowledged active chat', async () => {
@@ -70,4 +70,16 @@ it('keeps the parked chat current, so reopening it shows what another device cha
   expect(useSessionConfigStore.getState()).toMatchObject({ chatId: 'first', options: model('opus') });
   expect(useSessionCommandsStore.getState()).toMatchObject({ chatId: 'first', commands: [{ name: 'review' }] });
   expect(page.injectJavaScript).toHaveBeenCalledOnce();
+});
+
+it('leads a shared artifact’s link to the screen that says where it opens', async () => {
+  vi.mocked(router.push).mockClear();
+  const page = renderTranscriptPage();
+  await page.emit({ type: 'ready' });
+  await page.emit({ type: 'result', requestId: '1', ok: true });
+  const link = 'mainframe://projects/garden/artifacts/plan';
+  page.receive({ type: 'open-link', url: 'mainframe://invite#secret' });
+  expect(router.push).not.toHaveBeenCalled();
+  page.receive({ type: 'open-link', url: link });
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/artifact', params: { link } });
 });

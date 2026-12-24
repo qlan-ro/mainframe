@@ -1,0 +1,96 @@
+import { workerInSentence } from '@/lib/daemon/local-target';
+import type { ReactNode } from 'react';
+import { formatShortDate, memberNameByMembership } from '../cloud-team/cloud-errors';
+import { RequestTitle } from '../credentials/RequestTitle';
+import type { IncomingOffer } from '../session-moves/offers';
+import { botChatTitle } from '../shared-bots/listed-chats';
+import type { NeedsYouItem } from './needs-you';
+
+export interface Names {
+  /** A project on the active worker. */
+  local: (projectId: string) => string | undefined;
+  /** The id of the project an automation run belongs to, once known. */
+  run: (runId: string) => string | undefined;
+  worker: (workerId: string) => string;
+}
+
+export interface NeedsYouText {
+  title: ReactNode;
+  /** What is asked of the person. */
+  ask: string;
+  project?: string;
+}
+
+const offerAsk = ({ offer, from }: IncomingOffer) =>
+  offer.status === 'pending' ? `${from} handed you this chat` : `Finish taking over from ${from}`;
+
+export function describeNeed(item: NeedsYouItem, names: Names): NeedsYouText {
+  switch (item.kind) {
+    case 'session': {
+      const { session, elsewhere } = item;
+      const { noProject, projectId } = session.custom;
+      const project = elsewhere ? elsewhere.project : names.local(projectId);
+      return {
+        title: session.title || 'Untitled session',
+        ask: elsewhere
+          ? `Waiting for you on ${workerInSentence(names.worker(elsewhere.workerId))}`
+          : 'Waiting for your answer',
+        project: noProject ? 'No project' : project,
+      };
+    }
+    case 'bot':
+      return {
+        title: botChatTitle(item.entry, true),
+        ask: 'Waiting for your answer',
+        project: names.local(item.localId),
+      };
+    case 'automation': {
+      const projectId = names.run(item.interaction.runId);
+      const project = projectId && names.local(projectId);
+      return { title: item.interaction.title, ask: 'Automation waiting for you', project };
+    }
+    case 'proposal':
+      return {
+        title: item.row.question,
+        ask: `${item.coordinator} proposes asking ${item.row.name}`,
+        project: item.project,
+      };
+    case 'credential':
+      return {
+        title: <RequestTitle request={item.request} />,
+        ask: 'Waiting for your approval',
+        project: item.request.grant?.projectName,
+      };
+    case 'review': {
+      const { library, artifact, review } = item;
+      const from = memberNameByMembership(library.members, review.authorId);
+      return {
+        title: `${artifact.title} v${review.version}`,
+        ask: `${from} asked for your review`,
+        project: library.project.name,
+      };
+    }
+    case 'offer':
+      return { title: item.offer.title, ask: offerAsk(item), project: item.project.name };
+    case 'taken':
+      return { title: item.held.title, ask: 'Yours now, not opened yet', project: item.project?.name };
+    case 'device':
+      return { title: item.offer.title, ask: `Check ${item.to}’s new device`, project: item.project.name };
+    case 'held':
+      return { title: item.offer.title, ask: `${item.to} accepted, but it can’t go yet`, project: item.project.name };
+    case 'conflict':
+      return {
+        title: item.own.draft.title,
+        ask: `v${item.latestVersion} is newer than your draft`,
+        project: item.project.name,
+      };
+    case 'assigned':
+      return { title: item.issue.title, ask: 'Assigned to you', project: item.project.name };
+    case 'invitation':
+      return {
+        title: item.expired ? 'An invitation link expired' : 'An invitation link is unused',
+        ask: `${item.expired ? 'Expired' : 'Expires'} ${formatShortDate(item.invitation.expiresAt)}`,
+        project: item.project.name,
+      };
+  }
+}

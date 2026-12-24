@@ -23,6 +23,7 @@ export default function ChatDetailScreen() {
       key={chatId}
       chatId={chatId}
       openedTask={openedTask}
+      fromChat={kind !== undefined}
       readOnly={openedTask || chat?.delegation != null}
     />
   );

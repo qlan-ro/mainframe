@@ -17,6 +17,11 @@ describe('PairCodeInput', () => {
     expect(onChange).toHaveBeenCalledWith('ABC');
   });
 
+  it('keeps the field visible to the system, or a screen reader has nothing to type into', () => {
+    const { getByTestId } = render(<PairCodeInput value="" onChange={() => {}} />);
+    expect(getByTestId('pair-code-input-hidden')).toBeVisible();
+  });
+
   it('caps at 6 characters', () => {
     const onChange = vi.fn();
     const { getByTestId } = render(<PairCodeInput value="" onChange={onChange} />);

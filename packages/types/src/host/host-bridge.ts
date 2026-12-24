@@ -125,11 +125,117 @@ export interface PreviewHandle {
   destroy(): void;
 }
 
+export type WorkerProvider = 'claude' | 'codex';
+
+/** A provider CLI on a personal worker. `account` is read from the CLI's exit status only. */
+export interface WorkerProviderStatus {
+  provider: WorkerProvider;
+  installed: boolean;
+  version: string | null;
+  account: 'signed-in' | 'signed-out' | 'unknown';
+}
+
+/**
+ * Whether a worker comes back when its server restarts. `needs-linger`: an administrator has to run
+ * `loginctl enable-linger` for that login. `unsupported`: the server has no systemd user services for it.
+ */
+export type WorkerAfterReboot = 'automatic' | 'needs-linger' | 'unsupported';
+
+interface ForwardedWorker {
+  workerId: string;
+  label: string;
+  baseUrl: string;
+  afterReboot?: WorkerAfterReboot;
+}
+
+/** The Cloud records of the owner's workspace on a project worker. */
+export interface WorkerWorkspace {
+  projectId: string;
+  workerId: string;
+  workspaceId: string;
+  cloudUrl: string;
+}
+
+/** A request the approval window is done with. `closed`: nobody decided, so it still waits. */
+export interface CredentialRequestEnded {
+  /** `local`, or the id of a paired worker. */
+  workerId: string;
+  requestId: string;
+  outcome: 'approved' | 'declined' | 'expired' | 'failed' | 'closed';
+}
+
 export interface HostBridge {
+  /**
+   * Credential changes are approved in a window of the Mac app that this page cannot reach. It can only
+   * ask for that window. Rejections are `{ code, message }`.
+   */
+  credentialApproval?: {
+    /** Resolves once this Mac's key controls the worker, and gives a worker without a key this one. */
+    check(workerId: string): Promise<void>;
+    /** Resolves once the window shows the request. */
+    open(workerId: string, requestId: string): Promise<void>;
+    onEnded(callback: (ended: CredentialRequestEnded) => void): Promise<Unsubscribe>;
+  };
+  /** Workers this computer installs over SSH, one retryable step at a time. */
+  personalWorkers?: {
+    /** `projectWorker` is the public ID of a project worker: 32 hex characters chosen here. */
+    checkServer(
+      target: string,
+      label?: string,
+      projectWorker?: string,
+    ): Promise<{ workerId: string; label: string; installed: boolean }>;
+    install(workerId: string): Promise<void>;
+    /** `cloudUrl` is remembered. A worker that already runs learns it when it starts again. */
+    start(workerId: string, cloudUrl?: string): Promise<ForwardedWorker & { pairingCode: string }>;
+    /** Without `workspace`, starts the one saved before, for example after the server restarted. */
+    startWorkspace(
+      workerId: string,
+      workspace?: WorkerWorkspace,
+    ): Promise<{ gatewayPort: number; afterReboot?: WorkerAfterReboot }>;
+    /** Ends the worker on its server and removes its restart units and keys. Its data stays. */
+    stop?(workerId: string): Promise<void>;
+    list(): Promise<
+      Array<
+        Omit<ForwardedWorker, 'baseUrl' | 'afterReboot'> & {
+          target: string;
+          /** The release this Mac installed there last. */
+          version?: string | null;
+          baseUrl: string | null;
+          cloudWorkerId?: string;
+        }
+      >
+    >;
+    reconnect(workerId: string, cloudUrl?: string): Promise<ForwardedWorker>;
+    disconnect(workerId: string): Promise<void>;
+    onDisconnected(callback: (workerId: string) => void): Promise<Unsubscribe>;
+    providers(workerId: string): Promise<WorkerProviderStatus[]>;
+    installProvider(workerId: string, provider: WorkerProvider): Promise<WorkerProviderStatus>;
+    /** A terminal running only the CLI's own sign-in on the worker, for the person to complete. */
+    signIn(
+      workerId: string,
+      provider: WorkerProvider,
+      opts: Omit<TerminalOpts, 'cwd'>,
+      handlers: TerminalHandlers,
+    ): Promise<TerminalHandle>;
+  };
+  /** The Cloud session in the system keychain. A read that fails rejects; `null` means none is saved. */
+  cloudSession: {
+    get(origin: string): Promise<string | null>;
+    set(origin: string, session: string): Promise<void>;
+    delete(origin: string): Promise<void>;
+    /** Waits for every other running instance of the app, and returns the release. */
+    lock(): Promise<() => Promise<void>>;
+  };
+  /** Invitation links the system opened the app with. Each is handed over once. */
+  links: {
+    take(): Promise<string | null>;
+    onOpened(callback: () => void): Promise<Unsubscribe>;
+  };
   app: {
     getInfo(): Promise<AppInfo>;
     getHomedir(): Promise<string>;
-    getAuthToken(): Promise<string | null>;
+    /** The token this computer's daemon asks for before it serves voice. Null outside the app's own window. */
+    getLocalVoiceToken(): Promise<string | null>;
     platform(): Promise<Platform>;
   };
   fs: {

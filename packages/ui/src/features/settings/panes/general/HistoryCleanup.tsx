@@ -4,6 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { cleanup, scopes, type Scope, type Counts } from './history-cleanup';
+import { workerInSentence } from '@/lib/daemon/local-target';
 
 function count(n: number, noun: string) {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
@@ -75,7 +76,7 @@ function useCleanup(port: number, scope: Scope, days: number) {
       if (!data.chats && !data.runs && !data.todos) return;
       const confirmed = await requestConfirm({
         title: 'Delete this history?',
-        body: `${scopes[scope]} older than ${days} days across all projects on ${target.label}. ${totals} You cannot undo this.`,
+        body: `${scopes[scope]} older than ${days} days across all projects on ${workerInSentence(target.label)}. ${totals} You cannot undo this.`,
         confirmLabel: 'Delete history',
         destructive: true,
         testid: 'cleanup-confirm',
@@ -101,8 +102,9 @@ export function HistoryCleanup({ port }: { port: number }) {
     <section className="flex flex-col gap-3 border-t border-border py-5">
       <h3 className="text-sm font-semibold text-foreground">Clean up history</h3>
       <p className="text-xs text-muted-foreground">
-        Preview old records across all projects on this server. Open, busy and pinned chats stay, along with tasks
-        linked to issues or dependencies. Files, worktrees and provider transcripts stay on disk.
+        Preview old records across all projects on {workerInSentence(getActiveDaemon().label)}. Open, busy and pinned
+        chats stay, along with tasks linked to issues or dependencies. Files, worktrees and provider transcripts stay on
+        disk.
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <Choice

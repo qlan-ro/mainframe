@@ -18,7 +18,7 @@ it('asks its caller to toggle on the trigger, not on ⌘B, and collapses only wh
   // The chord belongs to the shortcut registry: answering it here too would toggle twice.
   await user.keyboard('{Meta>}b{/Meta}');
   expect(onOpenChange).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
+  await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   expect(onOpenChange.mock.calls).toEqual([[false]]);
   expect(panel).toHaveAttribute('data-state', 'expanded');
   // Descendants style themselves off the collapse mode, so it is there only while collapsed.
@@ -29,6 +29,6 @@ it('asks its caller to toggle on the trigger, not on ⌘B, and collapses only wh
   expect(panel).toHaveAttribute('data-state', 'collapsed');
   expect(panel).toHaveAttribute('data-collapsible', 'offcanvas');
   expect(panel.style.width).toBe('0px');
-  await user.click(screen.getByRole('button', { name: 'Toggle Sidebar' }));
+  await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   expect(onOpenChange).toHaveBeenLastCalledWith(true);
 });

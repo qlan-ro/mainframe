@@ -15,6 +15,7 @@ use mainframe_lsp::LspManager;
 use mainframe_orchestration::OrchestrationService;
 use mainframe_plugins::PluginManager;
 use mainframe_runtime::ResolvedPath;
+use mainframe_runtime::auth::gateway_key::GatewayKey;
 use mainframe_services::attachment::AttachmentStore;
 use mainframe_services::files::FileWatcherService;
 use mainframe_services::push::PushService;
@@ -24,6 +25,7 @@ use tokio::sync::broadcast;
 
 use crate::acp_ws::{FacadeHub, PromptDesk};
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 use crate::websocket::WsClients;
 
 /// Stateless per-project `GitService` factory (the contract's `git` handle).
@@ -66,11 +68,17 @@ pub struct CoreCtx {
     pub background_tasks: Arc<BackgroundTaskTracker>,
     pub claude_workflows: Arc<ClaudeWorkflowStore>,
     pub data_dir: PathBuf,
-    /// Where `config.json` is. It differs from `data_dir` when that file names another one.
-    pub config_dir: PathBuf,
+    pub own_files: OwnFiles,
     pub version: String,
     pub port: u16,
     pub auth_secret: Option<String>,
+    /// No loopback bypass: every caller but the exempt paths needs a token.
+    pub strict_auth: bool,
+    /// Set on a project workspace: only its gateway may call this daemon.
+    pub gateway_key: Option<GatewayKey>,
+    /// A personal worker, not a project workspace or shared bot daemon: only
+    /// here may a private specialist span projects.
+    pub personal_worker: bool,
     pub resolved_path: ResolvedPath,
 }
 
@@ -81,6 +89,8 @@ pub struct ChatCtx {
     pub facade_heartbeat_interval_ms: u64,
     pub orchestration: Arc<OrchestrationService>,
     pub commands: Arc<crate::acp_ws::SessionCommands>,
+    /// Serializes opening each bot's conversation and each consult request.
+    pub bot_locks: mainframe_runtime::sync::KeyedMutex,
 }
 
 impl ChatCtx {
@@ -100,6 +110,7 @@ impl ChatCtx {
             facade_heartbeat_interval_ms,
             orchestration,
             commands: Arc::default(),
+            bot_locks: Default::default(),
         }
     }
 }
@@ -120,8 +131,11 @@ pub struct ServicesCtx {
     pub push: Arc<PushService>,
     pub watcher: Arc<FileWatcherService>,
     pub automations: Option<Arc<AutomationsEngine>>,
+    /// Always there in a daemon; a test sets it when it needs credentials.
+    pub credentials: Option<Arc<crate::credentials::CredentialService>>,
     pub quota: Arc<dyn QuotaService>,
     pub cli_updates: Arc<crate::cli_update::CliUpdateManager>,
+    pub voice: Arc<crate::voice::VoiceService>,
 }
 
 mod builder;
@@ -177,20 +191,7 @@ impl AppCtx {
         chat_id: Option<&str>,
     ) -> Result<mainframe_services::workspace::ScopePath, mainframe_services::workspace::ScopeError>
     {
-        let pid = project_id.to_owned();
-        let cid = chat_id.map(str::to_owned);
-        let scope = self
-            .core
-            .db
-            .call(move |db| {
-                Ok(mainframe_services::workspace::resolve_scope(
-                    db,
-                    &pid,
-                    cid.as_deref(),
-                ))
-            })
-            .await??;
-        mainframe_services::workspace::check_scope_presence(scope).await
+        resolve_scope(&self.core.db, project_id, chat_id).await
     }
 
     pub async fn effective_path(&self, project_id: &str, chat_id: Option<&str>) -> Option<String> {
@@ -202,6 +203,26 @@ impl AppCtx {
             }
         }
     }
+}
+
+/// The directory a project's file APIs read: the chat's worktree, or the project root.
+pub(crate) async fn resolve_scope(
+    db: &Db,
+    project_id: &str,
+    chat_id: Option<&str>,
+) -> Result<mainframe_services::workspace::ScopePath, mainframe_services::workspace::ScopeError> {
+    let pid = project_id.to_owned();
+    let cid = chat_id.map(str::to_owned);
+    let scope = db
+        .call(move |db| {
+            Ok(mainframe_services::workspace::resolve_scope(
+                db,
+                &pid,
+                cid.as_deref(),
+            ))
+        })
+        .await??;
+    mainframe_services::workspace::check_scope_presence(scope).await
 }
 
 #[cfg(test)]

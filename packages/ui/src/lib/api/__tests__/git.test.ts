@@ -152,6 +152,46 @@ describe('git routes', () => {
       init: post({ baseBranch: 'main', branchName: 'feat/x' }),
     },
     {
+      name: 'getGitBranch scopes to a selected folder',
+      call: () => git.getGitBranch(PORT, ID, { folder: '/src/layout-print' }),
+      url: `${G}/branch?folder=%2Fsrc%2Flayout-print`,
+      init: GET,
+    },
+    {
+      name: 'getGitBranches scopes to a selected folder',
+      call: () => git.getGitBranches(PORT, ID, { folder: '/src/layout-print' }),
+      url: `${G}/branches?folder=%2Fsrc%2Flayout-print`,
+      init: GET,
+    },
+    {
+      name: 'getGitCheckoutStatus scopes to a selected folder and worktree',
+      call: () =>
+        git.getGitCheckoutStatus(PORT, ID, { folder: '/src/layout-print', worktreePath: '/src/layout-print/wt' }),
+      url: `${G}/checkout?folder=%2Fsrc%2Flayout-print&worktreePath=%2Fsrc%2Flayout-print%2Fwt`,
+      init: GET,
+    },
+    {
+      name: 'gitCheckout in a selected folder',
+      call: () => git.gitCheckout(PORT, ID, 'layout-print', { folder: '/src/layout-print' }),
+      url: `${G}/checkout`,
+      init: post({ branch: 'layout-print', folder: '/src/layout-print' }),
+    },
+    {
+      name: 'getProjectWorktrees scopes to a selected folder',
+      call: () => git.getProjectWorktrees(PORT, ID, { folder: '/src/layout-print' }),
+      url: `${G}/worktrees?folder=%2Fsrc%2Flayout-print`,
+      init: GET,
+      data: { worktrees: WORKTREES },
+      result: WORKTREES,
+    },
+    {
+      name: 'deleteWorktree in a selected folder',
+      call: () =>
+        git.deleteWorktree(PORT, ID, '/wt/feat', 'feat/my-feature', undefined, { folder: '/src/layout-print' }),
+      url: `${G}/delete-worktree`,
+      init: post({ worktreePath: '/wt/feat', branchName: 'feat/my-feature', folder: '/src/layout-print' }),
+    },
+    {
       name: 'attachWorktree encodes the chat id',
       call: () => git.attachWorktree(PORT, 'chat/has spaces', '/wt/x', 'feat/x'),
       url: '/api/chats/chat%2Fhas%20spaces/attach-worktree',

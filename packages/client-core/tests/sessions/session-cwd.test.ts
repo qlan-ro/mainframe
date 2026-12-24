@@ -1,14 +1,16 @@
 import { expect, it } from 'vitest';
-import { newSessionRequest, sessionCwd, type SessionDraft } from '../../src/sessions/session-cwd';
+import { newSessionRequest, sessionCwd, type ChatHome, type SessionDraft } from '../../src/sessions/session-cwd';
 
 const ROOTS = { projectPath: '/garden', scratchRoot: '/data/scratch' };
-const chat = (overrides: { noProject?: boolean; worktreePath?: string; scratchPath?: string } = {}) => ({
+const chat = (overrides: Partial<ChatHome> = {}) => ({
   noProject: false,
   ...overrides,
 });
 
 it.each<[string, ReturnType<typeof chat>, string | undefined, string | null]>([
   ['a project chat runs in its project root', chat(), '/garden', '/garden'],
+  ['a sent chat keeps its original folder', chat({ boundProjectPath: '/first' }), '/garden', '/first'],
+  ['an explicit worktree wins', chat({ boundProjectPath: '/first', worktreePath: '/wt' }), '/garden', '/wt'],
   ['a worktree chat runs in its worktree', chat({ worktreePath: '/garden-wt/feat' }), '/garden', '/garden-wt/feat'],
   [
     'a scratch chat, or its side chat, runs in the directory its record names',
@@ -27,9 +29,20 @@ const meta = (request: ReturnType<typeof newSessionRequest>) => request._meta?.[
 it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
   ['a project root', { projectId: 'garden' }, { cwd: '/garden', meta: { projectId: 'garden' } }],
   [
+    'a selected linked folder of a named project',
+    { projectId: 'garden', boundProjectPath: '/brochures' },
+    { cwd: '/brochures', meta: { projectId: 'garden' } },
+  ],
+  [
+    'a linked folder with the additional folders picked beside it',
+    { projectId: 'garden', boundProjectPath: '/site', inputFolders: ['/brochures'] },
+    { cwd: '/site', meta: { projectId: 'garden', inputFolders: ['/brochures'] } },
+  ],
+  [
     'a worktree, with its branch and the chat settings',
     {
       projectId: 'garden',
+      boundProjectPath: '/brochures',
       worktree: { path: '/garden-wt/feat', branchName: 'feat' },
       model: 'opus',
       permissionMode: 'plan',
@@ -51,8 +64,8 @@ it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
     { cwd: '/data/scratch', meta: { noProject: true, temporary: true } },
   ],
   [
-    'a scratch chat, never with a worktree',
-    { worktree: { path: '/wt', branchName: 'b' } },
+    'a scratch chat, never with a worktree or bound folder',
+    { boundProjectPath: '/brochures', worktree: { path: '/wt', branchName: 'b' } },
     { cwd: '/data/scratch', meta: { noProject: true } },
   ],
 ])('creates in %s', (_name, draft, expected) => {

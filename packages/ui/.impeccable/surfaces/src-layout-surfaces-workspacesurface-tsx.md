@@ -11,7 +11,8 @@ Keep one conversation in the chat column. Workspace hosts secondary chats, agent
 
 - Reserve the workspace pane while its contents load so the transcript keeps its width.
 - Keep the saved workspace layout when a session falls outside recent history. Restore it when the session reopens.
-- Preserve drafts on close. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
+- Preserve drafts on close. A side chat that waits for an answer turns its header button steady amber, named “Side chat needs you”; a pulse means it works. An empty one says what it can and cannot see. Discarding a side chat requires a separate confirmation. Hide native preview webviews during the panel slide.
+- The empty card and the + menu list the launch configurations with a live one’s status. Picking a stopped one starts it, and picking a live one opens its console. The card’s rows have their own Stop. In the + menu, use the Stop on the tab that opens. With none set up, both offer Set up launch configurations.
 - Preview captures and selected code become draft tiles. Only the user sends them.
 - Terminals fill the workspace with secondary ink, 12 px mono on 19 px rows, 10 px vertical and 14 px horizontal padding and an overlay scrollbar lane. Preserve column spacing and the cursor when reattaching a terminal. Keep reverse-video, coloured and selected text readable in both themes. Recolour scrollback on theme changes.
 
@@ -30,6 +31,9 @@ When the user clicks a transcript file link or chooses "Open file", focus the ex
 - Keep separate editor buffers for the same relative path in different worktrees. Reopening a file preserves unsaved edits.
 - Keep absolute paths outside the active worktree intact. Use the daemon's resolved path to decide whether a file is external. Open allowed external files read-only, including symlinks inside the project unless the HTML rules below apply.
 - If the file fails to load, show a toast with the path and the reason. Opening the link again retries in the same tab.
+
+- Show "unsaved" in the header and a dot on the tab's glyph while a file has unsaved edits, Markdown included. A saved file shows neither.
+- Previews fill the pane, with the footer at its bottom edge. An SVG that gives no size shows its file size.
 
 ## HTML files
 
@@ -52,6 +56,26 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - Use the plain scroll owner regardless of the chat preference. Open at the top, anchor during prepends and follow live work once the reader reaches the end.
 - Find searches the entire saved Claude transcript. Load the matching page, starting from the newest if needed. Agent and Chat headers export Markdown including saved child text.
 
+## Review
+
+- Show the commit column only in Uncommitted. A commit takes every uncommitted file, so its button counts them all.
+- Until the changed files are known, show a loading line, or the error with Retry, and no counts.
+- Comments work as in the Diff tab: "Add comment" on a line, then a dot that opens it to edit or remove. A comment here has no Send of its own.
+- One bar along the bottom counts the comments of every file and sends them in one message, and a toast confirms it. With no comments, a line there says how to add one.
+- Comments belong to their session. They stay when Review closes, when sending fails and when their file leaves the list. Restarting the app clears them.
+- A comment follows its code when lines are added or removed around it. If the code itself has changed or is gone, or its file is not listed, the comment also shows above the bar with the reason, Edit and Remove. The message tells the agent too.
+- While a comment is open in a narrow window, the old side of the diff gives it its room.
+- A commit prefix button changes only the type at the start of the message.
+
+## Branch menu
+
+- Open with the focus in the search. Down moves to the actions.
+- Mark a branch without a remote copy "not pushed". Show nothing beside one in sync.
+- An action the branch cannot take says why under its label.
+- When a merge or rebase is in progress, a dialog replaces the menu, titled for what it is: "Merge conflicts", "Rebase conflicts", or "in progress" when no file conflicts. It opens with no button focused, and "Abort merge" or "Abort rebase" asks for confirmation.
+- With conflicted files, the main button is "Ask agent to resolve", and Abort comes second. It puts a message naming the files in the composer of the session the menu belongs to, below anything typed there, closes the dialog and moves the focus to the message. The person sends it.
+- When that session is read-only, or a new session will run in another folder, the dialog says to open a session in this folder in place of the button.
+
 ## Branch menu worktrees
 
 A worktree branch's submenu offers New Session on Worktree and Delete Worktree. Delete names the worktree by its listed path, so two worktrees with the same directory name stay distinct.
@@ -60,3 +84,7 @@ A worktree branch's submenu offers New Session on Worktree and Delete Worktree. 
 - When the daemon cannot check everything the delete would remove (nested repositories or worktrees, submodules, a paused rebase or an unreadable state), it sends no token. Show its message as an error and offer no "Delete anyway".
 - "Delete anyway" stops the sessions, tasks, launches and tunnels running in the worktree before removing it.
 - After a delete, toast its success. If the branch stayed because it moved during the delete or another checkout has it, add a warning that names the branch. Reload the branch list without an error toast, because the session may have run in the deleted worktree.
+
+## Project folders
+
+Show the worker and selected folder when they determine which files the person will see. Scope recent folders to the worker. Use the session’s original folder for Git and file operations after a project’s folder links change. If a required folder disappears, name it and keep the session on its original worker.

@@ -115,6 +115,7 @@ impl ChatManager {
             .messages
             .lock_recover()
             .append(chat_id, input.message.clone());
+        let label = self.shared.queued_contexts.delivery_label(chat_id, input);
         for queued in self
             .shared
             .queued_refs
@@ -123,7 +124,7 @@ impl ChatManager {
             .filter(|r| r.uuid == input.uuid)
         {
             queued.attempt.clone_from(&input.attempt);
-            queued.delivery = input.delivery.recovery_label();
+            queued.delivery.clone_from(&label);
         }
         self.notify_queue_changed(chat_id);
         if input.task_result_title().is_some() {

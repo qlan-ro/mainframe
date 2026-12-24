@@ -4,6 +4,7 @@ use crate::{
     background_task::BackgroundActivity,
     context::SessionMention,
     orchestration::ChatOrchestration,
+    session_move::MovedTo,
     settings::{ExecutionMode, PermissionMode},
 };
 use serde::{Deserialize, Serialize};
@@ -59,6 +60,12 @@ pub struct Chat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub bound_project_path: Option<String>,
+    /// Additional linked folders on this worker the session reads alongside
+    /// `bound_project_path`; fixed at creation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input_folders: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub branch_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_branch: Option<String>,
@@ -79,13 +86,16 @@ pub struct Chat {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_missing: Option<bool>,
     /// Derived per response over the chat's effective working directory
-    /// (`worktree_path` when set, otherwise the owning project's path); generalizes
+    /// (`worktree_path` when set, otherwise the bound or current project path); generalizes
     /// `worktree_missing`, never persisted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub directory_missing: Option<bool>,
     /// The absent directory. Set only when `directory_missing` is true.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub missing_directory_path: Option<String>,
+    /// `input_folders` absent on this worker, derived per response.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub missing_input_folders: Option<Vec<String>>,
     /// True when the CLI's transcript file for this session was deleted from disk
     /// (persisted flag).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -152,7 +162,20 @@ pub struct Chat {
     /// `Some`. Never a stored column.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub side_chat_waiting: Option<bool>,
+    /// The chat carries on elsewhere and this original takes no more input.
+    /// Derived on every read from the committed move, never a stored column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<MovedTo>,
     /// Agent provenance and delegated-task state (orchestration MCP server).
     #[serde(flatten)]
     pub orchestration: ChatOrchestration,
+}
+
+impl Chat {
+    pub fn directory_override(&self) -> Option<&str> {
+        self.worktree_path
+            .as_deref()
+            .or(self.scratch_path.as_deref())
+            .or(self.bound_project_path.as_deref())
+    }
 }

@@ -1,16 +1,22 @@
+mod app_links;
 mod app_setup;
+mod cloud_session;
 mod commands;
+mod credential_approval;
 mod daemon_binary;
 mod daemon_launch;
 mod env_boot;
 mod graphite;
+mod ipc;
 #[cfg(target_os = "macos")]
 mod link_preconnect;
 mod log_sink;
 #[cfg(feature = "mcp-bridge")]
 mod mcp_bridge;
+mod media_permission;
 mod memory_logger;
 mod menu;
+mod personal_worker;
 mod presence;
 mod preview;
 mod preview_frame_policy;
@@ -26,18 +32,9 @@ use std::path::PathBuf;
 
 use tauri::{Emitter, Manager};
 
-// Re-export commands at crate root so generate_handler! can find them.
-use commands::{
-    daemon_token_get, daemon_token_set, daemons_list, daemons_remove, daemons_upsert, get_app_info,
-    get_auth_token, get_homedir, get_platform, open_path, read_file, read_file_base64,
-    show_item_in_folder,
-};
-use presence::{report_activity, DaemonPort};
-use preview::{
-    preview_capture, preview_create, preview_destroy, preview_eval, preview_navigate,
-    preview_set_bounds, preview_set_visible, PreviewManager,
-};
-use terminal::{terminal_create, terminal_kill, terminal_resize, terminal_write, TerminalManager};
+use presence::DaemonPort;
+use preview::PreviewManager;
+use terminal::TerminalManager;
 
 /// Retains ownership of the sidecar for shutdown and memory sampling. Filled by the
 /// background launch once the daemon env is ready (see `launch_daemon`).
@@ -77,7 +74,8 @@ pub fn run() {
 
     let env_boot = env_boot::EnvBoot::start(env_boot::EnvBootConfig::for_app());
 
-    let windows = tauri_plugin_window_state::Builder::new();
+    let windows = tauri_plugin_window_state::Builder::new()
+        .with_denylist(&[credential_approval::WINDOW_LABEL]);
     #[cfg(target_os = "macos")]
     let windows = windows.skip_initial_state("main");
 
@@ -90,7 +88,10 @@ pub fn run() {
         .plugin(windows.build())
         // Child-preview → app callbacks; a plugin so the remote capability
         // (capabilities/preview.json) can grant exactly these four commands.
-        .plugin(preview::bridge_plugin::init());
+        .plugin(preview::bridge_plugin::init())
+        // Approving a credential change; a plugin so that only the approval
+        // window (capabilities/credential-approval.json) can do it.
+        .plugin(credential_approval::init());
 
     // Dev/packaged-QA only: MCP Bridge plugin (webview automation for the Tauri
     // MCP server). Behind the non-default `mcp-bridge` feature (enabled by
@@ -103,7 +104,8 @@ pub fn run() {
         .on_menu_event(|app, event| {
             menu::handle_menu_event(app, event.id().as_ref());
         })
-        .invoke_handler(ipc_handler())
+        .invoke_handler(ipc::ipc_handler())
+        .on_permission_request(|webview, kind| media_permission::decide(webview.label(), kind))
         .setup(move |app| app_setup::setup(app, env_boot))
         .on_page_load(|webview, payload| {
             // Reloading the main page skips React cleanup and leaves native preview children alive.
@@ -113,48 +115,19 @@ pub fn run() {
                 if let Some(mgr) = webview.app_handle().try_state::<PreviewManager>() {
                     mgr.kill_all();
                 }
+                if let Some(session) = webview.try_state::<cloud_session::CloudSession>() {
+                    session.release_all();
+                }
             }
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while running tauri application")
         .run(quit::on_run_event);
 }
 
-fn ipc_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![
-        graphite::set_sidebar_material,
-        get_app_info,
-        get_auth_token,
-        get_homedir,
-        get_daemon_port,
-        get_daemon_status,
-        show_item_in_folder,
-        open_path,
-        read_file,
-        read_file_base64,
-        get_platform,
-        terminal_create,
-        terminal_write,
-        terminal_resize,
-        terminal_kill,
-        log_sink::host_log,
-        report_activity,
-        preview_create,
-        preview_navigate,
-        preview_set_bounds,
-        preview_set_visible,
-        preview_capture,
-        preview_destroy,
-        preview_eval,
-        updater::updater_check,
-        updater::updater_download,
-        updater::updater_install,
-        daemons_list,
-        daemons_upsert,
-        daemons_remove,
-        daemon_token_get,
-        daemon_token_set,
-    ]
+/// The macro embeds `Info.plist` as a symbol, so it can stand only once.
+fn context<R: tauri::Runtime>() -> tauri::Context<R> {
+    tauri::generate_context!()
 }
 
 /// Launch the daemon on a background thread, then report it to the renderer.
@@ -184,7 +157,11 @@ fn launch_daemon(app: tauri::AppHandle, env_boot: env_boot::EnvBoot) {
                 })
             };
             let Some(result) = launched else { return };
+            let started = result.is_ok();
             report_daemon_launch(&app, result);
+            if started {
+                credential_approval::register_on_start(&app);
+            }
         });
     if let Err(err) = spawned {
         tracing::error!(error = %err, "could not start the daemon launch thread");
@@ -249,51 +226,5 @@ fn boot_rust_daemon(
     })
 }
 
-// ── Resolver unit tests ───────────────────────────────────────────────────────
-
 #[cfg(test)]
-mod daemon_port_tests {
-    use super::{daemon_data_dir_override, daemon_port, parse_daemon_port};
-    use std::path::PathBuf;
-
-    #[test]
-    fn parse_uses_value_then_falls_back() {
-        assert_eq!(parse_daemon_port(Some("31416".into())), 31416);
-        assert_eq!(parse_daemon_port(Some("not-a-port".into())), 31415);
-        assert_eq!(parse_daemon_port(None), 31415);
-    }
-
-    // Regression: the reader used a malformed env-var name (`"daemon_port()"`)
-    // and always returned the fallback, ignoring the launch config's
-    // `DAEMON_PORT` — so the dev shell could never reach the configured daemon.
-    #[test]
-    fn daemon_port_reads_the_daemon_port_env() {
-        std::env::set_var("DAEMON_PORT", "31416");
-        assert_eq!(daemon_port(), 31416);
-        std::env::remove_var("DAEMON_PORT");
-        assert_eq!(daemon_port(), 31415);
-    }
-
-    #[test]
-    fn daemon_data_dir_override_reads_mainframe_data_dir_env() {
-        let dir = std::ffi::OsString::from("/tmp/mainframe-tauri-test-data");
-
-        assert_eq!(
-            daemon_data_dir_override(Some(dir.clone())),
-            Some(PathBuf::from(dir))
-        );
-        assert_eq!(daemon_data_dir_override(None), None);
-    }
-}
-
-// ── Commands exposed to the renderer ─────────────────────────────────────────
-
-#[tauri::command]
-fn get_daemon_port() -> u16 {
-    daemon_port()
-}
-
-#[tauri::command]
-fn get_daemon_status() -> String {
-    DAEMON.status()
-}
+mod daemon_port_tests;

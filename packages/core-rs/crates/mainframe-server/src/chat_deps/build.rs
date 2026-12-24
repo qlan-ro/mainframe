@@ -17,12 +17,17 @@ pub struct ChatManagerParams {
 }
 
 pub fn build_chat_manager(params: ChatManagerParams) -> Arc<ChatManager> {
-    build_with_codex_owner(params, mainframe_adapter_codex::home::owner_home())
+    build_with_codex_owner(
+        params,
+        mainframe_adapter_codex::home::owner_home(),
+        crate::worker_queue_grant::from_env(),
+    )
 }
 
 pub(crate) fn build_with_codex_owner(
     params: ChatManagerParams,
     codex_owner_home: Option<std::path::PathBuf>,
+    queue_grant: Option<Arc<dyn mainframe_chat::chat_manager::QueueGrantPort>>,
 ) -> Arc<ChatManager> {
     let ChatManagerParams {
         db,
@@ -66,6 +71,9 @@ pub(crate) fn build_with_codex_owner(
     let mut manager = ChatManager::new(deps.clone()).with_external_sessions(deps);
     if let Some(surface) = chat_surface {
         manager = manager.with_chat_surface(surface);
+    }
+    if let Some(port) = queue_grant {
+        manager = manager.with_queue_grant(port);
     }
     let manager = Arc::new(manager);
     manager.attach_self();

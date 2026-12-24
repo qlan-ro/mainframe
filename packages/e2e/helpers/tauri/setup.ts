@@ -5,6 +5,7 @@ import path from 'path';
 import type { Page } from '@playwright/test';
 import { daemonFetch } from '../../fixtures/daemon.js';
 import { sessionsSidebar, composer } from './page-objects.js';
+import { unfoldProject } from './projects.js';
 import { waitConnected } from './wait.js';
 
 const DEFAULT_CLAUDE_MD =
@@ -70,6 +71,7 @@ export async function createTauriChat(
   const chatId = created.data?.id;
   if (!chatId) throw new Error(`createTauriChat: no chat id (${JSON.stringify(created)})`);
 
+  await unfoldProject(page, projectId);
   const sidebar = sessionsSidebar(page);
   const row = sidebar.row(chatId);
   try {
@@ -80,7 +82,7 @@ export async function createTauriChat(
     await waitConnected(page, 15_000);
     await row.waitFor({ timeout: 15_000 });
   }
-  await row.click();
+  await sidebar.open(chatId);
   // The chat before it keeps its composer up until the switch, and would take what is typed next.
   await page.locator(`[data-testid="chat-thread-viewport"][data-mf-chat-id="${chatId}"]`).waitFor({ timeout: 12_000 });
   await composer(page).input().waitFor({ timeout: 12_000 });
@@ -122,4 +124,14 @@ export async function createTauriAutomation(opts: { name: string; projectId?: st
 export function cleanupTauriProject(project?: TauriProject): void {
   if (!project) return;
   rmSync(project.projectPath, { recursive: true, force: true });
+}
+
+/** Makes the mock the provider of what the app creates by itself: a page's coordinator and a new bot. */
+export async function useMockByDefault(): Promise<void> {
+  const res = await daemonFetch('/api/settings/general', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ defaultAdapterId: 'mock-cli' }),
+  });
+  if (!res.ok) throw new Error(`useMockByDefault failed (${res.status} ${await res.text()})`);
 }

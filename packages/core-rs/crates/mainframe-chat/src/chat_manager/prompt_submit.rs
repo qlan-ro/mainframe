@@ -6,12 +6,15 @@ use super::queued_message_actions::Removal;
 use super::*;
 use crate::message_cache::{PromptPhase, PromptWatch};
 use mainframe_types::sync::LockExt as _;
+use mainframe_types::turn_context::TurnContext;
 
 /// How a prompt reaches a chat whose agent is busy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PromptRoute {
     /// Waits for the running turn, then starts its own.
     Hold,
+    /// Starts its own turn now, or is refused.
+    Now,
     /// Joins the running turn, and is held when there is none to join.
     Steer,
     /// Joins the running turn, or is refused.
@@ -32,6 +35,8 @@ pub struct PromptSubmission {
     pub route: PromptRoute,
     /// The id the message takes; minted when absent.
     pub message_id: Option<String>,
+    /// The worker holds this turn’s private context in memory while it waits.
+    pub turn_context: Option<TurnContext>,
 }
 
 /// Where a submitted prompt's message stands.
@@ -48,8 +53,9 @@ impl ChatManager {
     pub async fn submit_prompt(
         &self,
         chat_id: &str,
-        submission: PromptSubmission,
+        mut submission: PromptSubmission,
     ) -> Result<PromptAdmission, SendError> {
+        self.keep_specialists(chat_id, &mut submission.turn_context);
         let id = (submission.message_id.clone()).unwrap_or_else(|| nanoid::nanoid!());
         let mut watch = self.watch(chat_id, &id);
         let sent = self
@@ -104,6 +110,18 @@ impl ChatManager {
         Ok(())
     }
 
+    /// The context without the specialists it named, which this chat's coordinator keeps.
+    fn keep_specialists(&self, chat_id: &str, context: &mut Option<TurnContext>) {
+        let named = context.as_mut().and_then(|c| c.remote_specialists.take());
+        if context.as_ref().is_some_and(TurnContext::is_empty) {
+            *context = None;
+        }
+        let kept = named.map(|bots| self.shared.deps.keep_remote_specialists(chat_id, &bots));
+        if let Some(Err(error)) = kept {
+            tracing::warn!(chat_id, %error, "could not keep the specialists on other workers");
+        }
+    }
+
     fn watch(&self, chat_id: &str, id: &str) -> PromptWatch {
         self.shared
             .messages
@@ -123,9 +141,11 @@ impl ChatManager {
         let message = NewMessage {
             id: Some(id),
             blocks: Some(&submission.content),
+            context: submission.turn_context.as_ref(),
+            unheld: submission.route == PromptRoute::Now,
         };
         match (submission.route, &submission.invocation) {
-            (PromptRoute::Hold, _) | (PromptRoute::Steer, Some(_)) => {}
+            (PromptRoute::Hold | PromptRoute::Now, _) | (PromptRoute::Steer, Some(_)) => {}
             (PromptRoute::SteerOnly, Some(_)) => return Err(SendError::CommandNotSteerable),
             (route, None) => {
                 let delivery = Delivery::Steer(message);
@@ -158,3 +178,11 @@ mod command_tests;
 #[cfg(test)]
 #[path = "prompt_submit_exit_tests.rs"]
 mod exit_tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_reference_tests.rs"]
+mod reference_tests;
+
+#[cfg(test)]
+#[path = "prompt_submit_context_tests.rs"]
+mod context_tests;

@@ -9,16 +9,16 @@ vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn().mockResolvedValue(null), setItem: vi.fn(), removeItem: vi.fn() },
 }));
-vi.mock('../../../lib/auth', () => ({ removePairedServer: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../lib/switch-server', () => ({ removeWorker: vi.fn().mockResolvedValue(true) }));
 
-import { removePairedServer } from '../../../lib/auth';
+import { removeWorker } from '../../../lib/switch-server';
 import { confirmRemoveServer } from '../RemoveConfirm';
 
 const SERVER = { id: 's1', label: 'Studio', host: 'https://studio.mainframe.dev', pairedAt: 0 };
 
 describe('confirmRemoveServer', () => {
   beforeEach(() => {
-    vi.mocked(removePairedServer).mockClear();
+    vi.mocked(removeWorker).mockClear();
     vi.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
       const remove = buttons?.find((b) => b.text === 'Remove');
       remove?.onPress?.();
@@ -31,11 +31,11 @@ describe('confirmRemoveServer', () => {
 
     expect(Alert.alert).toHaveBeenCalledWith(
       'Remove Studio?',
-      expect.stringContaining('erases its token from the keychain'),
+      expect.stringContaining('The worker keeps running'),
       expect.any(Array),
     );
-    expect(removePairedServer).toHaveBeenCalledWith('s1');
-    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledTimes(1));
+    expect(removeWorker).toHaveBeenCalledWith('s1');
+    await vi.waitFor(() => expect(onRemoved).toHaveBeenCalledExactlyOnceWith(true));
   });
 
   it('does not remove the server when Cancel is pressed', () => {
@@ -43,6 +43,6 @@ describe('confirmRemoveServer', () => {
       /* simulate Cancel: no button pressed */
     });
     confirmRemoveServer(SERVER);
-    expect(removePairedServer).not.toHaveBeenCalled();
+    expect(removeWorker).not.toHaveBeenCalled();
   });
 });

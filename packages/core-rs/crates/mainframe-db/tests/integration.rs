@@ -4,6 +4,9 @@ mod support;
 
 #[path = "actor.rs"]
 mod actor;
+mod artifact_drafts;
+#[path = "branch_sources.rs"]
+mod branch_sources;
 #[path = "chat_children.rs"]
 mod chat_children;
 #[path = "chat_create_round_trip.rs"]
@@ -25,6 +28,7 @@ mod chats;
 mod claude_cost;
 #[path = "create_atomicity.rs"]
 mod create_atomicity;
+mod credentials;
 #[path = "delegated_tasks.rs"]
 mod delegated_tasks;
 #[path = "devices.rs"]
@@ -39,6 +43,9 @@ mod migrations;
 mod orchestration;
 #[path = "projects.rs"]
 mod projects;
+#[path = "projects_named.rs"]
+mod projects_named;
+mod release_forks;
 #[path = "side_chats.rs"]
 mod side_chats;
 #[path = "tags.rs"]

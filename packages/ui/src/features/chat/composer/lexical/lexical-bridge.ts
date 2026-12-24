@@ -13,6 +13,7 @@
  * itself is still loading (`lazy-fields.ts`).
  */
 import { useSyncExternalStore } from 'react';
+import type { BotMentionDraft } from './bot-mention-draft';
 import type { TriggerInsertRequest } from '@/components/trigger-engine/use-trigger-field';
 
 /** What the mounted field does on the card's behalf. */
@@ -25,6 +26,9 @@ export interface ChipFieldActions {
 }
 
 export interface LexicalComposerBridge {
+  readonly botMentions: boolean;
+  getBotDraft(): BotMentionDraft | null;
+  setBotDraft(draft: BotMentionDraft | null): void;
   /** Called by the field on mount. The returned function detaches it, if it is still the current one. */
   attach(actions: ChipFieldActions): () => void;
   insertPick(request: TriggerInsertRequest): boolean;
@@ -35,11 +39,19 @@ export interface LexicalComposerBridge {
   subscribe(listener: () => void): () => void;
 }
 
-export function createLexicalComposerBridge(): LexicalComposerBridge {
+export function createLexicalComposerBridge(botMentions = false): LexicalComposerBridge {
+  let botDraft: BotMentionDraft | null = null;
   let masked = '';
   let current: ChipFieldActions | null = null;
   const listeners = new Set<() => void>();
   return {
+    botMentions,
+    getBotDraft: () => botDraft,
+    setBotDraft(draft) {
+      if (JSON.stringify(botDraft) === JSON.stringify(draft)) return;
+      botDraft = draft;
+      for (const listener of listeners) listener();
+    },
     attach(actions) {
       current = actions;
       return () => {
@@ -68,4 +80,12 @@ const EMPTY = () => null;
 /** The masked text, or null when no bridge is in play (the textarea composer). */
 export function useMaskedText(bridge: LexicalComposerBridge | null): string | null {
   return useSyncExternalStore(bridge?.subscribe ?? NO_SUBSCRIBE, bridge?.getMaskedText ?? EMPTY);
+}
+
+export function useBotMentionDraft(bridge: LexicalComposerBridge | null): BotMentionDraft | null {
+  return useSyncExternalStore(bridge?.subscribe ?? NO_SUBSCRIBE, bridge?.getBotDraft ?? EMPTY);
+}
+
+export function useHasBotMention(bridge: LexicalComposerBridge | null): boolean {
+  return useSyncExternalStore(bridge?.subscribe ?? NO_SUBSCRIBE, () => !!bridge?.getBotDraft());
 }

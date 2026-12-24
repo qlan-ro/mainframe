@@ -435,7 +435,7 @@ test.describe('§transcript — scroll on session switch', () => {
     const { page } = app;
     const sidebar = sessionsSidebar(page);
 
-    await sidebar.row(chatA).click();
+    await sidebar.open(chatA);
     await expect.poll(() => overflow(page), { timeout: 10_000 }).toBeGreaterThan(200);
     await expect.poll(() => gapToTail(page), { timeout: 10_000 }).toBeLessThan(TAIL_GAP_PX);
 
@@ -443,11 +443,11 @@ test.describe('§transcript — scroll on session switch', () => {
     await scrollViewportToTop(page);
     await expect.poll(() => gapToTail(page), { timeout: 5_000 }).toBeGreaterThan(100);
 
-    await sidebar.row(chatB).click();
+    await sidebar.open(chatB);
     await expect.poll(() => overflow(page), { timeout: 10_000 }).toBeGreaterThan(200);
     await expect.poll(() => gapToTail(page), { timeout: 10_000 }).toBeLessThan(TAIL_GAP_PX);
 
-    await sidebar.row(chatA).click();
+    await sidebar.open(chatA);
     await expect.poll(() => gapToTail(page), { timeout: 10_000 }).toBeLessThan(TAIL_GAP_PX);
   });
 });

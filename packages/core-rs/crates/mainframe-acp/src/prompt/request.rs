@@ -8,6 +8,7 @@ use mainframe_types::acp::prompt::{
 };
 use mainframe_types::acp::session::CancelSessionNotification;
 use mainframe_types::content::{LeafContent, prompt_text};
+use mainframe_types::turn_context::TURN_CONTEXT_MAX_BYTES;
 use serde_json::Value;
 
 use crate::rpc::invalid_params;
@@ -42,6 +43,23 @@ pub fn parse_prompt(params: Option<Value>) -> Result<ParsedPrompt, JsonRpcErrorO
         ));
     }
     let send = send_meta(request.meta.as_ref())?;
+    if send
+        .turn_context
+        .as_ref()
+        .is_some_and(|context| context.is_too_large())
+    {
+        return Err(invalid_params(&format!(
+            "turnContext must be at most {TURN_CONTEXT_MAX_BYTES} bytes"
+        )));
+    }
+    if let Some(problem) = send
+        .turn_context
+        .as_ref()
+        .and_then(|context| context.file_reference.as_ref())
+        .and_then(|reference| reference.problem())
+    {
+        return Err(invalid_params(problem));
+    }
     let content = super::content::parse(&request.prompt)?;
     let text = prompt_text(&content);
     if text.trim().is_empty() && send.attachment_ids.as_ref().is_none_or(Vec::is_empty) {

@@ -13,21 +13,25 @@
  * feature.
  */
 import { useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Hint } from '@/components/ui/hint';
+import { MenuSearchField, MenuSearchInput } from '@/components/ui/menu-search';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { ActionCatalogEntry, AutomationStep } from '../contract';
+import { gap } from './issue-focus';
 import { ADD_STEP_GROUPS, VERB_META } from './verb-meta';
 
 export interface AddStepMenuProps {
   catalog: ActionCatalogEntry[];
   onAdd: (kind: AutomationStep['kind']) => void;
   onAddAction: (actionId: string) => void;
+  /** The block around this menu has no step yet and needs one. */
+  missing?: boolean;
   testId: string;
 }
 
-export function AddStepMenu({ catalog, onAdd, onAddAction, testId }: AddStepMenuProps) {
+export function AddStepMenu({ catalog, onAdd, onAddAction, missing = false, testId }: AddStepMenuProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const filtered = catalog.filter((a) => a.title.toLowerCase().includes(query.trim().toLowerCase()));
@@ -51,6 +55,7 @@ export function AddStepMenu({ catalog, onAdd, onAddAction, testId }: AddStepMenu
           <button
             type="button"
             data-testid={testId}
+            {...gap(missing)}
             className="inline-flex h-[30px] items-center gap-1.5 self-start rounded-md border border-dashed border-input px-3 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             <Plus size={12} aria-hidden />
@@ -89,16 +94,14 @@ export function AddStepMenu({ catalog, onAdd, onAddAction, testId }: AddStepMenu
         ))}
         {catalog.length > 0 && (
           <div className="mt-1 border-t border-border pt-1.5">
-            <div className="flex items-center gap-1.5 rounded-md px-2 py-1 has-[input:focus-visible]:focus-line-inset">
-              <Search size={11} className="text-muted-foreground" aria-hidden />
-              <input
+            <MenuSearchField className="mb-1">
+              <MenuSearchInput
                 data-testid={`${testId}-search`}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search actions…"
-                className="w-full border-none bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
               />
-            </div>
+            </MenuSearchField>
             {filtered.map((action) => (
               <button
                 key={action.id}

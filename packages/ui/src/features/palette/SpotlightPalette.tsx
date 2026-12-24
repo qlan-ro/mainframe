@@ -1,6 +1,6 @@
 /**
  * The ⌘K four-mode command palette, on the stock cmdk engine.
- * Modes by prefix: (none) files+sessions · ">" commands · "@" symbols · "#" changes.
+ * Modes by prefix: (none) sessions+projects+bots+files · ">" commands · "@" symbols · "#" changes.
  *
  * All result computation stays in the shared `useSpotlightResults`
  * (imported, not cloned) — the daemon does the matching, so cmdk runs with
@@ -15,20 +15,45 @@ import { Badge } from '@/components/ui/badge';
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandList } from '@/components/ui/command';
 import { InputGroupAddon } from '@/components/ui/input-group';
 import { useOverlaysStore } from '@/store/overlays';
+import { emitSurfaceIntent } from '@/store/surface-intents';
+import { useUiPrefs } from '@/store/ui-prefs';
+import { useDirectoryEntries, useOpenBot } from '@/features/projects/bot-directory';
 import { threadItemsToSessionItems } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { takeTurn } from '@/features/sessions/navigation-turn';
 import { withoutTaskChats } from '@/features/sessions/view-model/task-chats';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { useProjects } from '@/features/sessions/use-projects';
-import { parseQuery, type ParsedQuery } from '@/features/palette/palette-modes';
+import { emptyText, parseQuery, type ParsedQuery } from '@/features/palette/palette-modes';
 import { useSpotlightResults, type SpotlightRow } from '@/features/palette/use-spotlight-results';
+import type { Destinations } from './destination-rows';
 import { SpotlightRowView } from './SpotlightRow';
+
+interface Section {
+  label: string;
+  rows: SpotlightRow[];
+}
+
+const KINDS = [
+  ['Sessions', 'session'],
+  ['Projects', 'project'],
+  ['Bots', 'bot'],
+] as const;
+
+/** Before anything is typed each kind has its own heading; results are one list. */
+function sectionsOf(parsed: ParsedQuery, rows: SpotlightRow[]): Section[] {
+  if (rows.length === 0) return [];
+  if (parsed.mode !== 'file' || parsed.term) return [{ label: sectionLabelFor(parsed), rows }];
+  return KINDS.map(([label, type]) => ({ label, rows: rows.filter((row) => row.type === type) })).filter(
+    (section) => section.rows.length > 0,
+  );
+}
 
 function sectionLabelFor(parsed: ParsedQuery): string {
   if (parsed.mode === 'cmd') return 'Commands';
   if (parsed.mode === 'sym') return 'Symbols';
   if (parsed.mode === 'chg') return 'Working tree';
-  return parsed.term ? 'Results' : 'Sessions';
+  return 'Results';
 }
 
 const FOOTER_HINTS = [
@@ -50,6 +75,26 @@ function PaletteFooter() {
   );
 }
 
+/** A pick shows the chat, whatever view the window was on. */
+function showChat() {
+  useUiPrefs.getState().setSidebarView('chats');
+  emitSurfaceIntent({ type: 'activate-surface', surface: 'chat' });
+}
+
+function useDestinations(): Destinations {
+  const { projects } = useProjects();
+  const bots = useDirectoryEntries();
+  const open = useOpenBot();
+  const go = (projectId: string, botId?: string) => {
+    showChat();
+    void open(
+      projectId,
+      bots.get(projectId)?.data?.bots.find((bot) => bot.id === botId),
+    );
+  };
+  return { projects, bots, openProject: go, openBot: go };
+}
+
 function PaletteBody({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState('');
   const parsed = parseQuery(query);
@@ -61,10 +106,11 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
   const history = useSessionHistory(port, parsed.mode === 'file' && parsed.term !== '');
   const sessions = history ?? withoutTaskChats(threadItemsToSessionItems(threadItems));
   const { projectId, projectPath, chatId } = useActiveIdentity();
-  const { projects } = useProjects();
+  const destinations = useDestinations();
+  const { projects } = destinations;
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
 
-  const { rows, loading } = useSpotlightResults({
+  const { rows, loading, failed } = useSpotlightResults({
     parsed,
     port,
     projectId,
@@ -72,7 +118,12 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
     chatId,
     sessions,
     projectNames,
-    switchToThread: (id) => aui.threads.switchToThread(id),
+    switchToThread: (id) => {
+      takeTurn();
+      aui.threads.switchToThread(id);
+      showChat();
+    },
+    destinations,
   });
 
   // Controlled selection: rows land async, after cmdk's own
@@ -110,13 +161,20 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
       </CommandInput>
       <CommandList className="max-h-[50vh]">
         <CommandEmpty data-testid={loading ? 'search-palette-loading' : 'search-palette-empty'}>
-          {loading ? 'Searching…' : 'No matches'}
+          {emptyText(parsed, { loading, failed })}
         </CommandEmpty>
-        <CommandGroup heading={sectionLabelFor(parsed)}>
-          {rows.map((row) => (
-            <SpotlightRowView key={row.id} row={row} onSelect={confirm} />
-          ))}
-        </CommandGroup>
+        {sectionsOf(parsed, rows).map((section) => (
+          <CommandGroup key={section.label} heading={section.label}>
+            {section.rows.map((row) => (
+              <SpotlightRowView key={row.id} row={row} onSelect={confirm} />
+            ))}
+          </CommandGroup>
+        ))}
+        {failed && rows.length > 0 && (
+          <p data-testid="search-palette-failed" className="px-3 pb-2 text-xs text-muted-foreground">
+            File search failed
+          </p>
+        )}
       </CommandList>
       <PaletteFooter />
     </Command>
@@ -137,7 +195,7 @@ export function SpotlightPalette() {
         if (!o) setPaletteOpen(false);
       }}
       title="Command palette"
-      description="Search files, sessions, symbols and commands"
+      description="Search sessions, projects, bots, files, symbols and commands"
       className="sm:max-w-xl"
     >
       <PaletteBody onClose={() => setPaletteOpen(false)} />

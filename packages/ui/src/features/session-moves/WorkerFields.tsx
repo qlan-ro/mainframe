@@ -1,0 +1,197 @@
+/** Which project and provider a chat continues with on a worker. The hand-off and take-over dialogs share it. */
+import { workerInSentence } from '@/lib/daemon/local-target';
+import type { ReactNode } from 'react';
+import type { CloneProgress } from '@qlan-ro/mainframe-types';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { FadeLabel } from '@/components/ui/fade-label';
+import { pathEnd } from '../sessions/run-on/panel-parts';
+import { defaultCloneFolder } from './clone-project';
+import type { DestinationOptions } from './use-destinations';
+import { lacksCode, type Landing } from './landing';
+import type { MoveChoice } from './use-move-dialog';
+
+/** The project option that adds the project instead of choosing one. */
+const CLONE = 'clone';
+
+export type Picked = { project?: string; adapter?: string; folder?: string };
+
+interface Defaults {
+  /** The project's name, for adding it where it is missing. */
+  name: string;
+  /** The folder name it gets there. */
+  folder: string;
+  project?: string;
+  adapter?: string;
+}
+
+/** The choice as it stands, with what is already known filled in; undefined while something is missing. */
+export function workerChoice(options: DestinationOptions | undefined, picked: Picked, defaults: Defaults) {
+  if (!options) return {};
+  const { projects, adapters, bound } = options;
+  const listed = [defaults.project, bound].find((id) => projects.some((p) => p.id === id));
+  const project = picked.project ?? listed ?? (projects.length ? undefined : CLONE);
+  const adapter = picked.adapter ?? adapters.find((a) => a.id === defaults.adapter)?.id;
+  const folder = picked.folder ?? defaultCloneFolder(projects, defaults.folder);
+  const empty = projects.find((p) => p.id === project && lacksCode(p));
+  const clones = !!empty || project === CLONE;
+  const landing: Landing | undefined = clones
+    ? { clone: defaults.name, folder: folder.trim(), into: empty?.id }
+    : project
+      ? { projectId: project }
+      : undefined;
+  const choice: MoveChoice | undefined =
+    landing && adapter && (!clones || folder.trim()) ? { adapterId: adapter, ...landing } : undefined;
+  return { project, adapter, folder: clones ? folder : undefined, empty: empty?.name, choice };
+}
+
+export function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+    </div>
+  );
+}
+
+function Picker(props: {
+  id: string;
+  value?: string;
+  placeholder: string;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Select value={props.value ?? ''} onValueChange={props.onChange} disabled={props.disabled}>
+      <SelectTrigger id={props.id} data-testid={props.id} className="w-full min-w-0">
+        <SelectValue placeholder={props.placeholder} />
+      </SelectTrigger>
+      <SelectContent position="popper" className="w-(--radix-select-trigger-width)">
+        {props.children}
+      </SelectContent>
+    </Select>
+  );
+}
+
+const CLONING: Record<CloneProgress['phase'], string> = {
+  connecting: 'Connecting to the repository…',
+  receiving: 'Downloading the repository…',
+  resolving: 'Unpacking the repository…',
+  checkingOut: 'Writing the files…',
+};
+
+/** Where the clone goes, then how far it is. */
+function CloneFolder(props: WorkerFieldsProps & { folder: string }) {
+  const { worker, folder, empty, disabled, onPick, cloning } = props;
+  return (
+    <Field id="hand-off-folder" label={`Folder on ${workerInSentence(worker)}`}>
+      <Input
+        id="hand-off-folder"
+        data-testid="hand-off-folder"
+        value={folder}
+        disabled={disabled}
+        spellCheck={false}
+        autoComplete="off"
+        className="font-mono"
+        aria-describedby="hand-off-folder-note"
+        onChange={(event) => onPick({ folder: event.target.value })}
+      />
+      <p id="hand-off-folder-note" role="status" className="text-xs text-muted-foreground tabular-nums">
+        {cloning
+          ? `${CLONING[cloning.phase]}${cloning.percent === null ? '' : ` ${Math.round(cloning.percent)}%`}`
+          : `${empty ? `${empty} has no code on ${workerInSentence(worker)} yet. ` : ''}Mainframe clones the repository there first, with the Git sign-in on ${workerInSentence(worker)}.`}
+      </p>
+    </Field>
+  );
+}
+
+/** In place of the fields while the worker can't be read. */
+export function WorkerFailed({ text, retry }: { text: string; retry: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p role="alert" className="text-sm text-fail">
+        {text}
+      </p>
+      <Button variant="outline" size="sm" onClick={retry} data-testid="hand-off-reconnect">
+        Try again
+      </Button>
+    </div>
+  );
+}
+
+interface WorkerFieldsProps {
+  worker: string;
+  name: string;
+  options?: DestinationOptions;
+  project?: string;
+  adapter?: string;
+  /** Where the clone goes, when there is one. */
+  folder?: string;
+  /** The chosen project, when it has no code there yet and the clone fills it. */
+  empty?: string;
+  cloning?: CloneProgress;
+  disabled?: boolean;
+  onPick: (picked: Picked) => void;
+}
+
+export function WorkerFields(props: WorkerFieldsProps) {
+  const { worker, name, options, project, adapter, folder, empty, disabled, onPick } = props;
+  const none = options?.adapters.length === 0;
+  const loading = `Connecting to ${workerInSentence(worker)}…`;
+  return (
+    <>
+      <Field id="hand-off-project" label={`Project on ${workerInSentence(worker)}`}>
+        <Picker
+          id="hand-off-project"
+          value={project}
+          placeholder={options ? 'Choose a project' : loading}
+          disabled={disabled || !options}
+          onChange={(value) => onPick({ project: value })}
+        >
+          {options?.projects.map((p) => (
+            <SelectItem
+              key={p.id}
+              value={p.id}
+              data-testid={`hand-off-project-${p.id}`}
+              className="*:[span]:last:min-w-0"
+            >
+              <FadeLabel className="max-w-full shrink-0">{p.name}</FadeLabel>
+              <FadeLabel title={p.path} className="font-mono text-muted-foreground">
+                {pathEnd(p.path)}
+              </FadeLabel>
+            </SelectItem>
+          ))}
+          {!empty && (
+            <SelectItem value={CLONE} data-testid="hand-off-project-clone">
+              <FadeLabel>Clone {name} there</FadeLabel>
+            </SelectItem>
+          )}
+        </Picker>
+      </Field>
+      {folder !== undefined && <CloneFolder {...props} folder={folder} />}
+      <Field id="hand-off-provider" label="Provider">
+        <Picker
+          id="hand-off-provider"
+          value={adapter}
+          placeholder={none ? 'No provider installed' : options ? 'Choose a provider' : loading}
+          disabled={disabled || !options?.adapters.length}
+          onChange={(value) => onPick({ adapter: value })}
+        >
+          {options?.adapters.map((a) => (
+            <SelectItem key={a.id} value={a.id} data-testid={`hand-off-provider-${a.id}`}>
+              <FadeLabel>{a.name}</FadeLabel>
+            </SelectItem>
+          ))}
+        </Picker>
+        <p className="text-xs text-muted-foreground">
+          {none
+            ? `Install Claude Code or Codex on ${workerInSentence(worker)} first.`
+            : `Replies use the account signed in on ${workerInSentence(worker)}.`}
+        </p>
+      </Field>
+    </>
+  );
+}

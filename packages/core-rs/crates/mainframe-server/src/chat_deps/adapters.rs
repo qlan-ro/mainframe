@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::private_fork::{IMPORTED_HISTORY_ADAPTER_ID, IMPORTED_HISTORY_NAME};
 
 impl AdapterPort for DaemonChatDeps {
     fn get_tool_categories(&self, chat_id: &str) -> Option<ToolCategories> {
@@ -72,6 +73,14 @@ impl AdapterPort for DaemonChatDeps {
         adapter_id: &str,
         mut options: SessionOptions,
     ) -> Option<Arc<dyn AdapterSession>> {
+        if adapter_id == IMPORTED_HISTORY_ADAPTER_ID {
+            return Some(Arc::new(super::imported_history::ImportedHistorySession {
+                db: self.db.clone(),
+                import_id: options.chat_id?,
+                chat_id: options.mainframe_chat_id,
+                project_path: options.project_path,
+            }));
+        }
         let adapter = self.adapters.get(adapter_id)?;
         if adapter_id == "codex" {
             options.codex_home = self.session_codex_home(&options.mainframe_chat_id).ok()?;
@@ -184,6 +193,11 @@ impl AdapterPort for DaemonChatDeps {
                 name: adapter.name().to_string(),
                 fork: adapter.capabilities().fork,
                 unavailable_reason: adapter.fork_unavailable_reason(),
+            },
+            None if adapter_id == IMPORTED_HISTORY_ADAPTER_ID => AdapterForkInfo {
+                name: IMPORTED_HISTORY_NAME.to_string(),
+                fork: false,
+                unavailable_reason: None,
             },
             None => AdapterForkInfo {
                 name: adapter_id.to_string(),

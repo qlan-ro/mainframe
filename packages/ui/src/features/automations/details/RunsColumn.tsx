@@ -45,8 +45,8 @@ function RunRow({
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(
-        'flex items-center gap-[8px] rounded-md px-[10px] py-[7px] text-left text-xs hover:bg-accent',
-        selected && 'bg-sidebar-selection',
+        'flex items-center gap-[8px] rounded-md px-[10px] py-[7px] text-left text-xs',
+        selected ? 'bg-chrome-selected' : 'hover:bg-accent',
       )}
     >
       <RunGlyph status={run.status} />
@@ -77,7 +77,7 @@ export function RunsColumn({ runs, runsUnknown, loadError, onRetry, selectedRunI
   return (
     <div
       data-testid="automations-runs-column"
-      className="flex h-full w-[240px] shrink-0 flex-col gap-[2px] overflow-y-auto border-l border-border bg-background p-[8px]"
+      className="flex h-full w-[240px] shrink-0 @max-xl/automations:w-[136px] flex-col gap-[2px] overflow-y-auto border-l border-border bg-background p-[8px]"
     >
       <button
         type="button"
@@ -85,8 +85,8 @@ export function RunsColumn({ runs, runsUnknown, loadError, onRetry, selectedRunI
         aria-pressed={selectedRunId == null}
         onClick={() => onSelect(null)}
         className={cn(
-          'rounded-md px-[10px] py-[7px] text-left text-xs font-medium text-foreground hover:bg-accent',
-          selectedRunId == null && 'bg-sidebar-selection',
+          'rounded-md px-[10px] py-[7px] text-left text-xs font-medium text-foreground',
+          selectedRunId == null ? 'bg-chrome-selected' : 'hover:bg-accent',
         )}
       >
         Overview

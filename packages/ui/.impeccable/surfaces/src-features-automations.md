@@ -1,0 +1,21 @@
+---
+version: 1
+slug: "src-features-automations"
+primary_target: "src/features/automations"
+related_targets: []
+---
+
+# Automations
+
+Build one automation from When and Do, top to bottom. The sidebar list is the only place to browse. A new automation is never created half finished.
+
+- The title bar says New automation or Edit automation, and the name stands once, in its own field. A step shows its summary while it is closed. Open, its fields say the same.
+- Create stays off until every step and trigger is filled in. The bar at the bottom lists what is missing, one line each, with the name of the step or trigger. A line opens that card and focuses its first empty part.
+- "Looks good" shows only when nothing is missing. Red blocks Create and Save. Amber asks for a look and lets the person save.
+- An automation saved with empty steps keeps running. In the editor those steps are amber until the person changes them, then red. A step that is added empty is red.
+- The editor and the daemon follow the same rules, in the same words. A complaint from the daemon shows on the card it is about.
+- A choice an action needs starts with a saved option. A choice nobody made shows "Choose", never an option that is not saved.
+- Create opens a new webhook automation on its own page and connects it there. Show the address and the secret, each with Copy. Saving a webhook added to an existing automation does the same.
+- If connecting fails, the automation stays. Its page and its editor say the webhook isn’t connected yet, give the reason and offer Try again. If the daemon cannot say whether it is connected, show a load error with Retry instead.
+- The secret shows after connecting and after Show secret. Leaving the page hides it. Keep it out of messages, stores and the saved automation.
+- Before the first save a webhook says when its address comes. It has no button that cannot work yet.

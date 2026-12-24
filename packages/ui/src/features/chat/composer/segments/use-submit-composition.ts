@@ -41,12 +41,14 @@
  * the same status-flip inline; see its docstring for why this is safe
  * without an adapter round-trip.
  */
+import { isKnowledgeCommand, saveKnowledgeCommand } from '@/features/projects/knowledge-command';
 import { useAui, useAuiState } from '@assistant-ui/react';
 import { isDraftSessionId } from '@/store/layout-persist';
 import type { EnterWhileRunning } from '@/store/ui-prefs';
 import { withSteer } from '../../controller/steer';
 import { getDraftConfig } from '@/features/sessions/runtime/draft-config';
 import { chatControllerRegistry } from '@/features/sessions/runtime/chat-controller-registry';
+import { endRunOn, runOnBlocks, useRunOnBlocks } from '@/features/sessions/run-on/run-on-handoff';
 import { useActiveThreadId } from '../../runtime/use-active-thread-id';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { isAttachmentUnready, toCompleteAttachment } from '../attachment-adapter';
@@ -57,17 +59,64 @@ import { expandSessionMentions } from '../../session-references/session-mention'
 import { sessionReferencesFor, useSessionReferences } from '../sessions/session-reference-store';
 import { holdUnsent, unsentMetadata } from '../unsent/unsent-store';
 import { useComposerSegments } from './segment-store';
+import { chosenFileFor, useFileReferences, withFileReference } from '../../file-reference/file-reference-store';
+import { refuseReference } from '../../file-reference/submit-guard';
 import { serializeComposition } from './serialize-composition';
 
 /** `steer` folds the message into the running turn; anything else sends or queues it (C9). */
 export type SubmitComposition = (mode?: EnterWhileRunning) => void;
+
+type Composer = ReturnType<typeof useAui>['composer'];
+
+function plainNote(threadId: string, composer: Composer) {
+  const segments = useComposerSegments.getState().byThread[threadId];
+  return (
+    !readLiveComposerState(composer).attachments.length &&
+    !draftItemsOf(threadId).length &&
+    !sessionReferencesFor(threadId).size &&
+    !chosenFileFor(threadId) &&
+    !segments?.liveQuote &&
+    !segments?.committed.length
+  );
+}
+
+function submitKnowledge(threadId: string, composer: Composer, text: string) {
+  const chat = chatControllerRegistry.get(threadId)?.getState().chatConfig;
+  const runtime = composer.__internal_getRuntime?.();
+  void saveKnowledgeCommand(chat?.noProject ? undefined : chat?.projectId, text, plainNote(threadId, composer), () => {
+    if (runtime !== composer.__internal_getRuntime?.()) return;
+    if (readLiveComposerState(composer).text === text && plainNote(threadId, composer)) composer.reset();
+  });
+}
+
+function keepUnsent(
+  threadId: string,
+  composer: Composer,
+  text: string,
+  attachments: Parameters<typeof holdUnsent>[0]['sent'],
+) {
+  return isDraftSessionId(threadId) && !chatControllerRegistry.get(threadId)?.hasRemoteId()
+    ? holdUnsent({
+        threadId,
+        draft: {
+          text,
+          composition: useComposerSegments.getState().byThread[threadId],
+          items: [...draftItemsOf(threadId)],
+          attachments: [...readLiveComposerState(composer).attachments],
+          references: Object.fromEntries(sessionReferencesFor(threadId)),
+        },
+        setup: getDraftConfig(threadId),
+        sent: attachments,
+      })
+    : undefined;
+}
 
 export function useSubmitComposition(): SubmitComposition {
   const aui = useAui();
   const threadId = useActiveThreadId();
 
   return (mode) => {
-    if (threadId == null) return;
+    if (threadId == null || runOnBlocks(threadId)) return;
     const composer = aui.composer;
     const state = readLiveComposerState(composer);
     if (state.attachments.some(isAttachmentUnready)) return;
@@ -81,28 +130,21 @@ export function useSubmitComposition(): SubmitComposition {
     if (text === '' && state.attachments.length === 0 && items.length === 0) return;
 
     const references = sessionReferencesFor(threadId);
+    if (isKnowledgeCommand(state.text)) {
+      submitKnowledge(threadId, composer, state.text);
+      return;
+    }
+    const chosen = chosenFileFor(threadId);
+    if (refuseReference(threadId, chosen)) return;
     const wireText = expandSessionMentions(text, [...references.keys()]);
     // Captures and code annotations go in last: their block must open the
     // message, and a label inside quoted code is not a session mention.
     const content = composeMessage(prependSessionReferences(wireText, references), items);
     const attachments = [...content.attachments, ...state.attachments.map(toCompleteAttachment)];
-    const runConfig = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
+    const asked = mode === 'steer' ? withSteer(state.runConfig) : state.runConfig;
+    const runConfig = chosen ? withFileReference(asked, chosen.reference) : asked;
     // A draft's first message is kept whole; in a session only its captures need keeping.
-    const unsentId =
-      isDraftSessionId(threadId) && !chatControllerRegistry.get(threadId)?.hasRemoteId()
-        ? holdUnsent({
-            threadId,
-            draft: {
-              text: state.text,
-              composition,
-              items: [...items],
-              attachments: [...state.attachments],
-              references: Object.fromEntries(references),
-            },
-            setup: getDraftConfig(threadId),
-            sent: attachments,
-          })
-        : undefined;
+    const unsentId = keepUnsent(threadId, composer, state.text, attachments);
     if (!unsentId) holdSentCaptures(threadId, content.captures);
     aui.thread.append({
       role: 'user',
@@ -111,10 +153,12 @@ export function useSubmitComposition(): SubmitComposition {
       runConfig,
       ...(unsentId ? { metadata: unsentMetadata(unsentId) } : {}),
     });
+    endRunOn(threadId);
     composer.reset();
     useComposerSegments.getState().clear(threadId);
     useDraftContent.getState().clear(threadId);
     useSessionReferences.getState().clear(threadId);
+    useFileReferences.getState().clear(threadId, chosen);
   };
 }
 
@@ -126,10 +170,11 @@ export function useCanSubmit(): boolean {
   const itemCount = useDraftItems(threadId).length;
   const blocked = useAuiState((s) => s.composer?.attachments?.some(isAttachmentUnready) ?? false);
   const liveAttachmentCount = useAuiState((s) => s.composer?.attachments?.length ?? 0);
+  const runOnBlocked = useRunOnBlocks(threadId);
 
   const quoted = composition?.liveQuote != null;
   const committed = composition?.committed.some((segment) => segment.quote != null || /\S/.test(segment.text)) ?? false;
-  return !blocked && (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0);
+  return !blocked && !runOnBlocked && (typed || quoted || committed || liveAttachmentCount > 0 || itemCount > 0);
 }
 
 /**

@@ -28,6 +28,7 @@ fn launch_config_with_link() -> PromptSubmission {
         })),
         route: PromptRoute::Hold,
         message_id: Some("m1".into()),
+        turn_context: None,
     }
 }
 

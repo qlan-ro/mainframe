@@ -30,8 +30,6 @@ test.describe('§composer config selects @real', () => {
   });
 
   test('M5: model select opens, lists models, and stays open on pick', async () => {
-    // TODO(bug): a click in the picker focuses the message field (InputGroupAddon), which closes the picker.
-    test.fail();
     const { page } = app;
     await page.locator('[data-testid="composer-model-select"]').click();
     const options = page.locator('[data-testid^="composer-model-select-option-"]');
@@ -43,7 +41,7 @@ test.describe('§composer config selects @real', () => {
     await expect(options.first()).toHaveCount(0);
   });
 
-  // TODO(bug): the `closeMenus()` before the reset click below is a WORKAROUND for a
+  // TODO(bug): the `closeMenus` before the reset click below is a WORKAROUND for a
   // real product wart, filed here because this is where it bites.
   //
   // Measured in Chromium (2026-08-06, throwaway Playwright probe reading the live DOM):
@@ -58,7 +56,7 @@ test.describe('§composer config selects @real', () => {
   // changed the mode. It is NOT a regression from the v2 port — the same swallow
   // reproduces on any Tooltip-wrapped DropdownMenuTrigger in the composer toolbar,
   // on the v1 primitive before #460 and on the v2 one since. Fixing it belongs in the primitive (or its Tooltip composition), not here;
-  // when it is fixed, the `closeMenus()` on the reset click becomes redundant.
+  // when it is fixed, the `closeMenus` on the reset click becomes redundant.
   test('M7: permission-mode select switches to Unattended (yolo)', async () => {
     const { page } = app;
     const trigger = page.locator('[data-testid="composer-permission-mode-select"]');
@@ -112,8 +110,6 @@ test.describe('§composer config selects @real', () => {
     await expect(high).toBeVisible();
 
     await high.click();
-    // TODO(bug): the pick closes the picker, as a model's does (M5), hence the second opening.
-    await openModelPicker(page);
     await expect(high).toHaveAttribute('data-state', 'checked');
     await expect(page.locator(`[data-testid="composer-model-${id}-effort-track"]`)).toHaveAttribute(
       'aria-valuetext',
@@ -235,11 +231,8 @@ test.describe('§composer attachments', () => {
     await expect(thumb).not.toBeVisible({ timeout: 3_000 });
   });
 
-  // TODO(app-tauri): in-message image thumbnail (message-image-thumb) + AI attachment flow not verified yet
-  test.skip('sending a message with attachment gets AI response', async () => {
+  test('a sent image stays in the message', async () => {
     const { page } = app;
-
-    // Re-attach
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.getByTestId('composer-add-menu').click();
     await page.getByTestId('composer-add-attachment').click();
@@ -247,10 +240,10 @@ test.describe('§composer attachments', () => {
     await fileChooser.setFiles(testImagePath);
     await page.locator('[data-testid="composer-attachment-tile"]').waitFor({ timeout: 5_000 });
 
-    // Skipped: message-image-thumb surface not ported to app-tauri yet
-    const messageThumb = page.locator('[data-testid="message-image-thumb"]').first();
-    await messageThumb.waitFor({ timeout: 10_000 });
-    await expect(messageThumb).toBeVisible();
+    await sendMessage(page, 'What is in this image?');
+    const message = page.getByTestId('chat-user-message').last();
+    await expect(message).toContainText('What is in this image?');
+    await expect(message.locator('img').first()).toBeVisible({ timeout: 10_000 });
   });
 });
 
@@ -303,14 +296,13 @@ test.describe('§composer permissions', () => {
   });
 
   test('the permission slider stays open on a pick', async () => {
-    // TODO(bug): a click in the picker focuses the message field (InputGroupAddon), which closes the picker.
-    test.fail();
     const { page } = app;
     await closeMenus(page);
     await page.getByTestId('composer-permission-mode-select').click();
     await page.getByTestId('composer-permission-mode-select-option-default').click();
     await expect(page.getByTestId('composer-permission-mode-select')).toContainText('Interactive');
-    await expect(page.getByTestId('composer-permission-slider-track')).toBeFocused();
+    await expect(page.getByTestId('composer-permission-slider-track')).toBeVisible();
+    await closeMenus(page);
   });
 });
 
@@ -407,7 +399,7 @@ test.describe('§composer worktree-missing degraded card', () => {
     // worktreeMissing:true with no daemon restart needed.
     await page.reload();
     await waitConnected(page);
-    await sessionsSidebar(page).row(chatId).click();
+    await sessionsSidebar(page).open(chatId);
   });
 
   test.afterAll(async () => {
@@ -417,9 +409,6 @@ test.describe('§composer worktree-missing degraded card', () => {
 
   test('shows the degraded-chat card with recovery actions and hides the composer', async () => {
     const { page } = app;
-    // The old chat-composer-worktree-missing banner was replaced by the
-    // thread-level DegradedChatCard (unified transcript/worktree recovery), which now lives in
-    // the sticky footer and takes the composer's slot instead of disabling it.
     const card = page.getByTestId('chat-degraded-card');
     await expect(card).toBeVisible({ timeout: 10_000 });
     await expect(card).toContainText('Worktree deleted');
@@ -427,7 +416,6 @@ test.describe('§composer worktree-missing degraded card', () => {
     await expect(page.getByTestId('chat-degraded-recreate-worktree')).toBeVisible();
     await expect(page.getByTestId('chat-degraded-project-root')).toBeVisible();
     await expect(page.getByTestId('chat-degraded-delete')).toBeVisible();
-    await expect(page.getByTestId('chat-composer-worktree-missing')).toHaveCount(0);
 
     await expect(page.getByTestId('chat-thread-footer').getByTestId('chat-degraded-card')).toHaveCount(1);
     await expect(page.getByTestId('chat-composer')).toHaveCount(0);

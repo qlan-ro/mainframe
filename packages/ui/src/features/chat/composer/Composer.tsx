@@ -27,18 +27,24 @@ import { ComposerAddMenu } from './attachments/ComposerAddMenu';
 import { useLongTextPaste } from './attachments/use-long-text-paste';
 import { ComposerAttachments } from './attachments/ComposerAttachmentStrip';
 import { useActiveThreadId } from '../runtime/use-active-thread-id';
+import { KnowledgeAudience } from '@/features/projects/KnowledgeAudience';
 import { ComposerTriggers } from './triggers/ComposerTriggers';
 import { ComposerField, useChipFieldBridge } from './composer-field';
 import { QueuedRows } from './queue/QueuedRows';
 import { ComposerSegments } from './segments/ComposerSegments';
 import { useComposerSegments } from './segments/segment-store';
+import { BotMentionNotice } from './BotMentionNotice';
+import { useRecipient } from './use-recipient';
+import { useSubmitBotMention } from './use-submit-bot-mention';
 import { useSubmitComposition } from './segments/use-submit-composition';
 import { SendControls } from './send/SendControls';
-import { runningHint } from './send/delivery-hint';
+import { runningHint, WAITING_HINT } from './send/delivery-hint';
 import { useCanSteer, useEnterMode } from './send/use-enter-mode';
+import { useWaitsOnAnswer } from './send/use-waits-on-answer';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { UnsentNotices } from './unsent/UnsentNotices';
 import { TopStrip } from './strips/TopStrip';
+import { ComposerVoiceButton, ComposerVoicePanel } from '@/features/voice/ComposerVoice';
 
 /** What an empty field says (C7). Mid-run it is the only place the delivery choice shows (C9). */
 function usePlaceholder(hasLiveQuote: boolean): string {
@@ -46,8 +52,12 @@ function usePlaceholder(hasLiveQuote: boolean): string {
   const started = useAuiState((s) => s.thread.messages.length > 0);
   const enter = useEnterMode();
   const canSteer = useCanSteer();
+  const waiting = useWaitsOnAnswer();
+  const recipient = useRecipient();
   if (hasLiveQuote) return 'Add a message…';
+  if (waiting) return WAITING_HINT;
   if (isRunning) return runningHint(enter, canSteer, isMacPlatform());
+  if (recipient) return recipient.ask;
   return started ? 'Reply to the agent…' : 'Ask anything, @ to mention, / for actions';
 }
 
@@ -81,7 +91,7 @@ function ComposerCard({
   const hasLiveQuote = useComposerSegments((s) =>
     threadId ? (s.byThread[threadId]?.liveQuote ?? null) !== null : false,
   );
-  const submit = useSubmitComposition();
+  const send = useSubmitComposition();
   const longTextPaste = useLongTextPaste(threadId);
   const enterWhileRunning = useEnterMode();
   const canSteer = useCanSteer();
@@ -89,6 +99,7 @@ function ComposerCard({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const toolbarRef = useRef<ComposerToolbarHandle>(null);
   const chipField = useChipFieldBridge();
+  const { submit, pending, failure } = useSubmitBotMention(chipField, send);
   const cyclePermission = useCallback(() => toolbarRef.current?.cyclePermission(), []);
 
   // Mid-run Enter. The native ComposerPrimitive.Input gates Enter off while
@@ -129,6 +140,7 @@ function ComposerCard({
         {...longTextPaste.handlers}
         ref={cardRef}
         data-testid="chat-composer"
+        data-focus-home="[data-mf-composer-input]"
         onSubmit={(e) => {
           // Load-bearing, not boilerplate: aui composes its own onSubmit
           // (which calls composer.send()) with ours via checkForDefaultPrevented,
@@ -157,8 +169,10 @@ function ComposerCard({
               focusControl={chipField?.focus}
               className="block p-0 text-sm text-inherit font-normal [&_button]:cursor-default"
             >
+              {variant !== 'side' && <ComposerVoicePanel />}
               <QueuedRows />
               <UnsentNotices />
+              <KnowledgeAudience />
               <ComposerAttachments insertAsText={longTextPaste.insertAsText} />
               {threadId && <ComposerSegments threadId={threadId} />}
             </InputGroupAddon>
@@ -175,6 +189,7 @@ function ComposerCard({
               />
             </div>
 
+            <BotMentionNotice bridge={chipField} pending={pending} failure={failure} />
             <InputGroupAddon
               align="block-end"
               data-testid="chat-composer-toolbar"
@@ -186,7 +201,12 @@ function ComposerCard({
                 ref={toolbarRef}
                 variant={variant}
                 context={<ComposerContext />}
-                actions={<SendControls submit={submit} />}
+                actions={
+                  <>
+                    {variant !== 'side' && <ComposerVoiceButton />}
+                    <SendControls submit={submit} pending={pending} bridge={chipField} />
+                  </>
+                }
               />
             </InputGroupAddon>
           </InputGroup>

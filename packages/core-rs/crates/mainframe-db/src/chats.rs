@@ -3,7 +3,10 @@ mod deletion;
 mod fork_input;
 mod fork_insert;
 mod json_columns;
+mod private_fork;
+pub(crate) use private_fork::moved_from;
 mod query;
+mod release_forks;
 mod result;
 pub(crate) mod row;
 mod vendor_store;
@@ -118,6 +121,21 @@ impl ChatsRepository {
     }
 
     fn create_with_store(&self, new_chat: &NewChat, store: VendorStore) -> Result<Chat, DbError> {
+        let tx = self.db.unchecked_transaction()?;
+        let id = self.insert_row(&tx, new_chat, store)?;
+        chat_segments::ensure_seeded(&tx, &id)?;
+        let chat = self.get_inserted(&id)?;
+        tx.commit()?;
+        Ok(chat)
+    }
+
+    /// Inserts the `chats` row alone; the caller seeds its segments.
+    fn insert_row(
+        &self,
+        tx: &rusqlite::Connection,
+        new_chat: &NewChat,
+        store: VendorStore,
+    ) -> Result<String, DbError> {
         let id = nanoid::nanoid!();
         let now = now_iso8601();
         // `model || null` / `permissionMode || null` — empty string binds NULL.
@@ -138,11 +156,10 @@ impl ChatsRepository {
         } else {
             None
         };
-
-        let tx = self.db.unchecked_transaction()?;
+        let (bound_project_path, input_folders) = crate::project_folders::bound_folders(new_chat)?;
         tx.execute(
-            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, vendor_store) \
-             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO chats (id, adapter_id, project_id, model, permission_mode, status, created_at, updated_at, automation_run_id, temporary, scratch_path, bound_project_path, input_folders, vendor_store) \
+             VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?)",
             rusqlite::params![
                 id,
                 new_chat.adapter_id,
@@ -154,14 +171,15 @@ impl ChatsRepository {
                 automation_run_id_bind,
                 i64::from(new_chat.temporary),
                 scratch_path,
+                bound_project_path,
+                input_folders,
                 store.as_str(),
             ],
         )?;
-        chat_segments::ensure_seeded(&tx, &id)?;
-
-        let chat = self.get_inserted(&id)?;
-        tx.commit()?;
-        Ok(chat)
+        if store == VendorStore::Owner {
+            self.bind_project_path(&id)?;
+        }
+        Ok(id)
     }
 
     /// A single INSERT that seeds a new chat from its parent's resolved config:

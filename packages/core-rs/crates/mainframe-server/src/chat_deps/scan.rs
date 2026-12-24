@@ -15,7 +15,7 @@ impl DaemonChatDeps {
             Some(history) => Some(history),
             None => match session.load_history().await {
                 Ok(history) => {
-                    loaded = history;
+                    loaded = mainframe_chat::typed_history(history);
                     Some(loaded.as_slice())
                 }
                 Err(err) => {
@@ -59,11 +59,7 @@ impl DaemonChatDeps {
             return None;
         }
         let project_path = self.projects_get_path(&chat.project_id);
-        let effective_path = mainframe_chat::chat_cwd::chat_cwd(
-            chat.worktree_path.as_deref(),
-            chat.scratch_path.as_deref(),
-            project_path,
-        )?;
+        let effective_path = mainframe_chat::chat_cwd::chat_cwd(&chat, project_path)?;
         self.create_session(
             &chat.adapter_id,
             SessionOptions {

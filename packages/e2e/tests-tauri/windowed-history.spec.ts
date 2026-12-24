@@ -5,6 +5,7 @@ import { WINDOWED_RECORDING_KEY, windowedCount } from '../fixtures/windowed-hist
 import { seedWindowedHistory, HistoryWire } from '../helpers/tauri/windowed-history.js';
 import { cleanupHeadlessProject } from '../helpers/tauri/headless-chat.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 
 async function stableBox(row: Locator) {
@@ -53,6 +54,7 @@ test.describe('windowed transcript history', () => {
     wire.resumeBytes = 0;
     await app.page.reload();
     await waitConnected(app.page);
+    await unfoldProject(app.page, seeded.project.projectId);
     await sessionsSidebar(app.page).row(seeded.chatId).click();
     await expect(app.page.getByTestId('chat-load-earlier')).toBeVisible();
     await expect(app.page.getByTestId('chat-thread-loading')).toHaveCount(0);

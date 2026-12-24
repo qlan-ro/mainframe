@@ -78,6 +78,26 @@ impl ChatsRepository {
         Ok(chats)
     }
 
+    /// The listed chats among `ids`, with the chats they were delegated from: a
+    /// task without its parent would show as a session of its own.
+    pub fn named(&self, ids: &[String], temporary: bool) -> Result<Vec<Chat>, DbError> {
+        let sql = format!(
+            "WITH RECURSIVE wanted(id) AS (
+               SELECT value FROM json_each(?1)
+               UNION SELECT c.parent_chat_id FROM chats c JOIN wanted w ON c.id=w.id
+                 WHERE c.parent_chat_id IS NOT NULL AND c.deleted_at IS NULL
+             ) SELECT {CHAT_SELECT_FIELDS} FROM chats WHERE {VISIBLE}
+             AND id IN (SELECT id FROM wanted)
+             AND (temporary=0 OR (?2 AND parent_chat_id IS NULL))"
+        );
+        let mut chats = self.query_chats(
+            &sql,
+            rusqlite::params![serde_json::to_string(ids)?, temporary],
+        )?;
+        self.populate_bulk_tags(&mut chats)?;
+        Ok(chats)
+    }
+
     pub fn list_filtered(&self, filters: &ChatListFilters) -> Result<Vec<Chat>, DbError> {
         let mut where_clauses: Vec<String> = vec![VISIBLE.to_string()];
         let mut params: Vec<SqlValue> = Vec::new();
@@ -133,26 +153,22 @@ impl ChatsRepository {
         self.query_chat("id = ?", rusqlite::params![id])
     }
 
-    /// Deleted chats count too: their native sessions are not offered for import again.
-    pub fn get_imported_session_ids(&self, project_id: &str) -> Result<Vec<String>, DbError> {
-        let mut stmt = self
-            .db
-            .prepare("SELECT n.native_session_id FROM chat_native_sessions n JOIN chats c ON c.id = n.chat_id \
-                      WHERE c.project_id = ? AND n.native_session_id IS NOT NULL \
-                      AND n.borrowed_from_chat_id IS NULL")?;
-        let rows = stmt.query_map([project_id], |row| row.get::<_, String>(0))?;
+    /// The native sessions chats of any project own, since projects can share a
+    /// folder. Deleted chats count too: theirs are not offered for import again.
+    pub fn get_imported_session_ids(&self) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.db.prepare(
+            "SELECT native_session_id FROM chat_native_sessions \
+             WHERE native_session_id IS NOT NULL AND borrowed_from_chat_id IS NULL",
+        )?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
-    pub fn find_by_external_session_id(
-        &self,
-        session_id: &str,
-        project_id: &str,
-    ) -> Result<Option<Chat>, DbError> {
+    pub fn find_by_external_session_id(&self, session_id: &str) -> Result<Option<Chat>, DbError> {
         self.query_chat(
             "id IN (SELECT chat_id FROM chat_native_sessions WHERE native_session_id = ? \
-             AND borrowed_from_chat_id IS NULL) AND project_id = ?",
-            rusqlite::params![session_id, project_id],
+             AND borrowed_from_chat_id IS NULL)",
+            rusqlite::params![session_id],
         )
     }
 

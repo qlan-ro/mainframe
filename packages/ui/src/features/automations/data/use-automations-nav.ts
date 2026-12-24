@@ -5,7 +5,7 @@
  * Automations is a rail view now (D1/D5), not a dialog: `openHost` shows the
  * body by setting `sidebarView` ('automations') in `ui-prefs` — the shared
  * chrome store, so this is not a reach-through into another feature's store,
- * same allowance `use-session-tab-handlers.ts` takes for Chats.
+ * same allowance the search palette takes for Chats.
  *
  * 2026-10 redesign: there is no body-wide library any more — the sidebar list
  * is the only "browse automations" surface, and a selected automation's runs
@@ -22,7 +22,7 @@
  * on the empty state instead — no special-casing needed.
  */
 import { create } from 'zustand';
-import { requestConfirm } from '@/lib/confirm-bridge';
+import { requestDiscard } from '@/lib/confirm-discard';
 import { useUiPrefs } from '@/store/ui-prefs';
 import type { AutomationCreateInput } from '../contract';
 import type { DraftState } from '../editor/draft';
@@ -63,6 +63,15 @@ interface AutomationsNavState {
   openEditor: (target: AutomationsEditorTarget) => void;
   /** Closes without asking: the draft was saved. */
   closeEditor: () => void;
+  /**
+   * Webhook triggers saved a moment ago that still have to connect. The page
+   * that shows them does it, so a signing secret never leaves that page.
+   */
+  webhooksToConnect: string[];
+  /** Closes the saved editor on the automation's own page, which connects these webhook triggers. */
+  closeEditorToConnect: (automationId: string, triggerIds: string[]) => void;
+  /** Whether this trigger was waiting to connect. It no longer is after the call. */
+  takeWebhookToConnect: (triggerId: string) => boolean;
   /** Closes on the person's request, asking first when there is something to lose. */
   cancelEditor: () => void;
   openDescribe: () => void;
@@ -81,12 +90,8 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
       set(next);
       return;
     }
-    void requestConfirm({
-      title: 'Discard changes?',
+    void requestDiscard({
       body: 'Your changes to this automation are not saved.',
-      confirmLabel: 'Discard',
-      cancelLabel: 'Keep editing',
-      destructive: true,
       testid: 'automations-discard-confirm',
     }).then((discard) => {
       if (discard) set({ ...next, editorDirty: false, parkedEditor: null });
@@ -108,6 +113,23 @@ export const useAutomationsNav = create<AutomationsNavState>((set, get) => {
     },
     openEditor: (editorTarget) => leaveEditor({ editorTarget, describeOpen: false }),
     closeEditor: () => set({ editorTarget: null, editorDirty: false, parkedEditor: null }),
+    webhooksToConnect: [],
+    closeEditorToConnect: (detailsAutomationId, webhooksToConnect) =>
+      set({
+        editorTarget: null,
+        editorDirty: false,
+        parkedEditor: null,
+        describeOpen: false,
+        detailsAutomationId,
+        selectedRunId: null,
+        webhooksToConnect,
+      }),
+    takeWebhookToConnect: (triggerId) => {
+      const waiting = get().webhooksToConnect;
+      if (!waiting.includes(triggerId)) return false;
+      set({ webhooksToConnect: waiting.filter((id) => id !== triggerId) });
+      return true;
+    },
     cancelEditor: () => leaveEditor({ editorTarget: null }),
     openDescribe: () => leaveEditor({ describeOpen: true, editorTarget: null }),
     closeDescribe: () => set({ describeOpen: false }),

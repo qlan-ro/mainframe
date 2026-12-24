@@ -41,6 +41,13 @@ describe('Menu', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves its rows to a screen reader, which stops at an accessible parent', () => {
+    const { getByRole } = render(<Menu visible onClose={() => {}} rows={[{ label: 'Rename' }]} />);
+    const row = getByRole('menuitem', { name: 'Rename' });
+    const parents = [row.parentElement?.closest('button'), row.closest('[data-testid="menu-backdrop"]')];
+    expect(parents.map((parent) => parent?.getAttribute('data-accessible'))).toEqual(['false', 'false']);
+  });
+
   it('keeps the backdrop at 14% black', () => {
     const { getByTestId } = render(<Menu visible onClose={() => {}} rows={[]} />);
     expect(getByTestId('menu-backdrop').firstElementChild).toHaveStyle({

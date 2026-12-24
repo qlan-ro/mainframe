@@ -17,7 +17,10 @@ export async function createAcpSession(port: number, adapterId: string, draft: S
   const client = getAcpFacadeClient(adapterId);
   await client.ensureConnected();
   const roots = {
-    projectPath: draft.projectId === undefined || draft.worktree ? undefined : await projectPath(port, draft.projectId),
+    projectPath:
+      draft.projectId === undefined || draft.worktree || draft.boundProjectPath
+        ? undefined
+        : await projectPath(port, draft.projectId),
     scratchRoot: client.sessionCapabilities?.scratchRoot,
   };
   const reply = await client.newSession(newSessionRequest(draft, roots));
@@ -40,7 +43,8 @@ export async function renameAcpSession(
 /** The cwd `session/resume` must name for `chat`, from its latest record and the project list. */
 export async function resolveChatCwd(port: number, chat: Chat | null): Promise<string> {
   if (!chat) throw new Error('[acp-chat] the chat record has not loaded');
-  const root = chat.noProject || chat.worktreePath ? undefined : await projectPath(port, chat.projectId);
+  const root =
+    chat.noProject || chat.worktreePath || chat.boundProjectPath ? undefined : await projectPath(port, chat.projectId);
   const cwd = sessionCwd(chat, root);
   if (cwd === null) throw new Error(`[acp-chat] no working directory is known for chat ${chat.id}`);
   return cwd;

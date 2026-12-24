@@ -4,7 +4,7 @@
  * the field through `composer-field-driver`, so nothing depends on which element it is.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cyclePermission, Harness, settle, steering, type HarnessProps } from './composer-field-harness';
+import { cyclePermission, Harness, settle, steering, turn, type HarnessProps } from './composer-field-harness';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AppendMessage } from '@assistant-ui/react';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -37,6 +37,7 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     localStorage.clear();
     useUiPrefs.setState({ enterWhileRunning: 'queue' });
     steering.can = true;
+    turn.waiting = false;
     useComposerSegments.setState({ byThread: {} });
     setFieldMode(mode);
   });
@@ -58,7 +59,7 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     expect(field).toHaveAttribute('role', 'combobox');
     expect(field).toHaveAttribute('aria-expanded', 'false');
     expect(field).toHaveAttribute('aria-haspopup', 'listbox');
-    expect(screen.getByTestId('chat-composer')).toContainElement(screen.getByTestId('send-controls-stub'));
+    expect(screen.getByTestId('chat-composer')).toContainElement(screen.getByRole('button', { name: 'Send' }));
     expect(screen.getByTestId('top-strip-stub')).toBeInTheDocument();
 
     const toolbar = screen.getByTestId('chat-composer-toolbar');
@@ -75,13 +76,15 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
     expect(screen.getByTestId('chat-composer-input')).toBeInTheDocument();
   });
 
-  it.each<[string, HarnessProps, { steer?: boolean; quote?: boolean }, string]>([
+  it.each<[string, HarnessProps, { steer?: boolean; quote?: boolean; waiting?: boolean }, string]>([
     ['before the first message', {}, {}, 'Ask anything, @ to mention, / for actions'],
     ['once the thread has messages', { started: true }, {}, 'Reply to the agent…'],
     ['mid-run', { started: true, running: true }, {}, 'Enter to queue · Alt+Enter to steer'],
     ['mid-run with steer preferred', { running: true }, { steer: true }, 'Enter to steer · Alt+Enter to queue'],
+    ['while a request is open', { started: true }, { waiting: true }, 'Answer above · Enter to queue a message'],
     ['with a pending quote', { running: true }, { quote: true }, 'Add a message…'],
-  ])('placeholder %s', async (_when, props, { steer, quote }, expected) => {
+  ])('placeholder %s', async (_when, props, { steer, quote, waiting }, expected) => {
+    turn.waiting = waiting ?? false;
     if (steer) useUiPrefs.setState({ enterWhileRunning: 'steer' });
     if (quote) {
       useComposerSegments.setState({ byThread: { 'thread-1': { committed: [], liveQuote: { id: 'q', text: 'q' } } } });

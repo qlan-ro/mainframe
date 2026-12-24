@@ -4,6 +4,7 @@ import { launchTauriApp, closeTauriApp, type TauriAppFixture } from '../fixtures
 import { OLDER_PAGE_CONTAINERS, WINDOWED_RECORDING_KEY, windowedCount } from '../fixtures/windowed-history.js';
 import { HistoryWire, seedWindowedHistory } from '../helpers/tauri/windowed-history.js';
 import { cleanupHeadlessProject } from '../helpers/tauri/headless-chat.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { openRow, openWork, toolRow } from '../helpers/tauri/transcript.js';
 
@@ -31,6 +32,7 @@ test.describe('a long loaded history', () => {
   });
   test.beforeEach(async () => {
     await app.page.reload();
+    await unfoldProject(app.page, seed.project.projectId);
     await sessionsSidebar(app.page).row(seed.chatId).click();
     await expect(app.page.getByText('Needle turn 249', { exact: true })).toBeInViewport();
   });
@@ -111,6 +113,7 @@ test('an older daemon sends the whole transcript, and find shows no results rath
       beforeNavigate: (page) => wire.install(page),
     });
     const page = app.page;
+    await unfoldProject(page, seed.project.projectId);
     await sessionsSidebar(page).row(seed.chatId).click();
     await expect(page.getByTestId('chat-message-list')).toHaveAttribute('data-loaded-count', '501');
     await expect(page.getByText('Needle turn 249', { exact: true })).toBeInViewport();

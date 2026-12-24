@@ -11,12 +11,13 @@
  * props — `AutomationsView` only decides WHETHER to mount this.
  */
 import { useEffect, useMemo } from 'react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { useNow } from '@/lib/use-now';
 import type { AutomationRunSummary } from '../contract';
 import { useAutomationsNav } from '../data/use-automations-nav';
-import { selectAutomationById, useAutomationsStore } from '../data/use-automations-store';
+import { selectAutomationById, selectModalLibrary, useAutomationsStore } from '../data/use-automations-store';
 import { runsForAutomation } from '../data/library-cache';
-import { useAutomationsLibraryView, useReloadLibrary } from '../data/use-automations-scope';
+import { useReloadLibrary } from '../data/use-automations-library';
 import { LoadState } from '../parts/LoadState';
 import { RUN_STATUS_LABEL } from '../library/LastRunPill';
 import { DetailsOverview } from './DetailsOverview';
@@ -41,8 +42,10 @@ export function AutomationDetails() {
   const automation = useAutomationsStore(selectAutomationById(automationId));
   const libraries = useAutomationsStore((s) => s.libraries);
   const catalog = useAutomationsStore((s) => s.catalog);
-  const library = useAutomationsLibraryView();
+  const library = useAutomationsStore(selectModalLibrary);
   const reload = useReloadLibrary();
+  // Read while rendering: the webhook below takes its entry before the effect here runs.
+  const connectingWebhook = useAutomationsNav((s) => s.webhooksToConnect.length > 0);
   const now = useNow();
 
   const runs = useMemo(
@@ -56,6 +59,7 @@ export function AutomationDetails() {
   // open rather than snapping back to the latest run on every later WS
   // update once the user has picked something else (Overview, an older run).
   useEffect(() => {
+    if (connectingWebhook) return;
     if (automationId == null || selectedRunId != null || runs.length === 0) return;
     selectRun(runs[0]!.id);
   }, [automationId]);
@@ -87,12 +91,12 @@ export function AutomationDetails() {
   return (
     <div data-testid="automations-details" className="flex h-full min-h-0">
       <AutomationsHeaderPortal>
-        <span className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight text-foreground">
+        <FadeLabel className="flex-1 text-base font-semibold tracking-tight text-foreground">
           {automation.name}
           {selectedRun && (
             <span className="ml-1.5 text-sm font-normal text-muted-foreground">· {runSummary(selectedRun, now)}</span>
           )}
-        </span>
+        </FadeLabel>
         <DetailsHeaderActions automation={automation} />
       </AutomationsHeaderPortal>
 
@@ -109,7 +113,12 @@ export function AutomationDetails() {
         {selectedRun ? (
           <RunTrace runId={selectedRun.id} forceOpenDefault={isLatestRun} />
         ) : (
-          <DetailsOverview description={automation.description} definition={automation.definition} catalog={catalog} />
+          <DetailsOverview
+            automationId={automation.id}
+            description={automation.description}
+            definition={automation.definition}
+            catalog={catalog}
+          />
         )}
       </div>
     </div>

@@ -54,7 +54,7 @@ export function activityStatus(row: ActivityEntry, now: number, run?: ClaudeWork
         row.endedAt ? new Date(row.endedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'done',
       );
     default:
-      return plain(row.state);
+      return plain(row.outcome ?? row.state);
   }
 }
 

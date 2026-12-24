@@ -12,10 +12,14 @@ use mainframe_types::acp::extensions::{
 };
 use mainframe_types::acp::jsonrpc::{JsonRpcErrorObject, JsonRpcRequest};
 use mainframe_types::acp::session::{NewSessionRequest, NewSessionResponse};
-use mainframe_types::chat::{NO_PROJECT_ID, NewChat};
+use mainframe_types::chat::{NO_PROJECT_ID, NewChat, ProjectKind};
 use serde_json::{Value, json};
+use tokio::sync::OwnedMutexGuard;
 
 use crate::ctx::AppCtx;
+use crate::routes::project_folders::{
+    FolderSelectionError, SessionFolders, resolve_session_folders,
+};
 
 use super::super::facade_conn::FacadeConnection;
 use super::super::session_commands::{self, CommandsGuard, setup_commands};
@@ -41,6 +45,8 @@ pub(super) fn start_new(
 /// Where the chat will live.
 struct Home {
     project_id: String,
+    bound_project_path: Option<String>,
+    input_folders: Vec<String>,
     worktree: Option<(String, String)>,
 }
 
@@ -58,7 +64,7 @@ async fn create(
         request.system_prompt.as_ref(),
     )?;
     let meta = new_session_meta(request.meta.as_ref())?;
-    let home = resolve_home(ctx, &request.cwd, &meta).await?;
+    let (home, folder_guard) = resolve_home(ctx, &request.cwd, &meta).await?;
     let (worktree_path, branch_name) = home.worktree.clone().unzip();
     let new_chat = NewChat {
         project_id: home.project_id.clone(),
@@ -68,6 +74,8 @@ async fn create(
         automation_run_id: None,
         temporary: meta.temporary.unwrap_or(false),
         scratch_root: None,
+        bound_project_path: home.bound_project_path,
+        input_folders: home.input_folders,
     };
     let chat = ctx
         .chat
@@ -75,6 +83,7 @@ async fn create(
         .create_chat_with_defaults(new_chat, worktree_path.as_deref(), branch_name.as_deref())
         .await
         .map_err(|error| creation_error(&error))?;
+    drop(folder_guard);
     let (config_options, config_lock) = setup_options(ctx, connection, &chat.id).await;
     let (commands, commands_lock) = setup_commands(ctx, &chat.id).await;
     crate::chat_viewers::attach_facade(ctx, connection, &chat.id);
@@ -107,24 +116,23 @@ async fn resolve_home(
     ctx: &AppCtx,
     cwd: &str,
     meta: &NewSessionMeta,
-) -> Result<Home, JsonRpcErrorObject> {
+) -> Result<(Home, Option<OwnedMutexGuard<()>>), JsonRpcErrorObject> {
     let worktree = match (&meta.worktree_path, &meta.branch_name) {
         (Some(path), Some(branch)) => Some((path.clone(), branch.clone())),
         (None, None) => None,
         _ => return Err(invalid("worktreePath and branchName go together")),
     };
-    if meta.no_project == Some(true) {
-        return scratch_home(ctx, cwd, meta, worktree.is_some());
+    if !meta.input_folders.is_empty() && (meta.project_id.is_none() || worktree.is_some()) {
+        return Err(invalid("inputFolders need a projectId and no worktree"));
     }
-    let project_id = match &meta.project_id {
-        Some(id) => project_at(ctx, id, cwd, worktree.as_ref()).await?,
-        None if worktree.is_some() => return Err(invalid("a worktree needs its projectId")),
-        None => project_rooted_at(ctx, cwd).await?,
-    };
-    Ok(Home {
-        project_id,
-        worktree,
-    })
+    if meta.no_project == Some(true) {
+        return Ok((scratch_home(ctx, cwd, meta, worktree.is_some())?, None));
+    }
+    match &meta.project_id {
+        Some(id) => project_at(ctx, id, cwd, worktree, &meta.input_folders).await,
+        None if worktree.is_some() => Err(invalid("a worktree needs its projectId")),
+        None => project_rooted_at(ctx, cwd).await,
+    }
 }
 
 fn scratch_home(
@@ -144,30 +152,63 @@ fn scratch_home(
     }
     Ok(Home {
         project_id: NO_PROJECT_ID.to_string(),
+        bound_project_path: None,
+        input_folders: Vec::new(),
         worktree: None,
     })
 }
 
-/// The named project, when `cwd` is its root or the worktree being opened.
+/// The named project, when `cwd` is its root, one of its linked folders, or
+/// the worktree being opened.
 async fn project_at(
     ctx: &AppCtx,
     project_id: &str,
     cwd: &str,
-    worktree: Option<&(String, String)>,
-) -> Result<String, JsonRpcErrorObject> {
-    let project = ctx
-        .require_project(project_id)
-        .await
-        .map_err(|_| invalid("unknown projectId"))?;
-    let expected = worktree.map_or(project.path.as_str(), |(path, _)| path.as_str());
-    if !same_path(cwd, expected) {
-        return Err(invalid("cwd is not the project's root or worktree"));
+    worktree: Option<(String, String)>,
+    inputs: &[String],
+) -> Result<(Home, Option<OwnedMutexGuard<()>>), JsonRpcErrorObject> {
+    if let Some((wt_path, _)) = &worktree {
+        let project = ctx
+            .require_project(project_id)
+            .await
+            .map_err(|_| invalid("unknown projectId"))?;
+        if !same_path(cwd, wt_path) {
+            return Err(invalid("cwd is not the project's root or worktree"));
+        }
+        return Ok((
+            Home {
+                project_id: project.id,
+                bound_project_path: None,
+                input_folders: Vec::new(),
+                worktree,
+            },
+            None,
+        ));
     }
-    Ok(project.id)
+    let guard = ctx.chat.chat_manager.lock_project_folders(project_id).await;
+    let SessionFolders {
+        project,
+        bound,
+        inputs,
+    } = resolve_session_folders(ctx, project_id, cwd, inputs)
+        .await
+        .map_err(folder_selection_rpc_error)?;
+    Ok((
+        Home {
+            project_id: project.id,
+            bound_project_path: bound,
+            input_folders: inputs,
+            worktree: None,
+        },
+        Some(guard),
+    ))
 }
 
 /// The one registered project whose root is `cwd`.
-async fn project_rooted_at(ctx: &AppCtx, cwd: &str) -> Result<String, JsonRpcErrorObject> {
+async fn project_rooted_at(
+    ctx: &AppCtx,
+    cwd: &str,
+) -> Result<(Home, Option<OwnedMutexGuard<()>>), JsonRpcErrorObject> {
     let projects = ctx
         .core
         .db
@@ -177,12 +218,37 @@ async fn project_rooted_at(ctx: &AppCtx, cwd: &str) -> Result<String, JsonRpcErr
     let mut matches = projects
         .into_iter()
         .filter(|project| same_path(&project.path, cwd));
-    match (matches.next(), matches.next()) {
-        (Some(project), None) => Ok(project.id),
-        (None, _) => Err(invalid("no project is registered at cwd")),
-        (Some(_), Some(_)) => Err(invalid(
-            "several projects share cwd; name one in _meta[\"_mainframe.dev\"].projectId",
-        )),
+    let project = match (matches.next(), matches.next()) {
+        (Some(project), None) => project,
+        (None, _) => return Err(invalid("no project is registered at cwd")),
+        (Some(_), Some(_)) => {
+            return Err(invalid(
+                "several projects share cwd; name one in _meta[\"_mainframe.dev\"].projectId",
+            ));
+        }
+    };
+    if project.kind == ProjectKind::Named {
+        return project_at(ctx, &project.id, cwd, None, &[]).await;
+    }
+    Ok((
+        Home {
+            project_id: project.id,
+            bound_project_path: None,
+            input_folders: Vec::new(),
+            worktree: None,
+        },
+        None,
+    ))
+}
+
+fn folder_selection_rpc_error(error: FolderSelectionError) -> JsonRpcErrorObject {
+    match error {
+        FolderSelectionError::Project(_) => invalid("unknown projectId"),
+        FolderSelectionError::Invalid(reason) => invalid(&reason),
+        FolderSelectionError::Internal(reason) => {
+            tracing::warn!(%reason, "session/new folder lookup failed");
+            rpc::internal_error("project lookup failed")
+        }
     }
 }
 

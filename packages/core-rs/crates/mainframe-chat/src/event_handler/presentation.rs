@@ -64,6 +64,9 @@ impl SessionSinkImpl {
         if presentation.parent_tool_use_id.is_some() {
             return;
         }
+        if self.refuse_turn_when_read_only() {
+            return;
+        }
         self.promote_working();
         if self.shared.maintenance.active(&self.chat_id) {
             return;

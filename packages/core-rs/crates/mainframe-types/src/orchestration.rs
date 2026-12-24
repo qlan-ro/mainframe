@@ -46,11 +46,14 @@ impl fmt::Debug for SecretToken {
 }
 
 /// What an adapter needs to give its CLI the orchestration tools: the
-/// loopback endpoint and this spawn's credential.
+/// loopback endpoint, this spawn's credential, and the guidance on using them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrchestrationMcpLaunch {
     pub url: String,
     pub token: SecretToken,
+    /// Goes into the session's own system prompt; describes only the tools
+    /// this chat has.
+    pub system_prompt: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -242,6 +245,10 @@ pub struct ChatOrchestration {
     /// `parent_chat_id`; a launched chat does not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by_chat_id: Option<String>,
+    /// Set on a chat a project bot answers a consult in: the chat that asked,
+    /// while it is still there in the same project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by_chat_id: Option<String>,
     /// Set on a delegated child: the task it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegation: Option<ChatDelegation>,
@@ -252,6 +259,10 @@ pub struct ChatOrchestration {
     /// shows on the top-level chat that delegated it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delegated_waiting: Option<bool>,
+    /// The user has something to decide here: a handoff this coordinator
+    /// proposed, or a move the chat's agent suggested. Absent when nothing waits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision_waiting: Option<bool>,
     /// Messages Mainframe holds for this chat, oldest first. Absent when
     /// none are held.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -275,6 +286,7 @@ mod tests {
         let launch = OrchestrationMcpLaunch {
             url: "http://127.0.0.1:1/mcp".into(),
             token: SecretToken::new("raw-secret".into()),
+            system_prompt: String::new(),
         };
         let printed = format!("{launch:?}");
         assert!(!printed.contains("raw-secret"));

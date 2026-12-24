@@ -30,12 +30,12 @@ fn gate(request_id: &str) -> mainframe_types::adapter::ControlRequest {
 struct OutboxHooks;
 
 impl OrchestrationHooks for OutboxHooks {
-    fn issue_credential(
-        &self,
-        _chat_id: &str,
-        _session_id: &str,
-    ) -> Option<OrchestrationMcpLaunch> {
-        None
+    fn issue_credential<'a>(
+        &'a self,
+        _chat_id: &'a str,
+        _session_id: &'a str,
+    ) -> BoxFuture<'a, Option<OrchestrationMcpLaunch>> {
+        Box::pin(async { None })
     }
     fn revoke_credential(&self, _chat_id: &str) {}
     fn on_chat_stopping<'a>(&'a self, _chat_id: &'a str) -> BoxFuture<'a, ()> {

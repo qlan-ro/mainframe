@@ -115,11 +115,7 @@ async fn listed_sessions(
 }
 
 fn session_info(chat: Chat, projects: &HashMap<String, String>) -> Option<(Keyset, SessionInfo)> {
-    let cwd = mainframe_chat::chat_cwd::chat_cwd(
-        chat.worktree_path.as_deref(),
-        chat.scratch_path.as_deref(),
-        projects.get(&chat.project_id).cloned(),
-    )?;
+    let cwd = mainframe_chat::chat_cwd::chat_cwd(&chat, projects.get(&chat.project_id).cloned())?;
     let key = Keyset {
         updated_at: chat.updated_at.clone(),
         id: chat.id.clone(),

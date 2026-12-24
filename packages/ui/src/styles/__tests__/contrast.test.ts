@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from 'vitest';
 import { palette, readSource, THEMES, uiSources } from './contrast-sources';
-import { composite, parseRules, type RGBA } from './css-color';
+import { composite, contrast, parseRules, toRgba, type RGBA } from './css-color';
 
 /** WCAG AA for text. muted-foreground sits at *exactly* 4.5:1 worst-case, so absorb float noise. */
 const TEXT = 4.49;
@@ -67,6 +67,22 @@ it.each(THEMES)('every ink clears its floor on the surfaces it lands on — %s',
   ).toEqual([]);
 });
 
+it.each(THEMES)('a project’s letter reads on its tile, in every project colour — %s', (theme) => {
+  const { read, surfaces } = palette(theme);
+  const [L, C] = read('--project-ink').split(' ').map(Number);
+  const tint = parseFloat(read('--project-tint')) / 100;
+  const hues = [
+    ...readSource('features/sessions/sidebar/project-color.ts').matchAll(/'oklch\([\d.]+ [\d.]+ (\d+)\)'/g),
+  ];
+  expect(hues).toHaveLength(10);
+  const faint = hues.flatMap(([, H]) => {
+    const ink = toRgba({ L: L!, C: C!, H: Number(H), a: 1 });
+    const ratio = contrast(ink, composite({ ...ink, a: tint }, surfaces.background));
+    return ratio >= TEXT ? [] : [`hue ${H}: ${ratio.toFixed(2)}`];
+  });
+  expect(faint).toEqual([]);
+});
+
 it.each(THEMES)('the focus line is solid and rings wear it; selection is a tint of primary — %s', (theme) => {
   const { color } = palette(theme);
   expect(color('--focus').a).toBe(1);
@@ -83,9 +99,11 @@ it.each([
   const sheet = readSource('styles/graphite.css');
   const { read, over, tooFaint } = palette(mode.theme, parseRules(sheet).get(mode.selector));
   const block = sheet.slice(sheet.indexOf(`${mode.selector} {`)).split('}')[0]!;
-  const [r, g, b, a] = /background: rgba\(([^)]+)\)/.exec(block)![1]!.split(',').map(Number);
+  const [r, g, b] = /--window-sidebar: rgb\(([^)]+)\)/.exec(block)![1]!.split(' ').map(Number);
+  const a =
+    Number(/background: color-mix\(in srgb, var\(--window-sidebar\) (\d+)%, transparent\)/.exec(block)![1]) / 100;
   const wallpaper = { r: mode.wallpaper, g: mode.wallpaper, b: mode.wallpaper, a: 1 };
-  const sidebar = composite({ r: r!, g: g!, b: b!, a: a! }, wallpaper);
+  const sidebar = composite({ r: r!, g: g!, b: b!, a }, wallpaper);
   const selection = Number(/(\d+)%/.exec(read('--chrome-selected'))![1]) / 100;
   const grounds = { 'a selected row': over(sidebar, '--foreground', selection) };
   const inks = ['muted-foreground', 'warning', 'ink-secondary', 'accent-ink', 'live', 'focus', 'primary'];

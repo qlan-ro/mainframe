@@ -1,7 +1,9 @@
 mod answer;
-mod auth;
+pub(crate) mod auth;
 #[cfg(test)]
 mod auth_tests;
+#[cfg(test)]
+mod bot_tests;
 pub mod clients;
 mod configure;
 mod definitions;
@@ -15,7 +17,7 @@ mod prompt;
 mod prompt_tests;
 mod reads;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 mod wait;
 #[cfg(test)]
 mod wait_tests;

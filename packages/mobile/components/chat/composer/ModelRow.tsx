@@ -28,9 +28,11 @@ export function ModelRow({ model, first, selected, effort, onSelect, onSetEffort
       {!first ? <View className="h-hairline bg-mv-hairline" style={{ marginLeft: 16 }} /> : null}
       <Pressable
         testID={testID}
+        accessibilityRole="button"
+        accessibilityState={{ selected }}
         onPress={onSelect}
         className="flex-row items-center"
-        style={{ gap: 12, paddingVertical: 9, paddingHorizontal: 16, minHeight: 30 }}
+        style={{ gap: 12, paddingVertical: 9, paddingHorizontal: 16, minHeight: 44 }}
       >
         <Text
           numberOfLines={1}

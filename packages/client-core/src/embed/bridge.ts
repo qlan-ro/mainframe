@@ -23,7 +23,7 @@ export const embedOpenSession = z.object({
   type: z.literal('open-session'),
   chatId,
   targetChatId: chatId,
-  kind: z.enum(['fork', 'task']),
+  kind: z.enum(['fork', 'task', 'consult']),
 });
 
 export const embedConfig = z.object({
@@ -34,11 +34,33 @@ export const embedConfig = z.object({
   }),
   chatId,
   token: z.string().min(1),
+  /** The worker's name, shown where a card says who runs something. */
+  label: z.string().min(1).default('Paired worker'),
   theme: z.enum(['light', 'dark']).default('light'),
   fontScale: z.number().min(0.75).max(2).default(1),
   showRunningSteps: z.boolean().default(SHOW_RUNNING_STEPS_DEFAULT),
   showMentionedFiles: z.boolean().default(false),
 });
+
+/** The chat a shared bot's events name. Its own ids belong to another worker. */
+export const EMBED_BOT_CHAT = 'shared-bot';
+
+/** A shared bot's conversation, in the rows the host read through Cloud. */
+export const embedBotChat = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  running: z.boolean(),
+  rows: z.array(
+    z.object({
+      id: z.string().min(1),
+      role: z.enum(['user', 'assistant', 'tool']),
+      text: z.string(),
+      complete: z.boolean(),
+      stopped: z.boolean().optional(),
+    }),
+  ),
+});
+export const embedBotDisplay = embedConfig.pick({ theme: true, fontScale: true, showRunningSteps: true });
 
 /** The host's viewer preferences, applied to the open page without reloading it. */
 export const embedPreferences = z.object({ showRunningSteps: z.boolean(), showMentionedFiles: z.boolean() });
@@ -68,6 +90,7 @@ export const embedQueueRows = z.array(
     attachmentIds: z.array(z.string()).optional(),
     pauseReason: z.string().optional(),
     heldByWork: z.boolean().optional(),
+    delivery: z.string().optional(),
   }),
 );
 
@@ -90,6 +113,23 @@ export const embedCommand = z
     z.object({ version, requestId, type: z.literal('send-held'), chatId, rows: embedHeldRows.min(1) }),
     z.object({ version, requestId, type: z.literal('init'), config: embedConfig }),
     z.object({ version, requestId, type: z.literal('open-chat'), chatId }),
+    z.object({
+      version,
+      requestId,
+      type: z.literal('show-bot-chat'),
+      chat: embedBotChat,
+      display: embedBotDisplay,
+    }),
+    z.object({
+      version,
+      requestId,
+      type: z.literal('project-rules'),
+      id: requestId,
+      rules: z
+        .object({ projectInstructions: z.string().optional(), projectKnowledge: z.array(z.string()).optional() })
+        .optional(),
+      error: z.string().optional(),
+    }),
     embedPreferences.extend({ version, requestId, type: z.literal('preferences') }),
   ])
   .refine((command) => command.type !== 'send' || command.text.trim().length > 0 || Boolean(command.images?.length), {
@@ -100,7 +140,9 @@ export const embedCommand = z
 /** `held_changed`: the held rows a Send was bound to changed before it could claim them; nothing was sent. */
 export type EmbedResultCode = 'queued_message_gone' | 'send_failed' | 'held_changed';
 
-type ComposerCommand<T> = T extends { type: 'init' | 'open-chat' | 'preferences' }
+type ComposerCommand<T> = T extends {
+  type: 'init' | 'open-chat' | 'show-bot-chat' | 'preferences' | 'project-rules';
+}
   ? never
   : Omit<T, 'version' | 'requestId'>;
 export type EmbedComposerCommand = ComposerCommand<z.output<typeof embedCommand>>;
@@ -191,12 +233,21 @@ export const embedSessionConfig = z.object({
   configOptions: SessionConfigOptionsSchema.nullable(),
 });
 
+/** The page isn't signed in to Cloud, so it asks the phone what a shared project's turns follow. */
+export const embedRulesRequest = z.object({
+  version,
+  type: z.literal('project-rules'),
+  id: requestId,
+  projectId: z.string().min(1),
+});
+
 export type EmbedEvent = { version: typeof EMBED_VERSION } & (
   | z.output<typeof embedSessionCommands>
   | z.output<typeof embedSessionConfig>
   | z.output<typeof embedMessageActions>
   | z.output<typeof embedLinkActions>
   | z.output<typeof embedOpenSession>
+  | z.output<typeof embedRulesRequest>
   | z.output<typeof embedFindState>
   | { type: 'ready' }
   | { type: 'error'; code: 'invalid-config' }

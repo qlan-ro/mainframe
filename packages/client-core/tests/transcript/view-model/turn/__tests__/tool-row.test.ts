@@ -83,6 +83,25 @@ describe('verb, target and receipt by tool', () => {
       { verb: 'Delegated', target: 'Check it', mono: false },
     ],
     ['workflow', call('Workflow', { name: 'review' }), { verb: 'Started workflow', target: 'review' }],
+    [
+      'a step copied with a moved chat',
+      call('imported_step', { tool: 'Edit' }, { result: '1 line changed' }),
+      { verb: 'Called', target: 'Edit' },
+    ],
+    [
+      'a copied step of another server',
+      call('imported_step', { tool: 'mcp__linear__get_issue' }, { result: 'ok' }),
+      { verb: 'Called', target: 'get_issue', where: 'on Linear' },
+    ],
+    [
+      'private draft',
+      call(
+        'mcp__mainframe__artifact_create',
+        { title: 'Report', entrypoint: 'index.html' },
+        { result: '{"artifactId":"d1","title":"Report","revision":2}' },
+      ),
+      { verb: 'Saved draft', target: 'Report', mono: false, receipt: 'private' },
+    ],
   ])('%s', (_name, part, expected) => expect(row(part)).toMatchObject(expected));
 
   it('says what Codex reported a command did', () => {
@@ -109,8 +128,16 @@ describe('verb and receipt by status', () => {
 
   it('states the exit code of a failed command when it has one', () => {
     expect(row(bash('x', { result: 'Exit code 2\nboom', isError: true }), 'failed').receipt).toBe('exit 2');
-    expect(row(bash('x', { result: 'boom', isError: true }), 'failed').receipt).toBe('failed');
-    expect(row(call('mcp__a__b', {}, { isError: true }), 'failed').receipt).toBe('failed');
+  });
+
+  it('says once that a call failed: in the verb, or behind a name that leaves it out', () => {
+    const failed = (part: Parameters<typeof row>[0]) => {
+      const { verb, receipt } = row(part, 'failed');
+      return [verb, receipt];
+    };
+    expect(failed(bash('x', { result: 'boom', isError: true }))).toEqual(['Failed to run', undefined]);
+    expect(failed(call('mcp__a__b', {}, { isError: true }))).toEqual(['Failed to call', undefined]);
+    expect(failed(call('Task', { subagent_type: 'Explore' }, { isError: true }))).toEqual(['Explore', 'failed']);
   });
 
   it('claims no change for an edit that failed or was denied', () => {

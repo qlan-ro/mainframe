@@ -5,6 +5,8 @@
  * `thread.append` untouched.
  */
 import type { AppendMessage } from '@assistant-ui/react';
+import type { PromptSendMeta } from '@qlan-ro/mainframe-types';
+import { fileReferenceOf } from '../file-reference/file-reference-store';
 
 const STEER_KEY = 'mainframeSteer';
 
@@ -16,4 +18,11 @@ export function withSteer(runConfig: RunConfig): RunConfig {
 
 export function wantsSteer(message: Pick<AppendMessage, 'runConfig'>): boolean {
   return message.runConfig?.custom?.[STEER_KEY] === true;
+}
+
+/** A send's meta: Steer when asked mid-run, never with a referenced file, which must start a turn of its own. */
+export function sendMetaOf(message: Pick<AppendMessage, 'runConfig'>, canSteer: boolean): PromptSendMeta {
+  const fileReference = fileReferenceOf(message);
+  if (fileReference) return { turnContext: { fileReference } };
+  return canSteer && wantsSteer(message) ? { delivery: 'steer' } : {};
 }

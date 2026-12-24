@@ -1,0 +1,9 @@
+---
+"@qlan-ro/mainframe-app-tauri": minor
+"@qlan-ro/mainframe-types": minor
+"@qlan-ro/mainframe-ui": minor
+---
+
+Review comments now stay on their lines until you send them. You can edit or remove them and send them all to the agent in one message. They are still there if you close Review or a send fails.
+
+In a merge conflict, Ask agent to resolve writes a message with the conflicted files for you to check and send. Aborting a merge or rebase asks first. The branch menu puts working in a new worktree first, marks branches that are not pushed and says why an action is unavailable. Creating and switching branches works with older Git versions, such as 2.39 and 2.43.

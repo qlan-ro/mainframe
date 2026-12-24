@@ -72,7 +72,12 @@ pub(crate) async fn harness(preset: Option<WebhookPreset>) -> IngestHarness {
     ensure_webhook_secret(credentials.as_ref(), "hook-1")
         .await
         .unwrap();
-    let secret = credentials.get("webhook:hook-1").await.unwrap().token;
+    let secret = credentials
+        .get("webhook:hook-1")
+        .await
+        .unwrap()
+        .unwrap()
+        .token;
 
     let processor =
         WebhookProcessor::new(automations.clone(), credentials, interpreter, state.clone());

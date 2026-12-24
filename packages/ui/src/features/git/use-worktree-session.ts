@@ -10,15 +10,23 @@
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { createAcpSession } from '@/lib/daemon/acp-sessions';
-import { getProjectWorktrees } from '@/lib/api/git';
+import { getProjectWorktrees, type GitScope } from '@/lib/api/git';
 import { resolveWorktree } from './worktree-resolve';
 
-export function useWorktreeSession(port: number, projectId: string | undefined, adapterId: string) {
+export function useWorktreeSession(
+  port: number,
+  projectId: string | undefined,
+  adapterId: string,
+  scope?: string | GitScope,
+) {
   const aui = useAui();
   return useCallback(
     async (worktreeDirName: string, branchName?: string): Promise<void> => {
       if (!projectId) return;
-      const worktrees = await getProjectWorktrees(port, projectId);
+      const worktrees =
+        scope !== undefined
+          ? await getProjectWorktrees(port, projectId, scope)
+          : await getProjectWorktrees(port, projectId);
       const wt = resolveWorktree(worktrees, { dirName: worktreeDirName, branchName });
       const branch = branchName ?? wt?.branch;
       if (!wt || !branch) return;
@@ -33,6 +41,6 @@ export function useWorktreeSession(port: number, projectId: string | undefined, 
       // SearchPalette's precedent (use-active-identity.ts:29 / A10).
       aui.threads.switchToThread(chat.id);
     },
-    [port, projectId, adapterId, aui],
+    [port, projectId, adapterId, scope, aui],
   );
 }

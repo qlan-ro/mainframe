@@ -173,13 +173,14 @@ async fn owed_results_survive_a_restart_and_flush_when_the_parent_spawns() {
         Arc::new(port.clone()),
         Arc::new(f.tasks.clone()),
         Arc::new(crate::test_support::FakePreviews::default()),
+        Arc::new(crate::test_support::FakeDrafts::default()),
         "test",
         1,
     ));
     restarted.reconcile_boot().await;
     announce(&restarted, "parent").await;
     assert_eq!(port.lock().sent.len(), sent);
-    let _launch = restarted.issue_launch("parent", "session");
+    let _launch = restarted.issue_launch("parent", "session").await;
     announce(&restarted, "parent").await;
     assert_eq!(port.lock().sent.len(), sent + 1);
 }

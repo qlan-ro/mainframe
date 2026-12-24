@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ExternalMcpClient, Project } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
-import { modeLabel } from './ClientForm';
+import { permissionLabel } from '@/features/chat/composer/config-toolbar/permission-modes';
 
 interface Props {
   clients: ExternalMcpClient[];
@@ -37,7 +37,7 @@ function ClientRow({ client, projects, busy, onRevoke }: Omit<Props, 'clients'> 
       <div className="min-w-0 flex-1">
         <p className="break-words text-sm font-medium">{client.name}</p>
         <p className="text-sm text-muted-foreground">
-          {client.access === 'read' ? 'Read only' : `Control up to ${modeLabel(client.maxPermissionMode)}`}
+          {client.access === 'read' ? 'Read only' : `Control up to ${permissionLabel(client.maxPermissionMode)}`}
           {client.answerPrompts && ' · answers prompts'}
         </p>
         <p className="break-words text-sm text-muted-foreground">{projectNames}</p>
@@ -55,7 +55,7 @@ function ClientRow({ client, projects, busy, onRevoke }: Omit<Props, 'clients'> 
           >
             Revoke access
           </Button>
-          <Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>
+          <Button variant="outline" disabled={busy} onClick={() => setConfirm(false)}>
             Cancel
           </Button>
         </div>

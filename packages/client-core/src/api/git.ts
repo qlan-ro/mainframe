@@ -1,9 +1,6 @@
 /**
  * Git REST wrappers for the daemon API.
  *
- * Read-only helpers (getGitStatus, getWorkingDiff) are preserved from the
- * original file. Branch/worktree write operations are added here for B1.
- *
  * All routes are under `/api/projects/:projectId/git/` and wrapped in the
  * `ApiResponse<T>` envelope — use `request<T>` for typed responses and
  * `requestEmpty` for routes that return `okEmpty` (no data field).
@@ -12,6 +9,7 @@ import type {
   AbortResult,
   BranchListResult,
   FetchResult,
+  GitCheckoutStatus,
   PullResult,
   PushResult,
   MergeResult,
@@ -23,36 +21,18 @@ import type {
 } from '@qlan-ro/mainframe-types';
 import type { createHttpClient } from './http';
 import type { CreateQuery } from './http-port';
+import {
+  gitScopeBody,
+  gitScopeQuery,
+  type BranchDiffResponse,
+  type GitHubRemote,
+  type GitScope,
+  type GitStatusFile,
+  type WorkingDiff,
+  type WorktreeEntry,
+} from './git-types';
 
-export interface WorktreeEntry {
-  path: string;
-  branch: string | null;
-}
-export interface GitStatusFile {
-  /** Repo-relative path. */
-  path: string;
-  /** Porcelain status code (e.g. 'M', 'A', 'D', '??', 'R'). */
-  status: string;
-  /** Source path of a rename or copy. */
-  oldPath?: string;
-}
-export interface WorkingDiff {
-  diff: string;
-  original: string;
-  modified: string;
-  source: string;
-}
-export interface BranchDiffResponse {
-  branch: string | null;
-  baseBranch: string | null;
-  mergeBase: string | null;
-  files: { path: string; status: string; oldPath?: string }[];
-}
-export interface GitHubRemote {
-  name: string;
-  owner: string;
-  repo: string;
-}
+export type { BranchDiffResponse, GitHubRemote, GitScope, GitStatusFile, WorkingDiff, WorktreeEntry };
 
 type Http = Pick<ReturnType<typeof createHttpClient>, 'apiBase' | 'request' | 'requestEmpty'>;
 
@@ -63,10 +43,10 @@ export function createGitApi(http: Http, createQuery: CreateQuery) {
 
   return {
     ...workingTree(http, createQuery, projGit),
-    ...branches(http, projGit),
-    ...remoteOperations(http, projGit),
+    ...branches(http, createQuery, projGit),
+    ...remoteOperations(http, createQuery, projGit),
     ...branchChanges(http, projGit),
-    ...worktreeManagement(http, projGit),
+    ...worktreeManagement(http, createQuery, projGit),
     ...worktreeOffers(http),
   };
 }
@@ -76,20 +56,11 @@ interface GitStatusResponse {
   error?: string;
 }
 
-function chatQs(chatId?: string): string {
-  return chatId ? `?chatId=${encodeURIComponent(chatId)}` : '';
-}
-
 function workingTree(http: Http, createQuery: CreateQuery, projGit: (port: number, projectId: string) => string) {
   /** Working-tree changes for a project (empty list when not a git repo). */
-  async function getGitStatus(port: number, projectId: string, chatId?: string): Promise<GitStatusFile[]> {
-    const qs = createQuery();
-    if (chatId) qs.set('chatId', chatId);
-    const suffix = qs.toString() ? `?${qs}` : '';
-    const data = await http.request<GitStatusResponse>(
-      'GET',
-      `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/git/status${suffix}`,
-    );
+  async function getGitStatus(port: number, projectId: string, scope?: string | GitScope): Promise<GitStatusFile[]> {
+    const suffix = gitScopeQuery(createQuery, scope);
+    const data = await http.request<GitStatusResponse>('GET', `${projGit(port, projectId)}/status${suffix}`);
     return data.files ?? [];
   }
 
@@ -103,7 +74,7 @@ function workingTree(http: Http, createQuery: CreateQuery, projGit: (port: numbe
     port: number,
     projectId: string,
     file: string,
-    opts?: { base?: string; oldPath?: string; chatId?: string },
+    opts?: { base?: string; oldPath?: string; chatId?: string; folder?: string },
   ): Promise<WorkingDiff> {
     const qs = createQuery();
     qs.set('file', file);
@@ -111,79 +82,107 @@ function workingTree(http: Http, createQuery: CreateQuery, projGit: (port: numbe
     if (opts?.base) qs.set('base', opts.base);
     if (opts?.oldPath) qs.set('oldPath', opts.oldPath);
     if (opts?.chatId) qs.set('chatId', opts.chatId);
-    return http.request<WorkingDiff>(
-      'GET',
-      `${http.apiBase(port)}/api/projects/${encodeURIComponent(projectId)}/git/diff?${qs}`,
-    );
+    if (opts?.folder !== undefined) qs.set('folder', opts.folder);
+    return http.request<WorkingDiff>('GET', `${projGit(port, projectId)}/diff?${qs}`);
   }
 
   /** Per-file +/- counts for the working tree, plus repo-wide totals. */
-  const getWorkingStat = (port: number, projectId: string, chatId?: string): Promise<WorkingStat> =>
-    http.request('GET', `${projGit(port, projectId)}/working-stat${chatQs(chatId)}`);
+  const getWorkingStat = (port: number, projectId: string, scope?: string | GitScope): Promise<WorkingStat> =>
+    http.request('GET', `${projGit(port, projectId)}/working-stat${gitScopeQuery(createQuery, scope)}`);
 
   /** Stage every change and commit with `message`; resolves with the new commit sha. */
-  const gitCommit = (port: number, projectId: string, message: string, chatId?: string): Promise<{ commit: string }> =>
-    http.request('POST', `${projGit(port, projectId)}/commit${chatQs(chatId)}`, { message });
+  const gitCommit = (
+    port: number,
+    projectId: string,
+    message: string,
+    scope?: string | GitScope,
+  ): Promise<{ commit: string }> =>
+    http.request('POST', `${projGit(port, projectId)}/commit${gitScopeQuery(createQuery, scope)}`, { message });
 
-  return { getGitStatus, getWorkingDiff, getWorkingStat, gitCommit };
+  /** Exact revision, branch, upstream counts and dirty-file count for a project, folder or linked worktree. */
+  async function getGitCheckoutStatus(
+    port: number,
+    projectId: string,
+    opts?: { chatId?: string; folder?: string; worktreePath?: string },
+  ): Promise<GitCheckoutStatus> {
+    const qs = createQuery();
+    if (opts?.chatId) qs.set('chatId', opts.chatId);
+    if (opts?.folder !== undefined) qs.set('folder', opts.folder);
+    if (opts?.worktreePath) qs.set('worktreePath', opts.worktreePath);
+    const suffix = qs.toString() ? `?${qs}` : '';
+    return http.request<GitCheckoutStatus>('GET', `${projGit(port, projectId)}/checkout${suffix}`);
+  }
+
+  return { getGitStatus, getGitCheckoutStatus, getWorkingDiff, getWorkingStat, gitCommit };
 }
 
-function branches(http: Http, projGit: (port: number, projectId: string) => string) {
-  const getGitBranch = (port: number, projectId: string, chatId?: string): Promise<{ branch: string | null }> =>
-    http.request('GET', `${projGit(port, projectId)}/branch${chatQs(chatId)}`);
+function branches(http: Http, createQuery: CreateQuery, projGit: (port: number, projectId: string) => string) {
+  const getGitBranch = (
+    port: number,
+    projectId: string,
+    scope?: string | GitScope,
+  ): Promise<{ branch: string | null }> =>
+    http.request('GET', `${projGit(port, projectId)}/branch${gitScopeQuery(createQuery, scope)}`);
 
-  const getGitBranches = (port: number, projectId: string, chatId?: string): Promise<BranchListResult> =>
-    http.request('GET', `${projGit(port, projectId)}/branches${chatQs(chatId)}`);
+  const getGitBranches = (port: number, projectId: string, scope?: string | GitScope): Promise<BranchListResult> =>
+    http.request('GET', `${projGit(port, projectId)}/branches${gitScopeQuery(createQuery, scope)}`);
 
-  const gitCheckout = (port: number, projectId: string, branch: string, chatId?: string): Promise<void> =>
-    http.requestEmpty('POST', `${projGit(port, projectId)}/checkout`, { branch, ...(chatId ? { chatId } : {}) });
+  const gitCheckout = (port: number, projectId: string, branch: string, scope?: string | GitScope): Promise<void> =>
+    http.requestEmpty('POST', `${projGit(port, projectId)}/checkout`, { branch, ...gitScopeBody(scope) });
 
   const gitCreateBranch = (
     port: number,
     projectId: string,
     name: string,
     startPoint?: string,
-    chatId?: string,
+    scope?: string | GitScope,
   ): Promise<void> =>
     http.requestEmpty('POST', `${projGit(port, projectId)}/branch`, {
       name,
       ...(startPoint ? { startPoint } : {}),
-      ...(chatId ? { chatId } : {}),
+      ...gitScopeBody(scope),
     });
 
-  // Branch diffs (Changes tab — "Branch" mode)
-
-  const getBranchDiffs = (port: number, projectId: string, chatId?: string): Promise<BranchDiffResponse> =>
-    http.request('GET', `${projGit(port, projectId)}/branch-diffs${chatQs(chatId)}`);
+  const getBranchDiffs = (port: number, projectId: string, scope?: string | GitScope): Promise<BranchDiffResponse> =>
+    http.request('GET', `${projGit(port, projectId)}/branch-diffs${gitScopeQuery(createQuery, scope)}`);
 
   return { getGitBranch, getGitBranches, gitCheckout, gitCreateBranch, getBranchDiffs };
 }
 
-function remoteOperations(http: Http, projGit: (port: number, projectId: string) => string) {
-  const gitFetch = (port: number, projectId: string, remote?: string, chatId?: string): Promise<FetchResult> =>
+function remoteOperations(http: Http, createQuery: CreateQuery, projGit: (port: number, projectId: string) => string) {
+  const gitFetch = (
+    port: number,
+    projectId: string,
+    remote?: string,
+    scope?: string | GitScope,
+  ): Promise<FetchResult> =>
     http.request('POST', `${projGit(port, projectId)}/fetch`, {
       ...(remote ? { remote } : {}),
-      ...(chatId ? { chatId } : {}),
+      ...gitScopeBody(scope),
     });
 
   const gitPull = (
     port: number,
     projectId: string,
-    opts: { remote?: string; branch?: string; localBranch?: string; chatId?: string } = {},
+    opts: { remote?: string; branch?: string; localBranch?: string; chatId?: string; folder?: string } = {},
   ): Promise<PullResult> => http.request('POST', `${projGit(port, projectId)}/pull`, { ...opts });
 
   const gitPush = (
     port: number,
     projectId: string,
-    opts: { branch?: string; remote?: string; chatId?: string } = {},
+    opts: { branch?: string; remote?: string; chatId?: string; folder?: string } = {},
   ): Promise<PushResult> => http.request('POST', `${projGit(port, projectId)}/push`, { ...opts });
 
   /** Remotes of the project repo that resolve to a GitHub `owner/repo`; others are omitted. */
-  const listGitHubRemotes = async (port: number, projectId: string, chatId?: string): Promise<GitHubRemote[]> =>
+  const listGitHubRemotes = async (
+    port: number,
+    projectId: string,
+    scope?: string | GitScope,
+  ): Promise<GitHubRemote[]> =>
     (
       await http.request<{ remotes: GitHubRemote[] }>(
         'GET',
-        `${projGit(port, projectId)}/github-remotes${chatQs(chatId)}`,
+        `${projGit(port, projectId)}/github-remotes${gitScopeQuery(createQuery, scope)}`,
       )
     ).remotes;
 
@@ -191,47 +190,63 @@ function remoteOperations(http: Http, projGit: (port: number, projectId: string)
 }
 
 function branchChanges(http: Http, projGit: (port: number, projectId: string) => string) {
-  const gitMerge = (port: number, projectId: string, branch: string, chatId?: string): Promise<MergeResult> =>
-    http.request('POST', `${projGit(port, projectId)}/merge`, { branch, ...(chatId ? { chatId } : {}) });
+  const gitMerge = (port: number, projectId: string, branch: string, scope?: string | GitScope): Promise<MergeResult> =>
+    http.request('POST', `${projGit(port, projectId)}/merge`, { branch, ...gitScopeBody(scope) });
 
-  const gitRebase = (port: number, projectId: string, branch: string, chatId?: string): Promise<RebaseResult> =>
-    http.request('POST', `${projGit(port, projectId)}/rebase`, { branch, ...(chatId ? { chatId } : {}) });
+  const gitRebase = (
+    port: number,
+    projectId: string,
+    branch: string,
+    scope?: string | GitScope,
+  ): Promise<RebaseResult> =>
+    http.request('POST', `${projGit(port, projectId)}/rebase`, { branch, ...gitScopeBody(scope) });
 
-  const gitAbort = (port: number, projectId: string, chatId?: string): Promise<AbortResult> =>
-    http.request('POST', `${projGit(port, projectId)}/abort`, chatId ? { chatId } : {});
+  const gitAbort = (port: number, projectId: string, scope?: string | GitScope): Promise<AbortResult> =>
+    http.request('POST', `${projGit(port, projectId)}/abort`, gitScopeBody(scope));
 
   const gitRenameBranch = (
     port: number,
     projectId: string,
     oldName: string,
     newName: string,
-    chatId?: string,
+    scope?: string | GitScope,
   ): Promise<void> =>
     http.requestEmpty('POST', `${projGit(port, projectId)}/rename-branch`, {
       oldName,
       newName,
-      ...(chatId ? { chatId } : {}),
+      ...gitScopeBody(scope),
     });
 
   const gitDeleteBranch = (
     port: number,
     projectId: string,
     name: string,
-    opts: { force?: boolean; remote?: boolean; chatId?: string } = {},
+    opts: { force?: boolean; remote?: boolean; chatId?: string; folder?: string } = {},
   ): Promise<DeleteBranchResult> =>
     http.request('POST', `${projGit(port, projectId)}/delete-branch`, { name, ...opts });
 
-  const gitUpdateAll = (port: number, projectId: string, chatId?: string): Promise<UpdateAllResult> =>
-    http.request('POST', `${projGit(port, projectId)}/update-all`, chatId ? { chatId } : {});
+  const gitUpdateAll = (port: number, projectId: string, scope?: string | GitScope): Promise<UpdateAllResult> =>
+    http.request('POST', `${projGit(port, projectId)}/update-all`, gitScopeBody(scope));
 
   return { gitMerge, gitRebase, gitAbort, gitRenameBranch, gitDeleteBranch, gitUpdateAll };
 }
 
-function worktreeManagement(http: Http, projGit: (port: number, projectId: string) => string) {
-  // Worktree helpers
-
-  const getProjectWorktrees = async (port: number, projectId: string): Promise<WorktreeEntry[]> =>
-    (await http.request<{ worktrees: WorktreeEntry[] }>('GET', `${projGit(port, projectId)}/worktrees`)).worktrees;
+function worktreeManagement(
+  http: Http,
+  createQuery: CreateQuery,
+  projGit: (port: number, projectId: string) => string,
+) {
+  const getProjectWorktrees = async (
+    port: number,
+    projectId: string,
+    scope?: string | GitScope,
+  ): Promise<WorktreeEntry[]> =>
+    (
+      await http.request<{ worktrees: WorktreeEntry[] }>(
+        'GET',
+        `${projGit(port, projectId)}/worktrees${gitScopeQuery(createQuery, scope)}`,
+      )
+    ).worktrees;
 
   /** The daemon answers 409 naming the work a delete would lose; it loses it only when sent back that answer's `confirmToken`. */
   const deleteWorktree = (
@@ -240,11 +255,13 @@ function worktreeManagement(http: Http, projGit: (port: number, projectId: strin
     worktreePath: string,
     branchName?: string,
     acknowledged?: string,
+    scope?: string | GitScope,
   ): Promise<DeleteWorktreeResult> =>
     http.request<DeleteWorktreeResult>('POST', `${projGit(port, projectId)}/delete-worktree`, {
       worktreePath,
       ...(branchName ? { branchName } : {}),
       ...(acknowledged ? { acknowledged } : {}),
+      ...gitScopeBody(scope),
     });
 
   /** Isolate the active session into a new worktree on `branchName` forked from `baseBranch`. */

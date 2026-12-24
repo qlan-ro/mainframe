@@ -1,0 +1,136 @@
+import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { deleteArtifactDraft, editArtifactDraft, getArtifactDraft, listArtifactDrafts } from '@/lib/api/artifacts';
+import { artifactPreviews } from '@/lib/api/artifact-previews';
+import { ArtifactLibrary } from '../ArtifactLibrary';
+import { makeDraft, makeSummary, PROJECT_ID } from './draft-fixtures';
+import { previewWorker } from './preview-fixtures';
+
+vi.mock('@/lib/api/artifacts', () => ({
+  getArtifactDraft: vi.fn(),
+  listArtifactDrafts: vi.fn(),
+  editArtifactDraft: vi.fn(),
+  deleteArtifactDraft: vi.fn(),
+  importArtifactDraft: vi.fn(),
+  markArtifactPublished: vi.fn(),
+}));
+vi.mock('@/lib/api/artifact-previews', () => ({ artifactPreviews: vi.fn() }));
+
+it('asks before going back over unsaved edits, then returns to the same search', async () => {
+  const user = userEvent.setup();
+  const draft = makeDraft({ entrypoint: 'brief.md' });
+  vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
+  vi.mocked(getArtifactDraft).mockResolvedValue(draft);
+  render(<ArtifactLibrary projectId={PROJECT_ID} onClose={vi.fn()} onChanged={vi.fn()} />);
+
+  await user.type(screen.getByTestId('artifact-library-search'), 'launch');
+  await user.click(await screen.findByTestId('artifact-library-draft-draft-1'));
+  await user.click(await screen.findByTestId('artifact-view-edit'));
+  await user.type(screen.getByTestId('artifact-library-editor'), 'x');
+  await user.click(screen.getByTestId('artifact-back'));
+  await user.click(screen.getByTestId('artifact-library-dirty-stay'));
+  expect(screen.getByTestId('artifact-library-editor')).toBeVisible();
+
+  await user.click(screen.getByTestId('artifact-back'));
+  await user.click(screen.getByTestId('artifact-library-dirty-discard'));
+  expect(screen.queryByTestId('artifact-bar')).not.toBeInTheDocument();
+  expect(screen.getByTestId('artifact-library-search')).toHaveValue('launch');
+  expect(screen.getByTestId('artifact-library-draft-draft-1')).toHaveFocus();
+});
+
+/** Posts `data` as if the page inside `frame` had saved it. */
+function pageSaves(frame: HTMLElement, data: Record<string, string>) {
+  const { contentWindow } = frame as HTMLIFrameElement;
+  fireEvent(
+    window,
+    new MessageEvent('message', { source: contentWindow, data: { type: 'mainframe-preview-data', data } }),
+  );
+}
+
+it('runs a saved HTML page on request with nothing allowed, and starts the next revision over', async () => {
+  const user = userEvent.setup();
+  const draft = makeDraft();
+  const worker = previewWorker();
+  vi.mocked(artifactPreviews).mockReturnValue(worker.api);
+  vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
+  vi.mocked(getArtifactDraft).mockResolvedValue(draft);
+  vi.mocked(editArtifactDraft).mockResolvedValue(makeDraft({ revision: 2 }));
+  render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
+
+  expect(await screen.findByTestId('artifact-library-html-iframe')).toHaveAttribute('sandbox', '');
+  expect(worker.opened).toEqual([]);
+  await user.click(screen.getByRole('button', { name: 'Interactive' }));
+  expect(await screen.findByTestId('html-preview-frame')).toHaveAttribute('sandbox', 'allow-scripts');
+  const first = { kind: 'draft', id: draft.id, version: 1 } as const;
+  expect(worker.opened).toEqual([{ target: first, path: 'index.html', bundled: false }]);
+  for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked();
+
+  await user.click(screen.getByRole('checkbox', { name: 'Forms, dialogs and downloads' }));
+  await waitFor(() =>
+    expect(screen.getByTestId('html-preview-frame')).toHaveAttribute('sandbox', 'allow-scripts allow-downloads'),
+  );
+  expect(worker.permissionsOf(first)).toEqual({ network: false, savedData: false, actions: true });
+
+  await user.click(screen.getByTestId('artifact-view-edit'));
+  await user.type(screen.getByTestId('artifact-library-editor'), 'x');
+  await user.click(screen.getByTestId('artifact-view-preview'));
+  expect(screen.getByRole('button', { name: 'Interactive' })).toBeDisabled();
+  expect(screen.queryByTestId('html-preview-frame')).not.toBeInTheDocument();
+  await user.click(screen.getByTestId('artifact-library-save'));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Interactive' })).toBeEnabled());
+  expect(screen.queryByTestId('html-preview-frame')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Interactive' }));
+  await screen.findByTestId('html-preview-frame');
+  for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked();
+});
+
+it('keeps only what the running page itself saves, and nothing once that is turned off', async () => {
+  const user = userEvent.setup();
+  const draft = makeDraft();
+  const worker = previewWorker();
+  vi.mocked(artifactPreviews).mockReturnValue(worker.api);
+  vi.mocked(listArtifactDrafts).mockResolvedValue([makeSummary(draft)]);
+  vi.mocked(getArtifactDraft).mockResolvedValue(draft);
+  render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
+  await user.click(await screen.findByRole('button', { name: 'Interactive' }));
+  await user.click(await screen.findByRole('checkbox', { name: 'Saved data' }));
+  await waitFor(() => expect(worker.opened).toHaveLength(2));
+
+  const frame = await screen.findByTestId('html-preview-frame');
+  fireEvent(
+    window,
+    new MessageEvent('message', {
+      source: window,
+      data: { type: 'mainframe-preview-data', data: { from: 'elsewhere' } },
+    }),
+  );
+  pageSaves(frame, { plan: 'team' });
+  await waitFor(() => expect(worker.saved).toEqual([{ plan: 'team' }]));
+
+  await user.click(screen.getByRole('checkbox', { name: 'Saved data' }));
+  await waitFor(() => expect(worker.opened).toHaveLength(3));
+  pageSaves(await screen.findByTestId('html-preview-frame'), { plan: 'starter' });
+  expect(await screen.findByRole('alert')).toHaveTextContent('This version may not save data.');
+  expect(worker.saved).toEqual([{ plan: 'team' }]);
+});
+
+it('deletes a draft after a second yes and goes back to the list', async () => {
+  const user = userEvent.setup();
+  const draft = makeDraft({ entrypoint: 'brief.md' });
+  vi.mocked(listArtifactDrafts)
+    .mockResolvedValueOnce([makeSummary(draft)])
+    .mockResolvedValue([]);
+  vi.mocked(getArtifactDraft).mockResolvedValue(draft);
+  vi.mocked(deleteArtifactDraft).mockResolvedValue(undefined);
+  render(<ArtifactLibrary projectId={PROJECT_ID} initialDraftId={draft.id} onClose={vi.fn()} onChanged={vi.fn()} />);
+  await screen.findByTestId('artifact-library-markdown-preview');
+  const menu = within(screen.getByTestId('artifact-bar')).getByRole('button', { name: 'Actions for Launch brief' });
+  await user.click(menu);
+  await user.click(await screen.findByRole('menuitem', { name: 'Discard draft…' }));
+  expect(deleteArtifactDraft).not.toHaveBeenCalled();
+  await user.click(await screen.findByRole('button', { name: 'Discard draft' }));
+  await waitFor(() => expect(screen.queryByTestId('artifact-bar')).not.toBeInTheDocument());
+  expect(deleteArtifactDraft).toHaveBeenCalledWith(PROJECT_ID, draft.id);
+  await waitFor(() => expect(screen.queryByTestId('artifact-library-draft-draft-1')).not.toBeInTheDocument());
+});

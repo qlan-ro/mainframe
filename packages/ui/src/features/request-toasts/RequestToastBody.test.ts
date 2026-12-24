@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { describeGate } from './RequestToastBody';
+import { requestSummary } from './request-model';
 
 const question = { question: 'Which environment?', options: [{ label: 'Prod' }] };
 
@@ -34,4 +35,24 @@ it.each([
   ['a question without choices', [{ ...question, options: [] }], ['Open session']],
 ])('offers %s these actions: %j', (_name, questions, labels) => {
   expect(gate(...questions).actions.map((action) => action.label)).toEqual(labels);
+});
+
+const TOOL_OPTIONS = [
+  { optionId: 'once', kind: 'allow_once' as const, name: 'Allow once' },
+  { optionId: 'always', kind: 'allow_always' as const, name: 'Always allow' },
+  { optionId: 'no', kind: 'reject_once' as const, name: 'Reject' },
+];
+
+it.each([
+  ['the whole request', { command: 'ls' }, ['*Allow once', 'Always allow', 'Reject', 'Open session']],
+  ['part of the request', { command: 'ls\nrm -rf build' }, ['*Open session', 'Reject']],
+])('showing %s, it leads with %j', (_shown, input, labels) => {
+  const request = { requestId: 'r', toolName: 'Bash', toolUseId: 't', input, suggestions: [] };
+  const entry = { requestId: 'r', askedAt: 0, options: TOOL_OPTIONS, request };
+  const { actions } = describeGate(entry, vi.fn(), 'chat-1');
+  expect(actions.map(({ main, label }) => (main ? `*${label}` : label))).toEqual(labels);
+});
+
+it('names what a group holds by kind', () => {
+  expect(requestSummary(['question', 'tool', 'tool', 'plan'])).toBe('2 tool requests, 1 question, 1 plan');
 });

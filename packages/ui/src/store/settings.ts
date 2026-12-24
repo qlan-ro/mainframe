@@ -3,7 +3,17 @@ import type { ProviderConfig, GeneralConfig, GeneralConfigPatch, NotificationCon
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 
 export type SettingsTab =
-  'general' | 'chat' | 'providers' | 'keybindings' | 'notifications' | 'remote-access' | 'external-clients' | 'about';
+  | 'general'
+  | 'account'
+  | 'chat'
+  | 'voice'
+  | 'providers'
+  | 'keybindings'
+  | 'notifications'
+  | 'remote-access'
+  | 'external-clients'
+  | 'credentials'
+  | 'about';
 
 interface SettingsState {
   activeTab: SettingsTab;

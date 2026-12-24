@@ -1,6 +1,6 @@
 /**
  * AutomationSidebarRow — one 36px automation in the sidebar list: the trigger
- * glyph, the name, a status dot (running `primary` pulsing / needs-you
+ * glyph, its project when there are several, the name, a status dot (running `primary` pulsing / needs-you
  * `warning` / disabled muted), and the compact last-run time. Click opens the
  * automation's details in the modal (the same path the toasts take).
  *
@@ -10,6 +10,8 @@ import { CalendarClock, Hand, Webhook, Zap, type LucideIcon } from 'lucide-react
 import { FadeLabel } from '@/components/ui/fade-label';
 import { Hint } from '@/components/ui/hint';
 import { cn } from '@/lib/utils';
+import type { Project } from '@qlan-ro/mainframe-types';
+import { TaskProjectBadge } from '../../tasks/TaskProjectBadge';
 import type { AutomationRowStatus, AutomationRowVm, AutomationTriggerKind } from './automation-row-view';
 import { formatLastRun } from './automation-row-view';
 
@@ -48,11 +50,14 @@ function StatusDot({ status }: { status: AutomationRowStatus }) {
 
 export function AutomationSidebarRow({
   row,
+  project,
   now,
   selected = false,
   onOpen,
 }: {
   row: AutomationRowVm;
+  /** Set only when there are several projects. */
+  project?: Project;
   now: number;
   selected?: boolean;
   onOpen: () => void;
@@ -66,12 +71,13 @@ export function AutomationSidebarRow({
       aria-pressed={selected}
       onClick={onOpen}
       className={cn(
-        'flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-sidebar-accent',
-        selected && 'bg-sidebar-selection',
+        'flex h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm',
+        selected ? 'bg-chrome-selected' : 'hover:bg-sidebar-accent',
         row.status === 'disabled' && 'text-muted-foreground',
       )}
     >
       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      {project && <TaskProjectBadge project={project} testId={`automations-sidebar-row-project-${row.id}`} />}
       <FadeLabel className="flex-1">{row.name}</FadeLabel>
       <StatusDot status={row.status} />
       <span className="w-7 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums">

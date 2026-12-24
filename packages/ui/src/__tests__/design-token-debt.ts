@@ -5,7 +5,7 @@
 export const DEBT: Record<string, Record<string, number>> = {
   'raw colour literals': {
     // Identity palettes with no token behind them.
-    'features/sessions/sidebar/project-color.ts': 20,
+    'features/sessions/sidebar/project-color.ts': 11,
     'features/sessions/tags/tag-colors.ts': 10,
     'features/chat/messages/file-ext-colors.ts': 11,
     'features/settings/panes/about/AboutPane.tsx: oklch(0.62_0.23_304)': 1,
@@ -23,9 +23,7 @@ export const DEBT: Record<string, Record<string, number>> = {
     'styles/toasts.css: #e48aa3': 1,
     'styles/toasts.css: #f0b35a': 1,
   },
-  'CSS named colours in styles': {
-    "features/sessions/ProjectAvatar.tsx: color: 'white'": 1,
-  },
+  'CSS named colours in styles': {},
   'stock Tailwind palette utilities': {
     'features/automations/fields/TokenChip.tsx: bg-black': 1,
     'features/automations/fields/TokenChip.tsx: bg-white': 1,
@@ -44,8 +42,6 @@ export const DEBT: Record<string, Record<string, number>> = {
     'features/shortcuts/ShortcutsCheatSheet.tsx: bg-black': 1,
     'features/tasks/QuickTaskForm.tsx: bg-black': 1,
     'features/tasks/QuickTaskForm.tsx: text-white': 1,
-    'features/tasks/TaskAttachments.tsx: bg-black': 2,
-    'features/tasks/TaskAttachments.tsx: text-white': 2,
     'features/tasks/task-palettes.ts: bg-blue-100': 1,
     'features/tasks/task-palettes.ts: text-blue-700': 1,
     'features/tasks/task-palettes.ts: bg-blue-900': 1,

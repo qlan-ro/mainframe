@@ -10,29 +10,20 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::body::Bytes;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use serde::Deserialize;
 
+use mainframe_acp::session_setup::same_path;
 use mainframe_services::workspace::get_worktrees;
 
 use crate::ctx::AppCtx;
 use crate::orchestration_deps::branch_name_ok;
 use crate::respond::{fail, ok, ok_empty};
 use crate::routes::body::parse_body;
-
-async fn project_path(
-    ctx: &Arc<AppCtx>,
-    project_id: &str,
-) -> Result<Option<String>, crate::respond::ApiError> {
-    let pid = project_id.to_string();
-    match ctx.core.db.call(move |db| db.projects.get(&pid)).await {
-        Ok(project) => Ok(project.map(|p| p.path)),
-        Err(err) => Err(crate::respond::ApiError::internal("get project", &err)),
-    }
-}
+use crate::routes::git_scope::{GitScopeQuery, resolve_git_body, resolve_git_root};
 
 #[derive(Deserialize)]
 struct WorktreeBody {
@@ -110,14 +101,29 @@ async fn fork_worktree(
     }
 }
 
-async fn list_worktrees(State(ctx): State<Arc<AppCtx>>, Path(id): Path<String>) -> Response {
-    let path = match project_path(&ctx, &id).await {
-        Ok(Some(path)) => path,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
+async fn list_worktrees(
+    State(ctx): State<Arc<AppCtx>>,
+    Path(id): Path<String>,
+    Query(q): Query<GitScopeQuery>,
+) -> Response {
+    let path = match resolve_git_root(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+        Ok(path) => path,
         Err(resp) => return resp.into_response(),
     };
     let worktrees = get_worktrees(&path).await;
-    let filtered: Vec<_> = worktrees.into_iter().filter(|wt| wt.path != path).collect();
+    let root_canon = tokio::fs::canonicalize(&path).await.ok();
+    let mut filtered = Vec::with_capacity(worktrees.len());
+    for wt in worktrees.into_iter().skip(1) {
+        if same_path(&wt.path, &path) {
+            continue;
+        }
+        if let Some(ref root_c) = root_canon
+            && tokio::fs::canonicalize(&wt.path).await.ok().as_ref() == Some(root_c)
+        {
+            continue;
+        }
+        filtered.push(wt);
+    }
     ok(serde_json::json!({ "worktrees": filtered }))
 }
 
@@ -133,14 +139,14 @@ struct DeleteWorktreeBody {
 async fn delete_worktree(
     State(ctx): State<Arc<AppCtx>>,
     Path(id): Path<String>,
+    Query(q): Query<GitScopeQuery>,
     body: Bytes,
 ) -> Response {
-    let project_path = match project_path(&ctx, &id).await {
-        Ok(Some(path)) => path,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
+    let (project_path, val) = match resolve_git_body(&ctx, &id, &q, &body, true).await {
+        Ok(resolved) => resolved,
         Err(resp) => return resp.into_response(),
     };
-    let parsed = parse_body::<DeleteWorktreeBody>(&body).unwrap_or(DeleteWorktreeBody {
+    let parsed = serde_json::from_value::<DeleteWorktreeBody>(val).unwrap_or(DeleteWorktreeBody {
         worktree_path: None,
         branch_name: None,
         acknowledged: None,

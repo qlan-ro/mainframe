@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import type { SchedulePattern, ScheduleTrigger } from '../contract';
-import { SegmentedControl } from '../parts/SegmentedControl';
+import { Segmented } from '@/components/ui/segmented';
 import { CustomSchedule } from './CustomSchedule';
 import {
   DEFAULT_PRESET,
@@ -23,10 +23,10 @@ import {
   type ScheduleMode,
 } from './schedule-patterns';
 
-const MODES: Array<{ value: ScheduleMode; label: string }> = [
-  { value: 'preset', label: 'Preset' },
-  { value: 'custom', label: 'Custom' },
-  { value: 'once', label: 'One-off' },
+const MODES: Array<{ id: ScheduleMode; label: string }> = [
+  { id: 'preset', label: 'Preset' },
+  { id: 'custom', label: 'Custom' },
+  { id: 'once', label: 'One-off' },
 ];
 
 interface ScheduleFieldProps {
@@ -50,7 +50,12 @@ function PresetSchedule({ pattern, onChange, testId }: ScheduleFieldProps) {
         if (picked) onChange(picked);
       }}
     >
-      <SelectTrigger aria-label="Schedule" data-testid={`${testId}-preset`} className="h-[28px] w-[230px] text-xs">
+      <SelectTrigger
+        size="sm"
+        aria-label="Schedule"
+        data-testid={`${testId}-preset`}
+        className="data-[size=sm]:h-7 w-[230px]"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -64,41 +69,32 @@ function PresetSchedule({ pattern, onChange, testId }: ScheduleFieldProps) {
   );
 }
 
-function OnceSchedule({ pattern, onChange, testId }: ScheduleFieldProps) {
+function OnceSchedule({ pattern, onChange, errorId, testId }: ScheduleFieldProps & { errorId?: string }) {
   const at = pattern.type === 'once' ? pattern.at : '';
   return (
-    <>
-      <Input
-        type="datetime-local"
-        aria-label="Date and time"
-        aria-invalid={!at}
-        aria-describedby={at ? undefined : `${testId}-once-error`}
-        data-testid={`${testId}-once-at`}
-        value={at}
-        onChange={(e) => onChange({ type: 'once', at: e.target.value })}
-        className="h-[28px] w-[200px] px-2.5 py-0 text-xs"
-      />
-      {!at && (
-        <span
-          id={`${testId}-once-error`}
-          role="alert"
-          data-testid={`${testId}-once-error`}
-          className="text-xs text-fail"
-        >
-          Pick a date and time.
-        </span>
-      )}
-    </>
+    <Input
+      type="datetime-local"
+      aria-label="Date and time"
+      aria-required
+      aria-invalid={!at}
+      aria-describedby={at ? undefined : errorId}
+      data-testid={`${testId}-once-at`}
+      value={at}
+      onChange={(e) => onChange({ type: 'once', at: e.target.value })}
+      className="h-7 w-[200px] px-2.5"
+    />
   );
 }
 
 export interface SchedulePickerProps {
+  /** The element that says what is wrong with this trigger. */
+  errorId?: string;
   trigger: ScheduleTrigger;
   onChange: (next: ScheduleTrigger) => void;
   testId: string;
 }
 
-export function SchedulePicker({ trigger, onChange, testId }: SchedulePickerProps) {
+export function SchedulePicker({ trigger, onChange, errorId, testId }: SchedulePickerProps) {
   const pattern = trigger.schedule;
   const [mode, setMode] = useState<ScheduleMode>(() => deriveMode(pattern));
   // Looking at One-off must not cost the person the recurring schedule they had.
@@ -125,17 +121,17 @@ export function SchedulePicker({ trigger, onChange, testId }: SchedulePickerProp
 
   return (
     <div className="flex flex-col gap-[9px]">
-      <SegmentedControl
-        options={MODES}
+      <Segmented
+        size="sm"
+        label="Schedule mode"
+        options={MODES.map((option) => ({ ...option, testId: `${testId}-mode-${option.id}` }))}
         value={mode}
         onChange={handleMode}
-        testIdPrefix={`${testId}-mode`}
-        label="Schedule mode"
       />
 
       {mode === 'preset' && <PresetSchedule {...field} />}
       {mode === 'custom' && <CustomSchedule {...field} pattern={toCustom(pattern)} />}
-      {mode === 'once' && <OnceSchedule {...field} />}
+      {mode === 'once' && <OnceSchedule {...field} errorId={errorId} />}
 
       {showsSummary && (
         <span data-testid={`${testId}-summary`} className="text-xs text-muted-foreground">

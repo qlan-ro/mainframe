@@ -34,7 +34,7 @@ describe('InlineCommentWidget', () => {
   it.each([
     { text: '', enabled: false },
     { text: 'my review note', enabled: true },
-  ])('Send and Add context work only with text (text=$text)', async ({ text, enabled }) => {
+  ])('Send and Add comment work only with text (text=$text)', async ({ text, enabled }) => {
     const onSend = vi.fn();
     render(<InlineCommentWidget {...defaultProps} text={text} onSend={onSend} />);
     expect((screen.getByTestId('editor-comment-widget-save') as HTMLButtonElement).disabled).toBe(!enabled);

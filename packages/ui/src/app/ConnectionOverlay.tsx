@@ -15,6 +15,7 @@ const DEFAULT_SUBTITLE = 'Your sessions are safe. Work resumes automatically the
 
 interface ConnectionOverlayProps {
   open: boolean;
+  /** Covers the nearest positioned ancestor instead of the window. */
   embedded?: boolean;
   /** Overlay heading. Defaults to the reconnect copy. */
   title?: string;

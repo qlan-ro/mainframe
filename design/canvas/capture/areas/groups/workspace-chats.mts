@@ -1,14 +1,6 @@
 import { sendMessage, waitForIdle } from '../../../../../packages/e2e/helpers/tauri/wait.js';
 import { openRow, openWork } from '../../../../../packages/e2e/helpers/tauri/transcript.js';
-import {
-  createCaptureChat,
-  openTab,
-  parkPointer,
-  renameChat,
-  seedWorkbench,
-  stubUsage,
-  WORKSPACE_FILES,
-} from '../../seed.mts';
+import { createCaptureChat, parkPointer, renameChat, seedWorkbench, stubUsage, WORKSPACE_FILES } from '../../seed.mts';
 import { talkedSession } from './workspace-seed.mts';
 import type { CaptureArea } from '../../types.mts';
 
@@ -43,13 +35,13 @@ export const groups: CaptureArea['groups'] = [
       },
       {
         id: 'session-menu',
-        caption: '**Any session can open here**: ⌘-click, a drag, ⌘⇧\\, or this menu.',
-        crop: [300, 0, 720, 420],
+        caption: '**Any session can open here**: ⌘-click, ⌘⇧\\, or this menu.',
+        crop: [0, 48, 720, 660],
         setup: async ({ page, vars }) => {
-          await openTab(page, vars['other']!);
-          await openTab(page, vars['chat']!);
-          await page.getByTestId(`session-tab-${vars['other']}`).click({ button: 'right' });
-          await page.getByTestId('session-tab-ctx-open-workspace').waitFor();
+          await page
+            .locator(`[data-testid="sessions-row"][data-chat-id="${vars['other']}"]`)
+            .click({ button: 'right' });
+          await page.getByTestId('sessions-ctx-open-workspace').waitFor();
         },
       },
       {
@@ -57,26 +49,11 @@ export const groups: CaptureArea['groups'] = [
         caption:
           '**Two chats in the workspace.** A fork and a session, each with its glyph. The sidebar tints the one that shows.',
         setup: async ({ page }) => {
-          await page.getByTestId('session-tab-ctx-open-workspace').click();
+          await page.getByTestId('sessions-ctx-open-workspace').click();
           await page.locator('[data-testid^="workspace-tab-chat-"]').nth(1).waitFor();
           await parkPointer(page);
         },
         wait: 900,
-      },
-      {
-        id: 'drop-target',
-        caption: '**Dragging a session tab.** Its drop target is the half of the chat where the workspace opens.',
-        crop: [317, 0, 560, 640],
-        setup: async ({ page, vars }) => {
-          const tab = (await page.getByTestId(`session-tab-${vars['other']}`).boundingBox())!;
-          await page.mouse.move(tab.x + 40, tab.y + 12);
-          await page.mouse.down();
-          await page.mouse.move(tab.x + 60, tab.y + 40, { steps: 4 });
-          const target = page.getByTestId('session-drop-workspace');
-          await target.waitFor();
-          const box = (await target.boundingBox())!;
-          await page.mouse.move(box.x + box.width / 2, box.y + 200, { steps: 4 });
-        },
       },
     ],
   },
@@ -142,7 +119,7 @@ export const groups: CaptureArea['groups'] = [
       await sendMessage(page, 'Delegate a long task, I will stop you after');
       await page
         .locator('[data-testid="chat-tool-delegate-task-card-receipt"] [data-status="running"]')
-        .waitFor({ timeout: 60_000 });
+        .waitFor({ state: 'attached', timeout: 60_000 });
       await renameChat(page, id, 'Race review of the diff');
     },
     states: [
@@ -165,7 +142,7 @@ export const groups: CaptureArea['groups'] = [
         setup: async ({ page }) => {
           await page.locator('[data-testid^="workspace-chat-stop-"]').click();
           await page
-            .locator('[data-testid^="workspace-chat-status-"][data-status="cancelled"]')
+            .locator('[data-testid^="workspace-chat-status-"][data-status="stopped"]')
             .waitFor({ timeout: 15_000 });
           await parkPointer(page);
         },

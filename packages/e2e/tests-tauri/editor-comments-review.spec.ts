@@ -15,7 +15,7 @@
  * lsp-manager}.ts.
  *
  * Distinct from review-panel.spec.ts's "Diff of `file`" producer (the ⌘⇧R
- * Review Changes modal, ReviewDiffView.tsx): this spec drives the OTHER
+ * Review changes modal, ReviewDiffView.tsx): this spec drives the OTHER
  * producer — the in-editor gutter widget's `useSendReview` → `formatReview`,
  * which emits a "File: `file`" header. Both land on the same
  * `parseReviewComment`/`ReviewCommentCard` renderer (verified: the header
@@ -64,19 +64,19 @@
  *     widget content root.
  *   editor-comment-widget-snippet  — quoted code preview inside the widget
  *   editor-comment-widget-input    — the comment textarea
- *   editor-comment-widget-save     — "Add context" (save) button
+ *   editor-comment-widget-save     — "Add comment" (save) button
  *   editor-comment-widget-cancel   — Cancel button
  *   editor-comment-widget-close    — header "X" close button
- *   editor-submit-review           — SubmitReviewBar root ("{n} agent notes")
+ *   editor-submit-review           — SubmitReviewBar root ("{n} comments")
  *   editor-submit-review-btn       — "Submit review (N)" button (disabled until any comment has text)
  *   editor-context-menu            — ContextMenuTrigger wrapper (right-click target)
  *   editor-context-menu-content    — ContextMenuContent root
  *   editor-context-menu-copy       — Copy (selection → clipboard)
- *   editor-context-menu-copy-ref   — Copy Reference ("path:line" → clipboard)
- *   editor-context-menu-add-context — Add Agent Context (→ composer code annotation)
- *   editor-context-menu-quote-ref  — Quote Reference ("path:line" → composer quote)
- *   editor-context-menu-go-to-def  — Go to Definition (disabled unless LSP ready)
- *   editor-context-menu-find-refs  — Find All References (disabled unless LSP ready)
+ *   editor-context-menu-copy-ref   — Copy reference ("path:line" → clipboard)
+ *   editor-context-menu-add-context — Add to message (→ composer code annotation)
+ *   editor-context-menu-quote-ref  — Quote reference ("path:line" → composer quote)
+ *   editor-context-menu-go-to-def  — Go to definition (disabled unless LSP ready)
+ *   editor-context-menu-find-refs  — Find all references (disabled unless LSP ready)
  *   composer-code-tile / composer-note-add / composer-note-input / composer-draft-item-remove
  *                                  — the annotation's tile in the composer, its note, its ×
  *   chat-user-review-comment       — the parsed review-comment message card
@@ -157,7 +157,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     project = await createTauriProject(app.page);
     writeFixture(project.projectPath);
     await createTauriChat(app.page, project.projectId, 'default');
-    // Copy / Copy Reference read back via navigator.clipboard.readText().
+    // Copy / Copy reference read back via navigator.clipboard.readText().
     await app.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await openInspectorAndFile(app, 'review.ts');
   });
@@ -179,7 +179,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(page.getByTestId('editor-comment-widget-input')).toHaveValue('');
   });
 
-  test('typing text and clicking "Add context" saves the comment and closes the widget, leaving the ● marker', async () => {
+  test('typing text and clicking "Add comment" saves the comment and closes the widget, leaving the ● marker', async () => {
     const { page } = app;
     await page.getByTestId('editor-comment-widget-input').fill('Should this handle negative numbers?');
     await page.getByTestId('editor-comment-widget-save').click();
@@ -266,7 +266,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     // gates the enabled/disabled state.
     const bar = page.getByTestId('editor-submit-review');
     await expect(bar).toBeVisible();
-    await expect(bar).toContainText('3 agent notes');
+    await expect(bar).toContainText('3 comments');
     const submitBtn = page.getByTestId('editor-submit-review-btn');
     await expect(submitBtn).toHaveText('Submit review (3)');
     await expect(submitBtn).toBeEnabled();
@@ -286,7 +286,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     expect(clipboardText).toContain('export function add');
   });
 
-  test('right-click → Copy Reference writes "path:line (word)" to the clipboard', async () => {
+  test('right-click → Copy reference writes "path:line (word)" to the clipboard', async () => {
     const { page } = app;
     const line2 = page.getByTestId('editor-code').locator('.cm-line').nth(1);
     // CORRECTION (verified against the installed @codemirror/commands source,
@@ -310,7 +310,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     expect(clipboardText).toBe('review.ts:2 (return)');
   });
 
-  test('right-click → Add Agent Context adds the line to the message as a code annotation', async () => {
+  test('right-click → Add to message adds the line to the message as a code annotation', async () => {
     const { page } = app;
     const line2 = page.getByTestId('editor-code').locator('.cm-line').nth(1);
     await line2.click();
@@ -334,7 +334,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(tile).toHaveCount(0);
   });
 
-  test('right-click → Quote Reference quotes "path:line (word)" in the message', async () => {
+  test('right-click → Quote reference quotes "path:line (word)" in the message', async () => {
     const { page } = app;
     const line2 = page.getByTestId('editor-code').locator('.cm-line').nth(1);
     await line2.click();
@@ -352,7 +352,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await expect(quote).toHaveCount(0);
   });
 
-  test('Go to Definition / Find All References are disabled for a file type with no LSP language mapping', async () => {
+  test('Go to definition / Find all references are disabled for a file type with no LSP language mapping', async () => {
     const { page } = app;
     // readme.txt has no getLspLanguage() entry — EditorTab never builds an
     // lspConfig for it, so lspAvailable is false deterministically (not a
@@ -368,7 +368,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
     await page.keyboard.press('Escape');
   });
 
-  // TODO(app-tauri): a live Go to Definition / Find All References happy path
+  // TODO(app-tauri): a live Go to definition / Find all references happy path
   // needs a fixture project that ships its own node_modules/typescript (so
   // typescript-language-server's workspace-relative `require('typescript')`
   // resolves) PLUS a bounded, reliable readiness signal for the real spawned
@@ -376,7 +376,7 @@ test.describe('§editor-comments-review — inline comment gutter', () => {
   // timeout, or add a daemon-side "LSP ready" WS event -- neither exists yet).
   // Until then, a real go-to-def assertion here would be flaky by
   // construction (external process cold-start + no workspace `typescript`).
-  test.skip('Go to Definition jumps to the symbol and Find All References lists + closes the panel', () => {
+  test.skip('Go to definition jumps to the symbol and Find all references lists + closes the panel', () => {
     // Not attempted — see TODO above and the file-level docstring's LSP-availability trace.
   });
 });

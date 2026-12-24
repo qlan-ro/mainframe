@@ -232,6 +232,7 @@ mod tool_timing;
 mod tool_timing_tests;
 
 mod push;
+mod read_only_chat;
 pub use push::PushOut;
 mod display_emission;
 use display_emission::emit_display_for;

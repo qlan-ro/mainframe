@@ -45,6 +45,29 @@ pub enum SendError {
         "This message is too large to send with {0}'s context handoff. Shorten it or remove attachments."
     )]
     HandoffTooLarge(String),
+    /// Mainframe's own queue stores what it holds, and a referenced file is
+    /// never stored, so such a prompt is refused instead of held.
+    #[error(
+        "A message with a file reference can’t wait in the queue. Send it again once the session is idle."
+    )]
+    ReferenceNotHeld,
+    /// The prompt may only start a turn at once, and the session is busy.
+    #[error("This session is still working. Send the message again once it has finished.")]
+    NotIdle,
+    /// Teammates read a shared session, so a referenced file never reaches it.
+    #[error(
+        "A file reference can’t be sent to a shared session, where teammates can read it. Remove the file and send again."
+    )]
+    ReferenceNotShared,
+    /// The session's instructions could not be read, and a prompt that carries
+    /// the sender's context or a file is refused rather than sent without them.
+    #[error(
+        "This session’s instructions couldn’t be read, so the message was not sent. Try again."
+    )]
+    ContextUnavailable,
+    /// A project workspace queues a prompt only under a confirmed worker grant.
+    #[error("Access to this project worker could not be confirmed, so the message was not queued.")]
+    QueueAccessUnconfirmed,
     #[error(transparent)]
     Adapter(#[from] AdapterError),
     #[error(transparent)]
@@ -66,7 +89,12 @@ impl SendError {
             | Self::SteerUnsupported(_)
             | Self::NoActiveTurn(_)
             | Self::CommandNotSteerable
-            | Self::HandoffTooLarge(_) => true,
+            | Self::HandoffTooLarge(_)
+            | Self::ReferenceNotHeld
+            | Self::NotIdle
+            | Self::ReferenceNotShared
+            | Self::ContextUnavailable
+            | Self::QueueAccessUnconfirmed => true,
             Self::Adapter(error) => matches!(
                 error,
                 AdapterError::DeliveryRejected(_)

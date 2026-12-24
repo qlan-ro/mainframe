@@ -4,7 +4,7 @@
  * The single project source for the sessions feature: consumed by SessionSidebar
  * (filter pills + grouping) and the new-session picker / welcome flow (project
  * select). Every call site reads the SAME list, so a reload issued from one
- * mounted consumer (e.g. the first-run "Add project" CTA) is visible to every
+ * mounted consumer (e.g. the first-run "Create project" CTA) is visible to every
  * other one without a remount. Reads the port from DaemonPortContext so it
  * works inside aui's runtime binder.
  */

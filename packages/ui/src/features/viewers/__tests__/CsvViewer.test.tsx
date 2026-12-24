@@ -17,7 +17,7 @@ vi.mock('@assistant-ui/react', async (importOriginal) => ({
 }));
 const sendMessage = vi.fn();
 vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
-  chatControllerRegistry: { getOrCreate: () => ({ sendMessage }) },
+  chatControllerRegistry: { getOrCreate: () => ({ sendMessage, getState: () => ({}) }) },
 }));
 
 let editor: ComponentProps<typeof CmEditorWithComments>;
@@ -93,7 +93,7 @@ it('notes a row on its source lines, quoting them raw, and carries the notes int
     expect(screen.getByTestId(`csv-note-marker-${line}`)).toBeInTheDocument();
   }
 
-  fireEvent.mouseDown(screen.getByTestId('viewer-csv-source-toggle'));
+  fireEvent.click(screen.getByTestId('viewer-csv-source-toggle'));
   expect(editor.model!.notes).toMatchObject([
     { startLine: 2, endLine: 2, lineContent: '1,2', text: 'note on 2' },
     { startLine: 3, endLine: 4, lineContent: '"x\ny",z', text: 'note on 3' },

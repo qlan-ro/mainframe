@@ -1,4 +1,5 @@
 /** The thread-list adapter over the chats API. `initialize` is covered by `new-thread-create-once.test.tsx`. */
+import { useRecentChats } from '@/features/recent-chats/recent-chats';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { parentOfSideChat } from '@/features/side-chat/side-chat-ids';
@@ -7,6 +8,7 @@ import { renameAcpSession } from '@/lib/daemon/acp-sessions';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { stageArchiveChoice, stageDiscard, stageLocalOnlyRemoval } from '../archive-confirm-bridge';
 import { mfToast } from '@/lib/toast';
+import { recordCoordinatorFork, useCoordinatorForkIndex } from '@/features/chat/messages/coordinator-fork-index';
 import { makeChatsRemoteAdapter } from '../chats-remote-adapter';
 import { resetSessionListLoadState, useSessionListLoadState } from '../list-load-state';
 
@@ -34,6 +36,8 @@ const loadState = () => {
 beforeEach(() => {
   vi.resetAllMocks();
   resetSessionListLoadState();
+  useCoordinatorForkIndex.setState({ workers: {} });
+  useRecentChats.setState({ chats: [] });
 });
 
 it('lists recent chats, temporary ones included, and keeps the custom of one whose row did not change', async () => {
@@ -55,6 +59,25 @@ it('lists recent chats, temporary ones included, and keeps the custom of one who
   const second = await adapter.list();
   expect(second.threads[0]!.custom).toBe(first.threads[0]!.custom);
   expect(second.threads[1]!.custom).toMatchObject({ tags: ['backend', 'ui'] });
+});
+
+it('asks for this worker’s older coordinator forks and every chat opened in this run', async () => {
+  recordCoordinatorFork(getActiveDaemon().id, 'home', 'reply', 'old-fork');
+  recordCoordinatorFork('another-worker', 'home', 'reply', 'foreign-fork');
+  useRecentChats.setState({
+    chats: [
+      { workerId: getActiveDaemon().id, id: 'opened' },
+      { workerId: getActiveDaemon().id, id: '__LOCALID_unsent' },
+      { workerId: 'another-worker', id: 'opened-there' },
+    ],
+  });
+  list.mockResolvedValueOnce([]);
+  await makeChatsRemoteAdapter(PORT).list();
+  expect(list).toHaveBeenCalledExactlyOnceWith(PORT, {
+    includeTemporary: true,
+    recent: 100,
+    keep: ['opened', 'old-fork'],
+  });
 });
 
 it.each([

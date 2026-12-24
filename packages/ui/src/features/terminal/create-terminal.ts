@@ -1,3 +1,4 @@
+import type { TerminalHandle, TerminalHandlers } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
 import { getOrCreate, disposeCachedTerminal } from './terminal-cache';
 
@@ -18,6 +19,17 @@ export interface TerminalSession {
  * already-inserted cache entry so no orphan xterm remains, then re-throws.
  */
 export async function createTerminalSession(opts: CreateTerminalSessionOpts): Promise<TerminalSession> {
+  const id = await attachTerminal((id, handlers) =>
+    getHost().terminal.create({ id, cwd: opts.cwd, cols: opts.cols, rows: opts.rows }, handlers),
+  );
+  return { id, title: 'Terminal' };
+}
+
+/** Wires a new cached xterm to a PTY that `open` starts, and returns its id. */
+export async function attachTerminal(
+  open: (id: string, handlers: TerminalHandlers) => Promise<TerminalHandle>,
+  onExit?: () => void,
+): Promise<string> {
   const id = `term-${crypto.randomUUID().slice(0, 8)}`;
   const cached = getOrCreate(id);
 
@@ -29,13 +41,13 @@ export async function createTerminalSession(opts: CreateTerminalSessionOpts): Pr
   const decoder = new TextDecoder();
 
   try {
-    const handle = await getHost().terminal.create(
-      { id, cwd: opts.cwd, cols: opts.cols, rows: opts.rows },
-      {
-        onData: (bytes) => cached.term.write(decoder.decode(bytes, { stream: true })),
-        onExit: () => cached.term.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n'),
+    const handle = await open(id, {
+      onData: (bytes) => cached.term.write(decoder.decode(bytes, { stream: true })),
+      onExit: () => {
+        cached.term.write('\r\n\x1b[2m[process exited]\x1b[0m\r\n');
+        onExit?.();
       },
-    );
+    });
 
     // Wire the xterm → PTY direction now that the handle exists. These
     // disposables tear down when the tab/pane is closed.
@@ -56,7 +68,7 @@ export async function createTerminalSession(opts: CreateTerminalSessionOpts): Pr
       },
     );
 
-    return { id, title: 'Terminal' };
+    return id;
   } catch (err) {
     disposeCachedTerminal(id);
     throw err;

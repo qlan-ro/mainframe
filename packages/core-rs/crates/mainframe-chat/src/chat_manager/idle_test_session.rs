@@ -34,6 +34,7 @@ pub(super) struct IdleTestSession {
     pub send_failure: Mutex<Option<AdapterError>>,
     pub steer_failure: Mutex<Option<AdapterError>>,
     pub acknowledge_by_echo: bool,
+    pub reads_slash: bool,
     pub replay_ack: bool,
     pub capture_guard: bool,
     pub write_guard: Mutex<Option<WriteGuard>>,
@@ -170,6 +171,9 @@ impl AdapterSession for IdleTestSession {
             *self.write_guard.lock_recover() = Some(guard);
         }
         self.capture_guard
+    }
+    fn reads_slash_commands(&self) -> bool {
+        self.reads_slash
     }
     fn acknowledges_queued_input_by_echo(&self) -> bool {
         self.acknowledge_by_echo

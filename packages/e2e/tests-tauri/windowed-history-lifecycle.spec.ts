@@ -5,6 +5,7 @@ import { WINDOWED_RECORDING_KEY, windowedCount } from '../fixtures/windowed-hist
 import { HistoryWire, seedWindowedHistory } from '../helpers/tauri/windowed-history.js';
 import { cleanupHeadlessProject, createHeadlessChat } from '../helpers/tauri/headless-chat.js';
 import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
+import { unfoldProject } from '../helpers/tauri/projects.js';
 import { waitConnected } from '../helpers/tauri/wait.js';
 import { openWork } from '../helpers/tauri/transcript.js';
 
@@ -37,6 +38,7 @@ test.describe('windowed history lifecycle', () => {
   test.beforeEach(async () => {
     await app.page.reload();
     await waitConnected(app.page);
+    await unfoldProject(app.page, seed.project.projectId);
     await sessionsSidebar(app.page).row(seed.chatId).click();
     await expect(app.page.getByTestId('chat-message-list')).toHaveAttribute(
       'data-loaded-count',

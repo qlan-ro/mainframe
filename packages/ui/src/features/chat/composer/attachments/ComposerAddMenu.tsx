@@ -2,7 +2,7 @@
 
 /** The composer's `+` (C4): attach files, or mention a file or agent. */
 import { useRef, useState, type RefObject } from 'react';
-import { AtSignIcon, PlusIcon } from 'lucide-react';
+import { AtSignIcon, FileTextIcon, PlusIcon } from 'lucide-react';
 import { PaperclipIcon } from '@/components/ui/glyphs';
 import { ComposerPrimitive, useAui } from '@assistant-ui/react';
 import {
@@ -17,6 +17,7 @@ import { ComposerHint } from '../composer-card-context';
 import { toolbarButton } from '../config-toolbar/toolbar-button';
 import { readLiveComposerState } from '../read-live-composer-state';
 import { mentionDraft, writeComposerDraft } from '../triggers/open-mention-trigger';
+import { useFileReferencePicker } from '../../file-reference/use-file-reference-picker';
 
 /**
  * Opens the same mention popover typing "@" does. The "@" is written into the
@@ -49,6 +50,7 @@ export function ComposerAddMenu({
   // field, or the file dialog, runs after that.
   const afterClose = useRef<(() => void) | null>(null);
   const addFiles = useRef<HTMLButtonElement>(null);
+  const reference = useFileReferencePicker();
 
   return (
     <>
@@ -56,6 +58,7 @@ export function ComposerAddMenu({
       <ComposerPrimitive.AddAttachment asChild>
         <button ref={addFiles} type="button" tabIndex={-1} aria-hidden className="hidden" />
       </ComposerPrimitive.AddAttachment>
+      {reference.input}
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <ComposerHint label="Attach or mention">
           <DropdownMenuTrigger asChild>
@@ -94,6 +97,17 @@ export function ComposerAddMenu({
             <PaperclipIcon />
             Attach files…
           </DropdownMenuItem>
+          {reference.eligible && (
+            <DropdownMenuItem
+              data-testid="composer-reference-file"
+              onSelect={() => {
+                afterClose.current = reference.open;
+              }}
+            >
+              <FileTextIcon />
+              Reference a Mac file…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             data-testid="composer-add-mention"
             onSelect={() => {

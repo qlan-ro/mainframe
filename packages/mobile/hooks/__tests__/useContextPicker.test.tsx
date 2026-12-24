@@ -54,6 +54,18 @@ beforeEach(() => {
   });
 });
 
+it('reads a list that failed again when the picker opens the next time', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const reviewer = { id: 'r', name: 'reviewer', scope: 'project' } as unknown as Awaited<
+    ReturnType<typeof getAgents>
+  >[0];
+  vi.mocked(getAgents).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([reviewer]);
+  const { result, rerender } = setup('');
+  await waitFor(() => expect(console.warn).toHaveBeenCalled());
+  rerender({ text: '@rev' });
+  await waitFor(() => expect(result.current.items.map(({ name }) => name)).toContain('reviewer'));
+});
+
 describe('quoted file mentions', () => {
   it('inserts @"path" when the path contains whitespace', async () => {
     vi.mocked(searchFiles).mockResolvedValue([{ name: 'a b.ts', path: 'my dir/a b.ts', type: 'file' }]);
@@ -74,7 +86,7 @@ describe('quoted file mentions', () => {
 
   it('searches with the text inside an open quote', async () => {
     setup('see @"my dir/a b');
-    await waitFor(() => expect(searchFiles).toHaveBeenCalledWith('p1', 'my dir/a b', 20));
+    await waitFor(() => expect(searchFiles).toHaveBeenCalledWith('p1', 'my dir/a b', 20, 'current'));
   });
 });
 

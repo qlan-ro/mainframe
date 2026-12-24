@@ -1,9 +1,8 @@
 /**
  * AdvisorSurface — the body's Setup Advisor view (the `SidebarInset` content
  * while `sidebarView` is 'advisor', D1/D8). The project's recommendations or
- * skills section, or a pick list when the session scope names no single
- * project (D7, same rule as Tasks) — picking narrows the shared scope, so
- * Chats/Tasks/Automations follow.
+ * skills section, or a pick list when neither a pick nor the open session
+ * names a project.
  *
  * Replaces the old `SetupAdvisorHost` dialog: loads the report on mount and
  * whenever the resolved project changes (mount IS "fresh open" now, since
@@ -14,9 +13,8 @@
  */
 import { useEffect, useRef } from 'react';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
-import { useProjects } from '@/features/sessions/use-projects';
 import { ProjectPickList } from '@/features/project-scope/ProjectPickList';
-import { projectsInScopeOrAll, soleProjectId, useSessionFilters } from '@/store/session-filters';
+import { useAdvisorProject } from './use-advisor-project';
 import { useSetupAdvisor } from './use-setup-advisor';
 import { selectCopiedCount, useSetupAdvisorStore } from './use-setup-advisor-store';
 import { SetupAdvisorSheet } from './SetupAdvisorSheet';
@@ -27,10 +25,8 @@ const EMPTY_COPIED: ReadonlySet<string> = new Set();
 
 export function AdvisorSurface() {
   const section = useSetupAdvisor((s) => s.section);
-  const { projects } = useProjects();
-  const filterProjectIds = useSessionFilters((s) => s.filterProjectIds);
-  const soloFilterProject = useSessionFilters((s) => s.soloFilterProject);
-  const projectId = soleProjectId(filterProjectIds);
+  const setProject = useSetupAdvisor((s) => s.setProject);
+  const { projects, projectId } = useAdvisorProject();
   // The active session's adapter, not the scoped project's — the advisor's
   // Skills section only uses it to pick a default CLI skill location.
   const { adapterId } = useActiveIdentity();
@@ -59,12 +55,7 @@ export function AdvisorSurface() {
       >
         <p className="text-sm text-muted-foreground">Pick the project to analyze.</p>
         <div className="w-full max-w-sm">
-          <ProjectPickList
-            surface="advisor"
-            projects={projectsInScopeOrAll(projects, filterProjectIds)}
-            filterProjectId={null}
-            onSelect={soloFilterProject}
-          />
+          <ProjectPickList surface="advisor" projects={projects} onSelect={setProject} />
         </div>
       </div>
     );

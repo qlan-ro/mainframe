@@ -19,7 +19,7 @@ interface ReviewDiffPaneProps {
   viewed: boolean;
   onToggleViewed: () => void;
   onOpenInWorkspace: () => void;
-  onAppend: (text: string) => void;
+  notesSession: string;
 }
 
 export function ReviewDiffPane({
@@ -33,7 +33,7 @@ export function ReviewDiffPane({
   viewed,
   onToggleViewed,
   onOpenInWorkspace,
-  onAppend,
+  notesSession,
 }: ReviewDiffPaneProps) {
   if (!file) {
     return (
@@ -60,7 +60,7 @@ export function ReviewDiffPane({
           chatId={chatId}
           file={file}
           source={source}
-          onAppend={onAppend}
+          notesSession={notesSession}
         />
       </div>
     </div>

@@ -40,13 +40,12 @@
         "packages/ui/src/features/request-toasts/",
         "packages/ui/src/layout/TitleBar",
         "packages/ui/src/layout/NavRail",
-        "packages/ui/src/layout/RailUpdate",
+        "packages/ui/src/layout/Update",
         "packages/ui/src/layout/SurfaceRail",
         "packages/ui/src/layout/SurfDivider",
         "packages/ui/src/layout/ContentCard",
         "packages/ui/src/layout/surface-icons",
         "packages/ui/src/layout/use-return-to-chats-on-activate",
-        "packages/ui/src/features/session-tabs/",
         "packages/ui/src/features/quota/",
         "packages/ui/src/features/shortcuts/",
         "packages/ui/src/features/tour/"
@@ -61,7 +60,32 @@
       "paths": [
         "packages/ui/src/layout/AppSidebar",
         "packages/ui/src/features/sessions/",
-        "packages/ui/src/features/project-scope/"
+        "packages/ui/src/features/project-scope/",
+        "packages/ui/src/features/projects/ProjectTree",
+        "packages/ui/src/features/projects/ProjectHeader",
+        "packages/ui/src/features/projects/ChatTreeRow"
+      ]
+    },
+    {
+      "id": "projects",
+      "name": "Projects & Home",
+      "page": "projects",
+      "boards": ["Projects-"],
+      "brief": "packages/ui/.impeccable/surfaces/src-features-projects.md",
+      "paths": [
+        "packages/ui/src/features/projects/",
+        "packages/ui/src/features/my-work/",
+        "packages/ui/src/features/needs-you/",
+        "packages/ui/src/features/bot-templates/",
+        "packages/ui/src/features/shared-bots/",
+        "packages/ui/src/features/shared-sessions/",
+        "packages/ui/src/features/branch-view/",
+        "packages/ui/src/features/session-moves/",
+        "packages/ui/src/features/artifact-library/",
+        "packages/ui/src/features/published-artifacts/",
+        "packages/ui/src/features/cloud-team/",
+        "packages/ui/src/features/project-workers/",
+        "packages/ui/src/features/worker-setup/"
       ]
     },
     {
@@ -75,6 +99,7 @@
         "packages/ui/src/features/chat/thread/ThreadFooter.tsx",
         "packages/ui/src/features/chat/orchestration/AgentOutboxChip",
         "packages/ui/src/features/chat/gates/",
+        "packages/ui/src/features/voice/",
         "packages/ui/src/features/chat/commands/",
         "packages/ui/src/features/sessions/new-thread/ChatEmptyState",
         "packages/ui/src/features/sessions/new-thread/FirstRunState",
@@ -133,6 +158,10 @@
         "packages/ui/src/features/palette/",
         "packages/ui/src/features/setup-advisor/",
         "packages/ui/src/features/daemon/",
+        "packages/ui/src/features/cloud/",
+        "packages/ui/src/features/credentials/",
+        "packages/ui/src/features/device-trust/",
+        "packages/ui/src/approval/",
         "packages/ui/src/features/skills/"
       ]
     },
@@ -141,6 +170,7 @@
       "name": "Automations",
       "page": "automations",
       "boards": ["Automations-"],
+      "brief": "packages/ui/.impeccable/surfaces/src-features-automations.md",
       "paths": ["packages/ui/src/features/automations/"]
     },
     {

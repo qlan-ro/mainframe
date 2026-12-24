@@ -1,11 +1,12 @@
 /**
  * BranchRow — one branch as a native DropdownMenuSub: the SubTrigger row shows
- * checkmark gutter (current marker), status dot, name, ahead/behind divergence
- * (the primitive appends the chevron); the flyout is BranchSubmenu.
+ * checkmark gutter (current marker), name, ahead/behind divergence
+ * or "not pushed" (the primitive appends the chevron); the flyout is BranchSubmenu.
  */
 import { ArrowDown, ArrowUp, Check } from 'lucide-react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { DropdownMenuSub, DropdownMenuSubTrigger } from '@/components/ui/dropdown-menu';
 import { BranchSubmenu, type BranchRowActions } from './BranchSubmenu';
 
@@ -17,10 +18,9 @@ export interface BranchRowProps {
   actions: BranchRowActions;
 }
 
-function BranchDivergence({ ahead, behind }: { ahead?: number; behind?: number }) {
-  if (!ahead && !behind) {
-    return <span className="shrink-0 text-xs text-muted-foreground">up to date</span>;
-  }
+function BranchDivergence({ tracking, ahead, behind }: Pick<BranchInfo, 'tracking' | 'ahead' | 'behind'>) {
+  if (!tracking) return <span className="shrink-0 text-xs text-muted-foreground">not pushed</span>;
+  if (!ahead && !behind) return null;
   return (
     <span className="inline-flex shrink-0 items-center gap-2 font-mono text-xs text-foreground">
       {(ahead ?? 0) > 0 && (
@@ -41,7 +41,7 @@ function BranchDivergence({ ahead, behind }: { ahead?: number; behind?: number }
 }
 
 export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false, actions }: BranchRowProps) {
-  const { name, ahead, behind } = branch;
+  const { name, tracking, ahead, behind } = branch;
   const displayName = grouped && name.includes('/') ? name.slice(name.indexOf('/') + 1) : name;
 
   return (
@@ -51,14 +51,8 @@ export function BranchRow({ branch, isCurrent, isRemote = false, grouped = false
         <span className="inline-flex w-3.5 shrink-0 items-center justify-center">
           {isCurrent && <Check className="size-3 text-accent-ink" />}
         </span>
-        {/* Status dot — 6px */}
-        <span className={cn('size-1.5 shrink-0 rounded-full', isCurrent ? 'bg-success' : 'bg-muted-foreground/40')} />
-        <span
-          className={cn('min-w-0 flex-1 truncate text-sm text-foreground', isCurrent ? 'font-semibold' : 'font-medium')}
-        >
-          {displayName}
-        </span>
-        {!isRemote && <BranchDivergence ahead={ahead} behind={behind} />}
+        <FadeLabel className="flex-1 text-sm font-medium text-foreground">{displayName}</FadeLabel>
+        {!isRemote && <BranchDivergence tracking={tracking} ahead={ahead} behind={behind} />}
       </DropdownMenuSubTrigger>
       <BranchSubmenu
         branch={name}

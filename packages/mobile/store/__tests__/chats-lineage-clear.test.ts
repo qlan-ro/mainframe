@@ -24,6 +24,15 @@ describe('chat.updated and optional lineage fields', () => {
     });
   });
 
+  it('clears a missing folder once it is back', () => {
+    const missing = { missingInputFolders: ['/work/docs'], directoryMissing: true, missingDirectoryPath: '/work' };
+    chatUpdated({ id: 'parent', ...missing });
+    expect(chatInStore('parent')).toMatchObject(missing);
+    chatUpdated({ id: 'parent', directoryMissing: false });
+    expect(chatInStore('parent').missingInputFolders).toBeUndefined();
+    expect(chatInStore('parent').missingDirectoryPath).toBeUndefined();
+  });
+
   it('clears the agent outbox when the daemon omits it once the outbox is empty', () => {
     // The daemon skips `agentOutbox` when nothing is held, so an emptied outbox arrives as an absent key.
     chatUpdated({ id: 'parent', title: 'Parent', isRunning: false });
@@ -31,8 +40,12 @@ describe('chat.updated and optional lineage fields', () => {
     expect(chatInStore('parent').agentOutbox).toBeUndefined();
   });
 
-  it('clears delegatedWaiting when the daemon omits it', () => {
+  it('clears delegatedWaiting and decisionWaiting when the daemon omits them', () => {
+    chatUpdated({ id: 'parent', decisionWaiting: true });
+    expect(chatInStore('parent').decisionWaiting).toBe(true);
     chatUpdated({ id: 'parent', title: 'Parent' });
+
+    expect(chatInStore('parent').decisionWaiting).toBeUndefined();
 
     expect(chatInStore('parent').delegatedWaiting).toBeUndefined();
   });

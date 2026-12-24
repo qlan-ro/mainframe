@@ -72,16 +72,16 @@ pub(crate) fn parse_call(event: &RecordedEvent) -> Result<McpCall, RecordedEvent
 
 /// One `tools/call` against the spawn's endpoint. Never panics: a refused or
 /// broken call comes back as an error outcome, as a CLI would show it.
-pub async fn call_tool(
-    launch: &OrchestrationMcpLaunch,
-    tool: &str,
-    arguments: Value,
-) -> McpOutcome {
+async fn call_tool(launch: &OrchestrationMcpLaunch, call: &McpCall) -> McpOutcome {
     let body = json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "tools/call",
-        "params": { "name": tool, "arguments": arguments },
+        "params": {
+            "name": call.tool,
+            "arguments": call.arguments,
+            "_meta": { "claudecode/toolUseId": call.tool_use_id },
+        },
     });
     let client = match CLIENT.as_ref() {
         Ok(client) => client,
@@ -154,7 +154,7 @@ pub(crate) async fn replay(
         None,
     );
     let outcome = match launch {
-        Some(launch) => call_tool(launch, &call.tool, call.arguments.clone()).await,
+        Some(launch) => call_tool(launch, &call).await,
         None => McpOutcome::failed("mock-cli was spawned without an orchestration credential"),
     };
     if !still_current() {

@@ -2,8 +2,8 @@ import { useState, useEffect, useCallback } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Hint } from '@/components/ui/hint';
-import { Label } from '@/components/ui/label';
 import { LoadError, LoadingLine } from '../shared/LoadState';
+import { SettingRow } from '../shared/SettingRow';
 import { SaveError, saveErrorMessage } from '../shared/SaveError';
 import { requestConfirm } from '@/lib/confirm-bridge';
 import { getDevices, removeDevice } from '../../../../lib/api/remote-access';
@@ -17,8 +17,7 @@ export function DevicesSection({ port }: DevicesSectionProps): React.ReactElemen
   const { devices, loadFailed, removeError, load, remove } = useDevices(port);
 
   return (
-    <div data-testid="settings-remote-access-devices-section" className="flex flex-col gap-3">
-      <Label className="text-xs font-medium text-muted-foreground">Paired Devices</Label>
+    <div data-testid="settings-remote-access-devices-section">
       {loadFailed ? (
         <LoadError message="Could not load paired devices." onRetry={load} testId="remote-access-devices-retry" />
       ) : devices === null ? (
@@ -26,11 +25,9 @@ export function DevicesSection({ port }: DevicesSectionProps): React.ReactElemen
       ) : devices.length === 0 ? (
         <p className="text-xs text-muted-foreground">No paired devices.</p>
       ) : (
-        <div className="flex flex-col gap-1.5">
-          {devices.map((device) => (
-            <DeviceRow key={device.deviceId} device={device} onRemove={(target) => void remove(target)} />
-          ))}
-        </div>
+        devices.map((device) => (
+          <DeviceRow key={device.deviceId} device={device} onRemove={(target) => void remove(target)} />
+        ))
       )}
       <SaveError message={removeError} />
     </div>
@@ -83,11 +80,7 @@ function useDevices(port: number) {
 
 function DeviceRow({ device, onRemove }: { device: Device; onRemove: (device: Device) => void }): React.ReactElement {
   return (
-    <div className="flex items-center justify-between p-2.5 bg-card border border-border rounded-md">
-      <div>
-        <span className="text-xs text-foreground">{device.deviceName}</span>
-        <span className="text-xs text-muted-foreground ml-2">{new Date(device.createdAt).toLocaleDateString()}</span>
-      </div>
+    <SettingRow label={device.deviceName} description={`Paired ${new Date(device.createdAt).toLocaleDateString()}`}>
       <Hint label="Remove device">
         <Button
           variant="ghost"
@@ -100,6 +93,6 @@ function DeviceRow({ device, onRemove }: { device: Device; onRemove: (device: De
           <Trash2 />
         </Button>
       </Hint>
-    </div>
+    </SettingRow>
   );
 }

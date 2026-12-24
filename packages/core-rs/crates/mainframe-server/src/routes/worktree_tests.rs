@@ -5,9 +5,16 @@ use crate::test_support::read_json as read;
 #[tokio::test]
 async fn list_worktrees_missing_project_404() {
     let ctx = AppCtx::test_ctx();
-    let (status, body) = read(list_worktrees(State(ctx.clone()), Path("nope".into())).await)
-        .await
-        .unwrap();
+    let (status, body) = read(
+        list_worktrees(
+            State(ctx.clone()),
+            Path("nope".into()),
+            Query(GitScopeQuery::default()),
+        )
+        .await,
+    )
+    .await
+    .unwrap();
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"], "Project not found");
 }
@@ -140,7 +147,13 @@ async fn worktree_base_enable_and_fork_routes_persist_the_selected_base() {
     let mut answers = Vec::new();
     for _ in 0..2 {
         let body = axum::body::Bytes::from(request.to_string());
-        let response = delete_worktree(State(ctx.clone()), Path(project_id.clone()), body).await;
+        let response = delete_worktree(
+            State(ctx.clone()),
+            Path(project_id.clone()),
+            Query(GitScopeQuery::default()),
+            body,
+        )
+        .await;
         let (status, body) = read(response).await.unwrap();
         request["acknowledged"] = body["confirmToken"].clone();
         answers.push(status);

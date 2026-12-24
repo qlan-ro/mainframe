@@ -32,9 +32,8 @@ import {
   type TodoStatus,
 } from '@/lib/api/todos';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import type { TodoFilters, TodoSort } from './todos-filters';
+import { NO_FILTERS, type TodoFilters, type TodoSort } from './todos-filters';
 
-const DEFAULT_FILTERS: TodoFilters = { types: [], priorities: [], labels: [], search: '' };
 // Newest-first on open: the highest task number leads.
 const DEFAULT_SORT: TodoSort = { key: 'number', dir: 'desc' };
 
@@ -43,6 +42,8 @@ export interface TodosEntry {
   todos: Todo[];
   loading: boolean;
   error: string | null;
+  /** A load has succeeded, so an empty list means no tasks. */
+  loaded?: boolean;
 }
 
 // One shared instance for every unloaded project: a fresh object per read would
@@ -76,7 +77,7 @@ export function selectProjectTodos(projectId: string | null): (state: TodosState
 
 /**
  * Merges one or more projects' buckets — the multi-project Tasks read seam.
- * Concatenates in the CALLER's order (scope-strip order, per
+ * Concatenates in the CALLER's order (project-list order, per
  * `useTasksProjects`), which is what gives the merged list its project-order
  * tie-break once a status/priority/etc. sort is layered on top (stable sort
  * preserves this relative order for equal keys).
@@ -95,9 +96,11 @@ export function useMergedTodos(projectIds: readonly string[]): TodosEntry {
     let error: string | null = null;
     const todos: Todo[] = [];
     for (const id of projectIds) {
-      const entry = entries[projectTodosKey(id, daemonId)] ?? EMPTY_ENTRY;
+      const entry = entries[projectTodosKey(id, daemonId)];
+      // A project nobody asked for yet may have tasks: an empty list is no answer.
+      if (!entry || entry.loading) loading = true;
+      if (!entry) continue;
       todos.push(...entry.todos);
-      if (entry.loading) loading = true;
       if (entry.error != null && error === null) error = entry.error;
     }
     return { todos, loading, error };
@@ -106,7 +109,7 @@ export function useMergedTodos(projectIds: readonly string[]): TodosEntry {
 
 export const useTodosStore = create<TodosState>((set, get) => ({
   entries: {},
-  filters: DEFAULT_FILTERS,
+  filters: NO_FILTERS,
   sort: DEFAULT_SORT,
 
   load: async (port, projectId) => {
@@ -121,7 +124,7 @@ export const useTodosStore = create<TodosState>((set, get) => ({
       const todos = await listTodos(port, projectId);
       // Drop stale result if a newer load for this bucket has started.
       if (seq !== _loadSeq.get(key)) return;
-      patch({ todos, loading: false, error: null });
+      patch({ todos, loading: false, error: null, loaded: true });
     } catch (err) {
       if (seq !== _loadSeq.get(key)) return;
       patch({
@@ -159,5 +162,5 @@ export const useTodosStore = create<TodosState>((set, get) => ({
 
   setFilters: (filters) => set({ filters }),
   setSort: (sort) => set({ sort }),
-  resetFilters: () => set({ filters: DEFAULT_FILTERS, sort: DEFAULT_SORT }),
+  resetFilters: () => set({ filters: NO_FILTERS, sort: DEFAULT_SORT }),
 }));

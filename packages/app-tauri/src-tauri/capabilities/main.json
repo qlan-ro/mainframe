@@ -25,13 +25,13 @@
         { "url": "figma://*" },
         { "url": "linear://*" },
         { "url": "notion://*" },
-        { "url": "discord://*" }
+        { "url": "discord://*" },
+        { "url": "x-apple.systempreferences:com.apple.preference.security[?]Privacy_Microphone" }
       ]
     },
     "notification:allow-notify",
     "notification:allow-is-permission-granted",
     "notification:allow-request-permission",
-    "updater:default",
-    "core:webview:allow-set-webview-zoom"
+    "updater:default"
   ]
 }

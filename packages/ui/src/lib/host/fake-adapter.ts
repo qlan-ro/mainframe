@@ -25,7 +25,7 @@ export interface FakeHostOverrides {
   app?: {
     getInfo?: AppInfo;
     getHomedir?: string;
-    getAuthToken?: string | null;
+    getLocalVoiceToken?: string | null;
     platform?: Platform;
   };
   fs?: {
@@ -52,11 +52,37 @@ export class FakeHostBridge implements HostBridge {
 
   private readonly _daemonsMeta = new Map<string, DaemonMeta>();
   private readonly _daemonsTokens = new Map<string, string>();
+  private readonly _cloudSessions = new Map<string, string>();
+
+  cloudSession: HostBridge['cloudSession'] = {
+    get: (origin) => Promise.resolve(this._cloudSessions.get(origin) ?? null),
+    set: (origin, session) => {
+      this._cloudSessions.set(origin, session);
+      return Promise.resolve();
+    },
+    delete: (origin) => {
+      this._cloudSessions.delete(origin);
+      return Promise.resolve();
+    },
+    lock: async () => {
+      const before = this._cloudLock;
+      let release = () => {};
+      this._cloudLock = new Promise((done) => (release = done));
+      await before;
+      return async () => release();
+    },
+  };
+  private _cloudLock: Promise<void> = Promise.resolve();
+
+  links: HostBridge['links'] = {
+    take: () => Promise.resolve(null),
+    onOpened: () => Promise.resolve(() => {}),
+  };
 
   app = {
     getInfo: (): Promise<AppInfo> => Promise.resolve(this.overrides.app?.getInfo ?? DEFAULT_APP_INFO),
     getHomedir: (): Promise<string> => Promise.resolve(this.overrides.app?.getHomedir ?? ''),
-    getAuthToken: (): Promise<string | null> => Promise.resolve(this.overrides.app?.getAuthToken ?? null),
+    getLocalVoiceToken: (): Promise<string | null> => Promise.resolve(this.overrides.app?.getLocalVoiceToken ?? null),
     platform: (): Promise<Platform> => Promise.resolve(this.overrides.app?.platform ?? 'browser'),
   };
 

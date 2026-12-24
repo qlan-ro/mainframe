@@ -1,5 +1,5 @@
 /**
- * StepCard — leaf card: grip, icon, title, summary, issue strip, "Set up"
+ * StepCard — leaf card: grip, icon, title, summary while closed, issue strip, "Set up"
  * disclosure (ts153 wf2-editor.jsx `WfStepCard`'s non-block branch).
  *
  * ts153 gave every step an editable free-text `title`; the contract only
@@ -15,7 +15,7 @@
  * registered — the four-branch `&&` chain it replaced just rendered nothing.
  */
 import { createElement, useState, type FC } from 'react';
-import { GripVertical, Sliders, Trash2, TriangleAlert } from 'lucide-react';
+import { GripVertical, Sliders, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, AskMeStep, AutomationStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
@@ -27,6 +27,8 @@ import { NotifyConfig } from '../steps/NotifyConfig';
 import { SetValueConfig } from '../steps/SetValueConfig';
 import { BreakConfig } from '../steps/BreakConfig';
 import { WaitConfig } from '../steps/WaitConfig';
+import { ISSUE_CARD, stepKey, useIssueFocus } from './issue-focus';
+import { hasError, IssueStrip } from './IssueStrip';
 import { StepSummary, type LeafStep } from './StepSummary';
 import { VERB_META } from './verb-meta';
 
@@ -75,7 +77,8 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
   const myIssues = issues.filter((i) => i.stepId === step.id);
   // Only an error keeps the user from saving, so only an error gets the
   // blocking red; a warning says "check this", not "you are stuck".
-  const bad = myIssues.some((i) => i.level === 'error');
+  const bad = hasError(myIssues);
+  const ref = useIssueFocus(stepKey(step.id), open, () => setOpen(true));
 
   function patchTitle(title: string) {
     if (step.kind !== 'ask_me') return;
@@ -84,10 +87,15 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
 
   return (
     <div
+      ref={ref}
+      {...ISSUE_CARD}
       data-testid={`automations-step-${step.id}`}
-      className={cn('overflow-hidden rounded-md border-[0.5px] bg-card', bad ? 'border-fail/55' : 'border-border')}
+      className={cn(
+        'overflow-hidden rounded-md border-[0.5px] bg-card focus-visible:focus-line-inset',
+        bad ? 'border-fail/55' : 'border-border',
+      )}
     >
-      <div className="flex items-start gap-[9px] px-2.5 py-[9px]">
+      <div className={cn('flex gap-[9px] px-2.5 py-[9px]', open ? 'items-center' : 'items-start')}>
         <button
           type="button"
           draggable
@@ -95,7 +103,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           onDragEnd={onDragEnd}
           data-testid={`automations-step-grip-${step.id}`}
           aria-label="Drag to reorder"
-          className="mt-0.5 flex shrink-0 cursor-grab items-center text-muted-foreground"
+          className="flex shrink-0 cursor-grab items-center text-muted-foreground"
         >
           <GripVertical size={14} aria-hidden />
         </button>
@@ -106,6 +114,8 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           {step.kind === 'ask_me' ? (
             <input
               data-testid={`automations-step-title-${step.id}`}
+              aria-label="Title"
+              aria-required
               value={step.title}
               onChange={(e) => patchTitle(e.target.value)}
               placeholder={meta.label}
@@ -114,9 +124,11 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           ) : (
             <span className="block text-sm font-semibold tracking-tight text-foreground">{meta.label}</span>
           )}
-          <div className="mt-0.5">
-            <StepSummary step={step} tokens={tokens} catalog={catalog} />
-          </div>
+          {!open && (
+            <div className="mt-0.5">
+              <StepSummary step={step} tokens={tokens} catalog={catalog} />
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -124,7 +136,7 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           onClick={() => setOpen((o) => !o)}
           aria-expanded={open}
           className={cn(
-            'mt-0.5 inline-flex h-[26px] shrink-0 items-center gap-[5px] rounded-md border-[0.5px] px-2.5 text-xs font-semibold',
+            'inline-flex h-[26px] shrink-0 items-center gap-[5px] rounded-md border-[0.5px] px-2.5 text-xs font-semibold',
             open
               ? 'border-primary/40 bg-primary/10 text-accent-ink'
               : 'border-border text-muted-foreground hover:bg-accent',
@@ -138,38 +150,16 @@ export function StepCard({ step, onChange, tokens, catalog, issues, onDragStart,
           data-testid={`automations-step-delete-${step.id}`}
           onClick={() => onChange(null)}
           aria-label="Remove step"
-          className="mt-0.5 flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
+          className="flex size-[28px] shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted"
         >
           <Trash2 size={12} aria-hidden />
         </button>
       </div>
-      {myIssues.length > 0 && (
-        <div
-          data-testid={`automations-step-issues-${step.id}`}
-          data-level={bad ? 'error' : 'warning'}
-          className={cn(
-            'flex flex-col gap-[4px] border-t-[0.5px] px-[12px] pt-[7px] pb-[8px]',
-            bad ? 'border-fail/20 bg-fail/6' : 'border-warning-border bg-warning-surface',
-          )}
-        >
-          {myIssues.map((issue, i) => (
-            <span
-              key={i}
-              className={cn(
-                'flex items-start gap-1.5 text-xs font-semibold',
-                issue.level === 'error' ? 'text-fail' : 'text-warning',
-              )}
-            >
-              <TriangleAlert size={12} className="mt-0.5 shrink-0" aria-hidden />
-              {issue.msg}
-            </span>
-          ))}
-        </div>
-      )}
+      <IssueStrip issues={myIssues} testId={`automations-step-issues-${step.id}`} />
       {open && (
         <div
           data-testid={`automations-step-config-${step.id}`}
-          className="border-t-[0.5px] border-border pt-[2px] pr-[12px] pb-[14px] pl-[46px]"
+          className="border-t-[0.5px] border-border pt-3 pr-3 pb-3 pl-[46px]"
         >
           <StepConfig
             kind={step.kind}

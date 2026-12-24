@@ -47,7 +47,18 @@ it('names the project chosen, the choice of none, and the lack of a choice', () 
   }
 });
 
+it('shows no checked item while unpicked, and reports a chosen project or No project', () => {
+  onSelect.mockReset();
+  render(picker(undefined));
+  open();
+  const items = screen.getAllByRole('menuitemradio');
+  expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false', 'false', 'false']);
+  fireEvent.click(screen.getByTestId('welcome-project-picker-no-project'));
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith(null);
+});
+
 it('offers every project by its latest live session, with the current one checked, or none', () => {
+  onSelect.mockReset();
   const { rerender } = render(picker('mainframe'));
   rerender(picker('sidecar'));
   open();

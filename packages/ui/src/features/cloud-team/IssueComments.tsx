@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState } from 'react';
+import type { CloudApi, CloudComment, CloudMember } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { transientCloudFailure } from '../cloud/transient';
+import { formatCloudError, formatShortDate, memberNameByMembership } from './cloud-errors';
+import { useReportUnsent, type Unsent } from './unsent';
+
+interface IssueCommentsProps {
+  api: CloudApi;
+  projectId: string;
+  issueId: string;
+  revision: number;
+  members: readonly CloudMember[];
+  onChanged: () => void;
+  reportUnsent: (unsent: Unsent) => void;
+}
+
+export function IssueComments({
+  api,
+  projectId,
+  issueId,
+  revision,
+  members,
+  onChanged,
+  reportUnsent,
+}: IssueCommentsProps) {
+  const [comments, setComments] = useState<CloudComment[]>([]);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadError, setLoadError] = useState('');
+  const [draft, setDraft] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const requestIdRef = useRef(crypto.randomUUID());
+  const mountedRef = useRef(true);
+  useReportUnsent({ changed: draft.trim() !== '', saving: submitting }, reportUnsent);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    let active = true;
+    void api.comments(projectId, issueId).then(
+      (list) => {
+        if (!active) return;
+        setComments(list);
+        setStatus('ready');
+      },
+      (err) => {
+        if (!active) return;
+        setLoadError(formatCloudError(err, 'Couldn’t load comments.'));
+        setStatus((now) => (now === 'ready' && transientCloudFailure(err) ? now : 'error'));
+      },
+    );
+    return () => {
+      active = false;
+      mountedRef.current = false;
+    };
+  }, [api, projectId, issueId, revision]);
+
+  async function addComment() {
+    const trimmed = draft.trim();
+    if (!trimmed || submitting) return;
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      const created = await api.comment(projectId, issueId, trimmed, requestIdRef.current);
+      if (!mountedRef.current) return;
+      setComments((prev) => (prev.some((c) => c.id === created.id) ? prev : [...prev, created]));
+      setDraft('');
+      requestIdRef.current = crypto.randomUUID();
+      onChanged();
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setSubmitError(formatCloudError(err, 'Couldn’t post comment. Your draft is preserved.'));
+    } finally {
+      if (mountedRef.current) setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="grid gap-3" data-testid="cloud-issues-comments">
+      <h3 className="text-sm font-medium">Comments</h3>
+      <CommentList status={status} loadError={loadError} comments={comments} members={members} />
+      <CommentForm
+        draft={draft}
+        submitting={submitting}
+        submitError={submitError}
+        onDraftChange={(value) => {
+          setDraft(value);
+          requestIdRef.current = crypto.randomUUID();
+        }}
+        onSubmit={() => void addComment()}
+      />
+    </div>
+  );
+}
+
+function CommentList({
+  status,
+  loadError,
+  comments,
+  members,
+}: {
+  status: 'loading' | 'ready' | 'error';
+  loadError: string;
+  comments: readonly CloudComment[];
+  members: readonly CloudMember[];
+}) {
+  if (status === 'loading') {
+    return (
+      <p role="status" className="text-meta text-muted-foreground">
+        Loading comments…
+      </p>
+    );
+  }
+  if (status === 'error') {
+    return (
+      <p role="alert" className="text-sm text-fail">
+        {loadError}
+      </p>
+    );
+  }
+  if (comments.length === 0) {
+    return <p className="text-meta text-muted-foreground">No comments yet.</p>;
+  }
+  return (
+    <ul aria-label="Task comments" className="grid gap-2">
+      {comments.map((comment) => (
+        <li
+          key={comment.id}
+          className="rounded-md border border-border bg-muted/40 px-3 py-2"
+          data-testid={`cloud-issues-comment-${comment.id}`}
+        >
+          <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
+            <span className="font-medium text-foreground">{memberNameByMembership(members, comment.authorId)}</span>
+            <span>{formatShortDate(comment.createdAt)}</span>
+          </div>
+          <p className="mt-1 whitespace-pre-wrap text-sm">{comment.body}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CommentForm({
+  draft,
+  submitting,
+  submitError,
+  onDraftChange,
+  onSubmit,
+}: {
+  draft: string;
+  submitting: boolean;
+  submitError: string;
+  onDraftChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  return (
+    <form
+      className="grid gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        // The button is disabled while it posts, which would drop the focus.
+        field.current?.focus();
+        onSubmit();
+      }}
+    >
+      <Label className="sr-only" htmlFor="cloud-issues-comment-input">
+        Add a comment
+      </Label>
+      <Textarea
+        ref={field}
+        id="cloud-issues-comment-input"
+        value={draft}
+        readOnly={submitting}
+        placeholder="Add a comment…"
+        data-testid="cloud-issues-comment-input"
+        onChange={(event) => onDraftChange(event.target.value)}
+      />
+      {submitError && (
+        <p role="alert" className="text-sm text-fail" data-testid="cloud-issues-comment-error">
+          {submitError}
+        </p>
+      )}
+      <div className="flex justify-end">
+        <Button
+          type="submit"
+          size="sm"
+          variant="outline"
+          disabled={!draft.trim() || submitting}
+          data-testid="cloud-issues-comment-submit"
+        >
+          {submitting ? 'Posting…' : 'Comment'}
+        </Button>
+      </div>
+    </form>
+  );
+}

@@ -129,10 +129,12 @@ fn test_project() -> Project {
         id: "p1".to_string(),
         name: "proj".to_string(),
         path: "/proj".to_string(),
+        kind: Default::default(),
         created_at: String::new(),
         last_opened_at: String::new(),
         parent_project_id: None,
         available: None,
+        git: None,
     }
 }
 

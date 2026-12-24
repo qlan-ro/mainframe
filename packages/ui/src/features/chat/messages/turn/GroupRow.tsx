@@ -5,7 +5,7 @@ import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/t
 import { resolveToolStatus } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-status';
 import { toolTarget } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import type { GroupStep } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/group-steps';
-import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
+import type { ToolPart, ToolStatus, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { RowDisclosure } from './RowDisclosure';
 import { useStepThinking } from './TurnProgress';
 import { ToolRow, useRowTarget, useToolFacts, useToolRowPresentation } from './ToolRow';
@@ -36,16 +36,27 @@ function repeats(units: readonly TurnUnit[]): TurnUnit[][] {
   return out;
 }
 
+function outcomes(statuses: readonly ToolStatus[]): { failed: number; denied: number } {
+  const count = (outcome: ToolStatus) => statuses.filter((status) => status === outcome).length;
+  return { failed: count('failed'), denied: count('denied') };
+}
+
 function RepeatedCalls({ units, turnKey }: { units: readonly TurnUnit[]; turnKey?: string }) {
   const first = units[0]!.part as ToolPart;
+  const rowKey = `repeat:${units[0]!.key}`;
+  const failedOpen = useRunFailedOpen(turnKey, units, rowKey);
+  const { pendingToolIds } = useTranscriptScope();
+  const { failed, denied } = outcomes(units.map((unit) => resolveToolStatus(unit.part as ToolPart, pendingToolIds)));
+  const calls = [`${units.length} calls`, liveCounts(failed, denied)].filter(Boolean).join(', ');
   return (
     <RowDisclosure
-      rowKey={`repeat:${units[0]!.key}`}
+      rowKey={rowKey}
       testId={`chat-step-repeat-${first.toolCallId}`}
-      name={`Called ${first.toolName}, ${units.length} calls`}
+      name={`Called ${first.toolName}, ${calls}`}
       icon={glyph(KIND_ICONS.mcp)}
       verb={`Called ${toolTarget(first).target || first.toolName}`}
-      receipt={`${units.length} calls`}
+      receipt={calls}
+      defaultOpen={failedOpen}
     >
       {units.map((unit) => (
         <ToolRow key={unit.key} unit={unit} part={unit.part as ToolPart} turnKey={turnKey} />
@@ -68,19 +79,32 @@ function liveCounts(failed: number, denied: number): string | undefined {
   return [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(', ') || undefined;
 }
 
+function liveReceipt(counts: string | undefined, clock: string | undefined): ReactNode {
+  if (!clock) return counts;
+  return (
+    <>
+      {counts && `${counts} · `}
+      <span data-transcript-clock>{clock}</span>
+    </>
+  );
+}
+
 export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string }) {
   const rowKey = `group:${step.key}`;
   const { thinking, ...thinkingProps } = useStepThinking(rowKey);
-  const last = step.units[step.units.length - 1]!;
-  const { facts, presentation: settled } = useToolRowPresentation({ unit: last, part: last.part as ToolPart });
   const { pendingToolIds } = useTranscriptScope();
   const parts = step.units.map((unit) => unit.part as ToolPart);
   const statuses = parts.map((part) => resolveToolStatus(part, pendingToolIds));
   // A call in progress is in the run only while the work is (`groupSteps`): the newest one that runs leads the row.
   const running = statuses.lastIndexOf('running');
-  const live = useLiveWords(step.units[running < 0 ? step.units.length - 1 : running]!);
-  const failed = statuses.filter((status) => status === 'failed').length;
-  const denied = statuses.filter((status) => status === 'denied').length;
+  const lead = step.units[running < 0 ? step.units.length - 1 : running]!;
+  const {
+    facts,
+    duration,
+    presentation: settled,
+  } = useToolRowPresentation({ unit: lead, part: lead.part as ToolPart });
+  const live = useLiveWords(lead);
+  const { failed, denied } = outcomes(statuses);
   const summary = groupSummary(parts, failed, denied);
   const failedOpen = useRunFailedOpen(turnKey, step.units, `group:${step.key}`);
   const going = running >= 0;
@@ -101,8 +125,8 @@ export function GroupRow({ step, turnKey }: { step: GroupStep; turnKey?: string 
       icon={glyph(leadKind ? KIND_ICONS[leadKind] : ListChecks)}
       verb={label}
       target={going ? live.target : undefined}
-      // The settled label counts its failures and denials; the live one keeps them beside it.
-      receipt={going ? counts : undefined}
+      // The settled label counts its failures and denials; the live one keeps them beside it, before its step's clock.
+      receipt={going ? liveReceipt(counts, duration) : undefined}
       {...(showSettled && { ...settled, receipt: counts ?? settled.receipt })}
       {...(thinking && { name: 'Thinking' })}
       defaultOpen={failedOpen}

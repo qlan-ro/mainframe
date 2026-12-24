@@ -7,10 +7,10 @@ related_targets: ["src/layout/AppSidebar.tsx"]
 
 # Sidebar
 
-Keep the virtualised list scannable by project and status. The Chats header is 44 px tall. Its icon buttons and New session row are 32 px tall.
+Keep the virtualised list scannable by project and status.
 
 - Start with 100 recent sessions plus pins, restored tabs, active tasks and their parents. Load older sessions extends the list by 100. Search and Archived sessions look beyond the loaded rows.
-- Keep each session on one line. Lead with the project letter. Replace the time with a spinner or "needs you" when applicable. Retain the project tile, including on busy rows. Use `sidebar-accent` for hover and `chrome-selected` for selection.
+- Keep each session on one line. It has a title and one trailing value: the time, a spinner, an unread dot or a mark that it waits for the person. Use `sidebar-accent` for hover and `chrome-selected` for selection.
 - Nest a fork under its parent as soon as it appears, even when both chats are new. If a filter or pin separates them, keep the parent link in the fork's hover card.
 - Keep branch, PR, tags, provider, lineage and missing-checkout warnings in the hover card.
 - Keep permission and activity changes that arrive while the first page loads. Refresh after a disconnect to catch missed events.
@@ -20,4 +20,17 @@ Keep the virtualised list scannable by project and status. The Chats header is 4
 - Selecting the same daemon keeps a refresh in flight. Discard old results after a daemon switch.
 - Rename shows the title the daemon stored, trimmed and with whitespace collapsed, not the typed text.
 - A chat archived, deleted or discarded from any window, phone or ACP client leaves every window's list at once, whether that window has it open or not, and its held messages and unsent drafts go with it.
+- Archiving a session with a worktree asks first: archive and keep the worktree, or archive and delete it. The dialog lists what is kept either way.
 - Find (⌘F) belongs to the active chat. From workspace-only mode, reveal chat first and preserve the selected workspace tab.
+
+## Projects
+
+Home, Tasks and New session come first, then Projects. Home shows how many things wait. Search is in the title row above.
+
+- A project's name opens its page. Only its chevron folds it. A new project starts folded and then still lists pinned chats and the ones that want attention.
+- The project used last comes first, below the pinned ones. When the order changes, the keyboard stays on the control it was on.
+- Hovering a name, or focusing something in it, shows its bots, a new session and the pin. Hide and Remove are in its context menu.
+- Chats without a project stand under No project, which shows only while there are any.
+- View next to Projects decides what is listed: projects, session filters, order, archived and imported sessions. While projects are hidden, the heading counts the shown ones.
+- A bot's conversation has no row, except while it is working or waiting.
+- New session asks for the project, with No project as one of the choices. The plus on a project's name starts there.

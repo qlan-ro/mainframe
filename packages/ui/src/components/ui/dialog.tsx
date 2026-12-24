@@ -1,13 +1,19 @@
 import * as React from 'react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
+import { FocusReturnScope, useFocusReturn, useFocusTrigger, useHeldFocus } from '@/components/ui/dialog-focus';
 import { Button } from '@/components/ui/button';
 import { useDialogResize } from '@/components/ui/dialog-resize';
 import { XIcon } from 'lucide-react';
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  return (
+    <FocusReturnScope open={props.open ?? props.defaultOpen}>
+      <DialogPrimitive.Root data-slot="dialog" {...props} />
+    </FocusReturnScope>
+  );
 }
 function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
+  useFocusTrigger();
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
@@ -35,6 +41,8 @@ function DialogContent({
   closeButtonClassName,
   overlayClassName,
   resizeKey,
+  onCloseAutoFocus,
+  ref,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -45,10 +53,13 @@ function DialogContent({
   resizeKey?: string;
 }) {
   const { style, dragging, grabber } = useDialogResize(resizeKey);
+  const returnFocus = useFocusReturn(onCloseAutoFocus);
+  const held = useHeldFocus(ref);
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
+        ref={held}
         data-slot="dialog-content"
         style={style}
         className={cn(
@@ -56,6 +67,7 @@ function DialogContent({
           className,
           dragging && 'transition-none',
         )}
+        onCloseAutoFocus={returnFocus}
         {...props}
       >
         {children}
@@ -66,7 +78,7 @@ function DialogContent({
                 built-in close of whatever dialog is open. */}
             <Button
               variant="ghost"
-              className={cn('absolute top-4 right-4', closeButtonClassName)}
+              className={cn('absolute top-4.5 right-4', closeButtonClassName)}
               size="icon-sm"
               data-testid="dialog-close"
             >

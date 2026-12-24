@@ -28,7 +28,13 @@ export function QuotePill({ quote, onDismiss }: { quote: string; onDismiss: () =
       <Text numberOfLines={1} style={{ flex: 1, color: t.text3, fontSize: 12.5 }}>
         {quote}
       </Text>
-      <Pressable testID="composer-cancel-quote" hitSlop={8} onPress={onDismiss}>
+      <Pressable
+        testID="composer-cancel-quote"
+        accessibilityRole="button"
+        accessibilityLabel="Remove quote"
+        hitSlop={15}
+        onPress={onDismiss}
+      >
         <X size={15} color={t.text3} />
       </Pressable>
     </View>

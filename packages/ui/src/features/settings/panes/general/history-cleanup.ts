@@ -1,7 +1,6 @@
 import { apiBase, request } from '@/lib/api/http';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
-import { readPersisted } from '@/features/session-tabs/persisted-tabs';
-import { useSessionTabsStore } from '@/features/session-tabs/store';
+import { recentIds } from '@/features/recent-chats/recent-chats';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
 import { useUnsentMessages } from '@/features/chat/composer/unsent/unsent-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
@@ -32,19 +31,15 @@ export interface Counts {
 }
 
 function protectedIds() {
-  const tabs = readPersisted();
-  const live = useSessionTabsStore.getState();
-  const ids = new Set([
-    ...tabs.ids,
-    ...tabs.zones,
-    ...live.tabIds,
-    ...Object.keys(useHeldQueue.getState().byChat),
-    ...Object.keys(useComposerSegments.getState().byThread),
-    ...Object.keys(useDraftContent.getState().byThread),
-    ...useUnsentMessages.getState().entries.map((row) => row.threadId),
-  ]);
-  for (const id of [tabs.preview, live.previewId, live.draftId]) if (id) ids.add(id);
-  return [...ids];
+  return [
+    ...new Set([
+      ...recentIds(),
+      ...Object.keys(useHeldQueue.getState().byChat),
+      ...Object.keys(useComposerSegments.getState().byThread),
+      ...Object.keys(useDraftContent.getState().byThread),
+      ...useUnsentMessages.getState().entries.map((row) => row.threadId),
+    ]),
+  ];
 }
 
 export async function cleanup(port: number, scope: Scope, days: number, preview?: string) {

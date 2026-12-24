@@ -1,9 +1,8 @@
 /**
  * TaskColumn — a single kanban column for the Tasks board view.
  *
- * Renders a list of TaskCards for one status bucket. Accepts drag-over /
- * drop events; reads the dragged todo.number from dataTransfer and calls
- * onDrop(number, status) → useTodosStore.move.
+ * Renders one status bucket: shared projects' tasks, then the person's own.
+ * Accepts drag-over / drop events and calls onDrop with the dragged card's id.
  *
  * Lane ground is `bg-background` — the board lives in the BODY now (it used
  * to be a dialog, ground `bg-card`/`bg-popover`), so a lane painted `bg-muted`
@@ -19,23 +18,24 @@ import React, { useState } from 'react';
 import type { Project } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import { CountBadge } from '@/components/ui/count-badge';
+import { SharedTaskCard } from './shared/SharedTaskCard';
+import type { SharedTask } from './shared/use-shared-tasks';
 import { TaskCard } from './TaskCard';
+import { STATUS_NAMES } from './task-names';
 import type { Todo, TodoStatus } from '@/lib/api/todos';
-
-const STATUS_LABEL: Record<TodoStatus, string> = {
-  open: 'Open',
-  in_progress: 'In Progress',
-  done: 'Done',
-};
 
 interface Props {
   status: TodoStatus;
   todos: Todo[];
+  shared?: readonly SharedTask[];
   filtersActive?: boolean;
+  /** Some tasks did not load, so neither a count nor "Nothing here" would be true. */
+  incomplete?: boolean;
   /** Only needed when `multi` is true — resolves each card's project avatar. */
   projects?: Project[];
   multi?: boolean;
-  onDrop: (number: number, status: TodoStatus) => void;
+  onDrop: (id: string, status: TodoStatus) => void;
+  onOpenShared: (task: SharedTask) => void;
   onEdit: (todo: Todo) => void;
   onDelete: (id: string) => void;
   onStartSession: (todo: Todo) => void;
@@ -44,10 +44,13 @@ interface Props {
 export function TaskColumn({
   status,
   todos,
+  shared = [],
   filtersActive,
+  incomplete,
   projects = [],
   multi = false,
   onDrop,
+  onOpenShared,
   onEdit,
   onDelete,
   onStartSession,
@@ -64,9 +67,8 @@ export function TaskColumn({
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragOver(false);
-    const raw = e.dataTransfer.getData('todo-number');
-    const number = parseInt(raw, 10);
-    if (!isNaN(number)) onDrop(number, status);
+    const id = e.dataTransfer.getData('todo-id');
+    if (id) onDrop(id, status);
   };
 
   return (
@@ -83,15 +85,18 @@ export function TaskColumn({
       {/* Column header — chip sits adjacent to the label at a 7px gap, not
           right-aligned (design: 12-todos.jsx:617, finding 9.15). */}
       <div className="flex shrink-0 items-center gap-[7px] px-3.5 pb-4 pt-2.5">
-        <span className="text-xs font-medium text-muted-foreground">{STATUS_LABEL[status]}</span>
-        <CountBadge count={todos.length} variant="info" />
+        <span className="text-xs font-medium text-muted-foreground">{STATUS_NAMES[status]}</span>
+        {!incomplete && <CountBadge count={shared.length + todos.length} variant="info" />}
       </div>
 
       {/* Cards — 9px gap per design (12-todos.jsx:621, finding 9.14). Grid's
           default stretch alignment (see TaskBoardView) equalizes column
           heights once the modal itself has a min-height, so no per-column
           min-height is needed here. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-[9px] overflow-y-auto px-5 pb-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-[9px] overflow-y-auto px-3.5 pb-5">
+        {shared.map((task) => (
+          <SharedTaskCard key={task.issue.id} task={task} multi={multi} onOpen={onOpenShared} />
+        ))}
         {todos.map((todo) => (
           <TaskCard
             key={todo.id}
@@ -102,7 +107,7 @@ export function TaskColumn({
             onStartSession={onStartSession}
           />
         ))}
-        {todos.length === 0 && (
+        {shared.length + todos.length === 0 && (dragOver || !incomplete) && (
           <div
             data-testid={`tasks-column-${status}-empty`}
             className="flex-1 flex items-center justify-center text-xs text-muted-foreground py-6 border border-dashed border-border rounded-md min-h-[72px]"

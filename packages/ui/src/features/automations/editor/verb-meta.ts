@@ -15,6 +15,7 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
+  Bot,
   CircleStop,
   GitBranch,
   GitFork,
@@ -23,7 +24,6 @@ import {
   RefreshCw,
   Repeat,
   RotateCw,
-  Sparkles,
   Timer,
   Variable,
 } from 'lucide-react';
@@ -58,7 +58,7 @@ const variableStyle = sourceKindStyle('variable');
 
 export const VERB_META: Record<VerbKind, VerbMeta> = {
   ask_agent: {
-    icon: Sparkles,
+    icon: Bot,
     iconClass: agentStyle.iconClass,
     tintClass: agentStyle.tintClass,
     borderClass: agentStyle.borderClass,

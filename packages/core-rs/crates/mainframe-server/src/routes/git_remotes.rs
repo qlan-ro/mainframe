@@ -11,10 +11,9 @@ use mainframe_git::github_repo_from_url;
 use serde::Serialize;
 use serde_json::json;
 
-use crate::async_err::internal_error;
 use crate::ctx::AppCtx;
 use crate::respond::ok;
-use crate::routes::git::{ChatIdQuery, get_effective_path, is_not_git_repo_err};
+use crate::routes::git::{ChatIdQuery, is_not_git_repo_err, resolve_git_path};
 
 /// A GitHub remote derived from `git remote -v`, offered to the repo-link
 /// dialog. Only remotes whose URL yields a valid `owner/repo` are included —
@@ -33,11 +32,11 @@ async fn github_remotes(
     Path(id): Path<String>,
     Query(q): Query<ChatIdQuery>,
 ) -> Response {
-    let base_path = match get_effective_path(&ctx, &id, q.chat_id.as_deref()).await {
-        Ok(Some(p)) => p,
-        Ok(None) => return crate::respond::ApiError::project_not_found().into_response(),
-        Err(e) => return internal_error("Failed to resolve project path", &e),
-    };
+    let base_path =
+        match resolve_git_path(&ctx, &id, q.chat_id.as_deref(), q.folder.as_deref()).await {
+            Ok(p) => p,
+            Err(e) => return e.into_response(),
+        };
     let raw_remotes = match ctx
         .core
         .git

@@ -1,8 +1,9 @@
 //! `GitService`: the git operations the daemon exposes, built on `exec_git`
 //! and the `git_parse` parsers. Mutating operations hold the per-project lock.
 //!
-//! Every user-supplied ref or name follows `--end-of-options`, so a value such
-//! as `--upload-pack=<cmd>` reaches git as a ref, never as an option.
+//! Every user-supplied ref or name follows `--end-of-options` or, for `checkout`,
+//! is refused when it starts with `-`. A value such as `--upload-pack=<cmd>` never
+//! reaches git as an option.
 
 use std::future::Future;
 use std::path::PathBuf;
@@ -73,8 +74,8 @@ pub enum GitServiceError {
     UnresolvedConflicts(Vec<String>),
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
-    #[error("Invalid start point: {0}")]
-    InvalidStartPoint(String),
+    #[error("Not a branch or commit: {0}")]
+    InvalidRef(String),
     /// A push named no branch while HEAD is detached (including during a
     /// rebase or bisect), so there is no branch to push.
     #[error("HEAD is not on a branch")]

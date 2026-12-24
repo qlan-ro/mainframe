@@ -31,6 +31,7 @@ import { useDaemonIsLocal } from '@/lib/daemon/use-daemon-is-local';
 import { mfToast } from '@/lib/toast';
 import { WorktreeNotice } from './WorktreeNotice';
 import { WorktreeNewForm } from './WorktreeNewForm';
+import { suggestBranchName } from '../strips/draft-environment';
 import { WorktreeTabBar, WorktreeExistingTab, WorktreeSectionLabel } from './WorktreeExistingTab';
 import type { WorktreeTab } from './WorktreeExistingTab';
 
@@ -157,8 +158,8 @@ export function WorktreePopover({
     setApiError(null);
 
     Promise.all([
-      chat.worktreePath ? Promise.resolve(null) : getGitBranches(port, chat.projectId),
-      getProjectWorktrees(port, chat.projectId),
+      chat.worktreePath ? Promise.resolve(null) : getGitBranches(port, chat.projectId, { chatId: chat.id }),
+      getProjectWorktrees(port, chat.projectId, { chatId: chat.id }),
     ])
       .then(([branchRes, wtRes]) => {
         if (cancelled) return;
@@ -179,7 +180,7 @@ export function WorktreePopover({
     return () => {
       cancelled = true;
     };
-  }, [open, chat.worktreePath, chat.projectId, port]);
+  }, [open, chat.worktreePath, chat.projectId, chat.id, port]);
 
   const handleEnable = useCallback(
     async (baseBranch: string, branchName: string) => {
@@ -257,6 +258,7 @@ export function WorktreePopover({
           <WorktreeLoading />
         ) : (
           <>
+            <WorktreeSectionLabel>Move to a worktree</WorktreeSectionLabel>
             {busy ? (
               <WorktreeNotice testId="composer-worktree-busy">{BUSY_NOTE}</WorktreeNotice>
             ) : (
@@ -266,12 +268,15 @@ export function WorktreePopover({
                 </WorktreeNotice>
               )
             )}
-            <WorktreeSectionLabel>Isolate session</WorktreeSectionLabel>
             <WorktreeTabBar active={tab} onChange={setTab} />
             {tab === 'new' ? (
               <WorktreeNewForm
                 branches={branches}
                 currentBranch={currentBranch}
+                suggestedName={suggestBranchName(
+                  branches,
+                  worktrees.map((wt) => wt.path),
+                )}
                 submitting={submitting}
                 disabled={busy}
                 apiError={apiError}

@@ -102,6 +102,17 @@ describe('a new worktree', () => {
     expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', base, 'feat/new');
   });
 
+  it('starts with a free name filled in, ready to create', async () => {
+    git.getProjectWorktrees.mockResolvedValueOnce([{ path: '/wt/session-1', branch: 'refs/heads/other' }]);
+    open();
+    expect(await find('branch-name')).toHaveValue('session-2');
+    expect(part('popover')).toHaveTextContent('Move to a worktree');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create and move' }));
+
+    await waitFor(() => expect(git.enableWorktree).toHaveBeenCalledExactlyOnceWith(31415, 'c1', 'main', 'session-2'));
+  });
+
   it('is not made without a valid branch name', async () => {
     open();
     const name = await find('branch-name');
@@ -203,4 +214,18 @@ it.each([true, false])('opens the folder only on the machine the daemon runs on 
   expect(buttons).toHaveLength(local ? 1 : 0);
   buttons.forEach((button) => fireEvent.click(button));
   expect(openPath.mock.calls).toEqual(local ? [['/wt/c1']] : []);
+});
+
+it('offers the bound folder’s branch and worktrees after reopening a session', async () => {
+  git.getGitBranches.mockImplementationOnce(async (_port, _project, scope) => {
+    const current = scope?.chatId === CHAT.id ? 'print' : 'site';
+    return { current, local: [{ name: current, current: true }], remote: [], worktrees: [] };
+  });
+  git.getProjectWorktrees.mockImplementationOnce(async (_port, _project, scope) =>
+    scope?.chatId === CHAT.id ? [{ path: '/print/review', branch: 'refs/heads/review' }] : [],
+  );
+  open({ chat: { ...CHAT, boundProjectPath: '/print' } });
+  expect(await find('base-branch')).toHaveTextContent('print');
+  fireEvent.mouseDown(await find('tab-existing'));
+  expect(await find('attach-/print/review')).toBeVisible();
 });

@@ -5,13 +5,13 @@
  * for a returning user who already has sessions, and never on a truly bare
  * install. Both halves of that are deliberate:
  *
- *  - No sessions, because this is a first-run tour. The remote list loads
+ *  - No sessions on any worker, because this is a first-run tour. The remote list loads
  *    asynchronously, so an empty list on the first frame isn't proof of a fresh
  *    install; we wait a settle window and arm only if no REAL session (drafts
  *    excluded) has appeared.
  *  - At least one project, because with none the app renders its first-run hero
  *    instead of a chat surface, and the session rail the tour points at doesn't
- *    mount at all. That screen already carries its own "Add project" call to
+ *    mount at all. That screen already carries its own "Create project" call to
  *    action, so nothing is lost by waiting: adding the first project puts the
  *    workspace into the state the tour describes, and the tour follows.
  *
@@ -22,6 +22,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useAui } from '@assistant-ui/react';
 import { listedThreadItemsToSessionItems } from '../sessions/view-model/task-chats';
 import { useProjects } from '../sessions/use-projects';
+import { elsewhere, useWorkerSessions } from '../sessions/runtime/worker-sessions';
+import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useTutorialStore } from '@/store/tutorial';
 
 /** Time to let the remote chats list load before deciding the workspace is empty. */
@@ -43,12 +45,14 @@ export function useFirstRunTour(): boolean {
     if (completed || armedRef.current || !hasProject) return;
     // Regular-only: counting archived sessions would suppress the tour for someone
     // whose every session is archived — an empty workspace as far as the tour cares.
-    const sessionCount = () => listedThreadItemsToSessionItems(aui.threads.getState().threadItems).length;
+    const hasSessions = () =>
+      listedThreadItemsToSessionItems(aui.threads.getState().threadItems).length > 0 ||
+      elsewhere(useWorkerSessions.getState(), getActiveDaemon().id, 'items');
     // Returning user with sessions already loaded — never auto-open.
-    if (sessionCount() > 0) return;
+    if (hasSessions()) return;
 
     const timer = setTimeout(() => {
-      if (sessionCount() === 0) setArmed(true);
+      if (!hasSessions()) setArmed(true);
     }, SETTLE_MS);
     return () => clearTimeout(timer);
   }, [completed, hasProject, aui]);

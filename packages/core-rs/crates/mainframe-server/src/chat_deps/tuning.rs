@@ -7,15 +7,21 @@ pub(super) fn tuning_inputs(chat: &Chat) -> impl PartialEq + '_ {
         model,
         tuning,
         project_id,
-        worktree_path,
-        scratch_path,
         ..
     } = chat;
-    let place = (project_id, worktree_path, scratch_path);
+    let place = (project_id, chat.directory_override());
     (adapter_id, model, tuning, place)
 }
 
 impl DaemonChatDeps {
+    pub(super) fn emit_storage_error(&self, chat_id: &str, error: SeamError) {
+        tracing::error!(%error, chat_id, "chat storage operation failed");
+        self.emit_event(DaemonEvent::Error {
+            chat_id: Some(chat_id.into()),
+            error: error.to_string(),
+        });
+    }
+
     pub(super) fn stored_chat(&self, chat_id: &str) -> Option<Chat> {
         self.chats_get(chat_id).unwrap_or_else(|error| {
             self.emit_storage_error(chat_id, error);

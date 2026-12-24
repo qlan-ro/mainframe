@@ -1,4 +1,5 @@
 use super::*;
+use crate::orchestration_deps::OrchestrationParts;
 use crate::{RegistryLaunchStopper, RegistryScopeTunnelStopper, build_orchestration};
 use mainframe_services::quota::{QuotaManager, QuotaManagerDeps};
 
@@ -19,11 +20,8 @@ impl AppCtxBuilder {
     fn core_defaults(&mut self) -> CoreCtx {
         CoreCtx {
             db: self.db.clone(),
+            own_files: self.own_files.clone(),
             data_dir: self.data_dir.clone(),
-            config_dir: self
-                .config_dir
-                .take()
-                .unwrap_or_else(|| self.data_dir.clone()),
             broadcast: self
                 .broadcast
                 .take()
@@ -48,6 +46,9 @@ impl AppCtxBuilder {
             version: self.version.take().unwrap_or_else(|| "0.0.0-test".into()),
             port: self.port.unwrap_or(0),
             auth_secret: self.auth_secret.take().flatten(),
+            strict_auth: self.strict_auth,
+            gateway_key: self.gateway_key.take(),
+            personal_worker: self.personal_worker.unwrap_or(true),
         }
     }
 
@@ -62,6 +63,8 @@ impl AppCtxBuilder {
                 })),
             }
         });
+        let credentials = self.credentials.take();
+        let voice = assemble::voice_over(self.voice.take(), credentials.as_ref());
         let tx = core.broadcast.clone();
         let manager = Arc::new(QuotaManager::new(QuotaManagerDeps {
             settings: Arc::new(core.db.clone()),
@@ -78,6 +81,8 @@ impl AppCtxBuilder {
                 quota: self.quota.take().unwrap_or_else(|| manager.clone()),
                 cli_updates: crate::cli_update::CliUpdateManager::for_daemon(core),
                 automations: self.automations.take().flatten(),
+                credentials,
+                voice,
             },
             manager,
         )
@@ -163,6 +168,7 @@ impl AppCtxBuilder {
                     data_dir: core.data_dir.clone(),
                 },
                 Some(core.data_dir.join("codex-owner")),
+                None,
             )
         });
         let orchestration = self.orchestration.take().unwrap_or_else(|| {
@@ -171,8 +177,12 @@ impl AppCtxBuilder {
                 core.db.clone(),
                 core.adapter_registry.clone(),
                 core.broadcast.clone(),
-                &core.version,
-                core.port,
+                OrchestrationParts {
+                    version: &core.version,
+                    daemon_port: core.port,
+                    own_files: core.own_files.clone(),
+                    credentials: services.credentials.clone(),
+                },
             )
         });
         let heartbeat_interval_ms = self

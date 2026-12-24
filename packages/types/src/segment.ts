@@ -35,6 +35,24 @@ export const SegmentTotalsSchema = z.object({
 });
 export type SegmentTotals = z.infer<typeof SegmentTotalsSchema>;
 
+/** Where a moved chat came from and what it brought. Mirrors `MovedFrom` in Rust. */
+export const MovedFromSchema = z.object({
+  /** The link of the owner's own worker it left. Each client knows its name. */
+  worker: z.string().optional(),
+  /** The member who handed it over. */
+  person: z.string().optional(),
+  commits: z.number(),
+  /** The first few of `fileCount` files with uncommitted changes. */
+  files: z.array(z.string()),
+  fileCount: z.number(),
+  /** The branch it got here, where that isn't the name it had. */
+  branch: z.string().optional(),
+});
+export type MovedFrom = z.infer<typeof MovedFromSchema>;
+
+/** The tool every step copied from another worker or person is shown as; `input.tool` is what ran there. */
+export const IMPORTED_STEP_TOOL = 'imported_step';
+
 /** The divider a segment after the chat's first opens with. */
 export const ProviderSwitchMarkerSchema = z.object({
   segmentId: z.string(),
@@ -48,6 +66,8 @@ export const ProviderSwitchMarkerSchema = z.object({
   resumed: z.boolean(),
   previous: SegmentTotalsSchema,
   handoff: HandoffSummarySchema.nullable(),
+  /** The chat was moved here, so the divider says from where instead. */
+  moved: MovedFromSchema.optional(),
 });
 export type ProviderSwitchMarker = z.infer<typeof ProviderSwitchMarkerSchema>;
 
@@ -96,11 +116,16 @@ export function handoffCounts(items: number, omitted: number): string {
   return omitted === 0 ? `${items} ${noun}` : `${items} ${noun}, ${omitted} omitted`;
 }
 
+/** `worker`: the name of the worker it left, where the client knows it. */
+export const movedLabel = ({ person }: MovedFrom, worker = 'another worker') =>
+  person ? `Handed off by ${person}` : `Moved from ${worker}`;
+
 /**
  * The divider's one-line label. Mirrors `ProviderSwitchMarker::label` in
  * Rust, which renders the same text as the fallback for older clients.
  */
 export function providerSwitchLabel(marker: ProviderSwitchMarker): string {
+  if (marker.moved) return movedLabel(marker.moved);
   const to = marker.toAdapterName;
   if (marker.kind === 'context_reset') return `New ${to} session · earlier context cleared`;
   const handoff = marker.handoff;

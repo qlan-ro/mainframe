@@ -1,13 +1,12 @@
-import { confirmDevicePairing, fetchDaemonHealth } from '@qlan-ro/mainframe-client-core/api/device-auth';
 import { useRef, useState } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from '../ui/text';
 import { ChevronLeft, Server, Shield } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
 import { BottomSheetTextInput } from '@gorhom/bottom-sheet';
 import { useServersStore } from '../../store/servers';
 import { setToken } from '../../lib/auth';
-import { getDeviceUuid } from '../../lib/device-id';
+import { checkWorker, pairWorker } from '../../lib/pairing';
 import { switchServer } from '../../lib/switch-server';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
@@ -39,32 +38,32 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
 
-  const reset = () => {
+  // Nothing of the code step may carry over: an old code would send itself, an old error would accuse the URL.
+  const backToUrl = () => {
     setStep('url');
-    setUrl('');
     setCode('');
     setError('');
-    setLoading(false);
-    submittingRef.current = false;
   };
 
+  /** A swipe closes the sheet as easily as a tap beside it, so the address stays for the next opening. */
   const handleClose = () => {
-    reset();
+    backToUrl();
+    setLoading(false);
+    submittingRef.current = false;
     onClose();
   };
 
   const handleVerify = async () => {
     const trimmedUrl = url.trim().replace(/\/+$/, '');
     if (!trimmedUrl) {
-      setError('Enter your server URL');
+      setError('Enter your worker URL');
       return;
     }
 
     setLoading(true);
     setError('');
     try {
-      const res = await fetchDaemonHealth(trimmedUrl, fetch);
-      if (!res.ok) throw new Error('Server not reachable — check the tunnel is running');
+      await checkWorker(trimmedUrl);
       setUrl(trimmedUrl);
       setStep('code');
     } catch (err) {
@@ -78,7 +77,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
     if (submittingRef.current) return;
     const trimmedCode = code.trim().toUpperCase();
     if (trimmedCode.length !== 6) {
-      setError('Enter the 6-character pairing code from the server');
+      setError('Enter the 6-character pairing code from the worker');
       return;
     }
 
@@ -86,22 +85,12 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
     setLoading(true);
     setError('');
     try {
-      const clientDeviceId = await getDeviceUuid();
-      const { token } = await confirmDevicePairing(
-        url,
-        {
-          pairingCode: trimmedCode,
-          deviceName: `${Platform.OS} device`,
-          clientDeviceId,
-        },
-        fetch,
-      );
-      if (!token) throw new Error('No token received');
-
+      const { token } = await pairWorker(url, trimmedCode);
       const id = useServersStore.getState().addServer({ label: hostLabel(url), host: url });
       await setToken(id, token);
       await switchServer(id);
 
+      setUrl('');
       handleClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Pairing failed');
@@ -114,13 +103,14 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
   return (
     <Sheet visible={visible} onClose={handleClose} testID={testID}>
       {step === 'url' ? (
-        <SheetTitle title="Add server" onClose={handleClose} testID={`${testID}-title`} />
+        <SheetTitle title="Add worker" onClose={handleClose} testID={`${testID}-title`} />
       ) : (
         <View className="flex-row items-center justify-between px-2.5 pb-2.5 pt-0.5">
           <Pressable
             testID={`${testID}-back`}
-            onPress={() => setStep('url')}
-            className="flex-row items-center gap-0.5 p-1.5"
+            accessibilityRole="button"
+            onPress={backToUrl}
+            className="min-h-11 flex-row items-center gap-0.5 p-1.5"
           >
             <ChevronLeft size={22} strokeWidth={2.5} color={t.accent} />
             <Text className="text-[17px] text-mv-accent">Back</Text>
@@ -131,11 +121,12 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
       {step === 'url' ? (
         <View className="flex-1 px-5">
           <Text style={{ letterSpacing: 0.03 * 13 }} className="px-1 pb-[7px] text-[13px] uppercase text-mv-text-3">
-            Server URL
+            Worker URL
           </Text>
           <View className="flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-4 py-[13px]">
             <BottomSheetTextInput
               testID={`${testID}-url-input`}
+              accessibilityLabel="Worker URL"
               className="flex-1 font-mono text-[15px] text-mv-text"
               placeholder="https://your-tunnel.trycloudflare.com"
               placeholderTextColor={t.text4}
@@ -149,20 +140,30 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
             <Server size={16} color={t.text4} />
           </View>
           <Text className="px-1 pt-2 text-[13px] leading-[18px] text-mv-text-3">
-            Use the <Text className="font-semibold text-mv-text-2">named tunnel</Text> URL from the server's Remote
-            Access settings — quick tunnels rotate on restart.
+            Copy the permanent URL from Remote access in the worker’s settings. A temporary one changes when the worker
+            restarts.
           </Text>
           <View className="flex-row items-center gap-1.5 px-1 pt-4">
             <Shield size={13} color={t.text4} />
             <Text className="text-[12px] text-mv-text-4">Encrypted over your Cloudflare tunnel.</Text>
           </View>
           {error ? (
-            <Text testID={`${testID}-error`} className="pt-2 text-center text-[13px] text-mv-red">
+            <Text
+              testID={`${testID}-error`}
+              accessibilityRole="alert"
+              className="pt-2 text-center text-[13px] text-mv-red"
+            >
               {error}
             </Text>
           ) : null}
           <View className="mt-5">
-            <Btn testID={`${testID}-verify`} kind="primary" onPress={handleVerify} disabled={loading}>
+            <Btn
+              testID={`${testID}-verify`}
+              kind="primary"
+              accessibilityLabel="Verify"
+              onPress={handleVerify}
+              disabled={loading}
+            >
               {loading ? <Spin testID={`${testID}-verify-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Verify'}
             </Btn>
           </View>
@@ -170,7 +171,7 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
       ) : (
         <View className="flex-1 items-center px-7">
           <Text className="mb-4 max-w-[260px] text-center text-[15px] leading-[21px] text-mv-text-2">
-            Enter the pairing code shown on the server
+            Enter the pairing code shown on the worker
           </Text>
           <PairCodeInput
             InputComponent={BottomSheetTextInput}
@@ -179,12 +180,22 @@ export function AddServerSheet({ visible, onClose, testID = 'add-server-sheet' }
             onComplete={handlePair}
           />
           {error ? (
-            <Text testID={`${testID}-code-error`} className="mt-3 text-center text-[13px] text-mv-red">
+            <Text
+              testID={`${testID}-code-error`}
+              accessibilityRole="alert"
+              className="mt-3 text-center text-[13px] text-mv-red"
+            >
               {error}
             </Text>
           ) : null}
           <View className="mt-6 w-full">
-            <Btn testID={`${testID}-pair`} kind="primary" onPress={handlePair} disabled={loading}>
+            <Btn
+              testID={`${testID}-pair`}
+              kind="primary"
+              accessibilityLabel="Pair"
+              onPress={handlePair}
+              disabled={loading}
+            >
               {loading ? <Spin testID={`${testID}-pair-spin`} color={MV_LIGHT.onAccent} size={18} /> : 'Pair'}
             </Btn>
           </View>

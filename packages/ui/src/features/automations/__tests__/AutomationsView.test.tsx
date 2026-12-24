@@ -1,7 +1,6 @@
 import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { useSessionFilters } from '@/store/session-filters';
 import { AutomationsView } from '../AutomationsView';
 import { createFakeGateway } from '../data/__tests__/fake-gateway';
 import type { AutomationsGateway } from '../data/gateway';
@@ -14,6 +13,8 @@ import type { AutomationSummary } from '../contract';
 vi.mock('@/features/sessions/use-projects', () => ({
   useProjects: () => ({ projects: [{ id: 'proj-1', name: 'Mainframe' }] }),
 }));
+
+vi.mock('@/features/sessions/use-active-identity', () => ({ useActiveIdentity: () => ({}) }));
 
 const render = () => rtlRender(<AutomationsView />, { wrapper: TooltipProvider });
 // The sections are lazy chunks: the default 1 s findBy timeout is too tight in a parallel full-suite run.
@@ -31,7 +32,6 @@ const DEFINITION: AutomationSummary = {
 };
 
 beforeEach(() => {
-  useSessionFilters.setState({ filterProjectIds: new Set() });
   useAutomationsNav.setState({
     editorTarget: null,
     describeOpen: false,
@@ -76,7 +76,7 @@ it('says it is loading until the first answer, then offers Retry in place of the
   expect(screen.getByRole('status')).toHaveTextContent('Loading your automations…');
 
   await act(() => useAutomationsStore.getState().loadLibrary(null));
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not load your automations.Daemon is down');
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load your automations.Daemon is down');
   expect(screen.queryByTestId('automations-blank')).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

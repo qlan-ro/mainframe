@@ -1,14 +1,4 @@
-/**
- * Polls the daemon HTTP /health endpoint and reflects connection state.
- *
- * Auth notes (verified against packages/core/src/server/middleware/auth.ts):
- * - `/health` is explicitly bypass-listed — no auth header needed.
- * - The auth secret is in `~/.mainframe/config.json` → `authSecret` field,
- *   accessible via the `get_auth_token` Tauri command (see bridge.ts).
- *   The secret is used for WebSocket and non-localhost API calls only.
- * - Since Tauri runs on localhost, HTTP API calls are also trusted without
- *   a token (isLocalhost() bypass in the auth middleware).
- */
+import { isWorkspace } from '../lib/daemon/workspace';
 import { useState, useEffect, useRef } from 'react';
 import { getHost } from '../lib/host';
 import { getActiveDaemon } from '../lib/daemon/active-daemon';
@@ -35,19 +25,24 @@ export function healthUrl(port: number): string {
   return `http://127.0.0.1:${port}/health`;
 }
 
-/** Calls an unauthenticated /health liveness endpoint (any daemon base URL). */
-async function checkHealthUrl(url: string): Promise<boolean> {
+async function checkHealthUrl(url: string, ticket?: string | null): Promise<boolean> {
   try {
-    const preflight = consumeBootFetch(url);
+    const preflight = !ticket && consumeBootFetch(url);
     if (preflight) {
       const res = await preflight;
       if (res.ok) return true;
     }
     const controller = new AbortController();
     const id = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
-    // The daemon registers /health (not /api/health) and the auth middleware
-    // bypasses it, so no token is needed for local or remote.
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await fetch(url, {
+      signal: controller.signal,
+      ...(ticket && {
+        headers: { Authorization: 'Bearer ' + ticket },
+        credentials: 'omit',
+        redirect: 'error',
+        cache: 'no-store',
+      }),
+    });
     clearTimeout(id);
     return res.ok;
   } catch {
@@ -116,8 +111,9 @@ export function useConnectionState(): {
       // — a failing remote must flip to 'disconnected', not stay green because
       // the local sidecar is still healthy.
       firstPollAt ??= Date.now();
-      const healthTarget = seededRef.current ? `${getActiveDaemon().baseUrl}/health` : healthUrl(currentPort);
-      const healthy = await checkHealthUrl(healthTarget);
+      const active = seededRef.current ? getActiveDaemon() : undefined;
+      const healthTarget = active ? active.baseUrl + '/health' : healthUrl(currentPort);
+      const healthy = await checkHealthUrl(healthTarget, active && isWorkspace(active.id) ? active.token : null);
       if (cancelled) return;
       setState(healthy ? 'connected' : 'disconnected');
       if (healthy) {

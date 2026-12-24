@@ -9,6 +9,14 @@ impl ChatManager {
         self.lifecycle.create_chat(new_chat, None, None).await
     }
 
+    pub async fn create_private_fork(
+        &self,
+        new_chat: NewChat,
+        fork: &mainframe_types::private_fork::NewPrivateFork,
+    ) -> Result<mainframe_types::private_fork::PrivateForkOutcome, LifecycleError> {
+        self.lifecycle.create_private_fork(new_chat, fork).await
+    }
+
     /// `createChatWithDefaults` — like `create_chat` but fills unset model/mode/
     /// plan-mode from the adapter's persisted provider defaults. Backs
     /// `POST /api/chats`.
@@ -47,7 +55,7 @@ impl ChatManager {
         let project_path = self
             .shared
             .deps
-            .projects_get_path(&chat.project_id)
+            .chat_project_path(&chat)
             .ok_or_else(|| TrustWorkspaceError::ProjectNotFound(chat.project_id.clone()))?;
         let effective_path = chat.worktree_path.unwrap_or(project_path);
         self.shared
@@ -130,7 +138,7 @@ impl ChatManager {
             .acquire(&format!("queue-control:{chat_id}"))
             .await;
         let hold = self.hold_queue_for_stop(chat_id)?;
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         let stopped = self.lifecycle.interrupt_scoped(chat_id, scope).await;
         self.settle_stop(chat_id, hold, stopped.is_ok()).await;
         Ok(stopped?)
@@ -192,7 +200,7 @@ impl ChatManager {
         let written = storage_event!(
             self.shared, Some(chat_id); self.close_maintenance_queue(chat_id).await, Ok(None)
         );
-        self.lifecycle.orchestration().stopping(chat_id).await;
+        self.end_agent_calls(chat_id).await;
         if let Some(side_chat_id) = side_chat_id
             && let Err(err) = self.discard_chat(&side_chat_id).await
         {

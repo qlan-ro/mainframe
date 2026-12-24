@@ -16,11 +16,14 @@ import { MAINFRAME_META_NAMESPACE, PromptFailureSchema } from '@qlan-ro/mainfram
 import type { PromptFailure, PromptRemedy } from '@qlan-ro/mainframe-types';
 import {
   AttachmentsNotHonored,
+  FileReferenceNotHonored,
   NotSentError,
   PromptConnectionLost,
+  TurnContextTooLarge,
   promptWithdrawal,
 } from '@qlan-ro/mainframe-client-core';
 import { errorMessage } from '@/lib/error-message';
+import { ReferenceNotSent } from '../file-reference/reference-not-sent';
 
 const AUTH_SENTENCE = 'Not authorized on this daemon. Re-pair it from the daemon menu, then send again.';
 const RESTORED_CLAUSE = 'Your attachments are back in the composer.';
@@ -60,15 +63,23 @@ const REFUSALS: readonly (readonly [RegExp, string])[] = [
   [/^Session \S+ stdin queue is full$/, 'the agent has too many messages waiting.'],
   [/^Project directory does not exist or is not accessible/, 'the session’s folder is unavailable.'],
 ];
-const WRITTEN_FOR_THE_USER =
-  /^(?:This message is too large to send with |Mainframe could not open another file or pipe\. )/;
+const USER_FACING_PREFIXES = [
+  'This message is too large to send with ',
+  'Mainframe could not open another file or pipe. ',
+  'A message with a file reference ',
+  'A file reference can’t be sent to a shared session,',
+  'This session’s instructions couldn’t be read,',
+  'Access to this project worker could not be confirmed,',
+];
 
 function refusalInWords(error: unknown, failure: PromptFailure | undefined): string {
   if (error instanceof AttachmentsNotHonored) return 'this daemon can’t take attachments with a message.';
+  if (error instanceof TurnContextTooLarge) return 'your memory and project knowledge are too long to send with it.';
+  if (error instanceof FileReferenceNotHonored || error instanceof ReferenceNotSent) return error.message;
   if (error instanceof NotSentError) return 'the connection to the daemon was lost.';
   if (promptWithdrawal(error) !== undefined) return 'it was taken back before the agent got it.';
   if (!failure) return 'the daemon could not read it.';
-  if (failure.remedy || WRITTEN_FOR_THE_USER.test(failure.reason)) return failure.reason;
+  if (failure.remedy || USER_FACING_PREFIXES.some((start) => failure.reason.startsWith(start))) return failure.reason;
   return REFUSALS.find(([raw]) => raw.test(failure.reason))?.[1] ?? 'the message could not be sent.';
 }
 

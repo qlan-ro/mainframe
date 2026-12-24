@@ -17,8 +17,11 @@ vi.mock('@assistant-ui/react', () => ({
       cloneElement(children, { onClick: openFileDialog }),
   },
   useAui: () => ({ composer: { __internal_getRuntime: () => ({ getState: () => ({ text: draft }) }) } }),
+  useAuiState: (select: (state: object) => unknown) => select({ threadListItem: { id: 'thread-1' } }),
 }));
 
+import { setActiveDaemon } from '@/lib/daemon/active-daemon';
+import { useFileReferences } from '../../../file-reference/file-reference-store';
 import { ComposerAddMenu } from '../ComposerAddMenu';
 
 function Host() {
@@ -65,4 +68,26 @@ it.each([
   fireEvent.click(screen.getByTestId('composer-add-mention'));
 
   await waitFor(() => expect(screen.getByTestId('host-textarea')).toHaveValue(expected));
+});
+
+const LOCAL = { id: 'local', kind: 'local', label: 'Local', baseUrl: 'http://127.0.0.1:0', token: null } as const;
+const STUDIO = { id: 'studio', kind: 'remote', label: 'Studio Server', baseUrl: 'https://w', token: 't' } as const;
+it.each([
+  ['offers one Mac file for the next message on another worker', STUDIO, true],
+  ['leaves This Mac sessions to ordinary attachments', LOCAL, false],
+] as const)('file reference: %s', async (_label, worker, offered) => {
+  setActiveDaemon(worker);
+  await openMenu('');
+  expect(screen.queryByTestId('composer-reference-file') !== null).toBe(offered);
+  if (offered) {
+    const brief = new File(['Lauch on 20 January.'], 'brief.md');
+    fireEvent.change(screen.getByTestId('composer-file-reference-input'), { target: { files: [brief] } });
+    await waitFor(() =>
+      expect(useFileReferences.getState().byThread['thread-1']).toEqual({
+        reference: { name: 'brief.md', text: 'Lauch on 20 January.' },
+        workerId: 'studio',
+      }),
+    );
+  }
+  setActiveDaemon(LOCAL);
 });

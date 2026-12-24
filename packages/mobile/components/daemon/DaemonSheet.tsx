@@ -11,7 +11,7 @@ import { Menu } from '../ui/menu';
 import { Btn } from '../ui/btn';
 import { Divider } from '../ui/group';
 import { ServerChip, ConnDot, type ConnStatus } from '../ui/chips';
-import { STATUS_COPY, statusTone } from './status';
+import { STATUS_COPY, statusTone, useServerStatus } from './status';
 
 interface DaemonRowProps {
   server: ServerEntry;
@@ -23,47 +23,62 @@ interface DaemonRowProps {
   testID: string;
 }
 
+function StatusLine({ status, host }: { status: ConnStatus; host: string }) {
+  const { theme: colorScheme } = useUniwind();
+  const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
+  return (
+    <View className="mt-0.5 flex-row items-center gap-1.5">
+      <ConnDot status={status} size={7} />
+      <Text style={{ color: statusTone(t, status) }} className="text-[13px] font-semibold">
+        {STATUS_COPY[status]}
+      </Text>
+      <Text className="text-[13px] text-mv-text-4">·</Text>
+      <Text numberOfLines={1} className="flex-1 font-mono text-[11.5px] text-mv-text-3">
+        {host}
+      </Text>
+    </View>
+  );
+}
+
 function DaemonRow({ server, active, status, last, onPress, onManage, testID }: DaemonRowProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
-  const dim = status === 'unreachable';
-  const toneColor = statusTone(t, status);
+  const dim = status === 'unreachable' || status === 'disconnected';
 
   return (
     <>
-      <Pressable testID={testID} onPress={onPress} className="flex-row items-center gap-2.5 px-2.5 py-2.5">
-        <View style={{ width: 18 }} className="items-center justify-center">
-          {active ? <Check size={18} color={t.accent} strokeWidth={2.6} /> : null}
-        </View>
-        <ServerChip d={server} size={38} dim={dim} testID={`${testID}-chip`} />
-        <View style={{ opacity: dim ? 0.72 : 1 }} className="min-w-0 flex-1">
-          <Text numberOfLines={1} style={{ letterSpacing: -0.2 }} className="text-[16px] font-semibold text-mv-text">
-            {server.label}
-          </Text>
-          <View className="mt-0.5 flex-row items-center gap-1.5">
-            <ConnDot status={status} size={7} />
-            <Text style={{ color: toneColor }} className="text-[13px] font-semibold">
-              {STATUS_COPY[status]}
-            </Text>
-            <Text className="text-[13px] text-mv-text-4">·</Text>
-            <Text numberOfLines={1} className="flex-1 font-mono text-[11.5px] text-mv-text-3">
-              {server.host}
-            </Text>
+      {/* Side by side: a screen reader can't reach a button inside another one. */}
+      <View className="flex-row items-center pr-2.5">
+        <Pressable
+          testID={testID}
+          accessibilityRole="button"
+          accessibilityState={{ selected: active }}
+          onPress={onPress}
+          className="min-w-0 flex-1 flex-row items-center gap-2.5 px-2.5 py-2.5"
+        >
+          <View style={{ width: 18 }} className="items-center justify-center">
+            {active ? <Check size={18} color={t.accent} strokeWidth={2.6} /> : null}
           </View>
-        </View>
+          <ServerChip d={server} size={38} dim={dim} testID={`${testID}-chip`} />
+          <View style={{ opacity: dim ? 0.72 : 1 }} className="min-w-0 flex-1">
+            <Text numberOfLines={1} style={{ letterSpacing: -0.2 }} className="text-[16px] font-semibold text-mv-text">
+              {server.label}
+            </Text>
+            <StatusLine status={status} host={server.host} />
+          </View>
+        </Pressable>
         <Pressable
           testID={`${testID}-manage`}
-          onPress={(e) => {
-            e.stopPropagation();
-            onManage(e.nativeEvent.pageY);
-          }}
+          accessibilityRole="button"
+          accessibilityLabel={`Manage ${server.label}`}
+          onPress={(e) => onManage(e.nativeEvent.pageY)}
           hitSlop={7}
           style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: t.chipBg }}
           className="items-center justify-center"
         >
           <MoreHorizontal size={17} color={t.text2} />
         </Pressable>
-      </Pressable>
+      </View>
       {!last ? <Divider inset={66} /> : null}
     </>
   );
@@ -79,7 +94,7 @@ interface DaemonSheetProps {
   testID?: string;
 }
 
-/** Native picker/switcher sheet: server rows, per-row manage menu, and an Add-server card. */
+/** Native picker/switcher sheet: server rows, per-row manage menu, and an Add-worker card. */
 export function DaemonSheet({
   visible,
   onClose,
@@ -93,12 +108,12 @@ export function DaemonSheet({
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);
-  const status = useServersStore((s) => s.status);
+  const statusOf = useServerStatus();
   const [menuRow, setMenuRow] = useState<{ id: string; pageY: number } | null>(null);
   const menuId = menuRow?.id ?? null;
 
   const handleSelect = (id: string) => {
-    if (id !== activeId) switchServer(id).catch(() => {});
+    if (id !== activeId || statusOf(id) === 'disconnected') switchServer(id).catch(() => {});
     onClose();
   };
 
@@ -110,9 +125,9 @@ export function DaemonSheet({
       testID={testID}
       header={
         <>
-          <SheetTitle title="Servers" onClose={onClose} testID={`${testID}-title`} />
+          <SheetTitle title="Workers" onClose={onClose} testID={`${testID}-title`} />
           <Text className="-mt-1.5 px-5 pb-3 text-[13px] text-mv-text-3">
-            Agents and code run on the server you pick — one connected at a time.
+            Sessions shows the worker you pick. Projects lists them all.
           </Text>
         </>
       }
@@ -130,7 +145,7 @@ export function DaemonSheet({
               onPress: () => menuId && onRename?.(menuId),
             },
             {
-              label: 'Re-pair',
+              label: 'Pair again',
               icon: <Lock size={18} color={t.text3} />,
               onPress: () => menuId && onRepair?.(menuId),
             },
@@ -154,14 +169,14 @@ export function DaemonSheet({
             <Server size={26} color={t.accent} />
           </View>
           <Text style={{ letterSpacing: -0.3 }} className="text-[19px] font-bold text-mv-text">
-            No servers yet
+            No workers yet
           </Text>
           <Text className="mt-1.5 max-w-[268px] text-center text-[14px] leading-5 text-mv-text-3">
-            Pair a Mainframe server you control and its agents show up here. Nothing runs on this phone.
+            Add a Mainframe worker you control and its agents show up here. Nothing runs on this phone.
           </Text>
           <View className="mt-[22px] w-full">
             <Btn testID={`${testID}-pair-first`} kind="primary" onPress={onAddServer}>
-              Pair your first server
+              Add your first worker
             </Btn>
           </View>
         </View>
@@ -173,7 +188,7 @@ export function DaemonSheet({
                 key={s.id}
                 server={s}
                 active={s.id === activeId}
-                status={status[s.id] ?? 'connecting'}
+                status={statusOf(s.id)}
                 last={i === servers.length - 1}
                 onPress={() => handleSelect(s.id)}
                 onManage={(pageY) => setMenuRow({ id: s.id, pageY })}
@@ -183,6 +198,7 @@ export function DaemonSheet({
           </View>
           <Pressable
             testID={`${testID}-add`}
+            accessibilityRole="button"
             onPress={onAddServer}
             className="mt-3.5 flex-row items-center gap-2.5 rounded-r11 border-hairline border-mv-border bg-mv-content px-3.5 py-3"
           >
@@ -192,7 +208,7 @@ export function DaemonSheet({
             >
               <Plus size={19} color={t.accent} />
             </View>
-            <Text className="text-[16px] font-semibold text-mv-accent">Add server…</Text>
+            <Text className="text-[16px] font-semibold text-mv-accent">Add worker…</Text>
           </Pressable>
         </View>
       )}

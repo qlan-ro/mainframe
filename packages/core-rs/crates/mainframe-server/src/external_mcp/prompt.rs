@@ -84,13 +84,25 @@ pub fn allow_offered(request: &ControlRequest) -> bool {
 
 /// A prompt restored from the transcript after a daemon restart has no
 /// request id to answer against.
-pub fn answerable(client: &ExternalMcpClient, chat: &ChatView, request: &ControlRequest) -> bool {
+fn answerable(
+    client: &ExternalMcpClient,
+    chat: &ChatView,
+    request: &ControlRequest,
+    bot: bool,
+) -> bool {
     client.answer_prompts
+        && !bot
         && !request.request_id.is_empty()
         && ceiling(client, &chat.adapter_id, chat.permission_mode).is_ok()
 }
 
-pub fn view(client: &ExternalMcpClient, chat: &ChatView, request: &ControlRequest) -> Value {
+/// `bot`: the chat is a bot's conversation, whose prompts only the user answers.
+pub fn view(
+    client: &ExternalMcpClient,
+    chat: &ChatView,
+    request: &ControlRequest,
+    bot: bool,
+) -> Value {
     let kind = Kind::of(request);
     let input = serde_json::to_string(&request.input).unwrap_or_default();
     let questions: Vec<Value> = questions(request)
@@ -104,6 +116,6 @@ pub fn view(client: &ExternalMcpClient, chat: &ChatView, request: &ControlReques
         "summary": cap_chars(&input, SUMMARY_CHARS),
         "questions": if kind == Kind::Question { json!(questions) } else { Value::Null },
         "canAllow": allow_offered(request),
-        "answerable": answerable(client, chat, request),
+        "answerable": answerable(client, chat, request, bot),
     })
 }

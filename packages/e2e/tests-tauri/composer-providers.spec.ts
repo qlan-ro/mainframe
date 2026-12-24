@@ -74,7 +74,7 @@ test.describe('§composer provider availability and session lock', () => {
     });
     await page.reload();
     await waitConnected(page);
-    await sessionsSidebar(page).row(chatId).click();
+    await sessionsSidebar(page).open(chatId);
 
     const active = page.getByTestId(`composer-adapter-select-option-${ACTIVE_PROVIDER}`);
     const alternative = page.getByTestId('composer-adapter-select-option-codex');
@@ -82,7 +82,6 @@ test.describe('§composer provider availability and session lock', () => {
     await expect(active).toBeEnabled();
     await expect(alternative).toBeEnabled();
     await expect(alternative).toHaveAttribute('aria-selected', 'false');
-    await expect(page.getByTestId('composer-adapter-locked-codex')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('composer-provider-model-popover')).toHaveCount(0);
 
@@ -98,7 +97,6 @@ test.describe('§composer provider availability and session lock', () => {
     await expect(active).toBeEnabled();
     await expect(active).toHaveAttribute('aria-selected', 'true');
     await expect(alternative).toBeEnabled();
-    await expect(page.getByTestId('composer-adapter-locked-codex')).toHaveCount(0);
 
     // Browsing the alternative's catalog only changes which catalog the picker
     // shows (the tile's own selected state), and says what a pick would do —

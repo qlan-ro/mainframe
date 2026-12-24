@@ -27,7 +27,13 @@ export function EditingBanner({ onCancel }: { onCancel: () => void }) {
       <Text style={{ color: t.text, fontSize: 12.5, fontWeight: '600' }}>Editing queued message</Text>
       <Text style={{ color: t.text3, fontSize: 11.5 }}>· stays queued</Text>
       <View style={{ flex: 1 }} />
-      <Pressable testID="composer-cancel-edit" hitSlop={8} onPress={onCancel}>
+      <Pressable
+        testID="composer-cancel-edit"
+        accessibilityRole="button"
+        accessibilityLabel="Cancel editing"
+        hitSlop={15}
+        onPress={onCancel}
+      >
         <X size={15} color={t.text3} />
       </Pressable>
     </View>

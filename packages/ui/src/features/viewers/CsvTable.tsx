@@ -6,7 +6,7 @@
  * The sortable, filterable `<table>` body of CsvViewer, extracted so
  * CsvViewer stays under the file-size limit once it also owns a mode toggle.
  *
- * Row-granular agent notes: hovering a body row reveals an add-note control
+ * Row-granular comments: hovering a body row reveals an add-comment control
  * in a trailing action column; an annotated row shows a persistent marker
  * instead. Activating either opens the shared InlineCommentWidget as a
  * full-width sibling row directly beneath the annotated one. The row-number
@@ -14,7 +14,7 @@
  * the note records — never the row's position in the sorted/filtered view.
  */
 import { Fragment, useState } from 'react';
-import { ChevronsUpDown, MessageSquarePlus, Sparkles } from 'lucide-react';
+import { ChevronsUpDown, MessageSquare, MessageSquarePlus } from 'lucide-react';
 import { InlineCommentWidget } from '@/features/editor/inline-comments/InlineCommentWidget';
 import type { UseFileNotesResult } from '@/features/editor/inline-comments/use-file-notes';
 import { sliceCsvRowSource, type CsvRow } from './csv-parser';
@@ -58,11 +58,11 @@ function RowNoteAction({
       <button
         type="button"
         data-testid={`csv-note-marker-${row.startLine}`}
-        aria-label="Open agent note"
+        aria-label="Open comment"
         className="flex size-4 items-center justify-center text-accent-ink"
         onClick={() => onOpen(existing.id)}
       >
-        <Sparkles className="size-3" aria-hidden />
+        <MessageSquare className="size-3" aria-hidden />
       </button>
     );
   }
@@ -71,7 +71,7 @@ function RowNoteAction({
     <button
       type="button"
       data-testid={`csv-note-add-${row.startLine}`}
-      aria-label="Add agent note"
+      aria-label="Add comment"
       className="flex size-4 items-center justify-center text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-accent-ink"
       onClick={() => {
         const id = model.addNote({
@@ -135,7 +135,7 @@ export function CsvTable({
                 </th>
               );
             })}
-            <th className="w-8 border-b border-border" aria-label="Notes" />
+            <th className="w-8 border-b border-border" aria-label="Comments" />
           </tr>
         </thead>
         <tbody>

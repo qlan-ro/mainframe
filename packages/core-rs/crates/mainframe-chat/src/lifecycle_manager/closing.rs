@@ -39,4 +39,18 @@ impl ChatLifecycleManager {
     pub(crate) fn is_closing(&self, chat_id: &str) -> bool {
         self.guards.lock_recover().closing.contains_key(chat_id)
     }
+
+    /// The flight that keeps `chat_id` from freezing for a move, if any.
+    pub(crate) fn move_flight(&self, chat_id: &str) -> Option<&'static str> {
+        let g = self.guards.lock_recover();
+        if g.closing.contains_key(chat_id) {
+            Some("closing")
+        } else if g.maintenance.contains_key(chat_id) {
+            Some("compacting")
+        } else if g.interrupting.contains_key(chat_id) {
+            Some("stopping")
+        } else {
+            None
+        }
+    }
 }

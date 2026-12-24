@@ -6,6 +6,7 @@
  */
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { FadeLabel } from '@/components/ui/fade-label';
 import { cn } from '@/lib/utils';
 import type { SessionPanelSectionKey } from '@/store/ui-prefs';
 import { SECTION_LABEL } from './panel-sections';
@@ -84,7 +85,7 @@ export function PanelRow({ icon, smallIcon, label, labelClassName, value, classN
       {...props}
     >
       <RowIcon small={smallIcon}>{icon}</RowIcon>
-      <span className={cn('min-w-0 flex-1 truncate', labelClassName)}>{label}</span>
+      <FadeLabel className={cn('flex-1', labelClassName)}>{label}</FadeLabel>
       {value != null && <RowValue>{value}</RowValue>}
     </button>
   );

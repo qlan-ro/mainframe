@@ -7,6 +7,7 @@
 import { Input } from '@/components/ui/input';
 import { Plus } from 'lucide-react';
 import type { AskMeStep, AutomationFormField } from '../contract';
+import { gap } from '../editor/issue-focus';
 import { FailureToggle } from './FailureToggle';
 import { FieldRow } from './FieldRow';
 import { FormFieldRow } from './FormFieldRow';
@@ -41,6 +42,8 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
       <FieldRow label="Title">
         <Input
           data-testid={`${testId}-title`}
+          aria-label="Title"
+          aria-required
           value={step.title}
           onChange={(e) => onChange({ ...step, title: e.target.value })}
           placeholder="What am I answering?"
@@ -63,6 +66,7 @@ export function AskMeConfig({ step, onChange, testId }: AskMeConfigProps) {
           type="button"
           data-testid={`${testId}-add`}
           onClick={addField}
+          {...gap(step.fields.length === 0)}
           className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-dashed border-input px-2.5 py-1 text-xs font-semibold text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <Plus size={10} aria-hidden />

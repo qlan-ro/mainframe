@@ -1,7 +1,7 @@
 /**
  * BranchPopover — the toolbar's branch menu, a native DropdownMenu: search +
  * quick actions + grouped branch list, with each branch's actions in a
- * DropdownMenuSub flyout. Forms don't live inside Radix menus, so New Branch /
+ * DropdownMenuSub flyout. Forms don't live inside Radix menus, so New branch /
  * Rename are v2 Dialogs the menu hands off to, and an active merge/rebase
  * conflict swaps the menu for a conflict Dialog.
  *
@@ -16,14 +16,15 @@
  * drop the ref/aria-expanded/data-state Radix's Slot needs on the real
  * trigger DOM node (the Hint-inside-asChild-trigger trap).
  */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Hint } from '@/components/ui/hint';
 import { useBranchActions } from './use-branch-actions';
 import { useNewSessionAction } from './use-new-session-action';
 import { BranchListView } from './BranchListView';
-import { ConflictView } from './ConflictView';
+import { ConflictView, conflictTitle } from './ConflictView';
+import { conflictMessage } from './conflict-message';
 import { NewBranchDialog } from './NewBranchDialog';
 import { RenameBranchDialog } from './RenameBranchDialog';
 import type { BranchRowActions } from './BranchSubmenu';
@@ -34,22 +35,33 @@ export interface BranchPopoverProps {
   port: number;
   projectId: string;
   chatId?: string;
+  folder?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onBranchChanged?: () => void;
+  /** The composer of the open session that works in this folder. Absent when there is none. */
+  agentComposer?: { put: (text: string) => void; focus: () => void };
   /** Bare trigger element — do NOT pre-wrap in `Hint` (see file header). */
   children?: React.ReactElement;
   /** Optional tooltip label for the trigger; wraps `DropdownMenuTrigger` in `Hint`. */
   triggerLabel?: string;
 }
 
+/** Focuses the dialog itself, so Enter cannot press the abort. */
+function focusDialog(event: Event) {
+  event.preventDefault();
+  (event.currentTarget as HTMLElement).focus();
+}
+
 export function BranchPopover({
   port,
   projectId,
   chatId,
+  folder,
   open,
   onOpenChange,
   onBranchChanged,
+  agentComposer,
   children,
   triggerLabel,
 }: BranchPopoverProps) {
@@ -71,7 +83,7 @@ export function BranchPopover({
     handleCreateBranch,
     handleFetch,
     handleUpdateAll,
-  } = useBranchActions({ port, projectId, chatId });
+  } = useBranchActions({ port, projectId, chatId, folder });
 
   // Load branches lazily — only when the menu opens.
   useEffect(() => {
@@ -81,8 +93,8 @@ export function BranchPopover({
 
   const [dialog, setDialog] = useState<DialogState>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
+  const askedAgent = useRef(false);
   const [search, setSearch] = useState('');
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const hasConflict = conflictFiles.length > 0 || !!branches?.activeOperation;
 
@@ -96,12 +108,14 @@ export function BranchPopover({
   useEffect(() => {
     if (open && hasConflict) {
       onOpenChange(false);
+      askedAgent.current = false;
       setConflictOpen(true);
     }
   }, [open, hasConflict, onOpenChange]);
 
   const closeMenu = useCallback(() => onOpenChange(false), [onOpenChange]);
-  const handleNewSession = useNewSessionAction(port, projectId, closeMenu);
+  const sessionScope = useMemo(() => (folder ? { folder } : chatId), [folder, chatId]);
+  const handleNewSession = useNewSessionAction(port, projectId, closeMenu, sessionScope);
 
   const handleCreate = useCallback(
     async (name: string, startPoint: string) => {
@@ -184,7 +198,6 @@ export function BranchPopover({
             rowActions={rowActions}
             busy={busy}
             busyAction={busyAction}
-            searchRef={searchRef}
           />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -219,12 +232,31 @@ export function BranchPopover({
           if (!o) setConflictOpen(false);
         }}
       >
-        <DialogContent className="gap-0 p-0 sm:max-w-sm" closeButtonClassName="top-2.5">
-          <DialogTitle className="sr-only">Merge / Rebase Conflicts</DialogTitle>
+        <DialogContent
+          className="gap-0 p-0 sm:max-w-sm"
+          closeButtonClassName="top-1"
+          onOpenAutoFocus={focusDialog}
+          onCloseAutoFocus={(event) => {
+            if (!askedAgent.current) return;
+            event.preventDefault();
+            agentComposer?.focus();
+          }}
+        >
+          <DialogTitle className="sr-only">
+            {conflictTitle(conflictFiles.length > 0, branches?.activeOperation)}
+          </DialogTitle>
           <DialogDescription className="sr-only">Resolve or abort the git operation in progress.</DialogDescription>
           <ConflictView
             conflictFiles={conflictFiles}
             activeOperation={branches?.activeOperation}
+            onAskAgent={
+              agentComposer &&
+              (() => {
+                agentComposer.put(conflictMessage(conflictFiles, branches?.activeOperation));
+                askedAgent.current = true;
+                setConflictOpen(false);
+              })
+            }
             onAbort={() => {
               void handleAbort().then((ok) => {
                 if (ok) setConflictOpen(false);

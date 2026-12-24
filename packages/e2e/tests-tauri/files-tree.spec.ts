@@ -5,14 +5,13 @@
  * git repo the test process itself mutates with plain `git` calls (array-arg
  * execFileSync, no shell interpolation).
  *
- * The tree lives INSIDE the workspace surface since the session-tabs rework
- * (docs/plans/2026-08-08-session-tabs-and-workspace-files.md), as a persistent
+ * The tree lives inside the workspace surface as a persistent
  * DOCKED sidebar on the surface's right edge (reversed from the earlier
  * floating/light-dismissed glass panel, 2026-08-15 — see packages/ui/AGENTS.md).
  * It resizes/pushes the content pane rather than overlaying it, closes only
  * via its own toggle (never Escape or an outside click — a docked sidebar has
  * no "outside" to light-dismiss into), and stays MOUNTED while collapsed, so
- * tree expansion survives a close. The app-level InspectorPane is deleted.
+ * tree expansion survives a close.
  * Change-scope coverage lives in review-panel.spec.ts's "§review-panel —
  * change scopes", not here.
  *
@@ -20,7 +19,7 @@
  *   surface-rail-workspace   — toolbar surface toggle (lights the workspace;
  *                              the strip's Files button only exists while lit —
  *                              the old toolbar Files toggle is deleted, and the
- *                              palette's "Toggle Files" covers the hidden case)
+ *                              palette's "Toggle files" covers the hidden case)
  *   workspace-files-panel    — the docked sidebar's content (present only while OPEN)
  *   workspace-files-open     — the strip's Files button (primary pane +
  *                              empty-state header)
@@ -150,7 +149,7 @@ test.describe('§files-tree — workspace Files sidebar', () => {
 
     // Boot: workspace unlit → no strip, no panel. Light the surface first —
     // the strip's Files button is the sidebar's one docked trigger now (the
-    // toolbar toggle is gone; the palette's "Toggle Files" covers the
+    // toolbar toggle is gone; the palette's "Toggle files" covers the
     // workspace-hidden case via the toggle-workspace-files intent).
     await expect(pane).toHaveCount(0);
     await page.getByTestId('surface-rail-workspace').click();
@@ -180,9 +179,6 @@ test.describe('§files-tree — workspace Files sidebar', () => {
     await expect(page.getByTestId('file-tree')).toBeVisible({ timeout: 10_000 });
     // The tree's own project-name row is the header — close sits next to refresh.
     await expect(page.getByTestId('workspace-files-collapse')).toBeVisible();
-    await expect(page.getByTestId('inspector-tab-files')).toHaveCount(0);
-    await expect(page.getByTestId('inspector-tab-changes')).toHaveCount(0);
-    await expect(page.getByTestId('changes-panel')).toHaveCount(0);
   });
 
   // ── File tree ──────────────────────────────────────────────────────────────

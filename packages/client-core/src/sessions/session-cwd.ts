@@ -1,7 +1,7 @@
 /**
  * The absolute daemon-side directory a chat runs in, which `session/resume`
  * must name as `cwd`: its worktree, else the scratch directory its record
- * names, else its project's root.
+ * names, else its bound folder or the current project root.
  */
 import {
   MAINFRAME_META_NAMESPACE,
@@ -11,17 +11,20 @@ import {
   type PermissionMode,
 } from '@qlan-ro/mainframe-types';
 
-export type ChatHome = Pick<Chat, 'noProject' | 'worktreePath' | 'scratchPath'>;
+export type ChatHome = Pick<Chat, 'noProject' | 'worktreePath' | 'scratchPath' | 'boundProjectPath'>;
 
 export function sessionCwd(chat: ChatHome, projectPath: string | undefined): string | null {
   if (chat.worktreePath) return chat.worktreePath;
   if (chat.noProject) return chat.scratchPath ?? null;
-  return projectPath ?? null;
+  return chat.boundProjectPath ?? projectPath ?? null;
 }
 
-/** A chat to create: in `projectId` (its root, or `worktree`), or with no project when `projectId` is absent. */
+/** A chat to create: in `projectId` (its root, a linked folder, or `worktree`), or with no project when `projectId` is absent. */
 export interface SessionDraft {
   projectId?: string;
+  boundProjectPath?: string;
+  /** Further linked folders beside `boundProjectPath`; refused with a worktree. */
+  inputFolders?: string[];
   worktree?: { path: string; branchName: string };
   model?: string;
   permissionMode?: PermissionMode;
@@ -34,7 +37,10 @@ export interface SessionRoots {
 }
 
 function draftCwd(draft: SessionDraft, roots: SessionRoots): string {
-  const cwd = draft.projectId === undefined ? roots.scratchRoot : (draft.worktree?.path ?? roots.projectPath);
+  const cwd =
+    draft.projectId === undefined
+      ? roots.scratchRoot
+      : (draft.worktree?.path ?? draft.boundProjectPath ?? roots.projectPath);
   if (cwd) return cwd;
   throw new Error(
     draft.projectId === undefined
@@ -49,6 +55,7 @@ export function newSessionRequest(draft: SessionDraft, roots: SessionRoots): New
     meta.worktreePath = draft.worktree.path;
     meta.branchName = draft.worktree.branchName;
   }
+  if (draft.projectId !== undefined && draft.inputFolders?.length) meta.inputFolders = draft.inputFolders;
   if (draft.model !== undefined) meta.model = draft.model;
   if (draft.permissionMode !== undefined) meta.permissionMode = draft.permissionMode;
   if (draft.temporary === true) meta.temporary = true;

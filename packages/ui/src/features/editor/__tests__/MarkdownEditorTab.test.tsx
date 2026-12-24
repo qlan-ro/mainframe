@@ -12,7 +12,7 @@ vi.mock('@/store/surface-intents', () => ({
   emitSurfaceIntent: vi.fn(),
 }));
 
-const mockSendReview = vi.fn<(filePath: string, items: unknown[]) => Promise<'sent' | 'no-session'>>();
+const mockSendReview = vi.fn<(reviews: { items: unknown[] }[]) => Promise<'sent' | 'no-session'>>();
 
 vi.mock('../inline-comments/use-send-review', () => ({
   useSendReview: () => mockSendReview,
@@ -39,10 +39,10 @@ function Harness({ initialValue }: { initialValue: string }) {
 }
 
 function toSource() {
-  fireEvent.mouseDown(screen.getByTestId('markdown-mode-edit'));
+  fireEvent.click(screen.getByTestId('markdown-mode-edit'));
 }
 function toPreview() {
-  fireEvent.mouseDown(screen.getByTestId('markdown-mode-preview'));
+  fireEvent.click(screen.getByTestId('markdown-mode-preview'));
 }
 
 /** Clicks the CM6 gutter's add-button for a 1-based document line (real gutter, jsdom-clickable regardless of hover-only visual opacity). */
@@ -102,7 +102,7 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
     });
 
     expect(mockSendReview).toHaveBeenCalledTimes(1);
-    const [, items] = mockSendReview.mock.calls[0]!;
+    const [{ items }] = mockSendReview.mock.calls[0]![0] as [{ items: unknown[] }];
     expect(items).toEqual([
       expect.objectContaining({ startLine: 1, endLine: 1, comment: 'source note' }),
       expect.objectContaining({ startLine: 5, endLine: 5, comment: 'preview note' }),
@@ -147,7 +147,7 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId('editor-submit-review-btn'));
     });
-    const [, items] = mockSendReview.mock.calls[0]!;
+    const [{ items }] = mockSendReview.mock.calls[0]![0] as [{ items: unknown[] }];
     expect(items).toEqual([
       expect.objectContaining({
         startLine: 5,
@@ -157,4 +157,12 @@ describe('MarkdownEditorTab — cross-surface notes', () => {
       }),
     ]);
   });
+});
+
+it('shows a chip only while the file has unsaved edits', () => {
+  const tab = (dirty: boolean) => <MarkdownEditorTab value={MD} path="/notes.md" onChange={vi.fn()} dirty={dirty} />;
+  const { rerender } = render(tab(false));
+  expect(screen.queryByTestId('editor-save-status')).toBeNull();
+  rerender(tab(true));
+  expect(screen.getByTestId('editor-save-status')).toHaveTextContent('unsaved');
 });

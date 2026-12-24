@@ -3,8 +3,9 @@ use crate::delegated_tasks::open_task_statuses;
 use crate::orchestration::stored_orchestration;
 use crate::sql_types::{FromRow, JsonCol, SqlEnum};
 use mainframe_types::adapter::EffortLevel;
-use mainframe_types::chat::{Chat, ChatStatus, NO_PROJECT_ID, ProcessState};
+use mainframe_types::chat::{Chat, ChatStatus, NO_PROJECT_ID, ProcessState, SessionTuning};
 use mainframe_types::orchestration::ChatOrchestration;
+use mainframe_types::session_move::MovedTo;
 use mainframe_types::settings::ExecutionMode;
 use serde::de::DeserializeOwned;
 
@@ -60,6 +61,8 @@ chat_row! {
     last_context_max_tokens: Option<i64> = "last_context_max_tokens",
     mentions: Option<String> = "mentions",
     modified_files: Option<String> = "modified_files",
+    bound_project_path: Option<String> = "bound_project_path",
+    input_folders: Option<String> = "input_folders",
     worktree_path: Option<String> = "worktree_path",
     branch_name: Option<String> = "branch_name",
     base_branch: Option<String> = "base_branch",
@@ -81,6 +84,9 @@ chat_row! {
     side_chat_id: Option<String> = "(SELECT s.id FROM chats s \
         WHERE s.parent_chat_id = chats.id AND s.temporary = 1 AND s.deleted_at IS NULL)",
     created_by_chat_id: Option<String> = "created_by_chat_id",
+    asked_by_chat_id: Option<String> = "(SELECT a.id FROM project_bot_consults r \
+        JOIN chats a ON a.id = r.home_chat_id WHERE r.chat_id = chats.id \
+        AND a.project_id = chats.project_id AND a.deleted_at IS NULL)",
     delegation: Option<String> = "(SELECT t.id || ' ' || t.role || ' ' || t.status \
         FROM delegated_tasks t WHERE t.child_chat_id = chats.id)",
     active_child_ids: Option<String> = concat!(
@@ -95,20 +101,41 @@ chat_row! {
     ),
     has_running_delegated_task: bool = "EXISTS(SELECT 1 FROM delegated_tasks t \
         WHERE t.parent_chat_id = chats.id AND t.status = 'running')",
+    moved_to: Option<String> = "(SELECT m.worker_id FROM session_moves m WHERE m.chat_id = chats.id)",
+    arrived_chat_id: Option<String> = "(SELECT m.arrived_chat_id FROM session_moves m \
+        WHERE m.chat_id = chats.id)",
 }
 
 impl ChatRow {
     fn take_orchestration(&mut self) -> ChatOrchestration {
         stored_orchestration(
             self.created_by_chat_id.take(),
+            self.asked_by_chat_id.take(),
             self.delegation.take(),
             self.active_child_ids.take(),
             self.has_running_delegated_task,
         )
     }
 
+    fn take_tuning(&mut self) -> SessionTuning {
+        SessionTuning {
+            effort: parse_effort(self.effort.take()).map(Some),
+            fast: parse_nullable_bool(self.fast),
+            ultracode: parse_nullable_bool(self.ultracode),
+            adaptive_thinking: parse_nullable_bool(self.adaptive_thinking),
+        }
+    }
+
+    fn take_moved(&mut self) -> Option<MovedTo> {
+        let to = self.moved_to.take()?;
+        let chat_id = self.arrived_chat_id.take();
+        Some(MovedTo { to, chat_id })
+    }
+
     pub(super) fn into_chat(mut self) -> Chat {
+        let moved = self.take_moved();
         let orchestration = self.take_orchestration();
+        let tuning = self.take_tuning();
         let no_project = self.project_id == NO_PROJECT_ID;
         Chat {
             id: self.id,
@@ -131,6 +158,8 @@ impl ChatRow {
             last_context_max_tokens: self.last_context_max_tokens.map(|n| n as u64),
             mentions: Some(parse_json_array("mentions", self.mentions)),
             modified_files: Some(parse_json_array("modified_files", self.modified_files)),
+            bound_project_path: self.bound_project_path,
+            input_folders: non_empty(parse_json_array("input_folders", self.input_folders)),
             worktree_path: self.worktree_path.filter(|s| !s.is_empty()),
             branch_name: self.branch_name.filter(|s| !s.is_empty()),
             base_branch: self.base_branch,
@@ -138,12 +167,7 @@ impl ChatRow {
             transcript_missing: Some(self.transcript_missing.is_some_and(|n| n != 0)),
             todos: JsonCol::or_default("todos", self.todos, None),
             pinned: Some(self.pinned.is_some_and(|n| n != 0)),
-            tuning: mainframe_types::chat::SessionTuning {
-                effort: parse_effort(self.effort).map(Some),
-                fast: parse_nullable_bool(self.fast),
-                ultracode: parse_nullable_bool(self.ultracode),
-                adaptive_thinking: parse_nullable_bool(self.adaptive_thinking),
-            },
+            tuning,
             detected_prs: Some(parse_json_array("detected_prs", self.detected_prs)),
             automation_run_id: self.automation_run_id,
             temporary: self.temporary != 0,
@@ -155,6 +179,7 @@ impl ChatRow {
             scratch_path: self.scratch_path,
             parent_chat_id: Some(self.parent_chat_id),
             side_chat_id: self.side_chat_id,
+            moved,
             orchestration,
             ..Chat::default()
         }
@@ -179,6 +204,10 @@ fn parse_process_state(value: Option<String>) -> Option<ProcessState> {
 
 fn parse_chat_status(value: String) -> ChatStatus {
     SqlEnum::or_default(Some(value), ChatStatus::Active)
+}
+
+fn non_empty(list: Vec<String>) -> Option<Vec<String>> {
+    (!list.is_empty()).then_some(list)
 }
 
 pub(super) fn parse_json_array<T: DeserializeOwned>(

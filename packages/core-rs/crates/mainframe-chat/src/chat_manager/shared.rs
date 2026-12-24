@@ -44,10 +44,16 @@ pub(super) fn enrich_chat(
     let missing_path = match chat.worktree_path.as_deref() {
         Some(path) if !is_worktree_present(path) => Some(path),
         Some(_) => None,
-        None => project_path.filter(|path| !is_directory_present(path)),
+        None => chat
+            .bound_project_path
+            .as_deref()
+            .or(project_path)
+            .filter(|path| !is_directory_present(path)),
     };
     chat.directory_missing = Some(missing_path.is_some());
     chat.missing_directory_path = missing_path.map(str::to_string);
+    chat.missing_input_folders =
+        Some(crate::chat_cwd::missing_input_folders(chat)).filter(|missing| !missing.is_empty());
     chat.side_chat_waiting = side_chat_waiting;
 }
 
@@ -130,11 +136,7 @@ pub(crate) fn build_history_session(
     if own_id.is_none() && fork_source.is_none() {
         return None;
     }
-    let cwd = crate::chat_cwd::chat_cwd(
-        chat.worktree_path.as_deref(),
-        chat.scratch_path.as_deref(),
-        deps.projects_get_path(&chat.project_id),
-    )?;
+    let cwd = crate::chat_cwd::chat_cwd(chat, deps.projects_get_path(&chat.project_id))?;
     deps.create_session(
         &chat.adapter_id,
         SessionOptions {
@@ -148,10 +150,10 @@ pub(crate) fn build_history_session(
     )
 }
 
-/// `loadHistory` embeds the Claude sessionId as `chatId`; remap it back to the
-/// Mainframe chatId before caching/returning.
+/// A loaded transcript as the chat's own messages: what the user typed
+/// ([`typed_history`](crate::typed_history())), under the Mainframe chat id rather than the provider's.
 pub(crate) fn remap_history(history: Vec<ChatMessage>, chat_id: &str) -> Vec<ChatMessage> {
-    history
+    crate::typed_history(history)
         .into_iter()
         .map(|mut m| {
             m.chat_id = chat_id.to_string();

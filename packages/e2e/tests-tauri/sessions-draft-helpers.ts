@@ -5,11 +5,6 @@ import { sessionsSidebar } from '../helpers/tauri/page-objects.js';
 import { daemonFetch } from '../fixtures/daemon.js';
 import { TOAST } from '../helpers/tauri/testids.js';
 
-/** A project's avatar in the (always-mounted) scope strip. */
-export function scopeAvatar(page: Page, projectId: string): Locator {
-  return page.getByTestId(`sessions-scope-avatar-${projectId}`);
-}
-
 /**
  * Pick a project on the draft's welcome screen and wait for the dropdown to be
  * GONE, not merely closing.
@@ -28,10 +23,25 @@ export async function pickProjectFromWelcome(page: Page, projectId: string): Pro
   await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0, { timeout: 10_000 });
 }
 
-export async function openProjectlessDraft(page: Page): Promise<void> {
-  await sessionsSidebar(page).newButton().click({ timeout: 10_000 });
+/** New session, which asks for a project before there is anything to write in. */
+export async function openUnpickedDraft(page: Page): Promise<void> {
+  await sessionsSidebar(page).newButton().click();
+  await expectUnpicked(page);
+}
+
+export async function expectUnpicked(page: Page): Promise<void> {
   await expect(page.getByTestId('sessions-welcome')).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByTestId('welcome-project')).toContainText('No project', { timeout: 10_000 });
+  await expect(page.getByTestId('welcome-project')).toContainText('Choose a project');
+  await expect(page.getByTestId('chat-composer-input')).toHaveCount(0);
+}
+
+/** A new session that was told it has no project. */
+export async function openProjectlessDraft(page: Page): Promise<void> {
+  await openUnpickedDraft(page);
+  await page.getByTestId('welcome-project').click();
+  await page.getByTestId('welcome-project-picker-no-project').click();
+  await expect(page.getByTestId('welcome-project-picker')).toHaveCount(0);
+  await expect(page.getByTestId('welcome-project')).toContainText('No project');
 }
 
 /**

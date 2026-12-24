@@ -1,4 +1,4 @@
-import { getEffectiveModel } from '@/lib/api/adapters';
+import { getAdapters, getEffectiveModel } from '@/lib/api/adapters';
 import { supportsCliModel } from '@/lib/cli-model';
 import type { AdapterInfo, ProviderConfig } from '@qlan-ro/mainframe-types';
 import { getProviderSettings } from '@/lib/api/settings';
@@ -31,9 +31,12 @@ export async function initializeDraft(args: InitializeDraftArgs): Promise<DraftC
   const attempt = store.beginInitialization(args.localId, retry, args.projectId);
 
   try {
-    const providers = await getProviderSettings(args.port);
-    const adapterId = args.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, args.adapters);
-    const adapter = args.adapters.find((candidate) => candidate.id === adapterId);
+    const [providers, adapters] = await Promise.all([
+      getProviderSettings(args.port),
+      args.adapters.length ? args.adapters : getAdapters(args.port),
+    ]);
+    const adapterId = args.adapterId ?? resolveDefaultAdapterId(args.defaultAdapterId, adapters);
+    const adapter = adapters.find((candidate) => candidate.id === adapterId);
     if (!adapter) throw new Error(`Cannot initialize draft: adapter ${adapterId} is unavailable`);
     const resolved = await resolveSnapshot(args, adapter, providers[adapterId]);
     const snapshot: DraftCfg = args.temporary !== undefined ? { ...resolved, temporary: args.temporary } : resolved;
@@ -73,6 +76,8 @@ export async function reinitializeDraftAdapter(
       ...resolved,
       ...(current.worktreePath !== undefined ? { worktreePath: current.worktreePath } : {}),
       ...(current.branchName !== undefined ? { branchName: current.branchName } : {}),
+      ...(current.boundProjectPath !== undefined ? { boundProjectPath: current.boundProjectPath } : {}),
+      ...(current.inputFolders !== undefined ? { inputFolders: current.inputFolders } : {}),
       ...(current.pendingWorktree !== undefined ? { pendingWorktree: current.pendingWorktree } : {}),
       // Switching adapters must not silently drop the user's temporary choice (todo #346).
       ...(current.temporary !== undefined ? { temporary: current.temporary } : {}),

@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils';
 import { listedThreadItemsToSessionItems } from '@/features/sessions/view-model/task-chats';
 import { sortProjectsByRecentActivity } from '@/features/sessions/view-model/project-activity';
+import { useShownProjects } from '../sidebar/use-shown-projects';
 import { useProjects } from '../use-projects';
 
 export interface WelcomeProjectPickerProps {
@@ -32,7 +33,7 @@ export function WelcomeProjectPicker({
   onOpenChange,
   className,
 }: WelcomeProjectPickerProps) {
-  const { projects } = useProjects();
+  const projects = useShownProjects(useProjects().projects);
   const threadItems = useThreadItems();
   const sortedProjects = sortProjectsByRecentActivity(projects, listedThreadItemsToSessionItems(threadItems));
   const projectName = projectId == null ? null : (projects.find((p) => p.id === projectId)?.name ?? projectId);
@@ -70,7 +71,7 @@ export function WelcomeProjectPicker({
       >
         <DropdownMenuLabel className="text-muted-foreground">Project</DropdownMenuLabel>
         <DropdownMenuRadioGroup
-          value={projectId === null ? 'none' : projectId}
+          value={projectId === null ? 'none' : (projectId ?? '')}
           onValueChange={(id) => onSelect(id === 'none' ? null : id)}
         >
           {sortedProjects.map((project) => (

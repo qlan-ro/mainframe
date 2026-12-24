@@ -104,3 +104,11 @@ describe('gutter markers', () => {
     expect(onOpen).toHaveBeenCalledWith('comment-42');
   });
 });
+
+it('puts the card below its line, not between the line’s number and its code', () => {
+  const state = EditorState.create({ doc: 'one\ntwo\nthree', extensions: [commentField] });
+  const next = state.update({ effects: addCommentEffect.of({ id: 'n', line: 2, text: '' }) }).state;
+  const at: number[] = [];
+  next.field(commentField).decorations.between(0, next.doc.length, (from) => void at.push(from));
+  expect(at).toEqual([next.doc.line(2).to]);
+});

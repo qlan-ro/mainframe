@@ -1,7 +1,8 @@
+import { useReplyPlaceholder } from '../conversations/OpenedConversation';
 import { useComposerImages } from './composer/useComposerImages';
 import { ApiRequestError } from '../../lib/api';
 import { UnconfirmedSend } from '../../lib/unconfirmed-send';
-import { memo, useState, useRef, useCallback, useEffect } from 'react';
+import { memo, useState, useRef, useCallback, useEffect, type ReactNode } from 'react';
 import { Alert, View, Keyboard } from 'react-native';
 import { TextInput, type TextInputHandle } from '../ui/text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,11 +19,12 @@ import { QuotePill } from './composer/QuotePill';
 import { ComposerToolbar } from './composer/ComposerToolbar';
 import { ComposerSheets, type ComposerSheetView } from './composer/ComposerSheets';
 import { useKeyboardUp } from '../../hooks/useKeyboardUp';
-import { useQueuedEditDraft } from './composer/useQueuedEditDraft';
+import { useComposerDraft } from './composer/useComposerDraft';
 import { useComposerConfig } from './composer/useComposerConfig';
 import { PasteInputWrapper } from './composer/PasteInputWrapper';
 import { useContextPicker } from '../../hooks/useContextPicker';
 import type { PickerItem } from '../../hooks/useContextPicker';
+import { clearSentDraft, isDraftSending, setDraftSending, useDraftSending } from '../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../store/composer-quote';
 import { formatQuotedMessage } from '../../lib/message-text';
 
@@ -45,6 +47,8 @@ interface ComposerProps {
   queuedCount?: number;
   sendDisabled?: boolean;
   chatId: string;
+  /** Where the unsent text and images are kept: `composerDraftKey`. */
+  draftKey: string;
   projectId?: string;
   projectPath?: string;
   adapterId?: string;
@@ -60,8 +64,8 @@ interface ComposerProps {
   /** Stop was tapped and the run has not settled yet. */
   isStopping?: boolean;
   onStop?: () => void;
-  /** An ordinary send, not a queued edit save, is out and unanswered. */
-  onSendPendingChange?: (pending: boolean) => void;
+  /** Offers voice in this conversation. */
+  voice?: { panel: ReactNode; button: ReactNode };
 }
 
 export const Composer = memo(function Composer({
@@ -73,6 +77,7 @@ export const Composer = memo(function Composer({
   queuedCount,
   sendDisabled,
   chatId,
+  draftKey,
   projectId,
   projectPath,
   adapterId,
@@ -85,20 +90,20 @@ export const Composer = memo(function Composer({
   isWorking,
   isStopping,
   onStop,
-  onSendPendingChange,
+  voice,
 }: ComposerProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const shadow = MV_SHADOWS[t.name];
 
   const [focused, setFocused] = useState(false);
-  const [text, setText] = useState('');
-  const { images, setImages, handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages();
+  const replyPlaceholder = useReplyPlaceholder();
   const [sheetVisible, setSheetVisible] = useState(false);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   const [activeSheet, setActiveSheet] = useState<ComposerSheetView | null>(null);
-  const sendingRef = useRef(false);
-  const [sending, setSending] = useState(false);
+  const savingEdit = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const sending = useDraftSending(draftKey);
   const inputRef = useRef<TextInputHandle>(null);
   const insets = useSafeAreaInsets();
   // The keyboard dock pads by the full keyboard height, which already covers the
@@ -108,18 +113,16 @@ export const Composer = memo(function Composer({
   const config = useComposerConfig(chatId, { queuedCount: queuedCount ?? 0, running: Boolean(isWorking), hasMessages });
 
   const focusInput = useCallback(() => inputRef.current?.focus(), []);
-  const edit = useQueuedEditDraft({
+  const edit = useComposerDraft(draftKey, {
     isEditing: Boolean(isEditing),
     prefillText,
     onPrefillConsumed,
     copiedDraft,
     onCopiedDraftConsumed,
-    text,
-    images,
-    setText,
-    setImages,
     focus: focusInput,
   });
+  const { text, images, setText, setImages } = edit;
+  const { handlePaste, pickFromLibrary, openCamera, removeImage } = useComposerImages(images, setImages);
 
   const quote = useComposerQuoteStore((s) => s.quote);
   const clearQuote = useComposerQuoteStore((s) => s.clearQuote);
@@ -131,19 +134,16 @@ export const Composer = memo(function Composer({
 
   const picker = useContextPicker({ text, chatId, projectId, projectPath, adapterId });
 
-  const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker]);
-
-  const pickFiles = useCallback(() => {
-    // No document-picker dependency wired up yet — placeholder to match the attach sheet's 3-tile layout.
-    console.warn('[Composer] file attachment is not implemented yet');
-  }, []);
+  const handleSelectItem = useCallback((item: PickerItem) => setText(picker.selectItem(item)), [picker, setText]);
 
   const handleSend = async (steer?: boolean) => {
-    if (!hasContent || sendDisabled || sendingRef.current) return;
-    sendingRef.current = true;
-    setSending(true);
-    const ordinary = !isEditing;
-    if (ordinary) onSendPendingChange?.(true);
+    if (!hasContent || sendDisabled || savingEdit.current || isDraftSending(draftKey)) return;
+    const pending = (out: boolean) => {
+      if (!isEditing) return setDraftSending(draftKey, out);
+      savingEdit.current = out;
+      setSaving(out);
+    };
+    pending(true);
     const trimmed = text.trim();
     const mark = edit.mark();
 
@@ -153,10 +153,7 @@ export const Composer = memo(function Composer({
       else await onSend(content, images);
       if (isEditing && !edit.isUntouched(mark)) return;
       if (isEditing) onEndEdit?.();
-      else {
-        setText((current) => (current === text ? '' : current));
-        setImages((current) => current.filter((image) => !images.includes(image)));
-      }
+      else clearSentDraft(draftKey, { text, images });
       if (useComposerQuoteStore.getState().quote === quote) clearQuote();
     } catch (error) {
       if (
@@ -176,9 +173,7 @@ export const Composer = memo(function Composer({
         error instanceof Error ? error.message : 'Try again.',
       );
     } finally {
-      sendingRef.current = false;
-      setSending(false);
-      if (ordinary) onSendPendingChange?.(false);
+      pending(false);
     }
   };
 
@@ -211,6 +206,7 @@ export const Composer = memo(function Composer({
               shadowRadius: shared ? 5 : 22,
             }}
           >
+            {voice?.panel}
             {isEditing ? <EditingBanner onCancel={() => onEndEdit?.()} /> : null}
 
             {quote ? <QuotePill quote={quote} onDismiss={clearQuote} /> : null}
@@ -224,6 +220,7 @@ export const Composer = memo(function Composer({
                 <TextInput
                   ref={inputRef}
                   testID="composer-input"
+                  accessibilityLabel="Message"
                   keyboardAppearance={t.name}
                   style={{
                     fontSize: shared ? 17 : 16,
@@ -235,7 +232,7 @@ export const Composer = memo(function Composer({
                     color: t.text,
                     textAlignVertical: 'top',
                   }}
-                  placeholder={quote ? 'Add a message…' : 'Reply to Mainframe…'}
+                  placeholder={quote ? 'Add a message…' : replyPlaceholder}
                   placeholderTextColor={t.text4}
                   value={text}
                   onChangeText={setText}
@@ -266,7 +263,8 @@ export const Composer = memo(function Composer({
               isWorking={isWorking}
               isStopping={isStopping}
               onStop={onStop}
-              isSending={sending}
+              isSending={sending || saving}
+              voiceButton={voice?.button}
             />
           </View>
         </View>
@@ -279,7 +277,6 @@ export const Composer = memo(function Composer({
         onClose={() => setSheetVisible(false)}
         onPickPhoto={pickFromLibrary}
         onOpenCamera={openCamera}
-        onPickFiles={pickFiles}
       />
 
       <ImageLightbox

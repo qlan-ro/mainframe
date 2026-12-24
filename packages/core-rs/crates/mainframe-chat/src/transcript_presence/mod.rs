@@ -85,11 +85,7 @@ pub(crate) async fn refresh_transcript_location(shared: &ChatShared, chat: &mut 
 async fn locate(shared: &ChatShared, chat: &Chat) -> Option<TranscriptLocation> {
     let session_id = chat.vendor_session_id.as_deref()?;
     let project_path = shared.deps.projects_get_path(&chat.project_id);
-    let cwd = chat_cwd(
-        chat.worktree_path.as_deref(),
-        chat.scratch_path.as_deref(),
-        project_path,
-    )?;
+    let cwd = chat_cwd(chat, project_path)?;
     shared
         .deps
         .locate_transcript(

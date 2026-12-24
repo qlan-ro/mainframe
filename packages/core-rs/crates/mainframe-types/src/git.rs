@@ -16,6 +16,9 @@ pub struct BranchInfo {
     /// The checked-out worktree's path as git lists it; names the worktree when two share a directory name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub worktree_path: Option<String>,
+    /// When the branch's last commit was made, in Unix seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_commit_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +54,18 @@ pub struct WorkingStat {
     pub files: Vec<WorkingStatFile>,
     pub total_additions: i64,
     pub total_deletions: i64,
+}
+
+/// Read-only snapshot of a checkout's exact revision and dirty state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitCheckoutStatus {
+    pub is_git_repo: bool,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub ahead: i64,
+    pub behind: i64,
+    pub uncommitted: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -17,6 +17,7 @@ import {
   lineCount,
   nonBlankLines,
   runsInBackground,
+  savedDraft,
   toolTarget,
   type ToolTarget,
 } from './tool-values';
@@ -52,6 +53,9 @@ const verbs: Record<ToolKind, Verb> = {
   workflow: ['Starting workflow', 'Started workflow', 'start'],
   artifact: ['Publishing', 'Published', 'publish'],
   'html-preview': ['Publishing', 'Published', 'publish'],
+  'artifact-draft': ['Saving draft', 'Saved draft', 'save the draft'],
+  'move-request': ['Suggesting a hand-off', 'Suggested a hand-off', 'suggest a hand-off'],
+  imported: ['Calling', 'Called', 'call'],
   mcp: ['Calling', 'Called', 'call'],
   unknown: ['Calling', 'Called', 'call'],
 };
@@ -113,6 +117,8 @@ function doneReceipt(part: ToolPart, kind: ToolKind): string | undefined {
       const steps = agentSteps(part);
       return steps ? count(steps, 'step') : undefined;
     }
+    case 'artifact-draft':
+      return savedDraft(part) ? 'private' : undefined;
     default:
       return imagesReceipt(part);
   }
@@ -131,10 +137,11 @@ export function agentSteps(part: ToolPart): number {
   );
 }
 
-function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus): string | undefined {
+function receipt(part: ToolPart, kind: ToolKind, status: ToolStatus, verb: string): string | undefined {
   if (status === 'failed') {
     const code = kind === 'shell' ? exitCode(part, true) : undefined;
-    return code === undefined ? 'failed' : `exit ${code}`;
+    if (code !== undefined) return `exit ${code}`;
+    return verb.startsWith('Failed to ') ? undefined : 'failed';
   }
   if (status === 'success') return doneReceipt(part, kind);
   if (status === 'stopped') return status;
@@ -182,18 +189,15 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
   const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
+  const verb = described?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status));
   return {
     kind,
     status,
     ...toolTarget(part),
-    verb: kind === 'subagent' ? agentName(part) : verbFor(spoken, status),
-    ...(described && {
-      verb: described.verb,
-      target: described.target,
-      mono: false,
-    }),
+    verb,
+    ...(described && { target: described.target, mono: false }),
     ...(kind === 'subagent' && { strong: true }),
-    receipt: receipt(part, kind, status),
+    receipt: receipt(part, kind, status, verb),
     diff: diffStats(part, kind, status),
     timing: suppliedTiming(part.timing),
     ...(status !== 'running' && nonnegative(reported) && { reportedDurationMs: reported }),

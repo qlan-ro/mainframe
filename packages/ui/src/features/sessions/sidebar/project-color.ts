@@ -11,6 +11,7 @@
  * no per-project token, and Tailwind silently drops unknown utilities (MEMORY
  * Tailwind trap). Callers apply the value via inline style / color-mix.
  */
+import { useSidebarPrefs } from '@/store/sidebar-prefs';
 
 /** Curated identity hues — mirrors the canonical tag oklch values (tag-colors.ts). */
 const PROJECT_PALETTE: readonly string[] = [
@@ -26,30 +27,10 @@ const PROJECT_PALETTE: readonly string[] = [
   'oklch(0.72 0.18 50)', // orange
 ];
 
-/**
- * Vivid fills for FILLED avatars (white initial), index-aligned with
- * PROJECT_PALETTE: same hue family per project, but saturated and pitched just
- * dark enough to carry white. Darkening the identity hue toward black instead
- * drained its chroma and read muddy.
- */
-const PROJECT_FILL_PALETTE: readonly string[] = [
-  'oklch(0.58 0.24 262)', // blue
-  'oklch(0.60 0.25 27)', // red
-  'oklch(0.56 0.28 305)', // purple
-  'oklch(0.53 0.26 285)', // violet
-  'oklch(0.68 0.19 55)', // amber
-  'oklch(0.60 0.15 180)', // teal
-  'oklch(0.62 0.17 230)', // cyan
-  'oklch(0.62 0.22 145)', // green
-  'oklch(0.62 0.26 355)', // pink
-  'oklch(0.65 0.22 40)', // orange
-];
-
-const FILL_BY_COLOR = new Map(PROJECT_PALETTE.map((color, i) => [color, PROJECT_FILL_PALETTE[i] as string]));
-
-/** The vivid avatar fill for an identity colour from `projectColor` (passes anything else through). */
-export function projectFill(color: string): string {
-  return FILL_BY_COLOR.get(color) ?? color;
+/** A project's letter and its tile, from an identity colour. */
+export function projectMark(color: string) {
+  const ink = `oklch(from ${color} var(--project-ink) h)`;
+  return { color: ink, backgroundColor: `color-mix(in srgb, ${ink} var(--project-tint), var(--background))` };
 }
 
 /**
@@ -64,9 +45,9 @@ function hashString(input: string): number {
   return hash >>> 0;
 }
 
-/** Deterministic identity color (oklch string) for a project id. */
+/** Deterministic identity color (oklch string) for a project id, the same for each worker's copy of one project. */
 export function projectColor(projectId: string): string {
-  const index = hashString(projectId) % PROJECT_PALETTE.length;
+  const index = hashString(useSidebarPrefs.getState().families[projectId]?.[0] ?? projectId) % PROJECT_PALETTE.length;
   // Safe-by-construction: index is always within bounds of a non-empty palette.
   return PROJECT_PALETTE[index] as string;
 }

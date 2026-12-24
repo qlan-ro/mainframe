@@ -57,8 +57,15 @@ it("reads the first trigger's kind and the latest of the automation's own runs",
     run('b', { startedAt: 9000 }),
   ];
   expect(deriveAutomationRows([scheduled, definition('never-ran')], runs, [])).toEqual([
-    { id: 'scheduled', name: 'The scheduled one', trigger: 'schedule', status: 'idle', lastRunAt: 5000 },
-    { id: 'never-ran', name: 'The never-ran one', trigger: 'manual', status: 'idle', lastRunAt: null },
+    {
+      id: 'scheduled',
+      name: 'The scheduled one',
+      projectId: null,
+      trigger: 'schedule',
+      status: 'idle',
+      lastRunAt: 5000,
+    },
+    { id: 'never-ran', name: 'The never-ran one', projectId: null, trigger: 'manual', status: 'idle', lastRunAt: null },
   ]);
 });
 

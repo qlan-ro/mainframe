@@ -27,8 +27,13 @@ vi.mock('@/features/viewers/viewer-router', () => ({
   ViewerRouter: ({ renderCode }: { renderCode: () => React.ReactNode }) => <>{renderCode()}</>,
 }));
 vi.mock('@/features/viewers/ViewerShell', () => ({
-  ViewerShell: ({ status, children }: { status: string; children: React.ReactNode }) => (
+  ViewerShell: ({
+    status,
+    actions,
+    children,
+  }: Record<'actions' | 'children', React.ReactNode> & { status: string }) => (
     <div>
+      {actions}
       {children}
       <span data-testid="viewer-shell-status">{status}</span>
     </div>
@@ -75,12 +80,23 @@ vi.mock('@/lib/editor/apply-value-update', () => ({
 
 const lspCallOrder: string[] = [];
 let mockConnected = false;
+let closeSocket = () => {};
 vi.mock('@/lib/lsp', () => ({
   lspClientManager: {
     hasClient: () => mockConnected,
     ensureClient: vi.fn(async () => {
       lspCallOrder.push('ensureClient');
+      mockConnected = true;
     }),
+    whenClosed: () =>
+      mockConnected
+        ? new Promise<void>((resolve) => {
+            closeSocket = () => {
+              mockConnected = false;
+              resolve();
+            };
+          })
+        : undefined,
     ensureDocumentOpen: vi.fn(),
   },
   getLspLanguage: (filePath: string) => (filePath.endsWith('.ts') ? 'typescript' : null),
@@ -122,6 +138,27 @@ it('names the failed file and explains the error in a toast as well as the tab',
   await waitFor(() => expect(screen.getByTestId('editor-tab')).toHaveTextContent('Access denied'));
   expect(await screen.findByText(/\/r\/docs\/a\.md/)).toBeVisible();
   expect(screen.getByTestId('toast-description')).toHaveTextContent('Access denied');
+});
+
+const lastMd = () => mdProps[mdProps.length - 1]!;
+
+it('marks a file unsaved from its first edit until it is saved', async () => {
+  render(<EditorTab tabId="t" path="/project/a.js" />);
+  await screen.findByTestId('cm-editor-mock');
+  const chip = () => screen.queryByTestId('editor-save-status');
+  expect(chip()).toBeNull();
+  act(() => lastCm().onChange?.('mine'));
+  expect(chip()).toHaveTextContent('unsaved');
+  await act(async () => lastCm().onSave?.('mine'));
+  expect(chip()).toBeNull();
+});
+
+it('tells the Markdown tab about unsaved edits', async () => {
+  render(<EditorTab tabId="t" path="/project/a.md" />);
+  await screen.findByTestId('markdown-editor-mock');
+  expect(lastMd().dirty).toBe(false);
+  act(() => lastMd().onChange('mine'));
+  expect(lastMd().dirty).toBe(true);
 });
 
 describe('EditorTab — read-only', () => {
@@ -209,6 +246,34 @@ describe('EditorTab — routing and LSP', () => {
       expect(lastCm().extraExtensions).toEqual([{ _fakeLspMarker: true }]);
     },
   );
+  it('connects again after the socket closes, waiting longer each time, and stops once the file is closed', async () => {
+    const { unmount } = render(<EditorTab tabId="t" path="/project/src/index.ts" />);
+    await screen.findByTestId('cm-editor-mock');
+    const { ensureClient, ensureDocumentOpen } = lspClientManager;
+    await waitFor(() => expect(ensureDocumentOpen).toHaveBeenCalledTimes(1));
+    vi.useFakeTimers();
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    try {
+      await act(async () => closeSocket());
+      vi.mocked(ensureClient).mockRejectedValueOnce(new Error('still away'));
+      await wait(999);
+      expect(ensureClient).toHaveBeenCalledTimes(1);
+      await wait(1);
+      expect(ensureClient).toHaveBeenCalledTimes(2);
+      expect(ensureDocumentOpen).toHaveBeenCalledTimes(1);
+      await wait(2000);
+      expect(ensureClient).toHaveBeenCalledTimes(3);
+      expect(ensureDocumentOpen).toHaveBeenCalledTimes(2);
+
+      await act(async () => closeSocket());
+      unmount();
+      await wait(60_000);
+      expect(ensureClient).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     {
       name: 'there is no project',

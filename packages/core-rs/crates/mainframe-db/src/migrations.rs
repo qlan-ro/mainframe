@@ -15,6 +15,33 @@ mod v42_fork_segments;
 mod v43_chat_children;
 mod v49_stores;
 mod v50_cleanup;
+mod v52_artifact_drafts;
+mod v53_project_folders;
+mod v54_project_bots;
+mod v55_chat_project_path;
+mod v56_artifact_draft_bases;
+mod v57_home_consults;
+mod v58_chat_imports;
+mod v59_handoff_proposals;
+mod v60_shared_bots;
+mod v61_assistant_handoffs;
+mod v62_session_moves;
+mod v63_continuations;
+mod v64_branch_sources;
+mod v65_chat_input_folders;
+mod v66_branch_source_endings;
+mod v67_artifact_draft_origins;
+mod v68_cancelled_moves;
+mod v69_personal_bots;
+mod v71_bot_lifecycle;
+mod v72_consult_messages;
+mod v73_move_requests;
+mod v74_continuation_branch;
+mod v76_artifact_routes;
+mod v78_person_handoffs;
+mod v80_handoffs_outlive_chats;
+mod v82_credentials;
+mod v83_remote_handoff_proposals;
 
 // Guard each column because legacy databases can have every column at version zero.
 const MIGRATIONS: &[Migration] = &[
@@ -161,6 +188,55 @@ const MIGRATIONS: &[Migration] = &[
     },
     // The Expo token a paired phone registered, so pushes survive a daemon restart.
     column!(51, "devices", "push_token", "TEXT"),
+    Migration::new(52, v52_artifact_drafts::up),
+    Migration::new(53, v53_project_folders::up),
+    Migration::new(54, v54_project_bots::up),
+    Migration::new(55, v55_chat_project_path::up),
+    Migration::new(56, v56_artifact_draft_bases::up),
+    Migration::new(57, v57_home_consults::up),
+    Migration::new(58, v58_chat_imports::up),
+    Migration::new(59, v59_handoff_proposals::up),
+    Migration::new(60, v60_shared_bots::up),
+    Migration::new(61, v61_assistant_handoffs::up),
+    Migration::new(62, v62_session_moves::up),
+    Migration::new(63, v63_continuations::up),
+    Migration::new(64, v64_branch_sources::up),
+    Migration::new(65, v65_chat_input_folders::up),
+    Migration::new(66, v66_branch_source_endings::up),
+    Migration::new(67, v67_artifact_draft_origins::up),
+    Migration::new(68, v68_cancelled_moves::up),
+    Migration::new(69, v69_personal_bots::up),
+    column!(
+        70,
+        "shared_bot_definitions",
+        "skills",
+        "TEXT NOT NULL DEFAULT '[]'"
+    ),
+    Migration::new(71, v71_bot_lifecycle::up),
+    Migration::new(72, v72_consult_messages::up),
+    Migration::new(73, v73_move_requests::up),
+    Migration::new(74, v74_continuation_branch::up),
+    // The move that carried out an accepted request, so a retried accept is recognised.
+    column!(75, "session_move_requests", "move_id", "TEXT"),
+    Migration::new(76, v76_artifact_routes::up),
+    // What Cloud last said about the share: its id and audience, as JSON.
+    column!(77, "branch_sources", "described", "TEXT"),
+    Migration::new(78, v78_person_handoffs::up),
+    // Why the worker ended the share, when the owner didn't.
+    column!(79, "branch_sources", "end_reason", "TEXT"),
+    Migration::new(80, v80_handoffs_outlive_chats::up),
+    // The Mainframe Cloud project the owner's desktop follows for this one.
+    column!(81, "projects", "cloud_project_id", "TEXT"),
+    Migration::new(82, v82_credentials::up),
+    Migration::new(83, v83_remote_handoff_proposals::up),
+    // The chat a finished move became on the owner's other worker.
+    column!(84, "session_moves", "arrived_chat_id", "TEXT"),
+    // What the owner of an offered chat agreed to send, as JSON.
+    column!(85, "outgoing_handoffs", "agreed", "TEXT"),
+    // Since when the chat rests, because its accepted copy is on its way.
+    column!(86, "outgoing_handoffs", "prepared_at", "TEXT"),
+    // The draft revision last published. Unknown for a draft published before this column.
+    column!(87, "artifact_draft_bases", "published_revision", "INTEGER"),
 ];
 pub fn migrations() -> &'static [Migration] {
     MIGRATIONS

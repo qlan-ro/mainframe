@@ -11,6 +11,7 @@ import { useAui } from '@assistant-ui/react';
 import { ChevronLeftIcon, Loader2Icon } from 'lucide-react';
 import type { ExternalSession } from '@qlan-ro/mainframe-types';
 import { Button } from '@/components/ui/button';
+import { refreshChats } from './ws/refresh-chats';
 import { importExternalSession } from '@/lib/api/external-sessions';
 import { DialogRowList } from './DialogRowList';
 import { ExternalSessionRow } from './ExternalSessionRow';
@@ -99,14 +100,14 @@ export function ImportSessionList({ port, projectId, projectPath, onDone, onBack
       if (importing !== null) return;
       setImporting(session.sessionId);
       try {
-        await importExternalSession(port, projectId, {
+        const chat = await importExternalSession(port, projectId, {
           sessionId: session.sessionId,
           adapterId: session.adapterId,
           title: session.firstPrompt?.slice(0, 80),
           createdAt: session.createdAt,
           modifiedAt: session.modifiedAt,
         });
-        aui.threads.reload();
+        void refreshChats(aui.threads, [chat.id]);
         onDone();
       } catch (e: unknown) {
         console.warn('[v2/ImportSessionList] import failed', e);

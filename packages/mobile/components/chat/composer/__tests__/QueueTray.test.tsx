@@ -50,6 +50,19 @@ it('folds the queue to one line and opens it to the full text of every message w
   expect(screen.getByRole('button', { name: 'Show queued messages' })).toBeTruthy();
 });
 
+it('offers Copy and Remove after context loss with no edit or resume', () => {
+  const row = { messageId: 'm1', content: LONG, delivery: 'context-lost' };
+  tray([row]);
+  expect(screen.getByText('Not sent · ' + LONG)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Show queued messages' }));
+  expect(screen.getByText(/worker restarted/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Edit queued message 1' })).toBeNull();
+  expect(screen.queryByText('Resume')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Remove queued message 1' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Copy queued message 1 to composer' }));
+  expect(handlers.onCopy).toHaveBeenCalledWith(row);
+});
+
 it('above the keyboard, gives up the open list height before the header or the composer', () => {
   tray([
     { messageId: 'm1', content: 'Red apples', attachmentIds: ['a1'] },

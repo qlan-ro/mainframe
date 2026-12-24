@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { AskAgentStep } from '../../contract';
+import { gap } from '../../editor/issue-focus';
 import { AttachmentsField } from '../AttachmentsField';
 import { ExpectResultsBuilder } from '../ExpectResultsBuilder';
 import { FailureToggle } from '../FailureToggle';
@@ -20,17 +21,20 @@ import { FieldRow } from '../FieldRow';
 
 export interface AdvancedToggleProps {
   open: boolean;
+  /** Something inside the closed panel is not filled in. */
+  missing: boolean;
   onToggle: () => void;
   testId: string;
 }
 
-export function AdvancedToggle({ open, onToggle, testId }: AdvancedToggleProps) {
+export function AdvancedToggle({ open, missing, onToggle, testId }: AdvancedToggleProps) {
   return (
     <button
       type="button"
       data-testid={`${testId}-advanced-toggle`}
       onClick={onToggle}
       aria-expanded={open}
+      {...gap(missing)}
       aria-label="More options"
       className={cn(
         'flex size-[26px] shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors',
@@ -71,7 +75,7 @@ export function AdvancedSection({ step, onChange, testId }: AdvancedSectionProps
             onChange({ timeoutMinutes: raw === '' ? undefined : Number(raw) });
           }}
           placeholder="minutes"
-          className="h-7 w-[110px] text-xs"
+          className="h-7 w-[110px]"
         />
       </FieldRow>
 

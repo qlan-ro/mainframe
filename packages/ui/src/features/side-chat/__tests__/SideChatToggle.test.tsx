@@ -2,7 +2,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-let threadListItem: { id: string; status: string };
+let threadListItem: { id: string; remoteId?: string; status: string };
 let custom: { sideChatId?: string | null };
 vi.mock('@assistant-ui/react', () => ({
   useAuiState: (sel: (s: unknown) => unknown) => sel({ threadListItem, threads: { threadItems: [] } }),
@@ -58,7 +58,11 @@ it.each([
   expect(render(<SideChatToggle />).container).toBeEmptyDOMElement();
 });
 
-it('opens a side chat when the parent has none', () => {
+it.each([
+  ['a listed session', { id: 'parent-1', status: 'regular' }],
+  ['a session started in this run', { id: '__LOCALID_1', remoteId: 'parent-1', status: 'regular' }],
+])('opens a side chat of %s when it has none', (_name, item) => {
+  threadListItem = item;
   custom = {};
   render(<SideChatToggle />);
   expect(toggle()).toHaveAttribute('data-side-chat-status', 'none');
@@ -98,4 +102,7 @@ it('follows the side chat’s shared controller from idle to running to waiting,
     act(() => listeners.forEach((listener) => listener()));
     expect(toggle()).toHaveAttribute('data-side-chat-status', status);
   }
+  expect(toggle()).toHaveAccessibleName('Side chat needs you');
+  expect(toggle().querySelector('svg')).toHaveClass('text-warning');
+  expect(toggle().querySelector('svg')).not.toHaveClass('animate-pulse');
 });

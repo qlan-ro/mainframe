@@ -7,6 +7,8 @@ export interface BranchInfo {
   worktree?: string;
   /** The checked-out worktree's path as git lists it; names the worktree when two share a directory name. */
   worktreePath?: string;
+  /** When the branch's last commit was made, in Unix seconds. An older daemon leaves it out. */
+  lastCommitAt?: number;
 }
 
 export interface BranchListResult {
@@ -29,6 +31,18 @@ export interface WorkingStat {
   files: WorkingStatFile[];
   totalAdditions: number;
   totalDeletions: number;
+}
+
+/** Read-only snapshot of a checkout's exact revision and dirty state. */
+export interface GitCheckoutStatus {
+  isGitRepo: boolean;
+  /** null when not a git repo or HEAD is detached. */
+  branch: string | null;
+  /** Full HEAD commit hash, or null when not a git repo or unborn. */
+  commit: string | null;
+  ahead: number;
+  behind: number;
+  uncommitted: number;
 }
 
 export type FetchResult = {

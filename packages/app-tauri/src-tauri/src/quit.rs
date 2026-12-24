@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Manager, RunEvent};
 
+use crate::personal_worker::PersonalWorkers;
 use crate::{daemon_port, presence, PreviewManager, TerminalManager, DAEMON};
 
 #[cfg(target_os = "macos")]
@@ -89,7 +90,10 @@ pub fn on_run_event(app: &AppHandle, event: RunEvent) {
             if let Some(manager) = app.try_state::<PreviewManager>() {
                 manager.kill_all();
             }
+            close_personal_worker_forwards(app);
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Opened { urls } => crate::app_links::opened(app, &urls),
         _ => {}
     }
 }
@@ -117,6 +121,7 @@ fn start(app: &AppHandle, exit: Exit) {
                 if let Some(manager) = worker_app.try_state::<TerminalManager>() {
                     manager.kill_all();
                 }
+                close_personal_worker_forwards(&worker_app);
             });
             if !matches!(result, Ok(Ok(()))) {
                 tracing::warn!(?result, "quit cleanup did not complete");
@@ -159,6 +164,13 @@ fn finish(app: &AppHandle, exit: Exit) {
         Exit::Restart => app.request_restart(),
         #[cfg(target_os = "macos")]
         Exit::Native => macos::complete_quit(app),
+    }
+}
+
+/// Leaves workers running on their servers; only this Mac's forwards close.
+fn close_personal_worker_forwards(app: &AppHandle) {
+    if let Some(workers) = app.try_state::<PersonalWorkers>() {
+        workers.sessions().kill_all_now();
     }
 }
 

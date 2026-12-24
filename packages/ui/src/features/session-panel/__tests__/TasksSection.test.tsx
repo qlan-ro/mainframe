@@ -1,15 +1,19 @@
 /** The project's active tasks, over the real task stores: the list, and the row that adds to it. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Todo } from '@/lib/api/todos';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => ({
   projectId: 'proj-1' as string | undefined,
   api: { listTodos: vi.fn(), createTodo: vi.fn(), uploadAttachment: vi.fn() },
-  toastError: vi.fn(),
+  work: null as object | null,
+}));
+vi.mock('@/features/cloud/workspace', async (original) => ({
+  ...(await original<typeof import('@/features/cloud/workspace')>()),
+  useSharedWork: () => fake.work,
+  boundProject: (_account: unknown, { id }: { id: string }) => (id === ownerProject.id ? 'proj-1' : null),
 }));
 vi.mock('@/lib/api/todos', () => fake.api);
-vi.mock('@/lib/toast', () => ({ mfToast: { error: fake.toastError } }));
 vi.mock('@/features/sessions/use-active-identity', () => ({
   useActiveIdentity: () => ({ projectId: fake.projectId }),
 }));
@@ -18,6 +22,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useTasksModal } from '@/features/tasks/use-tasks-modal';
 import { useTodosStore } from '@/features/tasks/use-todos-store';
+import { createMockCloudApi, jamesMember, ownerProject, sampleIssue } from '../../cloud-team/__tests__/fixtures';
 import { TasksSection } from '../TasksSection';
 
 const todo = (number: number, title: string, status: Todo['status'] = 'open') =>
@@ -47,8 +52,9 @@ const chip = () => screen.queryByTestId('session-panel-tasks-attachments');
 beforeEach(() => {
   vi.resetAllMocks();
   fake.projectId = 'proj-1';
+  fake.work = null;
   useTodosStore.setState({ entries: {} });
-  useTasksModal.setState({ quickOpen: false, edit: null });
+  useTasksModal.setState({ quickOpen: false, edit: null, shared: null });
 });
 
 describe('TasksSection', () => {
@@ -80,6 +86,42 @@ describe('TasksSection', () => {
     fireEvent.click(ship);
     expect(useTasksModal.getState().edit).toEqual({ projectId: 'proj-1', todoId: 'todo-12' });
   });
+
+  it('lists what the team still has to do in a shared project before the own tasks', async () => {
+    const account = { api: createMockCloudApi(), profile: jamesMember, signal: new AbortController().signal };
+    const mine = { ...sampleIssue, assigneeId: ownerProject.membershipId };
+    const issues = [
+      mine,
+      { ...mine, id: 'iss-2', title: 'Old brief', status: 'done' },
+      { ...mine, id: 'iss-3', title: 'Elsewhere', projectId: 'proj-other' },
+    ];
+    const projects = [ownerProject, { ...ownerProject, id: 'proj-other' }];
+    fake.work = { account, failed: false, snapshot: { projects, issues } };
+    mount(todo(11, 'Fix the rail'));
+    await screen.findByText('Fix the rail');
+    expect(screen.getAllByRole('button').map((row) => row.textContent)).toEqual([
+      'Finalize launch briefYou',
+      'Fix the rail#11',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /Finalize launch brief/ }));
+    expect(useTasksModal.getState().shared).toMatchObject({ task: { issue: mine, projectId: 'proj-1' } });
+  });
+});
+
+it('says the tasks are loading or could not be loaded, not that there are none', async () => {
+  let fail!: (error: Error) => void;
+  mount();
+  await screen.findByTestId('session-panel-tasks-empty');
+  cleanup();
+  useTodosStore.setState({ entries: {} });
+  fake.api.listTodos.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+  mount();
+  expect(screen.getByRole('status')).toHaveTextContent('Loading tasks…');
+  fail(new Error('offline'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t load tasks.');
+  expect(screen.queryByTestId('session-panel-tasks-empty')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByTestId('session-panel-tasks-empty')).toBeInTheDocument();
 });
 
 describe('TasksSection — adding a task', () => {
@@ -92,7 +134,7 @@ describe('TasksSection — adding a task', () => {
 
   it('creates it on Enter and clears the row for the next one, unless it has no title', async () => {
     mount();
-    expect(screen.getByTestId('session-panel-tasks-empty')).toHaveTextContent('No open project tasks');
+    expect(await screen.findByTestId('session-panel-tasks-empty')).toHaveTextContent('No open project tasks');
     fake.api.createTodo.mockResolvedValue(todo(15, 'Ship the panel'));
     enter('   ');
     enter('  Ship the panel  ');
@@ -103,10 +145,20 @@ describe('TasksSection — adding a task', () => {
     });
   });
 
+  it('says under the row why it failed, keeps the title, and forgets the failure on the next edit', async () => {
+    mount();
+    fake.api.createTodo.mockRejectedValue(new Error('Not found'));
+    enter('Ship the panel');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t create the task: Not found');
+    expect(input()).toHaveValue('Ship the panel');
+    fireEvent.change(input(), { target: { value: 'Ship the panels' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('uploads the images pasted into it, which can be discarded before', async () => {
     mount();
     paste('notes.pdf', 'application/pdf');
-    await waitFor(() => expect(fake.toastError).toHaveBeenCalledWith('Attachment not added', expect.anything()));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/^Attachment not added\. Only image files/);
     expect(chip()).toBeNull();
     paste('gone.png');
     await waitFor(() => expect(chip()).toHaveTextContent(/^1 attachment$/));

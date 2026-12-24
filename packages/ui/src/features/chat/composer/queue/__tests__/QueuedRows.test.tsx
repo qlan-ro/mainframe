@@ -89,11 +89,26 @@ describe('QueuedRows — queued rows', () => {
     mockChat.queued = queue(ref('m1', 1, { delivery: 'rejected', pauseReason: 'Stopped' }));
     renderRows();
 
-    expect(rows()[0]).toHaveTextContent('Not sent: the agent refused it. The queue is paused.');
+    expect(rows()[0]).toHaveTextContent('The message was not sent. The queue is paused.');
+    expect(rows()[0]).not.toHaveTextContent('Waiting on the message above');
     expect(screen.queryByTestId('chat-queued-edit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
     fireEvent.click(screen.getByTestId('chat-queued-retry'));
     expect(editQueued).toHaveBeenCalledExactlyOnceWith('m1', 'text m1');
+  });
+
+  it('recovers a prompt after restart without retrying it or dropping the original', async () => {
+    mockChat.queued = queue(ref('m1', 1, { delivery: 'context-lost', pauseReason: 'Stopped' }));
+    renderRows();
+    expect(rows()[0]).toHaveTextContent('The worker restarted and lost the private instructions.');
+    for (const name of ['Retry', 'Resume', 'Mark as sent', 'Edit queued message']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Copy to composer' }));
+    await expectCopied('text m1', [], 'Copied to the composer. Remove the queued original before sending the copy.');
+    expect(cancelQueued).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove queued message' }));
+    expect(cancelQueued).toHaveBeenCalledExactlyOnceWith('m1');
   });
 
   it('shows recovery actions in place of Resume while the head is uncertain', async () => {

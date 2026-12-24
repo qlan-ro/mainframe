@@ -13,11 +13,27 @@ use std::{
 pub(crate) struct MaintenanceState {
     pub requests: Mutex<HashMap<String, NativeCompactionRequest>>,
     pub reserved: Mutex<HashSet<String>>,
+    /// The input lock each move holds, so compaction stays out until it ends.
+    moves: Mutex<HashMap<String, std::sync::Weak<tokio::sync::Mutex<()>>>>,
 }
 
 impl MaintenanceState {
     pub fn active(&self, chat_id: &str) -> bool {
         self.reserved.lock_recover().contains(chat_id)
+    }
+    pub fn begin_move(&self, chat_id: &str, lock: &Arc<tokio::sync::Mutex<()>>) {
+        let lock = Arc::downgrade(lock);
+        self.moves.lock_recover().insert(chat_id.to_owned(), lock);
+    }
+    /// Whether a move may still hold the chat's input lock.
+    pub fn moving(&self, chat_id: &str) -> bool {
+        let mut moves = self.moves.lock_recover();
+        let lock = moves.get(chat_id).and_then(std::sync::Weak::upgrade);
+        let held = lock.is_some_and(|lock| lock.try_lock().is_err());
+        if !held {
+            moves.remove(chat_id);
+        }
+        held
     }
     /// A provider turn outranks the reservation: its events are kept from here
     /// on, and a compaction not yet dispatched is not sent into it.

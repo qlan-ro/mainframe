@@ -1,0 +1,85 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body, iframe { width: 100%; height: 100%; margin: 0; border: 0; display: block; background: white; }
+</style>
+</head>
+<body>
+<script>
+  const preview = "__PREVIEW__";
+  /*__GUARD__*/
+  const LOCAL = 'https://bundle.invalid/';
+
+  function storage(saved) {
+    const items = new Map(Object.entries(saved));
+    let queued = false;
+    const save = () => {
+      if (queued) return;
+      queued = true;
+      setTimeout(() => {
+        queued = false;
+        parent.postMessage({ type: 'mainframe-preview-data', data: Object.fromEntries(items) }, '*');
+      });
+    };
+    const localStorage = {
+      get length() { return items.size; },
+      key: (index) => [...items.keys()][index] ?? null,
+      getItem: (key) => items.get(String(key)) ?? null,
+      setItem: (key, value) => { items.set(String(key), String(value)); save(); },
+      removeItem: (key) => { if (items.delete(String(key))) save(); },
+      clear: () => { items.clear(); save(); },
+    };
+    Object.defineProperty(window, 'localStorage', { value: localStorage });
+  }
+
+  function local(url) {
+    try {
+      const base = LOCAL + preview.path.split('/').map(encodeURIComponent).join('/');
+      const target = new URL(url, base);
+      const path = decodeURIComponent(target.pathname.slice(1));
+      return target.href.startsWith(LOCAL) && Object.hasOwn(preview.files, path) ? preview.files[path] : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function embed() {
+    const doc = new DOMParser().parseFromString(preview.html, 'text/html');
+    for (const element of doc.querySelectorAll('[src]')) {
+      const url = local(element.getAttribute('src'));
+      if (url) element.setAttribute('src', url);
+    }
+    for (const link of doc.querySelectorAll('link[rel~="stylesheet" i][href]')) {
+      const url = local(link.getAttribute('href'));
+      if (!url) continue;
+      if (preview.network) link.setAttribute('href', url);
+      else inlineStylesheet(link, url);
+    }
+    if (preview.saved) {
+      const script = doc.createElement('script');
+      const saved = JSON.stringify(preview.saved).replaceAll('<', '\\u003c');
+      script.textContent = `(${storage})(${saved}); document.currentScript.remove();`;
+      doc.head.prepend(script);
+    }
+    const html = doc.documentElement.outerHTML;
+    // The page's own address, so that `#` links stay on it.
+    return preview.network ? '<!doctype html><base href="about:srcdoc">' + html : closedPage(html);
+  }
+
+  const frame = document.createElement('iframe');
+  frame.title = 'Interactive artifact';
+  frame.sandbox = preview.sandbox;
+  frame.referrerPolicy = 'no-referrer';
+  addEventListener('message', ({ source, data }) => {
+    if (preview.saved && source === frame.contentWindow && data?.type === 'mainframe-preview-data') {
+      parent.postMessage(data, '*');
+    }
+  });
+  frame.srcdoc = embed();
+  document.body.append(frame);
+</script>
+</body>
+</html>

@@ -1,16 +1,27 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Keyboard, ScrollView, View } from 'react-native';
-import { usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DaemonSheet } from './DaemonSheet';
 import { AddServerSheet } from './AddServerSheet';
 import { RenameSheet } from './RenameSheet';
 import { RepairSheet } from './RepairSheet';
 import { confirmRemoveServer } from './RemoveConfirm';
-import { NeedsRepairPanel, UnreachablePanel } from './DaemonOverlayPanels';
+import { useServerStatus } from './status';
+import { DisconnectedPanel, NeedsRepairPanel, UnreachablePanel } from './DaemonOverlayPanels';
+import { Btn } from '../ui/btn';
+import type { ConnStatus } from '../ui/chips';
 import { daemonClient } from '../../lib/daemon-client';
+import { connectWorker } from '../../lib/switch-server';
 import { useServersStore, type Server as ServerModel } from '../../store/servers';
+
+type BlockingStatus = Extract<ConnStatus, 'unreachable' | 'needs-repair' | 'disconnected'>;
+
+const BLOCKING: readonly string[] = ['unreachable', 'needs-repair', 'disconnected'] satisfies BlockingStatus[];
+
+/** Screens that don't read the active worker, or name its state themselves. */
+const EXEMPT = ['/welcome', '/projects', '/workers', '/conversation', '/cloud', '/invite', '/shared-bot'];
 
 function Frame({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
@@ -42,24 +53,59 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
+const isBlocking = (status?: ConnStatus): status is BlockingStatus => BLOCKING.includes(status ?? '');
+
+function WorkerFallback({
+  server,
+  status,
+  onSwitch,
+  onRepair,
+  canBrowse,
+}: {
+  server: ServerModel;
+  status: BlockingStatus;
+  onSwitch: () => void;
+  onRepair: () => void;
+  canBrowse: boolean;
+}) {
+  return (
+    <Frame>
+      {status === 'unreachable' ? (
+        <UnreachablePanel server={server} onRetry={() => daemonClient.reconnect()} onSwitch={onSwitch} />
+      ) : status === 'disconnected' ? (
+        <DisconnectedPanel server={server} onConnect={() => connectWorker(server.id)} onSwitch={onSwitch} />
+      ) : (
+        <NeedsRepairPanel server={server} onRepair={onRepair} onSwitch={onSwitch} />
+      )}
+      {canBrowse && (
+        <View className="mt-2.5 w-full max-w-[360px] self-center px-6">
+          <Btn kind="secondary" testID="daemon-overlays-projects" onPress={() => router.navigate('/(tabs)/projects')}>
+            Browse projects
+          </Btn>
+        </View>
+      )}
+    </Frame>
+  );
+}
+
 /**
  * Full-screen opaque overlays for the active server's failure states — supersedes
  * `ConnectionOverlay`'s single generic state now that status is per-server.
- * "Switch Server" opens the same `DaemonSheet` switcher as the header pill, so its
+ * "Switch worker" opens the same `DaemonSheet` switcher as the header pill, so its
  * row menu (rename/re-pair/remove) is wired here too.
  */
 export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {
   const pathname = usePathname();
   const servers = useServersStore((s) => s.servers);
   const activeId = useServersStore((s) => s.activeId);
-  const status = useServersStore((s) => s.status);
+  const statusOf = useServerStatus();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [addServerOpen, setAddServerOpen] = useState(false);
   const [repairTarget, setRepairTarget] = useState<ServerModel | null>(null);
   const [renameTarget, setRenameTarget] = useState<ServerModel | null>(null);
 
   const active = servers.find((s) => s.id === activeId) ?? null;
-  const activeStatus = active ? status[active.id] : undefined;
+  const activeStatus = active ? statusOf(active.id) : undefined;
 
   const findServer = (id: string) => servers.find((s) => s.id === id) ?? null;
 
@@ -85,28 +131,18 @@ export function DaemonOverlays({ force = false }: { force?: boolean } = {}) {
     </>
   );
 
-  const routeExempt = !force && (pathname === '/welcome' || pathname.startsWith('/gallery'));
-  if (routeExempt || !active || (activeStatus !== 'unreachable' && activeStatus !== 'needs-repair')) {
-    return switcher;
-  }
+  const routeExempt = !force && (EXEMPT.includes(pathname) || pathname.startsWith('/gallery'));
+  if (routeExempt || !active || !isBlocking(activeStatus)) return switcher;
 
   return (
     <>
-      <Frame>
-        {activeStatus === 'unreachable' ? (
-          <UnreachablePanel
-            server={active}
-            onRetry={() => daemonClient.reconnect()}
-            onSwitch={() => setSwitcherOpen(true)}
-          />
-        ) : (
-          <NeedsRepairPanel
-            server={active}
-            onRepair={() => setRepairTarget(active)}
-            onSwitch={() => setSwitcherOpen(true)}
-          />
-        )}
-      </Frame>
+      <WorkerFallback
+        server={active}
+        status={activeStatus}
+        onSwitch={() => setSwitcherOpen(true)}
+        onRepair={() => setRepairTarget(active)}
+        canBrowse={!force}
+      />
       {switcher}
     </>
   );

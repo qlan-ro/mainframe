@@ -6,9 +6,21 @@
  * the Lexical chip field. The chip field loads on first use, so with the
  * setting off nothing about the textarea path changes.
  */
-import { Suspense, useCallback, useContext, useMemo, type RefObject, type KeyboardEvent } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type RefObject,
+  type KeyboardEvent,
+} from 'react';
 import { ComposerPrimitive } from '@assistant-ui/react';
+import { useBotMentions } from './bot-mentions';
+import { composerCame, leavesFocus } from '@/features/sessions/navigation-turn';
 import { useUiPrefs } from '@/store/ui-prefs';
+import { useActiveThreadId } from '../runtime/use-active-thread-id';
 import { ComposerAutofocus } from './composer-autofocus';
 import { useTriggerFieldAria } from './triggers/trigger-field-aria-context';
 import { focusOwningTranscript } from './focus-composer';
@@ -31,13 +43,21 @@ const nativeSizing = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing'
 function ComposerInputField({
   textareaRef,
   onKeyDown,
+  onFocusChange,
   placeholder,
+  unfocused,
 }: {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onFocusChange: (focused: boolean) => void;
   placeholder: string;
+  /** Mounts without taking the keyboard, and takes it as usual from then on. */
+  unfocused: boolean;
 }) {
   const autoFocus = useContext(ComposerAutofocus);
+  const [inert, setInert] = useState(unfocused);
+  // Runs after the input's own focus effect, which does nothing on an inert field.
+  useEffect(() => setInert(false), []);
   const triggerAria = useTriggerFieldAria();
   // Escape leaves the composer and parks focus on the transcript (⌘L brings it
   // back). The `/` and `@` trigger menu owns Escape while a token is armed —
@@ -87,19 +107,30 @@ function ComposerInputField({
       cancelOnEscape={false}
       unstable_focusOnThreadSwitched={false}
       onKeyDown={handleKeyDown}
+      onFocus={() => onFocusChange(true)}
+      onBlur={() => onFocusChange(false)}
       placeholder={placeholder}
       rows={1}
       autoFocus={autoFocus}
+      inert={inert}
       className="relative block w-full resize-none overflow-hidden bg-transparent px-1 pt-0.5 pb-2 font-sans text-composer-input text-transparent caret-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50"
       {...triggerAria}
     />
   );
 }
 
-/** The card's chip-field bridge while the setting is on; null for the textarea. A new one per switch. */
+function useMountsUnfocused(): boolean {
+  const threadId = useActiveThreadId();
+  const [unfocused] = useState(() => leavesFocus(threadId));
+  useEffect(() => composerCame(threadId), [threadId]);
+  return unfocused;
+}
+
 export function useChipFieldBridge(): LexicalComposerBridge | null {
   const chips = useUiPrefs((s) => s.chipComposer);
-  return useMemo(() => (chips ? createLexicalComposerBridge() : null), [chips]);
+  const botMentions = useBotMentions() !== null;
+  const enabled = chips || botMentions;
+  return useMemo(() => (enabled ? createLexicalComposerBridge(botMentions) : null), [enabled, botMentions]);
 }
 
 /** Holds the field's first line while the chip field loads, so the card does not jump. */
@@ -128,17 +159,29 @@ export function ComposerField({
   onEnter: (altKey: boolean) => void;
   onShiftTab: () => void;
 }) {
+  const autoFocus = useContext(ComposerAutofocus);
+  // The project's bots load after the textarea shows: the chip field that replaces it keeps its focus, and takes none.
+  const [textareaFocused, setTextareaFocused] = useState<boolean>();
+  const unfocused = useMountsUnfocused();
   if (!bridge) {
     return (
       <>
         <ComposerHighlight />
-        <ComposerInputField textareaRef={textareaRef} onKeyDown={onKeyDown} placeholder={placeholder} />
+        <ComposerInputField
+          textareaRef={textareaRef}
+          onKeyDown={onKeyDown}
+          onFocusChange={setTextareaFocused}
+          placeholder={placeholder}
+          unfocused={unfocused}
+        />
       </>
     );
   }
   return (
     <Suspense fallback={<ChipFieldFallback placeholder={placeholder} />}>
-      <LazyComposerLexicalField bridge={bridge} placeholder={placeholder} onEnter={onEnter} onShiftTab={onShiftTab} />
+      <ComposerAutofocus.Provider value={textareaFocused ?? (autoFocus && !unfocused)}>
+        <LazyComposerLexicalField bridge={bridge} placeholder={placeholder} onEnter={onEnter} onShiftTab={onShiftTab} />
+      </ComposerAutofocus.Provider>
     </Suspense>
   );
 }

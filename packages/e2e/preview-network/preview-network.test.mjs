@@ -3,7 +3,7 @@ import { after, before, describe, test } from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { chromium, webkit } from '@playwright/test';
 import { building } from './building.mjs';
-import { hosts } from './hosts.mjs';
+import { artifact, hosts } from './hosts.mjs';
 import { moving, online, ordinary, peers, rewriting } from './pages.mjs';
 import { listen, serve } from './servers.mjs';
 
@@ -13,6 +13,8 @@ const SETTLE = 2500;
 const ABSENT = { chromium: ['a script address', 'XSLTProcessor'], webkit: ['define', 'stream methods'] };
 /** A page without the preview's policy and guard. */
 const open = (html) => ({ html });
+/** An artifact's page that its person let use the network. */
+const allowed = (html) => artifact(html, {}, { network: true });
 
 async function show(browser, preview) {
   const server = await serve(preview);
@@ -114,30 +116,46 @@ for (const engine of [chromium, webkit]) {
       }
     });
 
+    test('an artifact that may use the network reaches it and follows its own links', async () => {
+      const results = await heard(browser, allowed);
+      assert.ok(results['a request'].connections > 0);
+      const page = `<style>p { margin-top: 3000px }</style><a href="#end">End</a><p id="end">end</p>
+        <script>document.querySelector('a').click();
+          setTimeout(() => top.postMessage({ hash: location.hash, down: scrollY > 1000 }, '*'), 60);</script>`;
+      assert.deepEqual(await said(browser, allowed(page)), [{ hash: '#end', down: true }]);
+    });
+
+    test('an artifact keeps what its page saves', async () => {
+      const page = "<script>localStorage.setItem('n', localStorage.getItem('n') + '1');</script>";
+      const messages = await said(browser, artifact(page, {}, { saved: { n: '4' } }));
+      const saved = messages.find(({ type }) => type === 'mainframe-preview-data');
+      assert.deepEqual(saved, { type: 'mainframe-preview-data', data: { n: '41' } });
+    });
+
     for (const [kind, host] of Object.entries(hosts)) {
-      test(`a ${kind} preview stays offline`, async () => {
+      test(`the ${kind} preview stays offline`, async () => {
         const silent = { ran: true, packets: 0, connections: 0 };
         const expected = Object.fromEntries(Object.keys(online).map((name) => [name, silent]));
         assert.deepEqual(await heard(browser, host), expected);
       });
 
-      test(`a click on a link in a ${kind} preview stays offline`, async () => {
+      test(`a click on a link in the ${kind} preview stays offline`, async () => {
         for (const button of ['left', 'middle']) assert.equal(await clicked(browser, host, button), 0, button);
       });
 
-      test(`a ${kind} preview resolves no names ahead`, async () => {
+      test(`the ${kind} preview resolves no names ahead`, async () => {
         const shown = await show(browser, host('<p>x</p>'));
         const source = await shown.source();
         await shown.close();
         assert.match(source, /^<!doctype html><meta http-equiv="x-dns-prefetch-control" content="off">/);
       });
 
-      test(`a ${kind} preview has no closed elements, however its page builds markup`, async () => {
+      test(`the ${kind} preview has no closed elements, however its page builds markup`, async () => {
         const { made } = (await said(browser, host(building))).find((message) => message.made);
         assert.deepEqual(made, Object.fromEntries(Object.keys(made).map((name) => [name, 0])));
       });
 
-      test(`a ${kind} preview stays open while its page moves within itself`, async () => {
+      test(`the ${kind} preview stays open while its page moves within itself`, async () => {
         const result = (await said(browser, host(moving))).find((message) => message.places);
         const end = '#end in view';
         assert.deepEqual(result, {
@@ -158,12 +176,12 @@ for (const engine of [chromium, webkit]) {
         });
       });
 
-      test(`a page in a ${kind} preview can write itself again`, async () => {
+      test(`a page in the ${kind} preview can write itself again`, async () => {
         const messages = await said(browser, host(rewriting));
         assert.equal(messages.filter((message) => message === 'ran').length, 2);
       });
 
-      test(`an ordinary page works in a ${kind} preview`, async () => {
+      test(`an ordinary page works in the ${kind} preview`, async () => {
         const messages = await said(browser, host(ordinary, { 'a.css': 'p { color: rgb(1, 2, 3) }' }));
         const { color, ...page } = messages.find(({ lang }) => lang !== undefined);
         const log = ['written', 'svg', 'created', 'handler', 'sent Ana'];
@@ -179,8 +197,9 @@ for (const engine of [chromium, webkit]) {
           copy: 'copy',
           shadow: 'shadow',
         });
-        if (kind === 'report') assert.equal(color, 'rgb(1, 2, 3)');
-        else assert.ok(messages.some(({ type, height }) => type === 'mainframe-preview-height' && height >= 777));
+        if (kind === 'chat')
+          assert.ok(messages.some(({ type, height }) => type === 'mainframe-preview-height' && height >= 777));
+        else assert.equal(color, 'rgb(1, 2, 3)');
       });
     }
   });

@@ -5,7 +5,7 @@ pub struct AppCtxBuilder {
     pub(super) test_defaults: bool,
     db: Db,
     data_dir: PathBuf,
-    config_dir: Option<PathBuf>,
+    own_files: OwnFiles,
     git: Option<GitFactory>,
     services: Option<Services>,
     broadcast: Option<broadcast::Sender<DaemonEvent>>,
@@ -22,11 +22,16 @@ pub struct AppCtxBuilder {
     lsp_manager: Option<Arc<LspManager>>,
     plugin_manager: Option<Arc<PluginManager>>,
     automations: Option<Option<Arc<AutomationsEngine>>>,
+    credentials: Option<Arc<crate::credentials::CredentialService>>,
     orchestration: Option<Arc<OrchestrationService>>,
     quota: Option<Arc<dyn QuotaService>>,
+    voice: Option<Arc<crate::voice::VoiceService>>,
     version: Option<String>,
     port: Option<u16>,
     auth_secret: Option<Option<String>>,
+    strict_auth: bool,
+    gateway_key: Option<GatewayKey>,
+    personal_worker: Option<bool>,
     resolved_path: Option<ResolvedPath>,
     tunnel_url: Option<Arc<RwLock<Option<String>>>>,
 }
@@ -37,8 +42,8 @@ impl AppCtxBuilder {
             #[cfg(any(test, feature = "test-support"))]
             test_defaults: false,
             db,
+            own_files: OwnFiles::new([data_dir.clone()]),
             data_dir,
-            config_dir: None,
             git: None,
             services: None,
             broadcast: None,
@@ -55,17 +60,23 @@ impl AppCtxBuilder {
             lsp_manager: None,
             plugin_manager: None,
             automations: None,
+            credentials: None,
             orchestration: None,
             quota: None,
+            voice: None,
             version: None,
             port: None,
             auth_secret: None,
+            strict_auth: false,
+            gateway_key: None,
+            personal_worker: None,
             resolved_path: None,
             tunnel_url: None,
         }
     }
+    /// Where `config.json` is, when that is not the data directory.
     pub fn config_dir(mut self, value: PathBuf) -> Self {
-        self.config_dir = Some(value);
+        self.own_files = OwnFiles::new([self.data_dir.clone(), value]);
         self
     }
     pub fn git(mut self, value: GitFactory) -> Self {
@@ -132,12 +143,20 @@ impl AppCtxBuilder {
         self.automations = Some(value);
         self
     }
+    pub fn credentials(mut self, value: Arc<crate::credentials::CredentialService>) -> Self {
+        self.credentials = Some(value);
+        self
+    }
     pub fn orchestration(mut self, value: Arc<OrchestrationService>) -> Self {
         self.orchestration = Some(value);
         self
     }
     pub fn quota(mut self, value: Arc<dyn QuotaService>) -> Self {
         self.quota = Some(value);
+        self
+    }
+    pub fn voice(mut self, value: Arc<crate::voice::VoiceService>) -> Self {
+        self.voice = Some(value);
         self
     }
     pub fn version(mut self, value: String) -> Self {
@@ -152,6 +171,18 @@ impl AppCtxBuilder {
         self.auth_secret = Some(value);
         self
     }
+    pub fn strict_auth(mut self, value: bool) -> Self {
+        self.strict_auth = value;
+        self
+    }
+    pub fn gateway_key(mut self, value: Option<GatewayKey>) -> Self {
+        self.gateway_key = value;
+        self
+    }
+    pub fn personal_worker(mut self, value: bool) -> Self {
+        self.personal_worker = Some(value);
+        self
+    }
     pub fn resolved_path(mut self, value: ResolvedPath) -> Self {
         self.resolved_path = Some(value);
         self
@@ -161,6 +192,10 @@ impl AppCtxBuilder {
         self
     }
     pub fn build(self) -> Result<AppCtx, BuildError> {
+        #[cfg(any(test, feature = "test-support"))]
+        if self.test_defaults {
+            return Ok(self.assemble_test());
+        }
         self.assemble()
     }
 }

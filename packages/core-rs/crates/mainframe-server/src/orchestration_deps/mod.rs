@@ -13,10 +13,16 @@ use mainframe_types::events::DaemonEvent;
 use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch};
 use tokio::sync::broadcast;
 
+use crate::credentials::CredentialService;
 use crate::db::Db;
+use crate::own_files::OwnFiles;
 
 mod chat_port;
+mod credential_use;
+mod draft_capture;
+mod handoffs;
 mod launch;
+mod move_requests;
 mod preview_store;
 pub(crate) mod push;
 mod task_store;
@@ -43,9 +49,22 @@ mod effort_tests;
 mod interrupt_tests;
 
 pub use chat_port::DaemonOrchestrationPort;
+pub use credential_use::DaemonCredentialUse;
+pub use draft_capture::DbDraftCapture;
+pub use handoffs::DbHandoffs;
+pub use move_requests::DbMoveRequests;
 pub use preview_store::DbPreviewStore;
 pub use task_store::DbTaskStore;
 pub(crate) use workspace::branch_name_ok;
+
+/// What the service needs besides the chats and their events.
+pub struct OrchestrationParts<'a> {
+    pub version: &'a str,
+    pub daemon_port: u16,
+    pub own_files: OwnFiles,
+    /// Absent in a test without a credential store.
+    pub credentials: Option<Arc<CredentialService>>,
+}
 
 /// Builds the service and attaches its hooks to the chat manager, so every
 /// spawn from here on carries a credential. The caller keeps the returned
@@ -55,24 +74,29 @@ pub fn build_orchestration(
     db: Db,
     adapters: Arc<AdapterRegistry>,
     broadcast: broadcast::Sender<DaemonEvent>,
-    version: &str,
-    daemon_port: u16,
+    parts: OrchestrationParts<'_>,
 ) -> Arc<OrchestrationService> {
     let tasks = Arc::new(DbTaskStore::new(db.clone()));
     let previews = Arc::new(DbPreviewStore::new(db.clone()));
+    let drafts = Arc::new(DbDraftCapture::new(db.clone(), parts.own_files));
+    let handoffs = Arc::new(DbHandoffs::new(Arc::clone(&chats), db.clone()));
+    let moves = Arc::new(DbMoveRequests::new(Arc::clone(&chats), db.clone()));
     let port = Arc::new(DaemonOrchestrationPort::new(
         Arc::clone(&chats),
         db,
         adapters,
         broadcast,
     ));
-    let service = Arc::new(OrchestrationService::new(
-        port,
-        tasks,
-        previews,
-        version,
-        daemon_port,
-    ));
+    let (version, daemon_port) = (parts.version, parts.daemon_port);
+    let mut service =
+        OrchestrationService::new(port, tasks, previews, drafts, version, daemon_port)
+            .with_handoffs(handoffs)
+            .with_move_requests(moves);
+    if let Some(credentials) = parts.credentials {
+        credential_use::show_waiting(&chats, &credentials);
+        service = service.with_stored_credentials(Arc::new(DaemonCredentialUse::new(credentials)));
+    }
+    let service = Arc::new(service);
     chats.set_orchestration_hooks(Arc::new(ChatOrchestrationHooks {
         service: Arc::downgrade(&service),
     }));
@@ -86,9 +110,15 @@ struct ChatOrchestrationHooks {
 }
 
 impl OrchestrationHooks for ChatOrchestrationHooks {
-    fn issue_credential(&self, chat_id: &str, session_id: &str) -> Option<OrchestrationMcpLaunch> {
-        let service = self.service.upgrade()?;
-        Some(service.issue_launch(chat_id, session_id))
+    fn issue_credential<'a>(
+        &'a self,
+        chat_id: &'a str,
+        session_id: &'a str,
+    ) -> BoxFuture<'a, Option<OrchestrationMcpLaunch>> {
+        Box::pin(async move {
+            let service = self.service.upgrade()?;
+            Some(service.issue_launch(chat_id, session_id).await)
+        })
     }
 
     fn revoke_credential(&self, chat_id: &str) {

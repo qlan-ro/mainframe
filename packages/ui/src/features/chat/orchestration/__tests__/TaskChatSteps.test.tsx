@@ -127,13 +127,13 @@ it.each([
   [
     'another agent',
     `<mainframe-agent-message from="peer" kind="send">${BRIEF}</mainframe-agent-message>`,
-    ['From chat peer'],
+    ['From another chat'],
   ],
 ])('keeps the parent’s brief, clamped, once its message left the window and %s repeats it', async (_who, again, by) => {
   const earlier = Array.from({ length: 24 }, (_, i) => assistant([text(`step ${i}`)], `a${i}`));
   show({ messages: [...earlier, user(again, 'follow-up')] }, { prompt: BRIEF });
   const prompt = within(screen.getByTestId('chat-agent-prompt'));
-  expect(prompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From chat parent');
+  expect(prompt.getByTestId('chat-agent-message-attribution')).toHaveTextContent('From another chat');
   expect(screen.queryAllByTestId('chat-agent-message-card-follow-up').map((card) => card.textContent)).toEqual(
     by.map((from) => expect.stringContaining(from)),
   );

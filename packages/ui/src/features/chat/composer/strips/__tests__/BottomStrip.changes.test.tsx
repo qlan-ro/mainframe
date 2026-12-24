@@ -26,7 +26,6 @@ describe('ChangesButton', () => {
     fireEvent.click(button);
     expect(shown('src/a.ts').closest('[title]')).toHaveAttribute('title', 'src/a.ts');
     expect(screen.getByText('Changes · 1 file')).toBeInTheDocument();
-    expect(screen.getByText('+22 −1 across 1 file')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('composer-changes-open-diff'));
     expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'open-review' });
   });

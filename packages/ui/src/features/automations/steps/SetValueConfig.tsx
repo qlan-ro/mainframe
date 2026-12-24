@@ -91,12 +91,14 @@ function NameField({ name, onCommit, tokens, testId }: NameFieldProps) {
     <>
       <Input
         data-testid={`${testId}-name`}
+        aria-label="Name"
+        aria-required
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={onKeyDown}
         placeholder="release_notes"
-        className="h-[26px] px-2 py-0 font-mono text-xs"
+        className="h-7 px-2 font-mono text-xs"
       />
       <NameStatus error={error} name={name} testId={testId} />
     </>
@@ -115,6 +117,7 @@ export function SetValueConfig({ step, onChange, tokens, testId }: SetValueConfi
         scope={tokens}
         placeholder="What should this name stand for?"
         minHeight={48}
+        required
         testId={`${testId}-value`}
       />
     </div>

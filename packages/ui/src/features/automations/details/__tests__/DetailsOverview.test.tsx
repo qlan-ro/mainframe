@@ -40,7 +40,9 @@ const ROWS: Array<[step: AutomationStep, verb: string, summary: string]> = [
 
 it('renders the description, the triggers, and every step with its verb and a one-line summary', () => {
   const definition = { triggers: [NIGHTLY], steps: ROWS.map(([step]) => step) };
-  render(<DetailsOverview description="Sums up the day" definition={definition} catalog={CATALOG} />);
+  render(
+    <DetailsOverview automationId="auto-1" description="Sums up the day" definition={definition} catalog={CATALOG} />,
+  );
   expect(screen.getByText('Sums up the day')).toBeInTheDocument();
   expect(screen.getByText('Every day at 21:00')).toBeInTheDocument();
   const shown = ROWS.map(([step]) => screen.getByTestId(`automations-details-step-${step.id}`).textContent);
@@ -109,7 +111,9 @@ it.each<[string, AutomationStep, string]>([
     'Retry on failure|Tried up to 3 times|Run in parallel|2 branches running at once|Branch 1|Notify me|No message yet|Branch 2|Notify me|No message yet',
   ],
 ])('spells out %s', (_name, step, text) => {
-  render(<DetailsOverview definition={{ triggers: [], steps: [LIST, step] }} catalog={LIST_CATALOG} />);
+  render(
+    <DetailsOverview automationId="auto-1" definition={{ triggers: [], steps: [LIST, step] }} catalog={LIST_CATALOG} />,
+  );
   const walker = document.createTreeWalker(screen.getByTestId('automations-details-step-b'), NodeFilter.SHOW_TEXT);
   const words: string[] = [];
   let line = '';

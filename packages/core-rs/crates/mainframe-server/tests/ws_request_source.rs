@@ -2,7 +2,9 @@
 //! client is a row, with the headers it really sends.
 #![allow(clippy::unwrap_used, reason = "Test assertions and scenarios")]
 
-use crate::support::{TestServer, WsClient, spawn_test_server};
+use crate::support::{
+    TestServer, TestServerOptions, WsClient, spawn_test_server, spawn_test_server_with,
+};
 
 type Headers = &'static [(&'static str, &'static str)];
 
@@ -30,11 +32,16 @@ async fn assert_opens(server: &TestServer, query: &str, client: &str, headers: H
     }
 }
 
-const LOCAL_CLIENTS: [(&str, Headers); 8] = [
+const LOCAL_CLIENTS: [(&str, Headers); 10] = [
     ("scripts and the test harness", &[]),
     ("localhost by name", &[("Host", "localhost:31415")]),
     ("localhost by IPv6 address", &[("Host", "[::1]:31415")]),
+    ("project workspace's gateway", &[("Host", "localhost")]),
     ("desktop app", &[("Origin", "tauri://localhost")]),
+    (
+        "desktop app on a worker over SSH",
+        &[("Host", "127.0.0.1:52011"), ("Origin", "tauri://localhost")],
+    ),
     (
         "desktop app on Windows",
         &[("Origin", "http://tauri.localhost")],
@@ -182,4 +189,24 @@ async fn forwarded_upgrades_need_a_token() {
         ("X-Forwarded-For", "203.0.113.9"),
     ];
     assert_eq!(upgrade(&server, "/", headers).await, 401);
+}
+
+#[tokio::test]
+async fn a_strict_worker_checks_the_source_and_the_token() {
+    let server = spawn_test_server_with(TestServerOptions {
+        auth_secret: Some(SECRET.into()),
+        strict_auth: true,
+        ..TestServerOptions::default()
+    })
+    .await;
+    let token = server.register_device_token(SECRET, "desktop").await;
+    let query = format!("?token={token}");
+    for (client, headers) in LOCAL_CLIENTS.into_iter().chain(REMOTE_CLIENTS) {
+        assert_opens(&server, &query, client, headers).await;
+        assert_eq!(upgrade(&server, "/", headers).await, 401, "{client}");
+    }
+    for headers in ELSEWHERE {
+        let status = upgrade(&server, &format!("/{query}"), headers).await;
+        assert_eq!(status, 403, "{headers:?}");
+    }
 }

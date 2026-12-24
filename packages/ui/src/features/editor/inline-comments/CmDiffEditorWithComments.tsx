@@ -13,6 +13,7 @@ import type { Extension } from '@codemirror/state';
 import type { CmDiffEditorProps } from '../CmDiffEditor';
 import { CmDiffEditor } from '../CmDiffEditor';
 import { useCommentGutter } from './use-comment-gutter';
+import type { UseFileNotesResult } from './use-file-notes';
 
 type CmDiffEditorWithCommentsProps = Omit<CmDiffEditorProps, 'extraExtensions' | 'onViewReady'> & {
   enableComments?: boolean;
@@ -24,6 +25,9 @@ type CmDiffEditorWithCommentsProps = Omit<CmDiffEditorProps, 'extraExtensions' |
    * File path for the review send; if absent, submit is a no-op with a warning.
    */
   filePath?: string;
+  /** A note set owned above this diff, which then renders its own submit bar; see useCommentGutter. */
+  model?: UseFileNotesResult;
+  canSendOne?: boolean;
 };
 
 export function CmDiffEditorWithComments({
@@ -31,6 +35,8 @@ export function CmDiffEditorWithComments({
   extraExtensions,
   onViewReady,
   filePath,
+  model,
+  canSendOne,
   ...diffProps
 }: CmDiffEditorWithCommentsProps) {
   const { commentExtensions, handleViewReady, submitBar, portals } = useCommentGutter({
@@ -38,6 +44,8 @@ export function CmDiffEditorWithComments({
     extraExtensions,
     onViewReady,
     filePath,
+    model,
+    canSendOne,
   });
 
   return (
