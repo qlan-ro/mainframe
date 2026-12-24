@@ -14,10 +14,7 @@ import type {
   AcpSessionClientPort,
 } from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
 
-export type {
-  AcpSessionAttachmentHost,
-  AcpSessionClientPort,
-} from '@qlan-ro/mainframe-client-core/controller/acp-session-attachment-types';
+export type { AcpSessionAttachmentHost, AcpSessionClientPort };
 
 /** How many times `ensureActive` re-checks after a superseded or failed catch-up before giving up. */
 const ACTIVATION_ATTEMPTS = 3;
