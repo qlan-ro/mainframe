@@ -1,12 +1,15 @@
 //! Which waiting requests come from work that runs apart from the turn, such
 //! as a background subagent or one the user moved to the background. A
 //! request does when a tool call it is nested under launched a task that the
-//! chat runs apart from its turn. Such a request outlives the turn's Stop and
-//! its end, and the turn does not wait on it.
+//! chat runs apart from its turn. A workflow's agents never appear in the
+//! chat's history, so while a workflow runs, a request for a call the history
+//! does not hold is taken as its own. Such a request outlives the turn's Stop
+//! and its end, and the turn does not wait on it.
 
 use std::collections::{HashMap, HashSet};
 
 use mainframe_types::adapter::ControlRequest;
+use mainframe_types::background_task::BackgroundWorkKind;
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use mainframe_types::sync::LockExt as _;
 
@@ -25,23 +28,28 @@ impl ChatShared {
         if requests.is_empty() {
             return HashMap::new();
         }
-        let launches: HashSet<String> = self
-            .deps
-            .tracker_list_live(chat_id)
-            .into_iter()
-            .filter(|task| !task.foreground)
-            .map(|task| task.tool_use_id)
-            .collect();
-        if launches.is_empty() {
+        let mut apart = self.deps.tracker_list_live(chat_id);
+        apart.retain(|task| !task.foreground);
+        if apart.is_empty() {
             return HashMap::new();
         }
+        let launches: HashSet<&str> = apart.iter().map(|t| t.tool_use_id.as_str()).collect();
+        let workflow = apart
+            .iter()
+            .find(|task| task.kind == BackgroundWorkKind::Workflow)
+            .map(|task| task.tool_use_id.as_str());
         let messages = self.messages.lock_recover();
-        let parents = messages.get(chat_id).map(|history| parent_calls(history));
-        let parents = parents.unwrap_or_default();
+        let history = messages.get(chat_id).map(Vec::as_slice).unwrap_or_default();
+        let parents: HashMap<&str, &str> = tool_calls(history)
+            .filter_map(|(id, parent)| Some((id, parent?)))
+            .collect();
+        let held = |call: &str| tool_calls(history).any(|(id, _)| id == call);
         requests
             .iter()
             .filter_map(|request| {
-                let launch = launched_by(&parents, &request.tool_use_id, &launches)?;
+                let call = request.tool_use_id.as_str();
+                let launch = launched_by(&parents, call, &launches)
+                    .or_else(|| workflow.filter(|_| !held(call)))?;
                 Some((request.request_id.clone(), launch.to_string()))
             })
             .collect()
@@ -63,27 +71,26 @@ impl ChatShared {
     }
 }
 
-/// Each nested tool call's parent call, by id.
-fn parent_calls(history: &[ChatMessage]) -> HashMap<&str, &str> {
+/// Every tool call in `history`, with the call it is nested under.
+fn tool_calls(history: &[ChatMessage]) -> impl Iterator<Item = (&str, Option<&str>)> {
     history
         .iter()
         .flat_map(|message| &message.content)
         .filter_map(|block| match block {
             MessageContent::Node(MessageContentNode::ToolUse {
                 id,
-                parent_tool_use_id: Some(parent),
+                parent_tool_use_id,
                 ..
-            }) => Some((id.as_str(), parent.as_str())),
+            }) => Some((id.as_str(), parent_tool_use_id.as_deref())),
             _ => None,
         })
-        .collect()
 }
 
 /// The nearest of `launches` that `call` is nested under, at any depth.
 fn launched_by<'a>(
     parents: &HashMap<&'a str, &'a str>,
     call: &str,
-    launches: &HashSet<String>,
+    launches: &HashSet<&str>,
 ) -> Option<&'a str> {
     let mut current = call;
     // Bounded by the number of links, so a malformed cycle cannot spin.
