@@ -1,9 +1,10 @@
 use super::*;
 use crate::launch_manager::preview_tunnel_label;
-use crate::test_support::{recorder, recording_signal, write_ready_term_ignoring_cloudflared};
+use crate::test_support::{
+    closed_port, recorder, recording_signal, web_server, write_ready_term_ignoring_cloudflared,
+};
 use crate::tunnel_manager::TunnelConfig;
 use mainframe_types::events::DaemonEvent;
-use mainframe_types::launch::LaunchConfiguration;
 use std::time::Duration;
 
 #[tokio::test]
@@ -35,21 +36,10 @@ async fn shutdown_kills_a_launch_preview_tunnel_that_ignores_sigterm() {
     let tunnels = Arc::new(tunnels);
     let (broadcast, events) = recorder();
     let registry = LaunchRegistry::new(broadcast, Some(tunnels.clone()));
-    // Accepts connections through its backlog, so the launch's port wait passes.
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
 
     registry
         .get_or_create("p1", "/tmp")
-        .start(&LaunchConfiguration {
-            name: "web".to_string(),
-            runtime_executable: "sh".to_string(),
-            runtime_args: vec!["-c".to_string(), "sleep 100".to_string()],
-            port: Some(i64::from(port)),
-            url: None,
-            preview: Some(true),
-            env: None,
-        })
+        .start(&web_server(closed_port()))
         .await
         .unwrap();
     mainframe_runtime::test_support::poll_until(

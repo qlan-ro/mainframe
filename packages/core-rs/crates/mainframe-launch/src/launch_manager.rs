@@ -69,6 +69,10 @@ impl Default for LaunchTimings {
 pub enum LaunchError {
     #[error("Daemon is shutting down")]
     ShuttingDown,
+    #[error(
+        "Port {port} is already in use. Stop the server that uses it, then run \"{name}\" again."
+    )]
+    PortInUse { name: String, port: u16 },
     #[error("failed to spawn launch process '{name}': {source}")]
     Spawn {
         name: String,
@@ -172,8 +176,8 @@ mod start;
 mod state;
 use env::compose_launch_env;
 use process::{
-    ExitWatch, OutputRun, pump_output, signal_group, wait_for_exit_task, wait_for_port,
-    wait_until_exited, wait_until_group_gone,
+    ExitWatch, OutputRun, pump_output, signal_group, wait_for_exit_task, wait_until_exited,
+    wait_until_group_gone,
 };
 pub use ready::preview_tunnel_label;
-use ready::tcp_port;
+use ready::{port_accepts, tcp_port};

@@ -11,6 +11,41 @@ pub(super) fn tcp_port(config: &LaunchConfiguration) -> Option<u16> {
     tcp
 }
 
+pub(super) async fn port_accepts(port: u16) -> bool {
+    let connect = tokio::net::TcpStream::connect(("localhost", port));
+    matches!(
+        tokio::time::timeout(Duration::from_secs(3), connect).await,
+        Ok(Ok(_))
+    )
+}
+
+/// Poll `localhost:port` until it accepts a TCP connection or the process
+/// exits/stops. Returns `true` if it timed out. Readiness is a TCP connect, not
+/// an HTTP probe.
+async fn wait_for_port(
+    port: u16,
+    status: &Arc<Mutex<LaunchProcessStatus>>,
+    timings: &LaunchTimings,
+) -> bool {
+    let start = Instant::now();
+    loop {
+        {
+            let current = *status.lock_recover();
+            if current == LaunchProcessStatus::Stopped || current == LaunchProcessStatus::Failed {
+                return false;
+            }
+        }
+        if start.elapsed() > timings.port_timeout {
+            tracing::warn!(port, "port readiness timeout, proceeding anyway");
+            return true;
+        }
+        if port_accepts(port).await {
+            return false;
+        }
+        sleep(timings.port_poll).await;
+    }
+}
+
 impl Inner {
     /// Wait for the port, then mark a still-starting process `running`.
     /// Returns whether the process is running, i.e. was not stopped and did

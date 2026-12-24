@@ -8,7 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use mainframe_launch::{parse_launch_config, preview_tunnel_label};
+use mainframe_launch::{LaunchError, parse_launch_config, preview_tunnel_label};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -201,6 +201,7 @@ async fn start(
     manager.note_start(&name, q.unsent_session);
     match manager.start(&config).await {
         Ok(()) => ok_empty(),
+        Err(err @ LaunchError::PortInUse { .. }) => fail(StatusCode::CONFLICT, err.to_string()),
         Err(err) => crate::respond::fail_internal(
             format!(
                 "failed to start launch process project_id={} name={}",

@@ -1,4 +1,5 @@
 use super::*;
+use crate::test_support::{closed_port, web_server};
 
 #[tokio::test]
 async fn restart_during_stop_teardown_respawns_after_exit() {
@@ -95,12 +96,6 @@ async fn signal_group_does_not_fall_back_to_the_pid_when_the_group_is_gone() {
     assert!(still_running, "the bare pid was signalled");
 }
 
-/// A localhost port nothing listens on.
-fn closed_port() -> i64 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    i64::from(listener.local_addr().unwrap().port())
-}
-
 fn port_timings(port_timeout: Duration) -> LaunchTimings {
     LaunchTimings {
         port_poll: Duration::from_millis(20),
@@ -111,8 +106,6 @@ fn port_timings(port_timeout: Duration) -> LaunchTimings {
 
 #[tokio::test]
 async fn running_waits_for_the_port_and_survives_a_caller_that_stops_waiting() {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let open_port = i64::from(listener.local_addr().unwrap().port());
     let (broadcast, _events) = recorder();
     let manager = LaunchManager::with_timings(
         "proj-1",
@@ -123,11 +116,13 @@ async fn running_waits_for_the_port_and_survives_a_caller_that_stops_waiting() {
         None,
         port_timings(Duration::from_secs(10)),
     );
-    let config = cfg("web", "sleep 100", Some(open_port));
-    tokio::time::timeout(Duration::from_secs(2), manager.start(&config))
-        .await
-        .expect("a listening port ends the wait well before its timeout")
-        .unwrap();
+    tokio::time::timeout(
+        Duration::from_secs(5),
+        manager.start(&web_server(closed_port())),
+    )
+    .await
+    .expect("a listening port ends the wait well before its timeout")
+    .unwrap();
     assert_eq!(manager.get_status("web"), LaunchProcessStatus::Running);
     manager.stop_all().await;
 

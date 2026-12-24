@@ -4,12 +4,14 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
 import { fetchLaunchConfigs, fetchLaunchStatuses, startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
+import { mfToast } from '@/lib/toast';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { useSandboxStore } from '@/store/sandbox';
 import { useLaunchActions } from '../use-launch-actions';
 
 vi.mock('@/lib/api/launch');
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 vi.mock('@/store/terminal-cleanup', () => ({ killAndDisposeCachedTerminals: vi.fn() }));
 
 const SCOPE = 'proj-B:/ws/b';
@@ -93,6 +95,13 @@ it('seeds the tunnel URLs, and the buffered output of a process that has shown n
     { scopeKey: SCOPE, name: 'web', data: 'already here', stream: 'stdout' },
     { scopeKey: SCOPE, name: 'dev', data: 'hello-from-launch\n', stream: 'stdout' },
   ]);
+});
+
+it('says why the daemon refused a start', async () => {
+  vi.mocked(startLaunchConfig).mockRejectedValue(new Error('Port 5357 is already in use.'));
+  const result = await launch();
+  await act(async () => result.current.handleLaunch(dev));
+  expect(mfToast.error).toHaveBeenCalledExactlyOnceWith('Failed to start "dev": Port 5357 is already in use.');
 });
 
 it('selects the config last started in this scope, and reads the daemon again after a start and a stop', async () => {

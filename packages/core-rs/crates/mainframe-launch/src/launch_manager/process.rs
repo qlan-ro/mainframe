@@ -195,38 +195,6 @@ pub(super) async fn wait_for_exit_task(
     inner.stop_preview(&name).await;
 }
 
-/// Poll `localhost:port` until it accepts a TCP connection or the process
-/// exits/stops. Returns `true` if it timed out. Readiness is a TCP connect, not
-/// an HTTP probe.
-pub(super) async fn wait_for_port(
-    port: u16,
-    status: &Arc<Mutex<LaunchProcessStatus>>,
-    timings: &LaunchTimings,
-) -> bool {
-    let start = Instant::now();
-    loop {
-        {
-            let current = *status.lock_recover();
-            if current == LaunchProcessStatus::Stopped || current == LaunchProcessStatus::Failed {
-                return false;
-            }
-        }
-        if start.elapsed() > timings.port_timeout {
-            tracing::warn!(port, "port readiness timeout, proceeding anyway");
-            return true;
-        }
-        if let Ok(Ok(_stream)) = tokio::time::timeout(
-            Duration::from_secs(3),
-            tokio::net::TcpStream::connect(("localhost", port)),
-        )
-        .await
-        {
-            return false;
-        }
-        sleep(timings.port_poll).await;
-    }
-}
-
 pub(super) async fn wait_until_exited(rx: &mut watch::Receiver<bool>) {
     if *rx.borrow() {
         return;

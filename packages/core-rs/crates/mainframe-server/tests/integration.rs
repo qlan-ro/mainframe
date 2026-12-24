@@ -133,6 +133,8 @@ mod http_integration;
 mod image_payload_sharing;
 #[path = "image_wire_golden.rs"]
 mod image_wire_golden;
+#[path = "launch_port_in_use.rs"]
+mod launch_port_in_use;
 #[path = "live_vs_cold_reload_golden.rs"]
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]

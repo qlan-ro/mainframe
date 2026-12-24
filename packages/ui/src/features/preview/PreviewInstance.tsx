@@ -118,7 +118,7 @@ export function PreviewInstance({ tabId, config, visible, scopeKey, port: portPr
       await stopLaunchConfig(daemonPort, effectiveProjectId, config, chatId);
       await startLaunchConfig(daemonPort, effectiveProjectId, config, chatId);
     } catch (e) {
-      mfToast.error(`Failed to restart "${config}"`);
+      mfToast.error(`Failed to restart "${config}": ${e instanceof Error ? e.message : String(e)}`);
       console.warn('[preview] restart', e);
     }
   }

@@ -71,7 +71,7 @@ export function useLaunchActions(
       try {
         await startLaunchConfig(port, projectId, config.name, chatId ?? undefined);
       } catch (err) {
-        mfToast.error(`Failed to start "${config.name}"`);
+        mfToast.error(`Failed to start "${config.name}": ${err instanceof Error ? err.message : String(err)}`);
         console.warn('[launch] start failed', err);
       } finally {
         // Re-sync from the daemon's REST status right after starting. This is
