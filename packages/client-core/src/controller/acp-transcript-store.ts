@@ -112,8 +112,8 @@ export class AcpTranscriptStore {
   }
 
   /** The item the newest page of `turns` turns starts at in the live window, or null when it holds no more. */
-  newestPageStart(turns: number): string | null {
-    return newestPageStart(this.visible.itemsInOrder, turns);
+  newestPageStart(turns: number, mayStartAt?: (itemId: string) => boolean): string | null {
+    return newestPageStart(this.visible.itemsInOrder, turns, mayStartAt);
   }
 
   /** Drops everything above `start` from the live window, and the stamps of what went. */

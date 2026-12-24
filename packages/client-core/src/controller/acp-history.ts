@@ -20,6 +20,7 @@ export class AcpHistory {
   private liveGeneration = 0;
   private aroundGeneration = 0;
   private readonly inFlight: Partial<Record<PagingWindow, Promise<boolean>>> = {};
+  private trimming: Promise<boolean> | undefined;
   private aroundLoading: 'before' | 'after' | undefined;
   private aroundError: string | undefined;
   private readonly around: AroundWindow;
@@ -49,7 +50,7 @@ export class AcpHistory {
         this.aroundLoading = undefined;
         this.host.changed(this.view());
       },
-      trimLive: () => (this.inFlight.live ? Promise.resolve(false) : this.track('live', this.trimLive())),
+      trimLive: () => (this.inFlight.live ? Promise.resolve(false) : this.startTrim()),
       show: (result, more) => {
         host.showWindow(result, more);
         this.host.changed(this.view());
@@ -189,11 +190,16 @@ export class AcpHistory {
     });
   }
 
-  trim(): Promise<boolean> {
+  trim(mayStartAt?: (itemId: string) => boolean): Promise<boolean> {
     if (this.around.state || this.inFlight.live || this.inFlight.detached || !this.host.active()) {
       return Promise.resolve(false);
     }
-    return this.track('live', this.trimLive()).catch(() => false);
+    return this.startTrim(mayStartAt).catch(() => false);
+  }
+
+  private startTrim(mayStartAt?: (itemId: string) => boolean): Promise<boolean> {
+    this.trimming = this.trimLive(mayStartAt);
+    return this.track('live', this.trimming);
   }
 
   private canTrim(): boolean {
@@ -208,9 +214,9 @@ export class AcpHistory {
    * cannot raise its floor keeps the window whole: cutting here alone would leave every later page
    * refused.
    */
-  private async trimLive(): Promise<boolean> {
+  private async trimLive(mayStartAt?: (itemId: string) => boolean): Promise<boolean> {
     if (!this.canTrim()) return false;
-    const start = this.host.newestPageStart(this.preferences.historyTurns());
+    const start = this.host.newestPageStart(this.preferences.historyTurns(), mayStartAt);
     if (!start) return false;
     const client = this.host.client();
     const connection = client.connectionGeneration;
@@ -238,9 +244,11 @@ export class AcpHistory {
   /** Pages the live window whatever the reader is looking at: export and the sub-agent fallback read it, not a jump window. */
   async loadLive(untilItemId?: string): Promise<boolean> {
     if (untilItemId && this.holds(untilItemId)) return true;
-    if (this.inFlight.live) {
-      await this.inFlight.live;
-      return untilItemId ? this.loadLive(untilItemId) : false;
+    const { live } = this.inFlight;
+    if (live) {
+      const trims = live === this.trimming;
+      await (trims ? live.catch(() => false) : live);
+      return trims || untilItemId ? this.loadLive(untilItemId) : false;
     }
     if (!this.host.active() || !this.state.hasMore || !this.state.floorItemId) return false;
     return this.track('live', this.fetch(untilItemId));

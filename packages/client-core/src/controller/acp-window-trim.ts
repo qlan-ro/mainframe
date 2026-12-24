@@ -24,9 +24,14 @@ const MIN_PAGE_TURNS = 2;
 /**
  * The item the newest page of `turns` turns starts at, or null when the window holds no more than
  * that. Pages are whole turns (the daemon cuts them the same way), so the cut is a user message
- * and never lands inside a turn. The running turn counts.
+ * and never lands inside a turn. The running turn counts. A start `mayStartAt` refuses gives way to
+ * the turn before it.
  */
-export function newestPageStart(items: readonly AccumulatedItem[], turns: number): string | null {
+export function newestPageStart(
+  items: readonly AccumulatedItem[],
+  turns: number,
+  mayStartAt: (itemId: string) => boolean = () => true,
+): string | null {
   let seen = 0;
   for (let index = items.length - 1; index > 0; index--) {
     if (!startsTurn(items[index]!)) continue;
@@ -34,7 +39,8 @@ export function newestPageStart(items: readonly AccumulatedItem[], turns: number
     const full = seen >= MIN_PAGE_TURNS && items.length - index >= PAGE_ITEM_LIMIT;
     if (seen < turns && !full) continue;
     while (index > 0 && isMarker(items[index - 1]!)) index -= 1;
-    return index > 0 ? items[index]!.id : null;
+    if (index === 0) return null;
+    if (mayStartAt(items[index]!.id)) return items[index]!.id;
   }
   return null;
 }

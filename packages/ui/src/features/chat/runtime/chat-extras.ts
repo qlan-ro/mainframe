@@ -41,7 +41,7 @@ export interface ChatRuntimeExtras {
   /** Scrolling down from a window around a jump target. */
   readonly loadLater?: () => Promise<boolean>;
   readonly returnToTail?: () => void;
-  readonly trimToNewestPage?: () => void;
+  readonly trimToNewestPage?: (mayStartAt?: (itemId: string) => boolean) => void;
   readonly searchHistory?: (query: string) => Promise<HistorySearchResult>;
   readonly canSearchHistory?: boolean;
   readonly cancel: () => Promise<void>;
@@ -89,7 +89,7 @@ export function buildChatExtras(
     loadEarlier: (target) => controller.loadEarlier(target),
     loadLater: () => controller.loadLater(),
     returnToTail: () => controller.returnToTail(),
-    trimToNewestPage: () => controller.trimToNewestPage(),
+    trimToNewestPage: (mayStartAt) => controller.trimToNewestPage(mayStartAt),
     searchHistory: (query) => controller.searchHistory(query),
     canSearchHistory: controller.canSearchHistory,
     cancel: () => controller.cancel(),

@@ -198,6 +198,39 @@ it('cuts very long turns before the count, and always keeps the newest two', asy
   expect(h.liveIds()).toHaveLength(1204);
 });
 
+it('keeps older turns until the rows that stay may start at one', async () => {
+  const h = await historyRig(GROWN);
+  const asked: string[] = [];
+
+  const trimmed = await h.history.trim((start) => {
+    asked.push(start);
+    return start === 'u3';
+  });
+
+  expect(trimmed).toBe(true);
+  expect(asked).toEqual(['u5', 'u4', 'u3']);
+  expect(h.liveIds()).toEqual(ids(3, 4, 5, 6));
+  expect(h.historyTrim.mock.calls).toEqual([[{ sessionId: CHAT_ID, floorItemId: 'u3' }]]);
+});
+
+it.each<[string, (h: HistoryRig) => Promise<boolean>]>([
+  ['the export', (h) => h.history.loadLive()],
+  ['the reader', (h) => h.history.load()],
+])('gives %s the page it asks for while the window is being cut', async (_name, load) => {
+  const h = await historyRig(GROWN);
+  const accepted = deferred<HistoryPageResult>();
+  h.historyTrim.mockReturnValueOnce(accepted.promise);
+  const trimmed = h.history.trim();
+  const loaded = load(h);
+
+  h.daemon.floor = 'u5';
+  await accepted.resolve({ hasMore: true, floorItemId: 'u5' });
+
+  expect(await trimmed).toBe(true);
+  expect(await loaded).toBe(true);
+  expect(h.liveIds()).toEqual(ids(3, 4, 5, 6));
+});
+
 it.each<[string, (h: HistoryRig) => void]>([
   ['the daemon cannot raise its floor', (h) => void delete h.client.mainframeCapabilities!.historyTrim],
   [
