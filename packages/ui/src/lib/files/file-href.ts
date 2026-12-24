@@ -26,8 +26,8 @@ const SUFFIX_RE = /:(\d+)(?::(\d+))?$/;
 const CODEX_SUFFIX_RE = /#L(\d+)(?:C(\d+))?$/;
 type FileHrefSource = 'explicit' | 'bare';
 
-function splitSuffix(href: string, source: FileHrefSource): FileHrefTarget {
-  const match = SUFFIX_RE.exec(href) ?? (source === 'bare' && CODEX_SUFFIX_RE.exec(href));
+function splitSuffix(href: string): FileHrefTarget {
+  const match = SUFFIX_RE.exec(href) ?? CODEX_SUFFIX_RE.exec(href);
   if (!match) return { path: href };
   const line = Math.max(0, Number(match[1]) - 1);
   const character = match[2] === undefined ? 0 : Math.max(0, Number(match[2]) - 1);
@@ -65,7 +65,7 @@ export function parseFileHref(href: string, source: FileHrefSource = 'explicit')
 
   if (!isFileUri && !href.startsWith('/') && looksLikeHostname(href, source)) return null;
 
-  const { path, line, character } = splitSuffix(href, source);
+  const { path, line, character } = splitSuffix(href);
   return { path: isFileUri ? path : safeDecode(path), line, character };
 }
 
