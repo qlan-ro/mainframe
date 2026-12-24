@@ -263,7 +263,7 @@ describe('RunOnPanel', () => {
     expect(runOnBlocks(THREAD)).toBe(true);
   });
 
-  it('keeps Send waiting when the destination links too few folders', async () => {
+  it('keeps Send waiting while the folders cannot be read, or when the destination links too few', async () => {
     const clean = { isGitRepo: true, branch: 'main', commit: SHA_A, ahead: 0, behind: 0, uncommitted: 0 };
     seedHandoff(clean);
     useRunOnStore.setState((s) => ({
@@ -273,6 +273,10 @@ describe('RunOnPanel', () => {
       },
     }));
     getGitCheckoutStatus.mockResolvedValue(clean);
+    getProjectFolders.mockRejectedValueOnce(new Error('offline'));
+    const { unmount } = renderPanel();
+    await screen.findByText(/^Couldn’t read the folders on .+\. Trying again…$/);
+    unmount();
     getProjectFolders.mockResolvedValue(['/srv/web', '/srv/briefs']);
 
     renderPanel();

@@ -45,16 +45,16 @@ export function folderLabel(path: string, all: readonly string[]): string {
   return name;
 }
 
-/** Null until they are read. A failed read is tried again and leaves the folders read before it. */
+/** `folders` is null until they are read. A failed read is tried again and leaves the folders read before it. */
 export function useNamedProjectFolders(
   port: number,
   projectId: string,
   enabled: boolean,
   refreshKey: string,
-): readonly string[] | null {
+): { folders: readonly string[] | null; failed: boolean } {
   const daemonId = getActiveDaemon().id;
   const key = JSON.stringify([daemonId, port, projectId]);
-  const [state, setState] = useState<{ key: string; folders: readonly string[] }>();
+  const [state, setState] = useState<{ key: string; folders: readonly string[] | null }>();
 
   useEffect(() => {
     if (!enabled) return;
@@ -68,6 +68,7 @@ export function useNamedProjectFolders(
         (error: unknown) => {
           if (stale || getActiveDaemon().id !== daemonId) return;
           console.warn('[DraftFolderPicker] folder read failed', { projectId, error });
+          setState((last) => (last?.key === key ? last : { key, folders: null }));
           retry = setTimeout(read, RETRY_MS);
         },
       );
@@ -79,7 +80,8 @@ export function useNamedProjectFolders(
     };
   }, [enabled, port, projectId, daemonId, key, refreshKey]);
 
-  return enabled && state?.key === key ? state.folders : null;
+  const own = enabled && state?.key === key ? state : undefined;
+  return { folders: own?.folders ?? null, failed: own?.folders === null };
 }
 
 function FolderPath({ folder, folders }: { folder: string; folders: readonly string[] }) {
@@ -156,7 +158,7 @@ export function DraftFolderPicker({
   const project = projects.find((candidate) => candidate.id === projectId);
   const isNamed = project?.kind === 'named';
   const refreshKey = `${project?.path ?? ''}:${open ? 'open' : 'closed'}`;
-  const folders = useNamedProjectFolders(port, projectId, isNamed, refreshKey);
+  const { folders } = useNamedProjectFolders(port, projectId, isNamed, refreshKey);
 
   useEffect(() => {
     if (folders != null && draft.boundProjectPath !== undefined && !folders.includes(draft.boundProjectPath)) {
