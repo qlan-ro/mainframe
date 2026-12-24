@@ -3,9 +3,35 @@ import { X, ChevronUp, ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { findPosition, useFindInChatStore } from './find-in-chat-store';
 import { useLegacyFind } from './legacy-find';
+import { focusVisibleComposer } from '../composer/focus-composer';
 
-function useFindKeyboard() {
-  const { next, prev, close } = useFindInChatStore();
+/** Focuses the field when find opens; closing find gives the keyboard back to what had it, else to the composer. */
+function useFindFocus() {
+  const isOpen = useFindInChatStore((s) => s.isOpen);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cameFrom = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    inputRef.current?.focus();
+    return () => {
+      cameFrom.current = null;
+    };
+  }, [isOpen]);
+  const onFocus = useCallback((event: React.FocusEvent<HTMLInputElement>) => {
+    const left = event.relatedTarget;
+    if (left instanceof HTMLElement && !event.currentTarget.parentElement?.contains(left)) cameFrom.current = left;
+  }, []);
+  const close = useCallback(() => {
+    const target = cameFrom.current;
+    useFindInChatStore.getState().close();
+    target?.focus({ preventScroll: true });
+    if (!target || document.activeElement !== target) focusVisibleComposer();
+  }, []);
+  return { inputRef, onFocus, close };
+}
+
+function useFindKeyboard(close: () => void) {
+  const { next, prev } = useFindInChatStore();
   return useCallback(
     (event: React.KeyboardEvent<HTMLInputElement>) => {
       if (!['Enter', 'Escape', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -18,8 +44,8 @@ function useFindKeyboard() {
   );
 }
 
-function FindNavigation({ count }: { count: number }) {
-  const { prev, next, close } = useFindInChatStore();
+function FindNavigation({ count, close }: { count: number; close: () => void }) {
+  const { prev, next } = useFindInChatStore();
   const buttons = [
     { id: 'prev', label: 'Previous match', action: prev, Icon: ChevronUp },
     { id: 'next', label: 'Next match', action: next, Icon: ChevronDown },
@@ -44,12 +70,9 @@ export function FindBar(): React.ReactElement | null {
   const { isOpen, serverTotal, loading, error, truncated, query, matches, activeIndex, setQuery } =
     useFindInChatStore();
   const { current, total: count } = findPosition({ serverTotal, matches, activeIndex });
-  const inputRef = useRef<HTMLInputElement>(null);
-  const handleKeyDown = useFindKeyboard();
+  const { inputRef, onFocus, close } = useFindFocus();
+  const handleKeyDown = useFindKeyboard(close);
   useLegacyFind();
-  useEffect(() => {
-    if (isOpen) inputRef.current?.focus();
-  }, [isOpen]);
   if (!isOpen) return null;
   return (
     <div
@@ -62,6 +85,7 @@ export function FindBar(): React.ReactElement | null {
         type="text"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        onFocus={onFocus}
         onKeyDown={handleKeyDown}
         placeholder="Find in chat…"
         aria-label="Find in chat"
@@ -76,7 +100,7 @@ export function FindBar(): React.ReactElement | null {
       {loading && <span role="status">Searching...</span>}
       {truncated && <span data-testid="thread-find-limit">Stepping through the newest 2,000 matches</span>}
       {error && <span role="alert">{error}</span>}
-      <FindNavigation count={count} />
+      <FindNavigation count={count} close={close} />
     </div>
   );
 }

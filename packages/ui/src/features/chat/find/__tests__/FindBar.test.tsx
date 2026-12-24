@@ -72,6 +72,27 @@ it('counts the matches of the chat column as you type, steps around them and res
   expect(useFindInChatStore.getState()).toMatchObject({ isOpen: false, query: '', matches: [], activeIndex: 0 });
 });
 
+it.each([
+  { from: 'message', key: '{Escape}', to: 'message' },
+  { from: 'transcript', key: '{Escape}', to: 'transcript' },
+  { from: 'message', key: '{Tab}{Enter}', to: 'message' },
+  { from: null, key: '{Escape}', to: 'message' },
+])('closing with $key gives the keyboard to the $to when it came from the $from', async ({ from, key, to }) => {
+  render(
+    <>
+      <textarea data-testid="message" data-mf-composer-input />
+      <div data-testid="transcript" tabIndex={-1} />
+      <FindBar />
+    </>,
+  );
+  if (from) act(() => screen.getByTestId(from).focus());
+  act(() => useFindInChatStore.getState().open());
+  expect(screen.getByTestId('thread-find-input')).toHaveFocus();
+  await userEvent.keyboard(key);
+  expect(bar()).toBeNull();
+  expect(screen.getByTestId(to)).toHaveFocus();
+});
+
 it('stays on the active match while messages stream in, and starts over once it is gone', async () => {
   const { rerender } = await search({ m1: 'hello hello' }, 'hello');
   await expectCount('1/2');

@@ -63,3 +63,5 @@ A chat you opened while offline now loads by itself when the connection returns.
 Find in chat now scrolls to the matching words in long replies instead of the middle of the reply.
 
 The first Enter in Find now shows the match the bar counts as current instead of jumping to the oldest one.
+
+Closing Find in chat now returns the keyboard to where you were, or to the message field.
