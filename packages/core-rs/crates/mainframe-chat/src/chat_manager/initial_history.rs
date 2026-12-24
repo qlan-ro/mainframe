@@ -58,7 +58,11 @@ impl ChatManager {
         self.idle_history_eligible(chat_id) && self.validate_stamps(chat_id, validation).await
     }
 
-    async fn validate_stamps(&self, chat_id: &str, validation: &HistoryValidation) -> bool {
+    pub(super) async fn validate_stamps(
+        &self,
+        chat_id: &str,
+        validation: &HistoryValidation,
+    ) -> bool {
         if !validation.permission_free {
             return false;
         }

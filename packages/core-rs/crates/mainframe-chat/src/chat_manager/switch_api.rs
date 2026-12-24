@@ -216,7 +216,7 @@ impl ChatManager {
     }
 
     /// Kills the CLI if one is spawned; the next send spawns the target.
-    async fn detach_session(&self, chat_id: &str) {
+    pub(super) async fn detach_session(&self, chat_id: &str) {
         let session = self
             .get_active(chat_id)
             .and_then(|cell| cell.lock_recover().session.take());

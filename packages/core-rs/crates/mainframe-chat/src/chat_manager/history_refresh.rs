@@ -1,6 +1,7 @@
 //! Turn-end refresh of a chat's persisted history caches.
 use super::*;
-use crate::history_validation::HistoryValidation;
+use crate::history_validation::{HistoryValidation, SeenTranscript};
+use mainframe_types::sync::LockExt as _;
 
 /// A just-written history snapshot, in the shape the persisted tail needs:
 /// the display history a cold restart would render, plus the validation a
@@ -46,10 +47,13 @@ impl ChatManager {
         if !self.idle_history_eligible(chat_id) {
             return None;
         }
+        let shown = self.shared.messages.lock_recover().generation(chat_id);
         if let Some(pinned) = self.shared.compose_pinned(chat_id, background).await {
             let (composed, validation) = pinned.ok()?;
             let active = composed.active_from.min(composed.messages.len());
-            return Some(self.refreshed(chat_id, &composed.messages, active, validation?));
+            let read = self.refreshed(chat_id, &composed.messages, active, validation?);
+            self.mark_shown(chat_id, shown, composed.messages.last(), &read.validation);
+            return Some(read);
         }
         let chat = self.get_chat(chat_id)?;
         let session = build_history_session(&self.shared.deps, &chat, chat_id)?;
@@ -58,7 +62,30 @@ impl ChatManager {
             .refresh_cached_history(chat_id, session.as_ref(), background)
             .await?;
         tracing::debug!(chat_id, "refreshed history snapshot");
-        Some(self.refreshed(chat_id, &raw, 0, validation))
+        let read = self.refreshed(chat_id, &raw, 0, validation);
+        self.mark_shown(chat_id, shown, raw.last(), &read.validation);
+        Some(read)
+    }
+
+    /// The live history of generation `shown` holds what this read found, so a
+    /// later reopen looks only for what the transcript gained since.
+    fn mark_shown(
+        &self,
+        chat_id: &str,
+        shown: Option<u64>,
+        newest: Option<&ChatMessage>,
+        validation: &HistoryValidation,
+    ) {
+        self.shared.history_cache.mark_seen(
+            chat_id,
+            SeenTranscript {
+                newest: newest.map(|message| message.id.clone()),
+                validation: HistoryValidation {
+                    generation: shown,
+                    ..validation.clone()
+                },
+            },
+        );
     }
 
     /// The display a cold restart renders from `raw`, and its validation with

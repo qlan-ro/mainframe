@@ -94,6 +94,7 @@ pub use maintenance_queue_stop::PendingStop;
 mod maintenance_queue_write;
 mod move_requests;
 pub(crate) mod notifications;
+mod outside_turns;
 mod plan_host;
 mod prompt_submit;
 pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};

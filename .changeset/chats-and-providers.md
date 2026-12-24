@@ -51,3 +51,5 @@ A brief connection problem no longer resets the folder and worktree you chose fo
 Adding another folder to a new session keeps the screenshots, notes and session mentions in your message.
 
 The @ file list now shows files created, renamed or deleted since you last searched.
+
+A chat you continued in a terminal shows the new messages when you reopen it in Mainframe.

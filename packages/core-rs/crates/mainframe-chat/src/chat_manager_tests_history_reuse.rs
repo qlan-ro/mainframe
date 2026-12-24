@@ -119,7 +119,15 @@ async fn a_reader_shares_the_cached_history_and_keeps_it_through_a_live_change()
     let dir = tempfile::tempdir().unwrap();
     let (_, manager, _, _) = manager(&dir).await;
     let read = manager.get_messages("c1").await;
-    let cached = || manager.shared.messages.lock().unwrap().shared("c1").unwrap();
+    let cached = || {
+        manager
+            .shared
+            .messages
+            .lock()
+            .unwrap()
+            .shared("c1")
+            .unwrap()
+    };
     assert!(Arc::ptr_eq(&read, &cached()), "a cold load keeps one copy");
     assert!(Arc::ptr_eq(&manager.get_messages("c1").await, &cached()));
 
@@ -129,4 +137,63 @@ async fn a_reader_shares_the_cached_history_and_keeps_it_through_a_live_change()
     cache.append("c1", live.clone());
     assert_eq!(cache.get("c1"), Some(&vec![history(), live]));
     assert_eq!(*read, vec![history()], "the reader's list does not move");
+}
+
+fn message(id: &str) -> ChatMessage {
+    ChatMessage {
+        id: id.into(),
+        ..history()
+    }
+}
+
+/// The transcript as another writer leaves it: longer, and holding `ids`.
+async fn write_transcript(deps: &FakeDeps, transcript: &std::path::Path, ids: &[&str]) {
+    let mut text = tokio::fs::read_to_string(transcript).await.unwrap();
+    text.push_str("{\"line\":0}\n");
+    tokio::fs::write(transcript, text).await.unwrap();
+    *deps.adapters.history.lock().unwrap() = Some(ids.iter().map(|id| message(id)).collect());
+}
+
+async fn shown(manager: &ChatManager) -> Vec<String> {
+    let snapshot = manager.get_resume_snapshot("c1").await;
+    snapshot.messages.into_iter().map(|m| m.id).collect()
+}
+
+#[tokio::test]
+async fn a_reopened_chat_shows_the_turn_a_terminal_added_to_its_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let (deps, manager, surface, transcript) = manager(&dir).await;
+    manager.get_messages("c1").await;
+    manager.load_chat("c1").await;
+    assert_eq!(shown(&manager).await, ["m1"]);
+
+    write_transcript(&deps, &transcript, &["m1", "m2"]).await;
+
+    assert_eq!(shown(&manager).await, ["m1", "m2"]);
+    assert_eq!(surface.0.load(Ordering::SeqCst), 1, "other viewers reload");
+    assert_eq!(shown(&manager).await, ["m1", "m2"]);
+    assert_eq!(deps.adapters.history_loads.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_reopened_chat_keeps_the_live_rows_of_its_own_turn_until_a_terminal_adds_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (deps, manager, surface, transcript) = manager(&dir).await;
+    manager.get_messages("c1").await;
+    manager.load_chat("c1").await;
+    for id in ["m2", "notice"] {
+        let mut cache = manager.shared.messages.lock().unwrap();
+        cache.append("c1", message(id));
+    }
+    write_transcript(&deps, &transcript, &["m1", "m2"]).await;
+    manager.refresh_history_cache("c1").await.unwrap();
+    assert_eq!(shown(&manager).await, ["m1", "m2", "notice"]);
+
+    // The provider notes something in the file that is not a message.
+    write_transcript(&deps, &transcript, &["m1", "m2"]).await;
+    assert_eq!(shown(&manager).await, ["m1", "m2", "notice"]);
+    assert_eq!(surface.0.load(Ordering::SeqCst), 0);
+
+    write_transcript(&deps, &transcript, &["m1", "m2", "m3"]).await;
+    assert_eq!(shown(&manager).await, ["m1", "m2", "m3"]);
 }

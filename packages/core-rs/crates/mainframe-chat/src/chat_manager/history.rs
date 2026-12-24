@@ -97,60 +97,50 @@ impl ChatManager {
     /// next time; either way, cache in memory + restore any pending
     /// permission found in the transcript (when non-empty).
     async fn load_history_into_cache(&self, chat_id: &str) -> Result<SharedHistory, AdapterError> {
+        let (history, active_from) = self.read_history(chat_id).await?;
+        Ok(self.finish_history_load(chat_id, history, active_from))
+    }
+
+    /// The chat's history from its transcripts, and where the active segment's
+    /// part of it starts.
+    pub(super) async fn read_history(
+        &self,
+        chat_id: &str,
+    ) -> Result<(SharedHistory, usize), AdapterError> {
         // Multi-segment chats compose from several transcripts; the snapshot
         // cache keys on one session's sources, so they bypass it.
         if let Some(composed) = self.shared.compose_and_pin(chat_id).await {
-            return Ok(self.finish_composed_load(chat_id, composed?));
+            let composed = composed?;
+            return Ok((Arc::new(composed.messages), composed.active_from));
         }
         let Some(session) = self.history_session(chat_id) else {
-            return Ok(SharedHistory::default());
+            return Ok(Default::default());
         };
-        let history = self
-            .shared
-            .load_cached_history(chat_id, session.as_ref())
-            .await?;
-        Ok(self.finish_history_load(chat_id, history))
+        let load = self.shared.load_cached_history(chat_id, session.as_ref());
+        Ok((load.await?, 0))
     }
 
-    /// Shared tail of a cache hit and a cache miss: settle `remapped` into
-    /// the in-memory cache and restore any pending permission it carries.
-    /// Skipped for an empty history — same early-out the pre-cache code had,
-    /// so an adapter session with nothing to load never pins an empty entry.
-    fn finish_history_load(&self, chat_id: &str, remapped: SharedHistory) -> SharedHistory {
-        if remapped.is_empty() {
-            return remapped;
-        }
-        let remapped = {
-            let mut messages = self.shared.messages.lock_recover();
-            messages.set_and_snapshot(chat_id, remapped)
-        };
-        self.shared
-            .permissions
-            .lock_recover()
-            .restore_pending_permission(chat_id, &remapped);
-        self.shared.mark_history_restored(chat_id);
-        remapped
-    }
-
-    /// A pending permission is restored only from the active segment's slice:
-    /// a dangling request in an earlier segment's transcript is never revived.
-    fn finish_composed_load(
+    /// Settles a read history into the in-memory cache and restores the pending
+    /// permission it carries, only from the active segment's slice: a dangling
+    /// request in an earlier segment's transcript is never revived. An empty
+    /// history is never pinned.
+    pub(super) fn finish_history_load(
         &self,
         chat_id: &str,
-        composed: crate::segments::compose::Composed,
+        history: SharedHistory,
+        active_from: usize,
     ) -> SharedHistory {
-        if composed.messages.is_empty() {
-            return Arc::default();
+        if history.is_empty() {
+            return history;
         }
         let stored = {
             let mut messages = self.shared.messages.lock_recover();
-            messages.set_and_snapshot(chat_id, Arc::new(composed.messages))
+            messages.set_and_snapshot(chat_id, history)
         };
-        let active_slice = &stored[composed.active_from.min(stored.len())..];
         self.shared
             .permissions
             .lock_recover()
-            .restore_pending_permission(chat_id, active_slice);
+            .restore_pending_permission(chat_id, &stored[active_from.min(stored.len())..]);
         self.shared.mark_history_restored(chat_id);
         stored
     }

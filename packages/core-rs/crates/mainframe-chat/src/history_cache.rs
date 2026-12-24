@@ -6,6 +6,7 @@ use std::time::SystemTime;
 use mainframe_types::chat::ChatMessage;
 use serde::{Deserialize, Serialize};
 
+use crate::history_validation::SeenTranscript;
 use crate::message_cache::SharedHistory;
 
 /// How many chats' snapshots the cache directory keeps. Bounds disk use for
@@ -45,6 +46,7 @@ pub(crate) struct HistorySnapshotCache {
         std::sync::Mutex<std::collections::BTreeMap<String, crate::HistoryValidation>>,
     pub(crate) served:
         std::sync::Mutex<std::collections::BTreeMap<String, crate::HistoryValidation>>,
+    pub(crate) seen: std::sync::Mutex<std::collections::BTreeMap<String, SeenTranscript>>,
     /// The tail a paged first window showed, per chat, until the full load
     /// that follows it settles whether the client must resync.
     windows: std::sync::Mutex<std::collections::BTreeMap<String, Vec<crate::window_marker::Mark>>>,
@@ -58,6 +60,7 @@ impl HistorySnapshotCache {
         Self {
             validated: std::sync::Mutex::default(),
             served: std::sync::Mutex::default(),
+            seen: std::sync::Mutex::default(),
             windows: std::sync::Mutex::default(),
             dir,
             max_snapshots: DEFAULT_MAX_SNAPSHOTS,
