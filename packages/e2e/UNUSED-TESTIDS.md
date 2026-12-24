@@ -1,7 +1,7 @@
 # e2e — test-ids not referenced by any test
 
-_Generated 2026-12-14. Source: packages/ui/src data-testids (2021) minus e2e references
-(666). Unused: 1355._
+_Generated 2026-12-14. Source: packages/ui/src data-testids (2022) minus e2e references
+(666). Unused: 1356._
 
 > "Unused" means the test-id string isn't referenced in a Playwright locator or passed as a bare
 > string to a helper. Some of these elements ARE exercised via role/text locators (e.g. permission
@@ -1623,6 +1623,10 @@ _Generated 2026-12-14. Source: packages/ui/src data-testids (2021) minus e2e ref
 ## linked (1)
 
 - `linked-chat-${…}`
+
+## markdown (1)
+
+- `markdown-preview-link`
 
 ## needs (1)
 

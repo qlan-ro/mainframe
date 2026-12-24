@@ -47,7 +47,7 @@ function looksLikeHostname(href: string, source: FileHrefSource): boolean {
   return firstSegment.includes('.') && !firstSegment.startsWith('.');
 }
 
-function safeDecode(value: string): string {
+export function safeDecode(value: string): string {
   try {
     return decodeURIComponent(value);
   } catch {
@@ -67,4 +67,24 @@ export function parseFileHref(href: string, source: FileHrefSource = 'explicit')
 
   const { path, line, character } = splitSuffix(href, source);
   return { path: isFileUri ? path : safeDecode(path), line, character };
+}
+
+/** Joins `relative` to the folder of `file`, resolving `.` and `..` as a URL does. */
+function joinToFolderOf(file: string, relative: string): string {
+  const segments = file.split('/').slice(0, -1);
+  for (const segment of relative.split('/')) {
+    const parent = segments[segments.length - 1];
+    if (segment === '..' && parent && parent !== '..') segments.pop();
+    else if (segment && segment !== '.') segments.push(segment);
+  }
+  return segments.join('/');
+}
+
+/** `parseFileHref` for a target written inside `file`, which a relative one starts from. Drops a heading anchor. */
+export function resolveFileHref(href: string, file: string): FileHrefTarget | null {
+  const isRelative = /^[^/#?]/.test(href) && !SCHEME_RE.test(href);
+  const address = href.replace(/[?#](?!L\d+(?:C\d+)?$).*$/, '');
+  // The `./` marks `example.com/page` as a path: a document's link to a site has a scheme.
+  const target = parseFileHref(isRelative ? `./${address}` : address, 'bare');
+  return target && isRelative ? { ...target, path: joinToFolderOf(file, target.path) } : target;
 }
