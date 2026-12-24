@@ -1,4 +1,5 @@
 use super::*;
+use crate::tunnel_error::TunnelStartError;
 
 /// The config's port as a TCP port. `parse_launch_config` only admits
 /// 1–65535, so `None` here means no port was configured.
@@ -77,7 +78,12 @@ impl Inner {
         *guard == LaunchProcessStatus::Running
     }
 
-    pub(super) fn start_preview(self: &Arc<Self>, name: &str, port: u16) {
+    pub(super) fn start_preview(
+        self: &Arc<Self>,
+        name: &str,
+        port: u16,
+        status: Arc<Mutex<LaunchProcessStatus>>,
+    ) {
         let Some(tunnel) = self.tunnel_manager.clone() else {
             return;
         };
@@ -85,25 +91,46 @@ impl Inner {
         let name = name.to_string();
         tokio::spawn(async move {
             let label = preview_tunnel_label(&inner.project_id, &inner.project_path, &name);
-            let event = match tunnel.start(port, &label, None).await {
-                Ok(url) => DaemonEvent::LaunchTunnel {
-                    project_id: inner.project_id.clone(),
-                    effective_path: inner.project_path.clone(),
-                    name,
-                    url,
-                },
-                Err(error) => {
-                    tracing::warn!(name, error = %error, "tunnel failed to start");
-                    DaemonEvent::LaunchTunnelFailed {
-                        project_id: inner.project_id.clone(),
-                        effective_path: inner.project_path.clone(),
-                        name,
-                        error: error.to_string(),
-                    }
-                }
-            };
-            (inner.on_event)(event);
+            let started = tunnel.start(port, &label, None).await;
+            let opened = started.is_ok();
+            if !inner.publish_preview(&name, started, &status) && opened {
+                tunnel.stop(&label).await;
+            }
         });
+    }
+
+    /// Publish how the start of `name`'s preview tunnel ended. `false`, with
+    /// nothing published, once its process stopped or failed: clients have
+    /// dropped that run's tunnel by then.
+    fn publish_preview(
+        &self,
+        name: &str,
+        started: Result<String, TunnelStartError>,
+        status: &Mutex<LaunchProcessStatus>,
+    ) -> bool {
+        let status = status.lock_recover();
+        if *status != LaunchProcessStatus::Running {
+            return false;
+        }
+        let event = match started {
+            Ok(url) => DaemonEvent::LaunchTunnel {
+                project_id: self.project_id.clone(),
+                effective_path: self.project_path.clone(),
+                name: name.to_string(),
+                url,
+            },
+            Err(error) => {
+                tracing::warn!(name, error = %error, "tunnel failed to start");
+                DaemonEvent::LaunchTunnelFailed {
+                    project_id: self.project_id.clone(),
+                    effective_path: self.project_path.clone(),
+                    name: name.to_string(),
+                    error: error.to_string(),
+                }
+            }
+        };
+        (self.on_event)(event);
+        true
     }
 
     pub(super) async fn stop_preview(&self, name: &str) {

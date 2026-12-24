@@ -246,6 +246,6 @@ async fn settle(spawned: Spawned, config: LaunchConfiguration) {
         && config.preview == Some(true)
         && let Some(port) = port
     {
-        inner.start_preview(&config.name, port);
+        inner.start_preview(&config.name, port, status);
     }
 }
