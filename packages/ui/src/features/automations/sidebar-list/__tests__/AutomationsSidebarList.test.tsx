@@ -1,11 +1,13 @@
 /** AutomationsSidebarList — the sidebar's Automations view: "New automation" plus one row per automation. */
 import { beforeEach, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Chat, DaemonEvent } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
+import { useAutomationEvents } from '../../data/use-automation-events';
 import { useAutomationsNav } from '../../data/use-automations-nav';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import type { AutomationSummary } from '../../contract';
@@ -14,9 +16,28 @@ import { AutomationsSidebarList } from '../AutomationsSidebarList';
 const local = vi.hoisted(() => ({ projects: [] as { id: string; name: string }[] }));
 vi.mock('@/features/sessions/use-projects', () => ({ useProjects: () => local }));
 
+const daemon = vi.hoisted(() => ({ emit: (_event: DaemonEvent): void => {}, getChat: vi.fn() }));
+vi.mock('@/lib/daemon/ws-client', () => ({
+  daemonWs: {
+    onEvent: (listener: (event: DaemonEvent) => void) => {
+      daemon.emit = listener;
+      return () => {};
+    },
+  },
+}));
+vi.mock('@/lib/api/chats', async (original) => ({
+  ...(await original<typeof import('@/lib/api/chats')>()),
+  getChat: daemon.getChat,
+}));
+
 function automation(id: string, name: string): AutomationSummary {
   const definition = { triggers: [], steps: [] };
   return { id, name, scope: 'global', projectId: null, enabled: true, definition, createdAt: 1, updatedAt: 1 };
+}
+
+function Events() {
+  useAutomationEvents();
+  return null;
 }
 
 type NavState = ReturnType<typeof useAutomationsNav.getState>;
@@ -32,6 +53,7 @@ function mountList(nav: Partial<NavState> = {}) {
   render(
     <DaemonPortProvider port={0}>
       <SidebarProvider>
+        <Events />
         <AutomationsSidebarList />
       </SidebarProvider>
     </DaemonPortProvider>,
@@ -47,6 +69,7 @@ beforeEach(() => {
   local.projects = [];
   useAutomationsStore.setState({
     libraries: {},
+    waitingAgents: {},
     interactions: [],
     gateway: createFakeGateway({
       listAutomations: async () => [automation('a1', 'Daily standup'), automation('a2', 'Nightly backup')],
@@ -125,4 +148,29 @@ it.each([
   });
   await renderList();
   expect(screen.queryAllByTestId(/^automations-sidebar-row-project-/)).toHaveLength(badges);
+});
+
+it('needs you while the agent of a run waits for a permission, also one asked before the app opened', async () => {
+  const run = { id: 'r1', automationId: 'a1', status: 'waiting', trigger: { kind: 'schedule' } } as const;
+  useAutomationsStore.setState({
+    gateway: createFakeGateway({
+      listAutomations: async () => [automation('a1', 'Daily standup')],
+      listRuns: async () => [{ ...run, startedAt: 1, finishedAt: null, error: null }],
+      getRunTimeline: async () => [
+        { stepRef: 's#0', stepId: 's', kind: 'ask_agent', status: 'waiting', chatId: 'chat-1' },
+      ],
+    }),
+  });
+  const chat = { id: 'chat-1', automationRunId: 'r1' } as Chat;
+  daemon.getChat.mockResolvedValue({ ...chat, displayStatus: 'waiting' });
+  await renderList();
+  const status = () => screen.getByTestId('automations-sidebar-row-status').getAttribute('data-status');
+  await waitFor(() => expect(status()).toBe('needs-you'));
+
+  const update = (displayStatus: Chat['displayStatus']) =>
+    act(() => daemon.emit({ type: 'chat.updated', chat: { ...chat, displayStatus } }));
+  update('working');
+  expect(status()).toBe('running');
+  update('waiting');
+  expect(status()).toBe('needs-you');
 });

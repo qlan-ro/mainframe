@@ -28,11 +28,12 @@ function triggerKind(definition: AutomationSummary): AutomationTriggerKind {
 function statusOf(
   definition: AutomationSummary,
   runs: AutomationRunSummary[],
-  pendingRunIds: ReadonlySet<string>,
+  askingRunIds: ReadonlySet<string>,
 ): AutomationRowStatus {
-  if (runs.some((run) => pendingRunIds.has(run.id))) return 'needs-you';
   // `waiting` also covers a run parked on its own agent or on a Wait step.
-  if (runs.some((run) => run.status === 'running' || run.status === 'waiting')) return 'running';
+  const live = runs.filter((run) => run.status === 'running' || run.status === 'waiting');
+  if (live.some((run) => askingRunIds.has(run.id))) return 'needs-you';
+  if (live.length > 0) return 'running';
   if (!definition.enabled) return 'disabled';
   return 'idle';
 }
@@ -43,8 +44,10 @@ export function deriveAutomationRows(
   definitions: AutomationSummary[],
   runs: AutomationRunSummary[],
   interactions: AutomationInteractionSummary[],
+  waitingAgents: Record<string, string>,
 ): AutomationRowVm[] {
-  const pendingRunIds = new Set(interactions.filter((i) => i.status === 'pending').map((i) => i.runId));
+  const pending = interactions.filter((i) => i.status === 'pending').map((i) => i.runId);
+  const askingRunIds = new Set([...pending, ...Object.values(waitingAgents)]);
   const rows = definitions.map((definition) => {
     const own = runs.filter((run) => run.automationId === definition.id);
     const latest = own.reduce<number | null>(
@@ -56,7 +59,7 @@ export function deriveAutomationRows(
       name: definition.name,
       projectId: definition.projectId,
       trigger: triggerKind(definition),
-      status: statusOf(definition, own, pendingRunIds),
+      status: statusOf(definition, own, askingRunIds),
       lastRunAt: latest,
     };
   });

@@ -12,6 +12,7 @@
  * loaded it with `selectAutomationById(id)`. `loadInteractions` is separate
  * because the rail's pending badge is alive whether or not any library loads.
  */
+import type { Chat } from '@qlan-ro/mainframe-types';
 import { create } from 'zustand';
 import type {
   ActionCatalogEntry,
@@ -56,6 +57,8 @@ interface AutomationsState {
   /** Bumped by `patchRun` on every applied update — lets a run view refetch on every `automation.run.updated` for its run id, not just status changes (a run can emit one per step transition). */
   runRevisions: Record<string, number>;
   interactions: AutomationInteractionSummary[];
+  /** The run of each agent session that waits for a permission or an answer, by chat id. */
+  waitingAgents: Record<string, string>;
   catalog: ActionCatalogEntry[];
   credentials: string[];
   setGateway: (gateway: AutomationsGateway) => void;
@@ -69,6 +72,7 @@ interface AutomationsState {
   patchRun: (run: AutomationRunSummary) => void;
   addInteraction: (interaction: AutomationInteractionSummary) => void;
   resolveInteraction: (interactionId: string) => void;
+  noteAgentChat: (chat: Chat) => void;
   addCredential: (label: string) => void;
   removeCredential: (label: string) => void;
 }
@@ -103,6 +107,7 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
   libraries: {},
   runRevisions: {},
   interactions: [],
+  waitingAgents: {},
   catalog: [],
   credentials: [],
 
@@ -173,6 +178,14 @@ export const useAutomationsStore = create<AutomationsState>((set, get) => ({
 
   resolveInteraction: (interactionId) =>
     set((s) => ({ interactions: s.interactions.filter((i) => i.id !== interactionId) })),
+
+  noteAgentChat: ({ id, automationRunId, displayStatus }) =>
+    set((s) => {
+      const runId = displayStatus === 'waiting' && automationRunId ? automationRunId : undefined;
+      if (s.waitingAgents[id] === runId) return s;
+      const { [id]: _was, ...others } = s.waitingAgents;
+      return { waitingAgents: runId ? { ...others, [id]: runId } : others };
+    }),
 
   addCredential: (label) =>
     set((s) => (s.credentials.includes(label) ? s : { credentials: [...s.credentials, label] })),

@@ -28,7 +28,7 @@ Mainframe now opens right away when an automation was interrupted partway, and f
 
 Pressing Escape in an automation text field now closes the suggestion list and keeps it closed, so the next Enter starts a new line.
 
-The Automations sidebar now shows "Needs you" only when an automation has a question for you, not while its agent works or a Wait step runs.
+The Automations sidebar now shows "Needs you" only when an automation has a question for you or its agent waits for your permission, not while its agent works or a Wait step runs.
 
 When Codex asks to change files, the permission card now names each file and shows the changes in its details.
 
