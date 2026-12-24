@@ -77,3 +77,5 @@ Links to files in the project root with a line number, such as package.json:12, 
 You now get the Session Error alert, also on your phone, when an agent's process dies in the middle of a turn.
 
 A turn that has to be forced to quit after you press Stop now shows as stopped instead of as an error.
+
+Reopening a chat whose agent crashed no longer leaves a process running after the chat goes idle.

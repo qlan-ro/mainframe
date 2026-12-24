@@ -157,6 +157,7 @@ impl SessionSinkImpl {
                 let mut guard = cell.lock_recover();
                 guard.chat.process_state = Some(None);
                 guard.running_since_ms = None;
+                guard.turn_started_at = None;
                 guard.chat.clone()
             };
             self.shared
