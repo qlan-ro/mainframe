@@ -25,6 +25,8 @@ export const NewSessionMetaSchema = z
     /** An existing worktree of `projectId`, always paired with `branchName`. */
     worktreePath: z.string().optional(),
     branchName: z.string().optional(),
+    /** The linked folder of `projectId` that `worktreePath` belongs to; without a worktree, `cwd` names the folder. */
+    boundProjectPath: z.string().optional(),
     model: z.string().optional(),
     permissionMode: z.string().optional(),
     temporary: z.boolean().optional(),

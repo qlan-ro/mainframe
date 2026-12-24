@@ -39,7 +39,7 @@ it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
     { cwd: '/site', meta: { projectId: 'garden', inputFolders: ['/brochures'] } },
   ],
   [
-    'a worktree, with its branch and the chat settings',
+    'a worktree, with its branch, its linked folder and the chat settings',
     {
       projectId: 'garden',
       boundProjectPath: '/brochures',
@@ -53,6 +53,7 @@ it.each<[string, SessionDraft, { cwd: string; meta: object }]>([
         projectId: 'garden',
         worktreePath: '/garden-wt/feat',
         branchName: 'feat',
+        boundProjectPath: '/brochures',
         model: 'opus',
         permissionMode: 'plan',
       },

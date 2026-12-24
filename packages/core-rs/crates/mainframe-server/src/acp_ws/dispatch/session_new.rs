@@ -125,11 +125,17 @@ async fn resolve_home(
     if !meta.input_folders.is_empty() && (meta.project_id.is_none() || worktree.is_some()) {
         return Err(invalid("inputFolders need a projectId and no worktree"));
     }
+    if meta.bound_project_path.is_some() && worktree.is_none() {
+        return Err(invalid("boundProjectPath needs a worktree"));
+    }
     if meta.no_project == Some(true) {
         return Ok((scratch_home(ctx, cwd, meta, worktree.is_some())?, None));
     }
     match &meta.project_id {
-        Some(id) => project_at(ctx, id, cwd, worktree, &meta.input_folders).await,
+        Some(id) => {
+            let folder = meta.bound_project_path.as_deref();
+            project_at(ctx, id, cwd, worktree, folder, &meta.input_folders).await
+        }
         None if worktree.is_some() => Err(invalid("a worktree needs its projectId")),
         None => project_rooted_at(ctx, cwd).await,
     }
@@ -159,22 +165,29 @@ fn scratch_home(
 }
 
 /// The named project, when `cwd` is its root, one of its linked folders, or
-/// the worktree being opened.
+/// the worktree being opened, which then belongs to `worktree_folder`.
 async fn project_at(
     ctx: &AppCtx,
     project_id: &str,
     cwd: &str,
     worktree: Option<(String, String)>,
+    worktree_folder: Option<&str>,
     inputs: &[String],
 ) -> Result<(Home, Option<OwnedMutexGuard<()>>), JsonRpcErrorObject> {
-    if let Some((wt_path, _)) = &worktree {
+    if let Some((wt_path, _)) = &worktree
+        && !same_path(cwd, wt_path)
+    {
+        return Err(invalid("cwd is not the project's root or worktree"));
+    }
+    let folder = match &worktree {
+        Some(_) => worktree_folder,
+        None => Some(cwd),
+    };
+    let Some(folder) = folder else {
         let project = ctx
             .require_project(project_id)
             .await
             .map_err(|_| invalid("unknown projectId"))?;
-        if !same_path(cwd, wt_path) {
-            return Err(invalid("cwd is not the project's root or worktree"));
-        }
         return Ok((
             Home {
                 project_id: project.id,
@@ -184,13 +197,13 @@ async fn project_at(
             },
             None,
         ));
-    }
+    };
     let guard = ctx.chat.chat_manager.lock_project_folders(project_id).await;
     let SessionFolders {
         project,
         bound,
         inputs,
-    } = resolve_session_folders(ctx, project_id, cwd, inputs)
+    } = resolve_session_folders(ctx, project_id, folder, inputs)
         .await
         .map_err(folder_selection_rpc_error)?;
     Ok((
@@ -198,7 +211,7 @@ async fn project_at(
             project_id: project.id,
             bound_project_path: bound,
             input_folders: inputs,
-            worktree: None,
+            worktree,
         },
         Some(guard),
     ))
@@ -228,7 +241,7 @@ async fn project_rooted_at(
         }
     };
     if project.kind == ProjectKind::Named {
-        return project_at(ctx, &project.id, cwd, None, &[]).await;
+        return project_at(ctx, &project.id, cwd, None, None, &[]).await;
     }
     Ok((
         Home {

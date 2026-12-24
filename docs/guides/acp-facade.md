@@ -102,6 +102,7 @@ A Mainframe-aware client can choose the chat's home with `_meta["_mainframe.dev"
 |---|---|
 | `projectId` | The project, when several share `cwd`. `cwd` must still be its root, or `worktreePath` when given. |
 | `worktreePath`, `branchName` | An existing worktree of `projectId`. Send both or neither. |
+| `boundProjectPath` | The linked folder of `projectId` that `worktreePath` belongs to. Send it only with a worktree. |
 | `noProject: true` | A chat with no project. `cwd` must be the advertised `scratchRoot`; the chat runs in a new directory below it, returned as `cwd` in the reply's `_meta["_mainframe.dev"]`. |
 | `model`, `permissionMode`, `temporary` | As on `POST /api/chats`. |
 

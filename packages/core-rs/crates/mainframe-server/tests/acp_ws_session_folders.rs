@@ -240,7 +240,7 @@ async fn session_new_refuses_unlinked_subpath_traversal_and_managed_dir() {
 }
 
 #[tokio::test]
-async fn session_new_keeps_worktree_behaviour_on_multi_folder_named_project() {
+async fn session_new_keeps_the_linked_folder_a_worktree_belongs_to() {
     let facade = mock_server().await;
     let http = reqwest::Client::new();
     let (website_dir, brochures_dir, wt_dir) = (
@@ -254,35 +254,29 @@ async fn session_new_keeps_worktree_behaviour_on_multi_folder_named_project() {
         dir_string(&wt_dir),
     );
     let project_id = create_named_project(&http, &facade, &[&website, &brochures]).await;
+    let params = |folder: Option<&str>| {
+        let mut meta =
+            json!({ "projectId": project_id, "worktreePath": wt, "branchName": "feat/topic" });
+        if let Some(folder) = folder {
+            meta["boundProjectPath"] = json!(folder);
+        }
+        json!({ "cwd": wt, "mcpServers": [], "_meta": { "_mainframe.dev": meta } })
+    };
 
     let (mut ws, _) = connect(&facade, json!({})).await;
-    let params = json!({
-        "cwd": wt,
-        "mcpServers": [],
-        "_meta": {
-            "_mainframe.dev": {
-                "projectId": project_id,
-                "worktreePath": wt,
-                "branchName": "feat/topic",
-            }
-        },
-    });
-    let reply = request(&mut ws, 1, "session/new", params).await;
-    let session = reply["result"]["sessionId"]
-        .as_str()
-        .expect("worktree chat")
-        .to_owned();
-    let record = read_chat(&facade, &http, &session).await;
-    assert_eq!(record["data"]["worktreePath"], json!(wt));
-    assert!(record["data"].get("boundProjectPath").is_none());
+    let unlinked = request(&mut ws, 1, "session/new", params(Some(wt.as_str()))).await;
+    assert_eq!(unlinked["error"]["code"], json!(-32602), "{unlinked}");
 
-    let (mut other, _) = connect(&facade, json!({})).await;
-    let resumed = request(
-        &mut other,
-        1,
-        "session/resume",
-        json!({ "sessionId": session, "cwd": wt }),
-    )
-    .await;
-    assert!(resumed.get("result").is_some(), "{resumed}");
+    for (id, folder) in [(2, None), (3, Some(brochures.as_str()))] {
+        let reply = request(&mut ws, id, "session/new", params(folder)).await;
+        let session = reply["result"]["sessionId"].as_str().expect("chat");
+        let record = read_chat(&facade, &http, session).await;
+        assert_eq!(record["data"]["worktreePath"], json!(wt));
+        assert_eq!(record["data"]["boundProjectPath"].as_str(), folder);
+
+        let (mut other, _) = connect(&facade, json!({})).await;
+        let resume = json!({ "sessionId": session, "cwd": wt });
+        let resumed = request(&mut other, 1, "session/resume", resume).await;
+        assert!(resumed.get("result").is_some(), "{resumed}");
+    }
 }
