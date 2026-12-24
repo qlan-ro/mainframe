@@ -67,3 +67,5 @@ The first Enter in Find now shows the match the bar counts as current instead of
 Closing Find in chat now returns the keyboard to where you were, or to the message field.
 
 Temporary chats no longer offer to move to a new worktree, which used to restart the agent with no memory of the conversation.
+
+When an agent shows an image again at the same path, the new message shows the current picture, and an image that failed once is tried again.
