@@ -6,3 +6,5 @@
 ---
 
 A dev server that is still running after its worktree was deleted now stays in the Launch section, where you can stop it.
+
+The launch console now keeps the line breaks a process prints, so error traces and startup banners are readable.

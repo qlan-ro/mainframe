@@ -19,20 +19,20 @@ it.each<[{ type: string; [field: string]: unknown }, [keyof SandboxRouterStore, 
   [
     { type: 'launch.tunnel', ...dev, url },
     [
-      ['appendLog', 'p:/r', 'dev', `[tunnel] ${url}`, 'stdout'],
+      ['appendLog', 'p:/r', 'dev', `[tunnel] ${url}\n`, 'stdout'],
       ['setTunnelUrl', 'p:/r', 'dev', url],
     ],
   ],
   [
     { type: 'launch.tunnel.failed', ...dev, error: 'timeout' },
     [
-      ['appendLog', 'p:/r', 'dev', '[tunnel.failed] timeout', 'stderr'],
+      ['appendLog', 'p:/r', 'dev', '[tunnel.failed] timeout\n', 'stderr'],
       ['setTunnelError', 'p:/r', 'dev', 'timeout'],
     ],
   ],
   [
     { type: 'launch.port.timeout', ...dev, port: 3000 },
-    [['appendLog', 'p:/r', 'dev', '[port.timeout] port 3000', 'stderr']],
+    [['appendLog', 'p:/r', 'dev', '[port.timeout] port 3000\n', 'stderr']],
   ],
   [{ type: 'launch.scopeReleased', ...scope }, [['releaseRunScope', 'p:/r']]],
   [{ type: 'message.added' }, []],

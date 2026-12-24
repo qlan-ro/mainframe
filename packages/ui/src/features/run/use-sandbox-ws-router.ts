@@ -55,19 +55,19 @@ export function routeLaunchEvent(event: DaemonEvent, store: SandboxRouterStore):
     }
     case 'launch.tunnel': {
       const scope = buildLaunchScope(event.projectId, event.effectivePath);
-      store.appendLog(scope, event.name, `[tunnel] ${event.url}`, 'stdout');
+      store.appendLog(scope, event.name, `[tunnel] ${event.url}\n`, 'stdout');
       store.setTunnelUrl(scope, event.name, event.url);
       return;
     }
     case 'launch.tunnel.failed': {
       const scope = buildLaunchScope(event.projectId, event.effectivePath);
-      store.appendLog(scope, event.name, `[tunnel.failed] ${event.error}`, 'stderr');
+      store.appendLog(scope, event.name, `[tunnel.failed] ${event.error}\n`, 'stderr');
       store.setTunnelError(scope, event.name, event.error);
       return;
     }
     case 'launch.port.timeout': {
       const scope = buildLaunchScope(event.projectId, event.effectivePath);
-      store.appendLog(scope, event.name, `[port.timeout] port ${event.port}`, 'stderr');
+      store.appendLog(scope, event.name, `[port.timeout] port ${event.port}\n`, 'stderr');
       return;
     }
     case 'launch.scopeReleased': {
