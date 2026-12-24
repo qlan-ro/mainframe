@@ -4,7 +4,7 @@
  *
  * Daemon contract: `start-session` creates an EMPTY chat and returns `chatId`
  * + `initialMessage` separately. The daemon does NOT seed the message. The
- * client prefills the composer (not auto-sent).
+ * client prefills the composer with it and the task's images (not auto-sent).
  *
  * Thread-id resolution: the daemon's `chatId` IS the `remoteId` in the thread
  * list (chatToThreadCustom sets `remoteId = chat.id`). After `reload()`, the
@@ -24,8 +24,26 @@
  */
 import { useCallback } from 'react';
 import { useAui } from '@assistant-ui/react';
-import { startTodoSession, moveTodo, type TodoStatus } from '@/lib/api/todos';
+import { getAttachment, listAttachments, moveTodo, startTodoSession, type TodoStatus } from '@/lib/api/todos';
+import { mfToast } from '@/lib/toast';
 import { useTodosStore } from './use-todos-store';
+
+async function loadImages(port: number, todoId: string): Promise<File[]> {
+  try {
+    const metas = await listAttachments(port, todoId);
+    return await Promise.all(
+      metas.map(async ({ id, filename, mimeType }) => {
+        const { data } = await getAttachment(port, todoId, id);
+        const bytes = Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0));
+        return new File([bytes], filename, { type: mimeType });
+      }),
+    );
+  } catch (err) {
+    console.warn('[tasks] load images for a session failed', err);
+    mfToast.error('Could not attach the images of this task');
+    return [];
+  }
+}
 
 export function useStartTodoSession(
   port: number,
@@ -38,7 +56,10 @@ export function useStartTodoSession(
         await moveTodo(port, todoId, 'in_progress');
         await useTodosStore.getState().load(port, projectId);
       }
-      const { chatId, initialMessage } = await startTodoSession(port, todoId, projectId);
+      const [{ chatId, initialMessage }, images] = await Promise.all([
+        startTodoSession(port, todoId, projectId),
+        loadImages(port, todoId),
+      ]);
       // Reload the thread list so the new remote chat appears before switching.
       await aui.threads.reload();
       // chatId IS the remoteId; switchToThread resolves it via threadIdMap.
@@ -49,6 +70,10 @@ export function useStartTodoSession(
       await aui.threads.switchToThread(chatId);
       // Prefill the new chat's composer — NOT auto-sent (parity with desktop).
       aui.composer.setText(initialMessage);
+      for (const image of images) {
+        // The adapter toasts the one it refuses.
+        aui.composer.addAttachment(image).catch((err: unknown) => console.warn('[tasks] attach image failed', err));
+      }
     },
     [port, aui],
   );

@@ -12,3 +12,5 @@ The launch console now keeps the line breaks a process prints, so error traces a
 Starting a session from a task now uses your default provider and its plan mode setting instead of always using Claude.
 
 Mainframe now warns you when you close a task whose dependencies are still open.
+
+Starting a session from a task now attaches the task's images to the message.
