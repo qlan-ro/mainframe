@@ -9,3 +9,5 @@ Switching a long chat to Claude and back to Codex no longer makes Codex forget t
 A slash command or skill sent together with a file or a long paste now runs in Claude Code and Antigravity chats.
 
 In a shared project, a bot no longer follows your old private project instructions when a delegated task's result comes back.
+
+A message waiting for background agents now offers Send now even when an older task result is stuck ahead of it.
