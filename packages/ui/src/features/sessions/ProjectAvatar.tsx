@@ -1,14 +1,6 @@
-/**
- * A project's identity disc: a FILLED circle in the project's hue with a white
- * initial, so a project is recognisable by colour at a glance (and the colour
- * is learned once, everywhere it appears). Shared by the pickers, the draft
- * row and the session hover card.
- *
- * The fill comes from a vivid palette index-aligned with the identity hues
- * (`projectFill`): same colour family, saturated, dark enough for white.
- */
+/** A project's mark: its initial in the project's colour on a pale tile. Shared by the sidebar, the pickers and Tasks. */
 import { cn } from '@/lib/utils';
-import { projectFill } from './sidebar/project-color';
+import { projectMark } from './sidebar/project-color';
 
 interface ProjectAvatarProps {
   name: string;
@@ -28,16 +20,16 @@ export function ProjectAvatar({ name, color, size = 18, ring = false, className 
       data-testid="project-avatar"
       data-ring={ring || undefined}
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center rounded-full font-semibold',
+        'relative inline-flex shrink-0 items-center justify-center font-semibold',
         ring && 'ring-2 ring-primary ring-offset-1 ring-offset-background',
         className,
       )}
       style={{
         width: size,
         height: size,
-        fontSize: Math.round(size * 0.4),
-        backgroundColor: projectFill(color),
-        color: 'white',
+        borderRadius: Math.round(size * 0.27),
+        fontSize: Math.round(size * 0.61),
+        ...projectMark(color),
       }}
     >
       {initial}

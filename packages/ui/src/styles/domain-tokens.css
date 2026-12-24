@@ -50,6 +50,9 @@
    ════════════════════════════════════════════════════════════════════════ */
 
 :root {
+  /* A project mark: the lightness and chroma of its letter, and how much of that ink its tile takes. */
+  --project-ink: 0.48 0.17;
+  --project-tint: 12%;
   --crit: #c70016;
   --red: #c0392b;
   /* In-chat Find highlights — amber (matches the --mf-cm-match editor-search
@@ -154,6 +157,8 @@
 }
 
 .dark {
+  --project-ink: 0.8 0.17;
+  --project-tint: 22%;
   --crit: #ff8080;
   --red: #ff7b6e;
   /* Editor syntax accents — playful slate pastels (bg/fg/cmt derive above and

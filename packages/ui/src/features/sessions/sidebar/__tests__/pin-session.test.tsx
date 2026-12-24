@@ -10,7 +10,7 @@ import {
   type,
 } from '../../runtime/__tests__/sessions-runtime-fixture';
 import { act, fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Chat } from '@qlan-ro/mainframe-types';
 import { SidebarProvider } from '@/components/ui/sidebar';
 import { getChat, listChats, pinChat } from '@/lib/api/chats';
@@ -44,6 +44,8 @@ function save(id: string, patch: Partial<Chat> = {}): Chat {
 }
 
 beforeEach(() => {
+  // NEWEST is an hour ahead: after 23:00 that is tomorrow, and the sidebar lists it under Earlier.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 15, 12) });
   daemon.clear();
   save(NEWEST, { updatedAt: new Date(Date.now() + 3_600_000).toISOString() });
   vi.mocked(listChats).mockImplementation(async () => [...daemon.values()]);
@@ -55,6 +57,8 @@ beforeEach(() => {
     return save(id, { ...chat, pinned });
   });
 });
+
+afterEach(() => void vi.useRealTimers());
 
 const sidebar = (
   <SidebarProvider>

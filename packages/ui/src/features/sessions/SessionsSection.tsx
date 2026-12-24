@@ -37,7 +37,7 @@ function ProjectsLine({
 }: Pick<SessionsSectionProps, 'projects' | 'tags'> & { create: () => void }) {
   const shown = useSidebarPrefs((s) => projects.filter((p) => !s.hiddenProjects.includes(p.id)).length);
   return (
-    <div className="flex h-9 shrink-0 items-center gap-0.5 pt-1.5 pr-3.5 pl-4 text-meta font-medium text-muted-foreground">
+    <div className="flex h-9 shrink-0 items-center gap-0.5 pt-1.5 pr-3.5 pl-4 text-meta font-semibold text-muted-foreground">
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         Projects
         {shown < projects.length && (
