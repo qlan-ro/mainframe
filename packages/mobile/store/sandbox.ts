@@ -16,7 +16,7 @@ function key(scope: string, name: string): string {
   return `${scope}:${name}`;
 }
 
-function isLive(status: string): boolean {
+export function isLive(status: string): boolean {
   return status === 'running' || status === 'starting';
 }
 

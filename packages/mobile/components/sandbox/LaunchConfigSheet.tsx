@@ -51,14 +51,16 @@ function LaunchRow({ item, status, onRun, onStop, onRestart }: RowActions & { it
       <View className="flex-row items-center gap-2">
         {isRunning ? (
           <>
-            <ChromeBtn
-              testID={`launch-config-restart-${item.name}`}
-              label={`Restart ${item.name}`}
-              icon={RotateCcw}
-              color={t.text2}
-              disabled={status === 'starting'}
-              onPress={() => onRestart(item.name)}
-            />
+            {item.unlisted ? null : (
+              <ChromeBtn
+                testID={`launch-config-restart-${item.name}`}
+                label={`Restart ${item.name}`}
+                icon={RotateCcw}
+                color={t.text2}
+                disabled={status === 'starting'}
+                onPress={() => onRestart(item.name)}
+              />
+            )}
             <ChromeBtn
               testID={`launch-config-stop-${item.name}`}
               label={`Stop ${item.name}`}

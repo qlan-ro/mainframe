@@ -36,7 +36,8 @@ export default function SandboxScreen() {
     return [...preview, ...nonPreview];
   }, [launchConfigs]);
 
-  const activeConfig = sortedConfigs[activePageIndex];
+  // A server without a config leaves the list once stopped, which can take the last page away.
+  const activeConfig = sortedConfigs[Math.min(activePageIndex, sortedConfigs.length - 1)];
   const configNames = useMemo(() => sortedConfigs.map((c) => c.name), [sortedConfigs]);
 
   const hasRunningProcess = useSandboxStore((s) => {
@@ -140,7 +141,7 @@ export default function SandboxScreen() {
         onToggleFullscreen={handleToggleFullscreen}
         onRun={() => handleRun()}
         onStop={() => handleStop()}
-        onRestart={() => handleRestart()}
+        onRestart={activeConfig?.unlisted ? undefined : () => handleRestart()}
       />
 
       {sortedConfigs.length > 0 ? (

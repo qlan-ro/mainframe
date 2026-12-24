@@ -1,10 +1,33 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { getLaunchConfigs, getLaunchStatus, startLaunch, stopLaunch, type LaunchConfigRow } from '../../lib/api';
 import { daemonClient } from '../../lib/daemon-client';
-import { launchScope, useSandboxStore } from '../../store/sandbox';
+import { filterByScope, isLive, launchScope, useSandboxStore } from '../../store/sandbox';
 
 type Loading = 'loading' | 'ready' | 'failed';
+
+/** Reads both. A part that failed is undefined: a deleted worktree has statuses still, and no configs. */
+function readLaunch(projectId: string, chatId: string | undefined) {
+  const failed = (err: unknown): undefined => {
+    console.warn('[sandbox] failed to load launch configs or statuses:', err);
+    return undefined;
+  };
+  return Promise.all([
+    getLaunchConfigs(projectId, chatId).catch(failed),
+    getLaunchStatus(projectId, chatId).catch(failed),
+  ]);
+}
+
+/** Adds what runs in `scope` without a config, so it can still be stopped. */
+function useWithUnlisted(configs: LaunchConfigRow[], scope: string): LaunchConfigRow[] {
+  const processStatuses = useSandboxStore((s) => s.processStatuses);
+  return useMemo(() => {
+    const unlisted = [...filterByScope(processStatuses, scope)]
+      .filter(([name, status]) => isLive(status) && !configs.some((config) => config.name === name))
+      .map(([name]) => ({ name, command: '', preview: false, unlisted: true }));
+    return unlisted.length > 0 ? [...configs, ...unlisted] : configs;
+  }, [configs, scope, processStatuses]);
+}
 
 /**
  * The launch configs of the folder the chat works in and what runs there now, read when the screen opens, after a
@@ -23,28 +46,23 @@ export function useLaunchConfigs(projectId: string | undefined, chatId: string |
     let current = true;
     setState('loading');
     const before = useSandboxStore.getState().processStatuses;
-    Promise.all([getLaunchConfigs(projectId, chatId), getLaunchStatus(projectId, chatId)]).then(
-      ([found, { statuses, tunnelUrls, effectivePath }]) => {
-        if (!current) return;
-        const folder = launchScope(projectId, effectivePath);
-        const { setProcessStatuses, setTunnelUrls } = useSandboxStore.getState();
-        setProcessStatuses(folder, statuses, before);
-        if (tunnelUrls) setTunnelUrls(folder, tunnelUrls);
-        setScope(folder);
-        setConfigs(found);
-        setState('ready');
-      },
-      (err: unknown) => {
-        console.warn('[sandbox] failed to load launch configs:', err);
-        if (current) setState('failed');
-      },
-    );
+    void readLaunch(projectId, chatId).then(([found, status]) => {
+      if (!current) return;
+      setState(found && status ? 'ready' : 'failed');
+      if (!status) return;
+      const folder = launchScope(projectId, status.effectivePath);
+      const { setProcessStatuses, setTunnelUrls } = useSandboxStore.getState();
+      setProcessStatuses(folder, status.statuses, before);
+      if (status.tunnelUrls) setTunnelUrls(folder, status.tunnelUrls);
+      setScope(folder);
+      if (found) setConfigs(found);
+    });
     return () => {
       current = false;
     };
   }, [projectId, chatId, attempt]);
 
-  return { configs, scope, state, reload };
+  return { configs: useWithUnlisted(configs, scope), scope, state, reload };
 }
 
 /** Starts and stops one config at a time each. A refusal is shown: the row keeps its old state and says nothing. */

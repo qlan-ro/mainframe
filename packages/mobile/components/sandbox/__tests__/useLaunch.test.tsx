@@ -7,7 +7,7 @@ type Status = { statuses: Record<string, string>; tunnelUrls: Record<string, str
 const api = vi.hoisted(() => ({
   getLaunchConfigs: vi.fn(),
   getLaunchStatus: vi.fn(async (): Promise<Status> => ({
-    statuses: { web: 'running' },
+    statuses: {},
     tunnelUrls: {},
     effectivePath: '/p1',
   })),
@@ -52,6 +52,24 @@ it('says when a project has no launch configs, instead of loading for good', asy
   api.getLaunchConfigs.mockResolvedValueOnce([]);
   render(<Screen />);
   expect((await screen.findByTestId('sandbox-ready')).textContent).toContain('No launch configs found');
+});
+
+it('still lists and stops a server whose worktree, and its configs with it, was deleted', async () => {
+  api.getLaunchConfigs.mockRejectedValueOnce(new Error('no such folder'));
+  const statuses = { web: 'running', api: 'stopped' };
+  api.getLaunchStatus.mockResolvedValueOnce({ statuses, tunnelUrls: {}, effectivePath: '/p1/.worktrees/gone' });
+  const { result } = renderHook(() => ({
+    ...useLaunchConfigs('p1', 'chat'),
+    ...useLaunchActions('p1', 'chat'),
+  }));
+  await waitFor(() => expect(result.current.state).toBe('failed'));
+  expect(result.current.configs).toEqual([{ name: 'web', command: '', preview: false, unlisted: true }]);
+  act(() => result.current.stop('web'));
+  expect(api.stopLaunch).toHaveBeenCalledWith('p1', 'web', 'chat');
+
+  const stopped = { type: 'launch.status', projectId: 'p1', name: 'web', status: 'stopped' } as const;
+  act(() => routeEvent({ ...stopped, effectivePath: '/p1/.worktrees/gone' }));
+  expect(result.current.configs).toEqual([]);
 });
 
 it('starts a config once for two taps, and shows why it could not start', async () => {

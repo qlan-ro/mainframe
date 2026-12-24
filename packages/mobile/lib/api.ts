@@ -115,6 +115,8 @@ export interface LaunchConfigRow {
   name: string;
   command: string;
   preview: boolean;
+  /** Runs without a config, which was removed or deleted with its worktree: it can only be stopped. */
+  unlisted?: boolean;
 }
 
 export const getLaunchConfigs = (projectId: string, chatId?: string): Promise<LaunchConfigRow[]> =>

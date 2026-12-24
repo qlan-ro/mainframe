@@ -108,6 +108,17 @@ describe('LaunchConfigSheet', () => {
     expect(onRestart).toHaveBeenCalledWith('web');
   });
 
+  it('offers only Stop for a running server without a config', () => {
+    useSandboxStore.getState().setProcessStatus('p1', 'web', 'running');
+    const configs = [{ name: 'web', command: '', preview: false, unlisted: true }];
+    const actions = { onClose: vi.fn(), onRun: vi.fn(), onStop: vi.fn(), onRestart: vi.fn() };
+    const { getByTestId, queryByTestId } = render(
+      <LaunchConfigSheet scope="p1" configs={configs} visible {...actions} />,
+    );
+    expect(getByTestId('launch-config-stop-web')).toBeTruthy();
+    expect(queryByTestId('launch-config-restart-web')).toBeNull();
+  });
+
   it('does not render a run button for a running row', () => {
     useSandboxStore.getState().setProcessStatus('p1', 'web', 'running');
     const { queryByTestId } = render(
