@@ -71,7 +71,7 @@ impl ChatManager {
             delivery: Default::default(),
             uuid,
             content: content.to_owned(),
-            text_prefix: text_prefix(content, &outgoing.text),
+            text_prefix: outgoing.prefix,
             prepared_text: outgoing.text,
             images: outgoing
                 .images
@@ -108,18 +108,6 @@ pub(super) fn queued_invocation(
         Some(Invocation::Skill(skill)) => (None, Some(skill)),
         None => (None, None),
     }
-}
-
-/// What attachments put before the typed text in the prepared text.
-fn text_prefix(content: &str, prepared: &str) -> String {
-    if content.is_empty() {
-        return prepared.to_owned();
-    }
-    prepared
-        .strip_suffix(content)
-        .and_then(|p| p.strip_suffix("\n\n"))
-        .unwrap_or_default()
-        .to_owned()
 }
 
 fn metadata(uuid: &str, previews: &[serde_json::Value]) -> HashMap<String, serde_json::Value> {

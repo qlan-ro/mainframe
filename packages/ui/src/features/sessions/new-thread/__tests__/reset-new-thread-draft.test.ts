@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
+import { chosenFileFor, useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { useLayoutStore } from '@/store/layout';
 import { getDraftConfig, setDraftConfig } from '../../runtime/draft-config';
 import { useNewThreadReady } from '../../runtime/new-thread-ready-store';
@@ -32,6 +33,8 @@ function fill(id: string): void {
   useComposerSegments.getState().append(id, { quote: 'first', liveText: '' });
   useComposerSegments.getState().append(id, { quote: 'second', liveText: 'about the first' });
   useSessionReferences.getState().record(id, 'Quota', '/x/quota.jsonl');
+  const reference = { name: 'brief.md', text: 'the brief' };
+  useFileReferences.getState().choose(id, { reference, workerId: 'studio' });
   useDraftContent
     .getState()
     .add(id, [{ kind: 'capture', type: 'screenshot', imageDataUrl: 'data:image/png;base64,AA', note: 'too wide' }]);
@@ -48,6 +51,7 @@ const writtenIn = (id: string) => ({
   liveQuote: useComposerSegments.getState().byThread[id]?.liveQuote?.text,
   references: useSessionReferences.getState().byThread[id],
   notes: draftItemsOf(id).map(({ note }) => note),
+  file: chosenFileFor(id)?.reference.name,
 });
 
 const SETUP = { project: 'proj-A', ready: true, discarded: true, laidOut: true };
@@ -56,10 +60,15 @@ const WRITTEN = {
   liveQuote: 'second',
   references: { Quota: '/x/quota.jsonl' },
   notes: ['too wide'],
+  file: 'brief.md',
 };
 
 it.each([
-  ['goes when another new session starts', resetNewThreadDraft, { quotes: [], references: {}, notes: [] }],
+  [
+    'goes when another new session starts, but for the chosen file',
+    resetNewThreadDraft,
+    { quotes: [], references: {}, notes: [], file: 'brief.md' },
+  ],
   ['stays when the draft moves to another project', rescopeNewThreadDraft, WRITTEN],
 ])('the setup goes, and what was written %s', (_what, reset, written) => {
   reset(ID);

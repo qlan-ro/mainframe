@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
+import { GENERAL_DEFAULTS, type UpdateStatus } from '@qlan-ro/mainframe-types';
+import { getHost } from '@/lib/host';
+import { useAppUpdate } from '@/store/app-update';
 import { useSettingsStore } from '@/store/settings';
 import { useTheme } from '@/store/theme';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -77,6 +79,30 @@ it('saves the update channel', async () => {
   await act(async () => fireEvent.click(pick('Channel', 'Pre-release (RC)')));
   expect(update).toHaveBeenCalledExactlyOnceWith(9999, { updateChannel: 'prerelease' });
   expect(checked('Channel')).toEqual(['Pre-release (RC)']);
+});
+
+it.each<[string, UpdateStatus, UpdateStatus]>([
+  ['replaces an offer', { state: 'available', version: '2.1.0-rc.1' }, { state: 'not-available' }],
+  ['keeps a running download', { state: 'downloading', percent: 40 }, { state: 'downloading', percent: 40 }],
+  [
+    'keeps a finished download',
+    { state: 'downloaded', version: '2.1.0-rc.1' },
+    { state: 'downloaded', version: '2.1.0-rc.1' },
+  ],
+])('%s of the old channel once the new one is saved', async (_name, before, after) => {
+  const check = vi.spyOn(getHost().updates, 'check').mockImplementation(async () => {
+    const status: UpdateStatus = { state: 'not-available' };
+    useAppUpdate.setState({ status });
+    return status;
+  });
+  act(() => useSettingsStore.getState().patchGeneral({ updateChannel: 'prerelease' }));
+  useAppUpdate.setState({ status: before });
+  const save = holdSave();
+  fireEvent.click(pick('Channel', 'Stable'));
+  expect(useAppUpdate.getState().status).toEqual(before);
+  await save.accept();
+  expect(useAppUpdate.getState().status).toEqual(after);
+  check.mockRestore();
 });
 
 it('keeps the old update channel and says why when saving a new one fails', async () => {

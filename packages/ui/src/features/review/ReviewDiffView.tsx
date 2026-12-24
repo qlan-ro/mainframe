@@ -12,6 +12,7 @@ import { getWorkingDiff } from '@/lib/api/git';
 import { getSessionDiff } from '@/lib/api/files';
 import { inferLanguage } from '@/lib/editor/file-types';
 import { useReviewFileNotes } from './use-review-file-notes';
+import type { WorkingChangeFile } from './use-working-changes';
 
 /**
  * Where a file's two sides come from. `git`: the file at `base` (HEAD when
@@ -31,8 +32,11 @@ interface ReviewDiffViewProps {
   port: number;
   projectId: string;
   chatId?: string;
+  draftFolder?: string;
   file: string;
   source: DiffSource;
+  /** The changed files, a new list on every reload: the diff is read again then. */
+  files: readonly WorkingChangeFile[];
   /** Whose notes show on the lines; see review-notes-store. */
   notesSession: string;
 }
@@ -60,7 +64,16 @@ function NotedDiff({ session, file, diff, fromGit }: NotedDiffProps) {
   );
 }
 
-export function ReviewDiffView({ port, projectId, chatId, file, source, notesSession }: ReviewDiffViewProps) {
+export function ReviewDiffView({
+  port,
+  projectId,
+  chatId,
+  draftFolder,
+  file,
+  source,
+  files,
+  notesSession,
+}: ReviewDiffViewProps) {
   const [diff, setDiff] = useState<LoadedDiff | null>(null);
   // Primitive effect deps: a fresh `source` object each render must not refetch.
   const sourceKind = source.kind;
@@ -70,18 +83,18 @@ export function ReviewDiffView({ port, projectId, chatId, file, source, notesSes
 
   useEffect(() => {
     let cancelled = false;
-    setDiff(null);
-    setError(null);
     const request: Promise<LoadedDiff> =
       sourceKind === 'session'
         ? getSessionDiff(port, chatId ?? '', file).then((d) => ({ ...d, fellBackToGit: d.source === 'git' }))
-        : getWorkingDiff(port, projectId, file, { chatId, base, oldPath }).then((d) => ({
+        : getWorkingDiff(port, projectId, file, { chatId, folder: draftFolder, base, oldPath }).then((d) => ({
             ...d,
             fellBackToGit: false,
           }));
     request
       .then((d) => {
-        if (!cancelled) setDiff(d);
+        if (cancelled) return;
+        setDiff(d);
+        setError(null);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -92,7 +105,7 @@ export function ReviewDiffView({ port, projectId, chatId, file, source, notesSes
     return () => {
       cancelled = true;
     };
-  }, [port, projectId, file, chatId, sourceKind, base, oldPath]);
+  }, [port, projectId, file, chatId, draftFolder, sourceKind, base, oldPath, files]);
 
   return (
     <div className="flex flex-col h-full">
@@ -108,8 +121,6 @@ export function ReviewDiffView({ port, projectId, chatId, file, source, notesSes
       {diff && (
         <div className="min-h-0 flex-1 @max-[1000px]/review:[&_.cm-mergeViewEditors:has([data-note-editor])>.cm-mergeViewEditor:first-child]:flex-[0_0_0px]!">
           <NotedDiff
-            // The editor reads its text once, so another diff needs another editor.
-            key={`${file}\x00${diff.original}\x00${diff.modified}`}
             session={notesSession}
             file={file}
             diff={diff}

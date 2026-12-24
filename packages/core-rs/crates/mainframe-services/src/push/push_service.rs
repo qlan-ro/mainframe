@@ -1,8 +1,8 @@
 //! Mobile push delivery through the Expo push API.
 //!
-//! Pushes go to every registered device token while the desktop is idle. A
-//! desktop activity report suppresses them for six minutes, after which a
-//! timer resumes delivery unless the desktop reports again. A push about
+//! Pushes go to every registered device token while nobody is at a desktop. A
+//! desktop's activity report suppresses them for six minutes, after which a
+//! timer resumes delivery unless a desktop reports again. A push about
 //! something that waits for the user is held for that moment instead.
 
 use mainframe_types::sync::LockExt as _;
@@ -75,8 +75,8 @@ struct ExpoTicketDetails {
 struct Inner {
     /// Push token per paired device id.
     devices: HashMap<String, String>,
-    desktop_active: bool,
-    staleness_handle: Option<JoinHandle<()>>,
+    /// The computers someone is at, each with the timer that ends its report.
+    active_desktops: HashMap<String, Option<JoinHandle<()>>>,
     held: Vec<HeldPush>,
 }
 
@@ -108,8 +108,7 @@ impl PushService {
         Self {
             inner: Mutex::new(Inner {
                 devices: HashMap::new(),
-                desktop_active: false,
-                staleness_handle: None,
+                active_desktops: HashMap::new(),
                 held: Vec::new(),
             }),
             rt: Handle::try_current().ok(),
@@ -234,7 +233,7 @@ impl PushService {
     fn collect_push_messages(&self, message: &PushMessage) -> Vec<ExpoPushMessage> {
         let tokens: Vec<String> = {
             let inner = self.lock();
-            if inner.desktop_active {
+            if inner.desktop_active() {
                 tracing::debug!("push suppressed — desktop is active");
                 return Vec::new();
             }

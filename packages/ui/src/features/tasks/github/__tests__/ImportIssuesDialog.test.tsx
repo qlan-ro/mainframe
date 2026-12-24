@@ -9,6 +9,9 @@ const ISSUES: RemoteIssue[] = [
   { number: 103, title: 'Flaky upload test', labels: ['bug', 'flaky'], pairedTodoNumber: 219 },
 ];
 
+const toastError = vi.fn();
+vi.mock('@/lib/toast', () => ({ mfToast: { error: (...args: unknown[]) => toastError(...args) } }));
+
 const importIssues = vi.fn();
 const closeDialog = vi.fn();
 const openDialog = vi.fn();
@@ -26,6 +29,7 @@ const { ImportIssuesDialog } = await import('../ImportIssuesDialog');
 
 beforeEach(() => {
   vi.clearAllMocks();
+  importIssues.mockResolvedValue({ imported: [], skipped: [] });
   dialog = { kind: 'import' };
   issues = ISSUES;
   error = null;
@@ -67,6 +71,27 @@ describe('ImportIssuesDialog', () => {
     await userEvent.click(selectAll);
     await userEvent.click(screen.getByTestId('tasks-github-import-confirm'));
     expect(importIssues).toHaveBeenCalledWith([101, 102]);
+    expect(closeDialog).toHaveBeenCalledOnce();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('says how many issues were imported and why each of the others was not', async () => {
+    importIssues.mockResolvedValue({
+      imported: [{ issueNumber: 101, todoId: 'todo-a', todoNumber: 220 }],
+      skipped: [
+        { issueNumber: 102, reason: 'rate limited, retry after 60s' },
+        { issueNumber: 104, reason: 'not found' },
+      ],
+    });
+    issues = [...ISSUES, { number: 104, title: 'Broken link', labels: [], pairedTodoNumber: null }];
+    render(<ImportIssuesDialog />);
+    await userEvent.click(screen.getByTestId('tasks-github-import-all'));
+    await userEvent.click(screen.getByTestId('tasks-github-import-confirm'));
+
+    expect(toastError).toHaveBeenCalledExactlyOnceWith('Imported 1 of 3 issues', {
+      description: '#102: rate limited, retry after 60s\n#104: not found',
+    });
+    expect(closeDialog).toHaveBeenCalledOnce();
   });
 
   it.each([

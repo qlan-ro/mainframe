@@ -1,8 +1,8 @@
 //! Project/chat/folder target resolution for Git and worktree routes.
 //!
 //! When `folder` is given (pre-send draft selection), it is validated against
-//! the project's current registered folders via `resolve_working_folder` with
-//! no fallback to the primary folder.
+//! the project's current registered folders and their linked worktrees, with no
+//! fallback to the primary folder.
 
 use axum::http::StatusCode;
 use mainframe_acp::session_setup::same_path;
@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::ctx::AppCtx;
 use crate::respond::ApiError;
 use crate::routes::project_folders::{FolderSelectionError, resolve_working_folder};
+use crate::worktree_membership::check_existing_worktree;
 
 /// `?chatId=&folder=` query params shared by project-scoped git and worktree routes.
 #[derive(Debug, Default, Deserialize)]
@@ -25,6 +26,59 @@ pub(crate) struct GitScopeQuery {
 pub(crate) struct ResolvedGitScope {
     pub(crate) path: String,
     pub(crate) root: String,
+}
+
+async fn linked_worktree(
+    ctx: &AppCtx,
+    project_id: &str,
+    requested: &str,
+) -> Result<Option<ResolvedGitScope>, ApiError> {
+    let project = ctx.require_project(project_id).await?;
+    let mut roots = ctx
+        .core
+        .db
+        .call(move |db| db.projects.folders(&project.id))
+        .await?;
+    if roots.is_empty() {
+        roots.push(project.path);
+    }
+    for root in roots {
+        match check_existing_worktree(&root, requested).await {
+            Ok((path, _)) => return Ok(Some(ResolvedGitScope { path, root })),
+            Err(err) => tracing::debug!(error = %err, root, "not a worktree of this folder"),
+        }
+    }
+    Ok(None)
+}
+
+async fn resolve_folder_scope(
+    ctx: &AppCtx,
+    project_id: &str,
+    requested: &str,
+) -> Result<ResolvedGitScope, ApiError> {
+    if requested.is_empty() {
+        ctx.require_project(project_id).await?;
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "folder must not be empty",
+        ));
+    }
+    match resolve_working_folder(ctx, project_id, requested).await {
+        Ok((project, bound)) => {
+            let root = bound.unwrap_or(project.path);
+            Ok(ResolvedGitScope {
+                path: root.clone(),
+                root,
+            })
+        }
+        Err(FolderSelectionError::Project(err)) => Err(err),
+        Err(FolderSelectionError::Invalid(reason)) => linked_worktree(ctx, project_id, requested)
+            .await?
+            .ok_or_else(|| ApiError::new(StatusCode::BAD_REQUEST, reason)),
+        Err(FolderSelectionError::Internal(reason)) => {
+            Err(ApiError::internal("Failed to resolve project path", reason))
+        }
+    }
 }
 
 async fn resolve_git_scope(
@@ -42,29 +96,7 @@ async fn resolve_git_scope(
         ));
     }
     if let Some(requested) = folder {
-        if requested.is_empty() {
-            ctx.require_project(project_id).await?;
-            return Err(ApiError::new(
-                StatusCode::BAD_REQUEST,
-                "folder must not be empty",
-            ));
-        }
-        return match resolve_working_folder(ctx, project_id, requested).await {
-            Ok((project, bound)) => {
-                let root = bound.unwrap_or(project.path);
-                Ok(ResolvedGitScope {
-                    path: root.clone(),
-                    root,
-                })
-            }
-            Err(FolderSelectionError::Project(err)) => Err(err),
-            Err(FolderSelectionError::Invalid(reason)) => {
-                Err(ApiError::new(StatusCode::BAD_REQUEST, reason))
-            }
-            Err(FolderSelectionError::Internal(reason)) => {
-                Err(ApiError::internal("Failed to resolve project path", reason))
-            }
-        };
+        return resolve_folder_scope(ctx, project_id, requested).await;
     }
     match ctx.resolve_scope(project_id, chat_id).await {
         Ok(scope) => Ok(ResolvedGitScope {

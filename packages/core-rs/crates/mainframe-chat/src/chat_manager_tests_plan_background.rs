@@ -31,6 +31,22 @@ async fn a_clear_context_approval_is_refused_while_background_work_runs() {
     assert_eq!(handler.calls.lock().unwrap()[0].0, "on_approve");
 }
 
+/// The card of a plan restored after a restart offers the same choice.
+#[tokio::test]
+async fn a_clear_context_approval_clears_it_without_a_live_session_too() {
+    let handler = RecordingHandler::arc();
+    let (deps, mgr) = no_session_chat("c1");
+    *deps.adapters.plan_handler.lock().unwrap() =
+        Some(handler.clone() as Arc<dyn PlanModeActionHandler>);
+
+    let clearing = exit_plan_response("r1", Some(ExecutionMode::Default), Some(true));
+    mgr.respond_to_permission("c1", clearing).await.unwrap();
+
+    let calls = handler.calls.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, "on_approve_and_clear_context");
+}
+
 fn running_agent() -> BackgroundTask {
     BackgroundTask {
         id: "a1".into(),

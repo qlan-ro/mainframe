@@ -76,6 +76,32 @@ async fn stop_kills_a_group_member_that_outlives_the_leader() {
     .expect("the member must die with the stop");
 }
 
+/// No stop can reach what a crashed leader leaves running, and it keeps the
+/// ports the next run needs.
+#[tokio::test]
+async fn a_leader_that_crashes_takes_its_group_with_it() {
+    let manager = quick_stop_manager();
+    let dir = tempfile::tempdir().unwrap();
+    let pids = dir.path().join("pids");
+    let script = format!("sleep 60 & echo $$ $! > {}; exit 1", pids.display());
+
+    manager.start(&cfg("dev", &script, None)).await.unwrap();
+    wait_until(|| manager.get_status("dev") == LaunchProcessStatus::Failed).await;
+
+    let pids = std::fs::read_to_string(&pids).unwrap();
+    let (leader, member) = pids.trim().split_once(' ').unwrap();
+    let _group = KillGroupOnDrop(leader.parse().unwrap());
+    let member: u32 = member.parse().unwrap();
+    // Dead, it still counts as alive until launchd or init reaps it.
+    mainframe_runtime::test_support::poll_until(
+        Duration::from_secs(2),
+        Duration::from_millis(10),
+        async || !is_alive(member),
+    )
+    .await
+    .expect("the background server outlived the crash");
+}
+
 /// A start issued once the old leader is reaped, while its stubborn member
 /// still awaits SIGKILL, must not spawn until the old group is gone.
 #[tokio::test]

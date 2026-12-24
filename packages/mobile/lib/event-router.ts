@@ -145,7 +145,7 @@ function applySandboxEvent(event: DaemonEvent): void {
       break;
 
     case 'launch.status':
-      useSandboxStore.getState().setProcessStatus(event.projectId, event.name, event.status);
+      useSandboxStore.getState().setProcessStatus(event.projectId, event.name, event.status, event.effectivePath);
       // Clear tunnel URL when process stops or fails
       if (event.status === 'stopped' || event.status === 'failed') {
         useSandboxStore.getState().clearTunnelUrl(event.projectId, event.name);

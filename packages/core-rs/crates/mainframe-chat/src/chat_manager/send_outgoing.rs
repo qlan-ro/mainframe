@@ -1,6 +1,6 @@
 use super::*;
 use mainframe_types::sync::LockExt as _;
-use mainframe_types::turn_context::{TurnContext, needs_context, turn_preamble};
+use mainframe_types::turn_context::{needs_context, turn_preamble};
 
 /// Everything the plain-text tail needs from attachment processing, with the
 /// typed text already folded in.
@@ -9,7 +9,7 @@ pub(super) struct Outgoing {
     pub(super) attachment_previews: Vec<serde_json::Value>,
     pub(super) message_content: Vec<MessageContent>,
     pub(super) text: String,
-    /// The text of attached files, which `text` opens with.
+    /// The text of attached files, which `text` also holds.
     pub(super) prefix: String,
 }
 
@@ -40,9 +40,9 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
         blocks: Option<&[LeafContent]>,
-        context: Option<&TurnContext>,
+        source: TurnSource<'_>,
     ) -> Result<Outgoing, SendError> {
-        let preamble = self.turn_preamble(chat_id, context)?;
+        let preamble = self.turn_preamble(chat_id, source)?;
         let mut outgoing = self
             .prepare_typed(chat_id, content, attachment_ids, blocks)
             .await;
@@ -50,7 +50,7 @@ impl ChatManager {
         Ok(outgoing)
     }
 
-    /// The outgoing message with no preamble: attached files, then `content`.
+    /// The outgoing message with no preamble.
     pub(super) async fn prepare_typed(
         &self,
         chat_id: &str,
@@ -71,19 +71,27 @@ impl ChatManager {
         };
         message_content.extend(typed_content(content, blocks));
         let prefix = text_prefix.join("\n");
-        let text = if prefix.is_empty() {
-            content.to_string()
-        } else if content.is_empty() {
-            prefix.clone()
-        } else {
-            format!("{prefix}\n\n{content}")
-        };
+        let text = self.with_files(chat_id, &prefix, content);
         Outgoing {
             images,
             attachment_previews,
             message_content,
             text,
             prefix,
+        }
+    }
+
+    /// `content` behind its attached files, or ahead of them when the provider
+    /// runs it as a command, whose name ends only at a space.
+    pub(super) fn with_files(&self, chat_id: &str, files: &str, content: &str) -> String {
+        if files.is_empty() {
+            content.to_string()
+        } else if content.is_empty() {
+            files.to_string()
+        } else if self.runs_as_command(chat_id, content) {
+            format!("{} {files}", content.trim_end())
+        } else {
+            format!("{files}\n\n{content}")
         }
     }
 
@@ -114,14 +122,20 @@ impl ChatManager {
     /// A bot chat's instructions, the sender's private context and the
     /// session's additional folders, which the provider reads first; the
     /// stored user message keeps only what was typed. A turn that carries
-    /// context or a file is refused rather than sent without them.
+    /// context or a file is refused rather than sent without them. No client
+    /// sends a task result, so in a copy of a shared project it goes without
+    /// the stored project instructions, which the team's replace.
     pub(super) fn turn_preamble(
         &self,
         chat_id: &str,
-        context: Option<&TurnContext>,
+        source: TurnSource<'_>,
     ) -> Result<Preamble, SendError> {
+        let (context, from_task) = match source {
+            TurnSource::Client(context) => (context, false),
+            TurnSource::TaskResult => (None, true),
+        };
         let carries = context.is_some_and(|c| !c.is_empty());
-        let bot = match self.shared.deps.turn_instructions(chat_id) {
+        let mut bot = match self.shared.deps.turn_instructions(chat_id) {
             Ok(bot) => bot,
             Err(error) if carries => {
                 tracing::warn!(chat_id, %error, "turn instructions unavailable; send refused");
@@ -132,6 +146,9 @@ impl ChatManager {
                 None
             }
         };
+        if let Some(bot) = bot.as_mut().filter(|bot| from_task && bot.linked) {
+            bot.project.clear();
+        }
         let shared = bot.as_ref().is_some_and(|bot| bot.shared);
         let references = context.is_some_and(|c| c.file_reference.is_some());
         if shared && references {

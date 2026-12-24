@@ -2,6 +2,7 @@
 //! aloud and to answer it through `chat_answer`.
 
 use mainframe_acp::gates::offered_options;
+use mainframe_chat::is_restored;
 use mainframe_orchestration::{errors::cap_chars, ports::ChatView};
 use mainframe_types::{
     acp::permission::PermissionOptionKind, adapter::ControlRequest, external_mcp::ExternalMcpClient,
@@ -82,8 +83,8 @@ pub fn allow_offered(request: &ControlRequest) -> bool {
             .any(|option| option.kind == PermissionOptionKind::AllowOnce)
 }
 
-/// A prompt restored from the transcript after a daemon restart has no
-/// request id to answer against.
+/// A prompt restored from the transcript after a daemon restart is answered in
+/// Mainframe.
 fn answerable(
     client: &ExternalMcpClient,
     chat: &ChatView,
@@ -92,7 +93,7 @@ fn answerable(
 ) -> bool {
     client.answer_prompts
         && !bot
-        && !request.request_id.is_empty()
+        && !is_restored(&request.request_id)
         && ceiling(client, &chat.adapter_id, chat.permission_mode).is_ok()
 }
 

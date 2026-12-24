@@ -46,13 +46,16 @@ fn lexical_resolve(base: &str, rel: &str) -> String {
     format!("/{}", stack.join("/"))
 }
 
-/// Tunable timings: the port poll interval, the port-readiness timeout, and the
-/// 5s SIGTERM→SIGKILL grace.
+/// Tunable timings: the port poll interval, the port-readiness timeout, how long
+/// after a stop its port may stay in use, the 5s SIGTERM→SIGKILL grace, and the
+/// first wait before a dead preview tunnel is replaced.
 #[derive(Debug, Clone)]
 pub struct LaunchTimings {
     pub port_poll: Duration,
     pub port_timeout: Duration,
+    pub port_release: Duration,
     pub stop_grace: Duration,
+    pub tunnel_retry: Duration,
 }
 
 impl Default for LaunchTimings {
@@ -60,7 +63,9 @@ impl Default for LaunchTimings {
         Self {
             port_poll: Duration::from_millis(1_000),
             port_timeout: Duration::from_millis(60_000),
+            port_release: Duration::from_millis(10_000),
             stop_grace: Duration::from_millis(5_000),
+            tunnel_retry: Duration::from_millis(2_000),
         }
     }
 }
@@ -69,6 +74,10 @@ impl Default for LaunchTimings {
 pub enum LaunchError {
     #[error("Daemon is shutting down")]
     ShuttingDown,
+    #[error(
+        "Port {port} is already in use. Stop the server that uses it, then run \"{name}\" again."
+    )]
+    PortInUse { name: String, port: u16 },
     #[error("failed to spawn launch process '{name}': {source}")]
     Spawn {
         name: String,
@@ -136,7 +145,10 @@ struct Inner {
     on_event: BroadcastFn,
     tunnel_manager: Option<Arc<TunnelManager>>,
     processes: DashMap<String, ManagedProcess>,
-    stops: DashMap<String, Arc<tokio::sync::Mutex<()>>>,
+    /// Locked while a stop of the name runs; holds when the last one ended.
+    stops: DashMap<String, Arc<tokio::sync::Mutex<Option<Instant>>>>,
+    /// When a session with no saved chat yet last started each name.
+    unsent_starts: DashMap<String, String>,
     /// Status, output and run generation of each name. A finished process's
     /// exit task touches the name's status and preview tunnel only while its
     /// run is still the latest, so it cannot clobber a newer process started
@@ -170,8 +182,8 @@ mod start;
 mod state;
 use env::compose_launch_env;
 use process::{
-    ExitWatch, OutputRun, pump_output, signal_group, wait_for_exit_task, wait_for_port,
-    wait_until_exited, wait_until_group_gone,
+    ExitWatch, OutputRun, pump_output, signal_group, wait_for_exit_task, wait_until_exited,
+    wait_until_group_gone,
 };
 pub use ready::preview_tunnel_label;
 use ready::tcp_port;

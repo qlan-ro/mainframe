@@ -1,7 +1,7 @@
 //! `github_links` — one row per project, the repo it syncs against.
 
 use mainframe_db::sql_types::{FromRow, query_opt};
-use rusqlite::params;
+use rusqlite::{Connection, params};
 
 use crate::PluginError;
 use crate::context::PluginContext;
@@ -78,6 +78,20 @@ pub(crate) async fn read_link(
             )
         })
         .await
+}
+
+/// Whether the project still has the link `instance_id`; a relinked project has
+/// another one.
+pub(crate) fn is_linked_in(
+    db: &Connection,
+    project_id: &str,
+    instance_id: &str,
+) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM github_links WHERE project_id = ? AND instance_id = ?)",
+        [project_id, instance_id],
+        |row| row.get(0),
+    )
 }
 
 /// Removes the link together with every pair, run and report row of the

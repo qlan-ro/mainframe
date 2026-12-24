@@ -3,8 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Reserved stepId: the firing trigger's tokens (`result`/`chatId` for event
-/// triggers, `payload` for webhooks; schedule triggers produce none).
+/// Reserved stepId: the firing trigger's tokens (`result` for event triggers, with
+/// `chatId` for a finished chat; `payload` for webhooks; none for schedules).
 pub const TOKEN_STEP_TRIGGER: &str = "trigger";
 /// Reserved stepId: always-in-scope builtins (`today`, `now`).
 pub const TOKEN_STEP_BUILTIN: &str = "builtin";

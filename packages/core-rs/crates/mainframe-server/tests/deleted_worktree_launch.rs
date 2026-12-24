@@ -19,7 +19,6 @@ struct Fixture {
     path: String,
     worktree: tempfile::TempDir,
     _data: tempfile::TempDir,
-    _listener: std::net::TcpListener,
 }
 
 async fn fixture() -> Fixture {
@@ -44,8 +43,7 @@ async fn fixture() -> Fixture {
         .unwrap()
         .id;
     let chat = create_chat(&ctx, &project, &path).await;
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    start(&ctx, &project, &path, listener.local_addr().unwrap().port()).await;
+    start(&ctx, &project, &path).await;
     let url = serve(&ctx).await;
     let tunnel_pid = std::fs::read_to_string(data.path().join("tunnel.pid"))
         .unwrap()
@@ -61,7 +59,6 @@ async fn fixture() -> Fixture {
         path,
         worktree,
         _data: data,
-        _listener: listener,
     }
 }
 
@@ -89,14 +86,20 @@ async fn create_chat(ctx: &AppCtx, project: &str, path: &str) -> String {
         .unwrap()
 }
 
-async fn start(ctx: &AppCtx, project: &str, path: &str, port: u16) {
+async fn start(ctx: &AppCtx, project: &str, path: &str) {
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let serve = format!(
+        "import socket, time; server = socket.create_server(('127.0.0.1', {port})); time.sleep(100)"
+    );
     ctx.infra
         .launch_registry
         .get_or_create(project, path)
         .start(&LaunchConfiguration {
             name: "web".into(),
-            runtime_executable: "/bin/sh".into(),
-            runtime_args: vec!["-c".into(), "exec sleep 100".into()],
+            runtime_executable: "/usr/bin/python3".into(),
+            runtime_args: vec!["-c".into(), serve],
             port: Some(port.into()),
             url: None,
             preview: Some(true),

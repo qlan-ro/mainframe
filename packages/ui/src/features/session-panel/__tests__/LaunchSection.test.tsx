@@ -37,10 +37,16 @@ const SCOPE = 'proj-1:/repo';
 const start = fake.api.startLaunchConfig;
 const stop = fake.api.stopLaunchConfig;
 
+/** What the socket reports once the list is read. */
+const report = (statuses: Record<string, LaunchProcessStatus>) =>
+  act(() => useSandboxStore.setState({ processStatuses: { [SCOPE]: statuses } }));
+
 async function renderRows(statuses: Record<string, LaunchProcessStatus> = {}, selected = 'dev server') {
-  useSandboxStore.setState({ processStatuses: { [SCOPE]: statuses }, selectedConfigByScope: { [SCOPE]: selected } });
+  useSandboxStore.setState({ selectedConfigByScope: { [SCOPE]: selected } });
   render(<LaunchSection port={31415} />, { wrapper: TooltipProvider });
-  return screen.findAllByTestId(/launch-row/);
+  const rows = await screen.findAllByTestId(/launch-row/);
+  report(statuses);
+  return rows;
 }
 const row = (name: string) => screen.getByTestId(`session-panel-launch-row-${name}`);
 const tabs = () => useLayoutStore.getState().run?.panes.flatMap((pane) => pane.tabs) ?? [];
@@ -193,9 +199,10 @@ it.each([
   expect(rowNames()).toEqual([]);
 });
 
-async function switchChat() {
+async function switchChat(statuses: Record<string, LaunchProcessStatus> = {}) {
   const view = render(<LaunchSection port={31415} />, { wrapper: TooltipProvider });
   await screen.findByRole('button', { name: 'Start api' });
+  report(statuses);
   const answer = secondList();
   fake.identity = { projectId: 'proj-1', chatId: 'chat-2', noProject: false };
   view.rerender(<LaunchSection port={31415} />);
@@ -203,8 +210,7 @@ async function switchChat() {
 }
 
 it('keeps the list over a switch to another chat of the project, and starts nothing from it', async () => {
-  useSandboxStore.setState({ processStatuses: { [SCOPE]: { worker: 'running' } } });
-  const answer = await switchChat();
+  const answer = await switchChat({ worker: 'running' });
   expect(rowNames()).toHaveLength(4);
   expect(screen.queryByTestId(LOADING)).toBeNull();
   fireEvent.click(row('api'));

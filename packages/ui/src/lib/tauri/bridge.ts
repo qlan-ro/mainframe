@@ -75,6 +75,10 @@ export async function getDaemonStatus(): Promise<string> {
   return invoke<string>('get_daemon_status');
 }
 
+export async function getDaemonFailure(): Promise<string | null> {
+  return invoke<string | null>('get_daemon_failure');
+}
+
 /** The bearer token of the local daemon's voice routes. Null in browser dev mode, where voice has no access. */
 export async function getLocalVoiceToken(): Promise<string | null> {
   if (!IS_TAURI) return null;
@@ -126,13 +130,9 @@ export async function openPath(path: string): Promise<void> {
   await invoke<void>('open_path', { path });
 }
 
-/**
- * Reads a text file from disk. Path must be under the user home directory.
- * Returns null in browser dev mode or when the file is not found.
- */
-export async function readFile(path: string): Promise<string | null> {
-  if (!IS_TAURI) return null;
-  return invoke<string | null>('read_file', { path });
+/** Saves an exported text as a new file in the Downloads folder. */
+export async function saveDownload(name: string, content: string): Promise<void> {
+  await invoke<void>('save_download', { name, content });
 }
 
 /**
@@ -163,12 +163,17 @@ export async function showNotification(title: string, body?: string): Promise<vo
   sendNotification({ title, body });
 }
 
-import type { UpdateStatus, DaemonMeta } from '@qlan-ro/mainframe-types';
+import type { UpdateStatus, DaemonMeta, DaemonTarget } from '@qlan-ro/mainframe-types';
 
 /** Reports user activity state to the daemon sidecar. No-op in browser dev mode. */
 export async function reportActivity(state: 'active' | 'idle'): Promise<void> {
   if (!IS_TAURI) return;
   await invoke('report_activity', { state });
+}
+
+/** Names the paired daemon the window works with, or null. */
+export async function followPresence(daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> {
+  await invoke('presence_follow', { daemon });
 }
 
 /** Triggers an update check. Returns the current update status. No-op in browser dev mode. */

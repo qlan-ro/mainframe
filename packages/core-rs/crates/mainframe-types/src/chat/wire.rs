@@ -178,4 +178,10 @@ impl Chat {
             .or(self.scratch_path.as_deref())
             .or(self.bound_project_path.as_deref())
     }
+
+    /// An agent runs this chat as a task of its parent. A fork or side chat has a parent but no creator.
+    pub fn is_delegated(&self) -> bool {
+        let parent = self.parent_chat_id.as_ref().and_then(Option::as_ref);
+        parent.is_some() && parent == self.orchestration.created_by_chat_id.as_ref()
+    }
 }

@@ -22,7 +22,7 @@
  * `CredentialConnect` directly from those two real fields, patching the
  * step's top-level `credential`, never a params entry.
  */
-import type { ActionCatalogEntry, ChipText } from '../contract';
+import type { ActionCatalogEntry, ChipText, RunActionStep } from '../contract';
 import { requiredParams } from '../domain/validate';
 
 export type ActionFieldControl = 'text' | 'select' | 'chip' | 'chiparea' | 'code' | 'columns';
@@ -71,6 +71,24 @@ export function asActionParamsSchema(entry: unknown): ActionParamsSchema {
       .filter(isFieldSchema)
       .map((field) => (field.showWhen || required.includes(field.key) ? { ...field, required: true } : field)),
     hasOutputAs: (entry as { hasOutputAs?: unknown }).hasOutputAs === true,
+  };
+}
+
+/**
+ * Where a step's token is stored. A named provider has one token for every step. An action without
+ * a provider, such as an HTTP request, calls a different service in each step, so each step has its own.
+ */
+export function credentialTarget(
+  action: ActionCatalogEntry,
+  step: RunActionStep,
+): { service: string; displayName?: string; inUse?: boolean } {
+  if (action.credentialLabelHint) return { service: action.credentialLabelHint };
+  const own = `step-${step.id}`;
+  const service = step.credential ?? own;
+  return {
+    service,
+    displayName: service === own ? action.title : undefined,
+    inUse: step.credential !== undefined,
   };
 }
 

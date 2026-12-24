@@ -17,13 +17,11 @@ impl AutomationsEngine {
         id: &str,
         cleanup: impl AsyncFnOnce(Vec<String>) -> Result<(), EngineError>,
     ) -> Result<(), EngineError> {
-        if self.automations.get(id).await?.is_none() {
-            return Err(StoreError::NotFound {
-                kind: "automation",
-                id: id.into(),
-            }
-            .into());
-        }
+        let saved = self.automations.get(id).await?;
+        let saved = saved.ok_or_else(|| StoreError::NotFound {
+            kind: "automation",
+            id: id.into(),
+        })?;
         let runs = self.automations.runs_for_deletion(id).await?;
         let count = runs.len();
         let mut ids = Vec::with_capacity(count);
@@ -38,6 +36,7 @@ impl AutomationsEngine {
         if !self.automations.delete(id, ids).await? {
             return Err(EngineError::NewRun);
         }
+        self.forget_step_tokens(&saved.definition).await;
         Ok(())
     }
 

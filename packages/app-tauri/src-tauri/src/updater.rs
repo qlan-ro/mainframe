@@ -90,7 +90,7 @@ pub async fn updater_check(app: AppHandle) -> Result<UpdateStatus, String> {
             let message = e.to_string();
             // Suppress transient errors from the UI (parity with auto-updater.ts).
             if classify(&message) == UpdateErrorKind::Transient {
-                tracing::warn!(message = %message, "transient update check error (suppressed)");
+                tracing::warn!(err = %message, "transient update check error (suppressed)");
                 let status = UpdateStatus::NotAvailable;
                 emit_status(&app, status.clone());
                 return Ok(status);

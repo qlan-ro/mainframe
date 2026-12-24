@@ -16,6 +16,7 @@ const IMAGE_MIME: Record<string, string> = {
   jpeg: 'image/jpeg',
   gif: 'image/gif',
   webp: 'image/webp',
+  svg: 'image/svg+xml',
 };
 
 /** Absolute host path of a local image source (`file://` or absolute path), else `null`. */

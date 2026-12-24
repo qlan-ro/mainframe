@@ -13,6 +13,7 @@ import type {
   LogLevel,
   DaemonStatus,
   DaemonMeta,
+  DaemonTarget,
   TerminalHandle,
   Unsubscribe,
   UpdateStatus,
@@ -29,7 +30,6 @@ export interface FakeHostOverrides {
     platform?: Platform;
   };
   fs?: {
-    readFile?: string | null;
     readFileBase64?: string | null;
   };
   daemon?: {
@@ -87,11 +87,18 @@ export class FakeHostBridge implements HostBridge {
   };
 
   fs = {
-    readFile: (_path: string): Promise<string | null> => Promise.resolve(this.overrides.fs?.readFile ?? null),
     readFileBase64: (_path: string): Promise<string | null> =>
       Promise.resolve(this.overrides.fs?.readFileBase64 ?? null),
     showItemInFolder: (_path: string): Promise<void> => Promise.resolve(),
     openPath: (_path: string): Promise<void> => Promise.resolve(),
+    saveDownload: async (name: string, content: string): Promise<void> => {
+      const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 40_000);
+    },
   };
 
   shell = {
@@ -144,6 +151,7 @@ export class FakeHostBridge implements HostBridge {
       return Promise.resolve(port);
     },
     status: (): Promise<DaemonStatus> => Promise.resolve(this.overrides.daemon?.status ?? 'ready'),
+    failure: (): Promise<string | null> => Promise.resolve(null),
     onStatus: (cb: (status: DaemonStatus) => void): Promise<Unsubscribe> => {
       cb(this.overrides.daemon?.status ?? 'ready');
       return Promise.resolve(() => {});
@@ -162,6 +170,7 @@ export class FakeHostBridge implements HostBridge {
 
   presence = {
     reportActivity: (_state: PresenceState): Promise<void> => Promise.resolve(),
+    follow: (_daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void> => Promise.resolve(),
   };
 
   daemons = {

@@ -11,6 +11,7 @@ import { useSharedWork } from '../../cloud/workspace';
 import { useBotDirectory } from '../bot-directory';
 import { memoryKey } from '../PrivateMemory';
 import { useProjectSettings, type SettingsTab } from '../project-settings-store';
+import { useSharedAs } from '../shared-copy';
 import { BotsTab } from './BotsTab';
 import { GeneralTab } from './GeneralTab';
 import { TabActionSlot } from './tab-action';
@@ -32,7 +33,7 @@ interface TabLineProps {
 
 /** The tabs this project has, and the one to show for `asked`. */
 function useTabs(projectId: string, asked: SettingsTab) {
-  const shared = !!useSharedWork(projectId)?.project;
+  const shared = !!useSharedAs(projectId);
   const waiting = useWaiting(projectId);
   const members = cloudConfigured() || !!waiting;
   const tabs = TABS.filter(([tab]) => (tab === 'workers' ? shared : tab !== 'members' || members));
@@ -69,6 +70,7 @@ function RefreshError({ retry }: { retry: () => void }) {
 function Panels({ project, showGeneral }: { project: Project; showGeneral: () => void }) {
   const work = useSharedWork(project.id);
   const access = useProjectKnowledge(work);
+  const sharedAs = useSharedAs(project.id);
   const { data: directory, error, reload } = useBotDirectory(project.id);
   const waiting = useWaiting(project.id);
   const memory = memoryKey(useNotesOwner(), project.id);
@@ -88,7 +90,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
           instructions={directory.projectInstructions}
         />
       </TabsContent>
-      {access && (
+      {sharedAs && (
         <TabsContent key={`${scope}workers`} value="workers">
           <Suspense
             fallback={
@@ -97,7 +99,7 @@ function Panels({ project, showGeneral }: { project: Project; showGeneral: () =>
               </p>
             }
           >
-            <Workers project={access.project} transport={access.account.transport} />
+            <Workers project={sharedAs.project} transport={sharedAs.account.transport} />
           </Suspense>
         </TabsContent>
       )}

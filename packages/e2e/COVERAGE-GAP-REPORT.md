@@ -13,9 +13,9 @@ read in both directions._
 
 | Metric | Count |
 |---|---|
-| Defined | 2021 |
+| Defined | 2022 |
 | Referenced | 666 |
-| Unused | 1355 |
+| Unused | 1356 |
 | Dead selectors | 7 |
 
 ## Dead selectors
@@ -226,6 +226,7 @@ read in both directions._
 | hide | 1 | 1 |
 | knowledge | 1 | 1 |
 | linked | 1 | 1 |
+| markdown | 4 | 1 |
 | needs | 2 | 1 |
 | new | 1 | 1 |
 | permission | 1 | 1 |
@@ -247,7 +248,6 @@ read in both directions._
 | diff | 4 | 0 |
 | import | 1 | 0 |
 | main | 2 | 0 |
-| markdown | 3 | 0 |
 | plan | 1 | 0 |
 | quick | 1 | 0 |
 | read | 1 | 0 |

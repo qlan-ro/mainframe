@@ -74,7 +74,8 @@ export function ReviewNotesBar({ session, files, notes, sending, send }: ReviewN
         data-testid="review-notes-hint"
         className="shrink-0 border-t border-border bg-card px-3 py-2 text-xs text-muted-foreground"
       >
-        To comment on a line for the agent, point at it and click the button beside it.
+        To comment on a line for the agent, point at it and click the button beside it, or put the cursor on it and
+        press Enter.
       </p>
     );
   }

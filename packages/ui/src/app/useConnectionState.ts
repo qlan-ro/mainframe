@@ -50,6 +50,15 @@ async function checkHealthUrl(url: string, ticket?: string | null): Promise<bool
   }
 }
 
+async function daemonFailure(): Promise<string | null> {
+  try {
+    return await getHost().daemon.failure();
+  } catch (err) {
+    console.warn('[useConnectionState] daemon failure unavailable', err);
+    return null;
+  }
+}
+
 function seedInitialBootTarget(port: number): void {
   startLocalHistory(port);
   beginBootRestore();
@@ -58,6 +67,8 @@ function seedInitialBootTarget(port: number): void {
 export function useConnectionState(): {
   state: ConnectionState;
   daemonStatus: string;
+  /** Why this computer's daemon does not answer, once the shell knows. Null while it does, and for a remote one. */
+  failure: string | null;
   port: number | null;
   /**
    * Latched true on the first successful /health and never reset. The data shell
@@ -79,6 +90,7 @@ export function useConnectionState(): {
   });
   const [state, setState] = useState<ConnectionState>(initialSeeded ? 'connected' : 'connecting');
   const [daemonStatus, setDaemonStatus] = useState('initializing');
+  const [failure, setFailure] = useState<string | null>(null);
   const [port, setPort] = useState<number | null>(bootPort);
   const [ready, setReady] = useState(initialSeeded);
   const portRef = useRef<number | null>(bootPort);
@@ -114,8 +126,10 @@ export function useConnectionState(): {
       const active = seededRef.current ? getActiveDaemon() : undefined;
       const healthTarget = active ? active.baseUrl + '/health' : healthUrl(currentPort);
       const healthy = await checkHealthUrl(healthTarget, active && isWorkspace(active.id) ? active.token : null);
+      const reason = healthy || active?.kind === 'remote' ? null : await daemonFailure();
       if (cancelled) return;
       setState(healthy ? 'connected' : 'disconnected');
+      setFailure(reason);
       if (healthy) {
         setReady(true); // one-way latch — never reset to false
         if (!seededRef.current) {
@@ -179,5 +193,5 @@ export function useConnectionState(): {
     };
   }, []);
 
-  return { state, daemonStatus, port, ready };
+  return { state, daemonStatus, failure, port, ready };
 }

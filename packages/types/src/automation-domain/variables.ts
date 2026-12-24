@@ -239,17 +239,21 @@ export function variableNamesInScope(scope: TokenDescriptor[]): Set<string> {
   return new Set(buildVariableNamespace(scope).byName.keys());
 }
 
-/** Rewrites `$old`, `$old.path` and `${old}` occurrences, each in the spelling it already used; `$older` and mid-word `$old` are left alone. */
-export function renameVariableRefs(text: string, oldName: string, newName: string): string {
-  const refs = extractVariableRefs(text).filter((ref) => ref.name === oldName);
+/** `text` with every ref's name passed through `nameOf`, each ref in the spelling it already used. */
+export function mapVariableRefNames(text: string, nameOf: (name: string) => string): string {
   let out = '';
   let cursor = 0;
-  for (const ref of refs) {
-    const body = [newName, ...ref.path].join('.');
+  for (const ref of extractVariableRefs(text)) {
+    const body = [nameOf(ref.name), ...ref.path].join('.');
     out += text.slice(cursor, ref.start) + (ref.delimited ? `\${${body}}` : `$${body}`);
     cursor = ref.end;
   }
   return out + text.slice(cursor);
+}
+
+/** Rewrites `$old`, `$old.path` and `${old}` occurrences; `$older` and mid-word `$old` are left alone. */
+export function renameVariableRefs(text: string, oldName: string, newName: string): string {
+  return mapVariableRefNames(text, (name) => (name === oldName ? newName : name));
 }
 
 /** A new definition with every `$oldName` text reference rewritten, at any depth. Legacy `{token}` parts are untouched — they address a step structurally, not by name. */

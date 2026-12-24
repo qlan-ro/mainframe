@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ActionCatalogEntry, AutomationStep } from '../../automation.js';
-import {
-  builtinTokens,
-  findStepById,
-  RESULT_TOKEN_DESCRIPTION,
-  stepLabel,
-  stepProduces,
-  triggerTokens,
-} from '../tokens.js';
+import { builtinTokens, findStepById, RESULT_TOKEN_DESCRIPTION, stepLabel, stepProduces } from '../tokens.js';
+import { triggerTokens } from '../trigger-tokens.js';
 
 const RUN_COMMAND_CATALOG: ActionCatalogEntry[] = [
   {
@@ -50,7 +44,7 @@ describe('builtinTokens', () => {
 });
 
 describe('triggerTokens', () => {
-  it('exposes result/chatId text tokens for a curated event trigger', () => {
+  it('exposes result/chatId text tokens for a finished chat session', () => {
     const tokens = triggerTokens([{ id: 't1', kind: 'event', event: 'session.finished' }]);
     expect(tokens).toEqual([
       {
@@ -59,7 +53,7 @@ describe('triggerTokens', () => {
         type: 'text',
         sourceKind: 'trigger',
         source: 'Trigger',
-        description: RESULT_TOKEN_DESCRIPTION,
+        description: "How the session ended: completed, error or interrupted. It is not the agent's reply.",
       },
       {
         ref: { stepId: 'trigger', output: 'chatId' },
@@ -69,10 +63,13 @@ describe('triggerTokens', () => {
         source: 'Trigger',
       },
     ]);
-    // toEqual treats an absent key the same as one set to `undefined` — assert
-    // the description is genuinely present, not just missing on both sides.
-    expect(tokens[0]?.description).toBe(RESULT_TOKEN_DESCRIPTION);
-    expect(RESULT_TOKEN_DESCRIPTION).toBeTruthy();
+  });
+
+  it.each([
+    ['automation.finished', "What the other automation's last step returned."],
+    ['automation.failed', 'The error the other automation stopped with.'],
+  ] as const)('offers only Result, and says what it holds, after %s', (event, description) => {
+    expect(triggerTokens([{ id: 't1', kind: 'event', event }])).toMatchObject([{ label: 'Result', description }]);
   });
 
   it('produces no tokens for a schedule trigger', () => {

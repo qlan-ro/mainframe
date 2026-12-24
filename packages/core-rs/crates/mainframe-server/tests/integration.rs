@@ -133,6 +133,8 @@ mod http_integration;
 mod image_payload_sharing;
 #[path = "image_wire_golden.rs"]
 mod image_wire_golden;
+#[path = "launch_port_in_use.rs"]
+mod launch_port_in_use;
 #[path = "live_vs_cold_reload_golden.rs"]
 mod live_vs_cold_reload_golden;
 #[path = "presentation_hidden_boundary.rs"]
@@ -245,6 +247,8 @@ mod turn_parity_claude_wake;
 mod turn_parity_codex;
 #[path = "turn_parity_codex_rounds.rs"]
 mod turn_parity_codex_rounds;
+#[path = "unsent_session_launch.rs"]
+mod unsent_session_launch;
 #[path = "workflow_agent_files_route.rs"]
 mod workflow_agent_files_route;
 #[path = "workflow_runs_history.rs"]

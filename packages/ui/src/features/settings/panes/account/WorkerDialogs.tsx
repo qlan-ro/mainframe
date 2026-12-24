@@ -1,9 +1,11 @@
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { AddRemoteDialog } from '@/features/daemon/AddRemoteDialog';
 import { DaemonSmallDialog } from '@/features/daemon/DaemonSmallDialog';
+import { nativeMessage } from '@/features/daemon/personal-worker';
 import { PersonalWorkerDialog } from '@/features/daemon/PersonalWorkerDialog';
 import type { UseDaemonRegistryResult } from '@/features/daemon/use-daemon-registry';
 import { WorkerProvidersDialog } from '@/features/daemon/WorkerProvidersDialog';
+import { mfToast } from '@/lib/toast';
 
 /** The dialog on screen, always about one worker. New ones are added in `features/worker-setup`. */
 export type WorkerDialog =
@@ -15,6 +17,12 @@ interface WorkerDialogsProps {
   registry: UseDaemonRegistryResult;
   dialog: WorkerDialog | null;
   show: (dialog: WorkerDialog | null) => void;
+}
+
+function reportFailure(action: 'rename' | 'remove', worker: DaemonMeta, error: unknown) {
+  mfToast.error(`Couldn’t ${action} ${worker.label}`, {
+    description: nativeMessage(error, 'Check this computer’s free disk space and try again.'),
+  });
 }
 
 export function WorkerDialogs({ registry, dialog, show }: WorkerDialogsProps) {
@@ -36,8 +44,10 @@ export function WorkerDialogs({ registry, dialog, show }: WorkerDialogsProps) {
           target={dialog.target}
           onClose={close}
           onConfirm={(label) => {
-            if (dialog.kind === 'remove') void registry.remove(dialog.target.id);
-            else if (label != null) void registry.rename(dialog.target.id, label);
+            const { kind, target } = dialog;
+            const failed = (error: unknown) => reportFailure(kind, target, error);
+            if (kind === 'remove') registry.remove(target.id).catch(failed);
+            else if (label != null) registry.rename(target.id, label).catch(failed);
             close();
           }}
         />

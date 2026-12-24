@@ -14,11 +14,21 @@ struct Spawned {
 
 impl LaunchManager {
     pub async fn start(&self, config: &LaunchConfiguration) -> Result<(), LaunchError> {
+        self.start_for(config, false).await
+    }
+
+    /// `unsent_session` says a session not sent yet asks for the start.
+    pub async fn start_for(
+        &self,
+        config: &LaunchConfiguration,
+        unsent_session: bool,
+    ) -> Result<(), LaunchError> {
         let inner = &self.inner;
         let name = &config.name;
         if !self.wait_previous(name).await {
             return Ok(());
         }
+        self.port_free(config).await?;
         let gate = self.spawn_gate.lock().await;
         if *gate {
             return Err(LaunchError::ShuttingDown);
@@ -38,6 +48,7 @@ impl LaunchManager {
             }
         };
         let spawned = self.register(child, config, generation, executable);
+        self.note_start(name, unsent_session);
         drop(gate);
         // A task, so a caller that stops waiting (a dropped HTTP request)
         // cannot leave the child unrecorded, `starting` forever, or without
@@ -233,6 +244,6 @@ async fn settle(spawned: Spawned, config: LaunchConfiguration) {
         && config.preview == Some(true)
         && let Some(port) = port
     {
-        inner.start_preview(&config.name, port);
+        inner.start_preview(&config.name, port, status);
     }
 }

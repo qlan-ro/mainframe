@@ -21,7 +21,7 @@ pub(crate) fn allow_daemon_frames(headers: &mut HeaderMap, local_port: u16) {
         return;
     }
 
-    let registry = read_registry(&resolve_registry_path(None));
+    let registry = read_registry(&resolve_registry_path(None)).unwrap_or_default();
     let sources = frame_sources(local_port, &registry, WORKER_DOMAIN);
     let policy = policy.replace(NO_FRAMES, &format!("frame-src {sources}"));
     if let Ok(value) = HeaderValue::from_str(&policy) {

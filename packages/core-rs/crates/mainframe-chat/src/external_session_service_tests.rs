@@ -60,8 +60,9 @@ async fn an_import_keeps_its_title_when_generation_is_off_or_finds_none() {
 async fn imported_creation_and_generated_title_share_enrichment() {
     let deps = FakeDeps::arc();
     *deps.adapters.generated_title.lock().unwrap() = Some("Generated title".into());
+    let prompt = Some(ImportTitle::FirstPrompt("hello"));
     service(&deps)
-        .import_session("p1", "native", "claude", Some("hello"), None, None)
+        .import_session("p1", "native", "claude", prompt, None, None)
         .await
         .unwrap();
     mainframe_runtime::test_support::poll_until(
@@ -83,6 +84,21 @@ async fn imported_creation_and_generated_title_share_enrichment() {
         assert!(!wire[0]["chat"][field].is_null());
         assert_eq!(wire[0]["chat"][field], wire[1]["chat"][field]);
     }
+}
+
+#[tokio::test]
+async fn an_import_keeps_the_name_its_session_already_has() {
+    let deps = FakeDeps::arc();
+    *deps.adapters.generated_title.lock().unwrap() = Some("Generated title".into());
+    let name = Some(ImportTitle::Name("Budget review"));
+    let chat = service(&deps)
+        .import_session("p1", "native", "claude", name, None, None)
+        .await
+        .unwrap();
+    tokio::task::yield_now().await;
+    assert_eq!(chat.title.as_deref(), Some("Budget review"));
+    let generated = deps.adapters.generate_title_calls.lock().unwrap();
+    assert!(generated.is_empty(), "{generated:?}");
 }
 
 #[tokio::test]

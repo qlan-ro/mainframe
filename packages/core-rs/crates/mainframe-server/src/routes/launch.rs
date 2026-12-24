@@ -8,7 +8,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use mainframe_launch::{parse_launch_config, preview_tunnel_label};
+use mainframe_launch::{LaunchError, parse_launch_config, preview_tunnel_label};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -20,6 +20,15 @@ use crate::respond::{fail, ok, ok_empty};
 struct ChatQuery {
     #[serde(rename = "chatId")]
     chat_id: Option<String>,
+}
+
+/// A start names its chat, or says a session not sent yet asks for it.
+#[derive(Debug, Deserialize)]
+struct StartQuery {
+    #[serde(rename = "chatId")]
+    chat_id: Option<String>,
+    #[serde(rename = "unsentSession", default)]
+    unsent_session: bool,
 }
 
 async fn resolve_launch_path(
@@ -155,7 +164,7 @@ async fn get_configs(
 async fn start(
     State(ctx): State<Arc<AppCtx>>,
     Path((project_id, name)): Path<(String, String)>,
-    Query(q): Query<ChatQuery>,
+    Query(q): Query<StartQuery>,
 ) -> Response {
     let path = match resolve_launch_path(&ctx, &project_id, q.chat_id.as_deref(), false).await {
         Ok(path) => path,
@@ -188,10 +197,10 @@ async fn start(
             format!("Configuration \"{name}\" not found in launch.json"),
         );
     };
-    let registry = &ctx.infra.launch_registry;
-    let manager = registry.get_or_create(&project_id, &path);
-    match manager.start(&config).await {
+    let manager = ctx.infra.launch_registry.get_or_create(&project_id, &path);
+    match manager.start_for(&config, q.unsent_session).await {
         Ok(()) => ok_empty(),
+        Err(err @ LaunchError::PortInUse { .. }) => fail(StatusCode::CONFLICT, err.to_string()),
         Err(err) => crate::respond::fail_internal(
             format!(
                 "failed to start launch process project_id={} name={}",

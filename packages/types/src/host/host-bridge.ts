@@ -5,10 +5,6 @@
  * adapters (Tauri now; Electron in Plan 2). Events are subscription functions
  * returning an Unsubscribe so the transport (Tauri Channel/listen vs IPC) stays
  * inside the adapter.
- *
- * Plan 1 scope: app / fs / shell / notify / terminal / preview / daemon / log.
- * Preview is the `mount()` seam (Plan 2).
- * Plan 3 scope: updates + presence — all three adapters now implement both.
  */
 
 export type Unsubscribe = () => void;
@@ -16,7 +12,7 @@ export type Unsubscribe = () => void;
 import type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 import type { AppInfoSchema, RegionSchema } from './host-contract.js';
 import type { z } from 'zod';
-import type { DaemonMeta } from './daemon-target.js';
+import type { DaemonMeta, DaemonTarget } from './daemon-target.js';
 export type { Platform, DaemonStatus, LogLevel, UpdateStatus, PresenceState } from './host-contract.js';
 export type { DaemonMeta } from './daemon-target.js';
 
@@ -239,11 +235,12 @@ export interface HostBridge {
     platform(): Promise<Platform>;
   };
   fs: {
-    readFile(path: string): Promise<string | null>;
     readFileBase64(path: string): Promise<string | null>;
     showItemInFolder(path: string): Promise<void>;
     /** Open a file with its default application (e.g. HTML in the browser), or a folder in the file manager. */
     openPath(path: string): Promise<void>;
+    /** Save an exported text as a new file in the Downloads folder. */
+    saveDownload(name: string, content: string): Promise<void>;
   };
   shell: {
     openExternal(url: string): Promise<void>;
@@ -259,6 +256,8 @@ export interface HostBridge {
   daemon: {
     port(): Promise<number>;
     status(): Promise<DaemonStatus>;
+    /** Why this computer's daemon last went down, in words for a person. Null once it runs steadily. */
+    failure(): Promise<string | null>;
     onStatus(cb: (status: DaemonStatus) => void): Promise<Unsubscribe>;
   };
   updates: {
@@ -269,6 +268,8 @@ export interface HostBridge {
   };
   presence: {
     reportActivity(state: PresenceState): Promise<void>;
+    /** Name the paired daemon the window works with, or null. The shell tells it when someone is here. */
+    follow(daemon: Pick<DaemonTarget, 'baseUrl' | 'token'> | null): Promise<void>;
   };
   daemons: {
     list(): Promise<DaemonMeta[]>;

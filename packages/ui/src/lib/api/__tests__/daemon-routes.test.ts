@@ -70,9 +70,9 @@ describe('daemon service routes', () => {
       data: [{ name: 'dev' }],
     },
     {
-      name: 'startLaunchConfig encodes the config name',
+      name: 'startLaunchConfig encodes the config name and says no saved chat asks',
       call: () => launch.startLaunchConfig(PORT, 'proj-1', 'dev server'),
-      url: `${L}/dev%20server/start`,
+      url: `${L}/dev%20server/start?unsentSession=true`,
       init: POST,
     },
     {

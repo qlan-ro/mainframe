@@ -261,6 +261,9 @@ Source: `routes/git.rs`. Also hosts the shared "effective path" resolution
 `git_chat.rs` reuse — worktree-aware: a chat with a live worktree resolves
 there, otherwise to the project root.
 
+Without a chat, the project-scoped read and write routes take `folder`: one of
+the project's folders, or a linked worktree of one.
+
 | Method & Path | Purpose | Response |
 |---|---|---|
 | `GET /api/projects/{id}/git/status` | Working-tree status | Status summary |
@@ -487,7 +490,7 @@ discovered on disk.
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/projects/{projectId}/external-sessions` | Paginated list of discovered external sessions; also kicks off a background disk scan | `?offset=&limit=` (limit capped 0–200) | Page of sessions |
-| `POST /api/projects/{projectId}/external-sessions/import` | Import an external session as a Mainframe chat | `{ sessionId, adapterId, title?, createdAt?, modifiedAt? }` | Imported chat |
+| `POST /api/projects/{projectId}/external-sessions/import` | Import an external session as a Mainframe chat. It keeps `name` as its title; without one it is titled from `title`, the first prompt | `{ sessionId, adapterId, name?, title?, createdAt?, modifiedAt? }` | Imported chat |
 
 ### Session Transcripts
 
@@ -583,7 +586,7 @@ is never trusted as the source of truth for what to run.
 |---|---|---|---|
 | `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` (worktree-aware) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
 | `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations | `?chatId=` | Configuration list, `[]` if no `launch.json` |
-| `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=` | `ok_empty` |
+| `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=`, or `?unsentSession=true` from a session with no saved chat yet, whose server then outlives the folder's last saved chat | `ok_empty`; 409 when something already listens on the configuration's port, and nothing is started |
 | `POST /api/projects/{id}/launch/{name}/stop` | Stop a named configuration | `?chatId=` | `ok_empty` |
 
 ### LSP

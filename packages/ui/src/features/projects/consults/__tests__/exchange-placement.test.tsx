@@ -1,9 +1,10 @@
-/** Where a bot's answer sits in a session's transcript: when it is asked, and after the app reopens. */
+/** A bot's answer in a session's transcript: its place, also after the app reopens, and its links. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from '@assistant-ui/react';
 import type { BotDirectory, HomeConsult } from '@qlan-ro/mainframe-types';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { useBotMentions } from '@/features/chat/composer/bot-mentions';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { assistant, text, TurnFixture, user } from '@/features/chat/messages/turn/__tests__/fixtures';
@@ -11,6 +12,7 @@ import { chatControllerRegistry } from '@/features/sessions/runtime/chat-control
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { projectBots } from '@/lib/api/project-bots';
 import { resetBotDirectories } from '../../bot-directory';
+import { BotExchange } from '../BotExchange';
 import { ConsultScope } from '../ConsultScope';
 import { useExchangeAnchors } from '../exchange-anchors';
 
@@ -27,6 +29,12 @@ vi.mock('@/features/chat/runtime/chat-extras', async (original) => {
 });
 vi.mock('../use-local-result', () => ({
   useLocalResult: (id: string) => ({ result: { answer: `Answer in ${id}`, settled: true }, running: false }),
+}));
+vi.mock('../../placement/remote-answer', () => ({
+  useRemoteAnswer: () => ({
+    answer: '[app](http://localhost:3000), [plan](docs/plan.md) and [docs](https://x.dev/a)',
+    settled: true,
+  }),
 }));
 
 const FIRST = [user('Draft the invite', 'q1'), assistant([text('Here is a draft')], 'a1')];
@@ -122,4 +130,17 @@ it.each([
   const [first, second] = expected.map((piece) => seen.indexOf(piece));
   expect(first).toBeGreaterThanOrEqual(0);
   expect(second).toBeGreaterThan(first!);
+});
+
+it('links only the web pages of an answer from another worker', () => {
+  const link = { workerId: 'studio', projectId: 'sp', homeChatId: 'home', botId: 'finch', chatId: 'c1' };
+  render(
+    <DaemonPortProvider port={1}>
+      <TooltipProvider>
+        <BotExchange consult={{ ...consult, link }} />
+      </TooltipProvider>
+    </DaemonPortProvider>,
+  );
+  expect(screen.getAllByRole('link').map((anchor) => anchor.textContent)).toEqual(['docs']);
+  expect(screen.getByText(/docs\/plan\.md/)).toBeVisible();
 });

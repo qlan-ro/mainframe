@@ -184,7 +184,9 @@ impl ChatManager {
                         continue;
                     }
                 };
-                let head = queue.iter().find(|input| !input.parked);
+                let head = queue
+                    .iter()
+                    .find(|input| manager.shared.participates_in_dispatch(&chat_id, input));
                 let at_head = head.is_some_and(|head| head.uuid == uuid);
                 if !at_head {
                     let removed = holds.remove_if(&chat_id, |_, hold| current(hold));

@@ -1,6 +1,8 @@
-//! `match_event_triggers` on its own: which bindings one curated event fires.
+//! `match_event_triggers` on its own: which bindings one curated event fires, and
+//! the values it hands them.
 
-use crate::domain::AutomationEventName;
+use crate::domain::scope::trigger_tokens;
+use crate::domain::{AutomationEventName, EventTrigger, Trigger};
 use crate::ports::{CompletedStatus, CuratedEvent};
 
 use super::router::{EventTriggerBinding, match_event_triggers};
@@ -33,5 +35,57 @@ fn an_automation_never_chains_off_its_own_completion() {
             .map(|m| m.automation_id)
             .collect();
         assert_eq!(fired, expected, "source {source}");
+    }
+}
+
+#[test]
+fn an_event_trigger_offers_exactly_the_values_its_event_delivers() {
+    let completed = |status| CuratedEvent::AutomationCompleted {
+        automation_id: "source".to_string(),
+        run_id: "run".to_string(),
+        status,
+        result: "42".to_string(),
+    };
+    let finished = CuratedEvent::SessionFinished {
+        chat_id: "chat".to_string(),
+        reason: "completed".to_string(),
+    };
+    for (name, event) in [
+        (AutomationEventName::SessionFinished, finished),
+        (
+            AutomationEventName::AutomationFinished,
+            completed(CompletedStatus::Succeeded),
+        ),
+        (
+            AutomationEventName::AutomationFailed,
+            completed(CompletedStatus::Failed),
+        ),
+    ] {
+        let binding = EventTriggerBinding {
+            automation_id: "watcher".to_string(),
+            trigger_id: "t".to_string(),
+            event: name,
+            automation_filter: None,
+        };
+        let trigger = Trigger::Event(EventTrigger {
+            id: "t".to_string(),
+            event: name,
+            automation_id: None,
+        });
+        let fired = match_event_triggers(&[binding], &event, &|_| false);
+        let mut delivered: Vec<String> = fired[0]
+            .tokens
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
+        let mut offered: Vec<String> = trigger_tokens(&[trigger])
+            .into_iter()
+            .map(|token| token.output)
+            .collect();
+        delivered.sort();
+        offered.sort();
+        assert_eq!(offered, delivered, "{name:?}");
     }
 }

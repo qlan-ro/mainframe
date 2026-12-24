@@ -1,12 +1,13 @@
-//! A returning switch's partial tuning, from the wire request through
-//! `plan_switch` to the persisted chat row.
+//! A returning switch's partial tuning and its model, from the wire request
+//! through `plan_switch` to the persisted rows.
 
 use mainframe_db::DatabaseManager;
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{NewChat, SessionTuning};
 use mainframe_types::chat_patch::ChatPatch;
-use mainframe_types::segment::{SwitchCommit, SwitchProviderRequest};
+use mainframe_types::segment::{SegmentResultDelta, SwitchCommit, SwitchProviderRequest};
 
+use crate::segments::divider::build_marker;
 use crate::segments::switch_plan::{SwitchPlanInput, plan_switch};
 
 fn plan(
@@ -33,8 +34,7 @@ fn plan(
     .unwrap()
 }
 
-#[test]
-fn returning_with_an_effort_only_request_keeps_the_other_persisted_tuning() {
+fn claude_chat(patch: &ChatPatch) -> (DatabaseManager, String) {
     let db = DatabaseManager::open(std::path::Path::new(":memory:")).unwrap();
     let project_id = db.projects.create("/project", None).unwrap().id;
     let chat = db
@@ -45,7 +45,13 @@ fn returning_with_an_effort_only_request_keeps_the_other_persisted_tuning() {
             ..Default::default()
         })
         .unwrap();
-    let tuned = ChatPatch {
+    db.chats.update(&chat.id, patch).unwrap();
+    (db, chat.id)
+}
+
+#[test]
+fn returning_with_an_effort_only_request_keeps_the_other_persisted_tuning() {
+    let (db, chat_id) = claude_chat(&ChatPatch {
         vendor_session_id: Some("c-1".into()),
         tuning: SessionTuning {
             effort: Some(Some(EffortLevel::Low)),
@@ -54,20 +60,19 @@ fn returning_with_an_effort_only_request_keeps_the_other_persisted_tuning() {
             adaptive_thinking: Some(Some(true)),
         },
         ..Default::default()
-    };
-    db.chats.update(&chat.id, &tuned).unwrap();
+    });
     let away: SwitchProviderRequest = serde_json::from_str(r#"{"adapterId":"codex"}"#).unwrap();
     db.segments
-        .commit_switch(&plan(&db, &chat.id, &away, "away"))
+        .commit_switch(&plan(&db, &chat_id, &away, "away"))
         .unwrap();
 
     let back: SwitchProviderRequest =
         serde_json::from_str(r#"{"adapterId":"claude","tuning":{"effort":"high"}}"#).unwrap();
     db.segments
-        .commit_switch(&plan(&db, &chat.id, &back, "back"))
+        .commit_switch(&plan(&db, &chat_id, &back, "back"))
         .unwrap();
 
-    let t = db.chats.get(&chat.id).unwrap().unwrap().tuning;
+    let t = db.chats.get(&chat_id).unwrap().unwrap().tuning;
     assert_eq!(
         (
             t.effort.flatten(),
@@ -77,4 +82,32 @@ fn returning_with_an_effort_only_request_keeps_the_other_persisted_tuning() {
         ),
         (Some(EffortLevel::High), Some(true), Some(true), Some(true))
     );
+}
+
+#[test]
+fn returning_on_another_model_names_that_model_in_the_divider() {
+    let (db, chat_id) = claude_chat(&ChatPatch {
+        vendor_session_id: Some("c-1".into()),
+        model: Some("opus".into()),
+        ..Default::default()
+    });
+    let switch = |adapter: &str, model: &str, id: &str| {
+        let request = SwitchProviderRequest {
+            adapter_id: adapter.into(),
+            model: Some(model.into()),
+            tuning: None,
+        };
+        let commit = plan(&db, &chat_id, &request, id);
+        db.segments.commit_switch(&commit).unwrap()
+    };
+    switch("codex", "codex-pro", "away");
+    db.segments
+        .add_result(&chat_id, &SegmentResultDelta::default())
+        .unwrap();
+
+    let layout = switch("claude", "sonnet", "back");
+
+    let marker = build_marker(&layout, "seg_back", &str::to_string).unwrap();
+    assert!(marker.resumed);
+    assert_eq!(marker.to_model.as_deref(), Some("sonnet"));
 }

@@ -71,6 +71,7 @@ fn over_ssh(app: &AppHandle, ssh_id: &str) -> Result<(String, String, String), F
 
 fn over_https(id: &str) -> Result<(String, String, String), Failure> {
     let worker = daemons::read_registry(&daemons::resolve_registry_path(None))
+        .map_err(|_| Failure::Records)?
         .into_iter()
         .find(|worker| worker.id == id)
         .ok_or(Failure::UnknownWorker)?;

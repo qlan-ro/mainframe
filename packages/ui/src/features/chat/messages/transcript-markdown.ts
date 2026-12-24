@@ -1,15 +1,13 @@
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import type { AcpChatController } from '../controller/acp-chat-controller';
 import { subagentFact } from '@qlan-ro/mainframe-client-core/transcript/view-model/subagent-facts';
+import { getHost } from '@/lib/host';
+import { mfToast } from '@/lib/toast';
 import { normalizeMessage } from '../view-model/aui-bridge';
 
-export function downloadMarkdown(content: string, name: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${name}-${Date.now()}.md`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 40_000);
+export async function downloadMarkdown(content: string, name: string): Promise<void> {
+  await getHost().fs.saveDownload(`${name}-${Date.now()}.md`, content);
+  mfToast.success('Saved to your Downloads folder');
 }
 
 export async function transcriptMarkdown(

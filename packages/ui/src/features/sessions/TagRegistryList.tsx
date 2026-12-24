@@ -1,27 +1,26 @@
-/**
- * The registry rows, and which one is being renamed.
- *
- * Renaming is a property of the list rather than the popover: only one row can
- * be in it at a time, and nothing outside the list cares which.
- */
-import { useState } from 'react';
+/** The registry rows, one of which may be an input renaming its tag. */
 import type { Tag } from '@qlan-ro/mainframe-types';
 import { CommandGroup } from '@/components/ui/command';
 import { TagRegistryRow } from './TagRegistryRow';
 import type { TagMutations } from './use-tag-mutations';
+
+/** The one tag being renamed or recolored in place. */
+export interface TagEdit {
+  kind: 'rename' | 'recolor';
+  tag: string;
+}
 
 interface TagRegistryListProps {
   tags: Tag[];
   /** Tags already on the session this popover was opened from. */
   applied: Set<string>;
   mutations: TagMutations;
-  onRecolor: (name: string) => void;
+  edit: TagEdit | null;
+  onEdit: (edit: TagEdit | null) => void;
   onDelete: (name: string) => void;
 }
 
-export function TagRegistryList({ tags, applied, mutations, onRecolor, onDelete }: TagRegistryListProps) {
-  const [renaming, setRenaming] = useState<string | null>(null);
-
+export function TagRegistryList({ tags, applied, mutations, edit, onEdit, onDelete }: TagRegistryListProps) {
   return (
     <CommandGroup>
       {tags.map((tag) => (
@@ -29,16 +28,15 @@ export function TagRegistryList({ tags, applied, mutations, onRecolor, onDelete 
           key={tag.name}
           tag={tag}
           checked={applied.has(tag.name)}
-          renaming={renaming === tag.name}
+          renaming={edit?.kind === 'rename' && edit.tag === tag.name}
           onToggle={() => void mutations.toggle(tag.name)}
-          onStartRename={() => setRenaming(tag.name)}
-          onRecolor={() => onRecolor(tag.name)}
+          onStartRename={() => onEdit({ kind: 'rename', tag: tag.name })}
+          onRecolor={() => onEdit({ kind: 'recolor', tag: tag.name })}
           onDelete={() => onDelete(tag.name)}
           onCommitRename={(to) => {
-            setRenaming(null);
+            onEdit(null);
             if (to.length > 0) void mutations.rename(tag.name, to);
           }}
-          onCancelRename={() => setRenaming(null)}
         />
       ))}
     </CommandGroup>

@@ -18,7 +18,7 @@ export function worktreeRemovalNotice(worktree: WorktreeRemoval | null): Worktre
   if (worktree === 'branch_kept') {
     return {
       title: 'Worktree deleted, branch kept',
-      body: 'The branch has commits that no other branch, tag or remote holds.',
+      body: 'The session had switched branches, or its branch has commits that no other branch, tag or remote holds.',
     };
   }
   return {

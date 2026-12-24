@@ -59,7 +59,7 @@ impl ChatManager {
             return Err(SendError::NotIdle);
         }
         if message.references_file() {
-            self.turn_preamble(chat_id, message.context)?;
+            self.turn_preamble(chat_id, TurnSource::Client(message.context))?;
             return Err(SendError::ReferenceNotHeld);
         }
         let grant_epoch = self.queue_admission().await?;
@@ -111,7 +111,7 @@ impl ChatManager {
         let context = typed
             .context
             .filter(|_| !matches!(invocation, Some(Invocation::Builtin(_))));
-        let preamble = self.turn_preamble(chat_id, context)?;
+        let preamble = self.turn_preamble(chat_id, TurnSource::Client(context))?;
         let outgoing = self
             .prepare_typed(chat_id, content, attachment_ids, typed.blocks)
             .await;

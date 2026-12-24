@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { parseFileHref } from '../file-href';
+import { parseFileHref, resolveFileHref } from '../file-href';
 
 it.each([
   ['file:///a/b.ts', { path: 'file:///a/b.ts' }],
@@ -34,3 +34,26 @@ it.each([
 ])('rejects "%s"', (href) => {
   expect(parseFileHref(href)).toBeNull();
 });
+
+it.each([
+  ['setup.md', 'docs/guide.md', { path: 'docs/setup.md' }],
+  ['./setup.md', 'docs/guide.md', { path: 'docs/setup.md' }],
+  ['../README.md', 'docs/guide.md', { path: 'README.md' }],
+  ['../../shared/a.md', 'docs/guide.md', { path: '../shared/a.md' }],
+  ['docs/a.md', '/tmp/notes/README.md', { path: '/tmp/notes/docs/a.md' }],
+  ['my%20notes/a.md#set-up', 'README.md', { path: 'my notes/a.md' }],
+  ['src/a.ts#L42', 'README.md', { path: 'src/a.ts', line: 41, character: 0 }],
+  ['src/a.ts#L42-L50', 'README.md', { path: 'src/a.ts' }],
+  // A dot in the first folder does not make a document's relative link a hostname.
+  ['v1.2/notes.md', 'README.md', { path: 'v1.2/notes.md' }],
+  ['/abs/a.md', 'docs/guide.md', { path: '/abs/a.md' }],
+])('reads %s inside %s as a file', (href, file, target) => {
+  expect(resolveFileHref(href, file)).toEqual({ line: undefined, character: undefined, ...target });
+});
+
+it.each(['', '#install', '?q=1', 'https://example.com/a.md', 'mailto:someone@example.com'])(
+  'finds no file in "%s" inside a document',
+  (href) => {
+    expect(resolveFileHref(href, 'docs/guide.md')).toBeNull();
+  },
+);

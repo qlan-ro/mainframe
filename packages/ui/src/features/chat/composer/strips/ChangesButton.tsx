@@ -27,8 +27,8 @@ export function ChangesButton({ port, projectId, chatId }: { port: number; proje
   const [open, setOpen] = useState(false);
   const changes = useWorkingChanges({ port, projectId, chatId, withBranch: false });
   const summary = toChangesSummary(changes);
-  // Loading and error both mean "unknown": the part waits rather than guessing.
-  if (changes.loading || changes.error || summary.fileCount === 0) return null;
+  // Pending and error both mean "unknown": the part waits rather than guessing.
+  if (changes.pending || changes.error || summary.fileCount === 0) return null;
 
   const suffix = summary.fileCount === 1 ? '' : 's';
   const files = `${summary.fileCount} changed file${suffix}`;

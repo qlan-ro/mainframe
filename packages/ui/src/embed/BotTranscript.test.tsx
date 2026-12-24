@@ -53,6 +53,20 @@ it('renders an answer’s Markdown without a worker, and follows the rows it is 
   expect(screen.getByTestId('shared-bot-stopped')).toBeVisible();
 });
 
+it('links no file or local server of the bot’s worker, and keeps web links', async () => {
+  const text =
+    'Runs at http://localhost:3000, or [here](http://127.0.0.1:3000/a). ' +
+    'Fixed in /srv/bot/login.ts:42 and `src/login.ts`, ' +
+    'see [the form](src/form.ts) and [the docs](https://x.dev/a). ![Chart](/srv/bot/chart.png)';
+  await show({ rows: [rows[0], { ...rows[1], text }] });
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['the docs']);
+  expect(screen.getByTestId('chat-answer')).toHaveTextContent(
+    'Runs at http://localhost:3000, or here (http://127.0.0.1:3000/a). ' +
+      'Fixed in /srv/bot/login.ts:42 and src/login.ts, ' +
+      'see the form (src/form.ts) and the docs. Chart (image unavailable)',
+  );
+});
+
 it('hands an answer’s Markdown to the phone for its own actions', async () => {
   await show({});
   await userEvent.click(screen.getAllByRole('button', { name: 'Message actions' })[1]!);

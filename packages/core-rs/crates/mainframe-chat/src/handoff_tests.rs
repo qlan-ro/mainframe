@@ -3,6 +3,8 @@
 
 #[path = "handoff_tests_plan_tests.rs"]
 mod plan_tests;
+#[path = "handoff_tests_tool_items_tests.rs"]
+mod tool_items_tests;
 
 use std::collections::HashSet;
 
@@ -207,6 +209,7 @@ fn a_transcript_becomes_this_block() {
     let built = build_handoff(
         &identity(HandoffStrategy::Delta, true),
         &spans,
+        None,
         &subagent_tools,
         64_000,
     )
@@ -251,6 +254,7 @@ fn a_tight_budget_omits_items_and_is_never_exceeded() {
         build_handoff(
             &identity(HandoffStrategy::Full, false),
             &[covered("Claude", &messages)],
+            None,
             &HashSet::new(),
             budget,
         )

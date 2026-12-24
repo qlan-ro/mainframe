@@ -10,6 +10,12 @@ use tracing::{info, warn};
 
 use super::{ChatPermissionHandler, PermissionError, is_exit_plan_mode};
 
+fn clears_context(response: &ControlResponse) -> bool {
+    response.clear_context == Some(true)
+        && response.behavior == ControlBehavior::Allow
+        && is_exit_plan_mode(response)
+}
+
 impl ChatPermissionHandler {
     pub async fn respond_to_permission(
         &self,
@@ -50,7 +56,9 @@ impl ChatPermissionHandler {
         active: Option<std::sync::Arc<std::sync::Mutex<crate::types::ActiveChat>>>,
     ) -> Result<(), PermissionError> {
         let spawned = active.as_ref().is_some_and(Self::session_spawned);
-        if !spawned {
+        // A plan restored after a restart has no session, and clearing starts a new one.
+        let clears_context = active.is_some() && clears_context(&response);
+        if !spawned && !clears_context {
             warn!(
                 chat_id,
                 request_id = response.request_id,
@@ -63,7 +71,7 @@ impl ChatPermissionHandler {
                 .await;
         }
         let Some(active) = active else {
-            return Ok(()); // `spawned` implies `Some`; defensive early-out
+            return Ok(()); // both conditions imply `Some`; defensive early-out
         };
 
         info!(
@@ -74,9 +82,6 @@ impl ChatPermissionHandler {
             "forwarding to session"
         );
 
-        let clears_context = response.clear_context == Some(true)
-            && response.behavior == ControlBehavior::Allow
-            && is_exit_plan_mode(&response);
         if clears_context {
             self.refuse_to_end_background_work(chat_id, &active)?;
         }

@@ -9,10 +9,10 @@
  */
 import { Button } from '@/components/ui/button';
 
-export function ReadOnlyBanner({ external }: { external: boolean }) {
+export function ReadOnlyBanner({ outsideProject }: { outsideProject: boolean }) {
   return (
     <div data-testid="editor-tab-readonly" className="shrink-0 bg-muted px-3 py-0.5 text-xs text-muted-foreground">
-      {external ? 'Read-only — outside the project' : 'Read-only'}
+      {outsideProject ? 'Read-only — outside the project' : 'Read-only'}
     </div>
   );
 }

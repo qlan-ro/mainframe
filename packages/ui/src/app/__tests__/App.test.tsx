@@ -5,7 +5,13 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 const { h, seed } = vi.hoisted(() => {
   const h = {
-    connection: { state: 'connected', daemonStatus: 'running', port: 31415 as number | null, ready: true },
+    connection: {
+      state: 'connected',
+      daemonStatus: 'running',
+      failure: null as string | null,
+      port: 31415 as number | null,
+      ready: true,
+    },
     connected: false,
     socketListeners: new Set<() => void>(),
     seeds: [] as string[],
@@ -84,7 +90,7 @@ function setSocket(connected: boolean) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  h.connection = { state: 'connected', daemonStatus: 'running', port: 31415, ready: true };
+  h.connection = { state: 'connected', daemonStatus: 'running', failure: null, port: 31415, ready: true };
   h.connected = false;
   h.seeds.length = 0;
   h.runtimePort = null;
@@ -102,10 +108,12 @@ it('keeps the shell gated until /health passes, behind a card that outlasts the 
   expect(startupCard()).toBeNull();
   await advance(1);
   expect(startupCard()).toHaveTextContent('Starting up…Connecting to the daemon.');
+  await connect({ state: 'disconnected', failure: 'Another program is using port 31415.' }, view);
+  expect(startupCard()).toHaveTextContent('Starting up…Another program is using port 31415.');
   expect(screen.queryByTestId('sidebar')).toBeNull();
   expect(h.seeds).toEqual([]);
 
-  await connect({ state: 'connected', ready: true }, view);
+  await connect({ state: 'connected', failure: null, ready: true }, view);
   expect(h.runtimePort).toBe(31415);
   expect(h.sessionListRouter).toHaveBeenCalled();
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
@@ -132,6 +140,8 @@ it('covers the mounted shell with a reconnect notice while the local daemon is a
   const view = await connect({ state: 'disconnected' });
   const notice = screen.getByTestId('connection-overlay');
   expect(notice).toHaveTextContent('Reconnecting to daemon…Your sessions are safe.');
+  await connect({ failure: 'The daemon stopped unexpectedly.' }, view);
+  expect(notice).toHaveTextContent('Reconnecting to daemon…The daemon stopped unexpectedly.');
   expect(notice.querySelector('button')).toBeNull();
   expect(screen.getByTestId('sidebar')).toBeInTheDocument();
   await connect({ state: 'connected' }, view);

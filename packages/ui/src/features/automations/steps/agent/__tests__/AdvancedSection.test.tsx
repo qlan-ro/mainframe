@@ -26,10 +26,10 @@ it.each<[string, Partial<AskAgentStep>, Edit[], Partial<AskAgentStep>]>([
     { expects: [SCOPE, { key: 'result_2', type: 'text' }] },
   ],
   [
-    'renames a result',
+    'renames a result once the whole name is typed',
     { expects: [SIZE, SCOPE] },
-    [{ into: 'expects-key-1', type: 's' }],
-    { expects: [SIZE, { ...SCOPE, key: 'scopes' }] },
+    [{ into: 'expects-key-1', type: '_note{Enter}' }],
+    { expects: [SIZE, { ...SCOPE, key: 'scope_note' }] },
   ],
   ['removes a result', { expects: [SCOPE, SIZE] }, ['expects-remove-0'], { expects: [SIZE] }],
   [

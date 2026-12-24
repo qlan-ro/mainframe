@@ -1,4 +1,8 @@
-use super::ChatManager;
+use std::sync::Arc;
+
+use super::{ChatManager, composed_chat};
+use crate::segments::native_load::open_natives;
+use mainframe_adapter_api::{AdapterError, AdapterSession};
 use mainframe_types::chat::{ChatMessage, MessageContent, MessageContentNode};
 use mainframe_types::content::ToolResultImage;
 use mainframe_types::display::{DisplayContent, DisplayNode};
@@ -27,7 +31,7 @@ impl ChatManager {
         tool_id: &str,
         index: usize,
     ) -> Option<ToolResultImage> {
-        let rows = self.subagent_rows(chat_id, agent_id).await?;
+        let rows = self.subagent_rows(chat_id, agent_id).await.ok()?;
         find_result(&rows, tool_id, |images, _| images.get(index).cloned())
     }
 
@@ -38,17 +42,35 @@ impl ChatManager {
         agent_id: String,
         tool_id: &str,
     ) -> Option<String> {
-        let rows = self.subagent_rows(chat_id, agent_id).await?;
+        let rows = self.subagent_rows(chat_id, agent_id).await.ok()?;
         find_result(&rows, tool_id, |_, content| Some(content.to_owned()))
     }
 
-    async fn subagent_rows(
+    /// A sub-agent's own messages, from whichever of the chat's sessions ran it.
+    pub(super) async fn subagent_rows(
         &self,
         chat_id: &str,
         agent_id: String,
-    ) -> Option<std::sync::Arc<Vec<ChatMessage>>> {
-        let session = self.history_session(chat_id)?;
-        session.load_subagent_history(agent_id).await.ok()
+    ) -> Result<Arc<Vec<ChatMessage>>, AdapterError> {
+        let mut refusal = None;
+        for session in self.history_sessions(chat_id) {
+            match session.load_subagent_history(agent_id.clone()).await {
+                Ok(rows) => return Ok(rows),
+                Err(error) => refusal = refusal.or(Some(error)),
+            }
+        }
+        Err(refusal.unwrap_or(AdapterError::Unavailable("Chat history is unavailable")))
+    }
+
+    /// A reader for each session the chat's segments ran on, the newest first.
+    fn history_sessions(&self, chat_id: &str) -> Vec<Arc<dyn AdapterSession>> {
+        let deps = self.shared.deps.as_ref();
+        let Some((chat, layout)) = composed_chat(deps, chat_id) else {
+            return self.history_session(chat_id).into_iter().collect();
+        };
+        let readers = open_natives(deps, &chat, &layout).readers;
+        let newest_first = readers.into_iter().rev();
+        newest_first.map(|(_, session)| session).collect()
     }
 }
 

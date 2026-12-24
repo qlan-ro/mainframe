@@ -1,13 +1,14 @@
 /**
- * Scope walk — split out of tokens.ts (which owns token *shape*: builtins,
- * trigger tokens, and per-step `stepProduces`) to stay under the file-size
- * limit. `scopeAt` walks the step tree to answer "which tokens are visible
- * right here", including Repeat's `Current item` token, which only exists
- * inside that block's own `steps` (never returned by `stepProduces`).
+ * Scope walk — split out of tokens.ts (which owns token *shape*: builtins
+ * and per-step `stepProduces`) to stay under the file-size limit. `scopeAt`
+ * walks the step tree to answer "which tokens are visible right here",
+ * including Repeat's `Current item` token, which only exists inside that
+ * block's own `steps` (never returned by `stepProduces`).
  */
 import type { ActionCatalogEntry, AutomationDefinition, AutomationStep, TokenRef } from '../automation.js';
 import { TOKEN_STEP_CURRENT } from '../automation.js';
-import { builtinTokens, triggerTokens, stepProduces, type TokenDescriptor } from './tokens.js';
+import { builtinTokens, stepProduces, type TokenDescriptor } from './tokens.js';
+import { triggerTokens } from './trigger-tokens.js';
 
 /** Synthesize Repeat's `Current item` token from the list token its `items` ref points to (visible only inside `steps`; never returned by `stepProduces`). */
 function currentItemToken(itemsRef: TokenRef, scope: TokenDescriptor[]): TokenDescriptor | null {

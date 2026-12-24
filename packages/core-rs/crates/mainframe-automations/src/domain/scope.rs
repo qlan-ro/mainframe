@@ -2,14 +2,14 @@
 //! produces (run_action outputs come from the launch action manifests via
 //! `catalog`), plus builtin/trigger tokens and the comparator/type
 //! compatibility table (the TypeScript copy is
-//! packages/types/src/automation-domain/{tokens,comparators}.ts).
+//! packages/types/src/automation-domain/{tokens,trigger-tokens,comparators}.ts).
 
 use super::catalog::{action_outputs, capitalize, output_label};
 use super::form::FormFieldType;
 use super::step::Step;
 use super::step_verbs::ExpectedOutputType;
 use super::token::{TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER, TokenRef, TokenSourceKind};
-use super::trigger::Trigger;
+use super::trigger::{AutomationEventName, Trigger};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TokenType {
@@ -97,13 +97,13 @@ pub(crate) fn builtin_tokens() -> Vec<TokenInfo> {
     ]
 }
 
-/// Event triggers produce `result`/`chatId`; webhooks produce `payload`;
-/// schedules produce nothing.
+/// Event triggers produce `result`, and a finished chat its `chatId` too;
+/// webhooks produce `payload`; schedules produce nothing.
 pub(crate) fn trigger_tokens(triggers: &[Trigger]) -> Vec<TokenInfo> {
     let mut out = Vec::new();
     for trigger in triggers {
         match trigger {
-            Trigger::Event(_) => {
+            Trigger::Event(event) => {
                 out.push(info(
                     TOKEN_STEP_TRIGGER,
                     "result",
@@ -111,13 +111,15 @@ pub(crate) fn trigger_tokens(triggers: &[Trigger]) -> Vec<TokenInfo> {
                     "Result",
                     "Trigger",
                 ));
-                out.push(info(
-                    TOKEN_STEP_TRIGGER,
-                    "chatId",
-                    TokenType::Text,
-                    "Chat",
-                    "Trigger",
-                ));
+                if event.event == AutomationEventName::SessionFinished {
+                    out.push(info(
+                        TOKEN_STEP_TRIGGER,
+                        "chatId",
+                        TokenType::Text,
+                        "Chat",
+                        "Trigger",
+                    ));
+                }
             }
             Trigger::Webhook(_) => {
                 out.push(info(

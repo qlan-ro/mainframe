@@ -237,10 +237,11 @@ pub(crate) async fn enrich_session(
 
     let first_prompt = first_prompt(&head_entries);
 
-    // Title precedence: customTitle > aiTitle > summary > firstPrompt > synthetic.
-    let title = pick_string(all.iter().rev(), "customTitle")
+    let name = pick_string(all.iter().rev(), "customTitle")
         .or_else(|| pick_string(all.iter().rev(), "aiTitle"))
-        .or_else(|| pick_string(all.iter().rev(), "summary"))
+        .or_else(|| pick_string(all.iter().rev(), "summary"));
+    let title = name
+        .clone()
         .or_else(|| first_prompt.clone())
         .unwrap_or_else(|| SYNTHETIC_TITLE.to_string());
 
@@ -253,7 +254,7 @@ pub(crate) async fn enrich_session(
         cwd,
         first_prompt,
         title: Some(title),
-        summary: None,
+        name,
         message_count: None,
         created_at: created_at.unwrap_or_else(|| modified_at.clone()),
         modified_at,

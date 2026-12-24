@@ -5,6 +5,15 @@ import { getHost } from '@/lib/host';
 
 export const useAppUpdate = create<{ status: UpdateStatus }>(() => ({ status: { state: 'not-available' } }));
 
+/** Checks again, for a changed channel. A download under way or waiting for its restart is left alone. */
+export function recheckAppUpdate(): void {
+  const { state } = useAppUpdate.getState().status;
+  if (state === 'downloading' || state === 'downloaded') return;
+  getHost()
+    .updates.check()
+    .catch((error: unknown) => console.warn('[store/app-update] check failed', error));
+}
+
 /** Mount once at the app root, above everything a switch of worker or a hidden sidebar unmounts. */
 export function installAppUpdateSubscriber(): () => void {
   let stopped = false;

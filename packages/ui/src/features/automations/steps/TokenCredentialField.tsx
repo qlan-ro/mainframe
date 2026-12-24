@@ -17,13 +17,20 @@ import { PROVIDER_COPY, providerDisplayName } from './provider-copy';
 
 export interface TokenCredentialFieldProps {
   service: string;
+  displayName?: string;
   onChange: (label: string | undefined) => void;
   testId: string;
   /** Overrides the collapsed trigger's `Connect {name}…`, for a provider that offers a second connect path this one has to be distinguishable from. */
   connectLabel?: string;
 }
 
-export function TokenCredentialField({ service, onChange, testId, connectLabel }: TokenCredentialFieldProps) {
+export function TokenCredentialField({
+  service,
+  displayName = providerDisplayName(service),
+  onChange,
+  testId,
+  connectLabel,
+}: TokenCredentialFieldProps) {
   const gateway = useAutomationsStore((s) => s.gateway);
   const addCredential = useAutomationsStore((s) => s.addCredential);
   const { save, explain, consent } = useSaveValue();
@@ -31,7 +38,6 @@ export function TokenCredentialField({ service, onChange, testId, connectLabel }
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const copy = PROVIDER_COPY[service];
-  const displayName = providerDisplayName(service);
 
   async function connect() {
     const trimmed = token.trim();

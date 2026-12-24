@@ -1,7 +1,9 @@
 use super::*;
 use crate::chat_manager::idle_compaction_tests::fixture;
 use crate::chat_manager::idle_test_session::IdleTestSession;
-use crate::chat_manager::maintenance_queue_quiescence::tests::{claude, codex};
+use crate::chat_manager::maintenance_queue_payload::tests::{reviewer, task};
+use crate::chat_manager::maintenance_queue_quiescence::tests::{claude, codex, sent};
+use mainframe_types::project_bots::TurnInstructions;
 
 const RESULT: &str = "<mainframe-task-result task=\"task\" chat=\"child\" status=\"completed\">\nDone\n</mainframe-task-result>";
 
@@ -91,6 +93,37 @@ async fn refused_task_steer_leaves_no_receipt_behind() {
     ));
     assert!(session.steered.lock_recover().is_empty());
     assert!(manager.shared.input_receipts.is_empty());
+}
+
+#[tokio::test]
+async fn a_result_leaves_out_stored_project_instructions_the_team_replaced() {
+    for linked in [false, true] {
+        let bot = TurnInstructions {
+            project: "Old local rule.".into(),
+            linked,
+            ..reviewer()
+        };
+        let (manager, deps, queued) = fixture(claude()).await;
+        *deps.store.bot.lock_recover() = Some(Ok(bot.clone()));
+        manager
+            .enqueue_task_result("c", "result", "Review", &task())
+            .await
+            .unwrap();
+        manager.drain_scheduled_queue("c").await.unwrap();
+
+        let (manager, deps, steered) = fixture(claude_steering()).await;
+        *deps.store.bot.lock_recover() = Some(Ok(bot));
+        working(&manager);
+        manager.steer_task_input("c", RESULT, "in-1").await.unwrap();
+
+        let steered = steered.task_results_steered.lock_recover().clone();
+        let texts = [sent(&queued), steered].concat();
+        assert_eq!(texts.len(), 2, "linked: {linked}");
+        for text in texts {
+            assert!(text.contains("Review designs."), "{text}");
+            assert_eq!(text.contains("Old local rule."), !linked, "{text}");
+        }
+    }
 }
 
 fn user(id: &str, text: &str, metadata: Option<serde_json::Value>) -> ChatMessage {

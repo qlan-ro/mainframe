@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { isOpenHandoff } from '@qlan-ro/mainframe-client-core/api/project-bots';
 import { getActiveDaemon } from '@/lib/daemon/active-daemon';
 import { projectBots } from '@/lib/api/project-bots';
 import type { HandoffProposal } from '@qlan-ro/mainframe-types';
@@ -7,14 +8,15 @@ import type { HomeRef } from '../placement/consult-links';
 import { approveRemoteHandoff, declineRemoteHandoff, isRemoteProposal } from '../placement/remote-handoff';
 import { questionContext } from '../turn-context';
 import { putDecision, putHandoffs, useHandoffRows } from './pending-handoffs';
+import { useReread } from './use-reread';
 
 type Decision = 'approve' | 'decline';
 
-/** Home's handoff proposals, reread whenever the coordinator's turn ends. */
+/** Home's handoff proposals, reread whenever the coordinator's turn ends or another device may have decided one. */
 export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeRef) {
   const rows = useHandoffRows({ workerId, projectId, chatId });
   const [busy, setBusy] = useState<string>();
-  const [refresh, reload] = useState(0);
+  const [refresh, reread] = useReread((chat) => !busy && chat.id === chatId && rows.some(isOpenHandoff));
   const running = useChatExtrasSelector((extras) => extras !== undefined && isRunningFromState(extras.state));
   const deciding = useRef(false);
   useEffect(() => {
@@ -48,7 +50,7 @@ export function useHandoffs(port: number, { workerId, projectId, chatId }: HomeR
       putDecision({ workerId, projectId, chatId }, row);
       return row;
     } catch (error) {
-      reload((n) => n + 1);
+      reread();
       throw error;
     } finally {
       deciding.current = false;

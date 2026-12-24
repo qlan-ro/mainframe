@@ -287,6 +287,8 @@ pub trait AdapterSession: Send + Sync {
         let _ = tuning;
         Box::pin(async { Ok(()) })
     }
+    /// Asks for a new `on_context_usage` report, where the provider gives one on request.
+    fn refresh_context_usage(&self) {}
 
     /// The effort this session runs at, as far as it knows. The sink reads it back, so it must not
     /// take a lock the adapter holds while calling the sink.

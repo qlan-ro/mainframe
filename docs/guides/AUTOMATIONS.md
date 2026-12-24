@@ -38,6 +38,11 @@ references — substituted literally at run time (no filters, no functions).
 Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 `current` (the Repeat item).
 
+An event trigger's `result` depends on the event: how a finished chat ended
+(`completed`, `error` or `interrupted`, not the agent's reply), what a finished
+automation's last step returned, or the error a failed automation stopped with.
+Only a finished chat also gives `chatId`.
+
 ## What has to be filled in
 
 `POST` and `PUT /api/automations` refuse a definition with an empty part, such
@@ -98,6 +103,8 @@ tests of each side run.
 - When an automation's project is removed from Mainframe, its triggers stop
   firing. They fire again once the same folder is added back. Slots missed in
   between are not made up.
+- "A chat session finishes" ignores the chats of `ask_agent` steps and the tasks
+  an agent delegates, so an automation cannot start itself through them.
 
 ## REST API
 

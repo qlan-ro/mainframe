@@ -85,6 +85,17 @@ it('reads nothing until it opens, then shows the working tree against HEAD, firs
   expect(screen.getAllByTestId(/^review-file-stat-/)).toHaveLength(2);
 });
 
+it('reads the open diff again when the files are read again, showing the old one until then', async () => {
+  await openReview();
+  let arrive!: (diff: object) => void;
+  git.getWorkingDiff.mockReturnValueOnce(new Promise((done) => (arrive = done)));
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(git.getWorkingDiff).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId('diff')).toHaveTextContent('old → new');
+  await act(async () => arrive({ original: 'old', modified: 'edited again' }));
+  expect(screen.getByTestId('diff')).toHaveTextContent('old → edited again');
+});
+
 it('lists what the session edited and diffs its own edits, saying when git had to stand in', async () => {
   files.getSessionFiles.mockResolvedValue([
     { path: 'src/created.ts', status: 'added' },
@@ -182,11 +193,36 @@ it('commits with the typed message, showing progress, a failure and the committe
 
   await act(async () => fail(new Error('nothing to commit')));
   expect(byId('commit-error')).toHaveTextContent('nothing to commit');
+  git.getGitStatus.mockResolvedValue([]);
+  git.getWorkingStat.mockResolvedValue({ files: [], totalAdditions: 0, totalDeletions: 0 });
   await click('commit-submit');
   expect(screen.getByText('Changes committed')).toBeInTheDocument();
+  expect(await screen.findByText('No changes to review')).toBeInTheDocument();
+  expect(screen.getByText('2 files · 25 lines')).toBeInTheDocument();
   missing(/^review-commit-(input|submit|error)$/);
   await click('commit-done');
   expect(useOverlaysStore.getState().reviewOpen).toBe(false);
+});
+
+it.each([
+  ['the folder', { projectPath: '/repos/docs' }, '/repos/docs'],
+  ['the worktree', { projectPath: '/repos/docs', worktreePath: '/wt/docs' }, '/wt/docs'],
+])('reads and commits in %s chosen for an unsent session', async (_place, chosen, folder) => {
+  identity.current = { projectId: 'proj-1', noProject: false, ...chosen };
+  git.getBranchDiffs.mockResolvedValue({ branch: 'feat/x', baseBranch: null, mergeBase: null, files: [] });
+  git.gitCommit.mockResolvedValue({ commit: 'abc' });
+  await openReview();
+  for (const read of [git.getGitStatus, git.getWorkingStat, git.getGitBranch]) {
+    expect(read).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', { folder });
+  }
+  expect(git.getWorkingDiff).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'src/a.ts', { folder });
+
+  await userEvent.type(byId('commit-input'), 'docs: x');
+  await click('commit-submit');
+  expect(git.gitCommit).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'docs: x', { folder });
+
+  chooseScope('branch');
+  await waitFor(() => expect(git.getBranchDiffs).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', { folder }));
 });
 
 it.each([

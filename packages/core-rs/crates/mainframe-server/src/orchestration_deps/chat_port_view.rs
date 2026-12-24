@@ -24,9 +24,8 @@ pub(super) fn chat_view(
     queued: usize,
 ) -> ChatView {
     let turn_running = chat.process_state == Some(Some(ProcessState::Working));
+    let delegated = chat.is_delegated();
     let parent_chat_id = chat.parent_chat_id.flatten();
-    let delegated =
-        parent_chat_id.is_some() && parent_chat_id == chat.orchestration.created_by_chat_id;
     ChatView {
         id: chat.id,
         project_id: chat.project_id,

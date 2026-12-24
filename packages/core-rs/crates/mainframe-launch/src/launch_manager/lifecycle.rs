@@ -1,6 +1,25 @@
 use super::*;
+use mainframe_types::time::now_iso8601;
 
 impl LaunchManager {
+    /// Records whether a session not sent yet started `name`.
+    pub(super) fn note_start(&self, name: &str, unsent: bool) {
+        if unsent {
+            self.inner
+                .unsent_starts
+                .insert(name.to_string(), now_iso8601());
+        } else {
+            self.inner.unsent_starts.remove(name);
+        }
+    }
+
+    /// Whether a process that an unsent session started at or after `since` still runs.
+    pub fn runs_for_unsent_session(&self, since: &str) -> bool {
+        self.inner.unsent_starts.iter().any(|start| {
+            start.value().as_str() >= since && self.inner.processes.contains_key(start.key())
+        })
+    }
+
     /// Stop `name`'s process group. A task, so a caller that stops waiting
     /// (a dropped HTTP request) cannot cut the SIGKILL escalation short.
     pub async fn stop(&self, name: &str) {
@@ -58,13 +77,13 @@ impl LaunchManager {
 impl Inner {
     /// Held from the stop's start until the old group is gone, so a start of
     /// the same name cannot spawn while the old group still holds its port.
-    pub(super) fn stop_lock(&self, name: &str) -> Arc<tokio::sync::Mutex<()>> {
+    pub(super) fn stop_lock(&self, name: &str) -> Arc<tokio::sync::Mutex<Option<Instant>>> {
         self.stops.entry(name.to_string()).or_default().clone()
     }
 
     async fn stop(&self, name: &str) {
         let lock = self.stop_lock(name);
-        let _stopping = lock.lock().await;
+        let mut stopped = lock.lock().await;
         let (status, pid, mut exit_rx) = {
             let Some(managed) = self.processes.get(name) else {
                 return;
@@ -109,6 +128,7 @@ impl Inner {
             }
         };
         tokio::join!(stop_tunnel, stop_process);
+        *stopped = Some(Instant::now());
         tracing::info!(name, pid = ?pid, "launch process stopped");
     }
 }

@@ -72,9 +72,9 @@ impl FakeGitHub {
         *self.outage.lock().unwrap() = Some(error);
     }
 
-    /// Holds the next `get_issue` open: the receiver resolves once it is
-    /// reached, and it answers when the sender fires.
-    pub(crate) fn pause_next_get(&self) -> (Receiver<()>, Sender<()>) {
+    /// Holds the next `get_issue` or `create_issue` open: the receiver resolves
+    /// once it is reached, and it answers when the sender fires.
+    pub(crate) fn pause_next_call(&self) -> (Receiver<()>, Sender<()>) {
         let (reached, waiting) = channel();
         let (resume, resumed) = channel();
         *self.pause.lock().unwrap() = Some((reached, resumed));
@@ -89,6 +89,15 @@ impl FakeGitHub {
     fn record(&self, repo: &RepoRef, credential: &str, call: Value) {
         assert_eq!((repo, credential), (&self::repo(), CREDENTIAL), "{call}");
         self.calls.lock().unwrap().push(call);
+    }
+
+    /// Waits out the pause that applies to the call being made, if any.
+    async fn hold(&self) {
+        let pause = self.pause.lock().unwrap().take();
+        if let Some((reached, resumed)) = pause {
+            reached.send(()).unwrap();
+            resumed.await.unwrap();
+        }
     }
 
     fn read(&self, number: u64) -> Result<IssueSnapshot, GitHubPortError> {
@@ -114,12 +123,8 @@ impl GitHubIssues for FakeGitHub {
         credential: &str,
     ) -> Answer<'_, IssueSnapshot> {
         self.record(repo, credential, json!(["get", number]));
-        let pause = self.pause.lock().unwrap().take();
         Box::pin(async move {
-            if let Some((reached, resumed)) = pause {
-                reached.send(()).unwrap();
-                resumed.await.unwrap();
-            }
+            self.hold().await;
             self.read(number)
         })
     }
@@ -155,7 +160,10 @@ impl GitHubIssues for FakeGitHub {
             }),
         );
         let outage = self.outage.lock().unwrap().clone();
-        Box::pin(async move { outage.map_or_else(|| self.read(number), Err) })
+        Box::pin(async move {
+            self.hold().await;
+            outage.map_or_else(|| self.read(number), Err)
+        })
     }
 
     fn update_issue(

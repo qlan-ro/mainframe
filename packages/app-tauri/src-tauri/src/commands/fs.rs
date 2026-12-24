@@ -157,28 +157,12 @@ fn is_bundle(_path: &Path) -> bool {
     false
 }
 
-/// Read a text file from disk. Path must canonicalize under the home directory.
-/// Returns `None` if the file doesn't exist, is outside home or holds a secret
-/// of the daemon.
-// `async` so Tauri runs these on the async runtime instead of the main/UI
-// thread — a multi-MB read won't stall the webview.
-#[tauri::command]
-pub async fn read_file(path: String) -> Result<Option<String>, String> {
-    let Some(canonical) = readable(&path) else {
-        return Ok(None);
-    };
-    match std::fs::read_to_string(&canonical) {
-        Ok(content) => Ok(Some(content)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("read_file '{}': {e}", path)),
-    }
-}
-
 /// Read a binary file from disk and return its contents as a base64-encoded
 /// string. Path must canonicalize under the home directory.
 /// Returns `None` if the file doesn't exist, is outside home or holds a secret
 /// of the daemon.
-/// Used by the image and PDF viewers which cannot use the text `read_file`.
+// `async` so Tauri runs this on the async runtime instead of the main/UI
+// thread — a multi-MB read won't stall the webview.
 #[tauri::command]
 pub async fn read_file_base64(path: String) -> Result<Option<String>, String> {
     let Some(canonical) = readable(&path) else {

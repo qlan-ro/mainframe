@@ -2,9 +2,9 @@
  * applyPairing — persist a successful pairing result.
  *
  * Pairing succeeded server-side by the time this runs, so every failure here is
- * LOCAL token storage (the host keyring). It throws rather than swallowing, so
- * the dialog can surface its own `storage` phase instead of reporting "Paired"
- * over a tokenless entry that silently fails the WebSocket auth.
+ * LOCAL storage (the host keyring or the saved list). It throws rather than
+ * swallowing, so the dialog can surface its own `storage` phase instead of
+ * reporting "Paired" over an entry that is missing or has no token.
  */
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';

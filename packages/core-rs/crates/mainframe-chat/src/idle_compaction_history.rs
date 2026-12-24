@@ -15,9 +15,19 @@ impl ChatShared {
         history: impl Into<SharedHistory>,
     ) -> Result<SharedHistory, mainframe_adapter_api::AdapterError> {
         let mut history = self.merge_idle_provenance(chat_id, history)?;
-        self.restore_queue_pause(chat_id)?;
-        self.reconcile_idle_queue(chat_id, &mut history)?;
+        self.restore_held_queue(chat_id, &mut history)?;
         Ok(history)
+    }
+
+    /// Restores the queue's pause and rows, and appends the prompts it still
+    /// holds to a history read in full.
+    pub(crate) fn restore_held_queue(
+        &self,
+        chat_id: &str,
+        history: &mut SharedHistory,
+    ) -> Result<(), mainframe_adapter_api::AdapterError> {
+        self.restore_queue_pause(chat_id)?;
+        self.reconcile_idle_queue(chat_id, history)
     }
 
     /// The idle-compaction records and markers folded into `history`, with no
@@ -98,6 +108,16 @@ impl ChatShared {
         history: impl Into<SharedHistory>,
     ) -> Result<SharedHistory, mainframe_adapter_api::AdapterError> {
         let mut history = self.merge_idle_provenance(chat_id, history)?;
+        self.preview_held_queue(chat_id, &mut history)?;
+        Ok(history)
+    }
+
+    /// The prompts [`Self::restore_held_queue`] would append, and nothing else.
+    pub(crate) fn preview_held_queue(
+        &self,
+        chat_id: &str,
+        history: &mut SharedHistory,
+    ) -> Result<(), mainframe_adapter_api::AdapterError> {
         for input in self.deps.idle_queue_list(chat_id).map_err(|_| {
             mainframe_adapter_api::AdapterError::Message("Queued history unavailable".into())
         })? {
@@ -105,10 +125,10 @@ impl ChatShared {
                 .iter()
                 .any(|m| m.id == input.message.id || input.matches_provider_message(m))
             {
-                Arc::make_mut(&mut history).push(input.message);
+                Arc::make_mut(history).push(input.message);
             }
         }
-        Ok(history)
+        Ok(())
     }
 
     fn reconcile_idle_queue(

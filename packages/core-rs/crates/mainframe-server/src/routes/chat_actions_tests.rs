@@ -79,13 +79,17 @@ async fn provider_actions_the_chat_cannot_take_name_the_reason() {
 }
 
 #[tokio::test]
-async fn an_imported_session_is_saved_as_a_chat() {
+async fn an_imported_session_is_saved_as_a_chat_under_its_own_name() {
     let (client, project, _) = RouteClient::with_chat().await;
     let import = format!("POST /api/projects/{}/external-sessions/import", project.id);
-    let session = r#"{"sessionId":"abc-123","adapterId":"claude"}"#;
+    let name = "Quarterly budget: the parts the finance team still has to agree on";
+    let session = json!({ "sessionId": "abc-123", "adapterId": "claude",
+        "name": name, "title": "Read budget.csv" });
     let chat = client.data(&import, session).await;
     let saved = format!("GET /api/chats/{}", chat["id"].as_str().unwrap());
-    assert_eq!(client.data(&saved, "").await["id"], chat["id"]);
+    let saved = client.data(&saved, "").await;
+    assert_eq!(saved["id"], chat["id"]);
+    assert_eq!(saved["title"], name);
 }
 
 /// Two projects can share a folder, so both can offer the same session.

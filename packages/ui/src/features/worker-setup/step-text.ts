@@ -53,7 +53,7 @@ export function setupSummary(setup: WorkerSetup): string {
 const FALLBACK: Record<SetupStep, string> = {
   connect: 'Couldn’t connect. Check your SSH login and retry.',
   install: 'Couldn’t install Mainframe on the server.',
-  pair: 'Couldn’t finish pairing. Check your keychain and retry.',
+  pair: 'Couldn’t finish pairing. Check your keychain and free disk space, then retry.',
   register: '',
   start: 'Couldn’t start your workspace on the server.',
   providers: 'Couldn’t install the providers on this worker.',

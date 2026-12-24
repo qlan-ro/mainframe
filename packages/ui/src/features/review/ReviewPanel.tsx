@@ -19,7 +19,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useOverlaysStore } from '@/store/overlays';
 import { emitSurfaceIntent } from '@/store/surface-intents';
-import { gitCommit } from '@/lib/api/git';
 import { useActiveThreadId } from '@/features/chat/runtime/use-active-thread-id';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
@@ -30,6 +29,7 @@ import { ReviewNotesBar } from './ReviewNotesBar';
 import { ReviewPanelHeader } from './ReviewPanelHeader';
 import { reviewSessionKey } from './review-notes-store';
 import { DEFAULT_SCOPE } from './review-scope-view';
+import { useReviewCommit } from './use-review-commit';
 import { useReviewNotes } from './use-review-notes';
 import { useWorkingChanges, type ChangeScope } from './use-working-changes';
 import type { DiffSource } from './ReviewDiffView';
@@ -48,7 +48,8 @@ export function ReviewPanel() {
   const setReviewOpen = useOverlaysStore((s) => s.setReviewOpen);
 
   const port = useDaemonPort();
-  const { projectId, chatId, noProject } = useActiveIdentity();
+  const { projectId, chatId, worktreePath, projectPath, noProject } = useActiveIdentity();
+  const draftFolder = chatId ? undefined : (worktreePath ?? projectPath);
   const notesSession = reviewSessionKey(useActiveThreadId(), projectId);
 
   const [scope, setScope] = useState<ChangeScope>(DEFAULT_SCOPE);
@@ -62,16 +63,29 @@ export function ReviewPanel() {
     pending,
     error: loadError,
     refetch,
-  } = useWorkingChanges({ port, projectId, chatId, scope, enabled: reviewOpen, noProject });
+  } = useWorkingChanges({ port, projectId, chatId, draftFolder, scope, enabled: reviewOpen, noProject });
 
-  const notes = useReviewNotes({ session: notesSession, port, projectId, chatId, files, open: reviewOpen });
+  const notes = useReviewNotes({
+    session: notesSession,
+    port,
+    projectId,
+    chatId,
+    draftFolder,
+    files,
+    open: reviewOpen,
+  });
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
   const [viewed, setViewed] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState('');
-  const [committing, setCommitting] = useState(false);
-  const [committed, setCommitted] = useState(false);
-  const [commitError, setCommitError] = useState<string | null>(null);
+  const { commit, committing, committed, error } = useReviewCommit({
+    session: notesSession,
+    open: reviewOpen,
+    port,
+    projectId,
+    chatId,
+    draftFolder,
+  });
 
   // Reset transient state whenever the panel (re)opens. The scope is one of
   // them by design: it is never persisted, so every open starts on Uncommitted.
@@ -81,9 +95,6 @@ export function ReviewPanel() {
     setSelectedFile(null);
     setViewed(new Set());
     setMessage('');
-    setCommitting(false);
-    setCommitted(false);
-    setCommitError(null);
   }, [reviewOpen]);
 
   // Auto-select the first file once the changed-file set loads (parity with the
@@ -123,19 +134,9 @@ export function ReviewPanel() {
     handleClose();
   }
 
-  async function handleCommit() {
-    if (!projectId || !message.trim()) return;
-    setCommitting(true);
-    setCommitError(null);
-    try {
-      await gitCommit(port, projectId, message.trim(), chatId);
-      setCommitted(true);
-    } catch (err: unknown) {
-      console.warn('[ReviewPanel] commit failed', err);
-      setCommitError(err instanceof Error ? err.message : 'Commit failed');
-    } finally {
-      setCommitting(false);
-    }
+  function handleCommit() {
+    if (!message.trim() || !fileCount) return;
+    void commit(message.trim(), { fileCount, totalLines: (totalAdditions ?? 0) + (totalDeletions ?? 0) });
   }
 
   return (
@@ -181,8 +182,10 @@ export function ReviewPanel() {
               port={port}
               projectId={projectId ?? ''}
               chatId={chatId}
+              draftFolder={draftFolder}
               file={selectedFile}
               source={diffSource(scope, mergeBase, selected?.oldPath)}
+              files={files}
               additions={selected?.additions}
               deletions={selected?.deletions}
               viewed={selectedFile ? viewed.has(selectedFile) : false}
@@ -195,7 +198,6 @@ export function ReviewPanel() {
           {scope === 'uncommitted' && (
             <ReviewCommitRail
               fileCount={fileCount}
-              totalLines={(totalAdditions ?? 0) + (totalDeletions ?? 0)}
               unviewedCount={unviewedCount}
               message={message}
               onMessageChange={setMessage}
@@ -203,7 +205,7 @@ export function ReviewPanel() {
               onCancel={handleClose}
               committing={committing}
               committed={committed}
-              error={commitError}
+              error={error}
             />
           )}
         </div>

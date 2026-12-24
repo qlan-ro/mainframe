@@ -47,8 +47,7 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
   });
 
   // When pre-resolved props change on an already-mounted component, sync fetchState.
-  // CmDiffEditor is mount-only for doc content, so we must update state here so
-  // the parent can force a remount via a key change (see key prop on CmDiffEditor below).
+  // The key on the editor below then remounts it, as it reports its change count on mount.
   useEffect(() => {
     if (!hasPreResolved) return;
     setFetchState({ status: 'ready', original: origProp!, modified: modProp! });
@@ -126,6 +125,7 @@ export function DiffTab({ path, original: origProp, modified: modProp }: DiffTab
         language={language}
         path={path}
         filePath={path}
+        readOnly
         onChunksChange={handleChunksChange}
       />
     </div>

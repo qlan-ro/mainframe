@@ -14,6 +14,8 @@ import { ActionBarPrimitive, ActionBarMorePrimitive } from '@assistant-ui/react'
 import { useIsMessageRunning, useMessageId, useMessageSelector } from '../view-model/message-data';
 import { CheckIcon, CopyIcon, DownloadIcon, MoreHorizontalIcon, QuoteIcon } from 'lucide-react';
 import { downloadMarkdown } from './transcript-markdown';
+import { errorMessage } from '@/lib/error-message';
+import { mfToast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { quoteSource } from '../thread/quote-source';
 import { useQuoteMessage } from './use-quote-message';
@@ -94,6 +96,12 @@ function QuoteItem() {
   );
 }
 
+const exportReply = (text: string) =>
+  downloadMarkdown(text, 'message').catch((error: unknown) => {
+    console.warn('[MessageActionBar] export failed', error);
+    mfToast.error('Could not export the message', { description: errorMessage(error) });
+  });
+
 const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkAction> }> = ({ user, bookmark }) => {
   const replyText = useReplyText();
   return (
@@ -123,7 +131,7 @@ const MoreMenu: FC<{ user: boolean; bookmark: ReturnType<typeof useTurnBookmarkA
         <QuoteItem />
         {bookmark && <TurnBookmarkMenuItem action={bookmark} className={ITEM_CLASS} />}
         {!user && (
-          <ActionBarPrimitive.ExportMarkdown asChild onExport={() => downloadMarkdown(replyText(), 'message')}>
+          <ActionBarPrimitive.ExportMarkdown asChild onExport={() => exportReply(replyText())}>
             <ActionBarMorePrimitive.Item data-testid="chat-message-export" className={ITEM_CLASS}>
               <DownloadIcon className="shrink-0" />
               Export as Markdown

@@ -1,11 +1,11 @@
 //! Desktop activity suppresses pushes. A push about something that waits for
-//! the user is held meanwhile, and sent once the desktop is idle or stale.
+//! the user is held meanwhile, and sent once every desktop is idle or stale.
 
 use std::sync::Arc;
 
 use tokio::task::JoinHandle;
 
-use super::{PushMessage, PushService, STALENESS};
+use super::{Inner, PushMessage, PushService, STALENESS};
 
 /// Whether what a push asks for still waits for the user.
 pub type StillWaiting = Box<dyn Fn() -> bool + Send + Sync>;
@@ -15,34 +15,46 @@ pub(super) struct HeldPush {
     still_waiting: StillWaiting,
 }
 
+impl Inner {
+    pub(super) fn desktop_active(&self) -> bool {
+        !self.active_desktops.is_empty()
+    }
+
+    /// The held pushes once nobody is at a desktop any more.
+    fn take_due(&mut self) -> Vec<HeldPush> {
+        if self.desktop_active() {
+            return Vec::new();
+        }
+        std::mem::take(&mut self.held)
+    }
+}
+
 impl PushService {
-    /// Record desktop activity. An active report suppresses pushes and
-    /// restarts the staleness timer; the timer is replaced under the same lock
-    /// so concurrent reports cannot leave an orphaned timer behind.
-    pub fn set_desktop_active(self: &Arc<Self>, active: bool) {
+    /// Record the activity of one `desktop`. An active report suppresses
+    /// pushes and restarts its staleness timer; the timer is replaced under
+    /// the same lock so concurrent reports cannot leave an orphaned one behind.
+    pub fn set_desktop_active(self: &Arc<Self>, desktop: &str, active: bool) {
         let held = {
             let mut inner = self.lock();
-            inner.desktop_active = active;
-            if let Some(handle) = inner.staleness_handle.take() {
+            if let Some(handle) = inner.active_desktops.remove(desktop).flatten() {
                 handle.abort();
             }
             if active {
-                inner.staleness_handle = self.spawn_staleness_timer();
-                Vec::new()
-            } else {
-                std::mem::take(&mut inner.held)
+                let timer = self.spawn_staleness_timer(desktop.to_owned());
+                inner.active_desktops.insert(desktop.to_owned(), timer);
             }
+            inner.take_due()
         };
         self.release(held);
-        tracing::info!(active, "desktop active state changed");
+        tracing::info!(desktop, active, "desktop active state changed");
     }
 
     /// Like `send_push`, but an active desktop only delays the push. It goes
-    /// out when the desktop turns idle or stale, if `still_waiting` holds then.
+    /// out when the last desktop turns idle or stale, if `still_waiting` holds then.
     pub async fn send_push_while_waiting(&self, message: PushMessage, still_waiting: StillWaiting) {
         {
             let mut inner = self.lock();
-            if inner.desktop_active {
+            if inner.desktop_active() {
                 tracing::debug!("push held — desktop is active");
                 inner.held.retain(|held| (held.still_waiting)());
                 inner.held.push(HeldPush {
@@ -55,7 +67,7 @@ impl PushService {
         self.send_push(message).await;
     }
 
-    fn spawn_staleness_timer(self: &Arc<Self>) -> Option<JoinHandle<()>> {
+    fn spawn_staleness_timer(self: &Arc<Self>, desktop: String) -> Option<JoinHandle<()>> {
         let service = Arc::clone(self);
         let rt = self.rt.as_ref()?;
         Some(rt.spawn(async move {
@@ -63,14 +75,14 @@ impl PushService {
             let held = {
                 let mut inner = service.lock();
                 // A timer past its sleep outlives its abort; a newer report replaced it.
-                if !is_current(inner.staleness_handle.as_ref()) {
+                let timer = inner.active_desktops.get(&desktop);
+                if !is_current(timer.and_then(Option::as_ref)) {
                     return;
                 }
-                inner.staleness_handle = None;
-                inner.desktop_active = false;
-                std::mem::take(&mut inner.held)
+                inner.active_desktops.remove(&desktop);
+                inner.take_due()
             };
-            tracing::info!("desktop staleness timeout — resuming push");
+            tracing::info!(desktop, "desktop staleness timeout — resuming push");
             service.release(held);
         }))
     }

@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 /** The launch hooks over the real sandbox and layout stores; only the launch API is faked. */
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { LaunchConfiguration } from '@qlan-ro/mainframe-types';
 import { fetchLaunchConfigs, fetchLaunchStatuses, startLaunchConfig, stopLaunchConfig } from '@/lib/api/launch';
+import { daemonWs } from '@/lib/daemon/ws-client';
+import { mfToast } from '@/lib/toast';
 import { useLayoutStore } from '@/store/layout';
 import type { RunTab } from '@/store/run-pane';
 import { useSandboxStore } from '@/store/sandbox';
 import { useLaunchActions } from '../use-launch-actions';
 
 vi.mock('@/lib/api/launch');
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 vi.mock('@/store/terminal-cleanup', () => ({ killAndDisposeCachedTerminals: vi.fn() }));
 
 const SCOPE = 'proj-B:/ws/b';
@@ -95,6 +98,13 @@ it('seeds the tunnel URLs, and the buffered output of a process that has shown n
   ]);
 });
 
+it('says why the daemon refused a start', async () => {
+  vi.mocked(startLaunchConfig).mockRejectedValue(new Error('Port 5357 is already in use.'));
+  const result = await launch();
+  await act(async () => result.current.handleLaunch(dev));
+  expect(mfToast.error).toHaveBeenCalledExactlyOnceWith('Failed to start "dev": Port 5357 is already in use.');
+});
+
 it('selects the config last started in this scope, and reads the daemon again after a start and a stop', async () => {
   useSandboxStore.getState().setSelectedConfig('other:/x', 'web');
   const result = await launch();
@@ -104,4 +114,49 @@ it('selects the config last started in this scope, and reads the daemon again af
   expect(fetchLaunchStatuses).toHaveBeenCalledTimes(2);
   await act(async () => result.current.handleStop(api));
   expect(fetchLaunchStatuses).toHaveBeenCalledTimes(3);
+});
+
+it('reads the configs again after the chat worked, and leaves a closed tab and a cleared console alone', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const onEvent = vi.spyOn(daemonWs, 'onEvent');
+  onTestFinished(() => {
+    vi.useRealTimers();
+    onEvent.mockRestore();
+  });
+  const outputBuffer = { dev: [{ stream: 'stdout', data: 'ready\n' }] };
+  vi.mocked(fetchLaunchConfigs).mockResolvedValue([dev]);
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status({ statuses: { dev: 'running' }, outputBuffer }));
+  const result = await launch();
+  expect(tabs()).toHaveLength(1);
+  act(() => {
+    useLayoutStore.setState({ run: null });
+    useSandboxStore.getState().clearLogsForProcess(SCOPE, 'dev');
+  });
+
+  vi.mocked(fetchLaunchConfigs).mockResolvedValue([dev, api]);
+  act(() => onEvent.mock.calls.forEach(([handler]) => handler({ type: 'context.updated', chatId: 'chat-1' })));
+  await act(async () => vi.advanceTimersByTime(1000));
+  await act(async () => {});
+  expect(result.current.configs).toEqual([dev, api]);
+  expect(tabs()).toEqual([]);
+  expect(useSandboxStore.getState().logsOutput).toEqual([]);
+});
+
+it('marks a server stopped that a restarted daemon no longer lists, and forgets its tunnel', async () => {
+  const connection = vi.spyOn(daemonWs, 'subscribeConnection');
+  const online = vi.spyOn(daemonWs, 'connected', 'get').mockReturnValue(true);
+  onTestFinished(() => [connection, online].forEach((spy) => spy.mockRestore()));
+  const tunnelUrls = { dev: 'https://dev.trycloudflare.com' };
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status({ statuses: { dev: 'running' }, tunnelUrls }));
+  const result = await launch();
+  expect(result.current.scopeStatuses).toEqual({ dev: 'running' });
+
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status());
+  for (const connected of [false, true]) {
+    online.mockReturnValue(connected);
+    await act(async () => connection.mock.calls.forEach(([listener]) => listener()));
+  }
+  await act(async () => {});
+  expect(result.current.scopeStatuses).toEqual({ dev: 'stopped' });
+  expect(useSandboxStore.getState().tunnelUrls[SCOPE]).toEqual({});
 });

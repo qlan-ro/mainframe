@@ -1,7 +1,7 @@
 //! The sync-run driver: the only place in `todos_github` that calls the
 //! `GitHubIssues` port. Reads the link, reconciles every eligible pair
-//! through the pure `reconcile` module, and persists both the writes and the
-//! run's report. One run per project at a time.
+//! through the pure `reconcile` module, and persists each pair's writes with
+//! its rows of the run's report. One run per project at a time.
 
 mod apply;
 mod fetch;
@@ -109,19 +109,26 @@ async fn run_sync_inner(ctx: &PluginContext, project_id: &str) -> Result<store::
             repo: link.repo,
         },
         credential_label: link.credential_label,
-        run_id: nanoid::nanoid!(),
+        instance_id: link.instance_id,
     };
     let started_at = now_iso8601();
-    let total = pairs.len() as i64;
-    let mut reached = 0i64;
-    let mut pairs_reconciled = 0i64;
-    let mut report_rows = Vec::new();
+    let mut run = store::Run {
+        id: nanoid::nanoid!(),
+        project_id: project_id.to_string(),
+        started_at: started_at.clone(),
+        finished_at: started_at,
+        pairs_reconciled: 0,
+        reached: 0,
+        total: pairs.len() as i64,
+        failure_kind: Some("interrupted".to_string()),
+        failure_message: Some("The sync had not finished when this report was saved.".to_string()),
+    };
     let mut stop: Option<StopReason> = None;
 
     for pair in &pairs {
-        reached += 1;
-        match reconcile_pair(&scope, pair, &mut report_rows).await {
-            Ok(true) => pairs_reconciled += 1,
+        run.reached += 1;
+        match reconcile_pair(&scope, &run, pair).await {
+            Ok(true) => run.pairs_reconciled += 1,
             Ok(false) => {}
             Err(reason) => {
                 stop = Some(reason);
@@ -130,18 +137,10 @@ async fn run_sync_inner(ctx: &PluginContext, project_id: &str) -> Result<store::
         }
     }
 
-    let run = store::Run {
-        id: scope.run_id,
-        project_id: project_id.to_string(),
-        started_at,
-        finished_at: now_iso8601(),
-        pairs_reconciled,
-        reached,
-        total,
-        failure_kind: stop.as_ref().map(|reason| reason.kind.to_string()),
-        failure_message: stop.map(|reason| reason.message),
-    };
-    store::finish_run(ctx, &link.instance_id, &run, &report_rows, KEEP_RUNS).await?;
+    run.finished_at = now_iso8601();
+    run.failure_kind = stop.as_ref().map(|reason| reason.kind.to_string());
+    run.failure_message = stop.map(|reason| reason.message);
+    store::finish_run(ctx, &scope.instance_id, &run, KEEP_RUNS).await?;
     Ok(run)
 }
 
@@ -150,7 +149,7 @@ struct RunScope<'a> {
     ctx: &'a PluginContext,
     repo: RepoRef,
     credential_label: String,
-    run_id: String,
+    instance_id: String,
 }
 
 /// One pair's reconcile-and-apply. `Ok(true)` reconciled cleanly, `Ok(false)`
@@ -158,14 +157,14 @@ struct RunScope<'a> {
 /// `Err` stops the whole run.
 async fn reconcile_pair(
     scope: &RunScope<'_>,
+    run: &store::Run,
     pair: &store::Pair,
-    report_rows: &mut Vec<store::ReportRow>,
 ) -> Result<bool, StopReason> {
     let RunScope {
         ctx,
         repo,
         credential_label,
-        run_id,
+        instance_id,
     } = scope;
     let Some((local, plan)) = plan_pair(ctx, repo, credential_label, pair).await? else {
         return Ok(false);
@@ -185,24 +184,17 @@ async fn reconcile_pair(
         return handle_port_error(ctx, pair, err).await;
     }
 
-    apply::persist_pair(ctx, &pair.todo_id, &plan, &now_iso8601()).await?;
-
-    report_rows.extend(plan.report_rows.into_iter().map(|row| store::ReportRow {
-        id: nanoid::nanoid!(),
-        run_id: run_id.to_string(),
-        todo_id: pair.todo_id.clone(),
-        todo_number: local.number,
-        todo_title: local.title.clone(),
-        issue_number: pair.issue_number,
-        field: row.field.to_string(),
-        winner: row.winner.to_string(),
-        rule: row.rule.to_string(),
-        local_at: row.local_at,
-        remote_at: row.remote_at,
-        remote_coarse: row.remote_coarse,
-        winning_value: row.winning_value,
-        replaced_value: row.replaced_value,
-    }));
+    let progress = store::Run {
+        pairs_reconciled: run.pairs_reconciled + 1,
+        finished_at: now_iso8601(),
+        ..run.clone()
+    };
+    if !apply::persist_pair(ctx, instance_id, progress, pair, &local, plan).await? {
+        return Err(StopReason::new(
+            "unlinked",
+            "The repository was unlinked during the sync.",
+        ));
+    }
     Ok(true)
 }
 

@@ -19,14 +19,8 @@
  *   where the `then` arm wins and the `otherwise` arm renders empty.
  */
 import type { ActionCatalogEntry, AutomationDefinition, AutomationStep } from '../automation.js';
-import {
-  builtinTokens,
-  findStepById,
-  outputNameOrdinal,
-  stepProduces,
-  triggerTokens,
-  type TokenDescriptor,
-} from './tokens.js';
+import { builtinTokens, findStepById, outputNameOrdinal, stepProduces } from './tokens.js';
+import { triggerTokens } from './trigger-tokens.js';
 import { variableNameFor, variableNamesInScope } from './variables.js';
 
 /** Steps that carry an `outputName`. `set_variable` is excluded on purpose — its `name` is the user's, explicit and never suffixed. */
@@ -224,8 +218,9 @@ function stampStep(step: AutomationStep, minted: Map<string, string>): Automatio
 /**
  * `definition` with an `outputName` on every producing step that has an output
  * and lacks one. Idempotent, and it never rewrites a name already stored: run
- * it on load and after every recipe edit, and a step's variable names are fixed
- * from the moment it first produces anything.
+ * it on load and after every recipe edit, and a step's ordinal is fixed from the
+ * moment it first produces anything. An output the step gains later can still
+ * take a name held downstream; `keepRefTargets` moves the text refs along.
  */
 export function mintOutputNames(definition: AutomationDefinition, catalog: ActionCatalogEntry[]): AutomationDefinition {
   const ctx: MintContext = { catalog, reserved: reservedNames(definition, catalog), minted: new Map() };

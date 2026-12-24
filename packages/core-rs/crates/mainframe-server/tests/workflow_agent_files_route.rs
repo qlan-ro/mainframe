@@ -239,3 +239,20 @@ async fn an_agent_route_reads_the_saved_files_of_that_agent() {
     let _ = &h.ctx;
     let _ = &h.store;
 }
+
+#[tokio::test]
+async fn an_agent_from_before_a_cleared_context_keeps_its_saved_files() {
+    let h = harness(SESSION).await;
+    let _guard = write_run_files(&h.project_path);
+    let id = h.chat_id.clone();
+    let cleared = h
+        .ctx
+        .core
+        .db
+        .call(move |db| db.segments.record_native_id(&id, "wf-after-clear", None));
+    cleared.await.unwrap();
+
+    let (status, saved) = h.agent(RUN, "abc123").await;
+    assert_eq!(status, 200);
+    assert_eq!(saved["data"]["files"], "saved");
+}

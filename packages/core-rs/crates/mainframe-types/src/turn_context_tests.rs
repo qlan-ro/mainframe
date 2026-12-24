@@ -12,6 +12,7 @@ fn bot(consult: bool) -> TurnInstructions {
         shared: false,
         skills: Vec::new(),
         memory: String::new(),
+        linked: false,
     }
 }
 

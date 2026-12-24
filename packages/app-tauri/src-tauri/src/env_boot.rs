@@ -23,10 +23,10 @@
 //! always come from the current launch, never from an older cache.
 //!
 //! Every successful capture rewrites the cache and replaces the env new
-//! terminals use. A running daemon keeps the env it started with: when a
-//! capture differs from it (or arrives after the daemon took the fallback), the
-//! new env applies on the next daemon start, which is the next app launch. The
-//! sidecar is not restarted mid-session because a restart would drop the
+//! terminals use. The daemon keeps the env of its first start, also when it is
+//! started again after a crash: when a capture differs from it (or arrives after
+//! the daemon took the fallback), the new env applies on the next app launch. The
+//! sidecar is not restarted for it mid-session because a restart would drop the
 //! renderer's connection and any running agent sessions while boot restore is
 //! in flight; the difference and the changed key names are logged instead.
 
@@ -315,10 +315,10 @@ fn refresh(inner: &Inner, config: &EnvBootConfig) {
     match inner.finish(Capture::Done(env)) {
         Some(EnvSource::Cached) if !changed.is_empty() => tracing::info!(
             changed = ?changed,
-            "login-shell env differs from the cache the daemon started with; it applies on the next daemon start"
+            "login-shell env differs from the cache the daemon started with; it applies on the next app launch"
         ),
         Some(EnvSource::Fallback) => tracing::info!(
-            "login-shell env arrived after the daemon started with the fallback env; it applies on the next daemon start"
+            "login-shell env arrived after the daemon started with the fallback env; it applies on the next app launch"
         ),
         _ => {}
     }

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { markAuthFailure } from '@/lib/daemon/auth-failure-store';
+import { mfToast } from '@/lib/toast';
 import { useCloudAccount, type Account } from '@/features/cloud/account';
 import { useKnownCloud, type KnownCloud } from '@/features/cloud/known';
 import { ASSISTANT, usePlacement } from '@/features/projects/placement/placement-store';
@@ -118,6 +119,27 @@ describe('Personal workers', () => {
     });
     await waitFor(() => expect(screen.queryByTestId('worker-row-qa')).toBeNull());
     expect((await host.daemons.list()).map((d) => d.id)).toEqual(['studio', 'lan']);
+  });
+
+  it('says when a rename or a removal could not be saved, and keeps the worker as it was', async () => {
+    const said = vi.spyOn(mfToast, 'error');
+    vi.spyOn(host.daemons, 'upsert').mockRejectedValue('write remote-daemons.json: No space left on device');
+    vi.spyOn(host.daemons, 'remove').mockRejectedValue('write remote-daemons.json: No space left on device');
+    render(app());
+    await pick('qa', 'rename');
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Build box' } });
+    await click('daemon-dialog-confirm');
+    await pick('qa', 'remove');
+    await click('daemon-dialog-confirm');
+    const description = 'Check this computer’s free disk space and try again.';
+    await waitFor(() =>
+      expect(said.mock.calls).toEqual([
+        ['Couldn’t rename QA daemon', { description }],
+        ['Couldn’t remove QA daemon', { description }],
+      ]),
+    );
+    expect(screen.getByTestId('worker-row-qa')).toHaveTextContent('QA daemon');
+    said.mockRestore();
   });
 });
 

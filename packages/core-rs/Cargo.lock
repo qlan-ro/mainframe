@@ -2052,6 +2052,7 @@ name = "mainframe-chat"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "croner",
  "dashmap",
  "dirs",
  "mainframe-acp",
@@ -2302,7 +2303,6 @@ dependencies = [
  "base64 0.23.1",
  "brotli",
  "chrono",
- "croner",
  "cssparser",
  "dashmap",
  "dirs",

@@ -49,6 +49,7 @@ interface ReviewNotesOptions {
   port: number;
   projectId: string | undefined;
   chatId: string | undefined;
+  draftFolder: string | undefined;
   /** The changed files, a new list on every reload: the notes are checked again then. */
   files: readonly WorkingChangeFile[];
   open: boolean;
@@ -60,7 +61,15 @@ export interface ReviewNotes {
   send: () => Promise<void>;
 }
 
-export function useReviewNotes({ session, port, projectId, chatId, files, open }: ReviewNotesOptions): ReviewNotes {
+export function useReviewNotes({
+  session,
+  port,
+  projectId,
+  chatId,
+  draftFolder,
+  files,
+  open,
+}: ReviewNotesOptions): ReviewNotes {
   const written = useSessionReviewNotes(session);
   const trySend = useTrySendReview();
   const [texts, setTexts] = useState<Texts>(new Map());
@@ -71,7 +80,7 @@ export function useReviewNotes({ session, port, projectId, chatId, files, open }
       if (!projectId) return new Map();
       const read = await Promise.all(
         paths.map((path) =>
-          getWorkingDiff(port, projectId, path, { chatId }).then(
+          getWorkingDiff(port, projectId, path, { chatId, folder: draftFolder }).then(
             (diff) => [[path, diff.modified] as const],
             (err: unknown) => {
               console.warn('[review] could not check the notes of a file', path, err);
@@ -82,7 +91,7 @@ export function useReviewNotes({ session, port, projectId, chatId, files, open }
       );
       return new Map(read.flat());
     },
-    [port, projectId, chatId],
+    [port, projectId, chatId, draftFolder],
   );
 
   const paths = JSON.stringify(pathsOf(written));

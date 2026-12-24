@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { BotDirectory, Chat, ProjectBot } from '@qlan-ro/mainframe-types';
 import { projectBots } from '@/lib/api/project-bots';
 import { openSessionById } from '@/lib/session-nav';
-import { resetBotDirectories, useOpenBot, useBotDirectory, useDirectBot } from '../bot-directory';
+import { refreshBots, resetBotDirectories, useOpenBot, useBotDirectory, useDirectBot } from '../bot-directory';
 
 vi.mock('@/lib/api/project-bots', () => ({ projectBots: { list: vi.fn(), open: vi.fn() } }));
 vi.mock('@/lib/session-nav', () => ({ openSessionById: vi.fn(() => true) }));
@@ -68,4 +68,22 @@ it('discards a late answer from the previous worker, even with the same project 
   await act(async () => slow.resolve({ ...data, bots: [{ ...atlas, chatId: 'foreign' }] }));
   expect(result.current.leaked).toBeUndefined();
   expect(result.current.directory.data).toEqual(data);
+});
+it('shows a change whose read was under way when a bot was opened', async () => {
+  const changed: BotDirectory = { ...data, bots: [{ ...atlas, chatId: 'opened', delegation: 'manual' }] };
+  const slow = delayDirectory();
+  vi.mocked(projectBots.list).mockResolvedValueOnce(data).mockReturnValueOnce(slow.promise).mockResolvedValue(changed);
+  let opened!: (chat: Chat) => void;
+  vi.mocked(projectBots.open).mockReturnValue(new Promise((done) => (opened = done)));
+  const { result } = renderHook(() => ({ directory: useBotDirectory('project'), open: useOpenBot() }));
+  await waitFor(() => expect(result.current.directory.data).toEqual(data));
+  const opening = result.current.open('project');
+  await waitFor(() => expect(projectBots.open).toHaveBeenCalled());
+  act(() => void refreshBots(42000, 'project'));
+  await act(async () => {
+    opened({ id: 'opened' } as Chat);
+    await opening;
+    slow.resolve(changed);
+  });
+  await waitFor(() => expect(result.current.directory.data).toEqual(changed));
 });

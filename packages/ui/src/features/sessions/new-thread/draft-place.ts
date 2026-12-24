@@ -4,11 +4,17 @@ import type { DraftCfg } from '../runtime/draft-config';
 
 export type DraftPlace = Pick<DraftCfg, 'projectId' | 'boundProjectPath' | 'worktreePath' | 'pendingWorktree'>;
 
+const projectPath = (id: DraftPlace['projectId']) =>
+  useProjectsStore.getState().projects.find((project) => project.id === id)?.path;
+
+/** A draft with no folder picked runs in its project's own. */
+const folderOf = ({ projectId, boundProjectPath }: DraftPlace) => boundProjectPath ?? projectPath(projectId);
+
 /** A branch checked out in place, a temporary session and a worktree's new name leave the files where they are. */
 export function samePlace(a: DraftPlace, b: DraftPlace): boolean {
   return (
     a.projectId === b.projectId &&
-    (a.boundProjectPath ?? null) === (b.boundProjectPath ?? null) &&
+    folderOf(a) === folderOf(b) &&
     (a.worktreePath ?? null) === (b.worktreePath ?? null) &&
     (a.pendingWorktree == null) === (b.pendingWorktree == null)
   );

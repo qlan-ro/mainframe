@@ -29,7 +29,7 @@ use mainframe_types::settings::ExecutionMode;
 use mainframe_types::time::now_iso8601;
 use tracing::info;
 
-use delivery::{Delivery, NewMessage, Typed};
+use delivery::{Delivery, NewMessage, TurnSource, Typed};
 
 use crate::config_manager::{ChatConfigManager, ConfigError};
 use crate::degraded_recovery::DegradedRecoveryError;
@@ -94,6 +94,7 @@ pub use maintenance_queue_stop::PendingStop;
 mod maintenance_queue_write;
 mod move_requests;
 pub(crate) mod notifications;
+mod outside_turns;
 mod plan_host;
 mod prompt_submit;
 pub use prompt_submit::{PromptAdmission, PromptRoute, PromptSubmission};
@@ -114,6 +115,7 @@ mod source_move;
 mod state;
 mod steer;
 mod switch_api;
+mod switch_fork;
 mod tag_sync;
 mod tool_image;
 mod transcript_refresh;

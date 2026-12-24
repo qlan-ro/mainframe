@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { markFirstTranscriptShown, openAfterFirstPaintForTests, resetAfterFirstPaint } from '@/lib/after-first-paint';
+import { announceTreeChange } from '../use-tree-signals';
 import { toChangesSummary, useWorkingChanges, type UseWorkingChangesOptions } from '../use-working-changes';
 
 const git = vi.hoisted(() => ({
@@ -31,7 +32,8 @@ async function load(over: Partial<UseWorkingChangesOptions> = {}) {
   await act(async () => {});
   return hook;
 }
-const updated = (chatId: string, type = 'context.updated') => ws.emit({ type, chatId });
+const updated = (chatId: string) => ws.emit({ type: 'context.updated', chatId });
+const chatUpdated = (id: string, reason?: string) => ws.emit({ type: 'chat.updated', chat: { id }, reason });
 const focus = () => void window.dispatchEvent(new Event('focus'));
 
 beforeEach(() => {
@@ -54,7 +56,7 @@ afterEach(() => {
 
 it('merges the status, the stat and the branch of the chat’s working tree by default', async () => {
   const { result } = await load();
-  expect(result.current).toMatchObject({ branch: 'feat/x', loading: false, error: false });
+  expect(result.current).toMatchObject({ branch: 'feat/x', pending: false, error: false });
   expect(result.current.files).toEqual([
     { path: 'a.ts', status: 'modified', additions: 10, deletions: 2 },
     { path: 'b.ts', status: 'added', additions: 0, deletions: 0 },
@@ -77,16 +79,26 @@ it.each([
   git[read].mockRejectedValue(new Error('not a repo'));
   const { result } = await load();
   expect(toChangesSummary(result.current)).toEqual(summary);
-  expect(result.current).toMatchObject({ ...state, loading: false });
+  expect(result.current).toMatchObject({ ...state, pending: false });
 });
 
-it("never reports the previous scope's files under the new scope", async () => {
+it.each<Partial<UseWorkingChangesOptions>>([{ chatId: 'chat-2' }, { scope: 'branch' }])(
+  'never reports the previous files after a switch to %j',
+  async (next) => {
+    const { result, rerender } = await load();
+    expect(result.current.files).toHaveLength(4);
+    git.getGitStatus.mockReturnValue(new Promise(() => {}));
+    git.getBranchDiffs.mockReturnValue(new Promise(() => {}));
+    rerender({ ...options, ...next });
+    expect(result.current).toMatchObject({ files: [], pending: true });
+  },
+);
+
+it('reports the files of the scope it was switched to', async () => {
   let resolve!: (value: object) => void;
   git.getBranchDiffs.mockReturnValue(new Promise((done) => (resolve = done)));
   const { result, rerender } = await load();
-  expect(result.current.files).toHaveLength(4);
   rerender({ ...options, scope: 'branch' });
-  expect(result.current.files).toEqual([]);
   const files = [{ path: 'c.ts', status: 'A' }];
   await act(async () => resolve({ branch: 'feat/x', baseBranch: 'main', mergeBase: 'abc', files }));
   expect(result.current.files).toEqual([{ path: 'c.ts', status: 'added' }]);
@@ -102,20 +114,48 @@ it.each<Partial<UseWorkingChangesOptions>>([
   const { result } = await load(over);
   act(() => updated('chat-1'));
   act(focus);
+  act(announceTreeChange);
   for (const read of [...Object.values(git), getSessionFiles]) expect(read).not.toHaveBeenCalled();
-  expect(result.current).toMatchObject({ files: [], loading: false });
+  expect(result.current).toMatchObject({ files: [], pending: false });
 });
 
 it.each<[string, number, (refetch: () => void) => void]>([
   ['an update of this chat', 2, () => updated('chat-1')],
   ['an update of another chat', 1, () => updated('chat-2')],
-  ['another event of this chat', 1, () => updated('chat-1', 'chat.updated')],
+  ['a finished turn of this chat', 2, () => chatUpdated('chat-1', 'completed')],
+  ['a finished turn of another chat', 1, () => chatUpdated('chat-2', 'completed')],
+  ['another event of this chat', 1, () => chatUpdated('chat-1')],
+  ['a change made in this window', 2, announceTreeChange],
   ['the window regaining focus', 2, focus],
   ['refetch()', 2, (refetch) => refetch()],
 ])('after %s, has read the status %i time(s)', async (_name, reads, trigger) => {
+  vi.useFakeTimers();
   const { result } = await load();
   await act(async () => trigger(result.current.refetch));
+  await act(async () => vi.advanceTimersByTime(1000));
   expect(git.getGitStatus).toHaveBeenCalledTimes(reads);
+});
+
+it('reads once for a burst of edits, never two at a time, and keeps the known files meanwhile', async () => {
+  vi.useFakeTimers();
+  const { result } = await load();
+  let finish!: (files: object[]) => void;
+  git.getGitStatus.mockReturnValueOnce(new Promise((done) => (finish = done)));
+  const editFor = async (seconds: number) => {
+    for (let i = 0; i < seconds * 10; i++) {
+      act(() => updated('chat-1'));
+      await act(async () => vi.advanceTimersByTime(100));
+    }
+  };
+  await editFor(3);
+  expect(git.getGitStatus).toHaveBeenCalledTimes(2);
+  expect(result.current.pending).toBe(false);
+  expect(result.current.files).toHaveLength(4);
+
+  await act(async () => finish([{ path: 'a.ts', status: 'M' }]));
+  expect(result.current.files).toHaveLength(1);
+  await act(async () => vi.advanceTimersByTime(1000));
+  expect(git.getGitStatus).toHaveBeenCalledTimes(3);
 });
 
 it('waits for a hidden window to be visible before reading what changed meanwhile, once', async () => {

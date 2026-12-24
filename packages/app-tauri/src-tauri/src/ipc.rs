@@ -30,17 +30,19 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         commands::app_info::set_ui_zoom,
         get_daemon_port,
         get_daemon_status,
+        get_daemon_failure,
         commands::fs::show_item_in_folder,
         commands::fs::open_path,
-        commands::fs::read_file,
         commands::fs::read_file_base64,
         commands::fs::get_platform,
+        commands::download::save_download,
         terminal::terminal_create,
         terminal::terminal_write,
         terminal::terminal_resize,
         terminal::terminal_kill,
         log_sink::host_log,
         presence::report_activity,
+        presence::remote::presence_follow,
         preview::preview_create,
         preview::preview_navigate,
         preview::preview_set_bounds,
@@ -84,4 +86,9 @@ fn get_daemon_port() -> u16 {
 #[tauri::command]
 fn get_daemon_status() -> String {
     crate::DAEMON.status()
+}
+
+#[tauri::command]
+fn get_daemon_failure() -> Option<String> {
+    crate::DAEMON.failure()
 }

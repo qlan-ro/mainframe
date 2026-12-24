@@ -9,7 +9,7 @@ export type { TruncatedResult, ResolvedResult } from '@qlan-ro/mainframe-client-
 export {
   isStructuredResult,
   isTruncatedResult,
-  stripErrorXml,
+  printedText,
   resolveResultText,
   isErrorResult,
   extractResultContent,

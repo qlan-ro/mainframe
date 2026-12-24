@@ -17,8 +17,8 @@
  * `ui` and `core`, so the daemon's canonical validation can import the same
  * functions the UI does.
  */
-import type { ActionCatalogEntry, AutomationStep, AutomationTrigger, TokenRef } from '../automation.js';
-import { TOKEN_STEP_BUILTIN, TOKEN_STEP_TRIGGER } from '../automation.js';
+import type { ActionCatalogEntry, AutomationStep, TokenRef } from '../automation.js';
+import { TOKEN_STEP_BUILTIN } from '../automation.js';
 
 export type TokenValueType = 'text' | 'number' | 'list' | 'choice' | 'date' | 'object';
 export type TokenSourceKind = 'builtin' | 'trigger' | 'agent' | 'askme' | 'action' | 'item' | 'variable';
@@ -40,7 +40,7 @@ export interface TokenDescriptor {
   nameOrdinal?: number;
 }
 
-/** `ask_agent`'s (and a curated event trigger's) "Result" token: the agent's raw final-message text, distinct from the named fields `expects` parses out of it. */
+/** `ask_agent`'s "Result" token: the agent's raw final-message text, distinct from the named fields `expects` parses out of it. */
 export const RESULT_TOKEN_DESCRIPTION =
   "The agent's full final reply, as plain text — use Expect results to pull out a specific field instead.";
 
@@ -72,46 +72,6 @@ export function builtinTokens(): TokenDescriptor[] {
       source: 'Built-in',
     },
   ];
-}
-
-/**
- * Curated event triggers produce `result`/`chatId` (automation.ts's doc
- * comment). Webhook triggers produce a `payload` object dug into via `field`
- * — its shape is only known once a sample is captured (editor concern, not
- * modeled here). Schedule triggers produce nothing.
- */
-export function triggerTokens(triggers: AutomationTrigger[]): TokenDescriptor[] {
-  const out: TokenDescriptor[] = [];
-  for (const trigger of triggers) {
-    if (trigger.kind === 'event') {
-      out.push(
-        {
-          ref: { stepId: TOKEN_STEP_TRIGGER, output: 'result' },
-          label: 'Result',
-          type: 'text',
-          sourceKind: 'trigger',
-          source: 'Trigger',
-          description: RESULT_TOKEN_DESCRIPTION,
-        },
-        {
-          ref: { stepId: TOKEN_STEP_TRIGGER, output: 'chatId' },
-          label: 'Chat',
-          type: 'text',
-          sourceKind: 'trigger',
-          source: 'Trigger',
-        },
-      );
-    } else if (trigger.kind === 'webhook') {
-      out.push({
-        ref: { stepId: TOKEN_STEP_TRIGGER, output: 'payload' },
-        label: 'Payload',
-        type: 'object',
-        sourceKind: 'trigger',
-        source: 'Trigger',
-      });
-    }
-  }
-  return out;
 }
 
 function capitalize(s: string): string {

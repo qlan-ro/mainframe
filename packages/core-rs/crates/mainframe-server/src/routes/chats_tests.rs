@@ -182,6 +182,7 @@ async fn a_subagent_tool_result_comes_from_the_named_agents_transcript() {
     assert_eq!(image.await.unwrap().data, "AAAA");
 }
 include!("chats_tests_archive.rs");
+include!("chats_tests_tool_sessions.rs");
 
 #[tokio::test]
 async fn recent_sessions_expand_without_losing_ties_pins_or_open_tabs() {

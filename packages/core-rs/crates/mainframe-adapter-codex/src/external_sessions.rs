@@ -283,7 +283,7 @@ fn to_external_session(
         cwd: m.meta.cwd.clone(),
         first_prompt: first_prompt.clone(),
         title: Some(first_prompt.unwrap_or_else(|| SYNTHETIC_TITLE.to_string())),
-        summary: None,
+        name: None,
         message_count: None,
         created_at: m
             .meta

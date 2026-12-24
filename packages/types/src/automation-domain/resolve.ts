@@ -9,7 +9,8 @@
  */
 import type { ActionCatalogEntry, AutomationDefinition, AutomationStep, TokenRef } from '../automation.js';
 import { TOKEN_STEP_BUILTIN, TOKEN_STEP_CURRENT, TOKEN_STEP_TRIGGER } from '../automation.js';
-import { builtinTokens, stepProduces, triggerTokens, type TokenDescriptor } from './tokens.js';
+import { builtinTokens, stepProduces, type TokenDescriptor } from './tokens.js';
+import { triggerTokens } from './trigger-tokens.js';
 
 export function findStep(steps: AutomationStep[], stepId: string): AutomationStep | null {
   for (const step of steps) {

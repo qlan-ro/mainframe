@@ -29,6 +29,7 @@ mod updater;
 mod window_placement;
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use tauri::{Emitter, Manager};
 
@@ -108,16 +109,10 @@ pub fn run() {
         .on_permission_request(|webview, kind| media_permission::decide(webview.label(), kind))
         .setup(move |app| app_setup::setup(app, env_boot))
         .on_page_load(|webview, payload| {
-            // Reloading the main page skips React cleanup and leaves native preview children alive.
             if webview.label() == "main"
                 && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
             {
-                if let Some(mgr) = webview.app_handle().try_state::<PreviewManager>() {
-                    mgr.kill_all();
-                }
-                if let Some(session) = webview.try_state::<cloud_session::CloudSession>() {
-                    session.release_all();
-                }
+                app_setup::release_page(webview.app_handle());
             }
         })
         .build(context())
@@ -180,23 +175,8 @@ fn report_daemon_launch(app: &tauri::AppHandle, result: Result<&sidecar::DaemonH
         tracing::warn!(error = %err, "could not emit daemon:status");
     }
 
-    // Surface an unexpected daemon death (bind failure, crash) to the renderer —
-    // otherwise the UI keeps polling a port that may be owned by a stale daemon
-    // and everything skews silently.
     if let Ok(handle) = result {
-        let app_handle = app.clone();
-        handle.watch_exit(move |code| {
-            let code_label = code
-                .map(|c| c.to_string())
-                .unwrap_or_else(|| "signal".into());
-            tracing::error!(code = %code_label, "daemon sidecar exited unexpectedly");
-            if let Some(win) = app_handle.get_webview_window("main") {
-                let _ = win.emit(
-                    "daemon:status",
-                    &format!("error:daemon exited (code {code_label})"),
-                );
-            }
-        });
+        handle.supervise(Duration::from_secs(1));
     }
 }
 

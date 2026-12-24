@@ -1,4 +1,5 @@
 import { archiveChat, discardChat } from '../../../lib/api/chats';
+import { pendingCheckout } from '../../git/pending-checkouts';
 import { useDraftReturnTarget } from '../new-thread/use-draft-return-target';
 import { getDraftConfig, clearDraftConfig } from './draft-config';
 import { useNewThreadReady } from './new-thread-ready-store';
@@ -76,8 +77,20 @@ function requireOwnedWorkflow(localId: string, workflow: CreateWorkflow): void {
   throw new Error('The new session was closed before it started.');
 }
 
+/** A branch the user picked for the project's folder may still be switching when the message is sent. */
+function branchSwitch(cfg: InitializedDraft): Promise<boolean> | undefined {
+  const inWorktree = cfg.temporary !== true && (cfg.worktreePath != null || cfg.pendingWorktree != null);
+  return cfg.projectId == null || inWorktree ? undefined : pendingCheckout(cfg.projectId);
+}
+
 async function runWorkflow(localId: string, workflow: CreateWorkflow): Promise<{ remoteId: string }> {
   const { cfg, port } = workflow;
+  const switching = branchSwitch(cfg);
+  if (switching) {
+    const switched = await switching;
+    requireOwnedWorkflow(localId, workflow);
+    if (!switched) throw new Error('The branch wasn’t switched, so the session didn’t start.');
+  }
   if (!workflow.chatId) workflow.chatId = (await createDraftChat(port, cfg)).id;
   requireOwnedWorkflow(localId, workflow);
   if (!workflow.worktreeApplied) {

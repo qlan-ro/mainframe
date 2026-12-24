@@ -39,6 +39,8 @@ enum EnvOverride {
 
 pub struct DaemonHandle {
     child: Arc<Mutex<OwnedChild>>,
+    /// What to start again when the daemon dies. An external daemon has none.
+    config: Option<Arc<SidecarConfig>>,
 }
 
 #[derive(Default)]
@@ -46,6 +48,7 @@ struct OwnedChild {
     process: Option<Child>,
     stopping: bool,
     kill_sent: bool,
+    failure: Option<String>,
 }
 
 impl DaemonHandle {
@@ -62,6 +65,7 @@ impl DaemonHandle {
                 process,
                 ..OwnedChild::default()
             })),
+            config: None,
         }
     }
 
@@ -79,47 +83,13 @@ impl DaemonHandle {
         }
     }
 
-    /// Watch for the child dying on its own (bind failure, crash). Polls
-    /// `try_wait` so it never contends with `stop()` for more than an instant;
-    /// the watcher stops once shutdown takes over or there is no owned child. On an unexpected exit the child is reaped, the
-    /// slot cleared (so `get_daemon_status` reports "exited", not a live pid),
-    /// and `on_exit` is invoked with the exit code.
-    pub fn watch_exit<F>(&self, on_exit: F)
-    where
-        F: FnOnce(Option<i32>) + Send + 'static,
-    {
-        let child = Arc::clone(&self.child);
-        std::thread::spawn(move || {
-            let mut on_exit = Some(on_exit);
-            loop {
-                {
-                    let mut guard = child.lock().unwrap_or_else(|e| e.into_inner());
-                    if guard.stopping {
-                        return;
-                    }
-                    match guard.process.as_mut() {
-                        None => return, /* expected — stopped on app exit or external daemon */
-                        Some(c) => match c.try_wait() {
-                            Ok(Some(status)) => {
-                                let code = status.code();
-                                guard.process = None;
-                                drop(guard);
-                                if let Some(f) = on_exit.take() {
-                                    f(code);
-                                }
-                                return;
-                            }
-                            Ok(None) => {}
-                            Err(e) => {
-                                tracing::warn!(err = %e, "daemon exit watch failed");
-                                return;
-                            }
-                        },
-                    }
-                }
-                std::thread::sleep(std::time::Duration::from_secs(2));
-            }
-        });
+    /// Why the daemon last went down. `None` once it runs steadily.
+    pub fn failure(&self) -> Option<String> {
+        self.child
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .failure
+            .clone()
     }
 
     pub fn pid(&self) -> Option<u32> {
@@ -158,10 +128,17 @@ pub struct SidecarConfig {
 }
 
 /// Spawn the daemon sidecar. Returns a handle used to stop it on app exit.
-///
+pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
+    let child = spawn_child(&config)?;
+    Ok(DaemonHandle {
+        config: Some(Arc::new(config)),
+        ..DaemonHandle::new(Some(child))
+    })
+}
+
 /// Environment precedence (matching Electron's `startDaemon`):
 ///   base process env  ←  shell_env overlay  ←  app-owned daemon overrides
-pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
+fn spawn_child(config: &SidecarConfig) -> Result<Child, String> {
     let mut cmd = Command::new(&config.program.daemon_bin);
 
     cmd.stdin(Stdio::null());
@@ -201,9 +178,9 @@ pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
         .spawn()
         .map_err(|e| format!("failed to spawn daemon: {e}"))?;
 
-    tracing::info!(pid = child.id(), "daemon sidecar started");
+    tracing::info!(daemon_pid = child.id(), "daemon sidecar started");
 
-    Ok(DaemonHandle::new(Some(child)))
+    Ok(child)
 }
 
 #[cfg(unix)]
@@ -277,6 +254,7 @@ fn find_bundled_binary_in(dir: &Path, stem: &str) -> Option<PathBuf> {
 
 mod shutdown;
 use shutdown::stop_child;
+mod supervise;
 
 #[cfg(test)]
 mod tests;

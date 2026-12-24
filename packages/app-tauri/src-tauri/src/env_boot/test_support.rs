@@ -18,7 +18,7 @@ pub fn scratch_dir(tag: &str) -> PathBuf {
 }
 
 /// Write an executable stand-in for `$SHELL` into `dir`. Invoked as
-/// `<shell> -lic env`, it ignores its arguments, sleeps `sleep_secs`, then
+/// `<shell> -lic <command>`, it ignores its arguments, sleeps `sleep_secs`, then
 /// prints `env_lines` (newline-separated `KEY=VALUE`).
 pub fn fake_shell(dir: &Path, sleep_secs: u32, env_lines: &str) -> PathBuf {
     let path = dir.join(format!(

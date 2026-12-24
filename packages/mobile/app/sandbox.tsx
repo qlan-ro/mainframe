@@ -63,12 +63,13 @@ export default function SandboxScreen() {
   // Per-config statuses for the header's segmented config switcher
   const configStatuses = useConfigStatuses(projectId, configNames);
 
-  // Auto-open launch configs when nothing is running
+  // Auto-open launch configs when nothing is running. Reading the same list again leaves a closed sheet closed.
+  const hasConfigs = launchConfigs.length > 0;
   useEffect(() => {
-    if (launchConfigs.length > 0 && !hasRunningProcess) {
+    if (hasConfigs && !hasRunningProcess) {
       setLaunchSheetVisible(true);
     }
-  }, [launchConfigs, hasRunningProcess]);
+  }, [hasConfigs, hasRunningProcess]);
 
   // Left in fullscreen, the next screen would have no status bar.
   useEffect(() => () => StatusBar.setHidden(false), []);

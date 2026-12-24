@@ -20,12 +20,13 @@
  * genuinely new New for a recycled localId must arm normally, not stay
  * suppressed from a previous discard on that same slot.
  *
- * Composer segments, captures and code annotations, and session references are keyed by that same reused id, so
- * they leak the same way — a file quoted into an abandoned draft would come back
- * as a pill on the next New and ship its path to a different project, and a
- * `@session[…]` binding would attach another project's transcript. Clearing them
+ * Composer segments, captures and code annotations and session references are
+ * keyed by that same reused id, so they leak the same way — a file quoted into an
+ * abandoned draft would come back as a pill on the next New and ship its path to
+ * a different project, and a `@session[…]` binding would attach another project's transcript. Clearing them
  * here keeps the whole draft (config + readiness + composition + references) on
- * one reset point.
+ * one reset point. Text and a chosen file stay: a New keeps what was typed, and
+ * the message must not go out without its file.
  *
  * The layout store's per-draft entry (todo #354) is dropped here too: a reused
  * slot must never carry a previous, abandoned draft's Workspace arrangement

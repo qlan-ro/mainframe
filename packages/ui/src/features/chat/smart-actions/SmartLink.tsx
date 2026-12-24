@@ -11,16 +11,19 @@
  * A local server's address names the daemon's machine wherever it is written
  * (a reply, a prompt, a plan, a fetched page), so that branch needs only a
  * daemon to open it through: `useKnownDaemonPort()` is null on the surfaces
- * that render markdown without one.
+ * that render markdown without one. Text from another worker names that
+ * worker's files and servers, so there both are plain text.
  */
-import type { AnchorHTMLAttributes, ReactElement } from 'react';
+import { useContext, type AnchorHTMLAttributes, type ReactElement } from 'react';
 import { classifyLocalhostUrl, isTunnelEligiblePort } from '@qlan-ro/mainframe-types';
 import { parseFileHref } from '@/lib/files/file-href';
 import { useKnownDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useTunnelDaemonPort } from '@/store/port-tunnels';
 import { OPEN_ARTIFACT, parseArtifactLink } from '../../published-artifacts/artifact-link';
 import { FileRefLink } from '../parts/FileRefLink';
+import { FromAnotherWorker } from '../links/another-worker';
 import { FootnoteLink } from '../links/FootnoteLink';
+import { InertLink } from '../links/InertLink';
 import { LocalServerLink } from '../links/LocalServerLink';
 import { WebLink } from '../links/WebLink';
 
@@ -41,6 +44,7 @@ function LocalhostLink({ href, port, daemonPort, ...props }: LocalhostLinkProps)
 
 export function SmartLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorElement>): ReactElement {
   const daemonPort = useKnownDaemonPort();
+  const elsewhere = useContext(FromAnotherWorker);
   if (!href) return <WebLink {...props} />;
   if (href.startsWith('#')) return <FootnoteLink href={href} {...props} />;
 
@@ -57,9 +61,10 @@ export function SmartLink({ href, ...props }: AnchorHTMLAttributes<HTMLAnchorEle
       />
     );
   const fileTarget = parseFileHref(href);
+  const localhost = classifyLocalhostUrl(href);
+  if (elsewhere && (fileTarget || localhost)) return <InertLink href={href} {...props} />;
   if (fileTarget) return <FileRefLink href={href} fileTarget={fileTarget} {...props} />;
 
-  const localhost = daemonPort === null ? null : classifyLocalhostUrl(href);
   return localhost && daemonPort !== null ? (
     <LocalhostLink href={href} port={localhost.port} daemonPort={daemonPort} {...props} />
   ) : (

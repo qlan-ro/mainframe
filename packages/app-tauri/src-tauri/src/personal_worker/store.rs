@@ -2,8 +2,8 @@
 //! daemon registry. Device tokens stay with the client's keyring wiring and
 //! pairing codes are never written.
 
-use std::io::Read;
-use std::path::PathBuf;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -96,24 +96,32 @@ impl Store {
     }
 
     fn write(&self, records: &[WorkerRecord]) -> Result<(), WorkerError> {
-        let dir = self.path.parent().ok_or(WorkerError::Storage)?;
-        std::fs::create_dir_all(dir).map_err(|_| WorkerError::Storage)?;
         let json = serde_json::to_vec_pretty(records).map_err(|_| WorkerError::Storage)?;
-        let temp = dir.join(format!(".personal-workers-{}.tmp", random_hex(6)));
-        write_owner_only(&temp, &json).map_err(|_| WorkerError::Storage)?;
-        std::fs::rename(&temp, &self.path).map_err(|_| {
-            let _ = std::fs::remove_file(&temp);
-            WorkerError::Storage
-        })
+        replace_file(&self.path, &json).map_err(|_| WorkerError::Storage)
     }
 }
 
-fn write_owner_only(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+/// Swaps in a whole new file, so a save that fails leaves the old one as it was.
+pub fn replace_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let temp = path.with_extension(format!("{}.tmp", random_hex(6)));
+    write_owner_only(&temp, bytes)
+        .and_then(|()| std::fs::rename(&temp, path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&temp);
+        })
+}
+
+fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    std::io::Write::write_all(&mut options.open(path)?, bytes)
+    let mut file = options.open(path)?;
+    file.write_all(bytes)?;
+    file.sync_all()
 }
 
 /// Hex of `bytes` random bytes from the OS. Falls back to time and pid only if

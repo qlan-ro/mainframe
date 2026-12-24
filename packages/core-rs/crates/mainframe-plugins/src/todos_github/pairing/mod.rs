@@ -133,8 +133,7 @@ pub(crate) async fn import_issues(
             });
             continue;
         }
-        match import::import_one(ctx, project_id, &link.credential_label, &repo, issue_number).await
-        {
+        match import::import_one(ctx, &link, &repo, issue_number).await {
             Ok(imported) => result.imported.push(imported),
             Err(err) => result.skipped.push(Skipped {
                 issue_number,
@@ -183,6 +182,8 @@ pub(crate) async fn publish_task(
     }
 
     let pair = publish::build_published_pair(project_id, &repo, &issue, todo, labels, closing)?;
-    store::insert_pair(ctx, &pair).await?;
+    if !store::insert_pair(ctx, &link.instance_id, &pair).await? {
+        return Err(PairingError::NotLinked);
+    }
     Ok(pair)
 }
