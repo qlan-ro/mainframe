@@ -77,13 +77,13 @@ impl LaunchManager {
 impl Inner {
     /// Held from the stop's start until the old group is gone, so a start of
     /// the same name cannot spawn while the old group still holds its port.
-    pub(super) fn stop_lock(&self, name: &str) -> Arc<tokio::sync::Mutex<()>> {
+    pub(super) fn stop_lock(&self, name: &str) -> Arc<tokio::sync::Mutex<Option<Instant>>> {
         self.stops.entry(name.to_string()).or_default().clone()
     }
 
     async fn stop(&self, name: &str) {
         let lock = self.stop_lock(name);
-        let _stopping = lock.lock().await;
+        let mut stopped = lock.lock().await;
         let (status, pid, mut exit_rx) = {
             let Some(managed) = self.processes.get(name) else {
                 return;
@@ -128,6 +128,7 @@ impl Inner {
             }
         };
         tokio::join!(stop_tunnel, stop_process);
+        *stopped = Some(Instant::now());
         tracing::info!(name, pid = ?pid, "launch process stopped");
     }
 }

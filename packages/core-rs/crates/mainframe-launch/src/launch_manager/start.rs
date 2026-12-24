@@ -19,19 +19,7 @@ impl LaunchManager {
         if !self.wait_previous(name).await {
             return Ok(());
         }
-        if let Some(port) = tcp_port(config)
-            && port_accepts(port).await
-        {
-            tracing::warn!(
-                name,
-                port,
-                "launch port is already in use, refusing the start"
-            );
-            return Err(LaunchError::PortInUse {
-                name: name.clone(),
-                port,
-            });
-        }
+        self.port_free(config).await?;
         let gate = self.spawn_gate.lock().await;
         if *gate {
             return Err(LaunchError::ShuttingDown);

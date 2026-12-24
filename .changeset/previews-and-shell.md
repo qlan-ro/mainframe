@@ -5,7 +5,7 @@
 "@qlan-ro/mainframe-mobile": patch
 ---
 
-Running a launch configuration whose port is already taken now says so instead of showing the other server's app.
+Running a launch configuration whose port is already taken now says so instead of showing the other server's app. Docker Compose and Podman configurations still attach to containers that are already up, and a restart waits for the old server to let go of its port.
 
 When a launch script crashes, the other servers it started are stopped too.
 

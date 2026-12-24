@@ -46,12 +46,13 @@ fn lexical_resolve(base: &str, rel: &str) -> String {
     format!("/{}", stack.join("/"))
 }
 
-/// Tunable timings: the port poll interval, the port-readiness timeout, and the
-/// 5s SIGTERM→SIGKILL grace.
+/// Tunable timings: the port poll interval, the port-readiness timeout, how long
+/// after a stop its port may stay in use, and the 5s SIGTERM→SIGKILL grace.
 #[derive(Debug, Clone)]
 pub struct LaunchTimings {
     pub port_poll: Duration,
     pub port_timeout: Duration,
+    pub port_release: Duration,
     pub stop_grace: Duration,
 }
 
@@ -60,6 +61,7 @@ impl Default for LaunchTimings {
         Self {
             port_poll: Duration::from_millis(1_000),
             port_timeout: Duration::from_millis(60_000),
+            port_release: Duration::from_millis(10_000),
             stop_grace: Duration::from_millis(5_000),
         }
     }
@@ -140,7 +142,8 @@ struct Inner {
     on_event: BroadcastFn,
     tunnel_manager: Option<Arc<TunnelManager>>,
     processes: DashMap<String, ManagedProcess>,
-    stops: DashMap<String, Arc<tokio::sync::Mutex<()>>>,
+    /// Locked while a stop of the name runs; holds when the last one ended.
+    stops: DashMap<String, Arc<tokio::sync::Mutex<Option<Instant>>>>,
     /// When a session with no saved chat yet last started each name.
     unsent_starts: DashMap<String, String>,
     /// Status, output and run generation of each name. A finished process's
@@ -180,4 +183,4 @@ use process::{
     wait_until_group_gone,
 };
 pub use ready::preview_tunnel_label;
-use ready::{port_accepts, tcp_port};
+use ready::tcp_port;

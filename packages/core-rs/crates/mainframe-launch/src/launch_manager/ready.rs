@@ -1,6 +1,17 @@
 use super::*;
 use crate::tunnel_error::TunnelStartError;
 
+/// The container engine holds the published ports, so a start on a port in
+/// use attaches to the containers that are already up.
+const CONTAINER_TOOLS: [&str; 4] = ["docker", "docker-compose", "podman", "podman-compose"];
+
+fn runs_containers(config: &LaunchConfiguration) -> bool {
+    std::path::Path::new(&config.runtime_executable)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| CONTAINER_TOOLS.contains(&name))
+}
+
 /// The config's port as a TCP port. `parse_launch_config` only admits
 /// 1–65535, so `None` here means no port was configured.
 pub(super) fn tcp_port(config: &LaunchConfiguration) -> Option<u16> {
@@ -12,12 +23,40 @@ pub(super) fn tcp_port(config: &LaunchConfiguration) -> Option<u16> {
     tcp
 }
 
-pub(super) async fn port_accepts(port: u16) -> bool {
+async fn port_accepts(port: u16) -> bool {
     let connect = tokio::net::TcpStream::connect(("localhost", port));
     matches!(
         tokio::time::timeout(Duration::from_secs(3), connect).await,
         Ok(Ok(_))
     )
+}
+
+impl LaunchManager {
+    /// Refuse a start on a port another server holds. A server we just stopped
+    /// can leave its port in use for a moment, so its next start waits for it.
+    pub(super) async fn port_free(&self, config: &LaunchConfiguration) -> Result<(), LaunchError> {
+        let Some(port) = tcp_port(config).filter(|_| !runs_containers(config)) else {
+            return Ok(());
+        };
+        let inner = &self.inner;
+        let name = &config.name;
+        let stopped = *inner.stop_lock(name).lock().await;
+        while !inner.processes.contains_key(name) && port_accepts(port).await {
+            if stopped.is_none_or(|at| at.elapsed() >= inner.timings.port_release) {
+                tracing::warn!(
+                    name,
+                    port,
+                    "launch port is already in use, refusing the start"
+                );
+                return Err(LaunchError::PortInUse {
+                    name: name.clone(),
+                    port,
+                });
+            }
+            sleep(inner.timings.port_poll).await;
+        }
+        Ok(())
+    }
 }
 
 /// Poll `localhost:port` until it accepts a TCP connection or the process
