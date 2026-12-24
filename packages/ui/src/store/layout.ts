@@ -90,7 +90,7 @@ export interface LayoutStore {
   setUrlTabTarget: (tabId: string, url: string, title: string) => void;
   closeRunTab: (paneId: string, tabId: string) => void;
   closePane: (paneId: string) => void;
-  /** Release a launch scope: dispose its terminals and drop its workspace tabs. An unsent session keeps its own. */
+  /** Release a launch scope: dispose its terminals and drop its workspace tabs. An unsent session keeps its folder's. */
   releaseRunScope: (scopeKey: string) => void;
   /** GC: remove persisted entries for sessions no longer in the thread list. */
   pruneSessions: (validIds: Set<string>) => void;
@@ -237,7 +237,8 @@ export const useLayoutStore = create<LayoutStore>()(
       releaseRunScope(scopeKey) {
         const { layout, run, activeSessionId } = get();
         // The daemon counts only saved chats, so it releases a folder an unsent session still uses.
-        if (!run || (activeSessionId && isDraftSessionId(activeSessionId))) return;
+        const unsent = activeSessionId != null && isDraftSessionId(activeSessionId);
+        if (!run || (unsent && useActiveBasesStore.getState().scopeKey === scopeKey)) return;
         killAndDisposeCachedTerminals(tabIdsForScope(run, scopeKey, 'terminal'));
         releaseUrlTunnels(tabIdsForScope(run, scopeKey, 'url'));
         // Preview/console bodies tear down via their own unmount cleanup once removed.
