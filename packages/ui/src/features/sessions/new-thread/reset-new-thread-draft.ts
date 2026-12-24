@@ -20,8 +20,9 @@
  * genuinely new New for a recycled localId must arm normally, not stay
  * suppressed from a previous discard on that same slot.
  *
- * Composer segments, captures and code annotations, and session references are keyed by that same reused id, so
- * they leak the same way — a file quoted into an abandoned draft would come back
+ * Composer segments, captures and code annotations, session references and a
+ * chosen file are keyed by that same reused id, so they leak the same way — a
+ * file quoted into an abandoned draft would come back
  * as a pill on the next New and ship its path to a different project, and a
  * `@session[…]` binding would attach another project's transcript. Clearing them
  * here keeps the whole draft (config + readiness + composition + references) on
@@ -34,6 +35,7 @@
 import { useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
 import { useSessionReferences } from '@/features/chat/composer/sessions/session-reference-store';
+import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { useLayoutStore } from '@/store/layout';
 import { clearDraftConfig } from '../runtime/draft-config';
 import { useNewThreadReady } from '../runtime/new-thread-ready-store';
@@ -48,6 +50,7 @@ export function resetNewThreadDraft(newThreadId: string | null | undefined): voi
   useComposerSegments.getState().clear(newThreadId);
   useDraftContent.getState().clear(newThreadId);
   useSessionReferences.getState().clear(newThreadId);
+  useFileReferences.getState().clear(newThreadId);
 }
 
 /** The same reset for a draft that goes on in another project (`move-draft.ts`): what was written in it stays. */

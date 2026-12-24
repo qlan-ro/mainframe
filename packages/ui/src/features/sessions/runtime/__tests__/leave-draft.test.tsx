@@ -1,11 +1,24 @@
 /** Leaving a new session with something written in it, over the real runtime: it is there on the way back. */
-import { contentOf, draftRow, fill, flush, mount, openDraft, send, switchTo, type } from './sessions-runtime-fixture';
+import {
+  contentOf,
+  draftRow,
+  EMPTY,
+  fill,
+  flush,
+  mount,
+  openDraft,
+  send,
+  switchTo,
+  type,
+} from './sessions-runtime-fixture';
 import { act, fireEvent } from '@testing-library/react';
 import { beforeEach, expect, it } from 'vitest';
 import { useComposerSegments } from '@/features/chat/composer/segments/segment-store';
+import { useFileReferences } from '@/features/chat/file-reference/file-reference-store';
 import { useRecentChats } from '@/features/recent-chats/recent-chats';
 import { useRecentChatNavigation } from '@/features/recent-chats/use-recent-chats';
 import { useShortcutDispatcher } from '@/features/shortcuts/use-shortcut-dispatcher';
+import { useDraftReturnTarget } from '../../new-thread/use-draft-return-target';
 import { getDraftConfig } from '../draft-config';
 
 function Keys() {
@@ -19,6 +32,10 @@ const goBack = async () => {
 };
 const quote = (id: string) =>
   act(() => useComposerSegments.getState().append(id, { quote: 'only a quote', liveText: '' }));
+const chooseFile = (id: string) =>
+  act(() =>
+    useFileReferences.getState().choose(id, { reference: { name: 'brief.md', text: 'the brief' }, workerId: 'studio' }),
+  );
 
 beforeEach(() => useRecentChats.setState({ chats: [] }));
 
@@ -33,6 +50,7 @@ async function openChatThenDraft() {
 it.each<[string, (id: string) => unknown]>([
   ['text', () => type('half a thought')],
   ['a quote', quote],
+  ['a chosen file', chooseFile],
   ['one of everything', fill],
 ])('keeps a new session holding %s, and the way back to it', async (_what, write) => {
   const { chat, draft } = await openChatThenDraft();
@@ -45,6 +63,17 @@ it.each<[string, (id: string) => unknown]>([
   expect(draftRow().selected).toBe(true);
   expect(getDraftConfig(draft)).toBeDefined();
   expect(chat).not.toBe(draft);
+});
+
+it('leaves nothing of a discarded session to the next one, which takes its slot', async () => {
+  const { chat, draft } = await openChatThenDraft();
+  await fill(draft);
+  expect(contentOf(draft)).toMatchObject({ text: 'compare @Prior', files: ['notes.txt'] });
+  useDraftReturnTarget.getState().setReturnTarget(chat);
+  await act(async () => draftRow().onDiscard());
+  await flush();
+  expect(await openDraft()).toBe(draft);
+  expect(contentOf(draft)).toEqual(EMPTY);
 });
 
 it.each<[string, () => unknown]>([

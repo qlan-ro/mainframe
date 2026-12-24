@@ -39,3 +39,5 @@ Pressing Enter in the tag menu now applies the highlighted tag instead of creati
 Pressing Escape while renaming or recoloring a tag cancels only that change and keeps the tag menu open.
 
 A fork or side chat now opens beside the session you started it from, even if you switch to another one before it is ready.
+
+Text and files from a new session you discarded no longer reappear in the next one.
