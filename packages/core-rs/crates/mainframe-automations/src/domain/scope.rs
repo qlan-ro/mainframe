@@ -242,7 +242,7 @@ fn produced_by(step: &Step) -> Vec<TokenInfo> {
                 )
             })
             .collect(),
-        Step::RunAction(s) => action_outputs(&s.action_id)
+        Step::RunAction(s) => action_outputs(&s.action_id, s.output_as)
             .into_iter()
             .map(|(name, token_type)| {
                 info(&s.id, &name, token_type, &output_label(&name), &s.action_id)

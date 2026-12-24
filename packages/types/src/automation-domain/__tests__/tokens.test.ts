@@ -14,6 +14,7 @@ const RUN_COMMAND_CATALOG: ActionCatalogEntry[] = [
       { name: 'output', type: 'text' },
       { name: 'exitCode', type: 'number' },
     ],
+    hasOutputAs: true,
   },
 ];
 
@@ -172,6 +173,14 @@ describe('stepProduces — named camelCase outputs', () => {
         source: 'Run a command',
       },
     ]);
+  });
+
+  it.each([
+    ['text', 'text'],
+    ['lines', 'list'],
+  ] as const)('run_action treating its output as %s makes that output a %s', (outputAs, type) => {
+    const step: AutomationStep = { id: 's1', kind: 'run_action', actionId: 'run_command', params: {}, outputAs };
+    expect(stepProduces(step, RUN_COMMAND_CATALOG).map((token) => token.type)).toEqual([type, 'number']);
   });
 
   it('run_action with an unknown actionId produces nothing (unpicked action)', () => {

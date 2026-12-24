@@ -220,10 +220,10 @@ the wire; a no-output action has an empty outputs list.
 
 | id | outputs |
 |---|---|
-| `run_command` | `output: text`, `exitCode: number` |
+| `run_command` | `output: text` (`list` when the step sets `outputAs: lines`), `exitCode: number` |
 | `files.append` | *(none)* |
 | `files.write` | *(none)* |
-| `files.read` | `content: text` |
+| `files.read` | `content: text` (`list` when the step sets `outputAs: lines`) |
 | `http.request` | `status: number`, `body: text` |
 | `github.create_pr` | `prUrl: text`, `prNumber: number` |
 | `github.list_prs` | `prs: list` (items: `{url, title, number, author}`) |
