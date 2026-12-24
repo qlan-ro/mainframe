@@ -65,3 +65,5 @@ Switching a new fork to another provider and back keeps the effort you picked an
 Archiving a session and deleting its worktree no longer deletes the branch it started on when the session had switched to another branch; both branches stay and you are told.
 
 Queued messages in a chat that switched provider are shown again after a restart, paused until you resume them.
+
+A message sent while a chat's worktree is being created now waits for the worktree instead of being cut off partway.

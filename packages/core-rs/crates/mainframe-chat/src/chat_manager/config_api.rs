@@ -1,6 +1,7 @@
 //! Config and worktree delegations off the `ChatManager` facade.
 use super::*;
 use mainframe_runtime::sync::FlightClaim;
+use tokio::sync::OwnedMutexGuard;
 
 impl ChatManager {
     pub async fn update_chat_config_checked<F>(
@@ -37,8 +38,15 @@ impl ChatManager {
     }
 
     /// Refuses while the chat or its side chat answers or waits for the user. A
-    /// side chat moves with its parent, so the claim keeps it still until then.
-    async fn claim_rebind(&self, chat_id: &str) -> Result<Option<FlightClaim>, ConfigError> {
+    /// side chat moves with its parent, so messages to either wait for the guards.
+    async fn claim_rebind(
+        &self,
+        chat_id: &str,
+    ) -> Result<(OwnedMutexGuard<()>, Option<FlightClaim>), ConfigError> {
+        let input = self
+            .handoff_locks
+            .acquire(&format!("maintenance:{chat_id}"))
+            .await;
         // See `update_chat_config`'s matching call: rebuild before the
         // `is_chat_working` check sees the cell.
         self.lifecycle.load_chat(chat_id).await;
@@ -46,7 +54,7 @@ impl ChatManager {
         if self.is_chat_working(chat_id) || self.has_pending_permission(chat_id) {
             return Err(ConfigError::ChatBusy);
         }
-        Ok(side_chat)
+        Ok((input, side_chat))
     }
 
     /// Every worktree rebind below stops and restarts the CLI, so each refuses
@@ -57,7 +65,7 @@ impl ChatManager {
         base_branch: &str,
         branch_name: &str,
     ) -> Result<(), ConfigError> {
-        let _side_chat = self.claim_rebind(chat_id).await?;
+        let _held = self.claim_rebind(chat_id).await?;
         self.config
             .enable_worktree(chat_id, base_branch, branch_name)
             .await
@@ -71,7 +79,7 @@ impl ChatManager {
         base_branch: &str,
         branch_name: &str,
     ) -> Result<(), ConfigError> {
-        let _side_chat = self.claim_rebind(chat_id).await?;
+        let _held = self.claim_rebind(chat_id).await?;
         self.config
             .enable_or_reuse_worktree(chat_id, base_branch, branch_name)
             .await
@@ -83,7 +91,7 @@ impl ChatManager {
         worktree_path: &str,
         branch_name: Option<&str>,
     ) -> Result<(), ConfigError> {
-        let _side_chat = self.claim_rebind(chat_id).await?;
+        let _held = self.claim_rebind(chat_id).await?;
         self.config
             .attach_worktree(chat_id, worktree_path, branch_name)
             .await
@@ -111,7 +119,7 @@ impl ChatManager {
         // The rebind restarts the CLI, which would kill a turn mid-answer and
         // lose whatever it had not written yet. The offer keeps.
         let claimed = self.claim_rebind(chat_id).await;
-        let _side_chat = claimed.map_err(|_busy| OfferError::ChatBusy)?;
+        let _held = claimed.map_err(|_busy| OfferError::ChatBusy)?;
         let (offer, _claim) = self.worktree_offers.claim_accept(chat_id, worktree_path)?;
 
         if tokio::fs::metadata(worktree_path).await.is_err() {
@@ -127,13 +135,12 @@ impl ChatManager {
     }
 
     pub async fn disable_worktree(&self, chat_id: &str) -> Result<(), ConfigError> {
-        let _side_chat = self.claim_rebind(chat_id).await?;
+        let _held = self.claim_rebind(chat_id).await?;
         self.config.disable_worktree(chat_id).await
     }
 
     /// Fork the chat's history into a fresh worktree-backed chat. The lifecycle
-    /// creates the new (active) chat; the config manager then enables the worktree
-    /// on it.
+    /// creates the new (active) chat, which then moves onto the worktree.
     pub async fn fork_to_worktree(
         &self,
         chat_id: &str,
@@ -145,7 +152,6 @@ impl ChatManager {
             .fork_to_worktree(chat_id, base_branch, branch_name)
             .await?;
         if let Err(error) = self
-            .config
             .enable_worktree(&new_chat_id, base_branch, branch_name)
             .await
         {
