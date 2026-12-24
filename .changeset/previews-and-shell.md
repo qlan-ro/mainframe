@@ -11,3 +11,5 @@ When a launch script crashes, the other servers it started are stopped too.
 Stopping a remote preview while it is still connecting no longer shows a tunnel error.
 
 A remote preview whose tunnel dies gets a new one by itself, and says so when it can't.
+
+Closing a remote localhost tab and opening it again right away no longer fails.
