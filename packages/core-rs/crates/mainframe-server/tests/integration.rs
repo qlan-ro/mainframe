@@ -245,6 +245,8 @@ mod turn_parity_claude_wake;
 mod turn_parity_codex;
 #[path = "turn_parity_codex_rounds.rs"]
 mod turn_parity_codex_rounds;
+#[path = "unsent_session_launch.rs"]
+mod unsent_session_launch;
 #[path = "workflow_agent_files_route.rs"]
 mod workflow_agent_files_route;
 #[path = "workflow_runs_history.rs"]

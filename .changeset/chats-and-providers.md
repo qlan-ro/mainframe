@@ -15,3 +15,5 @@ A message waiting for background agents now offers Send now even when an older t
 After you switch a chat to another provider, the new agent is told when an earlier file edit was refused or failed, instead of being told it was made.
 
 When you switch a chat to another provider, the agent's current task list is now passed on, including Claude tasks and Codex or Antigravity plans.
+
+Archiving the last chat in a folder no longer closes the terminals, tabs and dev servers of a new session you have open there.

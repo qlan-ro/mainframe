@@ -85,6 +85,15 @@ describe('releaseRunScope', () => {
     expect(lit()).toBe(false);
   });
 
+  it('leaves an unsent session its terminals and tabs', () => {
+    useLayoutStore.setState({ activeSessionId: '__LOCALID_1' });
+    const { run } = store();
+    store().releaseRunScope('p:/a');
+    expect(killSpy).not.toHaveBeenCalled();
+    expect(store().run).toBe(run);
+    expect(lit()).toBe(true);
+  });
+
   it('keeps the workspace for a chat tab left after the release, which every scope shows', () => {
     store().addRunTab({ id: 'chat-f', kind: 'chat', title: 'Fork', chatId: 'f', role: 'fork' });
     store().releaseRunScope('p:/a');

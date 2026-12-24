@@ -30,6 +30,9 @@ pub trait LaunchStopper: Send + Sync {
         project_id: &'a str,
         effective_path: &'a str,
     ) -> Option<BoxFuture<'a, ()>>;
+
+    /// See `WorkspacePort::unsent_session_launched`.
+    fn unsent_session_launched(&self, project_id: &str, effective_path: &str, since: &str) -> bool;
 }
 
 /// The no-op stopper for harnesses that run without a launch registry: there
@@ -48,6 +51,10 @@ impl LaunchStopper for NoopLaunchStopper {
             "launch registry not ported (Phase 5) — no-op"
         );
         None
+    }
+
+    fn unsent_session_launched(&self, _: &str, _: &str, _: &str) -> bool {
+        false
     }
 }
 
@@ -73,6 +80,12 @@ impl LaunchStopper for RegistryLaunchStopper {
         Some(Box::pin(async move {
             manager.stop_all().await;
         }))
+    }
+
+    fn unsent_session_launched(&self, project_id: &str, effective_path: &str, since: &str) -> bool {
+        self.registry
+            .get(project_id, effective_path)
+            .is_some_and(|manager| manager.runs_for_unsent_session(since))
     }
 }
 

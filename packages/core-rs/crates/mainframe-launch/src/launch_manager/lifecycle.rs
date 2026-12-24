@@ -1,6 +1,25 @@
 use super::*;
+use mainframe_types::time::now_iso8601;
 
 impl LaunchManager {
+    /// Records whether a session not sent yet is starting `name`.
+    pub fn note_start(&self, name: &str, unsent: bool) {
+        if unsent {
+            self.inner
+                .unsent_starts
+                .insert(name.to_string(), now_iso8601());
+        } else {
+            self.inner.unsent_starts.remove(name);
+        }
+    }
+
+    /// Whether a process that an unsent session started at or after `since` still runs.
+    pub fn runs_for_unsent_session(&self, since: &str) -> bool {
+        self.inner.unsent_starts.iter().any(|start| {
+            start.value().as_str() >= since && self.inner.processes.contains_key(start.key())
+        })
+    }
+
     /// Stop `name`'s process group. A task, so a caller that stops waiting
     /// (a dropped HTTP request) cannot cut the SIGKILL escalation short.
     pub async fn stop(&self, name: &str) {

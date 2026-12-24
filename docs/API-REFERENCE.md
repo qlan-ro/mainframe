@@ -583,7 +583,7 @@ is never trusted as the source of truth for what to run.
 |---|---|---|---|
 | `GET /api/projects/{id}/launch/status` | Status of every configured launch process, plus buffered output and any preview tunnel URLs | `?chatId=` (worktree-aware) | `{ statuses, tunnelUrls, effectivePath, outputBuffer }` |
 | `GET /api/projects/{id}/launch/configs` | The parsed `launch.json` configurations | `?chatId=` | Configuration list, `[]` if no `launch.json` |
-| `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=` | `ok_empty` |
+| `POST /api/projects/{id}/launch/{name}/start` | Start a named configuration | `?chatId=`, or `?unsentSession=true` from a session with no saved chat yet, whose server then outlives the folder's last saved chat | `ok_empty` |
 | `POST /api/projects/{id}/launch/{name}/stop` | Stop a named configuration | `?chatId=` | `ok_empty` |
 
 ### LSP

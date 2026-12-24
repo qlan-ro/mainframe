@@ -219,6 +219,9 @@ impl WorkspacePort for FakeDeps {
             .push((project_id.to_string(), effective_path.to_string()));
         Some(Box::pin(async {}))
     }
+    fn unsent_session_launched(&self, _: &str, _: &str, _: &str) -> bool {
+        false
+    }
     fn stop_scope_tunnels<'a>(
         &'a self,
         project_id: &'a str,

@@ -137,6 +137,8 @@ struct Inner {
     tunnel_manager: Option<Arc<TunnelManager>>,
     processes: DashMap<String, ManagedProcess>,
     stops: DashMap<String, Arc<tokio::sync::Mutex<()>>>,
+    /// When a session with no saved chat yet last started each name.
+    unsent_starts: DashMap<String, String>,
     /// Status, output and run generation of each name. A finished process's
     /// exit task touches the name's status and preview tunnel only while its
     /// run is still the latest, so it cannot clobber a newer process started

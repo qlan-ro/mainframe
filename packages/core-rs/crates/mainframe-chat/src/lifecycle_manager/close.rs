@@ -209,6 +209,25 @@ impl ChatLifecycleManager {
             .await;
     }
 
+    /// Whether a session not sent yet runs a server there. Once a newer chat
+    /// exists in the folder, the session was sent and is that chat.
+    fn unsent_session_uses(
+        &self,
+        chat: &Chat,
+        chats: &[Chat],
+        project_path: &str,
+        effective_path: &str,
+    ) -> bool {
+        let newest_chat = chats
+            .iter()
+            .filter(|c| c.directory_override().unwrap_or(project_path) == effective_path)
+            .map(|c| c.created_at.as_str())
+            .fold(chat.created_at.as_str(), std::cmp::max);
+        self.shared
+            .deps
+            .unsent_session_launched(&chat.project_id, effective_path, newest_chat)
+    }
+
     async fn release_launch_scope(
         &self,
         chat_id: &str,
@@ -224,7 +243,8 @@ impl ChatLifecycleManager {
                 self.shared.deps.chats_list(&chat.project_id)
             );
             let last_user =
-                is_last_active_chat_for_scope(&chats, project_path, effective_path, chat_id);
+                is_last_active_chat_for_scope(&chats, project_path, effective_path, chat_id)
+                    && !self.unsent_session_uses(chat, &chats, project_path, effective_path);
             if last_user {
                 if let Some(fut) = self
                     .shared
