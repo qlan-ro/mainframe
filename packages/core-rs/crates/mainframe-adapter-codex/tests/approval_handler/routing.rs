@@ -74,7 +74,7 @@ fn mcp_elicitations_are_answered_without_a_gate() {
     let (respond_other, other_calls) = recording_respond();
     handler.handle_request(
         "mcpServer/elicitation/request",
-        &json!({ "serverName": "someone-else" }),
+        &json!({ "serverName": "someone-else", "mode": "form", "message": "Your name?" }),
         RequestId::Number(51),
         respond_other,
     );

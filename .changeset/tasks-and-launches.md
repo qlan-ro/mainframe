@@ -30,3 +30,5 @@ Pressing Escape in an automation text field now closes the suggestion list and k
 The Automations sidebar now shows "Needs you" only when an automation has a question for you, not while its agent works or a Wait step runs.
 
 When Codex asks to change files, the permission card now names each file and shows the changes in its details.
+
+Codex chats now ask you before running a tool from your own MCP server that needs approval, instead of declining it.

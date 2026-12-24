@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::types::RequestId;
 
 use super::approval_options::{approval_triad, exit_plan_mode_options};
-use super::{ApprovalHandler, PendingApproval, RespondFn};
+use super::{ApprovalHandler, PendingApproval, RespondFn, mcp_approval};
 use crate::question_log::AskedQuestion;
 
 impl ApprovalHandler {
@@ -128,7 +128,14 @@ impl ApprovalHandler {
                 );
                 options = None;
             }
-        } else if method == "mcpServer/elicitation/request" {
+        } else if method == mcp_approval::METHOD
+            && let Some(approval) = mcp_approval::tool_approval(params)
+        {
+            tool_name = approval.tool_name;
+            tool_use_id = mainframe_request_id.clone();
+            input = approval.input;
+            options = Some(approval.options);
+        } else if method == mcp_approval::METHOD {
             let result = respond(
                 json_rpc_id,
                 crate::orchestration_args::elicitation_response(params),

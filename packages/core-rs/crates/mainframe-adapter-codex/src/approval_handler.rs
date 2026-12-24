@@ -17,6 +17,7 @@ use crate::types::RequestId;
 mod answers;
 mod approval_options;
 mod intake;
+mod mcp_approval;
 mod question_answers;
 mod started_edits;
 mod terminal_input;
@@ -165,17 +166,13 @@ impl ApprovalHandler {
         let mut pending = self.pending.lock_recover();
         for (_, entry) in pending.drain() {
             self.withdraw(&entry);
-            let result = if entry.method == "item/tool/requestUserInput" {
-                (entry.respond)(entry.json_rpc_id, json!({ "answers": {} }))
-            } else {
-                let decision = if entry.terminal_decisions.is_some() {
-                    "cancel"
-                } else {
-                    "decline"
-                };
-                (entry.respond)(entry.json_rpc_id, json!({ "decision": decision }))
+            let rejection = match entry.method.as_str() {
+                "item/tool/requestUserInput" => json!({ "answers": {} }),
+                mcp_approval::METHOD => mcp_approval::rejection(),
+                _ if entry.terminal_decisions.is_some() => json!({ "decision": "cancel" }),
+                _ => json!({ "decision": "decline" }),
             };
-            if let Err(error) = result {
+            if let Err(error) = (entry.respond)(entry.json_rpc_id, rejection) {
                 tracing::warn!(%error, "pending approval not rejected");
             }
         }
