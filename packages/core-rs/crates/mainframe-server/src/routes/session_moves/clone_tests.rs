@@ -72,6 +72,27 @@ async fn a_worker_without_the_project_clones_it_and_receives_the_move() {
 }
 
 #[tokio::test]
+async fn a_clone_into_a_folder_registered_through_a_link_reuses_its_project() {
+    let pair = Pair::start().await;
+    let published = format!("url.file://{}.insteadOf={ADDRESS}", pair.mac.display());
+    let allow = "protocol.file.allow=always".to_owned();
+    let dest = reaching(&pair, vec![published, allow]).await;
+    let real = pair.server.with_file_name("cloned");
+    let link = pair.server.with_file_name("linked");
+    std::fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let link = link.to_string_lossy().into_owned();
+    let db = &pair.dest.ctx.core.db;
+    let project = db.call(move |db| db.projects.create(&link, None));
+    let project = project.await.unwrap();
+
+    let body = json!({"cloneId":CLONE_ID,"url":ADDRESS,"folder":real});
+    dest.data("POST /api/projects/clones", &body).await;
+
+    assert_eq!(settled(&dest).await["projectId"], json!(project.id));
+}
+
+#[tokio::test]
 async fn a_clone_becomes_the_folder_of_the_project_that_had_none() {
     let pair = Pair::start().await;
     let published = format!("url.file://{}.insteadOf={ADDRESS}", pair.mac.display());

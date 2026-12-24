@@ -155,6 +155,20 @@ impl ProjectsRepository {
         Ok(())
     }
 
+    pub fn removed_paths(&self) -> Result<Vec<String>, DbError> {
+        let mut stmt = self.db.prepare("SELECT path FROM removed_projects")?;
+        let rows = stmt.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub fn set_removed_path(&self, from: &str, to: &str) -> Result<(), DbError> {
+        self.db.execute(
+            "UPDATE OR REPLACE removed_projects SET path = ? WHERE path = ?",
+            [to, from],
+        )?;
+        Ok(())
+    }
+
     /// The shared project this one is a copy of, as a desktop last said.
     pub fn cloud_project(&self, id: &str) -> Result<Option<String>, DbError> {
         Ok(self.db.query_row(

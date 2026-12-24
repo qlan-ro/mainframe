@@ -175,6 +175,8 @@ mod routes_git_write;
 mod routes_own_files;
 #[path = "routes_projects.rs"]
 mod routes_projects;
+#[path = "routes_projects_linked.rs"]
+mod routes_projects_linked;
 #[path = "routes_projects_named.rs"]
 mod routes_projects_named;
 #[path = "routes_request_source.rs"]
