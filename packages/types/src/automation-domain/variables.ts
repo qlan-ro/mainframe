@@ -34,6 +34,8 @@ export interface VariableRef {
 
 const NAME_START = /[A-Za-z_]/;
 const NAME_CHAR = /[A-Za-z0-9_]/;
+/** Text a bare ref right before it would read as more of its name or path. */
+const EXTENDS_REF = /^\.?[A-Za-z0-9_]/;
 
 function scanName(text: string, from: number): number {
   if (from >= text.length || !NAME_START.test(text[from]!)) return from;
@@ -106,12 +108,13 @@ export function opensVariableRef(text: string, index: number): boolean {
 
 /**
  * A ref as text, in the spelling that survives at this insertion point: bare
- * `$name` after whitespace or at the start, braced `${name}` otherwise, where a
- * bare `$` would be literal text.
+ * `$name` between word boundaries, braced `${name}` where a bare `$` would be
+ * literal text or where the ref would swallow the text after it (`$name.log`).
  */
-export function formatVariableRef(name: string, path: string[], precededBy: string): string {
+export function formatVariableRef(name: string, path: string[], precededBy: string, followedBy = ''): string {
   const body = [name, ...path].join('.');
-  return opensRef(precededBy + '$', precededBy.length) ? `$${body}` : `\${${body}}`;
+  const bareSurvives = opensRef(precededBy + '$', precededBy.length) && !EXTENDS_REF.test(followedBy);
+  return bareSurvives ? `$${body}` : `\${${body}}`;
 }
 
 /** Dot-path descent: records by key, lists by integer index. Any miss along the way is `undefined`, never an error. */

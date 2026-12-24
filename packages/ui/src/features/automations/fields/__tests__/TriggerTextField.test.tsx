@@ -142,6 +142,7 @@ describe('⟨⟩ picker', () => {
     ['$name at the caret', 'before  after', 7, 'before $trigger_result after'],
     // A bare `$` only opens a reference at a word boundary, so mid-word needs the braces.
     ['${name} mid-word', 'todo/', 5, 'todo/${trigger_result}'],
+    ['${name} before text that would join the name', '.log', 0, '${trigger_result}.log'],
   ])('inserts %s and gives the field its focus back', async (_name, initial, caret, expected) => {
     const user = userEvent.setup();
     const field = renderField({ initial });

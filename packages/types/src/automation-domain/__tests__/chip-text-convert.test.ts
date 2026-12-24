@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AutomationDefinition, AutomationStep } from '../../automation.js';
+import type { AutomationDefinition, AutomationStep, ChipText } from '../../automation.js';
 import {
   chipTextToText,
   definitionTextToRefs,
@@ -216,20 +216,18 @@ describe('definitionTextToRefs — round trip through the editor', () => {
     expect(roundTrip(withInsert)).toEqual(withInsert);
   });
 
-  it('round-trips a ref that lands mid-word, which only the braced spelling can express', () => {
+  const result = { token: { stepId: 'a1', output: 'result' } };
+
+  it.each<[string, ChipText, string]>([
+    ['after a word', ['todo/', result], 'todo/${agent_result}'],
+    ['before a file extension', ['cat ', result, '.log'], 'cat ${agent_result}.log'],
+    ['before more word characters', [result, '_old'], '${agent_result}_old'],
+  ])('round-trips a ref glued to text, which only the braced spelling can express: %s', (_name, message, text) => {
     const definition = mintOutputNames(
-      {
-        triggers: [],
-        steps: [
-          askAgent('a1'),
-          { id: 'n1', kind: 'notify', message: ['todo/', { token: { stepId: 'a1', output: 'result' } }] },
-        ],
-      },
+      { triggers: [], steps: [askAgent('a1'), { id: 'n1', kind: 'notify', message }] },
       [],
     );
-    expect(normalizeDefinitionChipText(definition, []).steps[1]).toMatchObject({
-      message: ['todo/${agent_result}'],
-    });
+    expect(normalizeDefinitionChipText(definition, []).steps[1]).toMatchObject({ message: [text] });
     expect(roundTrip(definition)).toEqual(definition);
   });
 });

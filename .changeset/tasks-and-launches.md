@@ -51,3 +51,5 @@ A message sent right after stopping an unresponsive Claude turn now starts a new
 A chat saved without a permission mode now shows Interactive, the mode its agent really runs in, instead of your current default.
 
 After you change provider defaults in Settings, an open chat keeps showing the effort and Fast settings its agent is really using.
+
+Reopening and saving an automation no longer breaks a variable that is followed directly by text, such as `.log`.
