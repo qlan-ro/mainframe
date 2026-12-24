@@ -30,10 +30,7 @@ public final class MacApps: Apps {
     }
 
     public func open(_ app: MacApp) async -> MacApp? {
-        let options = NSWorkspace.OpenConfiguration()
-        options.activates = false
-        let url = URL(filePath: app.path)
-        guard let running = try? await workspace.openApplication(at: url, configuration: options) else { return nil }
+        guard let running = await Self.launch(URL(filePath: app.path)) else { return nil }
         for _ in 0..<100 where !running.isFinishedLaunching {
             try? await Task.sleep(for: .milliseconds(100))
         }
@@ -41,6 +38,12 @@ public final class MacApps: Apps {
             return nil
         }
         return opened
+    }
+
+    nonisolated private static func launch(_ url: URL) async -> NSRunningApplication? {
+        let options = NSWorkspace.OpenConfiguration()
+        options.activates = false
+        return try? await NSWorkspace.shared.openApplication(at: url, configuration: options)
     }
 
     public func change(of app: MacApp) -> TargetChange? {
