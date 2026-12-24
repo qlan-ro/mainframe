@@ -46,7 +46,6 @@ interface ChangesPayload {
 }
 
 export interface WorkingChanges extends ChangesPayload {
-  loading: boolean;
   /** The files are not known yet: no read of this scope has succeeded, and none has just failed. */
   pending: boolean;
   error: boolean;
@@ -135,7 +134,8 @@ async function fetchBranch(port: number, projectId: string, checkout?: string | 
 }
 
 interface Loaded {
-  scope: ChangeScope;
+  /** The session and scope the files are of. */
+  place: string;
   payload: ChangesPayload;
   answered: boolean;
 }
@@ -150,10 +150,10 @@ export function useWorkingChanges({
   noProject = false,
   withBranch = true,
 }: UseWorkingChangesOptions): WorkingChanges {
-  // Tagged with the scope it was fetched for: right after a scope switch the
-  // previous scope's files must not be read as the new scope's.
-  const [loaded, setLoaded] = useState<Loaded>({ scope, payload: EMPTY, answered: false });
-  const payload = loaded.scope === scope ? loaded.payload : EMPTY;
+  // Right after a switch the previous session's or scope's files must not be read as the new one's.
+  const place = JSON.stringify([port, projectId, chatId, draftFolder, scope]);
+  const [loaded, setLoaded] = useState<Loaded>({ place, payload: EMPTY, answered: false });
+  const payload = loaded.place === place ? loaded.payload : EMPTY;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -165,11 +165,11 @@ export function useWorkingChanges({
   const painted = useAfterFirstPaint();
   const wanted = enabled && !noProject && Boolean(projectId) && (scope !== 'session' || Boolean(chatId));
   const canFetch = painted && wanted;
-  const pending = wanted && !error && !(loaded.answered && loaded.scope === scope);
+  const pending = wanted && !error && !(loaded.answered && loaded.place === place);
 
   useEffect(() => {
     if (!canFetch) {
-      setLoaded({ scope, payload: EMPTY, answered: false });
+      setLoaded({ place, payload: EMPTY, answered: false });
       setLoading(false);
       setError(false);
       return;
@@ -187,22 +187,22 @@ export function useWorkingChanges({
     request
       .then((next) => {
         if (cancelled) return;
-        setLoaded({ scope, payload: next, answered: true });
+        setLoaded({ place, payload: next, answered: true });
         setLoading(false);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         console.warn('[use-working-changes] failed to load changes', scope, projectId, err);
-        setLoaded({ scope, payload: EMPTY, answered: false });
+        setLoaded({ place, payload: EMPTY, answered: false });
         setError(true);
         setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [canFetch, port, projectId, chatId, draftFolder, scope, withBranch, refreshKey]);
+  }, [canFetch, place, port, projectId, chatId, draftFolder, scope, withBranch, refreshKey]);
 
-  useTreeSignals({ active: canFetch, chatId, refetch });
+  useTreeSignals({ active: canFetch, reading: loading, chatId, refetch });
 
-  return useMemo(() => ({ ...payload, loading, pending, error, refetch }), [payload, loading, pending, error, refetch]);
+  return useMemo(() => ({ ...payload, pending, error, refetch }), [payload, pending, error, refetch]);
 }

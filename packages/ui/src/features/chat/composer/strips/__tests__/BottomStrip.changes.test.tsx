@@ -2,14 +2,14 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { emit, renderStrip, state } from './bottom-strip-fixture';
 
-const KNOWN = { loading: false, error: false };
+const KNOWN = { pending: false, error: false };
 const some = { ...KNOWN, files: [{ path: 'src/a.ts' }], totalAdditions: 22, totalDeletions: 1 };
 const shown = (path: string) => screen.getByText(path, { selector: 'bdi' });
 
 describe('ChangesButton', () => {
   it.each([
     ['there are no changes', { ...KNOWN, files: [] }],
-    ['the changes are loading', { ...some, loading: true }],
+    ['the changes are not known yet', { ...some, pending: true }],
     ['the changes failed', { ...some, error: true }],
   ])('claims nothing while %s', (_name, changes) => {
     state.mockChanges = changes;

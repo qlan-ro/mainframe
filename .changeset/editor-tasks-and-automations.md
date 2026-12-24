@@ -44,3 +44,5 @@ Review now updates the open diff when the file changes again, and keeps your com
 You can now comment on a line in Review from the keyboard: put the cursor on it, or select lines, and press Enter.
 
 The changes button now updates after a commit in Review and when the agent finishes a turn.
+
+The changes button stays visible while the agent edits, and Mainframe scans the repository less often.

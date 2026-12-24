@@ -1,7 +1,10 @@
 /** When a session's working tree may have changed, for every surface that reads one. */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { daemonWs } from '@/lib/daemon/ws-client';
+
+/** How long chat work waits, so that what follows it shares its read. */
+const WORK_GAP_MS = 1000;
 
 const readers = new Set<() => void>();
 
@@ -18,21 +21,37 @@ function chatAtWork(event: DaemonEvent): string | undefined {
 
 interface TreeSignalsOptions {
   active: boolean;
+  /** A read is under way. */
+  reading: boolean;
   /** Absent for a session with no chat yet, which listens to every chat. */
   chatId: string | undefined;
   refetch: () => void;
 }
 
-/** Work done while nobody can see the window waits until somebody can. */
-export function useTreeSignals({ active, chatId, refetch }: TreeSignalsOptions): void {
+/**
+ * Each read scans the whole repository, so chat work never starts one while
+ * another runs. Work done while nobody can see the window waits until somebody can.
+ */
+export function useTreeSignals({ active, reading, chatId, refetch }: TreeSignalsOptions): void {
+  const [worked, setWorked] = useState(false);
+
+  useEffect(() => {
+    if (!worked || reading) return;
+    const timer = setTimeout(() => {
+      setWorked(false);
+      refetch();
+    }, WORK_GAP_MS);
+    return () => clearTimeout(timer);
+  }, [worked, reading, refetch]);
+
   useEffect(() => {
     if (!active) return;
     let missed = false;
     const off = daemonWs.onEvent((event) => {
-      const worked = chatAtWork(event);
-      if (!worked || (chatId && worked !== chatId)) return;
+      const chat = chatAtWork(event);
+      if (!chat || (chatId && chat !== chatId)) return;
       if (document.hidden) missed = true;
-      else refetch();
+      else setWorked(true);
     });
     const onVisible = () => {
       if (document.hidden || !missed) return;
@@ -43,6 +62,7 @@ export function useTreeSignals({ active, chatId, refetch }: TreeSignalsOptions):
     window.addEventListener('focus', refetch);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      setWorked(false);
       off();
       readers.delete(refetch);
       window.removeEventListener('focus', refetch);
