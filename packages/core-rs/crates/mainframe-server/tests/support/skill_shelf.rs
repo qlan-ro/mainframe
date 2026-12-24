@@ -11,6 +11,8 @@ pub struct SkillShelf {
     skills: Mutex<Vec<Skill>>,
     listed_at: Mutex<Vec<String>>,
     structured: AtomicBool,
+    /// Makes every scan fail.
+    pub broken: AtomicBool,
     /// Held by a test, keeps every scan from finishing.
     pub scans: tokio::sync::Mutex<()>,
 }
@@ -60,6 +62,9 @@ impl SkillsProvider for SkillShelf {
         let skills = self.skills.lock().unwrap().clone();
         Box::pin(async move {
             let _free = self.scans.lock().await;
+            if self.broken.load(Ordering::Relaxed) {
+                return Err(AdapterError::Message("no skill list".into()));
+            }
             Ok(skills)
         })
     }

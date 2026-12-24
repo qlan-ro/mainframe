@@ -10,6 +10,7 @@
 use crate::support;
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use mainframe_server::automations_deps::{AgentChatPort as _, ChatManagerPort};
@@ -208,6 +209,7 @@ async fn an_automation_step_selects_the_skill_its_prompt_picks() {
     let steps = [
         ("/review the diff", Some(review)),
         ("/unknown", None),
+        ("/etc/hosts is wrong", None),
         ("review the diff", None),
     ];
     for (prompt, _) in &steps {
@@ -219,4 +221,19 @@ async fn an_automation_step_selects_the_skill_its_prompt_picks() {
         steps.map(|(prompt, skill)| (prompt.to_owned(), skill))
     );
     assert_eq!(adapter.shelf.listed_at(), [facade.cwd(), facade.cwd()]);
+}
+
+#[tokio::test]
+async fn an_automation_step_sends_its_prompt_as_text_when_the_skills_cannot_be_listed() {
+    let adapter = Arc::new(ToolTimingAdapter::default());
+    adapter.shelf.select_by_path();
+    adapter.shelf.broken.store(true, Ordering::Relaxed);
+    let facade = spawn_facade_server(adapter.clone()).await;
+    let ctx = &facade.server.ctx;
+    let (chats, adapters) = (&ctx.chat.chat_manager, &ctx.core.adapter_registry);
+    let port = ChatManagerPort::new(chats.clone(), adapters.clone());
+
+    let prompt = "/review the diff";
+    port.send_message(&facade.chat_id, prompt).await.unwrap();
+    assert_eq!(adapter.sent(), [(prompt.to_owned(), None)]);
 }

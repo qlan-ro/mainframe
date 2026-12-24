@@ -60,33 +60,30 @@ impl ChatManagerPort {
     }
 
     /// The skill a leading `/name` picks, for a runtime that does not read it from the text.
-    async fn picked_skill(
-        &self,
-        chat_id: &str,
-        content: &str,
-    ) -> Result<Option<SkillInvocation>, SendError> {
-        let slash = SlashInvocation::of_text(content);
-        let Some((slash, chat)) = slash.zip(self.chats.get_chat(chat_id)) else {
-            return Ok(None);
-        };
+    async fn picked_skill(&self, chat_id: &str, content: &str) -> Option<SkillInvocation> {
+        let slash = SlashInvocation::of_text(content).filter(|slash| !slash.name.contains('/'))?;
+        let chat = self.chats.get_chat(chat_id)?;
         let provider = self
             .adapters
             .get(&chat.adapter_id)
             .and_then(|adapter| adapter.skills())
-            .filter(|skills| skills.structured_invocation());
-        let Some((provider, cwd)) = provider.zip(self.chats.get_effective_path(chat_id)) else {
-            return Ok(None);
-        };
+            .filter(|skills| skills.structured_invocation())?;
+        let cwd = self.chats.get_effective_path(chat_id)?;
+        let skills = provider
+            .list_skills(cwd)
+            .await
+            .inspect_err(|error| tracing::warn!(chat_id, %error, "failed to list skills for an automation prompt"))
+            .ok()?;
         let catalog = effective_catalog(&CommandSources {
             adapter_id: &chat.adapter_id,
             builtins: &[],
             provider: None,
-            skills: &provider.list_skills(cwd).await?,
+            skills: &skills,
             structured_skills: true,
         });
         match resolve(&catalog, &slash.name).map(|entry| &entry.target) {
-            Some(CommandTarget::Skill(skill)) => Ok(Some(skill.clone())),
-            _ => Ok(None),
+            Some(CommandTarget::Skill(skill)) => Some(skill.clone()),
+            _ => None,
         }
     }
 }
@@ -147,7 +144,7 @@ impl AgentChatPort for ChatManagerPort {
         content: &'a str,
     ) -> BoxFuture<'a, Result<(), SendError>> {
         Box::pin(async move {
-            match self.picked_skill(chat_id, content).await? {
+            match self.picked_skill(chat_id, content).await {
                 Some(skill) => self.chats.send_skill_message(chat_id, content, skill).await,
                 None => self.chats.send_message(chat_id, content, None, None).await,
             }
