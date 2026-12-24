@@ -77,8 +77,9 @@ fn convert_user_text(
         return;
     }
 
+    let text = take_attached_files(text, metadata);
     if parse_user_command(
-        text,
+        &text,
         parent_tool_use_id,
         display_content,
         metadata,
@@ -87,24 +88,27 @@ fn convert_user_text(
         return;
     }
 
-    let parsed = parse_attached_file_path_tags(text);
-    let text_to_store = if parsed.files.is_empty() {
-        text.to_string()
-    } else {
-        if let Some(Value::Array(files)) = metadata.get_mut("attachedFiles") {
-            files.extend(parsed.files);
-        } else {
-            metadata.insert("attachedFiles".into(), Value::Array(parsed.files));
-        }
-        parsed.clean_text
-    };
-
-    if !text_to_store.is_empty() {
+    if !text.is_empty() {
         display_content.push(DisplayContent::Leaf(LeafContent::Text {
-            text: text_to_store,
+            text,
             parent_tool_use_id: with_parent_id(parent_tool_use_id),
         }));
     }
+}
+
+/// Moves the attached files `text` names into `metadata`; a command's
+/// arguments can hold them too.
+fn take_attached_files(text: &str, metadata: &mut HashMap<String, Value>) -> String {
+    let parsed = parse_attached_file_path_tags(text);
+    if parsed.files.is_empty() {
+        return text.to_string();
+    }
+    if let Some(Value::Array(files)) = metadata.get_mut("attachedFiles") {
+        files.extend(parsed.files);
+    } else {
+        metadata.insert("attachedFiles".into(), Value::Array(parsed.files));
+    }
+    parsed.clean_text
 }
 
 fn parse_user_command(

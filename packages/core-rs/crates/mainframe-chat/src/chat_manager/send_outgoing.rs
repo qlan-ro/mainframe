@@ -9,7 +9,7 @@ pub(super) struct Outgoing {
     pub(super) attachment_previews: Vec<serde_json::Value>,
     pub(super) message_content: Vec<MessageContent>,
     pub(super) text: String,
-    /// The text of attached files, which `text` opens with.
+    /// The text of attached files, which `text` also holds.
     pub(super) prefix: String,
 }
 
@@ -50,7 +50,7 @@ impl ChatManager {
         Ok(outgoing)
     }
 
-    /// The outgoing message with no preamble: attached files, then `content`.
+    /// The outgoing message with no preamble.
     pub(super) async fn prepare_typed(
         &self,
         chat_id: &str,
@@ -71,19 +71,27 @@ impl ChatManager {
         };
         message_content.extend(typed_content(content, blocks));
         let prefix = text_prefix.join("\n");
-        let text = if prefix.is_empty() {
-            content.to_string()
-        } else if content.is_empty() {
-            prefix.clone()
-        } else {
-            format!("{prefix}\n\n{content}")
-        };
+        let text = self.with_files(chat_id, &prefix, content);
         Outgoing {
             images,
             attachment_previews,
             message_content,
             text,
             prefix,
+        }
+    }
+
+    /// `content` behind its attached files, or ahead of them when the provider
+    /// runs it as a command, whose name ends only at a space.
+    pub(super) fn with_files(&self, chat_id: &str, files: &str, content: &str) -> String {
+        if files.is_empty() {
+            content.to_string()
+        } else if content.is_empty() {
+            files.to_string()
+        } else if self.runs_as_command(chat_id, content) {
+            format!("{} {files}", content.trim_end())
+        } else {
+            format!("{files}\n\n{content}")
         }
     }
 

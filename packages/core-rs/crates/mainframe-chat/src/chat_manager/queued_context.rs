@@ -70,10 +70,10 @@ impl ChatManager {
         chat_id: &str,
         input: &QueuedInput,
     ) -> Result<String, AdapterError> {
-        let text = input.prepared_text.clone();
         if input.command.is_some() {
-            return Ok(text);
+            return Ok(input.prepared_text.clone());
         }
+        let text = self.with_files(chat_id, &input.text_prefix, &input.content);
         let context = self.shared.queued_contexts.get(chat_id, &input.uuid);
         if input.private_context && context.is_none() {
             return if self.runs_as_command(chat_id, &text) {
