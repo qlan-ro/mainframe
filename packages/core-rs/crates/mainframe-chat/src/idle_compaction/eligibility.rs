@@ -85,7 +85,7 @@ impl IdleCompactor {
                 .is_empty()
                 && !self.shared.permissions.lock_recover().has_pending(chat_id)
                 && self.shared.queued_for_chat(chat_id).is_empty()
-                && self.shared.deps.tracker_list_live(chat_id).is_empty(),
+                && !self.shared.has_live_tasks(chat_id),
         )
     }
 

@@ -124,6 +124,12 @@ impl ChatShared {
         self.viewers.get().is_some_and(|v| v.is_viewed(chat_id))
     }
 
+    /// Whether a task of the chat's process runs. A command recovered after a restart has no such process.
+    pub(crate) fn has_live_tasks(&self, chat_id: &str) -> bool {
+        let live = self.deps.tracker_list_live(chat_id);
+        live.iter().any(|task| task.recovered != Some(true))
+    }
+
     /// The live registry cell for `chat_id`, if the chat is active.
     pub(crate) fn active(&self, chat_id: &str) -> Option<Arc<Mutex<ActiveChat>>> {
         self.active_chats.get(chat_id).map(|e| e.value().clone())
