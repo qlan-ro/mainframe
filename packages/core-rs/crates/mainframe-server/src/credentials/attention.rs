@@ -55,6 +55,13 @@ impl CredentialService {
             self.settled(Some(&chat));
         }
     }
+
+    /// Ends the requests about a credential that is gone.
+    pub(super) fn settle_removed(&self, credential_id: &str) {
+        for chat in self.pending.withdraw_credential(credential_id, now_ms()) {
+            self.settled(Some(&chat));
+        }
+    }
 }
 
 impl CredentialWaits for CredentialService {

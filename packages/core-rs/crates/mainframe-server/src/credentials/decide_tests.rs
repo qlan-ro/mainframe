@@ -162,7 +162,7 @@ async fn an_approval_for_something_that_changed_meanwhile_is_refused() {
     assert!(world.keychain.labels().is_empty());
     let approval = world.app.sign(&request, None);
     let refused = world.service.approve(&request.id, approval).await;
-    assert_eq!(code(refused), "credential_not_found");
+    assert_eq!(code(refused), "request_used");
 }
 
 #[tokio::test]

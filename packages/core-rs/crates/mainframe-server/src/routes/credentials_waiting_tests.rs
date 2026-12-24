@@ -168,6 +168,34 @@ async fn a_stopped_chat_stops_waiting_and_its_next_turn_asks_afresh() {
     }
 }
 
+#[tokio::test]
+async fn removing_a_credential_ends_the_requests_about_it_and_no_others() {
+    let mut desk = Desk::new().await;
+    let service = desk.world.service.clone();
+    let example = service.list().await.unwrap()[0].id.clone();
+    let other = desk.world.credential("Other").await;
+    let (chat, second) = (desk.world.chat.clone(), desk.another_chat().await);
+    let home = project(&desk.world.project);
+    let (read, lasts) = (CredentialAccess::Read, GrantDuration::Chat);
+    let ended = grant(&example, &home, read, lasts, Some(&chat));
+    service.ask(ended, None).await.unwrap();
+    let kept = grant(&other, &home, read, lasts, Some(&second));
+    let kept = service.ask(kept, None).await.unwrap();
+    let asked = desk.told("chat.updated", &chat);
+    assert_eq!(asked.last().unwrap()["chat"]["displayStatus"], "waiting");
+
+    let route = format!("DELETE /api/credentials/{example}");
+    let (status, body) = desk.client.send(&route, "").await;
+    assert!(status.is_success(), "{body}");
+
+    let shown = desk.told("chat.updated", &chat);
+    let last = &shown.last().expect("nobody was told")["chat"];
+    assert_eq!(last["displayStatus"], "idle");
+    let left = service.requests();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].id, kept.id);
+}
+
 fn grant(
     credential: &str,
     grantee: &Grantee,
