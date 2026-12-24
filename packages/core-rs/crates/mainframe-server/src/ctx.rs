@@ -125,6 +125,8 @@ pub struct InfraCtx {
     pub lsp_manager: Arc<LspManager>,
     pub plugin_manager: Arc<PluginManager>,
     pub ws_clients: WsClients,
+    /// The id of each paired device as it is removed. Its open sockets end.
+    pub(crate) removed_devices: broadcast::Sender<String>,
     pub tunnel_url: Arc<RwLock<Option<String>>>,
 }
 

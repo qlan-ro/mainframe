@@ -91,3 +91,5 @@ Tapping an automation notification on your phone now opens the agent's session.
 If the network is not ready when Mainframe starts, remote access now keeps trying until it connects.
 
 Removing a credential now also ends the requests that were waiting for it.
+
+Removing a paired device now also closes the connections it has open.

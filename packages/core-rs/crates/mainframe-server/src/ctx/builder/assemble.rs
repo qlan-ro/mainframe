@@ -64,6 +64,7 @@ impl AppCtxBuilder {
                 plugin_manager: required!(self, plugin_manager),
                 lsp_manager: required!(self, lsp_manager),
                 ws_clients: required!(self, ws_clients),
+                removed_devices: broadcast::channel(16).0,
                 tunnel_url: required!(self, tunnel_url),
             },
             chat: ChatCtx::new(

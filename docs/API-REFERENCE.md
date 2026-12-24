@@ -209,7 +209,7 @@ Source: `routes/auth.rs`.
 | `GET /api/auth/pair-status` | Poll whether a specific code was consumed | `?code=` | Consumption status |
 | `POST /api/auth/register-push` | Register an APNs/FCM push token for a paired device | `{ deviceId, pushToken }` | `ok_empty` |
 | `GET /api/auth/devices` | List paired devices | — | `DeviceRow[]` |
-| `DELETE /api/auth/devices/{deviceId}` | Revoke a paired device | — | `ok_empty` |
+| `DELETE /api/auth/devices/{deviceId}` | Revoke a paired device and close its open WebSockets | — | `ok_empty` |
 
 ### Device Activity
 

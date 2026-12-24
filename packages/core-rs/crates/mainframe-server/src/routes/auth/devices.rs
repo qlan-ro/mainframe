@@ -85,12 +85,14 @@ pub(super) async fn delete_device(
     axum::extract::Path(device_id): axum::extract::Path<String>,
 ) -> Response {
     let push = Arc::clone(&ctx.services.push);
+    let removed_tx = ctx.infra.removed_devices.clone();
     let removed = ctx
         .core
         .db
         .call(move |db| {
             db.devices.remove(&device_id)?;
             push.unregister_device(&device_id);
+            let _ = removed_tx.send(device_id);
             Ok(())
         })
         .await;
