@@ -11,6 +11,7 @@ import { keepOwnMemory } from '../projects/PrivateMemory';
 import { OverviewRow } from '../projects/page/OverviewRow';
 import { OverviewError, OverviewList, OverviewSection, SectionLink } from '../projects/page/OverviewSection';
 import { TabAction } from '../projects/settings/tab-action';
+import { knownAs, useCopies } from '../projects/shared-copy';
 import { useKnownDaemonPort } from '../sessions/runtime/daemon-port-context';
 import { cloudConfigured } from './account';
 import { JoinProject } from './JoinProject';
@@ -42,10 +43,9 @@ function SyncStatus({ failed }: { failed: boolean }) {
   );
 }
 
-function SignInFirst({ localId }: { localId: string }) {
+function SignInFirst({ linked }: { linked: boolean }) {
   const [login, setLogin] = useState(false);
   const close = useCallback(() => setLogin(false), []);
-  const linked = hasBinding(null, localId);
   return (
     <>
       <TabAction>
@@ -70,13 +70,15 @@ export function People({ local, instructions = '' }: { local: Pick<Project, 'id'
   const view = useCloudView();
   const port = useKnownDaemonPort();
   const account = view.state === 'live' ? view.account : null;
-  const shared =
-    view.state === 'live' ? view.known.projects.find((p) => boundProject(view.known, p) === local.id) : null;
-  const devices = useWaitingDevices(port, shared?.id);
-  if (view.state === 'signed-out') return cloudConfigured() ? <SignInFirst localId={local.id} /> : null;
+  const copies = useCopies(local.id);
+  const project = 'known' in view ? knownAs(view.known, copies) : null;
+  const devices = useWaitingDevices(port, account ? project?.id : undefined);
+  if (view.state === 'signed-out') {
+    const linked = copies.some(({ projectId, workerId }) => hasBinding(null, projectId, workerId));
+    return cloudConfigured() ? <SignInFirst linked={linked} /> : null;
+  }
   if (view.state === 'loading' || view.state === 'failed') return <SyncStatus failed={view.state === 'failed'} />;
   const { known } = view;
-  const project = known.projects.find((p) => boundProject(known, p) === local.id) ?? null;
   if (!project && hasBinding(known, local.id)) return <AccessEnded how={endedBy(known, local.id)} />;
   const saved = project ? known.members[project.membershipId] : undefined;
   return (

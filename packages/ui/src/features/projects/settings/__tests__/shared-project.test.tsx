@@ -82,6 +82,26 @@ it('says that a server’s matched copy follows the shared instructions, not the
   expect(await screen.findByRole('textbox', { name: 'Project instructions' })).toHaveValue('Write in British English.');
 });
 
+it('shows the shared project’s team and workers on a server’s matched copy, and never shares that copy again', async () => {
+  await signIn('owner');
+  useProjectSettings.setState({ projectId: 'p', tab: 'members' });
+  setActiveDaemon({ id: 'studio', kind: 'remote', label: 'Studio', baseUrl: 'https://studio.example', token: 't' });
+  confirmWorkerBinding({ originWorkerId: 'local', originProjectId: 'p', workerId: 'studio' }, 'p');
+  showSettings();
+  expect(await screen.findByTestId('cloud-team-member-mem-olivia')).toBeVisible();
+  expect(screen.queryByText(/is private to you/)).toBeNull();
+
+  await userEvent.click(screen.getByTestId('project-settings-workers'));
+  expect(await screen.findByTestId('project-workers-row-w', {}, { timeout: 5_000 })).toBeVisible();
+
+  await userEvent.click(screen.getByTestId('project-settings-members'));
+  await userEvent.click(await screen.findByTestId('cloud-team-invite-open'));
+  expect(await screen.findByTestId('cloud-team-invite-create')).toHaveTextContent(/^Create link$/);
+
+  act(signOut);
+  expect(await screen.findByText(/Sign in to Mainframe Cloud to see who is in this project/)).toBeVisible();
+});
+
 it('lets the owner allow voice with shared bots, and only shows a member what holds', async () => {
   await signIn('owner');
   const view = showSettings();
