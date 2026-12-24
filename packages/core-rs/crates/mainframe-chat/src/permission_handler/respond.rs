@@ -106,7 +106,8 @@ impl ChatPermissionHandler {
         active: &std::sync::Mutex<crate::types::ActiveChat>,
     ) -> Result<(), PermissionError> {
         let deps = &self.shared.deps;
-        if deps.tracker_list_live(chat_id).is_empty() {
+        let live = deps.tracker_list_live(chat_id);
+        if live.iter().all(|task| task.recovered == Some(true)) {
             return Ok(());
         }
         let adapter_id = active.lock_recover().chat.adapter_id.clone();

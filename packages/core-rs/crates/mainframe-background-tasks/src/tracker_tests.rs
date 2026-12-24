@@ -196,12 +196,17 @@ fn end_all_running_abandons_what_runs_and_leaves_the_rest() {
     start(&tracker, CHAT, "done");
     tracker.end(CHAT, "done", ending(BackgroundTaskStatus::Completed));
     start(&tracker, CHAT, "r1");
-    start(&tracker, CHAT, "r2");
+    let recovered = BackgroundTask {
+        id: "recovered".to_string(),
+        recovered: Some(true),
+        ..start(&tracker, CHAT, "r2")
+    };
+    tracker.adopt(CHAT, recovered);
     let mut events = tracker.subscribe();
 
     tracker.end_all_running(CHAT);
     tracker.end_all_running("chat-unknown");
-    assert!(tracker.list_live(CHAT).is_empty());
+    assert_eq!(ids(tracker.list_live(CHAT)), ["recovered"]);
     let done = tracker.get(CHAT, "done").unwrap();
     assert_eq!(done.status, BackgroundTaskStatus::Completed);
     assert_eq!(drain(&mut events), ["abandoned r1", "abandoned r2"]);

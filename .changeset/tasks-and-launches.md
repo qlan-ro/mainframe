@@ -38,3 +38,5 @@ When Codex asks for network access, the permission card now names the site.
 Quitting or updating the app now gives agents time to shut down, so a dev server they started no longer keeps running.
 
 You can switch provider, or to a model that restarts the session, while a command from before an app restart is still running.
+
+A dev server or other background command that survived a restart is no longer shown as stopped when the agent's process closes, and it no longer blocks approving a plan with Clear context.

@@ -120,7 +120,7 @@ impl CodexSessionState {
             || self
                 .background_tasks
                 .as_ref()
-                .is_some_and(|tracker| !tracker.list_live(&self.mainframe_chat_id).is_empty())
+                .is_some_and(|tracker| tracker.has_session_tasks(&self.mainframe_chat_id))
     }
 
     pub fn card_for_thread(&self, tid: &str) -> Option<&SubAgentCard> {

@@ -228,13 +228,24 @@ impl BackgroundTaskTracker {
         self.by_chat.remove(chat_id);
     }
 
+    /// Whether a running task belongs to the chat's own CLI process, not to one
+    /// from before a daemon restart.
+    pub fn has_session_tasks(&self, chat_id: &str) -> bool {
+        self.list_live(chat_id)
+            .iter()
+            .any(|task| task.recovered != Some(true))
+    }
+
     /// Record every running task of a chat whose CLI process ended as
     /// stopped, so orphaned entries do not pin the working indicator. Nobody
-    /// reported how they ended, so each emits `Abandoned`.
+    /// reported how they ended, so each emits `Abandoned`. Recovered tasks
+    /// belong to no CLI process and keep running.
     pub fn end_all_running(&self, chat_id: &str) {
         let ended = TerminalUpdate::stopped("session ended");
         for task in self.list_live(chat_id) {
-            self.finish(chat_id, &task.id, ended.clone(), true);
+            if task.recovered != Some(true) {
+                self.finish(chat_id, &task.id, ended.clone(), true);
+            }
         }
     }
 
