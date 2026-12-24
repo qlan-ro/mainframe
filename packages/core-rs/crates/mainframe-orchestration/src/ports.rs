@@ -1,6 +1,5 @@
 //! The seams this crate reaches the rest of the daemon through. The server
-//! implements them over `ChatManager`, the DB, git, and the event broadcast
-//! (`mainframe-server/src/orchestration_deps/`); tests use in-memory fakes.
+//! implements them in `src/orchestration_deps/`; tests use in-memory fakes.
 
 use mainframe_types::adapter::EffortLevel;
 use mainframe_types::chat::{ChatMessage, ChatStatus};
@@ -293,7 +292,6 @@ pub trait OrchestrationPort: Send + Sync {
     /// transition between the read and the subscription is lost.
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent>;
     fn emit(&self, event: DaemonEvent);
-    /// Shows the person one line of Mainframe's own in the chat.
     fn notice(&self, chat_id: &str, text: &str);
     /// `chat_id`'s derived orchestration state changed (its task, its
     /// children's tasks, or the messages held for it): refresh the chat and

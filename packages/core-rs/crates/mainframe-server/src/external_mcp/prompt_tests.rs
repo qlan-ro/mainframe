@@ -11,8 +11,7 @@ async fn raise(s: &Server, token: &str, request: ControlRequest) {
     s.live().sink(&s.chat).on_permission(request);
 }
 
-async fn answer(s: &Server, token: &str, args: Value) -> Value {
-    let mut args = args;
+async fn answer(s: &Server, token: &str, mut args: Value) -> Value {
     args["chatId"] = json!(s.chat);
     s.call(token, "chat_answer", args).await["result"].clone()
 }
