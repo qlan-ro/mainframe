@@ -68,6 +68,15 @@ pub(super) fn answer(response: &ControlResponse) -> Value {
     }
 }
 
+/// The answer to an elicitation that raises no gate: an Unattended chat's tool
+/// approval, or one [`tool_approval`] does not cover.
+pub(super) fn automatic_answer(params: &Value) -> Value {
+    match tool_approval(params) {
+        Some(_) => json!({ "action": "accept" }),
+        None => crate::orchestration_args::elicitation_response(params),
+    }
+}
+
 pub(super) fn rejection() -> Value {
     json!({ "action": "decline" })
 }

@@ -5,6 +5,7 @@
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mainframe_adapter_api::{ControlResponse, SessionSink};
@@ -56,6 +57,7 @@ struct PendingApproval {
 pub struct ApprovalHandler {
     pending: Mutex<HashMap<String, PendingApproval>>,
     plan_context: Mutex<PlanContext>,
+    unattended: AtomicBool,
     sink: Arc<dyn SessionSink>,
     question_log: Mutex<Option<Arc<QuestionLog>>>,
     started_edits: Mutex<HashMap<String, StartedEdit>>,
@@ -66,6 +68,7 @@ impl ApprovalHandler {
         Self {
             pending: Mutex::new(HashMap::new()),
             plan_context: Mutex::new(PlanContext::default()),
+            unattended: AtomicBool::new(false),
             sink,
             question_log: Mutex::new(None),
             started_edits: Mutex::new(HashMap::new()),
@@ -78,6 +81,11 @@ impl ApprovalHandler {
 
     pub fn set_plan_context(&self, ctx: PlanContext) {
         *self.plan_context.lock_recover() = ctx;
+    }
+
+    /// Whether the chat runs tools without asking its owner.
+    pub(crate) fn set_unattended(&self, unattended: bool) {
+        self.unattended.store(unattended, Ordering::Relaxed);
     }
 
     /// Where answered `AskUserQuestion` requests are drawn and kept.

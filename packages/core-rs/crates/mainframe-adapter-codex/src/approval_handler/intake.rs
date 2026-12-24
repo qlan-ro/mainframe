@@ -4,6 +4,7 @@
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 
 use mainframe_adapter_api::ControlRequest;
 use nanoid::nanoid;
@@ -129,6 +130,7 @@ impl ApprovalHandler {
                 options = None;
             }
         } else if method == mcp_approval::METHOD
+            && !self.unattended.load(Ordering::Relaxed)
             && let Some(approval) = mcp_approval::tool_approval(params)
         {
             tool_name = approval.tool_name;
@@ -136,10 +138,7 @@ impl ApprovalHandler {
             input = approval.input;
             options = Some(approval.options);
         } else if method == mcp_approval::METHOD {
-            let result = respond(
-                json_rpc_id,
-                crate::orchestration_args::elicitation_response(params),
-            );
+            let result = respond(json_rpc_id, mcp_approval::automatic_answer(params));
             self.report_unanswered(result);
             return;
         } else {
