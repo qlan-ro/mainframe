@@ -81,6 +81,7 @@ mod worktree_offer_scan;
 mod worktree_sharing;
 
 pub use history_validation::HistoryValidation;
+pub use permission_manager::is_restored;
 pub use typed_history::typed_history;
 pub use worktree_sharing::WorktreeUser;
 

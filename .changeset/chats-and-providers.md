@@ -25,3 +25,5 @@ Project settings on a server now show the shared project's members and workers w
 A question to a bot, or a proposal you approve, on one device now also appears in the same chat open on your other devices.
 
 Files and local server addresses in a reply from a shared bot, or from a bot on another worker, now show as plain text instead of opening something on your own computer.
+
+After a restart, a waiting permission shows its tool and details again, and a waiting plan shows its text, Keep planning and the permission choices.

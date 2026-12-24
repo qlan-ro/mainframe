@@ -8,6 +8,14 @@ use mainframe_types::content::LeafContent;
 /// in-flight answer could ever need to outlive.
 const CANCELLED_MEMORY: usize = 32;
 
+const RESTORED_PREFIX: &str = "restored-";
+
+/// Whether `request_id` names a request restored from history, not one a live
+/// session raised.
+pub fn is_restored(request_id: &str) -> bool {
+    request_id.starts_with(RESTORED_PREFIX)
+}
+
 /// Per chat: the requests waiting on the user, oldest first, which of them
 /// clients were shown, and the interrupted flag. Which waiting request is
 /// shown next is the chat's decision (`ChatShared::raise_due`), since it
@@ -92,10 +100,10 @@ impl PermissionManager {
         self.interrupted_chats.remove(chat_id);
     }
 
-    /// Remove a pending request by id (`control_cancel_request`). Never matches an
-    /// empty id, so a `restore_pending_permission` placeholder can't be cancelled.
+    /// Remove a pending request by id (`control_cancel_request`). Never takes a
+    /// restored request: no session raised it.
     pub fn cancel(&mut self, chat_id: &str, request_id: &str) -> CancelOutcome {
-        if request_id.is_empty() {
+        if is_restored(request_id) {
             return CancelOutcome::Unknown;
         }
         let outcome = if self.take_stopping(chat_id, request_id) {
@@ -144,8 +152,9 @@ impl PermissionManager {
     }
 
     /// Whether `request_id` was cancelled on `chat_id` and is still remembered.
+    /// Never a restored request: its id returns when history restores it again.
     pub fn was_cancelled(&self, chat_id: &str, request_id: &str) -> bool {
-        if request_id.is_empty() {
+        if is_restored(request_id) {
             return false;
         }
         self.cancelled_requests
@@ -188,7 +197,7 @@ impl PermissionManager {
     }
 
     /// A request found unanswered in the history of a chat with no live
-    /// session is shown as it was, under an empty id no answer can cancel.
+    /// session is shown as it was, under an id of its own.
     pub(crate) fn restore_pending_permission(&mut self, chat_id: &str, messages: &[ChatMessage]) {
         if self.has_pending(chat_id) {
             return;
@@ -196,8 +205,10 @@ impl PermissionManager {
         let Some((name, id, input)) = unanswered_tool_call(messages) else {
             return;
         };
-        let placeholder = ControlRequest {
-            request_id: String::new(),
+        // A tool call id is unique only within its session.
+        let request_id = format!("{RESTORED_PREFIX}{chat_id}-{id}");
+        let restored = ControlRequest {
+            request_id: request_id.clone(),
             tool_name: name.to_string(),
             tool_use_id: id.to_string(),
             input: input.clone(),
@@ -205,8 +216,8 @@ impl PermissionManager {
             decision_reason: None,
             options: None,
         };
-        self.enqueue(chat_id, placeholder);
-        self.mark_raised(chat_id, "");
+        self.enqueue(chat_id, restored);
+        self.mark_raised(chat_id, &request_id);
     }
 }
 
