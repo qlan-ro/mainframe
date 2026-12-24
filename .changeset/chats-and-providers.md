@@ -43,3 +43,5 @@ A fork or side chat now opens beside the session you started it from, even if yo
 Text and files from a new session you discarded no longer reappear in the next one.
 
 An imported session keeps the name shown in the import dialog.
+
+A new session waits for the branch you just picked before it starts, and tells you if the switch didn't happen.

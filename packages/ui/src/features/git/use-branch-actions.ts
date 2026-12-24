@@ -29,6 +29,7 @@ import type { GitScope, GitStatusFile } from '@/lib/api/git';
 import { useBranchBusy } from './use-branch-busy';
 import { useBranchList } from './use-branch-list';
 import { requestGitConfirm } from './git-confirm';
+import { trackCheckout } from './pending-checkouts';
 import { useWorktreeActions } from './use-worktree-actions';
 
 export interface BranchActionsProps {
@@ -44,6 +45,7 @@ export interface BranchActions {
   busy: boolean;
   busyAction: string | null;
   loadBranches: (options?: { quiet?: boolean }) => Promise<void>;
+  /** False when git refused the switch or the user declined it. */
   handleCheckout: (branch: string) => Promise<boolean>;
   handlePull: (branch: string) => Promise<boolean>;
   handlePush: (branch: string) => Promise<boolean>;
@@ -83,14 +85,21 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
   }, [port, projectId, scope]);
 
   const handleCheckout = useCallback(
-    async (branch: string) =>
-      withBusy(async () => {
-        if (!(await confirmDirtyTree())) return;
-        await gitCheckout(port, projectId, branch, scope);
-        mfToast.success(`Switched to ${branch}`);
-        await loadBranches();
-      }),
-    [port, projectId, scope, confirmDirtyTree, loadBranches, withBusy],
+    (branch: string) => {
+      const checkout = async (): Promise<boolean> => {
+        let switched = false;
+        await withBusy(async () => {
+          if (!(await confirmDirtyTree())) return;
+          await gitCheckout(port, projectId, branch, scope);
+          switched = true;
+          mfToast.success(`Switched to ${branch}`);
+          await loadBranches();
+        });
+        return switched;
+      };
+      return chatId ? checkout() : trackCheckout(projectId, checkout);
+    },
+    [port, projectId, chatId, scope, confirmDirtyTree, loadBranches, withBusy],
   );
 
   const handlePull = useCallback(
