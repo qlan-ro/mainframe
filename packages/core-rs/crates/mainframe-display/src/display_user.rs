@@ -24,6 +24,12 @@ pub fn shown_prompt(text: &str) -> Option<String> {
     })
 }
 
+/// Whether `text` holds the tag of a file attached to the prompt.
+#[must_use]
+pub fn names_attached_file(text: &str) -> bool {
+    !parse_attached_file_path_tags(text).files.is_empty()
+}
+
 pub(crate) fn convert_user_content(
     content: &[MessageContent],
     decoders: &dyn crate::ToolResultDecoders,
