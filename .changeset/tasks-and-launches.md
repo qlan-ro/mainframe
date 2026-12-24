@@ -24,3 +24,5 @@ A Run command or Read file step set to treat its output as Lines can now be used
 An automation that waits past midnight inside an If or loop on today's date now continues in the branch it started, instead of switching to the other one.
 
 Mainframe now opens right away when an automation was interrupted partway, and finishes that automation's remaining steps in the background.
+
+Pressing Escape in an automation text field now closes the suggestion list and keeps it closed, so the next Enter starts a new line.
