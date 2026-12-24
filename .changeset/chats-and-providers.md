@@ -11,3 +11,5 @@ A slash command or skill sent together with a file or a long paste now runs in C
 In a shared project, a bot no longer follows your old private project instructions when a delegated task's result comes back.
 
 A message waiting for background agents now offers Send now even when an older task result is stuck ahead of it.
+
+After you switch a chat to another provider, the new agent is told when an earlier file edit was refused or failed, instead of being told it was made.

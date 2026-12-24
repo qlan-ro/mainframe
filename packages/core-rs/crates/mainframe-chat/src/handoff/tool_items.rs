@@ -16,6 +16,7 @@ pub const COMMAND_TAIL_BYTES: usize = 2_000;
 pub(super) struct ToolOutcome<'a> {
     pub(super) content: &'a str,
     pub(super) is_error: bool,
+    pub(super) denied: bool,
     pub(super) created: bool,
 }
 
@@ -45,21 +46,21 @@ pub(super) fn tool_item(
         )),
         "Edit" | "MultiEdit" => Some((
             ItemKind::FileChange,
-            format!("Edited {}", str_input(input, "file_path")),
+            change_text("Edited", "edit", str_input(input, "file_path"), outcome),
         )),
         "NotebookEdit" => Some((
             ItemKind::FileChange,
-            format!("Edited {}", str_input(input, "notebook_path")),
+            change_text("Edited", "edit", str_input(input, "notebook_path"), outcome),
         )),
         "Write" => {
-            let verb = if outcome.is_some_and(|o| !o.created) {
+            let done = if outcome.is_some_and(|o| !o.created) {
                 "Edited"
             } else {
                 "Created"
             };
             Some((
                 ItemKind::FileChange,
-                format!("{verb} {}", str_input(input, "file_path")),
+                change_text(done, "write", str_input(input, "file_path"), outcome),
             ))
         }
         // A step that came with a moved or forked chat has only its tool's name and output.
@@ -78,6 +79,19 @@ pub(super) fn tool_item(
             ))
         }
         _ => None,
+    }
+}
+
+fn change_text(
+    done: &str,
+    attempted: &str,
+    path: &str,
+    outcome: Option<&ToolOutcome<'_>>,
+) -> String {
+    match outcome {
+        Some(o) if o.denied => format!("Not applied (refused): {attempted} {path}"),
+        Some(o) if o.is_error => format!("Not applied (failed): {attempted} {path}"),
+        _ => format!("{done} {path}"),
     }
 }
 
@@ -139,6 +153,7 @@ pub(super) fn tool_outcomes<'a>(spans: &'a [SpanInput<'a>]) -> HashMap<&'a str, 
                 tool_use_id,
                 content,
                 is_error,
+                denied,
                 original_file,
                 ..
             }) = block
@@ -149,6 +164,7 @@ pub(super) fn tool_outcomes<'a>(spans: &'a [SpanInput<'a>]) -> HashMap<&'a str, 
                     ToolOutcome {
                         content,
                         is_error: *is_error,
+                        denied: *denied,
                         created,
                     },
                 );

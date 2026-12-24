@@ -3,6 +3,8 @@
 
 #[path = "handoff_tests_plan_tests.rs"]
 mod plan_tests;
+#[path = "handoff_tests_tool_items_tests.rs"]
+mod tool_items_tests;
 
 use std::collections::HashSet;
 
