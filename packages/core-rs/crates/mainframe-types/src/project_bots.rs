@@ -170,6 +170,9 @@ pub struct TurnInstructions {
     pub skills: Vec<String>,
     /// What this bot remembers; no other bot's turn carries it.
     pub memory: String,
+    /// The project is a local copy of a shared one, whose team instructions
+    /// only a client can supply.
+    pub linked: bool,
 }
 
 const OPEN: &str = "<mainframe-bot-instructions bot=\"";

@@ -1,6 +1,6 @@
 use super::*;
 use mainframe_types::sync::LockExt as _;
-use mainframe_types::turn_context::{TurnContext, needs_context, turn_preamble};
+use mainframe_types::turn_context::{needs_context, turn_preamble};
 
 /// Everything the plain-text tail needs from attachment processing, with the
 /// typed text already folded in.
@@ -40,9 +40,9 @@ impl ChatManager {
         content: &str,
         attachment_ids: Option<&[String]>,
         blocks: Option<&[LeafContent]>,
-        context: Option<&TurnContext>,
+        source: TurnSource<'_>,
     ) -> Result<Outgoing, SendError> {
-        let preamble = self.turn_preamble(chat_id, context)?;
+        let preamble = self.turn_preamble(chat_id, source)?;
         let mut outgoing = self
             .prepare_typed(chat_id, content, attachment_ids, blocks)
             .await;
@@ -122,14 +122,20 @@ impl ChatManager {
     /// A bot chat's instructions, the sender's private context and the
     /// session's additional folders, which the provider reads first; the
     /// stored user message keeps only what was typed. A turn that carries
-    /// context or a file is refused rather than sent without them.
+    /// context or a file is refused rather than sent without them. No client
+    /// sends a task result, so in a copy of a shared project it goes without
+    /// the stored project instructions, which the team's replace.
     pub(super) fn turn_preamble(
         &self,
         chat_id: &str,
-        context: Option<&TurnContext>,
+        source: TurnSource<'_>,
     ) -> Result<Preamble, SendError> {
+        let (context, from_task) = match source {
+            TurnSource::Client(context) => (context, false),
+            TurnSource::TaskResult => (None, true),
+        };
         let carries = context.is_some_and(|c| !c.is_empty());
-        let bot = match self.shared.deps.turn_instructions(chat_id) {
+        let mut bot = match self.shared.deps.turn_instructions(chat_id) {
             Ok(bot) => bot,
             Err(error) if carries => {
                 tracing::warn!(chat_id, %error, "turn instructions unavailable; send refused");
@@ -140,6 +146,9 @@ impl ChatManager {
                 None
             }
         };
+        if let Some(bot) = bot.as_mut().filter(|bot| from_task && bot.linked) {
+            bot.project.clear();
+        }
         let shared = bot.as_ref().is_some_and(|bot| bot.shared);
         let references = context.is_some_and(|c| c.file_reference.is_some());
         if shared && references {

@@ -240,8 +240,9 @@ impl ProjectBotsRepository {
             .query_row(
                 "SELECT b.name, b.instructions, COALESCE(b.coordinator AND b.chat_id = ?1, 0), \
                  COALESCE(s.project_instructions, ''), COALESCE(s.my_instructions, ''), \
-                 COALESCE(b.chat_id = ?1, 0), b.skills, b.memory \
+                 COALESCE(b.chat_id = ?1, 0), b.skills, b.memory, p.cloud_project_id IS NOT NULL \
                  FROM project_bots b LEFT JOIN project_bot_settings s ON s.project_id = b.project_id \
+                 LEFT JOIN projects p ON p.id = b.project_id \
                  WHERE b.chat_id = ?1 OR b.id = (SELECT bot_id FROM project_bot_consults \
                  WHERE chat_id = ?1) OR b.id = (SELECT x.id FROM assistant_handoffs h \
                  JOIN project_bots x ON x.project_id = h.project_id AND x.coordinator = 1 \
@@ -261,6 +262,7 @@ impl ProjectBotsRepository {
                         shared: false,
                         skills: serde_json::from_str(&skills).unwrap_or_default(),
                         memory: row.get(7)?,
+                        linked: row.get(8)?,
                     })
                 },
             )

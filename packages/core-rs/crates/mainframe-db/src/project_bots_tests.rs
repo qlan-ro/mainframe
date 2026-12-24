@@ -126,6 +126,18 @@ fn personal_instructions_reach_only_the_coordinator_conversation() {
 }
 
 #[test]
+fn a_turn_knows_when_its_project_copies_a_shared_one() {
+    let (_dir, db, project) = open();
+    let finch = finch(&db, &project);
+    add_chat(&db, &project, "direct");
+    let bots = &db.project_bots;
+    bots.bind_conversation(&finch, "direct").unwrap();
+    assert!(!bots.turn_instructions("direct").unwrap().unwrap().linked);
+    db.projects.set_cloud_project(&project, "team-1").unwrap();
+    assert!(bots.turn_instructions("direct").unwrap().unwrap().linked);
+}
+
+#[test]
 fn a_conversation_binds_once_and_lets_go_of_a_closed_chat() {
     let (_dir, db, project) = open();
     let bots = &db.project_bots;

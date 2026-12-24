@@ -10,7 +10,7 @@ use mainframe_db::idle_compaction_queue::{DeliveryState, QueuedInput};
 use mainframe_types::sync::LockExt as _;
 use mainframe_types::turn_context::TurnContext;
 
-use super::ChatManager;
+use super::{ChatManager, TurnSource};
 
 const LOST: &str = "The worker restarted and lost the private instructions. Copy the message, then remove the queued original before sending.";
 
@@ -82,8 +82,12 @@ impl ChatManager {
                 Err(AdapterError::DeliveryRejected(LOST.to_owned()))
             };
         }
+        let source = match input.task_result_title() {
+            Some(_) => TurnSource::TaskResult,
+            None => TurnSource::Client(context.as_ref()),
+        };
         let preamble = self
-            .turn_preamble(chat_id, context.as_ref())
+            .turn_preamble(chat_id, source)
             .map_err(|error| AdapterError::DeliveryRejected(error.to_string()))?;
         if input.private_context && !preamble.private {
             return Err(AdapterError::DeliveryRejected(

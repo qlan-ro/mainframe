@@ -29,7 +29,7 @@ use mainframe_types::settings::ExecutionMode;
 use mainframe_types::time::now_iso8601;
 use tracing::info;
 
-use delivery::{Delivery, NewMessage, Typed};
+use delivery::{Delivery, NewMessage, TurnSource, Typed};
 
 use crate::config_manager::{ChatConfigManager, ConfigError};
 use crate::degraded_recovery::DegradedRecoveryError;

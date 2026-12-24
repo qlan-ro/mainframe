@@ -34,6 +34,15 @@ impl<'a> NewMessage<'a> {
     }
 }
 
+/// Who a turn's text comes from.
+#[derive(Clone, Copy)]
+pub(super) enum TurnSource<'a> {
+    /// A person's client, with the private context it sent along.
+    Client(Option<&'a TurnContext>),
+    /// The daemon itself, for a delegated task that ended.
+    TaskResult,
+}
+
 /// How a plain-text send reaches the adapter.
 pub(super) enum Delivery<'a> {
     /// A new turn (or a CLI-queued one). `handoff` is the pending provider
@@ -76,10 +85,12 @@ impl Delivery<'_> {
         }
     }
 
-    pub(super) fn context(&self) -> Option<&TurnContext> {
+    pub(super) fn source(&self) -> TurnSource<'_> {
         match self {
-            Self::Turn { message, .. } | Self::Steer(message) => message.context,
-            Self::InputSteer(_) => None,
+            Self::Turn { message, .. } | Self::Steer(message) => {
+                TurnSource::Client(message.context)
+            }
+            Self::InputSteer(_) => TurnSource::TaskResult,
         }
     }
 }
