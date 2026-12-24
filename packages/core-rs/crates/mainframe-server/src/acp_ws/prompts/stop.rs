@@ -68,6 +68,7 @@ impl PromptDesk {
     ) -> SessionStop {
         let queue = self.port.pending_stop(session);
         let held = self.ledger.lock_recover().withdraw_session(session, reason);
+        self.withdrawn.notify_waiters();
         SessionStop {
             desk: Arc::clone(self),
             session: session.to_owned(),

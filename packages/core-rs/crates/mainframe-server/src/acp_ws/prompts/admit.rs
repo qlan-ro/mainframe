@@ -61,7 +61,11 @@ impl PromptDesk {
             let _turn = turn.guard().await;
             let _entered = entry.guard().await;
             let invocation = match &prompt.slash {
-                Some(slash) => resolver.invocation(session, slash).await,
+                // A withdrawn prompt frees the gate instead of holding the Stop behind it.
+                Some(slash) => tokio::select! {
+                    found = resolver.invocation(session, slash) => found,
+                    () = self.until_withdrawn(session, id) => None,
+                },
                 None => None,
             };
             // Past the gate and the lookup, so a withdrawal made while it waited still counts.
@@ -85,6 +89,16 @@ impl PromptDesk {
             Err(error) => Outcome::Failed(super::port::refusal(&error)),
         };
         self.finish(session, id, outcome);
+    }
+
+    async fn until_withdrawn(&self, session: &str, id: SubmissionId) {
+        loop {
+            let recorded = self.withdrawn.notified();
+            if self.ledger.lock_recover().withdrawal(session, id).is_some() {
+                return;
+            }
+            recorded.await;
+        }
     }
 
     /// The prompt's admission, and whether it is a message its key found.

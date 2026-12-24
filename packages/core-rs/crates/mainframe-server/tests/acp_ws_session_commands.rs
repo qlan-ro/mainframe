@@ -177,6 +177,36 @@ async fn a_skill_sent_before_the_first_scan_ends_still_runs() {
     assert_eq!(adapter.sent(), [(text.to_owned(), Some(skill))]);
 }
 
+/// The prompt after the Stop is admitted only once the Stop has had its turn.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_the_first_skill_scan() {
+    let adapter = Arc::new(ToolTimingAdapter::default());
+    adapter.shelf.put("review");
+    adapter.shelf.select_by_path();
+    let facade = spawn_facade_server(adapter.clone()).await;
+    let (mut ws, _) = connect(&facade, json!({})).await;
+    let _scan = adapter.shelf.scans.lock().await;
+    let params = json!({ "cwd": facade.cwd(), "mcpServers": [] });
+    let created = request(&mut ws, 1, "session/new", params).await;
+    let session = &created["result"]["sessionId"];
+    let prompt = |id: i64, text: &str| {
+        json!({ "jsonrpc": "2.0", "id": id, "method": "session/prompt",
+            "params": { "sessionId": session, "prompt": [{ "type": "text", "text": text }] } })
+    };
+
+    ws.send_json(&prompt(2, "/review the diff")).await;
+    let cancel = json!({ "jsonrpc": "2.0", "method": "session/cancel",
+        "params": { "sessionId": session } });
+    ws.send_json(&cancel).await;
+    let stopped = read_until(&mut ws, |frame| frame["id"] == json!(2)).await;
+    assert_eq!(stopped["error"]["code"], json!(-32800), "{stopped}");
+
+    ws.send_json(&prompt(3, "hi")).await;
+    let next = read_until(&mut ws, |frame| frame["id"] == json!(3)).await;
+    assert!(next.get("result").is_some(), "prompt failed: {next}");
+    assert_eq!(adapter.sent(), [("hi".to_owned(), None)]);
+}
+
 async fn user_texts(facade: &support::facade::FacadeServer, chat: &str) -> Vec<String> {
     let url = facade
         .server
