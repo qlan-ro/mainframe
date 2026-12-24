@@ -64,7 +64,11 @@ const WRITTEN = {
 };
 
 it.each([
-  ['goes when another new session starts', resetNewThreadDraft, { quotes: [], references: {}, notes: [] }],
+  [
+    'goes when another new session starts, but for the chosen file',
+    resetNewThreadDraft,
+    { quotes: [], references: {}, notes: [], file: 'brief.md' },
+  ],
   ['stays when the draft moves to another project', rescopeNewThreadDraft, WRITTEN],
 ])('the setup goes, and what was written %s', (_what, reset, written) => {
   reset(ID);
