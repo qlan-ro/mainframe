@@ -95,8 +95,27 @@ export class ChatPlaneLoader {
       host.dispatch({ type: 'chat.config.updated', chat });
       host.dispatch({ type: 'background.snapshot', tasks: chat.backgroundActivity?.tasks ?? [] });
     }
-    // Workflow runs have no facade frame family; their disk backfill is a
-    // dedicated REST read, deferred past the first paint so it does not compete with startup.
+    this.seedWorkflowRuns();
+
+    const profile = chat?.adapterId ?? 'claude';
+    const client = host.resolveClient(profile);
+    await client.ensureConnected();
+    if (host.isDisposed()) return;
+    this.bind(client, profile);
+    if (host.isActive()) await this.subscribeWhileActive(client, retryHistory);
+  }
+
+  /** The side-band started over: a workflow run that ended meanwhile is not announced again, so the runs are re-read. */
+  catchUp(): void {
+    if (this.host.isReady()) this.seedWorkflowRuns();
+  }
+
+  /**
+   * Workflow runs have no facade frame family; their disk backfill is a
+   * dedicated REST read, deferred past the first paint so it does not compete with startup.
+   */
+  private seedWorkflowRuns(): void {
+    const host = this.host;
     runAfterFirstPaint(() => {
       if (host.isDisposed()) return;
       void getChatWorkflowRuns(host.getPort(), host.getDaemonId())
@@ -105,13 +124,6 @@ export class ChatPlaneLoader {
         })
         .catch((err: unknown) => console.warn('[acp-chat] workflow-runs seed failed', err));
     });
-
-    const profile = chat?.adapterId ?? 'claude';
-    const client = host.resolveClient(profile);
-    await client.ensureConnected();
-    if (host.isDisposed()) return;
-    this.bind(client, profile);
-    if (host.isActive()) await this.subscribeWhileActive(client, retryHistory);
   }
 
   /**

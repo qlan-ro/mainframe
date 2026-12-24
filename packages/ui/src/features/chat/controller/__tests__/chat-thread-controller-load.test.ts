@@ -1,5 +1,6 @@
 /** Loading a chat: the REST seed, the facade attach, and the side-band subscription. */
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { ClaudeWorkflowRun } from '@qlan-ro/mainframe-types';
 
 vi.mock('../../../../lib/api/chats', () => ({
   getChat: vi.fn(),
@@ -7,7 +8,7 @@ vi.mock('../../../../lib/api/chats', () => ({
   resumeChat: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { getChat, resumeChat } from '../../../../lib/api/chats';
+import { getChat, getChatWorkflowRuns, resumeChat } from '../../../../lib/api/chats';
 import { AcpChatController } from '../acp-chat-controller';
 import {
   CHAT_ID,
@@ -96,6 +97,34 @@ it('opens one live subscription for all its viewers, warming the chat, until the
   leaveSecond();
   expect(unsubscribe).toHaveBeenCalledOnce();
 });
+
+it.each(['the socket comes back', 'the chat is opened again'])(
+  'shows a workflow that ended unheard as completed once %s',
+  async (how) => {
+    const workflow = (status: ClaudeWorkflowRun['status']): ClaudeWorkflowRun[] => [
+      { taskId: 'wf', status, source: 'snapshot', totalTokens: 0, durationMs: 0, phases: [], agents: [] },
+    ];
+    vi.mocked(getChatWorkflowRuns)
+      .mockResolvedValueOnce(workflow('running'))
+      .mockResolvedValueOnce(workflow('completed'));
+    const socket = { connected: true };
+    const { ctrl, ws } = makeController(CHAT_ID, socket);
+    const leave = ctrl.subscribeLive();
+    await ctrl.load();
+    await vi.waitFor(() => expect(ctrl.getState().workflowRuns.wf?.status).toBe('running'));
+
+    if (how === 'the chat is opened again') {
+      leave();
+      ctrl.subscribeLive();
+    } else {
+      for (const connected of [false, true]) {
+        socket.connected = connected;
+        ws.connectionListeners.forEach((listener) => listener());
+      }
+    }
+    await vi.waitFor(() => expect(ctrl.getState().workflowRuns.wf?.status).toBe('completed'));
+  },
+);
 
 it('resumes a side chat of a scratch chat in the directory its record names, on load and on a later send', async () => {
   const home = '/data/scratch/parent-1';
