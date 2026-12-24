@@ -85,6 +85,17 @@ it('reads nothing until it opens, then shows the working tree against HEAD, firs
   expect(screen.getAllByTestId(/^review-file-stat-/)).toHaveLength(2);
 });
 
+it('reads the open diff again when the files are read again, showing the old one until then', async () => {
+  await openReview();
+  let arrive!: (diff: object) => void;
+  git.getWorkingDiff.mockReturnValueOnce(new Promise((done) => (arrive = done)));
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(git.getWorkingDiff).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId('diff')).toHaveTextContent('old → new');
+  await act(async () => arrive({ original: 'old', modified: 'edited again' }));
+  expect(screen.getByTestId('diff')).toHaveTextContent('old → edited again');
+});
+
 it('lists what the session edited and diffs its own edits, saying when git had to stand in', async () => {
   files.getSessionFiles.mockResolvedValue([
     { path: 'src/created.ts', status: 'added' },

@@ -193,6 +193,7 @@ export function ReviewPanel() {
               draftFolder={draftFolder}
               file={selectedFile}
               source={diffSource(scope, mergeBase, selected?.oldPath)}
+              files={files}
               additions={selected?.additions}
               deletions={selected?.deletions}
               viewed={selectedFile ? viewed.has(selectedFile) : false}

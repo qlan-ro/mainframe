@@ -175,6 +175,18 @@ it('moves a note with its line, and says when its line has changed or is gone', 
   expect(sentText()).toMatch(/on b$/);
 });
 
+it('keeps the editor, and a note on its line, when the file changes around it', async () => {
+  await addNote('a.ts', 2, 'on two');
+  const editor = byId('editor-diff');
+  // The added line starts like the noted one, as neighbouring lines of code do.
+  disk['a.ts'] = 'a one\na tree\na two\na three!';
+  await act(async () => window.dispatchEvent(new Event('focus')));
+  await waitFor(() => expect(editor).toHaveTextContent('a three!'));
+  await openLine('a.ts', 3);
+  expect(byId('editor-diff')).toBe(editor);
+  expect(byId('editor-comment-widget-input')).toHaveValue('on two');
+});
+
 it('lets a note be edited or removed when its line, or its file, is gone', async () => {
   await addNote('a.ts', 3, 'on three');
   await addNote('b.ts', 2, 'on b');

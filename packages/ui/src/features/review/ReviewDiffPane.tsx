@@ -6,6 +6,7 @@
  */
 import { ReviewFileToolbar } from './ReviewFileToolbar';
 import { ReviewDiffView, type DiffSource } from './ReviewDiffView';
+import type { WorkingChangeFile } from './use-working-changes';
 
 interface ReviewDiffPaneProps {
   port: number;
@@ -14,6 +15,8 @@ interface ReviewDiffPaneProps {
   draftFolder?: string;
   file: string | null;
   source: DiffSource;
+  /** The changed files, a new list on every reload: the diff is read again then. */
+  files: readonly WorkingChangeFile[];
   /** Absent for scopes with no per-file stat. */
   additions?: number;
   deletions?: number;
@@ -30,6 +33,7 @@ export function ReviewDiffPane({
   draftFolder,
   file,
   source,
+  files,
   additions,
   deletions,
   viewed,
@@ -57,12 +61,14 @@ export function ReviewDiffPane({
       />
       <div className="min-h-0 flex-1">
         <ReviewDiffView
+          key={JSON.stringify([projectId, chatId, draftFolder, file, source])}
           port={port}
           projectId={projectId}
           chatId={chatId}
           draftFolder={draftFolder}
           file={file}
           source={source}
+          files={files}
           notesSession={notesSession}
         />
       </div>
