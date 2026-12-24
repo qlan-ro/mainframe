@@ -19,11 +19,12 @@
  * keys don't match the old one's.
  */
 import { useState } from 'react';
+import { buildVariableNamespace, textToRefs } from '@qlan-ro/mainframe-types';
 import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, RunActionStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import { actionAccent, actionIcon, ActionCatalog } from './ActionCatalog';
-import { asActionParamsSchema, credentialTarget, startingParams } from './action-fields';
+import { asActionParamsSchema, credentialTarget, singlePart, startingParams } from './action-fields';
 import { AutoForm } from './AutoForm';
 import { CommandPreview } from './CommandPreview';
 import { CredentialConnect } from './CredentialConnect';
@@ -127,7 +128,12 @@ export function ActionConfig({ step, onChange, tokens, catalog, testId }: Action
         </FieldRow>
       )}
 
-      {isRunCommand && <CommandPreview script={step.params.script ?? []} testId={`${testId}-preview`} />}
+      {isRunCommand && (
+        <CommandPreview
+          script={textToRefs(singlePart(step.params.script ?? []), buildVariableNamespace(tokens))}
+          testId={`${testId}-preview`}
+        />
+      )}
 
       <MoreOptions testId={`${testId}-more`}>
         <FailureToggle

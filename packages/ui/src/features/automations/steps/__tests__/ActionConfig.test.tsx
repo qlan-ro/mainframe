@@ -9,11 +9,20 @@ import userEvent from '@testing-library/user-event';
 import { createFakeGateway } from '../../data/__tests__/fake-gateway';
 import { useAutomationsStore } from '../../data/use-automations-store';
 import { ACTION_CATALOG_FIXTURE } from '../../fixtures/action-catalog';
-import type { ChipText, RunActionStep } from '../../contract';
+import type { RunActionStep } from '../../contract';
+import type { TokenDescriptor } from '../../domain/tokens';
 import { ActionConfig } from '../ActionConfig';
 
+const AGENT_RESULT: TokenDescriptor = {
+  ref: { stepId: 's', output: 'result' },
+  label: 'Result',
+  type: 'text',
+  sourceKind: 'agent',
+  source: 'Ask agent',
+};
+
 /** Holds the step the way the editor does; the param fields are fully controlled. */
-function renderConfig(actionId: string, params: RunActionStep['params'] = {}) {
+function renderConfig(actionId: string, params: RunActionStep['params'] = {}, tokens: TokenDescriptor[] = []) {
   const step: RunActionStep = { id: 'a', kind: 'run_action', actionId, params };
   const onChange = vi.fn();
   function Host() {
@@ -25,7 +34,7 @@ function renderConfig(actionId: string, params: RunActionStep['params'] = {}) {
           setCurrent(next);
           onChange(next);
         }}
-        tokens={[]}
+        tokens={tokens}
         catalog={ACTION_CATALOG_FIXTURE}
         testId="cfg"
       />
@@ -127,21 +136,23 @@ describe('an HTTP request token', () => {
   });
 });
 
-it.each<[string, ChipText, string, RegExp | null]>([
+it.each<[string, string, string, RegExp | null]>([
+  ['a value as a quoted placeholder', 'echo $agent_result done', 'echo "$MF_1" done', null],
+  ['a shell variable as it is', 'cd $HOME', 'cd $HOME', null],
   [
-    'a chip as a quoted placeholder',
-    ['echo ', { token: { stepId: 's', output: 'x' } }, ' done'],
-    'echo "$MF_1" done',
-    null,
+    'a warning for a value in single quotes',
+    "echo 'Summary: $agent_result'",
+    `echo 'Summary: "$MF_1"'`,
+    /single quotes.*will not expand/i,
   ],
   [
-    'a warning for a chip in single quotes',
-    ["echo '", { token: { stepId: 's', output: 'x' } }, "'"],
-    `echo '"$MF_1"'`,
-    /will not expand/i,
+    'a warning for a value in a quoted heredoc',
+    "cat > notes.md <<'EOF'\n$agent_result\nEOF",
+    `cat > notes.md <<'EOF'\n"$MF_1"\nEOF`,
+    /quoted heredoc.*will not expand/i,
   ],
 ])('the command preview shows %s', (_name, script, text, warning) => {
-  renderConfig('run_command', { script });
+  renderConfig('run_command', { script: [script] }, [AGENT_RESULT]);
   expect(screen.getByTestId('cfg-preview-text').textContent).toBe(text);
   const warnings = screen.queryAllByTestId(/^cfg-preview-warning-/).map((el) => el.textContent);
   expect(warnings).toEqual(warning ? [expect.stringMatching(warning)] : []);

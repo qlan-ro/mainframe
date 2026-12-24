@@ -50,3 +50,5 @@ The changes button stays visible while the agent edits, and Mainframe scans the 
 If you close Review or switch sessions during a commit, a message now tells you whether the commit succeeded.
 
 You can now save a token for an HTTP request step in an automation, and each HTTP step keeps its own token.
+
+The command preview in an automation now shows where values are filled in and warns when quotes would stop that.
