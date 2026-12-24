@@ -59,6 +59,7 @@ struct PendingConfig {
     /// `additionalContext` entry (`session_prompt.rs::prompt_params`) for a
     /// chat that really has the tools.
     orchestration_prompt: Option<String>,
+    only_these_tools: bool,
 }
 
 /// Kept apart from `CodexSessionState`, which is locked while the sink reads the session back.
@@ -82,6 +83,7 @@ impl Default for PendingConfig {
             codex_provider_tuning: CodexProviderTuning::default(),
             no_persistence: false,
             orchestration_prompt: None,
+            only_these_tools: false,
         }
     }
 }

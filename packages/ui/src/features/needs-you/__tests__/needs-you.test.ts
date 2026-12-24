@@ -91,6 +91,16 @@ it.each<[string, Partial<NeedsYouSources>, (string | undefined)[][]]>([
     [['Check the export', 'Waiting for your answer', 'Fieldnotes']],
   ],
   [
+    'a chat whose question only the Computer Use helper can take',
+    { sessions: [session({ computerWaiting: 'app' })] },
+    [['Check the export', 'Approve an app on the Mac’s screen', 'Fieldnotes']],
+  ],
+  [
+    'a chat whose next press of a risky button waits there',
+    { sessions: [session({ computerWaiting: 'press' })] },
+    [['Check the export', 'Approve one press on the Mac’s screen', 'Fieldnotes']],
+  ],
+  [
     'a shared bot that asks, by the bot’s name',
     { botChats: [botChat] },
     [['Designer', 'Waiting for your answer', 'Fieldnotes']],

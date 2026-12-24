@@ -125,7 +125,7 @@ function PickerMain({ searchField, ...list }: PickerMainProps) {
           <PickerTune props={props} view={view} busy={pending != null} />
         </>
       )}
-      {props.combined && (
+      {props.combined && props.permissions && (
         <>
           <hr className="h-px shrink-0 border-0 bg-picker-hair" />
           <PermissionSection control={props.permissions} />
@@ -206,19 +206,16 @@ function PickerBase({ props, view, busy, sub }: PickerBaseProps) {
   return (
     <>
       {!props.modelLocked && (
-        <>
-          <hr className="h-px shrink-0 border-0 bg-picker-hair" />
-          <PickerFooter
-            props={props}
-            model={props.nextModel ?? props.model ?? { id: '', label: '' }}
-            catalog={view.sources.find((source) => source.id === view.activeId)?.models ?? []}
-            busy={busy}
-            permissionsOpen={sub.open}
-            onPermissions={props.combined ? undefined : sub.toggle}
-          />
-        </>
+        <PickerFooter
+          props={props}
+          model={props.nextModel ?? props.model ?? { id: '', label: '' }}
+          catalog={view.sources.find((source) => source.id === view.activeId)?.models ?? []}
+          busy={busy}
+          permissionsOpen={sub.open}
+          onPermissions={props.combined || !props.permissions ? undefined : sub.toggle}
+        />
       )}
-      {sub.open && (
+      {sub.open && props.permissions && (
         <div
           data-picker-sub
           data-testid="composer-model-permissions"

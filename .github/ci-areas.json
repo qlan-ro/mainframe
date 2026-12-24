@@ -28,6 +28,7 @@
     "^packages/ui/src/features/chat/composer/config-toolbar/__fixtures__/context-breakdown-claude\\.json$"
   ],
   "shell": ["^packages/app-tauri/", "^packages/core-rs/rust-toolchain\\.toml$"],
+  "computer-helper": ["^packages/computer-use-helper/(?!README\\.md$)", "^packages/core-rs/crates/mainframe-computer/"],
   "changelog": [
     "^packages/core-rs/",
     "^docs/research/adapters/",

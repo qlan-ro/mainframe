@@ -11,7 +11,8 @@ impl CodexSession {
             return Err(AdapterError::ProjectDirMissing(self.project_path.clone()));
         }
 
-        let child = self.spawn_process(&options)?;
+        let others = self.servers_to_switch_off(&options).await?;
+        let child = self.spawn_process(&options, &others)?;
         let approval = Arc::new(ApprovalHandler::new(sink.clone()));
         *self.approval_handler.lock_recover() = Some(approval.clone());
 
@@ -89,6 +90,7 @@ impl CodexSession {
             cfg.no_persistence = options.no_persistence.unwrap_or(false);
             let launch = options.orchestration_mcp.as_ref();
             cfg.orchestration_prompt = launch.map(|l| l.system_prompt.clone());
+            cfg.only_these_tools = launch.is_some_and(|l| l.only_these_tools);
         }
 
         (options, sink)
@@ -127,17 +129,34 @@ impl CodexSession {
         client.close();
         Err(error)
     }
+
+    /// Empty for a session that keeps the person's MCP servers.
+    async fn servers_to_switch_off(
+        &self,
+        options: &SessionSpawnOptions,
+    ) -> Result<Vec<String>, AdapterError> {
+        let launch = options.orchestration_mcp.as_ref();
+        if !launch.is_some_and(|launch| launch.only_these_tools) {
+            return Ok(Vec::new());
+        }
+        crate::only_these_tools::other_servers(
+            executable(options),
+            Path::new(&self.project_path),
+            self.resolved_path.as_str(),
+            self.codex_home.as_deref(),
+        )
+        .await
+    }
+
     fn spawn_process(
         &self,
         options: &SessionSpawnOptions,
+        other_servers: &[String],
     ) -> Result<tokio::process::Child, AdapterError> {
-        let executable = options
-            .executable_path
-            .clone()
-            .unwrap_or_else(|| "codex".to_string());
-        *self.history_executable.lock_recover() = Some(executable.clone());
+        let executable = executable(options);
+        *self.history_executable.lock_recover() = Some(executable.to_owned());
         let mut cmd = build_app_server_command(
-            &executable,
+            executable,
             Some(Path::new(&self.project_path)),
             self.resolved_path.as_str(),
             self.codex_home.as_deref(),
@@ -145,6 +164,7 @@ impl CodexSession {
         crate::orchestration_args::apply_orchestration(
             &mut cmd,
             options.orchestration_mcp.as_ref(),
+            other_servers,
         );
         let child = cmd.spawn()?;
         self.pid
@@ -153,6 +173,10 @@ impl CodexSession {
 
         Ok(child)
     }
+}
+
+fn executable(options: &SessionSpawnOptions) -> &str {
+    options.executable_path.as_deref().unwrap_or("codex")
 }
 
 pub(super) fn initialize_params(with_capabilities: bool) -> Value {

@@ -188,6 +188,7 @@ fn chat_routes() -> Router<Arc<AppCtx>> {
         .merge(routes::chat_side_chat::router())
         .merge(routes::chat_switch::router())
         .merge(routes::chat_workflow_runs::router())
+        .merge(routes::computer::router())
 }
 
 fn git_routes() -> Router<Arc<AppCtx>> {

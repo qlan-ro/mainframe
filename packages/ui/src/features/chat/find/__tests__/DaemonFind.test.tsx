@@ -161,6 +161,22 @@ it.each([
   }
 });
 
+it('Enter first shows a counted match that is cut off behind Read more', async () => {
+  mountMessage('third');
+  const viewport = document.querySelector<HTMLElement>('[data-mf-chat-thread]')!;
+  const clamped = viewport.querySelector<HTMLElement>('[data-text-part]')!;
+  clamped.dataset.clamp = '';
+  vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(rect(0, 600));
+  vi.spyOn(clamped, 'getBoundingClientRect').mockReturnValue(rect(100, 188));
+  vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(rect(300, 320));
+  f.search.mockResolvedValue(apples(3));
+  f.load.mockResolvedValue(true);
+  render(ui);
+  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
+  expect(screen.getByText('3/3')).toBeInTheDocument();
+});
+
 it('Enter goes on from a counted match that is on screen in the row standing for its message', async () => {
   mountMessage('third');
   const viewport = document.querySelector<HTMLElement>('[data-mf-chat-thread]')!;

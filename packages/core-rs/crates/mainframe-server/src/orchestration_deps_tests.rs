@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use mainframe_adapter_api::AdapterError;
 use mainframe_orchestration::errors::{ErrorCode, PortError};
 use mainframe_orchestration::ports::{
     LaunchRequest, LaunchWorkspace, OrchestrationPort, TaskStore,
@@ -52,6 +53,7 @@ fn request(project_id: &str, caller: &str, workspace: LaunchWorkspace) -> Launch
         adapter_id: "claude".into(),
         model: None,
         effort: None,
+        fast: None,
         permission_mode: ExecutionMode::AcceptEdits,
         plan_mode: true,
         title: Some("Review".into()),
@@ -89,6 +91,15 @@ fn code(err: PortError) -> Option<ErrorCode> {
     }
 }
 
+#[test]
+fn only_a_text_written_for_people_tells_why_a_prompt_was_not_sent() {
+    let not_sent = |error: AdapterError| super::chat_port::not_sent(error.into());
+    let ours = not_sent(AdapterError::Unavailable("Do this first."));
+    assert!(matches!(ours, PortError::Public(err) if err.message == "Do this first."));
+    let raw = not_sent(AdapterError::Message("KEY=secret".into()));
+    assert!(matches!(raw, PortError::Internal(_)));
+}
+
 /// A chat `title` delegated by `parent`, with its running task row.
 async fn delegate(
     ctx: &AppCtx,
@@ -112,10 +123,12 @@ async fn delegate(
 #[tokio::test]
 async fn a_launched_chat_keeps_its_provenance_and_holds_a_credential_only_while_started() {
     let (ctx, port, project_id, caller) = setup().await;
-    let chat = port
-        .launch_chat(request(&project_id, &caller, LaunchWorkspace::ProjectRoot))
-        .await
-        .unwrap();
+    let mut launch = request(&project_id, &caller, LaunchWorkspace::ProjectRoot);
+    launch.fast = Some(false);
+    let chat = port.launch_chat(launch).await.unwrap();
+    // Said, not left to the provider's default.
+    let stored = ctx.chat.chat_manager.get_chat(&chat.id).unwrap();
+    assert_eq!(stored.tuning.fast, Some(Some(false)));
     assert_eq!(chat.created_by_chat_id.as_deref(), Some(caller.as_str()));
     assert_eq!(chat.permission_mode, ExecutionMode::AcceptEdits);
     assert!(chat.plan_mode);

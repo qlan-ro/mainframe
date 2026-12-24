@@ -38,6 +38,7 @@ pub mod chats;
 pub mod cleanup;
 pub mod cli_update;
 pub mod commands;
+pub mod computer;
 pub mod context;
 pub mod credentials;
 pub mod delegated_tasks;

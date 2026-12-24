@@ -12,6 +12,9 @@
 use std::io::ErrorKind;
 use std::path::Path;
 
+use mainframe_types::computer::{
+    is_private_computer_tool, leading_computer_row, wrapped_computer_row,
+};
 use serde::Deserialize;
 
 use crate::rollout_reconstruct::parse_rollout_output;
@@ -31,6 +34,10 @@ struct Payload {
     kind: Option<String>,
     #[serde(default)]
     call_id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    namespace: Option<String>,
     #[serde(default)]
     output: Option<Output>,
 }
@@ -76,6 +83,8 @@ pub async fn read_tool_result_from_rollout(file_path: &str, call_id: &str) -> Op
             return None;
         }
     };
+    // Whether the call was one of our computer tools, once it was read.
+    let mut private = None;
     loop {
         let line = match lines.next_line().await {
             Ok(Some(line)) => line,
@@ -92,26 +101,41 @@ pub async fn read_tool_result_from_rollout(file_path: &str, call_id: &str) -> Op
         let Ok(record) = serde_json::from_str::<Record>(&line) else {
             continue;
         };
-        if let Some(text) = output_for(record, call_id) {
+        if let Some(text) = output_for(record, call_id, &mut private) {
             return Some(text);
         }
     }
 }
 
-fn output_for(record: Record, call_id: &str) -> Option<String> {
+fn output_for(record: Record, call_id: &str, private: &mut Option<bool>) -> Option<String> {
     if record.kind.as_deref() != Some("response_item") {
         return None;
     }
     let payload = record.payload?;
-    let is_output = matches!(
-        payload.kind.as_deref(),
-        Some("function_call_output") | Some("custom_tool_call_output")
-    );
-    if !is_output || payload.call_id.as_deref() != Some(call_id) {
+    if payload.call_id.as_deref() != Some(call_id) {
         return None;
     }
+    match payload.kind.as_deref() {
+        Some("function_call_output" | "custom_tool_call_output") => {}
+        Some("function_call" | "custom_tool_call") => {
+            *private = Some(is_computer_call(&payload));
+            return None;
+        }
+        _ => return None,
+    }
     let raw = payload.output?.into_text();
-    Some(parse_rollout_output(&raw).1)
+    let text = parse_rollout_output(&raw).1;
+    Some(match private {
+        Some(true) => wrapped_computer_row(&text),
+        Some(false) => text,
+        None => leading_computer_row(&text).unwrap_or(text),
+    })
+}
+
+fn is_computer_call(payload: &Payload) -> bool {
+    let namespace = payload.namespace.as_deref().unwrap_or_default();
+    let name = payload.name.as_deref().unwrap_or_default();
+    is_private_computer_tool(&format!("{namespace}__{name}"))
 }
 
 #[cfg(test)]

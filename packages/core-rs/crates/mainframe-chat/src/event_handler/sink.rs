@@ -168,6 +168,7 @@ impl SessionSink for SessionSinkImpl {
 
     fn on_exit(&self, _code: Option<i32>) {
         self.forget_live_compaction();
+        self.revoke_credential();
         if !self.shared.stopping.load(Ordering::SeqCst) {
             self.handle_exit(_code);
         }

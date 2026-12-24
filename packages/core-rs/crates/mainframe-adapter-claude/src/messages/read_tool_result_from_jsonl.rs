@@ -1,6 +1,7 @@
 //! Streams a session JSONL file line-by-line looking for a single tool_result by
 //! id. Tolerates a partial trailing line (the CLI may be mid-write).
 
+use crate::computer_results::ToolCalls;
 use crate::history_tool_result::extract_tool_result_content;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -18,6 +19,7 @@ pub async fn read_tool_result_from_jsonl(file_path: &str, tool_use_id: &str) -> 
         }
     };
     let mut lines = BufReader::new(file).lines();
+    let mut calls = ToolCalls::default();
     loop {
         let line = match lines.next_line().await {
             Ok(Some(l)) => l,
@@ -38,7 +40,7 @@ pub async fn read_tool_result_from_jsonl(file_path: &str, tool_use_id: &str) -> 
             Ok(v) => v,
             Err(_) => continue, // tolerate a partially-written trailing line
         };
-        if let Some(result) = matching_result(&row, tool_use_id) {
+        if let Some(result) = matching_result(&calls.screen(&row), tool_use_id) {
             return Some(result);
         }
     }

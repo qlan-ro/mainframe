@@ -74,7 +74,7 @@ export function SettingsSurface({ port }: { port: number }) {
               <SettingsWorker />
             </div>
           )}
-          {loadFailed && (activeTab === 'general' || activeTab === 'providers') && (
+          {loadFailed && ['general', 'providers', 'computer-use'].includes(activeTab) && (
             <div className="mb-5">
               <LoadError
                 message="Could not load settings. The values below may not be the saved ones."

@@ -9,7 +9,7 @@ import { NativeSessionNavigation } from '../thread/native-session-navigation';
 import { lazy, Suspense, useContext, useEffect } from 'react';
 import { PanelRight } from 'lucide-react';
 import { useAui } from '@assistant-ui/react';
-import { isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
+import { COMPUTER_RUN_TOOL, isTerminalTaskStatus, type TaskStatus } from '@qlan-ro/mainframe-types';
 import { delegatedStopKey, useStop } from '@/features/session-panel/use-stop';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
 import { openChatTab } from '@/features/workspace-chat/conversation-tabs';
@@ -26,6 +26,7 @@ import { useFailedOpen } from '../messages/turn/use-failed-open';
 import { useRowOpen } from '../messages/turn/use-row-open';
 import { BodyNote } from '../tools/bodies/Surface';
 import { resolveResultText } from '../tools/shared';
+import { computerWords } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/computer-row';
 import { argText } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-values';
 import { rowName } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
 import type { ToolPart } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
@@ -132,12 +133,13 @@ function TaskBody(props: TaskBodyProps) {
   const { part, parsed, status, messageId, onOpen } = props;
   const parentChatId = useTranscriptScope().chatId;
   const refused = !parsed && resolveResultText(part.result).truncated;
-  const note = NOTES[status];
+  // A goal in a Mac app can't go on in its chat, and its result says why it ended.
+  const note = part.toolName === COMPUTER_RUN_TOOL && status === 'interrupted' ? undefined : NOTES[status];
   const shared = {
     messageId,
     toolCallId: part.toolCallId,
     promptLabel: 'Task',
-    prompt: argText(part, 'task'),
+    prompt: argText(part, 'task') || argText(part, 'goal'),
     outcome: agentOutcome(status),
     result: resultText(props),
     resultBody: refused && <ResultText part={part} />,
@@ -182,18 +184,20 @@ export function DelegateRow({ unit, part, turnKey }: ToolRowProps) {
   const failedOpen = useFailedOpen(turnKey, part.toolCallId, unit.key, unit.messageId);
   const { onStop, stopping } = useTaskStop(title, task, parsed?.taskId, child?.custom);
   const archived = child?.status === 'archived';
-  const row = { ...facts, verb: 'Delegated', target: title, where: provider ? `to ${provider}` : undefined };
+  const asked = parsed ? undefined : computerWords(part, facts.status);
+  const row = asked ?? { verb: 'Delegated', target: title };
+  const where = !asked && provider ? `to ${provider}` : undefined;
   return (
     <RowDisclosure
       rowKey={unit.key}
       testId="chat-tool-delegate-task-card"
-      name={rowName(row)}
+      name={rowName({ ...row, where })}
       statusWord={STATUS_WORDS[status]}
       icon={<RowGlyph icon={KIND_ICONS.delegate} status={status} />}
       verb={row.verb}
-      target={title}
-      where={row.where}
-      receipt={<span data-status={status}>{TASK_LABELS[status] ?? facts.receipt}</span>}
+      target={row.target}
+      where={where}
+      receipt={<span data-status={status}>{asked?.receipt ?? TASK_LABELS[status] ?? facts.receipt}</span>}
       status={traceStatus(status)}
       actions={
         parsed && openChild ? (

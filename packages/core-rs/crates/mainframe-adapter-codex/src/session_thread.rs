@@ -1,7 +1,14 @@
 use super::*;
 impl CodexSession {
     pub(super) fn map_permission_mode(&self, mode: ExecutionMode) -> (String, String) {
+        if self.has_only_these_tools() {
+            use crate::only_these_tools::{APPROVAL_POLICY, SANDBOX};
+            return (APPROVAL_POLICY.to_string(), SANDBOX.to_string());
+        }
         permission_mode_policy(mode)
+    }
+    pub(super) fn has_only_these_tools(&self) -> bool {
+        self.config.lock_recover().only_these_tools
     }
     pub(super) fn map_sandbox_policy(&self, sandbox: &str) -> Value {
         let kind = match sandbox {
@@ -86,7 +93,11 @@ impl CodexSession {
             json!(sandbox),
         );
         let method = request.method();
-        let params = request.into_params();
+        let mut params = request.into_params();
+        // A resumed thread takes them from its next turn.
+        if method == "thread/start" && self.has_only_these_tools() {
+            params.insert("environments".into(), json!([]));
+        }
         let res: ThreadStartResult = de(client
             .request(method, Some(Value::Object(params)))
             .await

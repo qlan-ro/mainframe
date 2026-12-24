@@ -9,7 +9,7 @@ use mainframe_types::orchestration::{DelegatedTask, TaskDelivery, TaskStatus};
 use mainframe_types::sync::LockExt as _;
 
 use crate::errors::{ErrorCode, PortError, ToolError};
-use crate::outcome::{Outcome, failed_outcome, idle_outcome, interrupted_outcome};
+use crate::outcome::{Outcome, failed_outcome, idle_outcome, interrupted_outcome, not_started};
 use crate::ports::ChatView;
 use crate::service::OrchestrationService;
 use crate::state::ChatState;
@@ -95,11 +95,7 @@ impl OrchestrationService {
                         error = %err,
                         "delegated task prompt failed"
                     );
-                    let failed = Outcome::without_summary(
-                        TaskStatus::Failed,
-                        "The task prompt could not be delivered.",
-                    );
-                    task = self.finalize(&guard, task, failed).await?;
+                    task = self.finalize(&guard, task, not_started(err)).await?;
                 }
                 Ok(()) => {
                     task.status = TaskStatus::Running;

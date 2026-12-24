@@ -75,3 +75,5 @@ Attaching a chat to a worktree while its agent is still starting no longer leave
 Export as Markdown now saves the file to your Downloads folder in the desktop app, and says why if it could not.
 
 A setting you change on a coordinator just before opening its chat no longer shows the old value afterwards.
+
+Find in a chat now highlights the word it found in your own messages and scrolls to it, also when it was hidden behind Read more.

@@ -13,6 +13,13 @@ impl EventHandler {
 }
 
 impl SessionSinkImpl {
+    /// Not left to `ProcessStopped`, which a slow reader can miss.
+    pub(super) fn revoke_credential(&self) {
+        if let Some(session_id) = &self.built_for_session_id {
+            self.shared.orchestration.session_exited(session_id);
+        }
+    }
+
     pub(super) fn handle_exit(&self, _code: Option<i32>) {
         self.finish_tool_timing();
         self.handle_stop_hook_status(None);

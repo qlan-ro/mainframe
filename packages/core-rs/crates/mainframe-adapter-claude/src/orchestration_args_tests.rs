@@ -8,6 +8,7 @@ fn launch() -> OrchestrationMcpLaunch {
         url: "http://127.0.0.1:31415/mcp".into(),
         token: SecretToken::new("raw-token-value".into()),
         system_prompt: String::new(),
+        only_these_tools: false,
     }
 }
 
@@ -28,6 +29,18 @@ fn args_carry_the_placeholder_timeout_and_allow_rule_but_never_the_token() {
     );
     assert_eq!(server["timeout"], 3_900_000);
     assert!(server.get("alwaysLoad").is_none());
+}
+
+#[test]
+fn a_session_for_one_purpose_loses_the_built_in_tools_and_other_servers() {
+    let args = orchestration_args(Some(&launch()));
+    assert!(!args.iter().any(|arg| arg == "--tools"));
+    let args = orchestration_args(Some(&OrchestrationMcpLaunch {
+        only_these_tools: true,
+        ..launch()
+    }));
+    assert_eq!(args[2..4], ["--allowedTools", "mcp__mainframe"]);
+    assert_eq!(args[4..], ["--tools", "", "--strict-mcp-config"]);
 }
 
 #[test]

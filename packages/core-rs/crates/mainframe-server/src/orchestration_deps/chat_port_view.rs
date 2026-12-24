@@ -4,12 +4,13 @@ use mainframe_orchestration::errors::cap_chars;
 use mainframe_orchestration::ports::{ChatView, PendingPermissionView};
 use mainframe_types::adapter::ControlRequest;
 use mainframe_types::chat::{Chat, ProcessState};
+use mainframe_types::computer::input_for_others;
 use mainframe_types::settings::ExecutionMode;
 
 const PERMISSION_SUMMARY_CHARS: usize = 200;
 
 pub(super) fn permission_view(request: &ControlRequest) -> PendingPermissionView {
-    let input = serde_json::to_string(&request.input).unwrap_or_default();
+    let input = input_for_others(&request.tool_name, &request.input);
     PendingPermissionView {
         tool_name: request.tool_name.clone(),
         summary: cap_chars(&input, PERMISSION_SUMMARY_CHARS),

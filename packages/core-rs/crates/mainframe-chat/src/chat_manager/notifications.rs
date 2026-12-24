@@ -12,6 +12,13 @@ pub(crate) enum NotificationGate {
     Attention,
 }
 
+impl super::ChatManager {
+    /// Tells the person something in the chat, as one line of Mainframe's own.
+    pub fn notice(&self, chat_id: &str, text: &str) {
+        self.permission_handler.notice(chat_id, text);
+    }
+}
+
 impl ChatShared {
     pub(crate) fn when_notification_enabled(
         self: &Arc<Self>,

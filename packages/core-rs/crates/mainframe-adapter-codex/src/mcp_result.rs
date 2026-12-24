@@ -1,16 +1,28 @@
 //! A completed MCP call's result block, shared by the live stream and history
-//! reload: its text as plain text, its pictures as images.
+//! reload: its text as plain text, its pictures as images. Of a look at the
+//! screen the transcript keeps only its row.
 
 use mainframe_types::chat::{MessageContent, MessageContentNode};
+use mainframe_types::computer::{is_private_computer_tool, wrapped_computer_row};
 use mainframe_types::content::ToolResultImage;
 use serde_json::Value;
 
 use crate::history::tool_result_block;
 use crate::item_types::McpToolCallItem;
 
+/// An MCP call's name in the transcript.
+pub(crate) fn mcp_tool_name(call: &McpToolCallItem) -> String {
+    let server = call.server.as_deref().unwrap_or("codex");
+    format!("mcp__{server}__{}", call.tool)
+}
+
 pub(crate) fn mcp_result_block(call: &McpToolCallItem) -> MessageContent {
     let (text, pictures) = match (&call.error, &call.result) {
         (Some(error), _) => (error.message.clone(), Vec::new()),
+        (None, Some(result)) if is_private_computer_tool(&mcp_tool_name(call)) => (
+            wrapped_computer_row(&result.content.to_string()),
+            Vec::new(),
+        ),
         (None, Some(result)) => read_content(&result.content),
         (None, None) => Default::default(),
     };

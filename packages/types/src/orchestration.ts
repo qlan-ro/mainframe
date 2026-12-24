@@ -10,7 +10,7 @@ export type TaskStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'faile
 
 export type TaskWorkState = 'working' | 'waiting_for_children' | 'result_available';
 
-export type TaskRole = 'implementation' | 'research' | 'review' | 'design' | 'test' | 'general';
+export type TaskRole = 'implementation' | 'research' | 'review' | 'design' | 'test' | 'general' | 'computer';
 
 /** Where the parent's completion delivery stands. */
 export type TaskDelivery = 'pending' | 'owed' | 'queued' | 'delivered' | 'acknowledged' | 'dropped';

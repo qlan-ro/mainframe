@@ -29,6 +29,7 @@ impl OrchestrationHooks for Recorder {
                 url: "http://127.0.0.1:31415/mcp".into(),
                 token: SecretToken::new("secret".into()),
                 system_prompt: String::new(),
+                only_these_tools: false,
             })
         })
     }

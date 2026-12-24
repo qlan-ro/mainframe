@@ -16,7 +16,7 @@ use crate::history_collab_resolve::{
 };
 use crate::item_outcome::item_result_block;
 use crate::item_types::{AgentMessageItem, PatchChangeKind, ThreadItem};
-use crate::mcp_result::mcp_result_block;
+use crate::mcp_result::{mcp_result_block, mcp_tool_name};
 use crate::session_state::CurrentTurnPlan;
 use crate::thread_item_render::{dynamic_tool_call_input, dynamic_tool_call_name};
 use crate::thread_registry::AgentMetadata;
@@ -103,8 +103,7 @@ pub fn convert_thread_items<'a, 'i>(
                 }
             }
             ThreadItem::McpToolCall(m) => {
-                let server = m.server.as_deref().unwrap_or("codex");
-                let tool_name = format!("mcp__{server}__{}", m.tool);
+                let tool_name = mcp_tool_name(m);
                 messages.push(make_message(
                     &m.id,
                     chat_id,

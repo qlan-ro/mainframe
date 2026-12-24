@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { ProviderConfig, GeneralConfig, GeneralConfigPatch, NotificationConfig } from '@qlan-ro/mainframe-types';
+import type {
+  ComputerUseConfig,
+  ProviderConfig,
+  GeneralConfig,
+  GeneralConfigPatch,
+  NotificationConfig,
+} from '@qlan-ro/mainframe-types';
 import { GENERAL_DEFAULTS } from '@qlan-ro/mainframe-types';
 
 export type SettingsTab =
@@ -12,6 +18,7 @@ export type SettingsTab =
   | 'notifications'
   | 'remote-access'
   | 'external-clients'
+  | 'computer-use'
   | 'credentials'
   | 'about';
 
@@ -31,10 +38,16 @@ interface SettingsState {
   setNotifications: (notifications: NotificationConfig) => void;
 }
 
+function mergeComputerUse(current: ComputerUseConfig, patch: GeneralConfigPatch['computerUse']): ComputerUseConfig {
+  const { enabled = current.enabled, model = current.model } = patch ?? {};
+  return { enabled, ...(model && { model }) };
+}
+
 function mergeGeneral(current: GeneralConfig, patch: GeneralConfigPatch): GeneralConfig {
   return {
     ...current,
     ...patch,
+    computerUse: mergeComputerUse(current.computerUse, patch.computerUse),
     idleCompaction: { ...current.idleCompaction, ...patch.idleCompaction },
     historyRelease: { ...current.historyRelease, ...patch.historyRelease },
     notifications: {

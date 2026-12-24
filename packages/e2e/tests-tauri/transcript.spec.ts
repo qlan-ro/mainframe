@@ -214,7 +214,7 @@ test.describe('§transcript — thread turn', () => {
 
   test('find-in-chat (⌘F): opens, counts matches, cycles with Enter/Shift+Enter, closes with Escape', async () => {
     const { page } = app;
-    // At the top the newest match, the one counted first, is out of sight, so the first Enter shows it.
+    // The counted match, the newest one, is cut off behind Read more, so the first Enter shows it.
     await scrollViewportToTop(page);
     await page.keyboard.press('ControlOrMeta+f');
 

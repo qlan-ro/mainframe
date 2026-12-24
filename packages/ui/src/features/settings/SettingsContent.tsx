@@ -6,6 +6,7 @@ import { NotificationsPane } from './panes/notifications/NotificationsPane';
 import { AboutPane } from './panes/about/AboutPane';
 import { ProvidersPane } from './panes/providers/ProvidersPane';
 import { RemoteAccessPane } from './panes/remote-access/RemoteAccessPane';
+import { ComputerUsePane } from './panes/computer-use/ComputerUsePane';
 import { KeybindingsPane } from './panes/keybindings/KeybindingsPane';
 import { CredentialsPane } from './panes/credentials/CredentialsPane';
 import { ExternalClientsPane } from './panes/external-clients/ExternalClientsPane';
@@ -32,6 +33,8 @@ export function SettingsContent({ port }: { port: number }) {
       return <RemoteAccessPane port={port} />;
     case 'external-clients':
       return <ExternalClientsPane port={port} />;
+    case 'computer-use':
+      return <ComputerUsePane key={port} port={port} />;
     case 'credentials':
       return <CredentialsPane port={port} />;
     case 'about':

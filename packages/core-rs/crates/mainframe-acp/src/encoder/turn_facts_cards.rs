@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use mainframe_types::display::{DisplayContent, DisplayMessage, DisplayMessageType, DisplayNode};
 
-use super::turn_facts::{DELEGATE_TOOL, delegate_task_id};
+use super::turn_facts::{TASK_TOOLS, delegate_task_id};
 
 /// One container's cards: `(task, call)`, in order.
 pub(crate) type Cards = Vec<(String, String)>;
@@ -21,7 +21,7 @@ pub(crate) type Cards = Vec<(String, String)>;
 /// Task → the call of its last card.
 pub(crate) type CardIndex = HashMap<String, String>;
 
-/// The task cards `message` holds: each top-level `delegate_task` call that
+/// The task cards `message` holds: each top-level call that delegates, that
 /// did not fail and whose result names its task.
 pub(crate) fn cards_in(message: &DisplayMessage) -> Cards {
     fn visit(content: &[DisplayContent], out: &mut Cards) {
@@ -32,7 +32,7 @@ pub(crate) fn cards_in(message: &DisplayMessage) -> Cards {
                     name,
                     result: Some(result),
                     ..
-                }) if name == DELEGATE_TOOL && !result.is_error => {
+                }) if TASK_TOOLS.contains(&name.as_str()) && !result.is_error => {
                     if let Some(task) = delegate_task_id(&result.content) {
                         out.push((task, id.clone()));
                     }

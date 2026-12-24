@@ -9,6 +9,7 @@ use mainframe_adapter_api::{AdapterRegistry, BoxFuture};
 use mainframe_chat::chat_manager::ChatManager;
 use mainframe_chat::orchestration_hooks::OrchestrationHooks;
 use mainframe_orchestration::OrchestrationService;
+use mainframe_types::computer::ComputerQuestion;
 use mainframe_types::events::DaemonEvent;
 use mainframe_types::orchestration::{AgentOutboxEntry, OrchestrationMcpLaunch};
 use tokio::sync::broadcast;
@@ -127,6 +128,18 @@ impl OrchestrationHooks for ChatOrchestrationHooks {
         }
     }
 
+    fn on_session_exit(&self, session_id: &str) {
+        if let Some(service) = self.service.upgrade() {
+            service.revoke_session(session_id);
+        }
+    }
+
+    fn on_person_message(&self, chat_id: &str) {
+        if let Some(service) = self.service.upgrade() {
+            service.person_spoke(chat_id);
+        }
+    }
+
     fn on_chat_stopping<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, ()> {
         Box::pin(async move {
             if let Some(service) = self.service.upgrade() {
@@ -149,5 +162,9 @@ impl OrchestrationHooks for ChatOrchestrationHooks {
             .upgrade()
             .map(|service| service.agent_outbox(chat_id))
             .unwrap_or_default()
+    }
+
+    fn computer_waiting(&self, chat_id: &str) -> Option<ComputerQuestion> {
+        self.service.upgrade()?.computer()?.question(chat_id)
     }
 }

@@ -72,6 +72,8 @@ export interface SessionCustom {
   hiddenAutomationChat?: boolean;
   /** A task chat anywhere below this chat waits on a gate — ORed into the badge like `sideChatWaiting`. */
   delegatedWaiting?: boolean;
+  /** What the Computer Use helper asks for this chat; the answer is given there, not in Mainframe. */
+  computerWaiting?: Chat['computerWaiting'];
   /** Messages the daemon holds for this chat until its turn ends. */
   agentOutbox?: NonNullable<Chat['agentOutbox']>;
 }

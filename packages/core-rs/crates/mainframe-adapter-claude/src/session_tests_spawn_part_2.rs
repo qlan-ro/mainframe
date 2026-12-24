@@ -36,6 +36,7 @@ fn appends_the_orchestration_prompt_once_an_orchestration_mcp_launch_is_set() {
         url: "http://127.0.0.1:31415/mcp".into(),
         token: mainframe_types::orchestration::SecretToken::new("tok".into()),
         system_prompt: "How to delegate.".into(),
+        only_these_tools: false,
     });
     let (args, _) = build_args(&o, &crate::fork::ResumeTarget::Fresh, false);
     let i = args
@@ -53,6 +54,7 @@ fn combines_the_askuserquestion_and_orchestration_prompts_into_one_flag() {
         url: "http://127.0.0.1:31415/mcp".into(),
         token: mainframe_types::orchestration::SecretToken::new("tok".into()),
         system_prompt: "How to delegate.".into(),
+        only_these_tools: false,
     });
     let (args, _) = build_args(&o, &crate::fork::ResumeTarget::Fresh, false);
     // Exactly one `--append-system-prompt` occurrence: the CLI's own argParser
@@ -118,6 +120,7 @@ fn a_spawn_with_an_orchestration_launch_gets_the_mcp_server_after_the_mode_flags
         url: "http://127.0.0.1:31415/mcp".into(),
         token: mainframe_types::orchestration::SecretToken::new("tok".into()),
         system_prompt: "How to delegate.".into(),
+        only_these_tools: false,
     });
     let (args, _) = build_args(&options, &crate::fork::ResumeTarget::Fresh, false);
     let at = args.iter().position(|a| a == "--mcp-config").unwrap();

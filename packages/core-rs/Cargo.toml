@@ -76,6 +76,9 @@ ignore = "=0.4.35"
 grep-searcher = "=0.1.18"
 grep-regex = "=0.1.15"
 grep-matcher = "=0.1.10"
+core-foundation = "0.10"
+nix = { version = "0.32", features = ["socket"] }
+security-framework = "3"
 
 mainframe-types = { path = "crates/mainframe-types" }
 mainframe-runtime = { path = "crates/mainframe-runtime" }
@@ -96,6 +99,7 @@ mainframe-claude-workflows = { path = "crates/mainframe-claude-workflows" }
 mainframe-launch = { path = "crates/mainframe-launch" }
 mainframe-lsp = { path = "crates/mainframe-lsp" }
 mainframe-automations = { path = "crates/mainframe-automations" }
+mainframe-computer = { path = "crates/mainframe-computer" }
 mainframe-orchestration = { path = "crates/mainframe-orchestration" }
 mainframe-services = { path = "crates/mainframe-services" }
 mainframe-server = { path = "crates/mainframe-server" }

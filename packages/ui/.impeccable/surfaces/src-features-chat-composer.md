@@ -45,6 +45,7 @@ If Claude exits before echo or no echo arrives in 30 seconds, mark the head Unce
 ## Gates
 
 - Pin the oldest request the turn waits on above the composer, then the rest oldest first, so a background agent's or delegated task's request never hides it. A request the daemon withdraws, or one held when the chat loses its connection, closes without an answer. Focus the `data-chat-gate` slot from Activity. Show how many requests remain.
+- The Mac app a chat uses, or asks for, is the first row of the strip above the composer. Nothing folds it away, so its Stop stays in reach. Its question is never a gate card, because only the helper’s panel on the Mac takes the answer. How it ended stays in that row until the person dismisses it or writes on. A side chat shows the row on its own.
 - Stop stays in its composer slot below an open permission, plan or question. It closes the request and ends the turn, while Reject answers that one request and the agent goes on. Never put Stop among the answers.
 - Keep a permission's and a plan's answers pinned to the bottom of the slot while the card scrolls, plan feedback included.
 - The plan card follows the composer's permission mode until one is picked on the card. Question buttons run Back, Skip question, Skip all, then Next or Submit on the right.

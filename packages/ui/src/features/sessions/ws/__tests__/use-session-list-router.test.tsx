@@ -139,6 +139,22 @@ it.each<[name: string, event: DaemonEvent, reads: string[], dots: string[], bann
   expect(h.notify.mock.calls).toEqual(banners);
 });
 
+it('reads the parent once its side chat waits in a Computer Use panel, and again once it doesn’t', () => {
+  const side = { id: 'side', temporary: true, parentChatId: 'c1' };
+  const parent = (sideChatWaiting: boolean) => {
+    const known = { sideChatId: 'side', sideChatWaiting };
+    return item('c1', 1, { custom: { projectId: 'p1', updatedAt: 1, ...known } });
+  };
+  const view = open(null, [parent(false)]);
+  emit(updated(side));
+  expect(asked()).toEqual([]);
+  emit(updated({ ...side, computerWaiting: 'app' }));
+  expect(asked()).toEqual([['c1']]);
+  view.show({ threadItems: [parent(true)] });
+  emit(updated({ ...side, computerWaiting: 'app' }));
+  expect(asked()).toHaveLength(1);
+});
+
 it('reads at once and once more for a burst, and no more after unmount', async () => {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());

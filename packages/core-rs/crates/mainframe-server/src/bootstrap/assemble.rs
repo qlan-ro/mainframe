@@ -24,18 +24,7 @@ pub(super) async fn assemble(
     chats.recover_stale_working_state();
     chats.sweep_unreferenced_fork_snapshots().await;
     let credentials = credentials(&bound).await;
-    let orchestration = build_orchestration(
-        chats.clone(),
-        bound.db.clone(),
-        resources.adapters.clone(),
-        resources.broadcast.clone(),
-        OrchestrationParts {
-            version: &bound.input.version,
-            daemon_port: bound.input.config.port,
-            own_files: own_files(&bound),
-            credentials: Some(credentials.clone()),
-        },
-    );
+    let orchestration = orchestration(&bound, &resources, &chats, &credentials);
     let orchestration_events = orchestration.spawn_event_loop();
     let automations = automations(&bound, &resources, &chats, &credentials).await;
     let plugins = plugins(&bound, &resources, &automations).await;
@@ -60,6 +49,35 @@ pub(super) async fn assemble(
             keepalive: resources._keepalive_rx,
         },
     })
+}
+
+fn orchestration(
+    bound: &BoundBootstrap,
+    r: &Resources,
+    chats: &Arc<ChatManager>,
+    credentials: &Arc<CredentialService>,
+) -> Arc<mainframe_orchestration::OrchestrationService> {
+    let input = &bound.input;
+    let service = build_orchestration(
+        chats.clone(),
+        bound.db.clone(),
+        r.adapters.clone(),
+        r.broadcast.clone(),
+        OrchestrationParts {
+            version: &input.version,
+            daemon_port: input.config.port,
+            own_files: own_files(bound),
+            credentials: Some(credentials.clone()),
+        },
+    );
+    crate::wiring::computer::attach(
+        &service,
+        &bound.db,
+        &input.paths.data_dir,
+        &input.version,
+        crate::wiring::computer::announce(r.broadcast.clone(), chats),
+    );
+    service
 }
 
 /// The idle display release's view of who is looking at a chat: facade

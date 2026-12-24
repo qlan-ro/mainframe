@@ -43,6 +43,7 @@ import { useCanSteer, useEnterMode } from './send/use-enter-mode';
 import { useWaitsOnAnswer } from './send/use-waits-on-answer';
 import { isMacPlatform } from '@/features/shortcuts/platform';
 import { UnsentNotices } from './unsent/UnsentNotices';
+import { ComputerStrip } from './strips/ComputerRow';
 import { TopStrip } from './strips/TopStrip';
 import { ComposerVoiceButton, ComposerVoicePanel } from '@/features/voice/ComposerVoice';
 
@@ -68,7 +69,7 @@ export function Composer({ variant = 'main' }: { variant?: 'main' | 'side' } = {
   return (
     <ComposerCardProvider value={card}>
       <div data-testid="chat-composer-frame" className="@container/composer flex min-h-0 min-w-0 flex-col">
-        {variant !== 'side' && <TopStrip />}
+        {variant === 'side' ? <ComputerStrip /> : <TopStrip />}
         {editing ? (
           <ComposerEditMode key={editing.messageId} edit={editing} onDone={cancelEdit} />
         ) : (

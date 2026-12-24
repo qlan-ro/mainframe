@@ -26,6 +26,9 @@ vi.mock('@/features/sessions/runtime/chat-controller-registry', () => ({
   chatControllerRegistry: { getOrCreate: (id: string, port: number) => getOrCreate(id, port) },
 }));
 
+const computer = vi.hoisted(() => ({ notice: null as { kind: string } | null }));
+vi.mock('@/features/computer-use/use-computer', () => ({ useChatComputer: () => computer }));
+
 import { useLayoutStore } from '@/store/layout';
 import { SideChatToggle } from '../SideChatToggle';
 
@@ -40,6 +43,7 @@ beforeEach(() => {
   threadListItem = { id: 'parent-1', status: 'regular' };
   custom = { sideChatId: 'side-1' };
   sideChatState = chatState('idle');
+  computer.notice = null;
   openSideChat.mockReset();
   getOrCreate.mockClear();
   useLayoutStore.setState({
@@ -105,4 +109,10 @@ it('follows the side chat’s shared controller from idle to running to waiting,
   expect(toggle()).toHaveAccessibleName('Side chat needs you');
   expect(toggle().querySelector('svg')).toHaveClass('text-warning');
   expect(toggle().querySelector('svg')).not.toHaveClass('animate-pulse');
+});
+
+it('needs you while the side chat waits for an app to be approved on the Mac', () => {
+  computer.notice = { kind: 'waiting' };
+  render(<SideChatToggle />);
+  expect(toggle()).toHaveAccessibleName('Side chat needs you');
 });

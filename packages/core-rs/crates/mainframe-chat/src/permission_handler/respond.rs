@@ -131,6 +131,11 @@ impl ChatPermissionHandler {
         self.show_text(chat_id, ChatMessageType::System, &text);
     }
 
+    /// One line of Mainframe's own in the session.
+    pub(crate) fn notice(&self, chat_id: &str, text: &str) {
+        self.show_text(chat_id, ChatMessageType::System, text);
+    }
+
     fn response_was_cancelled(&self, chat_id: &str, response: &ControlResponse) -> bool {
         if self
             .shared

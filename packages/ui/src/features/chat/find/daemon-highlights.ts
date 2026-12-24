@@ -70,9 +70,12 @@ export function matchInSight(chatId: string, query: string, match: FindMatch, it
   const viewport = message?.closest<HTMLElement>('[data-mf-chat-thread]');
   if (!message || !viewport) return false;
   if (!message.textContent?.toLowerCase().includes(query.toLowerCase())) return false;
-  const box = (matchRange(message, query, match, itemHits) ?? message).getBoundingClientRect();
+  const range = matchRange(message, query, match, itemHits);
+  const box = (range ?? message).getBoundingClientRect();
   const { top, bottom } = visibleArea(viewport);
-  return box.bottom > top && box.top < bottom;
+  // Text cut off behind Read more still has a place on screen.
+  const cut = range?.startContainer.parentElement?.closest('[data-clamp]')?.getBoundingClientRect().bottom ?? bottom;
+  return box.bottom > top && box.top < Math.min(bottom, cut);
 }
 
 /** Centres the match's own text, since its message can be taller than the screen. A Range has no `scrollIntoView`. */
