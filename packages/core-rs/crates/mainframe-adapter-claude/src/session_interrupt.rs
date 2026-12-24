@@ -1,6 +1,9 @@
 use super::*;
 use crate::quiescence::Quiescence;
 
+/// How long a protocol interrupt may go unanswered before SIGINT follows it.
+pub const INTERRUPT_FALLBACK: Duration = Duration::from_secs(10);
+
 /// The SIGINT sent when a protocol interrupt goes unanswered.
 pub(crate) struct InterruptFallback {
     pub(crate) quiescence: Arc<Mutex<Quiescence>>,
@@ -46,7 +49,7 @@ impl ClaudeSession {
         let session_id = self.id.clone();
         let mut current = self.state();
         let handle = tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(10_000)).await;
+            tokio::time::sleep(INTERRUPT_FALLBACK).await;
             if fallback.fire(tokio::task::id()) {
                 tracing::warn!(
                     session_id = %session_id,

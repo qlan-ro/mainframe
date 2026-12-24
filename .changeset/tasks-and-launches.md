@@ -44,3 +44,5 @@ A dev server or other background command that survived a restart is no longer sh
 A session opened in an existing worktree now remembers which project folder it belongs to, so archiving, moving or recreating that worktree works in the right repository.
 
 A skill sent as the first message of a new Codex chat now runs, even when the skill list is still loading.
+
+A message sent right after stopping an unresponsive Claude turn now starts a new turn instead of staying paused in the queue.
