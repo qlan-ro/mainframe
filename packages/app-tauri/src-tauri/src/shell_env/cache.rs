@@ -26,6 +26,8 @@ use super::Env;
 /// shell's delta over the process env, not the full capture. 3: multi-line
 /// values are whole.
 const CACHE_VERSION: u32 = 3;
+/// Still good enough to start from; the refresh at launch rewrites the file.
+const OLDEST_VERSION: u32 = 2;
 
 pub const CACHE_FILE_NAME: &str = "shell-env.json";
 
@@ -90,7 +92,8 @@ pub fn read(path: &Path, scope: &CacheScope<'_>) -> Option<Env> {
             return None;
         }
     };
-    if file.version != CACHE_VERSION || file.shell != scope.shell {
+    let known = (OLDEST_VERSION..=CACHE_VERSION).contains(&file.version);
+    if !known || file.shell != scope.shell {
         tracing::info!(
             cached_shell = %file.shell,
             shell = scope.shell,

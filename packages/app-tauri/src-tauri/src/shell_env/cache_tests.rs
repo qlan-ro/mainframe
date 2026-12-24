@@ -58,6 +58,28 @@ fn round_trips_a_capture() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn starts_from_the_capture_the_previous_release_left() {
+    let dir = scratch_dir("cache-v2");
+    let path = dir.join(CACHE_FILE_NAME);
+    let base = Env::new();
+    write(
+        &path,
+        &scope(None, &base),
+        &sample(),
+        SystemTime::now(),
+        None,
+    )
+    .unwrap();
+    let written = std::fs::read_to_string(&path).unwrap();
+    let previous = written.replace(r#""version":3"#, r#""version":2"#);
+    assert_ne!(previous, written);
+    std::fs::write(&path, previous).unwrap();
+
+    assert_eq!(read(&path, &scope(None, &base)), Some(sample()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[cfg(unix)]
 #[test]
 fn is_written_owner_only() {
