@@ -3,10 +3,13 @@
 //! screen) is never dropped here; the registry's own bound (idle offload, end,
 //! archive, discard) covers those.
 
+use std::sync::{Arc, Mutex};
+
 use mainframe_types::chat::ChatMessage;
 use mainframe_types::encoded_size::encoded_size;
+use mainframe_types::sync::LockExt as _;
 
-use super::MessageCache;
+use super::{MessageCache, SharedHistory};
 
 pub(super) const MAX_CHATS: usize = 50;
 const MAX_UNPINNED_BYTES: usize = 256 * 1024 * 1024;
@@ -19,7 +22,41 @@ pub(super) fn history_bytes(messages: &[ChatMessage]) -> usize {
     messages.iter().map(message_bytes).sum()
 }
 
+/// Lets `chat_id`'s history be dropped (`end_chat`: the registry cell goes, but
+/// the cache stays). Every chat waits for this lock, and the history may be
+/// hundreds of megabytes, so it is measured outside it.
+pub(crate) fn unpin(cache: &Mutex<MessageCache>, chat_id: &str) {
+    let mut unmeasured = {
+        let mut cache = cache.lock_recover();
+        cache.pinned.remove(chat_id);
+        cache.shared(chat_id)
+    };
+    while let Some(history) = unmeasured {
+        let bytes = history_bytes(&history);
+        unmeasured = cache.lock_recover().record_bytes(chat_id, &history, bytes);
+    }
+}
+
 impl MessageCache {
+    /// Returns the history to measure instead when `measured` is no longer the cached one.
+    fn record_bytes(
+        &mut self,
+        chat_id: &str,
+        measured: &SharedHistory,
+        bytes: usize,
+    ) -> Option<SharedHistory> {
+        if self.pinned.contains(chat_id) {
+            return None;
+        }
+        let current = self.cache.get(chat_id)?;
+        if !Arc::ptr_eq(current, measured) {
+            return Some(Arc::clone(current));
+        }
+        self.unpinned_bytes.insert(chat_id.to_owned(), bytes);
+        self.evict_if_needed(chat_id);
+        None
+    }
+
     /// Records the size of `chat_id`'s history if it can be dropped. A pinned
     /// one is not measured: it cannot be, and it may be hundreds of megabytes.
     pub(super) fn weigh(&mut self, chat_id: &str) {

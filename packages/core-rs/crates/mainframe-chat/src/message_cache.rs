@@ -60,13 +60,6 @@ impl MessageCache {
         self.unpinned_bytes.remove(chat_id);
     }
 
-    /// Unpin `chat_id` without touching its cache entry (`end_chat`: the
-    /// registry cell goes, but the cache stays, now evictable).
-    pub(crate) fn unpin(&mut self, chat_id: &str) {
-        self.pinned.remove(chat_id);
-        self.weigh(chat_id);
-    }
-
     /// Test-only pin query: lets a test observe that `release` actually dropped
     /// the pin, without depending on the eviction-order side effect
     /// `release_unpins`'s existing assertion uses.
@@ -79,7 +72,7 @@ impl MessageCache {
     /// archive, discard) that tear a chat down as one unit.
     pub fn release(&mut self, chat_id: &str) {
         self.delete(chat_id);
-        self.unpin(chat_id);
+        self.pinned.remove(chat_id);
     }
 
     /// Appends `message`. No per-chat cap: a registry-pinned chat keeps its
@@ -226,6 +219,7 @@ mod tests;
 pub(crate) mod timing_tests;
 
 mod eviction;
+pub(crate) use eviction::unpin;
 
 mod tool_timing;
 

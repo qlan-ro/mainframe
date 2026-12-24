@@ -1,5 +1,6 @@
 use super::*;
 use mainframe_types::content::LeafContent;
+use std::sync::Mutex;
 
 pub(super) fn msg(id: &str) -> ChatMessage {
     ChatMessage {
@@ -58,6 +59,11 @@ fn eviction_takes_the_oldest_unpinned_chat_and_a_release_unpins() {
     for id in ["b", "pinned-0", "pinned-49"] {
         assert!(cache.get(id).is_some(), "{id}: every entry is pinned");
     }
+
+    let shared = Mutex::new(cache);
+    eviction::unpin(&shared, "b");
+    let cache = shared.into_inner().unwrap();
+    assert!(cache.get("b").is_none(), "over the limit, it goes at once");
 }
 
 #[test]
@@ -69,9 +75,11 @@ fn a_byte_budget_drops_the_oldest_unpinned_histories_only() {
         cache.set(chat, vec![long("a")]);
         cache.append(chat, long("b"));
     }
+    let shared = Mutex::new(cache);
     for chat in ["old", "newer", "newest"] {
-        cache.unpin(chat);
+        eviction::unpin(&shared, chat);
     }
+    let mut cache = shared.into_inner().unwrap();
     let one = eviction::history_bytes(&cache.get("old").unwrap()[..]);
     let kept = |cache: &MessageCache| {
         ["loaded", "old", "newer", "newest"].map(|chat| cache.get(chat).is_some())
