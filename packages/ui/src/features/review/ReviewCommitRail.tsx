@@ -19,23 +19,29 @@ function withType(message: string, type: string): string {
   return TYPE.test(message) ? message.replace(TYPE, type) : `${type}: ${message.trimStart()}`;
 }
 
+const countFiles = (count: number) => `${count} ${count === 1 ? 'file' : 'files'}`;
+
+export interface CommittedChanges {
+  fileCount: number;
+  totalLines: number;
+}
+
 interface ReviewCommitRailProps {
   /** Null while the changed files are not known. */
   fileCount: number | null;
-  totalLines: number;
   unviewedCount: number;
   message: string;
   onMessageChange: (value: string) => void;
   onCommit: () => void;
   onCancel: () => void;
   committing: boolean;
-  committed: boolean;
+  /** What went into the commit just made; the changes themselves are gone by then. */
+  committed: CommittedChanges | null;
   error: string | null;
 }
 
 export function ReviewCommitRail({
   fileCount,
-  totalLines,
   unviewedCount,
   message,
   onMessageChange,
@@ -46,7 +52,7 @@ export function ReviewCommitRail({
   error,
 }: ReviewCommitRailProps) {
   const canCommit = message.trim().length > 0 && !committing && Boolean(fileCount);
-  const files = fileCount === null ? '' : ` ${fileCount} ${fileCount === 1 ? 'file' : 'files'}`;
+  const files = fileCount === null ? '' : ` ${countFiles(fileCount)}`;
 
   return (
     <div className="flex w-[280px] shrink-0 flex-col border-l bg-card p-4 @max-[1000px]/review:w-[210px]">
@@ -59,7 +65,7 @@ export function ReviewCommitRail({
           </span>
           <div className="text-sm font-semibold text-foreground">Changes committed</div>
           <div className="font-mono text-xs text-muted-foreground">
-            {files} · {totalLines} lines
+            {countFiles(committed.fileCount)} · {committed.totalLines} lines
           </div>
           <Button size="sm" className="mt-1.5" data-testid="review-commit-done" onClick={onCancel}>
             Done
@@ -93,7 +99,7 @@ export function ReviewCommitRail({
 
           {unviewedCount > 0 && (
             <p data-testid="review-commit-unviewed-warning" className="mb-3 text-xs text-muted-foreground">
-              {`${unviewedCount} ${unviewedCount === 1 ? 'file' : 'files'} not viewed`}
+              {`${countFiles(unviewedCount)} not viewed`}
             </p>
           )}
 

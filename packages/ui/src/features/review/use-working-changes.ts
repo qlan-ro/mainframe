@@ -4,8 +4,8 @@
  * The review modal, the session panel's Changes row and the change-scope
  * switcher all want the same thing at different fidelities, and used to fetch it
  * three ways with three staleness stories. This owns the fetches, the merge, and
- * a single invalidation policy (`context.updated` for the active chat, plus
- * window focus), gated by `enabled` so a closed modal still fetches nothing.
+ * a single invalidation policy (use-tree-signals), gated by `enabled` so a closed
+ * modal still fetches nothing.
  *
  * Scopes report different fidelities and the shape says so: where the daemon has
  * no counts or no per-file status, the field is `undefined`. A fabricated `0`
@@ -19,9 +19,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { getBranchDiffs, getGitBranch, getGitStatus, getWorkingStat, type GitScope } from '@/lib/api/git';
 import { getSessionFiles } from '@/lib/api/files';
 import { gitStatusKind } from '@/lib/git-status-kind';
-import { daemonWs } from '@/lib/daemon/ws-client';
 import { useAfterFirstPaint } from '@/lib/after-first-paint';
 import { gitStatusToFiles, type ReviewFile } from './git-status-to-files';
+import { useTreeSignals } from './use-tree-signals';
 
 export type ChangeScope = 'session' | 'uncommitted' | 'branch';
 
@@ -202,31 +202,7 @@ export function useWorkingChanges({
     };
   }, [canFetch, port, projectId, chatId, draftFolder, scope, withBranch, refreshKey]);
 
-  // One invalidation policy for every consumer: the agent editing the tree, and
-  // the user coming back to the window after editing it themselves. An edit made
-  // while nobody can see the window waits until somebody can.
-  useEffect(() => {
-    if (!canFetch) return;
-    let missed = false;
-    const off = daemonWs.onEvent((event) => {
-      if (event.type !== 'context.updated') return;
-      if (chatId && event.chatId !== chatId) return;
-      if (document.hidden) missed = true;
-      else refetch();
-    });
-    const onVisible = () => {
-      if (document.hidden || !missed) return;
-      missed = false;
-      refetch();
-    };
-    window.addEventListener('focus', refetch);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      off();
-      window.removeEventListener('focus', refetch);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [canFetch, chatId, refetch]);
+  useTreeSignals({ active: canFetch, chatId, refetch });
 
   return useMemo(() => ({ ...payload, loading, pending, error, refetch }), [payload, loading, pending, error, refetch]);
 }

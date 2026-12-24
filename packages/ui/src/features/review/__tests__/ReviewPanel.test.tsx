@@ -193,8 +193,12 @@ it('commits with the typed message, showing progress, a failure and the committe
 
   await act(async () => fail(new Error('nothing to commit')));
   expect(byId('commit-error')).toHaveTextContent('nothing to commit');
+  git.getGitStatus.mockResolvedValue([]);
+  git.getWorkingStat.mockResolvedValue({ files: [], totalAdditions: 0, totalDeletions: 0 });
   await click('commit-submit');
   expect(screen.getByText('Changes committed')).toBeInTheDocument();
+  expect(await screen.findByText('No changes to review')).toBeInTheDocument();
+  expect(screen.getByText('2 files · 25 lines')).toBeInTheDocument();
   missing(/^review-commit-(input|submit|error)$/);
   await click('commit-done');
   expect(useOverlaysStore.getState().reviewOpen).toBe(false);

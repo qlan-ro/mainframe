@@ -42,3 +42,5 @@ A full disk or a crash while saving no longer erases your list of paired compute
 Review now updates the open diff when the file changes again, and keeps your comments on their lines.
 
 You can now comment on a line in Review from the keyboard: put the cursor on it, or select lines, and press Enter.
+
+The changes button now updates after a commit in Review and when the agent finishes a turn.

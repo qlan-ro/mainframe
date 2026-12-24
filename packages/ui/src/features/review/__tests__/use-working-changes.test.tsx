@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { markFirstTranscriptShown, openAfterFirstPaintForTests, resetAfterFirstPaint } from '@/lib/after-first-paint';
+import { announceTreeChange } from '../use-tree-signals';
 import { toChangesSummary, useWorkingChanges, type UseWorkingChangesOptions } from '../use-working-changes';
 
 const git = vi.hoisted(() => ({
@@ -31,7 +32,8 @@ async function load(over: Partial<UseWorkingChangesOptions> = {}) {
   await act(async () => {});
   return hook;
 }
-const updated = (chatId: string, type = 'context.updated') => ws.emit({ type, chatId });
+const updated = (chatId: string) => ws.emit({ type: 'context.updated', chatId });
+const chatUpdated = (id: string, reason?: string) => ws.emit({ type: 'chat.updated', chat: { id }, reason });
 const focus = () => void window.dispatchEvent(new Event('focus'));
 
 beforeEach(() => {
@@ -102,6 +104,7 @@ it.each<Partial<UseWorkingChangesOptions>>([
   const { result } = await load(over);
   act(() => updated('chat-1'));
   act(focus);
+  act(announceTreeChange);
   for (const read of [...Object.values(git), getSessionFiles]) expect(read).not.toHaveBeenCalled();
   expect(result.current).toMatchObject({ files: [], loading: false });
 });
@@ -109,7 +112,10 @@ it.each<Partial<UseWorkingChangesOptions>>([
 it.each<[string, number, (refetch: () => void) => void]>([
   ['an update of this chat', 2, () => updated('chat-1')],
   ['an update of another chat', 1, () => updated('chat-2')],
-  ['another event of this chat', 1, () => updated('chat-1', 'chat.updated')],
+  ['a finished turn of this chat', 2, () => chatUpdated('chat-1', 'completed')],
+  ['a finished turn of another chat', 1, () => chatUpdated('chat-2', 'completed')],
+  ['another event of this chat', 1, () => chatUpdated('chat-1')],
+  ['a change made in this window', 2, announceTreeChange],
   ['the window regaining focus', 2, focus],
   ['refetch()', 2, (refetch) => refetch()],
 ])('after %s, has read the status %i time(s)', async (_name, reads, trigger) => {

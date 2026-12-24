@@ -25,11 +25,12 @@ import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { useActiveIdentity } from '@/features/sessions/use-active-identity';
 import { ReviewFileTree } from './ReviewFileTree';
 import { ReviewDiffPane } from './ReviewDiffPane';
-import { ReviewCommitRail } from './ReviewCommitRail';
+import { ReviewCommitRail, type CommittedChanges } from './ReviewCommitRail';
 import { ReviewNotesBar } from './ReviewNotesBar';
 import { ReviewPanelHeader } from './ReviewPanelHeader';
 import { reviewSessionKey } from './review-notes-store';
 import { DEFAULT_SCOPE } from './review-scope-view';
+import { announceTreeChange } from './use-tree-signals';
 import { useReviewNotes } from './use-review-notes';
 import { useWorkingChanges, type ChangeScope } from './use-working-changes';
 import type { DiffSource } from './ReviewDiffView';
@@ -79,7 +80,7 @@ export function ReviewPanel() {
   const [viewed, setViewed] = useState<Set<string>>(new Set());
   const [message, setMessage] = useState('');
   const [committing, setCommitting] = useState(false);
-  const [committed, setCommitted] = useState(false);
+  const [committed, setCommitted] = useState<CommittedChanges | null>(null);
   const [commitError, setCommitError] = useState<string | null>(null);
 
   // Reset transient state whenever the panel (re)opens. The scope is one of
@@ -91,7 +92,7 @@ export function ReviewPanel() {
     setViewed(new Set());
     setMessage('');
     setCommitting(false);
-    setCommitted(false);
+    setCommitted(null);
     setCommitError(null);
   }, [reviewOpen]);
 
@@ -133,12 +134,14 @@ export function ReviewPanel() {
   }
 
   async function handleCommit() {
-    if (!projectId || !message.trim()) return;
+    if (!projectId || !message.trim() || !fileCount) return;
+    const changes = { fileCount, totalLines: (totalAdditions ?? 0) + (totalDeletions ?? 0) };
     setCommitting(true);
     setCommitError(null);
     try {
       await gitCommit(port, projectId, message.trim(), draftFolder ? { folder: draftFolder } : chatId);
-      setCommitted(true);
+      setCommitted(changes);
+      announceTreeChange();
     } catch (err: unknown) {
       console.warn('[ReviewPanel] commit failed', err);
       setCommitError(err instanceof Error ? err.message : 'Commit failed');
@@ -206,7 +209,6 @@ export function ReviewPanel() {
           {scope === 'uncommitted' && (
             <ReviewCommitRail
               fileCount={fileCount}
-              totalLines={(totalAdditions ?? 0) + (totalDeletions ?? 0)}
               unviewedCount={unviewedCount}
               message={message}
               onMessageChange={setMessage}
