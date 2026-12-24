@@ -57,3 +57,5 @@ Reopening and saving an automation no longer breaks a variable that is followed 
 Inside a Repeat within a Repeat, automation steps can now use the outer item as well as the inner one.
 
 A Claude workflow that ends while you are disconnected or in another chat now shows as finished when you return.
+
+A chat you opened while offline now loads by itself when the connection returns.

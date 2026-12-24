@@ -98,6 +98,33 @@ it('opens one live subscription for all its viewers, warming the chat, until the
   expect(unsubscribe).toHaveBeenCalledOnce();
 });
 
+it.each(['before', 'after'])(
+  'loads a chat opened offline by itself when its load failed %s the socket opened',
+  async (when) => {
+    let fail!: () => void;
+    vi.mocked(getChat).mockReturnValueOnce(new Promise((_, reject) => (fail = () => reject(new Error('offline')))));
+    const socket = { connected: false, active: false };
+    const { ctrl, ws, acpClient } = makeController(CHAT_ID, socket);
+    const connection = (connected: boolean) => {
+      socket.connected = connected;
+      ws.connectionListeners.forEach((listener) => listener());
+    };
+    ctrl.subscribeLive();
+    ctrl.setActive(true);
+    connection(false);
+    if (when === 'before') {
+      fail();
+      await ctrl.load();
+      expect(ctrl.getState().loadState.type).toBe('error');
+    }
+    connection(true);
+    if (when === 'after') fail();
+
+    await vi.waitFor(() => expect(ctrl.getState().loadState.type).toBe('ready'));
+    expect(acpClient.resumeCalls).toHaveLength(1);
+  },
+);
+
 it.each(['the socket comes back', 'the chat is opened again'])(
   'shows a workflow that ended unheard as completed once %s',
   async (how) => {

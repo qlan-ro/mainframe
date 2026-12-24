@@ -98,7 +98,7 @@ export class AcpChatController {
       },
       getChatId: () => this.daemonId,
       getWs: () => this.ws,
-      onLive: () => this.loader.catchUp(),
+      onLive: () => void this.loader.catchUp(),
       isFacadeAttached: () => this.plane.isAttached,
     });
   }
@@ -109,6 +109,7 @@ export class AcpChatController {
     isLocalOnly: () => this.daemonId.startsWith('__LOCALID_'),
     isDisposed: () => this.disposed,
     isReady: () => this.state.loadState.type === 'ready',
+    hasFailed: () => this.state.loadState.type === 'error',
     isActive: () => this.activation.isActive,
     dispatch: (event: ChatStateEvent) => this.dispatch(event),
     resolveClient: (profile: string) => this.resolveClient(profile),

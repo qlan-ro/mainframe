@@ -32,6 +32,7 @@ export interface ChatLoaderHost {
   isDisposed(): boolean;
   /** loadState already 'ready' — a non-forced load resolves immediately. */
   isReady(): boolean;
+  hasFailed(): boolean;
   /** Whether this chat is the active thread right now (D2) — gates the attach half of load. */
   isActive(): boolean;
   dispatch(event: ChatStateEvent): void;
@@ -105,9 +106,14 @@ export class ChatPlaneLoader {
     if (host.isActive()) await this.subscribeWhileActive(client, retryHistory);
   }
 
-  /** The side-band started over: a workflow run that ended meanwhile is not announced again, so the runs are re-read. */
-  catchUp(): void {
-    if (this.host.isReady()) this.seedWorkflowRuns();
+  /**
+   * The side-band started over. A workflow run that ended meanwhile is not announced again, so a loaded chat
+   * re-reads the runs. A load that failed, or fails yet, runs again: the daemon can be reached now.
+   */
+  async catchUp(): Promise<void> {
+    if (this.host.isReady()) return this.seedWorkflowRuns();
+    await this.loadPromise;
+    if (this.host.hasFailed() && !this.host.isDisposed()) await this.load();
   }
 
   /**
