@@ -80,6 +80,21 @@ impl CodexSession {
             Err(error) => self.history_read_failed(&read_thread_id, error).await,
         }
     }
+    /// The steps of the sub-agent whose card is `card_id`, which the chat's
+    /// history nests under that card.
+    pub(super) async fn load_subagent_history_inner(
+        &self,
+        card_id: &str,
+    ) -> Result<Arc<Vec<ChatMessage>>, AdapterError> {
+        let history = self.load_history_inner().await?;
+        let steps = crate::presentation_history::card_steps(history, card_id);
+        if steps.is_empty() {
+            return Err(AdapterError::Unavailable(
+                "Sub-agent transcript is unavailable",
+            ));
+        }
+        Ok(Arc::new(steps))
+    }
     /// A failed read is "deleted" only when the rollout is confirmed missing.
     async fn history_read_failed(
         &self,

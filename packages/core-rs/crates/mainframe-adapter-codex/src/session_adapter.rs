@@ -254,6 +254,13 @@ impl AdapterSession for CodexSession {
         self.will_page_future()
     }
 
+    fn load_subagent_history(
+        &self,
+        agent_id: String,
+    ) -> BoxFuture<'_, Result<Arc<Vec<ChatMessage>>, AdapterError>> {
+        let steps = async move { self.load_subagent_history_inner(&agent_id).await };
+        Box::pin(steps.instrument(self.span.clone()))
+    }
     fn history_dependencies(&self) -> Option<Vec<mainframe_adapter_api::HistoryDependency>> {
         self.history_dependencies.lock_recover().clone()
     }

@@ -105,3 +105,5 @@ Files that Codex creates or deletes show their content in the chat.
 Reopening, forking and restoring Codex chats, listing Codex skills and generating titles use the Executable Path from Settings.
 
 Edits by Codex helper agents show their changes after a reload.
+
+Earlier steps of a Codex sub-agent can be opened, searched and exported.
