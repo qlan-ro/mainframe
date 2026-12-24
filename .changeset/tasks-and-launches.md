@@ -85,3 +85,5 @@ The context meter now updates after Claude compacts an idle chat.
 Automation steps that use Codex now run the skill you pick with / at the start of the prompt.
 
 Long automation notifications now reach your phone, shortened to fit.
+
+Tapping an automation notification on your phone now opens the agent's session.

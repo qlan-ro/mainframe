@@ -24,8 +24,8 @@ use crate::db::Db;
 use crate::own_files::OwnFiles;
 
 pub use agent::DaemonAgentPort;
-pub(crate) use bridges::broadcast_and_push;
 pub use bridges::{DaemonEventSink, DaemonEventSource, DaemonNotifier};
+pub(crate) use bridges::{broadcast_and_push, opening_first_chat};
 pub use chat_port::{AgentChatPort, ChatManagerPort};
 
 /// `ActionCtx::project_root` resolution: the automation's own project when set,

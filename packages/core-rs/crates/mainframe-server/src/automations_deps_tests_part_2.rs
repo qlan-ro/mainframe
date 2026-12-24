@@ -67,6 +67,24 @@ async fn notifier_broadcasts_the_ws_notification() {
 }
 
 #[tokio::test]
+async fn a_tap_on_the_push_opens_the_first_agent_chat_of_the_run() {
+    let mut expo = Expo::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, _rx) = broadcast::channel(16);
+    let notifier = DaemonNotifier::new(tx, expo.services(dir.path()).push);
+    for (chats, data) in [
+        (
+            &["chat_1", "chat_2"][..],
+            serde_json::json!({ "runId": "run_1", "chatId": "chat_1" }),
+        ),
+        (&[][..], serde_json::json!({ "runId": "run_1" })),
+    ] {
+        notifier.notify(notification(chats)).await.unwrap();
+        assert_eq!(expo.next().await["data"], data);
+    }
+}
+
+#[tokio::test]
 async fn a_long_report_reaches_the_desktop_whole_and_the_phone_cut_to_fit_one_push() {
     let mut expo = Expo::start().await;
     let dir = tempfile::tempdir().unwrap();

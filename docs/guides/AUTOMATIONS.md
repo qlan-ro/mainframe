@@ -155,8 +155,9 @@ It is deliberately NOT the path for a Claude session. The Claude adapter
 already intercepts that session's `PushNotification` tool call
 (`assistant_event.rs` `scan_attention_requests`) and turns it into a desktop
 notification plus a high-priority mobile push stamped with the `chat_id`, so
-it deep-links back to the chat. A bare POST carries no identity and cannot,
-which makes the existing path strictly better wherever it applies.
+it deep-links back to the chat. A POST does that only for the first chat its
+caller names in `links.chat_ids`, which makes the existing path strictly better
+wherever it applies.
 
 Like the webhook route, a loopback caller reaches this with no token
 (`middleware/auth.rs`); unlike the webhook route, it needs no path exemption
