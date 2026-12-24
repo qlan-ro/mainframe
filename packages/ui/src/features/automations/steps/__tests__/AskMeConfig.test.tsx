@@ -18,6 +18,12 @@ it.each<[string, AutomationFormField[], Edit[], Partial<AskMeStep>]>([
   ['edits the title', [], [{ into: 'title', type: '!' }], { title: 'Health check-in!' }],
   ['adds a text field', [MOOD], ['add'], { fields: [MOOD, { key: 'field_2', label: '', type: 'text' }] }],
   [
+    'gives a new field a key no other field has',
+    [MOOD, { ...SLEEP, key: 'field_3' }],
+    ['add'],
+    { fields: [MOOD, { ...SLEEP, key: 'field_3' }, { key: 'field_4', label: '', type: 'text' }] },
+  ],
+  [
     'edits a label',
     [SLEEP, MOOD],
     [{ into: 'field-1-label', type: '!' }],
