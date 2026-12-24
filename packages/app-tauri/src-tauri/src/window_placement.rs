@@ -58,10 +58,12 @@ impl Frame {
         config.maximized = self.maximized;
         config.fullscreen = self.fullscreen;
         // The plugin records physical pixels at the saved screen's scale, even for negative origins.
-        let holds_corner = screens.iter().find(|m| m.overlap(x, y, 1, 1) > 0);
+        // Mixed scales can make two screens' pixels overlap, so both can hold the corner.
         let area = |m: &Display| m.overlap(x, y, self.width, self.height);
-        let Some(screen) = holds_corner
-            .or_else(|| screens.iter().max_by_key(|m| area(m)))
+        let Some(screen) = screens
+            .iter()
+            .rev()
+            .max_by_key(|m| (m.overlap(x, y, 1, 1), area(m)))
             .filter(|m| area(m) > 0)
         else {
             return;
@@ -147,6 +149,16 @@ mod tests {
         ];
         let both = &screens[..];
         let main = &screens[..1];
+        let laptop_and_external =
+            &[(0, 3024, 1964, 2.0), (1512, 1920, 1080, 1.0)].map(|(left, width, height, scale)| {
+                Display {
+                    left,
+                    top: 0,
+                    width,
+                    height,
+                    scale,
+                }
+            })[..];
         for (x, y, w, h, connected, placement) in [
             (
                 -3800,
@@ -159,6 +171,14 @@ mod tests {
             (240, 160, 2200, 1500, both, Some((120., 80., 1100., 750.))),
             (-4, -10, 1600, 800, both, Some((-1600., -10., 1600., 800.))),
             (-3800, -550, 1450, 900, main, None),
+            (
+                1700,
+                100,
+                1450,
+                900,
+                laptop_and_external,
+                Some((1700., 100., 1450., 900.)),
+            ),
             (-8, 160, 2200, 1500, main, Some((0., 80., 1100., 750.))),
         ] {
             let frame = Frame {
