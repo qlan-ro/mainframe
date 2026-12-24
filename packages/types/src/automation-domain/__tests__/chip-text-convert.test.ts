@@ -208,6 +208,30 @@ describe('definitionTextToRefs — round trip through the editor', () => {
     expect(roundTrip(saved)).toEqual(saved);
   });
 
+  it('keeps the outer and the inner item of a nested Repeat apart', () => {
+    const items = { stepId: 'a1', output: 'result' };
+    const nested = (message: Extract<AutomationStep, { kind: 'notify' }>['message']): AutomationDefinition => ({
+      triggers: [],
+      steps: [
+        {
+          id: 'outer',
+          kind: 'repeat',
+          items,
+          steps: [{ id: 'inner', kind: 'repeat', items, steps: [{ id: 'n1', kind: 'notify', message }] }],
+        },
+      ],
+    });
+    const typed = nested(['For PR $item.url, check $item_2']);
+    const tokens = nested([
+      'For PR ',
+      { token: { stepId: 'current', output: 'outer_item', field: 'url' } },
+      ', check ',
+      { token: { stepId: 'current', output: 'item' } },
+    ]);
+    expect(definitionTextToRefs(typed, [])).toEqual(tokens);
+    expect(normalizeDefinitionChipText(tokens, [])).toEqual(typed);
+  });
+
   it('survives a producer being inserted above the one a ref points at', () => {
     const withInsert = mintOutputNames({ ...saved, steps: [askAgent('a0'), ...saved.steps] }, []);
     expect(normalizeDefinitionChipText(withInsert, []).steps[2]).toMatchObject({

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use chrono::{SecondsFormat, Utc};
 
-use crate::domain::{TOKEN_STEP_BUILTIN, TOKEN_STEP_CURRENT, TokenRef};
+use crate::domain::{TOKEN_STEP_BUILTIN, TokenRef};
 use crate::ports::Clock;
 
 use super::value::TokenValue;
@@ -16,7 +16,6 @@ pub struct Scope<'a> {
     parent: Option<&'a Scope<'a>>,
     clock: Option<Arc<dyn Clock>>,
     bindings: HashMap<(String, String), TokenValue>,
-    current_item: Option<TokenValue>,
 }
 
 impl Scope<'_> {
@@ -25,7 +24,6 @@ impl Scope<'_> {
             parent: None,
             clock: Some(clock),
             bindings: HashMap::new(),
-            current_item: None,
         }
     }
 
@@ -36,23 +34,17 @@ impl Scope<'_> {
             .insert((step_id.to_string(), output.to_string()), value);
     }
 
-    /// Sets `current` on THIS scope level — the interpreter builds one flat
-    /// scope per walk frame (Node `buildTokenContext`) and stamps the
-    /// innermost Repeat item on it.
-    pub(crate) fn set_current(&mut self, item: TokenValue) {
-        self.current_item = Some(item);
-    }
-
     /// A Repeat iteration: sees everything above, owns `current`, and drops
     /// its own bindings when the iteration ends.
     #[cfg(test)]
     pub(crate) fn child_iteration(&self, item: TokenValue) -> Scope<'_> {
-        Scope {
+        let mut iteration = Scope {
             parent: Some(self),
             clock: None,
             bindings: HashMap::new(),
-            current_item: Some(item),
-        }
+        };
+        iteration.bind(crate::domain::TOKEN_STEP_CURRENT, "item", item);
+        iteration
     }
 
     /// Resolves a token to its raw typed value; `None` means unset (renders
@@ -60,7 +52,6 @@ impl Scope<'_> {
     pub fn resolve(&self, token: &TokenRef) -> Option<TokenValue> {
         let base = match token.step_id.as_str() {
             TOKEN_STEP_BUILTIN => self.builtin(&token.output),
-            TOKEN_STEP_CURRENT => self.current(),
             _ => self.lookup(&token.step_id, &token.output),
         }?;
         match &token.field {
@@ -74,13 +65,6 @@ impl Scope<'_> {
         match self.bindings.get(&key) {
             Some(value) => Some(value.clone()),
             None => self.parent.and_then(|p| p.lookup(step_id, output)),
-        }
-    }
-
-    fn current(&self) -> Option<TokenValue> {
-        match &self.current_item {
-            Some(item) => Some(item.clone()),
-            None => self.parent.and_then(|p| p.current()),
         }
     }
 

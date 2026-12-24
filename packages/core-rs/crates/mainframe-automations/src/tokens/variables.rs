@@ -32,9 +32,8 @@ pub struct VariableRef {
     pub delimited: bool,
 }
 
-/// What a name resolves to. `Current item` has no producing step, so it can
-/// only be addressed through the reserved stepId, never a `TokenRef` a step
-/// emitted.
+/// What a name resolves to. `CurrentItem` is the innermost Repeat's item; an
+/// enclosing Repeat's is a `Ref` under the same reserved stepId.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NameTarget {
     Ref(TokenRef),
@@ -237,7 +236,7 @@ pub(crate) fn build_variable_namespace(scope: &[TokenInfo]) -> NameMap {
 }
 
 fn target_for(info: &TokenInfo) -> NameTarget {
-    if info.step_id == TOKEN_STEP_CURRENT {
+    if info.step_id == TOKEN_STEP_CURRENT && info.output == "item" {
         return NameTarget::CurrentItem;
     }
     NameTarget::Ref(TokenRef {

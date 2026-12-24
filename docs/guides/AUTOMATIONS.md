@@ -36,7 +36,10 @@ Data flows through **tokens** (`TokenRef {stepId, output, field?}`), not
 expressions. Text fields hold `ChipText` — a mix of literal text and token
 references — substituted literally at run time (no filters, no functions).
 Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
-`current` (the Repeat item).
+`current` (the Repeat item). In a Repeat inside another Repeat, `current` /
+`item` is the inner item and `current` / `outer_item` the outer one, with one
+more `outer_` for each further level. In text, `$item` is the outermost item and
+`$item_2` the next one in.
 
 An event trigger's `result` depends on the event: how a finished chat ended
 (`completed`, `error` or `interrupted`, not the agent's reply), what a finished

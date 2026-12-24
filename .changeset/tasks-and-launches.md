@@ -53,3 +53,5 @@ A chat saved without a permission mode now shows Interactive, the mode its agent
 After you change provider defaults in Settings, an open chat keeps showing the effort and Fast settings its agent is really using.
 
 Reopening and saving an automation no longer breaks a variable that is followed directly by text, such as `.log`.
+
+Inside a Repeat within a Repeat, automation steps can now use the outer item as well as the inner one.

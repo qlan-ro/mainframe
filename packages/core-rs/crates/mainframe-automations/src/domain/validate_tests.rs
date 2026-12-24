@@ -220,6 +220,8 @@ fn a_token_resolves_only_where_its_step_is_in_scope() {
             [reader("current", "item")],
             "n: The \"Current item\" value only exists inside a Repeat block."
         ],
+        "the outer item in a nested repeat":
+            [[list_prs(), repeat("out", json!([repeat("in", json!([reader("current", "outer_item")]))]))]],
         "a repeat body's output after the block": [
             [
                 list_prs(),
