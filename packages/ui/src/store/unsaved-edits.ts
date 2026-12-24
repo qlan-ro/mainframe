@@ -1,3 +1,4 @@
+import { mfToast } from '@/lib/toast';
 import { CACHE_CAP, useEditorStore, type EditorBufferState } from './editor';
 
 const PREFIX = 'mf:unsaved-edit:';
@@ -32,6 +33,18 @@ function readEdits(): Buffers {
   return new Map(kept.map(({ key, value, base }) => [key.slice(PREFIX.length), { value, base, dirty: true }]));
 }
 
+const notKept = new Set<string>();
+
+function warnNotKept(key: string): void {
+  if (notKept.has(key)) return;
+  notKept.add(key);
+  // A key ends in the file's path, inside a JSON list (`editorBufferKey`).
+  const file = /([^/"]+)(?:"\])?$/.exec(key)?.[1] ?? 'a file';
+  mfToast.warning(`Your unsaved edit of ${file} won't survive a restart`, {
+    description: 'There is no room to keep a copy of it. Save the file to keep your edit.',
+  });
+}
+
 function writeEdit(key: string, buffer: EditorBufferState | undefined): void {
   if (!buffer?.dirty) {
     localStorage.removeItem(PREFIX + key);
@@ -42,6 +55,9 @@ function writeEdit(key: string, buffer: EditorBufferState | undefined): void {
     localStorage.setItem(PREFIX + key, JSON.stringify(edit));
   } catch (error) {
     console.warn('[editor] could not store an unsaved edit', error);
+    // An older copy would come back as if it were the last edit.
+    localStorage.removeItem(PREFIX + key);
+    warnNotKept(key);
   }
 }
 

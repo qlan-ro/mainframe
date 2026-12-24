@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useEditorStore } from '../editor';
+
+const warning = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/toast', () => ({ mfToast: { warning } }));
 import { keepUnsavedEdits } from '../unsaved-edits';
 
 const store = () => useEditorStore.getState();
@@ -59,4 +62,25 @@ it('skips a stored edit it cannot read and keeps the others', () => {
   localStorage.setItem('mf:unsaved-edit:c.ts', '{"value":1}');
   restart();
   expect([...store().buffers.keys()]).toEqual(['a.ts']);
+});
+
+it('drops the older copy of an edit that no longer fits, and says once that it will not survive a restart', () => {
+  const key = JSON.stringify(['p', '/repo', 'src/big.ts']);
+  const setItem = localStorage.setItem.bind(localStorage);
+  const full = vi.spyOn(localStorage, 'setItem').mockImplementation((name, value) => {
+    if (value.includes('too much')) throw new DOMException('full', 'QuotaExceededError');
+    setItem(name, value);
+  });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  for (const text of ['small', 'too much', 'too much more']) {
+    store().setBuffer(key, text, true);
+    vi.advanceTimersByTime(500);
+  }
+
+  expect(warning).toHaveBeenCalledOnce();
+  expect(warning.mock.calls[0]![0]).toContain('big.ts');
+  restart();
+  expect(store().buffers.size).toBe(0);
+  full.mockRestore();
+  warn.mockRestore();
 });
