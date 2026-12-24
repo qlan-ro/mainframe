@@ -153,6 +153,25 @@ it.each(['the socket comes back', 'the chat is opened again'])(
   },
 );
 
+it('keeps a workflow update that arrived while the runs were being read', async () => {
+  const run = (taskId: string, status: ClaudeWorkflowRun['status']): ClaudeWorkflowRun => {
+    const empty = { totalTokens: 0, durationMs: 0, phases: [], agents: [] };
+    return { taskId, status, source: 'snapshot', ...empty };
+  };
+  let answer!: (runs: ClaudeWorkflowRun[]) => void;
+  vi.mocked(getChatWorkflowRuns).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const { ctrl, ws } = makeController();
+  ctrl.subscribeLive();
+  await ctrl.load();
+  await vi.waitFor(() => expect(getChatWorkflowRuns).toHaveBeenCalled());
+
+  ws.pushEvent({ type: 'claude_workflow.run.updated', chatId: CHAT_ID, run: run('wf', 'completed') });
+  answer([run('wf', 'running'), run('other', 'running')]);
+
+  await vi.waitFor(() => expect(ctrl.getState().workflowRuns.other?.status).toBe('running'));
+  expect(ctrl.getState().workflowRuns.wf?.status).toBe('completed');
+});
+
 it('resumes a side chat of a scratch chat in the directory its record names, on load and on a later send', async () => {
   const home = '/data/scratch/parent-1';
   const side = { id: 'side-1', projectId: 'none', noProject: true, temporary: true, parentChatId: 'parent-1' };

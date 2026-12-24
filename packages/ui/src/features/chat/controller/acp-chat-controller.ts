@@ -111,6 +111,7 @@ export class AcpChatController {
     isReady: () => this.state.loadState.type === 'ready',
     hasFailed: () => this.state.loadState.type === 'error',
     isActive: () => this.activation.isActive,
+    workflowRuns: () => this.state.workflowRuns,
     dispatch: (event: ChatStateEvent) => this.dispatch(event),
     resolveClient: (profile: string) => this.resolveClient(profile),
     bindPlane: (client: AcpClientHandle) => this.plane.bindClient(client),
