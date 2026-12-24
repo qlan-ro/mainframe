@@ -84,6 +84,9 @@ pub(crate) async fn patch_todo(
                 level: Some("success".to_string()),
             })
             .await;
+        if let Err(err) = warn_open_dependencies(&ctx, &updated).await {
+            return server_error(err);
+        }
     }
     json_response(StatusCode::OK, json!({ "todo": updated }))
 }

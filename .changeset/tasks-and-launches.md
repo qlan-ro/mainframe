@@ -10,3 +10,5 @@ A dev server that is still running after its worktree was deleted now stays in t
 The launch console now keeps the line breaks a process prints, so error traces and startup banners are readable.
 
 Starting a session from a task now uses your default provider and its plan mode setting instead of always using Claude.
+
+Mainframe now warns you when you close a task whose dependencies are still open.

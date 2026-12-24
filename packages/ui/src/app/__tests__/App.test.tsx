@@ -1,6 +1,7 @@
 /** The app root with the real shell mounted: what gates it, what it asks the daemon for, and the cards that cover it. */
 import type { ReactNode } from 'react';
 import { act, render, screen } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 const { h, seed } = vi.hoisted(() => {
@@ -14,6 +15,7 @@ const { h, seed } = vi.hoisted(() => {
     },
     connected: false,
     socketListeners: new Set<() => void>(),
+    eventListeners: new Set<(event: DaemonEvent) => void>(),
     seeds: [] as string[],
     runtimePort: null as number | null,
     sessionListRouter: vi.fn(),
@@ -27,7 +29,10 @@ vi.mock('../../lib/daemon/ws-client', () => ({
   daemonWs: {
     setPort: vi.fn(),
     connect: vi.fn(),
-    onEvent: () => () => {},
+    onEvent: (listener: (event: DaemonEvent) => void) => {
+      h.eventListeners.add(listener);
+      return () => h.eventListeners.delete(listener);
+    },
     subscribeConnection: (listener: () => void) => {
       h.socketListeners.add(listener);
       return () => h.socketListeners.delete(listener);
@@ -64,7 +69,7 @@ vi.mock('@/features/files/DirectoryPickerModal', () => ({ DirectoryPickerModal: 
 vi.mock('../../features/review/LazyReviewPanel', () => ({ LazyReviewPanel: () => null }));
 vi.mock('@/features/sessions/TagPopoverHost', () => ({ TagPopoverHost: () => null }));
 
-import type { UpdateStatus } from '@qlan-ro/mainframe-types';
+import type { DaemonEvent, UpdateStatus } from '@qlan-ro/mainframe-types';
 import { resetHostForTesting, setHostForTesting } from '@/lib/host';
 import { FakeHostBridge } from '@/lib/host/fake-adapter';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -181,4 +186,19 @@ it('offers an app update the shell announced once, whether or not the sidebar sh
   expect(offer()).toBeInTheDocument();
   await showSidebar(true);
   expect(offer()).toBeInTheDocument();
+});
+
+it('toasts the warning a plugin raises', async () => {
+  await connect({});
+  const title = '#2 Main has open dependencies';
+  const event: DaemonEvent = {
+    type: 'plugin.notification',
+    pluginId: 'todos',
+    title,
+    body: '#1 Dep',
+    level: 'warning',
+  };
+  act(() => h.eventListeners.forEach((listener) => listener(event)));
+  const description = expect.objectContaining({ props: expect.objectContaining({ text: '#1 Dep' }) });
+  expect(toast.getToasts()).toContainEqual(expect.objectContaining({ type: 'warning', title, description }));
 });

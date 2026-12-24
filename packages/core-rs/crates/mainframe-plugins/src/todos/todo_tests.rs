@@ -251,20 +251,19 @@ async fn a_patch_keeps_null_fields_and_announces_only_a_status_change() {
 async fn finishing_a_todo_warns_about_its_open_dependencies() {
     let h = Harness::new().await;
     h.create_todo(json!({ "title": "Dep" })).await;
-    let todo = h
-        .create_todo(json!({ "title": "Main", "dependencies": [1] }))
-        .await;
-    let request = format!("PATCH {}/move", path(&todo));
-    let (status, moved) = h.call(&request, json!({ "status": "done" })).await;
-    assert_eq!(
-        (status, &moved["todo"]["status"]),
-        (StatusCode::OK, &json!("done"))
-    );
-    let warning = json!({
-        "type": "plugin.notification", "pluginId": "todos", "body": "#1 Dep",
-        "title": "#2 Main has open dependencies", "level": "warning",
-    });
-    assert_eq!(notifications(&h), [warning]);
+    let fields = json!({ "title": "Main", "dependencies": [1] });
+    for (number, route) in [(2, "/move"), (3, "")] {
+        let todo = h.create_todo(fields.clone()).await;
+        let request = format!("PATCH {}{route}", path(&todo));
+        let (status, moved) = h.call(&request, json!({ "status": "done" })).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(moved["todo"]["status"], "done");
+        let warning = json!({
+            "type": "plugin.notification", "pluginId": "todos", "body": "#1 Dep",
+            "title": format!("#{number} Main has open dependencies"), "level": "warning",
+        });
+        assert_eq!(notifications(&h).pop(), Some(warning), "{route}");
+    }
 }
 
 /// The `todos` skill and lane scripts write `mainframe.db` directly.
