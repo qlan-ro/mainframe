@@ -97,14 +97,22 @@ async fn a_stop_during_send_cancels_the_recorded_task() {
 }
 
 #[tokio::test]
-async fn a_non_project_caller_can_delegate_without_a_workspace_override() {
+async fn a_non_project_caller_shares_its_directory_without_a_workspace_override() {
+    use crate::ports::LaunchWorkspace;
     use mainframe_types::chat::NO_PROJECT_ID;
 
     let f = fixture();
-    f.port
-        .update("parent", |chat| chat.project_id = NO_PROJECT_ID.into());
+    f.port.update("parent", |chat| {
+        chat.project_id = NO_PROJECT_ID.into();
+        chat.scratch_path = Some("/scratch/parent".into());
+    });
     let out = run(&f.svc, &f.ctx, json!({ "task": "go" })).await.unwrap();
     assert_eq!(out["status"], "running");
     let child = out["childChatId"].as_str().unwrap();
-    assert_eq!(f.port.lock().chats[child].project_id, NO_PROJECT_ID);
+    let state = f.port.lock();
+    assert_eq!(state.chats[child].project_id, NO_PROJECT_ID);
+    let shared = LaunchWorkspace::SharedScratch {
+        scratch_path: "/scratch/parent".into(),
+    };
+    assert_eq!(state.launched[0].workspace, shared);
 }

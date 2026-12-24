@@ -20,8 +20,18 @@ use crate::worktree_membership::check_existing_worktree;
 struct Placement {
     worktree_path: Option<String>,
     branch_name: Option<String>,
+    /// The directory a non-project chat shares; `None` gives it its own.
+    scratch_path: Option<String>,
     /// `(base, branch)` to provision after the row exists.
     new_worktree: Option<(String, String)>,
+}
+
+impl Placement {
+    fn directory(&self) -> Option<&str> {
+        self.worktree_path
+            .as_deref()
+            .or(self.scratch_path.as_deref())
+    }
 }
 
 impl DaemonOrchestrationPort {
@@ -46,6 +56,7 @@ impl DaemonOrchestrationPort {
                     automation_run_id,
                     temporary: false,
                     scratch_root: None,
+                    scratch_path: placement.scratch_path.clone(),
                     bound_project_path: None,
                     input_folders: Vec::new(),
                 },
@@ -75,11 +86,16 @@ impl DaemonOrchestrationPort {
         let shared = |worktree_path: Option<String>, branch_name: Option<String>| Placement {
             worktree_path,
             branch_name,
+            scratch_path: None,
             new_worktree: None,
         };
         if project_id == NO_PROJECT_ID {
             return match workspace {
                 LaunchWorkspace::ProjectRoot => Ok(shared(None, None)),
+                LaunchWorkspace::SharedScratch { scratch_path } => Ok(Placement {
+                    scratch_path: Some(scratch_path.clone()),
+                    ..shared(None, None)
+                }),
                 _ => Err(invalid("A non-project chat has no worktree to use")),
             };
         }
@@ -90,6 +106,9 @@ impl DaemonOrchestrationPort {
                 worktree_path,
                 branch_name,
             } => Ok(shared(worktree_path.clone(), branch_name.clone())),
+            LaunchWorkspace::SharedScratch { .. } => {
+                Err(invalid("A project chat has no scratch directory"))
+            }
             LaunchWorkspace::NewWorktree {
                 base_branch,
                 branch_name,
@@ -140,7 +159,7 @@ impl DaemonOrchestrationPort {
         let placement = self.place(project_id, workspace).await?;
         let place = Place {
             project_id: Some(project_id),
-            directory: placement.worktree_path.as_deref(),
+            directory: placement.directory(),
         };
         Ok(cli_defaults::read(&self.db, &self.adapters, adapter_id, place).await)
     }
@@ -154,7 +173,7 @@ impl DaemonOrchestrationPort {
         let placement = self.place(project_id, workspace).await?;
         let place = Place {
             project_id: Some(project_id),
-            directory: placement.worktree_path.as_deref(),
+            directory: placement.directory(),
         };
         Ok(cli_defaults::read_model(&self.db, &self.adapters, adapter_id, place).await)
     }

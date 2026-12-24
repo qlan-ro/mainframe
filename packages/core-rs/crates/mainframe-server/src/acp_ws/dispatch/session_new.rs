@@ -71,11 +71,10 @@ async fn create(
         adapter_id: connection.profile.clone(),
         model: meta.model,
         permission_mode: meta.permission_mode,
-        automation_run_id: None,
         temporary: meta.temporary.unwrap_or(false),
-        scratch_root: None,
         bound_project_path: home.bound_project_path,
         input_folders: home.input_folders,
+        ..Default::default()
     };
     let chat = ctx
         .chat

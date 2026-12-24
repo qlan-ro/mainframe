@@ -95,3 +95,5 @@ Removing a credential now also ends the requests that were waiting for it.
 Removing a paired device now also closes the connections it has open.
 
 A session that starts with only an image or file can now be shared, and one sent after a stopped reply no longer keeps the session from being moved.
+
+Tasks delegated from a chat without a project now run in that chat's folder, so the helper agent sees its files and saves its work there.

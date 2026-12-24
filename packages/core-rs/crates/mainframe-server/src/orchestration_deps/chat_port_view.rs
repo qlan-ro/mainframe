@@ -47,6 +47,7 @@ pub(super) fn chat_view(
         task_id: chat.orchestration.delegation.map(|d| d.task_id),
         worktree_path: chat.worktree_path,
         branch_name: chat.branch_name,
+        scratch_path: chat.scratch_path,
         created_at: chat.created_at,
         updated_at: chat.updated_at,
     }

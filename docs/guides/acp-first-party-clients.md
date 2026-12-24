@@ -16,7 +16,7 @@ Each `session/new` and `session/resume` sends the session's absolute cwd on the 
 | Without a project | `scratchPath`        |
 | In a project      | the project's `path` |
 
-`scratchPath` is the directory the daemon stored for the chat. A side chat stores its parent's directory, so a client must not build one from the root and its own id. The desktop loads the project list when a project is missing. Mobile reads its projects store and falls back to `GET /api/projects`. When no cwd is known, the action fails before `session/new` or `session/resume` is sent.
+`scratchPath` is the directory the daemon stored for the chat. A side chat stores its parent's directory, and so does a delegated task's chat, so a client must not build one from the root and its own id. The desktop loads the project list when a project is missing. Mobile reads its projects store and falls back to `GET /api/projects`. When no cwd is known, the action fails before `session/new` or `session/resume` is sent.
 
 ## Creating a chat
 

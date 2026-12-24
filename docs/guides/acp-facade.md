@@ -157,7 +157,7 @@ Any connection can delete a session of its adapter, whether the session is activ
 
 The delete is soft. The chat stays in the database, marked deleted, and its worktree, branch, attachments and the provider's own transcript stay where they are. Nothing in Mainframe shows it again, and its provider session is not offered for import again. If the session will not stop, the reply is `-32603` and nothing is deleted: the session stays listed, and every connection that had it active keeps it active. The prompts the delete withdrew stay withdrawn, but a permission request is withdrawn only once its turn has stopped. Retry the delete.
 
-`session/delete` is neither archive nor discard. Archiving (`POST /api/chats/{id}/archive`) can be undone and can remove the worktree. Discarding a temporary chat (`POST /api/chats/{id}/discard`) erases its record, its scratch directory and its attachments. The apps archive and discard over REST, and no app action sends `session/delete`.
+`session/delete` is neither archive nor discard. Archiving (`POST /api/chats/{id}/archive`) can be undone and can remove the worktree. Discarding a temporary chat (`POST /api/chats/{id}/discard`) erases its record, its scratch directory and its attachments. The directory stays when a chat its agent launched still runs there. The apps archive and discard over REST, and no app action sends `session/delete`.
 
 ## Session settings
 
