@@ -14,6 +14,7 @@ import type { ThreadTagSnapshot, TagCascadeUpdate } from '@/features/sessions/ta
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
 import { TagDeleteConfirm } from './TagDeleteConfirm';
 import { TagPopoverPanel } from './TagPopoverPanel';
+import type { TagEdit } from './TagRegistryList';
 import { useTagMutations } from './use-tag-mutations';
 
 interface TagPopoverProps {
@@ -31,6 +32,21 @@ interface TagPopoverProps {
   anchorRect?: DOMRect | null;
 }
 
+function TriggerAnchor({ rect }: { rect: DOMRect }) {
+  return (
+    <PopoverAnchor
+      style={{
+        position: 'fixed',
+        left: rect.left,
+        top: rect.bottom,
+        width: rect.width,
+        height: 0,
+        pointerEvents: 'none',
+      }}
+    />
+  );
+}
+
 export function TagPopover({
   open,
   onClose,
@@ -44,6 +60,7 @@ export function TagPopover({
   anchorRect,
 }: TagPopoverProps) {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [edit, setEdit] = useState<TagEdit | null>(null);
   const mutations = useTagMutations({ setTags, chatId, currentTags, registry, threads, onCascade, onReload });
 
   return (
@@ -54,18 +71,7 @@ export function TagPopover({
           if (!next && confirmDelete === null) onClose();
         }}
       >
-        {anchorRect != null && (
-          <PopoverAnchor
-            style={{
-              position: 'fixed',
-              left: anchorRect.left,
-              top: anchorRect.bottom,
-              width: anchorRect.width,
-              height: 0,
-              pointerEvents: 'none',
-            }}
-          />
-        )}
+        {anchorRect != null && <TriggerAnchor rect={anchorRect} />}
         <PopoverContent
           data-testid="sessions-tag-popover"
           align="start"
@@ -75,11 +81,18 @@ export function TagPopover({
           // dismiss and closes on the frame it opened. Pointer-outside and
           // Escape still dismiss.
           onFocusOutside={(e) => e.preventDefault()}
+          onEscapeKeyDown={(e) => {
+            if (edit === null) return;
+            e.preventDefault();
+            setEdit(null);
+          }}
         >
           <TagPopoverPanel
             registry={registry}
             applied={new Set(currentTags)}
             mutations={mutations}
+            edit={edit}
+            onEdit={setEdit}
             onRequestDelete={setConfirmDelete}
           />
         </PopoverContent>

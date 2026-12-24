@@ -35,3 +35,5 @@ On the phone, Send works again as soon as an archived session you have open is r
 Command output, file contents and other tool results in a chat now appear and copy exactly as they were printed, including leading spaces and tags.
 
 Pressing Enter in the tag menu now applies the highlighted tag instead of creating a new one from what you typed.
+
+Pressing Escape while renaming or recoloring a tag cancels only that change and keeps the tag menu open.

@@ -6,9 +6,10 @@
  * create row depends on the query itself, not on which rows survived it.
  *
  * State that only matters while the popover is open dies with the panel when
- * Radix unmounts it.
+ * Radix unmounts it. The shell holds which tag is being edited, because it hears
+ * Escape first, and the panel clears that on its way out.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PlusIcon } from 'lucide-react';
 import {
   Command,
@@ -22,7 +23,7 @@ import {
 import { tagNameErrorMessage, validateTagName, type TagNameError } from '@/features/sessions/tags/validate-tag-name';
 import type { TagRegistry } from '@/features/sessions/tags/use-tag-registry';
 import { TagRecolorPanel } from './TagRecolorPanel';
-import { TagRegistryList } from './TagRegistryList';
+import { TagRegistryList, type TagEdit } from './TagRegistryList';
 import type { TagMutations } from './use-tag-mutations';
 
 function PanelErrors({ nameError, error }: { nameError: TagNameError | null; error: string | null }) {
@@ -61,13 +62,17 @@ interface TagPopoverPanelProps {
   /** Tags already on the session this popover was opened from. */
   applied: Set<string>;
   mutations: TagMutations;
+  edit: TagEdit | null;
+  onEdit: (edit: TagEdit | null) => void;
   /** Delete confirms in the shell, which has to close the popover to ask. */
   onRequestDelete: (name: string) => void;
 }
 
-export function TagPopoverPanel({ registry, applied, mutations, onRequestDelete }: TagPopoverPanelProps) {
+export function TagPopoverPanel({ registry, applied, mutations, edit, onEdit, onRequestDelete }: TagPopoverPanelProps) {
   const [query, setQuery] = useState('');
-  const [recoloring, setRecoloring] = useState<string | null>(null);
+  const recoloring = edit?.kind === 'recolor' ? edit.tag : null;
+  // Not when the popover starts to close: a rename still saves on the blur that follows.
+  useEffect(() => () => onEdit(null), [onEdit]);
 
   const typed = query.trim().toLowerCase();
   const nameError = typed.length > 0 ? validateTagName(typed) : null;
@@ -99,7 +104,8 @@ export function TagPopoverPanel({ registry, applied, mutations, onRequestDelete 
             tags={matches}
             applied={applied}
             mutations={mutations}
-            onRecolor={setRecoloring}
+            edit={edit}
+            onEdit={onEdit}
             onDelete={onRequestDelete}
           />
           {showCreate && <CreateTagRow name={typed} onCreate={create} />}
@@ -110,10 +116,9 @@ export function TagPopoverPanel({ registry, applied, mutations, onRequestDelete 
         <TagRecolorPanel
           tagName={recoloring}
           onPick={(color) => {
-            setRecoloring(null);
+            onEdit(null);
             void mutations.recolor(recoloring, color);
           }}
-          onClose={() => setRecoloring(null)}
         />
       )}
     </>
