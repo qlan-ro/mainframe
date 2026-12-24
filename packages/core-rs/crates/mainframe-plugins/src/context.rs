@@ -44,7 +44,13 @@ pub trait PluginUi: Send + Sync {
 /// provider defaults for it.
 pub trait PluginHostDb: Send + Sync {
     fn database_path(&self, plugin_dir: &std::path::Path) -> Result<PathBuf, PluginError>;
-    fn create_chat(&self, new_chat: NewChat) -> BoxFuture<'_, Result<Chat, PluginError>>;
+    /// The provider a chat runs on when the plugin names none.
+    fn default_adapter(&self) -> BoxFuture<'_, Result<String, PluginError>>;
+    fn create_chat(
+        &self,
+        new_chat: NewChat,
+        plan_mode: bool,
+    ) -> BoxFuture<'_, Result<Chat, PluginError>>;
     /// The host settings store (provider defaults for `chat:create`).
     fn settings(&self) -> &dyn SettingsKv;
 }

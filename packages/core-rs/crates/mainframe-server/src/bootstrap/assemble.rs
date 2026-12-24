@@ -181,7 +181,10 @@ async fn plugins(
         }
     });
     let manager = Arc::new(PluginManager::new(PluginManagerDeps {
-        host_db: Arc::new(DaemonPluginHostDb::new(bound.db.clone())),
+        host_db: Arc::new(DaemonPluginHostDb::new(
+            bound.db.clone(),
+            r.adapters.clone(),
+        )),
         emit,
         github,
     }));

@@ -110,6 +110,7 @@ impl AppCtxBuilder {
                 mainframe_plugins::manager::PluginManagerDeps {
                     host_db: Arc::new(crate::wiring::plugin_host_db::DaemonPluginHostDb::new(
                         core.db.clone(),
+                        core.adapter_registry.clone(),
                     )),
                     emit: Arc::new(move |event| {
                         let _ = tx.send(event);
