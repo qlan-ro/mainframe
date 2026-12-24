@@ -7,8 +7,7 @@ use std::collections::HashMap;
 use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
 
 use crate::history::{
-    file_change_input, make_message, mcp_result_content, reasoning_text, text_block,
-    thinking_block, tool_result_block, tool_use_block,
+    file_change_input, make_message, reasoning_text, text_block, thinking_block, tool_use_block,
 };
 use crate::history_collab::ChildSources;
 use crate::history_collab_resolve::{
@@ -16,6 +15,7 @@ use crate::history_collab_resolve::{
 };
 use crate::item_outcome::item_result_block;
 use crate::item_types::{AgentMessageItem, PatchChangeKind, ThreadItem};
+use crate::mcp_result::mcp_result_block;
 use crate::session_state::CurrentTurnPlan;
 use crate::thread_item_render::{dynamic_tool_call_input, dynamic_tool_call_name};
 use crate::thread_registry::AgentMetadata;
@@ -116,13 +116,11 @@ pub fn convert_thread_items<'a, 'i>(
                     ChatMessageType::Assistant,
                     vec![tool_use_block(&m.id, &tool_name, m.arguments.clone())],
                 ));
-                let content =
-                    mcp_result_content(m.result.as_ref().map(|r| &r.content), m.error.as_ref());
                 messages.push(make_message(
                     &format!("{}:result", m.id),
                     chat_id,
                     ChatMessageType::ToolResult,
-                    vec![tool_result_block(&m.id, &content, m.error.is_some(), None)],
+                    vec![mcp_result_block(m)],
                 ));
             }
             ThreadItem::UserMessage(u) => {

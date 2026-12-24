@@ -78,21 +78,6 @@ pub(crate) fn file_change_input(
     m
 }
 
-pub(crate) fn mcp_result_content(
-    content: Option<&Value>,
-    error: Option<&crate::item_types::CodexItemError>,
-) -> String {
-    if let Some(err) = error {
-        return err.message.clone();
-    }
-    // `JSON.stringify(item.result?.content ?? '')`
-    let val = content
-        .filter(|c| !c.is_null())
-        .cloned()
-        .unwrap_or(Value::String(String::new()));
-    serde_json::to_string(&val).unwrap_or_default()
-}
-
 pub(crate) fn extract_added_content(diff: &str) -> String {
     diff.split('\n')
         .filter(|line| line.starts_with('+') && !line.starts_with("+++"))

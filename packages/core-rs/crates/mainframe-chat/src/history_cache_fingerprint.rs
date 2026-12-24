@@ -15,7 +15,8 @@ use serde::{Deserialize, Serialize};
 // keeps a notification that came while a turn ran out of that turn's group.
 // Version 8 omits Claude rejection aborts from history.
 // Version 9 excludes the inherited dispatch from Claude fork previews.
-const FORMAT_VERSION: u32 = 9;
+// Version 10 changes how Codex tool results and file edits are kept.
+const FORMAT_VERSION: u32 = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct SourceFingerprint {
