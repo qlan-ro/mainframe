@@ -78,6 +78,8 @@ impl Inner {
         *guard == LaunchProcessStatus::Running
     }
 
+    /// Keep a preview tunnel open for as long as the run lasts, replacing one
+    /// whose cloudflared dies. A start that fails is reported and not retried.
     pub(super) fn start_preview(
         self: &Arc<Self>,
         name: &str,
@@ -91,10 +93,22 @@ impl Inner {
         let name = name.to_string();
         tokio::spawn(async move {
             let label = preview_tunnel_label(&inner.project_id, &inner.project_path, &name);
-            let started = tunnel.start(port, &label, None).await;
-            let opened = started.is_ok();
-            if !inner.publish_preview(&name, started, &status) && opened {
-                tunnel.stop(&label).await;
+            loop {
+                let started = tunnel.start(port, &label, None).await;
+                let opened = started.is_ok();
+                let published = inner.publish_preview(&name, started, &status);
+                if !opened {
+                    return;
+                }
+                if !published {
+                    tunnel.stop(&label).await;
+                    return;
+                }
+                tunnel.closed(&label).await;
+                if *status.lock_recover() != LaunchProcessStatus::Running {
+                    return;
+                }
+                tracing::warn!(name, "preview tunnel died, opening a new one");
             }
         });
     }

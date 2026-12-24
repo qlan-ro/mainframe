@@ -73,7 +73,10 @@ export const useSandboxStore = create<SandboxState>((set) => ({
     }),
 
   setTunnelError: (projectId, name, error) =>
-    set((state) => ({ tunnelErrors: new Map(state.tunnelErrors).set(key(projectId, name), error) })),
+    set((state) => ({
+      tunnelUrls: without(state.tunnelUrls, key(projectId, name)),
+      tunnelErrors: new Map(state.tunnelErrors).set(key(projectId, name), error),
+    })),
 
   setTunnelUrls: (projectId, urls) =>
     set((state) => {

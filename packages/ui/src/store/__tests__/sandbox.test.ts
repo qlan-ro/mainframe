@@ -65,8 +65,8 @@ it('seedTunnelUrls merges urls into the scope and clears stale errors for seeded
 });
 
 it('clearTunnel removes one tunnel’s url and error, keeping its siblings and other scopes', () => {
-  sandbox().setTunnelUrl('proj:/a', 'web', 'https://a.trycloudflare.com');
   sandbox().setTunnelError('proj:/a', 'web', 'stale');
+  sandbox().setTunnelUrl('proj:/a', 'web', 'https://a.trycloudflare.com');
   sandbox().setTunnelUrl('proj:/a', 'api', 'https://api.trycloudflare.com');
   sandbox().setTunnelUrl('proj:/b', 'web', 'https://b.trycloudflare.com');
   sandbox().clearTunnel('proj:/a', 'web');

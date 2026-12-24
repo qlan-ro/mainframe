@@ -72,7 +72,7 @@ it('opens in the browser what the webview shows: localhost on a local daemon', a
   expect(native.handle.navigate).not.toHaveBeenCalled();
 });
 
-it('waits for the tunnel of a remote daemon, mounts it, and follows it to a new address', async () => {
+it('waits for the tunnel of a remote daemon, mounts it, and follows it to a new address until it fails', async () => {
   mocks.isLocal = false;
   await setStatus('running');
   renderPreview();
@@ -89,6 +89,10 @@ it('waits for the tunnel of a remote daemon, mounts it, and follows it to a new 
   await act(async () => sandbox().setTunnelUrl(SCOPE, 'web', 'https://next.trycloudflare.com'));
   expect(native.handle.navigate).toHaveBeenCalledExactlyOnceWith('https://next.trycloudflare.com');
   expect(mount).toHaveBeenCalledTimes(1);
+
+  await act(async () => sandbox().setTunnelError(SCOPE, 'web', 'cloudflared exited'));
+  expect(get('body-tunnel-failed')).toHaveTextContent('cloudflared exited');
+  expect(native.handle.destroy).toHaveBeenCalledTimes(1);
 });
 
 it.each([

@@ -44,9 +44,10 @@ describe('PreviewPage', () => {
     expect(getByTestId('preview-page-starting')).toBeTruthy();
   });
 
-  it('says the tunnel failed instead of waiting for its address, until the config stops', () => {
+  it('says the tunnel failed instead of loading its last address or waiting for one, until the config stops', () => {
     const scope = { projectId: 'p1', effectivePath: '/p1', name: 'web' };
     routeEvent({ type: 'launch.status', ...scope, status: 'running' });
+    routeEvent({ type: 'launch.tunnel', ...scope, url: 'https://died.trycloudflare.com' });
     routeEvent({ type: 'launch.tunnel.failed', ...scope, error: 'cloudflared exited' });
     const { getByTestId, queryByTestId } = render(<PreviewPage projectId="p1" configName="web" />);
     expect(getByTestId('preview-page-tunnel-failed').textContent).toContain('cloudflared exited');

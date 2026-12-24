@@ -1,6 +1,9 @@
 use super::*;
-use crate::test_support::{closed_port, web_server, write_silent_cloudflared};
+use crate::test_support::{
+    closed_port, web_server, write_counting_cloudflared, write_silent_cloudflared,
+};
 use crate::tunnel_manager::TunnelConfig;
+use mainframe_runtime::process::Target;
 
 /// A manager whose previews open tunnels with the `cloudflared_bin` stand-in.
 fn preview_manager(
@@ -67,4 +70,38 @@ async fn stopping_a_preview_while_its_tunnel_starts_reports_no_failure() {
     )
     .await;
     assert!(reported.is_err(), "{:?}", tunnel_reports(&events));
+}
+
+#[tokio::test]
+async fn a_preview_tunnel_that_dies_is_replaced_and_a_failed_replacement_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let cloudflared = write_counting_cloudflared(dir.path());
+    let (manager, tunnels, events) = preview_manager(cloudflared.clone());
+    let label = preview_tunnel_label("proj-1", "/tmp", "web");
+    let kill_tunnel = || {
+        let pid = tunnels.pid_of(&label).expect("the tunnel is open");
+        mainframe_runtime::process::signal(Target::Pid(pid), Signal::Kill).unwrap();
+    };
+    manager.start(&web_server(closed_port())).await.unwrap();
+    wait_until(|| tunnel_reports(&events).len() == 1).await;
+
+    kill_tunnel();
+    wait_until(|| tunnel_reports(&events).len() == 2).await;
+    std::fs::remove_file(cloudflared).unwrap();
+    kill_tunnel();
+    wait_until(|| tunnel_reports(&events).len() == 3).await;
+
+    let reports = tunnel_reports(&events);
+    assert_eq!(
+        reports[..2],
+        [
+            "https://abc-def1.trycloudflare.com",
+            "https://abc-def2.trycloudflare.com"
+        ]
+    );
+    assert!(
+        reports[2].starts_with("cloudflared not found"),
+        "{reports:?}"
+    );
+    manager.stop_all().await;
 }

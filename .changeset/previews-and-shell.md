@@ -9,3 +9,5 @@ Running a launch configuration whose port is already taken now says so instead o
 When a launch script crashes, the other servers it started are stopped too.
 
 Stopping a remote preview while it is still connecting no longer shows a tunnel error.
+
+A remote preview whose tunnel dies gets a new one by itself, and says so when it can't.
