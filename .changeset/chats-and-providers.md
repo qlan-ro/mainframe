@@ -17,3 +17,5 @@ After you switch a chat to another provider, the new agent is told when an earli
 When you switch a chat to another provider, the agent's current task list is now passed on, including Claude tasks and Codex or Antigravity plans.
 
 Archiving the last chat in a folder no longer closes the terminals, tabs and dev servers of a new session you have open there.
+
+The "Back to" line shown when a chat returns to an earlier provider now names the model you picked.

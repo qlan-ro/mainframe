@@ -51,6 +51,8 @@ pub(crate) fn apply(db: &Connection, commit: &SwitchCommit) -> Result<(), DbErro
 
 /// The non-mirror chat settings a switch resolves: model, permission and plan
 /// mode, and tuning. `adapter_id` is written by the mirror, from the native row.
+/// The native row takes the model too, or a returning session would keep the
+/// one from its last visit.
 fn write_settings(
     db: &Connection,
     chat_id: &str,
@@ -78,6 +80,11 @@ fn write_settings(
             s.adaptive_thinking.map(i64::from),
             now,
         ],
+    )?;
+    db.execute(
+        "UPDATE chat_native_sessions SET model = ?2, updated_at = ?3 WHERE id = \
+         (SELECT native_session_ref FROM chat_segments WHERE chat_id = ?1 AND closed_at IS NULL)",
+        rusqlite::params![chat_id, s.model, now],
     )?;
     Ok(())
 }
