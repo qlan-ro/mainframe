@@ -1103,10 +1103,11 @@ test.describe('§session-panel — Transcript row (Stop)', () => {
   test('is in reach of Tab, ends the work with one request and leaves focus on the row', async () => {
     const { page } = app;
     await sendMessage(page, 'Delegate a long task, I will stop you after');
-    const receipt = page.getByTestId('chat-tool-delegate-task-card-receipt').locator('[data-status]');
-    await expect(receipt).toHaveAttribute('data-status', 'running', { timeout: 60_000 });
+    // The turn that delegated it ends at once and folds, over a task that goes on.
     await waitForIdle(page, 60_000);
     await openWork(page);
+    const receipt = page.getByTestId('chat-tool-delegate-task-card-receipt').locator('[data-status]');
+    await expect(receipt).toHaveAttribute('data-status', 'running', { timeout: 60_000 });
 
     const stop = page.locator('[data-testid^="chat-tool-delegate-task-stop-"]');
     await expect(stop).toHaveCount(1);
