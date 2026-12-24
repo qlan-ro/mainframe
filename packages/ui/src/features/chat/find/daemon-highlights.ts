@@ -58,6 +58,17 @@ function visibleArea(viewport: HTMLElement) {
   return { top, bottom: bottom - (viewport.querySelector<HTMLElement>('[data-chat-footer]')?.offsetHeight ?? 0) };
 }
 
+/** Whether the match is on screen: its text, else the message that draws it (a folded turn does not). */
+export function matchInSight(chatId: string, query: string, match: FindMatch, itemHits: number): boolean {
+  const message = messageElement(chatId, match.messageId);
+  const viewport = message?.closest<HTMLElement>('[data-mf-chat-thread]');
+  if (!message || !viewport || message.dataset.absorbedBy) return false;
+  if (!message.textContent?.toLowerCase().includes(query.toLowerCase())) return false;
+  const box = (matchRange(message, query, match, itemHits) ?? message).getBoundingClientRect();
+  const { top, bottom } = visibleArea(viewport);
+  return box.bottom > top && box.top < bottom;
+}
+
 /** Centres the match's own text, since its message can be taller than the screen. A Range has no `scrollIntoView`. */
 export function scrollToMatch(message: HTMLElement, query: string, match: FindMatch, itemHits: number): void {
   const viewport = message.closest<HTMLElement>('[data-mf-chat-thread]');

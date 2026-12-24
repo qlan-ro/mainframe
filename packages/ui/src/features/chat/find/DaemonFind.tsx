@@ -4,7 +4,7 @@ import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcrip
 import { useChatExtras } from '../runtime/chat-extras';
 import { indexAtPosition, useFindInChatStore, type FindMatch } from './find-in-chat-store';
 import { showAbsorbedMatch } from './absorbed-match';
-import { paintDaemonMatch, messageElement, scrollToMatch, waitForMessage } from './daemon-highlights';
+import { matchInSight, paintDaemonMatch, messageElement, scrollToMatch, waitForMessage } from './daemon-highlights';
 import { useUiPrefs, usesMountedTranscript } from '@/store/ui-prefs';
 import { ACTIVITY_JUMP_EVENT } from '@/features/session-panel/activity-source';
 import type { HistorySearchResult } from '@qlan-ro/mainframe-types';
@@ -33,6 +33,7 @@ export function DaemonFind() {
       serverTotal: null,
       matches: [],
       activeIndex: 0,
+      unseen: false,
       error: unavailable ? 'Search needs a newer daemon' : null,
     });
     return () => {
@@ -166,13 +167,18 @@ function applySearchResult(result: HistorySearchResult, chatId: string | undefin
     charStart: -1,
     charEnd: -1,
   }));
-  const { pendingPosition, navigation } = useFindInChatStore.getState();
+  const { pendingPosition, navigation, query, unseen } = useFindInChatStore.getState();
   const restore = pendingPosition !== null && matches.length > 0;
+  const activeIndex = restore
+    ? indexAtPosition(pendingPosition, result.total, matches.length)
+    : chooseMatch(matches, chatId, previous);
+  const active = matches[activeIndex];
+  const held = previous && active?.itemId === previous.itemId && active?.occurrence === previous.occurrence;
+  const outOfSight = !!chatId && !!active && !matchInSight(chatId, query, active, hitsInItem(matches, active));
   useFindInChatStore.setState({
     matches,
-    activeIndex: restore
-      ? indexAtPosition(pendingPosition, result.total, matches.length)
-      : chooseMatch(matches, chatId, previous),
+    activeIndex,
+    unseen: !restore && (held ? unseen : outOfSight),
     // A restored match may be off screen on the restarted page, so it is stepped to like any other.
     navigation: restore ? navigation + 1 : navigation,
     pendingPosition: null,

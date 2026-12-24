@@ -141,6 +141,27 @@ const apples = (total: number): HistorySearchResult => ({
 });
 
 it.each([
+  { name: 'first shows the counted match when it is out of sight', at: rect(-300, -280), positions: ['3/3', '1/3'] },
+  { name: 'first shows the counted match when its turn is folded', at: null, positions: ['3/3', '1/3'] },
+  { name: 'goes on from the counted match when it is on screen', at: rect(300, 320), positions: ['1/3', '2/3'] },
+])('Enter $name', async ({ at, positions }) => {
+  mountMessage('third');
+  if (!at) document.querySelector('[data-text-part]')!.textContent = 'Worked for 3s';
+  vi.spyOn(document.querySelector('[data-mf-chat-thread]')!, 'getBoundingClientRect').mockReturnValue(rect(-10, 600));
+  if (at) vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(at);
+  f.search.mockResolvedValue(apples(3));
+  f.load.mockResolvedValue(true);
+  render(ui);
+  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  for (const position of positions) {
+    fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
+    expect(screen.getByText(position)).toBeInTheDocument();
+    const shown = ['first', 'second', 'third'][Number(position[0]) - 1];
+    await waitFor(() => expect(f.load).toHaveBeenLastCalledWith(shown));
+  }
+});
+
+it.each([
   { name: 'the same count', position: 1, total: 2, shown: '1/2' },
   { name: 'a lost match', position: 3, total: 2, shown: '2/2' },
   { name: 'no matches left', position: 1, total: 0, shown: '0/0' },

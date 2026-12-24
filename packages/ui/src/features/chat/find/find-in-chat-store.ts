@@ -23,6 +23,8 @@ export interface FindInChatState {
   matches: FindMatch[];
   /** Index into matches[] of the currently focused match. */
   activeIndex: number;
+  /** The search counts the active match but it is out of sight, so the first step shows it instead of passing it. */
+  unseen: boolean;
   /** The 1-based position a replayed query lands on once its search answers. */
   pendingPosition: number | null;
 
@@ -68,6 +70,17 @@ function retainActiveMatch(state: FindInChatState, matches: FindMatch[]) {
   return { matches, activeIndex: Math.max(0, index) };
 }
 
+function step(state: FindInChatState, offset: 1 | -1) {
+  const { matches, activeIndex, navigation, unseen } = state;
+  if (matches.length === 0) return state;
+  return {
+    activeIndex: unseen ? activeIndex : (activeIndex + offset + matches.length) % matches.length,
+    unseen: false,
+    navigation: navigation + 1,
+    pendingPosition: null,
+  };
+}
+
 export const useFindInChatStore = create<FindInChatState>((set, get) => ({
   serverTotal: null,
   truncated: false,
@@ -80,6 +93,7 @@ export const useFindInChatStore = create<FindInChatState>((set, get) => ({
   query: '',
   matches: [],
   activeIndex: 0,
+  unseen: false,
   pendingPosition: null,
 
   open: () => set({ isOpen: true }),
@@ -89,6 +103,7 @@ export const useFindInChatStore = create<FindInChatState>((set, get) => ({
       query: '',
       matches: [],
       activeIndex: 0,
+      unseen: false,
       serverTotal: null,
       truncated: false,
       loading: false,
@@ -96,7 +111,15 @@ export const useFindInChatStore = create<FindInChatState>((set, get) => ({
       pendingPosition: null,
     }),
   setQuery: (query) =>
-    set({ query, activeIndex: 0, matches: [], serverTotal: null, truncated: false, pendingPosition: null }),
+    set({
+      query,
+      activeIndex: 0,
+      unseen: false,
+      matches: [],
+      serverTotal: null,
+      truncated: false,
+      pendingPosition: null,
+    }),
   replay: (query, position) => {
     if (get().query !== query) get().setQuery(query);
     set({ isOpen: true, pendingPosition: position });
@@ -104,23 +127,6 @@ export const useFindInChatStore = create<FindInChatState>((set, get) => ({
   setMatches: (matches) => set((state) => retainActiveMatch(state, matches)),
   setActiveIndex: (activeIndex) => set({ activeIndex }),
 
-  next: () => {
-    const { matches, activeIndex } = get();
-    if (matches.length === 0) return;
-    set({
-      activeIndex: (activeIndex + 1) % matches.length,
-      navigation: get().navigation + 1,
-      pendingPosition: null,
-    });
-  },
-
-  prev: () => {
-    const { matches, activeIndex } = get();
-    if (matches.length === 0) return;
-    set({
-      activeIndex: (activeIndex - 1 + matches.length) % matches.length,
-      navigation: get().navigation + 1,
-      pendingPosition: null,
-    });
-  },
+  next: () => set((state) => step(state, 1)),
+  prev: () => set((state) => step(state, -1)),
 }));

@@ -214,6 +214,8 @@ test.describe('§transcript — thread turn', () => {
 
   test('find-in-chat (⌘F): opens, counts matches, cycles with Enter/Shift+Enter, closes with Escape', async () => {
     const { page } = app;
+    // The first Enter goes on from the counted match only while it is on screen.
+    await scrollViewportToTop(page);
     await page.keyboard.press('ControlOrMeta+f');
 
     const findBar = page.getByTestId('find-bar');
