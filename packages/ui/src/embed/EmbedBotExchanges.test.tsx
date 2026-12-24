@@ -1,7 +1,7 @@
 /** On the phone: a coordinator's proposal is answered in its chat, and the bot's answer opens as its own screen. */
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { BotDirectory, HandoffProposal } from '@qlan-ro/mainframe-types';
+import type { BotDirectory, Chat, DaemonEvent, HandoffProposal } from '@qlan-ro/mainframe-types';
 import { createChatThreadState } from '@qlan-ro/mainframe-client-core/controller/chat-thread-state';
 import type { AcpChatController } from '@/features/chat/controller/acp-chat-controller';
 import { assistant, text, TurnFixture, user } from '@/features/chat/messages/turn/__tests__/fixtures';
@@ -10,6 +10,7 @@ import { resetBotDirectories } from '@/features/projects/bot-directory';
 import { setRulesSource } from '@/features/projects/turn-context';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { projectBots } from '@/lib/api/project-bots';
+import { daemonWs } from '@/lib/daemon/ws-client';
 import { EmbedBotExchanges } from './EmbedBotExchanges';
 
 const page = vi.hoisted(() => ({ state: {} as object }));
@@ -38,9 +39,29 @@ const messages = [user('Plan the launch', 'q1'), assistant([text('Finch should c
 const open = vi.fn();
 let roots = 0;
 
+const socket = { up: true, events: new Set<(event: DaemonEvent) => void>(), changes: new Set<() => void>() };
+function listen<T>(listeners: Set<T>) {
+  return (listener: T) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  };
+}
+function updated(chat: Partial<Chat>) {
+  socket.events.forEach((listener) => listener({ type: 'chat.updated', chat: chat as Chat }));
+}
+function reconnect() {
+  for (const up of [false, true]) {
+    socket.up = up;
+    socket.changes.forEach((listener) => listener());
+  }
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
+  vi.spyOn(daemonWs, 'onEvent').mockImplementation(listen(socket.events));
+  vi.spyOn(daemonWs, 'subscribeConnection').mockImplementation(listen(socket.changes));
+  vi.spyOn(daemonWs, 'connected', 'get').mockImplementation(() => socket.up);
   resetBotDirectories();
   const bots = [
     { id: 'atlas', name: 'Atlas', chatId: 'home', coordinator: true },
@@ -104,6 +125,30 @@ it('shows an ordinary session what it asked, and no proposals', async () => {
   show('session');
   expect(await screen.findByText('Answer in c0')).toBeVisible();
   expect(api.handoffs).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['as soon as the bot has it', () => updated({ id: 'c0', askedByChatId: 'session' })],
+  ['once a lost connection is back', reconnect],
+])('shows in an open session what another device asked, %s', async (_when, happen) => {
+  show('session');
+  await waitFor(() => expect(api.consults).toHaveBeenCalled());
+  api.consults.mockResolvedValue([{ botId: 'finch', name: 'Finch', chatId: 'c0', question: 'Is it ready?' }]);
+  act(happen);
+  expect(await screen.findByText('Answer in c0')).toBeVisible();
+});
+
+it('replaces a proposal another device approved with the bot’s answer', async () => {
+  show('home');
+  expect(await screen.findByText('Atlas proposes asking Finch')).toBeVisible();
+  api.handoffs.mockResolvedValue([{ ...proposal, status: 'approved', chatId: 'c1' }]);
+  api.consults.mockResolvedValue([{ botId: 'finch', name: 'Finch', chatId: 'c1', question: 'Which date?' }]);
+  act(() => {
+    updated({ id: 'c1', askedByChatId: 'home' });
+    updated({ id: 'home' });
+  });
+  expect(await screen.findByText('Answer in c1')).toBeVisible();
+  await waitFor(() => expect(screen.queryByText('Atlas proposes asking Finch')).toBeNull());
 });
 
 it('asks nothing in a session without a project', () => {

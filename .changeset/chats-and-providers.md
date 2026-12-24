@@ -21,3 +21,5 @@ Archiving the last chat in a folder no longer closes the terminals, tabs and dev
 The "Back to" line shown when a chat returns to an earlier provider now names the model you picked.
 
 Project settings on a server now show the shared project's members and workers when you matched that server's project to it through Run on, and invitations go to that shared project.
+
+A question to a bot, or a proposal you approve, on one device now also appears in the same chat open on your other devices.
