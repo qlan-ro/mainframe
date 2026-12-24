@@ -29,3 +29,5 @@ Files and local server addresses in a reply from a shared bot, or from a bot on 
 After a restart, a waiting permission shows its tool and details again, and a waiting plan shows its text, Keep planning and the permission choices.
 
 On the phone, "Fork from here" appears under the newest reply as soon as the turn finishes.
+
+On the phone, Send works again as soon as an archived session you have open is restored.

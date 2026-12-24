@@ -19,6 +19,7 @@ describe('chat config', () => {
     claudeSessionId: 'sess-1',
     displayStatus: 'working',
     isRunning: true,
+    status: 'archived',
     model: 'opus',
     permissionMode: 'auto',
     effectivePermissionMode: 'acceptEdits',

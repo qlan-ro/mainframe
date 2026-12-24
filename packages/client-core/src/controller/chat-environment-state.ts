@@ -91,6 +91,7 @@ function sameComposerConfig(a: Chat | null, b: Chat): boolean {
     a.claudeSessionId === b.claudeSessionId &&
     a.displayStatus === b.displayStatus &&
     a.isRunning === b.isRunning &&
+    a.status === b.status &&
     a.model === b.model &&
     a.permissionMode === b.permissionMode &&
     a.effectivePermissionMode === b.effectivePermissionMode &&
