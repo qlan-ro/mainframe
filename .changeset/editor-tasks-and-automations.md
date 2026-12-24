@@ -1,0 +1,8 @@
+---
+"@qlan-ro/mainframe-app-tauri": patch
+"@qlan-ro/mainframe-ui": patch
+"@qlan-ro/mainframe-client-core": patch
+"@qlan-ro/mainframe-types": patch
+---
+
+Multi-line values exported from your shell profile now reach agents and terminals whole.

@@ -119,10 +119,10 @@ fn ignores_malformed_other_version_and_pathless_files() {
             r#"{{"version":99,"shell":"{SHELL}","captured_at_ms":{now_ms},"env":{{"PATH":"/bin"}}}}"#
         ),
         format!(
-            r#"{{"version":2,"shell":"{SHELL}","captured_at_ms":{now_ms},"env":{{"HOME":"/h"}}}}"#
+            r#"{{"version":3,"shell":"{SHELL}","captured_at_ms":{now_ms},"env":{{"HOME":"/h"}}}}"#
         ),
         format!(
-            r#"{{"version":2,"shell":"{SHELL}","captured_at_ms":{now_ms},"env":{{"PATH":""}}}}"#
+            r#"{{"version":3,"shell":"{SHELL}","captured_at_ms":{now_ms},"env":{{"PATH":""}}}}"#
         ),
     ] {
         std::fs::write(&path, &body).unwrap();
@@ -250,7 +250,7 @@ fn app_owned_keys_are_never_written_or_read() {
     std::fs::write(
         &path,
         format!(
-            r#"{{"version":2,"shell":"{SHELL}","captured_at_ms":{now_ms},"env":{{"PATH":"/bin","MAINFRAME_DATA_DIR":"/x","DAEMON_PORT":"1"}}}}"#
+            r#"{{"version":3,"shell":"{SHELL}","captured_at_ms":{now_ms},"env":{{"PATH":"/bin","MAINFRAME_DATA_DIR":"/x","DAEMON_PORT":"1"}}}}"#
         ),
     )
     .unwrap();

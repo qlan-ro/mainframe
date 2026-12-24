@@ -23,8 +23,9 @@ use super::delta::{is_never_cached, without_never_cached};
 use super::Env;
 
 /// Bump when the file layout or the meaning of a field changes. 2: `env` is the
-/// shell's delta over the process env, not the full capture.
-const CACHE_VERSION: u32 = 2;
+/// shell's delta over the process env, not the full capture. 3: multi-line
+/// values are whole.
+const CACHE_VERSION: u32 = 3;
 
 pub const CACHE_FILE_NAME: &str = "shell-env.json";
 
