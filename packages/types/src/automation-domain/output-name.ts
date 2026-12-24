@@ -218,8 +218,9 @@ function stampStep(step: AutomationStep, minted: Map<string, string>): Automatio
 /**
  * `definition` with an `outputName` on every producing step that has an output
  * and lacks one. Idempotent, and it never rewrites a name already stored: run
- * it on load and after every recipe edit, and a step's variable names are fixed
- * from the moment it first produces anything.
+ * it on load and after every recipe edit, and a step's ordinal is fixed from the
+ * moment it first produces anything. An output the step gains later can still
+ * take a name held downstream; `keepRefTargets` moves the text refs along.
  */
 export function mintOutputNames(definition: AutomationDefinition, catalog: ActionCatalogEntry[]): AutomationDefinition {
   const ctx: MintContext = { catalog, reserved: reservedNames(definition, catalog), minted: new Map() };
