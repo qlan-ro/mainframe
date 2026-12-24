@@ -64,6 +64,25 @@ it('names what an Artifact call publishes, and keeps the CLI’s bookkeeping out
   expect(JSON.parse(textOf('chat-permission-details-pre')!)).toEqual(shown);
 });
 
+it('says what a Codex edit does to each file, and keeps the diffs in its details', () => {
+  const change = (path: string, kind: object) => ({ path, kind, diff: '@@ -1 +1 @@\n-old\n+new\n' });
+  const input = {
+    changes: [
+      change('/repo/a.ts', { type: 'update', move_path: null }),
+      change('/repo/b.ts', { type: 'add' }),
+      change('/repo/c.ts', { type: 'delete' }),
+      change('/repo/d.ts', { type: 'update', move_path: '/repo/e.ts' }),
+    ],
+  };
+  show(gate(input, { toolName: 'file_change' }));
+  const row = 'Edit: /repo/a.ts, Create: /repo/b.ts, Delete: /repo/c.ts, Move: /repo/d.ts → /repo/e.ts';
+  expect(screen.getByText(row)).toBeInTheDocument();
+
+  click('chat-permission-details-toggle');
+
+  expect(JSON.parse(textOf('chat-permission-details-pre')!)).toEqual(input);
+});
+
 it('hides, folds and reorders nothing in the words of a request', () => {
   // Right-to-left letters, a right-to-left override, a line break and two spaces.
   const words = '\u05E4\u05E8\u202E\nx  y';

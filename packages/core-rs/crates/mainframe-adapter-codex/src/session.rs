@@ -250,6 +250,8 @@ mod test_support;
 mod command_metadata_tests;
 
 #[cfg(test)]
+mod file_change_tests;
+#[cfg(test)]
 mod plan_answer_tests;
 #[cfg(test)]
 mod presentation_exit_tests;

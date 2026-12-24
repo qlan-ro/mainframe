@@ -18,10 +18,12 @@ mod answers;
 mod approval_options;
 mod intake;
 mod question_answers;
+mod started_edits;
 mod terminal_input;
 
 use crate::question_log::QuestionLog;
 use answers::{answer_approval, answer_user_input, question_ids};
+use started_edits::StartedEdit;
 
 /// `respond(id, result)` — the JSON-RPC reply callback captured per request.
 /// An `Err` means the reply never reached the app-server.
@@ -55,6 +57,7 @@ pub struct ApprovalHandler {
     plan_context: Mutex<PlanContext>,
     sink: Arc<dyn SessionSink>,
     question_log: Mutex<Option<Arc<QuestionLog>>>,
+    started_edits: Mutex<HashMap<String, StartedEdit>>,
 }
 
 impl ApprovalHandler {
@@ -64,6 +67,7 @@ impl ApprovalHandler {
             plan_context: Mutex::new(PlanContext::default()),
             sink,
             question_log: Mutex::new(None),
+            started_edits: Mutex::new(HashMap::new()),
         }
     }
 

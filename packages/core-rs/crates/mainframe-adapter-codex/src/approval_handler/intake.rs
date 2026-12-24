@@ -48,6 +48,8 @@ impl ApprovalHandler {
             tool_name = "file_change".to_string();
             tool_use_id = str_field(params, "itemId").unwrap_or_default();
             insert_if_present(&mut input, "reason", params.get("reason"));
+            let changes = self.started_changes(&tool_use_id);
+            insert_if_present(&mut input, "changes", changes.as_ref());
             options = Some(approval_triad());
         } else if method == "item/tool/requestUserInput" {
             tool_use_id = str_field(params, "toolCallId")

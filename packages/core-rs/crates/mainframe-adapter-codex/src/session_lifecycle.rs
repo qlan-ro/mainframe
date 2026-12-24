@@ -96,6 +96,7 @@ impl CodexSession {
                 approval.handle_resolved(&params);
                 return;
             }
+            approval.observe_edits(&method, &params);
             let sink = sink.lock_recover().clone();
             let reconcile = {
                 let mut state = state.lock_recover();
