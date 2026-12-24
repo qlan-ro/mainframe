@@ -181,7 +181,7 @@ pub(crate) async fn publish_task(
             .map_err(port_err)?;
     }
 
-    let pair = publish::build_published_pair(project_id, &repo, &issue, todo, labels, closing)?;
+    let pair = publish::build_published_pair(project_id, &repo, &issue, todo, &labels, closing)?;
     if !store::insert_pair(ctx, &link.instance_id, &pair).await? {
         return Err(PairingError::NotLinked);
     }

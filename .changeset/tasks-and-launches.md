@@ -16,3 +16,5 @@ Mainframe now warns you when you close a task whose dependencies are still open.
 Starting a session from a task now attaches the task's images to the message.
 
 Deleting a task, or clearing completed tasks, now also removes its attached files from disk.
+
+GitHub sync no longer removes a task's labels when your account cannot set labels on the repository.
