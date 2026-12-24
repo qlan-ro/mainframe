@@ -14,8 +14,11 @@ const config = (chat: Chat) => ({ type: 'chat.config.updated', chat }) as const;
 const chat = { id: 'c1', adapterId: 'claude', permissionMode: 'default' } as Chat;
 
 describe('chat config', () => {
-  const COMPOSER_FIELDS: Partial<Chat> = {
+  const VIEW_FIELDS: Partial<Chat> = {
     adapterId: 'codex',
+    claudeSessionId: 'sess-1',
+    displayStatus: 'working',
+    isRunning: true,
     model: 'opus',
     permissionMode: 'auto',
     effectivePermissionMode: 'acceptEdits',
@@ -30,7 +33,7 @@ describe('chat config', () => {
     sideChatId: 'side-1',
     delegation: { taskId: 'task-1', role: 'review', status: 'completed' },
   };
-  it.each(Object.entries(COMPOSER_FIELDS))('adopts a chat that differs only in %s, then back', (field, value) => {
+  it.each(Object.entries(VIEW_FIELDS))('adopts a chat that differs only in %s, then back', (field, value) => {
     const changed = { ...chat, [field]: value };
     const restored = { ...chat };
     const after = reduce([config(chat), config(changed)]);
@@ -38,7 +41,7 @@ describe('chat config', () => {
     expect(reduce([config(restored)], after).chatConfig).toBe(restored);
   });
 
-  it('ignores a chat whose composer fields did not change', () => {
+  it('ignores a chat that only cost more', () => {
     const adopted = reduce([config(chat)]);
     expect(reduce([config({ ...chat, totalCost: 42 })], adopted)).toBe(adopted);
   });
