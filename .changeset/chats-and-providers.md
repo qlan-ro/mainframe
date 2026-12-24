@@ -49,3 +49,5 @@ A new session waits for the branch you just picked before it starts, and tells y
 A brief connection problem no longer resets the folder and worktree you chose for a new session.
 
 Adding another folder to a new session keeps the screenshots, notes and session mentions in your message.
+
+The @ file list now shows files created, renamed or deleted since you last searched.
