@@ -26,3 +26,5 @@ An automation that waits past midnight inside an If or loop on today's date now 
 Mainframe now opens right away when an automation was interrupted partway, and finishes that automation's remaining steps in the background.
 
 Pressing Escape in an automation text field now closes the suggestion list and keeps it closed, so the next Enter starts a new line.
+
+The Automations sidebar now shows "Needs you" only when an automation has a question for you, not while its agent works or a Wait step runs.

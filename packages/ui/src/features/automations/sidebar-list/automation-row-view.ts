@@ -30,8 +30,9 @@ function statusOf(
   runs: AutomationRunSummary[],
   pendingRunIds: ReadonlySet<string>,
 ): AutomationRowStatus {
-  if (runs.some((run) => pendingRunIds.has(run.id) || run.status === 'waiting')) return 'needs-you';
-  if (runs.some((run) => run.status === 'running')) return 'running';
+  if (runs.some((run) => pendingRunIds.has(run.id))) return 'needs-you';
+  // `waiting` also covers a run parked on its own agent or on a Wait step.
+  if (runs.some((run) => run.status === 'running' || run.status === 'waiting')) return 'running';
   if (!definition.enabled) return 'disabled';
   return 'idle';
 }
