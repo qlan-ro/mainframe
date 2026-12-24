@@ -5,10 +5,6 @@
  * adapters (Tauri now; Electron in Plan 2). Events are subscription functions
  * returning an Unsubscribe so the transport (Tauri Channel/listen vs IPC) stays
  * inside the adapter.
- *
- * Plan 1 scope: app / fs / shell / notify / terminal / preview / daemon / log.
- * Preview is the `mount()` seam (Plan 2).
- * Plan 3 scope: updates + presence — all three adapters now implement both.
  */
 
 export type Unsubscribe = () => void;
@@ -243,6 +239,8 @@ export interface HostBridge {
     showItemInFolder(path: string): Promise<void>;
     /** Open a file with its default application (e.g. HTML in the browser), or a folder in the file manager. */
     openPath(path: string): Promise<void>;
+    /** Save an exported text as a new file in the Downloads folder. */
+    saveDownload(name: string, content: string): Promise<void>;
   };
   shell: {
     openExternal(url: string): Promise<void>;

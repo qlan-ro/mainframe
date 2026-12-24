@@ -34,6 +34,7 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         commands::fs::open_path,
         commands::fs::read_file_base64,
         commands::fs::get_platform,
+        commands::download::save_download,
         terminal::terminal_create,
         terminal::terminal_write,
         terminal::terminal_resize,

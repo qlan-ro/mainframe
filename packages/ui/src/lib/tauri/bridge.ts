@@ -126,6 +126,11 @@ export async function openPath(path: string): Promise<void> {
   await invoke<void>('open_path', { path });
 }
 
+/** Saves an exported text as a new file in the Downloads folder. */
+export async function saveDownload(name: string, content: string): Promise<void> {
+  await invoke<void>('save_download', { name, content });
+}
+
 /**
  * Reads a binary file from disk and returns its contents as a base64 string.
  * Path must be under the user home directory.

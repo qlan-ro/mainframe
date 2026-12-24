@@ -19,7 +19,7 @@ export function ConversationExportButton({
   const run = async () => {
     setBusy(true);
     try {
-      downloadMarkdown(await load(), name);
+      await downloadMarkdown(await load(), name);
     } catch {
       mfToast.error('Could not export the transcript');
     } finally {

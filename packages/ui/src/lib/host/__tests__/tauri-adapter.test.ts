@@ -46,6 +46,12 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
     undefined,
     ['plugin:opener|open_url', { url: 'https://x.test' }],
   ],
+  [
+    'fs.saveDownload',
+    () => host.fs.saveDownload('chat-1.md', '# Plan'),
+    undefined,
+    ['save_download', { name: 'chat-1.md', content: '# Plan' }],
+  ],
   ['daemon.port', () => host.daemon.port(), 31500, ['get_daemon_port']],
   ['updates.check', () => host.updates.check(), { state: 'available', version: '2.0.0' }, ['updater_check']],
   [
