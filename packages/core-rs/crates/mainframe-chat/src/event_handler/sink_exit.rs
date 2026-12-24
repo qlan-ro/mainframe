@@ -169,7 +169,7 @@ impl SessionSinkImpl {
                 )
                 .emit(chat, reason);
             if reason == Some(ChatUpdatedReason::Error) {
-                self.emit_display();
+                self.notify_turn_error();
             }
             if reason.is_some() {
                 self.notify_surface(ChatSurfaceEvent::TurnFinished {

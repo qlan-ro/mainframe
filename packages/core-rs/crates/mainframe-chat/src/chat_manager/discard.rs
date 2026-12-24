@@ -42,8 +42,8 @@ impl ChatManager {
             .deps
             .kill_tasks_for_chat(&chat.id, worktree_sweep_path, session.clone())
             .await;
-        if let Some(session) = &session {
-            session.kill().await?;
+        if let (Some(cell), Some(session)) = (&cell, &session) {
+            crate::types::kill_expected(cell, session.as_ref(), false).await?;
         }
         Ok(())
     }

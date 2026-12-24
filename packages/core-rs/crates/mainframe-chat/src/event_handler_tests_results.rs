@@ -126,6 +126,7 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
         let active = cell(ProcessState::Working, None);
         active.lock().unwrap().expected_exit = expected_exit;
         let h = Harness::new(active.clone());
+        *h.deps.push.session_error.lock().unwrap() = true;
         let sink = h.handler.build_sink("c1", session.map(str::to_string));
         sink.on_permission(mainframe_types::adapter::ControlRequest {
             request_id: "approval".into(),
@@ -154,5 +155,8 @@ fn an_exit_reports_a_failed_turn_only_when_nobody_asked_for_it() {
             })
             .collect();
         assert_eq!(updated, updates, "{case}");
+        let pushes = h.deps.push.pushes();
+        let alerts = pushes.iter().filter(|push| push.push_type == "error");
+        assert_eq!(alerts.count(), usize::from(case == "killed"), "{case}");
     }
 }

@@ -73,3 +73,5 @@ When an agent shows an image again at the same path, the new message shows the c
 File links with a line number such as src/a.ts#L42 in a reply open the file at that line.
 
 Links to files in the project root with a line number, such as package.json:12, open the file at that line.
+
+You now get the Session Error alert, also on your phone, when an agent's process dies in the middle of a turn.

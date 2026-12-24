@@ -62,18 +62,17 @@ fn require_chat(shared: &ChatShared, chat_id: &str) -> Result<Chat, DegradedReco
 
 /// Kill a spawned CLI session so the next send respawns with the recovered config.
 async fn kill_spawned_session(shared: &ChatShared, chat_id: &str) {
-    if let Some(session) = shared
-        .active(chat_id)
-        .and_then(|cell| cell.lock_recover().session.clone())
-        && session.is_spawned()
-    {
-        if let Err(error) = session.kill().await {
-            tracing::warn!(%error, chat_id, "recovery could not stop the session");
-        }
-        if let Some(cell) = shared.active(chat_id) {
-            cell.lock_recover().session = None;
-        }
+    let Some(cell) = shared.active(chat_id) else {
+        return;
+    };
+    let session = cell.lock_recover().session.clone();
+    let Some(session) = session.filter(|session| session.is_spawned()) else {
+        return;
+    };
+    if let Err(error) = crate::types::kill_expected(&cell, session.as_ref(), false).await {
+        tracing::warn!(%error, chat_id, "recovery could not stop the session");
     }
+    cell.lock_recover().session = None;
 }
 
 pub(crate) async fn continue_here(
