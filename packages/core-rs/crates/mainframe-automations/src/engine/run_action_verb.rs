@@ -17,6 +17,9 @@ use crate::tokens::{NameMap, Scope, render};
 
 use super::{StepOutcome, VerbContext};
 
+const MISSING_TOKEN: &str =
+    "The token for this step is missing. Open the step and connect it again.";
+
 pub struct RunActionVerb {
     registry: Arc<ActionRegistry>,
     /// Wraps the raw store with expiry-refresh — the only consumer that
@@ -68,10 +71,9 @@ impl RunActionVerb {
             Some(label) => match self.credentials.get(label).await {
                 Ok(Some(creds)) => Some(creds),
                 Ok(None) => {
+                    tracing::warn!(label, "the token a step names is not stored");
                     return StepOutcome::Failed {
-                        error: format!(
-                            "credential '{label}' not found — add it via PUT /api/automation-credentials/{label}"
-                        ),
+                        error: MISSING_TOKEN.to_string(),
                     };
                 }
                 Err(err) => {

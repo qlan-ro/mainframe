@@ -139,7 +139,7 @@ async fn missing_credential_fails_with_an_actionable_error() {
         StepOutcome::Failed { error } => {
             assert_eq!(
                 error,
-                "credential 'gh' not found — add it via PUT /api/automation-credentials/gh"
+                "The token for this step is missing. Open the step and connect it again."
             );
         }
         other => panic!("expected failure, got {other:?}"),
@@ -272,7 +272,7 @@ async fn a_pre_migration_github_step_with_no_connection_names_the_default_label(
         StepOutcome::Failed { error } => {
             assert_eq!(
                 error,
-                "credential 'github' not found — add it via PUT /api/automation-credentials/github"
+                "The token for this step is missing. Open the step and connect it again."
             );
         }
         other => panic!("expected failure, got {other:?}"),
