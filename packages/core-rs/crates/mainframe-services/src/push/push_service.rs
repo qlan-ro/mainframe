@@ -5,6 +5,7 @@
 //! timer resumes delivery unless a desktop reports again. A push about
 //! something that waits for the user is held for that moment instead.
 
+use mainframe_types::chat_text::truncate_with_ellipsis;
 use mainframe_types::sync::LockExt as _;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
@@ -20,6 +21,9 @@ const STALENESS: Duration = Duration::from_secs(6 * 60);
 /// Deadline for one Expo request. Automation notify steps await the send, so
 /// a stalled connection must not hold a run open.
 const SEND_TIMEOUT: Duration = Duration::from_secs(15);
+/// Expo rejects a push of more than 4 KB, which these stay under in any script.
+const TITLE_MAX_CHARS: usize = 100;
+const BODY_MAX_CHARS: usize = 500;
 /// The ticket error Expo returns for a token whose app was uninstalled.
 const DEVICE_NOT_REGISTERED: &str = "DeviceNotRegistered";
 
@@ -254,8 +258,8 @@ impl PushService {
             .into_iter()
             .map(|to| ExpoPushMessage {
                 to,
-                title: message.title.clone(),
-                body: message.body.clone(),
+                title: truncate_with_ellipsis(&message.title, TITLE_MAX_CHARS),
+                body: truncate_with_ellipsis(&message.body, BODY_MAX_CHARS),
                 data: data.clone(),
                 priority: message.priority,
                 sound,

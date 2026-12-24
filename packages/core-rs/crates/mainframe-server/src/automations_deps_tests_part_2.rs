@@ -1,3 +1,5 @@
+use crate::routes::expo_test_support::Expo;
+
 #[test]
 fn automation_events_map_onto_daemon_events_one_to_one() {
     let run = RunSummary {
@@ -37,23 +39,24 @@ fn automation_events_map_onto_daemon_events_one_to_one() {
     assert_eq!(daemon_json, engine_json);
 }
 
+fn notification(chat_ids: &[&str]) -> Notification {
+    Notification {
+        run_id: "run_1".to_string(),
+        automation_id: "auto_1".to_string(),
+        title: "Daily".to_string(),
+        body: "done".to_string(),
+        links: NotificationLinks {
+            run_id: "run_1".to_string(),
+            chat_ids: chat_ids.iter().map(ToString::to_string).collect(),
+        },
+    }
+}
+
 #[tokio::test]
 async fn notifier_broadcasts_the_ws_notification() {
     let (tx, mut rx) = broadcast::channel(16);
     let notifier = DaemonNotifier::new(tx, Arc::new(PushService::new()));
-    notifier
-        .notify(Notification {
-            run_id: "run_1".to_string(),
-            automation_id: "auto_1".to_string(),
-            title: "Daily".to_string(),
-            body: "done".to_string(),
-            links: NotificationLinks {
-                run_id: "run_1".to_string(),
-                chat_ids: vec!["chat_1".to_string()],
-            },
-        })
-        .await
-        .unwrap();
+    notifier.notify(notification(&["chat_1"])).await.unwrap();
     match rx.recv().await.unwrap() {
         DaemonEvent::AutomationNotification { run_id, links, .. } => {
             assert_eq!(run_id, "run_1");
@@ -61,6 +64,25 @@ async fn notifier_broadcasts_the_ws_notification() {
         }
         other => panic!("unexpected event: {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn a_long_report_reaches_the_desktop_whole_and_the_phone_cut_to_fit_one_push() {
+    let mut expo = Expo::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (tx, mut rx) = broadcast::channel(16);
+    let notifier = DaemonNotifier::new(tx, expo.services(dir.path()).push);
+    let mut long = notification(&[]);
+    long.body = "\u{1F4C8}".repeat(5_000);
+    notifier.notify(long.clone()).await.unwrap();
+
+    let push = expo.next().await;
+    assert!(push["body"].as_str().unwrap().ends_with('…'));
+    assert!(push.to_string().len() < 4096, "Expo's limit for one push");
+    let DaemonEvent::AutomationNotification { body, .. } = rx.recv().await.unwrap() else {
+        panic!("the desktop is told")
+    };
+    assert_eq!(body, long.body);
 }
 
 #[tokio::test]
