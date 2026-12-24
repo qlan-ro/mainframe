@@ -117,12 +117,16 @@ impl ChatCtx {
 
 pub struct InfraCtx {
     pub(crate) tunnel_boot: tokio::sync::RwLock<()>,
+    /// A client started or stopped the daemon's tunnel, so the boot leaves it alone.
+    pub(crate) tunnel_decided: std::sync::atomic::AtomicBool,
     pub launch_registry: Arc<LaunchRegistry>,
     pub tunnel_manager: Arc<TunnelManager>,
     pub port_tunnels: Arc<PortTunnelRegistry>,
     pub lsp_manager: Arc<LspManager>,
     pub plugin_manager: Arc<PluginManager>,
     pub ws_clients: WsClients,
+    /// The id of each paired device as it is removed. Its open sockets end.
+    pub(crate) removed_devices: broadcast::Sender<String>,
     pub tunnel_url: Arc<RwLock<Option<String>>>,
 }
 

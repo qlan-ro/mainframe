@@ -1,4 +1,7 @@
-use crate::{ctx::AppCtx, websocket::authenticate_ws_upgrade};
+use crate::{
+    ctx::AppCtx,
+    websocket::{SocketAccess, authenticate_ws_upgrade},
+};
 use axum::{
     extract::{
         ConnectInfo, Path, Query, State,
@@ -32,9 +35,10 @@ pub(crate) async fn lsp_ws_handler(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if let Err(response) = authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
-        return response;
-    }
+    let access = match authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
+        Ok(access) => access,
+        Err(response) => return response,
+    };
 
     let scope = match ctx
         .resolve_scope(&project_id, query.chat_id.as_deref())
@@ -60,7 +64,7 @@ pub(crate) async fn lsp_ws_handler(
                 reattach = client.is_reattach(),
                 "LSP WebSocket client connected"
             );
-            pump_lsp_socket(socket, client).await;
+            pump_lsp_socket(socket, client, access).await;
             tracing::info!(project_id, language, "LSP WebSocket client disconnected");
         }),
         Err(error) => {
@@ -84,11 +88,12 @@ fn reject_response(kind: StatusKind) -> Response {
     crate::respond::status_code(kind).into_response()
 }
 
-/// Relays frames both ways until either side ends. Dropping the client
-/// detaches it and re-arms the server's idle reaper.
-async fn pump_lsp_socket(mut socket: WebSocket, mut client: LspClient) {
+/// Relays frames both ways until either side ends or the device is removed.
+/// Dropping the client detaches it and re-arms the server's idle reaper.
+async fn pump_lsp_socket(mut socket: WebSocket, mut client: LspClient, mut access: SocketAccess) {
     loop {
         tokio::select! {
+            () = access.revoked() => break,
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => client.forward(text.to_string()).await,
                 Some(Ok(Message::Close(_)) | Err(_)) | None => break,

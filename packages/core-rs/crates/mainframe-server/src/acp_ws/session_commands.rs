@@ -16,6 +16,7 @@ use mainframe_acp::commands::{CommandTarget, resolve};
 use mainframe_acp::prompt::SlashInvocation;
 use mainframe_chat::chat_manager::{CommandMeta, Invocation};
 use mainframe_runtime::sync::KeyedMutex;
+use mainframe_services::commands::find_mainframe_command;
 use mainframe_types::BoxFuture;
 use mainframe_types::sync::LockExt as _;
 
@@ -69,18 +70,21 @@ pub(crate) fn skills_changed(ctx: &Arc<AppCtx>, adapter_id: Option<&str>) {
     }
 }
 
-/// What a prompt naming `slash` runs in `chat_id`, by the list its clients
-/// were sent: `None` when the agent reads the text itself or no entry has
-/// that exact name.
+/// What a prompt naming `slash` runs in `chat_id`: `None` when the agent
+/// reads the text itself or no entry has that exact name. Where a skill runs
+/// only by selection, this waits for the first scan to list the skills.
 pub(crate) async fn invocation(
-    ctx: &AppCtx,
+    ctx: &Arc<AppCtx>,
     chat_id: &str,
     slash: &SlashInvocation,
 ) -> Option<Invocation> {
     let chat = ctx.chat.chat_manager.get_chat(chat_id)?;
+    let may_be_skill = !slash.name.contains('/') && find_mainframe_command(&slash.name).is_none();
     let skills = match catalog::skill_key(ctx, &chat).await {
-        Some(key) => ctx.chat.commands.skills.peek(&key),
-        None => Arc::default(),
+        Some(key) if may_be_skill && catalog::structured_skills(ctx, &chat.adapter_id) => {
+            feed::scanned_skills(ctx, &key).await
+        }
+        _ => Arc::default(),
     };
     let provider = ctx.chat.chat_manager.get_provider_commands(chat_id);
     let entries = catalog::entries(ctx, &chat.adapter_id, provider.as_deref(), &skills);
@@ -96,16 +100,20 @@ pub(crate) async fn invocation(
 
 /// What a queued prompt edited to `text` runs in `chat_id`, looked up as a
 /// new prompt of that text would be.
-pub(crate) async fn edit_invocation(ctx: &AppCtx, chat_id: &str, text: &str) -> Option<Invocation> {
+pub(crate) async fn edit_invocation(
+    ctx: &Arc<AppCtx>,
+    chat_id: &str,
+    text: &str,
+) -> Option<Invocation> {
     invocation(ctx, chat_id, &SlashInvocation::of_text(text)?).await
 }
 
 impl SlashResolver for AppCtx {
     fn invocation<'a>(
-        &'a self,
+        self: Arc<Self>,
         session: &'a str,
         slash: &'a SlashInvocation,
     ) -> BoxFuture<'a, Option<Invocation>> {
-        Box::pin(invocation(self, session, slash))
+        Box::pin(async move { invocation(&self, session, slash).await })
     }
 }

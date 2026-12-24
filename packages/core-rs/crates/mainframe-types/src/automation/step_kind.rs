@@ -35,6 +35,8 @@ pub enum AutomationStepKind {
     BranchOutcome,
     /// Engine marker: a concurrent repeat's progress watermark.
     RepeatWatermark,
+    /// Engine marker: the answer of one condition test that read the clock.
+    ConditionOutcome,
     /// A kind this daemon does not know, kept verbatim.
     Other(UnknownStepKind),
 }
@@ -68,6 +70,7 @@ impl AutomationStepKind {
             Self::RetryAttempt => "retry_attempt",
             Self::BranchOutcome => "branch_outcome",
             Self::RepeatWatermark => "repeat_watermark",
+            Self::ConditionOutcome => "condition_outcome",
             Self::Other(unknown) => unknown.as_str(),
         }
     }
@@ -77,7 +80,10 @@ impl AutomationStepKind {
     pub fn is_engine_marker(&self) -> bool {
         matches!(
             self,
-            Self::RetryAttempt | Self::BranchOutcome | Self::RepeatWatermark
+            Self::RetryAttempt
+                | Self::BranchOutcome
+                | Self::RepeatWatermark
+                | Self::ConditionOutcome
         )
     }
 }
@@ -106,6 +112,7 @@ impl From<&str> for AutomationStepKind {
             "retry_attempt" => Self::RetryAttempt,
             "branch_outcome" => Self::BranchOutcome,
             "repeat_watermark" => Self::RepeatWatermark,
+            "condition_outcome" => Self::ConditionOutcome,
             other => Self::Other(UnknownStepKind(other.to_string())),
         }
     }

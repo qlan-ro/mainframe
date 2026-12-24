@@ -190,6 +190,12 @@ async fn idle_compaction_running_background_tasks_and_agents_block_dispatch() {
         compactor(&manager).evaluate("c").await;
         assert!(session.requests.lock_recover().is_empty());
     }
+
+    deps.emitter.live_tasks.lock_recover()[0].recovered = Some(true);
+    session.finish.notify_one();
+    compactor(&manager).evaluate("c").await;
+    let requests = session.requests.lock_recover().len();
+    assert_eq!(requests, 1, "a command from before a restart");
 }
 
 #[tokio::test(flavor = "multi_thread")]

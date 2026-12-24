@@ -2,10 +2,13 @@
 //! withdrawn, the closing connection's as closed, and they are answered
 //! whether the close succeeds or fails.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 
 use super::cancel_tests::withdrawn;
-use super::tests::{Session, answered_with, prompt};
+use super::tests::{Client, Session, answered_with, prompt};
+use crate::acp_ws::turn_end::TURN_END_TIMEOUT;
 
 pub(super) fn close(id: i64, session: &str) -> Value {
     json!({
@@ -125,6 +128,24 @@ async fn closing_a_session_inactive_here_leaves_other_devices_alone() {
     );
 }
 
+/// The answer to `id`, letting the wait for the turn's end run out.
+async fn outwait_turn_end(client: &mut Client, id: i64) -> Value {
+    let answered = async || {
+        if !client.unanswered(id) {
+            return true;
+        }
+        tokio::time::pause();
+        tokio::time::advance(TURN_END_TIMEOUT).await;
+        tokio::time::resume();
+        false
+    };
+    let step = Duration::from_millis(10);
+    let waited =
+        mainframe_runtime::test_support::poll_until(TURN_END_TIMEOUT * 100, step, answered);
+    waited.await.expect("the wait runs out");
+    client.reply(id).await
+}
+
 /// A turn that never reports its end fails the close. The prompt the close
 /// withdrew is still answered, and the session stays active here, so the
 /// close can be retried.
@@ -141,7 +162,7 @@ async fn a_close_whose_turn_never_ends_fails_and_can_be_retried() {
     session.send(&client, close(3, &session.chat)).await;
     let closed = (json!(-32800), json!("closed"));
     assert_eq!(withdrawn(&client.reply(2).await), closed);
-    let failed = client.reply(3).await;
+    let failed = outwait_turn_end(&mut client, 3).await;
     assert_eq!(failed["error"]["code"], json!(-32603), "{failed}");
     assert_eq!(
         failed["error"]["message"],

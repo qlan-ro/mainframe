@@ -4,7 +4,7 @@
  */
 import { act, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import type { HistoryPageResult } from '@qlan-ro/mainframe-types';
+import { MAINFRAME_META_NAMESPACE, type HistoryPageResult } from '@qlan-ro/mainframe-types';
 import type { TranscriptMessage } from '@qlan-ro/mainframe-client-core/transcript/view-model/transcript-message';
 import { DaemonPortProvider } from '@/features/sessions/runtime/daemon-port-context';
 import { useUiPrefs } from '@/store/ui-prefs';
@@ -66,7 +66,7 @@ beforeEach(() => {
   useUiPrefs.setState({ transcriptScroller: 'virtualized' });
 });
 
-const card = (messages: string, outcome: 'going' | 'done' = 'going', nativeAgentId?: string) => (
+const card = (messages: string | TranscriptMessage[], outcome: 'going' | 'done' = 'going', nativeAgentId?: string) => (
   <DaemonPortProvider port={1234}>
     <HistoricalAgentSteps
       chatId="chat"
@@ -75,7 +75,7 @@ const card = (messages: string, outcome: 'going' | 'done' = 'going', nativeAgent
       nativeAgentId={nativeAgentId}
       refreshOnOutcome
       livePreview
-      messages={live(messages)}
+      messages={typeof messages === 'string' ? live(messages) : messages}
       outcome={outcome}
     />
   </DaemonPortProvider>
@@ -112,6 +112,33 @@ it('joins streamed steps to the page by id, the fuller copy of each, and keeps t
   expect(rows()).toBe(all);
   await act(async () => refresh.resolve(page('s3×3 s4×2 s5×1 s6×2 s7×1 s8×1')));
   expect(rows()).toBe(all);
+});
+
+it('shows each step of a Codex card once, whose live steps share a message its pages do not', async () => {
+  const shared = (...ids: string[]) => {
+    const [prompt, steps] = live('tool:agent:prompt×1 tool:agent:transcript×0');
+    const presentation = { version: 1, provider: 'codex', turnId: 'child', state: 'running', finalEligible: false };
+    const partSources = ids.map((sourceMessageId) => [{ sourceMessageId, sourceBlockIndex: 0, presentation }]);
+    const content = ids.map((text) => ({ type: 'text' as const, text }));
+    return [
+      { ...prompt, role: 'user' },
+      { ...steps, content, metadata: { custom: { mainframe: { partSources } } } },
+    ] as unknown as TranscriptMessage[];
+  };
+  request.mockResolvedValueOnce({
+    hasMore: false,
+    updates: ['s1', 's2', 's3'].map((id) => ({
+      sessionUpdate: 'agent_message',
+      messageId: `message:0:top:${id}`,
+      content: [{ type: 'text', text: id }],
+      _meta: { [MAINFRAME_META_NAMESPACE]: { containerId: id } },
+    })),
+  });
+  const view = render(card(shared('s2', 's3', 's4')));
+  await screen.findByText('s1×1');
+  expect(rows()).toBe('s1×1 s2×1 s3×1 s4×1');
+  view.rerender(card(shared('s4', 's5', 's6')));
+  expect(rows()).toBe('s1×1 s2×1 s3×1 s4×1 s5×1 s6×1');
 });
 
 function tab({ liveKey = 'one', agent = 'abc123', visible = true } = {}) {

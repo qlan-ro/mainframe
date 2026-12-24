@@ -7,6 +7,7 @@ use super::files::FilesReadAction;
 use super::manifest::{ActionManifest, ActionOutputType};
 use super::registry::ActionRegistry;
 use super::{LAUNCH_MANIFESTS, register_all_actions};
+use crate::domain::OutputAs::Lines;
 use crate::domain::catalog::action_outputs;
 use crate::domain::scope::TokenType::{List, Number, Text};
 
@@ -208,18 +209,23 @@ async fn the_wire_catalog_is_the_authored_one() {
 fn validation_reads_the_manifests_the_registry_serves() {
     let table: Vec<ActionManifest> = LAUNCH_MANIFESTS.iter().map(|manifest| manifest()).collect();
     assert_eq!(launch_registry().catalog(), table);
-    for (id, expected) in [
-        ("run_command", vec![("output", Text), ("exitCode", Number)]),
-        ("files.write", vec![]),
-        ("github.list_prs", vec![("prs", List)]),
-        ("mcp:server:tool", vec![("result", Text)]),
-        ("nope.nothing", vec![]),
+    let command = |output| vec![("output", output), ("exitCode", Number)];
+    let response = vec![("status", Number), ("body", Text)];
+    for (id, output_as, expected) in [
+        ("run_command", None, command(Text)),
+        ("run_command", Some(Lines), command(List)),
+        ("files.read", Some(Lines), vec![("content", List)]),
+        ("http.request", Some(Lines), response),
+        ("files.write", None, vec![]),
+        ("github.list_prs", None, vec![("prs", List)]),
+        ("mcp:server:tool", None, vec![("result", Text)]),
+        ("nope.nothing", None, vec![]),
     ] {
         let expected: Vec<_> = expected
             .into_iter()
             .map(|(n, t)| (n.to_string(), t))
             .collect();
-        assert_eq!(action_outputs(id), expected, "{id}");
+        assert_eq!(action_outputs(id, output_as), expected, "{id}");
     }
 }
 

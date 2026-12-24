@@ -135,6 +135,25 @@ async fn unanswered_interrupt_mid_turn_falls_back_to_sigint() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn only_the_sigint_fallback_reports_a_forced_stop() {
+    for (ends_in_time, reports) in [(true, 0), (false, 1)] {
+        let s = session();
+        let (child, ctrl) = test_child();
+        s.set_child_for_test(child);
+        let sink = Arc::new(crate::events::tests::RecordingSink::default());
+        let active_sink: Arc<dyn SessionSink> = sink.clone();
+        s.permission_report.lock_recover().sink = Some(Arc::downgrade(&active_sink));
+        start_turn(&s);
+        interrupt(&s).await;
+        if ends_in_time {
+            end_turn(&s);
+        }
+        signals_after(&ctrl, 11).await;
+        assert_eq!(sink.all("on_force_stopping").len(), reports);
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn acknowledged_interrupt_whose_turn_keeps_running_still_falls_back() {
     let s = session();
     let (ctrl, mut rx) = with_stdin(&s);
@@ -219,6 +238,7 @@ async fn fallback_signals_while_holding_the_turn() {
         state: s.state.clone(),
         turn: 1,
         child,
+        sink: None,
     };
     assert!(fallback.fire(id));
     assert_eq!(*held.lock().unwrap(), vec![true]);

@@ -4,11 +4,8 @@ import { parseArtifactCreateResult } from '../artifact-draft-tool.js';
 const DRAFT = { artifactId: 'V1StGXR8_Z5jdHi6B-myT', title: 'Report', revision: 1 };
 
 describe('parseArtifactCreateResult', () => {
-  it.each([
-    ['Claude', JSON.stringify(DRAFT)],
-    ['Codex', JSON.stringify([{ type: 'text', text: JSON.stringify(DRAFT) }])],
-  ])('reads the draft from a %s result', (_name, text) => {
-    expect(parseArtifactCreateResult(text)).toEqual(DRAFT);
+  it('reads the draft from a result', () => {
+    expect(parseArtifactCreateResult(JSON.stringify(DRAFT))).toEqual(DRAFT);
   });
 
   it('rejects errors, prose and malformed drafts', () => {

@@ -239,6 +239,7 @@ impl ChatLifecycleManager {
                     temporary: false,
                     automation_run_id: None,
                     scratch_root: None,
+                    scratch_path: None,
                     bound_project_path: source_chat.bound_project_path.clone(),
                     input_folders: source_chat.input_folders.clone().unwrap_or_default(),
                 },

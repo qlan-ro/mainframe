@@ -96,6 +96,7 @@ impl CodexSession {
                 approval.handle_resolved(&params);
                 return;
             }
+            approval.observe_edits(&method, &params);
             let sink = sink.lock_recover().clone();
             let reconcile = {
                 let mut state = state.lock_recover();
@@ -130,7 +131,11 @@ impl CodexSession {
             };
             let _span = span.enter();
             activity.fetch_max(mainframe_types::time::now_ms(), Ordering::SeqCst);
-            let plan_mode = config_r.lock_recover().plan_mode;
+            let (plan_mode, permission_mode) = {
+                let config = config_r.lock_recover();
+                (config.plan_mode, config.permission_mode)
+            };
+            approval_r.set_unattended(permission_mode == ExecutionMode::Yolo);
             let current_turn_plan = state_r.lock_recover().current_turn_plan.clone();
             approval_r.set_plan_context(PlanContext {
                 plan_mode,

@@ -6,22 +6,28 @@ import { renderHook } from '@testing-library/react';
 const reload = vi.fn<() => Promise<void>>();
 const switchToThread = vi.fn<(id: string) => Promise<void>>();
 const setText = vi.fn<(text: string) => void>();
+const addAttachment = vi.fn<(file: File) => Promise<void>>();
 
 vi.mock('@assistant-ui/react', () => ({
-  useAui: () => ({ threads: { reload, switchToThread }, composer: { setText } }),
+  useAui: () => ({ threads: { reload, switchToThread }, composer: { setText, addAttachment } }),
 }));
 
 vi.mock('@/lib/api/todos', () => ({
   startTodoSession: vi.fn(),
   moveTodo: vi.fn(),
+  listAttachments: vi.fn(),
+  getAttachment: vi.fn(),
 }));
+
+vi.mock('@/lib/toast', () => ({ mfToast: { error: vi.fn() } }));
 
 vi.mock('../use-todos-store', () => ({
   useTodosStore: { getState: () => ({ load: vi.fn().mockResolvedValue(undefined) }) },
 }));
 
 import { useStartTodoSession } from '../use-start-todo-session';
-import { startTodoSession, moveTodo } from '@/lib/api/todos';
+import { getAttachment, listAttachments, moveTodo, startTodoSession } from '@/lib/api/todos';
+import { mfToast } from '@/lib/toast';
 
 const PORT = 31415;
 
@@ -29,6 +35,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   reload.mockResolvedValue(undefined);
   switchToThread.mockResolvedValue(undefined);
+  addAttachment.mockResolvedValue(undefined);
+  vi.mocked(listAttachments).mockResolvedValue([]);
   vi.mocked(startTodoSession).mockResolvedValue({ chatId: 'chat-9', initialMessage: 'Implement the thing' });
 });
 
@@ -65,5 +73,28 @@ describe('useStartTodoSession', () => {
     await done;
 
     expect(setText).toHaveBeenCalledWith('Implement the thing');
+  });
+
+  it('attaches the images of the task to the new chat', async () => {
+    const meta = { id: 'a1', filename: 'crash.png', mimeType: 'image/png', sizeBytes: 3, createdAt: '2026-01-01' };
+    vi.mocked(listAttachments).mockResolvedValue([meta]);
+    vi.mocked(getAttachment).mockResolvedValue({ data: btoa('png'), meta });
+
+    const { result } = renderHook(() => useStartTodoSession(PORT));
+    await result.current('todo-1', 'proj-1');
+
+    const files = addAttachment.mock.calls.map(([{ name, type, size }]) => ({ name, type, size }));
+    expect(files).toEqual([{ name: 'crash.png', type: 'image/png', size: 3 }]);
+    expect(switchToThread.mock.invocationCallOrder[0]).toBeLessThan(addAttachment.mock.invocationCallOrder[0]!);
+  });
+
+  it('starts the session without the images it cannot load, and says so', async () => {
+    vi.mocked(listAttachments).mockRejectedValue(new Error('offline'));
+
+    const { result } = renderHook(() => useStartTodoSession(PORT));
+    await result.current('todo-1', 'proj-1');
+
+    expect(setText).toHaveBeenCalledWith('Implement the thing');
+    expect(mfToast.error).toHaveBeenCalledWith('Could not attach the images of this task');
   });
 });

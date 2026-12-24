@@ -126,6 +126,34 @@ async fn an_error_about_github_itself_stops_the_run_and_keeps_what_was_synced() 
     }
 }
 
+/// GitHub drops them without an error when the account cannot set labels.
+#[tokio::test]
+async fn labels_github_dropped_stay_on_the_task_and_are_sent_again() {
+    let h = Harness::new().await;
+    h.link().await;
+    h.github.drop_labels(true);
+    let labels = json!(["bug", "route:frontend"]);
+    let todo = h
+        .create_todo(json!({ "title": "T", "labels": labels }))
+        .await;
+    let body = json!({ "projectId": h.project, "todoId": todo["id"] });
+    let (status, _) = h.call("POST /github/publish", body).await;
+    assert_eq!(status, StatusCode::OK);
+    for run in 1..=2 {
+        h.sync().await;
+        let todos = h.get("/todos").await;
+        assert_eq!(todos["todos"][0]["labels"], labels, "sync {run}");
+    }
+
+    h.github.drop_labels(false);
+    h.sync().await;
+
+    let issues = h.get("/github/issues").await;
+    assert_eq!(issues["issues"][0]["labels"], json!(["bug"]));
+    let todos = h.get("/todos").await;
+    assert_eq!(todos["todos"][0]["labels"], labels);
+}
+
 #[tokio::test]
 async fn a_project_syncs_once_at_a_time_and_a_dropped_run_frees_it() {
     let h = edited(1).await;

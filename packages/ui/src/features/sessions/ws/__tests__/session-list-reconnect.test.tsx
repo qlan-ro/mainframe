@@ -42,6 +42,7 @@ vi.mock('@/lib/api/chats', () => ({ listChats, chatExists, getChat: vi.fn() }));
 
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { useHeldQueue } from '@/features/chat/composer/queue/held-queue-store';
+import { useUnreadStore } from '@/store/unread-store';
 import { DaemonPortProvider } from '../../runtime/daemon-port-context';
 import { makeChatsRemoteAdapter } from '../../runtime/chats-remote-adapter';
 import { useThreadItems } from '../../runtime/use-thread-items';
@@ -127,6 +128,31 @@ it.each([
   act(() => setConnected(true));
   await shows(status);
   await waitFor(() => expect(useHeldQueue.getState().byChat).toEqual({}));
+});
+
+it('marks what ended or began to wait while the socket was down, but not the open session', async () => {
+  useUnreadStore.setState({ unread: new Set() });
+  const others = [
+    { ...RUNNING, id: 'chat-b', title: 'Beta' },
+    { ...RUNNING, id: 'chat-c', title: 'Gamma' },
+    { ...ENDED, id: 'chat-d', title: 'Delta' },
+  ];
+  listChats.mockResolvedValue([RUNNING, ...others]);
+  render(<Harness />);
+  fireEvent.click(await screen.findByText('Alpha'));
+  const row = () => screen.getByText('Alpha').closest('[data-testid="sessions-row"]');
+  await waitFor(() => expect(row()).toHaveAttribute('data-active', 'true'));
+
+  act(() => setConnected(false));
+  const [beta, gamma, delta] = others;
+  listChats.mockResolvedValue([
+    ENDED,
+    { ...beta, displayStatus: 'idle', isRunning: false, updatedAt: '2026-10-01T00:05:00.000Z' },
+    { ...gamma, displayStatus: 'waiting', isRunning: false },
+    { ...delta, pinned: true },
+  ]);
+  act(() => setConnected(true));
+  await waitFor(() => expect([...useUnreadStore.getState().unread]).toEqual(['chat-b', 'chat-c']));
 });
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

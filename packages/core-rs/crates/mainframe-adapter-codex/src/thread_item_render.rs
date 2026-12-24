@@ -11,8 +11,8 @@ use mainframe_types::chat::{TodoItem, TodoStatus};
 use crate::collab_card;
 use crate::event_mapper::{CodexSessionState, Owner, resolve_owner};
 use crate::history::{
-    file_change_input, mcp_result_content, parse_unified_diff, reasoning_text, text_block,
-    thinking_block, tool_result_block, tool_use_block, vendor_metadata,
+    file_change_input, file_change_patch, reasoning_text, text_block, thinking_block,
+    tool_use_block, vendor_metadata,
 };
 use crate::image_generation_render::handle_image_generation;
 use crate::item_outcome::item_result_block;
@@ -20,6 +20,7 @@ use crate::item_types::{
     CommandExecutionItem, DynamicToolCallItem, FileChangeItem, McpToolCallItem, ReasoningItem,
     ThreadItem, TodoListItem,
 };
+use crate::mcp_result::mcp_result_block;
 use crate::session_state::CurrentTurnPlan;
 use crate::web_search_render::render_web_search;
 
@@ -182,8 +183,7 @@ fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
             vendor_metadata(&tool_id),
         );
         if is_completed {
-            let sp = parse_unified_diff(&change.diff);
-            let sp = if sp.is_empty() { None } else { Some(sp) };
+            let sp = file_change_patch(change);
             sink.on_tool_result(
                 vec![item_result_block(&tool_id, "OK", &f.status, is_error, sp)],
                 Some(format!("{tool_id}:result")),
@@ -199,11 +199,7 @@ fn render_mcp_tool_call(m: &McpToolCallItem, sink: &Arc<dyn SessionSink>) {
         vec![tool_use_block(&m.id, &tool_name, m.arguments.clone())],
         vendor_metadata(&m.id),
     );
-    let content = mcp_result_content(m.result.as_ref().map(|r| &r.content), m.error.as_ref());
-    sink.on_tool_result(
-        vec![tool_result_block(&m.id, &content, m.error.is_some(), None)],
-        Some(format!("{}:result", m.id)),
-    );
+    sink.on_tool_result(vec![mcp_result_block(m)], Some(format!("{}:result", m.id)));
 }
 
 fn render_todo_list(item: &TodoListItem, sink: &Arc<dyn SessionSink>) {

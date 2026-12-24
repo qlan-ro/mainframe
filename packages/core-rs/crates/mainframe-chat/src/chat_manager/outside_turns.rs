@@ -104,7 +104,7 @@ impl ChatManager {
                 .deps
                 .idle_queue_list(chat_id)
                 .is_ok_and(|queue| queue.is_empty())
-            && self.shared.deps.tracker_list_live(chat_id).is_empty()
+            && !self.shared.has_live_tasks(chat_id)
     }
 }
 

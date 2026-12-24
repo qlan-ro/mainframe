@@ -1,6 +1,7 @@
 //! If/Repeat block execution. Blocks never write a checkpoint entry under their
 //! own id — only leaf verbs do — so re-entering one on resume is always safe:
-//! the nested walk short-circuits on already-terminal steps.
+//! the nested walk short-circuits on already-terminal steps, and a condition
+//! that reads the clock keeps its first answer (`settle_condition`).
 
 use crate::domain::{IfBlock, LoopBlock, LoopMode, MAX_REPEAT_ITEMS, RepeatBlock, RetryBlock};
 use crate::error::StoreError;
@@ -10,7 +11,7 @@ use crate::tokens::{TokenValue, evaluate};
 use super::WalkResult;
 use super::blocks_concurrent_repeat;
 use super::checkpoint::{WalkFrame, build_scope};
-use super::markers::mark_outcome;
+use super::markers::{mark_outcome, settle_condition};
 use super::walk::{StepsResult, WalkCtx, walk_frame};
 
 pub(crate) async fn run_if(
@@ -23,6 +24,15 @@ pub(crate) async fn run_if(
         let scope = build_scope(&checkpoint, frame, ctx.clock.clone());
         evaluate(&block.conditions, block.match_mode, &scope)
     };
+    let (matched, checkpoint) = settle_condition(
+        ctx,
+        &block.id,
+        &block.conditions,
+        frame,
+        checkpoint,
+        matched,
+    )
+    .await?;
     let branch = if matched {
         &block.then
     } else {
@@ -177,7 +187,8 @@ pub(crate) async fn run_loop(
 ) -> Result<StepsResult, StoreError> {
     let mut current = checkpoint;
     for index in 0..block.max_iterations {
-        let keep_going = loop_continues(block, &current, ctx, frame, index);
+        let (keep_going, checkpoint) = loop_continues(block, current, ctx, frame, index).await?;
+        current = checkpoint;
         if !keep_going {
             return Ok(StepsResult {
                 result: WalkResult::Done,

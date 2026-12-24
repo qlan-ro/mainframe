@@ -85,7 +85,8 @@ export interface Chat {
   baseBranch?: string;
   /**
    * A non-project chat's directory on the daemon's machine, which `session/resume`
-   * names as `cwd`. A side chat shares its parent's. Absent for a project chat.
+   * names as `cwd`. A side chat shares its parent's, and a chat an agent launched
+   * beside its own shares that chat's. Absent for a project chat.
    */
   scratchPath?: string;
   /** A named project's folder when this chat first started. An explicit worktree takes precedence. */

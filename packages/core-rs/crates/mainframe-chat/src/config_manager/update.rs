@@ -185,7 +185,8 @@ impl ChatConfigManager {
         }
 
         let name = self.shared.deps.adapter_fork_info(&cur_adapter).name;
-        let live = self.shared.deps.tracker_list_live(chat_id).len();
+        let live = self.shared.deps.tracker_list_live(chat_id);
+        let live = live.iter().filter(|t| t.recovered != Some(true)).count();
         if let Some(refusal) = respawn_refusal(session_spawned, live, &name) {
             return Err(ConfigError::Refused(refusal));
         }

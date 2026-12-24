@@ -15,6 +15,10 @@ export const sessionRows = {
   replace(list: readonly SessionRow[]): void {
     rows = new Map(list.map((row) => [row.remoteId, row]));
   },
+  /** The rows as they are now. Later changes leave this copy alone. */
+  all(): ReadonlyMap<string, SessionRow> {
+    return new Map(rows);
+  },
   put(changed: readonly SessionRow[]): void {
     if (!rows) return;
     const added = changed.filter((row) => !rows?.has(row.remoteId));

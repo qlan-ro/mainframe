@@ -15,8 +15,8 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 /// window keeps its oldest turn's (#467). 6: a delivered result and a hidden
 /// prompt's reply open turns of their own, a notification that came while a
 /// turn ran does not, and turn stamps carry the work a late result ended
-/// (`completes`).
-pub(in crate::acp_ws::hub) const FORMAT_VERSION: u32 = 7;
+/// (`completes`). 8: Codex tool results and file edits are kept differently.
+pub(in crate::acp_ws::hub) const FORMAT_VERSION: u32 = 8;
 
 #[derive(Serialize, Deserialize)]
 pub(in crate::acp_ws::hub) struct Manifest {

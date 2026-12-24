@@ -84,6 +84,12 @@ export function TriggerTextField({
 
   const field = useTriggerField({ value, onChange, triggers: triggerConfigs, textareaRef });
 
+  const reportedCaret = useRef(0);
+  function reportCaret(position: number) {
+    reportedCaret.current = position;
+    field.setCursorPosition(position);
+  }
+
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     // Never consumes a bare Enter itself — no-popover Enter falls through to
     // the textarea's own default newline insertion (automations fields never
@@ -112,11 +118,15 @@ export function TriggerTextField({
           minRows={1}
           onChange={(e) => {
             onChange(e.target.value);
-            field.setCursorPosition(e.target.selectionStart ?? e.target.value.length);
+            reportCaret(e.target.selectionStart ?? e.target.value.length);
           }}
           onKeyDown={handleKeyDown}
-          onClick={(e) => field.setCursorPosition(e.currentTarget.selectionStart ?? 0)}
-          onKeyUp={(e) => field.setCursorPosition(e.currentTarget.selectionStart ?? 0)}
+          onClick={(e) => reportCaret(e.currentTarget.selectionStart ?? 0)}
+          onKeyUp={(e) => {
+            // Reporting an unmoved caret would reopen the list Escape just closed.
+            const caret = e.currentTarget.selectionStart ?? 0;
+            if (caret !== reportedCaret.current) reportCaret(caret);
+          }}
           className={cn(
             'w-full resize-none bg-transparent px-[14px] pr-9 text-sm leading-relaxed',
             bare ? 'pt-[10px] pb-[4px]' : 'py-[10px]',

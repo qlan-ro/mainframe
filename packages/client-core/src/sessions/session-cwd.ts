@@ -54,6 +54,7 @@ export function newSessionRequest(draft: SessionDraft, roots: SessionRoots): New
   if (draft.projectId !== undefined && draft.worktree) {
     meta.worktreePath = draft.worktree.path;
     meta.branchName = draft.worktree.branchName;
+    if (draft.boundProjectPath !== undefined) meta.boundProjectPath = draft.boundProjectPath;
   }
   if (draft.projectId !== undefined && draft.inputFolders?.length) meta.inputFolders = draft.inputFolders;
   if (draft.model !== undefined) meta.model = draft.model;

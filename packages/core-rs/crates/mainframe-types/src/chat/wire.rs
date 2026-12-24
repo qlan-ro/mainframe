@@ -137,8 +137,9 @@ pub struct Chat {
     #[serde(skip)]
     pub vendor_session_ephemeral: bool,
     /// A non-project chat's directory, stored at create as
-    /// `<data_dir>/scratch/<chatId>`; a side chat stores its parent's. Clients
-    /// name it as the `cwd` of `session/resume`.
+    /// `<data_dir>/scratch/<chatId>`; a side chat stores its parent's, and a
+    /// chat an agent launched beside its own stores that chat's. Clients name
+    /// it as the `cwd` of `session/resume`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scratch_path: Option<String>,
     /// The chat this one was forked from, or `null` for a chat with no parent.

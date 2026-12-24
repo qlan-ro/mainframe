@@ -6,6 +6,7 @@ fn activity(id: &str, kind: BackgroundWorkKind, description: &str) -> Background
         kind,
         description: description.to_string(),
         started_at: 1000,
+        recovered: None,
         workflow_name: None,
         run_id: None,
     }
@@ -37,6 +38,8 @@ fn to_activity_task_picks_fields_and_falls_back_to_command() {
     task.description = String::new();
     let fallback = activity("b-1", BackgroundWorkKind::Bash, "pnpm dev");
     assert_eq!(to_activity_task(&task), fallback, "empty description");
+    task.recovered = Some(true);
+    assert_eq!(to_activity_task(&task).recovered, Some(true));
     task.kind = BackgroundWorkKind::Workflow;
     task.workflow_name = Some("deploy".to_string());
     task.run_id = Some("run_1".to_string());

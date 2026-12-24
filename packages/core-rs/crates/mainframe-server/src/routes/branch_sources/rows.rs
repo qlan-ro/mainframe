@@ -1,15 +1,19 @@
 //! A conversation as the text rows another person or worker may read: what the
 //! chat shows, with hidden instructions, tool inputs and reasoning left out.
 
-use mainframe_display::shown_prompt;
+use mainframe_display::{names_attached_file, shown_prompt};
 use mainframe_types::{
     chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode},
     content::{LeafContent, prompt_text},
+    display::has_attachment_evidence,
     private_fork::{ForkRole, IMPORTED_STEP_TOOL},
     transcript_presentation::PRESENTATION_CONTEXT_KEY,
 };
 use serde::Serialize;
 use std::collections::HashMap;
+
+/// The words of a prompt that was only images or files, which rows can't carry.
+pub(super) const LOST_ATTACHMENT: &str = "[Attachment unavailable]";
 
 #[derive(Serialize)]
 pub(crate) struct Row {
@@ -133,7 +137,9 @@ fn outputs(messages: &[ChatMessage]) -> HashMap<&str, &str> {
 fn parts(message: &ChatMessage, results: &HashMap<&str, &str>) -> Vec<(ForkRole, String)> {
     if message.r#type == ChatMessageType::User {
         let typed: Vec<LeafContent> = message.content.iter().filter_map(typed).collect();
-        return shown_prompt(&prompt_text(&typed))
+        let text = prompt_text(&typed);
+        return shown_prompt(&text)
+            .or_else(|| attached(message, &text).then(|| LOST_ATTACHMENT.to_owned()))
             .map(|text| (ForkRole::User, text))
             .into_iter()
             .collect();
@@ -142,6 +148,20 @@ fn parts(message: &ChatMessage, results: &HashMap<&str, &str>) -> Vec<(ForkRole,
     replies
         .filter_map(|item| part(message.r#type, item, results))
         .collect()
+}
+
+fn attached(message: &ChatMessage, text: &str) -> bool {
+    has_attachment_evidence(message.metadata.as_ref())
+        || names_attached_file(text)
+        || message.content.iter().any(|item| {
+            matches!(
+                item,
+                MessageContent::Leaf(LeafContent::Image {
+                    parent_tool_use_id: None,
+                    ..
+                })
+            )
+        })
 }
 
 fn typed(item: &MessageContent) -> Option<LeafContent> {

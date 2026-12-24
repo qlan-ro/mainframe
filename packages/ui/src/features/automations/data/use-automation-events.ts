@@ -1,6 +1,7 @@
 /**
  * useAutomationEvents — daemonWs.onEvent singleton subscription, patching the
- * automations store from the five `automation.*` WS events (contract §4).
+ * automations store from the five `automation.*` WS events (contract §4) and
+ * from the agent sessions that begin or stop waiting for the person.
  * Mirrors the v1 `use-workflows-events.ts` precedent by subscribing directly
  * to `daemonWs` rather than `gateway.onEvent` — unlike `use-automation-
  * toasts.ts` (backend-agnostic so toast copy renders against the fixture
@@ -33,6 +34,9 @@ export function useAutomationEvents(): void {
           break;
         case 'automation.interaction.resolved':
           s.resolveInteraction(event.interactionId);
+          break;
+        case 'chat.updated':
+          s.noteAgentChat(event.chat);
           break;
         case 'automation.completed':
         case 'automation.notification':

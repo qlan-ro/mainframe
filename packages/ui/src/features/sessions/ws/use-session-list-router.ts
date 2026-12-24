@@ -9,8 +9,10 @@
  *   chat.notification / permission(notify) → unread.markUnread()
  *   chat.notification (attention_request)  → host.notify() (OS banner)
  *   socket (re)connected                → threads.reload() (what moved while
- *                                          it was down was never sent); a boot
- *                                          connect waits for the list to load
+ *                                          it was down was never sent), and
+ *                                          unread.markUnread() for what ended or
+ *                                          began to wait; a boot connect waits
+ *                                          for the list to load
  *
  * On every active-thread change it also: clears the active chat's unread, adopts
  * the freshly created remote session when the first send strands the selection
@@ -126,7 +128,15 @@ export function useSessionListRouter(): void {
   // Static WS → list wiring; created once, disposed on unmount.
   useEffect(() => {
     const reloads = fullReloads(threads);
-    const updates = sessionUpdates(threads, port, reloads.run);
+    const markUnread = (id: string) => {
+      // Skip marking unread when the notification is for the active thread —
+      // the active-thread effect already clears unread on focus, so marking
+      // it here would leave a stale dot until the next thread switch.
+      if (activeChatIdsRef.current.has(id)) return;
+      const session = attentionSession(getActiveDaemon().id, id);
+      if (session && !activeChatIdsRef.current.has(session)) useUnreadStore.getState().markUnread(session);
+    };
+    const updates = sessionUpdates(threads, port, reloads.run, markUnread);
     const takeBackNamedRead = lendNamedRead(updates.named);
     flushUpdates.current = updates.flush;
     const router = createSessionListRouter(daemonWs, {
@@ -135,14 +145,7 @@ export function useSessionListRouter(): void {
         chatControllerRegistry.get(chat.id)?.observeChat(chat);
         updates.receive(chat);
       },
-      onMarkUnread: (id) => {
-        // Skip marking unread when the notification is for the active thread —
-        // the active-thread effect already clears unread on focus, so marking
-        // it here would leave a stale dot until the next thread switch.
-        if (activeChatIdsRef.current.has(id)) return;
-        const session = attentionSession(getActiveDaemon().id, id);
-        if (session && !activeChatIdsRef.current.has(session)) useUnreadStore.getState().markUnread(session);
-      },
+      onMarkUnread: markUnread,
       // Deliberately outside the active-thread guard onMarkUnread uses: Claude
       // asked for the user's attention, and the user may be looking at another
       // app entirely even when this session is the one on screen.

@@ -4,7 +4,7 @@ import { Text } from '../ui/text';
 import { BottomSheetFlatList, BottomSheetScrollView } from '@gorhom/bottom-sheet';
 import type { BottomSheetFlatListMethods } from '@gorhom/bottom-sheet';
 import { useUniwind } from 'uniwind';
-import { useSandboxStore, filterByProject } from '../../store/sandbox';
+import { useSandboxStore, filterByScope } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { renderLogLine } from './ConsolePage';
@@ -18,11 +18,11 @@ interface LogEntry {
 const EMPTY_LOGS: LogEntry[] = [];
 
 interface ConsoleSheetProps {
-  projectId: string;
+  scope: string;
   configNames: string[];
 }
 
-export function ConsoleSheet({ projectId, configNames }: ConsoleSheetProps) {
+export function ConsoleSheet({ scope, configNames }: ConsoleSheetProps) {
   const visible = useSandboxStore((s) => s.consoleVisible);
   const toggleConsole = useSandboxStore((s) => s.toggleConsole);
   const allLogs = useSandboxStore((s) => s.logs);
@@ -34,12 +34,12 @@ export function ConsoleSheet({ projectId, configNames }: ConsoleSheetProps) {
 
   // Filter to only show running configurations
   const runningConfigs = useMemo(() => {
-    const statuses = filterByProject(allStatuses, projectId);
+    const statuses = filterByScope(allStatuses, scope);
     return configNames.filter((name) => {
       const status = statuses.get(name);
       return status === 'running' || status === 'starting';
     });
-  }, [configNames, allStatuses, projectId]);
+  }, [configNames, allStatuses, scope]);
 
   // Auto-select first running config if none selected or current selection stopped
   useEffect(() => {
@@ -52,10 +52,10 @@ export function ConsoleSheet({ projectId, configNames }: ConsoleSheetProps) {
 
   const logs = useMemo(() => {
     if (!selectedConfig) return EMPTY_LOGS;
-    const projectLogs = filterByProject(allLogs, projectId);
-    const entries = projectLogs.get(selectedConfig);
+    const scopeLogs = filterByScope(allLogs, scope);
+    const entries = scopeLogs.get(selectedConfig);
     return entries && entries.length > 0 ? entries : EMPTY_LOGS;
-  }, [allLogs, projectId, selectedConfig]);
+  }, [allLogs, scope, selectedConfig]);
 
   useEffect(() => {
     if (visible && logs.length > 0) {

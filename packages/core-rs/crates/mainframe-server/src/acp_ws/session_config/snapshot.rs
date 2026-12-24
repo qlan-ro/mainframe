@@ -1,12 +1,11 @@
-//! The options a chat advertises right now. The tuning is resolved exactly
-//! as `apply_tuning` resolves it for the live session, so the reported effort
-//! and features are what the next turn runs with.
+//! The options a chat advertises right now. The tuning is what the live
+//! session holds or, without one, what the next start resolves, so the
+//! reported effort and features are what the next turn runs with.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use mainframe_acp::session_config::{ConfigInputs, build_options};
 use mainframe_chat::resolve_tuning_for_chat::resolve_tuning_for_chat;
-use mainframe_services::settings::get_provider_config;
 use mainframe_types::acp::config::SessionConfigOption;
 use mainframe_types::adapter::AdapterModel;
 use mainframe_types::chat::{Chat, ResolvedTuning};
@@ -45,7 +44,6 @@ async fn build(
     };
     let models = adapter.catalog();
     let capabilities = adapter.capabilities();
-    let provider = get_provider_config(&ctx.core.db, &chat.adapter_id).await;
     let running = running(ctx, &chat, &models, how).await;
     let options = build_options(&ConfigInputs {
         adapter_name: adapter.name(),
@@ -55,10 +53,7 @@ async fn build(
         stored_model: chat.model.as_deref(),
         inherited_model: running.inherited.as_deref(),
         running: running.model,
-        requested_mode: chat
-            .permission_mode
-            .or(provider.default_mode)
-            .unwrap_or(ExecutionMode::Default),
+        requested_mode: chat.permission_mode.unwrap_or(ExecutionMode::Default),
         effective_mode: chat.effective_permission_mode,
         plan_mode: chat.plan_mode.unwrap_or(false),
         tuning: &running.tuning,
@@ -99,14 +94,19 @@ async fn running<'a>(
         true => read().await,
         false => None,
     };
-    let cli = async {
-        match from_cli {
-            true => early_cli.clone(),
-            false => read().await,
+    let tuning = match ctx.chat.chat_manager.running_tuning(&chat.id) {
+        Some(tuning) => tuning,
+        None => {
+            let model = session_model.as_deref();
+            let cli = async {
+                match from_cli {
+                    true => early_cli.clone(),
+                    false => read().await,
+                }
+            };
+            resolve_tuning_for_chat(chat, model, &ctx.core.db, models, cli).await
         }
     };
-    let tuning =
-        resolve_tuning_for_chat(chat, session_model.as_deref(), &ctx.core.db, models, cli).await;
     let configured = early_cli.and_then(|cli| cli.model);
     let (model, inherited) = running_model(models, chat, session_model, configured);
     Running {

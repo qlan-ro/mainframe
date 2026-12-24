@@ -36,16 +36,15 @@ import {
  */
 export function chipTextToText(parts: ChipText, nameFor: (ref: TokenRef) => string | null): string {
   let text = '';
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     if (!isTokenPart(part)) {
       text += part;
       continue;
     }
     const name = nameFor(part.token) ?? sanitizeVariableName(part.token.output);
     const path = part.token.field ? part.token.field.split('.') : [];
-    // A token landing mid-word (`todo/` + ref) has to be written `${name}`:
-    // a bare `$` there is literal text no extractor would ever see.
-    text += formatVariableRef(name, path, text);
+    const next = parts[index + 1];
+    text += formatVariableRef(name, path, text, typeof next === 'string' ? next : '');
   }
   return text;
 }

@@ -50,3 +50,22 @@ it('keeps the drawer folded to its last line, then opens it to a log that can be
   fireEvent.pointerMove(handle, { clientY: 100, pointerId: 1 });
   expect(area.style.height).toBe('60px');
 });
+
+it('breaks lines only where the process did, and folds to the last of them', () => {
+  const chunk = (seq: number, data: string) => ({ seq, scopeKey: SCOPE, name: 'dev', data, stream: 'stdout' as const });
+  useSandboxStore.setState({
+    logsOutput: [
+      chunk(1, 'VITE rea'),
+      chunk(2, 'dy\n\n  Local: http://local'),
+      chunk(3, 'host:5173/\n'),
+      chunk(4, '\n'),
+    ],
+  });
+  render(<ConsolePane scopeKey={SCOPE} processName="dev" variant="drawer" />);
+  expect(screen.getByText('Local: http://localhost:5173/')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByTestId('run-console-drawer-toggle'));
+  const log = screen.getByTestId('run-console-log-lines');
+  expect(log).toHaveClass('whitespace-pre-wrap');
+  expect([...log.children].map((part) => part.tagName)).toEqual(['SPAN', 'SPAN', 'SPAN', 'SPAN']);
+});

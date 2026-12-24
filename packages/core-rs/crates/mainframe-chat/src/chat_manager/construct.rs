@@ -176,6 +176,15 @@ impl ChatManager {
         }
     }
 
+    /// Call before the daemon stops the agents: their exits then leave running
+    /// turns for the next boot to settle, and no queued prompt goes out.
+    pub fn shut_down(&self) {
+        self.dispose();
+        self.shared
+            .stopping
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// Attach the viewer seam the idle display release consults
     /// (`chat_viewers.rs`). First attachment wins.
     pub fn attach_viewers(&self, viewers: Arc<dyn crate::chat_viewers::ChatViewers>) {

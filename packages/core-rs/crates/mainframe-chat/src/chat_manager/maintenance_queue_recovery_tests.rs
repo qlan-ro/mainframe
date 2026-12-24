@@ -151,6 +151,23 @@ async fn acknowledgement_after_result_can_continue_before_the_timeout() {
     assert_next(&session, "second").await;
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_stopping_daemon_neither_fails_the_turn_nor_sends_the_next_prompt() {
+    let (manager, session, _, uuid) = dispatch_without_echo().await;
+    let sink = session.sink.lock_recover().as_ref().unwrap().clone();
+    manager.shut_down();
+
+    sink.on_exit(Some(143));
+    assert!(manager.is_chat_working("c"));
+
+    finish_turn(&session, false);
+    sink.on_queued_processed(&uuid);
+    let sent_again = async || session.sent.lock_recover().len() > 1;
+    let (wait, step) = (Duration::from_secs(1), Duration::from_millis(10));
+    let next = mainframe_runtime::test_support::poll_until(wait, step, sent_again);
+    assert!(next.await.is_err(), "the next prompt went out");
+}
+
 #[tokio::test]
 async fn stop_prevents_a_queued_line_waiting_in_the_writer() {
     let (manager, session, _, _) = dispatch_with_write_guard(true).await;

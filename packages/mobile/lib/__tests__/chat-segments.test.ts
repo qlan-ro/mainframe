@@ -140,6 +140,7 @@ describe('hasEarlierSession', () => {
 describe('providerSwitchBlockedReason', () => {
   const chat = { id: 'c1', adapterId: 'claude' } as Chat;
   const idle = { queuedCount: 0, running: false };
+  const devServer = { id: 'b-1', kind: 'bash', description: 'dev server', startedAt: 1000 } as const;
 
   it('is open for an idle chat', () => {
     expect(providerSwitchBlockedReason(chat, idle, 'Claude')).toBeNull();
@@ -167,8 +168,14 @@ describe('providerSwitchBlockedReason', () => {
     );
   });
 
+  it('is open beside a command from before a daemon restart', () => {
+    const tasks = [{ ...devServer, recovered: true }];
+    const left = { ...chat, backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks } } as Chat;
+    expect(providerSwitchBlockedReason(left, idle, 'Claude')).toBeNull();
+  });
+
   it('refuses while background work would be ended', () => {
-    const busy = { ...chat, backgroundActivity: { total: 2 } } as Chat;
+    const busy = { ...chat, backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [devServer] } } as Chat;
     expect(providerSwitchBlockedReason(busy, idle, 'Claude')).toBe(
       'Claude is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch.',
     );

@@ -3,7 +3,7 @@ import { applyAdapterModelsEvent } from '@qlan-ro/mainframe-client-core/side-ban
 import { useAdaptersStore } from '../store/adapters';
 import type { DaemonEvent } from '@qlan-ro/mainframe-types';
 import { useChatsStore } from '../store/chats';
-import { useSandboxStore } from '../store/sandbox';
+import { launchScope, useSandboxStore } from '../store/sandbox';
 import { applyProviderQuota } from '../store/quota';
 import { applyProviderCliStatus } from '../store/cli-update';
 import { isProviderCliStatus } from './cli-update-format';
@@ -134,10 +134,17 @@ function applyProcessEvent(event: DaemonEvent): boolean {
   return true;
 }
 
+function applyLaunchStatus(event: Extract<DaemonEvent, { type: 'launch.status' }>): void {
+  const { setProcessStatus, clearTunnelUrl } = useSandboxStore.getState();
+  const scope = launchScope(event.projectId, event.effectivePath);
+  setProcessStatus(scope, event.name, event.status);
+  if (event.status === 'stopped' || event.status === 'failed') clearTunnelUrl(scope, event.name);
+}
+
 function applySandboxEvent(event: DaemonEvent): void {
   switch (event.type) {
     case 'launch.output':
-      useSandboxStore.getState().appendLog(event.projectId, event.name, {
+      useSandboxStore.getState().appendLog(launchScope(event.projectId, event.effectivePath), event.name, {
         timestamp: Date.now(),
         level: event.stream === 'stderr' ? 'error' : 'info',
         text: event.data,
@@ -145,20 +152,18 @@ function applySandboxEvent(event: DaemonEvent): void {
       break;
 
     case 'launch.status':
-      useSandboxStore.getState().setProcessStatus(event.projectId, event.name, event.status, event.effectivePath);
-      // Clear tunnel URL when process stops or fails
-      if (event.status === 'stopped' || event.status === 'failed') {
-        useSandboxStore.getState().clearTunnelUrl(event.projectId, event.name);
-      }
+      applyLaunchStatus(event);
       break;
 
     case 'launch.tunnel':
-      useSandboxStore.getState().setTunnelUrl(event.projectId, event.name, event.url);
+      useSandboxStore.getState().setTunnelUrl(launchScope(event.projectId, event.effectivePath), event.name, event.url);
       break;
 
     case 'launch.tunnel.failed':
       console.warn('[event-router] launch.tunnel.failed:', event.projectId, event.name, event.error);
-      useSandboxStore.getState().setTunnelError(event.projectId, event.name, event.error);
+      useSandboxStore
+        .getState()
+        .setTunnelError(launchScope(event.projectId, event.effectivePath), event.name, event.error);
       break;
 
     case 'launch.port.timeout':

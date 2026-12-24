@@ -214,6 +214,8 @@ test.describe('§transcript — thread turn', () => {
 
   test('find-in-chat (⌘F): opens, counts matches, cycles with Enter/Shift+Enter, closes with Escape', async () => {
     const { page } = app;
+    // At the top the newest match, the one counted first, is out of sight, so the first Enter shows it.
+    await scrollViewportToTop(page);
     await page.keyboard.press('ControlOrMeta+f');
 
     const findBar = page.getByTestId('find-bar');
@@ -225,7 +227,12 @@ test.describe('§transcript — thread turn', () => {
     await expect(findBar).toContainText('12/12', { timeout: 3_000 });
 
     await input.press('Enter');
-    await expect(findBar).toContainText('1/12');
+    await expect.poll(() => page.getByTestId('chat-thread-viewport').evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect(findBar).toContainText('12/12');
+
+    await input.press('Enter');
+    // Exact, since "11/12" contains "1/12".
+    await expect(findBar.getByText('1/12', { exact: true })).toBeVisible();
 
     await input.press('Shift+Enter');
     await expect(findBar).toContainText('12/12');

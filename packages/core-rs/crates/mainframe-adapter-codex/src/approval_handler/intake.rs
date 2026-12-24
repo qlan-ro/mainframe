@@ -4,6 +4,7 @@
 
 use mainframe_types::sync::LockExt as _;
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 
 use mainframe_adapter_api::ControlRequest;
 use nanoid::nanoid;
@@ -12,7 +13,7 @@ use serde_json::{Value, json};
 use crate::types::RequestId;
 
 use super::approval_options::{approval_triad, exit_plan_mode_options};
-use super::{ApprovalHandler, PendingApproval, RespondFn};
+use super::{ApprovalHandler, PendingApproval, RespondFn, mcp_approval};
 use crate::question_log::AskedQuestion;
 
 impl ApprovalHandler {
@@ -48,6 +49,8 @@ impl ApprovalHandler {
             tool_name = "file_change".to_string();
             tool_use_id = str_field(params, "itemId").unwrap_or_default();
             insert_if_present(&mut input, "reason", params.get("reason"));
+            let changes = self.started_changes(&tool_use_id);
+            insert_if_present(&mut input, "changes", changes.as_ref());
             options = Some(approval_triad());
         } else if method == "item/tool/requestUserInput" {
             tool_use_id = str_field(params, "toolCallId")
@@ -126,11 +129,16 @@ impl ApprovalHandler {
                 );
                 options = None;
             }
-        } else if method == "mcpServer/elicitation/request" {
-            let result = respond(
-                json_rpc_id,
-                crate::orchestration_args::elicitation_response(params),
-            );
+        } else if method == mcp_approval::METHOD
+            && !self.unattended.load(Ordering::Relaxed)
+            && let Some(approval) = mcp_approval::tool_approval(params)
+        {
+            tool_name = approval.tool_name;
+            tool_use_id = mainframe_request_id.clone();
+            input = approval.input;
+            options = Some(approval.options);
+        } else if method == mcp_approval::METHOD {
+            let result = respond(json_rpc_id, mcp_approval::automatic_answer(params));
             self.report_unanswered(result);
             return;
         } else {

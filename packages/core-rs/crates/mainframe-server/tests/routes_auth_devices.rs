@@ -77,6 +77,39 @@ async fn delete_device_unregisters_push() {
     assert!(!server.ctx.services.push.has_registered_devices());
 }
 
+#[tokio::test]
+async fn delete_device_closes_its_open_sockets_and_no_others() {
+    let server = spawn_test_server(Some(SECRET.to_string())).await;
+    let adapter = mainframe_adapter_mock::MockCliAdapter::default();
+    let registry = &server.ctx.core.adapter_registry;
+    registry.register(std::sync::Arc::new(adapter));
+    let lost = server.register_device_token(SECRET, "mobile-lost").await;
+    let kept = server.register_device_token(SECRET, "mobile-kept").await;
+    let open = async |path: &str, token: &str| {
+        let target = format!("{path}?token={token}");
+        support::WsClient::connect(server.addr, &target, Some("203.0.113.7"))
+            .await
+            .unwrap()
+    };
+    let mut lost_sockets = [open("/", &lost).await, open("/acp/mock-cli", &lost).await];
+    let mut kept_socket = open("/", &kept).await;
+
+    let removed = client()
+        .delete(server.http_url("/api/auth/devices/mobile-lost"))
+        .send();
+    assert_eq!(removed.await.unwrap().status(), StatusCode::OK);
+
+    for socket in &mut lost_sockets {
+        let end = async { while socket.read_text().await.is_some() {} };
+        tokio::time::timeout(std::time::Duration::from_secs(5), end)
+            .await
+            .expect("a removed device keeps no socket");
+    }
+    let ask = json!({ "type": "subscribe", "chatId": "c1" });
+    kept_socket.send_json(&ask).await;
+    kept_socket.wait_for("subscribe:ack").await;
+}
+
 // ── register-push ────────────────────────────────────────────────────────────
 
 #[tokio::test]

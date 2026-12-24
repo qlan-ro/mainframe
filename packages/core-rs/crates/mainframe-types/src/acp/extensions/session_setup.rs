@@ -34,6 +34,10 @@ pub struct NewSessionMeta {
     pub worktree_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub branch_name: Option<String>,
+    /// The linked folder of `project_id` that `worktree_path` belongs to;
+    /// without a worktree, `cwd` names the folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bound_project_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

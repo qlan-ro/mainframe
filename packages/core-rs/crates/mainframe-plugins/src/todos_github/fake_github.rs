@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mainframe_adapter_api::BoxFuture;
 use serde_json::{Value, json};
@@ -34,6 +35,7 @@ pub(crate) struct FakeGitHub {
     renamed_at: Mutex<HashMap<u64, String>>,
     outage: Mutex<Option<GitHubPortError>>,
     pause: Mutex<Option<(Sender<()>, Receiver<()>)>>,
+    drops_labels: AtomicBool,
 }
 
 impl FakeGitHub {
@@ -70,6 +72,12 @@ impl FakeGitHub {
     /// Fails listing and creating issues from now on.
     pub(crate) fn fail_everything(&self, error: GitHubPortError) {
         *self.outage.lock().unwrap() = Some(error);
+    }
+
+    /// Whether labels sent from now on are ignored, as for an account that
+    /// cannot set them.
+    pub(crate) fn drop_labels(&self, drop: bool) {
+        self.drops_labels.store(drop, Ordering::SeqCst);
     }
 
     /// Holds the next `get_issue` or `create_issue` open: the receiver resolves
@@ -153,11 +161,14 @@ impl GitHubIssues for FakeGitHub {
     ) -> Answer<'_, IssueSnapshot> {
         let number = self.issues.lock().unwrap().len() as u64 + 1;
         self.record(repo, credential, json!(["create", number, input]));
+        let labels = if self.drops_labels.load(Ordering::SeqCst) {
+            vec![]
+        } else {
+            input.labels
+        };
         self.put_issue(
             number,
-            &json!({
-                "title": input.title, "body": input.body, "labels": input.labels, "state": "open",
-            }),
+            &json!({ "title": input.title, "body": input.body, "labels": labels, "state": "open" }),
         );
         let outage = self.outage.lock().unwrap().clone();
         Box::pin(async move {
@@ -177,7 +188,9 @@ impl GitHubIssues for FakeGitHub {
         self.edit_issue(number, |issue| {
             issue.title = patch.title.unwrap_or_else(|| issue.title.clone());
             issue.body = patch.body.unwrap_or_else(|| issue.body.clone());
-            issue.labels = patch.labels.unwrap_or_else(|| issue.labels.clone());
+            if !self.drops_labels.load(Ordering::SeqCst) {
+                issue.labels = patch.labels.unwrap_or_else(|| issue.labels.clone());
+            }
             issue.state = patch.state.unwrap_or(issue.state);
         });
         Box::pin(async move { self.read(number) })

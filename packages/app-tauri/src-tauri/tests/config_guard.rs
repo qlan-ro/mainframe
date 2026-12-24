@@ -65,6 +65,22 @@ fn default_config_has_no_csp_modification_escape_hatch() {
     assert!(!security_object(&config).contains_key("dangerousDisableAssetCspModification"));
 }
 
+/// macOS refuses Apple events without a prompt when either half is missing.
+#[test]
+fn signed_app_can_ask_to_control_other_apps() {
+    let compact = |plist: &str| plist.split_whitespace().collect::<String>();
+    let entitlements = compact(include_str!("../entitlements.plist"));
+    let info = compact(include_str!("../Info.plist"));
+
+    assert!(entitlements.contains("<key>com.apple.security.automation.apple-events</key><true/>"));
+    let usage_text = info
+        .split_once("<key>NSAppleEventsUsageDescription</key><string>")
+        .and_then(|(_, rest)| rest.split_once("</string>"))
+        .map(|(text, _)| text)
+        .expect("Info.plist must say why the app controls other apps");
+    assert!(!usage_text.is_empty());
+}
+
 #[test]
 fn qa_overlay_enables_global_tauri() {
     let config = load_config(QA_CONFIG_PATH);

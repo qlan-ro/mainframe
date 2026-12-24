@@ -29,11 +29,20 @@ export function getBootDaemonPort(): number | null {
   return typeof port === 'number' && port > 0 && port <= 65535 ? port : null;
 }
 
-/** True when pre-bundle /health has already succeeded for the given local port. */
+/** True when the app's own daemon already answered the pre-bundle /health on the given local port. */
 export function isBootHealthReady(port: number | null): boolean {
   if (typeof window === 'undefined' || port == null) return false;
   const bag = window.__MF_BOOT_PREFLIGHT__;
   return bag?.port === port && bag.healthOk === true;
+}
+
+/** Drops everything the preflight got from a daemon that is not the app's own. */
+export function discardBootPreflight(): void {
+  const bag = window.__MF_BOOT_PREFLIGHT__;
+  if (!bag) return;
+  delete window.__MF_BOOT_PREFLIGHT__;
+  bag.acpClaimed = true;
+  for (const { ws } of Object.values(bag.sockets)) ws.close();
 }
 
 /** One-shot consume of a matching pre-bundle HTTP fetch; falls back to null on failure or mismatch. */

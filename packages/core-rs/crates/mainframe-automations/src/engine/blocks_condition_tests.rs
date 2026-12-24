@@ -5,13 +5,17 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use crate::domain::{LoopMode, Step};
-use crate::store::{RunRecord, RunStatus};
+use crate::store::{RunRecord, RunStatus, StepStatus};
 use crate::tokens::render;
+use crate::triggers::completion::summarize_run_result;
 
+use super::StepOutcome;
+use super::advance::Interpreter;
 use super::agent_test_support::agent_rig;
 use super::test_support::{
-    FakePorts, break_step, completed, cond_is, if_step, loop_step, notify_step, repeat_step,
-    set_variable_step, text, token, token_ref,
+    FakeClock, FakePorts, ask_me_step, break_step, completed, cond_is, definition, empty_outputs,
+    harness, if_step, loop_step, manual, notify_step, repeat_step, set_variable_step, text, token,
+    token_ref,
 };
 
 /// Runs `steps` and returns every notify as `stepRef message`. The Nth one outputs `states[N]`,
@@ -165,4 +169,99 @@ async fn a_loop_reads_its_condition_again_before_every_pass() {
         let status = error.map_or(RunStatus::Succeeded, |_| RunStatus::Failed);
         assert_eq!(finished.status, status, "{name}");
     }
+}
+
+/// Parks in the `ask` form on 2026-07-12, answers it the next morning and returns every notify.
+async fn answered_the_next_day(steps: Vec<Step>) -> (RunRecord, Vec<String>) {
+    let h = harness().await;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let ports = || {
+        let seen = calls.clone();
+        FakePorts {
+            ask_me: Box::new(|_, _| StepOutcome::Wait { wake_at: None }),
+            notify: Box::new(move |_, ctx| {
+                seen.lock().unwrap().push(ctx.step_ref.to_string());
+                completed(empty_outputs())
+            }),
+            ..FakePorts::default()
+        }
+    };
+    let engine = h.interpreter(ports());
+    let run = engine
+        .start_run(&h.automation_id, definition(steps), manual(), None)
+        .await
+        .unwrap();
+    engine.advance(&run.id).await.unwrap();
+    h.store
+        .patch_checkpoint(&run.id, |cp| {
+            let mut entries = cp.steps.iter();
+            let parked = entries.find(|(_, entry)| entry.status == StepStatus::Waiting);
+            let step_ref = parked.unwrap().0.clone();
+            cp.succeed_waiting_step(&step_ref, None);
+        })
+        .await
+        .unwrap();
+
+    let mut deps = h.deps(ports());
+    deps.clock = Arc::new(FakeClock::at("2026-07-13T09:00:00+02:00").unwrap());
+    Interpreter::new(deps).advance(&run.id).await.unwrap();
+    let finished = h.store.get_run(&run.id).await.unwrap().unwrap();
+    let calls = calls.lock().unwrap().clone();
+    (finished, calls)
+}
+
+#[tokio::test]
+async fn a_condition_on_today_keeps_its_answer_when_the_run_waits_past_midnight() {
+    let on = |date: &str| vec![cond_is("builtin", "today", date)];
+    let say = |id: &str| notify_step(id, vec![text("go")]);
+    let ask = || ask_me_step("ask");
+    let cases = [
+        (
+            "parked in then",
+            if_step(
+                "gate",
+                on("2026-07-12"),
+                vec![ask(), say("yes")],
+                vec![say("no")],
+            ),
+            vec!["yes"],
+        ),
+        (
+            "parked in otherwise",
+            if_step(
+                "gate",
+                on("2026-07-13"),
+                vec![say("yes")],
+                vec![ask(), say("no")],
+            ),
+            vec!["no"],
+        ),
+        (
+            "parked in a loop pass",
+            loop_step(
+                "spin",
+                LoopMode::While,
+                on("2026-07-12"),
+                5,
+                vec![ask(), say("rest")],
+            ),
+            vec!["rest#0"],
+        ),
+    ];
+    for (name, block, expected) in cases {
+        let (finished, calls) = answered_the_next_day(vec![block]).await;
+        assert_eq!(calls, expected, "{name}");
+        assert_eq!(finished.status, RunStatus::Succeeded, "{name}");
+    }
+}
+
+#[tokio::test]
+async fn a_run_that_ends_on_an_untaken_if_still_reports_its_last_step() {
+    let tomorrow = vec![cond_is("builtin", "today", "2026-07-13")];
+    let steps = vec![
+        set_variable_step("a", "note", vec![text("shipped")]),
+        if_step("gate", tomorrow, vec![ask_me_step("ask")], vec![]),
+    ];
+    let (finished, _) = run(steps, json!({}), &[]).await;
+    assert_eq!(summarize_run_result(&finished), "shipped");
 }

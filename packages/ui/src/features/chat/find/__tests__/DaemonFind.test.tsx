@@ -42,6 +42,8 @@ function mountMessage(id: string, itemId = id) {
   document.body.append(column);
 }
 
+const rect = (top: number, bottom: number) => ({ top, bottom, height: bottom - top }) as DOMRect;
+
 beforeEach(() => {
   f.search.mockReset().mockResolvedValue(result('old', 57));
   f.load.mockReset();
@@ -50,7 +52,10 @@ beforeEach(() => {
   useUiPrefs.setState({ transcriptScroller: 'virtualized' });
   useFindInChatStore.setState({ ...useFindInChatStore.getInitialState(), isOpen: true, query: 'needle' });
 });
-afterEach(() => document.querySelector('[data-chat-column]')?.remove());
+afterEach(() => {
+  document.querySelector('[data-chat-column]')?.remove();
+  vi.restoreAllMocks();
+});
 
 // The virtualized list is asked again once the row has mounted; the rows of the plain list are all real.
 it.each([
@@ -71,6 +76,20 @@ it.each([
   window.removeEventListener('jump', onJump);
   expect(onJump).toHaveBeenCalledTimes(jumps);
   expect(f.load.mock.calls).toEqual([['old']]);
+});
+
+it('scrolls to the matching words of a reply that is taller than the screen', async () => {
+  f.load.mockResolvedValue(true);
+  mountMessage('old');
+  const viewport = document.querySelector<HTMLElement>('[data-mf-chat-thread]')!;
+  viewport.scrollTop = 5000;
+  vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(rect(100, 700));
+  // The reply starts 4,000 px above the screen, and the word is near its start.
+  vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(rect(-3910, -3890));
+  render(ui);
+  await waitFor(() => expect(find().serverTotal).toBe(57));
+  fireEvent.click(screen.getByTestId('thread-find-next'));
+  await waitFor(() => expect(viewport.scrollTop).toBe(700));
 });
 
 it('loads a missing item even when its partial container is already visible', async () => {
@@ -119,6 +138,44 @@ const apples = (total: number): HistorySearchResult => ({
   matches: ['first', 'second', 'third']
     .slice(0, total)
     .map((itemId) => ({ containerId: itemId, itemId, occurrence: 0 })),
+});
+
+it.each([
+  { name: 'first shows the counted match when it is out of sight', at: rect(-300, -280), positions: ['3/3', '1/3'] },
+  { name: 'first shows the counted match when its turn is folded', at: null, positions: ['3/3', '1/3'] },
+  { name: 'goes on from the counted match when it is on screen', at: rect(300, 320), positions: ['1/3', '2/3'] },
+])('Enter $name', async ({ at, positions }) => {
+  mountMessage('third');
+  if (!at) document.querySelector('[data-text-part]')!.textContent = 'Worked for 3s';
+  vi.spyOn(document.querySelector('[data-mf-chat-thread]')!, 'getBoundingClientRect').mockReturnValue(rect(-10, 600));
+  if (at) vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(at);
+  f.search.mockResolvedValue(apples(3));
+  f.load.mockResolvedValue(true);
+  render(ui);
+  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  for (const position of positions) {
+    fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
+    expect(screen.getByText(position)).toBeInTheDocument();
+    const shown = ['first', 'second', 'third'][Number(position[0]) - 1];
+    await waitFor(() => expect(f.load).toHaveBeenLastCalledWith(shown));
+  }
+});
+
+it('Enter goes on from a counted match that is on screen in the row standing for its message', async () => {
+  mountMessage('third');
+  const viewport = document.querySelector<HTMLElement>('[data-mf-chat-thread]')!;
+  const absorbed = viewport.querySelector<HTMLElement>('[data-message-id]')!;
+  absorbed.dataset.absorbedBy = 'call';
+  absorbed.textContent = '';
+  viewport.insertAdjacentHTML('beforeend', '<div data-find-row="third">needle</div>');
+  vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(rect(0, 600));
+  vi.spyOn(viewport.querySelector('[data-find-row]')!, 'getBoundingClientRect').mockReturnValue(rect(300, 320));
+  f.search.mockResolvedValue(apples(3));
+  f.load.mockResolvedValue(true);
+  render(ui);
+  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
+  expect(screen.getByText('1/3')).toBeInTheDocument();
 });
 
 it.each([

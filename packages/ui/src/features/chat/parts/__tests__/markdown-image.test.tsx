@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { resetLocalImageCache } from '@/lib/files/local-image';
 import { IMAGE_LOAD_TIMEOUT_MS, MarkdownImage } from '../MarkdownImage';
 
 const getExternalFile = vi.hoisted(() => vi.fn());
@@ -12,10 +11,7 @@ const frameOf = (element: Element) => element.closest('[data-image-frame]');
 const fallbacks = () =>
   screen.queryAllByTestId('chat-markdown-image-unavailable').map((element) => element.textContent);
 
-beforeEach(() => {
-  resetLocalImageCache();
-  getExternalFile.mockReset();
-});
+beforeEach(() => void getExternalFile.mockReset());
 afterEach(() => void vi.useRealTimers());
 
 it('loads a local image once through the daemon, in a frame that never changes height, and opens it full size', async () => {
@@ -43,6 +39,21 @@ it('loads a local image once through the daemon, in a frame that never changes h
   expect(image).toHaveClass('max-h-60', 'max-w-full', 'object-contain');
   fireEvent.click(trigger);
   expect(screen.getByTestId('chat-image-zoom-dialog')).toBeInTheDocument();
+});
+
+it('reads the file again for each new message, after a failure and after a change', async () => {
+  const show = () => render(<MarkdownImage src="/tmp/shot.png" alt="Shot" />);
+  getExternalFile.mockRejectedValueOnce(new Error('404'));
+  show();
+  await waitFor(() => expect(fallbacks()).toEqual(['Shot (image unavailable)']));
+
+  for (const base64 of ['AAAA', 'BBBB']) {
+    getExternalFile.mockResolvedValueOnce(base64);
+    show();
+    await waitFor(() =>
+      expect(screen.getAllByAltText('Shot').pop()).toHaveAttribute('src', `data:image/png;base64,${base64}`),
+    );
+  }
 });
 
 it.each([

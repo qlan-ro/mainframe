@@ -16,7 +16,7 @@ Whether you need to install `cloudflared` depends on how you run the daemon:
 
 ## Option 1: Let the daemon manage the tunnel
 
-The simplest approach. The daemon spawns `cloudflared` as a child process and tears it down on exit.
+The simplest approach. The daemon spawns `cloudflared` as a child process and tears it down on exit. If the tunnel cannot open when the daemon starts, for example because the network is not up yet, the daemon tries again, first after 5 seconds and later every 5 minutes, until it opens or you start or stop it yourself.
 
 ### Quick tunnel (anonymous)
 

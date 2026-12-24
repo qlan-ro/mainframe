@@ -40,6 +40,7 @@ const OPUS_1M: AdapterModel = {
 };
 const OPUS: AdapterModel = { ...OPUS_1M, id: 'opus', resolvedModel: 'claude-opus-5-5' };
 const OPUS_250K: AdapterModel = { ...OPUS, contextWindow: 250_000 };
+const DEV_SERVER = { id: 'b-1', kind: 'bash', description: 'dev server', startedAt: 1000 } as const;
 
 it.each<[string, AdapterModel[], Partial<Chat>, { name: string; effort?: string; rows: string[] }]>([
   [
@@ -251,7 +252,7 @@ describe('the provider strip', () => {
     ['queued messages', {}, 1, 'Send or cancel queued messages before switching providers'],
     [
       'background work',
-      { backgroundActivity: { total: 1, byKind: {}, tasks: [] } },
+      { backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks: [DEV_SERVER] } },
       0,
       'Claude is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch.',
     ],
@@ -267,5 +268,16 @@ describe('the provider strip', () => {
     expect(screen.getByTestId('composer-adapter-switch-blocked-codex')).toContainElement(providerTab('codex'));
     expect(providerTab('claude')).toBeEnabled();
     expect(screen.queryByTestId('composer-adapter-switch-blocked-claude')).toBeNull();
+  });
+
+  it('stay open beside a command from before a daemon restart', async () => {
+    seedCatalog(CLAUDE, CODEX);
+    thread.messages = [{ id: 'm1' }];
+    const tasks = [{ ...DEV_SERVER, recovered: true as const }];
+    renderToolbar({ backgroundActivity: { total: 1, byKind: { bash: 1 }, tasks } });
+    await openModelMenu();
+
+    expect(screen.queryByTestId('composer-provider-blocked')).toBeNull();
+    expect(providerTab('codex')).toBeEnabled();
   });
 });

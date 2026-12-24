@@ -4,6 +4,7 @@ import { act, renderHook } from '@testing-library/react';
 import { FakeHostBridge } from '../../lib/host/fake-adapter';
 import { resetHostForTesting, setHostForTesting } from '../../lib/host';
 import { getActiveDaemon, setActiveDaemon } from '../../lib/daemon/active-daemon';
+import { consumeBootFetch } from '../../lib/daemon/boot-preflight';
 import { startBootChatPrewarm } from '../../features/sessions/runtime/boot-chat-prewarm';
 import { prewarmBeforeMount } from '../boot-local';
 import { BOOT_POLL_INTERVAL_MS, BOOT_POLL_WINDOW_MS, useConnectionState } from '../useConnectionState';
@@ -18,7 +19,12 @@ const POLL_MS = 2000;
 const HEALTH_URL = 'http://127.0.0.1:31415/health';
 const daemonPort = vi.fn<() => Promise<number>>();
 const health = vi.fn<(url: string) => Promise<Response>>();
-const answer = (ok: boolean) => ({ ok }) as Response;
+const PROJECTS_URL = 'http://127.0.0.1:31415/api/projects';
+const OWN_PID = 4242;
+const answer = (ok: boolean, pid = OWN_PID): Response => {
+  const response: Response = { ok, clone: () => response, json: async () => ({ pid }) } as Response;
+  return response;
+};
 const refused = new TypeError('connection refused');
 let host: FakeHostBridge;
 
@@ -122,7 +128,6 @@ it('starts history before mounting the shell and hands it over on the same conne
   window.__MAINFRAME_BOOT_PORT__ = 31415;
   window.__MF_BOOT_PREFLIGHT__ = {
     port: 31415,
-    healthOk: true,
     fetches: { [`GET ${HEALTH_URL}`]: { promise: Promise.resolve(answer(true)), failed: false } },
     sockets: {},
   };
@@ -134,6 +139,33 @@ it('starts history before mounting the shell and hands it over on the same conne
   expect(result.current.ready).toBe(true);
   expect(startBootChatPrewarm).toHaveBeenCalledTimes(1);
   expect(setActiveDaemon).toHaveBeenCalledTimes(1);
+});
+
+it('stays out of a daemon that is not its own, and drops what the preflight got from it', async () => {
+  const theirs = answer(true, 900);
+  const reason = 'Another program is using port 31415. The daemon starts once that port is free.';
+  host.daemon.owns = async (pid) => pid === OWN_PID;
+  host.daemon.failure = async () => reason;
+  health.mockResolvedValue(theirs);
+  const early = () => ({ promise: Promise.resolve(theirs), failed: false });
+  window.__MAINFRAME_BOOT_PORT__ = 31415;
+  window.__MF_BOOT_PREFLIGHT__ = {
+    port: 31415,
+    fetches: { [`GET ${HEALTH_URL}`]: early(), [`GET ${PROJECTS_URL}`]: early() },
+    sockets: {},
+  };
+  prewarmBeforeMount();
+  const result = await boot();
+  expect(result.current).toMatchObject({ state: 'disconnected', failure: reason, ready: false });
+  expect(startBootChatPrewarm).not.toHaveBeenCalled();
+  expect(consumeBootFetch(PROJECTS_URL)).toBeNull();
+
+  health.mockResolvedValue(answer(true));
+  await advance(BOOT_POLL_INTERVAL_MS);
+  expect(result.current).toMatchObject({ state: 'connected', failure: null, ready: true });
+  health.mockResolvedValue(theirs);
+  await advance(POLL_MS);
+  expect(result.current).toMatchObject({ state: 'disconnected', failure: reason });
 });
 
 it('says why this computer’s daemon is down until it answers again, and nothing about it for a remote one', async () => {

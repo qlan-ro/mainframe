@@ -24,7 +24,8 @@ use crate::{PluginError, todos};
 
 #[derive(Default)]
 pub(crate) struct FakeHostDb {
-    pub(crate) created: Mutex<Vec<NewChat>>,
+    /// Every created chat, and whether it starts in plan mode.
+    pub(crate) created: Mutex<Vec<(NewChat, bool)>>,
     pub(crate) settings: MemorySettings,
 }
 
@@ -37,7 +38,17 @@ impl PluginHostDb for FakeHostDb {
         mainframe_db::DatabaseManager::open(&path)?;
         Ok(path)
     }
-    fn create_chat(&self, new_chat: NewChat) -> BoxFuture<'_, Result<Chat, PluginError>> {
+    fn default_adapter(&self) -> BoxFuture<'_, Result<String, PluginError>> {
+        Box::pin(async move {
+            let configured = self.settings.get("general", "defaultAdapterId").await;
+            Ok(configured.unwrap().unwrap_or_else(|| "claude".to_string()))
+        })
+    }
+    fn create_chat(
+        &self,
+        new_chat: NewChat,
+        plan_mode: bool,
+    ) -> BoxFuture<'_, Result<Chat, PluginError>> {
         let chat = serde_json::from_value(json!({
             "id": "chat-1", "adapterId": new_chat.adapter_id, "projectId": new_chat.project_id,
             "status": "active", "createdAt": "2026-01-01T00:00:00.000Z",
@@ -45,7 +56,7 @@ impl PluginHostDb for FakeHostDb {
             "totalTokensOutput": 0, "lastContextTokensInput": 0,
         }))
         .unwrap();
-        self.created.lock().unwrap().push(new_chat);
+        self.created.lock().unwrap().push((new_chat, plan_mode));
         Box::pin(async move { Ok(chat) })
     }
     fn settings(&self) -> &dyn SettingsKv {

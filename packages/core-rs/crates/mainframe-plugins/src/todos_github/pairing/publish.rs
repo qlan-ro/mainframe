@@ -8,6 +8,7 @@ use crate::github_port::{
     GitHubPortError, IssuePatch, IssueSnapshot, IssueState, RepoRef, StateReason,
 };
 use crate::todos::types::Todo;
+use crate::todos_github::labels::accepted_labels;
 use crate::todos_github::store::{Pair, PairState};
 
 /// Two calls when closing, since `CreateIssue` has no state field: create as
@@ -33,7 +34,7 @@ pub(super) fn build_published_pair(
     repo: &RepoRef,
     issue: &IssueSnapshot,
     todo: Todo,
-    labels: Vec<String>,
+    labels: &[String],
     closing: bool,
 ) -> Result<Pair, PluginError> {
     let now = now_iso8601();
@@ -50,7 +51,7 @@ pub(super) fn build_published_pair(
         base_title: todo.title,
         base_body: todo.body,
         base_state: if closing { "closed" } else { "open" }.to_string(),
-        base_labels: labels,
+        base_labels: accepted_labels(labels, &issue.labels),
         base_at: now.clone(),
         created_at: now,
     })

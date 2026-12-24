@@ -103,6 +103,9 @@ pub fn system_idle_seconds() -> f64 {
 // ── Reporter thread ───────────────────────────────────────────────────────────
 
 pub fn post_state_sync(daemon_port: u16, state: Presence) -> Result<(), String> {
+    if !crate::DAEMON.answers_on(daemon_port) {
+        return Err("this app's daemon does not answer".into());
+    }
     let base_url = format!("http://127.0.0.1:{daemon_port}");
     post(&base_url, None, Duration::from_millis(1_500), state)
 }
@@ -247,6 +250,15 @@ mod tests {
             Presence::Idle,
             KEEPALIVE_INTERVAL_MS * 100
         ));
+    }
+
+    #[test]
+    fn a_daemon_this_app_does_not_run_hears_nothing() {
+        let other = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        other.set_nonblocking(true).unwrap();
+        let port = other.local_addr().unwrap().port();
+        assert!(post_state_sync(port, Presence::Active).is_err());
+        assert!(other.accept().is_err(), "it was told someone is here");
     }
 
     #[test]

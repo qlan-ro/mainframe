@@ -73,6 +73,32 @@ pub(crate) fn stamp_child_step(
             .insert(PRESENTATION_CONTEXT_KEY.into(), value);
     }
 }
+/// The steps under one sub-agent card as a transcript of their own, each a
+/// group by itself so a client can page them.
+pub(crate) fn card_steps(messages: Vec<ChatMessage>, card: &str) -> Vec<ChatMessage> {
+    messages
+        .into_iter()
+        .filter(|message| card_of(message).as_deref() == Some(card))
+        .map(|mut message| {
+            message.content = message
+                .content
+                .into_iter()
+                .map(|block| crate::history::set_parent(block, None))
+                .collect();
+            if message.r#type == ChatMessageType::Assistant {
+                let meta = message.metadata.get_or_insert_default();
+                if let Some(context) = meta
+                    .get_mut(PRESENTATION_CONTEXT_KEY)
+                    .and_then(serde_json::Value::as_object_mut)
+                {
+                    context.remove("parentToolUseId");
+                }
+                meta.insert(TURN_GROUP_KEY.into(), message.id.clone().into());
+            }
+            message
+        })
+        .collect()
+}
 /// The card a child's step sits under: its blocks' `parentToolUseId`.
 fn card_of(message: &ChatMessage) -> Option<String> {
     message.content.iter().find_map(|block| {

@@ -107,7 +107,10 @@ async fn automation_records_the_creation_base_and_omits_it_on_reuse() {
         return;
     }
     let (ctx, project_id, _repo) = project().await;
-    let port = ChatManagerPort::new(ctx.chat.chat_manager.clone());
+    let port = ChatManagerPort::new(
+        ctx.chat.chat_manager.clone(),
+        ctx.core.adapter_registry.clone(),
+    );
     for (run_id, expected_base) in [("run-1", Some("release")), ("run-2", None)] {
         let id = port
             .create_chat(

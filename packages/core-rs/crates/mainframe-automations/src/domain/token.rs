@@ -12,6 +12,11 @@ pub const TOKEN_STEP_BUILTIN: &str = "builtin";
 /// block's own `steps`.
 pub const TOKEN_STEP_CURRENT: &str = "current";
 
+/// An item output as seen from one Repeat further in: `item` → `outer_item`.
+pub(crate) fn outer_item(output: &str) -> String {
+    format!("outer_{output}")
+}
+
 /// Which producer family a value came from. Not on the wire: it exists so
 /// `$name` derivation can prefix implicit outputs (`agent_result`) and read a
 /// set-variable's user-typed name (tokens::variables).

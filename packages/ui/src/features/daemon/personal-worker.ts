@@ -1,5 +1,6 @@
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { getHost, type HostBridge } from '@/lib/host';
+import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { clearAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { configuredOrigin } from '../cloud/account';
 import { confirmPairing } from './pair-daemon';
@@ -70,6 +71,8 @@ export async function pairWorker(started: StartedWorker, target: string) {
   const meta: DaemonMeta = { id, host: target, kind: 'remote', label: started.label, device: deviceId };
   await getHost().daemons.setToken(id, token);
   await getHost().daemons.upsert(meta);
+  const active = getActiveDaemon();
+  if (active.id === id) setActiveDaemon({ ...active, baseUrl: url, token });
   clearAuthFailure(id);
   return meta;
 }

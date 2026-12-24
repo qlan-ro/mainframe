@@ -20,6 +20,7 @@ async fn resolves_stored_scope_then_checks_presence_without_runtime_flag() {
             automation_run_id: None,
             temporary: false,
             scratch_root: None,
+            scratch_path: None,
             bound_project_path: None,
             input_folders: Vec::new(),
         })

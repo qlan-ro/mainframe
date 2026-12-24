@@ -162,6 +162,17 @@ impl FsAttachmentContext {
         }
         Ok(())
     }
+
+    /// Removes every attachment of the entity.
+    pub async fn delete_all(&self, entity_id: &str) -> Result<(), PluginError> {
+        let Some(dir) = self.entity_dir(entity_id) else {
+            return Ok(());
+        };
+        match tokio::fs::remove_dir_all(&dir).await {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(error.into()),
+            _ => Ok(()),
+        }
+    }
 }
 
 fn is_attachment_id(id: &str) -> bool {

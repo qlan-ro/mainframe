@@ -27,7 +27,8 @@ interface SandboxHeaderProps {
   onToggleFullscreen: () => void;
   onRun: () => void;
   onStop: () => void;
-  onRestart: () => void;
+  /** Absent for a server without a config, which could not start again. */
+  onRestart?: () => void;
   testID?: string;
 }
 
@@ -109,13 +110,15 @@ export function SandboxHeader({
         <View className="flex-row items-center gap-2 pr-1">
           {isRunning ? (
             <>
-              <ChromeBtn
-                testID={`${testID}-restart`}
-                label={`Restart ${configName}`}
-                icon={RotateCcw}
-                color={t.text2}
-                onPress={onRestart}
-              />
+              {onRestart ? (
+                <ChromeBtn
+                  testID={`${testID}-restart`}
+                  label={`Restart ${configName}`}
+                  icon={RotateCcw}
+                  color={t.text2}
+                  onPress={onRestart}
+                />
+              ) : null}
               <ChromeBtn
                 testID={`${testID}-stop`}
                 label={`Stop ${configName}`}

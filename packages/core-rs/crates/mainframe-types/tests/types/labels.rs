@@ -24,6 +24,7 @@ fn step_kinds_keep_their_stored_wire_strings() {
         ("retry_attempt", Kind::RetryAttempt, true),
         ("branch_outcome", Kind::BranchOutcome, true),
         ("repeat_watermark", Kind::RepeatWatermark, true),
+        ("condition_outcome", Kind::ConditionOutcome, true),
     ] {
         let quoted = format!("\"{wire}\"");
         assert_eq!(

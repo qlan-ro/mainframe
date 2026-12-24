@@ -28,8 +28,8 @@ fn content_json(m: &ChatMessage) -> Value {
 }
 
 /// `html_render` (todo #437) replays as the `mcp__mainframe__html_render`
-/// call with the reference inside the JSON-encoded content array; the
-/// client's `parseHtmlPreviewRef` reads exactly this text.
+/// call with the reference as its text; the client's `parseHtmlPreviewRef`
+/// reads exactly this text.
 #[test]
 fn replays_an_html_render_call_with_its_reference_in_the_result_text() {
     let reference = r#"{"previewId":"hp_0123","title":"Chart","bytes":42}"#;
@@ -61,12 +61,7 @@ fn replays_an_html_render_call_with_its_reference_in_the_result_text() {
     let result = &content_json(&out[1])[0];
     assert_eq!(result["toolUseId"], json!("i4"));
     assert_eq!(result["isError"], json!(false));
-    assert_eq!(
-        result["content"],
-        json!(
-            r#"[{"text":"{\"previewId\":\"hp_0123\",\"title\":\"Chart\",\"bytes\":42}","type":"text"}]"#
-        )
-    );
+    assert_eq!(result["content"], json!(reference));
 }
 
 /// The live stream drops the document too, so a running chat holds no more

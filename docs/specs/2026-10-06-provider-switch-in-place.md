@@ -85,12 +85,13 @@ copy in a `Hint` wrapper, `data-testid="composer-adapter-switch-blocked-<adapter
 | 5 | Temporary chat | 409 | Temporary chats can't switch providers |
 | 6 | Turn running, or waiting on a permission/question | 409 | Wait for the current turn to finish or interrupt it |
 | 7 | Queued messages | 409 | Send or cancel queued messages before switching providers |
-| 8 | Live background work (`backgroundActivity.total > 0`) | 409 | {From} is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch. |
+| 8 | Live background work (a `backgroundActivity` task that is not `recovered`) | 409 | {From} is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then switch. |
 
 Row 6 reuses the fork copy (`ForkChatError::TurnInFlight`). While a turn runs, the whole picker is
 already inert under `RunningHint` ("Unavailable while the assistant is working"). Row 8 is the
 t3code lesson (`ClaudeBackgroundWorkBlocksQueryReplacementError`): killing the CLI ends its
-background shells and agents. Switching to the adapter already active returns `200` with the chat
+background shells and agents. A command recovered after a daemon restart belongs to no CLI, so it
+blocks nothing. Switching to the adapter already active returns `200` with the chat
 unchanged, so a double click is harmless.
 
 ### What carries over
@@ -577,7 +578,7 @@ switch_provider(chat_id, req):
 
 The same normalization and background-work refusal apply to the existing same-adapter respawn
 path (`respawn_with_config`, used for endpoint-crossing model changes). There it is checked only
-when the session is spawned and live background tasks exist.
+when the session is spawned and has live background tasks of its own.
 
 ## Interactions with sibling features
 

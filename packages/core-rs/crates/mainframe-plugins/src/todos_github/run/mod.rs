@@ -15,6 +15,8 @@ use mainframe_types::time::now_iso8601;
 use crate::PluginError;
 use crate::context::PluginContext;
 use crate::github_port::{GitHubPortError, RepoRef};
+use crate::todos_github::labels::accepted_labels;
+use crate::todos_github::reconcile::Reconciliation;
 use crate::todos_github::store::{self, PairState};
 use fetch::plan_pair;
 
@@ -166,21 +168,11 @@ async fn reconcile_pair(
         credential_label,
         instance_id,
     } = scope;
-    let Some((local, plan)) = plan_pair(ctx, repo, credential_label, pair).await? else {
+    let Some((local, mut plan)) = plan_pair(ctx, repo, credential_label, pair).await? else {
         return Ok(false);
     };
 
-    if let Some(patch) = apply::build_issue_patch(&plan.remote_writes)
-        && let Err(err) = ctx
-            .github
-            .update_issue(
-                repo,
-                pair.issue_number.unsigned_abs(),
-                patch,
-                credential_label,
-            )
-            .await
-    {
+    if let Err(err) = send_remote_writes(scope, pair, &mut plan).await {
         return handle_port_error(ctx, pair, err).await;
     }
 
@@ -196,6 +188,27 @@ async fn reconcile_pair(
         ));
     }
     Ok(true)
+}
+
+/// Sends the plan's GitHub half, and leaves in its next baseline only the
+/// labels GitHub accepted.
+async fn send_remote_writes(
+    scope: &RunScope<'_>,
+    pair: &store::Pair,
+    plan: &mut Reconciliation,
+) -> Result<(), GitHubPortError> {
+    let Some(patch) = apply::build_issue_patch(&plan.remote_writes) else {
+        return Ok(());
+    };
+    let number = pair.issue_number.unsigned_abs();
+    let github = &scope.ctx.github;
+    let issue = github
+        .update_issue(&scope.repo, number, patch, &scope.credential_label)
+        .await?;
+    if let Some(sent) = &plan.remote_writes.labels {
+        plan.next_baseline.labels = accepted_labels(sent, &issue.labels);
+    }
+    Ok(())
 }
 
 /// `NotFound`/`Moved`, `Request` and `UnexpectedResponse` are per-pair

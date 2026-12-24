@@ -36,7 +36,10 @@ Data flows through **tokens** (`TokenRef {stepId, output, field?}`), not
 expressions. Text fields hold `ChipText` — a mix of literal text and token
 references — substituted literally at run time (no filters, no functions).
 Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
-`current` (the Repeat item).
+`current` (the Repeat item). In a Repeat inside another Repeat, `current` /
+`item` is the inner item and `current` / `outer_item` the outer one, with one
+more `outer_` for each further level. In text, `$item` is the outermost item and
+`$item_2` the next one in.
 
 An event trigger's `result` depends on the event: how a finished chat ended
 (`completed`, `error` or `interrupted`, not the agent's reply), what a finished
@@ -94,6 +97,9 @@ tests of each side run.
   still starts a new attempt, as it does for any failure. The same check runs
   when the watch falls behind on the event bus and its terminal frame was
   dropped.
+- An `if` that reads `today` or `now` keeps its first answer while the run waits,
+  also past midnight. A `loop` keeps the answer for the pass it is in and tests
+  again before the next one.
 - A schedule fires only for a slot that came due at or after the
   automation's last save (create, edit, enable or disable). A slot that
   passed before the save never fires, even within the 5-minute fresh window
@@ -149,8 +155,9 @@ It is deliberately NOT the path for a Claude session. The Claude adapter
 already intercepts that session's `PushNotification` tool call
 (`assistant_event.rs` `scan_attention_requests`) and turns it into a desktop
 notification plus a high-priority mobile push stamped with the `chat_id`, so
-it deep-links back to the chat. A bare POST carries no identity and cannot,
-which makes the existing path strictly better wherever it applies.
+it deep-links back to the chat. A POST does that only for the first chat its
+caller names in `links.chat_ids`, which makes the existing path strictly better
+wherever it applies.
 
 Like the webhook route, a loopback caller reaches this with no token
 (`middleware/auth.rs`); unlike the webhook route, it needs no path exemption
@@ -220,10 +227,10 @@ the wire; a no-output action has an empty outputs list.
 
 | id | outputs |
 |---|---|
-| `run_command` | `output: text`, `exitCode: number` |
+| `run_command` | `output: text` (`list` when the step sets `outputAs: lines`), `exitCode: number` |
 | `files.append` | *(none)* |
 | `files.write` | *(none)* |
-| `files.read` | `content: text` |
+| `files.read` | `content: text` (`list` when the step sets `outputAs: lines`) |
 | `http.request` | `status: number`, `body: text` |
 | `github.create_pr` | `prUrl: text`, `prNumber: number` |
 | `github.list_prs` | `prs: list` (items: `{url, title, number, author}`) |

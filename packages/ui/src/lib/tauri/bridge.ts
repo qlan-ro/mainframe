@@ -79,6 +79,10 @@ export async function getDaemonFailure(): Promise<string | null> {
   return invoke<string | null>('get_daemon_failure');
 }
 
+export async function ownsDaemon(pid: number): Promise<boolean> {
+  return invoke<boolean>('owns_daemon', { pid });
+}
+
 /** The bearer token of the local daemon's voice routes. Null in browser dev mode, where voice has no access. */
 export async function getLocalVoiceToken(): Promise<string | null> {
   if (!IS_TAURI) return null;

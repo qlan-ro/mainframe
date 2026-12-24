@@ -49,11 +49,9 @@ export interface HtmlPreview {
 }
 
 /**
- * The reference in an `html_render` tool result's text. Claude keeps the
- * reference object as the text; Codex keeps the MCP content array encoded as
- * JSON, with the reference inside its text block. Anything else is not a
- * reference. Only call this on the result of an `html_render` call: text the
- * model wrote is never a reference.
+ * The reference in an `html_render` tool result's text, or null for anything
+ * else. Only call this on the result of an `html_render` call: text the model
+ * wrote is never a reference.
  */
 export function parseHtmlPreviewRef(text: string): HtmlPreviewRef | null {
   return parseToolResultObject(text, HtmlPreviewRefSchema);

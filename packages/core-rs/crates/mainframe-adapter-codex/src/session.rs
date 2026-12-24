@@ -24,6 +24,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::approval_handler::{ApprovalHandler, PlanContext};
+use crate::configured_cli::ConfiguredCli;
 use crate::context_files::collect_codex_context_files as collect_context_files;
 use crate::event_mapper::{CodexSessionState, handle_notification};
 use crate::fork::ThreadTarget;
@@ -138,7 +139,9 @@ pub struct CodexSession {
     scan_deps: Arc<Mutex<Option<CodexScanDeps>>>,
     transcript_present_override: Arc<Mutex<Option<bool>>>,
     codex_home: Option<std::path::PathBuf>,
-    history_executable: Arc<Mutex<String>>,
+    cli: ConfiguredCli,
+    /// The CLI this session last spawned; until then `cli` answers.
+    history_executable: Mutex<Option<String>>,
     history_dependencies: Mutex<Option<Vec<mainframe_adapter_api::HistoryDependency>>>,
     history_state: Mutex<serde_json::Value>,
 }
@@ -181,7 +184,8 @@ impl CodexSession {
             codex_home: options.codex_home,
             scan_deps: Arc::new(Mutex::new(scan_deps)),
             transcript_present_override: Arc::new(Mutex::new(None)),
-            history_executable: Arc::new(Mutex::new("codex".to_string())),
+            cli: ConfiguredCli::default(),
+            history_executable: Mutex::new(None),
             history_dependencies: Mutex::new(None),
             history_state: Mutex::new(serde_json::Value::Null),
         }
@@ -203,7 +207,11 @@ impl CodexSession {
         *self.transcript_present_override.lock_recover() = Some(present);
     }
     pub fn set_history_executable(&self, executable: &str) {
-        *self.history_executable.lock_recover() = executable.to_string();
+        *self.history_executable.lock_recover() = Some(executable.to_string());
+    }
+    pub(crate) fn with_cli(mut self, cli: ConfiguredCli) -> Self {
+        self.cli = cli;
+        self
     }
     pub fn set_on_exit(&self, cb: OnExitCallback) {
         *self.on_exit_callback.lock_recover() = Some(cb);
@@ -249,6 +257,10 @@ mod test_support;
 #[cfg(test)]
 mod command_metadata_tests;
 
+#[cfg(test)]
+mod file_change_tests;
+#[cfg(test)]
+mod mcp_approval_tests;
 #[cfg(test)]
 mod plan_answer_tests;
 #[cfg(test)]

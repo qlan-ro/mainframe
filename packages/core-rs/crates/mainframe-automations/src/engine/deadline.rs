@@ -111,8 +111,8 @@ impl Interpreter {
     /// Detached: `advance` runs to the next park or terminal, which can be a
     /// multi-minute step. Awaiting it in the sweep would stall every other
     /// due run behind this one and push out the sweep's own tick.
-    /// `run_manually` spawns its advance for the same reason.
-    fn spawn_advance(self: &Arc<Self>, run_id: &str) {
+    /// `run_manually` and the boot reconcile detach theirs for the same reason.
+    pub(crate) fn spawn_advance(self: &Arc<Self>, run_id: &str) {
         let interpreter = Arc::clone(self);
         let run_id = run_id.to_string();
         tokio::spawn(async move {

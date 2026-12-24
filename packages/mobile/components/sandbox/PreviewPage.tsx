@@ -12,7 +12,7 @@ import { Spin } from '../ui/spin';
 import { Btn } from '../ui/btn';
 
 interface PreviewPageProps {
-  projectId: string;
+  scope: string;
   configName: string;
   refreshRef?: MutableRefObject<(() => void) | null>;
   isFullscreen?: boolean;
@@ -92,7 +92,7 @@ function EmptyState({
   );
 }
 
-export function PreviewPage({ projectId, configName, refreshRef, isFullscreen }: PreviewPageProps) {
+export function PreviewPage({ scope, configName, refreshRef, isFullscreen }: PreviewPageProps) {
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const webViewRef = useRef<WebView>(null);
@@ -100,9 +100,9 @@ export function PreviewPage({ projectId, configName, refreshRef, isFullscreen }:
   const [retrying, setRetrying] = useState(false);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const tunnelUrl = useSandboxStore((s) => s.tunnelUrls.get(`${projectId}:${configName}`) ?? null);
-  const tunnelError = useSandboxStore((s) => s.tunnelErrors.get(`${projectId}:${configName}`));
-  const processStatus = useSandboxStore((s) => s.processStatuses.get(`${projectId}:${configName}`) ?? 'stopped');
+  const tunnelUrl = useSandboxStore((s) => s.tunnelUrls.get(`${scope}:${configName}`) ?? null);
+  const tunnelError = useSandboxStore((s) => s.tunnelErrors.get(`${scope}:${configName}`));
+  const processStatus = useSandboxStore((s) => s.processStatuses.get(`${scope}:${configName}`) ?? 'stopped');
 
   const isRunning = processStatus === 'running' || processStatus === 'starting';
 

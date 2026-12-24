@@ -185,12 +185,15 @@ fn clamp_inherited_mode(
 }
 
 pub(super) fn inherited_workspace(caller: &ChatView) -> LaunchWorkspace {
-    match &caller.worktree_path {
-        Some(path) => LaunchWorkspace::Shared {
+    match (&caller.worktree_path, &caller.scratch_path) {
+        (Some(path), _) => LaunchWorkspace::Shared {
             worktree_path: Some(path.clone()),
             branch_name: caller.branch_name.clone(),
         },
-        None => LaunchWorkspace::ProjectRoot,
+        (None, Some(path)) => LaunchWorkspace::SharedScratch {
+            scratch_path: path.clone(),
+        },
+        (None, None) => LaunchWorkspace::ProjectRoot,
     }
 }
 

@@ -17,8 +17,8 @@ use std::sync::Arc;
 
 use common::Recorder;
 use fork_support::{
-    captured_requests, message_texts, options, requests_with_method, spawn_options,
-    write_fake_app_server,
+    captured_requests, executable_setting, message_texts, options, requests_with_method,
+    spawn_options, write_fake_app_server,
 };
 use mainframe_adapter_api::{Adapter, AdapterSession, ForkCut, ForkPinError, ForkPinRequest};
 use mainframe_adapter_codex::{CodexAdapter, CodexSession};
@@ -41,12 +41,7 @@ const THREE_TURNS: &str = r#"    thread/turns/list)
       ;;"#;
 
 fn adapter_with(fake: &std::path::Path) -> CodexAdapter {
-    let adapter = CodexAdapter::new(
-        Arc::new(BackgroundTaskTracker::new()),
-        ResolvedPath::from_value("/usr/bin:/bin"),
-    );
-    adapter.set_pin_executable(fake.to_str().unwrap());
-    adapter
+    CodexAdapter::default().with_settings(executable_setting(fake))
 }
 
 fn cut_request(cwd: &str, dest: &str, vendor_message_id: &str) -> ForkPinRequest {

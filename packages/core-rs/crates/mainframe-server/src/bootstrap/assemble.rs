@@ -1,4 +1,5 @@
 use super::*;
+use crate::automations_deps::ChatManagerPort;
 use crate::credentials::CredentialService;
 use crate::orchestration_deps::OrchestrationParts;
 use crate::own_files::OwnFiles;
@@ -146,7 +147,7 @@ async fn automations(
 ) -> Option<Arc<AutomationsEngine>> {
     let engine = build_automations_engine(
         bound.db.clone(),
-        chats.clone(),
+        ChatManagerPort::new(chats.clone(), r.adapters.clone()),
         r.broadcast.clone(),
         r.services.push.clone(),
         GitFactory,
@@ -181,7 +182,10 @@ async fn plugins(
         }
     });
     let manager = Arc::new(PluginManager::new(PluginManagerDeps {
-        host_db: Arc::new(DaemonPluginHostDb::new(bound.db.clone())),
+        host_db: Arc::new(DaemonPluginHostDb::new(
+            bound.db.clone(),
+            r.adapters.clone(),
+        )),
         emit,
         github,
     }));

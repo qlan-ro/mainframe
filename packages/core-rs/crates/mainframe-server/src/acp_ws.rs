@@ -34,7 +34,7 @@ pub use prompts::{PromptDesk, PromptPort};
 pub use session_commands::SessionCommands;
 
 use crate::ctx::AppCtx;
-use crate::websocket::authenticate_ws_upgrade;
+use crate::websocket::{SocketAccess, authenticate_ws_upgrade};
 use facade_conn::FacadeConnection;
 
 /// `?token=` on the upgrade URL, matching the other self-authenticating WS
@@ -52,9 +52,10 @@ pub(crate) async fn acp_ws_handler(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if let Err(response) = authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
-        return response;
-    }
+    let access = match authenticate_ws_upgrade(&ctx, &peer, &headers, query.token).await {
+        Ok(access) => access,
+        Err(response) => return response,
+    };
     // Checked after auth so an unauthenticated caller cannot probe which
     // adapter ids are registered.
     if ctx.core.adapter_registry.get(&profile).is_none() {
@@ -62,7 +63,7 @@ pub(crate) async fn acp_ws_handler(
     }
 
     let ctx = Arc::clone(&ctx);
-    upgrade.on_upgrade(move |socket| handle_acp_socket(socket, ctx, profile))
+    upgrade.on_upgrade(move |socket| handle_acp_socket(socket, ctx, profile, access))
 }
 
 /// A periodic tick with its first (immediate) firing already consumed, so
@@ -175,8 +176,14 @@ fn register(
 
 /// Drive one accepted facade connection: register it on the hub, then
 /// `select!` between inbound frames, hub-pushed outbound frames, the
-/// heartbeat ticker, and the throttle flush tick until either side closes.
-async fn handle_acp_socket(mut socket: WebSocket, ctx: Arc<AppCtx>, profile: String) {
+/// heartbeat ticker, and the throttle flush tick until either side closes or
+/// its device is removed.
+async fn handle_acp_socket(
+    mut socket: WebSocket,
+    ctx: Arc<AppCtx>,
+    profile: String,
+    mut access: SocketAccess,
+) {
     let (client_id, connection, mut outbound) = register(&ctx, profile);
     let mut binary = connection.take_binary_frames();
     let _config_watch = session_config::spawn_watch(&ctx, &connection);
@@ -199,6 +206,7 @@ async fn handle_acp_socket(mut socket: WebSocket, ctx: Arc<AppCtx>, profile: Str
 
     loop {
         let should_break = tokio::select! {
+            () = access.revoked() => true,
             incoming = socket.recv() => {
                 handle_incoming(incoming, &daemon, &ctx, &connection, &mut socket).await
             }

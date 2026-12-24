@@ -198,6 +198,20 @@ async fn a_reopened_chat_keeps_the_live_rows_of_its_own_turn_until_a_terminal_ad
     assert_eq!(shown(&manager).await, ["m1", "m2", "m3"]);
 }
 
+#[tokio::test]
+async fn a_command_from_before_a_restart_does_not_hide_the_turn_a_terminal_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let (deps, manager, _, transcript) = manager(&dir).await;
+    manager.get_messages("c1").await;
+    manager.load_chat("c1").await;
+    let command = json!({"id":"b1","kind":"bash","toolName":"Bash","toolUseId":"use-b1","command":"pnpm dev",
+        "description":"Dev server","startedAt":1,"status":"running","recovered":true});
+    *deps.emitter.live_tasks.lock().unwrap() = vec![serde_json::from_value(command).unwrap()];
+    write_transcript(&deps, &transcript, &["m1", "m2"]).await;
+
+    assert_eq!(shown(&manager).await, ["m1", "m2"]);
+}
+
 /// Gives the loaded chat a live process, as a sent turn would.
 fn run_process(manager: &ChatManager, fails_to_stop: bool) -> Arc<FakeSession> {
     let session = Arc::new(FakeSession {

@@ -91,15 +91,14 @@ export class AcpChatController {
     this.loader = new ChatPlaneLoader(this.loaderHost);
     this.activation = new ChatActivation(this.activationHost);
     this.liveSub = new ChatLiveSubscription({
-      isLocalOnly: this.loaderHost.isLocalOnly,
-      isDisposed: this.loaderHost.isDisposed,
-      getPort: this.loaderHost.getPort,
+      ...this.loaderHost,
       dispatch: (event) => {
         this.config.observe(event);
         this.dispatch(event);
       },
       getChatId: () => this.daemonId,
       getWs: () => this.ws,
+      onLive: () => void this.loader.catchUp(),
       isFacadeAttached: () => this.plane.isAttached,
     });
   }
@@ -110,7 +109,9 @@ export class AcpChatController {
     isLocalOnly: () => this.daemonId.startsWith('__LOCALID_'),
     isDisposed: () => this.disposed,
     isReady: () => this.state.loadState.type === 'ready',
+    hasFailed: () => this.state.loadState.type === 'error',
     isActive: () => this.activation.isActive,
+    workflowRuns: () => this.state.workflowRuns,
     dispatch: (event: ChatStateEvent) => this.dispatch(event),
     resolveClient: (profile: string) => this.resolveClient(profile),
     bindPlane: (client: AcpClientHandle) => this.plane.bindClient(client),

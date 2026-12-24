@@ -31,6 +31,7 @@ fn app_commands() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sy
         get_daemon_port,
         get_daemon_status,
         get_daemon_failure,
+        owns_daemon,
         commands::fs::show_item_in_folder,
         commands::fs::open_path,
         commands::fs::read_file_base64,
@@ -91,4 +92,9 @@ fn get_daemon_status() -> String {
 #[tauri::command]
 fn get_daemon_failure() -> Option<String> {
     crate::DAEMON.failure()
+}
+
+#[tauri::command]
+fn owns_daemon(pid: u32) -> bool {
+    crate::DAEMON.owns(pid)
 }

@@ -1,3 +1,4 @@
+use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 
 use super::*;
@@ -49,8 +50,12 @@ fn a_daemon_that_dies_is_started_again() {
         handle.failure().as_deref(),
         Some("The daemon stopped unexpectedly. Starting it again.")
     );
+    let [first, second] = [first, handle.pid()].map(Option::unwrap);
+    assert!(handle.owns(second));
+    assert!(!handle.owns(first), "a process that is not its daemon");
     handle.stop();
     assert_eq!(handle.pid(), None);
+    assert!(!handle.owns(second));
 }
 
 #[test]
@@ -72,4 +77,28 @@ fn a_taken_port_is_named_and_quitting_prevents_the_restart() {
     std::thread::sleep(first_delay + POLL * 2);
     let runs = std::env::temp_dir().join(format!("mf-supervise-99-{}/runs", std::process::id()));
     assert_eq!(std::fs::read_to_string(runs).unwrap(), "run\n");
+}
+
+#[test]
+fn a_running_daemon_that_does_not_hold_the_port_is_not_the_one_that_answers() {
+    let holder = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = holder.local_addr().unwrap().port();
+    let handle = dying_daemon(0, port);
+    let own = handle.pid().unwrap();
+    let server = std::thread::spawn(move || {
+        for pid in [own + 1, own] {
+            let (mut stream, _) = holder.accept().unwrap();
+            assert_ne!(stream.read(&mut [0; 1024]).unwrap(), 0);
+            let body = format!("{{\"pid\":{pid}}}");
+            let length = body.len();
+            let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {length}\r\n");
+            let answer = format!("{head}connection: close\r\n\r\n{body}");
+            stream.write_all(answer.as_bytes()).unwrap();
+        }
+    });
+    assert!(!handle.answers_on(port), "another daemon holds the port");
+    assert!(handle.answers_on(port));
+    server.join().unwrap();
+    handle.stop();
+    assert!(!handle.answers_on(port));
 }

@@ -97,7 +97,7 @@ it('counts what waits on every worker it can reach, on Home and in a folded proj
   await waitFor(() => expect(screen.getByTestId('sidebar-home-waiting')).toHaveTextContent('1 waiting'));
 });
 
-it('keeps an offline worker’s sessions grey, asks it less and less, and takes them back when it answers', async () => {
+it('keeps an offline worker’s sessions grey, asks it less and less, and marks what ended once it answers', async () => {
   await ready();
   act(() => studio.goOffline());
   await waitFor(async () => expect(statusOf(await rowOf('studio', 'c1'))).toBe('offline'));
@@ -108,9 +108,9 @@ it('keeps an offline worker’s sessions grey, asks it less and less, and takes 
   await pass(60_000);
   expect(asked.mock.calls.filter(([, path]) => path === '/api/chats').length).toBeLessThanOrEqual(4);
   studio.online = true;
-  studio.chats = [chat('c1', 'Studio landing page', 'p-studio', 10)];
+  studio.chats = [chat('c1', 'Studio landing page', 'p-studio', 0)];
   await pass(60_000);
-  await waitFor(async () => expect(statusOf(await rowOf('studio', 'c1'))).toBe('idle'));
+  await waitFor(async () => expect(statusOf(await rowOf('studio', 'c1'))).toBe('unread'));
   expect(titles()).not.toContain('Studio budget');
 });
 

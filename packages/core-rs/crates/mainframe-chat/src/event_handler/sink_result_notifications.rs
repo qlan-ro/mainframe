@@ -21,7 +21,7 @@ impl SessionSinkImpl {
         self.record_turn_error(detail.unwrap_or("Session ended unexpectedly"), duplicate);
     }
 
-    pub(super) fn notify_result_error(&self) {
+    pub(super) fn notify_turn_error(&self) {
         self.emit_display();
         let shared = self.shared.clone();
         let chat_id = self.chat_id.clone();

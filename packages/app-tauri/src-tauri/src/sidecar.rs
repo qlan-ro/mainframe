@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 // LSP shutdown can take 3s for its reply, 2s for exit, and two 2s signal waits.
 const DAEMON_STOP_GRACE: Duration = Duration::from_secs(10);
 const DAEMON_STOP_POLL: Duration = Duration::from_millis(50);
+const HEALTH_TIMEOUT: Duration = Duration::from_millis(1_500);
 
 /// A real sidecar binary (the Rust `mainframe-daemon`) is several MB; this
 /// floor rejects the zero-byte `binaries/mainframe-daemon-<triple>` scaffold
@@ -100,6 +101,31 @@ impl DaemonHandle {
             .as_ref()
             .map(|c| c.id())
     }
+
+    /// Whether `pid` is this daemon. An external one can be any process.
+    pub fn owns(&self, pid: u32) -> bool {
+        self.config.is_none() || self.pid() == Some(pid)
+    }
+
+    /// Whether this daemon is the one that answers on `port`. A new one runs for a moment
+    /// before it finds the port taken, so a running process alone proves nothing.
+    pub fn answers_on(&self, port: u16) -> bool {
+        self.config.is_none() || self.pid().is_some_and(|own| pid_on(port) == Some(own))
+    }
+}
+
+/// The id of the process that answers `/health` on `port`.
+fn pid_on(port: u16) -> Option<u32> {
+    let agent = ureq::Agent::config_builder()
+        .max_redirects(0)
+        .timeout_global(Some(HEALTH_TIMEOUT))
+        .proxy(None)
+        .build()
+        .new_agent();
+    let url = format!("http://127.0.0.1:{port}/health");
+    let body = agent.get(&url).call().ok()?.body_mut().read_to_vec().ok()?;
+    let health: serde_json::Value = serde_json::from_slice(&body).ok()?;
+    health.get("pid")?.as_u64()?.try_into().ok()
 }
 
 /// The daemon program to spawn: the Rust `mainframe-daemon` binary, run directly.

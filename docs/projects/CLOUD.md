@@ -500,7 +500,7 @@ After a restart the worker reads a session from the provider's own records. They
 - Other message IDs, spacing, or one text where there were two.
 - A steered prompt at another place in its turn.
 - A tool call, or a reply that was stopped or failed, that the provider didn't keep.
-- An attached file or command as tags, or an image whose file is gone. Viewers never see the tags.
+- An attached file or command as tags, or an image whose file is gone. Viewers never see the tags. A prompt that was only an attachment reads `[Attachment unavailable]`.
 - A missing slash command that the provider ran itself.
 
 The worker stores hashes of the reviewed prompts and finished replies. The session must still open with the same prompts in the same order, and every finished reply must still be there in order. A rewind, an edited prompt or a reply from another branch ends the share.

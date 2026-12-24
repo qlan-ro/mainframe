@@ -157,6 +157,7 @@ impl SessionSinkImpl {
                 let mut guard = cell.lock_recover();
                 guard.chat.process_state = Some(None);
                 guard.running_since_ms = None;
+                guard.turn_started_at = None;
                 guard.chat.clone()
             };
             self.shared
@@ -169,7 +170,7 @@ impl SessionSinkImpl {
                 )
                 .emit(chat, reason);
             if reason == Some(ChatUpdatedReason::Error) {
-                self.emit_display();
+                self.notify_turn_error();
             }
             if reason.is_some() {
                 self.notify_surface(ChatSurfaceEvent::TurnFinished {

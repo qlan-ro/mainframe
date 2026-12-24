@@ -37,10 +37,10 @@ pub fn find(app: &AppHandle, id: &str) -> Result<Worker, Failure> {
     })
 }
 
-/// Another program can hold the port when our own daemon is not running, so
-/// the token goes there only while it is.
+/// Another program can hold the port, so the token goes there only when our own
+/// daemon answers on it.
 pub fn local() -> Result<Worker, Failure> {
-    if !crate::external_daemon() && !crate::DAEMON.status().starts_with("running:") {
+    if !crate::DAEMON.answers_on(crate::daemon_port()) {
         return Err(Failure::Unreachable);
     }
     let token = auth::local_credential_token().ok_or(Failure::Unreachable)?;

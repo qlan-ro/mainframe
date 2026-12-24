@@ -1,10 +1,8 @@
 /**
  * host/host-bridge.ts
  *
- * The canonical, type-only renderer→host contract. One interface, multiple
- * adapters (Tauri now; Electron in Plan 2). Events are subscription functions
- * returning an Unsubscribe so the transport (Tauri Channel/listen vs IPC) stays
- * inside the adapter.
+ * The canonical, type-only renderer→host contract, with one adapter per host. Events are
+ * subscription functions returning an Unsubscribe, so the transport stays inside the adapter.
  */
 
 export type Unsubscribe = () => void;
@@ -258,6 +256,8 @@ export interface HostBridge {
     status(): Promise<DaemonStatus>;
     /** Why this computer's daemon last went down, in words for a person. Null once it runs steadily. */
     failure(): Promise<string | null>;
+    /** Whether the daemon with this process id is the app's own. Another account's can hold the port. */
+    owns(pid: number): Promise<boolean>;
     onStatus(cb: (status: DaemonStatus) => void): Promise<Unsubscribe>;
   };
   updates: {

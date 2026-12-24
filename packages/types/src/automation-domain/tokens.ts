@@ -226,11 +226,13 @@ function producedBy(step: AutomationStep, catalog: ActionCatalogEntry[]): TokenD
     case 'run_action': {
       const action = catalog.find((a) => a.id === step.actionId);
       if (!action) return [];
+      const asLines = action.hasOutputAs === true && step.outputAs === 'lines';
       return action.outputs.map((o) => {
+        const type = asLines && o.type === 'text' ? 'list' : o.type;
         const descriptor: TokenDescriptor = {
           ref: { stepId: step.id, output: o.name },
           label: outputLabel(o.name),
-          type: o.type === 'record' ? 'object' : o.type,
+          type: type === 'record' ? 'object' : type,
           sourceKind: 'action',
           source,
         };

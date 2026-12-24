@@ -63,7 +63,7 @@ impl SessionSinkImpl {
         self.emit_result_state(update, &cell, reason);
         self.emit_turn_duration(&cell);
         match reason {
-            ChatUpdatedReason::Error => self.notify_result_error(),
+            ChatUpdatedReason::Error => self.notify_turn_error(),
             ChatUpdatedReason::Completed => self.notify_result_complete(text, cost),
             ChatUpdatedReason::Interrupted => {}
         }

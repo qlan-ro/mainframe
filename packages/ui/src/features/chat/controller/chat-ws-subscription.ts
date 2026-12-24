@@ -22,6 +22,8 @@ export interface ChatWsHost {
   readonly ws: DaemonWsClient;
   /** Route a side-band daemon event into the controller. */
   onEvent: (event: DaemonEvent) => void;
+  /** Full side-band updates start here, for the first time or again; those sent in between are lost. */
+  onLive: () => void;
   /** True once the controller is disposed — gates all async tails. */
   isDisposed: () => boolean;
 }
@@ -101,6 +103,7 @@ export class ChatWsSubscription {
     if (this.warmingEnabled) {
       this.host.ws.subscribe(this.host.chatId);
       this.warmUp();
+      this.host.onLive();
     } else {
       this.host.ws.subscribe(this.host.chatId, true);
     }

@@ -10,6 +10,8 @@ pub(crate) struct ChatShared {
     pub(crate) deps: Arc<dyn ChatManagerDeps>,
     pub(crate) maintenance: crate::idle_compaction::MaintenanceState,
     pub(crate) manager: std::sync::OnceLock<std::sync::Weak<ChatManager>>,
+    /// The daemon is ending the agents itself.
+    pub(crate) stopping: std::sync::atomic::AtomicBool,
     pub(crate) active_chats: Registry,
     pub(crate) messages: Arc<Mutex<MessageCache>>,
     pub(crate) permissions: Arc<Mutex<PermissionManager>>,
@@ -58,6 +60,7 @@ impl ChatShared {
             maintenance: Default::default(),
             manager: Default::default(),
             history_cache,
+            stopping: Default::default(),
             active_chats: Arc::new(DashMap::new()),
             messages,
             permissions: Arc::new(Mutex::new(PermissionManager::new())),
@@ -119,6 +122,12 @@ impl ChatShared {
     /// Whether a client is viewing the chat (`chat_viewers.rs`).
     pub(crate) fn is_viewed(&self, chat_id: &str) -> bool {
         self.viewers.get().is_some_and(|v| v.is_viewed(chat_id))
+    }
+
+    /// Whether a task of the chat's process runs. A command recovered after a restart has no such process.
+    pub(crate) fn has_live_tasks(&self, chat_id: &str) -> bool {
+        let live = self.deps.tracker_list_live(chat_id);
+        live.iter().any(|task| task.recovered != Some(true))
     }
 
     /// The live registry cell for `chat_id`, if the chat is active.

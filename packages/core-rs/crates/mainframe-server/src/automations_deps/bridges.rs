@@ -12,7 +12,7 @@ use mainframe_types::chat::Chat;
 use mainframe_types::events::{ChatUpdatedReason, DaemonEvent};
 use tokio::sync::broadcast;
 
-/// WS `automation.notification` + mobile push (`data: {runId}`, default
+/// WS `automation.notification` + mobile push (`data: {runId, chatId?}`, default
 /// priority). Best-effort by contract.
 pub struct DaemonNotifier {
     broadcast: broadcast::Sender<DaemonEvent>,
@@ -31,7 +31,10 @@ impl Notifier for DaemonNotifier {
             let message = PushMessage {
                 title: notification.title.clone(),
                 body: notification.body.clone(),
-                data: serde_json::json!({ "runId": notification.run_id }),
+                data: opening_first_chat(
+                    serde_json::json!({ "runId": notification.run_id }),
+                    &notification.links.chat_ids,
+                ),
                 priority: PushPriority::Default,
             };
             let event = DaemonEvent::AutomationNotification {
@@ -45,6 +48,17 @@ impl Notifier for DaemonNotifier {
             Ok(())
         })
     }
+}
+
+/// A push's `data` with the chat a tap on it opens: the first linked one, as in the desktop toast.
+pub(crate) fn opening_first_chat(
+    mut data: serde_json::Value,
+    chat_ids: &[String],
+) -> serde_json::Value {
+    if let Some(chat_id) = chat_ids.first() {
+        data["chatId"] = chat_id.as_str().into();
+    }
+    data
 }
 
 /// The shared half of every "tell the user" path: broadcast on the WS bus,

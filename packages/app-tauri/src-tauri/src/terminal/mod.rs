@@ -63,6 +63,16 @@ fn resolve_shell(env: &HashMap<String, String>) -> String {
         .unwrap_or_else(crate::shell_env::login_shell)
 }
 
+/// launchd starts apps without a locale, so set one as Apple's Terminal does.
+fn ensure_utf8_locale(cmd: &mut CommandBuilder) {
+    let has_locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .any(|key| cmd.get_env(key).is_some_and(|value| !value.is_empty()));
+    if cfg!(target_os = "macos") && !has_locale {
+        cmd.env("LANG", "en_US.UTF-8");
+    }
+}
+
 impl TerminalManager {
     pub fn new(shell_env: impl Into<SharedEnv>) -> Self {
         let (reap_tx, reap_rx) = channel();
@@ -169,9 +179,9 @@ impl TerminalManager {
         for (k, v) in &self.shell_env.snapshot() {
             cmd.env(k, v);
         }
+        ensure_utf8_locale(&mut cmd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("TERM_PROGRAM", "Mainframe");
-        cmd.env("ZSH_DOTENV_PROMPT", "false");
 
         let child = pair.slave.spawn_command(cmd).map_err(|e| format!("spawn failed: {e}"))?;
         let cloned_reader = pair.master.try_clone_reader().map_err(|e| format!("reader clone failed: {e}"))?;

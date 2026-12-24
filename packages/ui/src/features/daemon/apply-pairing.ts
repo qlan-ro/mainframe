@@ -8,8 +8,9 @@
  */
 import type { DaemonMeta } from '@qlan-ro/mainframe-types';
 import { getHost } from '@/lib/host';
-import { parseRemoteUrl } from './pair-daemon';
+import { daemonOrigin, parseRemoteUrl } from './pair-daemon';
 import { loopbackCanonicalHost } from './endpoint-policy';
+import { isPersonalSsh } from './personal-worker';
 import type { UseDaemonRegistryResult } from './use-daemon-registry';
 import type { DialogMode } from '@/features/daemon/pairing-shared';
 
@@ -17,7 +18,7 @@ export interface ApplyPairingArgs {
   mode: DialogMode;
   target?: DaemonMeta;
   targetUrl: string;
-  /** What the person calls a new worker. Empty names it after its address. */
+  /** What the person calls the worker. Empty keeps the name it has here, or names a new one after its address. */
   name: string;
   device: string;
   token: string;
@@ -37,16 +38,22 @@ export async function applyPairing({
     const parts = parseRemoteUrl(targetUrl);
     const host = loopbackCanonicalHost(parts);
     const address = host.includes(':') || /^\d+\./.test(host) ? host : (host.split('.')[0] ?? host);
-    const meta: DaemonMeta = {
-      id: crypto.randomUUID(),
-      kind: 'remote',
-      label: name || address,
-      host,
-      scheme: parts.scheme,
-      device,
-      paired: 'Just now',
-    };
+    const origin = daemonOrigin({ host, scheme: parts.scheme });
+    const saved = await getHost().daemons.list();
+    const known = saved.find((d) => !isPersonalSsh(d.id) && daemonOrigin(d) === origin);
+    const meta: DaemonMeta = known
+      ? { ...known, label: name || known.label, device }
+      : {
+          id: crypto.randomUUID(),
+          kind: 'remote',
+          label: name || address,
+          host,
+          scheme: parts.scheme,
+          device,
+          paired: 'Just now',
+        };
     await registry.add(meta, token);
+    if (known) await registry.retoken(known.id);
     return;
   }
 

@@ -189,6 +189,12 @@ impl Adapter for ClaudeAdapter {
         self.sessions.lock_recover().clear();
     }
 
+    fn live_sessions(&self) -> Vec<Arc<dyn AdapterSession>> {
+        let sessions = self.sessions.lock_recover();
+        let live = sessions.values().cloned();
+        live.map(|s| s as Arc<dyn AdapterSession>).collect()
+    }
+
     fn generate_title(
         &self,
         content: String,

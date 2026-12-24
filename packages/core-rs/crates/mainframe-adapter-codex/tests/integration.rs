@@ -93,6 +93,8 @@ mod send_message_input;
 mod skill_input;
 #[path = "spawn_handshake.rs"]
 mod spawn_handshake;
+#[path = "tool_results.rs"]
+mod tool_results;
 #[path = "turn_error.rs"]
 mod turn_error;
 #[path = "turn_plan.rs"]

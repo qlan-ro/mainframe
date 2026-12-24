@@ -36,6 +36,16 @@ pub(crate) fn syncable_labels(local: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// The `sent` labels the issue holds. GitHub drops labels from an account that
+/// cannot set them and reports no error, and it matches names in any case.
+pub(crate) fn accepted_labels(sent: &[String], issue: &[String]) -> Vec<String> {
+    let held: Vec<String> = issue.iter().map(|label| label.to_lowercase()).collect();
+    sent.iter()
+        .filter(|label| held.contains(&label.to_lowercase()))
+        .cloned()
+        .collect()
+}
+
 /// The inbound merge for a local task's labels: the remote set (defensively
 /// stripped of anything workflow-shaped) plus whichever workflow labels the
 /// task already carries locally — remote never introduces one, and one

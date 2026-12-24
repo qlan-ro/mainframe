@@ -66,6 +66,12 @@ describe('toActivityTask', () => {
     });
   });
 
+  it('marks a task from before a daemon restart', () => {
+    const activity = toActivityTask(makeTask({ recovered: true }));
+    expect(activity.recovered).toBe(true);
+    expect(BackgroundActivityTaskSchema.parse(activity)).toEqual(activity);
+  });
+
   it('carries workflowName and runId through when the task is linked', () => {
     const activity = toActivityTask(
       makeTask({ id: 'w-1', kind: 'workflow', description: 'deploy', workflowName: 'deploy', runId: 'run_1' }),

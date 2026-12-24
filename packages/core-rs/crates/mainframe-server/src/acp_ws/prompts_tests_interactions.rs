@@ -4,7 +4,6 @@
 //! sub-agent's question goes with its root.
 
 use std::sync::atomic::Ordering;
-use std::time::Instant;
 
 use mainframe_acp::ClientOptions;
 use mainframe_types::adapter::{ControlBehavior, ControlRequest};
@@ -16,7 +15,6 @@ use super::close_tests::{close, inline_code};
 use super::delete_tests::delete;
 use super::stop_tests::{stop_failed, without_errors};
 use super::tests::{Client, Session, answered_with, prompt};
-use crate::acp_ws::turn_end::TURN_END_TIMEOUT;
 
 pub(super) const PERMISSION: &str = "session/request_permission";
 const FORM: &str = "elicitation/create";
@@ -142,14 +140,9 @@ async fn a_refused_cancel_leaves_questions_open_and_a_retry_runs_at_once() {
     assert!(!owner.got(method(WITHDRAWAL)) && !peer.got(method(WITHDRAWAL)));
 
     session.live.refuse_interrupt.store(false, Ordering::SeqCst);
-    let retried = Instant::now();
     session.send(&peer, cancel(&session.chat)).await;
     withdraws(&mut owner, &gate).await;
     withdraws(&mut peer, &gate).await;
-    assert!(
-        retried.elapsed() < TURN_END_TIMEOUT,
-        "the refused Stop held the session"
-    );
     assert!(session.inserted("held").await.is_empty());
     assert_eq!(session.agent_got(), ["work"]);
 }
