@@ -129,7 +129,7 @@ async fn an_error_about_github_itself_stops_the_run_and_keeps_what_was_synced() 
 #[tokio::test]
 async fn a_project_syncs_once_at_a_time_and_a_dropped_run_frees_it() {
     let h = edited(1).await;
-    let (reached, _resume) = h.github.pause_next_get();
+    let (reached, _resume) = h.github.pause_next_call();
     let mut run = Box::pin(h.sync());
     tokio::select! {
         run = &mut run => panic!("finished while GitHub was paused: {run}"),
@@ -156,10 +156,10 @@ async fn an_interrupted_run_keeps_the_text_it_replaced() {
     h.add_pair(1, &body("Old"), &body("Mine")).await;
     h.add_pair(2, &body("Old"), &body("Old")).await;
     h.github.edit_issue(1, |issue| issue.body = "Theirs".into());
-    let (first, resume) = h.github.pause_next_get();
+    let (first, resume) = h.github.pause_next_call();
     let reach_second = async {
         first.await.unwrap();
-        let (second, hold) = h.github.pause_next_get();
+        let (second, hold) = h.github.pause_next_call();
         resume.send(()).unwrap();
         second.await.unwrap();
         hold
@@ -189,7 +189,7 @@ async fn a_run_that_outlives_its_link_leaves_no_trace() {
         let h = edited(1).await;
         h.github
             .edit_issue(1, |issue| issue.title = "Theirs".into());
-        let (reached, resume) = h.github.pause_next_get();
+        let (reached, resume) = h.github.pause_next_call();
         let replace_link = async {
             reached.await.unwrap();
             h.unlink().await;

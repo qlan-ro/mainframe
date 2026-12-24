@@ -3,6 +3,7 @@
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
+use tokio::sync::oneshot::{Receiver, Sender};
 
 use super::fake_github::{CREDENTIAL, OWNER, REPO, issue_url};
 use crate::github_port::GitHubPortError;
@@ -190,7 +191,7 @@ async fn a_task_is_not_kept_when_the_rows_written_with_it_fail() {
         let body = json!({ "projectId": h.project, "issueNumbers": [1] });
         h.call("POST /github/import", body)
     };
-    let (reached, resume) = h.github.pause_next_get();
+    let (reached, resume) = h.github.pause_next_call();
     let overtake = async {
         reached.await.unwrap();
         let first = import().await;
@@ -212,6 +213,47 @@ async fn a_task_is_not_kept_when_the_rows_written_with_it_fail() {
     let error = json!({ "error": "Internal error" });
     assert_eq!(failed, (StatusCode::INTERNAL_SERVER_ERROR, error));
     assert_eq!(h.get("/todos").await, todos);
+}
+
+/// A pair of the old repository would sync with the same issue number in the next one.
+#[tokio::test]
+async fn an_import_or_publish_that_outlives_its_link_pairs_nothing() {
+    for relink in [false, true] {
+        let h = Harness::new().await;
+        h.link().await;
+        let issue = json!({ "title": "T", "body": "B", "state": "open", "labels": [] });
+        h.github.put_issue(1, &issue);
+        let replace_link = async |reached: Receiver<()>, resume: Sender<()>| {
+            reached.await.unwrap();
+            h.unlink().await;
+            if relink {
+                h.link().await;
+            }
+            resume.send(()).unwrap();
+        };
+
+        let (reached, resume) = h.github.pause_next_call();
+        let body = json!({ "projectId": h.project, "issueNumbers": [1] });
+        let import = h.call("POST /github/import", body);
+        let ((_, result), ()) = tokio::join!(import, replace_link(reached, resume));
+
+        let reason = "the repository was unlinked during the import";
+        let skipped = json!([{ "issueNumber": 1, "reason": reason }]);
+        assert_eq!(result, json!({ "imported": [], "skipped": skipped }));
+        assert_eq!(h.get("/todos").await, json!({ "todos": [] }));
+
+        if !relink {
+            h.link().await;
+        }
+        let todo = h.create_todo(json!({ "title": "T" })).await;
+        let (reached, resume) = h.github.pause_next_call();
+        let body = json!({ "projectId": h.project, "todoId": todo["id"] });
+        let publish = h.call("POST /github/publish", body);
+        let ((status, _), ()) = tokio::join!(publish, replace_link(reached, resume));
+
+        assert_eq!(status, StatusCode::NOT_FOUND, "relinked: {relink}");
+        assert_eq!(h.get("/github/pairs").await, json!({ "pairs": [] }));
+    }
 }
 
 #[tokio::test]

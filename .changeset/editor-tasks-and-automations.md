@@ -20,3 +20,5 @@ In a chat without a project, files now open from the computer the chat runs on a
 In a Markdown file's preview, links to other files and to headings now work, and images stored next to the file are shown.
 
 If a GitHub sync is interrupted, the sync report now keeps the task text that the sync had already replaced.
+
+Unlinking a GitHub repository while an import or publish is running no longer leaves tasks paired with issues from the old repository.

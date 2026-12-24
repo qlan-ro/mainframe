@@ -12,6 +12,8 @@ use crate::context::PluginContext;
 use crate::todos::types::stored_string_array;
 use crate::todos_github::reconcile::Baseline;
 
+use super::is_linked_in;
+
 /// The outcome of a pair's most recent sync, as stored and sent to the UI.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -99,10 +101,22 @@ pub(crate) fn insert_pair_in(db: &Connection, pair: &Pair) -> rusqlite::Result<(
     Ok(())
 }
 
-pub(crate) async fn insert_pair(ctx: &PluginContext, pair: &Pair) -> Result<(), PluginError> {
-    let pair = pair.clone();
+/// Writes nothing and returns `false` when the link `instance_id` the pair was
+/// made for is gone.
+pub(crate) async fn insert_pair(
+    ctx: &PluginContext,
+    instance_id: &str,
+    pair: &Pair,
+) -> Result<bool, PluginError> {
+    let (instance_id, pair) = (instance_id.to_string(), pair.clone());
     ctx.db()?
-        .call(move |db| Ok(insert_pair_in(db, &pair)?))
+        .call(move |db| {
+            if !is_linked_in(db, &pair.project_id, &instance_id)? {
+                return Ok(false);
+            }
+            insert_pair_in(db, &pair)?;
+            Ok(true)
+        })
         .await
 }
 
