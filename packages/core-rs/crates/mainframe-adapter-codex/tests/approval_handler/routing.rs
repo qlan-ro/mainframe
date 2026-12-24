@@ -110,6 +110,23 @@ fn network_params() -> Value {
 }
 
 #[test]
+fn a_network_approval_names_the_host_it_allows() {
+    let rec = Recorder::new();
+    let handler = ApprovalHandler::new(rec.sink());
+    let (respond, _) = recording_respond();
+    handler.handle_request(
+        "item/commandExecution/requestApproval",
+        &network_params(),
+        RequestId::Number(7),
+        respond,
+    );
+    assert_eq!(
+        rec.permissions()[0].input["command"],
+        "network-access https://example.com"
+    );
+}
+
+#[test]
 fn server_request_resolved_cancels_pending_kinds_without_reply() {
     for (method, params, id) in [
         (

@@ -32,3 +32,5 @@ The Automations sidebar now shows "Needs you" only when an automation has a ques
 When Codex asks to change files, the permission card now names each file and shows the changes in its details.
 
 Codex chats now ask you before running a tool from your own MCP server that needs approval, instead of declining it.
+
+When Codex asks for network access, the permission card now names the site.

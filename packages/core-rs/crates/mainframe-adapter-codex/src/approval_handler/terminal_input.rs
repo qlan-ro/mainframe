@@ -56,6 +56,13 @@ pub(super) struct CommandRequest {
     pub terminal_decisions: Option<Vec<String>>,
 }
 
+/// A managed-network request has no command; this names its host in Codex's own style.
+fn network_command(params: &Value) -> Option<String> {
+    let context = &params["networkApprovalContext"];
+    let (protocol, host) = (context["protocol"].as_str()?, context["host"].as_str()?);
+    Some(format!("network-access {protocol}://{host}"))
+}
+
 pub(super) fn command_request(params: &Value) -> CommandRequest {
     let terminal = params.get("kind").and_then(Value::as_str) == Some("writeStdin");
     let tool_use_id = terminal
@@ -66,7 +73,7 @@ pub(super) fn command_request(params: &Value) -> CommandRequest {
         .unwrap_or_default()
         .to_string();
     let mut input = HashMap::new();
-    for key in ["command", "cwd"].into_iter().chain(
+    for key in ["command", "cwd", "reason"].into_iter().chain(
         ["kind", "itemId", "approvalId"]
             .into_iter()
             .filter(|_| terminal),
@@ -74,6 +81,9 @@ pub(super) fn command_request(params: &Value) -> CommandRequest {
         if let Some(value) = params.get(key).filter(|v| !v.is_null()) {
             input.insert(key.to_string(), value.clone());
         }
+    }
+    if let Some(command) = network_command(params) {
+        input.insert("command".to_string(), Value::String(command));
     }
     let options = if terminal {
         options(params)
