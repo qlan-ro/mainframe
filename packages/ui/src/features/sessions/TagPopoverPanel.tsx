@@ -91,9 +91,6 @@ export function TagPopoverPanel({ registry, applied, mutations, onRequestDelete 
             setQuery(value);
             mutations.clearError();
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && showCreate) create();
-          }}
         />
         <PanelErrors nameError={nameError} error={mutations.error} />
         <CommandList>

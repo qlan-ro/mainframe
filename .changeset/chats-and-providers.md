@@ -33,3 +33,5 @@ On the phone, "Fork from here" appears under the newest reply as soon as the tur
 On the phone, Send works again as soon as an archived session you have open is restored.
 
 Command output, file contents and other tool results in a chat now appear and copy exactly as they were printed, including leading spaces and tags.
+
+Pressing Enter in the tag menu now applies the highlighted tag instead of creating a new one from what you typed.
