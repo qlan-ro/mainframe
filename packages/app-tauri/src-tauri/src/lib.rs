@@ -109,16 +109,10 @@ pub fn run() {
         .on_permission_request(|webview, kind| media_permission::decide(webview.label(), kind))
         .setup(move |app| app_setup::setup(app, env_boot))
         .on_page_load(|webview, payload| {
-            // Reloading the main page skips React cleanup and leaves native preview children alive.
             if webview.label() == "main"
                 && matches!(payload.event(), tauri::webview::PageLoadEvent::Started)
             {
-                if let Some(mgr) = webview.app_handle().try_state::<PreviewManager>() {
-                    mgr.kill_all();
-                }
-                if let Some(session) = webview.try_state::<cloud_session::CloudSession>() {
-                    session.release_all();
-                }
+                app_setup::release_page(webview.app_handle());
             }
         })
         .build(context())
