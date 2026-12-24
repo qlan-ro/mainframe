@@ -230,10 +230,7 @@ impl ChatManager {
         chat_id: &str,
         agent_id: String,
     ) -> Result<Vec<mainframe_types::display::DisplayMessage>, AdapterError> {
-        let session = self
-            .history_session(chat_id)
-            .ok_or(AdapterError::Unavailable("Chat history is unavailable"))?;
-        let raw = session.load_subagent_history(agent_id).await?;
+        let raw = self.subagent_rows(chat_id, agent_id).await?;
         Ok(self.prepare_child_history(chat_id, &raw))
     }
 

@@ -55,3 +55,5 @@ The @ file list now shows files created, renamed or deleted since you last searc
 A chat you continued in a terminal shows the new messages when you reopen it in Mainframe.
 
 A permission request from a workflow agent stays open after the main reply ends, so the workflow can continue once you answer.
+
+Helper agents, full tool output and workflow details from before a provider switch or a cleared context open again.

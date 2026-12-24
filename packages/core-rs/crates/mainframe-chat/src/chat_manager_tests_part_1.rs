@@ -48,6 +48,8 @@ mod segment_fake;
 mod side_chat;
 #[path = "chat_manager_tests_steer_waits.rs"]
 mod steer_waits;
+#[path = "chat_manager_tests_subagent_sessions.rs"]
+mod subagent_sessions;
 #[path = "chat_manager_tests_teardown.rs"]
 mod teardown;
 #[path = "chat_manager_tests_unarchive.rs"]

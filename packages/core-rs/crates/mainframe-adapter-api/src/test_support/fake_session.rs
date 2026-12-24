@@ -1,4 +1,5 @@
 use mainframe_types::sync::LockExt as _;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -43,6 +44,8 @@ pub struct FakeSession {
     /// Configurable history returned by `load_history` (empty by default).
     pub history: Vec<ChatMessage>,
     pub history_gate: Option<Arc<(tokio::sync::Notify, tokio::sync::Notify)>>,
+    /// Each sub-agent's own messages, by agent id; any other id is refused.
+    pub subagents: HashMap<String, Arc<Vec<ChatMessage>>>,
     /// What `load_history_page` serves; empty pages mean "cannot page".
     pub pager: super::fake_pages::FakePages,
     pub history_fails: Option<Arc<AtomicBool>>,
@@ -232,6 +235,13 @@ impl AdapterSession for FakeSession {
             loads.fetch_add(1, Ordering::SeqCst);
         }
         self.load_history()
+    }
+    fn load_subagent_history(
+        &self,
+        agent_id: String,
+    ) -> BoxFuture<'_, Result<Arc<Vec<ChatMessage>>, AdapterError>> {
+        let rows = self.subagents.get(&agent_id).cloned();
+        Box::pin(async move { rows.ok_or(AdapterError::Unavailable("no such sub-agent")) })
     }
     fn load_history_window<'a>(
         &'a self,
