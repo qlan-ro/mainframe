@@ -161,6 +161,23 @@ it.each([
   }
 });
 
+it('Enter goes on from a counted match that is on screen in the row standing for its message', async () => {
+  mountMessage('third');
+  const viewport = document.querySelector<HTMLElement>('[data-mf-chat-thread]')!;
+  const absorbed = viewport.querySelector<HTMLElement>('[data-message-id]')!;
+  absorbed.dataset.absorbedBy = 'call';
+  absorbed.textContent = '';
+  viewport.insertAdjacentHTML('beforeend', '<div data-find-row="third">needle</div>');
+  vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue(rect(0, 600));
+  vi.spyOn(viewport.querySelector('[data-find-row]')!, 'getBoundingClientRect').mockReturnValue(rect(300, 320));
+  f.search.mockResolvedValue(apples(3));
+  f.load.mockResolvedValue(true);
+  render(ui);
+  expect(await screen.findByText('3/3')).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByTestId('thread-find-input'), { key: 'Enter' });
+  expect(screen.getByText('1/3')).toBeInTheDocument();
+});
+
 it.each([
   { name: 'the same count', position: 1, total: 2, shown: '1/2' },
   { name: 'a lost match', position: 3, total: 2, shown: '2/2' },
