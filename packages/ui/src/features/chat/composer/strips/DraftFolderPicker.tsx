@@ -25,6 +25,8 @@ import { patchDraftConfig, type DraftCfg } from '@/features/sessions/runtime/dra
 import { moveDraft } from '@/features/sessions/new-thread/move-draft';
 import { useProjects } from '@/features/sessions/use-projects';
 
+const RETRY_MS = 5000;
+
 const listOrNone = (folders: string[]) => (folders.length ? folders : undefined);
 
 function segmentsOf(path: string): string[] {
@@ -43,6 +45,7 @@ export function folderLabel(path: string, all: readonly string[]): string {
   return name;
 }
 
+/** Null until they are read. A failed read is tried again and leaves the folders read before it. */
 export function useNamedProjectFolders(
   port: number,
   projectId: string,
@@ -56,16 +59,23 @@ export function useNamedProjectFolders(
   useEffect(() => {
     if (!enabled) return;
     let stale = false;
-    void getProjectFolders(port, projectId).then(
-      (folders) => {
-        if (!stale && getActiveDaemon().id === daemonId) setState({ key, folders });
-      },
-      () => {
-        if (!stale && getActiveDaemon().id === daemonId) setState({ key, folders: [] });
-      },
-    );
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const read = () => {
+      void getProjectFolders(port, projectId).then(
+        (folders) => {
+          if (!stale && getActiveDaemon().id === daemonId) setState({ key, folders });
+        },
+        (error: unknown) => {
+          if (stale || getActiveDaemon().id !== daemonId) return;
+          console.warn('[DraftFolderPicker] folder read failed', { projectId, error });
+          retry = setTimeout(read, RETRY_MS);
+        },
+      );
+    };
+    read();
     return () => {
       stale = true;
+      clearTimeout(retry);
     };
   }, [enabled, port, projectId, daemonId, key, refreshKey]);
 
