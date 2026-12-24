@@ -218,3 +218,26 @@ async fn an_unsent_fork_that_switches_borrows_its_pin() {
             .all(|h| h.status != HandoffStatus::Pending)
     );
 }
+
+#[tokio::test]
+async fn a_fork_whose_first_turn_was_interrupted_keeps_that_turn_when_it_switches() {
+    let (deps, store, mgr) = setup_unsent_fork();
+    let mut fork = mgr.get_chat("fork-1").unwrap();
+    fork.vendor_session_id = Some("fork-sess".into());
+    deps.store.insert(fork);
+    store.layout.lock().unwrap().natives[0].native_session_id = Some("fork-sess".into());
+    *deps.adapters.transcript_present.lock().unwrap() = Some(true);
+    let req = SwitchProviderRequest {
+        adapter_id: "codex".into(),
+        model: Some("codex-pro".into()),
+        tuning: None,
+    };
+    mgr.switch_provider("fork-1", &req).await.expect("switch");
+
+    let layout = store.layout.lock().unwrap().clone();
+    let own = layout.native("ns_f").unwrap();
+    assert_eq!(own.native_session_id.as_deref(), Some("fork-sess"));
+    assert_eq!(own.borrowed_from_chat_id, None);
+    assert_eq!(layout.segments[0].end_bound_message_id, None);
+    assert!(deps.get_pending_fork("fork-1").unwrap().is_none());
+}

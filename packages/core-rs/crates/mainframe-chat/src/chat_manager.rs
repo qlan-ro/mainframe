@@ -115,6 +115,7 @@ mod source_move;
 mod state;
 mod steer;
 mod switch_api;
+mod switch_fork;
 mod tag_sync;
 mod tool_image;
 mod transcript_refresh;

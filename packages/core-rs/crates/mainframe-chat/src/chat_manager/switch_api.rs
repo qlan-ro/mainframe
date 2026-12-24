@@ -6,12 +6,9 @@ use super::*;
 use mainframe_services::settings::read_setting;
 use mainframe_types::sync::LockExt as _;
 
-use mainframe_types::segment::{
-    BorrowConversion, SegmentLayout, SwitchCommit, SwitchProviderRequest,
-};
+use mainframe_types::segment::{SegmentLayout, SwitchCommit, SwitchProviderRequest};
 
 use crate::segments::divider::{divider_for, divider_id};
-use crate::segments::fork_borrow::{BorrowInput, apply_to_layout, borrow_conversion};
 use crate::segments::switch_plan::{SwitchPlanInput, plan_switch};
 use crate::segments::switch_rules::{SwitchCheck, SwitchError, check_switch_allowed};
 
@@ -123,7 +120,7 @@ impl ChatManager {
             .deps
             .segment_store()
             .ok_or(SwitchError::Unavailable)?;
-        let unsent_fork = self.shared.deps.get_pending_fork(chat_id)?.is_some();
+        let unsent_fork = self.settle_pending_fork(&chat).await?;
         if !unsent_fork && !store.has_native_id(chat_id) {
             let target_plan_mode = self
                 .shared
@@ -183,36 +180,6 @@ impl ChatManager {
             new_native_id: &new_native_id,
         })
         .ok_or_else(|| SwitchError::NoActiveSegment(chat.id.clone()))
-    }
-
-    /// An unsent fork's pinned row as a borrowed view of its parent's source
-    /// session, applied to `layout` so planning never resumes it (see
-    /// `segments::fork_borrow`). `None` for a chat with no pending fork.
-    fn unsent_fork_borrow(
-        &self,
-        chat: &Chat,
-        layout: &mut SegmentLayout,
-        messages: &[ChatMessage],
-    ) -> Option<BorrowConversion> {
-        let pending = storage_event!(
-            self.shared,
-            self.shared.deps.get_pending_fork(&chat.id),
-            None
-        )?;
-        let parent_layout = chat
-            .parent_chat_id
-            .clone()
-            .flatten()
-            .and_then(|parent| self.shared.deps.segment_store()?.layout(&parent));
-        let conversion = borrow_conversion(&BorrowInput {
-            chat,
-            layout,
-            pending: &pending,
-            parent_layout: parent_layout.as_ref(),
-            messages,
-        })?;
-        apply_to_layout(layout, &conversion);
-        Some(conversion)
     }
 
     /// Kills the CLI if one is spawned; the next send spawns the target.
