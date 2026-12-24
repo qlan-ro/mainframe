@@ -37,7 +37,9 @@ pub enum ConfigError {
     #[error("{0}")]
     Refused(String),
     /// Rebinding stops and restarts the CLI, which would cut a turn off mid-answer.
-    #[error("Finish or stop the current response before switching worktrees")]
+    #[error(
+        "Finish or stop the current response and answer any open request before switching worktrees"
+    )]
     ChatBusy,
     /// `git worktree add` failed (a taken branch name, a bad base).
     #[error(transparent)]

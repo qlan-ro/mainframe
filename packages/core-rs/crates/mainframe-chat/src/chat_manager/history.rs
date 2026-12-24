@@ -223,6 +223,8 @@ impl ChatManager {
         &self,
         chat_id: &str,
     ) -> Result<(), DegradedRecoveryError> {
+        let claimed = self.config.claim_side_chat(chat_id).await;
+        let _side_chat = claimed.map_err(|_busy| DegradedRecoveryError::SideChatBusy)?;
         crate::degraded_recovery::continue_in_project_root(&self.shared, chat_id).await?;
         self.config.move_side_chat(chat_id).await;
         Ok(())

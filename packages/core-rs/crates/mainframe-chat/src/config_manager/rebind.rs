@@ -1,4 +1,6 @@
 use super::*;
+use mainframe_runtime::sync::FlightClaim;
+use mainframe_types::chat::Chat;
 
 impl ChatConfigManager {
     pub(super) fn apply_worktree_update(
@@ -77,32 +79,77 @@ impl ChatConfigManager {
         result
     }
 
+    /// Keeps `parent_id`'s side chat idle until the claim drops, or refuses if it is busy.
+    pub(crate) async fn claim_side_chat(
+        &self,
+        parent_id: &str,
+    ) -> Result<Option<FlightClaim>, ConfigError> {
+        let parent = self.shared.chat_or_db(parent_id);
+        let Some(side_chat_id) = parent.and_then(|chat| chat.side_chat_id) else {
+            return Ok(None);
+        };
+        self.lifecycle.load_chat(&side_chat_id).await;
+        let Some(cell) = self.active_chat(&side_chat_id) else {
+            return Ok(None);
+        };
+        self.try_claim_idle_config(&side_chat_id, &cell)
+            .map(Some)
+            .ok_or(ConfigError::ChatBusy)
+    }
+
     /// A side chat works in its parent's directory. Its next message starts its CLI there.
+    /// The caller holds `claim_side_chat`, so loading the side chat here would wait on itself.
     pub(crate) async fn move_side_chat(&self, parent_id: &str) {
         let Some(parent) = self.shared.chat_or_db(parent_id) else {
             return;
         };
-        let Some(side_chat_id) = parent.side_chat_id else {
+        let Some(side_chat_id) = parent.side_chat_id.clone() else {
             return;
         };
-        self.lifecycle.load_chat(&side_chat_id).await;
         let Some(cell) = self.active_chat(&side_chat_id) else {
             return;
         };
-        if cell.lock_recover().chat.worktree_path == parent.worktree_path {
+        let side_chat = cell.lock_recover().chat.clone();
+        if side_chat.worktree_path == parent.worktree_path {
             return;
         }
         self.lifecycle.stop_chat(&side_chat_id).await;
-        if let Err(error) = self.apply_worktree_update(
-            &cell,
-            &side_chat_id,
-            parent.worktree_path,
-            parent.branch_name,
-            parent.base_branch,
-            None,
-        ) {
+        let moved = match self.move_side_transcripts(&side_chat, &parent).await {
+            Ok(transcript) => self.apply_worktree_update(
+                &cell,
+                &side_chat_id,
+                parent.worktree_path,
+                parent.branch_name,
+                parent.base_branch,
+                transcript,
+            ),
+            Err(error) => Err(ConfigError::TranscriptMoveFailed(error)),
+        };
+        if let Err(error) = moved {
             warn!(chat_id = side_chat_id, %error, "side chat did not follow its parent's worktree");
         }
+    }
+
+    async fn move_side_transcripts(
+        &self,
+        side_chat: &Chat,
+        parent: &Chat,
+    ) -> Result<Option<String>, RelocateError> {
+        let deps = self.shared.deps.as_ref();
+        let Some(project) = deps.chat_project_path(side_chat) else {
+            return Ok(None);
+        };
+        relocate_transcripts(
+            deps,
+            &side_chat.id,
+            ActiveSession {
+                adapter_id: &side_chat.adapter_id,
+                session_id: side_chat.vendor_session_id.as_deref(),
+            },
+            effective_dir(side_chat.worktree_path.as_deref(), &project),
+            effective_dir(parent.worktree_path.as_deref(), &project),
+        )
+        .await
     }
 
     async fn move_for_rebind(

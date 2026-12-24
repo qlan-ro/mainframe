@@ -89,7 +89,7 @@ fn config_errors() {
         wire(&ConfigError::ChatBusy),
         pair(
             StatusKind::Conflict,
-            "Finish or stop the current response before switching worktrees"
+            "Finish or stop the current response and answer any open request before switching worktrees"
         )
     );
     let moved = AdapterError::Io(std::io::Error::other("disk full"));

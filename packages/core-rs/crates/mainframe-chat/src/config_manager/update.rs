@@ -137,7 +137,7 @@ impl ChatConfigManager {
             .any(|message| message.chat_id == chat_id)
     }
 
-    fn try_claim_idle_config(
+    pub(super) fn try_claim_idle_config(
         &self,
         chat_id: &str,
         cell: &Mutex<ActiveChat>,

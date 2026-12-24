@@ -33,6 +33,8 @@ pub enum DegradedRecoveryError {
     ProjectNotFound(String),
     #[error("Branch \"{0}\" no longer exists — continue in the project root instead")]
     BranchGone(String),
+    #[error("Finish or stop the side chat's response and answer any open request first")]
+    SideChatBusy,
     /// Git failed to recreate the worktree after branch validation, so recovery returns 500.
     #[error("Could not recreate worktree: {0}")]
     WorktreeRecreateFailed(#[source] mainframe_types::seam_error::SeamError),
@@ -45,7 +47,7 @@ impl HttpStatus for DegradedRecoveryError {
         match self {
             Self::Store(_) | Self::WorktreeRecreateFailed(_) => StatusKind::Internal,
             Self::ChatNotFound(_) | Self::ProjectNotFound(_) => StatusKind::NotFound,
-            Self::BranchGone(_) => StatusKind::Conflict,
+            Self::BranchGone(_) | Self::SideChatBusy => StatusKind::Conflict,
             Self::NoWorktree | Self::NoWorktreeToRecreate => StatusKind::BadRequest,
         }
     }
