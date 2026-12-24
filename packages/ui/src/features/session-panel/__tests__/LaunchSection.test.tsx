@@ -255,3 +255,15 @@ it('keeps the list when reading it again fails', async () => {
   await act(async () => {});
   expect(row('api')).toBeInTheDocument();
 });
+
+it('still lists and stops a live server whose configurations were deleted with its worktree', async () => {
+  const web = (status: LaunchProcessStatus) => ({ statuses: { web: status }, tunnelUrls: {}, effectivePath: '/repo' });
+  fake.api.fetchLaunchConfigs.mockRejectedValue(new Error('Worktree missing'));
+  fake.api.fetchLaunchStatuses.mockResolvedValue(web('running'));
+  render(<LaunchSection port={31415} />, { wrapper: TooltipProvider });
+  const button = await screen.findByRole('button', { name: 'Stop web' });
+  fake.api.fetchLaunchStatuses.mockResolvedValue(web('stopped'));
+  fireEvent.click(button);
+  await waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith(31415, 'proj-1', 'web', 'chat-9'));
+  expect(await screen.findByText('Couldn’t load launch configurations.')).toBeInTheDocument();
+});

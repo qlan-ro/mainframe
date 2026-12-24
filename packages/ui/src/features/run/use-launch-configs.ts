@@ -169,6 +169,18 @@ function statusesBeforeFetch(): Record<string, Record<string, LaunchProcessStatu
   }
 }
 
+/** Reads both. A part that failed is undefined: a deleted worktree has statuses still, and no configurations. */
+function readLaunch(port: number, projectId: string, chatId: string | undefined) {
+  const failed = (err: unknown): undefined => {
+    console.warn('[launch] configs/statuses fetch failed', err);
+    return undefined;
+  };
+  return Promise.all([
+    fetchLaunchConfigs(port, projectId, chatId).catch(failed),
+    fetchLaunchStatuses(port, projectId, chatId).catch(failed),
+  ]);
+}
+
 export function useLaunchConfigs(
   port: number,
   projectId: string | undefined,
@@ -195,18 +207,17 @@ export function useLaunchConfigs(
     let cancelled = false;
     const preFetchStatuses = statusesBeforeFetch();
 
-    Promise.all([fetchLaunchConfigs(port, projectId, chatId), fetchLaunchStatuses(port, projectId, chatId)])
-      .then(([configs, statusData]) => {
-        if (cancelled) return;
-        setAnswer({ key, place, tick, state: 'ready', configs, statusData });
-        syncLaunchStores(projectId, configs, statusData, preFetchStatuses, restored.current !== key);
-        restored.current = key;
-      })
-      .catch((err) => {
-        console.warn('[launch] configs/statuses fetch failed', err);
-        if (cancelled) return;
-        setAnswer((last) => ({ ...(last?.key === key ? last : NOTHING_READ), key, place, tick, state: 'failed' }));
+    void readLaunch(port, projectId, chatId).then(([configs, statusData]) => {
+      if (cancelled) return;
+      setAnswer((last) => {
+        const kept = last?.key === key ? last : NOTHING_READ;
+        const read = statusData ? { configs: configs ?? kept.configs, statusData } : {};
+        return { ...kept, ...read, key, place, tick, state: configs && statusData ? 'ready' : 'failed' };
       });
+      if (!statusData) return;
+      syncLaunchStores(projectId, configs ?? [], statusData, preFetchStatuses, restored.current !== key);
+      restored.current = key;
+    });
 
     return () => {
       cancelled = true;
