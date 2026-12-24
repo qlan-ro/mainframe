@@ -107,3 +107,5 @@ Reopening, forking and restoring Codex chats, listing Codex skills and generatin
 Edits by Codex helper agents show their changes after a reload.
 
 Earlier steps of a Codex sub-agent can be opened, searched and exported.
+
+The phone no longer shows an alert or plays a sound for the chat you are already reading.

@@ -1,14 +1,19 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 type Response = { notification: { request: { identifier: string; content: { data: object } } } };
+type Shown = { shouldShowBanner: boolean; shouldPlaySound: boolean };
+type Handler = (notification: Response['notification']) => Promise<Shown>;
 const expo = vi.hoisted(() => ({
+  handle: undefined as Handler | undefined,
   waiting: null as Response | null,
   listener: undefined as ((response: Response) => void) | undefined,
   cleared: vi.fn(),
 }));
 const open = vi.hoisted(() => vi.fn(async (_chatId: string, _workerId?: string) => {}));
 vi.mock('expo-notifications', () => ({
-  setNotificationHandler() {},
+  setNotificationHandler: ({ handleNotification }: { handleNotification: Handler }) => {
+    expo.handle = handleNotification;
+  },
   addNotificationResponseReceivedListener: (listener: typeof expo.listener) => {
     expo.listener = listener;
     return { remove() {} };
@@ -17,7 +22,9 @@ vi.mock('expo-notifications', () => ({
   clearLastNotificationResponse: expo.cleared,
 }));
 vi.mock('../open-push', () => ({ openPushedChat: open }));
+vi.mock('../../store/servers', () => ({ activeServer: () => ({ workerId: 'w1' }) }));
 
+import { useChatsStore } from '../../store/chats';
 import { setupNotificationHandlers } from '../notifications';
 
 const tap = (identifier: string, data: object): Response => ({
@@ -42,4 +49,23 @@ it('opens each later tap, and nothing for a push without a chat', () => {
   expo.listener?.(tap('n2', { runId: 'r' }));
   expo.listener?.(tap('n3', { chatId: 'parent', taskChatId: 'child', workerId: 'w1' }));
   expect(open.mock.calls).toEqual([['child', 'w1']]);
+});
+
+it.each<[string, object, boolean]>([
+  ['the chat on screen', { chatId: 'a', workerId: 'w1' }, false],
+  ['the chat on screen, from a worker that doesn’t say who it is', { chatId: 'a' }, false],
+  ['another chat', { chatId: 'b', workerId: 'w1' }, true],
+  ['a task of the chat on screen', { chatId: 'a', taskChatId: 'child', workerId: 'w1' }, true],
+  ['another worker’s copy of the chat on screen', { chatId: 'a', workerId: 'w2' }, true],
+  ['no chat', { runId: 'r' }, true],
+])('while a chat is open, decides about a push for %s', async (_, data, shown) => {
+  useChatsStore.getState().focusChat('a');
+  const { shouldShowBanner, shouldPlaySound } = await expo.handle!(tap('n4', data).notification);
+  expect([shouldShowBanner, shouldPlaySound]).toEqual([shown, shown]);
+});
+
+it('shows a push for a chat that is no longer on screen', async () => {
+  useChatsStore.getState().focusChat('a');
+  useChatsStore.getState().focusChat(null);
+  expect(await expo.handle!(tap('n5', { chatId: 'a' }).notification)).toMatchObject({ shouldShowBanner: true });
 });
