@@ -51,19 +51,22 @@ pub(super) fn entries(
     provider: Option<&[ProviderCommand]>,
     skills: &[mainframe_types::skill::Skill],
 ) -> Vec<CatalogEntry> {
-    let structured_skills = ctx
-        .core
-        .adapter_registry
-        .get(adapter_id)
-        .and_then(|adapter| adapter.skills())
-        .is_some_and(|skills| skills.structured_invocation());
     effective_catalog(&CommandSources {
         adapter_id,
         builtins: &get_mainframe_commands(),
         provider,
         skills,
-        structured_skills,
+        structured_skills: structured_skills(ctx, adapter_id),
     })
+}
+
+/// Whether the adapter runs a skill from a selection naming its file.
+pub(super) fn structured_skills(ctx: &AppCtx, adapter_id: &str) -> bool {
+    ctx.core
+        .adapter_registry
+        .get(adapter_id)
+        .and_then(|adapter| adapter.skills())
+        .is_some_and(|skills| skills.structured_invocation())
 }
 
 pub(super) fn commands(entries: Vec<CatalogEntry>) -> Vec<AvailableCommand> {

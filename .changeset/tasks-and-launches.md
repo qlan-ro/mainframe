@@ -42,3 +42,5 @@ You can switch provider, or to a model that restarts the session, while a comman
 A dev server or other background command that survived a restart is no longer shown as stopped when the agent's process closes, and it no longer blocks approving a plan with Clear context.
 
 A session opened in an existing worktree now remembers which project folder it belongs to, so archiving, moving or recreating that worktree works in the right repository.
+
+A skill sent as the first message of a new Codex chat now runs, even when the skill list is still loading.

@@ -10,6 +10,7 @@
 use crate::support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use mainframe_types::command::ProviderCommand;
 use mainframe_types::skill::SkillInvocation;
@@ -142,6 +143,36 @@ async fn a_listed_skill_reaches_the_agent_as_a_selection_beside_the_typed_text()
     };
     assert_eq!(adapter.sent(), [(text.to_owned(), Some(skill))]);
     assert_eq!(user_texts(&facade, &session).await, [text]);
+}
+
+#[tokio::test]
+async fn a_skill_sent_before_the_first_scan_ends_still_runs() {
+    let adapter = Arc::new(ToolTimingAdapter::default());
+    adapter.shelf.put("review");
+    adapter.shelf.select_by_path();
+    let facade = spawn_facade_server(adapter.clone()).await;
+    let (mut ws, _) = connect(&facade, json!({})).await;
+    let scan = adapter.shelf.scans.lock().await;
+    let params = json!({ "cwd": facade.cwd(), "mcpServers": [] });
+    let created = request(&mut ws, 1, "session/new", params).await;
+
+    let session = &created["result"]["sessionId"];
+    let text = "/review the diff";
+    let prompt = json!({ "sessionId": session, "prompt": [{ "type": "text", "text": text }] });
+    let finish_scan = async {
+        let sent = async || !adapter.sent().is_empty();
+        let (wait, step) = (Duration::from_millis(200), Duration::from_millis(5));
+        let early = mainframe_runtime::test_support::poll_until(wait, step, sent);
+        assert!(early.await.is_err(), "sent before the scan ended");
+        drop(scan);
+    };
+    let (reply, ()) = tokio::join!(request(&mut ws, 2, "session/prompt", prompt), finish_scan);
+    assert!(reply.get("result").is_some(), "prompt failed: {reply}");
+    let skill = SkillInvocation {
+        name: "review".into(),
+        path: "/skills/review/SKILL.md".into(),
+    };
+    assert_eq!(adapter.sent(), [(text.to_owned(), Some(skill))]);
 }
 
 async fn user_texts(facade: &support::facade::FacadeServer, chat: &str) -> Vec<String> {
