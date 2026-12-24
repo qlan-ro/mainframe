@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SessionItem } from '@qlan-ro/mainframe-client-core/sessions/view-model/chat-to-thread-custom';
 import {
+  becameUnread,
   isSessionUnread,
   isSessionUnreadById,
 } from '@qlan-ro/mainframe-client-core/sessions/view-model/session-unread';
@@ -41,4 +42,22 @@ describe('session unread id matching', () => {
   it('supports callback-based unread checks', () => {
     expect(isSessionUnreadById(item('thread-1', 'chat-1'), (id) => id === 'chat-1')).toBe(true);
   });
+});
+
+const idle = { displayStatus: 'idle', isRunning: false, updatedAt: 1 } as const;
+const running = { displayStatus: 'working', isRunning: true, updatedAt: 1 } as const;
+const waiting = { displayStatus: 'waiting', isRunning: false, updatedAt: 1 } as const;
+
+it.each([
+  ['a turn ended', running, { ...idle, updatedAt: 2 }, true],
+  ['a turn died without a result', running, idle, true],
+  ['a turn ended and its background work goes on', running, { ...running, isRunning: false, updatedAt: 2 }, true],
+  ['a whole turn went by', idle, { ...idle, updatedAt: 2 }, true],
+  ['a request opened', running, waiting, true],
+  ['the same request is still open', waiting, waiting, false],
+  ['a turn began', idle, { ...running, updatedAt: 2 }, false],
+  ['only background work ended', { ...running, isRunning: false }, idle, false],
+  ['nothing happened', idle, idle, false],
+])('between two reads, when %s', (_, was, now, unread) => {
+  expect(becameUnread(was, now)).toBe(unread);
 });

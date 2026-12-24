@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { daemonClient } from '../lib/daemon-client';
+import { noteReconnect } from '../lib/chat-window';
 import { createSessionListReload } from '../lib/session-list-reload';
 import { routeEvent } from '../lib/event-router';
 import { keepPushRegistered } from '../lib/push-registration';
@@ -27,6 +28,7 @@ export function useAppInit() {
 
     const unsubConnection = daemonClient.onConnectionChange((connected) => {
       if (connected) {
+        noteReconnect();
         loadInitialData();
       }
     });
