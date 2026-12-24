@@ -44,11 +44,14 @@ impl ChatConfigManager {
         chat_id: &str,
         rebind: LiveRebind<'_>,
     ) -> Result<(), ConfigError> {
+        let held = self.lifecycle.hold_start(chat_id).await;
+        let start = held.map_err(|closing| ConfigError::Refused(closing.to_string()))?;
         self.lifecycle.stop_chat(chat_id).await;
 
         let moved_transcript = match self.move_for_rebind(chat_id, &rebind).await {
             Ok(path) => path,
             Err(error) => {
+                drop(start);
                 self.lifecycle.start_chat(chat_id).await;
                 return Err(error);
             }
@@ -75,6 +78,7 @@ impl ChatConfigManager {
             );
         }
         self.move_side_chat(chat_id).await;
+        drop(start);
         self.lifecycle.start_chat(chat_id).await;
         result
     }

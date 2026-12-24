@@ -69,3 +69,5 @@ Queued messages in a chat that switched provider are shown again after a restart
 A message sent while a chat's worktree is being created now waits for the worktree instead of being cut off partway.
 
 The context meter now uses the new model's limit after you switch models in a Claude chat, instead of keeping the old one until the next turn ends.
+
+Attaching a chat to a worktree while its agent is still starting no longer leaves a second agent running in the old folder.

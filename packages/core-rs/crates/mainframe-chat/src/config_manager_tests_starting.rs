@@ -1,4 +1,4 @@
-//! A setting changed while a sent message is still starting the session.
+//! A setting or worktree changed while the session is still starting.
 
 use std::sync::atomic::Ordering;
 
@@ -40,4 +40,26 @@ async fn a_mode_change_during_a_start_keeps_the_session_that_takes_the_message()
         assert!(permission_mode.is_none() || chat.permission_mode == permission_mode);
         assert!(plan_mode.is_none() || chat.plan_mode == plan_mode);
     }
+}
+
+#[tokio::test]
+async fn attaching_a_worktree_during_a_start_stops_that_session_before_the_new_one() {
+    let session = Arc::new(FakeSession::default());
+    let cell = cell_with_chat(worktreed_chat(), session.clone());
+    let manager = Harness::new(Setup::with_project(cell, test_project()));
+    let start = manager.lifecycle.claim_start("c1").await;
+    let mut attach = std::pin::pin!(manager.attach_worktree("c1", "/new/wt", Some("feat")));
+    std::future::poll_fn(|cx| {
+        assert!(attach.as_mut().poll(cx).is_pending());
+        std::task::Poll::Ready(())
+    })
+    .await;
+    session.spawned_after_spawn.store(true, Ordering::SeqCst);
+    drop(start);
+    attach.await.unwrap();
+
+    assert_eq!(session.kills(), 1);
+    let sessions = manager.deps.created_sessions();
+    let started: Vec<_> = sessions.iter().map(|s| s.project_path.as_str()).collect();
+    assert_eq!(started, ["/new/wt"]);
 }
