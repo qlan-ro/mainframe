@@ -37,3 +37,5 @@ Command output, file contents and other tool results in a chat now appear and co
 Pressing Enter in the tag menu now applies the highlighted tag instead of creating a new one from what you typed.
 
 Pressing Escape while renaming or recoloring a tag cancels only that change and keeps the tag menu open.
+
+A fork or side chat now opens beside the session you started it from, even if you switch to another one before it is ready.

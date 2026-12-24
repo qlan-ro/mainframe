@@ -64,6 +64,22 @@ it('opens the side chat of a workspace tab beside it, without switching the conv
   expect(onScreen()).toEqual(['side']);
 });
 
+it('stays with the session it was asked for in when the user leaves before it is ready', async () => {
+  showing('other');
+  let answer!: (chat: { id: string }) => void;
+  mocks.openSideChat.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const { result } = renderHook(() => useOpenSideChat());
+  const opening = result.current('parent', false);
+  useLayoutStore.getState().setActiveSession('third');
+  await act(async () => {
+    answer({ id: 'side' });
+    await opening;
+  });
+  expect(onScreen()).toEqual([]);
+  useLayoutStore.getState().setActiveSession('other');
+  expect(onScreen()).toEqual(['side']);
+});
+
 it.each([
   ['the daemon’s reason', new Error('Parent is archived'), 'Parent is archived'],
   ['a generic message without one', 'boom', 'Could not open side chat'],
