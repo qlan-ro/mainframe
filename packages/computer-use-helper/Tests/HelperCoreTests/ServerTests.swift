@@ -8,6 +8,8 @@ import Testing
 /// The daemon's end of the socket.
 final class Client: @unchecked Sendable {
     private let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    private let lock = NSLock()
+    private var isAlive = false
 
     init(_ path: String) throws {
         var address = sockaddr_un()
@@ -26,8 +28,21 @@ final class Client: @unchecked Sendable {
 
     func send(_ json: String) {
         let frame = withUnsafeBytes(of: UInt32(json.utf8.count).bigEndian) { Data($0) } + Data(json.utf8)
-        _ = frame.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+        _ = lock.withLock { frame.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) } }
     }
+
+    /// Sends its beats, as the daemon does, until `fallSilent`.
+    func stayAlive() {
+        lock.withLock { isAlive = true }
+        Thread.detachNewThread { [weak self] in
+            while let self, self.lock.withLock({ self.isAlive }) {
+                self.send(#"{ "type": "ping", "chatId": "chat" }"#)
+                usleep(100_000)
+            }
+        }
+    }
+
+    func fallSilent() { lock.withLock { isAlive = false } }
 
     /// The next message's type, or `nil` at the end.
     func next() -> String? {
@@ -39,6 +54,19 @@ final class Client: @unchecked Sendable {
     func types(_ count: Int) async -> [String] {
         await withCheckedContinuation { done in
             Thread.detachNewThread { done.resume(returning: (0..<count).compactMap { _ in self.next() }) }
+        }
+    }
+
+    /// Whether a message of this type comes, whatever comes before it.
+    func hears(_ type: String) async -> Bool {
+        let end = Date(timeIntervalSinceNow: 30)
+        return await withCheckedContinuation { done in
+            Thread.detachNewThread {
+                while Date() < end, let next = self.next() {
+                    if next == type { return done.resume(returning: true) }
+                }
+                done.resume(returning: false)
+            }
         }
     }
 
@@ -76,11 +104,11 @@ private final class ShortFolder: Sendable {
     }
 
     private func serve(
-        _ peer: any PeerCheck = AnyDaemonOfThisLogin(), otherVersion: @escaping @MainActor () -> Void = {}
+        _ peer: any PeerCheck = AnyDaemonOfThisLogin(), silence: Double = 60, otherVersion: @escaping @MainActor () -> Void = {}
     ) throws -> (Server, String) {
         var timing = Timing()
         timing.heartbeat = 0.05
-        timing.silence = 1
+        timing.silence = silence
         let folder = try DataFolder(in: data)
         let settings = Server.Settings(helperVersion: "1", timing: timing, peer: peer)
         let server = Server(folder: folder, settings: settings, session: rig.session, otherVersion: otherVersion)
@@ -95,7 +123,7 @@ private final class ShortFolder: Sendable {
         #expect(await daemon.types(2).first == "hello")
         #expect(try await Client(socket).types(1) == [])
         daemon.send(#"{ "type": "status", "id": 7 }"#)
-        #expect(await daemon.types(20).contains("status"))
+        #expect(await daemon.hears("status"))
         server.stop()
         #expect(!FileManager.default.fileExists(atPath: socket))
     }
@@ -116,16 +144,17 @@ private final class ShortFolder: Sendable {
     }
 
     @Test func silenceOrAnUnreadableFrameEndsTheConnectionAndTheGrant() async throws {
-        let (_, socket) = try serve()
+        let (_, socket) = try serve(silence: 1)
         for message in ["not json", nil] {
             let daemon = try Client(socket)
             daemon.send(hello)
-            daemon.send(#"{ "type": "ping", "chatId": "chat" }"#)
+            daemon.stayAlive()
             daemon.send(
                 #"{ "type": "requestApp", "id": 1, "chatId": "chat", "chatTitle": "", "app": { "bundleId": "a.b" }, "mode": "seeOnly" }"#)
             try await rig.untilPanel()
             rig.panels.press(.seeOnly)
             try await rig.until("a grant") { rig.sign.isShown }
+            daemon.fallSilent()
             message.map(daemon.send)
             try await rig.until("the end of the grant") { !rig.sign.isShown }
         }
