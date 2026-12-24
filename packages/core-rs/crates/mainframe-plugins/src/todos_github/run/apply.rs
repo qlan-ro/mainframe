@@ -9,7 +9,8 @@ use rusqlite::types::Value as SqlValue;
 use crate::PluginError;
 use crate::context::PluginContext;
 use crate::github_port::{IssuePatch, IssueState, StateReason};
-use crate::todos_github::reconcile::{LocalWrites, Reconciliation, RemoteWrites};
+use crate::todos::types::Todo;
+use crate::todos_github::reconcile::{LocalWrites, Reconciliation, RemoteWrites, ReportRowDraft};
 use crate::todos_github::store::{self, PairState};
 
 /// Advances `updated_at` whenever anything is written, even a labels-only
@@ -75,32 +76,67 @@ pub(super) fn build_issue_patch(writes: &RemoteWrites) -> Option<IssuePatch> {
 }
 
 /// The write half of a pair's sync, run after any outbound GitHub PATCH has
-/// already succeeded: the local writes, the new baseline, and the pair's
-/// resting state, in one transaction. The state reflects only the *last* run
-/// (a clean run clears any earlier `errored`/`remotely-unlinked` mark).
+/// already succeeded: the local writes, the new baseline, the pair's resting
+/// state and the report of what was replaced, in one transaction. The state
+/// reflects only the *last* run (a clean run clears any earlier
+/// `errored`/`remotely-unlinked` mark). When the link was deleted while the
+/// run was in flight nothing is written and this returns `false`.
 pub(super) async fn persist_pair(
     ctx: &PluginContext,
-    todo_id: &str,
-    plan: &Reconciliation,
-    now: &str,
-) -> Result<(), PluginError> {
+    instance_id: &str,
+    run: store::Run,
+    pair: &store::Pair,
+    local: &Todo,
+    plan: Reconciliation,
+) -> Result<bool, PluginError> {
     let pair_state = if plan.report_rows.is_empty() {
         PairState::Clean
     } else {
         PairState::Overwritten
     };
-    let todo_id = todo_id.to_string();
-    let local_writes = plan.local_writes.clone();
-    let baseline = plan.next_baseline.clone();
-    let now = now.to_string();
+    let report_rows = report_rows(&run.id, pair, local, plan.report_rows);
+    let (local_writes, baseline) = (plan.local_writes, plan.next_baseline);
+    let (instance_id, todo_id) = (instance_id.to_string(), pair.todo_id.clone());
     ctx.db()?
         .call_mut(move |db| {
             let transaction = db.transaction()?;
-            apply_local_writes(&transaction, &todo_id, &local_writes, &now)?;
-            store::write_baseline_in(&transaction, &todo_id, &baseline, &now)?;
+            if !store::is_linked_in(&transaction, &run.project_id, &instance_id)? {
+                return Ok(false);
+            }
+            let now = &run.finished_at;
+            apply_local_writes(&transaction, &todo_id, &local_writes, now)?;
+            store::write_baseline_in(&transaction, &todo_id, &baseline, now)?;
             store::set_pair_state_in(&transaction, &todo_id, pair_state, None)?;
+            store::save_report_rows_in(&transaction, &run, &report_rows)?;
             transaction.commit()?;
-            Ok(())
+            Ok(true)
         })
         .await
+}
+
+fn report_rows(
+    run_id: &str,
+    pair: &store::Pair,
+    local: &Todo,
+    drafts: Vec<ReportRowDraft>,
+) -> Vec<store::ReportRow> {
+    drafts
+        .into_iter()
+        .map(|row| store::ReportRow {
+            id: nanoid::nanoid!(),
+            run_id: run_id.to_string(),
+            todo_id: pair.todo_id.clone(),
+            todo_number: local.number,
+            todo_title: local.title.clone(),
+            issue_number: pair.issue_number,
+            field: row.field.to_string(),
+            winner: row.winner.to_string(),
+            rule: row.rule.to_string(),
+            local_at: row.local_at,
+            remote_at: row.remote_at,
+            remote_coarse: row.remote_coarse,
+            winning_value: row.winning_value,
+            replaced_value: row.replaced_value,
+        })
+        .collect()
 }

@@ -18,3 +18,5 @@ Diff tabs are now read-only, so you can no longer type changes there that could 
 In a chat without a project, files now open from the computer the chat runs on and are marked read-only, instead of accepting edits that could not be saved.
 
 In a Markdown file's preview, links to other files and to headings now work, and images stored next to the file are shown.
+
+If a GitHub sync is interrupted, the sync report now keeps the task text that the sync had already replaced.

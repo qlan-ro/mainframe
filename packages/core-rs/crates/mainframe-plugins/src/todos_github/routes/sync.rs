@@ -119,9 +119,10 @@ fn failure_json(run: &store::Run) -> Option<Value> {
     }))
 }
 
-/// Collapses the driver's five internal stop reasons onto the frozen 3-value
+/// Collapses the driver's internal stop reasons onto the frozen 3-value
 /// wire union; the UI only ever displays `message`, never branches on `kind`,
-/// so unmapped reasons (`unavailable`, `internal`) fall back to `network`.
+/// so unmapped reasons (such as `unavailable` or `interrupted`) fall back to
+/// `network`.
 fn map_failure_kind(kind: &str) -> &'static str {
     match kind {
         "auth" => "auth",
