@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { HistoryCleanup } from './HistoryCleanup';
 import type { UpdateChannel } from '@qlan-ro/mainframe-types';
+import { recheckAppUpdate } from '../../../../store/app-update';
 import { useSettingsStore } from '../../../../store/settings';
 import { updateGeneralSettings } from '../../../../lib/api/settings';
 import { SettingsWorker } from '../../SettingsWorker';
@@ -25,7 +26,10 @@ export function GeneralPane({ port }: { port: number }) {
   function handleUpdateChannelSelect(updateChannel: UpdateChannel) {
     setChannelError(null);
     updateGeneralSettings(port, { updateChannel })
-      .then(() => patchGeneral({ updateChannel }))
+      .then(() => {
+        patchGeneral({ updateChannel });
+        recheckAppUpdate();
+      })
       .catch((err: unknown) => {
         console.warn('[settings/GeneralPane]', err);
         setChannelError(saveErrorMessage(err));

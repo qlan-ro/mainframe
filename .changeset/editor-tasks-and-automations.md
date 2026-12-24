@@ -8,3 +8,5 @@
 Multi-line values exported from your shell profile now reach agents and terminals whole.
 
 The desktop app's log now records why something failed, including the error, code and path.
+
+Changing the update channel now checks for updates right away, so the update button no longer offers a version from the old channel.
