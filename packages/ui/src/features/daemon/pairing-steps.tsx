@@ -163,8 +163,8 @@ export function Step1Body({
 
       {phase === 'storage' && (
         <NoticeCard kind="error" testId="daemon-add-storage-error">
-          Paired, but couldn&apos;t save the credential to this device&apos;s keychain. The connection won&apos;t
-          persist — check Keychain access and try again.
+          Paired, but couldn&apos;t save the connection on this computer. Check Keychain access and free disk space,
+          then try again.
         </NoticeCard>
       )}
 

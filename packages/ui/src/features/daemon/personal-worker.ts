@@ -86,6 +86,6 @@ export async function repairWorker(worker: DaemonMeta, label: string) {
     return await pairWorker(started, target);
   } catch {
     await api.disconnect(workerId).catch(() => undefined);
-    throw new Error('Couldn’t finish pairing. Check your keychain and try again.');
+    throw new Error('Couldn’t finish pairing. Check your keychain and free disk space, then try again.');
   }
 }

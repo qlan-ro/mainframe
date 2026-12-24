@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::failure::Failure;
 use super::workers::LOCAL;
-use crate::personal_worker::random_hex;
+use crate::personal_worker::replace_file;
 
 const FILE: &str = "credential-workers.json";
 
@@ -133,19 +133,6 @@ impl KnownWorkers {
 
 struct RecordFile(PathBuf);
 
-impl RecordFile {
-    fn write(&self, json: &[u8]) -> std::io::Result<()> {
-        if let Some(folder) = self.0.parent() {
-            std::fs::create_dir_all(folder)?;
-        }
-        let new = self.0.with_extension(format!("{}.tmp", random_hex(6)));
-        std::fs::write(&new, json)?;
-        std::fs::rename(&new, &self.0).inspect_err(|_| {
-            let _ = std::fs::remove_file(&new);
-        })
-    }
-}
-
 fn unusable(error: impl std::fmt::Display) -> Failure {
     tracing::error!(%error, "the record of known workers cannot be used");
     Failure::Records
@@ -164,7 +151,7 @@ impl Records for RecordFile {
 
     fn save(&self, entries: &Entries) -> Result<(), Failure> {
         let json = serde_json::to_vec_pretty(entries).map_err(unusable)?;
-        self.write(&json).map_err(unusable)
+        replace_file(&self.0, &json).map_err(unusable)
     }
 }
 

@@ -15,7 +15,7 @@ fn registry_roundtrips_through_the_file() {
         scheme: None,
     }];
     write_registry(&p, &metas).unwrap();
-    let back = read_registry(&p);
+    let back = read_registry(&p).unwrap();
     assert_eq!(back.len(), 1);
     assert_eq!(back[0].id, "studio");
 }
@@ -52,7 +52,7 @@ fn read_registry_reads_pre_change_entries_with_no_scheme_key() {
         {"id":"b","kind":"remote","label":"B","host":"b.example.com"}
     ]"#;
     std::fs::write(&p, json).unwrap();
-    let back = read_registry(&p);
+    let back = read_registry(&p).unwrap();
     assert_eq!(back.len(), 2);
     assert_eq!(back[0].scheme, None);
     assert_eq!(back[1].scheme, None);
@@ -73,9 +73,9 @@ fn upsert_survives_a_scheme_of_http() {
         paired: None,
         scheme: Some("http".into()),
     };
-    daemons_upsert(Some(data_dir.clone()), meta);
+    daemons_upsert(Some(data_dir.clone()), meta).unwrap();
 
-    let list = daemons_list(Some(data_dir));
+    let list = daemons_list(Some(data_dir)).unwrap();
     assert_eq!(list.len(), 1);
     assert_eq!(list[0].scheme, Some("http".to_string()));
 }
@@ -107,7 +107,7 @@ fn read_registry_returns_empty_on_missing_file() {
     let p = std::env::temp_dir().join(format!("mf-test-missing-{}.json", std::process::id()));
     // Ensure the file definitely doesn't exist.
     let _ = std::fs::remove_file(&p);
-    let back = read_registry(&p);
+    let back = read_registry(&p).unwrap();
     assert!(back.is_empty());
 }
 
@@ -138,7 +138,7 @@ fn upsert_replaces_existing_entry() {
         scheme: None,
     };
     // First upsert: inserts a new entry.
-    daemons_upsert(Some(data_dir.clone()), v1);
+    daemons_upsert(Some(data_dir.clone()), v1).unwrap();
 
     let v2 = DaemonMeta {
         id: "alpha".into(),
@@ -150,11 +150,62 @@ fn upsert_replaces_existing_entry() {
         scheme: None,
     };
     // Second upsert: same id → must replace, not append.
-    daemons_upsert(Some(data_dir.clone()), v2);
+    daemons_upsert(Some(data_dir.clone()), v2).unwrap();
 
-    let list = daemons_list(Some(data_dir));
+    let list = daemons_list(Some(data_dir)).unwrap();
     assert_eq!(list.len(), 1, "upsert must replace, not append");
     assert_eq!(list[0].id, "alpha");
     assert_eq!(list[0].label, "New Label");
     assert_eq!(list[0].host, "new.example.com");
+}
+
+fn remote(id: &str) -> DaemonMeta {
+    DaemonMeta {
+        id: id.into(),
+        kind: "remote".into(),
+        label: id.into(),
+        host: format!("{id}.example.com"),
+        device: None,
+        paired: None,
+        scheme: None,
+    }
+}
+
+#[test]
+fn a_save_leaves_the_old_list_whole_until_the_new_one_replaces_it() {
+    let dir = std::env::temp_dir().join(format!("mf-test-replace-{}", std::process::id()));
+    let p = dir.join("remote-daemons.json");
+    write_registry(&p, &[remote("studio")]).unwrap();
+    let old = std::fs::File::open(&p).unwrap();
+
+    write_registry(&p, &[remote("studio"), remote("den")]).unwrap();
+
+    let old: Vec<DaemonMeta> = serde_json::from_reader(old).unwrap();
+    assert_eq!(old, [remote("studio")], "the old file was written over");
+    assert_eq!(
+        read_registry(&p).unwrap(),
+        [remote("studio"), remote("den")]
+    );
+    let files = std::fs::read_dir(&dir).unwrap().count();
+    assert_eq!(files, 1, "a temporary file was left behind");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_list_that_cannot_be_read_is_an_error_and_is_never_replaced() {
+    let dir = std::env::temp_dir().join(format!("mf-test-unreadable-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = dir.join("remote-daemons.json");
+    let data_dir = Some(dir.to_str().unwrap().to_string());
+    std::fs::write(&p, r#"[{"id":"studio""#).unwrap();
+
+    assert!(daemons_list(data_dir.clone()).is_err());
+    assert!(daemons_upsert(data_dir.clone(), remote("den")).is_err());
+    assert!(daemons_remove(data_dir.clone(), "den".into()).is_err());
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), r#"[{"id":"studio""#);
+
+    std::fs::write(&p, "").unwrap();
+    daemons_upsert(data_dir.clone(), remote("den")).unwrap();
+    assert_eq!(daemons_list(data_dir).unwrap(), [remote("den")]);
+    let _ = std::fs::remove_dir_all(dir);
 }

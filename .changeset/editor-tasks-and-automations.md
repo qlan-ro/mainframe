@@ -36,3 +36,5 @@ Review opened from a new session now shows and commits the changes in the folder
 Importing GitHub issues now tells you how many were imported and why each of the others was not.
 
 The GitHub button on the Tasks board no longer stays on "syncing…" after a sync started on another device has ended, and the tasks that sync changed now load.
+
+A full disk or a crash while saving no longer erases your list of paired computers, and the app tells you when pairing, renaming or removing one could not be saved.
