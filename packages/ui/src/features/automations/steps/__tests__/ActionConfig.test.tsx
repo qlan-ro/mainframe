@@ -102,6 +102,31 @@ it('stores the connected credential label on the step', async () => {
   expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...step, credential: 'notion' });
 });
 
+describe('an HTTP request token', () => {
+  /** The daemon's rule for a credential label. */
+  const putCredential = vi.fn(async (label: string) => {
+    if (!/^[a-zA-Z0-9_-]+$/.test(label)) throw new Error(`invalid label '${label}'`);
+  });
+
+  it('is saved for its step alone', async () => {
+    const user = userEvent.setup();
+    useAutomationsStore.setState({ gateway: createFakeGateway({ putCredential }) });
+    const { step, onChange } = renderConfig('http.request');
+    await user.click(screen.getByRole('button', { name: 'Connect HTTP request…' }));
+    await user.type(screen.getByTestId('cfg-credential-token'), 'secret_1');
+    await user.click(screen.getByTestId('cfg-credential-save'));
+    expect(putCredential).toHaveBeenCalledExactlyOnceWith('step-a', 'secret_1');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ ...step, credential: 'step-a' });
+    expect(screen.getByTestId('cfg-credential-connected')).toHaveTextContent('HTTP request');
+  });
+
+  it('is asked for again when the step was closed without keeping it', () => {
+    useAutomationsStore.setState({ credentials: ['step-a'] });
+    renderConfig('http.request');
+    expect(screen.getByTestId('cfg-credential-connect')).toBeInTheDocument();
+  });
+});
+
 it.each<[string, ChipText, string, RegExp | null]>([
   [
     'a chip as a quoted placeholder',

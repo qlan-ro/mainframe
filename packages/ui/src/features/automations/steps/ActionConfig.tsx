@@ -4,8 +4,8 @@
  * contract's `RunActionStep` — `actionId`/`credential`/`params`/`outputAs`
  * are all top-level fields, never nested under an `args` bag like ts153's
  * `step.args`). Composes `AutoForm` (params), `CredentialConnect` (only
- * when `action.auth === 'token'`, using the real `credentialLabelHint` —
- * not a UI-invented field), the outputAs segment (`schema.hasOutputAs` —
+ * when `action.auth === 'token'`, for the label `credentialTarget` picks),
+ * the outputAs segment (`schema.hasOutputAs` —
  * `run_command` and `files.read`, the two actions whose params accept it) +
  * `CommandPreview` (`run_command`-only, A1), and `FailureToggle` under
  * `MoreOptions`. The header
@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 import type { ActionCatalogEntry, RunActionStep } from '../contract';
 import type { TokenDescriptor } from '../domain/tokens';
 import { actionAccent, actionIcon, ActionCatalog } from './ActionCatalog';
-import { asActionParamsSchema, startingParams } from './action-fields';
+import { asActionParamsSchema, credentialTarget, startingParams } from './action-fields';
 import { AutoForm } from './AutoForm';
 import { CommandPreview } from './CommandPreview';
 import { CredentialConnect } from './CredentialConnect';
@@ -98,7 +98,7 @@ export function ActionConfig({ step, onChange, tokens, catalog, testId }: Action
 
       {action.auth === 'token' && (
         <CredentialConnect
-          service={action.credentialLabelHint ?? action.title}
+          {...credentialTarget(action, step)}
           onChange={(credential) => onChange({ ...step, credential })}
           testId={`${testId}-credential`}
         />

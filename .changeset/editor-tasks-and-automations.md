@@ -48,3 +48,5 @@ The changes button now updates after a commit in Review and when the agent finis
 The changes button stays visible while the agent edits, and Mainframe scans the repository less often.
 
 If you close Review or switch sessions during a commit, a message now tells you whether the commit succeeded.
+
+You can now save a token for an HTTP request step in an automation, and each HTTP step keeps its own token.
