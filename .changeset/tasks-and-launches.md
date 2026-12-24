@@ -111,3 +111,5 @@ Earlier steps of a Codex sub-agent can be opened, searched and exported.
 The phone no longer shows an alert or plays a sound for the chat you are already reading.
 
 Sessions that finished or began to wait for you while the app was disconnected are now marked unread when it reconnects.
+
+The phone's Sandbox now shows and controls the servers of the folder its session works in, so a worktree's server is no longer mixed up with the main project's.

@@ -16,13 +16,13 @@ import { useSandboxStore } from '../store/sandbox';
 import { MV_DARK, MV_LIGHT } from '../theme/tokens';
 
 export default function SandboxScreen() {
-  const { projectId } = useLocalSearchParams<{ projectId: string }>();
+  const { projectId, chatId } = useLocalSearchParams<{ projectId: string; chatId?: string }>();
   const { theme: colorScheme } = useUniwind();
   const t = colorScheme === 'dark' ? MV_DARK : MV_LIGHT;
   const pagerRef = useRef<PagerView>(null);
   const previewRefreshRef = useRef<(() => void) | null>(null);
-  const { configs: launchConfigs, state: launchState, reload } = useLaunchConfigs(projectId);
-  const { start, stop, restart } = useLaunchActions(projectId);
+  const { configs: launchConfigs, scope, state: launchState, reload } = useLaunchConfigs(projectId, chatId);
+  const { start, stop, restart } = useLaunchActions(projectId, chatId);
   const [activePageIndex, setActivePageIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [launchSheetVisible, setLaunchSheetVisible] = useState(false);
@@ -40,9 +40,8 @@ export default function SandboxScreen() {
   const configNames = useMemo(() => sortedConfigs.map((c) => c.name), [sortedConfigs]);
 
   const hasRunningProcess = useSandboxStore((s) => {
-    if (!projectId) return false;
     for (const [k, status] of s.processStatuses) {
-      if (k.startsWith(`${projectId}:`) && (status === 'running' || status === 'starting')) {
+      if (k.startsWith(`${scope}:`) && (status === 'running' || status === 'starting')) {
         return true;
       }
     }
@@ -51,17 +50,17 @@ export default function SandboxScreen() {
 
   // Per-config store lookups for the active config
   const activeTunnelUrl = useSandboxStore((s) => {
-    if (!projectId || !activeConfig) return null;
-    return s.tunnelUrls.get(`${projectId}:${activeConfig.name}`) ?? null;
+    if (!activeConfig) return null;
+    return s.tunnelUrls.get(`${scope}:${activeConfig.name}`) ?? null;
   });
 
   const activeProcessStatus = useSandboxStore((s) => {
-    if (!projectId || !activeConfig) return 'stopped';
-    return s.processStatuses.get(`${projectId}:${activeConfig.name}`) ?? 'stopped';
+    if (!activeConfig) return 'stopped';
+    return s.processStatuses.get(`${scope}:${activeConfig.name}`) ?? 'stopped';
   });
 
   // Per-config statuses for the header's segmented config switcher
-  const configStatuses = useConfigStatuses(projectId, configNames);
+  const configStatuses = useConfigStatuses(scope, configNames);
 
   // Auto-open launch configs when nothing is running. Reading the same list again leaves a closed sheet closed.
   const hasConfigs = launchConfigs.length > 0;
@@ -163,13 +162,13 @@ export default function SandboxScreen() {
             <View key={config.name} style={{ flex: 1 }}>
               {config.preview ? (
                 <PreviewPage
-                  projectId={projectId ?? ''}
+                  scope={scope}
                   configName={config.name}
                   refreshRef={previewRefreshRef}
                   isFullscreen={isFullscreen}
                 />
               ) : (
-                <ConsolePage projectId={projectId ?? ''} configName={config.name} />
+                <ConsolePage scope={scope} configName={config.name} />
               )}
             </View>
           ))}
@@ -191,11 +190,11 @@ export default function SandboxScreen() {
       )}
 
       {/* ConsoleSheet — available on all pages */}
-      <ConsoleSheet projectId={projectId ?? ''} configNames={configNames} />
+      <ConsoleSheet scope={scope} configNames={configNames} />
 
       {/* LaunchConfigSheet — start/stop all configs from one place */}
       <LaunchConfigSheet
-        projectId={projectId ?? ''}
+        scope={scope}
         configs={launchConfigs}
         state={launchState}
         onReload={reload}

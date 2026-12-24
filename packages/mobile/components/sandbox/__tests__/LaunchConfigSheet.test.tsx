@@ -59,7 +59,7 @@ describe('LaunchConfigSheet', () => {
     const onRun = vi.fn();
     const { getByTestId } = render(
       <LaunchConfigSheet
-        projectId="p1"
+        scope="p1"
         configs={CONFIGS}
         visible
         onClose={vi.fn()}
@@ -77,7 +77,7 @@ describe('LaunchConfigSheet', () => {
     const onStop = vi.fn();
     const { getByTestId } = render(
       <LaunchConfigSheet
-        projectId="p1"
+        scope="p1"
         configs={CONFIGS}
         visible
         onClose={vi.fn()}
@@ -95,7 +95,7 @@ describe('LaunchConfigSheet', () => {
     const onRestart = vi.fn();
     const { getByTestId } = render(
       <LaunchConfigSheet
-        projectId="p1"
+        scope="p1"
         configs={CONFIGS}
         visible
         onClose={vi.fn()}
@@ -112,7 +112,7 @@ describe('LaunchConfigSheet', () => {
     useSandboxStore.getState().setProcessStatus('p1', 'web', 'running');
     const { queryByTestId } = render(
       <LaunchConfigSheet
-        projectId="p1"
+        scope="p1"
         configs={CONFIGS}
         visible
         onClose={vi.fn()}

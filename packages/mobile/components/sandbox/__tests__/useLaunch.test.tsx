@@ -25,14 +25,16 @@ vi.mock('../../../lib/daemon-client', () => ({
   },
 }));
 
+import { routeEvent } from '../../../lib/event-router';
 import { useSandboxStore } from '../../../store/sandbox';
 import { LaunchListNotice } from '../LaunchListNotice';
+import { useConfigStatuses } from '../useConfigStatuses';
 import { useLaunchActions, useLaunchConfigs } from '../useLaunch';
 
 const web = { name: 'web', command: 'pnpm dev', preview: true };
 
 function Screen() {
-  const { configs, state, reload } = useLaunchConfigs('p1');
+  const { configs, state, reload } = useLaunchConfigs('p1', 'chat');
   return configs.length ? <p>{configs[0]!.name}</p> : <LaunchListNotice state={state} onRetry={reload} />;
 }
 
@@ -55,7 +57,7 @@ it('says when a project has no launch configs, instead of loading for good', asy
 it('starts a config once for two taps, and shows why it could not start', async () => {
   const alert = vi.spyOn(Alert, 'alert');
   api.startLaunch.mockRejectedValueOnce(new Error('Port 3000 is in use'));
-  const { result } = renderHook(() => useLaunchActions('p1'));
+  const { result } = renderHook(() => useLaunchActions('p1', 'chat'));
   act(() => {
     result.current.start('web');
     result.current.start('web');
@@ -74,22 +76,32 @@ it('drops a server and its preview address when the daemon no longer lists it af
     .mockResolvedValueOnce({ statuses: {}, tunnelUrls: {}, effectivePath: '/p1' });
   render(<Screen />);
   const { getState } = useSandboxStore;
-  await waitFor(() => expect(getState().tunnelUrls.get('p1:web')).toBe(tunnelUrls.web));
+  await waitFor(() => expect(getState().tunnelUrls.get('p1:/p1:web')).toBe(tunnelUrls.web));
   act(() => socket.changed(false));
   act(() => socket.changed(true));
-  await waitFor(() => expect(getState().processStatuses.get('p1:web')).toBe('stopped'));
-  expect(getState().tunnelUrls.has('p1:web')).toBe(false);
+  await waitFor(() => expect(getState().processStatuses.get('p1:/p1:web')).toBe('stopped'));
+  expect(getState().tunnelUrls.has('p1:/p1:web')).toBe(false);
 });
 
-it('keeps the preview of a server in a worktree, which the project folder’s list leaves out', async () => {
-  const url = 'https://worktree.trycloudflare.com';
-  const { getState } = useSandboxStore;
-  getState().setProcessStatus('p1', 'web', 'running', '/p1/.worktrees/a');
-  getState().setTunnelUrl('p1', 'web', url);
+it('shows and stops the server of the worktree its chat works in, not the project folder’s', async () => {
+  const names = ['web'];
   api.getLaunchConfigs.mockResolvedValueOnce([web]);
-  api.getLaunchStatus.mockResolvedValueOnce({ statuses: { api: 'running' }, tunnelUrls: {}, effectivePath: '/p1' });
-  render(<Screen />);
-  await waitFor(() => expect(getState().processStatuses.get('p1:api')).toBe('running'));
-  expect(getState().processStatuses.get('p1:web')).toBe('running');
-  expect(getState().tunnelUrls.get('p1:web')).toBe(url);
+  api.getLaunchStatus.mockResolvedValueOnce({ statuses: {}, tunnelUrls: {}, effectivePath: '/p1/.worktrees/a' });
+  const { result } = renderHook(() => {
+    const { state, scope } = useLaunchConfigs('p1', 'chat-a');
+    const statuses = useConfigStatuses(scope, names);
+    return { state, statuses, ...useLaunchActions('p1', 'chat-a') };
+  });
+  await waitFor(() => expect(result.current.state).toBe('ready'));
+  expect(api.getLaunchConfigs).toHaveBeenCalledWith('p1', 'chat-a');
+  expect(api.getLaunchStatus).toHaveBeenCalledWith('p1', 'chat-a');
+
+  const running = { type: 'launch.status', projectId: 'p1', name: 'web', status: 'running' } as const;
+  act(() => routeEvent({ ...running, effectivePath: '/p1' }));
+  expect(result.current.statuses).toEqual([{ name: 'web', status: 'stopped' }]);
+  act(() => routeEvent({ ...running, effectivePath: '/p1/.worktrees/a' }));
+  expect(result.current.statuses).toEqual([{ name: 'web', status: 'running' }]);
+
+  act(() => result.current.stop('web'));
+  expect(api.stopLaunch).toHaveBeenCalledWith('p1', 'web', 'chat-a');
 });

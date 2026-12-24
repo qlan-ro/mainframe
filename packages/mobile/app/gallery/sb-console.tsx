@@ -40,7 +40,7 @@ export default function GallerySbConsole() {
         onStop={() => {}}
         onRestart={() => {}}
       />
-      <ConsolePage projectId={MV_SANDBOX_PROJECT_ID} configName="api" />
+      <ConsolePage scope={MV_SANDBOX_PROJECT_ID} configName="api" />
       <View style={{ height: 64 }} />
       <SandboxTabBar runFocused={false} consoleFocused onOpenRun={() => {}} onOpenConsole={() => {}} />
     </View>

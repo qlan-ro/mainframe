@@ -5,7 +5,7 @@ import { Text } from '../ui/text';
 import { BottomSheetFlatList } from '@gorhom/bottom-sheet';
 import { Play, Square, RotateCcw } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
-import { useSandboxStore, filterByProject } from '../../store/sandbox';
+import { useSandboxStore, filterByScope } from '../../store/sandbox';
 import { MV_DARK, MV_LIGHT, MV_MONO } from '../../theme/tokens';
 import { Sheet, SheetTitle } from '../ui/sheet';
 import { ChromeBtn } from '../ui/chrome-btn';
@@ -13,7 +13,7 @@ import { LaunchListNotice } from './LaunchListNotice';
 import { Divider } from '../ui/group';
 
 interface LaunchConfigSheetProps {
-  projectId: string;
+  scope: string;
   configs: LaunchConfigRow[];
   /** Whether `configs` is the project's list, or it is still being read or couldn't be. */
   state?: 'loading' | 'ready' | 'failed';
@@ -82,7 +82,7 @@ function LaunchRow({ item, status, onRun, onStop, onRestart }: RowActions & { it
 }
 
 export function LaunchConfigSheet({
-  projectId,
+  scope,
   configs,
   state = 'ready',
   onReload = () => {},
@@ -93,7 +93,7 @@ export function LaunchConfigSheet({
   onRestart,
 }: LaunchConfigSheetProps) {
   const allStatuses = useSandboxStore((s) => s.processStatuses);
-  const processStatuses = useMemo(() => filterByProject(allStatuses, projectId), [allStatuses, projectId]);
+  const processStatuses = useMemo(() => filterByScope(allStatuses, scope), [allStatuses, scope]);
 
   return (
     <Sheet visible={visible} onClose={onClose} fixedHeight={352} testID="launch-config-sheet">

@@ -102,14 +102,14 @@ export const getAgents = (adapterId: string, projectPath: string) =>
 
 export const getAuthStatus = () => withDaemon((http) => createDeviceAuthApi(http).getAuthStatus());
 
-export const getLaunchStatus = (projectId: string) =>
-  withDaemon((http) => createLaunchApi(http).fetchLaunchStatuses(0, projectId));
+export const getLaunchStatus = (projectId: string, chatId?: string) =>
+  withDaemon((http) => createLaunchApi(http).fetchLaunchStatuses(0, projectId, chatId));
 
-export const startLaunch = (projectId: string, name: string) =>
-  withDaemon((http) => createLaunchApi(http).startLaunchConfig(0, projectId, name));
+export const startLaunch = (projectId: string, name: string, chatId?: string) =>
+  withDaemon((http) => createLaunchApi(http).startLaunchConfig(0, projectId, name, chatId));
 
-export const stopLaunch = (projectId: string, name: string) =>
-  withDaemon((http) => createLaunchApi(http).stopLaunchConfig(0, projectId, name));
+export const stopLaunch = (projectId: string, name: string, chatId?: string) =>
+  withDaemon((http) => createLaunchApi(http).stopLaunchConfig(0, projectId, name, chatId));
 
 export interface LaunchConfigRow {
   name: string;
@@ -117,8 +117,8 @@ export interface LaunchConfigRow {
   preview: boolean;
 }
 
-export const getLaunchConfigs = (projectId: string): Promise<LaunchConfigRow[]> =>
-  withDaemon((http) => createLaunchApi(http).fetchLaunchConfigs(0, projectId)).then((configs) =>
+export const getLaunchConfigs = (projectId: string, chatId?: string): Promise<LaunchConfigRow[]> =>
+  withDaemon((http) => createLaunchApi(http).fetchLaunchConfigs(0, projectId, chatId)).then((configs) =>
     (configs ?? []).map((config) => ({
       name: config.name,
       command: `${config.runtimeExecutable} ${config.runtimeArgs.join(' ')}`,
