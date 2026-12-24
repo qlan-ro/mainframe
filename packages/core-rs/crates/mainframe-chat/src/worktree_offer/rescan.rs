@@ -77,6 +77,10 @@ impl WorktreeOfferRegistry {
         let Some(chat) = self.shared.chat_or_db(chat_id) else {
             return;
         };
+        // Moving restarts the agent, and most temporary chats have no saved session to resume.
+        if chat.temporary {
+            return;
+        }
         let Some(project_path) = self.shared.deps.chat_project_path(&chat) else {
             return;
         };

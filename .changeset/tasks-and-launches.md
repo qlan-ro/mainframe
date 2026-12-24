@@ -65,3 +65,5 @@ Find in chat now scrolls to the matching words in long replies instead of the mi
 The first Enter in Find now shows the match the bar counts as current instead of jumping to the oldest one.
 
 Closing Find in chat now returns the keyboard to where you were, or to the message field.
+
+Temporary chats no longer offer to move to a new worktree, which used to restart the agent with no memory of the conversation.

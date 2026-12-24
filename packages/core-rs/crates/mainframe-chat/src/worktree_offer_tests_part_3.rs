@@ -15,7 +15,8 @@ async fn claim_accept_guards_one_switch_at_a_time_and_leaves_the_offer_pending()
     let unknown = h
         .registry
         .claim_accept(CHAT, "/repo/.worktrees/ghost")
-        .err().unwrap();
+        .err()
+        .unwrap();
     assert!(matches!(unknown, OfferError::NotPending), "got {unknown:?}");
     assert_eq!(unknown.status_kind(), StatusKind::BadRequest);
 
@@ -33,7 +34,8 @@ async fn claim_accept_guards_one_switch_at_a_time_and_leaves_the_offer_pending()
     let busy = h
         .registry
         .claim_accept(CHAT, "/repo/.worktrees/b")
-        .err().unwrap();
+        .err()
+        .unwrap();
     assert!(matches!(busy, OfferError::SwitchInProgress), "got {busy:?}");
     assert_eq!(busy.status_kind(), StatusKind::Conflict);
 
@@ -64,6 +66,23 @@ async fn never_offers_a_worktree_already_occupied_under_another_path_spelling() 
 
     assert_eq!(other.deps.events(), no_events());
     assert_eq!(other.snapshot(), no_offers());
+}
+
+#[tokio::test]
+async fn never_offers_a_worktree_to_a_temporary_chat() {
+    let h = Harness::new();
+    let mut chat = test_chat("temporary");
+    chat.project_id = PROJECT_ID.to_string();
+    chat.temporary = true;
+    h.deps.store.insert(chat);
+    h.set_worktrees(Vec::new());
+    h.registry.seed_baseline("temporary", PROJECT_PATH).await;
+    h.set_worktrees(vec![entry("/repo/.worktrees/a", Some("refs/heads/feat/a"))]);
+
+    h.registry.clone().rescan("temporary".to_string()).await;
+
+    assert_eq!(h.deps.events(), no_events());
+    assert_eq!(h.registry.snapshot("temporary"), no_offers());
 }
 
 #[tokio::test]
