@@ -56,6 +56,24 @@ it('replays again when a replay it had given up on ends after all', async () => 
   expect(rig.published()).toEqual([['late']]);
 });
 
+it('gives up when every full replay ends only after its request timed out', async () => {
+  vi.useFakeTimers();
+  const rig = await attachedRig({ settled: true });
+  const answers = holdReplies(rig);
+  rig.client.emitGap();
+  await flushMicrotasks();
+  let request = 0;
+  for (; request < answers.length && request < 30; request++) {
+    await answers[request]!(timedOut());
+    rig.complete();
+    await vi.advanceTimersByTimeAsync(30_000);
+  }
+
+  expect(request).toBeLessThan(30);
+  rig.say('live');
+  expect(rig.published().slice(-1)[0]).toContain('live');
+});
+
 it('stores no frame for a replay nobody will publish', () => {
   const replay = new ReplayWindow({ type: 'start' }, 1, 1);
   replay.hold({ update: chunk('before') });
