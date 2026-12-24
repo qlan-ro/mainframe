@@ -3,11 +3,15 @@
 
 use std::sync::Arc;
 
+use mainframe_acp::commands::{CommandSources, CommandTarget, effective_catalog, resolve};
+use mainframe_acp::prompt::SlashInvocation;
+use mainframe_adapter_api::AdapterRegistry;
 use mainframe_chat::chat_manager::{ChatManager, SendError};
 use mainframe_chat::config_manager::ConfigError;
 use mainframe_orchestration::last_assistant_text;
 use mainframe_types::BoxFuture;
 use mainframe_types::chat::NewChat;
+use mainframe_types::skill::SkillInvocation;
 
 pub trait AgentChatPort: Send + Sync {
     /// `create_chat_with_defaults` → the new chat id. `branch_name` rides the
@@ -47,11 +51,43 @@ pub trait AgentChatPort: Send + Sync {
 
 pub struct ChatManagerPort {
     chats: Arc<ChatManager>,
+    adapters: Arc<AdapterRegistry>,
 }
 
 impl ChatManagerPort {
-    pub fn new(chats: Arc<ChatManager>) -> Self {
-        Self { chats }
+    pub fn new(chats: Arc<ChatManager>, adapters: Arc<AdapterRegistry>) -> Self {
+        Self { chats, adapters }
+    }
+
+    /// The skill a leading `/name` picks, for a runtime that does not read it from the text.
+    async fn picked_skill(
+        &self,
+        chat_id: &str,
+        content: &str,
+    ) -> Result<Option<SkillInvocation>, SendError> {
+        let slash = SlashInvocation::of_text(content);
+        let Some((slash, chat)) = slash.zip(self.chats.get_chat(chat_id)) else {
+            return Ok(None);
+        };
+        let provider = self
+            .adapters
+            .get(&chat.adapter_id)
+            .and_then(|adapter| adapter.skills())
+            .filter(|skills| skills.structured_invocation());
+        let Some((provider, cwd)) = provider.zip(self.chats.get_effective_path(chat_id)) else {
+            return Ok(None);
+        };
+        let catalog = effective_catalog(&CommandSources {
+            adapter_id: &chat.adapter_id,
+            builtins: &[],
+            provider: None,
+            skills: &provider.list_skills(cwd).await?,
+            structured_skills: true,
+        });
+        match resolve(&catalog, &slash.name).map(|entry| &entry.target) {
+            Some(CommandTarget::Skill(skill)) => Ok(Some(skill.clone())),
+            _ => Ok(None),
+        }
     }
 }
 
@@ -109,7 +145,12 @@ impl AgentChatPort for ChatManagerPort {
         chat_id: &'a str,
         content: &'a str,
     ) -> BoxFuture<'a, Result<(), SendError>> {
-        Box::pin(async move { self.chats.send_message(chat_id, content, None, None).await })
+        Box::pin(async move {
+            match self.picked_skill(chat_id, content).await? {
+                Some(skill) => self.chats.send_skill_message(chat_id, content, skill).await,
+                None => self.chats.send_message(chat_id, content, None, None).await,
+            }
+        })
     }
 
     fn last_assistant_text<'a>(&'a self, chat_id: &'a str) -> BoxFuture<'a, String> {

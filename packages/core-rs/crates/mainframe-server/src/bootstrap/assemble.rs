@@ -1,4 +1,5 @@
 use super::*;
+use crate::automations_deps::ChatManagerPort;
 use crate::credentials::CredentialService;
 use crate::orchestration_deps::OrchestrationParts;
 use crate::own_files::OwnFiles;
@@ -146,7 +147,7 @@ async fn automations(
 ) -> Option<Arc<AutomationsEngine>> {
     let engine = build_automations_engine(
         bound.db.clone(),
-        chats.clone(),
+        ChatManagerPort::new(chats.clone(), r.adapters.clone()),
         r.broadcast.clone(),
         r.services.push.clone(),
         GitFactory,

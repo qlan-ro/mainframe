@@ -14,7 +14,6 @@ use std::sync::Arc;
 use mainframe_automations::credentials::CredentialStore;
 use mainframe_automations::ports::{ProjectRegistry, SystemClock};
 use mainframe_automations::{AutomationsConfig, AutomationsEngine, AutomationsPorts};
-use mainframe_chat::chat_manager::ChatManager;
 use mainframe_services::push::PushService;
 use mainframe_types::BoxFuture;
 use mainframe_types::events::DaemonEvent;
@@ -81,7 +80,7 @@ impl ProjectRegistry for DbProjectRegistry {
 /// everything else and the automation routes answer 503.
 pub async fn build_automations_engine(
     db: Db,
-    chats: Arc<ChatManager>,
+    chats: ChatManagerPort,
     broadcast: broadcast::Sender<DaemonEvent>,
     push: Arc<PushService>,
     git: GitFactory,
@@ -93,9 +92,8 @@ pub async fn build_automations_engine(
         .await
         .map_err(|error| tracing::error!(%error, "automation database unavailable"))
         .ok()?;
-    let chat_port = Arc::new(ChatManagerPort::new(chats));
     let agent = Arc::new(DaemonAgentPort::new(
-        chat_port,
+        Arc::new(chats),
         broadcast.clone(),
         db.clone(),
         git,

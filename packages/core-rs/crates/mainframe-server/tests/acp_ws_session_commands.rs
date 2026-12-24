@@ -12,6 +12,7 @@ use crate::support;
 use std::sync::Arc;
 use std::time::Duration;
 
+use mainframe_server::automations_deps::{AgentChatPort as _, ChatManagerPort};
 use mainframe_types::command::ProviderCommand;
 use mainframe_types::skill::SkillInvocation;
 use serde_json::{Value, json};
@@ -187,4 +188,35 @@ async fn user_texts(facade: &support::facade::FacadeServer, chat: &str) -> Vec<S
         .flat_map(|message| message["content"].as_array().unwrap())
         .filter_map(|block| block["text"].as_str().map(str::to_owned))
         .collect()
+}
+
+#[tokio::test]
+async fn an_automation_step_selects_the_skill_its_prompt_picks() {
+    let adapter = Arc::new(ToolTimingAdapter::default());
+    adapter.shelf.put("review");
+    adapter.shelf.select_by_path();
+    let facade = spawn_facade_server(adapter.clone()).await;
+    let ctx = &facade.server.ctx;
+    let port = ChatManagerPort::new(
+        ctx.chat.chat_manager.clone(),
+        ctx.core.adapter_registry.clone(),
+    );
+    let review = SkillInvocation {
+        name: "review".into(),
+        path: "/skills/review/SKILL.md".into(),
+    };
+    let steps = [
+        ("/review the diff", Some(review)),
+        ("/unknown", None),
+        ("review the diff", None),
+    ];
+    for (prompt, _) in &steps {
+        let chat = facade.create_chat().await;
+        port.send_message(&chat, prompt).await.unwrap();
+    }
+    assert_eq!(
+        adapter.sent(),
+        steps.map(|(prompt, skill)| (prompt.to_owned(), skill))
+    );
+    assert_eq!(adapter.shelf.listed_at(), [facade.cwd(), facade.cwd()]);
 }

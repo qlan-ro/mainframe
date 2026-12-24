@@ -81,3 +81,5 @@ A turn that has to be forced to quit after you press Stop now shows as stopped i
 Reopening a chat whose agent crashed no longer leaves a process running after the chat goes idle.
 
 The context meter now updates after Claude compacts an idle chat.
+
+Automation steps that use Codex now run the skill you pick with / at the start of the prompt.

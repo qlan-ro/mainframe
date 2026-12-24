@@ -104,6 +104,20 @@ pub(super) struct Typed<'a> {
 }
 
 impl ChatManager {
+    /// [`Self::send_message`] that also runs `skill`, selected for the runtime.
+    pub async fn send_skill_message(
+        &self,
+        chat_id: &str,
+        content: &str,
+        skill: SkillInvocation,
+    ) -> Result<(), SendError> {
+        let invocation = Some(Invocation::Skill(skill));
+        let message = NewMessage::default();
+        self.send_turn(chat_id, content, None, invocation, false, message)
+            .await
+            .map(|_| ())
+    }
+
     /// Runs a built-in, or sends the typed text with any skill it selects.
     pub(super) async fn send_live(
         &self,
