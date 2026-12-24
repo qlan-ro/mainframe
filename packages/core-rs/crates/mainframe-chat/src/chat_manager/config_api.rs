@@ -208,6 +208,7 @@ impl ChatManager {
             .map_err(RemoveProjectError::Store)?;
         // The rows are gone for good: clients drop what they kept for these chats.
         for chat in chats {
+            self.shared.deps.attachment_delete_chat(&chat.id).await;
             self.shared
                 .emit(DaemonEvent::ChatEnded { chat_id: chat.id });
         }
