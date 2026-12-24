@@ -117,3 +117,5 @@ The phone's Sandbox now shows and controls the servers of the folder its session
 Pairing an SSH worker again while you are using it now reconnects the app to it, without switching away and back.
 
 Adding a worker by an address you already paired on the desktop now renews that worker instead of listing it twice.
+
+Agents and terminal programs can now ask to control other Mac apps, such as Finder; macOS asks you before it allows each app.
