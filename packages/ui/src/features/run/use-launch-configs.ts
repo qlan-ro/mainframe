@@ -83,14 +83,14 @@ function seedOutputBuffer(scope: string, name: string, entries: LaunchOutputEntr
 
 /**
  * Puts what the daemon answered into the shared stores: tunnel URLs and statuses,
- * and with `restore` the run tabs and output too.
+ * and what `restore` names of the run tabs and output too.
  */
 function syncLaunchStores(
   projectId: string,
   configs: LaunchConfiguration[],
   statuses: LaunchStatusData,
   preFetchStatuses: Record<string, Record<string, LaunchProcessStatus>>,
-  restore: boolean,
+  restore: { tabs: boolean; output: boolean },
 ): void {
   const scope = buildLaunchScope(projectId, statuses.effectivePath);
   // workspace tabs already open FOR THIS SCOPE, keyed by config name (don't
@@ -110,15 +110,14 @@ function syncLaunchStores(
   for (const name of new Set([...Object.keys(preScopeStatuses), ...Object.keys(statuses.statuses)])) {
     const status = (statuses.statuses[name] ?? 'stopped') as LaunchProcessStatus;
     const current = reconcileFetchedStatus(name, status, scope, preScopeStatuses);
-    if (!restore) continue;
     // A running/starting config must have a tab in the workspace surface —
     // reconcile one if missing (e.g. after an app restart, where the run panes
     // are empty but the process is still alive).
     const config = configs.find((c) => c.name === name);
-    if (config && isLaunchStatusLive(current) && !tabbed.has(name)) {
+    if (restore.tabs && config && isLaunchStatusLive(current) && !tabbed.has(name)) {
       useLayoutStore.getState().addRunTab(runTabForConfig(config, scope));
     }
-    seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
+    if (restore.output) seedOutputBuffer(scope, name, statuses.outputBuffer?.[name]);
   }
   // Seed tunnel URLs (remote-daemon preview): the WS launch.tunnel event
   // only fires once on tunnel creation, so a client that subscribes later
@@ -191,11 +190,11 @@ export function useLaunchConfigs(
   const [answer, setAnswer] = useState<LaunchAnswer>();
   const [tick, setTick] = useState(0);
   // The key whose tabs and output were brought back: a reread nobody asked for leaves what was closed or cleared since.
-  const restored = useRef<string>(undefined);
+  const restored = useRef<{ tabs?: string; output?: string }>({});
 
   const reread = useCallback(() => setTick((t) => t + 1), []);
   const refetch = useCallback(() => {
-    restored.current = undefined;
+    restored.current = {};
     reread();
   }, [reread]);
   const reading = answer?.key !== key || answer?.tick !== tick;
@@ -215,8 +214,10 @@ export function useLaunchConfigs(
         return { ...kept, ...read, key, place, tick, state: configs && statusData ? 'ready' : 'failed' };
       });
       if (!statusData) return;
-      syncLaunchStores(projectId, configs ?? [], statusData, preFetchStatuses, restored.current !== key);
-      restored.current = key;
+      const { tabs, output } = restored.current;
+      const restore = { tabs: tabs !== key, output: output !== key };
+      syncLaunchStores(projectId, configs ?? [], statusData, preFetchStatuses, restore);
+      restored.current = { tabs: configs ? key : tabs, output: key };
     });
 
     return () => {

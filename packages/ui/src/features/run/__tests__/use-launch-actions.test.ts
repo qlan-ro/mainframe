@@ -116,13 +116,23 @@ it('selects the config last started in this scope, and reads the daemon again af
   expect(fetchLaunchStatuses).toHaveBeenCalledTimes(3);
 });
 
-it('reads the configs again after the chat worked, and leaves a closed tab and a cleared console alone', async () => {
+/** Makes the chat work, and waits for the reread that follows. */
+function chatWork() {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const onEvent = vi.spyOn(daemonWs, 'onEvent');
   onTestFinished(() => {
     vi.useRealTimers();
     onEvent.mockRestore();
   });
+  return async () => {
+    act(() => onEvent.mock.calls.forEach(([handler]) => handler({ type: 'context.updated', chatId: 'chat-1' })));
+    await act(async () => vi.advanceTimersByTime(1000));
+    await act(async () => {});
+  };
+}
+
+it('reads the configs again after the chat worked, and leaves a closed tab and a cleared console alone', async () => {
+  const work = chatWork();
   const outputBuffer = { dev: [{ stream: 'stdout', data: 'ready\n' }] };
   vi.mocked(fetchLaunchConfigs).mockResolvedValue([dev]);
   vi.mocked(fetchLaunchStatuses).mockResolvedValue(status({ statuses: { dev: 'running' }, outputBuffer }));
@@ -134,11 +144,24 @@ it('reads the configs again after the chat worked, and leaves a closed tab and a
   });
 
   vi.mocked(fetchLaunchConfigs).mockResolvedValue([dev, api]);
-  act(() => onEvent.mock.calls.forEach(([handler]) => handler({ type: 'context.updated', chatId: 'chat-1' })));
-  await act(async () => vi.advanceTimersByTime(1000));
-  await act(async () => {});
+  await work();
   expect(result.current.configs).toEqual([dev, api]);
   expect(tabs()).toEqual([]);
+  expect(useSandboxStore.getState().logsOutput).toEqual([]);
+});
+
+it('opens the tab of a running server once its configs can be read, and leaves a cleared console alone', async () => {
+  const work = chatWork();
+  const outputBuffer = { dev: [{ stream: 'stdout', data: 'ready\n' }] };
+  vi.mocked(fetchLaunchConfigs).mockRejectedValueOnce(new Error('unreadable')).mockResolvedValue([dev]);
+  vi.mocked(fetchLaunchStatuses).mockResolvedValue(status({ statuses: { dev: 'running' }, outputBuffer }));
+  await launch();
+  expect(tabs()).toEqual([]);
+  expect(useSandboxStore.getState().logsOutput).toHaveLength(1);
+  act(() => useSandboxStore.getState().clearLogsForProcess(SCOPE, 'dev'));
+
+  await work();
+  expect(tabs()).toMatchObject([{ config: 'dev' }]);
   expect(useSandboxStore.getState().logsOutput).toEqual([]);
 });
 
