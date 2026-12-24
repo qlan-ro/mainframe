@@ -47,13 +47,15 @@ fn lexical_resolve(base: &str, rel: &str) -> String {
 }
 
 /// Tunable timings: the port poll interval, the port-readiness timeout, how long
-/// after a stop its port may stay in use, and the 5s SIGTERM→SIGKILL grace.
+/// after a stop its port may stay in use, the 5s SIGTERM→SIGKILL grace, and the
+/// first wait before a dead preview tunnel is replaced.
 #[derive(Debug, Clone)]
 pub struct LaunchTimings {
     pub port_poll: Duration,
     pub port_timeout: Duration,
     pub port_release: Duration,
     pub stop_grace: Duration,
+    pub tunnel_retry: Duration,
 }
 
 impl Default for LaunchTimings {
@@ -63,6 +65,7 @@ impl Default for LaunchTimings {
             port_timeout: Duration::from_millis(60_000),
             port_release: Duration::from_millis(10_000),
             stop_grace: Duration::from_millis(5_000),
+            tunnel_retry: Duration::from_millis(2_000),
         }
     }
 }

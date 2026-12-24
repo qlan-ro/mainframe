@@ -32,6 +32,7 @@ fn preview_manager(
         None,
         LaunchTimings {
             port_poll: Duration::from_millis(20),
+            tunnel_retry: Duration::from_millis(100),
             ..LaunchTimings::default()
         },
     );
@@ -73,7 +74,8 @@ async fn stopping_a_preview_while_its_tunnel_starts_reports_no_failure() {
 }
 
 #[tokio::test]
-async fn a_preview_tunnel_that_dies_is_replaced_and_a_failed_replacement_is_reported() {
+async fn a_preview_tunnel_that_dies_is_replaced_after_a_growing_wait_and_a_failed_replacement_is_reported()
+ {
     let dir = tempfile::tempdir().unwrap();
     let cloudflared = write_counting_cloudflared(dir.path());
     let (manager, tunnels, events) = preview_manager(cloudflared.clone());
@@ -85,11 +87,15 @@ async fn a_preview_tunnel_that_dies_is_replaced_and_a_failed_replacement_is_repo
     manager.start(&web_server(closed_port())).await.unwrap();
     wait_until(|| tunnel_reports(&events).len() == 1).await;
 
+    let first_death = Instant::now();
     kill_tunnel();
     wait_until(|| tunnel_reports(&events).len() == 2).await;
+    assert!(first_death.elapsed() >= Duration::from_millis(100));
     std::fs::remove_file(cloudflared).unwrap();
+    let second_death = Instant::now();
     kill_tunnel();
     wait_until(|| tunnel_reports(&events).len() == 3).await;
+    assert!(second_death.elapsed() >= Duration::from_millis(200));
 
     let reports = tunnel_reports(&events);
     assert_eq!(

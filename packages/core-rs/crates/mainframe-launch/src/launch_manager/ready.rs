@@ -1,6 +1,10 @@
 use super::*;
 use crate::tunnel_error::TunnelStartError;
 
+/// The longest wait before a dead preview tunnel is replaced. A tunnel that
+/// lasted this long starts the waits over.
+const MAX_TUNNEL_RETRY: Duration = Duration::from_secs(60);
+
 /// The container engine holds the published ports, so a start on a port in
 /// use attaches to the containers that are already up.
 const CONTAINER_TOOLS: [&str; 4] = ["docker", "docker-compose", "podman", "podman-compose"];
@@ -21,6 +25,10 @@ pub(super) fn tcp_port(config: &LaunchConfiguration) -> Option<u16> {
         tracing::warn!(name = %config.name, port, "launch port is out of range; ignoring it");
     }
     tcp
+}
+
+fn is_running(status: &Mutex<LaunchProcessStatus>) -> bool {
+    *status.lock_recover() == LaunchProcessStatus::Running
 }
 
 async fn port_accepts(port: u16) -> bool {
@@ -118,7 +126,8 @@ impl Inner {
     }
 
     /// Keep a preview tunnel open for as long as the run lasts, replacing one
-    /// whose cloudflared dies. A start that fails is reported and not retried.
+    /// whose cloudflared dies after a wait that doubles until one lasts. A
+    /// start that fails is reported and not retried.
     pub(super) fn start_preview(
         self: &Arc<Self>,
         name: &str,
@@ -132,6 +141,7 @@ impl Inner {
         let name = name.to_string();
         tokio::spawn(async move {
             let label = preview_tunnel_label(&inner.project_id, &inner.project_path, &name);
+            let mut retry = inner.timings.tunnel_retry;
             loop {
                 let started = tunnel.start(port, &label, None).await;
                 let opened = started.is_ok();
@@ -143,11 +153,20 @@ impl Inner {
                     tunnel.stop(&label).await;
                     return;
                 }
+                let opened_at = Instant::now();
                 tunnel.closed(&label).await;
-                if *status.lock_recover() != LaunchProcessStatus::Running {
+                if !is_running(&status) {
                     return;
                 }
-                tracing::warn!(name, "preview tunnel died, opening a new one");
+                if opened_at.elapsed() >= MAX_TUNNEL_RETRY {
+                    retry = inner.timings.tunnel_retry;
+                }
+                tracing::warn!(name, wait = ?retry, "preview tunnel died, opening a new one");
+                sleep(retry).await;
+                retry = (retry * 2).min(MAX_TUNNEL_RETRY);
+                if !is_running(&status) {
+                    return;
+                }
             }
         });
     }
