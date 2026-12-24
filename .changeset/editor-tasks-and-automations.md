@@ -6,3 +6,5 @@
 ---
 
 Multi-line values exported from your shell profile now reach agents and terminals whole.
+
+The desktop app's log now records why something failed, including the error, code and path.

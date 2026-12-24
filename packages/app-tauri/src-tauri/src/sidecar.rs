@@ -201,7 +201,7 @@ pub fn spawn_daemon(config: SidecarConfig) -> Result<DaemonHandle, String> {
         .spawn()
         .map_err(|e| format!("failed to spawn daemon: {e}"))?;
 
-    tracing::info!(pid = child.id(), "daemon sidecar started");
+    tracing::info!(daemon_pid = child.id(), "daemon sidecar started");
 
     Ok(DaemonHandle::new(Some(child)))
 }

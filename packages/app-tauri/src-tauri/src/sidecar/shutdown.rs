@@ -87,7 +87,7 @@ fn request_terminate(pid: u32) -> bool {
     if pid > 0 && unsafe { libc::kill(pid, libc::SIGTERM) } == 0 {
         true
     } else {
-        tracing::warn!(pid, error = %std::io::Error::last_os_error(), "SIGTERM to daemon sidecar failed");
+        tracing::warn!(daemon_pid = pid, error = %std::io::Error::last_os_error(), "SIGTERM to daemon sidecar failed");
         false
     }
 }
