@@ -72,4 +72,4 @@ The context meter now uses the new model's limit after you switch models in a Cl
 
 Attaching a chat to a worktree while its agent is still starting no longer leaves a second agent running in the old folder.
 
-Export as Markdown now saves the file to your Downloads folder in the desktop app, and tells you if it could not.
+Export as Markdown now saves the file to your Downloads folder in the desktop app, and says why if it could not.
