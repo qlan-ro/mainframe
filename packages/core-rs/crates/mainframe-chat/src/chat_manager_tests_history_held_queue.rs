@@ -18,6 +18,8 @@ fn held(id: &str) -> mainframe_db::idle_compaction_queue::QueuedInput {
         skill: None,
         message: ChatMessage {
             id: id.into(),
+            r#type: mainframe_types::chat::ChatMessageType::User,
+            metadata: Some([("queued".into(), true.into())].into()),
             ..history()
         },
         attempt: None,
@@ -97,12 +99,25 @@ async fn a_refresh_leaves_the_held_prompt_queue_alone() {
 }
 
 #[tokio::test]
-async fn a_restart_restores_the_held_prompts_of_a_chat_that_switched_provider() {
+async fn a_restart_restores_the_held_prompts_and_open_request_of_a_chat_that_switched_provider() {
     let dir = tempfile::tempdir().unwrap();
     let (deps, manager, transcript) = cold_manager(&dir).await;
     switched_from_codex(&deps, &transcript);
     hold_prompts(&deps);
     run_a_turn(&deps, &transcript).await;
+    let call = serde_json::from_value(
+        serde_json::json!({"id":"m3","chatId":"c1","type":"assistant",
+        "timestamp":"2026-11-27T00:00:00Z",
+        "content":[{"type":"tool_use","id":"open-call","name":"Bash","input":{"command":"pwd"}}]}),
+    )
+    .unwrap();
+    deps.adapters
+        .history
+        .lock()
+        .unwrap()
+        .as_mut()
+        .unwrap()
+        .push(call);
     let refreshed = manager.refresh_history_cache("c1").await.unwrap();
     assert_eq!(stored_queue(&deps), ["m2", "q9"]);
 
@@ -111,7 +126,7 @@ async fn a_restart_restores_the_held_prompts_of_a_chat_that_switched_provider() 
 
     let loaded = restarted.get_messages("c1").await;
     let ids: Vec<&str> = loaded.iter().map(|m| m.id.as_str()).collect();
-    assert_eq!(ids, ["m0", "segdiv-s1", "m1", "m2", "q9"]);
+    assert_eq!(ids, ["m0", "segdiv-s1", "m1", "m2", "m3", "q9"]);
     assert_eq!(
         refreshed.messages,
         deps.prepare_messages_for_client("c1", &loaded, None),
@@ -124,4 +139,6 @@ async fn a_restart_restores_the_held_prompts_of_a_chat_that_switched_provider() 
         .collect();
     assert_eq!(queued, [("q9", Some("Session ended"))]);
     assert_eq!(stored_queue(&deps), ["q9"]);
+    let gate = restarted.get_pending_permission("c1").await.unwrap();
+    assert_eq!(gate.tool_use_id, "open-call");
 }

@@ -1,8 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use mainframe_types::adapter::ControlRequest;
-use mainframe_types::chat::{ChatMessage, ChatMessageType, MessageContent, MessageContentNode};
-use mainframe_types::content::LeafContent;
+use mainframe_types::chat::ChatMessage;
 
 /// Per-chat cap on remembered cancelled request ids: far more than a racing
 /// in-flight answer could ever need to outlive.
@@ -221,79 +220,12 @@ impl PermissionManager {
     }
 }
 
+mod restore;
 mod stop;
+use restore::unanswered_tool_call;
 pub(crate) use stop::Withdrawal;
 
 #[cfg(test)]
 mod cancel_tests;
 #[cfg(test)]
 mod stop_tests;
-
-type ToolCall<'a> = (
-    &'a str,
-    &'a str,
-    &'a std::collections::HashMap<String, serde_json::Value>,
-);
-
-/// The newest top-level tool call of the last turn that no result answered,
-/// unless it is a question.
-fn unanswered_tool_call(messages: &[ChatMessage]) -> Option<ToolCall<'_>> {
-    let mut answered_tool_use_ids: HashSet<&str> = HashSet::new();
-    for msg in messages.iter().rev() {
-        if ends_permission_search(msg) {
-            return None;
-        }
-        for block in &msg.content {
-            match block {
-                MessageContent::Node(MessageContentNode::ToolResult {
-                    tool_use_id,
-                    content,
-                    is_error,
-                    ..
-                }) => {
-                    let is_permission_failure =
-                        *is_error && content.contains("permission request failed");
-                    if !is_permission_failure {
-                        answered_tool_use_ids.insert(tool_use_id);
-                    }
-                }
-                MessageContent::Node(MessageContentNode::ToolUse {
-                    id,
-                    name,
-                    input,
-                    parent_tool_use_id: None,
-                    ..
-                }) => {
-                    let open =
-                        name != "AskUserQuestion" && !answered_tool_use_ids.contains(id.as_str());
-                    return open.then_some((name.as_str(), id.as_str(), input));
-                }
-                _ => {}
-            }
-        }
-    }
-    None
-}
-
-fn ends_permission_search(msg: &ChatMessage) -> bool {
-    let has_user_text = msg.r#type == ChatMessageType::User
-        && msg
-            .content
-            .iter()
-            .any(|b| matches!(b, MessageContent::Leaf(LeafContent::Text { .. })));
-
-    if has_user_text {
-        return true;
-    }
-
-    if msg.r#type == ChatMessageType::Assistant
-        && !msg
-            .content
-            .iter()
-            .any(|b| matches!(b, MessageContent::Node(MessageContentNode::ToolUse { .. })))
-    {
-        return true;
-    }
-
-    false
-}
