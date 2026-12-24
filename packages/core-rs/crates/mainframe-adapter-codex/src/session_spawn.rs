@@ -154,7 +154,7 @@ impl CodexSession {
         other_servers: &[String],
     ) -> Result<tokio::process::Child, AdapterError> {
         let executable = executable(options);
-        *self.history_executable.lock_recover() = executable.to_owned();
+        *self.history_executable.lock_recover() = Some(executable.to_owned());
         let mut cmd = build_app_server_command(
             executable,
             Some(Path::new(&self.project_path)),

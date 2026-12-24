@@ -19,9 +19,10 @@ pub(crate) fn mcp_tool_name(call: &McpToolCallItem) -> String {
 pub(crate) fn mcp_result_block(call: &McpToolCallItem) -> MessageContent {
     let (text, pictures) = match (&call.error, &call.result) {
         (Some(error), _) => (error.message.clone(), Vec::new()),
-        (None, Some(result)) if is_private_computer_tool(&mcp_tool_name(call)) => {
-            (wrapped_computer_row(&result.content.to_string()), Vec::new())
-        }
+        (None, Some(result)) if is_private_computer_tool(&mcp_tool_name(call)) => (
+            wrapped_computer_row(&result.content.to_string()),
+            Vec::new(),
+        ),
         (None, Some(result)) => read_content(&result.content),
         (None, None) => Default::default(),
     };
