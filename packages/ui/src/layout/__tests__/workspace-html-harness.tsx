@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { EditorView, runScopeHandlers } from '@codemirror/view';
 import { toast } from 'sonner';
-import { afterEach, beforeEach, expect, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
@@ -137,3 +137,5 @@ afterEach(() => {
   vi.unstubAllGlobals();
   setActiveDaemon(local);
 });
+// Sonner drops a closed toast 200 ms later, even without its Toaster, and then needs the window.
+afterAll(() => new Promise((resolve) => setTimeout(resolve, 250)));
