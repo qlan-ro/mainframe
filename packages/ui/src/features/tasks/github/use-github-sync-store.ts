@@ -26,6 +26,7 @@ import {
   publishTask,
   runSync,
   getReport,
+  type ImportResult,
   type Link,
   type LinkInput,
   type Pair,
@@ -71,7 +72,7 @@ interface GitHubSyncState {
   linkRepo: (input: LinkInput) => Promise<void>;
   unlinkRepo: () => Promise<void>;
   loadIssues: () => Promise<void>;
-  importIssues: (issueNumbers: number[]) => Promise<void>;
+  importIssues: (issueNumbers: number[]) => Promise<ImportResult>;
   publish: (todoId: string) => Promise<void>;
   unlinkPair: (todoId: string) => Promise<void>;
   sync: () => Promise<void>;
@@ -186,9 +187,10 @@ export const useGitHubSyncStore = create<GitHubSyncState>((set, get) => {
 
     importIssues: async (issueNumbers) => {
       const { port, projectId } = get();
-      if (port === null || projectId === null) return;
-      await apiImportIssues(port, projectId, issueNumbers);
+      if (port === null || projectId === null) return { imported: [], skipped: [] };
+      const result = await apiImportIssues(port, projectId, issueNumbers);
       await reloadWithTasks();
+      return result;
     },
 
     publish: async (todoId) => {
