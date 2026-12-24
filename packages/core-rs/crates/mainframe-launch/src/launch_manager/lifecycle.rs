@@ -2,8 +2,8 @@ use super::*;
 use mainframe_types::time::now_iso8601;
 
 impl LaunchManager {
-    /// Records whether a session not sent yet is starting `name`.
-    pub fn note_start(&self, name: &str, unsent: bool) {
+    /// Records whether a session not sent yet started `name`.
+    pub(super) fn note_start(&self, name: &str, unsent: bool) {
         if unsent {
             self.inner
                 .unsent_starts

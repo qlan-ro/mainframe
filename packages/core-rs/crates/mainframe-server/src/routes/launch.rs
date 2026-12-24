@@ -198,8 +198,7 @@ async fn start(
         );
     };
     let manager = ctx.infra.launch_registry.get_or_create(&project_id, &path);
-    manager.note_start(&name, q.unsent_session);
-    match manager.start(&config).await {
+    match manager.start_for(&config, q.unsent_session).await {
         Ok(()) => ok_empty(),
         Err(err @ LaunchError::PortInUse { .. }) => fail(StatusCode::CONFLICT, err.to_string()),
         Err(err) => crate::respond::fail_internal(

@@ -87,6 +87,8 @@ async fn archiving_the_last_chat_spares_a_server_an_unsent_session_started() {
     let old = create_chat(&ctx, &project).await;
     let url = serve(&ctx).await;
     start_web(&url, &project, "?unsentSession=true").await;
+    // Starting what already runs, as the phone can, leaves it the unsent session's.
+    start_web(&url, &project, "").await;
     let launches = ctx.infra.launch_registry.get(&project, &path).unwrap();
 
     archive(&ctx, &old).await;
