@@ -22,3 +22,5 @@ GitHub sync no longer removes a task's labels when your account cannot set label
 A Run command or Read file step set to treat its output as Lines can now be used in Repeat for each, and an If on it offers the list comparisons.
 
 An automation that waits past midnight inside an If or loop on today's date now continues in the branch it started, instead of switching to the other one.
+
+Mainframe now opens right away when an automation was interrupted partway, and finishes that automation's remaining steps in the background.
