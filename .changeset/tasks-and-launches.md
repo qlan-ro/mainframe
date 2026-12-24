@@ -123,3 +123,5 @@ Agents and terminal programs can now ask to control other Mac apps, such as Find
 Accented letters now show and copy correctly in the built-in terminal on Macs whose shell files set no language.
 
 The built-in terminal now follows your own oh-my-zsh dotenv plugin settings.
+
+If another Mainframe background service already runs on this computer, the app now says the port is taken and connects once its own service has started.

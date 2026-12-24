@@ -54,6 +54,7 @@ it.each<[string, () => unknown, unknown, unknown[]]>([
   ],
   ['daemon.port', () => host.daemon.port(), 31500, ['get_daemon_port']],
   ['daemon.failure', () => host.daemon.failure(), 'Port taken', ['get_daemon_failure']],
+  ['daemon.owns', () => host.daemon.owns(4242), false, ['owns_daemon', { pid: 4242 }]],
   ['updates.check', () => host.updates.check(), { state: 'available', version: '2.0.0' }, ['updater_check']],
   [
     'presence.reportActivity',

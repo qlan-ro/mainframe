@@ -1,9 +1,15 @@
 import { isWorkspace } from '../lib/daemon/workspace';
 import { useState, useEffect, useRef } from 'react';
+import type { DaemonTarget } from '@qlan-ro/mainframe-types';
 import { getHost } from '../lib/host';
 import { getActiveDaemon } from '../lib/daemon/active-daemon';
-import { consumeBootFetch, getBootDaemonPort, isBootHealthReady } from '../lib/daemon/boot-preflight';
-import { startLocalHistory } from './boot-local';
+import {
+  consumeBootFetch,
+  discardBootPreflight,
+  getBootDaemonPort,
+  isBootHealthReady,
+} from '../lib/daemon/boot-preflight';
+import { isOwnDaemon, startLocalHistory } from './boot-local';
 import { beginBootRestore } from '../features/sessions/runtime/boot-restore';
 
 export type ConnectionState = 'connecting' | 'connected' | 'disconnected';
@@ -25,12 +31,12 @@ export function healthUrl(port: number): string {
   return `http://127.0.0.1:${port}/health`;
 }
 
-async function checkHealthUrl(url: string, ticket?: string | null): Promise<boolean> {
+async function askHealth(url: string, ticket?: string | null): Promise<Response | null> {
   try {
     const preflight = !ticket && consumeBootFetch(url);
     if (preflight) {
       const res = await preflight;
-      if (res.ok) return true;
+      if (res.ok) return res;
     }
     const controller = new AbortController();
     const id = setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
@@ -44,10 +50,20 @@ async function checkHealthUrl(url: string, ticket?: string | null): Promise<bool
       }),
     });
     clearTimeout(id);
-    return res.ok;
+    return res.ok ? res : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Whether `active` answers or, while the app boots, its own daemon on `port`. */
+async function checkHealth(port: number, active: DaemonTarget | undefined): Promise<boolean> {
+  const url = active ? active.baseUrl + '/health' : healthUrl(port);
+  const answer = await askHealth(url, active && isWorkspace(active.id) ? active.token : null);
+  if (!answer || active?.kind === 'remote') return answer != null;
+  if (await isOwnDaemon(answer)) return true;
+  discardBootPreflight();
+  return false;
 }
 
 async function daemonFailure(): Promise<string | null> {
@@ -124,8 +140,7 @@ export function useConnectionState(): {
       // the local sidecar is still healthy.
       firstPollAt ??= Date.now();
       const active = seededRef.current ? getActiveDaemon() : undefined;
-      const healthTarget = active ? active.baseUrl + '/health' : healthUrl(currentPort);
-      const healthy = await checkHealthUrl(healthTarget, active && isWorkspace(active.id) ? active.token : null);
+      const healthy = await checkHealth(currentPort, active);
       const reason = healthy || active?.kind === 'remote' ? null : await daemonFailure();
       if (cancelled) return;
       setState(healthy ? 'connected' : 'disconnected');

@@ -68,6 +68,18 @@ impl DaemonSlot {
         }
     }
 
+    /// Whether the daemon with `pid` is the one this app launched.
+    pub fn owns(&self, pid: u32) -> bool {
+        self.handle.get().is_some_and(|handle| handle.owns(pid))
+    }
+
+    /// Whether the daemon this app launched is the one that answers on `port`.
+    pub fn answers_on(&self, port: u16) -> bool {
+        self.handle
+            .get()
+            .is_some_and(|handle| handle.answers_on(port))
+    }
+
     /// Run `spawn` unless the slot was closed or already launched. The state
     /// lock is held across the spawn so [`close`](Self::close) either prevents
     /// it or waits for it, and then sees the handle to stop.
@@ -122,6 +134,7 @@ mod tests {
     #[test]
     fn pending_slot_reports_starting() {
         assert_eq!(DaemonSlot::new().status(), "starting");
+        assert!(!DaemonSlot::new().owns(1), "nothing was launched yet");
     }
 
     #[test]
@@ -147,6 +160,7 @@ mod tests {
         assert!(slot.get().is_some());
         // An external handle owns no child.
         assert_eq!(slot.status(), "exited");
+        assert!(slot.owns(1), "the user picks an external daemon");
         assert!(slot.launch(|| panic!("launched twice")).is_none());
     }
 
