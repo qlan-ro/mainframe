@@ -135,10 +135,7 @@ impl AppCtxBuilder {
                 .take()
                 .unwrap_or_else(|| Arc::new(dashmap::DashMap::new())),
             removed_devices: broadcast::channel(16).0,
-            tunnel_url: self
-                .tunnel_url
-                .take()
-                .unwrap_or_else(|| Arc::new(RwLock::new(None))),
+            tunnel_url: self.tunnel_url.take().unwrap_or_default(),
         }
     }
 
