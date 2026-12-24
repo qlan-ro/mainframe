@@ -61,3 +61,5 @@ Helper agents, full tool output and workflow details from before a provider swit
 Switching provider in a fork whose first reply was cut off keeps that first message and its work.
 
 Switching a new fork to another provider and back keeps the effort you picked and removes the outdated switch notice.
+
+Archiving a session and deleting its worktree no longer deletes the branch it started on when the session had switched to another branch; both branches stay and you are told.

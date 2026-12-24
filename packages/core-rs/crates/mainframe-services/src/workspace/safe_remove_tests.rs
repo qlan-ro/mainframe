@@ -117,6 +117,21 @@ async fn removes_the_worktree_but_keeps_a_branch_whose_commits_exist_nowhere_els
 }
 
 #[tokio::test]
+async fn keeps_both_branches_when_the_worktree_switched_to_another_one() {
+    let (_dir, repo, wt) = repo_with_worktree();
+    git(&wt, &["checkout", "-q", "-b", "feat/next"]);
+
+    assert_eq!(
+        remove(&repo, &wt, Some("feat/x")).await,
+        WorktreeRemoval::BranchKept
+    );
+    assert!(!wt.exists());
+    for branch in ["feat/x", "feat/next"] {
+        assert!(has_branch(&repo, branch).await, "{branch}");
+    }
+}
+
+#[tokio::test]
 async fn deletes_a_branch_whose_commits_another_branch_holds() {
     let (_dir, repo, wt) = repo_with_worktree();
     commit(&wt, "work.txt");
