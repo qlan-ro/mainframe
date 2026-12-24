@@ -132,6 +132,9 @@ impl CodexSession {
         p.insert("input".into(), input);
         p.insert("approvalPolicy".into(), json!(approval_policy));
         p.insert("sandboxPolicy".into(), self.map_sandbox_policy(&sandbox));
+        if cfg.only_these_tools {
+            p.insert("environments".into(), json!([]));
+        }
         p.insert(
             "collaborationMode".into(),
             serde_json::to_value(&turn_cfg.collaboration_mode).map_err(AdapterError::from)?,

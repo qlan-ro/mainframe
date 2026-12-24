@@ -1,4 +1,5 @@
 pub(crate) mod builtin_plugins;
+pub(crate) mod computer;
 pub(crate) mod e2e_mock;
 pub(crate) mod events;
 pub(crate) mod gateway_socket;

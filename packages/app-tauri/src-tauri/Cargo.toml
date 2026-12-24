@@ -78,8 +78,8 @@ libc = "0.2"
 raw-window-handle = "0.6"
 window-vibrancy = "0.8"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["std", "NSError", "NSString", "NSUserDefaults"] }
-objc2-app-kit = { version = "0.3", features = ["std", "NSImage", "NSBitmapImageRep", "NSGraphicsContext"] }
+objc2-foundation = { version = "0.3", features = ["std", "NSArray", "NSError", "NSString", "NSURL", "NSUserDefaults"] }
+objc2-app-kit = { version = "0.3", features = ["std", "block2", "NSImage", "NSBitmapImageRep", "NSGraphicsContext", "NSRunningApplication", "NSWorkspace"] }
 objc2-web-kit = { version = "0.3", features = ["std", "WKWebView", "WKSnapshotConfiguration", "block2"] }
 block2 = "0.6"
 objc2-core-foundation = { version = "0.3", features = ["block2"] }

@@ -23,6 +23,7 @@ mod artifact_publish;
 pub mod assistant_event;
 mod cliproxy;
 mod compaction_start;
+mod computer_results;
 mod constants;
 mod context_breakdown;
 mod context_files;

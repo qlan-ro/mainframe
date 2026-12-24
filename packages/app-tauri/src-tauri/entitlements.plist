@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
   <!--
-    Hardened-runtime entitlements required to notarize a Tauri app that bundles
-    and spawns a Node sidecar (resources/daemon) + third-party native addons
-    (better-sqlite3, node-pty). Mirrors Electron's default signing entitlements.
+    Hardened-runtime entitlements. Tauri signs the app and the daemon beside it with
+    these. Neither loads a library of another team, so library validation stays on: the
+    Computer Use helper refuses a daemon without it.
 
     These are CODE-SIGNING entitlements. The microphone and control of other apps also
     need the usage text in Info.plist and the person's consent. src/media_permission.rs
@@ -13,14 +13,10 @@
     camera usage text.
   -->
 
-  <!-- V8/Node JIT compiles + executes code at runtime. -->
+  <!-- For code that is compiled while it runs. -->
   <key>com.apple.security.cs.allow-jit</key>
   <true/>
   <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
-  <true/>
-
-  <!-- Load the bundled third-party .node addons (not Developer-ID signed by us). -->
-  <key>com.apple.security.cs.disable-library-validation</key>
   <true/>
 
   <!-- Voice conversations record in the main window. -->

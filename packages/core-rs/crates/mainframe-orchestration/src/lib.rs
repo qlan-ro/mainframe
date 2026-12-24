@@ -20,6 +20,8 @@
 
 mod bot_access;
 mod calls;
+mod computer_access;
+mod computer_goal;
 mod credentials;
 mod delivery;
 mod dispatch;
@@ -48,6 +50,8 @@ pub mod waiter;
 
 #[cfg(test)]
 mod test_bots;
+#[cfg(test)]
+mod test_computer;
 #[cfg(test)]
 mod test_fixture;
 #[cfg(test)]

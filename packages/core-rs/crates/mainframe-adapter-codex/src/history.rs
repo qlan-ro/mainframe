@@ -144,7 +144,7 @@ pub(crate) fn tool_use_block(
     name: &str,
     mut input: HashMap<String, Value>,
 ) -> MessageContent {
-    mainframe_types::html_preview::strip_html_render_input(name, &mut input);
+    mainframe_types::computer::strip_private_input(name, &mut input);
     MessageContent::Node(mainframe_types::chat::MessageContentNode::ToolUse {
         timing: None,
         command_execution: None,

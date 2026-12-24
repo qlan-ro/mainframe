@@ -1,0 +1,39 @@
+[package]
+name = "mainframe-computer"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# `fake::FakeHelper`, a scripted helper for tests of this and later packages.
+test-support = []
+# Only for builds that test an unsigned helper: any process of this login is
+# accepted as the helper. Never for a release.
+development-accepts-any-helper = []
+
+[dependencies]
+mainframe-runtime = { workspace = true }
+mainframe-types = { workspace = true }
+base64 = { workspace = true }
+nanoid = { workspace = true }
+rustix = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = { workspace = true }
+nix = { workspace = true }
+security-framework = { workspace = true }
+
+[dev-dependencies]
+mainframe-runtime = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

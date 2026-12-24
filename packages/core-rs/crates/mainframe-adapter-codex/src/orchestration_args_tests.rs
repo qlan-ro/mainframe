@@ -13,14 +13,15 @@ fn argv(cmd: &tokio::process::Command) -> Vec<String> {
 fn launch_adds_three_config_overrides_and_the_env_token() {
     let mut cmd = tokio::process::Command::new("codex");
     cmd.arg("app-server");
-    apply_orchestration(&mut cmd, None);
+    apply_orchestration(&mut cmd, None, &[]);
     assert_eq!(argv(&cmd), ["app-server"]);
     let launch = OrchestrationMcpLaunch {
         url: "http://127.0.0.1:31415/mcp".into(),
         token: SecretToken::new("raw-token".into()),
         system_prompt: String::new(),
+        only_these_tools: false,
     };
-    apply_orchestration(&mut cmd, Some(&launch));
+    apply_orchestration(&mut cmd, Some(&launch), &[]);
     assert_eq!(
         argv(&cmd),
         [

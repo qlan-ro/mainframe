@@ -12,6 +12,7 @@ import {
   useSideChatController,
 } from '@/features/side-chat/use-side-chat-controller';
 import type { SessionCustom } from '@/features/sessions/view-model/chat-to-thread-custom';
+import { sessionStatus } from '@/features/sessions/view-model/session-status';
 import { cn } from '@/lib/utils';
 import type { RunTab } from '@/store/run-pane';
 
@@ -41,9 +42,9 @@ function Dot({ tabId, state }: { tabId: string; state: TabState }) {
 function ListedDot({ tab }: { tab: RunTab }) {
   const state = useAuiState((s): TabState => {
     const custom = findByChatId(s.threads.threadItems, tab.chatId ?? '')?.custom as SessionCustom | undefined;
-    // Needs-you outranks running, and a side chat's or task's request counts.
-    if (custom?.hasPending || custom?.sideChatWaiting || custom?.delegatedWaiting) return 'waiting';
-    return custom?.displayStatus === 'working' ? 'working' : null;
+    if (!custom) return null;
+    const status = sessionStatus(custom);
+    return status === 'needs-you' ? 'waiting' : status === 'running' ? 'working' : null;
   });
   return <Dot tabId={tab.id} state={state} />;
 }

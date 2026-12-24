@@ -287,6 +287,8 @@ pub enum DaemonEvent {
         body: String,
         links: AutomationNotificationLinks,
     },
+    #[serde(rename = "computer.updated")]
+    ComputerUpdated(crate::computer::ComputerUpdate),
     /// A run-less notification from `POST /api/notifications`, for callers with no run ids.
     #[serde(rename = "notification.created")]
     NotificationCreated {

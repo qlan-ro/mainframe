@@ -50,6 +50,7 @@ import { parsePlanUserMessage } from '@qlan-ro/mainframe-client-core/transcript/
 import { AgentMessageCard } from './AgentMessageCard';
 import { SendFailureNotice } from './SendFailureNotice';
 import { parseAgentText } from '@qlan-ro/mainframe-client-core/transcript/markers/agent-message';
+import { userMessageWireId } from '@qlan-ro/mainframe-client-core/transcript/view-model/entity-key';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Remark plugin set (stable reference — never define inline)
@@ -166,7 +167,7 @@ function UserMessageImpl() {
       data-message-id={messageId}
       // A prompt waiting its turn: no turn of its own yet (`newestTurnWork` in the e2e helpers skips it).
       data-queued={meta.queued ? '' : undefined}
-      data-search-item-id={messageId}
+      data-search-item-id={userMessageWireId(messageId)}
       data-tr-message
       className="pt-1 pb-1"
     >

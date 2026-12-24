@@ -24,7 +24,7 @@ fn object_to_map(v: Option<&Value>) -> HashMap<String, Value> {
 fn tool_input(block: &Value) -> HashMap<String, Value> {
     let mut input = object_to_map(block.get("input"));
     let name = block.get("name").and_then(Value::as_str).unwrap_or("");
-    mainframe_types::html_preview::strip_html_render_input(name, &mut input);
+    mainframe_types::computer::strip_private_input(name, &mut input);
     input
 }
 

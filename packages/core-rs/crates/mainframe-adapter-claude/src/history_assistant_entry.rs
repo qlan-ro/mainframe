@@ -100,7 +100,7 @@ fn append_assistant_block(block: &Value, content_blocks: &mut Vec<MessageContent
         Some("tool_use") => {
             let name = block.get("name").and_then(Value::as_str).unwrap_or("");
             let mut input = value_object_to_map(block.get("input"));
-            mainframe_types::html_preview::strip_html_render_input(name, &mut input);
+            mainframe_types::computer::strip_private_input(name, &mut input);
             content_blocks.push(MessageContent::Node(MessageContentNode::ToolUse {
                 timing: None,
                 command_execution: None,

@@ -65,7 +65,8 @@ function updated(threads: Threads, chat: Chat, buffered: boolean): { place?: Ses
   if (chat.automationRunId || chat.delegation) return {};
   if (chat.parentChatId && isSideChat(chat)) {
     const parent = entries.get(chat.parentChatId)?.custom;
-    const same = parent?.sideChatId === chat.id && parent.sideChatWaiting === (chat.displayStatus === 'waiting');
+    const waiting = chat.displayStatus === 'waiting' || !!chat.computerWaiting;
+    const same = parent?.sideChatId === chat.id && parent.sideChatWaiting === waiting;
     return same ? {} : { read: [chat.parentChatId] };
   }
   return { read: [chat.id] };

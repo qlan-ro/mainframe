@@ -8,6 +8,7 @@ import { PortalHost } from 'react-native-teleport';
 import { useUniwind } from 'uniwind';
 import { ActiveTasksStrip } from '../ActiveTasksStrip';
 import { AgentOutboxChip } from '../AgentOutboxChip';
+import { ComputerStrip } from '../ComputerStrip';
 import { ChatQuotaPill } from '../ChatQuotaPill';
 import { ChatHeader } from '../ChatHeader';
 import { ChatFindBar } from '../ChatFindBar';
@@ -20,6 +21,7 @@ import { MV_DARK, MV_LIGHT } from '../../../theme/tokens';
 import { TranscriptFailure } from './TranscriptFailure';
 import { useTranscriptHost } from './TranscriptHost';
 import { useTaskResultToasts } from '../../../hooks/useTaskResultToasts';
+import { useChatComputer } from '../../../hooks/useChatComputer';
 import { useChatStanding } from '../../../hooks/useChatStanding';
 import { useFollowMove } from '../../../hooks/useFollowMove';
 import { useChatFind } from './useChatFind';
@@ -84,6 +86,7 @@ function ChatDock({
   command: ReturnType<typeof useTranscriptHost>['find']['command'];
 }) {
   const { readOnly: stopped, offer, ...standing } = useChatStanding(readOnly ? undefined : chat);
+  const computer = useChatComputer(chatId);
   return (
     <KeyboardDock>
       {search.searching && (
@@ -97,6 +100,7 @@ function ChatDock({
       )}
       {/* Hidden, not unmounted: the draft, its attachments and any quote wait for the find bar to close. */}
       <View style={search.searching ? styles.hidden : styles.dockBody}>
+        <ComputerStrip {...computer} />
         <ActiveTasksStrip chatId={chatId} />
         <ReadingBar chatId={chatId} />
         {!readOnly && !stopped && <AgentOutboxChip chatId={chatId} />}
@@ -109,7 +113,7 @@ function ChatDock({
         ) : (
           <>
             {offer && <OfferNote {...offer} />}
-            <EmbeddedComposer chatId={chatId} chat={chat} {...standing} />
+            <EmbeddedComposer chatId={chatId} chat={chat} {...standing} onWrote={computer.dismiss} />
           </>
         )}
       </View>

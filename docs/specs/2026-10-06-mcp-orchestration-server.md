@@ -47,6 +47,7 @@ returns **Mainframe chat ids**, never provider session or thread ids.
 | `task_status` | read, optionally blocking | Read one task, optionally waiting for it; or list the caller's tasks |
 | `task_cancel` | mutate | Stop a delegated task and everything it delegated |
 | `html_render` | mutate, idempotent | Publish a self-contained HTML page as a preview in the caller's own transcript; supported clients render it inline in a sandboxed iframe while the row is visible in the active chat. Packaged Tauri shows a fallback because its host CSP blocks inline scripts in locally sourced frames (todo #437) |
+| `computer_status`, `computer_request_app`, `computer_observe`, `computer_act`, `computer_release` | mixed | See and control one Mac app a person approved. Listed and refused as the [API reference](../API-REFERENCE.md#computer-use) says; the approval belongs to the [helper](../guides/computer-use-protocol.md) |
 
 ### Delegated tasks
 
@@ -467,6 +468,7 @@ as in t3code. The description tells agents to `chat_list` before retrying a lost
 | `workspace_invalid` | Bad branch name, missing base branch, or a path that is not a worktree of the project |
 | `depth_limit_exceeded` / `task_limit_exceeded` / `rate_limited` | Limits in Security |
 | `preview_limit_exceeded` | `html_render` would take the chat past its preview byte budget |
+| `computer_unavailable` | Computer Use is off, not for this chat or its permission mode, or the call needs an approval or a new look first |
 | `orchestration_error` | Internal failure (generic public message) |
 
 ## Data model

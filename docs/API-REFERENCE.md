@@ -52,6 +52,7 @@ Path parameters use axum's `{param}` syntax (the old Express docs wrote
   - [Automations v2](#automations-v2)
   - [Plugins](#plugins)
   - [Agent Orchestration (MCP)](#agent-orchestration-mcp)
+  - [Computer Use](#computer-use)
 - [WebSocket Protocol](#websocket-protocol)
   - [ACP Chat Facade (`/acp/{profile}`)](#acp-chat-facade-acpprofile)
 - [What's Not Verified or Not Mounted](#whats-not-verified-or-not-mounted)
@@ -73,9 +74,9 @@ The router is assembled in
 merges one `Router` per file in `src/routes/` (41 files), nests the plugin
 manager's router under `/api/plugins`, and mounts the two WebSocket upgrade
 routes (`/` and `/lsp/{project_id}/{language}`) outside the compression layer.
-Route method registrations total **150** across the 41 route files, plus
+Route method registrations total **152** across the 41 route files, plus
 `GET /health` and the plugin manager's `GET /api/plugins` and
-`GET /api/plugins/{id}` — **153** first-party HTTP endpoints, not counting
+`GET /api/plugins/{id}` — **155** first-party HTTP endpoints, not counting
 whatever routes a loaded plugin nests under its own id (dynamic; see
 [Plugins](#plugins)).
 
@@ -542,7 +543,7 @@ Source: `routes/settings.rs`, `routes/quota.rs`.
 
 | Method & Path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/settings/general` | General app settings (worktree dir, update channel, default adapter, notification prefs, idle compaction, idle history release) | — | Settings object |
+| `GET /api/settings/general` | General app settings (worktree dir, update channel, default adapter, notification prefs, idle compaction, idle history release, `computerUse`: `{ enabled, model? }`) | — | Settings object |
 | `PUT /api/settings/general` | Update general settings. `historyRelease.idleMinutes` takes whole minutes from 1 to 1440, or `null` for never ([idle display release](specs/2026-11-28-todo-522-idle-display-release.md)) | Partial patch (`worktreeDir?`, `notifications?`, `historyRelease?`, ...) | `ok_empty` |
 | `GET /api/settings/providers` | Per-adapter provider settings, keyed by adapter id, each with a live-resolved `resolvedExecutable` | — | `{ [adapterId]: {...} }` |
 | `PUT /api/settings/providers/{adapterId}` | Update one provider's settings | Partial patch | `ok_empty` |
@@ -710,7 +711,8 @@ bearer token the daemon puts in the child's `MAINFRAME_MCP_TOKEN` env var.
 
 Tools: `capabilities`, `chat_list`, `chat_read`, `chat_wait`,
 `chat_launch`, `chat_send`, `chat_interrupt`, `delegate_task`,
-`task_status`, `task_cancel`. Every id is a Mainframe chat id. A tool
+`task_status`, `task_cancel`, and on a Mac with a connected helper the
+[Computer Use](#computer-use) tools. Every id is a Mainframe chat id. A tool
 failure is a tool result with `isError: true` and `structuredContent.error
 = { code, message }`; an unknown tool name is JSON-RPC `-32602`.
 
@@ -752,6 +754,58 @@ Cancelling a held message (behind the normal auth layer):
 Source: `packages/core-rs/crates/mainframe-server/src/websocket.rs`,
 `ws_schemas.rs`; wire types in `packages/types/src/events.ts`
 (`ClientEvent`, `DaemonEvent`).
+
+### Computer Use
+
+Source: `routes/computer.rs`, `mainframe-orchestration/src/tools/computer.rs` and
+`computer_use.rs`, and the `mainframe-computer` crate. Shapes:
+`packages/types/src/computer.ts`. The signed macOS helper that asks the person and
+touches the screen is described in the
+[Computer Use protocol](guides/computer-use-protocol.md). A release accepts only the
+helper signed with it, which the desktop app doesn't ship yet.
+
+| Method & Path | Purpose | Response |
+|---|---|---|
+| `GET /api/computer` | Whether this computer can have Computer Use and where its helper stands, whatever its chats do | `{ supported, state }`: `supported` only on a person's own Mac; `state` is `{ state, … }` as below, one of `off`, `helperMissing`, `helperIncompatible`, `unconfirmed`, `permissionMissing` or `ready` |
+| `GET /api/chats/{chatId}/computer` | Where Computer Use stands for the chat | `{ state, … }`: `off`, `helperMissing`, `helperIncompatible`, `unconfirmed`, `permissionMissing` (`missing`), `ready`, `waitingForApproval`, `active` (`app`, `mode`, and `pressWaiting: true` while one risky button waits for approval), `stopped` (`reason`: `person`, `appQuit`, `appReplaced`, `screenLocked` or `processEnded`) or `disconnected`; `404` for an unknown chat |
+| `POST /api/chats/{chatId}/computer/stop` | The person's Stop: end the running action, the open question and the approval, and refuse new requests until the person writes to the chat again, which also ends the `stopped` state | `okEmpty`, also when there was nothing to end; `404` for an unknown chat |
+| `GET /api/computer/always-allowed` | The apps the person always allows, in every chat | `AlwaysAllowedApp[]`: `{ entryId, name, bundleId, signer?, mode, allowedAt }`; `503` while Computer Use is off or the helper isn't connected |
+| `DELETE /api/computer/always-allowed/{entryId}` | Take one back. A chat that has the app because of it loses it | The apps that are left, also for an unknown `entryId`; `503` as above |
+
+Switching `computerUse.enabled` on only asks for it: the state is `unconfirmed` until the person says yes in the helper's
+own panel, and a no switches the setting off again. Switching it off needs no answer.
+
+No route asks for an app, approves one or adds one to the always allowed ones: an agent with a shell can call every route
+on loopback. Only a chat's own MCP credential can ask, and only the person's answer in
+the helper approves.
+
+| Tool | Does |
+|---|---|
+| `computer_status` | The chat's state, with the permissions the helper has now |
+| `computer_request_app` | Asks the person for one app, by bundle ID or path, `seeOnly` or `seeAndControl`. Waits up to 45 seconds; the same call again waits on, or gets the answer that came in between. Never for [blocked apps](guides/computer-use-protocol.md#blocked-apps) |
+| `computer_observe` | The window's elements as text marked as untrusted, with an image when `image` is true or the list isn't enough |
+| `computer_act` | 1 to 20 presses, texts, keys or scrolls, each ending as `done`, `refused`, `cancelled` or `unknown`, and what changed in the window. One that was sent and then interrupted is `unknown` |
+| `computer_release` | Gives the app back |
+| `computer_run` | Gives a goal in one app to the model in `computerUse.model`: asks for the app as above if the chat doesn't have it, starts a delegated task with the role `computer`, and waits up to 45 seconds altogether. Returns the task as `delegate_task` does, or the state while the person hasn't answered. One goal at a time |
+
+`computerUse.model` is `{ adapterId, model, effort?, fast? }`, with `claude` or `codex` as the adapter.
+`PUT /api/settings/general` changes `enabled` and `model` apart, and `model: null` removes it.
+While it is set and can run, a chat has `computer_status`, `computer_release` and
+`computer_run`. Without it, a chat has the first five. The task's own chat has only
+`computer_observe` and `computer_act`, which work with the approval of the chat that gave the goal
+([how](guides/computer-use-protocol.md#a-model-for-computer-use)).
+
+They are listed while `computerUse.enabled` is on and this is a person's own Mac, also
+while the helper is away, and never for a shared bot, any other delegated chat, an automation run
+or an external MCP client. Side chats and temporary chats have them. A chat in the permission mode that skips all
+approvals has them too, and the helper's panel comes up there as well. In plan mode a chat can only look, with a `seeOnly` approval. The CLIs read
+the tool list when their process starts, so a chat that runs already gets the tools
+with its next process. Claude Code loads them at the start instead of searching for them
+(`anthropic/alwaysLoad`), which saves a turn.
+
+`computer_observe` and `computer_act` have no `structuredContent`. A transcript keeps
+one line of them, such as "Pressed Save in Notes", never the image, the screen's text
+or what was typed.
 
 ### Connecting
 
@@ -808,6 +862,7 @@ reaches everyone.
 | `chat.updated` | `chat: Chat`, `reason?` |
 | `chat.ended` (connection-global) | — |
 | `delegated_task.updated` (no `chatId`) | `task: DelegatedTask` |
+| `computer.updated` | `chatId?`: read [`GET /api/chats/{chatId}/computer`](#computer-use) again, for this chat or, without a `chatId`, for every chat. Without one, the always allowed apps may have changed too |
 | `process.started` | `process: AdapterProcess` |
 | `process.ready` | `processId`, `claudeSessionId` |
 | `process.stopped` | `processId` |

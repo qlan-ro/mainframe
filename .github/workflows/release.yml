@@ -253,6 +253,29 @@ jobs:
           p12-file-base64: ${{ secrets.CSC_LINK }}
           p12-password: ${{ secrets.CSC_KEY_PASSWORD }}
 
+      # Signed here with its own entitlements. Tauri then copies it into Contents/Helpers before it
+      # signs the outer app, and leaves this signature alone. COMPUTER_USE_HELPER_PROFILE is
+      # optional: docs/guides/signing-and-distribution.md.
+      - name: Build the Computer Use helper
+        if: runner.os == 'macOS'
+        env:
+          SIGN_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          PROFILE_BASE64: ${{ secrets.COMPUTER_USE_HELPER_PROFILE }}
+        run: |
+          set -euo pipefail
+          if [ -n "$PROFILE_BASE64" ]; then
+            export PROFILE="$RUNNER_TEMP/computer-use-helper.provisionprofile"
+            base64 --decode <<<"$PROFILE_BASE64" > "$PROFILE"
+          else
+            echo "::warning::The secret COMPUTER_USE_HELPER_PROFILE is empty, so Computer Use won't offer \"Always allow this app\"."
+          fi
+          # A bundle's version has no pre-release part.
+          version="${GITHUB_REF_NAME#v}"
+          VERSION="${version%%-*}" packages/computer-use-helper/scripts/build-app.sh --release
+          cd packages/app-tauri/src-tauri
+          jq -s '.[0] * .[1]' tauri.conf.json tauri.computer-helper.conf.json > tauri.conf.json.tmp
+          mv tauri.conf.json.tmp tauri.conf.json
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -276,6 +299,11 @@ jobs:
           # release `create-release` already made. The draft/prerelease flags live
           # there too, since only the creating job can set them.
           releaseId: ${{ needs.create-release.outputs.id }}
+
+      # The upload is still a draft here, and `publish-release` waits for this job.
+      - name: Check the Computer Use helper in the app
+        if: runner.os == 'macOS'
+        run: node .github/scripts/check-release-app.mjs packages/app-tauri/src-tauri/target/release/bundle/macos/Mainframe.app
 
       # tauri-action uploads the installer as `Mainframe_<ver>_<arch>.dmg` (arch =
       # aarch64|x64) — a name that says neither "tauri" nor a consistent arch. Rename

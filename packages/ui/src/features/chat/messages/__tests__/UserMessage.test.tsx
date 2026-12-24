@@ -49,6 +49,8 @@ describe('UserMessage', () => {
   it('draws its markdown in a bubble Find can locate, with its attachments and a footer', () => {
     const { container } = show('Just **regular** markdown');
     expect(screen.getByTestId('chat-user-message')).toHaveAttribute('data-message-id', 'msg-test');
+    // The ID the daemon's history search gives this message (`user_message_id` in mainframe-acp).
+    expect(screen.getByTestId('chat-user-message')).toHaveAttribute('data-search-item-id', 'message:0:top:msg-test');
     expect(container.querySelector('[data-text-part]')).toHaveTextContent('Just regular markdown');
     expect(bubble().querySelector('strong')).toHaveTextContent('regular');
     // A token longer than the card wraps instead of painting past its border (todo #298).

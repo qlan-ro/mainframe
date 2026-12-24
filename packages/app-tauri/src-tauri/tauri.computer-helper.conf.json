@@ -1,0 +1,10 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "macOS": {
+      "files": {
+        "Helpers/Mainframe Computer Use.app": "../../computer-use-helper/build/release/Mainframe Computer Use.app"
+      }
+    }
+  }
+}

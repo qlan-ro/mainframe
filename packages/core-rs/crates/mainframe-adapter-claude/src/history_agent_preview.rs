@@ -25,6 +25,7 @@ use mainframe_types::transcript_presentation::record_child_sources;
 use serde_json::Value;
 
 use crate::assistant_event::subagent_assistant_blocks;
+use crate::computer_results::ToolCalls;
 use crate::skill_path::SkillLookup;
 use crate::user_event::subagent_user_blocks;
 
@@ -209,8 +210,10 @@ fn convert(bytes: &[u8], cut: bool, call: &str, skills: &SkillLookup) -> Vec<Rec
     if cut {
         lines.next();
     }
+    let mut calls = ToolCalls::default();
     lines
         .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+        .map(|record| calls.screen(&record).into_owned())
         .filter_map(|record| self::record(record, call, call, skills))
         .collect()
 }
@@ -256,10 +259,12 @@ fn round_steps(
         .collect();
     let mut rounds: Vec<Vec<Record>> = calls.iter().map(|_| Vec::new()).collect();
     let mut round = 0;
+    let mut tool_calls = ToolCalls::default();
     for line in bytes.split(|byte| *byte == b'\n') {
         let Ok(record) = serde_json::from_slice::<Value>(line) else {
             continue;
         };
+        let record = tool_calls.screen(&record).into_owned();
         if let Some(at) = record["timestamp"].as_str() {
             let started = resumes.iter().take_while(|(sent, _)| sent.as_str() <= at);
             round = round.max(started.count());

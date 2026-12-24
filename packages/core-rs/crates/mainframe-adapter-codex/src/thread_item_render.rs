@@ -20,7 +20,7 @@ use crate::item_types::{
     CommandExecutionItem, DynamicToolCallItem, FileChangeItem, McpToolCallItem, ReasoningItem,
     ThreadItem, TodoListItem,
 };
-use crate::mcp_result::mcp_result_block;
+use crate::mcp_result::{mcp_result_block, mcp_tool_name};
 use crate::session_state::CurrentTurnPlan;
 use crate::web_search_render::render_web_search;
 
@@ -193,8 +193,7 @@ fn render_file_change(f: &FileChangeItem, sink: &Arc<dyn SessionSink>) {
 }
 
 fn render_mcp_tool_call(m: &McpToolCallItem, sink: &Arc<dyn SessionSink>) {
-    let server = m.server.as_deref().unwrap_or("codex");
-    let tool_name = format!("mcp__{server}__{}", m.tool);
+    let tool_name = mcp_tool_name(m);
     sink.on_message(
         vec![tool_use_block(&m.id, &tool_name, m.arguments.clone())],
         vendor_metadata(&m.id),

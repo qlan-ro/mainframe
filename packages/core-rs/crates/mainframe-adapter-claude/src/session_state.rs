@@ -97,6 +97,7 @@ pub struct ClaudeSessionState {
     pub task_events: ClaudeTaskEvents,
     pub partial: crate::partial_stream::PartialMessageState,
     pub seen_api_message_ids: std::collections::HashSet<String>,
+    pub(crate) calls: crate::computer_results::ToolCalls,
 }
 
 impl ClaudeSessionState {
@@ -119,6 +120,7 @@ impl ClaudeSessionState {
             task_events,
             partial: crate::partial_stream::PartialMessageState::default(),
             seen_api_message_ids: std::collections::HashSet::new(),
+            calls: Default::default(),
             presentation: Default::default(),
             agent_facts: Default::default(),
         }

@@ -24,6 +24,7 @@ export const CircleAlert = Icon;
 
 export default Icon;
 export const ListChecks = Icon;
+export const MousePointerClick = Icon;
 export const Bot = Icon;
 export const ArrowRightLeft = Icon;
 export const Clock = Icon;

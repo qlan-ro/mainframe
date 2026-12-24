@@ -269,6 +269,8 @@ async fn assert_no_chat(dest: &RouteClient) {
 pub(super) mod bot_exchanges;
 #[path = "clone_tests.rs"]
 mod clone;
+#[path = "computer_tests.rs"]
+mod computer;
 #[path = "recovery_tests.rs"]
 mod recovery;
 #[path = "source_tests.rs"]

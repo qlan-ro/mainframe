@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use mainframe_adapter_api::AdapterRegistry;
-use mainframe_chat::chat_manager::ChatManager;
-use mainframe_orchestration::errors::PortError;
+use mainframe_adapter_api::{AdapterError, AdapterRegistry};
+use mainframe_chat::chat_manager::{ChatManager, SendError};
+use mainframe_orchestration::errors::{ErrorCode, PortError, ToolError};
 use mainframe_orchestration::ports::{
     AdapterView, BoxFuture, ChatView, LaunchDefaults, LaunchRequest, LaunchWorkspace,
     OrchestrationPort, PendingPermissionView, SteerOutcome, SteerReceipt,
@@ -29,6 +29,16 @@ pub struct DaemonOrchestrationPort {
     pub(super) db: Db,
     pub(super) adapters: Arc<AdapterRegistry>,
     broadcast: broadcast::Sender<DaemonEvent>,
+}
+
+/// `Unavailable` carries a text of ours that says what to do, and nothing else.
+pub(super) fn not_sent(error: SendError) -> PortError {
+    match error {
+        SendError::Adapter(AdapterError::Unavailable(why)) => {
+            PortError::Public(ToolError::new(ErrorCode::OrchestrationError, why))
+        }
+        other => PortError::Internal(other.to_string()),
+    }
 }
 
 impl DaemonOrchestrationPort {
@@ -185,7 +195,7 @@ impl OrchestrationPort for DaemonOrchestrationPort {
             self.chats
                 .send_message(chat_id, text, None, None)
                 .await
-                .map_err(|err| PortError::Internal(err.to_string()))
+                .map_err(not_sent)
         })
     }
 
@@ -263,6 +273,10 @@ impl OrchestrationPort for DaemonOrchestrationPort {
 
     fn subscribe(&self) -> broadcast::Receiver<DaemonEvent> {
         self.broadcast.subscribe()
+    }
+
+    fn notice(&self, chat_id: &str, text: &str) {
+        self.chats.notice(chat_id, text);
     }
 
     fn emit(&self, event: DaemonEvent) {

@@ -6,6 +6,7 @@ import type { ToolTiming } from '../transcript-message';
 import { resolveToolDiff } from '../../tools/shared/diff-data';
 import { printedText, resolveResultText, resultImages } from '../../tools/shared/result';
 import { commandWords } from './command-words';
+import { computerWords } from './computer-row';
 import { toolKind, type ToolKind } from './tool-kind';
 import {
   agentName,
@@ -55,6 +56,7 @@ const verbs: Record<ToolKind, Verb> = {
   'html-preview': ['Publishing', 'Published', 'publish'],
   'artifact-draft': ['Saving draft', 'Saved draft', 'save the draft'],
   'move-request': ['Suggesting a hand-off', 'Suggested a hand-off', 'suggest a hand-off'],
+  computer: ['Using', 'Used', 'use'],
   imported: ['Calling', 'Called', 'call'],
   mcp: ['Calling', 'Called', 'call'],
   unknown: ['Calling', 'Called', 'call'],
@@ -189,15 +191,17 @@ export function toolRowFacts(part: ToolPart, status: ToolStatus, options: ToolRo
   const reported = record(part.providerMetadata?.codex)?.reportedDurationMs;
   // A command that says what it is for is named by that, not by its command line, which the row's body shows.
   const described = kind === 'shell' ? shellWords(part, status, summary, options) : undefined;
-  const verb = described?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status));
+  const computer = computerWords(part, status);
+  const words = computer ?? described;
+  const verb = words?.verb ?? (kind === 'subagent' ? agentName(part) : verbFor(spoken, status));
   return {
     kind,
     status,
     ...toolTarget(part),
     verb,
-    ...(described && { target: described.target, mono: false }),
+    ...(words && { target: words.target, mono: false, where: undefined }),
     ...(kind === 'subagent' && { strong: true }),
-    receipt: receipt(part, kind, status, verb),
+    receipt: computer?.receipt ?? receipt(part, kind, status, verb),
     diff: diffStats(part, kind, status),
     timing: suppliedTiming(part.timing),
     ...(status !== 'running' && nonnegative(reported) && { reportedDurationMs: reported }),

@@ -212,12 +212,24 @@ fn what_says_work_ended_names_the_call_that_started_it() {
     );
     let completion = json!({"subagentFacts": {"d1": {"completion": "completed"}}});
     let launch = reply("a1", json!([delegate("d1", "T1")]));
+    let goal = json!({"app": "com.apple.Notes", "goal": "Read the title"});
+    let goal = task_card("d1", "mcp__mainframe__computer_run", goal, "T1");
     for (case, messages, expected) in [
         (
             "a delivered result, in the turn it opens",
             vec![
                 user("u1"),
                 launch.clone(),
+                user("u2"),
+                delivered("failed", Value::Null),
+            ],
+            "message:0:top:r1 turn:r1/0 prompt absorbedBy=[d1] completes=[{call:d1,status:failed}]",
+        ),
+        (
+            "a delivered result of a goal in a Mac app",
+            vec![
+                user("u1"),
+                reply("a1", json!([goal])),
                 user("u2"),
                 delivered("failed", Value::Null),
             ],

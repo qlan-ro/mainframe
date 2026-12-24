@@ -2122,6 +2122,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "mainframe-computer"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "core-foundation 0.10.1",
+ "mainframe-runtime",
+ "mainframe-types",
+ "nanoid",
+ "nix",
+ "rustix",
+ "security-framework 3.7.0",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "mainframe-daemon"
 version = "0.0.0"
 dependencies = [
@@ -2234,12 +2255,14 @@ name = "mainframe-orchestration"
 version = "0.0.0"
 dependencies = [
  "base64 0.23.1",
+ "mainframe-computer",
  "mainframe-runtime",
  "mainframe-types",
  "rand 0.10.5",
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2327,6 +2350,7 @@ dependencies = [
  "mainframe-chat",
  "mainframe-claude-workflows",
  "mainframe-cloud",
+ "mainframe-computer",
  "mainframe-db",
  "mainframe-display",
  "mainframe-git",
@@ -2440,6 +2464,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2513,6 +2546,19 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nix"
+version = "0.32.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77730ed34f01f4990cb2ea67fec715ecebc6fab9a6396cf83c5529b13f581bdc"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+ "memoffset",
+]
 
 [[package]]
 name = "nom"

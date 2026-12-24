@@ -45,6 +45,7 @@ export function chatToThreadCustom(chat: Chat): ThreadCustomResult {
     createdByChatId: chat.createdByChatId,
     delegation: chat.delegation,
     delegatedWaiting: chat.delegatedWaiting ?? false,
+    computerWaiting: chat.computerWaiting,
     agentOutbox: chat.agentOutbox ?? [],
   };
   return {

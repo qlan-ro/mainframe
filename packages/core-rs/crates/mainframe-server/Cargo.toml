@@ -27,6 +27,7 @@ workspace = true
 
 [features]
 test-support = []
+development-accepts-any-helper = ["mainframe-computer/development-accepts-any-helper"]
 
 [dependencies]
 cssparser.workspace = true
@@ -55,6 +56,7 @@ dashmap = { workspace = true }
 nanoid = { workspace = true }
 dirs = { workspace = true }
 mainframe-automations = { workspace = true }
+mainframe-computer = { workspace = true }
 mainframe-orchestration = { workspace = true }
 mainframe-acp = { workspace = true }
 mainframe-display = { workspace = true }
@@ -85,6 +87,7 @@ grep-regex = { workspace = true }
 grep-matcher = { workspace = true }
 
 [dev-dependencies]
+mainframe-computer = { workspace = true, features = ["test-support"] }
 tower = { version = "0.5", features = ["util"] }
 tokio = { workspace = true, features = ["test-util"] }
 

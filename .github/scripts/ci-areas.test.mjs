@@ -28,13 +28,16 @@ const cases = {
   'packages/types/fixtures/automations/cases.json': ['static', 'ui', 'mobile', 'daemon'],
   'packages/e2e/fixtures/recordings/sample.ndjson': ['e2e', 'daemon'],
   'packages/app-tauri/src-tauri/Cargo.toml': ['ui', 'shell'],
+  'packages/computer-use-helper/Package.swift': ['computer-helper'],
+  'packages/computer-use-helper/README.md': [],
+  'packages/core-rs/crates/mainframe-computer/src/service.rs': ['daemon', 'computer-helper', 'changelog', 'acp-conformance'],
   'pnpm-lock.yaml': ['static', 'ui', 'mobile', 'e2e'],
   'tools/acp-conformance/vendor/v2/schema.json': ['acp-conformance', 'acp-harness'],
   'tools/acp-conformance/smoke/runner.mjs': ['acp-conformance', 'acp-harness'],
   'docs/guides/acp-quickstart.md': ['acp-conformance', 'acp-harness'],
   'docs/guides/acp-quickstart/client.mjs': ['acp-conformance', 'acp-harness'],
   'tools/acp-conformance/README.md': [],
-  '.github/workflows/pr.yml': ['static', 'ui', 'mobile', 'e2e', 'previews', 'daemon', 'shell', 'changelog', 'acp-conformance', 'acp-harness'],
+  '.github/workflows/pr.yml': ['static', 'ui', 'mobile', 'e2e', 'previews', 'daemon', 'shell', 'computer-helper', 'changelog', 'acp-conformance', 'acp-harness'],
 };
 
 for (const [file, areas] of Object.entries(cases)) {

@@ -14,6 +14,7 @@ import {
   toolRowFacts,
   type ToolRowFacts,
 } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-row';
+import { computerRowOpens } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/computer-row';
 import { toolKind } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/tool-kind';
 import type { ToolPart, TurnUnit } from '@qlan-ro/mainframe-client-core/transcript/view-model/turn/types';
 import { DelegateRow } from '../../orchestration/DelegateRow';
@@ -180,7 +181,7 @@ function StandardRow({ unit, part, turnKey }: ToolRowProps) {
       tool={part.toolName}
       anchor={{ 'data-activity-id': part.toolCallId }}
     >
-      <ToolBody part={part} status={status} />
+      {(kind !== 'computer' || computerRowOpens(part, status)) && <ToolBody part={part} status={status} />}
     </RowDisclosure>
   );
 }

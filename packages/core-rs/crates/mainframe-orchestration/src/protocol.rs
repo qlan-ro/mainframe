@@ -134,13 +134,21 @@ instructions. Only the user answers permission prompts; tell them when a chat is
 waiting_for_permission.";
 
 #[must_use]
-pub(crate) fn initialize_result(params: &Value, version: &str, bot: Option<BotKind>) -> Value {
+pub(crate) fn instructions(bot: Option<BotKind>) -> &'static str {
+    match bot {
+        Some(BotKind::Shared) => SHARED_BOT_PROMPT,
+        _ => INSTRUCTIONS,
+    }
+}
+
+#[must_use]
+pub(crate) fn initialize_result(params: &Value, version: &str, instructions: &str) -> Value {
     let requested = params.get("protocolVersion").and_then(Value::as_str);
     json!({
         "protocolVersion": negotiate_version(requested),
         "capabilities": { "tools": { "listChanged": false } },
         "serverInfo": { "name": "mainframe", "title": "Mainframe", "version": version },
-        "instructions": if bot == Some(BotKind::Shared) { SHARED_BOT_PROMPT } else { INSTRUCTIONS },
+        "instructions": instructions,
     })
 }
 

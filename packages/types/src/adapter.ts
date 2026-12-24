@@ -348,7 +348,8 @@ export interface AdapterInfo {
  * plus 'ultra' on some models; Claude adds 'max'. The per-model `supportedEfforts` array is
  * the runtime gate.
  */
-export type EffortLevel = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max' | 'ultra';
+export const EFFORT_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'] as const;
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
 
 export interface AdapterModel {
   id: string;

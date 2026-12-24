@@ -102,7 +102,13 @@ async fn a_prompt_that_cannot_be_sent_fails_the_task() {
     f.port.lock().send_fails.insert("launched1".into());
     let out = delegate(&f, &f.ctx, "t").await;
     assert_eq!(out["status"], "failed");
+    assert_eq!(out["error"], "The task prompt could not be delivered.");
     assert_eq!(f.tasks.all()[0].delivery, TaskDelivery::Owed);
+
+    f.port.lock().send_fails.insert("launched2".into());
+    f.port.lock().send_refusal = Some(ToolError::invalid("Codex can't start."));
+    let out = delegate(&f, &f.ctx, "t").await;
+    assert_eq!(out["error"], "Codex can't start.");
 }
 
 #[tokio::test]

@@ -11,8 +11,7 @@ async fn raise(s: &Server, token: &str, request: ControlRequest) {
     s.live().sink(&s.chat).on_permission(request);
 }
 
-async fn answer(s: &Server, token: &str, args: Value) -> Value {
-    let mut args = args;
+async fn answer(s: &Server, token: &str, mut args: Value) -> Value {
     args["chatId"] = json!(s.chat);
     s.call(token, "chat_answer", args).await["result"].clone()
 }
@@ -253,4 +252,49 @@ async fn a_read_only_client_cannot_be_granted_prompt_answering() {
     let token = created["data"]["token"].as_str().unwrap();
     let tools = s.rpc(token, "tools/list", json!({})).await;
     assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 10);
+}
+
+/// The person has to see what they allow; nobody else does.
+#[tokio::test]
+async fn text_to_be_typed_shows_only_in_the_persons_own_prompt() {
+    const TYPED: &str = "correct-horse-battery";
+    let s = Server::start_live().await;
+    let token = s.answering_key("default").await;
+    let act = json!({"observationId":"o1","actions":[
+        {"kind":"setText","element":"e1","text":TYPED}]});
+    let tool = "mcp__mainframe__computer_act";
+    raise(&s, &token, request("req_1", tool, act.clone())).await;
+
+    let seen = s.call(&token, "chat_wait", json!({"chatId":s.chat})).await;
+    let prompt = &seen["result"]["structuredContent"]["pendingPrompt"];
+    assert_eq!(prompt["summary"], r#"{"actionCount":1}"#);
+    assert!(!seen.to_string().contains(TYPED), "{seen}");
+
+    let service = &s.ctx.chat.orchestration;
+    let other = mainframe_types::chat::NewChat {
+        project_id: s.project.clone(),
+        adapter_id: "claude".into(),
+        ..Default::default()
+    };
+    let other = s.ctx.chat.chat_manager.create_chat(other).await.unwrap();
+    let launch = service.issue_launch(&other.id, "other").await;
+    let caller = service
+        .credentials()
+        .resolve(launch.token.expose())
+        .unwrap();
+    let wait = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+        "name":"chat_wait","arguments":{"chatId":s.chat}}});
+    let reply = service.handle(&caller, wait.to_string().as_bytes()).await;
+    let mainframe_orchestration::RpcReply::Response(reply) = reply else {
+        panic!("no reply");
+    };
+    let reply = reply.to_string();
+    assert!(
+        reply.contains("actionCount") && !reply.contains(TYPED),
+        "{reply}"
+    );
+
+    let chats = &s.ctx.chat.chat_manager;
+    let own = chats.get_pending_permission(&s.chat).await.unwrap();
+    assert_eq!(json!(own.input), act);
 }
