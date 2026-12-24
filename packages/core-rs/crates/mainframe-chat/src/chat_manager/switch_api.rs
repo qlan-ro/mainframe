@@ -64,21 +64,44 @@ impl ChatManager {
         match outcome {
             SwitchOutcome::Done(chat) => Ok(*chat),
             SwitchOutcome::BeforeFirstMessage { plan_mode } => {
-                self.update_chat_config_checked(
-                    chat_id,
-                    crate::config_manager::ConfigUpdate {
-                        adapter_id: Some(req.adapter_id.clone()),
-                        model: req.model.clone(),
-                        permission_mode: None,
-                        plan_mode: Some(plan_mode),
-                    },
-                    guard,
-                )
-                .await?;
-                self.get_chat(chat_id)
-                    .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))
+                self.switch_before_first_message(chat_id, req, plan_mode, guard)
+                    .await
             }
         }
+    }
+
+    async fn switch_before_first_message<F>(
+        &self,
+        chat_id: &str,
+        req: &SwitchProviderRequest,
+        plan_mode: bool,
+        guard: &F,
+    ) -> Result<Chat, SwitchError>
+    where
+        F: Fn(&Chat) -> Result<(), ConfigError> + Send + Sync,
+    {
+        self.update_chat_config_checked(
+            chat_id,
+            crate::config_manager::ConfigUpdate {
+                adapter_id: Some(req.adapter_id.clone()),
+                model: req.model.clone(),
+                permission_mode: None,
+                plan_mode: Some(plan_mode),
+            },
+            guard,
+        )
+        .await?;
+        if let Some(tuning) = &req.tuning {
+            let patch = ChatPatch {
+                tuning: tuning.clone(),
+                ..Default::default()
+            };
+            self.shared.deps.chats_update(chat_id, &patch)?;
+            self.sync_chat_fields(chat_id, patch);
+            self.apply_tuning(chat_id).await;
+        }
+        self.get_chat(chat_id)
+            .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))
     }
 
     /// The refusal table, on fresh (enriched) state.
@@ -121,7 +144,11 @@ impl ChatManager {
             .segment_store()
             .ok_or(SwitchError::Unavailable)?;
         let unsent_fork = self.settle_pending_fork(&chat).await?;
-        if !unsent_fork && !store.has_native_id(chat_id) {
+        let mut layout = store
+            .layout(chat_id)
+            .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))?;
+        // A fork that switched before its first message has earlier segments to keep.
+        if !unsent_fork && !layout.is_multi_segment() && !store.has_native_id(chat_id) {
             let target_plan_mode = self
                 .shared
                 .deps
@@ -130,9 +157,6 @@ impl ChatManager {
             let plan_mode = chat.plan_mode.unwrap_or(false) && target_plan_mode;
             return Ok(SwitchOutcome::BeforeFirstMessage { plan_mode });
         }
-        let mut layout = store
-            .layout(chat_id)
-            .ok_or_else(|| SwitchError::NotFound(chat_id.to_string()))?;
         let borrow = self.unsent_fork_borrow(&chat, &mut layout, fork_history);
         if unsent_fork && borrow.is_none() {
             return Err(SwitchError::UnsentFork);

@@ -59,3 +59,5 @@ A permission request from a workflow agent stays open after the main reply ends,
 Helper agents, full tool output and workflow details from before a provider switch or a cleared context open again.
 
 Switching provider in a fork whose first reply was cut off keeps that first message and its work.
+
+Switching a new fork to another provider and back keeps the effort you picked and removes the outdated switch notice.

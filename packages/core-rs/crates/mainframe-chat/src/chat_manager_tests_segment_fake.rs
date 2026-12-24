@@ -119,7 +119,9 @@ impl SegmentStore for FakeStore {
     }
     fn has_native_id(&self, _chat_id: &str) -> bool {
         let l = self.layout.lock().unwrap();
-        l.natives.iter().any(|n| n.native_session_id.is_some())
+        l.natives
+            .iter()
+            .any(|n| n.native_session_id.is_some() && n.borrowed_from_chat_id.is_none())
     }
 }
 

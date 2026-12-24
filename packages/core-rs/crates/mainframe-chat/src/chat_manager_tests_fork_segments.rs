@@ -10,6 +10,7 @@ use super::provider_switch::{codex_info, text_message};
 use super::segment_fake::{FakeStore, native, segment};
 use super::*;
 use crate::fork::{ForkPoint, PendingForkState};
+use mainframe_types::chat::SessionTuning;
 use mainframe_types::http_status::StatusKind;
 
 /// Claude (s0 on ns_c), then Codex (s1 on ns_x, handoff delivered); Codex active.
@@ -240,4 +241,44 @@ async fn a_fork_whose_first_turn_was_interrupted_keeps_that_turn_when_it_switche
     assert_eq!(own.borrowed_from_chat_id, None);
     assert_eq!(layout.segments[0].end_bound_message_id, None);
     assert!(deps.get_pending_fork("fork-1").unwrap().is_none());
+}
+
+#[tokio::test]
+async fn an_unsent_fork_that_switches_back_keeps_the_chosen_effort_and_drops_the_first_switch() {
+    let (deps, store, mgr) = setup_unsent_fork();
+    let mut claude = codex_info();
+    claude.id = "claude".into();
+    deps.set_adapter_info(claude);
+    let mut req = SwitchProviderRequest {
+        adapter_id: "codex".into(),
+        model: None,
+        tuning: None,
+    };
+    mgr.switch_provider("fork-1", &req).await.expect("switch");
+    let to_codex = store.layout.lock().unwrap().active().unwrap().id.clone();
+    let divider = format!("segdiv-{to_codex}");
+    let shown = mgr.get_messages("fork-1").await;
+    assert_eq!(shown.last().unwrap().id, divider);
+    // The commit wrote both to the chat's rows, which the fakes keep apart.
+    deps.clear_pending_fork("fork-1").unwrap();
+    let mut fork = mgr.get_chat("fork-1").unwrap();
+    fork.adapter_id = "codex".into();
+    deps.store.insert(fork.clone());
+    if let Some(cell) = mgr.get_active("fork-1") {
+        cell.lock().unwrap().chat = fork;
+    }
+
+    req.adapter_id = "claude".into();
+    req.tuning = Some(SessionTuning {
+        effort: Some(Some(EffortLevel::High)),
+        ..Default::default()
+    });
+    mgr.switch_provider("fork-1", &req).await.expect("return");
+
+    let commits = store.commits.lock().unwrap().clone();
+    assert_eq!(commits.len(), 2);
+    assert_eq!(commits[1].settings.adapter_id, "claude");
+    assert_eq!(commits[1].settings.effort, Some(EffortLevel::High));
+    let shown = mgr.get_messages("fork-1").await;
+    assert!(shown.iter().all(|m| m.id != divider));
 }
