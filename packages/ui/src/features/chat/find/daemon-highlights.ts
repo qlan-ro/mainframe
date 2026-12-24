@@ -35,6 +35,12 @@ function shownRow(absorbed: HTMLElement): HTMLElement | undefined {
   );
 }
 
+/** The element that draws the message: its own, or the opened row of the one that stands for it. */
+function drawnMessage(chatId: string, messageId: string): HTMLElement | undefined {
+  const own = messageElement(chatId, messageId);
+  return own?.dataset.absorbedBy ? shownRow(own) : own;
+}
+
 /** Where the match's own text is drawn; undefined when the message does not draw every match of its item. */
 function matchRange(message: HTMLElement, query: string, match: FindMatch, itemHits: number): Range | undefined {
   const parts = [...message.querySelectorAll<HTMLElement>('[data-text-part]')].filter(
@@ -60,9 +66,9 @@ function visibleArea(viewport: HTMLElement) {
 
 /** Whether the match is on screen: its text, else the message that draws it (a folded turn does not). */
 export function matchInSight(chatId: string, query: string, match: FindMatch, itemHits: number): boolean {
-  const message = messageElement(chatId, match.messageId);
+  const message = drawnMessage(chatId, match.messageId);
   const viewport = message?.closest<HTMLElement>('[data-mf-chat-thread]');
-  if (!message || !viewport || message.dataset.absorbedBy) return false;
+  if (!message || !viewport) return false;
   if (!message.textContent?.toLowerCase().includes(query.toLowerCase())) return false;
   const box = (matchRange(message, query, match, itemHits) ?? message).getBoundingClientRect();
   const { top, bottom } = visibleArea(viewport);
@@ -84,9 +90,7 @@ export function paintDaemonMatch(
   match: FindMatch | undefined,
   itemHits: number,
 ): () => void {
-  const own = match && messageElement(chatId, match.messageId);
-  // A message another element stands for is marked where it is shown.
-  const message = own?.dataset.absorbedBy ? shownRow(own) : own;
+  const message = match && drawnMessage(chatId, match.messageId);
   if (!message || !match?.itemId || match.occurrence === undefined) return () => undefined;
   const active = matchRange(message, query, match, itemHits);
   const outline = message.style.outline;
