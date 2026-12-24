@@ -9,8 +9,9 @@
  * rely on:
  * - `{stepId:'trigger', output:<name>}` — schedule triggers produce no
  *   tokens; event triggers (`session.finished` / `automation.finished` /
- *   `automation.failed`) produce `result`/`chatId`; webhook triggers produce
- *   `payload`, dug into via `field` (e.g. `field:'pull_request.html_url'`).
+ *   `automation.failed`) produce `result`, and `session.finished` also
+ *   `chatId`; webhook triggers produce `payload`, dug into via `field` (e.g.
+ *   `field:'pull_request.html_url'`).
  * - `{stepId:'builtin', output:'today'|'now'}` — always in scope.
  * - `{stepId:'current', output:'item', field?}` — the Repeat block's current
  *   item; valid only inside that Repeat's `steps`.

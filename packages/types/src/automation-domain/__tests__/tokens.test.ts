@@ -44,7 +44,7 @@ describe('builtinTokens', () => {
 });
 
 describe('triggerTokens', () => {
-  it('exposes result/chatId text tokens for a curated event trigger', () => {
+  it('exposes result/chatId text tokens for a finished chat session', () => {
     const tokens = triggerTokens([{ id: 't1', kind: 'event', event: 'session.finished' }]);
     expect(tokens).toEqual([
       {
@@ -68,8 +68,8 @@ describe('triggerTokens', () => {
   it.each([
     ['automation.finished', "What the other automation's last step returned."],
     ['automation.failed', 'The error the other automation stopped with.'],
-  ] as const)('says what Result holds after %s', (event, description) => {
-    expect(triggerTokens([{ id: 't1', kind: 'event', event }])[0]).toMatchObject({ label: 'Result', description });
+  ] as const)('offers only Result, and says what it holds, after %s', (event, description) => {
+    expect(triggerTokens([{ id: 't1', kind: 'event', event }])).toMatchObject([{ label: 'Result', description }]);
   });
 
   it('produces no tokens for a schedule trigger', () => {

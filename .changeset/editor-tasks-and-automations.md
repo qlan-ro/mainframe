@@ -24,3 +24,5 @@ If a GitHub sync is interrupted, the sync report now keeps the task text that th
 Unlinking a GitHub repository while an import or publish is running no longer leaves tasks paired with issues from the old repository.
 
 The Result value of an automation's event trigger now says what it holds: how the chat session ended, what the other automation's last step returned, or the error it stopped with.
+
+Automations that start when another automation finishes or fails no longer offer a Chat value, which was always blank.

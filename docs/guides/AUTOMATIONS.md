@@ -41,6 +41,7 @@ Reserved `stepId`s: `trigger` (trigger context), `builtin` (`today`, `now`),
 An event trigger's `result` depends on the event: how a finished chat ended
 (`completed`, `error` or `interrupted`, not the agent's reply), what a finished
 automation's last step returned, or the error a failed automation stopped with.
+Only a finished chat also gives `chatId`.
 
 ## What has to be filled in
 

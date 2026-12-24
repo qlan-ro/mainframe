@@ -81,7 +81,7 @@ pub(crate) fn build_scope(
 
 /// Trigger-token exposure (domain `trigger_tokens`): a webhook delivery is one
 /// `payload` object token (fields dig in — `⟨PR URL⟩` = `payload.pull_request
-/// .html_url`); an event trigger spreads its flat `{result, chatId}` bag;
+/// .html_url`); an event trigger spreads its flat `{result, chatId?}` bag;
 /// schedule/manual produce none.
 fn bind_trigger_tokens(scope: &mut Scope<'static>, checkpoint: &AutomationCheckpoint) {
     let Some(payload) = &checkpoint.trigger.payload else {
