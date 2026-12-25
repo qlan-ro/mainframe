@@ -168,6 +168,7 @@ export class AcpSessionAttachment {
   async ensureActive(): Promise<void> {
     const client = this.requireClient();
     for (let attempt = 0; attempt < ACTIVATION_ATTEMPTS; attempt++) {
+      if (client.connected === false) await client.connectNow();
       this.syncConnectionGeneration();
       if (this.hasLiveSubscription) return;
       if (!this.subscribed) return resumeStateOnly(client, this.host);

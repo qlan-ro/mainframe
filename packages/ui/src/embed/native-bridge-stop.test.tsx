@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The phone's Stop reaching the page while its send still uploads: both are answered, and the send never goes out. */
+/** What the phone is told, and keeps, when a send is stopped or its page goes before it is out. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('../lib/api/attachments', () => ({ uploadAttachments: vi.fn() }));
@@ -48,7 +48,14 @@ it.each([
   vi.mocked(uploadAttachments).mockReturnValueOnce(upload.promise);
 
   const image = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
-  const send = receive({ type: 'send', requestId: 'send', chatId: CHAT_ID, text: 'Look at this', images: [image] });
+  const send = receive({
+    type: 'send',
+    key: 'k1',
+    requestId: 'send',
+    chatId: CHAT_ID,
+    text: 'Look at this',
+    images: [image],
+  });
   await flushMicrotasks();
   expect(posted.filter((event) => event.type === 'chat-state').pop()).toMatchObject({ runState: 'running' });
   await receive({ type: 'stop', requestId: 'stop', chatId: CHAT_ID });
@@ -83,7 +90,14 @@ it('refuses a held Send bound to rows a Stop changed, and sends the batch the ph
   const upload = deferred<string[]>();
   vi.mocked(uploadAttachments).mockReturnValueOnce(upload.promise);
   const image = { name: 'b.png', mediaType: 'image/png', base64: 'aGVsbG8=' };
-  const send = receive({ type: 'send', requestId: 'send', chatId: CHAT_ID, text: 'Image B', images: [image] });
+  const send = receive({
+    type: 'send',
+    key: 'k1',
+    requestId: 'send',
+    chatId: CHAT_ID,
+    text: 'Image B',
+    images: [image],
+  });
   await flushMicrotasks();
   await receive({ type: 'stop', requestId: 'stop', chatId: CHAT_ID });
   upload.resolve(['att-b']);
@@ -106,4 +120,19 @@ it('refuses a held Send bound to rows a Stop changed, and sends the batch the ph
   await flushMicrotasks();
   expect(posted.filter((event) => event.requestId === 'current')).toMatchObject([{ ok: true }]);
   expect(rig.acpClient.promptCalls).toHaveLength(2);
+});
+
+it('shows a held message again when the page that was sending it is gone, under the key it went out with', async () => {
+  const rig = makeController(CHAT_ID);
+  await rig.ctrl.load();
+  const held = useHeldQueue.getState();
+  held.hold(CHAT_ID, { messageId: 'cut-off', content: 'Water the ferns', timestamp: '2026-01-01T00:00:00.000Z' });
+  held.claimFrom(CHAT_ID, 'cut-off', 'press');
+  held.startSending(CHAT_ID, 'cut-off', 'press', 'key');
+  installBridge({ init: () => rig.ctrl, openChat: () => rig.ctrl });
+  await window.mainframeTranscriptReceive!({ version: 1, type: 'init', requestId: 'init', config });
+  expect(posted.filter((event) => event.type === 'chat-state').pop()).toMatchObject({
+    heldRows: [{ messageId: 'cut-off', content: 'Water the ferns', unconfirmed: true }],
+  });
+  expect(useHeldQueue.getState().byChat[CHAT_ID]).toMatchObject([{ messageId: 'cut-off', idempotencyKey: 'key' }]);
 });

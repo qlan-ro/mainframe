@@ -1,6 +1,7 @@
 import { cancelQueuedMessage, editQueuedMessage, resumeQueuedMessages, sendHeldQueueNow } from '../../../lib/api/chats';
 import { mfToast } from '@/lib/toast';
 import type { ChatActionHost } from './chat-actions';
+import { keyedMessageId } from './keyed-message-id';
 
 /**
  * Remove a queued row. When the daemon could not take it back, say why, in
@@ -11,6 +12,7 @@ export async function removeQueuedMessage(host: ChatActionHost, messageId: strin
   const outcome = await cancelQueuedMessage(host.getPort(), host.getDaemonId(), messageId);
   switch (outcome) {
     case 'cancelled':
+      await settleRemoved(host, messageId);
       return true;
     case 'sent':
       mfToast.info('This message was already sent', {
@@ -27,6 +29,15 @@ export async function removeQueuedMessage(host: ChatActionHost, messageId: strin
         description: 'It may have been sent, or removed from another device.',
       });
       return false;
+  }
+}
+
+/** A send left unconfirmed by a lost connection was that queued message: removed, it is not offered for Retry. */
+async function settleRemoved(host: ChatActionHost, messageId: string): Promise<void> {
+  for (const { clientId, status, idempotencyKey } of Object.values(host.getState().pendingUserMessages)) {
+    if (status !== 'failed' || !idempotencyKey) continue;
+    if ((await keyedMessageId(host.getDaemonId(), idempotencyKey)) !== messageId) continue;
+    host.dispatch({ type: 'local.message.reconciled', clientId });
   }
 }
 

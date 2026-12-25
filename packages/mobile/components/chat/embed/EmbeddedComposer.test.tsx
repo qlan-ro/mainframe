@@ -44,7 +44,7 @@ vi.mock('./TranscriptHost', () => ({
 }));
 
 vi.mock('../../../lib/api', () => ({}));
-vi.mock('expo-crypto', () => ({}));
+vi.mock('expo-crypto', () => ({ randomUUID: () => crypto.randomUUID() }));
 vi.mock('expo-secure-store', () => ({}));
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null, setItem: async () => {} },
@@ -137,6 +137,7 @@ it('sends an explicit steer through the active chat bridge', () => {
   fireEvent.click(getByRole('button', { name: 'Steer' }));
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
     type: 'send',
+    key: expect.any(String),
     text: 'Check the rain plan',
     steer: true,
     images: [],
@@ -195,6 +196,7 @@ it('sends typed text the ordinary way when voice cannot take it', () => {
   fireEvent.click(getByRole('button', { name: 'Submit draft' }));
   expect(request).toHaveBeenCalledExactlyOnceWith('chat-1', {
     type: 'send',
+    key: expect.any(String),
     text: 'Revised draft',
     steer: undefined,
     images: [],

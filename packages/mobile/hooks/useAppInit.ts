@@ -5,7 +5,7 @@ import { noteReconnect } from '../lib/chat-window';
 import { createSessionListReload } from '../lib/session-list-reload';
 import { routeEvent } from '../lib/event-router';
 import { keepPushRegistered } from '../lib/push-registration';
-import { loadInitialData } from '../lib/switch-server';
+import { loadInitialData, refreshSettings } from '../lib/switch-server';
 
 export function useAppInit() {
   const initialized = useRef(false);
@@ -39,6 +39,8 @@ export function useAppInit() {
         return;
       }
       daemonClient.wake();
+      // A new connection reads them itself.
+      if (daemonClient.connected) refreshSettings();
     });
 
     return () => {

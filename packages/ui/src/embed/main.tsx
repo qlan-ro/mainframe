@@ -24,6 +24,7 @@ import { installPortTunnelSubscriber } from '@/store/port-tunnels';
 import { seedPortTunnels } from '@/store/port-tunnels-seed';
 import { reseedOnReconnect } from '../app/reseed-on-reconnect';
 import { seedAdaptersFor } from '@/store/adapters-seed';
+import { reconnectAcpClients } from '@/lib/daemon/acp-clients';
 import { daemonWs } from '@/lib/daemon/ws-client';
 import type { z } from 'zod';
 import { embedConfig, type embedBotChat, type embedBotDisplay } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -130,7 +131,10 @@ function boot() {
       seedAdaptersFor(port);
       installPortTunnelSubscriber();
       seedPortTunnels(port);
-      reseedOnReconnect(daemonWs, () => seedPortTunnels(port));
+      reseedOnReconnect(daemonWs, () => {
+        reconnectAcpClients();
+        seedPortTunnels(port);
+      });
       return chats.open(config.chatId);
     },
   });

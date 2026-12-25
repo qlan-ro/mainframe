@@ -18,6 +18,7 @@ import { providerSwitchBlockedReason } from '../../../lib/chat-segments';
 import { displayEffort, effectiveFeature, visibleFeatures } from '../../../lib/model-tuning';
 import {
   buildProviders,
+  newSessionSettings,
   resolveModel,
   permDef,
   EFFORT_LABELS,
@@ -93,7 +94,6 @@ export function useComposerConfig(
   const draftProjectId = useDraftSessionStore((s) => s.projectId);
   const view = useSessionConfigView(chatId, isDraft ? undefined : realChat?.adapterId);
   const liveChat = useMemo(() => (realChat && view ? withSessionConfig(realChat, view) : realChat), [realChat, view]);
-  const chat = isDraft ? draftChat : liveChat;
   const adapters = useAdaptersStore((s) => s.adapters);
   const allSettings = useProviderSettingsStore((s) => s.settings);
 
@@ -101,6 +101,9 @@ export function useComposerConfig(
     const own = realChat?.adapterId;
     return buildProviders(view ? adapters.map((a) => (a.id === own ? withSessionModels(a, view) : a)) : adapters);
   }, [adapters, view, realChat?.adapterId]);
+  const saved = draftChat.adapterId ? allSettings[draftChat.adapterId] : undefined;
+  const shownDraft = useMemo(() => newSessionSettings(draftChat, providers, saved), [draftChat, providers, saved]);
+  const chat = isDraft ? shownDraft : liveChat;
   const hasHistory =
     !isDraft && (activity.hasMessages || (chat?.totalTokensInput ?? 0) + (chat?.totalTokensOutput ?? 0) > 0);
   const switchSupported = useProviderSwitchSupport(chatId, hasHistory && providers.length > 1);
@@ -141,9 +144,7 @@ export function useComposerConfig(
     : supportedEfforts.length > 0 && providerDefaults?.configuredModel !== null;
   const effort = chat?.sessionEffort || modelKnown ? effortDisplay.value : null;
 
-  // The daemon gives a chat created without a mode the provider's default.
-  const startingMode = isDraft ? providerDefaults?.defaultMode : undefined;
-  const permissionMode = (chat?.permissionMode ?? startingMode ?? 'default') as ExecutionMode;
+  const permissionMode = (chat?.permissionMode ?? 'default') as ExecutionMode;
 
   const features: ComposerFeature[] = useMemo(() => {
     if (!model) return [];

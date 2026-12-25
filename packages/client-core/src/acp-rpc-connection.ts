@@ -9,6 +9,8 @@ import { JsonRpcNotificationSchema, JsonRpcRequestSchema, JsonRpcResponseSchema 
 import { CLOSED_ERROR, REQUEST_DEADLINE_MS, type PendingEntry } from './acp-rpc-pending';
 import type { ParseableSchema, RequestOptions } from './acp-rpc-pending';
 
+const CLOSED_BEFORE_OPEN = 'acp connection closed before opening';
+
 /** One `/acp/{profile}` connection's frame plumbing — no session semantics. */
 export class RpcConnection {
   private socket: ClientSocket | null = null;
@@ -17,6 +19,7 @@ export class RpcConnection {
   private requestHandler: ((request: JsonRpcRequest) => void) | null = null;
   private notificationHandler: ((notification: JsonRpcNotification) => void) | null = null;
   private closeHandler: (() => void) | null = null;
+  private failOpen: ((reason: string) => void) | null = null;
   private readonly binary: BinaryResponses<PendingEntry>;
 
   private createBinaryResponses() {
@@ -51,27 +54,23 @@ export class RpcConnection {
       this.socket = socket;
       if ('binaryType' in socket) socket.binaryType = 'arraybuffer';
       let settledOpen = false;
+      this.failOpen = (reason) => {
+        if (settledOpen) return;
+        settledOpen = true;
+        reject(new Error(reason));
+      };
       socket.onopen = () => {
         settledOpen = true;
         resolve();
       };
       socket.onmessage = (ev) => this.receive(ev.data);
       socket.onerror = (event) => {
-        if (settledOpen) return;
-        settledOpen = true;
-        reject(
-          new Error(
-            (this.runtime.socketErrorMessage ? this.runtime.socketErrorMessage(event) : event?.message) ||
-              'acp connection failed to open',
-          ),
-        );
+        const reason = this.runtime.socketErrorMessage ? this.runtime.socketErrorMessage(event) : event?.message;
+        this.failOpen?.(reason || 'acp connection failed to open');
       };
       socket.onclose = () => {
         this.rejectAllPending();
-        if (!settledOpen) {
-          settledOpen = true;
-          reject(new Error('acp connection closed before opening'));
-        }
+        this.failOpen?.(CLOSED_BEFORE_OPEN);
         this.closeHandler?.();
       };
     });
@@ -86,8 +85,9 @@ export class RpcConnection {
     this.closeHandler = handler;
   }
 
-  /** Rejects pending requests synchronously: a real `close()` fires `onclose` late (R3.8). */
-  close(): void {
+  /** Rejects the opening and pending requests synchronously: a real `close()` fires `onclose` late (R3.8). */
+  close(reason = CLOSED_BEFORE_OPEN): void {
+    this.failOpen?.(reason);
     this.socket?.close();
     this.socket = null;
     this.rejectAllPending();

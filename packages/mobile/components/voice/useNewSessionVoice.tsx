@@ -8,7 +8,8 @@ import { ELSEWHERE } from './useChatVoice';
 import { VoiceButton } from './VoiceButton';
 import { VoiceSlot } from './VoiceSlot';
 
-type SendFirst = () => Promise<Chat>;
+/** `voiceChat`: the session voice already follows. */
+type SendFirst = (voiceChat?: string) => Promise<Chat | undefined>;
 
 const NONE = { ...ELSEWHERE, around: (_text: string, send: SendFirst) => send() };
 
@@ -36,9 +37,9 @@ export function useNewSessionVoice(draftKey: string, projectId: string | null, s
     /** Runs an ordinary first message. While voice is on here it goes along, and reads the answer. */
     around(text: string, send: SendFirst) {
       if (!isVoiceIn(subject.id)) return send();
-      return target.around(() => {
+      return target.around((voiceChat) => {
         expectAnswer(subject.id, text);
-        return send();
+        return send(voiceChat);
       });
     },
   };

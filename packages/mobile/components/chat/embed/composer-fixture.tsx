@@ -8,7 +8,8 @@ import { useComposerDrafts } from '../../../store/composer-drafts';
 import { useComposerQuoteStore } from '../../../store/composer-quote';
 import { useServersStore } from '../../../store/servers';
 
-const { request, rows } = vi.hoisted(() => ({
+const { request, rows, voice } = vi.hoisted(() => ({
+  voice: { send: vi.fn((_text: string) => false), expect: vi.fn() },
   request: vi.fn(),
   rows: [
     { messageId: 'queued-1', content: 'Water the ferns' },
@@ -17,7 +18,7 @@ const { request, rows } = vi.hoisted(() => ({
 }));
 
 vi.mock('../../../lib/shared-bots/directory', () => ({ useSharedDirectory: () => undefined }));
-vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => ({ send: () => false, expect() {} }) }));
+vi.mock('../../voice/useChatVoice', () => ({ useChatVoice: () => voice }));
 vi.mock('uniwind', () => ({ useUniwind: () => ({ theme: 'light' }) }));
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 34, left: 0, right: 0 }),
@@ -28,7 +29,7 @@ vi.mock('expo-image-picker', () => ({
     assets: [{ uri: 'file:///fern.jpg', base64: 'ZmVybg==', mimeType: 'image/jpeg', fileName: 'fern.jpg' }],
   }),
 }));
-vi.mock('expo-crypto', () => ({}));
+vi.mock('expo-crypto', () => ({ randomUUID: () => crypto.randomUUID() }));
 vi.mock('expo-secure-store', () => ({ deleteItemAsync: async () => {} }));
 const disk = vi.hoisted(() => new Map<string, string>());
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -40,6 +41,8 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('../composer/pasted-images', () => ({ imagesFromPaste: async () => [] }));
 vi.mock('../../../lib/api', async () => ({
   ApiRequestError: (await import('@qlan-ro/mainframe-client-core/api/http')).ApiRequestError,
+  resolveSessionTranscripts: async (ids: string[]) =>
+    ids.map((chatId) => ({ chatId, state: 'resolved', path: `/t/${chatId}.jsonl` })),
 }));
 vi.mock('../../../store/adapters', () => ({
   useAdaptersStore: (select: (state: { adapters: [] }) => unknown) => select({ adapters: [] }),
@@ -80,15 +83,17 @@ vi.mock('./TranscriptHost', () => ({
 
 beforeEach(() => {
   request.mockReset().mockResolvedValue(true);
+  voice.send.mockReset().mockReturnValue(false);
+  voice.expect.mockReset();
   useComposerQuoteStore.setState({ quote: null });
-  useComposerDrafts.setState({ drafts: {}, sending: {} });
+  useComposerDrafts.setState(useComposerDrafts.getInitialState(), true);
   useServersStore.setState({ servers: ['north', 'south'].map(worker), activeId: 'north' });
   vi.spyOn(Alert, 'alert').mockReset();
 });
 
 const worker = (id: string) => ({ id, label: id, host: `https://${id}.example`, pairedAt: 1 });
 
-export { request };
+export { request, voice };
 export const savedStorage = disk;
 export const draftField = () => screen.getByTestId('composer-input');
 export const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));

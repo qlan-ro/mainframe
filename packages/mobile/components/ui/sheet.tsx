@@ -1,16 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from './text';
 import { X } from 'lucide-react-native';
 import { useUniwind } from 'uniwind';
+import { createStore, useStore, type StoreApi } from 'zustand';
 import { BottomSheetBackdrop, BottomSheetModal, BottomSheetScrollView, BottomSheetView } from '@gorhom/bottom-sheet';
 import type { BottomSheetBackdropProps, BottomSheetBackgroundProps } from '@gorhom/bottom-sheet';
 import { MV_DARK, MV_LIGHT } from '../../theme/tokens';
 
 /** Room left above the sheet for status bar + drag handle when capping dynamic content. */
 const CAP_CHROME_HEIGHT = 56;
+
+/** The opening takes about 300 ms. The sheet takes touches after this even if it never reports its arrival. */
+const SETTLE_LIMIT_MS = 500;
+
+const ABSOLUTE_FILL = { position: 'absolute', inset: 0 } as const;
 
 interface SheetProps {
   visible: boolean;
@@ -45,24 +51,44 @@ function SheetBackground({ style }: BottomSheetBackgroundProps) {
   return <View style={style} className="rounded-t-r13 bg-mv-window-bg" />;
 }
 
-const renderBackdrop = (props: BottomSheetBackdropProps) => (
-  <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.25} pressBehavior="close" />
-);
+/** Whether the sheet has come to rest. Until then the second tap of a double tap must not reach it. */
+type Settled = StoreApi<boolean>;
+
+function SheetBackdrop({ settled, ...props }: BottomSheetBackdropProps & { settled: Settled }) {
+  const atRest = useStore(settled);
+  return (
+    <View style={ABSOLUTE_FILL} pointerEvents={atRest ? 'box-none' : 'box-only'}>
+      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.25} pressBehavior="close" />
+    </View>
+  );
+}
+
+/** The modal's portal drops context, and a new backdrop component would remount it: a store reaches it instead. */
+function createSheetTouch() {
+  const settled: Settled = createStore(() => false);
+  return { settled, Backdrop: (props: BottomSheetBackdropProps) => <SheetBackdrop {...props} settled={settled} /> };
+}
 
 /** Imperative present/dismiss, guarding the gorhom quirk where dismissing a never-presented modal wedges it. */
-function useSheetPresence(visible: boolean, onClose: () => void) {
+function useSheetPresence(visible: boolean, onClose: () => void, settled: Settled) {
   const ref = useRef<BottomSheetModal>(null);
   const presented = useRef(false);
 
   useEffect(() => {
     if (visible) {
       presented.current = true;
+      settled.setState(false, true);
       ref.current?.present();
-    } else if (presented.current) {
+      const limit = setTimeout(() => settled.setState(true, true), SETTLE_LIMIT_MS);
+      return () => clearTimeout(limit);
+    }
+    if (presented.current) {
       presented.current = false;
       ref.current?.dismiss();
     }
-  }, [visible]);
+  }, [visible, settled]);
+
+  const handleChange = useCallback((index: number) => index >= 0 && settled.setState(true, true), [settled]);
 
   // A gesture/backdrop close fires onDismiss while `presented` is still true; clear it here
   // so the resulting visible→false effect doesn't fire a second dismiss() and wedge the modal.
@@ -71,7 +97,7 @@ function useSheetPresence(visible: boolean, onClose: () => void) {
     onClose();
   }, [onClose]);
 
-  return { ref, handleDismiss };
+  return { ref, handleChange, handleDismiss };
 }
 
 function useSheetSizing(fixedHeight: number | undefined) {
@@ -92,15 +118,27 @@ interface SheetBodyProps {
   contentKey?: string | number;
   fixedHeight?: number;
   bottomPadding: number;
+  atRest: boolean;
   children: ReactNode;
 }
 
-function SheetBody({ testID, header, scroll, contentKey, fixedHeight, bottomPadding, children }: SheetBodyProps) {
+function SheetBody({
+  testID,
+  header,
+  scroll,
+  contentKey,
+  fixedHeight,
+  bottomPadding,
+  atRest,
+  children,
+}: SheetBodyProps) {
+  const pointerEvents = atRest ? 'auto' : 'none';
   if (scroll) {
     return (
       <BottomSheetScrollView
         key={contentKey}
         testID={testID}
+        pointerEvents={pointerEvents}
         stickyHeaderIndices={header ? [0] : undefined}
         contentContainerStyle={{ paddingBottom: bottomPadding }}
       >
@@ -112,6 +150,7 @@ function SheetBody({ testID, header, scroll, contentKey, fixedHeight, bottomPadd
   return (
     <BottomSheetView
       testID={testID}
+      pointerEvents={pointerEvents}
       style={{ flex: fixedHeight !== undefined ? 1 : undefined, paddingBottom: bottomPadding }}
     >
       {header}
@@ -136,7 +175,9 @@ export function Sheet({
   overlay,
   fixedHeight,
 }: SheetProps) {
-  const { ref, handleDismiss } = useSheetPresence(visible, onClose);
+  const [{ settled, Backdrop }] = useState(createSheetTouch);
+  const atRest = useStore(settled);
+  const { ref, handleChange, handleDismiss } = useSheetPresence(visible, onClose, settled);
   const { snapPoints, maxDynamicContentSize, bottomPadding } = useSheetSizing(fixedHeight);
 
   return (
@@ -148,8 +189,9 @@ export function Sheet({
       maxDynamicContentSize={fixedHeight === undefined ? maxDynamicContentSize : undefined}
       accessible={false}
       enablePanDownToClose
+      onChange={handleChange}
       onDismiss={handleDismiss}
-      backdropComponent={renderBackdrop}
+      backdropComponent={Backdrop}
       handleComponent={SheetHandle}
       backgroundComponent={SheetBackground}
     >
@@ -160,10 +202,15 @@ export function Sheet({
         contentKey={contentKey}
         fixedHeight={fixedHeight}
         bottomPadding={bottomPadding}
+        atRest={atRest}
       >
         {children}
       </SheetBody>
-      {overlay}
+      {overlay ? (
+        <View style={ABSOLUTE_FILL} pointerEvents={atRest ? 'box-none' : 'none'}>
+          {overlay}
+        </View>
+      ) : null}
     </BottomSheetModal>
   );
 }

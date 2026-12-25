@@ -1,51 +1,35 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Crypto from 'expo-crypto';
+import type { EmbedEarlierSend, EmbedUnsettledSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { SelectedImage } from '../components/chat/Composer';
+import { persistedDrafts, withStored, type PersistedDrafts } from './composer-drafts-storage';
+import {
+  EMPTY,
+  afterFailedSend,
+  afterPageLoss,
+  afterReport,
+  joinDrafts,
+  since,
+  withDraft,
+  without,
+  withoutSending,
+  type ComposerDraft,
+  type CopyState,
+  type SentAs,
+} from './send-copies';
 import { useServersStore } from './servers';
 
-export type ComposerDraft = { text: string; images: SelectedImage[] };
+export type { ComposerDraft };
 
-interface ComposerDrafts {
-  drafts: Record<string, ComposerDraft>;
-  /** Drafts whose ordinary send is out and unanswered. The send outlives the screen it started on. */
-  sending: Record<string, boolean>;
-  /** Failed messages only the transcript page shows, by its id for them. They belong to the draft `key`. */
-  failedSends: Record<string, { key: string; draft: ComposerDraft }>;
-}
+const NOTHING: CopyState = { drafts: {}, sending: {}, sentAs: {}, copies: {}, notices: {} };
 
-type Persisted = { texts?: Record<string, string> };
-
-const EMPTY: ComposerDraft = { text: '', images: [] };
-
-const joinDrafts = (first: ComposerDraft, second: ComposerDraft): ComposerDraft => ({
-  text: [first.text, second.text].filter(Boolean).join('\n\n'),
-  images: [...first.images, ...second.images],
-});
-
-/** The drafts with each failed message put back, oldest first, ahead of what was written since. */
-function withFailedSends({ drafts, failedSends }: Pick<ComposerDrafts, 'drafts' | 'failedSends'>) {
-  const joined = { ...drafts };
-  for (const { key, draft } of Object.values(failedSends).reverse())
-    joined[key] = joinDrafts(draft, joined[key] ?? EMPTY);
-  return joined;
-}
-
-/** Text survives a restart. Photos stay in memory: their data is too large for this storage. */
-export const useComposerDrafts = create<ComposerDrafts>()(
-  persist((): ComposerDrafts => ({ drafts: {}, sending: {}, failedSends: {} }), {
+export const useComposerDrafts = create<CopyState>()(
+  persist((): CopyState => NOTHING, {
     name: 'composer-drafts',
     storage: createJSONStorage(() => AsyncStorage),
-    partialize: (state): Persisted => ({
-      texts: Object.fromEntries(
-        Object.entries(withFailedSends(state)).flatMap(([key, { text }]) => (text ? [[key, text]] : [])),
-      ),
-    }),
-    merge: (persisted, current) => {
-      const texts = Object.entries((persisted as Persisted | undefined)?.texts ?? {});
-      const restored = Object.fromEntries(texts.map(([key, text]) => [key, { text, images: [] }]));
-      return { ...current, drafts: { ...restored, ...current.drafts } };
-    },
+    partialize: persistedDrafts,
+    merge: (saved, current) => withStored(current, (saved ?? {}) as PersistedDrafts),
   }),
 );
 
@@ -58,21 +42,27 @@ export function useStoredDraft(key: string) {
   return useComposerDrafts((s) => s.drafts[key] ?? EMPTY);
 }
 
+const sameDraft = (a: ComposerDraft, b: ComposerDraft) =>
+  a.text === b.text && a.images.length === b.images.length && a.images.every((image, at) => image === b.images[at]);
+
+/** Changes a draft. A changed one is a new message, so it drops the key it went out under. */
 export function updateDraft(key: string, change: (draft: ComposerDraft) => ComposerDraft) {
-  useComposerDrafts.setState(({ drafts }) => {
-    const { [key]: current = EMPTY, ...others } = drafts;
+  useComposerDrafts.setState(({ drafts, sentAs, sending }) => {
+    const current = drafts[key] ?? EMPTY;
     const next = change(current);
-    return { drafts: next.text || next.images.length ? { ...others, [key]: next } : others };
+    if (sameDraft(current, next)) return { drafts: withDraft(drafts, key, next) };
+    const out = sending[key];
+    return {
+      drafts: withDraft(drafts, key, next),
+      sentAs: without(sentAs, key),
+      ...(out && { sending: { ...sending, [key]: { ...out, edited: true } } }),
+    };
   });
 }
 
-/** Removes what was sent and keeps anything written or attached since. */
-export function clearSentDraft(key: string, sent: ComposerDraft) {
-  updateDraft(key, ({ text, images }) => ({
-    text: text === sent.text ? '' : text,
-    images: images.filter((image) => !sent.images.includes(image)),
-  }));
-}
+/** Something was added to the message beside its draft, such as a quote. */
+export const forgetSentKey = (key: string) =>
+  useComposerDrafts.setState(({ sentAs }) => (sentAs[key] ? { sentAs: without(sentAs, key) } : {}));
 
 /** A new session got its chat: what is still unsent goes along. A draft whose own send is out stays with that send. */
 export function carryDraft(from: string, to: string) {
@@ -82,36 +72,116 @@ export function carryDraft(from: string, to: string) {
   updateDraft(to, (draft) => joinDrafts(draft, rest));
 }
 
-export function keepFailedSend(id: string, key: string, draft: ComposerDraft) {
-  useComposerDrafts.setState(({ failedSends }) => ({ failedSends: { ...failedSends, [id]: { key, draft } } }));
+export const useDraftSending = (key: string) => useComposerDrafts((s) => s.sending[key] !== undefined);
+export const isDraftSending = (key: string) => useComposerDrafts.getState().sending[key] !== undefined;
+
+/** The composer's message goes out: `draft` is what it held, `content` the text that is sent. */
+export function startSend(key: string, draft: ComposerDraft, content: string) {
+  useComposerDrafts.setState(({ sending, sentAs }) => ({
+    sending: { ...sending, [key]: { draft, content, sent: sentAs[key] } },
+    sentAs: without(sentAs, key),
+  }));
 }
 
-/** Drops the failed messages of the draft `key` that the page no longer has: they were sent, or removed there. */
-export function dropFailedSends(key: string, present: readonly string[]) {
-  const { failedSends } = useComposerDrafts.getState();
-  const kept = Object.entries(failedSends).filter(([id, failed]) => failed.key !== key || present.includes(id));
-  if (kept.length === Object.keys(failedSends).length) return;
-  useComposerDrafts.setState({ failedSends: Object.fromEntries(kept) });
+/** The message is no longer the composer's: it is removed, and what was written or attached since stays. */
+export function finishSend(key: string) {
+  useComposerDrafts.setState((state) => {
+    const out = state.sending[key];
+    if (!out) return state;
+    const drafts = withDraft(state.drafts, key, since(state.drafts[key] ?? EMPTY, out.draft));
+    return withoutSending({ ...state, drafts }, key);
+  });
 }
 
-export function restoreFailedSends() {
-  if (Object.keys(useComposerDrafts.getState().failedSends).length === 0) return;
-  useComposerDrafts.setState((state) => ({ drafts: withFailedSends(state), failedSends: {} }));
+export function failSend(key: string) {
+  useComposerDrafts.setState((state) => afterFailedSend(state, key));
 }
 
-export const useDraftSending = (key: string) => useComposerDrafts((s) => s.sending[key] === true);
-export const isDraftSending = (key: string) => useComposerDrafts.getState().sending[key] === true;
+const isAgain = (last: SentAs | undefined, content: string, chatId?: string) =>
+  last !== undefined && !last.photosLost && last.content === content && last.chatId === chatId;
 
-export function setDraftSending(key: string, sending: boolean) {
-  useComposerDrafts.setState((s) => ({ sending: { ...s.sending, [key]: sending } }));
+/** Whether the message the draft has out already went out, to this chat if one is given, and is unchanged: it keeps its key. */
+export function isSentAgain(draftKey: string, chatId?: string): boolean {
+  const out = useComposerDrafts.getState().sending[draftKey];
+  return out !== undefined && isAgain(out.sent, out.content, chatId ?? out.sent?.chatId);
 }
+
+/** What the draft's send goes out as: under the key it had, when the same message is sent again as it was. */
+export function sendAs(draftKey: string, content: string, chatId?: string): SentAs {
+  const { sentAs, sending } = useComposerDrafts.getState();
+  const out = sending[draftKey];
+  const last = out ? out.sent : sentAs[draftKey];
+  const sent =
+    last && isAgain(last, content, chatId) ? last : { key: Crypto.randomUUID(), content, ...(chatId && { chatId }) };
+  useComposerDrafts.setState(
+    out ? { sending: { ...sending, [draftKey]: { ...out, sent } } } : { sentAs: { ...sentAs, [draftKey]: sent } },
+  );
+  return sent;
+}
+
+/** Its photos are uploaded: the same message sent again names the same files. */
+export function keepUploads(draftKey: string, key: string, attachmentIds: string[]) {
+  useComposerDrafts.setState(({ sentAs, sending }) => {
+    const out = sending[draftKey];
+    if (out?.sent?.key === key) {
+      return { sending: { ...sending, [draftKey]: { ...out, sent: { ...out.sent, attachmentIds } } } };
+    }
+    const sent = sentAs[draftKey];
+    return sent?.key === key ? { sentAs: { ...sentAs, [draftKey]: { ...sent, attachmentIds } } } : {};
+  });
+}
+
+/** The page has the message, unsettled: it moves from its composer to the phone's copies in one step. */
+export function keepSendCopy(draftKey: string, draft: ComposerDraft, send: EmbedUnsettledSend) {
+  useComposerDrafts.setState((state) => {
+    const copies = { ...state.copies, [send.id]: { ...send, draftKey, draft } };
+    const out = state.sending[draftKey];
+    if (out?.sent?.key !== send.id) return { copies };
+    return {
+      copies,
+      drafts: withDraft(state.drafts, draftKey, since(state.drafts[draftKey] ?? EMPTY, out.draft)),
+      sending: { ...state.sending, [draftKey]: { draft: EMPTY, content: '' } },
+    };
+  });
+}
+
+/** Follows the messages of a chat as its page reports them. */
+export function reportSends(draftKey: string, sends: readonly EmbedUnsettledSend[]) {
+  const state = useComposerDrafts.getState();
+  if (state.sentAs[draftKey] || Object.values(state.copies).some((copy) => copy.draftKey === draftKey))
+    useComposerDrafts.setState(afterReport(state, draftKey, sends));
+}
+
+export function giveBackSends() {
+  const state = useComposerDrafts.getState();
+  if (Object.keys(state.copies).length > 0) useComposerDrafts.setState(afterPageLoss(state));
+}
+
+/** What a page opening this chat should report on: messages an earlier page left with the daemon, or that came back. */
+export function earlierSends(draftKey: string): EmbedEarlierSend[] {
+  const { copies, sentAs } = useComposerDrafts.getState();
+  const left = Object.values(copies).filter((copy) => copy.left && copy.draftKey === draftKey);
+  const back = sentAs[draftKey];
+  return [
+    ...left.map(({ id, key }) => ({ id, key })),
+    ...(back ? [{ id: back.key, key: back.key, returned: true as const }] : []),
+  ];
+}
+
+export const useDraftNotice = (key: string) => useComposerDrafts((s) => s.notices[key]);
+export const noticeSeen = (key: string) => useComposerDrafts.setState((s) => ({ notices: without(s.notices, key) }));
 
 useServersStore.subscribe(({ servers }, previous) => {
   const removed = previous.servers.filter(({ id }) => !servers.some((server) => server.id === id));
   if (!removed.length) return;
   const stays = (key: string) => !removed.some(({ id }) => id === (JSON.parse(key) as string[])[0]);
-  useComposerDrafts.setState(({ drafts, failedSends }) => ({
-    drafts: Object.fromEntries(Object.entries(drafts).filter(([key]) => stays(key))),
-    failedSends: Object.fromEntries(Object.entries(failedSends).filter(([, { key }]) => stays(key))),
+  const staying = <T>(record: Record<string, T>) =>
+    Object.fromEntries(Object.entries(record).filter(([key]) => stays(key)));
+  useComposerDrafts.setState(({ drafts, sending, sentAs, notices, copies }) => ({
+    drafts: staying(drafts),
+    sending: staying(sending),
+    sentAs: staying(sentAs),
+    notices: staying(notices),
+    copies: Object.fromEntries(Object.entries(copies).filter(([, { draftKey }]) => stays(draftKey))),
   }));
 });

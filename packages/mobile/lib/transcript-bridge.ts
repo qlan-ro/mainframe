@@ -8,11 +8,13 @@ import {
   embedHeldRows,
   embedQueueRows,
   embedRulesRequest,
+  embedSends,
   embedSessionCommands,
   embedSessionConfig,
   httpUrl,
   type EmbedResultCode,
 } from '@qlan-ro/mainframe-client-core/embed/bridge';
+import { embedUnsettledSend, type EmbedUnsettledSend } from '@qlan-ro/mainframe-client-core/embed/unsettled-send';
 
 const RESULT_CODES: readonly unknown[] = [
   'queued_message_gone',
@@ -54,8 +56,9 @@ export type BridgeEvent =
   | ReturnType<typeof embedSessionConfig.parse>
   | ReturnType<typeof embedFindState.parse>
   | ReturnType<typeof embedRulesRequest.parse>
+  | ReturnType<typeof embedSends.parse>
   | { type: 'ready' | 'error' | 'archive-outdated' }
-  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode; failedId?: string }
+  | { type: 'result'; requestId: string; ok: boolean; code?: EmbedResultCode; unsettled?: EmbedUnsettledSend }
   | { type: 'open-link'; url: string }
   | { type: 'quote'; chatId: string; text: string }
   | {
@@ -69,10 +72,7 @@ export type BridgeEvent =
       contextPercent?: number;
       queueRows?: ReturnType<typeof embedQueueRows.parse>;
       heldRows?: ReturnType<typeof embedHeldRows.parse>;
-      pendingSends?: string[];
     };
-
-const isTextList = (value: unknown) => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
   try {
@@ -94,6 +94,8 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return embedSessionConfig.safeParse(event).data;
       case 'project-rules':
         return embedRulesRequest.safeParse(event).data;
+      case 'sends':
+        return embedSends.safeParse(event).data;
       case 'find-state':
         return embedFindState.safeParse(event).data;
       case 'quote':
@@ -104,7 +106,7 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
         return typeof event.requestId === 'string' &&
           typeof event.ok === 'boolean' &&
           (event.code === undefined || (!event.ok && RESULT_CODES.includes(event.code))) &&
-          (event.failedId === undefined || typeof event.failedId === 'string')
+          (event.unsettled === undefined || embedUnsettledSend.safeParse(event.unsettled).success)
           ? event
           : undefined;
       case 'chat-state':
@@ -120,8 +122,7 @@ export function decodeEmbedEvent(data: string): BridgeEvent | undefined {
           event.queuedCount >= 0 &&
           (event.contextPercent === undefined || Number.isFinite(event.contextPercent)) &&
           (event.queueRows === undefined || embedQueueRows.safeParse(event.queueRows).success) &&
-          (event.heldRows === undefined || embedHeldRows.safeParse(event.heldRows).success) &&
-          (event.pendingSends === undefined || isTextList(event.pendingSends))
+          (event.heldRows === undefined || embedHeldRows.safeParse(event.heldRows).success)
           ? event
           : undefined;
     }

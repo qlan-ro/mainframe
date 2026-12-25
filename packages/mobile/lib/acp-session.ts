@@ -10,7 +10,7 @@ import { newSessionRequest, sessionCwd } from '@qlan-ro/mainframe-client-core/se
 import { readConfigOptions } from '@qlan-ro/mainframe-client-core/sessions/session-config';
 import type { Chat, SessionConfigOption } from '@qlan-ro/mainframe-types';
 import { useProjectsStore } from '../store/projects';
-import { getChat, getProjects } from './api';
+import { ApiRequestError, getChat, getProjects } from './api';
 import { getActiveBaseUrl, getToken } from './auth';
 
 /** `onClose` hears each socket end, also one the client closed. */
@@ -87,6 +87,16 @@ export async function createSession(
     return await getChat(sessionId, assertActiveServer);
   } finally {
     client.disconnect();
+  }
+}
+
+/** The session as the worker has it now, or nothing once it was deleted there. */
+export async function findSession(chatId: string, assertActiveServer: () => void): Promise<Chat | undefined> {
+  try {
+    return await getChat(chatId, assertActiveServer);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return undefined;
+    throw error;
   }
 }
 

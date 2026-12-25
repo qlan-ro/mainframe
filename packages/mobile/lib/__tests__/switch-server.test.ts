@@ -27,14 +27,16 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 }));
 vi.mock('expo-crypto', () => ({ randomUUID: vi.fn(() => 'uuid') }));
 
-import { disconnectWorker, loadInitialData, removeWorker, switchServer } from '../switch-server';
+import { disconnectWorker, loadInitialData, refreshSettings, removeWorker, switchServer } from '../switch-server';
 import { daemonClient } from '../daemon-client';
-import { getAdapters, getGeneralSettings, getProjects } from '../api';
+import { getAdapters, getGeneralSettings, getProjects, getProviderSettings } from '../api';
 import { workerIdentity } from '../worker-projects';
 import { useServersStore } from '../../store/servers';
 import { useProjectsStore } from '../../store/projects';
 import { useChatsStore } from '../../store/chats';
 import { newSessionAdapterId, useAdaptersStore } from '../../store/adapters';
+import { useProviderSettingsStore } from '../../store/provider-settings';
+import { useDraftSessionStore } from '../../store/draft-session';
 import { useQuotaStore } from '../../store/quota';
 import { useCliUpdateStore } from '../../store/cli-update';
 
@@ -51,7 +53,8 @@ beforeEach(() => {
     chats: [{ id: 'c1' } as Chat],
     processes: new Map(),
   });
-  useAdaptersStore.setState({ adapters: [{ id: 'claude', name: 'Claude' }] });
+  useAdaptersStore.setState({ adapters: [{ id: 'claude', name: 'Claude' }], defaultId: null });
+  useProviderSettingsStore.setState({ settings: {} });
   useQuotaStore.setState({ byId: { claude: { status: 'ok', modelWindows: [], observedAt: 1 } } });
   useCliUpdateStore.setState({
     byId: {
@@ -145,5 +148,30 @@ describe('disconnectWorker', () => {
     expect(useServersStore.getState().disconnected).toEqual([]);
     expect(getProjects).toHaveBeenCalled();
     expect(workerIdentity).toHaveBeenCalledWith(expect.objectContaining({ id: 's2' }), expect.anything());
+  });
+});
+
+describe('refreshSettings', () => {
+  it('stores nothing a worker answers after another one took its place', async () => {
+    vi.mocked(getGeneralSettings).mockResolvedValueOnce({ defaultAdapterId: 'agy' } as never);
+    vi.mocked(getProviderSettings).mockResolvedValueOnce({ agy: { defaultMode: 'yolo' } });
+    refreshSettings();
+    useServersStore.setState({ activeId: 's2' });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(useAdaptersStore.getState().defaultId).toBeNull();
+    expect(useProviderSettingsStore.getState().settings).toEqual({});
+  });
+
+  it.each([
+    ['moves an untouched draft to the changed default provider', {}, 'agy'],
+    ['leaves a draft with a choice on its provider', { planMode: true }, 'claude'],
+  ])('%s', async (_name, choice, adapterId) => {
+    useAdaptersStore.setState({ defaultId: 'claude' });
+    useDraftSessionStore.getState().init('p1', 'claude');
+    useDraftSessionStore.getState().update(choice);
+    vi.mocked(getGeneralSettings).mockResolvedValueOnce({ defaultAdapterId: 'agy' } as never);
+    refreshSettings();
+    await vi.waitFor(() => expect(useAdaptersStore.getState().defaultId).toBe('agy'));
+    expect(useDraftSessionStore.getState().config).toEqual({ adapterId, ...choice });
   });
 });

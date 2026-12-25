@@ -58,6 +58,7 @@ function settle(host: ChatActionHost, sent: SentMessage, outcome: PromptOutcome,
   // The composer moved on: what was attached now lives on in the message, its Retry or its held row.
   forgetSentCaptures([...sent.sentIds]);
   if (outcome.kind === 'inserted') {
+    host.dispatch({ type: 'local.message.inserted', clientId: pending.clientId });
     host.sendInserted(outcome.messageId, pending.clientId, pending.sendMeta?.delivery === 'steer');
     dropUnsent(pending.unsentId);
   } else if (outcome.kind === 'withdrawn') {
