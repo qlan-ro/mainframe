@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { CloudTransport } from '@qlan-ro/mainframe-client-core/api/cloud';
+import { ConfirmDialogHost } from '@/components/overlays/ConfirmDialogHost';
 import { getActiveDaemon, setActiveDaemon } from '@/lib/daemon/active-daemon';
 import { markAuthFailure } from '@/lib/daemon/auth-failure-store';
 import { mfToast } from '@/lib/toast';
@@ -185,17 +186,49 @@ describe('Mainframe Cloud', () => {
   };
   afterEach(() => useKnownCloud.setState({ known: null }));
 
-  it('shows who is signed in, and signs out here, which closes the terminals of project workers', async () => {
+  const page = () => (
+    <>
+      {app()}
+      <ConfirmDialogHost />
+    </>
+  );
+  const terminalWorkers = () =>
+    useLayoutStore
+      .getState()
+      .sessions.get('there')
+      ?.run?.panes.flatMap((pane) => pane.tabs.map((tab) => tab.daemonId));
+
+  it('shows who is signed in, and signs out here at once when no terminal closes with it', async () => {
     signIn();
     openTerminalOn('studio');
-    openTerminalOn('workspace:aB01');
-    render(app());
+    render(page());
     expect(await screen.findByText('Sam')).toBeInTheDocument();
     await click('cloud-sign-out');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     await waitFor(() => expect(screen.queryByText('Sam')).toBeNull());
     expect(screen.getByTestId('cloud-sign-in')).toHaveTextContent('Sign in…');
-    const { run } = useLayoutStore.getState().sessions.get('there')!;
-    expect(run?.panes.flatMap((pane) => pane.tabs.map((tab) => tab.daemonId))).toEqual(['studio']);
+    expect(terminalWorkers()).toEqual(['studio']);
+  });
+
+  it('asks before a sign-out that closes terminals of project workers, and changes nothing on Cancel', async () => {
+    const transport = signIn();
+    openTerminalOn('studio');
+    openTerminalOn('workspace:aB01');
+    render(page());
+    await click('cloud-sign-out');
+    expect(screen.getByRole('alertdialog', { name: 'Sign out?' })).toHaveTextContent(
+      'Terminals open in sessions on project workers are closed, and what runs in them stops.',
+    );
+    await click('cloud-sign-out-confirm-cancel');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(transport).not.toHaveBeenCalled();
+    expect(screen.getByText('Sam')).toBeInTheDocument();
+    expect(terminalWorkers()).toEqual(['studio', 'workspace:aB01']);
+
+    await click('cloud-sign-out');
+    await click('cloud-sign-out-confirm-confirm');
+    await waitFor(() => expect(screen.queryByText('Sam')).toBeNull());
+    expect(terminalWorkers()).toEqual(['studio']);
   });
 
   it.each([
