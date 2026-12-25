@@ -94,8 +94,14 @@ function fetchPlan(deps: MentionCacheDeps, c: Classified): { key: string; run: (
 }
 
 const FRESH_MS = 2000;
-/** A search this slow may never answer, so it stops counting as one to wait for. */
+/** A search this slow may never answer: nothing waits for it any longer, and the next request replaces it. */
 const MAX_WAIT_MS = 5000;
+
+interface Fetch {
+  startedAt: number;
+  /** It replaces one that never answered. Nothing waits again, or a list that keeps changing would hold Enter for good. */
+  retry: boolean;
+}
 
 interface CachedItems {
   items: TriggerItem[];
@@ -110,20 +116,24 @@ function sameItems(a: TriggerItem[], b: TriggerItem[]): boolean {
 
 export function createMentionCache(deps: MentionCacheDeps): MentionCache {
   const cache = new Map<string, CachedItems>();
-  /** When each running fetch started. */
-  const inflight = new Map<string, number>();
+  const inflight = new Map<string, Fetch>();
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((l) => l());
 
   return {
     request: (body) => {
       const plan = fetchPlan(deps, classifyMention(body));
-      if (!plan || inflight.has(plan.key)) return;
+      if (!plan) return;
+      const running = inflight.get(plan.key);
+      if (running && Date.now() - running.startedAt < MAX_WAIT_MS) return;
       const held = cache.get(plan.key);
       if (held && Date.now() - held.loadedAt < FRESH_MS) return;
-      inflight.set(plan.key, Date.now());
+      const current: Fetch = { startedAt: Date.now(), retry: running !== undefined };
+      inflight.set(plan.key, current);
+      const replaced = () => inflight.get(plan.key) !== current;
       plan.run().then(
         (items) => {
+          if (replaced()) return;
           const unchanged = held && sameItems(held.items, items) ? held.items : undefined;
           cache.set(plan.key, { items: unchanged ?? items, loadedAt: Date.now() });
           inflight.delete(plan.key);
@@ -132,7 +142,7 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
         },
         (err: unknown) => {
           console.warn('[mention] fetch failed', err);
-          inflight.delete(plan.key);
+          if (!replaced()) inflight.delete(plan.key);
         },
       );
     },
@@ -149,9 +159,8 @@ export function createMentionCache(deps: MentionCacheDeps): MentionCache {
     },
     isSearching: (body) => {
       const key = fetchPlan(deps, classifyMention(body))?.key;
-      const startedAt = key === undefined ? undefined : inflight.get(key);
-      if (key === undefined || startedAt === undefined) return false;
-      return !cache.get(key)?.items.length && Date.now() - startedAt < MAX_WAIT_MS;
+      const running = key === undefined || cache.has(key) ? undefined : inflight.get(key);
+      return running !== undefined && !running.retry && Date.now() - running.startedAt < MAX_WAIT_MS;
     },
     subscribe: (l) => {
       listeners.add(l);

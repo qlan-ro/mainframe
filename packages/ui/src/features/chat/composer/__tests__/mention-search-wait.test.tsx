@@ -41,31 +41,26 @@ describe.each(FIELD_MODES)('the @ list while its file search runs (%s)', (mode) 
   });
 
   it.each([
-    { key: 'Enter', text: '@compos', running: false, rows: 'no row yet' },
-    { key: 'Enter', text: '@compos', running: true, rows: 'no row yet' },
-    { key: 'Tab', text: '@compos', running: false, rows: 'no row yet' },
-    { key: 'Enter', text: '@fix', running: false, rows: 'only a session that matches' },
-    { key: 'Enter', text: '@fix', running: true, rows: 'only a session that matches' },
-    { key: 'Tab', text: '@fix', running: false, rows: 'only a session that matches' },
-  ])('$key on $text waits with $rows, mid-run $running', async ({ key, text, running }) => {
-    const { field, answer } = await typeWhileSearching(text, running);
+    { key: 'Enter', running: false },
+    { key: 'Enter', running: true },
+    { key: 'Tab', running: false },
+  ])('$key waits while there is no row, mid-run $running', async ({ key, running }) => {
+    const { field, answer } = await typeWhileSearching('@compos', running);
     expect(pressKey(field, key).defaultPrevented).toBe(true);
     await settle();
     expect(onNew).not.toHaveBeenCalled();
-    expect(fieldText(field)).toBe(text);
+    expect(fieldText(field)).toBe('@compos');
 
     await answer('src/found.ts');
-    const file = await screen.findByTestId('composer-file-item-src/found.ts');
-    if (!file.hasAttribute('data-highlighted')) pressKey(field, 'ArrowDown');
+    await screen.findByTestId('composer-file-item-src/found.ts');
     pressKey(field, key);
     await waitFor(() => expect(fieldText(field)).toBe('@src/found.ts '));
     expect(onNew).not.toHaveBeenCalled();
   });
 
-  it('picks a row an arrow key chose at once', async () => {
+  it('picks the visible row at once', async () => {
     const { field } = await typeWhileSearching('@fix');
-    expect(screen.getByTestId(SESSION)).toBeInTheDocument();
-    pressKey(field, 'ArrowDown');
+    expect(screen.getByTestId(SESSION)).toHaveAttribute('data-highlighted');
     pressKey(field, 'Enter');
     await waitFor(() => expect(fieldText(field)).toBe('@Fix login bug '));
     expect(onNew).not.toHaveBeenCalled();
@@ -78,6 +73,10 @@ describe.each(FIELD_MODES)('the @ list while its file search runs (%s)', (mode) 
     ['is dismissed with Escape', ({ field }) => pressKey(field, 'Escape')],
   ])('Enter sends the text once the search %s', async (_end, finish) => {
     const search = await typeWhileSearching('@compos');
+    pressKey(search.field, 'Enter');
+    await settle();
+    expect(onNew).not.toHaveBeenCalled();
+
     await finish(search);
     pressKey(search.field, 'Enter');
     await waitFor(() => expect(onNew).toHaveBeenCalledOnce());

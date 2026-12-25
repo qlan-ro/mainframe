@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TriggerEntry } from './types';
 
-/** The highlighted entry of one token's list, by what it is: a re-list can move its row. */
+/** The highlighted entry of one token's list. A re-list can move its row, and two rows can hold the same item. */
 interface Mark {
   scope: string;
   entry: TriggerEntry;
+  index: number;
   byArrow: boolean;
 }
 
@@ -18,13 +19,18 @@ export interface Highlight {
   step(by: 1 | -1): void;
 }
 
-const typeOf = (entry: TriggerEntry) => ('type' in entry ? entry.type : 'category');
+export const typeOf = (entry: TriggerEntry) => ('type' in entry ? entry.type : 'category');
 const isSame = (a: TriggerEntry, b: TriggerEntry) => a.id === b.id && typeOf(a) === typeOf(b);
+
+function indexOf({ entry, index }: Mark, entries: readonly TriggerEntry[]): number {
+  const there = entries[index];
+  return there && isSame(there, entry) ? index : entries.findIndex((other) => isSame(other, entry));
+}
 
 /** `scope` names the open token and its query, or is null with none open. A new one starts at the first row. */
 export function useHighlight(entries: readonly TriggerEntry[], scope: string | null): Highlight {
   const [mark, setMark] = useState<Mark | null>(null);
-  const found = mark?.scope === scope ? entries.findIndex((entry) => isSame(entry, mark!.entry)) : -1;
+  const found = mark?.scope === scope ? indexOf(mark!, entries) : -1;
   const index = Math.max(found, 0);
 
   const latest = useRef({ entries, scope, index });
@@ -33,9 +39,9 @@ export function useHighlight(entries: readonly TriggerEntry[], scope: string | n
   useEffect(() => {
     setMark((held) => {
       const current = held?.scope === scope ? held : null;
-      if (current && (entries.length === 0 || entries.some((entry) => isSame(entry, current.entry)))) return current;
+      if (current && (entries.length === 0 || indexOf(current, entries) !== -1)) return current;
       const first = entries[0];
-      return first && scope !== null ? { scope, entry: first, byArrow: false } : null;
+      return first && scope !== null ? { scope, entry: first, index: 0, byArrow: false } : null;
     });
   }, [entries, scope]);
 
@@ -44,7 +50,7 @@ export function useHighlight(entries: readonly TriggerEntry[], scope: string | n
     const entry = current.entries[to];
     if (!entry || current.scope === null) return;
     current.index = to;
-    setMark({ scope: current.scope, entry, byArrow });
+    setMark({ scope: current.scope, entry, index: to, byArrow });
   }, []);
   const point = useCallback((to: number) => move(to, false), [move]);
   const step = useCallback(

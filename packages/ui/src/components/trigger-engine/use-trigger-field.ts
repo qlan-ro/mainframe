@@ -12,7 +12,7 @@ import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type Re
 import { detectTrigger } from './detect';
 import { computeNavigation } from './navigation';
 import { insertDirective } from './selection';
-import { useHighlight } from './use-highlight';
+import { typeOf, useHighlight } from './use-highlight';
 import type { DetectedTrigger, TriggerConfig, TriggerEntry, TriggerItem } from './types';
 
 /** The subset of a keyboard event the field consumes. */
@@ -42,7 +42,8 @@ export interface TriggerField {
   /** The arrow keys chose the highlighted row, so the list keeps it in view. */
   highlightedByArrow: boolean;
   ariaProps: TriggerFieldAriaProps;
-  optionId(entryId: string): string;
+  /** One id per entry: two rows can share an entry's id. */
+  optionIds: readonly string[];
   /** Returns true when the key was consumed and the caller must not act on it. */
   handleKeyDown(e: TriggerKeyEvent): boolean;
   /** Dismisses the list and stops matching the current token. */
@@ -92,10 +93,20 @@ function detectActive(triggers: readonly TriggerConfig[], value: string, cursor:
   return null;
 }
 
-/** Enter and Tab wait for a running search, which may yet find what was typed, unless an arrow key chose a row. */
-function waitsForSearch(e: TriggerKeyEvent, active: ActiveTrigger, chosen: boolean): boolean {
-  if ((e.key !== 'Enter' && e.key !== 'Tab') || e.shiftKey || chosen) return false;
+/** With no row to pick yet, Enter and Tab wait for a running search, which may still find what was typed. */
+function waitsForSearch(e: TriggerKeyEvent, active: ActiveTrigger): boolean {
+  if ((e.key !== 'Enter' && e.key !== 'Tab') || e.shiftKey) return false;
   return active.config.adapter.isSearching?.(active.detected.query) ?? false;
+}
+
+function optionIdsOf(listboxId: string, entries: readonly TriggerEntry[]): string[] {
+  const seen = new Map<string, number>();
+  return entries.map((entry) => {
+    const name = `${typeOf(entry)}-${entry.id}`;
+    const nth = seen.get(name) ?? 0;
+    seen.set(name, nth + 1);
+    return `${listboxId}-option-${nth}-${name}`;
+  });
 }
 
 export function useTriggerField({
@@ -121,7 +132,7 @@ export function useTriggerField({
   const scope = active && JSON.stringify([active.config.char, active.detected.offset, query, activeCategoryId]);
   const { index: highlightedIndex, byArrow, point, step } = useHighlight(entries, scope);
 
-  const latest = { value, active, entries, highlightedIndex, byArrow, activeCategoryId, query, onChange, insert };
+  const latest = { value, active, entries, highlightedIndex, activeCategoryId, query, onChange, insert };
   const snapshot = useRef(latest);
   snapshot.current = latest;
 
@@ -173,7 +184,7 @@ export function useTriggerField({
     (e: TriggerKeyEvent): boolean => {
       const current = snapshot.current;
       if (!current.active) return false;
-      if (waitsForSearch(e, current.active, current.byArrow)) {
+      if (current.entries.length === 0 && waitsForSearch(e, current.active)) {
         e.preventDefault();
         return true;
       }
@@ -216,7 +227,7 @@ export function useTriggerField({
     [close, selectEntry, step],
   );
 
-  const optionId = useCallback((entryId: string) => `${listboxId}-option-${entryId}`, [listboxId]);
+  const optionIds = useMemo(() => optionIdsOf(listboxId, entries), [listboxId, entries]);
 
   const highlighted = entries[highlightedIndex];
   return {
@@ -226,7 +237,7 @@ export function useTriggerField({
     entries,
     highlightedIndex,
     highlightedByArrow: byArrow,
-    optionId,
+    optionIds,
     handleKeyDown,
     close,
     setCursorPosition: setCursor,
@@ -238,7 +249,7 @@ export function useTriggerField({
       'aria-haspopup': 'listbox',
       'aria-expanded': open,
       ...(open && { 'aria-controls': listboxId }),
-      ...(open && highlighted && { 'aria-activedescendant': optionId(highlighted.id) }),
+      ...(open && highlighted && { 'aria-activedescendant': optionIds[highlightedIndex] }),
     },
   };
 }

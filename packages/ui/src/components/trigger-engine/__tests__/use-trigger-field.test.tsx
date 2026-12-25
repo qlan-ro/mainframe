@@ -193,6 +193,22 @@ it.each<[string, string[], TriggerItem[], string]>([
   expect(input()).toHaveValue(picked);
 });
 
+it('walks through rows that hold the same item, one at a time', () => {
+  const complained = vi.spyOn(console, 'error');
+  const agent = (id: string, label = id): TriggerItem => ({ id, type: 'agent', label });
+  const twice = [agent('reviewer', 'reviewer, project'), agent('reviewer', 'reviewer, home')];
+  render(<Field triggers={listing(agent('planner'), ...twice, agent('writer'))} />);
+  type('/');
+  const all = screen.getAllByRole('option');
+  for (const row of [...all, all[0]!]) {
+    expect(screen.getAllByRole('option', { selected: true })).toEqual([row]);
+    expect(all.filter((other) => other.hasAttribute('data-highlighted'))).toEqual([row]);
+    expect(document.getElementById(input().getAttribute('aria-activedescendant')!)).toBe(row);
+    press('ArrowDown');
+  }
+  expect(complained).not.toHaveBeenCalled();
+});
+
 it('starts at the first row again for another text', () => {
   render(<Field triggers={listing(QUERY_DB, QUICK_FIX, DEPLOY)} />);
   type('/');

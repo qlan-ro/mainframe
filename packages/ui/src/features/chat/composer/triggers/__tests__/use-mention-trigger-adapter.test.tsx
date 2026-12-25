@@ -57,3 +57,47 @@ it('lists the files there are now when the same text is typed again', async () =
   expect(await typeFoo()).toEqual(['foo-new.ts', 'foo-too.ts']);
   expect(result.current).toBe(adapter);
 });
+
+/** A cache whose searches answer only when told to, in the order they were asked. */
+function heldSearches() {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const answers: ((...names: string[]) => Promise<void>)[] = [];
+  const searchFiles = () =>
+    new Promise<FileResult[]>((resolve) => {
+      answers.push(async (...names) => {
+        resolve(names.map((name) => ({ name, path: name, type: 'file', exact: false })));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+    });
+  const cache = createMentionCache({ searchFiles, getFileTree: async () => [], browseFilesystem: async () => [] });
+  return { cache, answers, listed: () => cache.getItems('foo').map(({ label }) => label) };
+}
+
+it('waits for the first answer only, even when that found nothing', async () => {
+  const { cache, answers } = heldSearches();
+  cache.request('foo');
+  expect(cache.isSearching('foo')).toBe(true);
+  await answers[0]!();
+  expect(cache.isSearching('foo')).toBe(false);
+
+  vi.advanceTimersByTime(3000);
+  cache.request('foo');
+  expect(answers).toHaveLength(2);
+  expect(cache.isSearching('foo')).toBe(false);
+});
+
+it('replaces a search that never answered, without waiting again, and ignores its late answer', async () => {
+  const { cache, answers, listed } = heldSearches();
+  cache.request('foo');
+  cache.request('foo');
+  expect(answers).toHaveLength(1);
+
+  vi.advanceTimersByTime(6000);
+  cache.request('foo');
+  expect(answers).toHaveLength(2);
+  expect(cache.isSearching('foo')).toBe(false);
+  await answers[1]!('new.ts');
+  await answers[0]!('late.ts');
+  expect(listed()).toEqual(['new.ts']);
+});

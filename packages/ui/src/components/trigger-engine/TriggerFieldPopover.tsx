@@ -59,7 +59,7 @@ function TriggerFieldRow({
       <button
         ref={row}
         type="button"
-        id={field.optionId(entry.id)}
+        id={field.optionIds[index]}
         data-highlighted={highlighted ? '' : undefined}
         data-testid={testId}
         className="w-full min-w-0 text-left"
@@ -136,10 +136,16 @@ export function TriggerFieldPopover({
             <ListboxSlot
               id={field.listboxId}
               aria-label={label}
-              aria-activedescendant={highlighted ? field.optionId(highlighted.id) : undefined}
+              aria-activedescendant={highlighted && field.optionIds[field.highlightedIndex]}
             >
               {field.entries.map((entry, index) => (
-                <TriggerFieldRow key={entry.id} entry={entry} index={index} field={field} testIdPrefix={testIdPrefix} />
+                <TriggerFieldRow
+                  key={field.optionIds[index]}
+                  entry={entry}
+                  index={index}
+                  field={field}
+                  testIdPrefix={testIdPrefix}
+                />
               ))}
             </ListboxSlot>
           </CommandList>
