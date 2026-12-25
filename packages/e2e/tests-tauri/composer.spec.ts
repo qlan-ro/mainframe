@@ -332,10 +332,13 @@ test.describe('§composer running turn', () => {
     await expect(page.getByTestId('chat-composer-cancel')).toHaveAttribute('aria-label', 'Stop the turn');
     await expect(page.getByTestId('composer-model-select')).toHaveAttribute('aria-disabled', 'true');
     // The mock adapter cannot steer, so the empty field names only the queue.
-    await expect(page.getByTestId('chat-composer-input')).toHaveAttribute('placeholder', 'Enter to queue');
+    await expect(page.getByTestId('chat-composer-input')).toHaveAttribute(
+      'placeholder',
+      'Enter sends when the agent finishes',
+    );
     await page.getByTestId('chat-composer-input').fill('Also cover the DST case');
     await expect(page.getByTestId('chat-composer-cancel')).toHaveCount(0);
-    await expect(page.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Queue message');
+    await expect(page.getByTestId('chat-composer-send-running')).toHaveAccessibleName('Send when the agent finishes');
   });
 
   test('a queued message is a row in the card, not a transcript bubble', async () => {

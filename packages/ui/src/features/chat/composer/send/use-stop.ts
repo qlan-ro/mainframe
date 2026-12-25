@@ -29,6 +29,7 @@ export interface ComposerStop {
   stopping: boolean;
   /** "the turn and 3 sub-agents". */
   target: string;
+  count: number;
   /** Leaves the keyboard in the composer `from` is in. */
   stop: (from: Element | null) => void;
 }
@@ -93,5 +94,12 @@ export function useComposerStop(): ComposerStop {
     focusComposerOf(from ?? undefined);
   };
 
-  return { available: running || agents > 0, running, stopping, target: stopTarget(running, agents), stop };
+  return {
+    count: agents + Number(running),
+    available: running || agents > 0,
+    running,
+    stopping,
+    target: stopTarget(running, agents),
+    stop,
+  };
 }

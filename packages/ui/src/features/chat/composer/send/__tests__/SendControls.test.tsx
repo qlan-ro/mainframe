@@ -119,14 +119,18 @@ describe('what it shows', () => {
     ['a draft', { draft: true }, ['Send']],
     ['a running turn', { running: true }, ['Stop the turn']],
     ['a draft not ready to send', { draft: true, ready: false }, ['(Send)']],
-    ['a running turn and a draft', { running: true, draft: true }, ['Queue message']],
+    ['a running turn and a draft', { running: true, draft: true }, ['Send when the agent finishes']],
     [
       'a running turn and a draft not ready to send, such as an upload',
       { running: true, draft: true, ready: false },
-      ['(Queue message)'],
+      ['(Send when the agent finishes)'],
     ],
     ['a turn waiting on your answer', { running: true, waiting: true }, ['Stop the turn']],
-    ['a turn waiting on your answer and a draft', { running: true, waiting: true, draft: true }, ['Queue message']],
+    [
+      'a turn waiting on your answer and a draft',
+      { running: true, waiting: true, draft: true },
+      ['Send when the agent finishes'],
+    ],
     [
       'a turn waiting on your answer and sub-agents',
       { running: true, waiting: true, delegated: TWO_AGENTS },
@@ -268,8 +272,8 @@ describe('the send arrow while a turn runs', () => {
   const arrow = () => screen.getByTestId('chat-composer-send-running');
 
   it.each<[EnterWhileRunning, string, string]>([
-    ['queue', 'Queue message', 'Alt+Enter to steer instead'],
-    ['steer', 'Steer: add to the running turn', 'Alt+Enter to queue instead'],
+    ['queue', 'Send when the agent finishes', 'Alt+Enter sends now'],
+    ['steer', 'Send now', 'Alt+Enter sends when the agent finishes'],
   ])('with %s preferred does that, looks the same, and tells screen readers both keys', (preferred, name, other) => {
     useUiPrefs.setState({ enterWhileRunning: preferred });
     show({ running: true, draft: true });
@@ -286,7 +290,7 @@ describe('the send arrow while a turn runs', () => {
     useUiPrefs.setState({ enterWhileRunning: 'steer' });
     show({ running: true, draft: true, adapterId: 'codex' });
 
-    expect(arrow()).toHaveAccessibleName('Queue message');
+    expect(arrow()).toHaveAccessibleName('Send when the agent finishes');
     expect(arrow()).not.toHaveAccessibleDescription();
     fireEvent.click(arrow());
     expect(submit).toHaveBeenCalledExactlyOnceWith('queue');

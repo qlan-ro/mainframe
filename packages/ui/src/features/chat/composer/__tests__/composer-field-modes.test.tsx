@@ -79,9 +79,19 @@ describe.each(FIELD_MODES)('composer field (%s)', (mode) => {
   it.each<[string, HarnessProps, { steer?: boolean; quote?: boolean; waiting?: boolean }, string]>([
     ['before the first message', {}, {}, 'Ask anything, @ to mention, / for actions'],
     ['once the thread has messages', { started: true }, {}, 'Reply to the agent…'],
-    ['mid-run', { started: true, running: true }, {}, 'Enter to queue · Alt+Enter to steer'],
-    ['mid-run with steer preferred', { running: true }, { steer: true }, 'Enter to steer · Alt+Enter to queue'],
-    ['while a request is open', { started: true }, { waiting: true }, 'Answer above · Enter to queue a message'],
+    ['mid-run', { started: true, running: true }, {}, 'Enter sends when the agent finishes · Alt+Enter sends now'],
+    [
+      'mid-run with steer preferred',
+      { running: true },
+      { steer: true },
+      'Enter sends now · Alt+Enter sends when the agent finishes',
+    ],
+    [
+      'while a request is open',
+      { started: true },
+      { waiting: true },
+      'Answer above · Enter sends when the agent finishes',
+    ],
     ['with a pending quote', { running: true }, { quote: true }, 'Add a message…'],
   ])('placeholder %s', async (_when, props, { steer, quote, waiting }, expected) => {
     turn.waiting = waiting ?? false;
