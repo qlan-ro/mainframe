@@ -1,18 +1,3 @@
-/**
- * ReviewPanel — Cmd+Shift+R modal for reviewing working-tree changes.
- *
- * Three columns mirroring the prototype ReviewModal (07-review.jsx): the
- * changed-file list (ReviewFileTree), the per-file diff with its toolbar
- * (ReviewDiffPane), and, in the Uncommitted scope, the commit composer
- * (ReviewCommitRail): a commit takes every uncommitted file it lists. Comments stay on
- * their lines as notes, as in the Diff tab, until the bar along the bottom
- * (ReviewNotesBar) sends them all in one message.
- *
- * The header's scope switcher (Session · Uncommitted · Branch) is the modal's
- * only data-source control: it drives `useWorkingChanges`, which owns all three
- * fetches and one invalidation policy. Row clicks still select into this modal's
- * own diff pane; the workspace-diff route is the pane's "Open in workspace".
- */
 import { useEffect, useMemo, useState } from 'react';
 // Fixed-width columns as in v1 — resizable panels land with the review
 // surface port.

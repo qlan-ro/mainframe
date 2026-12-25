@@ -23,6 +23,7 @@ export interface DraftCapture extends ItemBase {
 }
 
 export interface DraftCodeNote extends ItemBase {
+  locationState?: 'here' | 'changed' | 'gone';
   anchor?: { source: string; startLine: number; endLine: number };
   kind: 'code';
   filePath: string;
@@ -39,6 +40,11 @@ interface DraftContentState {
   add: (threadId: string, items: readonly NewDraftItem[]) => void;
   /** Puts back items a failed send had taken. */
   restore: (threadId: string, items: readonly DraftItem[]) => void;
+  locate: (
+    threadId: string,
+    id: string,
+    position: { state: 'here' | 'gone' | 'changed'; startLine: number; endLine: number },
+  ) => void;
   setNote: (threadId: string, itemId: string, note: string) => void;
   remove: (threadId: string, itemId: string) => void;
   clear: (threadId: string) => void;
@@ -63,6 +69,17 @@ export const useDraftContent = create<DraftContentState>((set) => {
         ...items.filter((item) => !current.some((kept) => kept.id === item.id)),
         ...current,
       ]),
+    locate: (threadId, id, { state, startLine, endLine }) =>
+      update(threadId, (current) => {
+        const item = current.find((item) => item.id === id);
+        if (
+          !item ||
+          item.kind !== 'code' ||
+          ((item.locationState ?? 'here') === state && item.startLine === startLine && item.endLine === endLine)
+        )
+          return current;
+        return current.map((row) => (row === item ? { ...item, startLine, endLine, locationState: state } : row));
+      }),
     setNote: (threadId, itemId, note) =>
       update(threadId, (current) => current.map((item) => (item.id === itemId ? { ...item, note } : item))),
     remove: (threadId, itemId) => update(threadId, (current) => current.filter((item) => item.id !== itemId)),

@@ -1,3 +1,4 @@
+import { useDraftContent, draftItemsOf } from '../chat/composer/draft-content/draft-content-store';
 import { useCallback, useEffect, useState } from 'react';
 import { useMessageComments } from '../editor/inline-comments/message-notes';
 import { getWorkingDiff } from '@/lib/api/git';
@@ -32,7 +33,7 @@ export interface ReviewNotes {
 }
 
 export function useReviewNotes({ port, projectId, chatId, draftFolder, files, open }: ReviewNotesOptions): ReviewNotes {
-  const { comments } = useMessageComments();
+  const { comments, thread } = useMessageComments();
   const written = comments.map((c) => ({ ...c, ...c.anchor, source: c.anchor?.source ?? '', text: c.note }));
   const [texts, setTexts] = useState<Texts>(new Map());
   const readTexts = useCallback(
@@ -60,12 +61,18 @@ export function useReviewNotes({ port, projectId, chatId, draftFolder, files, op
     if (!open || noted.length === 0) return;
     let stale = false;
     void readTexts(noted).then((next) => {
-      if (!stale) setTexts(next);
+      if (stale || !thread) return;
+      setTexts(next);
+      for (const item of draftItemsOf(thread)) {
+        if (item.kind !== 'code' || !item.anchor) continue;
+        const text = next.get(item.filePath);
+        if (text !== undefined) useDraftContent.getState().locate(thread, item.id, locateNote(item.anchor, text));
+      }
     });
     return () => {
       stale = true;
     };
-  }, [open, paths, files, readTexts]);
+  }, [open, paths, files, readTexts, thread]);
 
   return {
     notes: written.map((note) =>

@@ -1,11 +1,3 @@
-/**
- * ReviewDiffView — one file's diff, with the Diff tab's note gutter.
- *
- * Fetches the diff from git via getWorkingDiff (against `base` when the scope
- * compares to one, HEAD otherwise), or from the session's own edits via
- * getSessionDiff. The notes belong to the session, not to this view, and go
- * out together from ReviewNotesBar.
- */
 import { useEffect, useState } from 'react';
 import { CmDiffEditorWithComments } from '@/features/editor/inline-comments/CmDiffEditorWithComments';
 import { getWorkingDiff } from '@/lib/api/git';

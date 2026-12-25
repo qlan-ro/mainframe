@@ -47,8 +47,8 @@ export function useMessageNotes(local: UseFileNotesResult, filePath?: string, so
       return next;
     });
   function editNote(id: string, note: string) {
-    if (!filePath || !thread || !note.trim()) return false;
-    if (isSaved(id)) {
+    if (!filePath || !note.trim()) return false;
+    if (thread && isSaved(id)) {
       useDraftContent.getState().setNote(thread, id, note);
       clear(id);
       return true;

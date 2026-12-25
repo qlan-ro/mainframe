@@ -11,20 +11,14 @@ import { Button } from '@/components/ui/button';
 import { useCommentPortals } from './use-comment-portals';
 import { useCommentViewSync } from './use-comment-view-sync';
 export interface UseCommentGutterOptions {
-  /** When false, no gutter is installed and no submit bar renders. Default true. */
   enableComments?: boolean;
   /** Additional CM6 extensions merged BEFORE the comment gutter (e.g. LSP). */
   extraExtensions?: Extension[];
   /** Forwarded to the parent once the hosting EditorView mounts. */
   onViewReady?: (view: EditorView) => void;
-  /** File path for the review send; when absent, submit is a no-op with a warning. */
+
   filePath?: string;
-  /**
-   * A note set owned above this view (markdown/CSV/SVG lifted hosts). When
-   * provided, this hook seeds/reconciles the CM gutter from it instead of
-   * creating its own, and renders no submit bar — the lifted host renders its
-   * own NotesSubmitBar once for the whole file tab.
-   */
+
   model?: UseFileNotesResult;
   source?: string;
 }
@@ -34,8 +28,8 @@ export interface UseCommentGutterResult {
   commentExtensions: Extension[];
   /** Pass to the host view's `onViewReady` so gutter callbacks resolve the view. */
   handleViewReady: (view: EditorView) => void;
-  /** The "Submit review" bar (or null when there are no comments). */
-  submitBar: ReactNode;
+
+  commentsBar: ReactNode;
   /** The open per-comment widget portals. */
   portals: ReactNode;
 }
@@ -56,7 +50,9 @@ export function useCommentGutter({
   const local = useMessageNotes(tabModel ?? ownModel, filePath, source);
   const model = injectedModel ?? local;
   const addRef = useRef(model.addNote);
-  addRef.current = model.addNote;
+  useLayoutEffect(() => {
+    addRef.current = model.addNote;
+  }, [model.addNote]);
   const addComment = useCallback<UseFileNotesResult['addNote']>((params) => addRef.current(params), []);
   const { portalEntries, openPortalForWidget, closePortal } = useCommentPortals();
   const { writeBackExtension } = useCommentViewSync({ view, model: enableComments ? model : undefined });
@@ -66,9 +62,9 @@ export function useCommentGutter({
     return [...(extraExtensions ?? []), ...gutter, writeBackExtension];
   }, [enableComments, extraExtensions, onAddComment, onOpenComment, writeBackExtension]);
 
-  const submitBar = !injectedModel && enableComments ? <MessageNotesBar /> : null;
+  const commentsBar = !injectedModel && enableComments ? <MessageNotesBar /> : null;
   const portals = useNoteRows(view, model, portalEntries, closePortal, onOpenComment);
-  return { commentExtensions, handleViewReady, submitBar, portals };
+  return { commentExtensions, handleViewReady, commentsBar, portals };
 }
 
 function useGutterView(onViewReady: UseCommentGutterOptions['onViewReady']) {

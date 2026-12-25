@@ -36,14 +36,14 @@ describe('file notes model', () => {
     act(() => {
       result.current.model.addNote({ startLine: 3, endLine: 5, lineContent: 'block' });
     });
-    expect(result.current.submitBar).not.toBeNull();
+    expect(result.current.commentsBar).not.toBeNull();
     expect(result.current.noteCountForLines(1, 2)).toBe(0);
     expect(result.current.noteCountForLines(4, 4)).toBe(1);
     expect(result.current.noteCountForLines(5, 10)).toBe(1);
   });
 
-  // A lifted host (markdown/CSV/SVG) owns the one NotesSubmitBar for the whole file tab.
-  it('useCommentGutter renders no submit bar when a model is injected, even with notes present', () => {
+  // A lifted host (markdown/CSV/SVG) owns the one MessageNotesBar for the whole file tab.
+  it('useCommentGutter renders no comments bar when a model is injected, even with notes present', () => {
     const { result } = renderHook(() => {
       const model = useFileNotes();
       return { model, gutter: useCommentGutter({ filePath: 'src/foo.md', model }) };
@@ -51,7 +51,7 @@ describe('file notes model', () => {
     act(() => {
       result.current.model.addNote({ startLine: 1, endLine: 1, lineContent: 'a line' });
     });
-    expect(result.current.gutter.submitBar).toBeNull();
+    expect(result.current.gutter.commentsBar).toBeNull();
   });
 
   it('a note removed from the model outside the view loses its gutter marker without a remount', () => {

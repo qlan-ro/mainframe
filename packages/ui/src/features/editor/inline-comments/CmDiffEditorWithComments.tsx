@@ -21,11 +21,9 @@ type CmDiffEditorWithCommentsProps = Omit<CmDiffEditorProps, 'extraExtensions' |
   extraExtensions?: Extension[];
   /** Called with the modified pane's live EditorView once mounted. */
   onViewReady?: (view: EditorView) => void;
-  /**
-   * File path for the review send; if absent, submit is a no-op with a warning.
-   */
+
   filePath?: string;
-  /** A note set owned above this diff, which then renders its own submit bar; see useCommentGutter. */
+
   model?: UseFileNotesResult;
 };
 
@@ -38,7 +36,7 @@ export function CmDiffEditorWithComments({
 
   ...diffProps
 }: CmDiffEditorWithCommentsProps) {
-  const { commentExtensions, handleViewReady, submitBar, portals } = useCommentGutter({
+  const { commentExtensions, handleViewReady, commentsBar, portals } = useCommentGutter({
     source: diffProps.modified,
     enableComments,
     extraExtensions,
@@ -51,7 +49,7 @@ export function CmDiffEditorWithComments({
     <>
       <CmDiffEditor {...diffProps} extraExtensions={commentExtensions} onViewReady={handleViewReady} />
       {portals}
-      {submitBar}
+      {commentsBar}
     </>
   );
 }

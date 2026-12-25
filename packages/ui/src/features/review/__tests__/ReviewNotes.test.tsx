@@ -1,3 +1,4 @@
+import { composeMessage } from '@/features/chat/composer/draft-content/compose-message';
 import { draftItemsOf, useDraftContent } from '@/features/chat/composer/draft-content/draft-content-store';
 /** Notes in Review, over the real diff editor: on their lines, across files and openings, sent together. */
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -174,6 +175,9 @@ it('moves a note with its line, and says when its line has changed or is gone', 
     'a.ts · Line 2 has changed since you wrote this comment.',
     'a.ts · Line 3 has changed since you wrote this comment.',
   ]);
+  const sent = composeMessage('', draftItemsOf(active.thread)).body;
+  expect(sent).toContain('At line 2:\n```\na one\n```\non one');
+  expect(sent).toContain('This code has changed since the comment was written.');
   await openLine('a.ts', 2);
   expect(byId('editor-comment-widget-input')).toHaveValue('on one');
   expect(screen.queryByTestId('editor-comment-widget-notice')).toBeNull();
@@ -225,7 +229,9 @@ it('folds distant unchanged lines and opens them with Enter', async () => {
   git.getWorkingDiff.mockResolvedValue({ original: unchanged + '\nold', modified: disk['b.ts'] });
   await click('review-file-row-b.ts');
   const buttons = await screen.findAllByRole('button', { name: /unchanged lines/ });
-  expect(screen.queryByText('context 1')).toBeNull();
+  const firstLine = () =>
+    Array.from(document.querySelectorAll('.cm-line')).filter((line) => line.textContent === 'context 1');
+  expect(firstLine()).toHaveLength(0);
   fireEvent.keyDown(buttons[0]!, { key: 'Enter' });
-  expect(screen.getAllByText('context 1')).toHaveLength(2);
+  await waitFor(() => expect(firstLine()).toHaveLength(2));
 });

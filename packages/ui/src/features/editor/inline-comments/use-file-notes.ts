@@ -76,7 +76,7 @@ export function useFileNotes(): UseFileNotesResult {
 
 export interface UseFileTabNotesOptions {
   source?: string;
-  /** File path for the review send; when absent, submit is a no-op with a warning. */
+
   filePath: string | undefined;
 }
 
@@ -85,8 +85,8 @@ export interface UseFileTabNotesResult {
   model: UseFileNotesResult;
   /** Convenience bundle of the two props every Source host needs. */
   gutterProps: { model: UseFileNotesResult; filePath: string | undefined };
-  /** One NotesSubmitBar for the whole file tab, or null when there are no notes. */
-  submitBar: ReactNode;
+
+  commentsBar: ReactNode;
   /** Count of notes overlapping a source line range (for a block/row's marker). */
   noteCountForLines: (startLine: number, endLine: number) => number;
   /** Marks a note as the one whose widget should be visible on a non-CM surface. */
@@ -101,7 +101,7 @@ export function useFileTabNotes({ filePath, source }: UseFileTabNotesOptions): U
   const model = useMessageNotes(useFileNotes(), filePath, source);
   const [openNoteId, setOpenNoteId] = useState<string | null>(null);
 
-  const submitBar = createElement(MessageNotesBar);
+  const commentsBar = createElement(MessageNotesBar);
   const noteCountForLines = useCallback(
     (startLine: number, endLine: number) =>
       model.notes.filter((note) => note.startLine <= endLine && note.endLine >= startLine).length,
@@ -113,7 +113,7 @@ export function useFileTabNotes({ filePath, source }: UseFileTabNotesOptions): U
   return {
     model,
     gutterProps: { model, filePath },
-    submitBar,
+    commentsBar,
     noteCountForLines,
     openNote,
     openNoteId,

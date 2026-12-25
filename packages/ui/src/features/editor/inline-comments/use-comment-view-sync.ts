@@ -1,20 +1,3 @@
-/**
- * useCommentViewSync — keeps a CM6 view's gutter markers in sync with a note
- * set owned above it (markdown/CSV/SVG Source mode).
- *
- * Two directions, kept separate so neither can loop into the other:
- *   - model -> view: an effect, keyed by comment id (not full note equality),
- *     seeds the view on mount and reconciles on every owned-set change. A
- *     write-back that only moves a note's range never changes the id sets,
- *     so it never re-triggers a dispatch here.
- *   - view -> model: an EditorView.updateListener extension that, on a doc
- *     change, pushes each anchor's mapped start/end line back into the owned
- *     model via setNoteRange. It reads the model through a ref so its own
- *     identity stays stable across renders (merging it into the view's
- *     extensions must not force a remount).
- *
- * Entirely inert when no model is injected (the code/diff editor's own path).
- */
 import { useEffect, useMemo, useRef } from 'react';
 import { EditorView } from '@codemirror/view';
 import type { Extension } from '@codemirror/state';
@@ -43,8 +26,6 @@ export function useCommentViewSync({ view, model }: UseCommentViewSyncOptions): 
 
     for (const note of model.notes) {
       if (cmIds.has(note.id)) continue;
-      // Past-EOF: the note still counts toward the submit bar, it just has
-      // nowhere on the current document to anchor a marker.
       if (note.startLine > view.state.doc.lines) continue;
       view.dispatch({
         effects: [addCommentEffect.of({ id: note.id, line: note.endLine, startLine: note.startLine, text: note.text })],

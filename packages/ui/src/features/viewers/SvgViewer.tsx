@@ -37,7 +37,7 @@ function parseSvgMeta(svg: string): SvgMeta {
 export function SvgViewer({ content, path }: SvgViewerProps) {
   const [mode, setMode] = useState<SvgMode>('preview');
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
-  const { model, submitBar } = useFileTabNotes({ filePath: path, source: content ?? '' });
+  const { model, commentsBar } = useFileTabNotes({ filePath: path, source: content ?? '' });
 
   // Create an object URL whenever the SVG content changes.
   // Revoke the previous one via effect cleanup to avoid memory leaks.
@@ -83,14 +83,14 @@ export function SvgViewer({ content, path }: SvgViewerProps) {
           extra={seg}
           status={{ left: statusLeft, right: statusRight }}
         >
-          {submitBar}
+          {commentsBar}
         </ImageViewer>
       </div>
     );
   return (
     <ViewerShell path={path} status={statusLeft} statusRight={statusRight || undefined} actions={seg}>
       <div data-testid="viewer-svg" className="flex h-full flex-col">
-        {submitBar}
+        {commentsBar}
         {content === null ? (
           <div className="flex flex-1 items-center justify-center overflow-auto">
             <span className="text-sm text-muted-foreground">Loading…</span>

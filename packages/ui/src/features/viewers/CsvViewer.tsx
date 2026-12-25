@@ -27,7 +27,7 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
   const [filter, setFilter] = useState('');
   const [sort, setSort] = useState<SortState>({ colIndex: -1, dir: null });
 
-  const { model, submitBar, removeComment } = useFileTabNotes({ filePath: path, source: content ?? '' });
+  const { model, commentsBar, removeComment } = useFileTabNotes({ filePath: path, source: content ?? '' });
 
   const parsed = useMemo(() => (content !== null ? parseCsv(content) : null), [content]);
 
@@ -147,7 +147,7 @@ export function CsvViewer({ content, path }: CsvViewerProps) {
             onDeleteNote={removeComment}
           />
         )}
-        {submitBar}
+        {commentsBar}
       </div>
     </ViewerShell>
   );

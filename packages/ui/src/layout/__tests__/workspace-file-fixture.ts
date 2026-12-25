@@ -22,7 +22,6 @@ vi.mock('@assistant-ui/react', async (original) => ({
 }));
 vi.mock('@/features/run/use-launch-actions', () => ({ useLaunchActions: () => ({ configs: [], scopeStatuses: {} }) }));
 vi.mock('@/features/files/use-recent-files', () => ({ useRecentFiles: () => [] }));
-vi.mock('@/features/editor/inline-comments/use-send-review', () => ({ useSendReview: () => vi.fn() }));
 vi.mock('@/lib/daemon/use-daemon-is-local', () => ({ useDaemonIsLocal: () => getActiveDaemon().kind === 'local' }));
 vi.mock('@/lib/lsp', () => ({ getLspLanguage: () => null, lspClientManager: {} }));
 vi.mock('@/lib/daemon/ws-client', () => ({
