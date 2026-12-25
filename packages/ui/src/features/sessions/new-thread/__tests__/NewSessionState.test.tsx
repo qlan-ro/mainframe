@@ -14,7 +14,7 @@ import {
   resetNewSession,
 } from './new-session-harness';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { useProjectBranches } from '@/features/chat/composer/strips/project-branches';
 import { useDraftConfigStore } from '../../runtime/draft-config';
 
@@ -113,4 +113,10 @@ it('asks for a project without one, and lists nothing', async () => {
   expect(screen.getByTestId('sessions-welcome')).toHaveTextContent('Pick a project below');
   expect(group('recent')).toBeNull();
   expect(api.listTodos).not.toHaveBeenCalled();
+});
+
+it('picks a recent project from above the unscoped draft', async () => {
+  await show();
+  fireEvent.click(screen.getByTestId('sessions-welcome-project-p2'));
+  expect(heading()).toBe('What’s next for ledger-api?');
 });

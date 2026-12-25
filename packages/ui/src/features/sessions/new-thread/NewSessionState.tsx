@@ -16,6 +16,10 @@ import { useShownProjects } from '../sidebar/use-shown-projects';
 import { useProjects } from '../use-projects';
 import { RunOnPanel } from '../run-on/RunOnPanel';
 import { useRunOnHandoff } from '../run-on/run-on-handoff';
+import { useSelectDraftProject } from './use-select-draft-project';
+import { useThreadItems } from '../runtime/use-thread-items';
+import { listedThreadItemsToSessionItems } from '../view-model/task-chats';
+import { sortProjectsByRecentActivity } from '../view-model/project-activity';
 import { useProjectTasks } from './use-project-tasks';
 
 const Code = ({ children }: { children: string }) => (
@@ -193,6 +197,30 @@ function ProjectState({ projectId, draft }: { projectId: string; draft: DraftCfg
   );
 }
 
+function RecentProjects() {
+  const select = useSelectDraftProject();
+  const projects = useShownProjects(useProjects().projects);
+  const recent = sortProjectsByRecentActivity(projects, listedThreadItemsToSessionItems(useThreadItems())).slice(0, 5);
+  return (
+    <Group label="Recent projects" testId="sessions-welcome-projects">
+      {recent.map((project) => (
+        <button
+          type="button"
+          className={ROW}
+          key={project.id}
+          data-testid={`sessions-welcome-project-${project.id}`}
+          onClick={() => void select(project.id)}
+        >
+          <span className="truncate">{project.name}</span>
+        </button>
+      ))}
+      <button type="button" className={ROW} data-testid="sessions-welcome-no-project" onClick={() => void select(null)}>
+        No project
+      </button>
+    </Group>
+  );
+}
+
 function NoProjectState({ draft }: { draft: DraftCfg | undefined }) {
   return (
     <>
@@ -203,7 +231,11 @@ function NoProjectState({ draft }: { draft: DraftCfg | undefined }) {
             ? 'No project: a temporary session without a repository, deleted when closed'
             : 'No project: the agent works without a repository'}
       </Head>
-      <p className="px-2 text-body/[22px] text-muted-foreground">Pick a project below to see its open tasks.</p>
+      {!draft ? (
+        <RecentProjects />
+      ) : (
+        <p className="px-2 text-body/[22px] text-muted-foreground">Pick a project below to see its open tasks.</p>
+      )}
     </>
   );
 }
