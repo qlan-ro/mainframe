@@ -18,7 +18,7 @@ export function draftIssues(
     ...missingParts(draft.definition, catalog, saved),
   ];
   if (projectId == null && stepsNeedProject(draft.definition.steps)) {
-    issues.unshift(error('An agent step needs a project — pick one above, or remove the step.'));
+    issues.unshift(error('An agent or command step needs a project — pick one above, or remove the step.'));
   }
   return issues;
 }

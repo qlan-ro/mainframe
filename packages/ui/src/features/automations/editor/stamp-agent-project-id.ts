@@ -11,6 +11,7 @@
  * overwriting any stale value.
  */
 import type { AutomationStep } from '../contract';
+import { childBodies } from '../domain/validate';
 
 export function stampAgentProjectId(steps: AutomationStep[], projectId: string): AutomationStep[] {
   return steps.map((step) => {
@@ -32,23 +33,14 @@ export function stampAgentProjectId(steps: AutomationStep[], projectId: string):
 }
 
 /**
- * Whether any step in the tree needs a real project to run (today, only
- * `ask_agent` — its worktree/chat has nowhere else to go). Drives
- * `AutomationEditor`'s one remaining project-related save guard: a draft can
- * go unscoped ("All projects") UNLESS it contains one of these, mirroring the
- * same recursion `stampAgentProjectId` already walks.
+ * Whether any step in the tree needs a project: an `ask_agent` step's chat and
+ * a `run_command` step's script have no other folder to run in.
  */
 export function stepsNeedProject(steps: AutomationStep[]): boolean {
-  return steps.some((step) => {
-    switch (step.kind) {
-      case 'ask_agent':
-        return true;
-      case 'if':
-        return stepsNeedProject(step.then) || stepsNeedProject(step.otherwise);
-      case 'repeat':
-        return stepsNeedProject(step.steps);
-      default:
-        return false;
-    }
-  });
+  return steps.some(
+    (step) =>
+      step.kind === 'ask_agent' ||
+      (step.kind === 'run_action' && step.actionId === 'run_command') ||
+      childBodies(step).some(stepsNeedProject),
+  );
 }

@@ -1,7 +1,7 @@
 use super::*;
 
 #[tokio::test]
-async fn stale_project_id_cannot_fall_back_to_another_project() {
+async fn a_project_resolves_to_its_own_folder_and_a_removed_one_to_none() {
     let ctx = crate::AppCtx::test_ctx();
     let project = ctx
         .core
@@ -10,16 +10,9 @@ async fn stale_project_id_cannot_fall_back_to_another_project() {
         .await
         .unwrap();
     let registry = DbProjectRegistry::new(ctx.core.db.clone());
-    assert_eq!(
-        registry.resolve_project_root(None).await.unwrap(),
-        project.path
-    );
-    assert!(
-        registry
-            .resolve_project_root(Some("missing"))
-            .await
-            .is_err()
-    );
+    let found = registry.resolve_project_root(&project.id).await;
+    assert_eq!(found.unwrap(), project.path);
+    assert!(registry.resolve_project_root("missing").await.is_err());
 }
 
 #[tokio::test]

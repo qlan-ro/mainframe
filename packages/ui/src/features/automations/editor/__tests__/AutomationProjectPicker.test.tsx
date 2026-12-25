@@ -32,7 +32,10 @@ it('arrow keys move and select the neighbouring chip, wrapping at the ends', asy
   expect(selected()).toEqual({ checked: ['automations-editor-project-p2'], name: 'Beta' });
 });
 
-it.each([[[]], [PROJECTS.slice(0, 1)]])('offers no choice when there is none to make: %j', (projects) => {
-  const { container } = render(<AutomationProjectPicker projects={projects} value={null} onChange={vi.fn()} />);
+it.each([
+  ['no project exists', [], null],
+  ['the only project is chosen', PROJECTS.slice(0, 1), 'p1'],
+])('offers no choice when %s', (_name, projects, value) => {
+  const { container } = render(<AutomationProjectPicker projects={projects} value={value} onChange={vi.fn()} />);
   expect(container).toBeEmptyDOMElement();
 });

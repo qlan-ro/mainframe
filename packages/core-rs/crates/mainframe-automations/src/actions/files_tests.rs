@@ -100,7 +100,7 @@ async fn no_action_reaches_a_guarded_folder_through_a_link_or_another_spelling()
     symlink(own.join("new.json"), home.join("unborn")).unwrap();
     let guarded = ActionCtx {
         files: Arc::new(Keeps(own.clone())),
-        ..ctx("/tmp")
+        ..ctx(home.to_str().unwrap())
     };
     for path in [
         "own/config.json",
@@ -111,14 +111,15 @@ async fn no_action_reaches_a_guarded_folder_through_a_link_or_another_spelling()
         "unborn",
         "gone/../own/config.json",
     ] {
-        let to = home.join(path);
-        for (action, params) in [
-            (&FilesReadAction as &dyn Action, json!({"path": to})),
-            (&FilesWriteAction, json!({"path": to, "content": "x"})),
-            (&FilesAppendAction, json!({"path": to, "content": "x"})),
-        ] {
-            let error = action.execute(&params, &guarded).await.unwrap_err().0;
-            assert!(error.contains("Mainframe's own folders"), "{path}: {error}");
+        for to in [home.join(path), PathBuf::from(path)] {
+            for (action, params) in [
+                (&FilesReadAction as &dyn Action, json!({"path": to})),
+                (&FilesWriteAction, json!({"path": to, "content": "x"})),
+                (&FilesAppendAction, json!({"path": to, "content": "x"})),
+            ] {
+                let error = action.execute(&params, &guarded).await.unwrap_err().0;
+                assert!(error.contains("Mainframe's own folders"), "{path}: {error}");
+            }
         }
     }
     let left: Vec<_> = std::fs::read_dir(&own).unwrap().collect();
@@ -131,17 +132,22 @@ async fn no_action_reaches_a_guarded_folder_through_a_link_or_another_spelling()
 }
 
 #[test]
-fn only_a_leading_tilde_expands_and_relative_paths_start_at_the_cwd() {
+fn only_a_leading_tilde_expands_and_relative_paths_start_at_the_project() {
     let home = dirs::home_dir().unwrap();
     for (path, expanded) in [
         ("~", home.clone()),
         ("~/notes/log.md", home.join("notes/log.md")),
         ("/data/~backup", PathBuf::from("/data/~backup")),
-        (
-            "rel/file.txt",
-            std::env::current_dir().unwrap().join("rel/file.txt"),
-        ),
     ] {
-        assert_eq!(expand_user_path(path), expanded, "{path}");
+        for project in [None, Some("/project")] {
+            let found = expand_user_path(path, project);
+            assert_eq!(found.as_ref(), Some(&expanded), "{path}");
+        }
     }
+    let relative = |project| expand_user_path("rel/file.txt", project);
+    assert_eq!(
+        relative(Some("/project")),
+        Some("/project/rel/file.txt".into())
+    );
+    assert_eq!(relative(None), None);
 }

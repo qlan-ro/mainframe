@@ -29,6 +29,12 @@ const agent = (id: string, patch: Partial<Extract<AutomationStep, { kind: 'ask_a
   prompt: ['hi'],
   ...patch,
 });
+const COMMAND: AutomationStep = {
+  id: 'c1',
+  kind: 'run_action',
+  actionId: 'run_command',
+  params: { script: ['pnpm test'], runIn: ['project root'] },
+};
 const inBranches = (then: AutomationStep[], otherwise: AutomationStep[] = []): AutomationStep => ({
   id: 'if1',
   kind: 'if',
@@ -42,10 +48,16 @@ const repeatOverList = (...steps: AutomationStep[]): AutomationStep[] => [
   { id: 'src', kind: 'run_action', actionId: 'list_items', params: {}, outputName: 'items' },
   { id: 'each', kind: 'repeat', items: { stepId: 'src', output: 'items' }, steps },
 ];
-const CATALOG = [{ ...action('list_items', 'List items'), outputs: [{ name: 'items', type: 'list' as const }] }];
+const CATALOG = [
+  { ...action('list_items', 'List items'), outputs: [{ name: 'items', type: 'list' as const }] },
+  action('run_command', 'Run command'),
+];
 
 /** Opens the editor on `steps` already saved in project Beta, or on a blank automation when given none. */
-function open(steps?: AutomationStep[], { projects = [ALPHA, BETA], rejection = undefined as unknown } = {}) {
+function open(
+  steps?: AutomationStep[],
+  { projects = [ALPHA, BETA], projectId = 'beta' as string | null, rejection = undefined as unknown } = {},
+) {
   vi.mocked(useProjects).mockReturnValue({ projects } as never);
   const sent: AutomationCreateInput[] = [];
   const store = async (input: AutomationCreateInput) => {
@@ -56,8 +68,8 @@ function open(steps?: AutomationStep[], { projects = [ALPHA, BETA], rejection = 
   const automation: AutomationSummary = {
     id: 'auto-1',
     name: 'Daily standup',
-    scope: 'project',
-    projectId: 'beta',
+    scope: projectId ? 'project' : 'global',
+    projectId,
     enabled: true,
     definition: { triggers: [], steps: steps ?? [] },
     createdAt: 0,
@@ -147,15 +159,25 @@ it.each([
 });
 
 it.each([
-  ['at the top level', [agent('a1')]],
-  ['in an If branch', [inBranches([agent('a1')])]],
-  ['in a Repeat', repeatOverList(agent('a1'))],
-])('an agent step %s cannot be saved without a project', async (_name, steps) => {
+  ['an agent step', [agent('a1')]],
+  ['an agent step in an If branch', [inBranches([agent('a1')])]],
+  ['an agent step in a Repeat', repeatOverList(agent('a1'))],
+  ['a command step', [COMMAND]],
+  ['a command step in a Retry', [{ id: 'r1', kind: 'retry', maxAttempts: 2, steps: [COMMAND] }]],
+] satisfies [string, AutomationStep[]][])('%s cannot be saved without a project', async (_name, steps) => {
   open(steps);
   expect(save()).toBeEnabled();
   await click('automations-editor-project-all');
-  expect(issues()).toHaveTextContent('An agent step needs a project');
+  expect(issues()).toHaveTextContent('An agent or command step needs a project');
   expect(save()).toBeDisabled();
+});
+
+it('a global automation with a command step can be moved into the only project there is', async () => {
+  const sent = open([COMMAND], { projects: [BETA], projectId: null });
+  expect(save()).toBeDisabled();
+  await click('automations-editor-project-beta');
+  await saveAndClose();
+  expect(sent).toMatchObject([{ scope: 'project', projectId: 'beta' }]);
 });
 
 // The engine leaves an unresolved `$name` as typed, so `cd $HOME && pnpm build` must stay saveable.
