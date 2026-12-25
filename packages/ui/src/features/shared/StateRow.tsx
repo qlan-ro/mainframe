@@ -11,21 +11,23 @@ type StateRowProps = { message: string } & (
   | ({ state: 'failed'; reason: string } & Retry)
 );
 
-function useWaitSeconds(loading: boolean) {
+function WaitTime(props: Extract<StateRowProps, { state: 'loading' }>) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
-    if (!loading) {
-      setSeconds(0);
-      return;
-    }
     const start = Date.now();
     const timer = setInterval(() => {
       const elapsed = Math.floor((Date.now() - start) / 1000);
       if (elapsed >= 10) setSeconds(elapsed);
     }, 1000);
     return () => clearInterval(timer);
-  }, [loading]);
-  return seconds;
+  }, []);
+  if (!seconds) return null;
+  return (
+    <>
+      <span>{seconds}s</span>
+      {props.onRetry && <RetryButton {...props} />}
+    </>
+  );
 }
 
 function RetryButton({ onRetry, testId, retrying }: Retry) {
@@ -43,21 +45,13 @@ function RetryButton({ onRetry, testId, retrying }: Retry) {
     }
   }
   return (
-    <Button
-      className="ml-auto shrink-0"
-      variant="outline"
-      size="xs"
-      data-testid={testId}
-      disabled={busy}
-      onClick={retry}
-    >
+    <Button className="ml-auto shrink-0" variant="outline" size="xs" data-testid={testId} busy={busy} onClick={retry}>
       {busy ? 'Retrying…' : 'Retry'}
     </Button>
   );
 }
 
 export function StateRow(props: StateRowProps) {
-  const seconds = useWaitSeconds(props.state === 'loading');
   const failed = props.state === 'failed';
   return (
     <div
@@ -66,12 +60,12 @@ export function StateRow(props: StateRowProps) {
     >
       {failed && <CircleX aria-hidden className="size-3.5 shrink-0 text-fail" />}
       {props.state === 'loading' && <Spinner aria-hidden className="size-3.5 shrink-0" />}
-      <FadeLabel tooltipDelay={500}>
+      <FadeLabel>
         <span className={failed ? 'text-fail' : undefined}>{props.message}</span>
         {failed && <> · {props.reason}</>}
       </FadeLabel>
-      {seconds > 0 && props.state === 'loading' && <span>{seconds}s</span>}
-      {props.state !== 'empty' && props.onRetry && (failed || seconds > 0) && <RetryButton {...props} />}
+      {props.state === 'loading' && <WaitTime {...props} />}
+      {failed && <RetryButton {...props} />}
     </div>
   );
 }

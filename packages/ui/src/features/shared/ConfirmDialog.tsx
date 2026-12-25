@@ -70,11 +70,7 @@ function Question({ title, name, body }: ConfirmRequest) {
       <DialogTitle>{title}</DialogTitle>
       <DialogDescription asChild>
         <div className="grid min-w-0 gap-2 text-ink-secondary">
-          {name && (
-            <FadeLabel className="font-medium text-foreground" tooltipDelay={400}>
-              {name}
-            </FadeLabel>
-          )}
+          {name && <FadeLabel className="font-medium text-foreground">{name}</FadeLabel>}
           {body && <p>{body}</p>}
         </div>
       </DialogDescription>
@@ -93,7 +89,6 @@ function QuestionActions(
         data-cancel=""
         className="max-w-full h-auto min-h-8 whitespace-normal"
         data-testid={`${testid}-cancel`}
-        size="sm"
         variant="outline"
         disabled={busy}
         onClick={onFirstClick(onCancel)}
@@ -103,7 +98,6 @@ function QuestionActions(
       <Button
         className="max-w-full h-auto min-h-8 whitespace-normal"
         data-testid={`${testid}-confirm`}
-        size="sm"
         variant={destructive ? 'destructive' : 'default'}
         busy={busy}
         onClick={onFirstClick(run)}

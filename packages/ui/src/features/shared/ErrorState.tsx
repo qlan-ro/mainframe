@@ -55,7 +55,7 @@ export function ErrorState({ error, part, onRetry, embedded = false, componentSt
     >
       <div className="flex w-full min-w-0 flex-col items-center gap-2 p-3 text-center">
         <TriangleAlert aria-hidden className="size-5 text-fail" />
-        <FadeLabel className="max-w-full text-title font-semibold" tooltipDelay={500}>
+        <FadeLabel className="max-w-full text-title font-semibold">
           {part ? 'Couldn’t show ' + part : 'Something went wrong'}
         </FadeLabel>
         {!error && <p className="text-meta text-muted-foreground">{fallback}</p>}

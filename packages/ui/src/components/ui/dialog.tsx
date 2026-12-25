@@ -130,13 +130,7 @@ function DialogTitle({
       className={cn('font-heading text-title font-semibold', fade && 'min-w-0', className)}
       {...props}
     >
-      {fade ? (
-        <FadeLabel className="block" tooltipDelay={400}>
-          {children}
-        </FadeLabel>
-      ) : (
-        children
-      )}
+      {fade ? <FadeLabel className="block">{children}</FadeLabel> : children}
     </DialogPrimitive.Title>
   );
 }
