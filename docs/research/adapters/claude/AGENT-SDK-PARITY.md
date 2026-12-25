@@ -72,10 +72,12 @@ compatible with the SDK's (abort → error response) — the CLI accepts both.
 - **`--replay-user-messages`**: we pass it (queued-message move-on-ack); the
   SDK doesn't. Deliberate. Watch for upstream deprecation since the SDK no
   longer exercises it.
-- **`--allow-dangerously-skip-permissions` always passed**: the SDK gates it
-  on an option. Ours enables later `bypassPermissions` switches without a
-  respawn — a product decision, but it means every session runs with the
-  guard rail removed. Revisit only if we ever gate bypass mode in the UI.
+- **`--allow-dangerously-skip-permissions` passed to every session on CLI
+  2.1.300 or later**: the SDK gates it on an option. Ours enables later
+  `bypassPermissions` switches without a respawn, which the CLI refuses
+  otherwise. On an older CLI the flag also makes plan mode skip approvals
+  (seen live on 2.1.220), so only Unattended chats get it there. See
+  [PERMISSIONS.md](PERMISSIONS.md#approvals-while-planning).
 - **`--append-system-prompt` via argv**: the SDK moved system prompts into
   `initialize`. Ours is a small static constant (no secrets, no size risk);
   argv visibility in `ps` is cosmetic. Migrate opportunistically if B2 lands.

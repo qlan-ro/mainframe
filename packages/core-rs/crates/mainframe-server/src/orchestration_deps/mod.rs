@@ -49,6 +49,10 @@ mod effort_tests;
 #[path = "../orchestration_interrupt_tests.rs"]
 mod interrupt_tests;
 
+#[cfg(test)]
+#[path = "../orchestration_claude_child_tests.rs"]
+mod claude_child_tests;
+
 pub use chat_port::DaemonOrchestrationPort;
 pub use credential_use::DaemonCredentialUse;
 pub use draft_capture::DbDraftCapture;

@@ -3,6 +3,7 @@ mod deletion;
 mod fork_input;
 mod fork_insert;
 mod json_columns;
+mod moved_state;
 mod private_fork;
 pub(crate) use private_fork::moved_from;
 mod query;

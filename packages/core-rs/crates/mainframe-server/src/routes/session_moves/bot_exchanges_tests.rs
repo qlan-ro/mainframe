@@ -8,14 +8,14 @@ use mainframe_types::chat_patch::ChatPatch;
 use mainframe_types::project_bots::NewProjectBot;
 use std::sync::Arc;
 
-fn said(id: &str, role: &str, text: &str) -> ChatMessage {
+pub(super) fn said(id: &str, role: &str, text: &str) -> ChatMessage {
     serde_json::from_value(json!({"id":id,"chatId":"c","type":role,
         "content":[{"type":"text","text":text}],"timestamp":"now"}))
     .unwrap()
 }
 
 /// Gives every chat of `adapter` this history.
-fn history(client: &RouteClient, adapter: &str, messages: Vec<ChatMessage>) {
+pub(super) fn history(client: &RouteClient, adapter: &str, messages: Vec<ChatMessage>) {
     let pages = Arc::new(StubHistory::new(vec![messages]));
     let stub = StubAdapter::with_history(adapter, pages);
     client.ctx.core.adapter_registry.register(stub);
@@ -29,7 +29,11 @@ pub(in crate::routes::session_moves) struct Asked {
     deleted: bool,
 }
 
-fn ask(question: &'static str, under: Option<&'static str>, adapter: &'static str) -> Asked {
+pub(super) fn ask(
+    question: &'static str,
+    under: Option<&'static str>,
+    adapter: &'static str,
+) -> Asked {
     Asked {
         question,
         under,
@@ -107,7 +111,7 @@ fn conversation() -> Vec<ChatMessage> {
 }
 
 /// The pair's source after a restart, once `asked` was recorded.
-async fn source(pair: &Pair, asked: Vec<Asked>) -> RouteClient {
+pub(super) async fn source(pair: &Pair, asked: Vec<Asked>) -> RouteClient {
     record(&pair.source, &pair.id, asked).await;
     let (source, _) = worker(&pair.mac).await;
     history(&source, "claude", conversation());

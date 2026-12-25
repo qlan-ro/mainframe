@@ -1,4 +1,5 @@
 use super::*;
+use mainframe_types::adapter::AdapterCapabilities;
 
 pub trait AdapterPort: Send + Sync {
     fn get_tool_categories(&self, chat_id: &str) -> Option<ToolCategories>;
@@ -104,6 +105,11 @@ pub trait AdapterPort: Send + Sync {
     fn adapter_info(&self, adapter_id: &str) -> Option<mainframe_types::adapter::AdapterInfo> {
         let _ = adapter_id;
         None
+    }
+
+    fn adapter_capabilities(&self, adapter_id: &str) -> AdapterCapabilities {
+        let info = self.adapter_info(adapter_id);
+        info.map(|info| info.capabilities).unwrap_or_default()
     }
 
     fn orchestration_mcp_attached(&self, chat_id: &str) -> bool {

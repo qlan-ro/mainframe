@@ -5,6 +5,7 @@
 
 use mainframe_types::adapter::{ControlBehavior, ControlResponse, ControlUpdate};
 use mainframe_types::chat::ChatMessageType;
+use mainframe_types::settings::ExecutionMode;
 use mainframe_types::sync::LockExt as _;
 use tracing::{info, warn};
 
@@ -84,6 +85,8 @@ impl ChatPermissionHandler {
 
         if clears_context {
             self.refuse_to_end_background_work(chat_id, &active)?;
+        } else {
+            self.refuse_plan_approval(chat_id, &active, &response)?;
         }
 
         if let Some(text) = &response.message {
@@ -114,6 +117,25 @@ impl ChatPermissionHandler {
         let refusal = PermissionError::BackgroundWork(deps.adapter_fork_info(&adapter_id).name);
         self.show_text(chat_id, ChatMessageType::System, &refusal.to_string());
         Err(refusal)
+    }
+
+    /// Asked before the CLI hears the approval, so the gate stays open to another answer.
+    fn refuse_plan_approval(
+        &self,
+        chat_id: &str,
+        active: &std::sync::Mutex<crate::types::ActiveChat>,
+        response: &ControlResponse,
+    ) -> Result<(), PermissionError> {
+        if response.behavior != ControlBehavior::Allow || !is_exit_plan_mode(response) {
+            return Ok(());
+        }
+        let mode = response.execution_mode.unwrap_or(ExecutionMode::Default);
+        let session = active.lock_recover().session.clone();
+        let Some(refusal) = session.and_then(|s| s.permission_mode_refusal(mode)) else {
+            return Ok(());
+        };
+        self.show_text(chat_id, ChatMessageType::System, &refusal.to_string());
+        Err(PermissionError::ModeRefused(refusal))
     }
 
     fn show_text(&self, chat_id: &str, kind: ChatMessageType, text: &str) {

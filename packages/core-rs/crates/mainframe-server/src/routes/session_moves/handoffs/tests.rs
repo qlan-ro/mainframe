@@ -8,14 +8,40 @@ mod support;
 mod trust;
 
 use super::super::tests::bot_exchanges::{deleted, record};
+use mainframe_db::DatabaseManager;
+use mainframe_types::{chat_patch::ChatPatch, settings::ExecutionMode};
 use reqwest::StatusCode;
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use support::{DONE, World};
 
+impl World {
+    /// The owner's chat is pinned and Unattended; the recipient's chats start on Auto-Edits.
+    async fn own_settings(&self) {
+        let defaults = |db: &DatabaseManager| {
+            let set = |field, value| db.settings.set("provider", field, value);
+            set("claude.defaultMode", "acceptEdits")?;
+            set("claude.defaultModel", "sonnet")
+        };
+        self.recipient.ctx.core.db.call(defaults).await.unwrap();
+        let id = self.chat().to_owned();
+        let patch = ChatPatch {
+            pinned: Some(true),
+            model: Some("opus".into()),
+            permission_mode: Some(ExecutionMode::Yolo),
+            ..Default::default()
+        };
+        let db = &self.owner.ctx.core.db;
+        db.call(move |db| db.chats.update(&id, &patch))
+            .await
+            .unwrap();
+    }
+}
+
 #[tokio::test]
 async fn an_offered_chat_reaches_its_recipient_and_leaves_its_owner_read_only() {
     let world = World::trusted().await;
+    world.own_settings().await;
     let offer = world.offer().await;
     assert!(!world.online(&offer).await);
     assert_eq!(world.grants(&offer).await, json!([]), "still pending");
@@ -44,6 +70,11 @@ async fn an_offered_chat_reaches_its_recipient_and_leaves_its_owner_read_only() 
     let chat = world.activate(&taken, None).await.1;
     assert_eq!(world.activate(&taken, None).await.1["id"], chat["id"]);
     assert!(chat.get("nextStep").is_none());
+    assert_eq!(chat["permissionMode"], "acceptEdits", "the recipient's own");
+    assert_eq!(
+        (&chat["model"], &chat["pinned"]),
+        (&json!("sonnet"), &json!(false))
+    );
     assert_eq!(world.incoming().await, json!([]));
 
     let complete = json!({"offerId": offer.id()});

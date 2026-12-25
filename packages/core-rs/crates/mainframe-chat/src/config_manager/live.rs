@@ -61,7 +61,7 @@ impl ChatConfigManager {
         // stage into updates/active.chat on Ok, warn on Err).
         let mut updates = ChatPatch::default();
 
-        let model_error = apply_model(chat_id, cell, session, changes.model, &mut updates).await;
+        let mut error = apply_model(chat_id, cell, session, changes.model, &mut updates).await;
         if let Some(mode) = changes.permission_mode {
             match session.set_permission_mode(mode).await {
                 Ok(()) => {
@@ -71,7 +71,8 @@ impl ChatConfigManager {
                 Err(err) => {
                     warn!(error = ?err,
                         chat_id, "setPermissionMode rejected; not persisting permissionMode"
-                    )
+                    );
+                    error.get_or_insert(ConfigError::Adapter(err));
                 }
             }
         }
@@ -81,14 +82,17 @@ impl ChatConfigManager {
                     updates.plan_mode = Some(plan);
                     cell.lock_recover().chat.plan_mode = Some(plan);
                 }
-                Err(err) => warn!(error = ?err,
-                    chat_id, "setPlanMode rejected; not persisting planMode"
-                ),
+                Err(err) => {
+                    warn!(error = ?err,
+                        chat_id, "setPlanMode rejected; not persisting planMode"
+                    );
+                    error.get_or_insert(ConfigError::Adapter(err));
+                }
             }
         }
 
         if updates == ChatPatch::default() {
-            return model_error.map_or(Ok(()), Err);
+            return error.map_or(Ok(()), Err);
         }
         let update = self.shared.prepare_live_update(chat_id, &updates);
         // Model switch can invalidate the live tuning (e.g. xhigh/ultracode on a model that
@@ -105,7 +109,7 @@ impl ChatConfigManager {
         }
         let chat = cell.lock_recover().chat.clone();
         update.emit(chat, None);
-        model_error.map_or(Ok(()), Err)
+        error.map_or(Ok(()), Err)
     }
 
     pub(super) async fn respawn_with_config(
