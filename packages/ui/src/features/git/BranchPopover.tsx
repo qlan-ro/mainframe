@@ -1,6 +1,7 @@
 import { useBranchSessions } from './use-branch-sessions';
 import { requestGitConfirm } from './git-confirm';
-import { gitFetch } from '@/lib/api/git';
+import { useBranchRefresh } from './use-branch-refresh';
+import { MergePreview } from './MergePreview';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -26,7 +27,7 @@ export interface BranchPopoverProps {
   onBranchChanged?: () => void;
   /** The composer of the open session that works in this folder. Absent when there is none. */
   agentComposer?: { put: (text: string) => void; focus: () => void };
-  /** Bare trigger element — do NOT pre-wrap in `Hint` (see file header). */
+  /** Pass the bare trigger so Radix can forward its ref. */
   children?: React.ReactElement;
   /** Optional tooltip label for the trigger; wraps `DropdownMenuTrigger` in `Hint`. */
   triggerLabel?: string;
@@ -38,7 +39,12 @@ function focusDialog(event: Event) {
   (event.currentTarget as HTMLElement).focus();
 }
 
-export function BranchPopover({
+export function BranchPopover(props: BranchPopoverProps) {
+  const { port, projectId, chatId, folder } = props;
+  return <ScopedPopover key={JSON.stringify([port, projectId, chatId, folder])} {...props} />;
+}
+
+function ScopedPopover({
   port,
   projectId,
   chatId,
@@ -69,32 +75,9 @@ export function BranchPopover({
   } = useBranchActions({ port, projectId, chatId, folder });
 
   const sessions = useBranchSessions({ port, projectId, chatId, folder });
-  const [check, setCheck] = useState<'checking' | 'failed' | 'ready'>('checking');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!open) return;
-    let stale = false;
-    setCheck('checking');
-    const local = window.setTimeout(() => void loadBranches(), 250);
-    async function refresh() {
-      let failed = false;
-      try {
-        await gitFetch(port, projectId, undefined, folder ? { folder } : chatId);
-      } catch {
-        failed = true;
-      }
-      window.clearTimeout(local);
-      if (stale) return;
-      await loadBranches();
-      if (!stale) setCheck(failed ? 'failed' : 'ready');
-    }
-    void refresh();
-    return () => {
-      stale = true;
-      window.clearTimeout(local);
-    };
-  }, [open, attempt, port, projectId, folder, chatId, loadBranches]);
-
+  const refresh = useBranchRefresh({ port, projectId, folder, chatId }, open, loadBranches);
+  const [trial, setTrial] = useState<{ branch: string; files: string[] } | null>(null);
+  const [other, setOther] = useState<string>();
   const confirmSwitch = useCallback(
     async (branch: string) =>
       !sessions.working ||
@@ -118,15 +101,13 @@ export function BranchPopover({
     if (open) setSearch('');
   }, [open]);
 
-  // An active merge/rebase replaces the menu with the conflict dialog — both
-  // on open and live, if the status flips while the menu is up.
   useEffect(() => {
-    if (open && hasConflict) {
+    if ((open || other) && hasConflict) {
       onOpenChange(false);
       askedAgent.current = false;
       setConflictOpen(true);
     }
-  }, [open, hasConflict, onOpenChange]);
+  }, [open, hasConflict, onOpenChange, other]);
 
   const closeMenu = useCallback(() => onOpenChange(false), [onOpenChange]);
   const sessionScope = useMemo(() => (folder ? { folder } : chatId), [folder, chatId]);
@@ -135,11 +116,9 @@ export function BranchPopover({
   const handleCreate = useCallback(
     async (name: string, startPoint: string) => {
       if (!(await confirmSwitch(name))) return;
-      const ok = await handleCreateBranch(name, startPoint);
-      if (ok) {
-        onBranchChanged?.();
-        setDialog(null);
-      }
+      await handleCreateBranch(name, startPoint);
+      onBranchChanged?.();
+      setDialog(null);
     },
     [handleCreateBranch, onBranchChanged, confirmSwitch],
   );
@@ -167,15 +146,24 @@ export function BranchPopover({
       if (await handleCheckout(b)) onBranchChanged?.();
     },
     onPull: (b) => {
+      const info = localBranches.find((branch) => branch.name === b);
+      if (b === currentBranch && info?.ahead && info.behind && info.tracking) {
+        closeMenu();
+        rowActions.onMerge(info.tracking);
+        return;
+      }
+      setOther(info?.tracking ?? b);
       void handlePull(b);
     },
     onPush: (b) => {
       void handlePush(b);
     },
     onMerge: (b) => {
-      void handleMerge(b).then(() => onBranchChanged?.());
+      setOther(b);
+      void handleMerge(b, (files) => setTrial({ branch: b, files })).then(() => onBranchChanged?.());
     },
     onRebase: (b) => {
+      setOther(b);
       void handleRebase(b).then(() => onBranchChanged?.());
     },
     onRename: (b) => setDialog({ kind: 'rename', target: b }),
@@ -211,9 +199,7 @@ export function BranchPopover({
             onSearch={setSearch}
             onNewBranch={() => setDialog({ kind: 'new-branch' })}
             actions={rowActions}
-            checking={check === 'checking'}
-            failed={check === 'failed'}
-            retry={() => setAttempt((n) => n + 1)}
+            {...refresh}
           />
         </DropdownMenuContent>
       </DropdownMenu>
@@ -227,6 +213,7 @@ export function BranchPopover({
         remoteBranches={remoteNames}
         currentBranch={currentBranch}
         startFrom={dialog?.kind === 'new-branch' ? dialog.startFrom : undefined}
+        initialName={search}
         onCreate={handleCreate}
       />
 
@@ -242,10 +229,25 @@ export function BranchPopover({
         busy={busy}
       />
 
+      {trial && (
+        <MergePreview
+          {...trial}
+          current={currentBranch}
+          agentComposer={agentComposer}
+          close={() => setTrial(null)}
+          resolve={() => {
+            setTrial(null);
+            void handleMerge(trial.branch).then(() => onBranchChanged?.());
+          }}
+        />
+      )}
       <Dialog
         open={conflictOpen}
         onOpenChange={(o) => {
-          if (!o) setConflictOpen(false);
+          if (!o) {
+            setOther(undefined);
+            setConflictOpen(false);
+          }
         }}
       >
         <DialogContent
@@ -263,6 +265,12 @@ export function BranchPopover({
           </DialogTitle>
           <DialogDescription className="sr-only">Resolve or abort the git operation in progress.</DialogDescription>
           <ConflictView
+            current={currentBranch}
+            other={other}
+            onOpenFile={() => {
+              setOther(undefined);
+              setConflictOpen(false);
+            }}
             conflictFiles={conflictFiles}
             activeOperation={branches?.activeOperation}
             onAskAgent={
@@ -270,6 +278,7 @@ export function BranchPopover({
               (() => {
                 agentComposer.put(conflictMessage(conflictFiles, branches?.activeOperation));
                 askedAgent.current = true;
+                setOther(undefined);
                 setConflictOpen(false);
               })
             }

@@ -121,7 +121,9 @@ it.each([
   const onOpenChange = vi.fn();
   render(popover({ onOpenChange }));
   expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent(header);
-  expect(screen.queryAllByText(/^src\//).map((file) => file.textContent)).toEqual(files);
+  expect(
+    screen.queryAllByTestId(/^git-conflict-file-/).map((file) => file.querySelector('[title]')?.getAttribute('title')),
+  ).toEqual(files);
   expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
 
   expect(get('conflict-abort')).not.toHaveFocus();
@@ -171,7 +173,11 @@ it.each([
     render(popover({ agentComposer }));
     await screen.findByTestId('git-conflict-view');
     const buttons = within(get('conflict-view')).getAllByRole('button');
-    expect(buttons.map((button) => [button.textContent, button.dataset.variant])).toEqual([
+    expect(
+      buttons
+        .filter((button) => !button.dataset.testid?.startsWith('git-conflict-file-'))
+        .map((button) => [button.textContent, button.dataset.variant]),
+    ).toEqual([
       [activeOperation ? `Abort ${activeOperation}` : 'Abort', 'outline'],
       ['Ask agent to resolve', 'default'],
     ]);
@@ -257,7 +263,7 @@ it('keeps a failed fetch in the sync row and offers the next step after retry', 
   git.gitFetch.mockRejectedValueOnce(new Error('offline'));
   git.getGitBranches.mockResolvedValue({
     ...BRANCHES,
-    local: [{ name: 'main', current: true, tracking: 'origin/main', behind: 2, ahead: 1 }],
+    local: [{ name: 'main', current: true, tracking: 'origin/main', behind: 2, ahead: 0 }],
   });
   await renderPopover();
   expect(get('sync')).toHaveTextContent('Retry');

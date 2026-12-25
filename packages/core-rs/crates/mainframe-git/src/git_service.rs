@@ -25,6 +25,7 @@ mod branches;
 mod commit;
 mod commit_all;
 mod operation;
+mod preview;
 mod push;
 mod revs;
 mod submodule;

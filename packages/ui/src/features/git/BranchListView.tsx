@@ -31,9 +31,9 @@ function searchKey(event: React.KeyboardEvent<HTMLInputElement>) {
   }
   if (event.key === 'Enter' && event.currentTarget.value.trim()) {
     event.preventDefault();
-    const rows = [...(menu?.querySelectorAll<HTMLElement>('[data-testid^="git-branch-row-"]') ?? [])];
+    const rows = [...(menu?.querySelectorAll<HTMLElement>('[data-branch]') ?? [])];
     const exact = rows.find((row) => row.title === event.currentTarget.value.trim());
-    (exact ?? rows[0] ?? menu?.querySelector<HTMLElement>('[data-testid="git-new-branch"]'))?.click();
+    (exact ?? rows[0] ?? menu?.querySelector<HTMLElement>('[data-create-branch]'))?.click();
   }
 }
 
@@ -42,7 +42,7 @@ export function BranchListView({ onSearch, onNewBranch, checking, failed, retry,
   const sync = syncAction(local.find((b) => b.name === currentBranch));
   return (
     <>
-      <MenuSearchField className="m-1">
+      <MenuSearchField className="mx-1 my-1 w-auto">
         <MenuSearchInput
           data-testid="git-branch-search"
           autoFocus
@@ -52,7 +52,7 @@ export function BranchListView({ onSearch, onNewBranch, checking, failed, retry,
           placeholder="Search branches…"
         />
       </MenuSearchField>
-      <DropdownMenuItem data-testid="git-new-branch" onSelect={onNewBranch}>
+      <DropdownMenuItem data-create-branch data-testid="git-new-branch" onSelect={onNewBranch}>
         <Plus className="size-3.5 text-primary" />
         <span className="min-w-0 flex-1 truncate">{search ? `Create branch “${search}”` : 'New branch…'}</span>
       </DropdownMenuItem>

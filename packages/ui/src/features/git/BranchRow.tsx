@@ -47,6 +47,7 @@ export function BranchRow({ branch, isCurrent, isRemote = false, actions }: Bran
     <div className="group/branch flex items-center" data-testid={worktree ? `git-worktree-row-${worktree}` : undefined}>
       <DropdownMenuItem
         data-testid={`git-branch-row-${name}`}
+        data-branch
         title={name}
         disabled={actions.busy}
         className="min-w-0 flex-1"

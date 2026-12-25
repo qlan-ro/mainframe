@@ -1,5 +1,5 @@
-//! The 14 git write/read-write endpoints (branches, checkout, commit, branch,
-//! fetch, pull, push, merge, rebase, continue-rebase, abort, rename-branch,
+//! The git write/read-write endpoints (branches, checkout, commit, branch,
+//! fetch, pull, push, merge preview, merge, rebase, continue-rebase, abort, rename-branch,
 //! delete-branch, update-all).
 //!
 //! Every mutation goes through `GitService` (which owns the per-project write
@@ -29,8 +29,10 @@ use super::git::{ChatIdQuery, git_error_message, resolve_git_path};
 
 mod branch_identity;
 mod commit;
+mod operations;
 use branch_identity::{delete_branch, rename_branch};
 use commit::{commit, continue_rebase};
+use operations::{abort, merge, preview_merge, rebase, update_all};
 
 // ── body schemas ─────────────────────────────────────────────────────────────
 
@@ -59,10 +61,6 @@ struct PullBody {
 struct PushBody {
     branch: Option<String>,
     remote: Option<String>,
-}
-#[derive(Debug, Deserialize)]
-struct BranchArgBody {
-    branch: String,
 }
 /// Branch-name rule: `^[a-zA-Z0-9][a-zA-Z0-9/_.-]*$`.
 fn is_valid_branch_name(s: &str) -> bool {
@@ -269,81 +267,6 @@ async fn push(
     )
 }
 
-async fn merge(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    Query(q): Query<ChatIdQuery>,
-    body: Bytes,
-) -> Response {
-    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
-        Ok(v) => v,
-        Err(r) => return r.into_response(),
-    };
-    let data: BranchArgBody = match body_of(val) {
-        Ok(d) => d,
-        Err(m) => return fail_with(&m),
-    };
-    if data.branch.is_empty() {
-        return fail(StatusCode::BAD_REQUEST, "branch must not be empty");
-    }
-    git_result(
-        ctx.core.git.for_project(path).merge(&data.branch).await,
-        "merge",
-    )
-}
-
-async fn rebase(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    Query(q): Query<ChatIdQuery>,
-    body: Bytes,
-) -> Response {
-    let (path, val) = match resolve(&ctx, &id, &q, &body).await {
-        Ok(v) => v,
-        Err(r) => return r.into_response(),
-    };
-    let data: BranchArgBody = match body_of(val) {
-        Ok(d) => d,
-        Err(m) => return fail_with(&m),
-    };
-    if data.branch.is_empty() {
-        return fail(StatusCode::BAD_REQUEST, "branch must not be empty");
-    }
-    git_result(
-        ctx.core.git.for_project(path).rebase(&data.branch).await,
-        "rebase",
-    )
-}
-
-async fn abort(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    Query(q): Query<ChatIdQuery>,
-    body: Bytes,
-) -> Response {
-    let (path, _val) = match resolve(&ctx, &id, &q, &body).await {
-        Ok(v) => v,
-        Err(r) => return r.into_response(),
-    };
-    git_result(ctx.core.git.for_project(path).abort().await, "abort")
-}
-
-async fn update_all(
-    State(ctx): State<Arc<AppCtx>>,
-    Path(id): Path<String>,
-    Query(q): Query<ChatIdQuery>,
-    body: Bytes,
-) -> Response {
-    let (path, _val) = match resolve(&ctx, &id, &q, &body).await {
-        Ok(v) => v,
-        Err(r) => return r.into_response(),
-    };
-    git_result(
-        ctx.core.git.for_project(path).update_all().await,
-        "updateAll",
-    )
-}
-
 pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         .route("/api/projects/{id}/git/branches", get(branches))
@@ -353,6 +276,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/projects/{id}/git/fetch", post(fetch))
         .route("/api/projects/{id}/git/pull", post(pull))
         .route("/api/projects/{id}/git/push", post(push))
+        .route("/api/projects/{id}/git/preview-merge", post(preview_merge))
         .route("/api/projects/{id}/git/merge", post(merge))
         .route("/api/projects/{id}/git/rebase", post(rebase))
         .route(

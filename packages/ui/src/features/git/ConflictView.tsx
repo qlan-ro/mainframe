@@ -4,6 +4,8 @@
  * conflict editor.
  */
 import { AlertTriangle, Loader2 } from 'lucide-react';
+import { FileName } from './MergePreview';
+import { emitSurfaceIntent } from '@/store/surface-intents';
 import { Button } from '@/components/ui/button';
 import { requestGitConfirm } from './git-confirm';
 
@@ -14,6 +16,9 @@ export interface ConflictFile {
 
 export interface ConflictViewProps {
   conflictFiles: ConflictFile[];
+  current?: string;
+  other?: string;
+  onOpenFile?: () => void;
   activeOperation?: 'merge' | 'rebase';
   /** Absent when no open session works in this folder: the dialog then says what to do instead. */
   onAskAgent?: () => void;
@@ -36,7 +41,16 @@ async function confirmAbort(label: string, operation: string): Promise<boolean> 
   });
 }
 
-export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbort, aborting }: ConflictViewProps) {
+export function ConflictView({
+  current,
+  other,
+  onOpenFile,
+  conflictFiles,
+  activeOperation,
+  onAskAgent,
+  onAbort,
+  aborting,
+}: ConflictViewProps) {
   const hasConflicts = conflictFiles.length > 0;
   const operationInProgress = !hasConflicts && activeOperation;
 
@@ -59,6 +73,12 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
         )}
       </div>
 
+      {current && (
+        <p className="break-all px-3 pt-2 text-xs text-muted-foreground">
+          {current}
+          {other && ` · ${other}`}
+        </p>
+      )}
       {operationInProgress ? (
         <div className="px-3 py-3 text-sm leading-relaxed text-muted-foreground">
           A {activeOperation} is in progress. {rebasing ? 'Continue' : 'Finish'} it in Review, ask an agent to do it, or
@@ -68,14 +88,18 @@ export function ConflictView({ conflictFiles, activeOperation, onAskAgent, onAbo
         <>
           <div className="max-h-40 overflow-y-auto py-1">
             {conflictFiles.map((f) => (
-              <div key={f.path} className="flex items-center gap-2 px-3 py-1 text-sm">
-                <span className="inline-flex size-4.5 shrink-0 items-center justify-center rounded-sm bg-fail/6 font-mono text-xs font-bold text-fail">
-                  C
-                </span>
-                <span className="truncate text-foreground" style={{ direction: 'rtl', textAlign: 'left' }}>
-                  {f.path}
-                </span>
-              </div>
+              <Button
+                key={f.path}
+                data-testid={`git-conflict-file-${f.path}`}
+                variant="ghost"
+                className="flex w-full justify-start"
+                onClick={() => {
+                  onOpenFile?.();
+                  emitSurfaceIntent({ type: 'open-file', path: f.path });
+                }}
+              >
+                <FileName path={f.path} />
+              </Button>
             ))}
           </div>
 

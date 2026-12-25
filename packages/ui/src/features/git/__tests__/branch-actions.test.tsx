@@ -9,6 +9,7 @@ import {
   git,
   newSession,
   openFlyout,
+  popover,
   query,
   raised,
   renderPopover,
@@ -24,6 +25,7 @@ const summary = { changes: 3, commits: 2, insertions: 10, deletions: 3 };
 beforeEach(() => {
   git.gitPull.mockResolvedValue({ status: 'success', summary });
   git.gitPush.mockResolvedValue({ status: 'success', remote: 'origin', branch: 'main', remoteBranch: 'team/main' });
+  git.gitPreviewMerge.mockResolvedValue([]);
   git.gitMerge.mockResolvedValue({ status: 'success', summary });
   git.gitRebase.mockResolvedValue({ status: 'success' });
   git.gitDeleteBranch.mockResolvedValue({ status: 'success' });
@@ -223,8 +225,56 @@ it('closes the new-branch dialog on cancel, and keeps it open when git refuses t
   expect(get('branch-search')).toBeInTheDocument();
 
   run('new-branch-from');
-  await waitFor(() => expect(raised).toEqual(['error: Permission denied']));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Permission denied');
+  expect(get('new-branch-create')).toBeEnabled();
   await untilIdle();
   expect(get('new-branch-dialog')).toBeInTheDocument();
   expect(onBranchChanged).not.toHaveBeenCalled();
+});
+
+it('turns the search into an editable name and explains the switch', async () => {
+  await renderPopover();
+  type('branch-search', 'fix menu');
+  click('new-branch');
+  expect(get('new-branch-name')).toHaveValue('fix-menu');
+  expect(get('new-branch-dialog')).toHaveTextContent('every session');
+});
+
+it('leaves the merge to the agent when the preview finds a clash', async () => {
+  const agentComposer = { put: vi.fn(), focus: vi.fn() };
+  git.gitPreviewMerge.mockResolvedValue(['.github/workflows/ci.yml']);
+  await renderPopover({ agentComposer });
+  run('merge');
+  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('ci.yml.github/workflows');
+  click('merge-ask');
+  expect(agentComposer.put).toHaveBeenCalledWith(expect.stringContaining('Merge feat/login into main'));
+  expect(git.gitMerge).not.toHaveBeenCalled();
+});
+
+it('shows actual conflicts after the menu has closed, only after choosing to merge', async () => {
+  git.gitPreviewMerge.mockResolvedValue(['a.ts']);
+  const view = await renderPopover();
+  run('merge');
+  view.rerender(popover({ open: false }));
+  await screen.findByTestId('git-merge-preview');
+  expect(git.gitMerge).not.toHaveBeenCalled();
+  git.getGitStatus.mockResolvedValue([{ path: 'a.ts', status: 'UU' }]);
+  git.getGitBranches.mockResolvedValue({ ...BRANCHES, activeOperation: 'merge' });
+  click('merge-resolve');
+  expect(await screen.findByTestId('git-conflict-view')).toHaveTextContent('main · feat/login');
+  expect(get('conflict-file-a.ts')).toBeEnabled();
+});
+
+it('checks the fetched upstream for conflicts before a divergent pull', async () => {
+  git.getGitBranches.mockResolvedValue({
+    ...BRANCHES,
+    local: [{ name: 'main', current: true, tracking: 'origin/main', behind: 2, ahead: 1 }],
+  });
+  git.gitPreviewMerge.mockResolvedValue(['a.ts']);
+  await renderPopover();
+  click('sync');
+  expect(await screen.findByTestId('git-merge-preview')).toHaveTextContent('Merge origin/main into main?');
+  click('merge-cancel');
+  expect(git.gitPull).not.toHaveBeenCalled();
+  expect(git.gitMerge).not.toHaveBeenCalled();
 });

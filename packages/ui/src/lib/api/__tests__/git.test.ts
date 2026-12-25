@@ -105,6 +105,12 @@ describe('git routes', () => {
       init: post({ branch: 'feat/x' }),
     },
     {
+      name: 'gitPreviewMerge in a chat',
+      call: () => git.gitPreviewMerge(PORT, ID, 'main', 'chat-8'),
+      url: `${G}/preview-merge`,
+      init: post({ branch: 'main', chatId: 'chat-8' }),
+    },
+    {
       name: 'gitMerge in a chat',
       call: () => git.gitMerge(PORT, ID, 'main', 'chat-8'),
       url: `${G}/merge`,

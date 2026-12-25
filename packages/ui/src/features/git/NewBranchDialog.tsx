@@ -35,12 +35,13 @@ export interface NewBranchDialogProps {
   remoteBranches: string[];
   currentBranch: string;
   startFrom?: string;
+  initialName?: string;
   onCreate: (name: string, startPoint: string) => Promise<void>;
 }
 
 function validate(name: string, localBranches: string[]): string | null {
   if (!name.trim()) return 'Branch name is required';
-  if (!BRANCH_NAME_RE.test(name)) return 'Invalid branch name';
+  if (!BRANCH_NAME_RE.test(name)) return 'Start with a letter or number. Use letters, numbers, /, _, . or -.';
   if (localBranches.includes(name)) return 'Branch already exists';
   return null;
 }
@@ -52,6 +53,7 @@ export function NewBranchDialog({
   remoteBranches,
   currentBranch,
   startFrom,
+  initialName = '',
   onCreate,
 }: NewBranchDialogProps) {
   const [name, setName] = useState('');
@@ -63,11 +65,11 @@ export function NewBranchDialog({
   // Fresh form every open — the dialog stays mounted across uses.
   useEffect(() => {
     if (!open) return;
-    setName('');
+    setName(initialName.trim().replace(/\s+/g, '-'));
     setStartPoint(startFrom ?? currentBranch);
     setCreating(false);
     setError(null);
-  }, [open, startFrom, currentBranch]);
+  }, [open, startFrom, currentBranch, initialName]);
 
   useEffect(() => {
     if (open) requestAnimationFrame(() => inputRef.current?.focus());
@@ -85,7 +87,14 @@ export function NewBranchDialog({
     try {
       await onCreate(name.trim(), startPoint);
     } catch (err) {
-      setError(String(err));
+      const reason = err instanceof Error ? err.message : String(err);
+      setError(
+        reason
+          .split('\n')
+          .find((line) => line.startsWith('fatal:') || line.startsWith('error:'))
+          ?.replace(/^(fatal|error): /, '') ?? reason,
+      );
+    } finally {
       setCreating(false);
     }
   }
@@ -95,7 +104,7 @@ export function NewBranchDialog({
       <DialogContent data-testid="git-new-branch-dialog" className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>New branch</DialogTitle>
-          <DialogDescription className="sr-only">Create a new branch from an existing start point.</DialogDescription>
+          <DialogDescription>This folder and every session in it will switch to the new branch.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
@@ -106,14 +115,18 @@ export function NewBranchDialog({
               ref={inputRef}
               value={name}
               onChange={(e) => {
-                setName(e.target.value);
+                setName(e.target.value.replace(/\s+/g, '-'));
                 setError(null);
               }}
               placeholder="feature/my-branch"
               disabled={creating}
               aria-invalid={error ? true : undefined}
             />
-            {error && <p className="text-xs text-fail">{error}</p>}
+            {error && (
+              <p role="alert" className="break-words text-xs text-fail">
+                {error}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -156,7 +169,7 @@ export function NewBranchDialog({
               Cancel
             </Button>
             <Button data-testid="git-new-branch-create" type="submit" disabled={creating || !name.trim()}>
-              {creating ? <Loader2 className="size-3 animate-spin" /> : 'Create'}
+              {creating ? <Loader2 className="size-3 animate-spin" /> : 'Create and switch'}
             </Button>
           </DialogFooter>
         </form>

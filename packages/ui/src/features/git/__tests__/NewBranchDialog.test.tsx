@@ -18,11 +18,11 @@ const field = (name: string) => screen.getByTestId(`git-new-branch-${name}`);
 
 it.each([
   ['', 'Branch name is required'],
-  ['   ', 'Branch name is required'],
-  ['-starts-with-dash', 'Invalid branch name'],
-  ['/starts-with-slash', 'Invalid branch name'],
-  ['has space', 'Invalid branch name'],
-  ['has~tilde', 'Invalid branch name'],
+  ['   ', 'Start with a letter or number. Use letters, numbers, /, _, . or -.'],
+  ['-starts-with-dash', 'Start with a letter or number. Use letters, numbers, /, _, . or -.'],
+  ['/starts-with-slash', 'Start with a letter or number. Use letters, numbers, /, _, . or -.'],
+  ['has space', undefined],
+  ['has~tilde', 'Start with a letter or number. Use letters, numbers, /, _, . or -.'],
   ['main', 'Branch already exists'],
   ['a1_b', undefined],
   ['1.0.0', undefined],
@@ -31,10 +31,10 @@ it.each([
   onCreate.mockClear();
   render(dialog());
   fireEvent.change(field('name'), { target: { value: name } });
-  expect(field('create').hasAttribute('disabled')).toBe(name.trim() === '');
+  expect(field('create').hasAttribute('disabled')).toBe(name === '');
   fireEvent.submit(field('name').closest('form')!);
-  expect(screen.queryByText(/required|Invalid|exists/)?.textContent).toBe(error);
-  expect(onCreate.mock.calls).toEqual(error ? [] : [[name, 'main']]);
+  expect(screen.queryByText(/required|Start with|exists/)?.textContent).toBe(error);
+  expect(onCreate.mock.calls).toEqual(error ? [] : [[name.replace(/\s+/g, '-'), 'main']]);
 });
 
 it('offers local and remote branches to start from, with the one asked for selected', () => {

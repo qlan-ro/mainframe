@@ -17,6 +17,7 @@ import {
   gitCreateBranch,
   gitPull,
   gitPush,
+  gitPreviewMerge,
   gitMerge,
   gitRebase,
   gitAbort,
@@ -47,7 +48,7 @@ export interface BranchActions {
   handleCheckout: (branch: string) => Promise<boolean>;
   handlePull: (branch: string) => Promise<boolean>;
   handlePush: (branch: string) => Promise<boolean>;
-  handleMerge: (branch: string) => Promise<boolean>;
+  handleMerge: (branch: string, preview?: (files: string[]) => void) => Promise<boolean>;
   handleRebase: (branch: string) => Promise<boolean>;
   handleRename: (oldName: string, newName: string) => Promise<boolean>;
   handleDelete: (branch: string, isRemote?: boolean) => Promise<boolean>;
@@ -57,7 +58,7 @@ export interface BranchActions {
     branchName: string | undefined,
   ) => Promise<boolean>;
   handleAbort: () => Promise<boolean>;
-  handleCreateBranch: (name: string, startPoint: string) => Promise<boolean>;
+  handleCreateBranch: (name: string, startPoint: string) => Promise<void>;
 }
 
 export function useBranchActions({ port, projectId, chatId, folder }: BranchActionsProps): BranchActions {
@@ -145,9 +146,25 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
   );
 
   const handleMerge = useCallback(
-    async (branch: string) =>
+    async (branch: string, preview?: (files: string[]) => void) =>
       withBusy(async () => {
-        if (!(await confirmDirtyTree())) return;
+        if (preview) {
+          const files = await gitPreviewMerge(port, projectId, branch, scope);
+          if (files.length) {
+            preview(files);
+            return;
+          }
+          const dirty = await getGitStatus(port, projectId, scope);
+          if (
+            dirty.length &&
+            !(await requestGitConfirm({
+              title: `Merge ${branch} into ${branches?.current}?`,
+              body: `The branches have no conflicts. You have ${dirty.length} uncommitted file${dirty.length === 1 ? '' : 's'}. Git may stop if the merge would overwrite your work.`,
+              confirmLabel: 'Merge',
+            }))
+          )
+            return;
+        }
         const result = await gitMerge(port, projectId, branch, scope);
         if (result.status !== 'conflict') {
           const { insertions, deletions } = result.summary;
@@ -156,7 +173,7 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
         }
         await loadBranches();
       }),
-    [port, projectId, scope, confirmDirtyTree, loadBranches, withBusy],
+    [port, projectId, scope, branches?.current, loadBranches, withBusy],
   );
 
   const handleRebase = useCallback(
@@ -231,13 +248,12 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
   );
 
   const handleCreateBranch = useCallback(
-    async (name: string, startPoint: string) =>
-      withBusy(async () => {
-        await gitCreateBranch(port, projectId, name, startPoint, scope);
-        mfToast.success(`Created ${name}`);
-        await loadBranches();
-      }),
-    [port, projectId, scope, loadBranches, withBusy],
+    async (name: string, startPoint: string) => {
+      await gitCreateBranch(port, projectId, name, startPoint, scope);
+      mfToast.success(`Created ${name}`);
+      await loadBranches();
+    },
+    [port, projectId, scope, loadBranches],
   );
 
   return {

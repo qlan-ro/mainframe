@@ -17,7 +17,7 @@ vi.mock('@/lib/toast', () => {
 });
 vi.mock('@/lib/api/git');
 vi.mock('../git-confirm');
-const { threads } = vi.hoisted(() => ({ threads: { threadItems: [], switchToThread: vi.fn() } }));
+const { threads } = vi.hoisted(() => ({ threads: { threadItems: [] as unknown[], switchToThread: vi.fn() } }));
 vi.mock('@assistant-ui/react', () => ({
   useAui: () => ({ threads }),
   useAuiState: (select: (s: { threads: typeof threads }) => unknown) => select({ threads }),
@@ -25,7 +25,7 @@ vi.mock('@assistant-ui/react', () => ({
 const { newSession } = vi.hoisted(() => ({ newSession: vi.fn() }));
 vi.mock('../use-new-session-action', () => ({ useNewSessionAction: () => newSession }));
 
-export { newSession };
+export { newSession, threads };
 export const git = vi.mocked(api);
 export const confirm = vi.mocked(requestGitConfirm);
 
@@ -42,6 +42,7 @@ export const BRANCHES: BranchListResult = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  threads.threadItems = [];
   raised.length = 0;
   git.getGitBranches.mockResolvedValue(BRANCHES);
   git.getGitStatus.mockResolvedValue([]);

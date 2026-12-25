@@ -120,3 +120,45 @@ async fn abort_reports_why_git_refused_and_leaves_the_merge_active() {
         Some(ActiveOperation::Merge)
     );
 }
+
+#[tokio::test]
+async fn preview_preserves_dirty_files_index_and_stash_on_conflict_and_failure() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    diverged_repo(dir).await;
+    let svc = real_service(dir);
+    tokio::fs::write(dir.join("README.md"), "stashed")
+        .await
+        .unwrap();
+    git(dir, &["stash", "push"]).await;
+    tokio::fs::write(dir.join("README.md"), "staged")
+        .await
+        .unwrap();
+    git(dir, &["add", "README.md"]).await;
+    tokio::fs::write(dir.join("README.md"), "edited")
+        .await
+        .unwrap();
+    let index = tokio::fs::read(dir.join(".git/index")).await.unwrap();
+    let refs = git(dir, &["show-ref"]).await;
+    assert_eq!(
+        svc.preview_merge("main").await.unwrap(),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        svc.preview_merge("feature").await.unwrap(),
+        vec!["README.md"]
+    );
+    let unrelated = git(dir, &["commit-tree", "HEAD^{tree}", "-m", "unrelated"]).await;
+    assert!(svc.preview_merge(unrelated.trim()).await.is_err());
+    assert_eq!(
+        tokio::fs::read(dir.join(".git/index")).await.unwrap(),
+        index
+    );
+    assert_eq!(git(dir, &["show-ref"]).await, refs);
+    assert_eq!(
+        tokio::fs::read_to_string(dir.join("README.md"))
+            .await
+            .unwrap(),
+        "edited"
+    );
+}

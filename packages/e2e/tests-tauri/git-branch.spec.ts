@@ -266,10 +266,6 @@ async function clickSubmenuItem(page: Page, testid: string): Promise<void> {
  * `role="menuitem"` div and omits the attribute entirely when enabled — there is no
  * `disabled` attribute to read, so `toBeDisabled()` is not the contract here.
  */
-function expectItemDisabled(page: Page, testid: string) {
-  return expect(page.getByTestId(testid)).toHaveAttribute('aria-disabled', 'true');
-}
-
 function expectItemEnabled(page: Page, testid: string) {
   return expect(page.getByTestId(testid)).not.toHaveAttribute('aria-disabled', 'true');
 }
@@ -482,10 +478,8 @@ test.describe('§git-branch — session branch popover', () => {
       .toBe('feature/checkout-target');
     await expect(branchRow(page)).toContainText('feature/checkout-target', { timeout: 10_000 });
 
-    // Reopened, the flyout re-derives isCurrent from the refreshed branch list, so
-    // Checkout is now disabled for that branch (aria-disabled — it's a menuitem div).
     await openBranchSubmenu(page, 'feature/checkout-target');
-    await expectItemDisabled(page, 'git-submenu-checkout');
+    await expect(page.getByTestId('git-submenu-checkout')).toHaveCount(0);
     await closeBranchPopover(page);
 
     checkoutBase();
@@ -616,19 +610,10 @@ test.describe('§git-branch — session branch popover', () => {
     await openBranchSubmenu(page, 'feature/conflict-b');
     await clickSubmenuItem(page, 'git-submenu-merge');
 
-    // Selecting Merge closes the menu, and BranchPopover only swaps in the conflict
-    // dialog while the menu is OPEN (`if (open && hasConflict)`), so the conflict
-    // surfaces on the next open rather than immediately. Reopening the trigger
-    // therefore yields the conflict dialog INSTEAD of the branch list.
     const conflictView = page.getByTestId('git-conflict-view');
-    await expect(page.getByTestId('git-branch-popover')).toHaveCount(0, { timeout: 10_000 });
-    await expect(conflictView).toHaveCount(0);
-    await expect
-      .poll(() => git(worktreePath, ['status', '--porcelain']).trim(), { timeout: 15_000 })
-      .toContain('conflict.txt');
-
-    await expect(menuLayers(page)).toHaveCount(0, { timeout: 5_000 });
-    await openTriggerMenu(branchRow(page));
+    await expect(page.getByTestId('git-merge-preview')).toContainText('conflict.txt');
+    expect(git(worktreePath, ['status', '--porcelain']).trim()).toBe('');
+    await page.getByTestId('git-merge-resolve').click();
     await expect(conflictView).toBeVisible({ timeout: 15_000 });
     await expect(conflictView).toContainText('conflict.txt');
     await expect(page.getByTestId('git-branch-search')).toHaveCount(0);
@@ -658,9 +643,6 @@ test.describe('§git-branch — session branch popover', () => {
 
   test('worktree branch flyout: Delete Worktree removes wt-delete', async () => {
     const { page } = app;
-    // The worktree affordances moved OUT of the worktree label row and INTO each
-    // worktree branch's flyout (WorktreeSection.tsx: "the label row carries no
-    // buttons of its own"), so the delete is reached through the branch row.
     await openBranchPopover(page);
     await expect(page.getByTestId('git-worktree-row-wt-delete')).toBeVisible({ timeout: 10_000 });
     await openSubmenu(page, 'feature/worktree-delete');

@@ -26,6 +26,7 @@ export const {
   gitFetch,
   gitPull,
   gitPush,
+  gitPreviewMerge,
   gitMerge,
   gitRebase,
   gitAbort,
