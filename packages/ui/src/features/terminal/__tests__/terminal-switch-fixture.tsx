@@ -123,13 +123,13 @@ function Session({ port }: { port: number }) {
     setSessionNavigator((chatId) => void aui.threads.switchToThread(chatId));
     return () => setSessionNavigator(null);
   }, [aui]);
-  const { worktreePath, projectPath, projectId, chatId } = useActiveIdentity();
+  const { worktreePath, projectPath, projectId, chatId, draftFolder } = useActiveIdentity();
   const setActiveBases = useActiveBasesStore((s) => s.setActiveBases);
   useEffect(() => {
     const daemonId = getActiveDaemon().id;
-    const tree = projectId ? { projectId, chatId, daemonId, port } : null;
+    const tree = projectId ? { projectId, chatId, draftFolder, daemonId, port } : null;
     setActiveBases({ worktreePath, projectPath }, activeLaunchScope(projectId, worktreePath, projectPath), tree);
-  }, [projectId, chatId, port, worktreePath, projectPath, setActiveBases]);
+  }, [projectId, chatId, draftFolder, port, worktreePath, projectPath, setActiveBases]);
   useEffect(() => subscribeToTerminalIntents(), []);
   useWaitingTerminals();
   const open = useOpenSession();
