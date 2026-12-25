@@ -18,6 +18,7 @@ afterEach(() => void (document.body.innerHTML = ''));
 
 it.each<[string, HTMLElement['tagName'], meanwhile: () => void, takesFocus: boolean]>([
   ['does nothing, with the caret in a message box', 'textarea', () => {}, true],
+  ['holds ⌘ to switch apps', 'textarea', () => fireEvent.keyDown(field(), { key: 'Meta', metaKey: true }), true],
   ['types on in that box', 'textarea', () => fireEvent.keyDown(field(), { key: 'a' }), false],
   [
     'pastes with the mouse',

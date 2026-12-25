@@ -1,4 +1,5 @@
 const FIELDS = 'input, textarea, [contenteditable="true"]';
+const MODIFIERS = new Set(['Meta', 'Control', 'Alt', 'Shift']);
 const ACTS = ['pointerdown', 'keydown', 'beforeinput'] as const;
 
 /**
@@ -9,7 +10,8 @@ export function onFieldUse(used: () => void): () => void {
   const check = () => {
     if (document.activeElement?.matches(FIELDS)) used();
   };
-  const onAct = () => {
+  const onAct = (event: Event) => {
+    if (event instanceof KeyboardEvent && MODIFIERS.has(event.key)) return;
     check();
     // A press or a shortcut moves the focus only after its event.
     setTimeout(check);
