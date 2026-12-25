@@ -147,6 +147,5 @@ it('no rose text is faded, and no tint under rose text is stronger than the one 
     'features/automations/run/status-meta.ts: bg-fail/14',
     'features/chat/workflow/WorkflowRunPanelHeader.tsx: bg-fail/10',
     'features/daemon/pairing-shared.tsx: bg-fail/10',
-    'features/shared/ErrorState.tsx: bg-fail/10',
   ]);
 });
