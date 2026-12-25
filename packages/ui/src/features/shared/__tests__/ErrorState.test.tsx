@@ -27,7 +27,7 @@ const boundary = (boom: boolean) => (
   </MfErrorBoundary>
 );
 
-it('catches a render crash, logs it, copies the component stack it keeps off the card, and recovers on Try again', () => {
+it('catches a render crash, logs it, copies the component stack it keeps off the card, and recovers on Try again', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const log = vi.spyOn(getHost(), 'log').mockImplementation(() => {});
   const { rerender } = render(boundary(false));
@@ -35,7 +35,7 @@ it('catches a render crash, logs it, copies the component stack it keeps off the
   expect(screen.queryByTestId('error-state-root')).toBeNull();
 
   rerender(boundary(true));
-  expect(screen.getByText('test-error-message')).toBeInTheDocument();
+  expect(screen.queryByText('test-error-message')).toBeNull();
   expect(screen.getByTestId('error-state-root')).not.toHaveTextContent('BoomChild');
   expect(screen.getByTestId('error-state-reload')).toBeInTheDocument();
   expect(log).toHaveBeenCalledExactlyOnceWith(
@@ -45,7 +45,9 @@ it('catches a render crash, logs it, copies the component stack it keeps off the
     expect.objectContaining({ componentStack: expect.stringContaining('BoomChild') }),
   );
 
-  fireEvent.click(screen.getByTestId('error-state-copy'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('error-state-copy'));
+  });
   expect(writeText).toHaveBeenCalledExactlyOnceWith(
     expect.stringMatching(/test-error-message[\s\S]*Component stack:[\s\S]*BoomChild/),
   );
@@ -56,13 +58,30 @@ it('catches a render crash, logs it, copies the component stack it keeps off the
   expect(screen.getByTestId('boom-child-ok')).toBeInTheDocument();
 });
 
-it('falls back to generic text, copies it alone without a component stack, and reverts the Copied label', () => {
+it('keeps a failed tab inside its pane and hides the fallback on a background tab', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(getHost(), 'log').mockImplementation(() => {});
+  const tab = (hidden: boolean) => (
+    <MfErrorBoundary part="orders.csv" hidden={hidden}>
+      <BoomChild boom />
+    </MfErrorBoundary>
+  );
+  const { rerender } = render(tab(true));
+  expect(screen.queryByRole('alert')).toBeNull();
+  rerender(tab(false));
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t show orders.csv');
+  expect(screen.queryByText('Reload')).toBeNull();
+});
+
+it('falls back to generic text, copies it alone without a component stack, and reverts the Copied label', async () => {
   vi.useFakeTimers();
   render(<ErrorState error={null} />);
   const fallback = screen.getByText('An unexpected error occurred while rendering this view.');
   const copy = screen.getByTestId('error-state-copy');
 
-  fireEvent.click(copy);
+  await act(async () => {
+    fireEvent.click(copy);
+  });
   expect(writeText).toHaveBeenCalledExactlyOnceWith(fallback.textContent);
   act(() => void vi.advanceTimersByTime(1399));
   expect(copy).toHaveTextContent('Copied ✓');

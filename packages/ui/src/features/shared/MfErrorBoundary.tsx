@@ -4,6 +4,8 @@ import { ErrorState } from './ErrorState';
 
 interface MfErrorBoundaryProps {
   children: React.ReactNode;
+  part?: string;
+  hidden?: boolean;
   onReset?: () => void;
 }
 
@@ -13,15 +15,6 @@ interface MfErrorBoundaryState {
   componentStack: string | null;
 }
 
-/**
- * Application-level error boundary.
- *
- * Catches synchronous render errors and displays the ErrorState fallback panel.
- * On catch it logs the full diagnostics (error stack + component stack) durably
- * through the host so packaged builds capture crashes even when the user can't
- * open devtools. The "Try again" button calls reset() to clear the error state,
- * re-rendering children. An optional onReset callback is called on each reset.
- */
 export class MfErrorBoundary extends React.Component<MfErrorBoundaryProps, MfErrorBoundaryState> {
   state: MfErrorBoundaryState = { hasError: false, error: null, componentStack: null };
 
@@ -45,7 +38,16 @@ export class MfErrorBoundary extends React.Component<MfErrorBoundaryProps, MfErr
 
   render(): React.ReactNode {
     if (this.state.hasError) {
-      return <ErrorState error={this.state.error} componentStack={this.state.componentStack} onRetry={this.reset} />;
+      if (this.props.hidden) return null;
+      return (
+        <ErrorState
+          part={this.props.part}
+          embedded={!!this.props.part}
+          error={this.state.error}
+          componentStack={this.state.componentStack}
+          onRetry={this.reset}
+        />
+      );
     }
     return this.props.children;
   }
