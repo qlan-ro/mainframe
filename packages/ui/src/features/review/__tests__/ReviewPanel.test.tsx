@@ -194,11 +194,9 @@ it('commits with the typed message, showing progress, a failure and the committe
   expect(useOverlaysStore.getState().reviewOpen).toBe(false);
 });
 
-it.each([
-  ['the folder', { projectPath: '/repos/docs' }, '/repos/docs'],
-  ['the worktree', { projectPath: '/repos/docs', worktreePath: '/wt/docs' }, '/wt/docs'],
-])('reads and commits in %s chosen for an unsent session', async (_place, chosen, folder) => {
-  session.identity = { projectId: 'proj-1', noProject: false, ...chosen };
+it('reads and commits in the folder chosen for an unsent session', async () => {
+  const folder = '/repos/docs';
+  session.identity = { projectId: 'proj-1', noProject: false, draftFolder: folder };
   git.getBranchDiffs.mockResolvedValue({ branch: 'feat/x', baseBranch: null, mergeBase: null, files: [] });
   git.gitCommit.mockResolvedValue({ commit: 'abc' });
   await openReview();

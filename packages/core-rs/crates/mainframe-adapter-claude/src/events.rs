@@ -185,7 +185,7 @@ fn dispatch_event(session: &ClaudeSession, event: &Value, sink: &dyn SessionSink
         Some("system") => handle_system_event(session, event, sink),
         Some("assistant") => handle_assistant_event(session, event, sink),
         Some("user") => handle_user_event(session, event, sink),
-        Some("control_request") => handle_control_request_event(session, event, sink),
+        Some("control_request") => handle_control_request_event(event, sink),
         Some("control_cancel_request") => handle_control_cancel_request_event(event, sink),
         Some("control_response") => handle_control_response_event(session, event, sink),
         Some("rate_limit_event") => handle_rate_limit_event(session, event, sink),
