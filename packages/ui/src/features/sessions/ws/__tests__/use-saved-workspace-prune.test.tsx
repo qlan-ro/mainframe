@@ -104,11 +104,11 @@ it('does so again on a later connect', async () => {
   expect(saved()).toEqual([]);
 });
 
-it.each<[late: string, path: string]>([
-  ['the name of the database', 'continuation-worker-id'],
-  ['the statuses', 'ids='],
-  ['that a session is missing', '/api/chats/here'],
-])('ignores a late answer with %s once another daemon has taken the port', async (_late, path) => {
+it.each<[late: string, path: string, now: string]>([
+  ['the database of a daemon that another one replaced', 'continuation-worker-id', STUDIO],
+  ['an archived session that is back since the reconnect', 'ids=', MAC],
+  ['a missing session that is back since the reconnect', '/api/chats/here', MAC],
+])('ignores a late answer that names %s', async (_late, path, now) => {
   openOn(local, MAC, 'here');
   const chats: Worker['chats'] = path === 'ids=' ? { here: 'archived' } : {};
   workers['127.0.0.1'] = { database: MAC, chats, side: [] };
@@ -121,12 +121,12 @@ it.each<[late: string, path: string]>([
   await connect();
   expect(deliver).toBeDefined();
   setConnected(false);
-  workers['127.0.0.1'] = { database: STUDIO, chats: { here: 'active' }, side: [] };
+  workers['127.0.0.1'] = { database: now, chats: { here: 'active' }, side: [] };
   setConnected(true);
   await settle();
   deliver!();
   await settle();
-  expect(workerDatabase()).toBe(STUDIO);
+  expect(workerDatabase()).toBe(now);
   expect(saved()).toEqual(['here']);
 });
 
