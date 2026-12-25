@@ -3,18 +3,41 @@ import { Tooltip as TooltipPrimitive } from 'radix-ui';
 
 import { cn } from '@/lib/utils';
 
-function TooltipProvider({ delayDuration = 0, ...props }: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
-  return <TooltipPrimitive.Provider data-slot="tooltip-provider" delayDuration={delayDuration} {...props} />;
+import { HoverDelayGroup, useHoverDelay } from './hover-delay';
+
+function TooltipProvider({
+  delayDuration = 500,
+  skipDelayDuration = 300,
+  children,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
+  return (
+    <HoverDelayGroup skip={skipDelayDuration}>
+      <TooltipPrimitive.Provider delayDuration={delayDuration} skipDelayDuration={skipDelayDuration} {...props}>
+        {children}
+      </TooltipPrimitive.Provider>
+    </HoverDelayGroup>
+  );
 }
 
 function Tooltip({
   skipDelayDuration,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root> & { skipDelayDuration?: number }) {
+  const { grouped, instant, onOpenChange } = useHoverDelay(props);
+  const root = (
+    <TooltipPrimitive.Root
+      data-slot="tooltip"
+      {...props}
+      delayDuration={instant && skipDelayDuration === undefined ? 0 : props.delayDuration}
+      onOpenChange={onOpenChange}
+    />
+  );
+  if (grouped && skipDelayDuration === undefined) return root;
   return (
-    <TooltipProvider skipDelayDuration={skipDelayDuration}>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
-    </TooltipProvider>
+    <TooltipPrimitive.Provider delayDuration={500} skipDelayDuration={skipDelayDuration}>
+      {root}
+    </TooltipPrimitive.Provider>
   );
 }
 
