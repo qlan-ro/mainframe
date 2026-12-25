@@ -7,6 +7,7 @@ export type ProjectRow = { worker: Worker; conversation: Conversation };
 export type ProjectGroup = {
   key: string;
   name: string;
+  targets: { worker: Worker; projectId: string }[];
   rows: ProjectRow[];
   shared: SharedProject[];
   /** A worker of this project may have older sessions than the rows show. */
@@ -49,7 +50,7 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
   const keyOf = groupKeys(workers);
   const groups = new Map<string, ProjectGroup>();
   const group = (key: string, name: string) => {
-    const found = groups.get(key) ?? { key, name, rows: [], shared: [], hasOlder: false };
+    const found: ProjectGroup = groups.get(key) ?? { key, name, targets: [], rows: [], shared: [], hasOlder: false };
     groups.set(key, found);
     return found;
   };
@@ -61,7 +62,9 @@ export function projectGroups(workers: Worker[], shared: SharedProject[] = []): 
         const identity = cloudProjectId ?? id;
         const key = keyById.get(identity) ?? keyOf({ id: identity, name });
         keyById.set(identity, key);
-        return [id, group(key, name)];
+        const target = group(key, name);
+        target.targets.push({ worker, projectId: id });
+        return [id, target];
       }),
     );
     if (hasOlder) own.forEach((project) => (project.hasOlder = true));

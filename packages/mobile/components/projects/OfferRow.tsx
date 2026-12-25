@@ -1,5 +1,4 @@
 import { Alert } from 'react-native';
-import { ArrowRightLeft } from 'lucide-react-native';
 import type { CloudHandoffOffer } from '@qlan-ro/mainframe-client-core/api/cloud-handoffs';
 import { memberName } from '@qlan-ro/mainframe-client-core/api/shared-bot-audience';
 import { declineOffer, type SharedProject } from '../../lib/shared-bots/directory';
@@ -27,7 +26,6 @@ export function OfferRow({ entry, offer }: { entry: SharedProject; offer: CloudH
   return (
     <ListRow
       testID={`offer-${offer.id}`}
-      icon={ArrowRightLeft}
       title={offer.title}
       warning={ask}
       detail=""
