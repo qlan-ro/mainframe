@@ -4,7 +4,7 @@
 
 use super::controls::{control_failure, is_control_error};
 use super::*;
-use crate::partial_stream::CliCapabilities;
+use crate::cli_capabilities::CliCapabilities;
 
 const UNATTENDED_REFUSED: &str = "This version of Claude Code can't switch a running session to Unattended safely. Update Claude Code and start the session again, or start a new session in Unattended.";
 const PLAN_REFUSED: &str = "This session started in Unattended, so this version of Claude Code would run commands without asking while it plans. Start the session again before you turn on plan mode, or update Claude Code.";

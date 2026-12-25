@@ -60,7 +60,7 @@ fn build_args(
     super::spawn::build_args(
         options,
         super::spawn::persistent_target(options, resume),
-        crate::partial_stream::CliCapabilities {
+        crate::cli_capabilities::CliCapabilities {
             partial_messages: partial,
             plan_ignores_bypass: true,
             ..Default::default()
