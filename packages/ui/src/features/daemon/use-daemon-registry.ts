@@ -18,6 +18,7 @@ import { disconnectPersonalWorker, isPersonalSsh, personalWorkerUrl } from './pe
 import { daemonOrigin, parseRemoteUrl } from './pair-daemon';
 import { useDaemonPort } from '@/features/sessions/runtime/daemon-port-context';
 import { forgetWorkers } from '@/lib/unsent-shelf';
+import { closeTerminalsOf } from '@/store/worker-terminals';
 import { useActiveDaemon } from './active-daemon-context';
 import type { SwitchOptions } from './switch-options';
 
@@ -155,6 +156,7 @@ export function useDaemonRegistry(): UseDaemonRegistryResult {
         await contextSwitchTo(buildLocalTarget(localPort), { carry: 'written' });
       }
       forgetWorkers((workerId) => workerId === id);
+      closeTerminalsOf(id);
       await reload();
     },
     [target.id, localPort, contextSwitchTo, reload],

@@ -45,6 +45,7 @@ import { useSidebarPrefs } from '../../../store/sidebar-prefs';
 import { useLayoutStore } from '../../../store/layout';
 import { isDraftSessionId } from '../../../store/layout-persist';
 import { useLastSessionStore } from '../../../store/last-session';
+import { takeBackDraftTerminals } from '../../../store/worker-terminals';
 import { useColumnGuest } from '../new-thread/column-guest';
 import { useDraftCarry } from '../new-thread/draft-carry';
 import { useIsNewThreadSwitchPending } from '../new-thread/new-thread-switch-pending';
@@ -222,6 +223,7 @@ export function useSessionListRouter(): void {
       // reactivating the left session later short-circuits before
       // rememberActiveSession ever restores its layout.
       if (isDraftSessionId(mainThreadId) && useLayoutStore.getState().activeSessionId !== mainThreadId) {
+        takeBackDraftTerminals(mainThreadId);
         useLayoutStore.getState().setActiveSession(mainThreadId);
         lastActiveRef.current = mainThreadId;
       }

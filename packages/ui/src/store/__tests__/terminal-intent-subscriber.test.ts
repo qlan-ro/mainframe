@@ -52,7 +52,10 @@ describe('subscribeToTerminalIntents', () => {
     await vi.waitFor(() => expect(createSessionSpy).toHaveBeenCalledTimes(1));
     expect(createSessionSpy).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/me' }));
     await vi.waitFor(() => expect(addSpy).toHaveBeenCalled());
-    expect(addSpy).toHaveBeenCalledWith({ id: 'term-1', kind: 'terminal', title: 'Terminal' }, undefined);
+    expect(addSpy).toHaveBeenCalledWith(
+      { id: 'term-1', kind: 'terminal', title: 'Terminal', daemonId: 'local' },
+      undefined,
+    );
     await vi.waitFor(() => expect(requestFocusSpy).toHaveBeenCalledWith('term-1'));
     expect(disposeSpy).not.toHaveBeenCalled();
   });
