@@ -27,15 +27,15 @@ const states = [
   shot('row-hover', 'Current branch', (p) => p.getByTestId('composer-branch').hover()),
   shot('popover', 'Branches', popover),
   shot('search', 'Find a branch', (p) => p.getByTestId('git-branch-search').fill('fix')),
-  shot('sections', 'Branch groups', async (p) => {
+  shot('sections', 'All local branches', async (p) => {
     await p.getByTestId('git-branch-search').fill('');
     await parkPointer(p);
   }),
-  shot('submenu', 'Branch actions', (p) => click(p, 'git-branch-row-release')),
+  shot('submenu', 'Branch actions', (p) => click(p, 'git-branch-actions-release')),
   shot('submenu-worktree', 'Branch in another worktree', async (p) => {
     await p.keyboard.press('ArrowLeft');
     if (!(await p.getByTestId('git-branch-list').isVisible())) await popover(p);
-    await click(p, 'git-branch-row-feature/limits');
+    await click(p, 'git-branch-actions-feature/limits');
   }),
   shot('popover-worktree', 'Find the linked worktree', async (p) => {
     await p.keyboard.press('ArrowLeft');
@@ -46,7 +46,7 @@ const states = [
   shot('rename-dialog', 'Rename a branch', async (p) => {
     await escape(p);
     await popover(p);
-    await click(p, 'git-branch-row-release');
+    await click(p, 'git-branch-actions-release');
     await click(p, 'git-submenu-rename');
   }),
   shot('conflict', 'Resolve conflicts', async (p) => {

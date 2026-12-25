@@ -1,96 +1,42 @@
-/**
- * BranchList — composes Local BranchGroupSection + WorktreeSections + Remote BranchGroupSection.
- * Filtered by the `search` prop.
- */
-import { useMemo } from 'react';
 import type { BranchInfo } from '@qlan-ro/mainframe-types';
-import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { filterBranches, filterRemote } from './branch-grouping';
-import { BranchGroupSection } from './BranchGroupSection';
 import type { BranchRowActions } from './BranchSubmenu';
-import { WorktreeSection } from './WorktreeSection';
+import { BranchRow } from './BranchRow';
 
 export interface BranchListProps {
   local: BranchInfo[];
   remote: string[];
-  worktrees: string[];
   currentBranch: string;
   search: string;
   actions: BranchRowActions;
 }
 
-export function BranchList({ local, remote, worktrees, currentBranch, search, actions }: BranchListProps) {
-  const mainBranches = useMemo(
-    () =>
-      filterBranches(
-        local.filter((b) => !b.worktree),
-        search,
-      ),
-    [local, search],
-  );
-
-  const filteredRemote = useMemo(() => filterRemote(remote, search), [remote, search]);
-
-  const worktreeGroups = useMemo(() => {
-    const filtered = filterBranches(
-      local.filter((b) => !!b.worktree),
-      search,
+export function BranchList({ local, remote, currentBranch, search, actions }: BranchListProps) {
+  const needle = search.trim().toLowerCase();
+  const matches = (name: string) => name.toLowerCase().includes(needle);
+  const branches = local
+    .filter((b) => matches(b.name))
+    .sort(
+      (a, b) =>
+        Number(b.name === currentBranch) - Number(a.name === currentBranch) ||
+        (b.lastCommitAt ?? 0) - (a.lastCommitAt ?? 0),
     );
-    const map = new Map<string, BranchInfo[]>();
-    for (const b of filtered) {
-      const wt = b.worktree!;
-      const list = map.get(wt) ?? [];
-      list.push(b);
-      map.set(wt, list);
-    }
-    return worktrees.filter((w) => map.has(w)).map((w) => ({ name: w, branches: map.get(w)! }));
-  }, [local, worktrees, search]);
-
-  const isEmpty = mainBranches.length === 0 && worktreeGroups.length === 0 && filteredRemote.length === 0;
-
-  const remoteInfos: BranchInfo[] = useMemo(
-    () => filteredRemote.map((name) => ({ name, current: false, ahead: 0, behind: 0 })),
-    [filteredRemote],
-  );
-
-  const searching = search.trim().length > 0;
-
+  const remotes = needle ? remote.filter(matches) : [];
   return (
     <div data-testid="git-branch-list">
-      <BranchGroupSection
-        title="Local branches"
-        branches={mainBranches}
-        currentBranch={currentBranch}
-        forceOpen={searching}
-        actions={actions}
-      />
-
-      {isEmpty && <div className="px-3 py-2 text-sm text-muted-foreground">No matching branches</div>}
-
-      {worktreeGroups.map((wt) => (
-        <WorktreeSection
-          key={wt.name}
-          name={wt.name}
-          branches={wt.branches}
-          currentBranch={currentBranch}
+      {branches.map((branch) => (
+        <BranchRow key={branch.name} branch={branch} isCurrent={branch.name === currentBranch} actions={actions} />
+      ))}
+      {remotes.map((name) => (
+        <BranchRow
+          key={'remote:' + name}
+          branch={{ name, current: false }}
+          isCurrent={false}
+          isRemote
           actions={actions}
         />
       ))}
-
-      {filteredRemote.length > 0 && (
-        <>
-          <DropdownMenuSeparator />
-          {/* Remote starts collapsed — remote lists get long; search forces it open. */}
-          <BranchGroupSection
-            title="Remote"
-            branches={remoteInfos}
-            currentBranch={currentBranch}
-            isRemote
-            defaultOpen={false}
-            forceOpen={searching}
-            actions={actions}
-          />
-        </>
+      {!branches.length && !remotes.length && (
+        <div className="px-3 py-2 text-sm text-muted-foreground">No matching branches</div>
       )}
     </div>
   );

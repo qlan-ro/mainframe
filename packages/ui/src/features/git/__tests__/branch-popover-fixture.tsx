@@ -17,6 +17,11 @@ vi.mock('@/lib/toast', () => {
 });
 vi.mock('@/lib/api/git');
 vi.mock('../git-confirm');
+const { threads } = vi.hoisted(() => ({ threads: { threadItems: [], switchToThread: vi.fn() } }));
+vi.mock('@assistant-ui/react', () => ({
+  useAui: () => ({ threads }),
+  useAuiState: (select: (s: { threads: typeof threads }) => unknown) => select({ threads }),
+}));
 const { newSession } = vi.hoisted(() => ({ newSession: vi.fn() }));
 vi.mock('../use-new-session-action', () => ({ useNewSessionAction: () => newSession }));
 
@@ -63,10 +68,8 @@ export const query = (name: string) => screen.queryByTestId(`git-${name}`);
 export const click = (name: string) => fireEvent.click(get(name));
 export const type = (name: string, value: string) => fireEvent.change(get(name), { target: { value } });
 
-/** Opens a branch's flyout; a remote one sits in a section that starts collapsed. */
 export function openFlyout(branch: string) {
-  if (!query(`branch-row-${branch}`)) click('branch-section-toggle-remote');
-  click(`branch-row-${branch}`);
+  if (!query(`branch-row-${branch}`)) type('branch-search', branch);
+  click(`branch-actions-${branch}`);
 }
-/** Every action disables Fetch until it has settled. */
-export const untilIdle = () => waitFor(() => expect(get('fetch')).toBeEnabled());
+export const untilIdle = () => waitFor(() => expect(get('branch-row-main')).not.toHaveAttribute('data-disabled'));

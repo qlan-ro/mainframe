@@ -27,14 +27,6 @@ beforeEach(() => {
   git.gitMerge.mockResolvedValue({ status: 'success', summary });
   git.gitRebase.mockResolvedValue({ status: 'success' });
   git.gitDeleteBranch.mockResolvedValue({ status: 'success' });
-  git.gitUpdateAll.mockResolvedValue({
-    fetched: true,
-    pull: { status: 'success', summary },
-    branches: [
-      { branch: 'feat/a', status: 'updated' },
-      { branch: 'feat/b', status: 'up-to-date' },
-    ],
-  });
 });
 
 const dialogs: Record<string, [field: string, value: string, submit: string]> = {
@@ -56,14 +48,12 @@ it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, 
   ['checkout', 'gitCheckout', ['feat/login', chatId], 'Switched to feat/login', 2, 1],
   ['pull', 'gitPull', [tracked], 'Pulled 3 changes', 2, 0],
   ['push', 'gitPush', [{ branch: 'feat/login', chatId }], 'Pushed to origin/team/main', 2, 0],
-  ['push-current', 'gitPush', [{ branch: 'main', chatId }], 'Pushed to origin/team/main', 2, 0],
+  ['sync', 'gitPush', [{ branch: 'main', chatId }], 'Pushed to origin/team/main', 2, 0],
   ['merge', 'gitMerge', ['feat/login', chatId], 'Merged feat/login (+10 -3)', 2, 1],
   ['rebase', 'gitRebase', ['feat/login', chatId], 'Rebase complete', 2, 1],
   ['delete', 'gitDeleteBranch', ['feat/login', { remote: false, chatId }], "Deleted branch 'feat/login'", 2, 1],
   ['rename', 'gitRenameBranch', ['feat/login', 'feat/signup', chatId], 'Renamed to feat/signup', 2, 1],
   ['new-branch-from', 'gitCreateBranch', ['feat/new', 'feat/login', chatId], 'Created feat/new', 2, 1],
-  ['fetch', 'gitFetch', [undefined, chatId], 'Fetched', 2, 0],
-  ['update-all', 'gitUpdateAll', [chatId], 'current branch pulled, 1 branches updated', 2, 0],
 ])(
   '%s calls %s, toasts, reloads the branches and announces a change',
   async (action, api, args, toast, loads, announced) => {
@@ -80,13 +70,11 @@ it.each<[action: string, api: keyof typeof git, args: unknown[], toast: string, 
 );
 
 const conflict = { status: 'conflict', conflicts: ['a.ts'], message: 'conflict' } as const;
-it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge' | 'gitUpdateAll', reply: object, toasts: string[]]>([
+it.each<[action: string, api: 'gitPull' | 'gitPush' | 'gitMerge', reply: object, toasts: string[]]>([
   ['pull', 'gitPull', { status: 'up-to-date' }, ['info: Already up to date']],
   ['pull', 'gitPull', conflict, ['error: Pull resulted in conflicts']],
   ['push', 'gitPush', { status: 'rejected', message: 'non-fast-forward' }, ['error: Push rejected: non-fast-forward']],
   ['merge', 'gitMerge', conflict, []],
-  ['update-all', 'gitUpdateAll', { pull: conflict, branches: [] }, ['error: Conflicts during update']],
-  ['update-all', 'gitUpdateAll', { pull: { status: 'up-to-date' }, branches: [] }, ['success: All up to date']],
 ])('%s reports what %s answered: %j', async (action, api, reply, toasts) => {
   git[api].mockResolvedValue(reply as never);
   await renderPopover();

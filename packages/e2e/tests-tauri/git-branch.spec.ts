@@ -22,17 +22,10 @@
  *     where to run. Covered by two read-only tests at the end of this file.
  *
  * WHAT THE MENU PORT CHANGED (all read from packages/ui/src/features/git/*.tsx):
- *   • Selecting ANY menu item CLOSES THE WHOLE MENU. Radix closes the root on
- *     item-select unless the handler calls `preventDefault()`, and only
- *     `git-update-all` / `git-push-current` do (BranchListView.tsx's own comment
- *     says so). Every `git-submenu-*` row (BranchSubmenu.tsx) selects plainly, so a
- *     checkout/merge/rename/delete leaves NO menu open — a post-action assertion on
- *     a list row has to reopen the menu first, or it would pass vacuously against a
- *     closed menu.
+ *   • The sync action keeps the menu open. Flyout actions close it.
  *   • Items are `<div role="menuitem">`, so disabled reads as `aria-disabled="true"`
  *     rather than the `disabled` attribute of a real control.
- *   • Branch rows are `DropdownMenuSubTrigger`s (BranchRow.tsx) and the per-branch
- *     actions are a `DropdownMenuSubContent` flyout — clicking a row opens it.
+ *   • Clicking a branch selects it. Its arrow opens the actions.
  *   • Forms don't live inside Radix menus: New branch and Rename are v2 **Dialogs**
  *     (NewBranchDialog / RenameBranchDialog), and an active merge/rebase conflict is
  *     a third Dialog wrapping ConflictView. `git-new-branch-start` is a Select
@@ -84,14 +77,10 @@
  *   sessions-welcome             — NewSessionState root (the draft empty state)
  *   git-branch-popover           — DropdownMenuContent root (name kept from the Popover era)
  *   git-branch-search            — search input (menu body)
- *   git-fetch                    — quick action; a real Button (disabled while busy)
- *   git-new-branch / git-update-all / git-push-current — quick actions; menu ITEMS
- *   git-branch-list              — BranchList root
- *   git-branch-row-<name>        — a branch row / sub-trigger (full name, incl. "/")
- *   git-branch-section-toggle-<slug> — Local/Remote section collapse (…-local-branches, …-remote)
- *   git-branch-group-<prefix>    — a prefix group's label (e.g. "feature")
- *   git-worktree-row-<dirName>   — a worktree group's label; it carries NO buttons —
- *                                  new-session / delete-worktree moved into the flyout
+ *   git-new-branch / git-sync — quick actions
+ *   git-branch-row-<name> — select the branch
+ *   git-branch-actions-<name> — open the flyout
+ *   git-worktree-row-<dirName> — one linked worktree
  *   git-submenu                  — the per-branch flyout (DropdownMenuSubContent)
  *   git-submenu-checkout/-pull/-push/-merge/-rebase/-rename/-delete/-new-branch-from
  *   git-submenu-new-session / -delete-worktree — worktree-only flyout rows
@@ -236,7 +225,7 @@ async function closeBranchPopover(page: Page): Promise<void> {
  * flyout, not a swallowed retry.
  */
 async function openSubmenu(page: Page, branch: string): Promise<void> {
-  const row = page.getByTestId(`git-branch-row-${branch}`);
+  const row = page.getByTestId(`git-branch-actions-${branch}`);
   const submenu = page.getByTestId('git-submenu');
   const maxAttempts = 2;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -452,25 +441,6 @@ test.describe('§git-branch — session branch popover', () => {
     await expect(page.getByTestId('git-branch-row-feature/ff-branch')).toHaveCount(0);
     await page.getByTestId('git-branch-search').fill('');
     await expect(page.getByTestId('git-branch-row-main')).toBeVisible();
-    await closeBranchPopover(page);
-  });
-
-  test('the Local branches section header collapses and expands its rows', async () => {
-    const { page } = app;
-    // The only collapse affordance in the menu: BranchGroupSection wraps each
-    // section (Local / Remote) in a Collapsible whose trigger is NOT a menu item,
-    // so toggling it never closes the menu. Worktree groups have no toggle of their
-    // own any more — WorktreeSection renders a bare label.
-    await openBranchPopover(page);
-    const row = page.getByTestId('git-branch-row-main');
-    await expect(row).toBeVisible({ timeout: 10_000 });
-
-    await page.getByTestId('git-branch-section-toggle-local-branches').click();
-    await expect(row).toHaveCount(0);
-    await page.getByTestId('git-branch-section-toggle-local-branches').click();
-    await expect(row).toBeVisible();
-    // The menu itself survived both toggles.
-    await expect(page.getByTestId('git-branch-search')).toBeVisible();
     await closeBranchPopover(page);
   });
 
@@ -723,30 +693,16 @@ test.describe('§git-branch — session branch popover', () => {
     await closeBranchPopover(page);
   });
 
-  test('quick actions: fetch, update all, and push current complete without error', async () => {
+  test('opening checks the remote and offers to push the current branch', async () => {
     const { page } = app;
     const errorToasts = () => page.locator(TOAST.root).filter({ hasText: /failed|error/i });
 
     await openBranchPopover(page);
 
-    // Fetch is a real Button (`disabled={busy}`), so enabled-again is its idle signal.
-    await page.getByTestId('git-fetch').click();
-    await expect(page.getByTestId('git-fetch')).toBeEnabled({ timeout: 15_000 });
-    await expect(errorToasts()).toHaveCount(0);
-
-    // Update all / Push are menu ITEMS whose handlers preventDefault, so the menu
-    // stays OPEN for their busy spinners. Their completion shows up as the success
-    // toast `handleUpdateAll`/`handlePush` raise, not as a re-enabled control (a
-    // menuitem carries `aria-disabled`, and it clears too early to wait on).
-    await page.getByTestId('git-update-all').click();
-    await expect(page.getByTestId('git-branch-search')).toBeVisible();
-    await expect(page.locator(TOAST.root).filter({ hasText: /up to date|pulled|updated/i })).toBeVisible({
-      timeout: 15_000,
-    });
-    await expect(errorToasts()).toHaveCount(0);
-
     const localHead = git(worktreePath, ['rev-parse', 'HEAD']).trim();
-    await page.getByTestId('git-push-current').click();
+    await expect(page.getByTestId('git-sync')).toContainText('Push');
+    await expect(errorToasts()).toHaveCount(0);
+    await page.getByTestId('git-sync').click();
     await closeBranchPopover(page);
 
     // Push-current sends the worktree's checked-out branch (e2e-workspace) — the

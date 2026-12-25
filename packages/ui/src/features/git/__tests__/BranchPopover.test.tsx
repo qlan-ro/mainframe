@@ -8,6 +8,7 @@ import {
   confirm,
   get,
   git,
+  newSession,
   openFlyout,
   popover,
   query,
@@ -19,26 +20,29 @@ import {
 import { ConflictView } from '../ConflictView';
 
 const list = () =>
-  [...get('branch-list').querySelectorAll('[data-testid]')].map((node) =>
+  [...get('branch-list').querySelectorAll('[data-testid^="git-branch-row-"]')].map((node) =>
     (node as HTMLElement).dataset.testid!.replace(/^git-(branch-)?/, ''),
   );
 
-it('groups branches by prefix and worktree, and narrows local and remote ones by a case-blind search', async () => {
+it('orders branches by latest commit with the current one first, and narrows local and remote ones by a case-blind search', async () => {
   const local = ['main', 'feat', 'feat/a', 'fix/b', 'feat/c'].map((name) => ({ name, current: name === 'main' }));
   git.getGitBranches.mockResolvedValue({
     ...BRANCHES,
-    local: [...local, { name: 'feat/wt', current: false, worktree: 'wt-dir' }],
+    local: [
+      ...local.map((b, lastCommitAt) => ({ ...b, lastCommitAt })),
+      { name: 'feat/wt', current: false, worktree: 'wt-dir' },
+    ],
     remote: ['origin/main', 'origin/feat'],
   });
   await renderPopover();
-  const tree = ['section-toggle-local-branches', 'row-main', 'row-feat', 'group-feat', 'row-feat/a', 'row-feat/c'];
-  const worktree = ['worktree-row-wt-dir', 'row-feat/wt'];
-  expect(list()).toEqual([...tree, 'group-fix', 'row-fix/b', ...worktree, 'section-toggle-remote']);
+  const tree = ['row-main', 'row-feat/c', 'row-fix/b', 'row-feat/a', 'row-feat'];
+  const worktree = ['row-feat/wt'];
+  expect(list()).toEqual([...tree, ...worktree]);
 
   // Real keystrokes: the menu's typeahead must not take them.
   await userEvent.type(get('branch-search'), 'FEAT');
-  const matches = tree.filter((name) => name !== 'row-main');
-  expect(list()).toEqual([...matches, ...worktree, 'section-toggle-remote', 'row-origin/feat']);
+  const matches = tree.filter((name) => name.includes('feat'));
+  expect(list()).toEqual([...matches, ...worktree, 'row-origin/feat']);
 
   type('branch-search', 'zzz');
   expect(list()).toEqual([]);
@@ -48,25 +52,18 @@ it('groups branches by prefix and worktree, and narrows local and remote ones by
 it.each([
   ['feat/login', 'new-branch-from checkout pull push merge rebase rename delete', '', ''],
   ['main', 'new-branch-from pull push rename', 'checkout merge rebase delete', ''],
-  ['topic', 'new-branch-from push merge rebase', 'checkout pull rename delete', ' new-session delete-worktree'],
+  ['topic', 'new-session new-branch-from push merge rebase', '', ' delete-worktree'],
   ['origin/main', 'checkout new-branch-from merge rebase delete', '', ''],
-])(
-  'offers %s "%s", disables "%s", and keeps only its new branch%s while git runs',
-  async (branch, on, off, worktree) => {
-    await renderPopover();
-    openFlyout(branch);
-    const items = (selector: string) =>
-      [...get('submenu').querySelectorAll<HTMLElement>(`[role=menuitem]${selector}`)]
-        .map((item) => item.dataset.testid!.replace('git-submenu-', ''))
-        .join(' ');
-    expect(items(':not([aria-disabled])')).toBe(on + worktree);
-    expect(items('[aria-disabled=true]')).toBe(off);
-
-    git.gitFetch.mockReturnValue(new Promise(() => {}));
-    click('fetch');
-    expect(items(':not([aria-disabled])')).toBe(`new-branch-from${worktree}`);
-  },
-);
+])('offers %s "%s", disables "%s", and offers worktree actions%s', async (branch, on, off, worktree) => {
+  await renderPopover();
+  openFlyout(branch);
+  const items = (selector: string) =>
+    [...get('submenu').querySelectorAll<HTMLElement>(`[role=menuitem]${selector}`)]
+      .map((item) => item.dataset.testid!.replace('git-submenu-', ''))
+      .join(' ');
+  expect(items(':not([aria-disabled])')).toBe(on + worktree);
+  expect(items('[aria-disabled=true]')).toBe(off);
+});
 
 it('opens on the search, from where Down goes to the first action', async () => {
   await renderPopover();
@@ -85,30 +82,30 @@ it('says which branches are not pushed and how far others are apart, and nothing
   git.getGitBranches.mockResolvedValue({ ...BRANCHES, local });
   await renderPopover();
   const texts = ['main', 'feat/login', 'topic'].map((name) => get(`branch-row-${name}`).textContent);
-  expect(texts).toEqual(['main', 'login21', 'topicnot pushed']);
+  expect(texts).toEqual(['main', 'feat/login21', 'topicNo sessionnot pushed']);
 });
 
-it.each([
-  ['main', 'checkout merge rebase delete', 'This is the current branch'],
-  ['topic', 'checkout pull rename delete', 'Checked out in worktree wt-dir'],
-])('says why actions of %s are unavailable', async (branch, actions, reason) => {
-  await renderPopover();
-  openFlyout(branch);
-  for (const action of actions.split(' ')) expect(get(`submenu-${action}`)).toHaveTextContent(reason);
-  expect(get('submenu-push')).toHaveTextContent(/^Push$/);
-});
+it.each([['main', 'checkout merge rebase delete', 'This is the current branch']])(
+  'says why actions of %s are unavailable',
+  async (branch, actions, reason) => {
+    await renderPopover();
+    openFlyout(branch);
+    for (const action of actions.split(' ')) expect(get(`submenu-${action}`)).toHaveTextContent(reason);
+    expect(get('submenu-push')).toHaveTextContent(/^Push$/);
+  },
+);
 
 it('keeps the list beside an open flyout, and moves the flyout to the branch clicked next', async () => {
   await renderPopover();
-  click('branch-row-feat/login');
+  click('branch-actions-feat/login');
   expect(get('submenu')).toBeInTheDocument();
   expect(get('branch-search')).toBeInTheDocument();
-  expect(get('branch-row-feat/login')).toHaveAttribute('data-state', 'open');
-  expect(get('branch-row-main')).toHaveAttribute('data-state', 'closed');
+  expect(get('branch-actions-feat/login')).toHaveAttribute('data-state', 'open');
+  expect(get('branch-actions-main')).toHaveAttribute('data-state', 'closed');
 
   // The old row's `closed` flip rides Radix's pointer-grace polygon, which jsdom's zero rects make degenerate.
-  click('branch-row-main');
-  expect(get('branch-row-main')).toHaveAttribute('data-state', 'open');
+  click('branch-actions-main');
+  expect(get('branch-actions-main')).toHaveAttribute('data-state', 'open');
 });
 
 it.each([
@@ -238,6 +235,7 @@ it('does not let a stale first-open response overwrite a fresher reopen', async 
   let resolveFirst!: (stale: typeof BRANCHES) => void;
   git.getGitBranches.mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)));
   const { rerender } = render(popover());
+  await waitFor(() => expect(git.getGitBranches).toHaveBeenCalledTimes(1));
   rerender(popover({ open: false }));
   git.getGitBranches.mockResolvedValueOnce(only('fresh'));
   rerender(popover());
@@ -246,4 +244,32 @@ it('does not let a stale first-open response overwrite a fresher reopen', async 
   await act(async () => resolveFirst(only('stale')));
   expect(get('branch-row-fresh')).toBeInTheDocument();
   expect(query('branch-row-stale')).not.toBeInTheDocument();
+});
+
+it('switches to the first search match on Enter without opening a flyout', async () => {
+  await renderPopover();
+  await userEvent.type(get('branch-search'), 'login{Enter}');
+  await waitFor(() => expect(git.gitCheckout).toHaveBeenCalledWith(1, 'project', 'feat/login', 'chat'));
+  expect(query('submenu')).toBeNull();
+});
+
+it('keeps a failed fetch in the sync row and offers the next step after retry', async () => {
+  git.gitFetch.mockRejectedValueOnce(new Error('offline'));
+  git.getGitBranches.mockResolvedValue({
+    ...BRANCHES,
+    local: [{ name: 'main', current: true, tracking: 'origin/main', behind: 2, ahead: 1 }],
+  });
+  await renderPopover();
+  expect(get('sync')).toHaveTextContent('Retry');
+  click('sync');
+  await waitFor(() => expect(get('sync')).toHaveTextContent('Pull 2 commits'));
+  git.gitPull.mockResolvedValue({ status: 'up-to-date' });
+  click('sync');
+  await waitFor(() => expect(raised).toEqual(['info: Already up to date']));
+});
+
+it('starts a new session when the worktree has none', async () => {
+  await renderPopover();
+  click('branch-row-topic');
+  expect(newSession).toHaveBeenCalledWith('wt-dir', 'topic');
 });

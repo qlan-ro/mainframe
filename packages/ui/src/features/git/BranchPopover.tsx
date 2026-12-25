@@ -1,21 +1,6 @@
-/**
- * BranchPopover — the toolbar's branch menu, a native DropdownMenu: search +
- * quick actions + grouped branch list, with each branch's actions in a
- * DropdownMenuSub flyout. Forms don't live inside Radix menus, so New branch /
- * Rename are v2 Dialogs the menu hands off to, and an active merge/rebase
- * conflict swaps the menu for a conflict Dialog.
- *
- * Branches are loaded LAZILY — only when `open` becomes true. The closed
- * menu never fires git fetches, so AppShell integration tests pass cleanly.
- *
- * Accepts `children` as the BARE menu trigger (DropdownMenuTrigger asChild),
- * and an optional `triggerLabel` for a tooltip. `triggerLabel` wraps
- * `DropdownMenuTrigger` (a real forwardRef Radix component) in `Hint`, not
- * `children` directly: `Hint` is a plain function component that doesn't
- * forward arbitrary props/refs, so nesting it inside the asChild clone would
- * drop the ref/aria-expanded/data-state Radix's Slot needs on the real
- * trigger DOM node (the Hint-inside-asChild-trigger trap).
- */
+import { useBranchSessions } from './use-branch-sessions';
+import { requestGitConfirm } from './git-confirm';
+import { gitFetch } from '@/lib/api/git';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -81,15 +66,45 @@ export function BranchPopover({
     handleDeleteWorktree,
     handleAbort,
     handleCreateBranch,
-    handleFetch,
-    handleUpdateAll,
   } = useBranchActions({ port, projectId, chatId, folder });
 
-  // Load branches lazily — only when the menu opens.
+  const sessions = useBranchSessions({ port, projectId, chatId, folder });
+  const [check, setCheck] = useState<'checking' | 'failed' | 'ready'>('checking');
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!open) return;
-    void loadBranches();
-  }, [open, loadBranches]);
+    let stale = false;
+    setCheck('checking');
+    const local = window.setTimeout(() => void loadBranches(), 250);
+    async function refresh() {
+      let failed = false;
+      try {
+        await gitFetch(port, projectId, undefined, folder ? { folder } : chatId);
+      } catch {
+        failed = true;
+      }
+      window.clearTimeout(local);
+      if (stale) return;
+      await loadBranches();
+      if (!stale) setCheck(failed ? 'failed' : 'ready');
+    }
+    void refresh();
+    return () => {
+      stale = true;
+      window.clearTimeout(local);
+    };
+  }, [open, attempt, port, projectId, folder, chatId, loadBranches]);
+
+  const confirmSwitch = useCallback(
+    async (branch: string) =>
+      !sessions.working ||
+      requestGitConfirm({
+        title: `Switch to ${branch}?`,
+        body: 'An agent is working in this folder. Switching changes the files it is using.',
+        confirmLabel: 'Switch branch',
+      }),
+    [sessions.working],
+  );
 
   const [dialog, setDialog] = useState<DialogState>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
@@ -119,13 +134,14 @@ export function BranchPopover({
 
   const handleCreate = useCallback(
     async (name: string, startPoint: string) => {
+      if (!(await confirmSwitch(name))) return;
       const ok = await handleCreateBranch(name, startPoint);
       if (ok) {
         onBranchChanged?.();
         setDialog(null);
       }
     },
-    [handleCreateBranch, onBranchChanged],
+    [handleCreateBranch, onBranchChanged, confirmSwitch],
   );
 
   const handleRenameSubmit = useCallback(
@@ -143,11 +159,12 @@ export function BranchPopover({
   const currentBranch = branches?.current ?? '';
   const localBranches = branches?.local ?? [];
   const remoteNames = branches?.remote ?? [];
-  const worktrees = branches?.worktrees ?? [];
 
   const rowActions: BranchRowActions = {
-    onCheckout: (b) => {
-      void handleCheckout(b).then(() => onBranchChanged?.());
+    sessions,
+    onCheckout: async (b) => {
+      if (sessions.working && !(await confirmSwitch(b))) return;
+      if (await handleCheckout(b)) onBranchChanged?.();
     },
     onPull: (b) => {
       void handlePull(b);
@@ -189,15 +206,14 @@ export function BranchPopover({
           <BranchListView
             local={localBranches}
             remote={remoteNames}
-            worktrees={worktrees}
             currentBranch={currentBranch}
             search={search}
             onSearch={setSearch}
             onNewBranch={() => setDialog({ kind: 'new-branch' })}
-            actions={{ handleFetch, handleUpdateAll, handlePush }}
-            rowActions={rowActions}
-            busy={busy}
-            busyAction={busyAction}
+            actions={rowActions}
+            checking={check === 'checking'}
+            failed={check === 'failed'}
+            retry={() => setAttempt((n) => n + 1)}
           />
         </DropdownMenuContent>
       </DropdownMenu>

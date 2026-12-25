@@ -4,6 +4,7 @@
  * plus worktree affordances. Must render inside a DropdownMenuSub (BranchRow
  * owns the Sub + SubTrigger).
  */
+import type { useBranchSessions } from './use-branch-sessions';
 import { cn } from '@/lib/utils';
 import { ArrowDown, ArrowUp, Check, GitBranch, Pencil, Plus, Trash2 } from 'lucide-react';
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSubContent } from '@/components/ui/dropdown-menu';
@@ -24,10 +25,12 @@ export interface BranchRowActions {
     worktreePath: string | undefined,
     branchName: string | undefined,
   ) => void;
+  sessions: ReturnType<typeof useBranchSessions>;
   busy: boolean;
 }
 
 export interface BranchSubmenuProps {
+  openSession?: () => void;
   branch: string;
   isCurrent: boolean;
   isRemote?: boolean;
@@ -170,8 +173,8 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
   if (isWorktree) {
     items.push({ separator: true });
     if (actions.onNewSession) {
-      items.push({
-        label: 'New session on worktree',
+      items.unshift({
+        label: 'New session in this worktree',
         icon: <Plus />,
         testid: 'git-submenu-new-session',
         action: () => actions.onNewSession!(worktree, branch),
@@ -192,7 +195,19 @@ function buildItems({ branch, isCurrent, isRemote, worktree, worktreePath, actio
 }
 
 export function BranchSubmenu(props: BranchSubmenuProps) {
-  const items = buildItems(props);
+  const items = buildItems(props).filter(
+    (item) =>
+      !props.worktree ||
+      'separator' in item ||
+      !['checkout', 'pull', 'rename', 'delete'].includes(item.testid.slice('git-submenu-'.length)),
+  );
+  if (props.openSession)
+    items.unshift({
+      label: 'Open session',
+      icon: <Check />,
+      testid: 'git-submenu-open-session',
+      action: props.openSession,
+    });
 
   return (
     <DropdownMenuSubContent data-testid="git-submenu" className="min-w-[220px]">

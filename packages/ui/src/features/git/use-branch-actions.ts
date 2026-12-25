@@ -15,7 +15,6 @@ import {
   getGitStatus,
   gitCheckout,
   gitCreateBranch,
-  gitFetch,
   gitPull,
   gitPush,
   gitMerge,
@@ -23,7 +22,6 @@ import {
   gitAbort,
   gitRenameBranch,
   gitDeleteBranch,
-  gitUpdateAll,
 } from '@/lib/api/git';
 import type { GitScope, GitStatusFile } from '@/lib/api/git';
 import { useBranchBusy } from './use-branch-busy';
@@ -58,8 +56,6 @@ export interface BranchActions {
     worktreePath: string | undefined,
     branchName: string | undefined,
   ) => Promise<boolean>;
-  handleFetch: () => Promise<boolean>;
-  handleUpdateAll: () => Promise<boolean>;
   handleAbort: () => Promise<boolean>;
   handleCreateBranch: (name: string, startPoint: string) => Promise<boolean>;
 }
@@ -223,34 +219,6 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     [port, projectId, chatId, folder, loadBranches, withBusy],
   );
 
-  const handleFetch = useCallback(
-    async () =>
-      withBusy(async () => {
-        await gitFetch(port, projectId, undefined, scope);
-        mfToast.success('Fetched');
-        await loadBranches();
-      }, 'fetch'),
-    [port, projectId, scope, loadBranches, withBusy],
-  );
-
-  const handleUpdateAll = useCallback(
-    async () =>
-      withBusy(async () => {
-        const result = await gitUpdateAll(port, projectId, scope);
-        const updated = result.branches.filter((b) => b.status === 'updated').length;
-        if (result.pull.status === 'conflict') {
-          mfToast.error('Conflicts during update');
-        } else {
-          const parts: string[] = [];
-          if (result.pull.status === 'success') parts.push('current branch pulled');
-          if (updated > 0) parts.push(`${updated} branches updated`);
-          mfToast.success(parts.length > 0 ? parts.join(', ') : 'All up to date');
-        }
-        await loadBranches();
-      }, 'updateAll'),
-    [port, projectId, scope, loadBranches, withBusy],
-  );
-
   const handleAbort = useCallback(
     async () =>
       withBusy(async () => {
@@ -286,8 +254,6 @@ export function useBranchActions({ port, projectId, chatId, folder }: BranchActi
     handleRename,
     handleDelete,
     handleDeleteWorktree,
-    handleFetch,
-    handleUpdateAll,
     handleAbort,
     handleCreateBranch,
   };
