@@ -20,10 +20,6 @@ enum Step {
 
 const UNATTENDED: [Step; 2] = [Switch(Yolo), Report("bypassPermissions")];
 
-const UNREADABLE: &str = "Claude Code can't be sure it read this command the way the shell will, \
-    so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't \
-    tell what it does.";
-
 struct Chat {
     session: Arc<ClaudeSession>,
     stdin: mpsc::Receiver<Vec<u8>>,
@@ -100,11 +96,11 @@ fn allowed_once(input: &Value) -> Value {
 fn safety_check(tool: &str, fields: Value) -> Value {
     let mut request = json!({
         "subtype": "can_use_tool", "tool_name": tool, "tool_use_id": "tu-1",
-        "input": {"command": "echo ${(M)FILES:#*.ts*}", "nested": {"kept": [1, null]}},
+        "input": {"command": "rm -rf ~/build", "nested": {"kept": [1, null]}},
         "permission_suggestions": [
             {"type": "setMode", "mode": "acceptEdits", "destination": "session"}
         ],
-        "decision_reason": UNREADABLE, "decision_reason_type": "safetyCheck"
+        "decision_reason": "This could remove files", "decision_reason_type": "safetyCheck"
     });
     let fields = fields.as_object().unwrap().clone();
     request.as_object_mut().unwrap().extend(fields);
@@ -150,7 +146,6 @@ async fn a_safety_check_that_something_else_asked_about_too_is_not_allowed() {
     #[rustfmt::skip]
     let cases = [
         (json!({"agent_id": "a1"}), true),
-        (json!({"decision_reason_code": "wide_removal"}), false),
         (json!({"decision_reason_code": "outside_reads_blocked"}), false),
         (json!({"decision_reason_code": "org_ask_ceiling"}), false),
         (json!({"decision_reason_code": "new_code"}), false),

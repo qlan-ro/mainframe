@@ -4,9 +4,6 @@ use super::prompt::permission_line;
 use super::*;
 use mainframe_types::adapter::ControlRequest;
 
-/// The one safety check on a shell command that names no removal.
-const UNREADABLE_COMMAND: &str = "Claude Code can't be sure it read this command";
-
 /// How sure Mainframe is that the CLI runs in `bypassPermissions`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Bypass {
@@ -63,6 +60,7 @@ impl ClaudeSession {
             session_id = %self.id,
             tool_name = %request.tool_name,
             reason_type = details["decision_reason_type"].as_str(),
+            reason_code = details["decision_reason_code"].as_str(),
             agent_id = details["agent_id"].as_str(),
             "allowed a safety check in Unattended"
         );
@@ -102,12 +100,6 @@ fn is_only_a_safety_check(details: &Value) -> bool {
         && details["matched_ask_rule"].is_null()
         && unset("hook_asked")
         && unset("requires_user_interaction")
-        && details["decision_reason_code"].is_null()
-        && !may_remove_a_wide_folder(details)
-}
-
-/// Claude's `wide_removal` code is missing from some of these, so any other reason counts.
-fn may_remove_a_wide_folder(details: &Value) -> bool {
-    let reason = details["decision_reason"].as_str().unwrap_or_default();
-    details["input"].get("command").is_some() && !reason.starts_with(UNREADABLE_COMMAND)
+        && (details["decision_reason_code"].is_null()
+            || details["decision_reason_code"] == "wide_removal")
 }

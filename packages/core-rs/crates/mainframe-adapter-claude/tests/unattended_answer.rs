@@ -41,9 +41,9 @@ async fn raise_safety_check(version: &str) {
         "type": "control_request", "request_id": "req-1",
         "request": {
             "subtype": "can_use_tool", "tool_name": "Bash", "tool_use_id": "tu-1",
-            "agent_id": "agent-1", "input": {"command": "TOKEN=hunter2 echo ${(M)F:#x}"},
-            "description": "Uses hunter2", "decision_reason": "Claude Code can't be sure it read this command: hunter2",
-            "decision_reason_type": "safetyCheck"
+            "agent_id": "agent-1", "input": {"command": "TOKEN=hunter2 rm -rf ~/build"},
+            "description": "Uses hunter2", "decision_reason": "hunter2 is not a path",
+            "decision_reason_type": "safetyCheck", "decision_reason_code": "wide_removal"
         }
     });
     handle_stdout(
@@ -72,6 +72,7 @@ async fn an_answered_safety_check_is_logged_without_the_command() {
     for (name, value) in [
         ("tool_name", "Bash"),
         ("reason_type", "\"safetyCheck\""),
+        ("reason_code", "\"wide_removal\""),
         ("agent_id", "\"agent-1\""),
     ] {
         assert_eq!(log_capture::value(&answers[0], name), Some(value));

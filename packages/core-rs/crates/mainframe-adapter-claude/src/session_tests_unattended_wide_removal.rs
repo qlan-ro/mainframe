@@ -2,21 +2,22 @@
 
 use super::*;
 
-/// Except in the last row, the reasons are the ones Claude Code 2.1.354 sent.
+/// Except in the last two rows, the reasons are the ones Claude Code 2.1.354 sent.
 #[tokio::test]
-async fn a_command_that_may_remove_a_top_level_folder_is_not_allowed() {
+async fn a_safety_check_is_allowed_however_wide_the_delete_and_whatever_the_wording() {
     let wide = Some("wide_removal");
     #[rustfmt::skip]
     let cases = [
-        ("echo ${(M)F:#x}", UNREADABLE, None, true),
-        ("rm -rf /top", "Dangerous rm operation on critical path: /top", wide, false),
-        ("rm -rf /tmp", "Dangerous rm operation on critical path: /tmp", None, false),
-        ("rm -rf . && rm -rf /top", "Dangerous rm operation on working directory or its ancestor: /a/b", None, false),
-        ("rm -rf $(echo /top)", "Dangerous rm operation on statically-unresolvable target: command substitution output", None, false),
-        ("rm -rf ${(@)X}", "Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed", None, false),
-        ("a reason we don't know", "New wording", None, false),
+        ("echo ${(M)F:#x}", Some("Claude Code can't be sure it read this command the way the shell will"), None),
+        ("rm -rf /top", Some("Dangerous rm operation on critical path: /top"), wide),
+        ("rm -rf /tmp", Some("Dangerous rm operation on critical path: /tmp"), None),
+        ("rm -rf . && rm -rf /top", Some("Dangerous rm operation on working directory or its ancestor: /a/b"), None),
+        ("rm -rf $(echo /top)", Some("Dangerous rm operation on statically-unresolvable target: command substitution output"), None),
+        ("rm -rf ${(@)X}", Some("Dangerous rm operation not ruled out — the shell may read this command differently than it was parsed"), None),
+        ("a reason we don't know", Some("New wording"), None),
+        ("no reason", None, None),
     ];
-    for (command, reason, code, allowed) in cases {
+    for (command, reason, code) in cases {
         let mut chat = Chat::after(&UNATTENDED).await;
         let request = safety_check(
             "Bash",
@@ -25,16 +26,6 @@ async fn a_command_that_may_remove_a_top_level_folder_is_not_allowed() {
                 "decision_reason_code": code
             }),
         );
-        assert_eq!(chat.allows(request), allowed, "{command}");
-    }
-
-    for (tool, input, allowed) in [
-        ("Monitor", json!({"command": "x"}), false),
-        ("Edit", json!({"file_path": "/a/.git/config"}), true),
-    ] {
-        let mut chat = Chat::after(&UNATTENDED).await;
-        let fields = json!({"input": input, "decision_reason": null});
-        let request = safety_check(tool, fields);
-        assert_eq!(chat.allows(request), allowed, "{tool} without a reason");
+        assert!(chat.allows(request), "{command}");
     }
 }
