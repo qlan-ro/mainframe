@@ -1,0 +1,28 @@
+import { useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useKeyboardUp } from '../../../hooks/useKeyboardUp';
+import { Text } from '../../ui/text';
+
+export function GateDock({ pending, stop, children }: { pending: boolean; stop: () => void; children: ReactNode }) {
+  const [writing, setWriting] = useState(false);
+  const keyboard = useKeyboardUp();
+  const { bottom } = useSafeAreaInsets();
+  if (!pending && writing) setWriting(false);
+  const hidden = pending && !writing;
+  return (
+    <>
+      <View style={{ display: hidden ? 'none' : 'flex', flexShrink: 1 }}>{children}</View>
+      {hidden && !keyboard && (
+        <View className="flex-row items-center justify-between px-4" style={{ paddingBottom: bottom }}>
+          <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={() => setWriting(true)}>
+            <Text className="text-mv-14 text-mv-accent-ink">Write a message</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" className="min-h-11 justify-center" onPress={stop}>
+            <Text className="text-mv-14 text-mv-red">Stop</Text>
+          </Pressable>
+        </View>
+      )}
+    </>
+  );
+}

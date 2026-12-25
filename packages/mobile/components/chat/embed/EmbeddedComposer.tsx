@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GateDock } from './GateDock';
 import { Alert } from 'react-native';
 import type { BotDirectory, Chat } from '@qlan-ro/mainframe-types';
 import type { EmbedComposerCommand } from '@qlan-ro/mainframe-client-core/embed/bridge';
@@ -78,48 +79,53 @@ export function EmbeddedComposer({ chatId, chat, bots, notice, onWrote }: Props)
           }}
         />
       )}
-      <ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />
-      <Composer
-        shared
-        voice={voice}
-        contextPercent={current ? state.contextPercent : undefined}
-        hasMessages={current && state.hasMessages}
-        queuedCount={current ? state.queuedCount : 0}
-        chatId={chatId}
-        draftKey={draftKey}
-        projectId={chat?.projectId}
-        projectPath={chat?.worktreePath ?? chat?.boundProjectPath ?? project?.path}
-        adapterId={chat?.adapterId}
-        sendDisabled={!current || !state.canSend}
-        isWorking={current && (state.running || state.stopping)}
-        isStopping={current && state.stopping}
-        canSteer={current && state.running && !state.stopping && supportsSteer}
-        isEditing={editing !== null}
-        copiedDraft={copies.draft}
-        onCopiedDraftConsumed={copies.consumed}
-        prefillText={prefill}
-        onPrefillConsumed={() => setPrefill(null)}
-        onEndEdit={() => setEditing(null)}
-        onStop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
-        onSend={async (text, images, steer) => {
-          if (editing) {
-            await issue({ type: 'edit-queued', chatId, messageId: editing.messageId, text });
-            if (images.length) Alert.alert('Images kept in the composer', 'Queued edits can update the text only.');
-            return;
-          }
-          onWrote?.();
-          // What voice cannot take, it gives back to this chat's draft.
-          if (!images.length && !steer && !isSentAgain(draftKey) && voice.send(text)) return;
-          voice.expect(text);
-          await issue({
-            type: 'send',
-            key: sendAs(draftKey, text).key,
-            text,
-            steer,
-            images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),
-          });
-        }}
-      />
+      <GateDock
+        pending={current && state.gatePending && !editing}
+        stop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
+      >
+        <ComposerNotes {...{ chatId, draftKey, bots, notice }} projectId={chat?.projectId} />
+        <Composer
+          shared
+          voice={voice}
+          contextPercent={current ? state.contextPercent : undefined}
+          hasMessages={current && state.hasMessages}
+          queuedCount={current ? state.queuedCount : 0}
+          chatId={chatId}
+          draftKey={draftKey}
+          projectId={chat?.projectId}
+          projectPath={chat?.worktreePath ?? chat?.boundProjectPath ?? project?.path}
+          adapterId={chat?.adapterId}
+          sendDisabled={!current || !state.canSend}
+          isWorking={current && (state.running || state.stopping)}
+          isStopping={current && state.stopping}
+          canSteer={current && state.running && !state.stopping && supportsSteer}
+          isEditing={editing !== null}
+          copiedDraft={copies.draft}
+          onCopiedDraftConsumed={copies.consumed}
+          prefillText={prefill}
+          onPrefillConsumed={() => setPrefill(null)}
+          onEndEdit={() => setEditing(null)}
+          onStop={() => void issue({ type: 'stop' }).catch(() => Alert.alert('Could not stop the turn'))}
+          onSend={async (text, images, steer) => {
+            if (editing) {
+              await issue({ type: 'edit-queued', chatId, messageId: editing.messageId, text });
+              if (images.length) Alert.alert('Images kept in the composer', 'Queued edits can update the text only.');
+              return;
+            }
+            onWrote?.();
+            // What voice cannot take, it gives back to this chat's draft.
+            if (!images.length && !steer && !isSentAgain(draftKey) && voice.send(text)) return;
+            voice.expect(text);
+            await issue({
+              type: 'send',
+              key: sendAs(draftKey, text).key,
+              text,
+              steer,
+              images: images.map(({ name, mediaType, base64 }) => ({ name, mediaType, base64 })),
+            });
+          }}
+        />
+      </GateDock>
     </>
   );
 }
