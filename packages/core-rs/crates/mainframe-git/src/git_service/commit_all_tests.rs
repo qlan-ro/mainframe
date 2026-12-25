@@ -77,7 +77,7 @@ async fn commit_all_refuses_unresolved_conflicts_and_names_the_files() {
     let err = commit_listed(&svc, "merge").await.unwrap_err();
     assert_eq!(
         err.to_string(),
-        "Cannot commit while files have unresolved conflicts: README.md. Resolve them and mark each one with `git add`, then commit."
+        "Some files still have conflicts: README.md. Resolve them and mark each one with `git add`, then try again."
     );
     assert_eq!(git(dir, &["rev-parse", "HEAD"]).await, head);
     assert_eq!(
@@ -163,10 +163,10 @@ async fn commit_all_commits_exactly_the_listed_entries() {
     );
 }
 
-/// Real git, with another session staging a file right after every staging command.
-struct StagedMeanwhile;
+/// Real git, with another session running a script right before the staging.
+struct ChangedMeanwhile(&'static str);
 
-impl GitExec for StagedMeanwhile {
+impl GitExec for ChangedMeanwhile {
     async fn exec(
         &self,
         args: &[String],
@@ -174,27 +174,54 @@ impl GitExec for StagedMeanwhile {
         timeout: GitTimeout,
         input: Option<Vec<u8>>,
     ) -> Result<String, GitExecError> {
-        let staging = args.iter().any(|arg| arg == "add" || arg == "update-index");
-        let result = RealGitExec.exec(args, cwd, timeout, input).await;
-        if staging {
-            sh(Path::new(cwd), "echo x > other.ts; git add other.ts").await;
+        if args.iter().any(|arg| arg == "update-index") {
+            sh(Path::new(cwd), self.0).await;
         }
-        result
+        RealGitExec.exec(args, cwd, timeout, input).await
     }
 }
 
 #[tokio::test]
-async fn commit_all_refuses_a_file_staged_while_it_was_staging() {
+async fn commit_all_refuses_what_changed_while_it_was_staging() {
+    for (script, then_committed) in [
+        ("echo x > other.ts; git add other.ts", "new.ts\nother.ts"),
+        ("echo y > new.ts", "new.ts"),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        init_repo(dir).await;
+        write(dir, "new.ts", "x\n").await;
+        let path = dir.to_string_lossy().into_owned();
+        let svc = GitService::with_exec(path, ChangedMeanwhile(script));
+        let head = git(dir, &["rev-parse", "HEAD"]).await;
+
+        let listed = svc.working_tree().await.unwrap().tree_state;
+        let err = svc.commit_all("work", &listed).await.expect_err(script);
+        assert!(matches!(err, GitServiceError::TreeChanged), "{err}");
+        assert_eq!(git(dir, &["rev-parse", "HEAD"]).await, head, "{script}");
+
+        commit_listed(&real_service(dir), "work").await.unwrap();
+        assert_eq!(committed_files(dir).await, then_committed);
+        assert_eq!(git(dir, &["status", "--porcelain"]).await, "");
+    }
+}
+
+/// `git am` keeps its state where a rebase does, but a commit is how a person
+/// finishes a patch that did not apply.
+#[tokio::test]
+async fn commit_all_works_while_git_am_is_stopped() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
-    init_repo(dir).await;
-    write(dir, "new.ts", "x\n").await;
-    let svc = GitService::with_exec(dir.to_string_lossy().into_owned(), StagedMeanwhile);
-    let head = git(dir, &["rev-parse", "HEAD"]).await;
+    conflicting_repo(dir).await;
+    sh(
+        dir,
+        "git format-patch -1 --stdout feature > .git/feature.patch
+        ! git am -q .git/feature.patch
+        test -d .git/rebase-apply
+        echo by-hand > README.md",
+    )
+    .await;
 
-    let listed = svc.working_tree().await.unwrap().tree_state;
-    let err = svc.commit_all("work", &listed).await.unwrap_err();
-
-    assert!(matches!(err, GitServiceError::TreeChanged), "{err}");
-    assert_eq!(git(dir, &["rev-parse", "HEAD"]).await, head);
+    commit_listed(&real_service(dir), "patch").await.unwrap();
+    assert_eq!(committed_files(dir).await, "README.md");
 }

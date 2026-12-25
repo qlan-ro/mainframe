@@ -23,6 +23,9 @@ impl<E: GitExec> GitService<E> {
     ) -> Result<String, GitServiceError> {
         let _guard = acquire_project_lock(&self.project_path).await;
         let tree = self.working_tree().await?;
+        if tree.active_operation == Some(ActiveOperation::Rebase) {
+            return Err(GitServiceError::RebaseInProgress);
+        }
         let staged = self.stage_listed(&tree, tree_state).await?;
         // A merge resolved entirely to our side stages nothing but still has
         // to be concluded.

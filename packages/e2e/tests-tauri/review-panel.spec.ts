@@ -65,7 +65,10 @@
  *   review-commit-input          — commit message textarea
  *   review-commit-suggestion-<word> — prefix chip (feat/fix/refactor/chore/docs)
  *   review-commit-unviewed-warning  — "{n} files not viewed"
- *   review-commit-submit         — Commit button (disabled until message + fileCount>0)
+ *   review-commit-submit         — Commit button (disabled until message + fileCount>0, or a merge
+ *                                  that changes no files); "Continue rebase" while one is stopped
+ *   review-commit-hint           — what a stopped rebase or a merge without files will do
+ *   review-rebase-stopped        — the files of the next conflict the rebase stopped at
  *   review-commit-cancel         — Cancel button (pre-commit)
  *   review-commit-done           — "Done" button (post-commit success state)
  *   review-commit-error          — commit failure message

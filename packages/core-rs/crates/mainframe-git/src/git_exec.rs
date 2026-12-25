@@ -68,6 +68,8 @@ impl GitExecError {
 /// git would print them in the user's language. `LANGUAGE` outranks `LC_ALL`
 /// in gettext, so it is removed. Credential prompts are disabled: the daemon
 /// has no one to answer them, and an unbounded network run would wait forever.
+/// For the same reason the editor is `true`, which keeps the prepared message;
+/// the variable outranks both `core.editor` and an inherited `GIT_EDITOR`.
 /// Optional locks are off, so a status read never makes a git command that an
 /// agent runs in the same checkout fail on `index.lock`.
 fn pin_environment(cmd: &mut Command) {
@@ -75,6 +77,7 @@ fn pin_environment(cmd: &mut Command) {
         .env("LANG", "en_US.UTF-8")
         .env_remove("LANGUAGE")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_EDITOR", "true")
         .env("GIT_OPTIONAL_LOCKS", "0");
 }
 

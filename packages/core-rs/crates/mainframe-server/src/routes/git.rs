@@ -121,6 +121,8 @@ struct BranchDiffs {
     base_branch: Option<String>,
     merge_base: Option<String>,
     files: Vec<DiffEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    active_operation: Option<ActiveOperation>,
 }
 
 /// `GET /api/projects/:id/git/status`.
@@ -241,11 +243,17 @@ async fn branch_diffs(
 async fn compute_branch_diffs(
     svc: &mainframe_git::GitService,
 ) -> Result<BranchDiffs, GitServiceError> {
+    let active_operation = svc.active_operation().await;
     let branch = svc.current_branch().await?;
     let mut diffs = BranchDiffs {
         branch: Some(branch.clone()),
+        active_operation,
         ..BranchDiffs::default()
     };
+    // HEAD is not the branch while a rebase is stopped.
+    if active_operation == Some(ActiveOperation::Rebase) {
+        return Ok(diffs);
+    }
     if let Some(base) = svc.detect_base_branch().await?
         && branch != base.base_branch
     {

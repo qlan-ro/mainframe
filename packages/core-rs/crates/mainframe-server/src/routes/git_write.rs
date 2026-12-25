@@ -1,6 +1,6 @@
-//! The 13 git write/read-write endpoints (branches, checkout, commit, branch,
-//! fetch, pull, push, merge, rebase, abort, rename-branch, delete-branch,
-//! update-all).
+//! The 14 git write/read-write endpoints (branches, checkout, commit, branch,
+//! fetch, pull, push, merge, rebase, continue-rebase, abort, rename-branch,
+//! delete-branch, update-all).
 //!
 //! Every mutation goes through `GitService` (which owns the per-project write
 //! lock). Each route resolves the project FIRST (404), then validates the body
@@ -30,7 +30,7 @@ use super::git::{ChatIdQuery, git_error_message, resolve_git_path};
 mod branch_identity;
 mod commit;
 use branch_identity::{delete_branch, rename_branch};
-use commit::commit;
+use commit::{commit, continue_rebase};
 
 // ── body schemas ─────────────────────────────────────────────────────────────
 
@@ -355,6 +355,10 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/api/projects/{id}/git/push", post(push))
         .route("/api/projects/{id}/git/merge", post(merge))
         .route("/api/projects/{id}/git/rebase", post(rebase))
+        .route(
+            "/api/projects/{id}/git/continue-rebase",
+            post(continue_rebase),
+        )
         .route("/api/projects/{id}/git/abort", post(abort))
         .route("/api/projects/{id}/git/rename-branch", post(rename_branch))
         .route("/api/projects/{id}/git/delete-branch", post(delete_branch))

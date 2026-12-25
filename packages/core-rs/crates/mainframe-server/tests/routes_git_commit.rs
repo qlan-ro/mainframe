@@ -1,5 +1,5 @@
 //! Route tests for the reviewed commit: status hands out a `treeState`, and
-//! a commit is made only while it still holds. Real git repos.
+//! commit and continue-rebase act only while it still holds. Real git repos.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -89,6 +89,7 @@ async fn commit_returns_400_when_a_field_is_missing_or_empty() {
         ("commit", json!({ "message": "", "treeState": "x" })),
         ("commit", json!({ "treeState": "x" })),
         ("commit", json!({ "message": "work" })),
+        ("continue-rebase", json!({})),
     ] {
         let res = post(
             &server,
@@ -210,6 +211,55 @@ async fn status_gives_only_a_rewritten_file_another_version() {
     assert_eq!(after[0], before[0]);
     assert_eq!(after[1]["path"], "rewritten.txt");
     assert_ne!(after[1]["version"], before[1]["version"]);
+}
+
+#[tokio::test]
+async fn a_stopped_rebase_is_continued_instead_of_committed() {
+    if git_fixture::ran_in_git_fixture(
+        module_path!(),
+        "a_stopped_rebase_is_continued_instead_of_committed",
+    ) {
+        return;
+    }
+    let server = spawn_test_server(None).await;
+    let repo = init_repo();
+    diverge(repo.path());
+    let id = server.create_project(repo.path().to_str().unwrap()).await;
+    let rebase = format!("/api/projects/{id}/git/rebase");
+    post(&server, &rebase, json!({ "branch": "main" })).await;
+    let diffs = format!("/api/projects/{id}/git/branch-diffs");
+    let stopped = json!({
+        "branch": "feature", "baseBranch": null, "mergeBase": null, "files": [],
+        "activeOperation": "rebase",
+    });
+    assert_eq!(get_json(&server, &diffs).await.1["data"], stopped);
+
+    write(repo.path(), "README.md", "both\n");
+    run_git(repo.path(), &["add", "README.md"]);
+    assert_eq!(status(&server, &id).await["activeOperation"], "rebase");
+    assert_eq!(
+        post_listed(&server, &id, "commit").await,
+        refused("A rebase is in progress. Continue it instead of committing.")
+    );
+    assert_eq!(
+        post_listed(&server, &id, "continue-rebase").await,
+        (
+            StatusCode::OK,
+            json!({ "success": true, "data": { "status": "success" } })
+        )
+    );
+
+    let after = get_json(&server, &diffs).await.1["data"].clone();
+    assert_eq!(after["baseBranch"], "main");
+    assert_eq!(
+        after["files"],
+        json!([{ "status": "M", "path": "README.md" }])
+    );
+    assert_eq!(after.get("activeOperation"), None);
+    assert_eq!(
+        post_listed(&server, &id, "continue-rebase").await,
+        refused("No rebase is in progress.")
+    );
 }
 
 /// Every conflict resolved to our side leaves the list empty, yet the merge

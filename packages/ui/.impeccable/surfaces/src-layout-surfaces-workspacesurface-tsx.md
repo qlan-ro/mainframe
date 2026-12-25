@@ -59,6 +59,10 @@ Open Activity agents with their live transcript steps and status. Use the task t
 ## Review
 
 - Show the commit column only in Uncommitted. A commit takes every uncommitted file, so its button counts them all.
+- A commit takes only the files on screen. If they changed since the list loaded, nothing is committed, the list updates and the message stays.
+- With a stopped rebase, the column has no message. A hint says where the files go, and the button is "Continue rebase". Another conflict is progress, not an error: the column names the files. Branch then says its changes show once the rebase is finished.
+- A merge that changes no files says why, and its button is "Finish merge".
+- Switching to another session clears the message, viewed files and scope. The shortcuts that switch sessions do nothing while a dialog is open.
 - Until the changed files are known, show a loading line, or the error with Retry, and no counts.
 - Comments work as in the Diff tab: "Add comment" on a line, then a dot that opens it to edit or remove. A comment here has no Send of its own.
 - One bar along the bottom counts the comments of every file and sends them in one message, and a toast confirms it. With no comments, a line there says how to add one.
@@ -72,7 +76,7 @@ Open Activity agents with their live transcript steps and status. Use the task t
 - Open with the focus in the search. Down moves to the actions.
 - Mark a branch without a remote copy "not pushed". Show nothing beside one in sync.
 - An action the branch cannot take says why under its label.
-- When a merge or rebase is in progress, a dialog replaces the menu, titled for what it is: "Merge conflicts", "Rebase conflicts", or "in progress" when no file conflicts. It opens with no button focused, and "Abort merge" or "Abort rebase" asks for confirmation.
+- When a merge or rebase is in progress, a dialog replaces the menu, titled for what it is: "Merge conflicts", "Rebase conflicts", or "in progress" when no file conflicts. It opens with no button focused, and "Abort merge" or "Abort rebase" asks for confirmation. With no conflicts left, it points at Review to finish the merge or continue the rebase.
 - With conflicted files, the main button is "Ask agent to resolve", and Abort comes second. It puts a message naming the files in the composer of the session the menu belongs to, below anything typed there, closes the dialog and moves the focus to the message. The person sends it.
 - When that session is read-only, or a new session will run in another folder, the dialog says to open a session in this folder in place of the button.
 

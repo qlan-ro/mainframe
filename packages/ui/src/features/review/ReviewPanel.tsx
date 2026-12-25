@@ -4,7 +4,7 @@
  * Three columns mirroring the prototype ReviewModal (07-review.jsx): the
  * changed-file list (ReviewFileTree), the per-file diff with its toolbar
  * (ReviewDiffPane), and, in the Uncommitted scope, the commit composer
- * (ReviewCommitRail): a commit takes every uncommitted file. Comments stay on
+ * (ReviewCommitRail): a commit takes every uncommitted file it lists. Comments stay on
  * their lines as notes, as in the Diff tab, until the bar along the bottom
  * (ReviewNotesBar) sends them all in one message.
  *
@@ -62,6 +62,7 @@ export function ReviewPanel() {
     baseBranch,
     mergeBase,
     treeState,
+    activeOperation,
     pending,
     error: loadError,
     refetch,
@@ -78,9 +79,9 @@ export function ReviewPanel() {
   });
 
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const { viewed, toggleViewed, clearViewed } = useViewedFiles(files);
+  const { viewed, viewedCount, toggleViewed, clearViewed } = useViewedFiles(files);
   const [message, setMessage] = useState('');
-  const { commit, committing, committed, error } = useReviewCommit({
+  const { commit, continueRebase, ...attempt } = useReviewCommit({
     session: notesSession,
     open: reviewOpen,
     port,
@@ -99,13 +100,17 @@ export function ReviewPanel() {
     setMessage('');
   }, [reviewOpen, notesSession, clearViewed]);
 
-  // Auto-select the first file once the changed-file set loads (parity with the
-  // prototype, which opens on the first diff rather than an empty prompt).
-  useEffect(() => {
-    if (reviewOpen && !selectedFile && files.length > 0) setSelectedFile(files[0]!.path);
-  }, [reviewOpen, files, selectedFile]);
+  const selected = useMemo(() => files.find((f) => f.path === selectedFile), [files, selectedFile]);
 
-  const fileCount = pending || loadError ? null : files.length;
+  // Auto-select the first file once the changed-file set loads (parity with the prototype, which
+  // opens on the first diff rather than an empty prompt), and when the selected one leaves it.
+  useEffect(() => {
+    if (reviewOpen && !selected && files.length > 0) setSelectedFile(files[0]!.path);
+  }, [reviewOpen, files, selected]);
+
+  const rebasing = activeOperation === 'rebase';
+  const comparisonWaits = rebasing && scope === 'branch';
+  const fileCount = pending || loadError || comparisonWaits ? null : files.length;
 
   function handleClose() {
     setReviewOpen(false);
@@ -124,9 +129,11 @@ export function ReviewPanel() {
     handleClose();
   }
 
-  function handleCommit() {
-    if (!message.trim() || !fileCount || treeState === undefined) return;
-    void commit(message.trim(), treeState, { fileCount, totalLines: (totalAdditions ?? 0) + (totalDeletions ?? 0) });
+  function handleSubmit() {
+    if (treeState === undefined) return;
+    if (rebasing) return continueRebase(treeState);
+    const totalLines = (totalAdditions ?? 0) + (totalDeletions ?? 0);
+    commit(message.trim(), treeState, { fileCount: files.length, totalLines });
   }
 
   return (
@@ -150,7 +157,7 @@ export function ReviewPanel() {
           fileCount={fileCount}
           totalAdditions={totalAdditions}
           totalDeletions={totalDeletions}
-          viewedCount={viewed.size}
+          viewedCount={viewedCount}
           onClose={handleClose}
         />
 
@@ -163,6 +170,7 @@ export function ReviewPanel() {
               viewedFiles={viewed}
               loading={pending}
               failed={loadError}
+              comparisonWaits={comparisonWaits}
               onRetry={refetch}
             />
           </div>
@@ -188,14 +196,14 @@ export function ReviewPanel() {
           {scope === 'uncommitted' && (
             <ReviewCommitRail
               fileCount={fileCount}
-              unviewedCount={files.length - viewed.size}
+              unviewedCount={files.length - viewedCount}
+              ready={treeState !== undefined}
+              activeOperation={activeOperation}
               message={message}
               onMessageChange={setMessage}
-              onCommit={handleCommit}
+              onSubmit={handleSubmit}
               onCancel={handleClose}
-              committing={committing}
-              committed={committed}
-              error={error}
+              {...attempt}
             />
           )}
         </div>

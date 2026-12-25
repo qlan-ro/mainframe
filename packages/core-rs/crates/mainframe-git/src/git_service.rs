@@ -71,7 +71,7 @@ pub enum GitServiceError {
     )]
     OnlySubmoduleChanges(Vec<String>),
     #[error(
-        "Cannot commit while files have unresolved conflicts: {}. Resolve them and mark each one with `git add`, then commit.",
+        "Some files still have conflicts: {}. Resolve them and mark each one with `git add`, then try again.",
         .0.join(", ")
     )]
     UnresolvedConflicts(Vec<String>),
@@ -79,6 +79,15 @@ pub enum GitServiceError {
         "The files changed after this list was loaded, so nothing was committed. Check the updated list, then try again."
     )]
     TreeChanged,
+    #[error("A rebase is in progress. Continue it instead of committing.")]
+    RebaseInProgress,
+    #[error("No rebase is in progress.")]
+    NoRebaseInProgress,
+    /// git exits 0 when a rebase pauses at an `edit` or `break` step.
+    #[error(
+        "The rebase stopped before it finished, and no file has a conflict. Continue it or abort it."
+    )]
+    RebaseStopped,
     #[error("Invalid remote branch name: {0}")]
     InvalidRemoteBranch(String),
     #[error("Not a branch or commit: {0}")]
