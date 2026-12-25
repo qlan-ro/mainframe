@@ -21,12 +21,13 @@ interface NoteTileProps {
   detail: string;
   /** What the tooltip says after the note. */
   where: string;
+  preview?: ReactNode;
   note: string;
   setNote: (note: string) => void;
   remove: () => void;
 }
 
-export function NoteTile({ testId, lead, subject, detail, where, note, setNote, remove }: NoteTileProps) {
+export function NoteTile({ preview, testId, lead, subject, detail, where, note, setNote, remove }: NoteTileProps) {
   const [editing, setEditing] = useState(false);
   const control = useRef<HTMLButtonElement>(null);
   const pressedOutside = useRef(false);
@@ -98,6 +99,7 @@ export function NoteTile({ testId, lead, subject, detail, where, note, setNote, 
           if (!pressedOutside.current) control.current?.focus();
         }}
       >
+        {preview}
         <Textarea
           data-testid="composer-note-input"
           aria-label={`Note on ${subject}`}

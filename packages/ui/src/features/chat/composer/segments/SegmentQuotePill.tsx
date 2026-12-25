@@ -25,7 +25,7 @@ export function SegmentQuotePill({
     <div
       data-testid="composer-quote-preview"
       data-segment-id={segmentId}
-      className="relative flex items-start gap-2 py-0.5 pr-0.5 pl-3 before:absolute before:inset-y-[3px] before:left-0 before:w-0.5 before:rounded-full before:bg-hairline-strong"
+      className="group/quote relative flex items-start gap-2 py-0.5 pr-0.5 pl-3 before:absolute before:inset-y-[3px] before:left-0 before:w-0.5 before:rounded-full before:bg-hairline-strong"
     >
       <span className="flex min-w-0 flex-1 flex-col text-muted-foreground">
         <ComposerHint
@@ -46,7 +46,7 @@ export function SegmentQuotePill({
         data-segment-id={segmentId}
         aria-label="Remove this quote"
         onClick={onDismiss}
-        className="-mt-px size-5.5 shrink-0 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
+        className="opacity-0 group-hover/quote:opacity-100 group-focus-within/quote:opacity-100 -mt-px size-5.5 shrink-0 rounded-sm text-muted-foreground hover:bg-sidebar-accent"
       >
         <XIcon />
       </Button>
