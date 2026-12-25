@@ -58,12 +58,12 @@ pub struct ControlRequestChannel {
 
 struct PendingRequest<'a> {
     channel: &'a ControlRequestChannel,
-    id: String,
+    id: &'a str,
 }
 
 impl Drop for PendingRequest<'_> {
     fn drop(&mut self) {
-        let entry = self.channel.pending.lock_recover().remove(&self.id);
+        let entry = self.channel.pending.lock_recover().remove(self.id);
         drop(entry);
     }
 }
@@ -137,20 +137,19 @@ impl ControlRequestChannel {
         request: &Value,
         opts: SendAwaitingOpts,
     ) -> Raw {
-        match self.send_observed(stdin, request, opts, None) {
-            Ok(answer) => answer.await,
-            Err(_) => None,
-        }
+        self.send_observed(stdin, request, opts, None)
+            .await
+            .unwrap_or_default()
     }
 
-    /// Queues the request at once. The future resolves to `None` when the answer is unknown.
-    pub(crate) fn send_observed<'a>(
-        &'a self,
+    /// `Err` when the request never reached the CLI; `Ok(None)` when its answer is unknown.
+    pub(crate) async fn send_observed(
+        &self,
         stdin: Option<&StdinTx>,
         request: &Value,
         opts: SendAwaitingOpts,
         on_response: Option<ResponseCallback>,
-    ) -> Result<impl Future<Output = Raw> + Send + use<'a>, StdinWriteError> {
+    ) -> Result<Raw, StdinWriteError> {
         let request_id = nanoid!();
         let (tx, rx) = oneshot::channel();
         self.pending.lock_recover().insert(
@@ -161,11 +160,11 @@ impl ControlRequestChannel {
                 on_response,
             },
         );
-        let pending = PendingRequest {
+        let _pending = PendingRequest {
             channel: self,
-            id: request_id,
+            id: &request_id,
         };
-        if let Err(error) = Self::write(stdin, request, &pending.id) {
+        if let Err(error) = Self::write(stdin, request, &request_id) {
             tracing::warn!(
                 session_id = %self.session_id,
                 label = %opts.label,
@@ -179,18 +178,19 @@ impl ControlRequestChannel {
         let timeout = opts
             .timeout_ms
             .map_or_else(|| default_timeout(request), Duration::from_millis);
-        Ok(async move {
-            let Ok(answer) = tokio::time::timeout(timeout, rx).await else {
+        Ok(match tokio::time::timeout(timeout, rx).await {
+            Ok(Ok(raw)) => raw,
+            Ok(Err(_)) => None,
+            Err(_) => {
                 tracing::warn!(
                     session_id = %self.session_id,
-                    request_id = %pending.id,
+                    request_id = %request_id,
                     label = %opts.label,
                     "{} control_response timed out",
                     opts.label
                 );
-                return None;
-            };
-            answer.ok().flatten()
+                None
+            }
         })
     }
 
